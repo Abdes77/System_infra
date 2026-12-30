@@ -261,6 +261,12 @@ One question. Nothing waits for it; the default is built.
 
 - **C41-1. May a customer's prepaid advertising money pay a platform's own country fee or tax?** Google and Meta add about 2 to 5 percent for ads shown in Austria, France, Italy, Spain, Turkey and the United Kingdom, after the ads ran and outside every limit; TikTok and Microsoft can add sales tax by our company's address. Default: no. They are our cost, out of our fee: the customer's money pays for ads alone, we hold back the highest possible fee when we set a platform's limit, and ads on accounts we pay for run in the United States only. A yes would let those ads run in other countries; it needs a sentence in the terms that every customer accepts anew, and the fee shown as its own amount on the customer's page.
 
+### Part 41: prepaid advertising money of a customer who stops paying the subscription (track TADY, 30 December 2026)
+
+One question. Nothing waits for it; the default is built.
+
+- **C41-2. When does a customer who no longer pays the subscription get unspent advertising money back?** After 14 days without payment the workspace is restricted and after 30 days shut. From then on no advertising is charged, but the money already paid in stays with us until the customer pays again, ends advertising, or staff close the workspace; then it goes back after 7 days. Default (built): it waits, because most such customers only have to change a card. The other way: after a fixed time in the shut state, for example 30 days, advertising ends by itself and the rest goes back to the card.
+
 ### The builder's data sources (track TUI06, 25 December 2026)
 
 One question. Nothing waits for it; the default is built.

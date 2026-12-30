@@ -64,7 +64,12 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'alerts.list',
   'isolation.checks',
   'design.platformGet',
+  'advertisingFunds.fees.list',
+  'advertisingFunds.funds.get',
+  'advertisingFunds.funds.list',
+  'advertisingFunds.funds.compare',
   'assistantSwitch.get',
+  'personalSwitch.get',
   'lifecycle.retention',
   'lifecycle.operations',
   'lifecycle.certificate',
@@ -201,6 +206,8 @@ export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.intakeProfiles.publish': ['confirmHeaders'],
   // What a person asks the model is never kept (design part 13, T13E).
   'templates.aiPropose': ['description'],
+  // Why money was put in or taken out stands in the tenant's ledger, not beside its amount here.
+  'advertisingFunds.funds.adjust': ['reason'],
   // The content of a version is kept with the test alone, and so are the words of a tenant's test:
   // this log is on the platform's side. The row names the test by its id.
   'experiments.create': ['versions', 'goals', 'name', 'subject', 'key'],
@@ -250,6 +257,8 @@ export function targetOf(input: unknown): string | null {
 
 /** The audit of one request, as handlers see it in `context.audit`. */
 export interface StaffAuditScope {
+  /** The staff member of the request, whom the audit row names. */
+  readonly staffId: string;
   /**
    * The dotted procedure path of the request (`tenants.export`), audited or not: the detail of the
    * tenant's `staff_access.*` row (`../tenant-access.ts`).
@@ -280,6 +289,7 @@ export function staffAuditScope(
   const id = newId();
   const audited = changesSomething(base.procedure);
   return {
+    staffId: base.staffId,
     procedure: base.procedure,
     audited,
     get recorded() {

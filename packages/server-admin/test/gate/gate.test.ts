@@ -155,6 +155,14 @@ describe('the gate', () => {
   it('answers 501 for every procedure without a handler, owner included', async () => {
     const app = adminTestApp({ session: session('owner') });
     expect([...withHandler].sort()).toEqual([
+      'advertisingFunds.fees.list',
+      'advertisingFunds.fees.setPlan',
+      'advertisingFunds.fees.setTenant',
+      'advertisingFunds.funds.adjust',
+      'advertisingFunds.funds.compare',
+      'advertisingFunds.funds.get',
+      'advertisingFunds.funds.list',
+      'advertisingFunds.funds.refund',
       'advertisingManagers.check',
       'advertisingManagers.list',
       'advertisingManagers.setCredential',
@@ -238,6 +246,8 @@ describe('the gate', () => {
       'overrides.setStage',
       'payments.refunds.cancel',
       'payments.refunds.open',
+      'personalSwitch.get',
+      'personalSwitch.set',
       'plans.get',
       'plans.list',
       'plans.save',
