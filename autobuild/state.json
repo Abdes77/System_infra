@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 2,
     "base": "b6d82121f9cb17c9728381c418a9868e7b807400",
-    "issued": false,
-    "issued_at": "2026-12-30T06:03:47Z",
+    "issued": true,
+    "issued_at": "2026-12-30T06:22:41Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "927c170bb65440a6a4d48bbd2b4234b55c74efdd"
   },
   "steps": {
     "TWS11S01a": {
