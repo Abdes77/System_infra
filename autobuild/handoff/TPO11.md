@@ -6,6 +6,7 @@
 - Running: `prove TPO11S12b` on that merge (`.tmp/prove/TPO11S12b.log`; lost with the container: run it again). S11a, S11b and S13 are built only when the run before has ended.
 - Its first run was red in one case outside the track (docs/DECISIONS.md, last lines; log `.tmp/prove/TPO11S12b.first.log`); the second and last allowed run started 30 December 00:21 UTC. Red again: take `main` once it holds pull request 292 and TVSP2's d2c1137d32, then prove that merge.
 - S11a and S11b are ONE step now, TPO11S11b (its brief says how), built while that run goes.
+- S11b is built, not gated, not reviewed: until its own commit it lies in `autobuild/handoff/TPO11/S11b.patch` (`git apply`), because a commit outside `autobuild/` would shut `closed TPO11S12b` for a later merge of main.
 - Then: S13; closing (CHAIN.md step 6 a to c). At the closing look whether `main` has `tools/checks/neutral-words-allow.json` by then.
 - For S13, item 7 of its brief: `packages/ads-signals/test/source-tokens.ts` was changed outside the spec (a line lookup that cost the square of the file's length; same results).
 
