@@ -4,7 +4,16 @@
   "started_at": "2026-12-24T23:52:01Z",
   "runner": "016VpDmp58cV4L5Xu48h17sJ",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAS1S03d",
+    "phase": "review",
+    "attempt": 2,
+    "base": "03704445c13627cbf9e447e759e518674c195781",
+    "issued": false,
+    "issued_at": "2026-12-30T02:25:22Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAS1S01": {
       "status": "done",
@@ -139,7 +148,7 @@
     },
     "TAS1S03d": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TAS1S05": {
       "status": "todo",
@@ -237,5 +246,13 @@
   ],
   "watchdog": "trig_01VhiJTG4fk4g3ethYBY4pE9",
   "runner_started_at": "2026-12-24T23:52:04Z",
-  "taken_over_at": "2026-12-29T17:22:08Z"
+  "taken_over_at": "2026-12-29T17:22:08Z",
+  "last_failure": {
+    "id": "TAS1S03d",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate\" exited with code 1 (twice in a row). Last output:\n…enant_time\nTestTimeoutError: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\n    at task (file:///home/user/System_infra/node_modules/.pnpm/vitest@5.1.2_@opentelemetry+api@1.10.0_@types+node@22.20.7_happy-dom@21.0.4_vite@8.4.1__18c8ccd17df90a40677ae1fa3fc9027d/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2763:43)\n    at Object.<anonymous> (file:///home/user/System_infra/node_modules/.pnpm/vitest@5.1.2_@opentelemetry+api@1.10.0_@types+node@22.20.7_happy-dom@21.0.4_vite@8.4.1__18c8ccd17df90a40677ae1fa3fc9027d/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2780:16)\n    at Object.<anonymous> (file:///home/user/System_infra/node_modules/.pnpm/vitest@5.1.2_@opentelemetry+api@1.10.0_@types+node@22.20.7_happy-dom@21.0.4_vite@8.4.1__18c8ccd17df90a40677ae1fa3fc9027d/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2549:28)\n    at chain (file:///home/user/System_infra/node_modules/.pnpm/vitest@5.1.2_@opentelemetry+api@1.10.0_@types+node@22.20.7_happy-dom@21.0.4_vite@8.4.1__18c8ccd17df90a40677ae1fa3fc9027d/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:1933:14)\n    at /home/user/System_infra/packages/serv\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 3 leaks (4666 cases, 3 failed; tenant tables covered 158 of 158; tenant procedures covered 358 of 358; tenant jobs covered 80 of 80)\nK1 IS RED (exit code 1).\n ELIFECYCLE  Command failed with exit code 1.",
+    "log": "autobuild/logs/TAS1S03d.build.1.log",
+    "at": "2026-12-30T02:25:22Z"
+  }
 }

@@ -57,3 +57,7 @@ Skipped: none.
 Rule 14: no search; the step is special to the product. Nothing was copied.
 
 Reuse: `@erp/jobs` for queue, delay and schedule; `endTurn`, `owesEnd`, `lockLeft`, `readTurn`; `readUserSettings`, `tenantAllowance`, `conversationDaysOf`; `ROWS_KEPT_OUT` of the export.
+
+## The first gate of this step (written by the track's session)
+
+Red on 30 December 2026, 02:25 UTC, in `pnpm kpi:k1 --gate` only: 3 of 4,666 cases, each a `Test timed out in 5000ms`, none an assertion; coverage 158 of 158 tables, 358 of 358 procedures, 80 of 80 jobs. It ran beside the test suites of another step's builder on 4 slow CPUs. The gate is run again with nothing beside it; the log of the red one is `autobuild/logs/TAS1S03d.build.1.log`.
