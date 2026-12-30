@@ -228,8 +228,16 @@ export async function loadRestoreRun(runId: string): Promise<RestoreRun | null> 
   return row ? runOf(row) : null;
 }
 
-/** The totals of a run's report the audit rows carry: counts only. */
-export function reportTotals(report: JsonObject): JsonObject {
+/**
+ * The totals of a run's report the audit rows carry: counts only. `forTenant`: for the row in the
+ * tenant's own log, whose readers must not learn how much their colleagues made for themselves
+ * (autobuild/SPEC.md Q47.14). The rows of the tables `personal_*` and the events `personal.*` are
+ * not in its sums, which no reader could cut later; `tables` still counts every table.
+ */
+export function reportTotals(
+  report: JsonObject,
+  { forTenant = false }: { forTenant?: boolean } = {},
+): JsonObject {
   const totals: Record<string, number> & JsonObject = {
     tables: 0,
     removed: 0,
@@ -242,16 +250,28 @@ export function reportTotals(report: JsonObject): JsonObject {
     rolesChanged: 0,
   };
   const tables = asObject(report.tables);
-  for (const value of Object.values(tables)) {
+  for (const [name, value] of Object.entries(tables)) {
     const t = asObject(value);
     totals.tables = Number(totals.tables) + 1;
+    if (forTenant && name.startsWith('personal_')) continue;
     for (const key of ['removed', 'added', 'kept'] as const) {
       const n = Number(t[key]);
       if (Number.isFinite(n)) totals[key] = Number(totals[key]) + n;
     }
   }
-  const setAside = Number(asObject(report.outbox).setAside);
+  const outbox = asObject(report.outbox);
+  const setAside = Number(outbox.setAside);
   if (Number.isFinite(setAside)) totals.setAside = setAside;
+  const links = Number(asObject(report.links).revoked);
+  if (links > 0) totals.linksRevoked = links;
+  if (forTenant) {
+    for (const [topic, value] of Object.entries(asObject(outbox.byTopic))) {
+      const n = Number(value);
+      if (topic.startsWith('personal.') && Number.isFinite(n)) {
+        totals.setAside = Number(totals.setAside) - n;
+      }
+    }
+  }
   const deleted = Number(asObject(report.deleted).total);
   if (deleted > 0) totals.deletedBack = deleted;
   for (const [key, name] of [
@@ -724,7 +744,7 @@ const finishingPhase: RestorePhase = async (ctx) => {
       byReach,
       run,
       'tenant.restore.previewed',
-      { runId: run.id, totals: reportTotals(run.report) },
+      { runId: run.id, totals: reportTotals(run.report, { forTenant: true }) },
       requesterOf(run),
     );
   }

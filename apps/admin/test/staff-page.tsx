@@ -166,7 +166,8 @@ function tabbable(): HTMLElement[] {
   });
 }
 
-export const press = step(async (key: string, init: KeyboardEventInit = {}) => {
+/** A key as the browser takes it, with what React draws at once; `press` also waits for the rest. */
+async function strike(key: string, init: KeyboardEventInit = {}): Promise<void> {
   const at = (document.activeElement ?? document.body) as HTMLElement;
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
   await act(async () => {
@@ -183,17 +184,27 @@ export const press = step(async (key: string, init: KeyboardEventInit = {}) => {
       else if (key === 'Enter' && at instanceof HTMLInputElement) at.form?.requestSubmit();
     });
   }
+}
+
+export const press = step(async (key: string, init: KeyboardEventInit = {}) => {
+  await strike(key, init);
   await settle();
 });
 
 /** Presses Tab until `el` has the focus; fails when it is not reachable. */
-export async function tabTo(el: HTMLElement): Promise<void> {
+export const tabTo = step(async (el: HTMLElement) => {
   for (let i = 0; i < 200; i++) {
-    if (document.activeElement === el) return;
-    await press('Tab');
+    // Nothing is waited for between two Tabs, as nobody does: a long form has a hundred of them.
+    if (document.activeElement === el) {
+      await settle();
+      // Still there: a page may move the focus on late.
+      if (document.activeElement === el) return;
+    }
+    if (stopping) throw new Error('this case is over: it ran into its time limit');
+    await strike('Tab');
   }
   throw new Error(`Tab does not reach "${nameOf(el) || el.id}"`);
-}
+});
 
 /** An answer of the staff API that refuses, as the oRPC client throws it. */
 export const refusal = (code: string, data?: unknown): Error =>

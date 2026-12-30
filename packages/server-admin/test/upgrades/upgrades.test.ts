@@ -10,6 +10,8 @@
 // and writes nothing of it, while the other tenants go on; a rollback that would widen such a
 // role again (after an upgrade that narrowed it) is refused; so is an upgrade that makes more
 // workflows live than the tenant's limit `workflows.active`.
+// `upgrades.candidates` answers from what each tenant last reported (T12HS06): a case that asks for it
+// reports first, as the job of a publish does, or as the health refresh does.
 import { effectiveConfig, planUpgrade, toSchemaView } from '@erp/config';
 import {
   applyDraftOps,
@@ -27,6 +29,7 @@ import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { createRecordStore } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { upgradeCurrentOf } from '../../src/config/index.ts';
+import { refreshHealthPage } from '../../src/fleet/health.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 
 const app = staffApp();
@@ -189,15 +192,30 @@ describe('upgrades', () => {
     expect(before).toMatchObject({ version: 2, pins: [{ templateId, version: 1 }] });
 
     // The tenant is offered as one that runs an older version, once the job of its publish has
-    // reported it (T12HS06, packages/server/test/background/config-state.test.ts).
-    await platformApi('client').tenant_config_report(tenantId, 2, before?.pins ?? [], null);
+    // reported it (T12HS06, packages/server/test/background/config-state.test.ts); also behind more
+    // tenants than one batch of 8 had: the list is by name (`Test <subdomain>`), theirs before its
+    // own `t...`.
+    const report = (id: string) =>
+      platformApi('client').tenant_config_report(id, 2, before?.pins ?? [], null);
+    const ahead: string[] = [];
+    for (const { tenantId: id } of await Promise.all(
+      Array.from({ length: 9 }, () => createTestTenant({ subdomain: unique('a') })),
+    )) {
+      tenants.push(id);
+      ahead.push(id);
+      await report(id);
+    }
+    await report(tenantId);
     const offered = await call('candidates', { templateId, version: 2 });
     expect(offered.status, JSON.stringify(offered.data)).toBe(200);
+    const listed = (offered.data as { tenants: { id: string; version: number }[] }).tenants;
+    expect(listed.find((t) => t.id === tenantId)).toMatchObject({ version: 1 });
     expect(
-      (offered.data as { tenants: { id: string; version: number }[] }).tenants.find(
-        (t) => t.id === tenantId,
-      ),
-    ).toMatchObject({ version: 1 });
+      listed
+        .map((t) => t.id)
+        .slice(0, 9)
+        .sort(),
+    ).toEqual(ahead.sort());
     const none = await call('candidates', { templateId, version: 1 });
     expect((none.data as { tenants: { id: string }[] }).tenants.map((t) => t.id)).not.toContain(
       tenantId,
@@ -269,6 +287,32 @@ describe('upgrades', () => {
     expect(again.status).toBe(409);
     expect(JSON.stringify(again.data)).toContain('not_upgraded');
     expect((await listVersions(db)).map((v) => v.version)).toEqual([4, 3, 2, 1]);
+  });
+
+  it('candidates leaves out a tenant whose configuration cannot be read, and still offers the others', async () => {
+    const broken = await provisioned();
+    const readable = await provisioned();
+    await withConn('migrator', 'tenant', async (c) => {
+      await c.query(`select set_config('app.tenant_id', $1, false)`, [broken.tenantId]);
+      const changed = await c.query(
+        `update tenant.config_versions set doc = '{"schemaVersion": 99}'::jsonb
+          where tenant_id = $1::uuid returning version`,
+        [broken.tenantId],
+      );
+      expect(changed).toEqual([{ version: 1 }]);
+    });
+    await expect(getPublished(broken.db)).rejects.toThrow();
+    // What reports to the platform reads the configuration first: of the broken one there is no row.
+    const page = [broken.tenantId, readable.tenantId];
+    expect(await refreshHealthPage(page, { now: new Date() })).toEqual({
+      refreshed: 2,
+      unreadable: 1,
+    });
+    const offered = await call('candidates', { templateId, version: 2 });
+    expect(offered.status, JSON.stringify(offered.data)).toBe(200);
+    const listed = (offered.data as { tenants: { id: string }[] }).tenants.map((t) => t.id);
+    expect(listed).toContain(readable.tenantId);
+    expect(listed).not.toContain(broken.tenantId);
   });
 
   /** The layer of one published version of the template, as the tenant's stack has it. */

@@ -272,8 +272,11 @@ beforeAll(async () => {
   }
 }, 120_000);
 afterAll(async () => {
-  for (const vendor of Object.values(vendors)) await vendor.close();
-  await release?.();
+  try {
+    for (const vendor of Object.values(vendors)) await vendor.close();
+  } finally {
+    await release?.();
+  }
 });
 
 beforeEach(async () => {

@@ -187,6 +187,7 @@ describe('the rules of the data lifecycle', () => {
         ['deletion_untold', 'warning', 'tenant', 3600],
         ['deletion_withheld', 'warning', 'tenant', 3600],
         ['deletion_refunds', 'warning', 'tenant', 3600],
+        ['deletion_advertising', 'warning', 'tenant', 3600],
         ['deletion_stuck', 'warning', 'tenant', 3600],
         ['deletion_undone', 'critical', 'tenant', 3600],
       ],
@@ -413,9 +414,10 @@ describe('the rules of the data lifecycle', () => {
     // `database_last_open` of track TS6C, the signup's plan of step TUI08S14, the canary of track
     // TLFC, the payment events of chain F's repairs 14, the refused client, the unlisted refusal and
     // the vendor away of a connector (repairs 7, 26), the unmet sign-in rules (J-3), the missing
-    // figures of track TAB2 and the foreign advertising account of track TADH, and the three of the
-    // reach of the staff side (T12HS04b). Five of these 28 have a claim per database (T12HS04c) and
-    // none here: they are not about tenants, which this tick is limited to.
+    // figures of track TAB2, the foreign advertising account of track TADH, the two of the
+    // advertising money (track TADY), and the three of the reach of the staff side (T12HS04b). Five of
+    // these 31 have a claim per database (T12HS04c) and none here: they are not about tenants, which
+    // this tick is limited to.
     const rules = defaultFleetParts().find((p) => p.name === 'rules');
     const report = await rules?.run({
       now: NOW,
@@ -423,7 +425,7 @@ describe('the rules of the data lifecycle', () => {
       cursorPrefix: PREFIX,
       tenantIds,
     });
-    expect(report?.units).toBe(23);
+    expect(report?.units).toBe(26);
     expect(await open('deletion_due')).toEqual([{ key: `deletion_due:${due}`, severity: 'info' }]);
     sent.length = 0;
     await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });

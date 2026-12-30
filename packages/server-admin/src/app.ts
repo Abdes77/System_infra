@@ -53,6 +53,7 @@ import {
   serviceUnavailable,
   serviceUnavailableError,
   staffSettingsRefusal,
+  startFundsPort,
   tenantBusyError,
   tenantBusyResponse,
   withRetryAfter,
@@ -653,5 +654,6 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     },
   );
   app.all('/api/*', (c) => adminErrorResponse('NOT_FOUND', c.get('requestId')));
+  startFundsPort();
   return app;
 }

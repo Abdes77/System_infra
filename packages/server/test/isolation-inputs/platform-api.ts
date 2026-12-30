@@ -1617,6 +1617,19 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // The advertising fee of a plan (TADYS01) is platform data of no tenant, read by plan key: the
+  // key `k1-<tenant id>` carries A's id and names no plan, so the call answers null, and with B's
+  // id in its place it answers null too and nothing of B.
+  ads_fee_of: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
   // Industry playbooks (TKNW2S02). A published playbook is platform data of no tenant, read by its
   // segment: the segment `k1-<tenant id>` (a valid one) carries A's id, and with B's id in its
   // place the call answers only the playbook of the segment so named, nothing of B's.
@@ -2042,6 +2055,9 @@ export const functions: PlatformInputs = {
   // The assistant's mode for everyone (migration 4601): no argument, so no id of B to swap; it
   // answers one of four words, the same for every caller. Its case is the no-argument case too.
   assistant_mode: { args: [] },
+  // The stop of the personal layer for everyone (migration 4701): no argument, so no id of B to
+  // swap; it answers four booleans, the same for every caller. Its case is the no-argument case too.
+  personal_switch: { args: [] },
   // Tests with real visitors (TAB1S04, migration 4303). The open tests are platform data, the same
   // for every caller: no argument, so the no-argument case of isolation/platform-api.test.ts.
   experiments_open: { args: [] },
