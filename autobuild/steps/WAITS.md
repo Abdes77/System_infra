@@ -41,8 +41,8 @@ line `Verify: exit <n>` into `autobuild/reports/<id>.md` before `gate`: each ste
 - An open step is saved as a patch in `autobuild/wip/<id>-open.patch` ("WIP, not reviewed") while its verify runs; the patch goes with the gate.
 - `main` 79c123d8e2 is merged (merge 5, reviewed).
 - **At the next merge of `main`** (from e7da8fba17 on it carries TUI08's own run files): keep OUR `autobuild/plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md`; no step or report of TUI08 is ours.
-- T16CS01b gets a form that locks many rows by key at once (sorted, one statement), because T16CS07a must post 1,000 lines inside the 5 s of a transaction; measure 200, 500 and 1,000 lines early.
-- Built ahead of their turn: `autobuild/wip/T16CS06b-draft.patch` (on T16CS03's content) and then `T16CS15-draft.patch` (on T16CS06b's): finished and tested by their builders, reports inside, not reviewed, no full verify yet. `T16CS01b-draft.patch` and `T16CS07a-draft.patch` are drafts, never tested. Each patch is deleted when its step is built.
+- Posting several moves in one change (T16CS07b, T16CS08, part 17): all balances of all moves go into one call of `lockSystemRowsByKey`, else two such changes can deadlock (reasoned while building T16CS01b, not tested). `docs/design/part-16.md` 4.2 and D10 still describe the lock row by row; brief T16CS01b is the newer text.
+- Built ahead of their turn: `autobuild/wip/T16CS06b-draft.patch` (on T16CS03's content) and then `T16CS15-draft.patch` (on T16CS06b's), then `T16CS01b-draft.patch` (on T16CS15's): finished and tested by their builders, reports inside, not reviewed, no full verify yet. `T16CS07a-draft.patch` is a draft, never tested. Each patch is deleted when its step is built.
 - Finding outside the track, from reading only: somebody moved out of a unit may still download a report export made before, until it expires. Goes to the chain session with "ready".
 
 ## Which spec step became which plan step
