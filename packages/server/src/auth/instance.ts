@@ -578,8 +578,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
     // Limits per client address and path, on in every environment and counted in the database,
     // so every function instance on the host shares them (./rate-limit.ts). Answers above a
     // limit are 429. Stripe's webhook has none: Stripe sends the events of every tenant from few
-    // addresses, and what is not signed is refused before any statement (../billing/webhook.ts);
-    // only refused signatures are counted (`SIGNED_ROUTE_LIMITS` of ../middleware/route-limiter.ts).
+    // addresses, and what is not signed is refused before any statement (../billing/webhook.ts).
     rateLimit: {
       enabled: true,
       window: 60,

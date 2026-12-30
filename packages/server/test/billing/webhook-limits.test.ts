@@ -1,7 +1,7 @@
 // The Stripe webhook has no limit per client address (finding TADY-F8): Stripe sends every tenant's
 // events from few addresses, so a busy minute got 429 from the 101st event on. A signed event is
 // never refused for its number; an unsigned one is refused by its signature, before any statement,
-// and only those are counted (test/request-path/signed-route-limits.test.ts).
+// and not counted either: anybody can make Stripe send us theirs from the addresses ours come from.
 // The limits of every other sign-in route are as they were.
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
@@ -132,14 +132,13 @@ describe('the Stripe webhook in a busy minute', () => {
     const lines = said.mock.calls.length;
     said.mockRestore();
     expect(lines).toBe(0);
-    // Past 60 refused signatures 429 (`SIGNED_ROUTE_LIMITS`; its exact number, and the window, are in
-    // test/request-path/signed-route-limits.test.ts).
-    expect(Object.keys(seen)).toEqual(['400', '429']);
+    expect(seen).toEqual({ 400: BURST });
     expect(statements).toBe(0);
     expect(await recorded(event.id)).toBe(false);
     expect(await counterRowsOf(address)).toEqual([]);
-    const elsewhere = await send(freshAddress(), payload, signature(payload, rig.mock.secret));
-    expect(elsewhere.status).toBe(200);
+    // The flood does not stand in the way of a signed event from the same address.
+    const signed = await send(address, payload, signature(payload, rig.mock.secret));
+    expect(signed.status).toBe(200);
   }, 90_000);
 
   it('without a secret answers 500 and says so once a minute, not once a request', async () => {

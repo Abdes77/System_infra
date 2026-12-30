@@ -5,9 +5,10 @@
 // not be applied is answered with a 500, so that Stripe delivers it again. The signature
 // is always verified, with STRIPE_WEBHOOK_SECRET (or the stand-in's secret without a key);
 // without a secret every webhook is refused.
-// Signed events have no limit per client address (`customRules` of ../auth/instance.ts): Stripe sends
-// the events of every tenant from few addresses, and an event refused with 429 arrives late. Only
-// refused signatures are counted (`SIGNED_ROUTE_LIMITS` of ../middleware/route-limiter.ts). So nothing
+// The route has no limit per client address (`customRules` of ../auth/instance.ts): Stripe sends the
+// events of every tenant from few addresses, and an event refused with 429 arrives late. Refused
+// signatures are not counted either: anybody can make Stripe send us theirs from the same addresses
+// (`SIGNED_ROUTE_LIMITS` of ../middleware/route-limiter.ts). So nothing
 // may be read from or written to the database, or logged per request, before the signature is
 // verified; the body is at most 2 MB (`bodyLimitStage` of ../app.ts).
 import type Stripe from 'stripe';
@@ -41,7 +42,7 @@ export function sayRefused(reason: string): void {
   if (now - saidAt < SAY_EVERY_MS) return;
   saidAt = now;
   console.error(
-    `billing: webhook_refused: ${reason}; if Stripe sent it, check STRIPE_WEBHOOK_SECRET`,
+    `billing: webhook_refused: ${reason}; if our own Stripe account shows it, check STRIPE_WEBHOOK_SECRET`,
   );
 }
 

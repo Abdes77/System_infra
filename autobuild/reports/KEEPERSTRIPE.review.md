@@ -59,3 +59,38 @@ Approve. No finding blocks the merge. Three follow-ups (one SHOULD, two LOW) and
 - The test is honest: it goes through the whole app, counts statements at the socket, reads the counter rows, and fails when the rule is removed or widened to a route that exists.
 - LOW: `'/stripe/*': false` passes. Nothing else under `/stripe/` is on the allow-list today, so no route loses a limit; a line asserting that a second `/stripe/...` path is 404 or counted would pin it.
 - `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md` and the DECISIONS entry match the code and the installed library, apart from the two notes above (the per-request log of the missing secret; `keyByHost` on `/api/hooks/*`).
+
+## Second review: f13e6dd0ac (refused signatures counted on three webhooks)
+
+### Verdict
+
+Repair first, for the two Stripe routes. The Meta route is approved as built. The fault comes from this report's own recommendation (sections 2 and 5 above): it considered only a wrong `TRUSTED_PROXY_HOPS` as the way a stranger's failures reach the provider's address. There is a second way, without any misconfiguration.
+
+### HIGH: a stranger can make Stripe itself send the refused signatures
+
+- Stripe has no handshake for a webhook address. Anybody with a Stripe account of their own (test mode is enough, and free) can enter `https://<platform>/api/auth/stripe/webhook` or `/api/hooks/payments` as an endpoint of that account and produce events through the API. Stripe then posts them from its own webhook addresses, signed with the stranger's secret. To this reviewer's knowledge test and live deliveries share Stripe's published address list; this was not checked against Stripe from here.
+- Here each is `invalid signature` (400) and is counted for Stripe's address (`packages/server/src/middleware/route-limiter.ts:286-287`, `:266`). After 60 in a minute every request of that address is 429 until the window ends, signed events too. The builder's own test states it: `packages/server/test/request-path/signed-route-limits.test.ts:176` (`expect((await signed(app)).status).toBe(429)`).
+- Cost to the stranger: about 60 events a minute per Stripe address and instance. Effect: the platform's billing events and the tenants' payment events are delayed by Stripe's retry schedule, for as long as it is kept up; kept up for days, deliveries are given up and Stripe may switch the endpoint off.
+- c826f21bbe did not have this (no count on the route). The count-all limits before it did (100 and 600), so against the oldest state it is not worse, but against the commit under it, it is.
+- `keyByHost` on payments does not help: the stranger enters the same hostname as the real endpoint.
+- `docs/DECISIONS.md` ("What this accepts") and `docs/RUNBOOK.md` name only `TRUSTED_PROXY_HOPS`; they are untrue by omission. The runbook's reading of a 429 ("the secret here is wrong", or the hops) would send an operator the wrong way.
+
+### Smallest repair
+
+- Take `POST /api/auth/stripe/webhook` and `POST /api/hooks/payments` out of `SIGNED_ROUTE_LIMITS`. The first is then as c826f21bbe left it (approved above); the second keeps its `except` in the `/api/hooks/*` row, so it has no count at all and is bounded per request: 1 MiB, one HMAC, no statement before the signature.
+- No count keyed by the sender's address can be right for a provider that lets anybody send from its addresses. If a bound on the work is wanted there, it has to be one that never refuses a signed event, for example a smaller body cap. A bound per address on failures is therefore not needed on payments, and not acceptable.
+- Keep the once-a-minute line for the missing secret, the `except` rows, and the test line for `/stripe/other`.
+- Put back the line this commit removed from `webhook-limits.test.ts` (a forged flood does not stand in the way of a signed event of the same address), and add the same for payments.
+- Correct the two documents.
+
+### Meta: approved
+
+- Meta delivers to an address only after the `GET` handshake answered with the verify token (`packages/server/src/routes/inbox-hooks.ts`, the handshake keeps the 600 row), so a stranger cannot point their own Meta app here. What is left is the wrong-hops case, which the documents name.
+
+### The rest, as asked
+
+- Exact paths: the limiter and `except` compare `<METHOD> <path>` by equality with Hono's `c.req.path` (`route-limiter.ts:221`, `:306`). A variant that does not equal the string falls under the count-all row or is no route at all, so the exemption cannot be widened by a spelling. Not probed again with the 26 variants.
+- Signed events are never counted: only the refusal status is (`400` from the signature at Stripe's billing webhook and from `refused` at payments, `401` at Meta); read in the code, and the 700-event test passes.
+- Other rows and Meta's `GET`: unchanged; the pinned table changed in the two rows only.
+- Memory: the map of each limiter holds at most 10,000 keys (`createMemoryRateLimiter`), keys under the limit are forgotten first. On payments a caller who varies the hostname gets a fresh count per hostname, so the bound there did not bind anyway.
+- Ran: `signed-route-limits`, `route-limiter`, `webhook-limits`: 3 files, 52 tests pass. No fault was planted in this round.

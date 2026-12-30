@@ -1,7 +1,10 @@
-// The webhooks one sender posts to for every tenant (`SIGNED_ROUTE_LIMITS`, finding TADY-F8): a
-// signed event is never refused for its number, whatever its address sent before in that minute;
-// only refused signatures are counted, and past their limit an address gets 429 before anything of
-// its body is read. The rest of the prefixes, and Meta's handshake, keep the count of all calls.
+// The webhooks one sender posts to for every tenant (finding TADY-F8): a signed event is never
+// refused for the number of signed ones. At Stripe's two nothing is counted: a stranger can enter our
+// address in a Stripe account of their own, and Stripe then sends their events, signed with their
+// secret, from the addresses ours come from. At Meta's, which proves an address first, refused
+// signatures are counted (`SIGNED_ROUTE_LIMITS`), and past their limit an address gets 429 before
+// anything of its body is read. The rest of the prefixes, and Meta's handshake, keep the count of
+// all calls.
 import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signature } from '../../../../tools/stripe-mock/server.mjs';
@@ -33,11 +36,10 @@ const stripeEvent = () =>
   });
 const stripeHeaders = (body: string) => ({ 'stripe-signature': signature(body, SECRET) });
 
-const ROUTES = [
+const STRIPE = [
   {
     path: '/api/auth/stripe/webhook',
     refused: 400,
-    byHost: false,
     body: stripeEvent,
     sign: stripeHeaders,
     forged: { 'stripe-signature': 't=1,v1=00' },
@@ -45,20 +47,19 @@ const ROUTES = [
   {
     path: '/api/hooks/payments',
     refused: 400,
-    byHost: true,
     body: stripeEvent,
     sign: stripeHeaders,
     forged: { 'stripe-signature': 't=1,v1=00' },
   },
-  {
-    path: '/api/inbox/hooks/meta',
-    refused: 401,
-    byHost: false,
-    body: () => JSON.stringify({ object: 'whatsapp_business_account', entry: [] }),
-    sign: (body: string) => ({ 'x-hub-signature-256': metaSignature(SECRET, body) }),
-    forged: { 'x-hub-signature-256': 'sha256=00' },
-  },
 ] as const;
+const META = {
+  path: '/api/inbox/hooks/meta',
+  refused: 401,
+  body: () => JSON.stringify({ object: 'whatsapp_business_account', entry: [] }),
+  sign: (body: string) => ({ 'x-hub-signature-256': metaSignature(SECRET, body) }),
+  forged: { 'x-hub-signature-256': 'sha256=00' },
+} as const;
+const ROUTES = [...STRIPE, META];
 
 const newApp = () => testApp({ auth: createAuth({ billing: { webhookSecret: SECRET } }) });
 type App = ReturnType<typeof newApp>;
@@ -110,23 +111,23 @@ afterEach(() => {
 afterAll(closeConnections);
 
 describe('SIGNED_ROUTE_LIMITS', () => {
-  it('names the three webhooks and the status of a refused signature', () => {
-    const minute = { max: 60, windowSeconds: 60 };
-    expect(SIGNED_ROUTE_LIMITS).toEqual(
-      ROUTES.map((r) => ({
-        call: `POST ${r.path}`,
-        refusedStatus: r.refused,
-        keyByHost: r.byHost,
-        ...minute,
-      })),
-    );
+  it("names Meta's webhook alone, never one of Stripe's", () => {
+    expect(SIGNED_ROUTE_LIMITS).toEqual([
+      {
+        call: 'POST /api/inbox/hooks/meta',
+        refusedStatus: 401,
+        max: 60,
+        windowSeconds: 60,
+        keyByHost: false,
+      },
+    ]);
   });
 });
 
-describe.each(ROUTES)('POST $path', ({ path, refused, byHost, body, sign, forged }) => {
-  const signed = (app: App, from: { address?: string; host?: string } = {}) => {
+describe.each(ROUTES)('POST $path', ({ path, refused, body, sign, forged }) => {
+  const signed = (app: App) => {
     const text = body();
-    return post(app, path, text, sign(text), from);
+    return post(app, path, text, sign(text));
   };
 
   it('takes 700 signed events of one address in a minute, forged ones between them', async () => {
@@ -138,6 +139,36 @@ describe.each(ROUTES)('POST $path', ({ path, refused, byHost, body, sign, forged
     expect(bad).toEqual({ [refused]: SIGNATURE_FAILURES_PER_MINUTE - 1 });
     expect(await statuses(700, () => signed(app))).toEqual({ 200: 700 });
   }, 60_000);
+});
+
+describe.each(STRIPE)('POST $path', ({ path, refused, body, sign }) => {
+  it("a flood signed with a stranger's secret holds up no signed event of the same address", async () => {
+    const app = newApp();
+    const signed = () => {
+      const text = body();
+      return post(app, path, text, sign(text));
+    };
+    expect((await signed()).status).toBe(200);
+    let seen = {};
+    // As Stripe sends the events of a stranger's own account: whole, but for the secret.
+    const statements = await countStatements(async () => {
+      seen = await statuses(700, () => {
+        const text = body();
+        return post(app, path, text, { 'stripe-signature': signature(text, 'whsec_stranger') });
+      });
+    });
+    expect(seen).toEqual({ [refused]: 700 });
+    expect(statements).toBe(0);
+    expect(await statuses(3, signed)).toEqual({ 200: 3 });
+  }, 60_000);
+});
+
+describe("Meta's webhook", () => {
+  const { path, refused, body, sign, forged } = META;
+  const signed = (app: App, from: { address?: string; host?: string } = {}) => {
+    const text = body();
+    return post(app, path, text, sign(text), from);
+  };
 
   it('refuses an unsigned flood with 429 past the limit, with no body read and no statement', async () => {
     const app = newApp();
@@ -178,11 +209,11 @@ describe.each(ROUTES)('POST $path', ({ path, refused, byHost, body, sign, forged
     expect(await statuses(3, () => signed(app))).toEqual({ 200: 3 });
   });
 
-  it(`counts ${byHost ? 'per hostname' : 'the same on every hostname'}`, async () => {
+  it('counts the same on every hostname', async () => {
     const app = newApp();
     await statuses(SIGNATURE_FAILURES_PER_MINUTE, () => post(app, path, body(), forged));
     const elsewhere = await post(app, path, body(), forged, { host: 'elsewhere.erp.test' });
-    expect(elsewhere.status).toBe(byHost ? refused : 429);
+    expect(elsewhere.status).toBe(429);
   });
 });
 

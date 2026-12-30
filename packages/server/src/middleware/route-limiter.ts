@@ -178,8 +178,9 @@ export interface OpenRouteLimit {
  * the source's `EDGE_LIMITS`; message polling is not limited here (many visitors share one NAT
  * address; the session token and the database counters bound it). `/api/pay/*` names its
  * tenant by hostname; each opening may call the payment provider. `/api/v1/*` bounds guessing at
- * API keys: it knows neither a raised `rate.tenant` nor `observe`. The two webhooks one sender posts
- * to for every tenant are left out (`SIGNED_ROUTE_LIMITS`). A later open route adds its row here.
+ * API keys: it knows neither a raised `rate.tenant` nor `observe`. Two webhooks one sender posts to
+ * for every tenant are left out: Meta's counts refused signatures (`SIGNED_ROUTE_LIMITS`), that of the
+ * tenants' payments nothing (the reason stands there). A later open route adds its row here.
  */
 export const OPEN_ROUTE_LIMITS: readonly OpenRouteLimit[] = [
   {
@@ -279,15 +280,23 @@ export interface SignedRouteLimit extends Omit<FailedAuthLimit, 'refuse'> {
 }
 
 /**
- * The webhooks one sender posts to for every tenant, from few addresses, and that check the
- * signature before anything is read: any count of all calls would refuse signed events in a busy
- * minute (finding TADY-F8). So only refused signatures are counted.
+ * A webhook one sender posts to for every tenant, from few addresses, checks the signature before
+ * anything is read: a count of all calls would refuse signed events in a busy minute (finding
+ * TADY-F8), so only refused signatures are counted. Only for a provider that proves an address
+ * before it posts there, as Meta does with its handshake. Never for Stripe's two webhooks
+ * (`/api/auth/stripe/webhook`, `/api/hooks/payments`): anybody can enter our address in a Stripe
+ * account of their own, and Stripe then posts events signed with their secret from the addresses
+ * ours come from. Any count of those would refuse our own events.
  */
 export const SIGNED_ROUTE_LIMITS: readonly SignedRouteLimit[] = [
-  { call: 'POST /api/auth/stripe/webhook', refusedStatus: 400, keyByHost: false },
-  { call: 'POST /api/hooks/payments', refusedStatus: 400, keyByHost: true },
-  { call: 'POST /api/inbox/hooks/meta', refusedStatus: 401, keyByHost: false },
-].map((row) => ({ ...row, max: SIGNATURE_FAILURES_PER_MINUTE, windowSeconds: 60 }));
+  {
+    call: 'POST /api/inbox/hooks/meta',
+    refusedStatus: 401,
+    max: SIGNATURE_FAILURES_PER_MINUTE,
+    windowSeconds: 60,
+    keyByHost: false,
+  },
+];
 
 /**
  * The middleware of `SIGNED_ROUTE_LIMITS`, a limiter per row. It is mounted before the stage that
