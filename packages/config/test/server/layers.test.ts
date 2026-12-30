@@ -288,6 +288,28 @@ describe('layersOf', () => {
     expect(await layersOf(pins(late), at)).toHaveLength(1);
   });
 
+  it('fault: a word that does not fit is logged once, with the version and never the text', async () => {
+    const long = 'enormous'.repeat(40);
+    const pack = changed(own.pack, 3, (copy) => {
+      const { words } = copy.pack as unknown as {
+        words: { unit: { en: Record<string, string> } };
+      };
+      for (const form of Object.keys(words.unit.en)) words.unit.en[form] = long;
+    });
+    await publishLayer(pack);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const at = place();
+      const [layer] = await layersOf(pins(own.alpha, pack), at);
+      await layersOf(pins(own.alpha, pack), at);
+      expect(objectOf(layer as RawLayer, 'alpha_units').body.title.en).toBe('Units');
+      const line = JSON.stringify({ msg: 'config.layer_words', ...pinOf(own.alpha) });
+      expect(logged.mock.calls).toEqual([[line]]);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
   it('one call: 12 layers are loaded with one statement', async () => {
     const twelve = Array.from({ length: 9 }, () => baseWith({}, null));
     for (const raw of twelve) await publishLayer(raw);
