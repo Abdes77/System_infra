@@ -60,6 +60,7 @@ import { signInAs, testApp } from '../../packages/server/src/testing.ts';
 import {
   billingUserTenant,
   FULL_BUDGET,
+  platformSql,
   setBilling,
   usePolicy,
 } from '../../packages/server/test/billing/advance-support.ts';
@@ -77,7 +78,7 @@ const DAY = 86_400_000;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const say = (line: string) => console.log(line);
 
-/** The cases of KB3: each sets a tenant's overdue payment or trial end relative to now. */
+/** The cases of KB3: each sets a tenant's overdue payment, trial end or cancelled subscription relative to now. */
 export const CASES = [
   ...Array.from({ length: 14 }, (_, d) => `pd${d}`),
   'restricted',
@@ -86,7 +87,19 @@ export const CASES = [
   'trial1',
   'trialEnded',
   'closed',
+  'ending',
+  'endedHeld',
+  'endedOpen',
+  'ended',
 ] as const;
+
+/** A cancelled subscription of a case: its last paid day, whether it is over, and its hold (SPEC D6). */
+const CANCELLED: Record<string, { endsInDays: number; over: boolean; hold: string | null }> = {
+  ending: { endsInDays: 20, over: false, hold: null },
+  endedHeld: { endsInDays: -40, over: true, hold: "'infinity'" },
+  endedOpen: { endsInDays: -40, over: true, hold: "now() + interval '14 days'" },
+  ended: { endsInDays: -3, over: true, hold: null },
+};
 
 /** The billing dates of a case at `now`: the policy is 14 days grace, shut after 30, trial read-only 30. */
 export function billingOf(
@@ -112,6 +125,28 @@ export function billingOf(
     default:
       throw new Error(`unknown case "${kase}"`);
   }
+}
+
+/** Sets the billing dates of `tenantId` and, for a case of a cancelled one, its subscription and hold. */
+async function setCase(tenantId: string, kase: string, now: number): Promise<void> {
+  const cancelled = CANCELLED[kase];
+  if (!cancelled) return setBilling(tenantId, billingOf(kase, now));
+  const end = new Date(now + cancelled.endsInDays * DAY);
+  await platformSql(
+    `insert into auth.subscription
+       (id, plan, reference_id, stripe_subscription_id, status, seats, period_start, period_end,
+        cancel_at_period_end, ended_at)
+     values (gen_random_uuid(), 'standard', $1::uuid, 'sub_kb_' || $1::text, $2, 1,
+             $3::timestamptz - interval '30 days', $3::timestamptz, true, $4::timestamptz)`,
+    [tenantId, cancelled.over ? 'canceled' : 'active', end, cancelled.over ? end : null],
+  );
+  if (!cancelled.hold) return;
+  await platformSql(
+    `update platform.tenant_billing
+        set end_hold_for = $2::timestamptz, end_hold_at = now(), end_hold_until = ${cancelled.hold}
+      where tenant_id = $1::uuid`,
+    [tenantId, end],
+  );
 }
 
 /** Lines of stdin, one at a time. */
@@ -315,7 +350,7 @@ async function seed(config: { past: string[]; fresh: string[] }): Promise<void> 
   }
   await usePolicy(out.map((t) => t.tenantId));
   const now = Date.now();
-  for (const t of out.filter((x) => x.past)) await setBilling(t.tenantId, billingOf(t.case, now));
+  for (const t of out.filter((x) => x.past)) await setCase(t.tenantId, t.case, now);
   say(`KB_TENANTS ${JSON.stringify(out)}`);
 }
 
@@ -335,7 +370,7 @@ async function sweep(config: { waves: { tenantId: string; case: string }[][] }):
     if (command !== 'run') throw new Error(`unknown command "${command}"`);
     const wave = config.waves[n] ?? [];
     const now = Date.now();
-    for (const w of wave) await setBilling(w.tenantId, billingOf(w.case, now));
+    for (const w of wave) await setCase(w.tenantId, w.case, now);
     n += 1;
     t += BILLING_ADVANCE_EVERY_MS;
     const at = t;

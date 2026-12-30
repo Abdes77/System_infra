@@ -3372,3 +3372,15 @@ fails unless this table has a row for that KPI.
 | 2026-12-29 | TUI18S24 | K6 | navigation p95 57.3 ms; shell 344.85 kB gzip | target met; visited p95 57.3 ms, hovered p95 52 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-30 | TUI18 | K6 | navigation p95 73.7 ms; shell 345.44 kB gzip | target met; visited p95 73.7 ms, hovered p95 68.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TPO10S15 | TPO10-K1 | 38 of 38 (100 %) | target met; packages/posts-wire-meta/test/recorded.test.ts; Meta was not called |
+| 2026-12-30 | TUI26S02b | KB1 | 30.84 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 227.1 s) |
+| 2026-12-30 | TUI26S02b | KB2 | 100 % (685 of 685 cases pass) | target met; pnpm kpi:billing (whole run 227.1 s) |
+| 2026-12-30 | TUI26S02b | KB3 | 174 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 227.1 s) |
+| 2026-12-30 | TUI26S02b | KB-trial | card-less trial signup 0.2 s (signup.start, code, signup.verify, hand-off), provisioning 0.14 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-30 | TUI26S02b | KB1 | 30.81 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 210.3 s) |
+| 2026-12-30 | TUI26S02b | KB2 | 100 % (685 of 685 cases pass) | target met; pnpm kpi:billing (whole run 210.3 s) |
+| 2026-12-30 | TUI26S02b | KB3 | 174 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 210.3 s) |
+| 2026-12-30 | TUI26S02b | KB-trial | card-less trial signup 0.19 s (signup.start, code, signup.verify, hand-off), provisioning 0.13 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-30 | T06BS12 | KB1 | 30.82 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 206.8 s) |
+| 2026-12-30 | T06BS12 | KB2 | 100 % (685 of 685 cases pass) | target met; pnpm kpi:billing (whole run 206.8 s) |
+| 2026-12-30 | T06BS12 | KB3 | 174 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 206.8 s) |
+| 2026-12-30 | T06BS12 | KB-trial | card-less trial signup 0.17 s (signup.start, code, signup.verify, hand-off), provisioning 0.12 s | information for K5 (inside its targets); pnpm kpi:billing |

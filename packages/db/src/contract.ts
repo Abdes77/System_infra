@@ -216,9 +216,10 @@ export interface BillingAdvance {
 }
 /**
  * The kinds of billing notice (`platform_api.billing_notices_claim`, docs/design/part-06.md
- * 3.3): a reminder of an overdue payment, a reminder before a trial ends, and the entry into
- * `restricted`, `shut` or `closed`. The database also claims `ending` and `ended` (migration 5991): a
- * server that does not know a kind leaves its notice alone, and it is claimed again after an hour.
+ * 3.3): a reminder of an overdue payment, a reminder before a trial ends, the entry into
+ * `restricted`, `shut` or `closed`, and of a subscription that is over (migration 5991): until when the
+ * workspace is open (`ending`) and that access ended (`ended`). A server that does not know a kind leaves
+ * its notice alone, and it is claimed again after an hour.
  */
 export const BILLING_NOTICE_KINDS = [
   'payment_failed',
@@ -226,6 +227,8 @@ export const BILLING_NOTICE_KINDS = [
   'restricted',
   'shut',
   'closed',
+  'ending',
+  'ended',
 ] as const;
 export type BillingNoticeKind = (typeof BILLING_NOTICE_KINDS)[number];
 /**
