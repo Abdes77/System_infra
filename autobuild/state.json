@@ -6,12 +6,13 @@
   "lean": true,
   "current": {
     "id": "TADYS17",
-    "phase": "build",
+    "phase": "review",
     "attempt": 2,
     "base": "e4ec927c4645581e40c2d635c1a64b685d84b470",
     "issued": false,
-    "issued_at": "2026-12-30T03:29:39Z",
-    "idle": 0
+    "issued_at": "2026-12-30T03:30:16Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TADYS01": {
@@ -315,7 +316,7 @@
     "TADYS16",
     "TADYS17"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01R5dgxgQGUGmZcGt8NVMF6b",
   "runner_started_at": "2026-12-22T00:47:01Z",
   "taken_over_at": "2026-12-30T03:30:14Z",
   "last_failure": {
