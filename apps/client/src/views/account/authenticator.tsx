@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { myTenantsQuery } from '../../api';
 import { PASSWORD_PATH } from '../../next-path';
+import { useEmptied } from '../../use-emptied';
 import { KeptCodes } from '../backup-codes';
 import type { AccountFacts } from '.';
 import { newBackupCodes, removeAuthenticator } from './account-calls';
@@ -32,6 +33,24 @@ export function AuthenticatorSection({ account }: { account: AccountFacts }) {
   const [codes, setCodes] = useState<string[] | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const { busy, said, setSaid, run } = useCall();
+  useEmptied(field);
+  /** New codes are asked for: with the answer the old ones are dead, and only this page has them. */
+  const making = useRef(false);
+  useBlocker({
+    shouldBlockFn: ({ next }) => making.current && next.pathname !== '/login',
+    enableBeforeUnload: () => making.current,
+    disabled: !busy,
+  });
+
+  async function make(password?: string) {
+    making.current = true;
+    try {
+      const out = await newBackupCodes(password);
+      return out.is === 'lost' ? { is: 'codesLost' as const } : out;
+    } finally {
+      making.current = false;
+    }
+  }
 
   const ask = (what: typeof asked) => {
     setSaid(null);
@@ -45,7 +64,7 @@ export function AuthenticatorSection({ account }: { account: AccountFacts }) {
       const out =
         asked === 'remove'
           ? { is: await removeAuthenticator(password) }
-          : await newBackupCodes(password);
+          : await make(password);
       if (!live()) return 'ok';
       if (out.is === 'wrongPassword') {
         if (field.current) {

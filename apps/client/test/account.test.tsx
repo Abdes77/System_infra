@@ -234,6 +234,53 @@ describe('the two questions of the authenticator', () => {
     for (const code of CODES) expect(app.text()).not.toContain(code);
   });
 
+  it('new codes whose answer is lost: says that the old ones may be dead, and asks again', async () => {
+    fake.facts.authenticator = true;
+    fake.facts.password = false;
+    const app = await open();
+    script[CODES_PATH] = [new TypeError('Failed to fetch'), good(CODES_PATH)];
+    await app.press(T.authenticator.newCodes, app.section(T.authenticator.title));
+    await app.press(T.authenticator.newCodes);
+    expect(app.dialog()?.textContent).toContain(T.problem.codesLost);
+    await app.press(T.authenticator.newCodes);
+    for (const code of CODES) expectText(app, code);
+  });
+
+  it('is not left while new codes are on their way, also with the question closed', async () => {
+    fake.facts.authenticator = true;
+    fake.facts.password = false;
+    const app = await open();
+    let answer = (_: Response) => {};
+    script[CODES_PATH] = [new Promise<Response>((resolve) => (answer = resolve))];
+    const unload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(unload()).toBe(false);
+    await app.press(T.authenticator.newCodes, app.section(T.authenticator.title));
+    await app.press(T.authenticator.newCodes);
+    await app.press(en.common.cancel);
+    expect(app.dialog()).toBeNull();
+    expect(unload()).toBe(true);
+    await act(async () => app.router.history.push('/'));
+    await settle();
+    expect(app.router.state.location.pathname).toBe('/account');
+    await act(async () => answer(good(CODES_PATH)));
+    await settle();
+    for (const code of CODES) expectText(app, code);
+  });
+
+  it('a typed password goes when the browser leaves the page', async () => {
+    fake.facts.authenticator = true;
+    const app = await open();
+    await app.press(T.authenticator.remove, app.section(T.authenticator.title));
+    const field = document.querySelector<HTMLInputElement>('#account-password');
+    if (field) field.value = 'typed';
+    await act(async () => window.dispatchEvent(new Event('pagehide')));
+    expect(field?.value).toBe('');
+  });
+
   it('forgets codes, questions and typed text when another person signed in meanwhile', async () => {
     fake.facts.authenticator = true;
     fake.facts.password = false;

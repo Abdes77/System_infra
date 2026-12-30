@@ -90,21 +90,21 @@
     "secondFactor": {
       "title": {
         "checking": "Checking your sign-in",
-        "code": "Enter your authenticator code",
+        "code": "Enter the code from your authenticator app",
         "backup": "Enter a backup code",
         "intro": "Set up an authenticator app",
         "password": "Confirm your password",
         "scan": "Scan the QR code",
         "codes": "Save your backup codes",
         "ended": "Sign in again",
-        "unavailable": "An authenticator cannot be set up here",
+        "unavailable": "An authenticator app cannot be set up here",
         "already": "You already have an authenticator app"
       },
       "hint": {
         "checking": "One moment, please.",
         "code": "Open your authenticator app and enter the code it shows for this account.",
-        "backup": "Enter one of the backup codes you saved when you set up your authenticator. Each code works once.",
-        "backupOnly": "The set-up of your authenticator was not finished, so its codes do not work yet. Sign in with one of the backup codes you saved.",
+        "backup": "Enter one of the backup codes you saved when you set up your authenticator app. Each code works once.",
+        "backupOnly": "The set-up of your authenticator app was not finished, so its codes do not work yet. Sign in with one of the backup codes you saved.",
         "intro": "This workspace asks for a second step at sign-in. You need an authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator.",
         "password": "Enter the password of your account.",
         "scan": "Scan this code with your authenticator app, then enter the code the app shows.",
@@ -151,9 +151,9 @@
         "tooMany": "There were too many wrong codes. Sign in again to get a new try.",
         "locked": "There were too many wrong codes. Wait 15 minutes, then sign in again.",
         "networkRefused": "This workspace does not allow sign-in from your network. Signing in again from here does not help: use an allowed network, or ask your workspace's administrator.",
-        "elsewhere": "Your authenticator was already set up elsewhere. Sign in again and use its code.",
-        "maybeSetUp": "Your sign-in ended before the set-up was confirmed. Your authenticator may already be set up: keep these codes and sign in again.",
-        "tooOld": "To set up an authenticator you must have signed in a moment ago. Sign in again, then start the set-up once more."
+        "elsewhere": "Your authenticator app was already set up elsewhere. Sign in again and use its code.",
+        "maybeSetUp": "Your sign-in ended before the set-up was confirmed. Your authenticator app may already be set up: keep these codes and sign in again.",
+        "tooOld": "To set up an authenticator app you must have signed in a moment ago. Sign in again, then start the set-up once more."
       },
       "back": "Go back",
       "notNow": "Not now",
@@ -229,7 +229,7 @@
       "fresh": "This needs a recent sign-in. Sign in again here: what you typed on the page stays.",
       "accepts": "This workspace does not accept the way you signed in. It accepts: {{ways}}. Sign in again here: what you typed on the page stays.",
       "acceptsOther": "This workspace does not accept the way you signed in. Sign in again here with one it accepts: what you typed on the page stays.",
-      "code": "Your authenticator is asked for as well. Until you enter its code you are signed out; what you typed on the page stays.",
+      "code": "The code from your authenticator app is asked for as well. Until you enter it you are signed out; what you typed on the page stays.",
       "leavesApp": "This workspace takes no way of signing in that works inside the app. If you sign in below, the app leaves this page: what you typed and did not save is lost.",
       "newTab": "The ways below open a new tab. Sign in there, then come back here.",
       "signedOut": "You are signed out at the moment. Enter the code, or leave this page. What you typed here is then lost.",
@@ -337,6 +337,7 @@
         "support": "This cannot be done while support is signed in as this person.",
         "wait": "Too many tries. Wait a moment, then try again.",
         "lost": "The server did not answer. It may have been done all the same: check the page, then try again.",
+        "codesLost": "The server did not answer. Your old backup codes may no longer work: ask for new ones again.",
         "general": "That did not work. Try again.",
         "again": "You are signed in. Press again.",
         "exists": "This device already has a passkey for your account.",
@@ -10067,7 +10068,7 @@
       "title": "Second step",
       "help": "After the first step, a person confirms with a code from an authenticator app. A passkey counts as both steps.",
       "optional": "Optional",
-      "optionalHelp": "Each person decides on their account page.",
+      "optionalHelp": "Each person decides under “Account security”.",
       "required": "Required",
       "requiredHelp": "Whoever has none sets one up at the next sign-in.",
       "unavailable": "Authenticator apps are not available here."
@@ -10130,7 +10131,7 @@
       "unsaved": "Pages that are open in those sign-ins lose what was typed and not saved.",
       "required": "Everybody without a second step is signed out and sets one up at the next sign-in.",
       "requiredLater": "Whoever has no second step yet sets one up at the next sign-in.",
-      "passkeys": "Passkeys are then the only way in: members without one add it on their account page first."
+      "passkeys": "Passkeys are then the only way in: members without one add it under “Account security” first."
     },
     "saved": {
       "ended_one": "Saved. {{count}} sign-in was ended.",

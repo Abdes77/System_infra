@@ -1,4 +1,22 @@
-# TUI01, part B: chain A goes on, 29 December 2026. This part is current
+# TUI01, part B: stopped by order 1206, 30 December 2026, 18:00 UTC. This part is current
+
+Chain A's session session_016VpDmnFsUEMx5GCniGwUhX stopped; the track is released on the board. Branch `claude/final-build-tui01-f-a`, draft pull request 327. 14 of 17 steps are closed (S10 to S20 with S14b, S14c, S17b), each reviewed; main 44b7b2e62c is merged and reviewed (`MERGE_B3*.md`).
+
+**What S21 still needs:** its builder was stopped in the middle; its work is in the last commit, UNFINISHED, with no report: which of its tests ran is not known, nothing of it counts as passed, and nothing of it is reviewed. The next builder checks and finishes it (`harden.spec.ts` for points 1 to 5, the pictures of point 7 anew, since `.tmp` is lost, the reading of the texts, the table of point 8, the whole `pnpm test:e2e`, every command under "Done when", the report); then the review (Fable) and the full run of S21, which is local (S22 compares its record).
+
+1. **The whole run of S13 to S20** is GitHub's run 52800768187 on 0e435d06fc (the last commit before S21's work). It was still going at the stop; nobody has read its result. S21's gate asks for it. Every job green: record it for that commit (the script reads HEAD, so in a worktree of its own):
+   `git branch s20-proof 0e435d06fc && git worktree add -b s20-run ../s20 0e435d06fc && cd ../s20 && git branch -u s20-proof && node autobuild/steps/tui01-checks.mjs github TUI01S20`,
+   then copy `../s20/autobuild/handoff/TUI01/TUI01S20-full.json` to the same place here and to `.tmp/`. A red job: read it first; a chance red outside the track gets its one re-run; anything of ours is repaired, and the run made again.
+2. Take over: a copy of the branch as COORDINATION.md section 2 says, `branch` and the session line in `plan.json`, `node autobuild/ab.mjs takeover`, `watchdog`, `resume`, `start`. It issues S21's build anew (attempt 1); tell the builder that unfinished work is in the tree.
+3. Main is at 4695771d6c already (TUI19: the staff console, which S18 changed too). Merge it only BETWEEN two steps, before S22 at the latest, with its review; first take the repaired `ab.mjs` (orders 1199, 1203, 1207: 8e16c6c9d0, pull request 329).
+4. A review's report needs a line that begins `Ran: `; look before the gate (it cost S18 and S20 a try each). A push while pull request 327 is open starts a run of every job: `[skip ci]` in the last message, unless the run is wanted.
+5. After S21: S22 (readings), S23 (documents), then CHAIN.md step 6: archive to `autobuild/archive/TUI01/`, delete `autobuild/specs/TUI01/`, the text of 327 written in full, out of draft, the lane.
+
+For the pull request, "not verified": staff passkeys by hand on a local stack (the server's file is protected; the browser test maps the address); the ended session on `/shared/<id>` in a browser; a sign-in begun on the signup page by somebody with an authenticator (unit tests only); the texts for `method_not_allowed` and `NETWORK_NOT_ALLOWED` on the platform address (unit tests only). Low findings on the server, left: S17's report, three points; the contrast 4.15:1 of red text in the design pack `compact-dark-topbar` (S15's review).
+
+---
+
+# TUI01, part B: chain A goes on, 29 December 2026. Replaced by the part above
 
 Branch `claude/final-build-tui01-f-a` (a copy of chain F's), session session_016VpDmnFsUEMx5GCniGwUhX, taken over with `ab.mjs takeover`. The pause of 25 December is over.
 - Main 5067f0a71 is merged (no conflict); typecheck, lint and check exit 0 on the joined code. First load 344.46 kB (`shell-now.json`).

@@ -67,8 +67,8 @@ declare module '@tanstack/react-router' {
 
 /** `path` with the keys of `search` that a next page is told; `error` has been read by then. */
 function signinHref(path: string, search: SigninSearch): string {
-  const { next, shared, workspace, method, remember, again, setup } = search;
-  const query = Object.entries({ next, shared, workspace, method, remember, again, setup })
+  const { next, shared, workspace, method, remember, again, setup, back } = search;
+  const query = Object.entries({ next, shared, workspace, method, remember, again, setup, back })
     .filter(([, value]) => value !== undefined)
     .map(([key, value]) => `${key}=${encodeURIComponent(value as string)}`)
     .join('&');
@@ -77,15 +77,15 @@ function signinHref(path: string, search: SigninSearch): string {
 
 /** The address of the second-factor page that leads on as `search` says. */
 export const secondFactorHref = (search: SigninSearch): string =>
-  signinHref(SECOND_FACTOR_PATH, signinSearch({ ...search, again: undefined }, true));
+  signinHref(SECOND_FACTOR_PATH, signinSearch({ ...search, again: undefined, back: undefined }, true));
 
 /** The address of the sign-in page that leads on as `search` says. */
 export const loginHref = (search: SigninSearch): string =>
-  signinHref('/login', signinSearch({ ...search }));
+  signinHref('/login', signinSearch({ ...search, back: undefined }));
 
 /** The address of the page that sets a password, with the same way on. */
 export const passwordHref = (search: SigninSearch): string =>
-  signinHref(PASSWORD_PATH, signinSearch({ ...search }));
+  signinHref(PASSWORD_PATH, signinSearch({ ...search, back: undefined }));
 
 /**
  * The link from a workspace that takes no passwords to the platform's page that sets one. It names
@@ -270,10 +270,15 @@ export const SIGNED_IN_PATH = '/signed-in';
 /** The longest path a provider or the platform page is given to come back with, once encoded. */
 const CALLBACK_MAX_LENGTH = 512;
 
-/** The page a provider leads back to: `/login` with the workspace and the wanted path, if it fits. */
-export function callbackPath({ workspace, next }: SigninSearch): string {
-  const path = loginHref({ workspace, next });
-  return path.length <= CALLBACK_MAX_LENGTH ? path : loginHref({ workspace });
+/**
+ * The page a provider leads back to: `/login` with the workspace, the number of this start and the
+ * wanted path, if it fits. Nobody but the provider's way back brings the number: a person who gave
+ * up and came back another way has none in the address.
+ */
+export function callbackPath({ workspace, next, back }: SigninSearch): string {
+  const to = (path?: string) =>
+    signinHref('/login', signinSearch({ next: path, workspace, back }));
+  return to(next).length <= CALLBACK_MAX_LENGTH ? to(next) : to();
 }
 
 /**

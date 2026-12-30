@@ -89,6 +89,8 @@ export function SecondFactorPage() {
   const epoch = useRef(0);
   /** Calls without an answer, one after the other. */
   const lost = useRef(0);
+  /** A first code is on its way: with its answer the backup codes count, and only this page has them. */
+  const confirming = useRef(false);
   /** A first code of this secret got no answer: the server may have accepted it. */
   const maybeAccepted = useRef(false);
   /** Whose session was here when the page asked: read only where that matters. */
@@ -134,6 +136,16 @@ export function SecondFactorPage() {
         calling.current = false;
         setBusy(false);
       }
+    }
+  }
+
+  /** Asks what decides whether the backup codes count; the page is not left meanwhile. */
+  async function decisive<T>(work: Promise<T>): Promise<T> {
+    confirming.current = true;
+    try {
+      return await work;
+    } finally {
+      confirming.current = false;
     }
   }
 
@@ -299,7 +311,7 @@ export function SecondFactorPage() {
    * same: the backup codes are shown unless the session says it did not.
    */
   async function settle(out: Refusal, codes: string[], live: () => boolean): Promise<void> {
-    const state = await wasSetUp();
+    const state = await decisive(wasSetUp());
     if (!live()) return;
     if (!state) {
       setUnsettled(out);
@@ -327,7 +339,7 @@ export function SecondFactorPage() {
 
   const confirm = (code: string, codes: string[]) =>
     run(async (live) => {
-      const out = await verify('verify-totp', code);
+      const out = await decisive(verify('verify-totp', code));
       if (!live()) return;
       if (out.is === 'ok') return show({ name: 'codes', codes, signedIn: true });
       if (out.is === 'lost') {
@@ -396,13 +408,14 @@ export function SecondFactorPage() {
   // The backup codes are shown once: nobody leaves them by accident.
   useBlocker({
     shouldBlockFn: () => {
+      if (confirming.current) return true;
       if (savedNow.current) return false;
       setReminded((n) => n + 1);
       box.current?.focus();
       return true;
     },
-    enableBeforeUnload: () => !savedNow.current,
-    disabled: view.name !== 'codes',
+    enableBeforeUnload: () => confirming.current || !savedNow.current,
+    disabled: view.name !== 'codes' && view.name !== 'scan',
   });
 
   function submit(event: FormEvent): void {
