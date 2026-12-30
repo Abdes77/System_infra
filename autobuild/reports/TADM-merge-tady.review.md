@@ -128,3 +128,40 @@ Ran:
 
 Read:
 - `packages/server-admin/test/tenant-access/logged.test.ts` (its head, the entries of `lifecycle/delete.ts`, the guard cases); main's diff of `audit.ts`, `export-columns.ts`, `procedures/index.ts`, `platform-api.ts`, `db/src/contract.ts`, the three `index.ts`.
+
+## Third look: main ce3475a2dd and the exports
+
+Looked at HEAD fef4125781 (parents 86684f2f3c ours, ce3475a2dd main; base 0a1f28e748) by reading only: no test, phase or typecheck was run.
+
+**The merge.** Nothing wrong found, nothing changed.
+- Files: every file main changed alone (153) is in the result as on main, every file we changed alone (424) as on our side; no file of
+  either parent is missing but `autobuild/specs/TIP10/SPEC.md`, which main moved to `autobuild/archive/TIP10/SPEC.md` (there in the
+  result); the result holds no file that neither parent has.
+- The eight files both sides changed: no added line of either side is missing and no line stands in the result that neither parent has
+  (but the two meant ones of the baseline); the line counts add up in each (`docs/DECISIONS.md` 18,825 + 264 + 114 = 19,203,
+  `docs/ARCHITECTURE.md` 17,030, `docs/THREAT_MODEL.md` 2,210, `autobuild/FINDINGS.md` 1,028, both locale files 9,763, the lock file
+  12,992). `docs/DECISIONS.md`: the three places hold both sides, ours first, each with its blank line before the next heading.
+- Locale files: no doubled key in `en.json` or `ar-XB.json`, 7,435 texts in each.
+- `tools/test/count-baseline.json`: the result is exactly our baseline with main's 22 changed entries (19 new files, 3 changed) put
+  in, none of which we had changed; 3,543 files; the tests of the files add up to the stated 161,613 (161,021 + 592) and the skipped to
+  89; in every file the names add up to its count; every entry has its file in the tree; the keys are in order.
+  Not mended, because an entry comes from a test report and nothing may run now: five test files of ours have no entry yet and so are
+  not guarded against a lost test: `packages/server-admin/test/export-delete/delete-both-money.test.ts` (this review's, 6 tests),
+  `packages/permissions/test/matrix/part-41.test.ts`, and `deposit-need`, `details-procedures` and `invoice-rules` under
+  `packages/server/test/advertising/managed/`. The guard only proves that no test of the baseline was lost, so it does not fail for them;
+  the reports of the full run that is under way can give their entries.
+
+**The exports (f86a91a5ee).** `packages/server/src/advertising/managed/index.ts` holds the ten statements that stood in
+`packages/server/src/index.ts`, word for word but for the paths: the same 25 names, the same eight of them as types. `@erp/server` gave
+out 229 names before and gives 204 by name plus these 25 now, the same set, none twice. No clash: it is the only `export *` of
+`index.ts`, none of the 25 names stands in `index.ts` any more, the one thing declared there is `StripeClient`, and no file under
+`managed/` has an `export *` of its own. Main did not touch `index.ts` in this merge. Whether the bundler's tree-shaking or the
+dependency rules treat the star differently was not run.
+
+Ran:
+- `git show --remerge-diff HEAD`; the trees of both parents and the result compared; for the shared files the added lines of each side
+  and the lines of neither parent; a script that rebuilds the baseline from ours and main's changed entries and adds it up; a script that
+  lists the exported names of `index.ts` before f86a91a5ee and now.
+
+Read:
+- `packages/server/src/advertising/managed/index.ts`, the diff of `packages/server/src/index.ts` in f86a91a5ee, the head of `tools/test/count.mjs`.
