@@ -125,10 +125,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 afterAll(async () => {
-  for (const close of undo) close();
-  removeTestKindForTests(KIND.key);
-  await emptyYears();
-  await release?.();
+  try {
+    for (const close of undo) close();
+    removeTestKindForTests(KIND.key);
+    await emptyYears();
+  } finally {
+    await release?.();
+  }
   await sql('delete from platform.experiment_totals where test_id = any($1::uuid[])', [made]);
   await deleteTests(made);
 });
