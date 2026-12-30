@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-23T21:20:39Z",
   "runner": "016VpDmnq3mEQTFeFkgjKumt",
   "lean": true,
@@ -266,5 +266,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI19S15b.md) says:\nTUI19S15b, acceptance. Measured on 30 December 2026 (12:08 to 13:01 UTC) on `ae6177993c`, one command after the other. Two things do not hold:\n\n1. **`test:pwa` is red:** stopped at its 60 s limit. Without the limit all 19 tests pass, in 82.9 s.\n2. **The check `views` is red:** `apps/admin/src/routes/waves/wave/targets-view.tsx` imports the staff API (QU19.20). Our merge commit `e67ef38d19` added that import.\n\nAlso: the workspace spec read 22.4 s of its 22 s in its first run (19.7 and 19.7 s in two further runs).\n\nVerify: not run, no code changed\n\nThe run that stands for this content is the one after the review of S15a, on `a0f1752ed7`: log `.tmp/TUI19S15a-review-verify.log`, last line `exit 0 in 4610 s`, 4610 s, 163,002 tests passed (89 skipped), and the review of S15a records it as `Verify: exit 0`. The diff of the code (without `autobuild`, `docs`, `*.md`, `tools/accept`) from `a0f1752ed7` and from `47fd2d1354` to `HEAD` is empty.\n\n## The two red items\n\n### test:pwa\n\n`pnpm accept:run --only test:pwa --strict`: exit 1, `fail 60 s test:pwa`, `timed out after 60 s` while test 11 of 19 had just passed. This is the recorded entry. No assertion was red.\n\nOne more run for the spread, `t",
     "log": null,
     "at": "2026-12-30T15:11:53Z"
-  }
+  },
+  "finished_at": "2026-12-30T15:12:04Z"
 }
