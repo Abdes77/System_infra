@@ -113,6 +113,9 @@ const KEYS = [
   'intake.monday',
   'intake.documents',
   'assistant.share',
+  'intake.google_sheets',
+  'intake.google_contacts',
+  'intake.microsoft_contacts',
   'invoicing.core',
   'finance.tax_provider',
 ] as const;

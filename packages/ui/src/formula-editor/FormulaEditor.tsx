@@ -20,6 +20,9 @@ import type { FormulaCheckResult, FormulaEditorProps, FormulaIssueView } from '.
 
 /** Suggestions drawn at a time. */
 const SHOWN = 8;
+/** The bar the shell may have at the bottom lies over the page: a suggestion stops above it. */
+const ABOVE_NAVIGATION =
+  'in-[[data-navigation]:not([data-navigation=side])]:scroll-mb-[calc(4.5rem+1px+max(0.25rem,env(safe-area-inset-bottom)))]';
 const TYPES = new Set([
   'text',
   'number',
@@ -140,6 +143,15 @@ export function FormulaEditor(props: FormulaEditorProps) {
     pending.current = null;
   });
 
+  // The list stands under the text, often below the visible part of a drawer or of the page. The
+  // chosen suggestion is brought into sight when the list opens, after a key and after typing;
+  // `nearest` moves nothing that is visible already, and the pointer chooses nothing by itself.
+  // `value` is here because a longer text moves what stands under it.
+  useEffect(() => {
+    if (!shown) return;
+    document.getElementById(`${listId}-${index}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [shown, listId, index, value]);
+
   // Escape belongs to the open list alone. A drawer or dialog listens on the document while the
   // event goes down, so it is stopped one step earlier, on the window.
   useEffect(() => {
@@ -153,6 +165,35 @@ export function FormulaEditor(props: FormulaEditorProps) {
     window.addEventListener('keydown', stop, true);
     return () => window.removeEventListener('keydown', stop, true);
   }, [shown, close]);
+
+  // The list stands in the page: were it gone as soon as something under it is pressed, that would
+  // move from under the pointer and the press would be lost. So it closes once the press is over;
+  // a touch leaves the text only after the finger is up, just before its click.
+  const pressing = useRef(false);
+  const leave = useCallback(() => {
+    setTimeout(() => {
+      if (!pressing.current && document.activeElement !== area.current) close();
+    });
+  }, [close]);
+  useEffect(() => {
+    if (!shown) return;
+    const down = () => {
+      pressing.current = true;
+    };
+    const up = () => {
+      pressing.current = false;
+      leave();
+    };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    return () => {
+      pressing.current = false;
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+    };
+  }, [shown, leave]);
 
   /** After an edit: a letter, `.` or `"` opens the list; other edits keep or close it. */
   const follow = (text: string, at: number, typed: boolean) => {
@@ -269,7 +310,7 @@ export function FormulaEditor(props: FormulaEditorProps) {
         }}
         onKeyDown={onKeyDown}
         onClick={close}
-        onBlur={close}
+        onBlur={leave}
       />
       <div
         id={listId}
@@ -293,6 +334,7 @@ export function FormulaEditor(props: FormulaEditorProps) {
             aria-setsize={items.length}
             className={cn(
               'flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-sm',
+              ABOVE_NAVIGATION,
               first + i === index && 'bg-accent text-accent-foreground',
             )}
             onClick={() => accept(item)}
