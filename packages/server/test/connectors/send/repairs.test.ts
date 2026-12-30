@@ -629,6 +629,24 @@ describe('beforeRenewal', () => {
   });
 });
 
+it('our manager: a seal that answers too late for the lease: paced, nothing leaves', async () => {
+  const caller = await manager(MINUTE);
+  const before = await caller.state();
+  let isAtTheStart = true;
+  let late = 0;
+  const real = Date.now.bind(Date);
+  // From the start: advertising takes the clock when it is called.
+  vi.spyOn(Date, 'now').mockImplementation(() => real() + late);
+  registerPlatformStop(async () => {
+    if (!isAtTheStart) late = 11_000;
+    isAtTheStart = false;
+    return false;
+  });
+  expect(await caller.send()).toMatchObject(refused('paced', expect.any(Number) as never));
+  expect(reached()).toEqual([0, 0]);
+  expect(await caller.state()).toEqual(before);
+});
+
 // ---------- 2 and 5: what a call may not hold ----------
 
 /** Every way into the sender, with a source that says whether its token was read. */

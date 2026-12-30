@@ -15151,6 +15151,9 @@ person should do is in `autobuild/handoff/TIMPVG/NOTICES.md`.
 - One Google project is one quota for all workspaces together, and the platform has no pace of its own over them.
 - Removing a connection leaves the grant at Google standing. The other way round, removing a `google_calendar` connection
   does revoke at Google and, as far as is known, ends the same person's Sheets and Contacts connections (`signed_out`).
+  So does removing a `google_social` or a `google_ads` connection, when its client is of the same Google project.
+  Each of the three reaches the person's connections in other workspaces too (`autobuild/FINDINGS.md`, TPO1-F1 and
+  TPO1-F2).
 - The pages of `objects` and `fields` are asked by the caller without a pace; a 429 there is `rate_limited`, and the same
   cursor can be asked later.
 - No workflow step can call an operation of either connector: the imports list `sources: ['import']`, `check_access`

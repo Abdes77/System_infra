@@ -45,3 +45,20 @@ For Fable: under a seal, every send with a token about to end claims the lease a
 For the live check: none
 
 Plan changes needed: TPO1S07: `pageRefused` is a member of the call that `sendAsPage` takes (`PageCall`, exported by the door), not a fourth argument; `sendThrough` does not take it. `Connection.vendor` is required.
+
+## Repair after the full verify
+
+The group's full verify was red with one test: `apps/client/test/import-reasons.test.ts`, "has an entry for every code of the sources". It reads the codes out of `packages/server/src/connectors/oauth/refresh.ts` among others, and `oauth_refresh_held`, the answer this step added, had no entry. My run covered the tests of `packages/server` only, so it did not show there.
+
+No import can hear the code today: only the sender hands `mayAsk` in. It got its entry all the same, as main's own passing answers have theirs; the test is unchanged.
+
+- `apps/client/src/views/settings/imports/reasons.ts`: the code, with its next step `imports:reason.oauth_refresh_held.next`.
+- `packages/builder/src/datasource-editor/reasons.ts`: the code in `UPSTREAM_CODES`. Its text `datasources:reason.oauth_refresh_held` is the one the import shows too.
+- `packages/i18n/locales/en.json`: both texts; `ar-XB.json` made by `pnpm i18n:test-language`.
+- One DECISIONS line.
+
+Every other place that names `oauth_refresh_unavailable`, `_paused` or `_busy` was read, and none needs the code: `apps/client/src/views/settings/oauth-accounts.tsx` lists codes stored in the row, and this one is never stored; `intake/sources/run.ts` makes `unavailable` of every transient answer; the refresh job and `connectors/call.ts` hand no `mayAsk` in; the rest are tests and texts about other codes.
+
+Run on the finished work:
+- `pnpm test apps/client/test/import-reasons.test.ts apps/client/test/import-editor.test.tsx apps/client/test/imports.test.tsx apps/client/test/oauth-accounts.test.tsx packages/i18n packages/builder/test/datasource-editor packages/server/test/connectors packages/server/test/intake/sources`: 105 files, 7,099 tests passed.
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each. No full verify, as ordered.

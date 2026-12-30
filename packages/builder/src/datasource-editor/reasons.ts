@@ -40,6 +40,7 @@ export const UPSTREAM_CODES = [
   'oauth_no_refresh_token',
   'oauth_refresh_failed',
   'oauth_refresh_busy',
+  'oauth_refresh_held',
   'oauth_refresh_paused',
   'oauth_refresh_unavailable',
   'oauth_bad_answer',
