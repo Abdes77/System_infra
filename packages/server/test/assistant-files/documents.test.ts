@@ -20,13 +20,14 @@ import {
   registerDocumentReading,
 } from '../../src/adapters/document-reader.ts';
 import type { ObjectStore } from '../../src/adapters/object-store.ts';
+import { FREE_READINGS, PAUSE_MS } from '../../src/assistant/files/asked.ts';
 import {
   attachmentForModel,
   type FileForModel,
   fileForModel,
 } from '../../src/assistant/files/index.ts';
 import { MAX_PICTURE_SIDE } from '../../src/assistant/files/pictures.ts';
-import { addFile, fileStatus } from '../../src/assistant/files/store.ts';
+import { addFile, fileStatus, removeFile } from '../../src/assistant/files/store.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { bytesOf, useLocalStore } from '../files/support.ts';
 import {
@@ -56,7 +57,7 @@ afterAll(async () => {
 });
 
 /** What was read from the store. */
-const probe = vi.hoisted(() => ({ reads: 0 }));
+const probe = vi.hoisted(() => ({ reads: 0, given: 0 }));
 vi.mock('../../src/adapters/object-store.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/adapters/object-store.ts')>();
   return {
@@ -65,9 +66,11 @@ vi.mock('../../src/adapters/object-store.ts', async (importOriginal) => {
       const store = real.objectStore();
       if (!store) return store;
       const probed: ObjectStore = Object.create(store);
-      probed.read = (ref) => {
+      probed.read = async (ref) => {
         probe.reads += 1;
-        return store.read(ref);
+        const bytes = await store.read(ref);
+        probe.given += 1;
+        return bytes;
       };
       probed.readRange = (range) => {
         probe.reads += 1;
@@ -740,6 +743,110 @@ describe('what cannot be read', () => {
       if (isTriedAgain) expect(textsOf(file).lines(1, 1).text).toContain('at last');
       else expect(file).toEqual({ kind: 'other', code });
     }
+  });
+
+  it('a reading that ends late takes the place of no final one, as in another process', async () => {
+    const ready = answer({ pages: [page(1)], lines: [line(1, 1, 'the first')] });
+    const finals: [DocResult, object][] = [
+      [ready, { state: 'ready', code: null, lines: [[1, 'the first']] }],
+      [
+        { ok: false, code: 'encrypted' },
+        { state: 'unreadable', code: 'password', lines: null },
+      ],
+    ];
+    const late: DocResult[] = [
+      { ok: false, code: 'time' },
+      answer({ pages: [page(1)], lines: [line(1, 1, 'the late')] }),
+    ];
+    for (const [final, kept] of finals) {
+      for (const result of late) {
+        const id = await space.upload(pdf);
+        use({ read: async () => ({ ok: false, code: 'time' }) });
+        expect(await addFile(on, id)).toMatchObject({ code: 'too_slow' });
+        let open = () => {};
+        const gate = new Promise<void>((resolve) => {
+          open = resolve;
+        });
+        use({ read: () => gate.then(() => result) });
+        reads = [];
+        const slow = fileStatus(on, id);
+        await vi.waitFor(() => expect(reads).toHaveLength(1));
+        // Another reader object shares nothing with the first, as in another process.
+        use({ read: async () => final });
+        await fileStatus(on, id);
+        expect(await row(id)).toMatchObject(kept);
+        open();
+        const { state, code } = kept as { state: string; code: string | null };
+        expect(await slow).toMatchObject({ state, code });
+        expect(await row(id)).toMatchObject(kept);
+      }
+    }
+  });
+
+  it('a caller who asks in a loop does not start a machine each time', async () => {
+    let fails = true;
+    use({
+      read: async () =>
+        fails
+          ? { ok: false, code: 'time' }
+          : answer({ pages: [page(1)], lines: [line(1, 1, 'at last')] }),
+    });
+    const id = await space.upload(pdf);
+    const held = await space.attached(pdf);
+    const tooSlow = { state: 'unreadable', kind: 'document', code: 'too_slow' };
+    for (let i = 0; i < 10; i++) {
+      expect(await addFile(on, id)).toMatchObject(tooSlow);
+      expect(await attachmentForModel(on, held)).toEqual({ kind: 'other', code: 'too_slow' });
+    }
+    // Three each, and no byte is fetched for the rest.
+    expect([reads.length, probe.reads]).toEqual([2 * FREE_READINGS, 2 * FREE_READINGS]);
+    // Taken back and handed over anew it is the same document.
+    await removeFile(on, id);
+    expect(await addFile(on, id)).toMatchObject(tooSlow);
+    expect(reads).toHaveLength(2 * FREE_READINGS);
+    // Off is told at once.
+    expect(await fileForModel(off, id)).toEqual(OFF);
+
+    const now = performance.now.bind(performance);
+    let later = PAUSE_MS;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now() + later);
+    try {
+      for (let i = 0; i < 3; i++) expect(await fileStatus(on, id)).toMatchObject(tooSlow);
+      expect(reads).toHaveLength(2 * FREE_READINGS + 1);
+      later += PAUSE_MS;
+      fails = false;
+      expect(textsOf(await fileForModel(on, id)).lines(1, 1).text).toContain('at last');
+      expect(textsOf(await attachmentForModel(on, held)).count).toBe(1);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('calls at once for one document share one reading, and each file has its own', async () => {
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    use({
+      read: async ({ bytes }) => {
+        await gate;
+        const text = Buffer.from(bytes).toString();
+        return answer({ pages: [page(1)], lines: [line(1, 1, text)] });
+      },
+    });
+    const spec = (word: string) => ({ contentType: PDF, bytes: bytesOf(`%PDF-1.7 ${word}`) });
+    const one = await space.attached(spec('ONE'));
+    const two = await space.attached(spec('TWO'));
+    probe.given = 0;
+    const calls = [one, one, two, one].map((at) => attachmentForModel(on, at));
+    await vi.waitFor(() => expect(probe.given).toBe(4));
+    open();
+    const texts = (await Promise.all(calls)).map((file) => textsOf(file).lines(1, 1).text);
+    expect(texts.map((text) => /ONE|TWO/.exec(text)?.[0])).toEqual(['ONE', 'ONE', 'TWO', 'ONE']);
+    expect(reads).toHaveLength(2);
+    // Nothing of it is kept: the next call reads anew.
+    await attachmentForModel(on, one);
+    expect(reads).toHaveLength(3);
   });
 
   it('a reader that never answers costs 8 s and says too_slow', async () => {

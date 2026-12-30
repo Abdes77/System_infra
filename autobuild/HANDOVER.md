@@ -60,6 +60,8 @@ GitHub's `e2e` and `verify` on the head of the pull request are the remaining pr
   (`packages/intake-files`) and S01c (`packages/server`) own different files; S01c, S02 and S03 share `assistant/files` and its tests, so each has its own run. If run 5 of S01b (30 December, 09:46 UTC) is green: S01b closes by it.
   If it is red only by a named cause of main: merge the main that holds pull request 315 (it repairs `lock-order.test.ts`), close S01b as owing its run, build S01c, and let S01c's run count for both
   (`SHARED` in `autobuild/checks/whole-runs.mjs`: add `TAS12S01b: 'TAS12S01c'` and let S01a follow it). The random addresses of F-03 and C-1 go to the keeper's repairs 21.
+- **For TAS1, to be told at the end and written by S06** (review of S02): `attachmentForModel` reads a good document anew at each call, and both functions draw its pages anew each time (up to 8 s to read and 8 s to draw in one call).
+  No API procedure reaches them yet, so the assistant's turns must bound this. The bound on failed readings (`assistant/files/asked.ts`) holds per API process.
 
 ## Runs
 

@@ -11110,7 +11110,8 @@ server. `adapters/document-reader.ts` is the place where a reader outside the se
 `reading_off`, and no byte leaves the store, but for the first megabyte of a text, which shows that it is a web page.
 The switch is asked at each call: what was read while it was on is not told while it is off, and its row stays. For a
 document `reading_off`, `reading_failed` (the reader was not to be had) and `too_slow` are not final; the next call reads
-again. `documents.ts` makes the lines: hidden lines are left out by the rule of the import (`visibleLines`), and the rows
+again. Each reading costs a machine, so (`asked.ts`, per API process) calls at once for one document share a reading, and
+after 3 failures in a row it is read at most once a minute; until then its last code is the answer. `documents.ts` makes the lines: hidden lines are left out by the rule of the import (`visibleLines`), and the rows
 of a found table follow the lines of the page they stand on. The first 4 pages without text are drawn by the reader at
 each call of `fileForModel` and `attachmentForModel`, within one 8 seconds, and stand in `pictures`; a page of which the
 reader does not say that nothing is hidden on it is not given. The server only cuts these JPEGs, it decodes none.

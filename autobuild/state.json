@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "1b4d3bca5ecd12ae66c388efb453ad7b6e87d153",
-    "issued": false,
-    "issued_at": "2026-12-30T16:08:48Z",
+    "issued": true,
+    "issued_at": "2026-12-30T16:27:09Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "0576b6f456cf1584f7577bb232a76f915710ad3a"
   },
   "steps": {
     "TAS12S01a": {

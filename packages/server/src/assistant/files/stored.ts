@@ -1,8 +1,10 @@
 // Reads one stored file for the assistant: its bytes from the object store, then its content
-// through the reader of its kind, or as a document when documents are switched on. Never called inside a transaction. Whoever calls it has already
-// decided that the caller may have the file; nothing here checks that, logs or stores.
+// through the reader of its kind, or as a document when documents are switched on. Never called
+// inside a transaction. Whoever calls it has already decided that the caller may have the file;
+// nothing here checks that, logs or stores.
 import { createHash } from 'node:crypto';
 import { type ObjectRef, type ObjectStore, objectStore } from '../../adapters/object-store.ts';
+import { pausedCode, readOnce } from './asked.ts';
 import {
   documentFormat,
   mayBePage,
@@ -39,8 +41,8 @@ export interface StoredReading {
   /** A document, also a web page kept as text, whether or not it could be read. */
   isDocument: boolean;
   /**
-   * The bytes that were read; null when none were (no reader for the kind, documents are off) or
-   * none are stored.
+   * The bytes that were read; null when none were (no reader for the kind, documents are off, a
+   * document that failed too often just now) or none are stored.
    */
   bytes: Uint8Array | null;
   /** False when `bytes` is only the start of the file. */
@@ -68,6 +70,8 @@ export async function readStored(
   let format = documentFormat(file);
   if (format && !reading) return without('reading_off', true);
   if (!format && !canRead(file.contentType)) return without('kind_not_readable', false);
+  const paused = reading && pausedCode(reading, ref);
+  if (paused) return without(paused, true);
   const store = storeOrThrow();
   // Of a text only the start is read: more of it is never kept.
   const startOnly = !format && mayBePage(file.contentType);
@@ -84,10 +88,9 @@ export async function readStored(
   }
   const isDocument = format !== null;
   if (!bytes) return { content: { kind: 'other', code: 'damaged' }, isDocument, bytes, complete };
-  const content =
-    format && reading
-      ? await readAsDocument(reading, bytes, format)
-      : await readContent(bytes, file.contentType, file.name, { complete });
+  const content = await (format && reading
+    ? readOnce(reading, ref, readAsDocument.bind(null, reading, bytes, format))
+    : readContent(bytes, file.contentType, file.name, { complete }));
   return { content, isDocument, bytes, complete };
 }
 
