@@ -149,7 +149,8 @@ function roleFaults(ops: readonly DraftOp[], live: readonly LiveObject[]): strin
       if (!newTypes.includes(typeId)) faults.push(`${was.key}: a rule for ${typeId}`);
       if (!isDeepStrictEqual(rules[typeId], ALL)) faults.push(`${was.key}: not allow-all`);
     }
-    ruled.set(was.id, new Set([...(ruled.get(was.id) ?? []), ...added]));
+    // An update replaces the whole body: what an earlier one added stands only if this one has it too.
+    ruled.set(was.id, new Set(added));
   }
   // The other half of the rule: with a new type, every role with `customize` gets it.
   for (const o of live) {
@@ -262,7 +263,7 @@ async function notAllowed(
 export function cases(at: At): void {
   const made = new Map<string, Promise<Place<Name>>>();
   const place = (
-    name: 'plain' | 'without the builder' | 'full up',
+    name: 'plain' | 'without the builder' | 'full up' | 'full up without the builder',
     more: { features?: Record<string, boolean>; limits?: Record<string, number> } = {},
   ): Promise<Place<Name>> => {
     const had = made.get(name) ?? makePlace(at(), { doc: DOC, people: PEOPLE, ...more });
@@ -270,6 +271,7 @@ export function cases(at: At): void {
     return had;
   };
   const plain = () => place('plain');
+  const withoutBuilder = () => place('without the builder', { features: { builder: false } });
 
   it(
     `TIMPC case 53: over ${CASES} generated set-ups a role only gets the allow-all rule of a new type, and only one with customize`,
@@ -296,7 +298,7 @@ export function cases(at: At): void {
     'TIMPC case 54: without the feature builder there is no operation, and an open draft is not told',
     async () => {
       const on = await plain();
-      const off = await place('without the builder', { features: { builder: false } });
+      const off = await withoutBuilder();
       for (const wish of ['field', 'type', 'look'] as const) {
         const setup = await setupFor(on, wish);
         await ready(on, on.people.full, setup);
@@ -352,6 +354,7 @@ export function cases(at: At): void {
       await notAllowed(here, 'noPublish', setup, { grants: ['config.publish'] });
       await notAllowed(here, 'noData', setup, { grants: ['config.edit.data'] });
       await notAllowed(here, 'nothing', setup, { grants: ['config.edit.data', 'config.publish'] });
+      await notAllowed(await withoutBuilder(), 'full', setup, { features: ['builder'] });
     },
     TEST_MS,
   );
@@ -360,11 +363,17 @@ export function cases(at: At): void {
     'TIMPC case 54: a set-up that is too large is told to nobody without the rights: not_allowed, never not_ready',
     async () => {
       const here = await plain();
-      const full = await place('full up', { limits: { 'config.objects': DOC.objects.length } });
+      const limits = { 'config.objects': DOC.objects.length };
+      const full = await place('full up', { limits });
+      const off = await place('full up without the builder', {
+        limits,
+        features: { builder: false },
+      });
       for (const [wish, who, grant] of [
         ['field', 'noPublish', 'config.publish'],
         ['field', 'noData', 'config.edit.data'],
         ['type', 'noCustomize', 'customize'],
+        ['look', 'noPages', 'config.edit.pages'],
       ] as const) {
         const setup = await setupFor(here, wish);
         await ready(here, here.people.full, setup);
@@ -377,6 +386,7 @@ export function cases(at: At): void {
           problems: [{ key: setup.items[0]?.key, code: 'too_large' }],
         });
         await notAllowed(full, who, setup, { grants: [grant] });
+        await notAllowed(off, 'full', setup, { features: ['builder'] });
       }
     },
     TEST_MS,

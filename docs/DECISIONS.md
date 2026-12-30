@@ -16109,6 +16109,7 @@ The corrections of the payment events after their required review (R14c), decide
 - TIMPCS03: case 57 at `save` also asks for a read-only record type and for a hidden field of a type that would not fit, both answered as an unknown id (D33); a refused save with good choices beside the hidden one keeps none of them.
 - TIMPCS03: case 53 runs over the first 20 set-ups of `gen.ts` on the CRM template that can be published (its small template stands in no database) and give operations; the character NUL is taken out of their names, which no `jsonb` takes and the import removes. It also asks that every role with `customize` gets the rule.
 - TIMPCS03: case 56 expects in `fields` exactly the items that are not live, sorted; an option that is published in another field is a missing one; the operations in an open draft do not count as published.
+- TIMPCS03 review: case 56 also asks for items that are mapped: a target of another kind, field type or record type, or one that stands nowhere, is `not_published` with the item's key (TIMPCS06, step 2), not the `VALIDATION` that `checkPlan` would give later without saying which item it is.
 
 ## Final build, track T15D
 

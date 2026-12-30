@@ -95,6 +95,9 @@ const typePlan = (): IntakePlan =>
 /** The items of `nextPlan` that need something to be published. */
 const NEEDY = ['type:x_boat', 'x_hull', 'x_remark', 'x_state', `options:${ID.person}:${ID.mood}`];
 
+/** What makes an item one that uses the object with this id. */
+const mapped = (mapTo: string): Partial<SetupItem> => ({ choice: 'map', mapTo });
+
 interface Project {
   projectId: string;
   setup: Setup;
@@ -222,9 +225,12 @@ export function cases(at: At): void {
       const type = await published(typePlan());
       await refusedWith(type, 'type:x_boat', 'a role for a type', () => ({ objectId: ID.owner }));
       await refusedWith(type, 'type:x_boat', 'a field for a type', () => ({ objectId: ID.name }));
+      await refusedWith(type, 'type:x_boat', 'mapped to a role', () => mapped(ID.owner));
+      await refusedWith(type, 'type:x_boat', 'mapped to a field', () => mapped(ID.name));
       await settledAsItWas(type);
       const one = await published(nextPlan());
       await refusedWith(one, 'x_remark', 'a type for a field', () => ({ objectId: ID.ship }));
+      await refusedWith(one, 'x_remark', 'mapped to a type', () => mapped(ID.ship));
       await settledAsItWas(one);
     },
     TEST_MS,
@@ -239,6 +245,11 @@ export function cases(at: At): void {
       await refusedWith(one, 'x_remark', 'a text of another record type', () => ({
         objectId: ID.shipName,
       }));
+      await refusedWith(one, 'x_remark', 'mapped to a number', () => mapped(ID.age));
+      await refusedWith(one, 'x_remark', 'mapped to a text of another record type', () =>
+        mapped(ID.shipName),
+      );
+      await refusedWith(one, 'x_remark', 'mapped to what stands nowhere', () => mapped(newId()));
       await settledAsItWas(one);
     },
     TEST_MS,
