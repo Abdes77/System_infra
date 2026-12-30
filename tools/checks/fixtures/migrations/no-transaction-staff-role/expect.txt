@@ -1,0 +1,1 @@
+a no-transaction file may name neither staff role nor staff_role()

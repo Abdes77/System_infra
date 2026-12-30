@@ -1,0 +1,1 @@
+9001_bad.sql:1: name neither role

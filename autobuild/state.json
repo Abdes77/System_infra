@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "016VpDmk55mo5t1eGGm4N9x1",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12HS05",
+    "phase": "review",
+    "attempt": 2,
+    "base": "08459bfcbf2d3643beeaf2a57b6f1bc6625f50c6",
+    "issued": false,
+    "issued_at": "2026-12-30T02:17:22Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -44,7 +53,7 @@
     },
     "T12HS05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T12HS06": {
       "status": "todo",
@@ -205,5 +214,12 @@
   "watchdog": "trig_01ABqoPqpp3tpNm8Q73Zuwvb",
   "runner_started_at": "2026-12-25T01:57:29Z",
   "taken_over_at": "2026-12-29T12:17:59Z",
-  "reason": "merge of main between two steps"
+  "last_failure": {
+    "id": "T12HS05",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"test \"$(ls tools/checks/fixtures/migrations | grep -c role)\" -ge 3\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T12HS05.build.1.log",
+    "at": "2026-12-30T02:17:22Z"
+  }
 }

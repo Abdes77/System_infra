@@ -1,0 +1,127 @@
+// tenant/4535_staff_rights_narrowed.sql (T12HS05): the rights that 1511 to 1513 and 4531 to 4533 take
+// from `erp_admin` by name are taken from `erp_ops` in a database that is in state B when those files
+// arrive; in state A the file changes nothing. The database of state B is first migrated without the
+// files of payments and invoicing and changes its state then, so that they arrive in state B. It
+// cannot stop before them alone: the change needs `hosting.settings`, which a later file makes.
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { defaultMigrationsDir, migrate } from '../../src/migrate.ts';
+import { flipToOps, lostRights, reachState } from '../../src/ops-reach.ts';
+import { SCRATCH_TIMEOUT_MS, scratchDatabases } from '../dated/scratch.ts';
+import { cleanState, on, reachOf, tenantRights, tenantUrl } from './support.ts';
+
+const scratch = scratchDatabases('erp_t12h_narrowed_');
+
+const FILE = '4535_staff_rights_narrowed.sql';
+/** The six files, and those that change what they made. */
+const LATE = /^(?:151[1-8]|453[1-4])_/;
+
+const folders: string[] = [];
+afterAll(() => {
+  for (const dir of folders) rmSync(dir, { recursive: true, force: true });
+});
+
+/** A migrations folder with the platform files and those tenant files that `keep` takes. */
+function folderOf(keep: (name: string) => boolean): string {
+  const dir = mkdtempSync(join(tmpdir(), 'erp-narrowed-'));
+  folders.push(dir);
+  symlinkSync(join(defaultMigrationsDir, 'platform'), join(dir, 'platform'));
+  mkdirSync(join(dir, 'tenant'));
+  for (const name of readdirSync(join(defaultMigrationsDir, 'tenant'))) {
+    if (name.endsWith('.sql') && keep(name)) {
+      copyFileSync(join(defaultMigrationsDir, 'tenant', name), join(dir, 'tenant', name));
+    }
+  }
+  return dir;
+}
+
+/** Applies the files of `folderOf(keep)` that are not applied yet; answers their names. */
+async function applyTenant(env: Record<string, string>, keep: (name: string) => boolean) {
+  const run = await migrate({
+    env,
+    migrationsDir: folderOf(keep),
+    generated: 'skip',
+    log: () => {},
+    retryPauseMs: 50,
+  });
+  return run.applied.filter((a) => a.kind === 'tenant').map((a) => a.name);
+}
+
+/** Every file before 4535; with `FILE` as well. Later files are never applied. */
+const beforeFile = (name: string) => name < FILE;
+const withFile = (name: string) => name <= FILE;
+
+/** What the six files take from the staff role. */
+const TAKEN = [
+  ...[
+    'period_locks',
+    'rt_invoice',
+    'rt_invoice_line',
+    'rt_invoice_tax',
+    'payments',
+    'payment_refunds',
+  ].map((table) => ({ table, rights: ['DELETE'] })),
+  ...['document_renders', 'payment_events'].map((table) => ({
+    table,
+    rights: ['DELETE', 'UPDATE'],
+  })),
+];
+const taken = TAKEN.flatMap(({ table, rights }) => rights.map((r) => `${r} on tenant.${table}`));
+const onTables = (rights: string[]) =>
+  rights.filter((r) => TAKEN.some(({ table }) => r.endsWith(` on tenant.${table}`))).sort();
+const kept = TAKEN.flatMap(({ table, rights }) =>
+  ['SELECT', 'INSERT', 'UPDATE']
+    .filter((r) => !rights.includes(r))
+    .map((r) => `${r} on tenant.${table}`),
+).sort();
+
+describe('4535: the rights the six files took by name', () => {
+  it(
+    'are taken from erp_ops in state B, and the record stays right',
+    async () => {
+      const db = await scratch.create();
+      await applyTenant(db.env, (name) => beforeFile(name) && !LATE.test(name));
+      const url = tenantUrl(db.env);
+      await on(url, (sql) => flipToOps(sql, 'main'));
+      expect((await applyTenant(db.env, beforeFile)).every((name) => LATE.test(name))).toBe(true);
+      await on(url, async (sql) => {
+        // The gap: the default privileges gave erp_ops what the files meant to take.
+        expect(onTables(await tenantRights(sql, 'erp_ops'))).toEqual([...kept, ...taken].sort());
+      });
+      expect(await applyTenant(db.env, withFile)).toEqual([FILE]);
+      await on(url, async (sql) => {
+        expect(onTables(await tenantRights(sql, 'erp_ops'))).toEqual(kept);
+        expect(onTables(await tenantRights(sql, 'erp_admin'))).toEqual([]);
+        // What `--check` asks: the list of the record and what the roles hold agree.
+        expect(await cleanState(sql)).toBe('B');
+        expect(await sql.begin((tx) => lostRights(tx))).toEqual({ rights: [], policies: [] });
+      });
+      expect(await applyTenant(db.env, withFile)).toEqual([]);
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+
+  it(
+    'changes no right in state A',
+    async () => {
+      const db = await scratch.create();
+      await applyTenant(db.env, beforeFile);
+      const url = tenantUrl(db.env);
+      const rights = () =>
+        on(url, async (sql) => ({
+          state: await reachState(sql),
+          admin: await reachOf(sql, 'erp_admin'),
+          ops: await reachOf(sql, 'erp_ops'),
+        }));
+      const before = await rights();
+      expect(before.state).toBe('A');
+      expect(onTables(before.ops)).toEqual(kept);
+      expect(await applyTenant(db.env, withFile)).toEqual([FILE]);
+      expect(await rights()).toEqual(before);
+      await on(url, async (sql) => expect(await cleanState(sql)).toBe('A'));
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+});

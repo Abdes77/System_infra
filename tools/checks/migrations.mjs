@@ -18,6 +18,15 @@
 // inside a dollar-quoted body, a default that calls a function of our own, a string such as 'now'
 // cast to a time, and a tenant table named without its schema.
 //
+// It also fails on a tenant migration that names `erp_admin` or `erp_ops` (track T12H, Q12.92),
+// comments aside, unless it is in the fixed list `namedStaffRole`: which of the two holds the rights
+// of the staff side differs by database, so a file that narrows only `erp_admin` does nothing after
+// the revoke, and one that names `erp_ops` stops a database without the role. A new file grants to
+// and takes from `staff_reach.staff_role()`. A file with `-- erp:no-transaction` may use neither the
+// names nor the function. A file that another track had merged already cannot be changed: the session
+// that merges `main`, nobody else, adds it to the list, with a line in docs/DECISIONS.md. Platform
+// files are not concerned. Not seen: a role name put together from parts, or read from a catalog.
+//
 // It also fails on `create index concurrently` without `if not exists`: a build that is cut off
 // leaves an invalid index, and the migrator finds and drops it at the next run only for a file with
 // these words (`concurrentIndex`, packages/db/src/migrate.ts); without them every later run fails.
@@ -26,7 +35,7 @@
 // and its record, the migrator runs it a second time.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { finish, lineOf, repoRoot } from './lib.mjs';
 
 const root = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? repoRoot;
@@ -70,6 +79,74 @@ const newColumn =
   /^[\s*]*(?:add\s+(?:column\s+|(?!(?:constraint|primary|unique|foreign|check|exclude)\b))(?:if\s+not\s+exists\s+)?|alter\s+(?:column\s+)?(?=[\w$]+\s+add\s+generated\b))([\w$]+)\s+([\s\S]*)/;
 // Where the next constraint of the column starts, its default has ended.
 const nextConstraint = /\b(?:constraint|check|references|unique|primary|generated|not\s+null)\b/;
+
+// The tenant migrations that name a staff role and existed when this rule came (T12HS05). A new file
+// is never added: it asks `staff_reach.staff_role()`. The one exception is a file that another track
+// had merged already, whose text cannot change: the session that merges `main`, nobody else, adds
+// it here, with a line in docs/DECISIONS.md.
+const namedStaffRole = new Set([
+  '0000_staff_reach.sql',
+  '0001_schemas_and_protect.sql',
+  '0002_base_tables.sql',
+  '0003_purge_tenant.sql',
+  '0005_config.sql',
+  '0060_design_settings.sql',
+  '0090_functions_search_path_pg_temp.sql',
+  '0110_launch_staff_access.sql',
+  '0111_launch_record_index.sql',
+  '0201_jobs_tables.sql',
+  '0250_records_storage_state.sql',
+  '0252_record_index_v2.sql',
+  '0300_record_versions.sql',
+  '0305_file_objects.sql',
+  '0400_config_objects.sql',
+  '0500_signin_policy.sql',
+  '0600_change_feed.sql',
+  '0721_activity.sql',
+  '1000_print_outputs.sql',
+  '1120_lifecycle_schema.sql',
+  '1121_audit_log_v2.sql',
+  '1123_dated_parts.sql',
+  '1135_purge_batch.sql',
+  '1136_deletion_mark.sql',
+  '1215_network_policy.sql',
+  '1300_device_settings.sql',
+  '1320_ai_conversations.sql',
+  '1330_ai_proposals.sql',
+  '1410_money_legal_entities.sql',
+  '1420_money_country_packs.sql',
+  '1502_tax_vat_checks.sql',
+  '2100_offline.sql',
+  '3001_hosting.sql',
+  '3200_totals_rollups.sql',
+  '3810_restore_stage.sql',
+  '4301_tenant_experiments.sql',
+  '4305_tenant_experiments_repairs.sql',
+  // These six take a right from erp_admin by name. That is right in state A, where every hosted
+  // database is. In a database in state B when they arrive, erp_ops kept the right from the default
+  // privileges of schema `tenant`; 4535_staff_rights_narrowed.sql takes it there.
+  // tenant.period_locks: delete
+  '1511_period_locks.sql',
+  // tenant.rt_invoice, rt_invoice_line, rt_invoice_tax: delete
+  '1512_invoicing_tables.sql',
+  // tenant.document_renders: update, delete
+  '1513_document_renders.sql',
+  // tenant.payments: delete
+  '4531_payments.sql',
+  // tenant.payment_events: update, delete
+  '4532_payment_events.sql',
+  // tenant.payment_refunds: delete
+  '4533_payment_refunds.sql',
+]);
+const staffRole = /\berp_(?:admin|ops)\b/i;
+const askedRole = /\bstaff_role\b/i;
+
+/** The text without its comments, those inside a dollar-quoted body too; strings stay. */
+const withoutComments = (text) =>
+  text.replace(unread, (m, tag) => {
+    if (m.startsWith('--') || m.startsWith('/*')) return m.replace(/[^\n]/g, ' ');
+    return tag ? tag + withoutComments(m.slice(tag.length, -tag.length)) + tag : m;
+  });
 
 // A table whose rows row security hides from an `update` in a migration.
 const ofTenant = (table) => table.startsWith('tenant.');
@@ -145,6 +222,20 @@ for (const rel of files) {
     errors.push(
       `${rel}: the statement of a no-transaction file cannot run twice: write it with "if not exists" or "if exists" (the migrator runs it again when the connection is cut before the file is recorded)`,
     );
+  }
+  if (rel.startsWith('packages/db/migrations/tenant/')) {
+    const code = withoutComments(text);
+    const listed = namedStaffRole.has(basename(rel));
+    const named = staffRole.exec(code);
+    if (noTransaction && ((named && !listed) || askedRole.test(code))) {
+      errors.push(
+        `${rel}: a no-transaction file may name neither staff role nor staff_role(): its rights would change outside the transaction that keeps their list; give or take them in a file with a transaction (docs/HOWTO.md, "Add a migration")`,
+      );
+    } else if (named && !listed) {
+      errors.push(
+        `${rel}:${lineOf(code, named.index)}: name neither role: use format('… %I', staff_reach.staff_role()) (docs/HOWTO.md, "Add a migration"). A file another track has merged already cannot change: the session that merges main, nobody else, adds it to the list of tools/checks/migrations.mjs, with a line in docs/DECISIONS.md`,
+      );
+    }
   }
   const r = spawnSync(
     squawk,
