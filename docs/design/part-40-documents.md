@@ -172,8 +172,8 @@ than it seems to have room for, letters too small in the drawing to be looked at
 which only a part is seen, and all text not hidden for certain of a page on which that stays open
 for one letter. `detail` says why the page is doubtful: `page too dense to check for hidden text`
 (telling it takes more than 0.3 of the page's time), `too many letters over each other to tell which
-are seen`, `the page cannot be drawn to check for hidden text`, or `it cannot be told whether all
-letters of the page are seen`.
+are seen`, `the page cannot be drawn to check for hidden text`, `the pictures of the page are too large
+to check for hidden text`, or `it cannot be told whether all letters of the page are seen`.
 
 *And it is not sent* (ruling of 25 December 2026, TIMPU2S08C). A marked line never reaches the model:
 hidden text is where the author of a file speaks to it. The line is left out whole, in every role,

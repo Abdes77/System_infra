@@ -16,6 +16,7 @@ import {
 } from './glyphs.ts';
 import { joined } from './ink.ts';
 import { DIFFERENT, DRAWN_SIZE, isSpeck, type Shown, shownOn } from './shown.ts';
+import { objectsOf, type PicturePixels as Pixels } from './smaller.ts';
 
 /** Why a person does not see a text; the first that holds is given. */
 export const HIDDEN_FORMS = [
@@ -87,14 +88,6 @@ function nearWhite(glyph: Glyph): boolean {
 
 // ---------- pictures ----------
 
-/** The pixels of a picture as pdf.js gives them; `kind` 1 is one bit, 2 three bytes, 3 four. */
-interface Pixels {
-  width: number;
-  height: number;
-  kind?: number;
-  data?: ArrayLike<number> | null;
-}
-
 /** The pixels of each picture, null for one that could not be decoded. */
 export async function decoded(
   page: PDFPageProxy,
@@ -107,8 +100,7 @@ export async function decoded(
       out.set(picture, (data as Pixels | null) ?? null);
       continue;
     }
-    // Pictures and fonts of several pages are kept for the whole document; their names begin so.
-    const objects = data.startsWith('g_') ? page.commonObjs : page.objs;
+    const objects = objectsOf(page, data);
     out.set(
       picture,
       await new Promise((resolve) => {
@@ -338,6 +330,10 @@ function partsOf(glyphs: readonly Glyph[]): Glyph[][] {
   return parts;
 }
 
+/** More pixels in the pictures of a page, about an A4 page at 500 dots an inch, are not decoded once
+ * more for a drawing: neither the memory nor the time of a page is enough. Those of a stencil, which
+ * cannot be drawn with fewer, count four times. */
+const MAX_PICTURE_PIXELS = 24_000_000;
 /** After so many glyphs the time is looked at. */
 const AT_ONCE = 256;
 
@@ -376,11 +372,12 @@ const isShaky =
     pixels.get(picture)?.kind !== 1 &&
     (typeof picture.data !== 'string' || hasDecode());
 
-/** `isLate`: no more time may go into telling what is hidden. */
+/** `isLate`: no more time may go into telling what is hidden. `pixels` are given back before the page is
+ * drawn. */
 export async function hiddenGlyphs(
   page: PDFPageProxy,
   drawn: Drawn,
-  pixels: ReadonlyMap<Picture, Pixels | null>,
+  pixels: Map<Picture, Pixels | null>,
   isLate: () => boolean,
   file: OwnFile,
 ): Promise<Hiding> {
@@ -399,7 +396,8 @@ export async function hiddenGlyphs(
     for (const glyph of texts) if (!hidden.has(glyph)) unsure.add(glyph);
     return { hidden, unsure, doubt };
   };
-  if (drawn.unclear || texts.some(({ ink }) => ink === undefined)) return doubtful(DOUBTS.open);
+  if (drawn.unclear || texts.some(({ ink }) => ink === undefined))
+    return doubtful(isLate() ? DOUBTS.late : DOUBTS.open);
 
   const shaky = new Set(pictures.filter(isShaky(pixels, file)));
   const solid = pictures.filter(
@@ -421,6 +419,17 @@ export async function hiddenGlyphs(
     else if (!isPlain(glyph)) looked.push(glyph);
   }
   if (looked.length > 0) {
+    const sizes = new Map<unknown, number>();
+    for (const picture of pictures) {
+      const { width = 0, height = 0 } = pixels.get(picture) ?? {};
+      sizes.set(picture.data, width * height * (picture.kind === 'stencil' ? 4 : 1));
+    }
+    const all = [...sizes.values()].reduce((sum, size) => sum + size, 0);
+    if (all > MAX_PICTURE_PIXELS) return doubtful(DOUBTS.large);
+    // A drawing reads the page anew, with pixels of its own.
+    pixels.clear();
+    sizes.clear();
+    page.cleanup();
     let shown: Awaited<ReturnType<typeof seenOn>>;
     try {
       const boxes = looked.flatMap(({ ink }) => (ink ? [{ box: ink }] : []));
@@ -442,6 +451,7 @@ export async function hiddenGlyphs(
     const scale = wholeScale(width, height);
     for (const glyph of looked) {
       if (shown.seen.has(glyph)) continue;
+      if (isLate()) return doubtful(DOUBTS.late);
       // Of a page that is too large to be drawn whole it is not certain what a person sees.
       if (scale < 1 && glyph.size * scale < DRAWN_SIZE) {
         unsure.add(glyph);

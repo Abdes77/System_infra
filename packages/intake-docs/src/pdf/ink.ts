@@ -17,7 +17,7 @@ export interface Outline {
   /** How much of it has ink. */
   area: number;
 }
-/** Undefined when it is not known. A glyph of a Type 3 font has operators of its own, and what they
+/** Undefined when it is not known, or not in time. A glyph of a Type 3 font has operators of its own, and what they
  * paint lies in `box`; its area is known when they only fill paths. */
 export type InkOf = (font: PageFont, glyph: FontGlyph, box?: Box | null) => Outline | undefined;
 
@@ -45,7 +45,11 @@ const movedBy = ({ box, area }: Outline, x: number, y: number): Outline => ({
   area,
 });
 
-export async function inkReader({ commonObjs }: PDFPageProxy): Promise<InkOf> {
+/** `isLate`: no more time may go into outlines that were not looked at before. */
+export async function inkReader(
+  { commonObjs }: PDFPageProxy,
+  isLate: () => boolean,
+): Promise<InkOf> {
   const { createCanvas, Path2D } = await import('@napi-rs/canvas');
   const { OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const context = createCanvas(FINE, FINE).getContext('2d');
@@ -124,6 +128,7 @@ export async function inkReader({ commonObjs }: PDFPageProxy): Promise<InkOf> {
   function outlineOf(font: PageFont, character = ''): Outline | undefined {
     const own = ownOf(font);
     if (own.has(character)) return own.get(character);
+    if (isLate()) return undefined;
     // An outline that pdf.js could not make is not there, and an empty one is. It is asked first:
     // the font takes the outline over.
     const isThere = commonObjs.has(`${font.loadedName}_path_${character}`);
@@ -142,7 +147,10 @@ export async function inkReader({ commonObjs }: PDFPageProxy): Promise<InkOf> {
     if (type3Box !== undefined) {
       if (!type3Box) return NOTHING;
       const [own, id] = [ownOf(font), glyph.operatorListId ?? ''];
-      if (!own.has(id)) own.set(id, drawnGlyph(font, id, type3Box));
+      if (!own.has(id)) {
+        if (isLate()) return undefined;
+        own.set(id, drawnGlyph(font, id, type3Box));
+      }
       return own.get(id);
     }
     const { fontChar, accent, isInFont, isRotated, width = 0, vmetric } = glyph;

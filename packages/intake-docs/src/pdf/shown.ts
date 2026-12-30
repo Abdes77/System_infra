@@ -89,9 +89,9 @@ interface Look {
   whole: Pixels;
   without: Pixels;
   alone: Pixels;
-  /** `without`, where letters that also cut only cut, and where one text cuts nothing, by its number. */
+  /** `without`, where letters that also cut only cut, and where the text of the letter cuts nothing. */
   onlyCut: Pixels;
-  uncut: ReadonlyMap<number, Pixels>;
+  uncut: Pixels;
   /** Which text that cuts has letters at a pixel, a number from 1, or `SHARED`; null when there is but
    * one such text. */
   cutter: Int32Array | null;
@@ -132,7 +132,7 @@ class Rim {
 
 /** Null when it cannot be told, because of the letters that share its place. */
 function isSeen(unit: Unit, look: Look): boolean | null {
-  const { whole, without, alone, owner, scale } = look;
+  const { whole, without, alone, uncut, owner, scale } = look;
   const { glyphs, part } = unit;
   const [first] = glyphs as [Glyph];
   const { width } = whole;
@@ -170,7 +170,6 @@ function isSeen(unit: Unit, look: Look): boolean | null {
   }
 
   const cuts = first.cuts !== null;
-  const uncut = look.uncut.get(first.cuts ?? -1) ?? without;
   const isChanged = (p: number, one = whole, two = without) =>
     between(one.data, p, two.data, p) * 255 > DIFFERENT * ink(p);
   const isEdge = (p: number, q: number, by: number, { data } = whole) =>
@@ -351,10 +350,6 @@ export async function shownOn(
   if (cutting.size > MAX_CUTS) throw new Unsettled();
   const onlyCut =
     cutting.size > 0 ? await drawer.without(painting(units), { onlyCut: true }) : without;
-  const uncut = new Map<number, Pixels>();
-  for (const text of cutting) {
-    uncut.set(text, await drawer.without(painting(units), { uncut: text }));
-  }
   /** Whose each pixel is, a number from 1; `SHARED` when it can be of two, 0 when of none. */
   const ownersOf = (some: readonly Unit[], numberOf: (unit: Unit, i: number) => number) => {
     const owners = new Int32Array(view.width * view.height);
@@ -389,24 +384,30 @@ export async function shownOn(
     if (is) for (const glyph of unit.glyphs) seen.add(glyph);
     else if (unit.glyphs.some(({ size }) => size * scale < DRAWN_SIZE)) throw new Unsettled();
   };
-  const open: Unit[] = [];
-  for (const unit of units) {
-    inTime(unit.part);
-    const is = isSeen(unit, { whole, without, alone, onlyCut, uncut, cutter, owner, scale });
-    if (is === null) open.push(unit);
-    else told(unit, is);
-  }
-  for (const turn of turnsOf(open, whole, inTime)) {
-    const own = {
-      whole,
-      without: await drawer.without(painting(turn)),
-      alone: await drawer.alone(turn.flatMap((unit) => unit.glyphs)),
-      ...{ onlyCut, uncut, cutter, owner: null, scale },
-    };
-    for (const unit of turn) {
+  // One text that cuts after the other, so that no more drawings are kept than one of them needs.
+  for (const text of [null, ...cutting]) {
+    const uncut = text === null ? without : await drawer.without(painting(units), { uncut: text });
+    const look = { whole, without, alone, onlyCut, uncut, cutter, owner, scale };
+    const open: Unit[] = [];
+    for (const unit of units) {
+      if (textOf(unit) !== text) continue;
       inTime(unit.part);
-      // One that cuts is not left out, so all others are.
-      told(unit, isSeen(unit, textOf(unit) === null ? own : { ...own, without }) === true);
+      const is = isSeen(unit, look);
+      if (is === null) open.push(unit);
+      else told(unit, is);
+    }
+    for (const turn of turnsOf(open, whole, inTime)) {
+      const own = {
+        ...look,
+        // One that cuts is not left out, so all others are.
+        without: text === null ? await drawer.without(painting(turn)) : without,
+        alone: await drawer.alone(turn.flatMap((unit) => unit.glyphs)),
+        owner: null,
+      };
+      for (const unit of turn) {
+        inTime(unit.part);
+        told(unit, isSeen(unit, own) === true);
+      }
     }
   }
 

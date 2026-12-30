@@ -33,6 +33,7 @@ async function load(bytes: Uint8Array, maxPixels: number, stopAtErrors = false) 
     useWorkerFetch: false,
     useSystemFonts: false,
     enableXfa: false,
+    disableWorkerRendering: true,
     maxImageSize: maxPixels,
     stopAtErrors,
     verbosity: 0,

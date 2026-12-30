@@ -342,6 +342,7 @@ export async function lookAtPage(
   lookMs = Number.POSITIVE_INFINITY,
 ): Promise<PageRead & { why: Map<Glyph, HiddenForm> }> {
   const end = performance.now() + lookMs;
+  const isLate = () => performance.now() >= end;
   const { OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const page = await pdf.document.getPage(number);
   try {
@@ -358,14 +359,16 @@ export async function lookAtPage(
         return typeof font === 'string' ? 'failed' : (font as PageFont | undefined);
       },
       layerOn: (layer) => layers.isVisible(layer),
-      inkOf: await inkReader(page),
+      inkOf: await inkReader(page, isLate),
     });
     const pixels = await decoded(page, drawn.pictures);
+    const onPage = drawn.pictures.filter(isPicture);
+    const shown = onPage.filter((picture) => pixels.get(picture));
     const {
       hidden: why,
       unsure: doubted,
       doubt,
-    } = await hiddenGlyphs(page, drawn, pixels, () => performance.now() >= end, {
+    } = await hiddenGlyphs(page, drawn, pixels, isLate, {
       hasDecode: pdf.hasDecode,
       hasMask: pdf.hasMask,
       withFresh: (use) => pdf.withFresh(number, use),
@@ -390,8 +393,6 @@ export async function lookAtPage(
         0,
       );
     const [seen, unsure] = [count(false), count(true)];
-    const onPage = drawn.pictures.filter(isPicture);
-    const shown = onPage.filter((picture) => pixels.get(picture));
     // Letters that are only perhaps seen do not make a scan a page of text, unless nobody looked.
     const few = seen + (doubt === null ? 0 : unsure) < RUN_RULES.pictureChars;
     const picture = few && pictureShare(shown, { width, height }) >= RUN_RULES.pictureShare;

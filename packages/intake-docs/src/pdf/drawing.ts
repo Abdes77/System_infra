@@ -8,6 +8,7 @@
 import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { Box } from '../types.ts';
 import { type Drawn, type FontGlyph, type Glyph, meet } from './glyphs.ts';
+import { Smaller } from './smaller.ts';
 
 type Ops = typeof import('pdfjs-dist/legacy/build/pdf.mjs')['OPS'];
 
@@ -17,6 +18,7 @@ export const DOUBTS = Object.freeze({
   heaped: 'too many letters over each other to tell which are seen',
   undrawn: 'the page cannot be drawn to check for hidden text',
   open: 'it cannot be told whether all letters of the page are seen',
+  large: 'the pictures of the page are too large to check for hidden text',
 });
 
 /** Thrown when it cannot be told which text of a page is seen, or not in time; says why. */
@@ -51,6 +53,8 @@ const MAX_FINE_SCALE = 16;
 const FINE_LETTER = 48;
 export const MAX_DRAWN = 4_000_000;
 const MAX_SIDE = 16_000;
+/** pdf.js makes a canvas of a stencil as large as it is drawn, however little of it is in the view. */
+const MAX_STENCIL = 16_000_000;
 
 /** At how many pixels a point, one at most, a whole page can be drawn. */
 export function wholeScale(width: number, height: number): number {
@@ -102,19 +106,27 @@ function placesOf(glyphs: Iterable<Glyph>): Map<number, Set<number>> {
 type Instead = false | true | { fn?: number; args: unknown[] };
 
 /** What the walk over the operators found of text. */
-export type Texts = Pick<Drawn, 'glyphs' | 'shows' | 'ends' | 'cutAt' | 'thin'>;
+export type Texts = Pick<Drawn, 'glyphs' | 'pictures' | 'shows' | 'ends' | 'cutAt' | 'thin'>;
 
 export class Drawer {
   readonly #page: PDFPageProxy;
   readonly #drawn: Texts;
   readonly #view: View;
   readonly #isLate: () => boolean;
+  readonly #smaller: Smaller;
 
   constructor(page: PDFPageProxy, drawn: Texts, view: View, isLate: () => boolean) {
     this.#page = page;
     this.#drawn = drawn;
     this.#view = view;
     this.#isLate = isLate;
+    this.#smaller = new Smaller(page, drawn.pictures, view.scale);
+    for (const { kind, matrix } of drawn.pictures) {
+      const [a, b, c, d] = matrix;
+      // It is as large as the upright box around it.
+      const size = (Math.abs(a) + Math.abs(c)) * (Math.abs(b) + Math.abs(d)) * view.scale ** 2;
+      if (kind === 'stencil' && size > MAX_STENCIL) throw new Unsettled('large');
+    }
   }
 
   /** The page on white paper without these letters. `onlyCut`: letters that also cut do nothing but that.
@@ -166,6 +178,9 @@ export class Drawer {
     const { createCanvas } = await import('@napi-rs/canvas');
     const { OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
     const { scale, x, y, width, height } = this.#view;
+    // The pixels of a drawing that is no longer used are given back only when the event loop turns,
+    // which awaiting alone does not make it do.
+    await new Promise((go) => setImmediate(go));
     const canvas = createCanvas(width, height);
     const context = canvas.getContext('2d');
     // pdf.js keeps the list for the next drawing, so what was changed in it is put back.
@@ -191,6 +206,10 @@ export class Drawer {
               ),
             ];
           let other = instead(fn, own);
+          const isPicture = fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject;
+          const picture = other === true && isPicture ? this.#smaller.of(own[0]) : null;
+          if (picture === 'large') throw new Unsettled('large');
+          if (picture) other = { fn: OPS.paintInlineImageXObject, args: [picture] };
           if (other === false || (other === true && own === args)) return other;
           if (other === true) other = { args: own };
           before.push(() => {
