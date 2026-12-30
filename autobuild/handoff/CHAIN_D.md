@@ -766,3 +766,4 @@ TADI and TADV: no step is free before TADS is in main (their own hand-overs). TA
 - 19:00 UTC. TIMPS: S09b closed (13 of 19; whole run 172,743 passed); the contract of preview, load and report is stable at f8d3c62224; TIMPSC, TIMPU, TIMPVW, TIMPS2 and the board told. Next S10b, S10, S12a, S13a; S11 needs TIMPS2 in main.
 - 19:05 UTC. TWS11: S10a built and reviewed (KWS16 on twenty websites, untuned: 69.4 percent right, 12.5 wrong; targets 90 and 2, S10b's work); second whole run until about 20:40 UTC, then S08.
 - 19:09 UTC. TIMPC: S06a built (d38c48de5d), in review; what it reads from intake_runs passed to TIMPS and TIMPS2, they answer it directly.
+- 19:09 UTC. Ruled between TIMPC, TIMPS and TIMPS2: whether a load stands is read from the ledger, not from batch_import_id. TIMPS2's S02b is built, its whole run goes until about 20:10 UTC.
