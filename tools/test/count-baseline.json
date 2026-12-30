@@ -6030,7 +6030,7 @@
    }
   },
   "apps/client/test/sw-navigate.test.ts": {
-   "tests": 9,
+   "tests": 10,
    "skipped": 0,
    "names": {
     "navigateWithFallback > uses the network when it answers at 3.9 s": [
@@ -6066,6 +6066,10 @@
      0
     ],
     "handlesRequest > tells navigations from files": [
+     1,
+     0
+    ],
+    "wholeResponse > has the bytes, the status and the headers of the cached one, and has read it to the end": [
      1,
      0
     ]
@@ -153686,6 +153690,44 @@
      0
     ],
     "the caller's session does not reach into the two functions > the bodies name every type with its schema and hold no backslash": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/db/test/platform/limits-text.test.ts": {
+   "tests": 8,
+   "skipped": 0,
+   "names": {
+    "runs right before 0646_limits_zero": [
+     1,
+     0
+    ],
+    "makes the object of a string, and the next migration then takes its zeros out": [
+     1,
+     0
+    ],
+    "without it 0646_limits_zero stops at such a row": [
+     1,
+     0
+    ],
+    "stops and names the row when the limits are \"no json\"": [
+     1,
+     0
+    ],
+    "stops and names the row when the limits are \"[1]\"": [
+     1,
+     0
+    ],
+    "stops and names the row when the limits are [1]": [
+     1,
+     0
+    ],
+    "stops and names the row when the limits are 7": [
+     1,
+     0
+    ],
+    "stops and names the row when the limits are null": [
      1,
      0
     ]
@@ -401602,7 +401644,7 @@
    }
   },
   "packages/server/test/connectors/call.test.ts": {
-   "tests": 102,
+   "tests": 104,
    "skipped": 0,
    "names": {
     "readConnection > reads one row in camelCase with the box sealed, and null for a missing id": [
@@ -402012,6 +402054,14 @@
     "callConnector: byte answers (raw) > gives no bytes to an operation that is not raw": [
      1,
      0
+    ],
+    "output cleaned at once > names made equal in the bytes of an answer are one to its parser, the last": [
+     1,
+     0
+    ],
+    "no secret of any letters is left standing beside others and placeholders": [
+     1,
+     0
     ]
    }
   },
@@ -402280,7 +402330,7 @@
    }
   },
   "packages/server/test/connectors/oauth-changed-token.test.ts": {
-   "tests": 18,
+   "tests": 19,
    "skipped": 0,
    "names": {
     "a token refreshed while a read is under way > sends the read once more with the new token; one record, no token in it": [
@@ -402352,6 +402402,10 @@
      0
     ],
     "the schedule itself: a refresh at the vendor during a read leaves the connection sound": [
+     1,
+     0
+    ],
+    "a second try cleans both tokens in escapes and what the caller named, in every place": [
      1,
      0
     ]
@@ -403622,7 +403676,7 @@
    }
   },
   "packages/server/test/connectors/oauth-refusals.test.ts": {
-   "tests": 44,
+   "tests": 47,
    "skipped": 0,
    "names": {
     "a refusal that is a fault of ours > 401 invalid_client: the connection stays, and works again without a sign-in": [
@@ -403798,6 +403852,18 @@
      0
     ],
     "the scopes of a refresh answer > long ones cost only scopes, never the new tokens": [
+     1,
+     0
+    ],
+    "a refusal that is a fault of ours > a google_sheets connection works again after the secret is put right, with no new sign-in": [
+     1,
+     0
+    ],
+    "a refusal that is a fault of ours > a google_contacts connection works again after the secret is put right, with no new sign-in": [
+     1,
+     0
+    ],
+    "a refusal that is a fault of ours > a microsoft_contacts connection works again after the secret is put right, with no new sign-in": [
      1,
      0
     ]
@@ -438480,7 +438546,7 @@
    }
   },
   "packages/server/test/intake/sources/microsoft-contacts-parts.test.ts": {
-   "tests": 74,
+   "tests": 75,
    "skipped": 0,
    "names": {
     "columns > are fixed, key, column and label alike": [
@@ -438776,6 +438842,10 @@
      0
     ],
     "holds no name, address or folder name in a place or a mark": [
+     1,
+     0
+    ],
+    "limits > after the walk, people held beside a full `q` go before a token does": [
      1,
      0
     ]
@@ -439526,7 +439596,7 @@
    }
   },
   "packages/server/test/intake/sources/microsoft-harden.test.ts": {
-   "tests": 174,
+   "tests": 188,
    "skipped": 0,
    "names": {
     "H1 links: no request goes to an address out of an answer > another host: bad_answer at every list, and nobody is asked": [
@@ -440218,6 +440288,62 @@
      0
     ],
     "H17 folders left out of the list > one folder over the bound of 40,000 characters (78 of 500 characters), a read changes: a move at any request deletes nobody alive": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a saved cursor whose default folder was taken back before the walk, and somebody was named for want of room": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a saved cursor whose default folder was taken back before the walk, and nobody was": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > who is held and moves into the default folder before the walk ends is a row, never deleted": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > who is held and moves into a folder of the list before the walk ends is a row, never deleted": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a read of changes whose default folder is taken back, with somebody named by it: nobody alive is named": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a read of changes whose default folder is taken back, with nobody named by it: nobody alive is named": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a folder of the list that answers 404 in the walk: who is held is named all the same, once": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > folders left out: a row, then held, then deleted before the folder is read: named": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > the last look believes no 404 alone: who answers again is not named, and the read is not done": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a read whole: a row of a folder still to be read, deleted before that: named, and nobody alive": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a read whole, all tokens dropped: a row of a folder still to be read, deleted before that: named, and nobody alive": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a read of changes, the folder new: a row of a folder still to be read, deleted before that: named, and nobody alive": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > the id of the default folder is taken back, with held (1): nobody alive is named": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > the id of the default folder is taken back, with more than are held (80): nobody alive is named": [
      1,
      0
     ]
@@ -472263,11 +472389,35 @@
     ]
    }
   },
+  "packages/server/test/live/intake-google.live.test.ts": {
+   "tests": 2,
+   "skipped": 2,
+   "names": {
+    "live intake-google sheets > reads the structure, the first rows and the edges of a tab": [
+     1,
+     1
+    ],
+    "live intake-google contacts > reads pages, both tokens, the account and the groups": [
+     1,
+     1
+    ]
+   }
+  },
   "packages/server/test/live/intake-jobber.live.test.ts": {
    "tests": 1,
    "skipped": 1,
    "names": {
     "live intake-jobber > reads a page of every document and settles what reading can": [
+     1,
+     1
+    ]
+   }
+  },
+  "packages/server/test/live/intake-microsoft.live.test.ts": {
+   "tests": 1,
+   "skipped": 1,
+   "names": {
+    "live intake-microsoft > reads the account, the folders, their people and the groups": [
      1,
      1
     ]
@@ -486706,7 +486856,7 @@
    }
   },
   "packages/server/test/reports/as-person.test.ts": {
-   "tests": 10,
+   "tests": 11,
    "skipped": 0,
    "names": {
     "the export builds through the person store only > finds a read as the system in each form it looks for": [
@@ -486746,6 +486896,10 @@
      0
     ],
     "the export builds through the person store only > covers the report code and the export job": [
+     1,
+     0
+    ],
+    "the export builds through the person store only > reports/may-export.ts names no systemPolicy and imports no @erp/records/system": [
      1,
      0
     ]
@@ -503512,6 +503666,88 @@
      0
     ],
     "the deliveries of an endpoint, by what a person does > redeliver: refused beside a waiting retry; of two at once one wins, and one job calls": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/without-ids.test.ts": {
+   "tests": 19,
+   "skipped": 0,
+   "names": {
+    "withoutChance > leaves a planted 2019: a number": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: a text": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: a date": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: a date answered as a time": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: a pattern number": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: in a list": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: a key": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: in a longer number": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: after an id": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: before an id": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: between two ids": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: the end of an id alone": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: after a time": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: before a time": [
+     1,
+     0
+    ],
+    "withoutChance > takes out a 2019 that is chance: an id": [
+     1,
+     0
+    ],
+    "withoutChance > takes out a 2019 that is chance: an id in capitals": [
+     1,
+     0
+    ],
+    "withoutChance > takes out a 2019 that is chance: an id as a key": [
+     1,
+     0
+    ],
+    "withoutChance > takes out a 2019 that is chance: the fraction of a second": [
+     1,
+     0
+    ],
+    "withoutChance > takes out a 2019 that is chance: the fraction as PostgreSQL writes it": [
      1,
      0
     ]
@@ -573298,7 +573534,7 @@
    }
   },
   "tools/db/lib.test.ts": {
-   "tests": 5,
+   "tests": 7,
    "skipped": 0,
    "names": {
     "dropDatabase > ends while a connection of this process is still signing in": [
@@ -573318,6 +573554,14 @@
      0
     ],
     "psqlAsync > fails with the words of psql": [
+     1,
+     0
+    ],
+    "the command psql > is psql itself where it is there, else what the path has, also for a named cluster": [
+     1,
+     0
+    ],
+    "the command psql > reaches the server of the run": [
      1,
      0
     ]
@@ -588862,7 +589106,7 @@
    }
   },
   "tools/test/shard-split.test.ts": {
-   "tests": 11,
+   "tests": 14,
    "skipped": 0,
    "names": {
     "the split of --shard > gives every file to exactly one of 1 shards": [
@@ -588908,11 +589152,23 @@
     "the durations of the split > are committed sorted, in tenths of a second, with the command that makes them anew": [
      1,
      0
+    ],
+    "the durations of the split > are refused when they cover less than 95 % of the test files, or hold only zeros": [
+     1,
+     0
+    ],
+    "the durations of the split > are only added to with --missing: what is known stays, a file that is gone is not added": [
+     1,
+     0
+    ],
+    "the durations of the split > writes nothing for the log of one shard, and says why": [
+     1,
+     0
     ]
    }
   },
   "tools/test/shards.test.ts": {
-   "tests": 5,
+   "tests": 6,
    "skipped": 0,
    "names": {
     "the shards of the test phase on GitHub > are together the files of the whole run, each once": [
@@ -588932,6 +589188,10 @@
      0
     ],
     "the shards of the test phase on GitHub > are balanced by durations of real files, in seconds": [
+     1,
+     0
+    ],
+    "the shards of the test phase on GitHub > give no new durations when any one of them is missing": [
      1,
      0
     ]
@@ -589110,7 +589370,7 @@
    }
   },
   "tools/test/vitest-projects.test.ts": {
-   "tests": 86,
+   "tests": 87,
    "skipped": 0,
    "names": {
     "vitest projects > runs packages/ads tests in one project": [
@@ -589456,6 +589716,10 @@
     "the order of the files > is the sequencer of the configuration; a command line asking for a shuffle gets Vitest’s own": [
      1,
      0
+    ],
+    "a file that undoes what it changes > keeps nothing for the next load of a file whose helper is not written yet": [
+     1,
+     0
     ]
    }
   },
@@ -589482,6 +589746,6 @@
    }
   }
  },
- "tests": 146853,
- "skipped": 86
+ "tests": 146913,
+ "skipped": 89
 }

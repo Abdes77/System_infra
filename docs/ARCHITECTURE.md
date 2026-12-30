@@ -15467,3 +15467,27 @@ assistant's screens take version 1 of the four blocks with a view beside version
 **Shell.** The builder's menu entry is registered by `registerShellEntries` in
 `procedures/builder.ts` (track TUI01). "Views" is a section inside the builder
 (`builder/src/sections.ts`) and "Describe it" a button in it, so this track adds no entry.
+
+## pnpm verify under its limit, second pass (track TVSP2)
+
+The goal of this track, a whole `pnpm verify` of at most 850 s on a 4-CPU machine, is not met, and neither is the 1,000 s limit: one whole local run took 5,691 s and one 5,912 s on 29 and 30 December 2026, for about 145,000 tests (34,822 when the track began). The gate that counts is GitHub's, on nine machines (`docs/KPI_LOG.md`, "Track TVSP2"). The section `## pnpm verify under its limit (track TVSP)` still describes the phases, the lanes, the count guard and the licence engine; the test layout is this one now.
+
+- **Projects** (`vitest.config.ts`). A file goes to the first kind it qualifies for; the config reads the test file and the local files it imports, never product code.
+
+  | Project | What a file shares with the files before it | Which files |
+  | --- | --- | --- |
+  | `node` | the worker's process, modules and connections | those that change nothing that outlives them, or put it back in a hook |
+  | `node-fresh` | the process and the packages of `node_modules` it loaded; its own modules are evaluated anew | those with an undo block for modules (mocks, seams, `process.env`, a clock) |
+  | `node-isolated` | nothing | the isolation, permission and security suites, frozen contracts, files that write a global or add process listeners, cases near their 5 s limit |
+  | `node-alone` | nothing, and no other file runs beside it | `ALONE_FILES` |
+  | `browser` | the process, the modules and the page | those that do not use the page |
+  | `browser-isolated` | nothing | those that use the page or keep module state |
+
+- **Undo blocks.** `closeConnections` and `restoreProcessEnv` of `packages/db/src/testing.ts` are what such a block calls. The first also switches off the `AsyncLocalStorage` objects of the file's modules and takes its listeners off Node's request channel; without that a shared worker got slower with every file. `insertRawRecords` of `packages/records/src/testing.ts` writes many raw rows in one statement.
+- **What the config finds in a file** is kept in `node_modules/.cache/erp-vitest-isolation.json`, by the file's size and time and the config's text.
+- **Compiled code** is kept between processes (`NODE_COMPILE_CACHE`, `node_modules/.cache/erp-compile`): about 0.3 s for each of some 600 processes.
+- **Shards.** `--shard` gives the files, longest first, each to the shard with the least time so far (`tools/test/shard-split.mjs`), by the committed seconds of `tools/test/shard-durations.json`. Every machine works out the same split.
+- **Setup of a run.** `tools/db/global-setup.mjs` also deletes rows of earlier runs that are over an hour old and have no tenant any more (`deleteOldTestRows` in `tools/db/prune-test-tenants.mjs`). A grown test database is made anew by `tools/db/rebuild-grown.mjs`, which took the place of this track's compaction. `tools/db/lib.mjs` calls PostgreSQL's own `psql`, not Debian's wrapper.
+- **Split mode** (`pnpm test:split`): the tests end their pools, so that idle connections no longer fill the server; the tests that assumed one database ask for theirs. Last measured before December's growth of the suite, not since.
+- **`tools/test/under-load.mjs`** takes `--limit-ms` for a test that declares its own limit. `tools/verify-run.mjs` differs in a comment only.
+- **Where the time of a local run goes** (measured, `autobuild/archive/TVSP2/reports/TVSP2-local-time.md`): two test workers, 11,386 s of a worker in a run of 5,691 s. Computing 47 %, waiting for PostgreSQL 26 %, for a child process 11 %, for timers or Vitest 8 %. No single cause is left that would change the order of it. PostgreSQL flushes nothing here, and 1.8 of 4 CPUs stand idle: the number of workers (`workersFor`) is the largest lever. Chain A measures and changes it.

@@ -16,6 +16,7 @@ import config, {
   browserIsolationReasons,
   browserTestFiles,
   FRESH_MODULE_REASONS,
+  factsKept,
   globMatches,
   ISOLATION_PATTERNS,
   KEEP_ISOLATED_FILES,
@@ -523,6 +524,25 @@ describe('a file that undoes what it changes', () => {
       'a helper registers cases or hooks when it loads',
       'stubs env or globals',
     ]);
+  });
+
+  it('keeps nothing for the next load of a file whose helper is not written yet', () => {
+    const user = (name: string, helper: string) =>
+      file(name, `${head}import { use } from './${helper}';\nit('y', () => { use(); });\n`);
+    const early = user('early.ts', 'written-later.ts');
+    expect(nodeIsolationReasons(early)).toEqual([]);
+    expect(factsKept(early)).toBe(false);
+    file(
+      'written-later.ts',
+      "import { vi } from 'vitest';\nexport function use(): void {\n  vi.stubEnv('A', '1');\n}\n",
+    );
+    // The helper is there: found through it, and kept.
+    const late = user('late.ts', 'written-later.ts');
+    expect(nodeIsolationReasons(late)).toEqual(['stubs env or globals']);
+    expect(factsKept(late)).toBe(true);
+    // the text of an import in a string or a comment waits for no file
+    const told = "// import './never.ts';\nconst text = \"import './never.ts'\";\n";
+    expect(factsKept(file('told.ts', `${head}${told}it(text, () => {});\n`))).toBe(true);
   });
 
   it('takes each seam of module state by what it does: a reset, no state, or the calls that undo it', () => {
