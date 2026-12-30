@@ -1,0 +1,39 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows how a missing picture stands in a batch.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "results": {
+        "urn:li:image:EXAMPLE1": {
+          "owner": "urn:li:organization:1000001",
+          "id": "urn:li:image:EXAMPLE1",
+          "status": "AVAILABLE"
+        },
+        "urn:li:image:EXAMPLE2": {
+          "owner": "urn:li:organization:1000001",
+          "id": "urn:li:image:EXAMPLE2",
+          "status": "AVAILABLE"
+        }
+      },
+      "statuses": {
+        "urn:li:image:EXAMPLE3": 404
+      },
+      "errors": {
+        "urn:li:image:EXAMPLE3": {
+          "message": "Could not find entity",
+          "status": 404,
+          "code": "NOT_FOUND"
+        }
+      }
+    }
+  },
+  "error": {
+    "class": "unclear",
+    "code": "strange_answer",
+    "retryAfterMs": null
+  }
+}

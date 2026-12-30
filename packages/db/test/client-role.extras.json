@@ -307,5 +307,7 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.automation_units",
   "EXECUTE on platform_api.automation_state",
   "EXECUTE on platform_api.automation_content",
-  "EXECUTE on platform_api.automation_totals_put"
+  "EXECUTE on platform_api.automation_totals_put",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.personal_users",
+  "EXECUTE on platform_api.personal_switch"
 ]

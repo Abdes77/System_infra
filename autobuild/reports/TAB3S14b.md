@@ -105,3 +105,7 @@ Plan changes needed:
 
 - S15: none.
 - S16: docs/ARCHITECTURE.md (the guard, "if refused, `a` is checked …") still does not say that a watched winner stands in. The hand-over to TAB5, TAB6 and part 44 should name the 10 seconds after `finish`, and that `current` must answer a version as it was applied.
+
+## Note of the track's session (30 December 2026)
+
+This step's own work is `git diff a26a0b0a7d 32a6ae97f9`; `main` 44b7b2e62c (bundles 15 and 16, TIP10, TIMPUR) was merged after it and before the full run. By hand: the lists of docs and findings (both sides), and packages/db/test/tenant-tables.test.ts (66 tables a restore gives back, 81 it keeps, 76 in the second count). No file of the test engine was in conflict and none of `main`'s changes is in its folders. The full run before it (autobuild/reports/TAB3S14b.verify.json of 32a6ae97f9, exit 1) was red by one case, attack 52, which is repaired above.

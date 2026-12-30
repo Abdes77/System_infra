@@ -2082,6 +2082,9 @@ export const functions: PlatformInputs = {
   // The assistant's mode for everyone (migration 4601): no argument, so no id of B to swap; it
   // answers one of four words, the same for every caller. Its case is the no-argument case too.
   assistant_mode: { args: [] },
+  // The stop of the personal layer for everyone (migration 4701): no argument, so no id of B to
+  // swap; it answers four booleans, the same for every caller. Its case is the no-argument case too.
+  personal_switch: { args: [] },
   // Tests with real visitors (TAB1S04, migration 4303). The open tests are platform data, the same
   // for every caller: no argument, so the no-argument case of isolation/platform-api.test.ts.
   experiments_open: { args: [] },
