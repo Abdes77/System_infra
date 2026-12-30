@@ -1056,10 +1056,33 @@ describe('a batch', () => {
       expect([await count('ai_proposals'), await count('ai_conversations')]).toEqual([1, 1]);
     });
 
+    /** Resolves once a change holds the lock of a turn; `stop` ends the watch. */
+    const turnLocked = () => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      const stop = registerPreCommitCheck(async (_, tx) => {
+        const query = tx.query.bind(tx);
+        const watched: typeof tx.query = async (sql, params) => {
+          const rows = await query(sql, params);
+          const locks = sql.includes('tenant.assistant_turns') && sql.includes('for update');
+          if (locks && rows.length > 0) resolve();
+          return rows;
+        };
+        Object.assign(tx, { query: watched });
+      });
+      return { promise, resolve, stop };
+    };
+
     it('against late calls, a cancel, a new call and the next message: one end each, no deadlock', async () => {
       const after = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
       const deps = { text: async () => STOPPED };
       const ways = new Set<string>();
+      // How a turn ends when the clean-up, or the call on that turn, comes first. In every fourth round
+      // one of them has a head start: the others start when it holds the lock of its turn. So each
+      // comes first on a fast and on a slow machine; the other rounds are left to chance.
+      const FIRST = [
+        ...['5 assistant.turn_end', '0 assistant.turn_cancel'],
+        ...['1 message', '2 message', '4 message'],
+      ];
       for (let round = 0; round < 40; round += 1) {
         const turns = await quiet(6);
         const ids = turns.map(({ row }) => row.id);
@@ -1068,22 +1091,39 @@ describe('a batch', () => {
           ...{ db: ws.db, actor: user.actor, keepDays: 1, stoppedText: STOPPED },
           ...{ digest: digestOf(me), accessChanged: false },
         };
+        const first = round % 4 === 0 ? FIRST[(round / 4) % FIRST.length] : undefined;
+        const locked = turnLocked();
+        /** Starts after so many milliseconds; with a first one: that at once, the others after its lock. */
+        const go = async (ms: number, run: () => Promise<unknown>, way?: string) => {
+          // One that fails before it has a lock keeps nobody waiting.
+          if (first !== undefined && way === first) return run().finally(locked.resolve);
+          if (first !== undefined) await locked.promise;
+          await after(ms);
+          return run();
+        };
         const all = await Promise.allSettled([
-          after(round % 4).then(() => daily()),
-          after((round % 3) * 10).then(() => daily({ batch: 3 })),
-          after((round % 5) * 8).then(() => cancelAndEnd(me, cancelled.row.id, deps)),
-          after((round % 7) * 6).then(() => open(stores)),
-          after((round % 6) * 6).then(() => saved(saves)),
-          takeLease(ws.db, user.actor, taken.row.id).then((got) =>
-            expect(got).toEqual({ none: 'ended' }),
+          go(round % 4, () => daily(), '5 assistant.turn_end'),
+          go((round % 3) * 10, () => daily({ batch: 3 })),
+          go(
+            (round % 5) * 8,
+            () => cancelAndEnd(me, cancelled.row.id, deps),
+            '0 assistant.turn_cancel',
           ),
-          after((round % 8) * 5).then(() =>
-            endTurn(port, answers, {
-              ...{ text: 'Done.', stopped: 'done', state: 'done', model: 'stand-in' },
-            }),
+          go((round % 7) * 6, () => open(stores), '1 message'),
+          go((round % 6) * 6, () => saved(saves), '2 message'),
+          go(0, async () =>
+            expect(await takeLease(ws.db, user.actor, taken.row.id)).toEqual({ none: 'ended' }),
           ),
-          after((round % 9) * 5).then(() => endLeft(me, deps)),
-        ]);
+          go(
+            (round % 8) * 5,
+            () =>
+              endTurn(port, answers, {
+                ...{ text: 'Done.', stopped: 'done', state: 'done', model: 'stand-in' },
+              }),
+            '4 message',
+          ),
+          go((round % 9) * 5, () => endLeft(me, deps)),
+        ]).finally(locked.stop);
         for (const one of all) {
           if (one.status === 'rejected') expect(one.reason).toBeInstanceOf(TurnLostError);
         }
@@ -1101,7 +1141,9 @@ describe('a batch', () => {
           [ids],
         );
         expect(ends.map(({ id }) => id).sort()).toEqual([...ids].sort());
-        for (const { id, how } of ends) ways.add(`${ids.indexOf(id)} ${how}`);
+        const seen = ends.map(({ id, how }) => `${ids.indexOf(id)} ${how}`);
+        if (first !== undefined) expect(seen).toContain(first);
+        for (const way of seen) ways.add(way);
         const proposals = await asOwner<{ id: string; conversation_id: string | null }>(
           ws.tenantId,
           'select id::text as id, conversation_id from tenant.ai_proposals where tenant_id = $1',
