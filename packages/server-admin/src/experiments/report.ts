@@ -23,7 +23,7 @@ import {
   type TotalRow,
   toldFigures,
 } from '@erp/server/experiments';
-import { findPlatformTest } from './store.ts';
+import { findPlatformTest, tickTransaction } from './store.ts';
 
 const SCOPE = 'platform';
 
@@ -175,7 +175,7 @@ export async function keepVerdict(
 ): Promise<{ reading: Reading | null; kept: boolean }> {
   const { db = authDb('admin') } = opts;
   try {
-    return await db.transaction(async (tx) => {
+    return await tickTransaction(async (tx) => {
       await findPlatformTest(tx, testId, 'for update');
       // A statement of its own: it sees what the call it waited for has committed.
       const stored = await figures(tx, testId, now);
@@ -188,7 +188,7 @@ export async function keepVerdict(
         );
       }
       return { reading, kept: events.length > 0 };
-    });
+    }, db);
   } catch (error) {
     return refusedReading(error);
   }

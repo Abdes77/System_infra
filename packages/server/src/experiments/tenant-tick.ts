@@ -2,7 +2,6 @@
 // to do, then the steps run in order. A step is one file in steps/ and one line in
 // `TENANT_TICK_STEPS`. The runner skips a tenant without the feature; its open tests are closed, and
 // its old units deleted, by the platform's tick (packages/server-admin/src/experiments/tick.ts).
-import { commitChange } from '@erp/db';
 import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { tenantFiguresStep } from './figures.ts';
 import { purgeUnitsStep } from './steps/purge-units.ts';
@@ -10,6 +9,7 @@ import { recheckStep } from './steps/recheck.ts';
 import { resendIndexStep } from './steps/resend-index.ts';
 import { returnsStep } from './steps/returns.ts';
 import { watchStep } from './steps/watch.ts';
+import { commitIn } from './tenant-watch.ts';
 import { tenantWork } from './work.ts';
 
 export const EXPERIMENTS_TENANT_TICK_JOB = 'experiments.tenant-tick';
@@ -71,15 +71,10 @@ export async function tenantTick(
  * The context with a commit of its own for each change. A run makes many changes, and `ctx.commit` records the event
  * of the run done with the first one: the retry of a step that failed, and the run `again` asks for, would then be
  * skipped, and nobody would hear of the failure. The runner records the event done when a run ends without `again`.
- * Every change here can be made again without harm; one that is cut off begins none.
+ * Every change here can be made again without harm; a run that is cut off begins none, and commits none that is under
+ * way.
  */
-const withOwnCommits = (ctx: JobContext): JobContext => ({
-  ...ctx,
-  commit: async (change) => {
-    ctx.signal.throwIfAborted();
-    return commitChange(ctx.db, change);
-  },
-});
+const withOwnCommits = (ctx: JobContext): JobContext => ({ ...ctx, commit: commitIn(ctx) });
 
 /** Defines the job and its hourly schedule, unless this process knows them already. */
 export function registerExperimentsTenantTickJob(): void {

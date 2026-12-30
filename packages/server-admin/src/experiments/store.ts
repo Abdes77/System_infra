@@ -5,7 +5,7 @@
 // a compare-and-set on `rev`, one event, and for the AI and the watch one audit row (a staff
 // procedure writes its own); a kind leaves one when it changes what is in use. Whatever throws after
 // the first write must end the transaction.
-import { authDb, platformApiIn, type SqlRunner } from '@erp/db';
+import { type AuthDb, authDb, platformApiIn, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Outcome, Stage, TestInput } from '@erp/experiments';
 import {
@@ -67,6 +67,27 @@ const PROCEDURES: Readonly<Record<MoveEvent['event'], string>> = {
   off: 'experiments.off',
   on: 'experiments.on',
 };
+
+/**
+ * The longest a transaction of the tick waits for a lock, in milliseconds. Whoever holds a row does so for
+ * milliseconds; a process that froze or lost its connection in the middle of a move may hold it for hours, because
+ * the platform's transactions have no time limit.
+ */
+const LOCK_WAIT_MS = 2_000;
+
+/**
+ * A transaction of the tick. When somebody holds what it needs for too long it fails with SQLSTATE 55P03 and nothing
+ * is written: the step reports that test and goes on with the others, and the connection is free again. For this
+ * folder only.
+ */
+export const tickTransaction = <T>(
+  work: (tx: SqlRunner) => Promise<T>,
+  db: AuthDb = authDb('admin'),
+): Promise<T> =>
+  db.transaction(async (tx) => {
+    await tx.query(`set local lock_timeout = ${LOCK_WAIT_MS}`);
+    return work(tx);
+  });
 
 /** One test, or null; `lock` is `for update` or `for share`, held until the transaction ends. */
 export async function findPlatformTest(

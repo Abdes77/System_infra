@@ -21,6 +21,7 @@ import {
   heldTo,
   leftToStaff,
   limitsComplete,
+  mayFinish,
   missingCodes,
   modeInForce,
   recheckEffect,
@@ -561,6 +562,22 @@ describe('heldTo', () => {
       expect(heldTo({ state, winner, waived }, key), `${state} ${key}`).toEqual({ waived });
     }
     expect(heldTo(null, 'b'), 'without a test there is no challenger').toEqual({ waived: [] });
+  });
+});
+
+describe('mayFinish', () => {
+  it('needs the revision of the list as it is now on the test', () => {
+    expect(mayFinish({ checkedRev: 3, listRev: 3 })).toBe(true);
+    expect(mayFinish({ checkedRev: 0, listRev: 0 })).toBe(true);
+    expect(mayFinish({ checkedRev: 2, listRev: 3 })).toBe(false);
+    expect(mayFinish({ checkedRev: 4, listRev: 3 })).toBe(false);
+  });
+
+  it('refuses whatever is no revision, also twice the same', () => {
+    for (const other of [null, undefined, Number.NaN, -1, 0.5, '3']) {
+      expect(mayFinish({ checkedRev: as(other), listRev: as(other) })).toBe(false);
+      expect(mayFinish({ checkedRev: as(other), listRev: 3 })).toBe(false);
+    }
   });
 });
 

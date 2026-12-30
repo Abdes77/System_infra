@@ -545,6 +545,15 @@ describe('experiment_undo_blocked', () => {
     );
   });
 
+  it('tells of one of a tenant too, whose watch counts it for version `a`, and of nothing else', async () => {
+    const id = await indexed(tenantA, 'ended', { outcome: 'stopped' });
+    await touch(id, ago(MINUTE), { tenantId: tenantA, version: 'a', code: 'engine.undo_blocked' });
+    expect(await paramsOf(rule, id)).toEqual({ test: id, tenantId: tenantA, at: ago(MINUTE) });
+    // Version `a` refused by a limit would be an act that nobody could do.
+    expect(await found(experimentNoneAllowedRule)).toEqual([]);
+    await lives(rule, keys(rule, [id]), () => untouch([id]));
+  });
+
   it('tells of a winner that was not put into use, because something else is in use by now', async () => {
     const changed = await test({ ...ended, outcomeCode: 'changed_since', endedAt: ago(7 * DAY) });
     await test({ ...ended, outcomeCode: 'changed_since', endedAt: ago(7 * DAY + 1) });

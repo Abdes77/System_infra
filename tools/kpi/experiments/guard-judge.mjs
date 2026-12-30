@@ -420,8 +420,10 @@ export class GuardJudge {
     if (test.outcome === 'applied' && this.plan.watchedBy === 'engine' && own.length === 0) {
       return say('but nothing came into use');
     }
-    if (test.outcome === 'returned' && standing.length > 0)
-      return say('but its version was not taken back');
+    // Whoever ended it, by whatever word: only `applied` leaves its version in use, and only `undo_blocked` what
+    // somebody else had put in its place.
+    const mayStand = test.outcome === 'applied' || test.outcomeCode === 'undo_blocked';
+    if (!mayStand && standing.length > 0) return say('but its version was not taken back');
     return standing.length > 1 ? say('and two applies stand') : null;
   }
 

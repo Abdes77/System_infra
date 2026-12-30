@@ -19,7 +19,7 @@ import {
   sliceUnitOf,
   type TestRow,
 } from '@erp/server/experiments';
-import { readPlatformTest } from './store.ts';
+import { readPlatformTest, tickTransaction } from './store.ts';
 
 const SCOPE = 'platform';
 
@@ -124,7 +124,7 @@ export async function measurePlatformSlice(
   if (!goal) return none;
 
   const { values } = await askKind(kind, { scope: SCOPE, platform }, goal, read, limitMs);
-  const units = await db.transaction((tx) => write(tx, test, read, values, now));
+  const units = await tickTransaction((tx) => write(tx, test, read, values, now), db);
   const settled = units.filter(({ adds }) => adds.length > 0).length;
   return {
     settled,

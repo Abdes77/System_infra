@@ -25,7 +25,7 @@ const RUN_MS = 3_000;
 const HOUR = 3_600_000;
 /** A test confirmed until later than this was looked at in this hour: it does not make the job go on. */
 const LOOKED_AT_MS = 2.5 * HOUR;
-/** For how long a blocked undo that nobody told is looked for. */
+/** For how long a blocked undo or apply that nobody told is looked for. */
 const TELL_MS = 48 * HOUR;
 
 /** The tests whose platform or figures did not answer, by id; so many at most, the oldest go first. */
@@ -47,7 +47,7 @@ type Listed = {
   kind: string;
   winner: VersionKey | null;
   watchedUntil: Date | null;
-  /** The day on which the test ended with an undo that was blocked; null for an open one. */
+  /** The day on which the test ended because something else was in use; null for an open one. */
   blockedOn: string | null;
 };
 
@@ -66,7 +66,7 @@ export function watchStep({ forMs = RUN_MS }: { forMs?: number } = {}): TenantTi
              from tenant.experiments e
             where e.tenant_id = $1::uuid
               and ((e.state in ('running', 'waits', 'watching') and e.watched_by = 'engine')
-                or (e.state = 'ended' and e.outcome_code = 'undo_blocked'
+                or (e.state = 'ended' and e.outcome_code in ('undo_blocked', 'changed_since')
                     and e.ended_at between $2::timestamptz and $3::timestamptz
                     and exists (
                       select 1 from tenant.experiment_events v
@@ -105,8 +105,11 @@ export function watchStep({ forMs = RUN_MS }: { forMs?: number } = {}): TenantTi
           continue;
         }
         try {
-          if (blockedOn !== null) await tellBlocked(db.tenantId, test, blockedOn);
-          else {
+          if (blockedOn !== null) {
+            // Without a winner in use it is version `a` that something else took the place of.
+            const told = { id, kind, winner: test.winner ?? 'a' } as const;
+            await tellBlocked(db.tenantId, told, blockedOn);
+          } else {
             const look = await lookAtTenantTest({ db, actor, commit, policy }, id, now);
             silentTests.delete(id);
             // Another process moved it: the next run looks at what it is now, and confirms that. Without a

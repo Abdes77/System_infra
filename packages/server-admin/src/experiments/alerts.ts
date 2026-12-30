@@ -13,8 +13,8 @@
 // raises `jobs_failing`, but only from 20 open failures over all tenants on (`JOBS_FAILING_OPEN`).
 //
 // A tenant's test that ends because somebody changed what was in use before its winner was put into use
-// (`stopped`, code `changed_since`) raises none either: the index row holds the outcome without its code,
-// and the watch counts `engine.undo_blocked` only for an undo.
+// (`stopped`, code `changed_since`) raises `experiment_undo_blocked`, as one of the platform does: its watch
+// counts it under the same reserved code as an undo that was blocked, for version `a`.
 import { authDb } from '@erp/db';
 import {
   type AlertParamKind,

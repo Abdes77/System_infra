@@ -7,7 +7,7 @@ import { FLEET_STOP_MARGIN_MS, STOPPED_FOR_BUDGET } from '../../fleet/budget.ts'
 import { readCursorObject } from '../../fleet/cursors.ts';
 import { goingOnAfter, leftOf, paced } from '../pace.ts';
 import { readerOn } from '../policy.ts';
-import { movePlatformTest, readPlatformTest } from '../store.ts';
+import { movePlatformTest, readPlatformTest, tickTransaction } from '../store.ts';
 import type { PlatformTickStep } from '../tick.ts';
 import { kindsOf, notePosition, reportFailure } from '../walk.ts';
 
@@ -71,7 +71,7 @@ export const recheckStep: PlatformTickStep = {
           last = tests.find((test) => test.id === id);
           return readPlatformTest(db, id);
         },
-        move: (id, decide) => db.transaction((tx) => movePlatformTest(tx, id, decide)),
+        move: (id, decide) => tickTransaction((tx) => movePlatformTest(tx, id, decide)),
         more: () => (last ? goesOn() : leftOf(ctx) >= FLEET_STOP_MARGIN_MS),
       },
       ctx.now,

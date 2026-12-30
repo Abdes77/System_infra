@@ -68,7 +68,10 @@ const ANSWER_MS = 2_000;
 /** What was not told so long after it happened, the look that found it did not tell: it failed or died. */
 const UNTOLD_MS = 10 * 60_000;
 
-/** The winner of staff turned worse, and an undo that something else in use blocked. */
+/**
+ * The winner of staff turned worse, and something else in use that blocked an undo, or an apply: of that one
+ * version `a` is told, which is in use no more, because no winner came into use.
+ */
 type Told = 'engine.worse' | 'engine.undo_blocked';
 /** Whose test it is and which version won. */
 type Winner = Pick<TestRow, 'id' | 'kind'> & { winner: VersionKey | null };
@@ -158,7 +161,10 @@ const toldOf = (counted: Watched['touches'], code: Told): number =>
 /** Before this moment an event should have been told. */
 export const untoldBefore = (now: Date): Date => new Date(now.getTime() - UNTOLD_MS);
 
-/** Tells of an undo that was blocked, unless that was told since `day`, the day on which its test ended. */
+/**
+ * Tells that something else in use blocked an undo or an apply, unless that was told since `day`, the day on which
+ * the test ended.
+ */
 export async function tellBlocked(tenantId: string, test: Winner, day: string): Promise<void> {
   const counted = await countsOf(tenantId, test.id, day);
   if (toldOf(counted, 'engine.undo_blocked') === 0)
@@ -275,7 +281,9 @@ function movesOf({ db, actor, commit }: Changes): WatchMoves {
         return endOf(tx, row, CHANGED_MEANWHILE, { by: WATCH, now, rev });
       };
       const change = commitMove(db, actor, 'stop', testObject(id), decide, commit);
-      return (await unlessNothing(change)) !== false;
+      if ((await unlessNothing(change)) === false) return false;
+      await tell(tenantId, { id, kind: kind.key, winner: 'a' }, 'engine.undo_blocked');
+      return true;
     },
     async bringBack(test, applyId, code, now) {
       const { rev } = test;

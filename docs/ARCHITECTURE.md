@@ -7899,6 +7899,17 @@ it in its own transaction, over its own connection. The watch first keeps a verd
 nothing moves and the test is not confirmed. A start on the platform gets its forecast from its caller
 (`forecastAhead`), who reads it before the transaction, because that one may not wait for a second connection.
 
+**What a kind does when a version comes into use** (track TAB3, `ApplyFns`). `apply` is told in `replaces` what the engine
+found in use (version `a`; null without a test). The kind locks its thing, compares once more and throws
+`changed_since` when it is another one: the lock of the subject does not hold up somebody who changes the thing
+without it, or by another subject that is the same thing. Any other code of the engine that a kind throws out of
+`apply`, `undo` or `finish` is reported as a failure of the kind and never read as a lost race.
+
+**When a watch may end** (track TAB3, rule `mayFinish`). A winner stays in use for good only when its test was checked
+against the list of limits as it is now; until then the look changes nothing and nobody confirms the test. A
+transaction of the platform's tick waits 2 seconds for a lock at most (`tickTransaction`), so a row that a frozen
+process holds keeps its own test from moving and no other.
+
 **Staff read the figures** (track TAB2). `experiments.report` and `experiments.forecast` of the staff API need
 `experiments.read`. The report and the totals come from one reading (`reportAndFigures`, `tenantReportAndFigures`), so
 they hold the same units; of the sources only the number is told. `forecast` answers what the start stored, and for a

@@ -19,6 +19,7 @@ const VALUES = [
   'heldTo',
   'leadOf',
   'leftToStaff',
+  'mayFinish',
   'limitsComplete',
   'missingCodes',
   'modeInForce',

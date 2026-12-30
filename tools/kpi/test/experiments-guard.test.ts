@@ -374,6 +374,28 @@ describe('the judge', () => {
     expect(judge(rows({ things: { thing: B }, applies: [APPLY] }))).toBe(8);
   });
 
+  it('8: a watched test ends with its version taken back, whoever ends it and whatever he calls it', () => {
+    const undone = { ...APPLY, isUndone: true, undoneBy: 'staff', undoneStaffId: 's1' };
+    const refusal = { ...APPLY, refusedAt: iso(T0) };
+    const stop = side(act({ do: 'stop', staffId: 's1' }));
+    const end = (outcome_code: string, apply: Row, thing: string) => {
+      const stopped = { rev: 4, code: outcome_code, outcome: 'stopped' };
+      return watching(
+        {
+          events: [...BEGUN, APPLIED, event('stopped', stopped, { staffId: 's1' })],
+          ...{ applies: [apply], things: { thing } },
+        },
+        { state: 'ended', outcome: 'stopped', outcome_code, rev: 4 },
+      );
+    };
+    expect(judgeOf(watching())(T0, [stop], end('by_staff', undone, A))).toBeNull();
+    expect(ruleOf(judgeOf(watching())(T0, [stop], end('by_staff', APPLY, B)))).toBe(8);
+    // Only what somebody else had put in its place stays, and then the test says so.
+    const changed = watching({ things: { thing: OTHER } });
+    expect(judgeOf(changed)(T0, [stop], end('undo_blocked', refusal, OTHER))).toBeNull();
+    expect(ruleOf(judgeOf(changed)(T0, [stop], end('by_staff', refusal, OTHER)))).toBe(8);
+  });
+
   it('takes a call that failed or did not say why for a broken rule', () => {
     const failed = { error: { code: null, message: 'deadlock detected', detail: null } };
     const stop = side(act({ do: 'stop', staffId: 's' }, failed));

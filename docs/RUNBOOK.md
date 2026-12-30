@@ -2223,7 +2223,8 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   `experiment_undo_blocked` (warning) and `experiment_none_allowed`, `experiment_watch_silent` (critical):
   about tests of the platform and of tenants. Each says in its text what happened; the test is named by
   its id, a tenant by the detail `tenantId`. Nothing has to be answered to stay safe, and each closes by
-  itself. A tenant's silent watch has no alert: after 3 hours the old version is given, and failing jobs
+  itself. `experiment_undo_blocked` also stands for a winner that was not put into use, because somebody changed
+  what was in use during its test (the test ended as `stopped`, code `changed_since`), on the platform and in a tenant. A tenant's silent watch has no alert: after 3 hours the old version is given, and failing jobs
   raise `jobs_failing` from 20 open failures on.
 
 **Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an

@@ -200,7 +200,7 @@ export {
 } from './tenant-tick.ts';
 export { noteTenantUnits } from './tenant-units.ts';
 export { tenantVerdictOfTest } from './tenant-verdict.ts';
-export { watchTenantTest } from './tenant-watch.ts';
+export { tellBlocked, watchTenantTest } from './tenant-watch.ts';
 export { checkTotals, type PutTotals, putTenantTotals, storedTotals } from './totals.ts';
 export { reportTouch, type Touch } from './touch.ts';
 export {

@@ -1,12 +1,15 @@
 // The step `closing` (design part 43, 7.6): the open tests of a tenant without the feature
 // `experiments.core`, or one that is closed, are ended. The index on the platform side only says
 // where to look; which tests are open the tenant's own rows say.
-import { type Actor, authDb, getTenantDb, TenantNotFoundError } from '@erp/db';
+import { type Actor, authDb, getTenantDb, type TenantDb, TenantNotFoundError } from '@erp/db';
 import {
   ExperimentError,
+  readTenantTest,
   resendIndexRows,
   stopTenantTest,
+  tellBlocked,
   tenantWork,
+  UNDO_BLOCKED,
 } from '@erp/server/experiments';
 import type { PlatformTickStep } from './tick.ts';
 import { answerOf, reportFailure, walkTenants } from './walk.ts';
@@ -47,6 +50,16 @@ async function closeTest(tenantId: string, testId: string, now: Date): Promise<b
   }
 }
 
+/**
+ * Tells staff when the winner of a test that was closed could not be taken back: the tenant's own job, which tells
+ * them else, does not run any more.
+ */
+async function tellIfBlocked(db: TenantDb, testId: string): Promise<void> {
+  const test = await readTenantTest(db, testId);
+  if (test?.outcomeCode !== UNDO_BLOCKED.code || test.endedAt === null) return;
+  await tellBlocked(db.tenantId, test, test.endedAt.slice(0, 10));
+}
+
 /** `closeTenantTests`, which also answers whether the tenant has old units. */
 export async function closeAndLook(
   tenantId: string,
@@ -59,7 +72,9 @@ export async function closeAndLook(
     const { open, oldUnits } = await answerOf(tenantWork(db, now));
     for (const testId of open) {
       try {
-        if (await closeTest(tenantId, testId, now)) closed += 1;
+        if (!(await closeTest(tenantId, testId, now))) continue;
+        closed += 1;
+        await tellIfBlocked(db, testId);
       } catch (error) {
         // One test that cannot be ended does not keep the others open.
         failures.push(error);

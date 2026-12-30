@@ -6,6 +6,7 @@ import {
   type LimitSpec,
   type Mode,
   type MoveInput,
+  mayFinish,
   type Move as NextMove,
   nextMove,
   type Origin,
@@ -288,6 +289,11 @@ export async function lookAtTest(
         limitsOfKind: kind.limits,
       }),
     );
+    // The end of the watch leaves the winner in use for good. The next check of the list allows it, or wants it back.
+    const isEndInUse = next.do === 'end' && next.as === 'applied';
+    if (isEndInUse && !mayFinish({ checkedRev: test.limitsRev, listRev: limits.rev })) {
+      return { did: 'stay', isLost: false };
+    }
     return { did: await carryOut(home, next, kind, test, watched, now), isLost: false };
   } catch (error) {
     if (hasMovedOn(error)) return { did: 'stay', isLost: true };

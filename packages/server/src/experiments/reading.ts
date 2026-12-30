@@ -11,7 +11,7 @@ import {
   verdictOf,
   verdictOfRates,
 } from '@erp/experiment-rules';
-import type { Goal, Json, Outcome, TestState, VersionKey } from '@erp/experiments';
+import type { Goal, Json, Outcome, Stage, TestState, VersionKey } from '@erp/experiments';
 import type { TestRow } from './row.ts';
 
 /** The source of the units the engine keeps itself (F1). */
@@ -265,6 +265,23 @@ const rulesOf = ({ measure, better, baseline, tolerance, uncutBaseline }: Goal):
 });
 
 /**
+ * F10: the stages whose units count. While a winner is watched those that began since it came into use, its own first.
+ * That one never begins before the stage it follows (`applyMove`). So when the first of them is later than the winner,
+ * the clock that wrote the stage before ran ahead: the winner's own stage began at the same moment as that one, and the
+ * figures that made it win stand in that one and must not speak for it once more.
+ */
+function stagesThatCount(test: TestRow): readonly Stage[] {
+  if (!isWatched(test) || test.watchFrom === null) return test.stages;
+  const since = Date.parse(test.watchFrom);
+  const begins = test.stages.map(({ from }) => Date.parse(from));
+  const first = begins.findIndex((at) => at >= since);
+  if (first < 0) return [];
+  if (begins[first] === since) return test.stages.slice(first);
+  const own = begins.findIndex((at, i) => i > first && at === begins[i - 1]);
+  return test.stages.slice(own < 0 ? first : own);
+}
+
+/**
  * F9, F10: the whole input of `verdictOf`. Null for a winner goal of measure `rate`, which
  * `verdictOfRates` judges.
  */
@@ -274,9 +291,7 @@ export function verdictInputOf(input: ReadingInput): VerdictInput | null {
   if (goal.measure === 'rate') return null;
 
   const watching = isWatched(test);
-  // While watching only what began since the winner came into use counts.
-  const since = watching && test.watchFrom !== null ? Date.parse(test.watchFrom) : null;
-  const stages = test.stages.filter((s) => since === null || Date.parse(s.from) >= since);
+  const stages = stagesThatCount(test);
   const stageTotals = (key: string): StageTotals[] =>
     stages.map(({ no, shares }) => ({
       shares,

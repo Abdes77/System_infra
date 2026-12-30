@@ -9,7 +9,7 @@ import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '../middleware/report.ts';
 import { unstorableText } from '../storable-text.ts';
 import type { By } from './by.ts';
-import { ExperimentError } from './errors.ts';
+import { ExperimentError, hasMovedOn } from './errors.ts';
 import { type GateRun, isInUse, useRefusal } from './gates.ts';
 import { inSoftwareTest, type TestKind } from './kinds.ts';
 import { mustBeAbout } from './locks.ts';
@@ -32,10 +32,20 @@ import { isOpen, type TestRow } from './row.ts';
  * Whoever else changes the thing takes that lock too, else an apply at the same moment does not see it.
  */
 export interface ApplyFns<Tx> {
-  /** Puts the version into use and says what was there before. */
+  /**
+   * Puts the version into use and says what was there before. `replaces`: version `a` of the test, which was in
+   * use when the engine compared; null without a test, when staff put the version over whatever is there. The kind
+   * locks its thing, compares once more, and throws `ExperimentError('changed_since')` when it is another one:
+   * somebody who changed it without `lockSubject`, or by another subject that is the same thing, came in between.
+   */
   apply(
     tx: Tx,
-    input: { subject: string; version: TestVersion; testId: string | null },
+    input: {
+      subject: string;
+      version: TestVersion;
+      testId: string | null;
+      replaces: Pick<TestVersion, 'ref' | 'content'> | null;
+    },
   ): Promise<{ before: Json; after: Json }>;
   /** Puts `before` back, or answers `changed_since` when `after` is no longer in use. */
   undo(
@@ -277,6 +287,32 @@ export type NewApply = Omit<ApplyRecord, 'isUndone'> & {
 };
 
 /**
+ * What a kind answers while it changes what is in use. A code with which the engine says that somebody else was
+ * first is no answer of a kind, but for `mayBe`: the watch would pass the failure by in silence, in every tick, and
+ * leave the winner in use.
+ */
+async function kindDoes<T>(
+  what: keyof ApplyFns<never>,
+  ask: () => Promise<T>,
+  mayBe?: string,
+): Promise<T> {
+  try {
+    return await ask();
+  } catch (error) {
+    if (!hasMovedOn(error)) throw error;
+    const { code } = error as ExperimentError;
+    if (code === mayBe) throw error;
+    throw new Error(`the ${what} of a kind failed with "${code}"`, { cause: error });
+  }
+}
+
+/** Version `a` of the test, as a kind compares it with what is in use. */
+function replacedBy(test: TestRow | null): Pick<TestVersion, 'ref' | 'content'> | null {
+  const a = test?.versions.find(({ key }) => key === 'a');
+  return a ? { ref: a.ref, content: a.content } : null;
+}
+
+/**
  * Puts the allowed version into use with its record, `applyId`; answers the move of the test, which the
  * home makes in the same transaction, or null without a test.
  */
@@ -290,7 +326,8 @@ export async function putIntoUse<Tx>(
 ): Promise<Move | null> {
   const { applyId, scope, kind, subject, reason } = why;
   const testId = test?.id ?? null;
-  const { before, after } = await fns.apply(tx, { subject, version, testId });
+  const input = { subject, version, testId, replaces: replacedBy(test) };
+  const { before, after } = await kindDoes('apply', () => fns.apply(tx, input), 'changed_since');
   await insert({
     ...{ id: applyId, testId, kind, subject, before, after, reason, at: now },
     version: test === null ? version.ref : version.key,
@@ -353,7 +390,7 @@ async function putBack<Tx extends SqlRunner>(
   { subject, before, after }: ApplyRecord,
 ): Promise<'done' | 'changed_since'> {
   await tx.query(`savepoint ${SAVEPOINT}`);
-  const answer = await fns.undo(tx, { subject, before, after });
+  const answer = await kindDoes('undo', () => fns.undo(tx, { subject, before, after }));
   if (answer !== 'done' && answer !== 'changed_since') {
     throw new Error('the undo of a kind answered neither done nor changed_since');
   }
@@ -412,7 +449,7 @@ export function endOfTest(
   if (why.outcome === 'applied') {
     const finish = finishMove(row, why.code, true, by, now, rev);
     return async (use) => {
-      await use.finish(apply);
+      await kindDoes('finish', () => use.finish(apply));
       return finish;
     };
   }
@@ -466,7 +503,9 @@ export function verdictSource<Conn>(
       const verdict = await inUse()(conn, testId, now);
       const isQuiet = verdict?.state === 'too_early' && verdict.drop.length === 0;
       if (verdict === null || isQuiet || inUse() !== real) return verdict;
-      return (await keep()).reading?.verdict ?? null;
+      const { reading } = await keep();
+      // None: the rules refuse a figure that came since. Who asks again hears that, and decides nothing.
+      return reading ? reading.verdict : inUse()(conn, testId, now);
     },
     replace(next) {
       if (!inSoftwareTest()) return () => {};

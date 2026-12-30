@@ -37,6 +37,8 @@ export const dbFaults: {
   touch: PlatformApi['experiment_touch'] | null;
   /** Answers instead of the platform when somebody asks what it counted for a test. */
   counts: PlatformApi['experiment_touch_counts'] | null;
+  /** Answers instead of the platform when somebody asks whether the account of a tenant is open. */
+  stage: PlatformApi['billing_stage'] | null;
   /** Answers instead of the platform when a unit of a platform test is noted. */
   note: PlatformApi['experiment_unit_note'] | null;
   /** The platform cannot be read, no test, list, switch or company: a read fails, or never answers. */
@@ -52,6 +54,7 @@ export const dbFaults: {
   indexPut: null,
   touch: null,
   counts: null,
+  stage: null,
   note: null,
   unreadable: false,
   asked: null,
@@ -115,12 +118,13 @@ export function faultyDb(real: typeof import('@erp/db')): typeof import('@erp/db
     },
     platformApi: (...args) => {
       const api = real.platformApi(...args);
-      const { indexPut, touch, counts, note, unreadable, asked } = dbFaults;
+      const { indexPut, touch, counts, stage, note, unreadable, asked } = dbFaults;
       const faulty: PlatformApi = {
         ...api,
         ...(indexPut ? { experiment_index_put: indexPut } : {}),
         ...(touch ? { experiment_touch: touch } : {}),
         ...(counts ? { experiment_touch_counts: counts } : {}),
+        ...(stage ? { billing_stage: stage } : {}),
         ...(note ? { experiment_unit_note: note } : {}),
         ...(unreadable ? Object.fromEntries(READS.map((name) => [name, unread(unreadable)])) : {}),
       };

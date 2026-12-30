@@ -7,7 +7,7 @@
 import type { Row, SqlRunner, TestTenant } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import type { Json } from '@erp/experiments';
-import type { ApplyFns } from '@erp/server/experiments';
+import { type ApplyFns, ExperimentError } from '@erp/server/experiments';
 
 const TABLE = 'things_of_tests.in_use';
 /** A database: the platform's, or the one a tenant lies in. */
@@ -91,12 +91,13 @@ export function swapFns(kind: string, calls: Call[]): Required<ApplyFns<SqlRunne
   const note = (what: Call['what'], subject: string, ref: string) =>
     void calls.push({ what, subject, ref });
   return {
-    async apply(tx, { subject, version }) {
+    async apply(tx, { subject, version, replaces }) {
       const [now] = await tx.query<{ ref: string }>(
         `select ref from ${TABLE} where kind = $1 and subject = $2 for update`,
         [kind, subject],
       );
       if (!now) throw new Error(`nothing is in use for ${subject}`);
+      if (replaces && replaces.ref !== now.ref) throw new ExperimentError('changed_since');
       await tx.query(`update ${TABLE} set ref = $3 where kind = $1 and subject = $2`, [
         ...[kind, subject, version.ref],
       ]);

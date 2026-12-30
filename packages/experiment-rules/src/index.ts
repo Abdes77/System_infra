@@ -32,6 +32,7 @@ export {
   engineLimitsHold,
   heldTo,
   leftToStaff,
+  mayFinish,
   modeInForce,
   recheckEffect,
   refusalsToJudge,

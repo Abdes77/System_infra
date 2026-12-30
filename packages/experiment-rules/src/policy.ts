@@ -1,7 +1,7 @@
 // The rules that both homes and the staff side ask beside the guard (design part 43, steps of track TAB3): the mode
 // in force, the form of a staff list, the engine's own two limits, what a touch does and who may put a version into
 // use. As everywhere in the package, every doubt refuses: what must hold is said, so that a missing member refuses.
-import { fail, isKey } from './check.ts';
+import { fail, isCount, isKey } from './check.ts';
 import { MIN_REFUSALS } from './constants.ts';
 import type {
   Facts,
@@ -242,6 +242,15 @@ function isNotDropped(verdict: Verdict | null, version: Key): boolean {
  */
 export function leftToStaff(input: { state: CheckedTest['state']; by: Origin }): boolean {
   return input.state !== 'running' && input.by !== 'staff';
+}
+
+/**
+ * Whether the watch of a winner may end with it in use: only when the versions were checked against the list as it is
+ * now. Nobody takes the winner back afterwards. `checkedRev`: the revision that stands on the test, null for none.
+ */
+export function mayFinish(input: { checkedRev: number | null; listRev: number }): boolean {
+  const { checkedRev, listRev } = input;
+  return isCount(listRev) && checkedRev === listRev;
 }
 
 /** May this origin put a version into use? Null: yes. */

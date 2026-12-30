@@ -37,6 +37,7 @@ import {
   locked,
   lockedForEnd,
   makeMove,
+  tickTransaction as move,
   movePlatformTest,
   readPlatformTest,
   record,
@@ -135,8 +136,6 @@ export async function readWatched(
     };
   };
 }
-
-const move = <T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> => authDb('admin').transaction(fn);
 
 /** As `WatchMoves` says; without a `rev` it goes back whatever else moved the test. */
 export async function bringBack(

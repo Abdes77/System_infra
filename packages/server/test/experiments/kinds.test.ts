@@ -423,6 +423,7 @@ describe('@erp/server/experiments', () => {
       'storedTotals',
       'switchNoteOf',
       'takeBackNoted',
+      'tellBlocked',
       'tenantArmFor',
       'tenantArmsFor',
       'tenantBaselineOf',
