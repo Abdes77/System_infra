@@ -58,6 +58,7 @@ import {
 import {
   alertsAcknowledge,
   alertsList,
+  alertsResolve,
   fleetHealth,
   fleetOverview,
   isolationChecks,
@@ -107,6 +108,7 @@ import {
   recordTypeMovesSettings,
   recordTypeMovesSettingsSet,
 } from './record-type-moves.ts';
+import { tenantsReopen } from './reopen.ts';
 import { reportingStatus } from './reporting.ts';
 import {
   rolloutsCancel,
@@ -122,6 +124,7 @@ import {
 import {
   settingPresetsAssign,
   settingPresetsList,
+  settingPresetsModules,
   settingPresetsRemove,
   settingPresetsSet,
 } from './setting-presets.ts';
@@ -178,6 +181,7 @@ export const implemented: Tree = {
   staff: {
     me: staffMe,
     settingPresets: {
+      modules: settingPresetsModules,
       list: settingPresetsList,
       set: settingPresetsSet,
       remove: settingPresetsRemove,
@@ -213,6 +217,7 @@ export const implemented: Tree = {
     plans: tenantsPlans,
     create: tenantsCreate,
     close: tenantsClose,
+    reopen: tenantsReopen,
     export: tenantsExport,
     delete: tenantsDelete,
   },
@@ -314,7 +319,7 @@ export const implemented: Tree = {
     extend: trialsExtend,
   },
   fleet: { overview: fleetOverview, health: fleetHealth },
-  alerts: { list: alertsList, acknowledge: alertsAcknowledge },
+  alerts: { list: alertsList, acknowledge: alertsAcknowledge, resolve: alertsResolve },
   isolation: { checks: isolationChecks, run: isolationRun },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
   assistantSwitch: { get: assistantSwitchGet, set: assistantSwitchSet },

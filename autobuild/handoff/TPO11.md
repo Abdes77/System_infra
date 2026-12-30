@@ -2,11 +2,9 @@
 
 **Continued by chain C on the copy `claude/final-build-tpo11-c` (from 7914f499c1).** Chain F is away. Everything below that waits for 31 December, names chain F's session or its branch is over; push only to the copy. Check-in: trig_01PELGxbcH9mHXPpZnMpBiat (minute 32). At the end: no pull request; one message to the parent session, then wait.
 
-- Closed: S01a to S12b (`runs.md`). S11a and S11b are one step, TPO11S11b: built, gated, reviewed (eb62b7863e). `main` 79c123d8e2 is merged right after it, reviewed (`autobuild/reports/TPO11-merge-main2.review.md`).
-- Running: `prove TPO11S11b` on that merge (`.tmp/prove/TPO11S11b.log`); beside it S13 is written (its brief says what is left to the session).
-- S13 is written, not gated: `autobuild/handoff/TPO11/S13.patch` until its own commit.
-- Then the session: `closed TPO11S11b` into `runs.md` and into the report of S13 under `Closing runs:`; the full verify of S13 in this tree (`TPO11-COMMON.md`, section 4), `Verify: exit 0` into the report; gate; review; `ab.mjs finish`; closing (CHAIN.md step 6 a to c). If `main` moved: merge it before S13's full verify, so that this run can stand for the closing too.
-- At the closing look whether `main` has `tools/checks/neutral-words-allow.json` by then.
+- Closed: S01a to S12b and S11b with S11a (`runs.md`). S13 is written, its acceptance run is going or next (`.tmp/tpo11-verify.log`, in this tree, on the merge of `main` e7da8fba17); its documents lie in the branch as `git show 8001a03ca5:autobuild/handoff/TPO11/S13.patch` until its own commit.
+- After it: `Verify: exit 0` into the report of S13, gate, review, `ab.mjs finish`, closing (CHAIN.md step 6 a to c, the run of S13 stands for the closing when `main` did not move and only `autobuild/` changed), `pnpm test:e2e`, the one message to the parent.
+- **`main` holds the live run files of track TUI08** (`autobuild/plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md`). Ours stand there while our run lasts. When ours are archived: `git checkout origin/main -- ` those four, so that nothing of TUI08 is deleted.
 
 ## The note of chain F, 25 December 2026, 20:45 UTC
 

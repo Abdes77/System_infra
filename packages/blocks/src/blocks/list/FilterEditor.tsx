@@ -15,7 +15,7 @@ import {
   type ValueEditorProps,
   ValueSelector,
 } from 'react-querybuilder';
-import { decimalSign, moneyWithTwoReadings, named } from '../../fields/index.ts';
+import { decimalSign, FieldInput, moneyWithTwoReadings, named } from '../../fields/index.ts';
 import {
   type FilterField,
   type FilterGroup,
@@ -29,14 +29,6 @@ import type { ListField } from './query.ts';
 export const FILTER_DELAY_MS = 300;
 
 const EMPTY_QUERY: RuleGroupType = { combinator: 'and', rules: [] };
-
-/** Every control says its name to a screen reader. */
-const CONTROLS = {
-  combinatorSelector: named<CombinatorSelectorProps>(ValueSelector),
-  fieldSelector: named<FieldSelectorProps>(ValueSelector),
-  operatorSelector: named<OperatorSelectorProps>(ValueSelector),
-  valueEditor: named<ValueEditorProps>(ValueEditor),
-};
 
 export interface FilterEditorProps {
   fields: readonly ListField[];
@@ -55,6 +47,33 @@ function inputTypeOf(type: ListField['field']['type']): string {
       return 'text';
   }
 }
+
+const VALUE = {
+  plain: named<ValueEditorProps>(ValueEditor),
+};
+
+/** The value of a unit rule is chosen from the tree of units; every other value as before. */
+function FilterValue(props: ValueEditorProps) {
+  const widget = (props.fieldData as { unitField?: ListField['field'] }).unitField;
+  if (!widget) return <VALUE.plain {...props} />;
+  if (props.operator === 'empty' || props.operator === 'notEmpty') return null;
+  return (
+    <FieldInput
+      field={{ ...widget, readonly: false, required: false }}
+      value={typeof props.value === 'string' && props.value !== '' ? props.value : null}
+      onChange={(value) => props.handleOnChange(value ?? '')}
+      {...(props.title ? { label: props.title } : {})}
+    />
+  );
+}
+
+/** Every control says its name to a screen reader: a title alone does not name it well enough. */
+const CONTROLS = {
+  combinatorSelector: named<CombinatorSelectorProps>(ValueSelector),
+  fieldSelector: named<FieldSelectorProps>(ValueSelector),
+  operatorSelector: named<OperatorSelectorProps>(ValueSelector),
+  valueEditor: FilterValue,
+};
 
 export function FilterEditor({ fields, onChange }: FilterEditorProps) {
   const { t, i18n } = useTranslation('records');
@@ -96,6 +115,7 @@ export function FilterEditor({ fields, onChange }: FilterEditorProps) {
         if (type === 'multiChoice') {
           return { ...base, valueEditorType: 'multiselect', values: options };
         }
+        if (type === 'orgUnit') return { ...base, unitField: f.field };
         return { ...base, inputType: inputTypeOf(type) };
       }),
     [fields, lang, t],
