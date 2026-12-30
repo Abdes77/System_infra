@@ -239,6 +239,22 @@ describe('a load ends once its import is over and its rows are settled', () => {
     expect(await whatIsLeft(ws, load)).toEqual(settledAs('failed', ends, 'failed'));
   });
 
+  it('an import T06C itself ended, for a person who left and for rows that are gone', async () => {
+    const ended = async (load: Load) => {
+      expect(await writeSome(ws, load.importId, 1)).toBeUndefined();
+      gone.clear();
+      // It ended by itself, so it writes no more: nothing is waited for.
+      expect(await turn({ importId: load.importId })).toBeUndefined();
+      return whatIsLeft(ws, load);
+    };
+    const left = await inTheMiddle();
+    gone.add(ws.members.admin.userId);
+    expect(await ended(left)).toEqual(settledAs('failed', 'no_access', 'failed'));
+    const missing = await inTheMiddle();
+    await sql(ws, 'delete from tenant.import_chunks where tenant_id = $1::uuid');
+    expect(await ended(missing)).toEqual(settledAs('failed', 'rows_missing', 'failed'));
+  });
+
   it('an import that is done, or gone, ends no load', () => {
     expect(endOfImport({ status: 'done', code: null })).toBeNull();
     expect(endOfImport({ status: null, code: null })).toBeNull();
@@ -265,6 +281,43 @@ describe('a load ends once its import is over and its rows are settled', () => {
     });
     expect(result).toBeUndefined();
     expect(await whatIsLeft(ws, load)).toMatchObject({ run: ['failed', 'restored'] });
+  });
+
+  it('its end fails on the last attempt: it stays active, and the next turn ends it as decided', async () => {
+    const load = await inTheMiddle();
+    gone.add(ws.members.admin.userId);
+    expect(await turn({ runId: load.runId })).toEqual(WAIT);
+    gone.clear();
+    await oldEnd(ws, load.importId);
+    const ctx = { ...contextOf(LOAD_JOB, db, { runId: load.runId }), lastAttempt: true };
+    const asked: RunEnd[] = [];
+    const failing = workOnRun(ctx, 'load', broken, {
+      beforeEnd: async (_, to) => {
+        asked.push(to);
+        throw new Error('away');
+      },
+    });
+    await expect(failing).rejects.toThrow('away');
+    // Once for the end, once for the last attempt: never `internal`, for another end was decided.
+    const decided: RunEnd = { state: 'failed', code: 'no_access' };
+    expect(asked).toEqual([decided, decided]);
+    expect(await whatIsLeft(ws, load)).toEqual(WAITING);
+    expect(await turn({ runId: load.runId })).toBeUndefined();
+    expect(await whatIsLeft(ws, load)).toEqual(settledAs('failed', 'no_access', 'cancelled'));
+  });
+
+  it('the turn decides on an end and fails after it, on the last attempt: that end holds', async () => {
+    const load = await inTheMiddle();
+    await inChange(ws, (tx) => cancelImport(tx, load.importId));
+    await oldEnd(ws, load.importId);
+    const last = turn({ runId: load.runId }, true, async () => {
+      const at = await runAtWork(db, load.runId, 'load');
+      if (!at) throw new Error('no run');
+      await finishLoad(contextOf(LOAD_JOB, db, null), at, { state: 'failed', code: 'outdated' });
+      throw new Error('broken');
+    });
+    await expect(last).rejects.toThrow('broken');
+    expect(await whatIsLeft(ws, load)).toEqual(settledAs('failed', 'outdated', 'cancelled'));
   });
 
   it('a job that gives no `beforeEnd` ends as before, whatever its cursor holds', async () => {
@@ -440,6 +493,66 @@ describe('the sweep and a load', () => {
       expect(await whatIsLeft(ws, load)).toEqual(settledAs(end[0], end[1], 'cancelled'));
     }
   });
+
+  it('a load somebody cancels while the sweep settles it is not ended as `stalled`', async () => {
+    const load = await inTheMiddle();
+    await inChange(ws, (tx) => cancelImport(tx, load.importId));
+    await oldEnd(ws, load.importId);
+    await old(load);
+    let cancelled = false;
+    const read = db.read.bind(db);
+    const spy = vi.spyOn(db, 'read').mockImplementation(async (fn) => {
+      const [run] = await sql(
+        ws,
+        `select 1 from tenant.intake_runs
+          where tenant_id = $1::uuid and id = $2::uuid and cursor ? $3`,
+        [load.runId, ENDING],
+      );
+      if (run && !cancelled) {
+        cancelled = true;
+        await set(load, 'cancel_requested = true');
+      }
+      return read(fn);
+    });
+    try {
+      await sweep();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(cancelled).toBe(true);
+    expect(await whatIsLeft(ws, load)).toEqual(settledAs('running', null, 'cancelled'));
+    await sweep();
+    expect(await whatIsLeft(ws, load)).toEqual(settledAs('cancelled', null, 'cancelled'));
+  });
+
+  it('turns, sweeps and a cancel at once: every row is settled once, and the run ends once', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const load = await inTheMiddle();
+      await inChange(ws, (tx) => cancelImport(tx, load.importId));
+      await oldEnd(ws, load.importId);
+      await old(load);
+      const { runId } = load;
+      const all = [
+        ...[turn({ runId }), sweep(), turn({ importId: load.importId }), cancel(load), sweep()],
+        turn({ runId }, true),
+      ];
+      const failed = (await Promise.allSettled(all)).filter(({ status }) => status === 'rejected');
+      expect(failed).toEqual([]);
+      // Whoever saw the run change meanwhile left it: the next turn or sweep ends it then.
+      await turn({ runId });
+      const { run, ...rest } = await whatIsLeft(ws, load);
+      expect(rest).toEqual({ import: 'cancelled', rows: [W, R, R], links: ['i:1'] });
+      expect([
+        ['cancelled', null],
+        ['failed', 'stalled'],
+      ]).toContainEqual(run);
+      const log = await logOf(ws, runId);
+      expect(log.filter(({ name }) => name === 'intake.run.end')).toHaveLength(1);
+      const settled = log.filter(({ name }) => name === 'intake.run.settle');
+      const sum = (key: string) => settled.reduce((n, l) => n + Number(l.detail[key] ?? 0), 0);
+      expect([sum('written'), sum('refused')]).toEqual([1, 2]);
+    }
+  }, 60_000);
 
   it('knows the job of a load', () => {
     expect(RUN_JOBS.load).toBe(LOAD_JOB);
