@@ -47668,7 +47668,7 @@
    }
   },
   "packages/ads-wire-linkedin/test/results-generated.test.ts": {
-   "tests": 4,
+   "tests": 5,
    "skipped": 0,
    "names": {
     "the search finds a plain value in each form": [
@@ -47684,6 +47684,10 @@
      0
     ],
     "no exception holds one": [
+     1,
+     0
+    ],
+    "no answer read holds one, whatever LinkedIn repeats: 408, 422 and 500": [
      1,
      0
     ]
