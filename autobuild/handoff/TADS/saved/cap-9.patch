@@ -1,7 +1,7 @@
 From c022c87827b7562ba6da81231832540a326d823d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 12:26:07 +0000
-Subject: [PATCH 01/12] TADS cap rule, ninth round: text and models frozen
+Subject: [PATCH 01/13] TADS cap rule, ninth round: text and models frozen
  before the final runs
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -902,7 +902,7 @@ index 1780a5183a..3e77ae1590 100644
 From 3732bd3e1dd9d40e79229f089503b06eaa8c7c4b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 12:26:07 +0000
-Subject: [PATCH 02/12] TADS briefs 10c, 13b, 15c, 17, 20b, 22b, 22d to 23
+Subject: [PATCH 02/13] TADS briefs 10c, 13b, 15c, 17, 20b, 22b, 22d to 23
  follow the ninth round of the cap rule
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -1212,7 +1212,7 @@ index 6a9151d185..e290f04a2d 100644
 From 91e305d71f6684a3bfe809a2f7d55bf53e0aaea6 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 12:26:14 +0000
-Subject: [PATCH 03/12] TADS: decisions, findings F17 to F19 and plan review of
+Subject: [PATCH 03/13] TADS: decisions, findings F17 to F19 and plan review of
  the cap rule, ninth round
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -1285,7 +1285,7 @@ index a33446f2db..bfa252b82a 100644
 From a1be9b745c3b8348fdc861f19238c673f81a03a7 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 13:30:52 +0000
-Subject: [PATCH 04/12] TADS cap rule, ninth round: first final runs red, a
+Subject: [PATCH 04/13] TADS cap rule, ninth round: first final runs red, a
  step that finds another limit gives the sign itself
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -1839,7 +1839,7 @@ index bfa252b82a..fa2f26f23c 100644
 From 0a582f82e528efa70a9e3b5d112de6d1d8eb1b0d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 13:30:59 +0000
-Subject: [PATCH 05/12] TADS cap rule: count of the red control corrected
+Subject: [PATCH 05/13] TADS cap rule: count of the red control corrected
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro96hoeoyKAAsdkKqPfW
@@ -1867,7 +1867,7 @@ index e41128de86..eae8bb70a2 100644
 From 05f93b5cfda48b9145c73ac86f345ac5c85f4bf4 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 13:39:31 +0000
-Subject: [PATCH 06/12] TADS cap rule, ninth round: independent review before
+Subject: [PATCH 06/13] TADS cap rule, ninth round: independent review before
  the second freeze, accepted with named changes
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -2021,7 +2021,7 @@ index 0000000000..57dd468b27
 From f3ae4fcdf069749832f60dacf6ef45b4c435466f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 14:05:24 +0000
-Subject: [PATCH 07/12] Cap rule, ninth round: findings of the second
+Subject: [PATCH 07/13] Cap rule, ninth round: findings of the second
  independent review repaired in text, models and briefs
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -2815,7 +2815,7 @@ index fa2f26f23c..da79fd270c 100644
 From 70ae8d144f01bad0f88436f8ba4128b7f1eedbb2 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 14:18:56 +0000
-Subject: [PATCH 08/12] Cap rule, ninth round: second look of the review (R1,
+Subject: [PATCH 08/13] Cap rule, ninth round: second look of the review (R1,
  R2) taken in text, models and briefs
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -3193,7 +3193,7 @@ index da79fd270c..e9f8aa0b87 100644
 From 03f79de6ff30b6a420be3116f6f8b8f6027d4608 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 14:19:40 +0000
-Subject: [PATCH 09/12] TADS cap rule: the reviewer's second look, the final
+Subject: [PATCH 09/13] TADS cap rule: the reviewer's second look, the final
  runs may start
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -3220,7 +3220,7 @@ index 8230dffc84..3b726caf73 100644
 From 37c2e1a454aef6b0945b1662bfe5ea0d71743b22 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 17:17:51 +0000
-Subject: [PATCH 10/12] Cap rule, ninth round: unfinished, the checks of three
+Subject: [PATCH 10/13] Cap rule, ninth round: unfinished, the checks of three
  trial marks (S11 to S13) under work, no new freeze yet
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -3408,7 +3408,7 @@ index e9f8aa0b87..90133e18cf 100644
 From 0529ffa0a2f30f3ef1f38bfcefcc1c1fd144ede5 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 17:29:40 +0000
-Subject: [PATCH 11/12] Cap rule, ninth round: S11 to S13 and a resumable
+Subject: [PATCH 11/13] Cap rule, ninth round: S11 to S13 and a resumable
  all.sh; trials of these files under way, README not final
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -3491,7 +3491,7 @@ index 90133e18cf..ff53a67838 100644
 From a2036ec3ec2bb59240663ada004b8cdfb2747ef4 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 17:49:38 +0000
-Subject: [PATCH 12/12] Cap rule, ninth round: third freeze, its trials clean,
+Subject: [PATCH 12/13] Cap rule, ninth round: third freeze, its trials clean,
  final runs outstanding (README section 4 has the next command)
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -3697,6 +3697,55 @@ index 0000000000..c2fa4fa7da
 +END
 +the rule   96043 days from 54000001 60001 ms {} raises beside a counter that fell unseen: 57, at most 13086
 +ALLEND
+-- 
+2.43.0
+
+
+From c3fc77a13142d2dcc857a1c0a248603537f99cae Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 17:50:58 +0000
+Subject: [PATCH 13/13] TADS cap rule: review of the excuses S11 to S13, the
+ final runs may start
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro96hoeoyKAAsdkKqPfW
+---
+ autobuild/reports/cap-rule/README.md         |  2 ++
+ autobuild/reports/cap-rule/review-round-9.md | 11 +++++++++++
+ 2 files changed, 13 insertions(+)
+
+diff --git a/autobuild/reports/cap-rule/README.md b/autobuild/reports/cap-rule/README.md
+index 0e8d4c691c..333b03cc61 100644
+--- a/autobuild/reports/cap-rule/README.md
++++ b/autobuild/reports/cap-rule/README.md
+@@ -119,6 +119,8 @@ Two sentences of the models follow the new rule and lower nothing: an unread cou
+ 
+ S1 to S5 were found while trying the models on own seeds, before the freeze: each showed itself as a mark whose trace had the rule acting as the text says.
+ 
++**The review of S11 to S13** (`review-round-9.md`, section 7): accepted, the runs may start. S13 is slightly wide: the unanswered tries may belong to another account, which delays a mark by 5 minutes for each further try. S11 can hide waiting alone, never money; should a `slow` mode still mark "shut with money", its limit is to be `EVERY + 5` instead of 65.
++
+ ## 4. The final runs
+ 
+ **First freeze (commit c022c87827), seeds from 900000001: red.** Outputs and traces: `runs-red/`. These seeds are used up.
+diff --git a/autobuild/reports/cap-rule/review-round-9.md b/autobuild/reports/cap-rule/review-round-9.md
+index 3b726caf73..4d9215ff04 100644
+--- a/autobuild/reports/cap-rule/review-round-9.md
++++ b/autobuild/reports/cap-rule/review-round-9.md
+@@ -164,3 +164,14 @@ Ran: three runs under 40 seconds on copies, `all,unseen,busy,falls,many` from 78
+ 
+ **S10 and R1 as built (commit 70ae8d144f): accepted, start the runs.** Seed 25046324 replayed without the excuse: the raise to 11.00 leaves on a right count of 7.00, the counter begins anew after that, and the raise's own second look gives the sign at once. Nothing could have been known when the raise left, so it is the check and not the rule. The excuse is no wider: only what that look takes off "not shown yet", only for that row, only in the two checks of that instant; a fall before the raise is still compared by the step that sends it, and the bound for sign and pause runs on.
+ R1 is what I meant in both models: the limits of (b) or the counter of the reading, without `top`, in the comparison and in `H`; the rise at a sign keeps `top`. The five hashes of `FREEZE.sha256` match.
++
++# 7. S11 to S13 (commit a2036ec3ec): accepted, start the runs
++
++The rule's text did not change (neither `section12.md` nor any brief is in the diff), and that is right: in none of the three did the rule break its promise. The five hashes match. I replayed the three seeds with the checks as they were before; each gave exactly the mark and the course the README tells.
++
++- **S11: the check.** At minute 591 nobody of ours had read the lower limit. It can only hide an account that is shut, never money. Not wider in amount: it takes the higher of the truth and the books for that one account. One flaw, on the strict side: 65 minutes fit the hourly reading. In the modes `slow` (a reading each 180 minutes) the old false mark can still come. If a final run marks "shut with money" beside a person's unread lower limit there, that is this, and `EVERY+5` in place of 65 is the repair. The trials of `slow` with `persons` had none, so it is no reason to wait.
++- **S12: the check.** The accounts that went on could spend 0.00. The 20.82 are of an account paused for money whose pause could not be sent; in the model the stop had only covered it up. As soon as one account that goes on can spend anything, the whole excess still marks.
++- **S13: the check.** The text bounds "a platform that answers"; three tries were not answered, and after the reading of 17:18 the second round took 18 minutes. Slightly wider than its case: the unanswered tries may be of another account than the one that spent more. What that hides is an excess that lasts 5 minutes longer for each further try; it is marked after that. For the final runs this is small enough; name it in the README.
++- **S10 to S13 together:** nothing found that none hides alone. S10 is in the planner's model only. S11 touches a check of waiting, not of money. S12 holds for the instant of going on; the check of each minute sees the same excess from then on, and only S13 lengthens it, by the minutes above. An account whose pause cannot be sent is excused there as before, and "beside an account that cannot be paused" is not lengthened by S13.
++
++Not checked: the modes with 15 % unanswered readings, and `all.sh` beyond reading its diff.
 -- 
 2.43.0
 
