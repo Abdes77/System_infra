@@ -15976,6 +15976,7 @@ The corrections of the payment events after their required review (R14c), decide
 - TAS1S06b: a booking cancelled before the action began counts as done for `schedule.cancel`, one a colleague cancelled later does not: the procedure writes nothing for a booking that is cancelled already.
 - TAS1S06b: after a first run that ended with `INTERNAL`, `TENANT_BUSY`, `TENANT_MOVING` or `SERVICE_UNAVAILABLE` the press is answered with `running`, not with that error: whether it was saved is what the user has to know, and the row says it later.
 - TAS1S06b: an action begun by the switch runs with the approval `permit`, not `confirmed`: no user said yes to it. An `always` action is opened again then and asks.
+- TAS1S06b (review): a press on a proposal that the switch began does need the hash of its card: no person has seen it, so the press is the first "yes". When that card cannot be shown any more the proposal ends as `unknown` (a record or a workflow start as `failed`), not `running` for good.
 
 ## Final build, track TIMPVA
 

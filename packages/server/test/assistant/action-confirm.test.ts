@@ -793,6 +793,47 @@ describe('the card at the press (H18)', () => {
     }
   });
 
+  it('H18: what the switch began was seen by nobody: a press on it needs the card too', async () => {
+    const deal = await addDeal('Before the switch');
+    for (const repeat of ['command', 'safe'] as const) {
+      const action = repeat === 'command' ? comment('Hi', deal) : await actionOf(repeat);
+      const row = await proposed(action);
+      await begunAgo(row, 60);
+      await setRow(row, `decided_by = 'switch'`);
+      const { reached, deps } = watched(row);
+      expect(await outcomeOf(confirmProposal(me, row.id, by(), deps))).toBe('card_changed');
+      expect(await outcomeOf(confirmProposal(me, row.id, by('old'), deps))).toBe('card_changed');
+      expect([reached.runs, await stateOf(row)]).toEqual([0, 'running']);
+      expect(await press(row, deps)).toBe('done');
+      expect([reached.runs, await stateOf(row)]).toEqual([1, 'confirmed']);
+    }
+    // Its card cannot be shown any more: nobody can finish it, and nobody can say what became of it.
+    const row = await proposed(comment('Hi', deal));
+    await begunAgo(row, 60);
+    await setRow(row, `decided_by = 'switch'`);
+    await colleague.store.remove(DEAL, deal, { expectedVersion: 1 });
+    expect(await outcomeOf(confirmProposal(me, row.id, by()))).toBe('expired');
+    expect(await stateOf(row)).toBe('unknown');
+  });
+
+  it('H18: another card, and another press has ended it meanwhile: what became of it is told', async () => {
+    const said = { running: 'running', failed: 'not_open', unknown: 'not_open' };
+    for (const [state, told] of Object.entries(said)) {
+      const row = await proposed(comment());
+      // Between the look at the row and the look at its card.
+      const mode = async () => {
+        const result = state === 'failed' ? `'{"code":"conflict"}'::jsonb` : 'null';
+        await setRow(
+          row,
+          `state = '${state}', decided_by = 'user', decided_at = now(), result = ${result}`,
+        );
+        return 'on' as const;
+      };
+      expect(await outcomeOf(confirmProposal(me, row.id, by('old'), { mode })), state).toBe(told);
+      expect(await stateOf(row)).toBe(state);
+    }
+  });
+
   it('H18: through the API: the code alone, then the hash read again saves, and no id is answered', async () => {
     const SECRET = 'SECRET-WORDS';
     const row = await proposed(comment(SECRET));

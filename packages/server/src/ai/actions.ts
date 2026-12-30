@@ -858,16 +858,24 @@ export async function confirmProposal(
   let isReady = true;
   const before = await readProposals(ctx.db, ctx.user.id, row.dependsOn);
   for (const first of before.values()) isReady = (await settle(ctx, first)) !== null && isReady;
-  // What was begun was confirmed with its card then.
+  // What a person began was confirmed with its card then. What the switch began nobody has seen yet, so
+  // the press is the first "yes" to it.
   const isPress = by.decidedBy === 'user' && by.begun === undefined;
-  if (isPress && row.turnId !== null && !isBegun(row)) {
+  const isUnseen = !isBegun(row) || row.decidedBy === 'switch';
+  if (isPress && row.turnId !== null && isUnseen) {
     if (!isReady) throw new ProposalRefusal('confirm_first');
     const refused = await refusalOfCard(ctx, row, by.cardHash);
     if (refused) {
       // A save changes the card too: it may be the one of another press of now.
       const { now, settled: saved } = await settleNow(ctx, row);
       if (saved) return answer(saved);
-      throw isBegun(now) ? new ProposalRefusal('running') : refused;
+      if (!isBegun(row) && isBegun(now)) {
+        refuseUnlessProposed(now);
+        throw new ProposalRefusal('running');
+      }
+      // Without a card nobody can finish what was begun.
+      if (refused.code === 'expired') return refuse(refused);
+      throw refused;
     }
   }
   if (row.kind === 'create') {

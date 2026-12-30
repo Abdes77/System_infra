@@ -12038,7 +12038,8 @@ begun, and two more things are asked before that. The stop of staff: with the mo
 the answer is `assistant_off` and the row stays as it is; a repeat asks it too, after the evidence. And
 the card: a press sends the `cardHash` the person saw, the card is made again, and without the hash or
 with another one the answer is `card_changed` and nothing is saved (`expired` when the card cannot be
-shown any more). A repeat asks no card: what was begun was confirmed with it. Dismissing asks neither.
+shown any more). A repeat asks no card: what was begun was confirmed with it; only a press on what the switch began asks it,
+as nobody has seen that card. Dismissing asks neither.
 
 **Any other action** (kind `action`, TAS1S06b) runs through `runAction` and gives `{ done: true }`: no
 output, id or value of it is kept or answered. How it is repeated follows `repeat` of its rule:

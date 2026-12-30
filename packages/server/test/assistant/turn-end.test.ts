@@ -788,7 +788,7 @@ describe('an end without an answer', () => {
     const cards = async () => cardsIn((await look(turn.row.id)).message?.parts);
     expect(await cards()).toEqual([[row.id, 'running']]);
     // Decided before the cancel: the call that began it finishes it.
-    await confirmProposal(me, row.id);
+    await carryOut(turn, row);
     expect(await cards()).toEqual([[row.id, 'confirmed']]);
   });
 
