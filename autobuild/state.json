@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-30T04:30:57Z",
+  "runner": "01Mqro98s5a1N9DgoDNLMbEV",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TSHO18S01",
+    "TSHO18S02",
+    "TSHO18S03",
+    "TSHO18S04",
+    "TSHO18S05",
+    "TSHO18S06",
+    "TSHO18S07"
+  ],
+  "watchdog": null
+}
