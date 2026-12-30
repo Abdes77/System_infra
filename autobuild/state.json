@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T23:20:37Z",
   "runner": "01Mqro95ZhURtHqgm8rmfFqK",
   "lean": true,
-  "current": {
-    "id": "TADMS06b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "c382341ce952fc9797087b935c1677140ffe1c3e",
-    "issued": false,
-    "issued_at": "2026-12-30T03:26:41Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADMS02b": {
       "status": "done",
@@ -177,8 +168,12 @@
       "attempts": 0
     },
     "TADMS06b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T03:31:00Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TADMS12b": {
       "status": "todo",
