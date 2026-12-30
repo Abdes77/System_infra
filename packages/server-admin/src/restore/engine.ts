@@ -249,6 +249,8 @@ export function reportTotals(report: JsonObject): JsonObject {
   }
   const setAside = Number(asObject(report.outbox).setAside);
   if (Number.isFinite(setAside)) totals.setAside = setAside;
+  const links = Number(asObject(report.links).revoked);
+  if (links > 0) totals.linksRevoked = links;
   const deleted = Number(asObject(report.deleted).total);
   if (deleted > 0) totals.deletedBack = deleted;
   for (const [key, name] of [
