@@ -74,3 +74,8 @@ Deviations:
 - `autobuild/state.json` and `autobuild/FINDINGS.md` were already modified when attempt 2 started and were not touched by it.
 
 Skipped: none. No browser test (S10); no browser seconds added.
+
+## The full verify (written by the track session)
+
+- Attempt 1's code: exit 1 in 4,352 s, one red: `packages/ads-wire-google/test/media.test.ts` (stack overflow of its helper, board 1043 and 1052; chain D repairs it).
+- Attempt 2's code: exit 1 in 4,094 s, three files red, each green alone: the same one; `packages/server-admin/test/revenue/deletion.test.ts` (rows another test left) and `packages/server/test/sites/door/review-order41.test.ts` (a name another test left in a shared rule). Main has repaired the last two by their cause (pull request 292), so main 79c123d8e2 was merged under the step (0b6426b4de) and the run done again. The step's own code is commit ac98d4b71c.
