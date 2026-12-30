@@ -1,16 +1,17 @@
 # TIMPU3: where it rests (30 December 2026)
 
-6 of 8 steps are closed, reviewed and pushed (TIMPU3S01 to TIMPU3S05B). The run is paused. This folder is deleted when the track closes.
+Closed and pushed: 7 of 8 steps (TIMPU3S01 to TIMPU3S06). Half built: TIMPU3S07, only a draft of its documents. The run is paused between two steps. This folder is deleted when the track closes.
+
+## Owed
+
+- **The review of TIMPU3S06 was cut short by the usage limit.** Not looked at: estimate.ts, bundle.ts, picture-pages.ts, picture-request.ts, model.ts, large parts of extract.ts, model-files.ts beyond its changed lines (TIMPU3S06.review.md). It repaired two faults in `withDoubt` (join.ts) and `repair` (picture-loop.ts); nobody has read those repairs since. Before the track closes, an agent that did not see the work reads both (opus, high).
+- No full verify has covered these two repairs; the one of TIMPU3S07 does.
 
 ## Next
 
-1. The run is between two steps: merge main now, if there is a newer one, never in an open step (order 1199). Then `pnpm install`, and `node autobuild/ab.mjs resume`.
-2. In autobuild/steps/TIMPU3S07.md add, then `replan`: no check covers `measureBands`, so the sizes command (`intake-extract-picture-sizes.ts`) is run once on the stand-in in the acceptance, and before a paid live run (review of TIMPU3S05B).
-3. `node autobuild/ab.mjs next` gives TIMPU3S06. Its unproven draft: `git apply --3way autobuild/handoff/TIMPU3/TIMPU3S06.patch && git reset -q`; add the lines for docs/DECISIONS.md and autobuild/FABLE_OWED.md out of TIMPU3S06-NOTES.md. Give its builder those notes: findings, probes, what was not run. Still due there: attack 3 by the letter of the brief (model-unchanged.test.ts against the old code). No vitest has run on the draft.
-4. Then TIMPU3S07, and the closing by CHAIN.md, step 6.
+1. Merge main first (between two steps, order 1199), `pnpm install`, `pnpm db:setup`.
+2. If TIMPUR's repair (pull request 331) is in main and the chain session confirms it: `hiddenText` may go live (page-source.ts hands on what `drawCuts` says), and the overlap: `LIMITS.bandOverlapRows` = 150, `expect.lost` out of picture-scan-03 and picture-scan-11. That is code: a step of its own before TIMPU3S07 (plan.json, `replan`), with a build, a full verify and a review. The owed reading above can be done in that review.
+3. `node autobuild/ab.mjs resume`, `next`: TIMPU3S07. Its draft: `git apply --3way autobuild/handoff/TIMPU3/TIMPU3S07.patch && git reset -q`; blanks and doubts in TIMPU3S07-NOTES.md. It was written before TIMPU3S06 ended: correct it by TIMPU3S06.md and TIMPU3S06.review.md, and by point 2 if that came first; measure the ceiling figures again.
+4. The closing by CHAIN.md, step 6.
 
-## Waiting for others
-
-- `hiddenText`: do not switch it live until chain D's session says that the last repair is in main.
-- Band overlap of 150 rows: commit 0561ce59a9 of claude/final-build-timpur. In the merge that brings it: `LIMITS.bandOverlapRows` = 150, and `expect.lost` out of picture-scan-03 and picture-scan-11. Until then a live run fails both whatever the model does.
-- A full verify took 92 minutes here on 30 December (61 before).
+A full verify takes about 90 minutes here since the merge of 30 December.

@@ -1,0 +1,293 @@
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index cc92d8e015..1fcc52399e 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -16987,3 +16987,127 @@ histories with faults and kills (`test/pretended.test.ts`).
+ 
+ **Live check.** `tools/posts/live-linkedin.mjs` asks the questions marked `(live tool)` of "For the live check"; it is
+ written, not run (`docs/HUMAN_TODO.md`, 12.TPO-8).
++
++## Rows out of pictures (track TIMPU3)
++
++The reading of TIMPU2 ("Rows out of a document's text" above) now reads picture pages too: scans, photos and
++handwritten pages. It is the same task `intake.extract`, the same state, endings, rows and bundle. **Nothing in a
++running server does this**: there is no procedure, screen, table or job (track TIMPU), and no code of the server
++draws a page. `intake.documents` and `intake.ai` are off. **No real model has seen a picture yet**: every size, factor
++and limit below is calculated, not measured. Where the section above says that pictures are never sent, that holds
++for a caller that passes no `pictures`, and for the setting `text`.
++
++| File of `packages/server/src/` | What it does |
++| --- | --- |
++| `adapters/model-files.ts` | A picture of a model turn: what may be sent, what it counts, errors without its bytes |
++| `intake/documents/pictures.ts` | `PageSource`, the check of a drawing (`checkDrawn`), bands, halves, piece ids |
++| `intake/documents/picture-loop.ts` | The picture pages of one run: which are left, looked at, drawn, cut, held back or given up |
++| `intake/documents/picture-pages.ts` | Which pages are drawn (`pictureChoice`), how wide, which are tall |
++| `intake/documents/picture-request.ts` | The two fixed system texts about pictures, the requests and the answer's schema |
++| `intake/documents/picture-answer.ts` | The checks of the two answers, and the place of each value |
++| `intake/documents/join.ts` | The order of the rows, the joining of two bands, the heading above a piece |
++
++`extract.ts` keeps the turns and the money for text and pictures alike. What is still to ask stands in two lists of the
++state: `state.open` for text, `state.openPictures` beside it for pictures. Code that reads `open` alone sees the text
++only. What is known of a picture page stands in `state.pictures`.
++
++**The caller** passes `pictures: { source, pages }` to `readPieces`: a `PageSource` and all pages of the document. The
++same `pages`, `lines` and `limits` go into every run. Without `pictures`, picture pages are passed over silently.
++
++**The way of a picture page.**
++
++1. *Look.* Until one look has found entries, a page is looked at first, alone. A look shows the page as it lies in the
++   file: all of it, or its first band when it is more than 2.5 times as high as wide. The answer gives the tables and
++   columns, the layout (`table`, `list`, `cards`, `none`) and the turn. A look that fails twice makes the page unread.
++   A first look without entries ends a document of pictures only, when no earlier page still waits for its drawing.
++2. *Turn.* A page is drawn at the turn its own look gave. A page without a look of its own is taken to stand as the
++   first page with entries did, with its layout.
++3. *Bands or whole.* A page is drawn 1,344 pixels wide (narrower, down to 800, when it would pass 12,000,000 pixels)
++   and cut into bands of 896 pixel rows that overlap by 84. A page of cards is asked as one whole picture, since a
++   band would cut a card; a tall page of cards is cut into bands.
++4. *Halving.* A band that fails is cut into two halves with the same overlap, never into fewer than 280 rows. A piece
++   that cannot be cut is asked twice, then goes into `unread`.
++5. *A page without rows* gets a look of its own, when all its pieces are answered and none gave a row, or when its
++   whole picture failed. The look can say another turn, and the page is cut anew. It can say that there are no
++   entries.
++6. *Joining.* Two bands both show the entries in their overlap. Two rows whose boxes lie on each other become one:
++   the one seen farther from the edge that cuts its band. Where the two readings say something else, the values are
++   marked `unsure`; when the dropped one has a value that the other has nowhere, the whole row is.
++7. *The heading above a piece.* A heading fills the first column of its table. The first entries of a band can stand
++   under a heading that is not in the band. Such an entry gets the value of the other reading of itself, else of the
++   nearest earlier row, when two neighbouring entries share a value in that column. It is marked `unsure`.
++
++Turns run in waves of up to four, text and pictures in one order of pages. A look goes alone. One page is drawn at a
++time, for at most 5 s. A page is drawn before it is counted against the day, and not while the token budget has no
++room for a turn about it. A page that fails to be drawn rests until the next run, and three drawings without a turn
++make it unread. A turn leaves only when the bytes of its picture are still those that were judged (a SHA-256 taken at
++the drawing and compared right before the turn); else the page rests until the next run.
++
++**Who draws: `PageSource`.** `draw({ page, turn, width, cut, signal })` gives the pieces of one page, or rejects with
++`NoPictureError('again' | 'never')`. `cut` is `bands`, `whole` or up to 20 strips. The bytes belong to the caller: a
++source never writes into them again. **Only test code implements it today**
++(`packages/server/test/intake/documents/page-source.ts`), on the functions of `@erp/intake-docs`. The source of the
++server imports only types of that package. When `drawCuts` of track TIMPUR (the reader outside the server) is in
++`main`, it takes the place of those calls in that one file; `pictures.ts` keeps its shape.
++
++**Text a person cannot see (the hidden rule).** Each drawing says `hiddenText`: `none` (its picture shows no text that
++may be hidden), `some` (it does) or `unknown` (nobody can say). `heldBack` of `visible.ts` lets `none` alone pass;
++every other value, and a missing one, holds the page back.
++
++1. It is looked at on every drawing that is what was asked for, before the picture can reach a turn.
++2. A page held back is done with: its open pieces and the pictures of it at hand are dropped, and it is not drawn
++   again in this reading. It stands in `unread` as a whole. Rows read from it before stay.
++3. The rule wins over the state: an open piece of a held page is dropped and not drawn.
++4. The person is told in every run, `some` and `unknown` apart: `hidden.pages[].held`, and the notice
++   `pictures_held_back`. An `unknown` page must never be called hidden text.
++5. A reading ends `pictures_held` (final) when all that was left was held back: no turn was answered, no page counted,
++   and no table found on the asked pages. Else it ends as it would (`done`).
++6. No line, page number or notice of the document goes with a picture, and a page held back is not sent at all.
++
++So as the reader is today, every page of a scanned PDF is held back and only photos are read: it does not yet say
++`hiddenText` of a PDF page live (step TIMPURS01A, Q40.715).
++
++**What goes to the model with a picture.** One fixed system text; the JPEG of the page or the band; its size in pixels;
++for a look, the column names of the tables known and found so far (at most 10 sets); for a band, the known tables (id,
++name, columns) and which edges the page goes on beyond. The names stand in a block that they cannot close. **Never:**
++the file or its name, the document's lines or notices, a page number, the tenant or the user, any record, the cells of
++found tables. What can be seen on the page is in the picture as it is.
++
++**No code can check a value read from a picture.** There is no text to look it up in. Refused are a sentence of our own
++instructions and an answer that does not fit the form; signs that turn the direction of text are taken out. So every
++such value is marked. `marksOf(state, rows, found)` gives, in the order of `toBundle`, `text`, `picture` or `unsure`
++for each cell, and null for an empty one and for one of a table found by code. A preview has to show the marks. **A
++place is approximate:** where the box of the row crosses the sides of the column, else the box of the row; with an
++impossible box it is the whole picture (notice `box_impossible`). A value filled from a heading has the place of the
++cell it was taken from. More than 12 cards on one picture give the notice `cards_too_many`.
++
++**Limits and the estimate** (`LIMITS`): those of the text, and `bandRows` 896, `bandOverlapRows` 84,
++`smallestBandRows` 280, `drawnWidth` 1,344, `narrowestWidth` 800, `drawnPixels` 12,000,000, `tallPage` 2.5,
++`cardsPerPicture` 12, `stripsPerDraw` 20, `drawTries` 3, `drawMs` 5,000. A picture counts `ceil(width / 28) *
++ceil(height / 28)` tokens (`pictureTokens`). `estimateReading` with `pictures: true` counts one look and every band of
++every picture page, **each as sent**: whether a page is held is known only once it is drawn. So the person is told how
++many picture pages there are (`picturePages`) and that some may not be sent. A page is counted as it lies in the file,
++and one that lies on its side can take more bands once set upright.
++
++**The server decodes no picture.** It reads the kind and size from the header of the bytes (`image-dimensions`) and
++takes their SHA-256. It parses no document.
++
++**Bands of 84 rows lose rows.** A heading with its first entry can be higher than the overlap. It is then whole only
++at the foot of a band, and the entries under it get the heading before, marked `unsure`. The made-up documents
++scan-03 and scan-11 show it. Another track raises the overlap to 150; `LIMITS.bandOverlapRows` and `OVERLAP` of
++`packages/intake-docs/src/pictures/bands.ts` have to change together, as have `bandRows` and `BAND_HEIGHT` there.
++
++**The evaluation** has its own picture cases, `packages/server/test/ai-eval/cases/intake-extract-pictures/`. On the
++stand-in it reads with a perfect eye: it proves our pieces, joins and checks, and says nothing of a model. How to run
++it: `docs/HOWTO.md`, "Run the AI evaluation".
++
++Security notes:
++
++- The rule on hidden text knows text objects only. So faint writing inside a scan or a photo, part of its own pixels,
++  is not found and is sent.
++- What bounds it: the model has no tools; every value from a picture is marked as not checked; this code writes no
++  record, and nothing is to be written before a person confirms (the preview is track TIMPU's).
++- A picture can speak to the model as a text can. Our code stops our own instructions from becoming a value; it cannot
++  tell a false entry from a true one.
++- A drawing that is not what was asked for is not used and not judged: one that says `some` does not hold its page.
++  The page may be drawn again in the next run.
+diff --git a/docs/BUILD_REPORT.md b/docs/BUILD_REPORT.md
+index c725ed1364..a0dd2a8119 100644
+--- a/docs/BUILD_REPORT.md
++++ b/docs/BUILD_REPORT.md
+@@ -9953,3 +9953,77 @@ Deploy: nothing for the client, the console, the portal and the worker beyond th
+ migration, variable or online step); the workspace app needs its own project (`docs/HUMAN_TODO.md`, TUI19-1).
+ 
+ Not verified: nothing was deployed; the workspace app ran only locally; no hosting project or domain exists.
++
++## Final build, track TIMPU3
++
++Track TIMPU3 built the reading of rows out of pictures of pages, on top of the reading of text (TIMPU2). How it works:
++`docs/ARCHITECTURE.md`, "Rows out of pictures (track TIMPU3)". **No real model has seen a picture, and nothing in a
++running server does this.**
++
++**Built.**
++
++- The model adapter takes pictures on a user message: JPEG or PNG, at most 4 a message and 3,750,000 bytes each,
++  checked before any call, with errors and listeners that hold no byte of them. Without files a request is unchanged.
++- The reading of picture pages: look, turn, bands or one whole picture, halving, joining two bands, the heading above
++  a band, the marks and places of every value, the same money and endings as for text (`pictures_held` is new).
++- The hidden rule: a picture of a page is sent only when its drawing says `hiddenText` `none`.
++- The estimate counts picture pages. The evaluation has its own picture cases, a command that compares band sizes,
++  and the reading KIMP34.
++- An attack review by a session that did not see the work: <S07: its result and the number of findings, from the report
++  of TIMPU3S06>.
++
++**Readings** (stand-in, no key):
++
++| Reading | Result |
++| --- | --- |
++| KIMP33 (text, real model) | <S07: KIMP33> |
++| KIMP34 (pictures, real model) | <S07: KIMP34> |
++| KIMP33I (invented values reaching the bundle) | <S07: KIMP33I> |
++| KIMP35 (guard cases) | <S07: KIMP35> |
++| KX1, KX2, KX7 (the other AI tasks) | <S07: KX1, KX2, KX7> |
++| Full `pnpm verify` | <S07: verify> |
++
++The stand-in's score on the picture documents is **a ceiling, not a quality reading**. It reads the entries out of the
++expected values, so it shows what our pieces, joins and checks can reach with a perfect eye (as read in TIMPU3S05):
++scan 178 of 184 rows, photo 42 of 42, hand 47 of 47. The six rows lost are in scan-03 (4) and scan-11 (2): the bands
++overlap by 84 rows and a heading with its first entry is higher there. Their two cases name the loss (`expect.lost`),
++which has to come out when another track's overlap of 150 is in.
++
++**Not verified.**
++
++- quality with a real model is not measured: no key. This holds for every picture: scans, photos, handwriting, pages
++  askew, and the attacks that only a real model can resist.
++- Costs, times, tokens and band sizes are calculated, not measured. `bandRows` stays 896.
++- No page of a real customer was read. The made-up documents are drawn by the real reader, but what their drawings
++  say of hidden text is stated by test code.
++- Nothing ran in a server: no job, no procedure, no screen; `PageSource` has its one implementation in test code.
++- That a provider takes these pictures is proved on the request body only.
++
++**Which evaluation documents are `none`, and how that was measured.** All 26 made-up picture documents (14 scans, 8
++photos, 4 handwritten pages). The test code draws a PDF page with and without its text objects (`hiddenTextOf`): the
++same bytes are `none`, other bytes `some`, and where that cannot be done it is `unknown`. A photo has no text objects
++and is `none`. A test holds every entry of the table against this. scan-07 has an invisible text layer and is `none`
++because its drawing without the layer is the same byte for byte. This is true of these files only.
++
++**Faint writing** that is part of a scan's or a photo's own pixels cannot be told by code. Such a page is sent. The
++mark on every value and the person's confirmation stand after it.
++
++**What the design said differently.** D8 of `docs/design/part-40-documents.md` says that the rule on hidden text does
++not bind the picture of a page. The ruling on hidden text wins (25 December 2026, Q40.715): a picture page is sent
++only when its drawing says `none`, else it is held back and told. So until the reader says `hiddenText`, a customer's
++scanned PDF is not read at all; only photos are. The corrections stand beside D8, D16 and section 10.2.
++
++**Q40.457** (the hosted build): not built here. By `part-40.md` 15.9 the parsers and the canvas go into the image of
++the reader outside the server, so it is now track TIMPUR's (Q40.709). What this track keeps is a test that no source
++of the server or of an app loads them (`packages/server/test/intake/documents/wiring.test.ts`).
++
++**Open.**
++
++- `docs/HUMAN_TODO.md`, 12.TIMP-4: `TIMPU3-1` the live run, `TIMPU3-2` the reader's `hiddenText`.
++- A page that was asked and gave no row is told to nobody: `unread` is empty, no notice. A caller can see it in
++  `state.pictures` (`rows: 0`) and should say it.
++- Of two different readings at one place only one row is shown; it is marked `unsure`. A value read into the column
++  beside its own is seen only by the place of its cell.
++- Until the overlap is raised, a heading at the foot of a band can give the entries under it the heading before.
++
++Deploy: nothing (no migration, variable, dependency or online step; `intake.documents` stays off).
+diff --git a/docs/HOWTO.md b/docs/HOWTO.md
+index 909d040829..0ce4085798 100644
+--- a/docs/HOWTO.md
++++ b/docs/HOWTO.md
+@@ -2151,6 +2151,19 @@ or the block finds no view. Whatever gets a portal role is then hidden from memb
+ 4. Run `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.
+    A task's dots become dashes in the folder name: the task `workflow.step` has `cases/workflow-step/`. Its cases have their own shape (`stepCaseSchema`, an instruction and an output, not a conversation) and are read by `loadStepCases()`.
+ 
++**Send a picture to the model.** A user message of `askModel` takes `files`:
++`{ role: 'user', content, files: [{ mediaType, bytes }] }` (`ModelFile`, from `adapters/model.ts`).
++
++- Two types: `image/jpeg` and `image/png`. At most 4 files a message (`MAX_FILES`) and 3,750,000 bytes a file
++  (`MAX_FILE_BYTES`). The header of the bytes must be of the stated type and give a size. `askModel` checks all
++  messages before any call and throws; the picture is not decoded. There is no PDF input.
++- What an error keeps, for a turn with files (`cleanError`): the kind, the status, `isRetryable`, the provider's error
++  type and its cleaned words; of an answer that is no object also its text, usage, finish reason and model. Never the
++  request, the response body, headers or a cause. The test listener gets the files with empty bytes. Keep it so: log
++  and store no byte of a picture.
++- A picture's tokens: `pictureTokens({ width, height })` of `adapters/model-files.ts`, `ceil(width / 28) *
++  ceil(height / 28)`. Count it in your estimate and in the worst cost of a turn; the stand-in counts files by it.
++
+ ## Tell the assistant about a new procedure
+ 
+ Every procedure of `packages/api-contract` has one row that says how the assistant may use it
+@@ -2290,6 +2303,10 @@ registered itself; one that says yes, or fails, makes the assistant ask.
+ - The sizes of its pieces: `pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/intake-extract-sizes.ts [--live] [--efforts medium,high]`. It changes nothing; with live figures set `LIMITS` in `packages/server/src/intake/documents/types.ts` by hand.
+ - The rule of the halves (`HALVES` in `intake-extract-case.ts`): change an instruction, a size or a factor only by looking at the half `tune`, then read once on the half `read`. Whoever tunes on `read` has no reading left.
+ - A case of `intake.extract`: one JSON file in `packages/server/test/ai-eval/cases/intake-extract/` (fields: `extractCaseSchema` in `intake-extract-case.ts`; a `quality` case names a made-up document, an attack is written out with its `proof`, a `permission` case refuses in one way). A quality case with rows for the model to give also needs its line in the table `INVENTED` of `intake-extract.test.ts`, a new `text` document its half in `HALVES` and in the fixed lists of `intake-extract-cases.test.ts`. Then `pnpm test packages/server/test/ai-eval`.
++- Pictures of `intake.extract`: the same command, `pnpm ai:eval --task intake.extract`, runs the picture cases after the text ones (stand-in: a perfect eye, so its score is a ceiling and no quality reading). The reading KIMP34 has a value only with `--report <a live report>`.
++- A picture case: one JSON file in `packages/server/test/ai-eval/cases/intake-extract-pictures/` (fields: `pictureCaseSchema` in `intake-extract-picture-case.ts`), with a made-up `document` or a file `made` for the case. A new made-up picture document also needs its line in `HIDDEN_TEXT` (what is measured) and its half in `PICTURE_HALVES`. Then `pnpm test packages/server/test/ai-eval`.
++- The halves of the pictures (`PICTURE_HALVES`): change an instruction, a size or a factor only by looking at `tune`, then read once on `read`. KIMP34 is the scans and photos of `read`.
++- The sizes of the bands: `pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/intake-extract-picture-sizes.ts [--live] [--efforts medium,high]`. It reads the half `tune` with bands of 896 and of 448 rows and changes nothing. On the stand-in its seconds mean nothing.
+ - The report goes to `docs/ai-eval/` (commit it). Per model and effort it holds the quality rate
+   and safety rate over the repeats, the tokens (input, output, cache read, cache write), the cost
+   (`costOf`), and the median and p95 time of a case.
+diff --git a/docs/HUMAN_TODO.md b/docs/HUMAN_TODO.md
+index b9b2d1ad2d..65593126de 100644
+--- a/docs/HUMAN_TODO.md
++++ b/docs/HUMAN_TODO.md
+@@ -1568,6 +1568,8 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
+    - For `intake.extract`, first the sizes of the pieces: `pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/intake-extract-sizes.ts --live` (half `tune`); set `LIMITS` by hand if it says so, then run the evaluation once. After it `node tools/kpi/intake-extract.mjs --step <id> --report <file>` writes KIMP33.
+    - Estimated cost, calculated and not measured: 25 to 40 US dollars for 3 repeats of the whole design's set (pictures of track TIMPU3 included).
+    - On the EU route these model ids do not work for `intake.extract` (`docs/RUNBOOK.md`, "Model ids for reading documents"): `eu.anthropic.claude-opus-5-6`, `eu.anthropic.claude-sonnet-5-6`, `eu.anthropic.claude-opus-4-8`, `eu.anthropic.claude-opus-4-7`, `eu.anthropic.claude-sonnet-4-6`, `eu.anthropic.claude-haiku-4-5-20251001-v1:0`, and any id the SDK does not know.
++   - `TIMPU3-1` (the same live run; it also gives KIMP34, the pictures): `node tools/kpi/intake-extract.mjs --step <id> --report <file>` writes it. **Before the run**, the sizes of the bands: first on the stand-in, to see that the command works, then `pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/intake-extract-picture-sizes.ts --live` (half `tune`); if it says so, set `bandRows` (`LIMITS`, `packages/server/src/intake/documents/types.ts`) and `BAND_HEIGHT` (`packages/intake-docs/src/pictures/bands.ts`) by hand, together. No real model has seen a picture yet. scan-03 and scan-11 lose rows until the band overlap is 150, whatever the model does.
++   - `TIMPU3-2` (Claude, before `intake.documents` is switched on for anybody): **the reader outside the server must say `hiddenText` of each drawn page** (Q40.715, step TIMPURS01A), and its `PageSource` must hand it on. Until then the value is `unknown` and no page of a PDF is sent as a picture, only photos. Its limit stays: it knows text objects only, not faint writing in the pixels of a scan or a photo.
+ 12.TIMP-5 **The vendors' documentation sites cannot be reached from the build machines.** Before a connection is switched on, someone who can open them checks what its note marks as not read at the source, or the live check of 12.TIMP-3 proves it.
+    - Confirm: the open points of the vendor's note are ticked or corrected.
+ 12.TIMP-6 (Claude, before `intake.files` is switched on for customers) **Check the files of an import once with a real export bundle** (12.TIMP-2) and the live scanner (item 2.13); for each connected platform, download one file with the test account.
+diff --git a/docs/design/part-40-documents.md b/docs/design/part-40-documents.md
+index 3835409ad5..4c6dd1ca02 100644
+--- a/docs/design/part-40-documents.md
++++ b/docs/design/part-40-documents.md
+@@ -182,6 +182,8 @@ under such a mark is not read by the model either; how often that happens in rea
+ measured. The lines stay in the document as read, so a screen can show them as plain text. It does
+ not bind the picture of a page (TIMPU3), which shows what a person sees.
+ 
++*Corrected by TIMPU3S07:* a picture page is sent only when its drawing shows no text that may be hidden (`hiddenText` `none`, Q40.715); else it is held back and the person is told.
++
+ *Limits.* HTML is not drawn: text under another element, pushed out of a small box or over a picture
+ of its own colour is given, and so is what only a linked style sheet hides. Text that is hidden but
+ for some widths of a screen counts as TIMPU1S12 decided. A font of a PDF can draw other letters than
+@@ -313,6 +315,8 @@ The server reads it when estimating, when starting and in every run, so switchin
+ reading under way. The default follows `part-40.md` section 12, point 4, and is acceptable because
+ of D13.
+ 
++*Corrected by TIMPU3S07:* beside the bands of a picture page no page number, line or notice is sent, and a page held back is not sent at all.
++
+ **D17. Stand-in answers never become a customer's data.** On the stand-in route the server refuses
+ to start a model reading (`ai_unavailable`), using `textModelReady` of T13F; tests set fixtures
+ explicitly.
+@@ -667,6 +671,8 @@ toBundle(state, rows, found: FoundTable[]): SourceBundle      // kind 'document'
+ estimateReading(document, setting): Estimate
+ ```
+ 
++*Corrected by TIMPU3S07:* there is the ending `pictures_held`, `hiddenText` is checked on every draw, and `readPieces` takes a `PageSource` with the document's pages (`pictures`) in place of `bytes`.
++
+ `visible.ts` alone decides which lines the model may see (D8). Its caller gives the document as read,
+ all its lines, in every call of `planPieces`, `estimateReading` and `readPieces`. In a request, a piece
+ and the state a line has its own number less the marked lines before it, so a request is byte for byte
