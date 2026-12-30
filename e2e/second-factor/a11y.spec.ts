@@ -1,10 +1,11 @@
 // Accessibility scans of the pages of signing in (R27, e2e/a11y/scan.ts): the sign-in form, the
-// invitation, the question whose session it is, a workspace that did not open, and the states of
-// the second-factor page, in the default language and in the right-to-left test language, light in a
-// wide window and dark at phone width.
+// invitation, the question whose session it is and a workspace that did not open, in the default
+// language and in the right-to-left test language, light in a wide window and dark at phone width.
+// The states of the second-factor page are in `a11y-authenticator.spec.ts`, which runs beside it.
 import { expect, type Page, test } from '@playwright/test';
 import { scanBoth, scan as scanOnce } from '../a11y/scan';
 import { totpCode } from '../admin/helpers';
+import { unique } from '../helpers';
 import { emailedCode, messagesTo, signInOnPage } from '../ui';
 import {
   ACME,
@@ -18,30 +19,11 @@ import {
   GLOBEX,
   inside,
   invited,
-  keyOf,
   newMember,
-  PATH,
-  problem,
   signInHere,
-  view,
   wrongCode,
 } from './people';
-
-/** The workspace's fixed mode is dark: the answer the page asks for its colours, changed. */
-async function darken(page: Page): Promise<void> {
-  await page.route('**/api/branding/colors', (route) =>
-    route.fulfill({ json: { colors: {}, mode: 'dark' } }),
-  );
-}
-
-/** Nothing of the page is wider than the window. */
-async function expectNoSideways(page: Page): Promise<void> {
-  const { inner, scroll } = await page.evaluate(() => ({
-    inner: document.documentElement.clientWidth,
-    scroll: document.documentElement.scrollWidth,
-  }));
-  expect(scroll).toBeLessThanOrEqual(inner);
-}
+import { darken, expectNoSideways } from './scans';
 
 /**
  * As `scanBoth`, over a page of a workspace: the language is chosen in its header, which has no room
@@ -132,8 +114,20 @@ for (const mode of ['light', 'dark'] as const) {
       await page.goto(`http://${GLOBEX}/login/password`);
       await page.getByRole('link', { name: /^Set your password on/ }).waitFor();
       await scan('set a password, on the platform instead');
+    });
+
+    test(`the password set on the platform for a workspace, and a page without passwords (${mode})`, async ({
+      page,
+    }) => {
+      if (mode === 'dark') await darken(page);
+      const scan = async (name: string) => {
+        await page.mouse.move(0, 0);
+        await scanBoth(page, `${name}, ${mode}`);
+        await expectNoSideways(page);
+      };
       // Set on the platform for a workspace: the page says so and leads back to it.
       const other = newMember('globex');
+      await page.goto(`http://${GLOBEX}/login/password`);
       await page.getByRole('link', { name: /^Set your password on/ }).click();
       const sent = messagesTo(other).length;
       await page.getByLabel('Email').fill(other);
@@ -216,7 +210,7 @@ for (const mode of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
       await expect(page.getByRole('status')).toBeVisible();
       await scan('a passkey, its dialog closed');
-      await atProvider('google', 'nobody@e2e.test', { emailVerified: false });
+      await atProvider(page, 'google', `${unique('nobody')}@e2e.test`, { emailVerified: false });
       await page.getByRole('button', { name: 'Sign in with Google' }).click();
       await expect(page.getByRole('alert')).toContainText('has not confirmed');
       await scan('refused by Google');
@@ -282,66 +276,6 @@ for (const mode of ['light', 'dark'] as const) {
       await expect(page.getByRole('button', { name: `Continue as ${email}` })).toBeVisible();
       await scanBoth(page, `whose session, ${mode}`);
       await expectNoSideways(page);
-    });
-
-    test(`an authenticator of one's own free will (${mode})`, async ({ page }) => {
-      const email = newMember('acme');
-      await signInOnPage(page, ACME, email);
-      await inside(page, ACME);
-      if (mode === 'dark') await darken(page);
-      await page.goto(`http://${ACME}${PATH}?setup=1`);
-      await expect(view(page, 'intro')).toContainText(email);
-      await scanBoth(page, `own set-up, ${mode}`);
-      await expectNoSideways(page);
-      await page.context().clearCookies();
-      const { secret } = await enrolThroughApi(page, ACME, email);
-      await signInOnPage(page, ACME, email);
-      await enter(page, totpCode(secret));
-      await inside(page, ACME);
-      await page.goto(`http://${ACME}${PATH}?setup=1`);
-      await expect(view(page, 'already')).toBeVisible();
-      await scanBoth(page, `set up already, ${mode}`);
-      await expectNoSideways(page);
-    });
-
-    test(`setting an authenticator up (${mode})`, async ({ page }) => {
-      if (mode === 'dark') await darken(page);
-      await signInOnPage(page, GLOBEX, newMember('globex'));
-      await expect(view(page, 'intro')).toBeVisible();
-      const root = expect(page.locator('html'));
-      if (mode === 'dark') await root.toHaveClass(/(^| )dark( |$)/);
-      else await root.not.toHaveClass(/(^| )dark( |$)/);
-      await scanBoth(page, `intro, ${mode}`);
-      await page.getByRole('button', { name: 'Set up' }).click();
-      const secret = await keyOf(page);
-      await scanBoth(page, `scan, ${mode}`);
-      await expectNoSideways(page);
-      await enter(page, totpCode(secret));
-      await expect(view(page, 'codes')).toBeVisible();
-      await scanBoth(page, `codes, ${mode}`);
-      await expectNoSideways(page);
-    });
-
-    test(`signing in with an authenticator (${mode})`, async ({ page }) => {
-      const email = newMember('acme');
-      const { secret } = await enrolThroughApi(page, ACME, email);
-      if (mode === 'dark') await darken(page);
-      await signInOnPage(page, ACME, email);
-      await expect(view(page, 'code')).toBeVisible();
-      await enter(page, wrongCode(secret));
-      await expect(problem(page)).toBeVisible();
-      // The page at rest, as every scan: the pointer still stands on the button the page before had
-      // there. (The shared button under the pointer, in the seeded teal of acme, is 4.48 to 1.)
-      await page.mouse.move(0, 0);
-      await scanBoth(page, `code with an error, ${mode}`);
-      await page.getByRole('button', { name: 'Use a backup code' }).click();
-      await expect(view(page, 'backup')).toBeVisible();
-      await scanBoth(page, `backup, ${mode}`);
-      await page.context().clearCookies();
-      await page.getByRole('button', { name: 'Use the authenticator app' }).click();
-      await enter(page, totpCode(secret));
-      await expect(view(page, 'ended')).toBeVisible();
-      await scanBoth(page, `ended, ${mode}`);
     });
   });
 }

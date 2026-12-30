@@ -86,7 +86,7 @@ test('each address offers what its own rules allow', async ({ page }) => {
 test("the workspace's network rule refuses, and the page says that it was the network", async ({
   page,
 }) => {
-  const email = 'member@gallery.test';
+  const email = newMember('gallery');
   await signInOnPage(page, GALLERY, email);
   await expect(page.getByRole('alert')).toContainText(
     'does not allow signing in from your network',

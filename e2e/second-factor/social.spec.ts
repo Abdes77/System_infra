@@ -43,7 +43,7 @@ async function leaveSession(page: Page): Promise<string> {
 for (const provider of ['google', 'microsoft'] as const) {
   test(`${NAMES[provider]}: from acme and back to the wanted page`, async ({ page }) => {
     const email = newMember('acme');
-    await atProvider(provider, email);
+    await atProvider(page, provider, email);
     await leaveFrom(page, provider);
     await expect(page).toHaveURL(`http://${ACME}${WANTED}`);
     expect(await emailOf(page)).toBe(email);
@@ -53,7 +53,7 @@ for (const provider of ['google', 'microsoft'] as const) {
 test('a person new to the app has an account now, and acme is explained in the picker', async ({
   page,
 }) => {
-  await atProvider('google', `${unique('new')}@e2e.test`);
+  await atProvider(page, 'google', `${unique('new')}@e2e.test`);
   await leaveFrom(page, 'google');
   await expect(page).toHaveURL(`http://${APP}/`);
   await expect(alert(page)).toContainText('has no access for this account');
@@ -74,7 +74,7 @@ test('each refusal: its code in the address, its sentence, and the way on is kep
   await enrolThroughApi(page, ACME, locked);
   const unsure = newMember('acme');
   unconfirm(unsure);
-  const cases: [Provider, string, Parameters<typeof atProvider>[2], string, string][] = [
+  const cases: [Provider, string, Parameters<typeof atProvider>[3], string, string][] = [
     [
       'google',
       `${unique('unverified')}@e2e.test`,
@@ -100,7 +100,7 @@ test('each refusal: its code in the address, its sentence, and the way on is kep
   ];
   for (const [provider, email, more, name, sentence] of cases) {
     code = null;
-    await atProvider(provider, email, more);
+    await atProvider(page, provider, email, more);
     await leaveFrom(page, provider);
     await expect(alert(page)).toContainText(sentence);
     await expect(page).toHaveURL(PAGE);
@@ -115,7 +115,7 @@ test('each refusal: its code in the address, its sentence, and the way on is kep
 
 test('a refusal is read although somebody is signed in on the platform', async ({ page }) => {
   await leaveSession(page);
-  await atProvider('google', `${unique('unverified')}@e2e.test`, { emailVerified: false });
+  await atProvider(page, 'google', `${unique('unverified')}@e2e.test`, { emailVerified: false });
   await leaveFrom(page, 'google');
   await expect(page).toHaveURL(PAGE);
   await expect(alert(page)).toContainText('Google has not confirmed your email address.');
@@ -128,7 +128,7 @@ test('a refusal is read although somebody is signed in on the platform', async (
 
 test('what was shared and the choice to stay arrive', async ({ page }) => {
   const email = newMember('acme');
-  await atProvider('google', email);
+  await atProvider(page, 'google', email);
   await page.goto(`http://${ACME}/login?shared=${SHARED}`);
   await page.getByRole('checkbox', { name: 'Stay signed in' }).click();
   await page.getByRole('link', { name: 'Sign in with Google' }).click();
@@ -142,7 +142,7 @@ test("the first person's session is left on the platform: the second one enters"
 }) => {
   await leaveSession(page);
   const second = newMember('acme');
-  await atProvider('google', second);
+  await atProvider(page, 'google', second);
   await leaveFrom(page, 'google');
   await expect(page).toHaveURL(`http://${ACME}${WANTED}`);
   expect(await emailOf(page)).toBe(second);

@@ -126,7 +126,9 @@ test('while the authenticator is asked for, this tab and another keep what was t
   await context.clock.fastForward(31_000);
   await second.bringToFront();
   for (const tab of [page, second]) await lookAway(tab);
-  await second.waitForTimeout(300);
+  // Whatever they would ask, also a second later, has left before their answer to this question.
+  await context.clock.runFor(1_000);
+  for (const tab of [page, second]) await browserFetch(tab, ACME, '/api/auth/get-session');
   expect(asked).toEqual([]);
   await expect(field(second)).toHaveValue(typedThere);
   await send(second).click();

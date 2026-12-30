@@ -1,7 +1,11 @@
 // Persons and steps of the second-factor tests (`pnpm test:second-factor`). Every test makes a
-// member of its own: an authenticator, once set up, cannot be taken off again by a test.
+// member of its own: an authenticator, once set up, cannot be taken off again by a test, and the
+// files run side by side on one stack, so two of them never sign in as the same person, read each
+// other's mail or change what the other reads (docs/HOWTO.md, "Commands").
 import { randomUUID } from 'node:crypto';
-import { type CDPSession, expect, type Page } from '@playwright/test';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type CDPSession, expect, type Page, type Response, test } from '@playwright/test';
 import { literal, psql } from '../../tools/db/lib.mjs';
 import { PORTS } from '../../tools/dev/lib.mjs';
 import { totpCode } from '../admin/helpers';
@@ -17,15 +21,22 @@ export const PATH = '/login/second-factor';
 
 const db = { db: 'erp_e2e' };
 
-/** A new member of the workspaces, with the roles their viewer has; resolves to the email. */
-export function newMember(...workspaces: ('acme' | 'globex')[]): string {
+/** Whose roles a new member gets, per workspace; gallery has no viewer. */
+const LIKE = {
+  acme: 'viewer@acme.test',
+  globex: 'viewer@globex.test',
+  gallery: 'member@gallery.test',
+};
+
+/** A new member of the workspaces, with the roles of the seeded one in `LIKE`; answers the email. */
+export function newMember(...workspaces: (keyof typeof LIKE)[]): string {
   const email = `${unique('two-factor')}@e2e.test`;
   const id = literal(randomUUID());
   psql(
     [
       `insert into auth."user" (id, name, email, email_verified) values (${id}, '', ${literal(email)}, true)`,
       ...workspaces.flatMap((name) => {
-        const viewer = `(select id from auth."user" where email = ${literal(`viewer@${name}.test`)})`;
+        const viewer = `(select id from auth."user" where email = ${literal(LIKE[name])})`;
         return [
           `insert into auth.member (id, organization_id, user_id, role, created_at)
            select gen_random_uuid(), organization_id, ${id}, role, now()
@@ -87,7 +98,9 @@ export async function signInHere(page: Page, email: string): Promise<void> {
 /** Invites a new address to acme as a viewer; resolves to the address and the link of the email. */
 export async function invited(): Promise<{ email: string; link: string }> {
   const email = `${unique('invited')}@e2e.test`;
-  const admin = await apiSignIn('admin@acme.test', ACME);
+  const inviter = newMember('acme');
+  makeAdmin(inviter);
+  const admin = await apiSignIn(inviter, ACME);
   const { roles } = (await admin.call('config.resolved')).data.config as {
     roles: { id: string; key: string }[];
   };
@@ -212,12 +225,53 @@ export async function hoursLeft(page: Page): Promise<number> {
 export const IDP = `http://127.0.0.1:${PORTS.idpMock}`;
 export type Provider = 'google' | 'microsoft';
 
-/** Who signs in at the provider the next time somebody is sent there. */
+/**
+ * Waits until no other worker of this run holds `name`, and holds it; answers how to let it go.
+ * The mark lies in the folder of the results, which Playwright empties at the start of a run.
+ */
+async function hold(name: string): Promise<() => void> {
+  const dir = test.info().project.outputDir;
+  const mark = join(dir, `${name}.lock`);
+  mkdirSync(dir, { recursive: true });
+  const take = () => {
+    try {
+      writeFileSync(mark, '', { flag: 'wx' });
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
+      throw error;
+    }
+  };
+  const message = `another test holds ${mark}`;
+  await expect.poll(take, { message, intervals: [50], timeout: 20_000 }).toBe(true);
+  let held = true;
+  return () => {
+    if (held) rmSync(mark, { force: true });
+    held = false;
+  };
+}
+
+/**
+ * Who signs in at the provider the next time this browser is sent there. The stand-in keeps one
+ * next person per provider, for whoever comes first: until this browser has been there, or its test
+ * is over, a test of another file that calls this for the same provider waits.
+ */
 export async function atProvider(
+  page: Page,
   provider: Provider,
   email: string,
   more: { emailVerified?: boolean; sub?: string; fault?: string } = {},
 ): Promise<void> {
+  const context = page.context();
+  const letGo = await hold(`idp-${provider}`);
+  const been = (response: Response) => {
+    const { href, pathname } = new URL(response.url());
+    if (!href.startsWith(`${IDP}/${provider}/`) || !pathname.endsWith('/authorize')) return;
+    context.off('response', been);
+    letGo();
+  };
+  context.on('response', been);
+  context.once('close', letGo);
   const res = await fetch(`${IDP}/control/next`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
