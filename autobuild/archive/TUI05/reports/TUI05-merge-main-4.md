@@ -12,3 +12,8 @@ Made by the orchestrator, by script. Conflicts: ARCHITECTURE, BUILD_REPORT, DECI
 
 No code file was changed by both sides but the two text catalogs (joined by git, `ar-XB.json` generated). Five documents kept both sides at the end.
 Typecheck, lint, check exit 0; packages/i18n, server/test/share and server/test/assistant: 2,044 passed.
+
+## Main 79c123d8e2 (pull request 292, tests only), 30 December
+
+No file changed by both sides, no conflict; the count baseline is main's (it guards against lost tests, added ones are only listed).
+Typecheck, lint, check exit 0; tools/test, tools/db, server/test/sites/door: 656 passed.
