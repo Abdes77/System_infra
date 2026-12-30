@@ -3,13 +3,13 @@
   "status": "running",
   "started_at": "2026-12-23T21:20:39Z",
   "runner": "016VpDmnq3mEQTFeFkgjKumt",
-  "lean": true,
+  "lean": false,
   "current": {
     "id": "TUI19S16",
     "phase": "review",
     "attempt": 1,
     "base": "6449702b2cc8e26f65dda36e456504229ba627f2",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-30T13:53:50Z",
     "idle": 0,
     "review_try": 1,
@@ -246,7 +246,7 @@
     "TUI19S16",
     "TUI19S15b"
   ],
-  "watchdog": "trig_011mHxC8xa3AKKFRzUtytaQ4",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:20:42Z",
-  "taken_over_at": "2026-12-30T13:44:13Z"
+  "taken_over_at": "2026-12-30T14:06:07Z"
 }
