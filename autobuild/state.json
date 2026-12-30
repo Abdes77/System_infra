@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T02:54:13Z",
   "runner": "016VpDmkZGRnev3nM9EGQeC9",
   "lean": true,
-  "current": {
-    "id": "T15IS16",
-    "phase": "review",
-    "attempt": 2,
-    "base": "6f4b1e0af8d1b381ddd454c634d2567305851155",
-    "issued": false,
-    "issued_at": "2026-12-30T08:41:06Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T15IS05a": {
       "status": "done",
@@ -193,8 +184,12 @@
       "review": "applied"
     },
     "T15IS16": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T08:57:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T15IS17": {
       "status": "todo",
@@ -263,12 +258,5 @@
   "watchdog": "trig_01S5yfpTDxTsPCtm1A34QzPb",
   "runner_started_at": "2026-12-23T02:54:16Z",
   "taken_over_at": "2026-12-30T08:41:04Z",
-  "last_failure": {
-    "id": "T15IS16",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: tools/test/count-baseline.json (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit cc1f946ec4c19d2596180a67c22c83c76212e44d (git show cc1f946ec4c19d2596180a67c22c83c76212e44d:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-30T08:40:41Z"
-  }
+  "reason": "merge point 3: K6 start reading"
 }
