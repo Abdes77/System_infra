@@ -1,7 +1,7 @@
 From c022c87827b7562ba6da81231832540a326d823d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 12:26:07 +0000
-Subject: [PATCH 01/10] TADS cap rule, ninth round: text and models frozen
+Subject: [PATCH 01/12] TADS cap rule, ninth round: text and models frozen
  before the final runs
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -902,7 +902,7 @@ index 1780a5183a..3e77ae1590 100644
 From 3732bd3e1dd9d40e79229f089503b06eaa8c7c4b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 12:26:07 +0000
-Subject: [PATCH 02/10] TADS briefs 10c, 13b, 15c, 17, 20b, 22b, 22d to 23
+Subject: [PATCH 02/12] TADS briefs 10c, 13b, 15c, 17, 20b, 22b, 22d to 23
  follow the ninth round of the cap rule
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -1212,7 +1212,7 @@ index 6a9151d185..e290f04a2d 100644
 From 91e305d71f6684a3bfe809a2f7d55bf53e0aaea6 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 12:26:14 +0000
-Subject: [PATCH 03/10] TADS: decisions, findings F17 to F19 and plan review of
+Subject: [PATCH 03/12] TADS: decisions, findings F17 to F19 and plan review of
  the cap rule, ninth round
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -1285,7 +1285,7 @@ index a33446f2db..bfa252b82a 100644
 From a1be9b745c3b8348fdc861f19238c673f81a03a7 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 13:30:52 +0000
-Subject: [PATCH 04/10] TADS cap rule, ninth round: first final runs red, a
+Subject: [PATCH 04/12] TADS cap rule, ninth round: first final runs red, a
  step that finds another limit gives the sign itself
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -1839,7 +1839,7 @@ index bfa252b82a..fa2f26f23c 100644
 From 0a582f82e528efa70a9e3b5d112de6d1d8eb1b0d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 13:30:59 +0000
-Subject: [PATCH 05/10] TADS cap rule: count of the red control corrected
+Subject: [PATCH 05/12] TADS cap rule: count of the red control corrected
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro96hoeoyKAAsdkKqPfW
@@ -1867,7 +1867,7 @@ index e41128de86..eae8bb70a2 100644
 From 05f93b5cfda48b9145c73ac86f345ac5c85f4bf4 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 13:39:31 +0000
-Subject: [PATCH 06/10] TADS cap rule, ninth round: independent review before
+Subject: [PATCH 06/12] TADS cap rule, ninth round: independent review before
  the second freeze, accepted with named changes
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -2021,7 +2021,7 @@ index 0000000000..57dd468b27
 From f3ae4fcdf069749832f60dacf6ef45b4c435466f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 14:05:24 +0000
-Subject: [PATCH 07/10] Cap rule, ninth round: findings of the second
+Subject: [PATCH 07/12] Cap rule, ninth round: findings of the second
  independent review repaired in text, models and briefs
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -2815,7 +2815,7 @@ index fa2f26f23c..da79fd270c 100644
 From 70ae8d144f01bad0f88436f8ba4128b7f1eedbb2 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 14:18:56 +0000
-Subject: [PATCH 08/10] Cap rule, ninth round: second look of the review (R1,
+Subject: [PATCH 08/12] Cap rule, ninth round: second look of the review (R1,
  R2) taken in text, models and briefs
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -3193,7 +3193,7 @@ index da79fd270c..e9f8aa0b87 100644
 From 03f79de6ff30b6a420be3116f6f8b8f6027d4608 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 14:19:40 +0000
-Subject: [PATCH 09/10] TADS cap rule: the reviewer's second look, the final
+Subject: [PATCH 09/12] TADS cap rule: the reviewer's second look, the final
  runs may start
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -3220,7 +3220,7 @@ index 8230dffc84..3b726caf73 100644
 From 37c2e1a454aef6b0945b1662bfe5ea0d71743b22 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 17:17:51 +0000
-Subject: [PATCH 10/10] Cap rule, ninth round: unfinished, the checks of three
+Subject: [PATCH 10/12] Cap rule, ninth round: unfinished, the checks of three
  trial marks (S11 to S13) under work, no new freeze yet
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -3401,6 +3401,302 @@ index e9f8aa0b87..90133e18cf 100644
  - The same, chosen: each request that sets a limit takes one of ten places of the account's day, 4 for raises and 6 for lowerings, second steps and repetitions too, and a lowering never waits for a place a raise used. The figures are read first, counter and limit last. While a platform is not confirmed, a limit that is another than the last one we read there pauses the account, and whoever finds it first gives that sign, a step of a change as well as a reading. The first final runs of this round were red because the step only noted what it read (autobuild/reports/cap-rule/README.md); the sentence was repaired and no promise was lowered: the bound stays 50 minutes.
  - The same, after the second independent review, chosen: whoever of ours reads a limit, a counter or its id at a platform compares it before it is stored as the last one read, through one function; the newest figures are a floor of what counts as spent, without raising the base (the reviewer proposed raising it; the same spending would then count in the base and again under the limit, and an account with money left would be shut). In the models two excuses were made narrower (never more than was truly unseen in all; nothing the figures show). One is new, in the planner's: when a counter begins anew after a raise has left, what the raise's own second look then finds does not count as known when it left; the contract promises a bound from the first look that shows it, not foresight.
 +- The same, a check of the critic's model changed (30 December 2026, README S11, for the independent reviewer): "shut with money" no longer counts money that only a person's unread lower limit at another account frees, until that account's hourly reading. Reason: the contract judges by the newest complete reading and cannot know more; the 45 minutes then run from that reading. No check about spending is touched.
+-- 
+2.43.0
+
+
+From 0529ffa0a2f30f3ef1f38bfcefcc1c1fd144ede5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 17:29:40 +0000
+Subject: [PATCH 11/12] Cap rule, ninth round: S11 to S13 and a resumable
+ all.sh; trials of these files under way, README not final
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro96hoeoyKAAsdkKqPfW
+---
+ autobuild/reports/cap-rule/FREEZE.sha256 |  6 +++---
+ autobuild/reports/cap-rule/README.md     | 11 +++++++++++
+ autobuild/reports/cap-rule/all.sh        |  4 ++--
+ docs/DECISIONS.md                        |  1 +
+ 4 files changed, 17 insertions(+), 5 deletions(-)
+
+diff --git a/autobuild/reports/cap-rule/FREEZE.sha256 b/autobuild/reports/cap-rule/FREEZE.sha256
+index 28c21c5d0e..d6371f45fc 100644
+--- a/autobuild/reports/cap-rule/FREEZE.sha256
++++ b/autobuild/reports/cap-rule/FREEZE.sha256
+@@ -1,5 +1,5 @@
+ 8434bdaa775b459f19666cae0b779bbb3b23983b5e4bb146ad61de52c4e8880e  section12.md
+ 77a6cc2140b5a3abb5a1e72cbadaf289aa9a9b22093e978169b907299ed909d7  mine9.mjs
+-77953c61d5b3b63a1062b3c7d8423ccc276119f5e7e4e69ee61b6e1c6b409313  critic9.mjs
+-2fd38aa8616215d7d0a8f94b92c8afa0c7fd55b1cfd27ac79f5cc778fefcd451  runs.sh
+-1e996fb614bc90a7f562d0f3ab210fddbf49eb212b09d0be4782929d718c3d3a  all.sh
++89521f28706aa6d97959f92abaf68718249b71a2d6def7402c2896932e92d321  critic9.mjs
++9718c9745c9621fce2ca717856a27648cde62a4da50c42f3b06b52f47ef00074  runs.sh
++41f74bcd3b5dbb538bf4298fdde4699f8949955cd8823414b474dad7be6f69d9  all.sh
+diff --git a/autobuild/reports/cap-rule/README.md b/autobuild/reports/cap-rule/README.md
+index 2c5ce4d481..426a8c6f47 100644
+--- a/autobuild/reports/cap-rule/README.md
++++ b/autobuild/reports/cap-rule/README.md
+@@ -106,6 +106,17 @@ Two sentences of the models follow the new rule and lower nothing: an unread cou
+ - *What it would let through:* an account that stays shut for up to about 65 minutes more, only beside an account whose limit a person lowered unseen.
+ - *Seen beside it, not the cause, not changed:* the room for A0 was 5.22, a little above the *smallest*, but in whole units the same limit came out, so A1 is not lowered for it before the day's own step. The check has always allowed that (a unit above the *smallest*).
+ 
++**S12, new, for an independent reader** (critic, "a start: after a stop above the money"). When campaigns run again after a stop, the check asks only when an account that is started can still spend something; for a single account that goes on it was always so.
++- *Trace, seed 35700010:* 0d14:08 the sign-in of A2 expires and 80.79 is refunded. A2 is paused for money, but the pause cannot be sent; A0 and A1 are lowered to 0. 0d14:29 a stop, 0d14:45 it goes on. A0 and A1 run again and can spend 0.00; A2 is not started by us, but in the model its campaigns, never paused, can spend 20.82.
++- *The text's promise:* no start **makes** that more can leave than there is. This start added nothing. What A2 can spend stays under the checks for an account that cannot be paused.
++- *What it would let through:* nothing by a start that can spend; that still marks.
++
++**S13, new, for an independent reader** (critic, "above the money longer than the bound").
++- *Trace, seed 37700098:* 1d16:42 a refund of 100.00; 16:47 and 16:48 both limits lowered, the old ones still at work for 15 minutes, in which A0 counts 2.56 above its new limit. The reading due at 17:00 is not answered at 17:00, 17:05 and 17:10; at 17:18 it shows it. 17:21 A1 is lowered, 17:36 the old limit is out of work. In between 0.94 too much could leave, 51 to 53 minutes after the refund: three more than the 50.
++- *The text's promise:* 50 minutes "for a platform that answers", two rounds of at most 22 and one reading between them. That leaves room for one reading that is not answered and asked again after 5 minutes.
++- *The change:* each **further** unanswered try in a row, of one account, since the cause adds its 5 minutes; here 10. Without a second failure in a row the bound is 50, as before. The text and its 50 minutes are not changed.
++- *What it would let through:* an excess of 50 minutes and 5 for each such try. Three in a row come about once in 37,000 readings of the model.
++
+ S1 to S5 were found while trying the models on own seeds, before the freeze: each showed itself as a mark whose trace had the rule acting as the text says.
+ 
+ ## 4. The final runs
+diff --git a/autobuild/reports/cap-rule/all.sh b/autobuild/reports/cap-rule/all.sh
+index dee9e4d26a..13d1f4d444 100644
+--- a/autobuild/reports/cap-rule/all.sh
++++ b/autobuild/reports/cap-rule/all.sh
+@@ -11,7 +11,7 @@ done_(){ say "$1: $2: ${3:-0 marks}"; if [ -n "$3" ]; then say "STOPPED: red: $1
+ grep -q 'STOPPED: red\| DONE$' "$L" && { echo "this folder is finished: $(tail -1 "$L")"; exit 1; }
+ sha256sum -c FREEZE.sha256 --quiet || { echo "the files are not the ones of FREEZE.sha256"; exit 1; }
+ f=$(sha256sum FREEZE.sha256 | cut -c1-12); if grep -q ' freeze ' "$L"; then grep -q " freeze $f" "$L" || { echo "this folder belongs to another freeze"; exit 1; }; else say "freeze $f"; fi
+-i=0; for x in all,lost,burst,facts:${OLD_RUNS:-700}:921800001 all,many,busy:1:922000227 all,many,persons,lost,late:1:921401822 all,writ,persons,busy:1:24100017; do i=$((i+1)); IFS=: read -r m n b <<< "$x"; k="0 known $m from $b"; has "$k" && continue
++i=0; for x in all,lost,burst,facts:${OLD_RUNS:-700}:921800001 all,many,busy:1:922000227 all,many,persons,lost,late:1:921401822 all,writ,persons,busy:1:24100017 all,busy,steady,fee:1:35700010 all,fee,busy,steady,accepted:1:37700098; do i=$((i+1)); IFS=: read -r m n b <<< "$x"; k="0 known $m from $b"; has "$k" && continue
+  SEEDS=1 X=marks MS=900000 $N critic9.mjs $n $m $b > "$O/0-known-$i.txt" 2>&1; r=$(grep -ao '[0-9]* runs of 3' "$O/0-known-$i.txt"); s=$(seeds "$O/0-known-$i.txt"); done_ "$k" "${r:-NO OUTPUT}" "$s$([ -n "$r" ] || echo no output)"; done
+ i=0; for m in all,persons,facts,busy all,unseen,busy,falls,many all,persons,pstart,facts norefund,busy,steady,many,falls all,lost,persons,facts,burst all,fee,busy,steady,accepted all,persons,falls,facts,steady,slow norefundnoanew,busy,fee,changes,lost all,sunk,facts,late,slow all,many,persons,lost,late all,writ,persons,busy norefund,falls,unseen,facts,fee all,persons,held,busy all,writ,persons,held,busy,burst,lost,late all,writ,persons,held,lost; do i=$((i+1)); b=$((40000000+i*100000)); k="1 trial $m from $b"; has "$k" && continue; f="$O/1-trial-$i.txt"
+  STOP=1 SEEDS=1 X=marks MS=$T $N critic9.mjs 1000000 $m $b > "$f" 2>&1; r=$(grep -ao '[0-9]* runs of 3' "$f"); s=$(seeds "$f"); done_ "$k" "${r:-NO OUTPUT}" "$s$([ -n "$r" ] || echo no output)"; done
+@@ -20,5 +20,5 @@ F="$O/final"; mkdir -p "$F"; export BASE=${BASE:-950000001}
+ i=0; for x in $(bash runs.sh "$F" control-sets); do i=$((i+1)); k="2 control ${x//:/ }"; has "$k" && continue; o=70-control-$i; SETS=$x OUT=$o bash runs.sh "$F" control; done_ "$k" "$(cut -d'|' -f2 "$F/$o.txt")" "$(awk -F'|' '$4!=""||$3+0==0' "$F/$o.txt" | tr '\n' ';')$(c=${x%%:*}; seeds "$F/mark-$c-${x##*:}.txt")"; done
+ for p in rule-mine rule-critic-1 rule-critic-2; do k="2 $p"; has "$k" && continue; bash runs.sh "$F" $p; case $p in rule-mine) f=$(ls "$F"/*-mine.txt); w='[0-9]* days from';; rule-critic-1) f=$(ls "$F"/[123]?-critic-*.txt); w='[0-9]* runs of 3';; *) f=$(ls "$F"/[456]?-critic-*.txt); w='[0-9]* runs of 3';; esac
+  done_ "$k" "$(grep -aoh "$w" $f | awk '{s+=$1;k++}END{print s+0" in "k+0" outputs"}')" "$(seeds $f)$(grep -aL "$w" $f | tr '\n' ' ')"; done
+-for p in critic mine; do g=0; set -- $(bash runs.sh "$F" plants-$p-names); while [ $# -gt 0 ]; do g=$((g+1)); a="${*:1:5}"; shift $(( $# < 5 ? $# : 5 )); k="2 plants-$p $g"; has "$k" && continue; o=71-$p-$g; PL="$a" OUT=$o bash runs.sh "$F" plants-$p; say "$k: $a: not found or no output: $(grep -h 'NOT FOUND\|NO OUTPUT' "$F/$o.txt" | cut -d'|' -f1 | tr '\n' ' ')"; done; done
++for p in critic mine; do g=0; set -- $(bash runs.sh "$F" plants-$p-names); while [ $# -gt 0 ]; do g=$((g+1)); a="${*:1:3}"; shift $(( $# < 3 ? $# : 3 )); k="2 plants-$p $g"; has "$k" && continue; o=71-$p-$g; PL="$a" OUT=$o bash runs.sh "$F" plants-$p; say "$k: $a: not found or no output: $(grep -h 'NOT FOUND\|NO OUTPUT' "$F/$o.txt" | cut -d'|' -f1 | tr '\n' ' ')"; done; done
+ say DONE
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 90133e18cf..ff53a67838 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18470,3 +18470,4 @@ Choices of the step:
+ - The same, chosen: each request that sets a limit takes one of ten places of the account's day, 4 for raises and 6 for lowerings, second steps and repetitions too, and a lowering never waits for a place a raise used. The figures are read first, counter and limit last. While a platform is not confirmed, a limit that is another than the last one we read there pauses the account, and whoever finds it first gives that sign, a step of a change as well as a reading. The first final runs of this round were red because the step only noted what it read (autobuild/reports/cap-rule/README.md); the sentence was repaired and no promise was lowered: the bound stays 50 minutes.
+ - The same, after the second independent review, chosen: whoever of ours reads a limit, a counter or its id at a platform compares it before it is stored as the last one read, through one function; the newest figures are a floor of what counts as spent, without raising the base (the reviewer proposed raising it; the same spending would then count in the base and again under the limit, and an account with money left would be shut). In the models two excuses were made narrower (never more than was truly unseen in all; nothing the figures show). One is new, in the planner's: when a counter begins anew after a raise has left, what the raise's own second look then finds does not count as known when it left; the contract promises a bound from the first look that shows it, not foresight.
+ - The same, a check of the critic's model changed (30 December 2026, README S11, for the independent reviewer): "shut with money" no longer counts money that only a person's unread lower limit at another account frees, until that account's hourly reading. Reason: the contract judges by the newest complete reading and cannot know more; the 45 minutes then run from that reading. No check about spending is touched.
++- The same, two more checks of the critic's model (README S12, S13, for the independent reviewer): going on after a stop is marked only when a started account can still spend, because the contract forbids a start that makes the excess, not one beside it; and the bound of 50 minutes, which the contract gives for a platform that answers, grows in the check by 5 minutes for each second and further unanswered try of a due reading in a row. The bound in the contract stays 50 minutes.
+-- 
+2.43.0
+
+
+From a2036ec3ec2bb59240663ada004b8cdfb2747ef4 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 17:49:38 +0000
+Subject: [PATCH 12/12] Cap rule, ninth round: third freeze, its trials clean,
+ final runs outstanding (README section 4 has the next command)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro96hoeoyKAAsdkKqPfW
+---
+ autobuild/PLAN_REVIEW.md                   |   2 +-
+ autobuild/reports/cap-rule/README.md       |  27 ++++-
+ autobuild/reports/cap-rule/runs/trials.txt | 120 +++++++++++++++++++++
+ 3 files changed, 144 insertions(+), 5 deletions(-)
+ create mode 100644 autobuild/reports/cap-rule/runs/trials.txt
+
+diff --git a/autobuild/PLAN_REVIEW.md b/autobuild/PLAN_REVIEW.md
+index a347ad9b0b..75a6b1c460 100644
+--- a/autobuild/PLAN_REVIEW.md
++++ b/autobuild/PLAN_REVIEW.md
+@@ -871,7 +871,7 @@ Found on the way:
+ 
+ ## Cap rule, ninth round (30 December 2026)
+ 
+-An independent review (`review-round-9.md`) named changes; they are made and **not yet reviewed again**, and the final runs are outstanding. Everything about it: autobuild/reports/cap-rule/README.md; the review it answered first: `review-round-8.md` beside it. "Round six" above is history: some cases of which it says that no rule can do them, a rule can do (a fall that figures show while the platform is not confirmed, for one).
++An independent review (`review-round-9.md`) named changes; they are made; three later changes of checks in the models (README S11 to S13, and S10) are **not reviewed**, and the final runs are outstanding (README section 4: next command). Everything about it: autobuild/reports/cap-rule/README.md; the review it answered first: `review-round-8.md` beside it. "Round six" above is history: some cases of which it says that no rule can do them, a rule can do (a fall that figures show while the platform is not confirmed, for one).
+ 
+ | Finding of the review | Taken | Where |
+ | --- | --- | --- |
+diff --git a/autobuild/reports/cap-rule/README.md b/autobuild/reports/cap-rule/README.md
+index 426a8c6f47..0e8d4c691c 100644
+--- a/autobuild/reports/cap-rule/README.md
++++ b/autobuild/reports/cap-rule/README.md
+@@ -2,7 +2,7 @@
+ 
+ # The cap rule, ninth round (30 December 2026)
+ 
+-**NOT PROVEN YET.** The first final runs of this round, on files frozen in commit c022c87827, were **red** (section 4). The cause was one sentence of the rule; it is repaired in the text and in both models, with a planted fault. An independent review then found more in the text; that is repaired too (section 1b). **The final runs of the repaired files, on seeds from 950000001, are outstanding.**
++**NOT PROVEN YET.** The first final runs of this round, on files frozen in commit c022c87827, were **red** (section 4). The cause was one sentence of the rule; it is repaired in the text and in both models, with a planted fault. An independent review then found more in the text; that is repaired too (section 1b). Trials then found three marks of the critic's checks, none of the rule (S11 to S13, section 3). **The final runs of the files frozen now, on seeds from 950000001, are outstanding** (section 4: what is shown by which run, and the next command).
+ 
+ "0" means: in a simulation of one tenant with up to three accounts, over one to three days. It is no formal proof. The review this round answers is `review-round-8.md`, unchanged. The rounds before it: `../cap-models/README.md`.
+ 
+@@ -14,7 +14,7 @@
+ | `runs.sh` | all runs: `BASE=<first seed> bash runs.sh <folder> <part>`, one part after the other | in `FREEZE.sha256` |
+ | `all.sh` | everything that is left: `bash all.sh <folder>`; known red seeds and trials first, then the final parts; stops at the first red one; `log.txt` has a line for each part; started again on the same folder it goes on after the last finished part (never after a red one, never with other files) | in `FREEZE.sha256` |
+ | `runs-red/` | the red runs of the first freeze, with traces | |
+-| `runs/` | the outputs of the final runs, to come | |
++| `runs/` | `trials.txt`: the trials so far; the outputs of the final runs, to come | |
+ 
+ ## 1. What changed in the rule, and why
+ 
+@@ -142,11 +142,30 @@ The critic's 44 rule runs and the planted faults on the frozen files were not ma
+ 
+ **The repair:** whoever finds another limit first, a reading or a step, gives the sign in the transaction that records what it read. Both known seeds give 0; the planted fault `stepeats`, the old sentence, gives exactly the marks above. **No expectation was changed for it.**
+ 
+-**Second freeze** (`FREEZE.sha256`; after the review's changes): final runs outstanding, by `all.sh`. Trials of these files on own seeds from 20000001 to 22000410, before the freeze: critic 2,050 runs in eight modes, planner 42,650 days, 0 marks. After the second look (R1), from 25000001: critic 577 runs in three modes, planner 205,872 days, 0 marks. Marks seen on the way were faults of the changed models, each traced: what a step finds was not yet counted as shown, an endless amount in a sum, a person's start under no limit at all (outside the rule: a person allowed it).
++**Third freeze: the files of `FREEZE.sha256`.** The second one (commit 70ae8d144f) stopped at a trial, before any final run: seed 24100017, S11. Its trials before that were 0.
++
++| What | Which files | Seen | Marks |
++| --- | --- | --- | --- |
++| trials of `all.sh`, ten modes and the old red set `all,lost,burst,facts` from 921800001 (its failing seed of the first freeze was never found; the 700 runs are 0 now) | second freeze | 9,064 runs | 0 |
++| the same, `all,writ,persons,busy` from 24100000 | second freeze | 18 runs | 1: seed 24100017, S11 |
++| nine modes with `writ` | with S11 | 6,129 runs | 0 |
++| 71 other modes | with S11, the last ones with S12 and S13 | 33,886 runs | 2 kinds: seed 35700010, S12; seed 37700098, S13 |
++| planner, from 39000001 | third freeze (unchanged since the second) | 292,576 days | 0 |
++| three modes with 15 % of the readings unanswered (`FAIL=.15`; the rule's runs have 3 %) | third freeze | 1,097 runs | 0 |
++| **15 modes, from 52100001** | **third freeze** | **6,486 runs** | **0** |
++| **planner, from 54000001** | **third freeze** | **96,043 days** | **0** |
++
++Outputs, line by line: `runs/trials.txt`. The three known seeds, 922000227 and 921401822 are 0 on the third freeze.
++
++**Proven so far: only what these trials show. No final run of the third freeze exists**: neither the control, nor the rule's long runs, nor the planted faults.
++
++**The next command**, from the root of the checkout, with a new folder outside it: `bash autobuild/reports/cap-rule/all.sh <folder>`. It must not be started twice at once. If it was interrupted, the same command goes on. The trials alone take about 35 minutes, the rule's long runs about 65; no line should take longer than about 100 minutes. After `DONE`: put the folder's `log.txt` and `final/7*.txt` into `runs/`, go through the planted faults nobody found (section 6), and give S10 to S13 to the independent reviewer. After `STOPPED: red`: the trace is in the folder; new files need a new freeze and **new seeds**, for the trials (in `all.sh`) and for the final (`BASE`).
++
++**Seeds used up** (never again for a final): 1 to 39999999 and 50000000 to 55000000 (own trials), 777000001 to 782999999 (the reviewer), 900000001 to 942000000 (first freeze). Taken by `all.sh` when it runs: 40100000 to 41600000 and from 44000001 (trials), from 950000001 (final).
+ 
+ ## 5. Planted faults
+ 
+-Outstanding on the repaired files. In single trials `stepcounter`, `unsurefloor` and `rowsnotbooked` were found by both models, `quieteats` by the critic's (the planner's has no person who starts), `topinfigures` by the critic's in two modes, by the planner's not in 95,724 days.
++Outstanding on the repaired files. In single trials `stepcounter`, `unsurefloor` and `rowsnotbooked` were found by both models, `quieteats` by the critic's (the planner's has no person who starts), `topinfigures` by the critic's in two modes, by the planner's not in 95,724 days. On the third freeze, single short trials of the critic's: these five are found, and `pauselost`, `nopause`, `startfirst`, `waiting`, `oneonly`, `dueforgotten`.
+ 
+ ## 6. Argued, not tested
+ 
+diff --git a/autobuild/reports/cap-rule/runs/trials.txt b/autobuild/reports/cap-rule/runs/trials.txt
+new file mode 100644
+index 0000000000..c2fa4fa7da
+--- /dev/null
++++ b/autobuild/reports/cap-rule/runs/trials.txt
+@@ -0,0 +1,120 @@
++# Trials of 30 December 2026: mode, first seed, runs, marks. These are no final runs.
++# A: files of commit 70ae8d144f, all.sh, stopped at the mark of S11
++15:00 0 old red set, 700 runs from 921800001: 0 marks
++15:02 1 trial all,persons,facts,busy from 23100000: 393 runs of 3: 0 marks
++15:04 1 trial all,unseen,busy,falls,many from 23200000: 355 runs of 3: 0 marks
++15:06 1 trial all,persons,pstart,facts from 23300000: 864 runs of 3: 0 marks
++15:08 1 trial norefund,busy,steady,many,falls from 23400000: 830 runs of 3: 0 marks
++15:10 1 trial all,lost,persons,facts,burst from 23500000: 1283 runs of 3: 0 marks
++15:42 1 trial all,fee,busy,steady,accepted from 23600000: 507 runs of 3: 0 marks
++15:44 1 trial all,persons,falls,facts,steady,slow from 23700000: 1049 runs of 3: 0 marks
++15:46 1 trial norefundnoanew,busy,fee,changes,lost from 23800000: 930 runs of 3: 0 marks
++15:48 1 trial all,sunk,facts,late,slow from 23900000: 1054 runs of 3: 0 marks
++15:50 1 trial all,many,persons,lost,late from 24000000: 1099 runs of 3: 0 marks
++15:50 1 trial all,writ,persons,busy from 24100000: 18 runs of 3:       1 SEED 24100017 shut with money, cap used up, newest row applied;
++15:50 STOPPED: trial all,writ,persons,busy
++# B: with S11, modes with writ, 105 s each
++all,writ,persons,busy 30000001 435 runs of 3 
++all,writ,persons,held,busy 30100001 355 runs of 3 
++all,writ,persons,burst,late 30200001 863 runs of 3 
++all,writ,persons,lost,late 30300001 1160 runs of 3 
++all,writ,held,busy,burst 30400001 537 runs of 3 
++all,writ,persons,held,lost 30500001 728 runs of 3 
++all,writ,persons,held,busy,burst,lost,late 30600001 667 runs of 3 
++all,writ,busy,lost 30700001 469 runs of 3 
++all,writ,persons,late,held,burst 30800001 915 runs of 3 
++END
++# C: with S11 (from all,lost,persons,slow on with S12, from norefund,busy,steady,many,falls on with S13), every other mode, 60 s each, and the planner
++all 31000001 236 runs of 3 
++norefund 31100001 628 runs of 3 
++norefundnoanew 31200001 871 runs of 3 
++all,steady 31300001 329 runs of 3 
++all,slow 31400001 395 runs of 3 
++all,steady,slow 31500001 328 runs of 3 
++all,persons 31600001 497 runs of 3 
++all,falls,slow 31700001 373 runs of 3 
++all,facts 31800001 327 runs of 3 
++all,persons,falls,facts,steady,slow 31900001 400 runs of 3 
++norefund,steady 32000001 684 runs of 3 
++norefund,falls,slow 32100001 636 runs of 3 
++norefundnoanew,steady,slow 32200001 913 runs of 3 
++all,unseen 32300001 535 runs of 3 
++all,busy,persons,late 32400001 337 runs of 3 
++all,busy,facts,burst 32500001 120 runs of 3 
++all,many,persons,slow 32600001 258 runs of 3 
++all,small,slow 32700001 350 runs of 3 
++norefund,fee,busy,changes 32800001 344 runs of 3 
++norefundnoanew,fee,busy,accepted 32900001 340 runs of 3 
++all,feeup,busy,steady 33000001 239 runs of 3 
++all,writ,busy 33100001 142 runs of 3 
++all,persons,pstart,facts 33200001 224 runs of 3 
++all,burst,late 33300001 326 runs of 3 
++all,unseen,facts,burst,steady 33400001 372 runs of 3 
++all,persons,burst,late 33500001 612 runs of 3 
++all,persons,unseen,facts,burst,late,slow 33600001 820 runs of 3 
++all,falls,unseen,burst,steady,slow 33700001 655 runs of 3 
++all,sunk,steady 33800001 608 runs of 3 
++all,sunk,persons,facts,burst,slow 33900001 676 runs of 3 
++all,lost,burst,late 34000001 823 runs of 3 
++all,lost,persons,facts,steady 34100001 591 runs of 3 
++norefund,lost,persons,unseen,slow 34200001 773 runs of 3 
++norefund,sunk,facts,burst 34300001 513 runs of 3 
++norefund,steady,late 34400001 611 runs of 3 
++norefundnoanew,burst,late 34500001 1011 runs of 3 
++norefundnoanew,lost,late 34600001 1103 runs of 3 
++all,busy,unseen,slow 34700001 299 runs of 3 
++norefund,busy,falls,steady 34800001 449 runs of 3 
++all,persons,held,busy 34900001 250 runs of 3 
++norefundnoanew,many,held,burst 35000001 1031 runs of 3 
++all,fee,lost,busy,changes 35100001 239 runs of 3 
++all,persons,facts,busy 35200001 196 runs of 3 
++norefundnoanew,never,busy,steady 35300001 594 runs of 3 
++all,feeup,writ,persons,late 35400001 542 runs of 3 
++all,unseen,busy,falls,many 35500001 128 runs of 3 
++all,persons,facts 35600001 315 runs of 3 
++all,busy,steady,fee 35700001 159 runs of 3       1 SEED 35700010 a start: after a stop above the money;
++all,lost,persons,slow 35800001 564 runs of 3 
++norefund,falls,steady 35900001 585 runs of 3 
++norefundnoanew,busy,fee,accepted 36000001 363 runs of 3 
++norefundnoanew,many,held,busy 36100001 496 runs of 3 
++norefundnoanew,many,held,slow 36200001 1253 runs of 3 
++all,many,writ,persons,lost,late 36300001 583 runs of 3 
++all,many,persons,lost,late 36400001 505 runs of 3 
++all,lost,persons,facts 36500001 456 runs of 3 
++all,falls,facts,persons,steady 36600001 377 runs of 3 
++all,many,persons,facts,lost 36700001 338 runs of 3 
++all,persons,facts,busy,falls 36800001 175 runs of 3 
++all,persons,facts,busy,falls,fee,accepted 36900001 143 runs of 3 
++all,unseen,facts,many 37000001 293 runs of 3 
++norefundnoanew,busy,lost,persons 37100001 532 runs of 3 
++norefundnoanew,held,busy,burst 37200001 871 runs of 3 
++all,sunk,facts,late,slow 37300001 729 runs of 3 
++all,lost,burst,facts 37400001 338 runs of 3 
++all,many,busy 37500001 88 runs of 3 
++all,persons,falls,busy 37600001 263 runs of 3 
++all,fee,busy,steady,accepted 37700001 251 runs of 3       3 SEED 37700098 above the money longer than the bound;
++norefund,busy,steady,many,falls 37800001 393 runs of 3 
++norefundnoanew,busy,fee,changes,lost 37900001 469 runs of 3 
++norefund,falls,unseen,facts,fee 38000001 619 runs of 3 
++END
++the rule   292576 days from 39000001 240001 ms {} raises beside a counter that fell unseen: 207, at most 15819
++ALLEND
++# D: the files of FREEZE.sha256, 75 s each, and the planner
++all,persons,facts,busy 52100001 183 runs of 3 
++all,unseen,busy,falls,many 52200001 177 runs of 3 
++all,persons,pstart,facts 52300001 331 runs of 3 
++norefund,busy,steady,many,falls 52400001 405 runs of 3 
++all,lost,persons,facts,burst 52500001 372 runs of 3 
++all,fee,busy,steady,accepted 52600001 196 runs of 3 
++all,persons,falls,facts,steady,slow 52700001 489 runs of 3 
++norefundnoanew,busy,fee,changes,lost 52800001 389 runs of 3 
++all,sunk,facts,late,slow 52900001 717 runs of 3 
++all,many,persons,lost,late 53000001 545 runs of 3 
++all,writ,persons,busy 53100001 288 runs of 3 
++norefund,falls,unseen,facts,fee 53200001 853 runs of 3 
++all,persons,held,busy 53300001 369 runs of 3 
++all,writ,persons,held,busy,burst,lost,late 53400001 553 runs of 3 
++all,writ,persons,held,lost 53500001 619 runs of 3 
++END
++the rule   96043 days from 54000001 60001 ms {} raises beside a counter that fell unseen: 57, at most 13086
++ALLEND
 -- 
 2.43.0
 
