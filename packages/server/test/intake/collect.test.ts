@@ -377,14 +377,22 @@ describe('notices', () => {
   });
 
   it('are at most 100, and say how many more there were', async () => {
-    const names = Array.from({ length: 101 }, (_, i) => `t${i}`);
+    // 101 notices: two of the table (its encoding, its header), one of the book without a row, and one
+    // of each of its sheets, which are dropped and so cost no commit.
+    const empty = Array.from({ length: 98 }, (_, i): [string] => [`t${i}`]);
     const { projectId } = await collected([
-      ['many.zip', zipped(names.map((name) => [`${name}.csv`, 'A,A\n1,2\n']))],
+      [
+        'many.zip',
+        zipped([
+          ['a.csv', 'A,A\n1,2\n'],
+          ['book.xlsx', book(...empty)],
+        ]),
+      ],
     ]);
     const [source] = await sourcesOf(projectId);
     expect(source).toMatchObject({ state: 'staged', error: null });
     expect(source?.notices).toHaveLength(100);
-    expect(source?.notices.at(-1)).toMatchObject({ code: 'more_notices' });
+    expect(source?.notices.at(-1)).toEqual({ code: 'more_notices', count: 2 });
   });
 });
 
