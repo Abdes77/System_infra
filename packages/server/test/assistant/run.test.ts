@@ -533,7 +533,7 @@ describe('point 4: the approval', () => {
         id: newId(),
         expectedVersion: 1,
         commandId: newId(),
-        expectedLines: [{ id: newId(), quantity: '1' }],
+        expectedLines: [{ id: newId(), orderLineId: newId(), quantity: '1' }],
       },
       'purchasing.receipts.reverse': { id: newId(), commandId: newId() },
     }[path];
@@ -640,7 +640,7 @@ describe('point 4: the approval', () => {
         'confirmed',
       );
     const shown = (quantity: string) => ({
-      expectedLines: [{ id: receipt.lines[0] as string, quantity }],
+      expectedLines: [{ id: receipt.lines[0] as string, orderLineId: line, quantity }],
     });
     expect(await act()).toEqual({
       ok: false,

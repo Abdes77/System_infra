@@ -627,7 +627,11 @@ describe('the statements of a placing and of a posting', () => {
           id: receipt.id,
           expectedVersion: 1,
           commandId: newId(),
-          expectedLines: receipt.lines.map((id) => ({ id, quantity: '4' })),
+          expectedLines: receipt.lines.map((id, i) => ({
+            id,
+            orderLineId: order.lines[i] as string,
+            quantity: '4',
+          })),
         }),
       );
       return { placing, posting };

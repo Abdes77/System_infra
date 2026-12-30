@@ -896,16 +896,18 @@ export interface PurchasingRuntime {
   /** Makes the draft of a receipt of everything still open on a placed order and answers its id. */
   receiptFromOrder(input: { orderId: string }): Promise<{ id: string }>;
   /**
-   * Posts a draft receipt. `expectedLines` is every line shown with its quantity as a decimal string,
-   * 1 to 1,000 of them: a screen always sends the lines it shows, as a line saved, added or removed by
-   * somebody else shows only there. On `stale_version` load the draft with its lines again and show
-   * it; never repeat the posting by itself. `exchangeRate` is the company's currency for one unit of
-   * the order's. An issue `over_receipt` says in `available` what may still be received.
+   * Posts a draft receipt. `expectedLines` is every line shown, with the order line it receives and its
+   * quantity as a decimal string, 1 to 1,000 of them: a screen always sends the lines it shows, as a
+   * line saved, added or removed by somebody else shows only there. On `stale_version` load the draft
+   * with its lines again and show it; never repeat the posting by itself. `exchangeRate` is the
+   * company's currency for one unit of the order's. An issue `over_receipt` says in `available` what
+   * may still be received; `hidden_field` at `lines.<id>.order_line` that the user may not see the
+   * goods of that line, so somebody else has to post the receipt.
    */
   postReceipt(input: {
     id: string;
     expectedVersion: number;
-    expectedLines?: { id: string; quantity: string }[] | undefined;
+    expectedLines?: { id: string; orderLineId: string; quantity: string }[] | undefined;
     exchangeRate?: string | undefined;
   }): Promise<RecordRow>;
   /** For good: its goods are open on the order again, or cancelled when the order was closed. */

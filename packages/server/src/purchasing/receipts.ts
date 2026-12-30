@@ -55,6 +55,7 @@ import {
   type Rests,
   refuse,
   refused,
+  rowsById,
   type Subject,
   stale,
   supplierOf,
@@ -72,6 +73,7 @@ import {
   type ReceiptLine,
   receiptIssues,
   reversalIssues,
+  type SeenLine,
   sameLines,
 } from './rules.ts';
 import { type PurchasingChangeCtx, receiptStock, reverseReceiptStock } from './stock-hooks.ts';
@@ -90,12 +92,13 @@ export interface PostReceiptInput extends OrderCommand {
   /** The version of the receipt the caller saw. */
   expectedVersion: number;
   /**
-   * The lines the caller was shown, all of them, with their quantities. A line saved, added or
-   * removed by somebody else does not raise the version of the header, so this is what tells that
-   * other goods would be counted. It does not tell of a change that leaves every quantity as it was:
-   * a line that names another line of the order, a note.
+   * The lines the caller was shown, all of them, each with its order line and quantity. A line
+   * saved, added or removed by somebody else does not raise the version of the header, so this is
+   * what tells that other goods would be counted. Not compared: the note and the position of a line,
+   * and what the order line says of its goods. No member changes a line of a placed order, but the
+   * product it names may have another name by then.
    */
-  expectedLines?: readonly { id: string; quantity: string }[] | undefined;
+  expectedLines?: readonly SeenLine[] | undefined;
   /** The rate of the order's currency to the company's; only the stock hook uses it. */
   exchangeRate?: string | undefined;
 }
@@ -123,6 +126,8 @@ const restsOn = (issue: Parameters<Told['restsOn']>[0]): Rests | null => {
   }
   if (code === 'unknown_order') return { receipt: ['status', 'order_id'] };
   if (code === 'order_not_open') return { receipt: ['status', 'order_id'], order: OPEN.order };
+  // `hiddenGoods`: it names a line of the receipt and says that its goods are hidden, no more.
+  if (code === 'hidden_field') return { receiptLine: ['receipt_id', 'order_line_id'] };
   const column = columnAt(issue);
   return {
     receipt: [...READ.receipt, column],
@@ -387,8 +392,34 @@ const FIXED = {
   receiptLine: ['order_line_id', 'quantity'],
 } as const;
 
-/** Whether a line of the receipt `id`, or what is received on it, is kept from the caller. */
-async function quantitiesHidden(
+/** What a posting copies of an order line onto the receipt line, by column. */
+const GOODS = ['product_id', 'description', 'unit'] as const;
+
+/**
+ * The lines whose goods the caller may not see: a posting would copy them to where they can read
+ * them. Every line when a copied column is hidden from them, on the order line or on the receipt
+ * line. Otherwise, when a line of the order is, every line that names none of those they see: whether
+ * the one it names is hidden or is no line of the order is not told.
+ */
+async function hiddenGoods(
+  c: PurchasingChangeCtx,
+  ctx: PurchasingContext,
+  { orderLine, receiptLine }: PurchasingTypes,
+  held: LockedOrder,
+  lines: readonly ReceiptLine[],
+): Promise<Parameters<typeof refuse>[0]> {
+  // As the store applies it: a computed field over a hidden one is hidden too.
+  const policy = effectivePolicy(ctx.policy, ctx.schema);
+  const at = ({ id }: ReceiptLine) => ({ path: `lines.${id}.order_line`, code: 'hidden_field' });
+  if ([orderLine, receiptLine].some((type) => hides(policy, type, GOODS))) return lines.map(at);
+  const ids = held.lines.map((row) => row.id);
+  const shown = await rowsById(c.store, orderLine.id, ids);
+  if (shown.size === ids.length) return [];
+  return lines.filter((line) => !shown.has(line.orderLineId ?? '')).map(at);
+}
+
+/** Whether a line of the receipt `id`, or what and how much it receives, is kept from the caller. */
+async function expectedHidden(
   c: PurchasingChangeCtx,
   ctx: PurchasingContext,
   types: PurchasingTypes,
@@ -397,7 +428,7 @@ async function quantitiesHidden(
   // As the store applies it: a computed field over a hidden one is hidden too.
   const policy = effectivePolicy(ctx.policy, ctx.schema);
   return (
-    hides(policy, types.receiptLine, ['receipt_id', 'quantity']) ||
+    hides(policy, types.receiptLine, READ.receiptLine) ||
     linesHidden(c.tx, ctx, types, 'receiptLine', id)
   );
 }
@@ -415,7 +446,7 @@ async function post(
   if (status !== 'draft') throw refused('id', 'not_draft');
   if (before.version !== expectedVersion) throw stale();
   // Before anything is compared, so right and wrong lines get one answer.
-  if (expectedLines !== undefined && (await quantitiesHidden(c, ctx, types, id))) {
+  if (expectedLines !== undefined && (await expectedHidden(c, ctx, types, id))) {
     throw refused('expectedLines', 'hidden_field');
   }
   // An order nobody asked the caller's store about takes no goods.
@@ -433,6 +464,8 @@ async function post(
     throw refused('lines', 'too_many_lines');
   }
   const { rows, plain } = await linesOf(c, types, id);
+  // Before anything is compared, so the answer is the same whatever the values are.
+  refuse(await hiddenGoods(c, ctx, types, held, plain));
   const cells = cellsOf(receipt, before);
   refuse(await unitIssues(c.tx, 'warehouse', cells.text('warehouse_id')));
   const date = cells.text('receipt_date');
@@ -533,10 +566,11 @@ async function post(
 /**
  * Posts the draft `id` for a member, or refuses and changes nothing; answers the receipt as they may
  * see it. `InvoicingNotFound` for a receipt they may not read, `ForbiddenError` without the right
- * `post` on it, `InvoicingConflict` when it is not the version they saw or has other lines or
- * quantities than they were shown (when they name them), `ValidationError` for everything that stands
- * against it: `unknown_order` when its order is gone or they may not read it,
- * `over_receipt` with what is still `available`, and the rest of `receiptIssues`.
+ * `post` on it, `InvoicingConflict` when it is not the version they saw or has other lines, order
+ * lines or quantities than they were shown (when they name them), `ValidationError` for everything
+ * that stands against it: `unknown_order` when its order is gone or they may not read it,
+ * `hidden_field` at a line whose goods they may not see, `over_receipt` with what is still
+ * `available`, and the rest of `receiptIssues`.
  */
 export const postReceipt = (ctx: PurchasingContext, input: PostReceiptInput): Promise<RecordRow> =>
   command(

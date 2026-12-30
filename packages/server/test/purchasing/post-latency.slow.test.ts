@@ -57,12 +57,12 @@ function percentile(values: number[], p: number): number {
 async function p95Of(
   path: string,
   drafts: Planted[],
-  shown: (draft: Planted) => object,
+  shown: (draft: Planted, at: number) => object,
 ): Promise<number> {
   const client = testApp().as(w.ws.members.admin.session, w.ws.host);
   const times: number[] = [];
-  for (const draft of drafts) {
-    const input = { id: draft.id, expectedVersion: 1, commandId: newId(), ...shown(draft) };
+  for (const [at, draft] of drafts.entries()) {
+    const input = { id: draft.id, expectedVersion: 1, commandId: newId(), ...shown(draft, at) };
     const from = performance.now();
     const answer = await client.call(path, input);
     times.push(performance.now() - from);
@@ -85,8 +85,12 @@ describe('KP2: 50 lines, 100 times', () => {
         lines: lines.map((line) => [line, 4] as const),
       })),
     );
-    const receipt = await p95Of('purchasing.receipts.post', receipts, ({ lines }) => ({
-      expectedLines: lines.map((id) => ({ id, quantity: '4' })),
+    const receipt = await p95Of('purchasing.receipts.post', receipts, ({ lines }, at) => ({
+      expectedLines: lines.map((id, i) => ({
+        id,
+        orderLineId: orders[at]?.lines[i],
+        quantity: '4',
+      })),
     }));
     process.stdout.write(`KP2 receipt p95 ${Math.round(receipt)} ms\n`);
 
