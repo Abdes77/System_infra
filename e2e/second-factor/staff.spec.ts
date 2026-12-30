@@ -85,6 +85,8 @@ test('a passkey: added, signed in with, removed, and not by a sign-in too old', 
   test.setTimeout(60_000);
   await authenticator(page);
   const email = await newStaff(page);
+  // Only a phone gets the taller language switch ("on a phone" below).
+  expect((await page.locator('header select').boundingBox())?.height).toBeLessThan(44);
   await fromUserMenu(page, 'Your passkeys');
   await expect(page).toHaveURL(at('/passkeys'));
   await expect(page.getByText('No passkeys yet')).toBeVisible();

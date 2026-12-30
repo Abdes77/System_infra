@@ -52,6 +52,8 @@ const laptop = { id: 'p1', name: 'Laptop', createdAt: '2026-12-01T10:00:00Z', ba
 let routes: Record<string, () => Response>;
 let stored: (typeof laptop)[];
 let permissions: string[];
+/** Who is signed in; another tab of the browser may change it under the page. */
+let staffId: string;
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const tooOld = () => json(403, { code: 'SIGNIN_REQUIRED', reason: 'fresh' });
 const sent = (route: string) => fake.fetch.mock.calls.filter(([url]) => url.endsWith(route));
@@ -59,6 +61,7 @@ const sent = (route: string) => fake.fetch.mock.calls.filter(([url]) => url.ends
 beforeEach(() => {
   stored = [];
   permissions = [];
+  staffId = 's1';
   routes = {
     'list-user-passkeys': () => json(200, stored),
     'generate-register-options': () => json(200, {}),
@@ -77,7 +80,7 @@ beforeEach(() => {
   vi.stubGlobal('PublicKeyCredential', function PublicKeyCredential() {});
   fake.api.staff.me
     .mockReset()
-    .mockImplementation(async () => ({ staffId: 's1', roleKey: 'owner', permissions }));
+    .mockImplementation(async () => ({ staffId, roleKey: 'owner', permissions }));
   fake.api.signin.authenticatorRemove.mockReset();
   fake.navigate.mockReset();
   fake.push.mockReset();
@@ -185,6 +188,50 @@ describe('/passkeys', () => {
     await click(button(host, k('againButton')));
     expect(sent('sign-out')).toHaveLength(1);
     expect(fake.push).toHaveBeenCalledWith('/login?next=passkeys');
+  });
+
+  it.each([
+    ['refused', () => json(429, {})],
+    [
+      'not answered',
+      () => {
+        throw new TypeError('no connection');
+      },
+    ],
+  ])('stays and says so when the sign-out of "Sign in again" was %s', async (_what, answer) => {
+    routes['generate-register-options'] = tooOld;
+    routes['sign-out'] = answer;
+    const host = await draw(<PasskeysPage />);
+    await addNamed(host, 'Phone');
+    await click(button(host, k('againButton')));
+    expect(sent('sign-out')).toHaveLength(1);
+    expect(fake.push).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-slot="sign-in-again"]')?.textContent).toContain(
+      k('againFailed'),
+    );
+  });
+
+  it('adds none for somebody else who signed in meanwhile', async () => {
+    const host = await draw(<PasskeysPage />);
+    await click(button(host, k('add')));
+    await type(field(dialog(), k('name')), 'Phone');
+    staffId = 's2';
+    await click(button(dialog(), 'Save'));
+    await settle(20);
+    expect(sent('generate-register-options')).toEqual([]);
+    expect(fake.register).not.toHaveBeenCalled();
+    expect(dialog().textContent).toContain(tx('pageParts.issue.other_staff'));
+  });
+
+  it('removes none for somebody else who signed in meanwhile', async () => {
+    stored = [laptop];
+    const host = await draw(<PasskeysPage />);
+    await click(button(host, k('removeNamed', { name: 'Laptop' })));
+    staffId = 's2';
+    await click(button(dialog(), k('remove')));
+    await settle(20);
+    expect(sent('delete-passkey')).toEqual([]);
+    expect(dialog().textContent).toContain(tx('pageParts.issue.other_staff'));
   });
 
   it('removes one after a question', async () => {
@@ -316,6 +363,14 @@ describe('"Remove authenticator" at a member', () => {
     });
     expect(dialogs()).toBe(0);
     expect(host.querySelector('[role="status"]')?.textContent).toBe(m(key, { name: 'Ann' }));
+  });
+
+  it('removes nothing for somebody else who signed in meanwhile', async () => {
+    await ask();
+    staffId = 's2';
+    await answer();
+    expect(fake.api.signin.authenticatorRemove).not.toHaveBeenCalled();
+    expect(dialog().textContent).toContain(tx('pageParts.issue.other_staff'));
   });
 
   it('says in the question why it was not done', async () => {

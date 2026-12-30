@@ -109,12 +109,10 @@ export function PasskeysPage() {
 
   async function signInAgain() {
     setAgainFailed(false);
-    try {
-      await signOut();
-      router.history.push('/login?next=passkeys');
-    } catch {
-      setAgainFailed(true);
-    }
+    // A sign-out the server refused leaves the sign-in as old as it was: the sign-in page would
+    // send it straight on to the start, without a word.
+    if (await signOut().catch(() => false)) router.history.push('/login?next=passkeys');
+    else setAgainFailed(true);
   }
 
   return (

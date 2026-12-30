@@ -199,10 +199,13 @@ export async function removePasskey(id: string): Promise<'ok' | 'old' | 'failed'
   return typeof out === 'string' ? out : 'ok';
 }
 
-/** Ends the session and forgets everything fetched while it lasted (`forgetSession`). */
-export async function signOut(): Promise<void> {
+/**
+ * Ends the session and forgets everything fetched while it lasted (`forgetSession`). False when the
+ * server refused: the session is then still there.
+ */
+export async function signOut(): Promise<boolean> {
   try {
-    await post('/api/auth/sign-out', {});
+    return (await post('/api/auth/sign-out', {})).ok;
   } finally {
     forgetSession();
   }

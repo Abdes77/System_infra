@@ -4,16 +4,7 @@
   "started_at": "2026-12-25T18:25:42Z",
   "runner": "016VpDmnFsUEMx5GCniGwUhX",
   "lean": true,
-  "current": {
-    "id": "TUI01S18",
-    "phase": "review",
-    "attempt": 2,
-    "base": "b26171d076b1f297d4b92a38858f24c2bd6d7075",
-    "issued": false,
-    "issued_at": "2026-12-30T11:47:45Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI01S10": {
       "status": "done",
@@ -88,8 +79,12 @@
       "review": "applied"
     },
     "TUI01S18": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T12:45:59Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI01S19": {
       "status": "todo",
@@ -150,13 +145,5 @@
   "watchdog": "trig_016UauMjikffgSsYmzWJvVLb",
   "runner_started_at": "2026-12-25T19:30:23Z",
   "push_failures": 0,
-  "taken_over_at": "2026-12-30T08:40:56Z",
-  "last_failure": {
-    "id": "TUI01S18",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: packages/server-admin/src/auth/instance.ts, packages/server-admin/test/auth/passkey.test.ts (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 6248e367581795d809f2c73e9e494f7297addfd6 (git show 6248e367581795d809f2c73e9e494f7297addfd6:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-30T11:47:45Z"
-  }
+  "taken_over_at": "2026-12-30T08:40:56Z"
 }
