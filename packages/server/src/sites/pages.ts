@@ -131,6 +131,17 @@ export async function readDoc(site: SiteRef, versionId: string): Promise<SiteDoc
 }
 
 /**
+ * A condition on `tenant.site_approvals a` and `tenant.site_versions v`: a yes to exactly the content
+ * of this version, for whatever purpose, that was not taken back since.
+ */
+export const YES_HOLDS = `a.tenant_id = v.tenant_id and a.site_id = v.site_id and a.version_id = v.id
+  and a.sha256 = v.sha256 and a.decision = 'yes'
+  and not exists (
+    select from tenant.site_approvals w
+     where w.tenant_id = a.tenant_id and w.version_id = a.version_id
+       and w.decision = 'withdrawn' and w.at >= a.at)`;
+
+/**
  * Whether visitors may see a version that is not the live one: a person said yes to exactly its
  * content, for whatever purpose, has not taken it back since, and it does not wait for staff.
  */
@@ -140,14 +151,7 @@ export async function mayBeShown(site: SiteRef, versionId: string): Promise<bool
       `select 1 from tenant.site_versions v
         where v.tenant_id = $1::uuid and v.site_id = $2::uuid and v.id = $3::uuid
           and not ${WAITS_FOR_STAFF}
-          and exists (
-            select from tenant.site_approvals a
-             where a.tenant_id = v.tenant_id and a.site_id = v.site_id and a.version_id = v.id
-               and a.sha256 = v.sha256 and a.decision = 'yes'
-               and not exists (
-                 select from tenant.site_approvals w
-                  where w.tenant_id = a.tenant_id and w.version_id = a.version_id
-                    and w.decision = 'withdrawn' and w.at >= a.at))`,
+          and exists (select from tenant.site_approvals a where ${YES_HOLDS})`,
       [tx.tenantId, site.siteId, versionId],
     ),
   );

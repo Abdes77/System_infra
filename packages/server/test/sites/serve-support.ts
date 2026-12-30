@@ -127,9 +127,9 @@ export async function addPicture(
   return id;
 }
 
-/** The craftsman, a page of whose shows pictures, each of them this one. */
-export function withPicture(id: string): SiteDoc {
-  const found = EXAMPLE_SITES.find((site) => site.key === 'craftsman');
+/** The craftsman (or the restaurant), pages of whose show pictures, each of them this one. */
+export function withPicture(id: string, key: 'craftsman' | 'restaurant' = 'craftsman'): SiteDoc {
+  const found = EXAMPLE_SITES.find((site) => site.key === key);
   if (!found || found.imageIds.length === 0) throw new Error('no such example');
   const text = found.imageIds.reduce(
     (now, word) => now.replaceAll(`"${word}"`, `"${id}"`),

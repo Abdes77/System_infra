@@ -4,9 +4,10 @@
 // nobody: public page and preview of the same version never show in each other, whichever was
 // asked first. The version is the craftsman, whose pictures are all the same one. A loader stays
 // registered, so this file runs in a module context of its own. Tenants of this file only.
+import { createHash } from 'node:crypto';
 import { newId } from '@erp/db/id';
 import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
-import type { SiteDoc } from '@erp/site';
+import { canonicalSite, type SiteDoc } from '@erp/site';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSiteApp } from '../../src/sites/app.ts';
 import { flagVersion } from '../../src/sites/index.ts';
@@ -31,6 +32,7 @@ import {
 } from './serve-support.ts';
 import { clear } from './store-support.ts';
 import {
+  decisionStatement,
   nameSite,
   removeSiteNames,
   setFeatures,
@@ -161,7 +163,11 @@ describe('a private link', () => {
           }
         }
       }
-      // And each of them answers.
+      // And each of them answers; none has a query, which at a public address is a 404 (below the
+      // link, where nothing is kept, it changes nothing).
+      for (const address of files) expect(address).not.toMatch(/[?#%]/);
+      const asked = `${link}/_s/i/${one.picture}/480.webp?x=1`;
+      expect(await open(app, asked)).toBe(`${status} 480`);
       const kinds = { style: 0, script: 0, picture: 0, page: 0 };
       for (const address of files) {
         const answer = await ask(app, address);
@@ -327,6 +333,42 @@ describe('what a private link does not open', () => {
     for (const address of all) await open(app, address);
     const wrong = `${one.token.slice(0, -1)}${one.token.endsWith('A') ? 'E' : 'A'}`;
     for (const address of all) await isPlain404(app, address.replace(one.token, wrong));
+  });
+
+  it('a picture only a draft names: not at its public address either, until the yes', async () => {
+    const app = newApp();
+    const { siteId, host } = await shown('live');
+    const picture = await addPicture(t, siteId, 'draft');
+    const loose = await addPicture(t, siteId, 'loose');
+    const doc = withPicture(picture);
+    const draft = await putVersion(t, siteId, doc, { number: 2, yes: false });
+    const link = `https://${host}${PREVIEW_PATH}${await linkTo(t, draft.versionId)}`;
+    const at = (start: string, id = picture) => `${start}/_s/i/${id}/480.webp`;
+    const site = `https://${host}`;
+    // `open` asks for `no-store` and `noindex, nofollow`.
+    expect(await open(app, at(link))).toBe('draft 480');
+    await isPlain404(app, at(site));
+    const move = (by: string) =>
+      tenantSql(t, 'migrator', [
+        [
+          `update tenant.site_previews set expires_at = expires_at + $3::interval
+            where tenant_id = $1::uuid and version_id = $2::uuid`,
+          [t.tenantId, draft.versionId, by],
+        ],
+      ]);
+    await move('-7 days');
+    for (const start of [link, site]) await isPlain404(app, at(start));
+    await move('1 day');
+    const sha256 = createHash('sha256').update(canonicalSite(doc), 'utf8').digest('hex');
+    await tenantSql(t, 'client', [
+      decisionStatement(t.tenantId, siteId, draft.versionId, newId(), 'yes', { sha256 }),
+    ]);
+    expect(await open(app, at(link))).toBe('draft 480');
+    const shownNow = await ask(app, at(site));
+    expect([shownNow.status, await shownNow.text()]).toEqual([200, 'draft 480']);
+    expect(shownNow.headers.has('x-robots-tag')).toBe(false);
+    // One that no version names is nowhere.
+    for (const start of [link, site]) await isPlain404(app, at(start, loose));
   });
 
   it('while its version waits for staff', async () => {

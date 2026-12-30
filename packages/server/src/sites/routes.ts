@@ -3,7 +3,8 @@
 // private links. The app puts `aroundSite` around each, so a site that is off has none of them.
 //
 // Browsers keep a file for a year, for its address names its content. The hosting network keeps what
-// is the tenant's (style, pictures) for 60 s only: an "off" takes it away as fast as a page. The
+// is the tenant's (style, pictures) for 60 s only: an "off" takes it away as fast as a page. A
+// picture is answered only while a version that visitors may see names it (shown-pictures.ts). The
 // script and the fonts are ours and the same for every site. A page the network still keeps after a
 // release names the style and the script of the one before: such a name gives today's file, which is
 // kept for a minute only, for the next release changes what lies there.
@@ -25,6 +26,7 @@ import { siteImage } from './images.ts';
 import { mayBeShown } from './pages.ts';
 import { type PreviewDeps, previewRoute } from './preview-pages.ts';
 import type { LiveSite, SiteRoute } from './serve.ts';
+import { shownPictures } from './shown-pictures.ts';
 
 const FOR_A_YEAR = { 'Cache-Control': 'public, max-age=31536000, immutable' };
 /** The tenant's: a year in the browser, in the network as a page. */
@@ -50,7 +52,16 @@ async function designOf(site: LiveSite, versionId: string): Promise<SiteDoc['des
 
 type FileOf<K extends OwnFile['kind']> = Extract<OwnFile, { kind: K }>;
 
-/** A `GET` of the files of one kind; every other name below `path` is the plain 404. */
+/**
+ * What no address that is made has: a query, a `#`, a letter written as `%41`. The network keeps an
+ * answer under the address as it was sent, so each other writing of one would read the file again.
+ */
+const WRITTEN_OTHERWISE = /[?#%]/;
+
+/**
+ * A `GET` of the files of one kind; every other name below `path` is the plain 404, and so is a
+ * right one that is written otherwise than our pages write it.
+ */
 const fileRoute = <K extends OwnFile['kind']>(
   path: SiteRoute['path'],
   kind: K,
@@ -61,14 +72,18 @@ const fileRoute = <K extends OwnFile['kind']>(
   needs: 'live',
   feature: null,
   async handle(request, site) {
+    if (WRITTEN_OTHERWISE.test(request.url)) return notFound();
     const file = ownFileAt(getPath(request));
     if (file?.kind !== kind) return notFound();
     return (await answer(request, site as LiveSite, file as FileOf<K>)) ?? notFound();
   },
 });
 
-/** The style, the fonts, the script and the pictures. */
-export const fileRoutes = (assets: () => SiteAssets = siteAssets): readonly SiteRoute[] => [
+/** The style, the fonts, the script and the pictures; `mayShow` decides about a picture. */
+const fileRoutes = (
+  assets: () => SiteAssets,
+  mayShow: ReturnType<typeof shownPictures>,
+): readonly SiteRoute[] => [
   fileRoute('/_s/style/:file', 'style', async (request, site, { versionId, hash }) => {
     const design = await designOf(site, versionId);
     if (design === null) return null;
@@ -93,8 +108,10 @@ export const fileRoutes = (assets: () => SiteAssets = siteAssets): readonly Site
     return keptAnswer(request, `"${script.hash}"`, script.bytes, headers);
   }),
   fileRoute('/_s/i/:id/:file', 'picture', async (request, site, { id, width }) => {
+    if (!(await mayShow(site, id))) return null;
     const picture = await siteImage(site, id, width);
-    if (picture === null) return null;
+    // Once more, for the store may take long, and the network keeps the answer from its end.
+    if (picture === null || !(await mayShow(site, id))) return null;
     const headers = { 'Content-Type': 'image/webp', ...OF_THE_SITE };
     return keptAnswer(request, picture.etag, new Uint8Array(picture.bytes), headers);
   }),
@@ -111,9 +128,11 @@ export const ticketRoute = (deps?: DoorDeps): SiteRoute => ({
     ticketAnswer(request, { tenantId, siteId, host }, deps),
 });
 
-/** The routes with other files, rules or parts than ours, for the tests. */
-export const siteRoutes = (deps: PreviewDeps & { door?: DoorDeps } = {}): readonly SiteRoute[] => [
-  ...fileRoutes(deps.assets),
+/** The routes with other files, rules, parts or another clock than ours, for the tests. */
+export const siteRoutes = (
+  deps: PreviewDeps & { door?: DoorDeps; now?: () => number } = {},
+): readonly SiteRoute[] => [
+  ...fileRoutes(deps.assets ?? siteAssets, shownPictures(deps.now ? { now: deps.now } : {})),
   ticketRoute(deps.door),
   previewRoute(deps),
 ];

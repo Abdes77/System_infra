@@ -3,11 +3,13 @@
 // asked right, wrong and for another site; a path that climbs; the script and the fonts missing; the
 // door's ticket. The files are made-up ones in a folder of the test; that the two places of the real
 // ones are read is a case of its own. Tenants of this file only.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { newId } from '@erp/db/id';
-import { purgeTenant } from '@erp/db/testing';
-import { SITE_FONTS, siteCss } from '@erp/site';
+import { closeConnections, purgeTenant } from '@erp/db/testing';
+import { canonicalSite, SITE_FONTS, type SiteDoc, siteCss } from '@erp/site';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { ObjectStore } from '../../src/adapters/object-store.ts';
 import {
   contentHash,
   ownFileAt,
@@ -46,6 +48,41 @@ import {
   tenantSql,
 } from './support.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
+
+/** How often a tenant's database was asked for, and an object read from the store. */
+const counted = vi.hoisted(() => ({ db: 0, reads: 0 }));
+vi.mock('@erp/db', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@erp/db')>();
+  return {
+    ...original,
+    getTenantDb: (...args: Parameters<typeof original.getTenantDb>) => {
+      counted.db += 1;
+      return original.getTenantDb(...args);
+    },
+  };
+});
+vi.mock('../../src/adapters/object-store.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/adapters/object-store.ts')>();
+  return {
+    ...original,
+    objectStore: (): ObjectStore | null => {
+      const store = original.objectStore();
+      const read: ObjectStore['read'] = (ref) => {
+        counted.reads += 1;
+        return (store as ObjectStore).read(ref);
+      };
+      return store && { ...store, read };
+    },
+  };
+});
+
 const YEAR = 'public, max-age=31536000, immutable';
 const TENANTS = 'max-age=60, stale-if-error=600';
 /** A name whose content may change: no browser keeps it, the network for a minute. */
@@ -62,12 +99,15 @@ const pictures = {} as Record<'site' | 'sister' | 'other', string>;
 beforeAll(async () => {
   vi.stubEnv('SITES_DOMAIN', SITES);
   useLocalStore();
-  site = await onlineSite(withPicture(newId()));
-  sister = await onlineSite(example('restaurant'), { t: site.t });
-  other = await onlineSite(example('consultancy'));
-  pictures.site = await addPicture(site.t, site.siteId, 'site');
-  pictures.sister = await addPicture(site.t, sister.siteId, 'sister');
-  pictures.other = await addPicture(other.t, other.siteId, 'other');
+  // Each site names its own picture: only then it is shown.
+  Object.assign(pictures, { site: newId(), sister: newId(), other: newId() });
+  const showing = { ...example('consultancy'), shown: [pictures.other] } as unknown as SiteDoc;
+  site = await onlineSite(withPicture(pictures.site));
+  sister = await onlineSite(withPicture(pictures.sister, 'restaurant'), { t: site.t });
+  other = await onlineSite(showing);
+  await addPicture(site.t, site.siteId, 'site', [480, 960], pictures.site);
+  await addPicture(site.t, sister.siteId, 'sister', [480, 960], pictures.sister);
+  await addPicture(other.t, other.siteId, 'other', [480, 960], pictures.other);
 });
 afterAll(async () => {
   vi.unstubAllEnvs();
@@ -94,6 +134,8 @@ async function isPlain404(app: App, path: string, host = site.host): Promise<voi
   expect(answer.headers.get('vercel-cdn-cache-control'), path).toBe('max-age=60');
 }
 
+const contentSha = (doc: SiteDoc): string =>
+  createHash('sha256').update(canonicalSite(doc), 'utf8').digest('hex');
 const styleOf = (doc: ReturnType<typeof example>, versionId: string): string =>
   styleAddress(versionId, contentHash(siteCss(doc.design)));
 
@@ -278,28 +320,35 @@ describe('the pictures', () => {
     }
   });
 
-  it('a picture only a draft names, or none, is served by its id: a fault, repaired in TWS1S08c (finding TWS1-F1)', async () => {
+  it('a picture only a draft names, or none: the plain 404, until the draft has a yes', async () => {
     const app = appWith();
     const made = await onlineSite(example('craftsman'), { t: site.t });
-    const named = await addPicture(made.t, made.siteId, 'draft');
-    const loose = await addPicture(made.t, made.siteId, 'loose');
+    const { t, siteId, host } = made;
+    const named = await addPicture(t, siteId, 'draft');
+    const loose = await addPicture(t, siteId, 'loose');
     const draft = withPicture(named);
-    const { versionId } = await putVersion(made.t, made.siteId, draft, { number: 2, yes: false });
-    for (const [id, text] of [
-      [named, 'draft 480'],
-      [loose, 'loose 480'],
-    ] as const) {
-      const answer = await get(app, pictureAddress(id, 480), made.host);
-      expect([answer.status, await answer.text()]).toEqual([200, text]);
+    const { versionId } = await putVersion(t, siteId, draft, { number: 2, yes: false });
+    for (const id of [named, loose]) {
+      for (const width of [480, 960, 1920]) await isPlain404(app, pictureAddress(id, width), host);
     }
     // Nothing a visitor is shown holds the id, and the draft itself shows nothing.
     for (const path of ['/', '/sitemap.xml', '/robots.txt']) {
-      const answer = await get(app, path, made.host);
+      const answer = await get(app, path, host);
       expect(answer.status, path).toBe(200);
       const text = await answer.text();
       for (const id of [named, loose, versionId]) expect(text, path).not.toContain(id);
     }
-    await isPlain404(app, styleOf(draft, versionId), made.host);
+    await isPlain404(app, styleOf(draft, versionId), host);
+    // The yes counts at once; a second app never knew the time before it.
+    const sha256 = contentSha(draft);
+    await tenantSql(t, 'client', [
+      decisionStatement(t.tenantId, siteId, versionId, newId(), 'yes', { sha256 }),
+    ]);
+    for (const one of [app, appWith()]) {
+      const answer = await get(one, pictureAddress(named, 480), host);
+      expect([answer.status, await answer.text()]).toEqual([200, 'draft 480']);
+      await isPlain404(one, pictureAddress(loose, 480), host);
+    }
   });
 
   it('of another site, of another tenant, of nobody, under another name: the plain 404', async () => {
@@ -335,6 +384,68 @@ describe('the pictures', () => {
     } finally {
       vi.stubEnv('APP_ENV', 'test');
       vi.stubEnv('NODE_ENV', 'test');
+    }
+  });
+});
+
+describe('an address of a file', () => {
+  /** One of each kind, as the pages of the site write it. */
+  const files = () => [
+    pictureAddress(pictures.site, 480),
+    styleOf(example('craftsman'), site.versionId),
+    '/_s/style/fonts/manrope-wght.woff2',
+    scriptAddress(contentHash('script()')),
+  ];
+
+  it('with a query or written otherwise: the plain 404, and nothing is read for it', async () => {
+    const app = appWith();
+    const texts = async () =>
+      Promise.all(files().map(async (path) => (await get(app, path)).text()));
+    const before = await texts();
+    counted.db = 0;
+    counted.reads = 0;
+    for (const path of files()) {
+      const name = path.slice('/_s/'.length);
+      const others = [
+        ...Array.from({ length: 25 }, (_, n) => `${path}?x=${n}`),
+        `${path}?`,
+        `${path}??`,
+        `${path}#`,
+        `${path}#x`,
+        // Its first letter, its last, and the start of the path as `%41`.
+        `/_s/%${name.charCodeAt(0).toString(16)}${name.slice(1)}`,
+        `${path.slice(0, -1)}%${path.charCodeAt(path.length - 1).toString(16)}`,
+        `/%5Fs/${name}`,
+      ];
+      for (const other of others) {
+        await isPlain404(app, other);
+        const head = await get(app, other, site.host, { method: 'HEAD' });
+        expect([head.status, await head.text()], other).toEqual([404, '']);
+      }
+    }
+    expect(counted).toEqual({ db: 0, reads: 0 });
+    expect(await texts()).toEqual(before);
+  });
+
+  it('answers as every page of the site names it, and has no query', async () => {
+    const app = appWith();
+    const named = new Set<string>();
+    for (const page of example('craftsman').pages) {
+      const html = await (await get(app, page.path)).text();
+      for (const [address] of html.matchAll(/\/_s\/(?:style|script|i)\/[^\s"'<>,)]*/g))
+        named.add(address);
+    }
+    const kinds = [...named].map((address) => ownFileAt(address)?.kind);
+    expect(new Set(kinds)).toEqual(new Set(['style', 'script', 'picture']));
+    for (const font of ['manrope', 'alexandria'] as const) {
+      const css = siteCss({ ...example('craftsman').design, font });
+      const fonts = [...css.matchAll(/url\(["']?([^"')]+)/g)].map(([, address = '']) => address);
+      expect(fonts.length, font).toBeGreaterThan(0);
+      for (const address of fonts) named.add(`/_s/style/${address}`);
+    }
+    for (const address of named) {
+      expect(address).not.toMatch(/[?#%]/);
+      expect((await get(app, address)).status, address).toBe(200);
     }
   });
 });
@@ -572,8 +683,9 @@ describe('an "off"', () => {
   });
 
   it('a name the site no longer has shows none of it', async () => {
-    const made = await onlineSite(example('craftsman'), { t: site.t });
-    const id = await addPicture(made.t, made.siteId, 'made');
+    const id = newId();
+    const made = await onlineSite(withPicture(id), { t: site.t });
+    await addPicture(made.t, made.siteId, 'made', [480, 960], id);
     const { clock, now } = stillClock();
     const app = createSiteApp({ routes: siteRoutes({ assets: () => madeAssets() }), now });
     const paths = [

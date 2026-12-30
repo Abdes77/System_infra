@@ -6,7 +6,8 @@
 // written, withdrawn, erased and forgotten in its own tenant only. Every function of the store and
 // every private link (step S07), called in A with B's ids, finds nothing and changes nothing of B.
 // The site app (step S08a1), one process with one memory for all, never gives a byte of the other;
-// nor do its files, tickets, maps and private links (step S08a2).
+// nor do its files, tickets, maps and private links (step S08a2). What shows a picture to everybody
+// is a yes of its own site and tenant (step S08c).
 // Tenants of this file only.
 import { FEATURE_KEYS } from '@erp/config';
 import { getTenantDb, platformApi, writeEvent } from '@erp/db';
@@ -784,5 +785,76 @@ describe('K1: the site app answers each host with its own site only (S08a1)', ()
         expect(read !== null, `${host} at ${side.host}`).toBe(host === side.host);
       }
     }
+  });
+});
+
+describe('K1: a picture is shown by the yes of its own site only (S08c)', () => {
+  it("named with a yes in one tenant and by a draft in the other, and by a sister site: never the other's", async () => {
+    // Alike but for the tenant: the ids of site, version and picture. A says yes, B does not.
+    const ids = { siteId: newId(), versionId: newId(), picture: newId() };
+    useLocalStore();
+    const sideOf = async (s: Side, name: string, yes: boolean) => {
+      const { t } = s;
+      const doc = withPicture(ids.picture);
+      await tenantSql(t, 'client', [siteStatement(t.tenantId, ids.siteId)]);
+      // What is live names no picture; the version of the same id in both does.
+      await putVersion(t, ids.siteId, docOf(name), { number: 1 });
+      await putVersion(t, ids.siteId, doc, {
+        versionId: ids.versionId,
+        number: 2,
+        yes,
+        live: false,
+      });
+      await addPicture(t, ids.siteId, name, [480], ids.picture);
+      const host = free(`k3${name.slice(0, 1).toLowerCase()}`);
+      await nameSite(t.tenantId, ids.siteId, host);
+      return { host, t };
+    };
+    const [agreed, drafted] = [await sideOf(a, 'Alpha', true), await sideOf(b, 'Beta', false)];
+    // Another site of A, which only names the picture of the first, and one of its own.
+    const sister = { siteId: newId(), picture: newId(), host: free('k3s') };
+    await tenantSql(a.t, 'client', [siteStatement(a.t.tenantId, sister.siteId)]);
+    const both = { ...withPicture(sister.picture), named: [ids.picture] };
+    await putVersion(a.t, sister.siteId, both as ReturnType<typeof withPicture>);
+    await addPicture(a.t, sister.siteId, 'Sister', [480], sister.picture);
+    await nameSite(a.t.tenantId, sister.siteId, sister.host);
+
+    const cases = [
+      [agreed.host, ids.picture, 'Alpha 480'],
+      [drafted.host, ids.picture, null],
+      [sister.host, sister.picture, 'Sister 480'],
+      // Named there with a yes, but no picture of that site; and the other way round.
+      [sister.host, ids.picture, null],
+      [agreed.host, sister.picture, null],
+      [drafted.host, sister.picture, null],
+    ] as const;
+    const newApp = () => createSiteApp({ routes: siteRoutes({ assets: () => madeAssets() }) });
+    const asks = async (
+      app: ReturnType<typeof newApp>,
+      [host, id, text]: (typeof cases)[number],
+    ) => {
+      const answer = await ask(app, `https://${host}${pictureAddress(id, 480)}`);
+      const got = [answer.status, await answer.text()];
+      expect(got, `${id} at ${host}`).toEqual(text === null ? [404, '404'] : [200, text]);
+    };
+    // In turn, either way round, so that each finds what another left in the memory.
+    for (const order of [cases, cases.toReversed()]) {
+      const app = newApp();
+      for (const one of [...order, ...order]) await asks(app, one);
+    }
+    // At once, in one process.
+    const app = newApp();
+    await Promise.all(Array.from({ length: 20 }, () => cases.map((one) => asks(app, one))).flat());
+    // B's yes shows B's picture, and nothing of A.
+    const [yes] = await rowsOf<{ sha256: string }>(
+      b.t,
+      'select sha256 from tenant.site_versions where tenant_id = $1::uuid and id = $2::uuid',
+      [b.t.tenantId, ids.versionId],
+    );
+    await tenantSql(b.t, 'client', [
+      decisionStatement(b.t.tenantId, ids.siteId, ids.versionId, newId(), 'yes', { ...yes }),
+    ]);
+    await asks(app, [drafted.host, ids.picture, 'Beta 480'] as never);
+    await asks(app, cases[0]);
   });
 });
