@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "01Mqro99hSRPHaixRZornZFd",
   "lean": true,
-  "current": {
-    "id": "TWS11S07",
-    "phase": "review",
-    "attempt": 2,
-    "base": "2bfb8c2362d4d7cbb977207e254fb2b4045cf577",
-    "issued": false,
-    "issued_at": "2026-12-30T08:52:02Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS11S01a": {
       "status": "done",
@@ -107,8 +98,12 @@
       "review": "applied"
     },
     "TWS11S07": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T13:15:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS11S07b": {
       "status": "done",
@@ -230,12 +225,5 @@
   "watchdog": "trig_01S4T34iqwUC896pmya7MYak",
   "runner_started_at": "2026-12-23T16:59:53Z",
   "taken_over_at": "2026-12-30T08:52:00Z",
-  "last_failure": {
-    "id": "TWS11S07",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: packages/server/src/knowledge/profile.ts (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit dbf0b32397bb40c9bcf8436b7af076fbe7034bea (git show dbf0b32397bb40c9bcf8436b7af076fbe7034bea:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-30T08:51:37Z"
-  }
+  "reason": "Usage of the week: rest until the chain session wakes the track (Tuesday 21:00 UTC). Next: merge origin/main, then S10a"
 }
