@@ -533,7 +533,7 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | T15I | T15IS14 | independent review of the roles that may post and pay | `git log --oneline --grep '^T15IS14'` |
 | T15I | T15IS06 | independent review of posting an invoice: who may, what is written as the system, the gap-free number | **done as required on 25 December 2026: `autobuild/reports/T15IS06.review.md`**; `git log --oneline --grep '^T15IS06'` |
 | T15I | T15IS07 | independent review of the proof of gap-free numbers and balanced amounts | `git log --oneline --grep '^T15IS07'` |
-| T15I | T15IS09 | independent review of credit notes: rights, amounts, the change of the credited invoice; still open: its review was done on Opus on 29 December 2026 (the Fable figure could not be read) | `git log --oneline --grep '^T15IS09'` |
+| T15I | T15IS09 | done 30 December 2026 (on Fable, `autobuild/reports/T15I-owed-09-10-12.review.md`): independent review of credit notes: rights, amounts, the change of the credited invoice | `git log --oneline --grep '^T15IS09'` |
 | T15I | T15IS17b | independent review of the payments a deletion keeps: which tenant's rows go into the files and which are removed | `git log --oneline --grep '^T15IS17b'` |
 | TUI08 | TUI08S01 | contracts: what the customer's and the staff's plan and trial procedures give away (independent review done on Opus at high) | `git log --oneline --grep '^TUI08S01'` |
 | TUI08 | TUI08S12 | money: `billing.status` (`portal`, `subscribed`), the first payment and the state after paying (independent review done on Opus at high) | `packages/server/src/procedures/billing.ts`, `apps/client/src/views/billing` |
@@ -717,8 +717,8 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 - Bundle E1 last merge: second look at the review of the merge 6d93e2130 (tenant deletion with main's point of no return, quotas, isolation, permissions), done at high effort by an agent that did not see the work, because the week's usage was over 70 percent (order 886) — verdict and repairs in `autobuild/handoff/BUNDLE_E1/BUNDLE.md`
 - TUI01 part A, last merges of main (pull requests 244, 246 to 248, 251, 254): the review of permissions and sign-in ran on opus high because the account's Fable usage of the week was over 70 percent (order 886) — `autobuild/archive/TUI01A/reports/TUI01-merge3.review.md`; look at `packages/server/src/procedures/{money,import-schedules,builder,members,me,billing}.ts`, `apps/client/src/{router.tsx,api.ts,own-api.ts,gate.ts,screens}`.
 - TWS9 merge at the head (TWS18's b01011cb8 into 0f94d4f09): the review of the joins ran on Opus on 25 December 2026, still owed on Fable (money, tenant isolation) — commits: 354ec32ef2, 7e160c7bba; reports `autobuild/reports/TWS9head.md`, `autobuild/reports/TWS9head.review.md`
-| T15I | T15IS10 | independent review of who may record and void payments, and of the amounts kept | `git log --oneline --grep '^T15IS10'` |
-| T15I | T15IS12 | independent review of the isolation and permission cases of invoices (design section 5, reviewer item 6) | `git log --oneline --grep '^T15IS12'` |
+| T15I | T15IS10 | done 30 December 2026 (on Fable, `autobuild/reports/T15I-owed-09-10-12.review.md`): independent review of who may record and void payments, and of the amounts kept | `git log --oneline --grep '^T15IS10'` |
+| T15I | T15IS12 | done 30 December 2026 (on Fable, `autobuild/reports/T15I-owed-09-10-12.review.md`): independent review of the isolation and permission cases of invoices (design section 5, reviewer item 6) | `git log --oneline --grep '^T15IS12'` |
 | T15I | T15IS16b | done 30 December 2026 (on Fable, `autobuild/reports/T15IS16b.review.md`): independent review of the place of a service: which country gets the tax, on every path of a line | `git log --oneline --grep '^T15IS16b'` |
 
 ## Track TIMPVG: Google Sheets and Google Contacts
@@ -734,4 +734,4 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
 | TIMPVM | TIMPVMS03 (review) | independent review of the connector `microsoft_contacts`: the sign-in to Microsoft (addresses, scopes, refresh and rotation), only GET, only the fixed host, links cut to their token (runs on Opus at high) | 3e3fb9aa2, 9cfa0ae61 |
-| T15I | T15IS17 | independent review of the hardening: rights, system writes and money under attack | `git log --oneline --grep '^T15IS17'` |
+| T15I | T15IS17 | done 30 December 2026 (on Fable, `autobuild/reports/T15IS17.review.md`): independent review of the hardening: rights, system writes and money under attack | `git log --oneline --grep '^T15IS17'` |
