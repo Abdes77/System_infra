@@ -11103,6 +11103,18 @@ show it: place, device and thumbnail are left out. A picture over 2,576 pixels a
 3,750,000 bytes, or one that must be turned, is refused. GIF and WebP are refused. The cut copy is made anew at each
 call.
 
+**Documents** (track TAS12: PDF, DOCX, e-mail, HTML, and a web page kept as text or CSV) are read by nothing in the
+server. `adapters/document-reader.ts` is the place where a reader outside the server is registered with
+`registerDocumentReading`; there is no default, and in production nothing is registered (question D12; part 40 design,
+15.8). A document is read only when a reader is registered and the workspace has `intake.documents`. Else it is
+`reading_off`, and no byte leaves the store, but for the first megabyte of a text, which shows that it is a web page.
+The switch is asked at each call: what was read while it was on is not told while it is off, and its row stays. For a
+document `reading_off`, `reading_failed` (the reader was not to be had) and `too_slow` are not final; the next call reads
+again. `documents.ts` makes the lines: hidden lines are left out by the rule of the import (`visibleLines`), and the rows
+of a found table follow the lines of the page they stand on. The first 4 pages without text are drawn by the reader at
+each call of `fileForModel` and `attachmentForModel`, within one 8 seconds, and stand in `pictures`; a page of which the
+reader does not say that nothing is hidden on it is not given. The server only cuts these JPEGs, it decodes none.
+
 **The browser side** is `loadAssistantFiles()` of `@erp/runtime`, loaded only when used. `prepareFile` draws a picture
 again, upright, at most 2,048 long, as JPEG, and writes a text that is not UTF-8 again as UTF-8. `sendFile` then
 uploads it and calls `assistantFiles.add`. There is no screen yet.

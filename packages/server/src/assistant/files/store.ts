@@ -16,6 +16,7 @@ import { NotFoundError } from '@erp/records';
 import { previewAsked } from '../../device/mode.ts';
 import type { FileStatus } from '../../files/detect.ts';
 import type { TenantContext } from '../../middleware/context.ts';
+import { documentFormat, mayBePage, readingFor, UNSETTLED_CODES } from './documents.ts';
 import type { ContentLine } from './limits.ts';
 import { type FileCode, kindOf } from './readers.ts';
 import { readStored, storedSha256, storeOrThrow } from './stored.ts';
@@ -92,6 +93,7 @@ interface FoundRow {
   status: FileStatus;
   file_sha256: string | null;
   /** The columns of the assistant's row; null without one. */
+  kind: OwnFile['kind'] | null;
   state: AssistantFileState | null;
   code: OwnFile['code'];
   pages: number | null;
@@ -105,7 +107,7 @@ async function find(ctx: FilesContext, fileId: string, withLines = false): Promi
   const [row] = await ctx.db.read((tx) =>
     tx.query<FoundRow & Record<string, unknown>>(
       `select f.id::text as id, f.name, f.content_type, f.size, f.status,
-              f.sha256 as file_sha256, a.state, a.code, a.pages, a.notices, a.sha256,
+              f.sha256 as file_sha256, a.kind, a.state, a.code, a.pages, a.notices, a.sha256,
               ${withLines ? 'a.lines' : 'null::jsonb as lines'}
          from tenant.file_objects f
          left join tenant.assistant_files a
@@ -118,6 +120,15 @@ async function find(ctx: FilesContext, fileId: string, withLines = false): Promi
   if (!row) throw unknownFile();
   return row;
 }
+
+/** Whether the file is a document: by its type and name, or a page kept as text that was read. */
+const isDocument = (file: FoundRow): boolean =>
+  documentFormat({ contentType: file.content_type, name: file.name }) !== null ||
+  (mayBePage(file.content_type) && file.kind === 'document');
+
+/** What sort of file it is, as far as it is known. */
+const sortOf = (file: FoundRow): OwnFile['kind'] =>
+  isDocument(file) ? 'document' : kindOf(file.content_type);
 
 /** Thrown inside a change that has nothing to write, so that no audit row and event are written. */
 class NothingToWrite extends Error {
@@ -195,7 +206,7 @@ async function give(ctx: FilesContext, file: FoundRow): Promise<void> {
            from tenant.file_objects f
           where f.tenant_id = $1::uuid and f.id = $2::uuid and ${REACHABLE}
          returning state, code`,
-        [tx.tenantId, file.id, ctx.user.id, kindOf(file.content_type)],
+        [tx.tenantId, file.id, ctx.user.id, sortOf(file)],
       );
       return row;
     },
@@ -204,6 +215,7 @@ async function give(ctx: FilesContext, file: FoundRow): Promise<void> {
 
 /** What reading a file found, as the row keeps it: of a picture its size and bytes are not kept. */
 interface Reading {
+  kind: OwnFile['kind'];
   state: 'ready' | 'unreadable';
   code: OwnFile['code'];
   pages: number | null;
@@ -216,14 +228,18 @@ const isBlocked = (status: FileStatus): boolean => status === 'infected' || stat
 
 /** Reads a scanned file, outside any transaction. A store that fails throws. */
 async function readingOf(ctx: FilesContext, file: FoundRow): Promise<Reading> {
-  const nothing = { pages: null, lines: null, notices: [], sha256: file.file_sha256 };
+  const nothing = {
+    kind: sortOf(file),
+    pages: null,
+    lines: null,
+    notices: [],
+    sha256: file.file_sha256,
+  };
   if (isBlocked(file.status)) return { ...nothing, state: 'unreadable', code: 'file_blocked' };
   const ref = { tenantId: ctx.db.tenantId, fileId: file.id };
-  const reading = await readStored(ref, {
-    contentType: file.content_type,
-    name: file.name,
-    size: Number(file.size),
-  });
+  const stored = { contentType: file.content_type, name: file.name, size: Number(file.size) };
+  const reading = await readStored(ref, stored, ctx.features);
+  if (reading.isDocument) nothing.kind = 'document';
   const sha256 = file.file_sha256 ?? (await storedSha256(ref, reading));
   const { content } = reading;
   if (content.kind === 'other') {
@@ -231,6 +247,7 @@ async function readingOf(ctx: FilesContext, file: FoundRow): Promise<Reading> {
   }
   if (content.kind === 'picture') return { ...nothing, state: 'ready', code: null, sha256 };
   return {
+    kind: nothing.kind,
     state: 'ready',
     code: null,
     pages: content.pages,
@@ -269,7 +286,10 @@ export class ReadingNotStoredError extends Error {
   }
 }
 
-/** Stores a reading unless another call was first, or the file is no longer as it was read. */
+/**
+ * Stores a reading unless another call was first, or the file is no longer as it was read. Of a
+ * document a code of `UNSETTLED_CODES` is no last word: a later reading takes its place.
+ */
 async function keep(ctx: FilesContext, file: FoundRow, reading: Reading): Promise<void> {
   await change(ctx, 'read', file.id, {
     apply: async (tx) => {
@@ -277,9 +297,10 @@ async function keep(ctx: FilesContext, file: FoundRow, reading: Reading): Promis
       const stored = tx.query<Pick<OwnFile, 'state' | 'code'>>(
         `update tenant.assistant_files a
             set state = $4, code = $5, pages = $6::int, lines = $7::jsonb, notices = $8::jsonb,
-                sha256 = $9
+                sha256 = $9, kind = $11
            from tenant.file_objects f
-          where ${GIVEN} and a.state = 'waiting' and f.status = $10
+          where ${GIVEN} and f.status = $10
+            and (a.state = 'waiting' or (a.state = 'unreadable' and a.code = any($12::text[])))
           returning a.state, a.code`,
         [
           tx.tenantId,
@@ -292,6 +313,8 @@ async function keep(ctx: FilesContext, file: FoundRow, reading: Reading): Promis
           JSON.stringify(reading.notices),
           reading.sha256,
           file.status,
+          reading.kind,
+          reading.kind === 'document' ? UNSETTLED_CODES : [],
         ],
       );
       const [row] = await stored.catch((failure: unknown) => {
@@ -304,26 +327,55 @@ async function keep(ctx: FilesContext, file: FoundRow, reading: Reading): Promis
   });
 }
 
-/** A file handed over before, read now when it is scanned and nobody read it yet. */
+/** Whether a scanned file is to be read now: nobody read it, or a document's code was not final. */
+function isUnread(ctx: FilesContext, file: FoundRow): boolean {
+  if (file.state === 'waiting') return true;
+  return (
+    isDocument(file) &&
+    UNSETTLED_CODES.some((code) => code === file.code) &&
+    readingFor(ctx.features) !== undefined
+  );
+}
+
+/** Whether nothing of what was read may be told: a document, while documents are off. */
+const isSwitchedOff = (ctx: FilesContext, file: FoundRow): boolean =>
+  isDocument(file) &&
+  file.state !== 'waiting' &&
+  file.code !== 'file_blocked' &&
+  !readingFor(ctx.features);
+
+/**
+ * A file handed over before, read now when it is scanned and nobody read it yet. A document that was
+ * read is given only while documents are on; its row stays for when they are on again.
+ */
 async function settled(ctx: FilesContext, fileId: string, withLines = false): Promise<OwnFile> {
   let file = await find(ctx, fileId, withLines);
-  if (file.state === 'waiting' && file.status !== 'scanning') {
-    await keep(ctx, file, await readingOf(ctx, file));
+  if (file.state && file.status !== 'scanning' && isUnread(ctx, file)) {
+    const reading = await readingOf(ctx, file);
+    // The same code again is nothing new to write.
+    if (file.state === 'waiting' || reading.code !== file.code) await keep(ctx, file, reading);
     // Read again: the reading stored is the first one's, and a record may hold the file by now.
     file = await find(ctx, fileId, withLines);
   }
   if (!file.state) throw unknownFile();
-  const lines = file.lines?.map(([page, text], i) => ({ n: i + 1, page, text })) ?? null;
-  return {
+  const known = {
     name: file.name,
     contentType: file.content_type,
+    kind: sortOf(file),
+    sha256: file.sha256,
+  };
+  if (isSwitchedOff(ctx, file)) {
+    const nothing = { pages: null, lines: null, notices: [] };
+    return { ...known, ...nothing, state: 'unreadable', code: 'reading_off' };
+  }
+  const lines = file.lines?.map(([page, text], i) => ({ n: i + 1, page, text })) ?? null;
+  return {
+    ...known,
     state: file.state,
-    kind: kindOf(file.content_type),
     code: file.code,
     pages: file.pages,
     lines,
     notices: file.notices ?? [],
-    sha256: file.sha256,
   };
 }
 

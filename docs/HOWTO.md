@@ -2969,6 +2969,10 @@ The readers are in `packages/server/src/assistant/files` (`docs/ARCHITECTURE.md`
    bytes.
 8. Run `pnpm test packages/server/test/assistant-files`, then `pnpm verify`.
 
+Documents (PDF, Word, e-mail, HTML) are not in this registry: they need a parser, which never runs in the server. They
+are read through the `DocumentReading` of `packages/server/src/adapters/document-reader.ts`; a new kind of document
+joins `FORMATS` in `documents.ts` and must be a format of `@erp/intake-docs`.
+
 ## Add a credential kind
 
 A credential kind is another sort of bearer text that `POST /api/v1/*` accepts (the one built is the API key,

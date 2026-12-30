@@ -25,7 +25,11 @@ const status = {
   /**
    * Only with `unreadable`: `file_blocked` (infected, or not what was announced),
    * `kind_not_readable`, `damaged`, `too_slow`, `too_large`, `password`, or a code of the kind's reader
-   * (`picture_too_large`). A reader added later brings its own.
+   * (`picture_too_large`). A reader added later brings its own. A document (PDF, Word, e-mail, HTML,
+   * also a web page kept as text) is `reading_off` while documents are off: no reader of documents is
+   * registered, or the workspace has no `intake.documents`. It is `reading_failed` when the reader
+   * could not be reached. For a document neither of these two nor `too_slow` is final: the next `add`
+   * or `get` can answer `ready`, and what was `ready` is `reading_off` while documents are off.
    */
   code: z.string().optional(),
 };
@@ -51,7 +55,12 @@ export const assistantFiles = {
          * sheet>` or `sheet_rows_min:...` when the count ended early, `sheet_cut:<page>:<rows with a
          * line>`, `sheets_left:<n>`, `sheets_unread:<n>`, `hidden_text` with `hidden_sheets:<n>`,
          * `hidden_rows:<n>`, `hidden_columns:<n>`, `hidden_cells:<n>`, `formula_without_value` and
-         * `cell_cut`. Numbers only, never a name or a text of the file.
+         * `cell_cut`. A document (PDF, Word, e-mail, HTML) has instead: `hidden_text` (text a person
+         * does not see was left out), `hidden_unsure`, `bodies_differ` (the two forms of an e-mail say
+         * different things), `page_unread`, `pictures_skipped`, `table_uncertain`, `pages_left` (it has
+         * more pages than were read), `attachments_left:<n>` of an e-mail, `scanned_page:<page>` for
+         * each of the first 4 pages without text and `scanned_pages_left:<n>` for the others. Numbers
+         * only, never a name or a text of the file.
          */
         notices: z.array(z.string()),
       }),

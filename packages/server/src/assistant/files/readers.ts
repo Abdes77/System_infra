@@ -1,7 +1,8 @@
 // One registry that turns the bytes of a clean file into content (TAS9 design D13). Its shape is
-// a contract: later readers (PDF, Word, e-mail, spreadsheets) register here and get the same
+// a contract: later readers register here and get the same
 // limits and the same time limit. Nothing here logs: an error of a reader may hold text of the
-// file, so only a code leaves.
+// file, so only a code leaves. Documents (PDF, Word, e-mail, HTML) are not in this registry: they are
+// read only while they are switched on for the workspace (`documents.ts`, called by `stored.ts`).
 import { normalizeContentType } from '../../files/detect.ts';
 import { limitContent } from './limits.ts';
 import { cutPicture, type PictureCode } from './pictures.ts';
@@ -37,6 +38,7 @@ export type FileCode =
   | 'damaged'
   | 'password'
   | 'reading_off'
+  | 'reading_failed'
   | 'too_slow'
   | PictureCode;
 
@@ -85,7 +87,18 @@ export async function readContent(
 ): Promise<FileContent> {
   const reader = readers.get(normalizeContentType(contentType));
   if (!reader) return { kind: 'other', code: 'kind_not_readable' };
-  const timeoutMs = options.timeoutMs ?? READ_TIMEOUT_MS;
+  const info = { complete: options.complete ?? true };
+  return contentWithin(
+    (signal) => reader.read(bytes, name, signal, info),
+    options.timeoutMs ?? READ_TIMEOUT_MS,
+  );
+}
+
+/** What `read` gives, within the limits and the time: `too_slow` after it. It never rejects. */
+export async function contentWithin(
+  read: (signal: AbortSignal) => Promise<FileContent>,
+  timeoutMs: number,
+): Promise<FileContent> {
   const controller = new AbortController();
   const slow: FileContent = { kind: 'other', code: 'too_slow' };
   const started = performance.now();
@@ -94,11 +107,7 @@ export async function readContent(
     const timeout = new Promise<null>((resolve) => {
       timer = setTimeout(() => resolve(null), timeoutMs);
     });
-    const info = { complete: options.complete ?? true };
-    const content = await Promise.race([
-      reader.read(bytes, name, controller.signal, info),
-      timeout,
-    ]);
+    const content = await Promise.race([read(controller.signal), timeout]);
     // A reader that never yields answers before the timer can fire: the clock decides too.
     if (content === null || performance.now() - started > timeoutMs) {
       controller.abort();
@@ -140,6 +149,8 @@ const DOCUMENT_TYPES: ReadonlySet<string> = new Set([
   `${OPEN_DOCUMENT}.presentation`,
   'application/msword',
   'application/vnd.ms-powerpoint',
+  'message/rfc822',
+  'text/html',
 ]);
 
 registerFileReader({

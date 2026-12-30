@@ -4,11 +4,14 @@
 // `files.download` does (permissions.md §5.4): no byte is read before that check gave the file,
 // and nothing of it is kept, neither a row nor a copy in memory. A picture is its cut copy, made
 // anew at each call; everything else is numbered lines inside a `<file>` block that no text and
-// no name of a file can close or open. Nothing here logs: a name or a line is the user's.
+// no name of a file can close or open, and the pages of a document that have no text are pictures
+// beside them, drawn outside the server at each call (`documents.ts`). Nothing here logs: a name or
+// a line is the user's.
 import { type DownloadRefusal, fileForDownload, NotFoundError } from '@erp/records';
 import { MAX_FILE_NAME, UNSAFE_CHARS } from '../../files/detect.ts';
 import { neutral } from '../../knowledge/model.ts';
 import type { TenantContext } from '../../middleware/context.ts';
+import { drawScanned, type PagePicture, readingFor, scannedPages } from './documents.ts';
 import { TAG_CHARS } from './limits.ts';
 import { cutPicture } from './pictures.ts';
 import type { FileCode } from './readers.ts';
@@ -47,6 +50,11 @@ export type FileForModel =
        * go on with, or null at the end.
        */
       lines(from: number, count: number): { text: string; next: number | null };
+      /**
+       * Of a document: the pages the notices `scanned_page:<page>` name, at most 4, as pictures.
+       * Not there when there is none, or when the caller asked for none.
+       */
+      pictures?: PagePicture[];
     }
   | { kind: 'other'; code: FileCode | DownloadRefusal };
 
@@ -79,6 +87,7 @@ interface Text {
   lines: readonly { page: number; text: string }[];
   notices: string[];
   sha256: string;
+  pictures?: PagePicture[];
 }
 
 const SHEET_ROWS = /^sheet_rows(_min)?:\d+:(\d+)$/;
@@ -119,7 +128,15 @@ function headersOf(lines: readonly { page: number }[], isSheets: boolean): Reado
   return headers;
 }
 
-function textForModel({ kind, name, pages, lines: all, notices, sha256 }: Text): FileForModel {
+function textForModel({
+  kind,
+  name,
+  pages,
+  lines: all,
+  notices,
+  sha256,
+  pictures,
+}: Text): FileForModel {
   const safe = safeName(name);
   const rows = kind === 'table' ? rowsOf(pages, notices) : undefined;
   const headers = kind === 'table' ? headersOf(all, rows !== undefined) : new Set<number>();
@@ -151,7 +168,28 @@ function textForModel({ kind, name, pages, lines: all, notices, sha256 }: Text):
     sha256,
     ...(rows && { rows }),
     lines,
+    ...(pictures?.length && { pictures }),
   };
+}
+
+export interface ForModelOptions {
+  /** False leaves out the pictures of a document's pages, and nothing is drawn. Default: true. */
+  pictures?: boolean;
+}
+
+/** The text with the pictures of the pages its notices name; `bytes` is asked only for those. */
+async function withPictures(
+  text: Text,
+  { features }: Pick<TenantContext, 'features'>,
+  options: ForModelOptions,
+  bytes: () => Promise<Uint8Array | null>,
+): Promise<FileForModel> {
+  const isDrawn = options.pictures !== false && text.kind === 'document';
+  if (!isDrawn || scannedPages(text.notices).length === 0) return textForModel(text);
+  return textForModel({
+    ...text,
+    ...(await drawScanned(readingFor(features), await bytes(), text.notices)),
+  });
 }
 
 function pictureForModel(name: string, bytes: Uint8Array | null, sha256: string): FileForModel {
@@ -174,24 +212,22 @@ function pictureForModel(name: string, bytes: Uint8Array | null, sha256: string)
  * The caller's own upload, handed over with `assistantFiles.add` before. `NotFoundError` for every
  * file the caller does not reach, and whenever files may not be used in this request.
  */
-export async function fileForModel(ctx: TenantContext, fileId: string): Promise<FileForModel> {
+export async function fileForModel(
+  ctx: TenantContext,
+  fileId: string,
+  options: ForModelOptions = {},
+): Promise<FileForModel> {
   const file = await ownFile(ctx, fileId);
   if (file.state === 'waiting') return { kind: 'other', code: 'file_not_ready' };
   // Read without a hash: its bytes went while they were read.
   if (file.code || !file.sha256) return { kind: 'other', code: file.code ?? 'damaged' };
   const { name, sha256, lines } = file;
+  const ref = { tenantId: ctx.db.tenantId, fileId: fileId.toLowerCase() };
   if (lines) {
     const kind = file.kind === 'text' || file.kind === 'table' ? file.kind : 'document';
-    return textForModel({
-      kind,
-      name,
-      pages: file.pages ?? 1,
-      lines,
-      notices: file.notices,
-      sha256,
-    });
+    const text: Text = { kind, name, pages: file.pages ?? 1, lines, notices: file.notices, sha256 };
+    return withPictures(text, ctx, options, () => storeOrThrow().read(ref));
   }
-  const ref = { tenantId: ctx.db.tenantId, fileId: fileId.toLowerCase() };
   return pictureForModel(name, await storeOrThrow().read(ref), sha256);
 }
 
@@ -204,6 +240,7 @@ export async function fileForModel(ctx: TenantContext, fileId: string): Promise<
 export async function attachmentForModel(
   ctx: TenantContext,
   at: { typeId: string; recordId: string; fieldId: string; fileId: string },
+  options: ForModelOptions = {},
 ): Promise<FileForModel> {
   if (!mayUseFiles(ctx)) throw new NotFoundError('unknown file');
   const { db, store, schema, policy } = ctx;
@@ -211,7 +248,7 @@ export async function attachmentForModel(
   if ('refused' in check) return { kind: 'other', code: check.refused };
   const { file } = check;
   const ref = { tenantId: db.tenantId, fileId: file.id };
-  const reading = await readStored(ref, file);
+  const reading = await readStored(ref, file, ctx.features);
   const { content } = reading;
   if (content.kind === 'other') return content;
   const [row] = await db.read((tx) =>
@@ -223,5 +260,6 @@ export async function attachmentForModel(
   const sha256 = row?.sha256 ?? (await storedSha256(ref, reading));
   if (!sha256) return { kind: 'other', code: 'damaged' };
   if (content.kind === 'picture') return pictureForModel(file.name, reading.bytes, sha256);
-  return textForModel({ ...content, name: file.name, sha256 });
+  const text = { ...content, name: file.name, sha256 };
+  return withPictures(text, ctx, options, async () => reading.bytes);
 }
