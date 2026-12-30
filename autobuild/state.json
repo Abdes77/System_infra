@@ -7,10 +7,10 @@
   "current": {
     "id": "TS6BS15",
     "phase": "build",
-    "attempt": 2,
+    "attempt": 3,
     "base": "73903920a1a8501d9f52f80d28f3d088fa5b86e0",
     "issued": false,
-    "issued_at": "2026-12-30T13:43:41Z",
+    "issued_at": "2026-12-30T15:23:10Z",
     "idle": 0
   },
   "steps": {
@@ -131,7 +131,7 @@
     },
     "TS6BS15": {
       "status": "todo",
-      "attempts": 2,
+      "attempts": 3,
       "rescued": true
     },
     "TS6BS16": {
@@ -259,10 +259,10 @@
   "last_failure": {
     "id": "TS6BS15",
     "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/ts6b-checks.mjs suites\" exited with code 1 (twice in a row). Last output:\nts6b suites: docs/acceptance/suites.json has no \"pass\" for test:e2e",
-    "log": "autobuild/logs/TS6BS15.build.1.log",
-    "at": "2026-12-30T15:20:14Z"
+    "attempt": 2,
+    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs split packages/db/test/hosts packages/db/test/registry packages/db/test/hosting packages/db/test/migrate packages/db/test/role-safety packages/db/test/write-path packages/db/test/dated packages/db/test/logs packages/db/test/generated packages/db/test/records-split.test.ts packages/db/test/records-revert.test.ts tools/db tools/checks/test/ci-workflow packages/server/test/isolation packages/server-admin/test/fleet packages/server-admin/test/cron packages/server-admin/test/restore packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server-admin/test/databases.test.ts packages/server-admin/test/tenant-access packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/lifecycle/archive.test.ts packages/api-contract-admin/test/contract.test.ts\" exited with code 1 (twice in a row). Last output:\nts6b split: packages/server/test/isolation/not-compared.test.ts failed: the tables a fingerprint leaves out no function erp_client reaches names one of them; the tables a fingerprint leaves out the guards of posted documents put together three statements, and none names one of them\nts6b split: vitest exited 1",
+    "log": "autobuild/logs/TS6BS15.build.2.log",
+    "at": "2026-12-30T15:59:15Z"
   },
-  "reason": "the checks of TS6BS15 take the coordinator's decision on test:e2e"
+  "reason": "brief of TS6BS16 is brought up to date"
 }

@@ -4,7 +4,7 @@ Verify: exit 0 by GitHub's run 52764723614 (head ba836a421aeac8aa89432b27b8eed3f
 
 That run's one red test job at first was tests (3), by packages/inbox-widget-client/test/attacks.test.ts "attack-storage" (5,005 of 5,000 ms, main's test; test name and time as the coordinator gave them); it was green on its one re-run.
 
-DONE rests on the coordinator's decision of 30 December 2026, 15:09 UTC, about `test:e2e` (below). `test:e2e` did not pass here. `node tools/accept/run.mjs --floor` exits 1 for it alone, and `suites` may name it; the coordinator brings the checks in line. No check was changed by this step.
+DONE rests on the coordinator's decision of 30 December 2026, 15:09 UTC, about `test:e2e` (below). `test:e2e` did not pass here. The step's check in the gate is now `node autobuild/steps/ts6b-checks.mjs floor`, which is ok; `node tools/accept/run.mjs --floor` is unchanged and still exits 1 for `test:e2e` alone. `suites` is ok. The orchestrator changed the checks between the two attempts (docs/DECISIONS.md, last TS6BS15 line); this step changed none.
 
 ## Lines
 
@@ -37,11 +37,12 @@ packages/db/test/contract/sql-isolation.test.ts: not verified in split mode (fai
 ## Done when
 
 - Line of item 8: above. GitHub's run read by `gh api`: conclusion success, head ba836a421a, every job success but `migrate` and `deploy` (skipped).
-- `node autobuild/steps/ts6b-checks.mjs suites`: one finding only, `docs/acceptance/suites.json has no "pass" for test:e2e` (the coordinator's decision above).
+- `node autobuild/steps/ts6b-checks.mjs suites`: "ts6b suites: ok, every suite of the step is recorded as passed, migrate-all and hosts outside the core list by the report's line; 12554 s core, 15809 s with the extras" (the words "recorded as passed" are the check's; `test:e2e`, `kpi:k1` and `kpi:k2` stay `fail` in the record).
+- `node autobuild/steps/ts6b-checks.mjs floor`: "ts6b floor: ok, every browser suite meets its floor, but test:e2e, missed on time as the report says"
 - `ts6b-checks.mjs fullrun TS6BS15`: "ts6b fullrun: ok, GitHub's run 52764723614 passed on this code (order 1031)".
 - `pnpm kpi:k1 --gate`: exit 0, "K1: 0 leaks (4917 cases, 0 failed; 164/164 tables, 360/360 procedures, 83/83 jobs)". `pnpm kpi:k2 --gate`: exit 0, "K2: 100% (26275 of 26275)".
 - `node tools/checks/kpi-log.mjs KDB3`, `KDB4`, `KDB10`: "kpi-log ok" each.
-- `node tools/accept/run.mjs --floor`: exit 1, "test:e2e: result is fail, not pass", nothing else (`test:a11y` 63 passed).
+- `node tools/accept/run.mjs --floor` (unchanged): exit 1, "test:e2e: result is fail, not pass", nothing else (`test:a11y` 63 passed).
 - Files of `migrate-all`: 5 files, 83 passed, none skipped. Files of `hosts`: 20 files, 378 passed, none skipped. Run by their commands of item 1, not through `ts6b-checks.mjs tests`.
 - `ts6b-checks.mjs frozen`: "ok, every frozen contract file is reviewed"; `accept:run --only frozen:reviewed --strict`: pass.
 
@@ -128,6 +129,7 @@ The first five files were run again today: 5 files, 69 passed.
 | Q31.49, isolation on the joined code | `kpi:k1`, `kpi:k2` | 0 leaks of 4917; 26275 of 26275 |
 
 Deviations:
+- Attempt 2: no reading was made again; only `ts6b-checks.mjs suites`, `floor` and `fullrun TS6BS15` were run (and `run.mjs --floor`, which runs no suite, to confirm what it still says).
 - `test:e2e` stopped by its time is reported by the coordinator's line, not as BLOCKED (coordinator's decision, 30 December 2026, 15:09 UTC).
 - The brief expects `migrate-all` in the list and lowered limits. Today's slower runs leave no room; nothing was lowered. The coordinator accepted the list.
 - The `migrate-all` line carries the slowest recorded run (67.1 s, first attempt), not the wall time of today's run (65.1 s), on the coordinator's instruction; both are in the line.
