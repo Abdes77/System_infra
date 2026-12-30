@@ -1,0 +1,1994 @@
+diff --git a/packages/config/test/personal-follows.test.ts b/packages/config/test/personal-follows.test.ts
+new file mode 100644
+index 0000000000..98fa64167b
+--- /dev/null
++++ b/packages/config/test/personal-follows.test.ts
+@@ -0,0 +1,418 @@
++// KUP9 (docs/design/part-47.md, sections 5 and 12; track TUP1S04): over 5,000 generated pairs of
++// an app before and after changes of an admin, the layer a person made on the first follows the
++// second: what is new appears, what they hid stays hidden, and their order holds. Both apps are cut
++// by the person's roles through the real `resolveConfig`. The rules are read off the result by the
++// walk of personal-support.ts. A failure names its seed and case, with the smallest inputs that
++// still fail.
++import { beforeAll, describe, expect, it } from 'vitest';
++import {
++  mustStay,
++  type PersonalLayout,
++  type PersonalOrder,
++  type PersonalOwn,
++  type ResolvedNavItem,
++  reconcileLayout,
++} from '../src/index.ts';
++import { canon, deepFreeze, type Rng } from './gen.ts';
++import {
++  type Asked,
++  changed,
++  genCompany,
++  genHeld,
++  genKeepVisible,
++  genLayouts,
++  genOwn,
++  resolved,
++} from './personal-gen.ts';
++import {
++  type App,
++  at,
++  type Box,
++  baseOf,
++  draw,
++  type Findings,
++  LARGEST,
++  mustShow,
++  NEVER_EMPTY,
++  ownIn,
++  prove,
++  type Reading,
++  readBase,
++  Tally,
++  type Target,
++  targetsOf,
++} from './personal-support.ts';
++
++const SEED = 0x47_09;
++const PAIRS = 5000;
++
++interface Pair {
++  before: App;
++  after: App;
++  own: PersonalOwn;
++  keepVisible: string[];
++  /** Made on `before`, by operations. */
++  layers: { target: Target; layout: PersonalLayout }[];
++}
++
++const tally = new Tally();
++const asked: Asked = { refused: 0, changed: 0, issues: 0 };
++
++function make(rng: Rng): Pair {
++  const company = genCompany(rng);
++  const held = genHeld(rng, company);
++  const before = resolved(company, held);
++  const own = genOwn(rng, company);
++  const keep = rng.chance(0.6)
++    ? new Set<string>()
++    : mustStay(before, genKeepVisible(rng, before, new Map()));
++  const layouts = genLayouts(rng, before, { own, keep, most: 6 }, asked);
++  const arranged = [...layouts.values()].flatMap(Object.keys).map((key) => key.split(/[#/]/)[0]);
++  const after = resolved(changed(rng, company, held, new Set(arranged as string[])), held);
++  tally.add('real');
++  const keepVisible = genKeepVisible(rng, after, layouts);
++  const layers = targetsOf(after).map((target) => ({ target, layout: layouts.get(target) ?? {} }));
++  return { before, after, own, keepVisible, layers };
++}
++
++// ---------- the rules ----------
++
++const NOTHING: PersonalOrder = { order: [], hidden: [] };
++const NO_READING: Reading = { boxes: new Map(), things: new Map() };
++
++/** One menu or page of a pair, as the rules read it. */
++interface View {
++  /** The role's app before and after. */
++  was: Reading;
++  on: Reading;
++  own: PersonalOwn;
++  /** What the user said of a container, on the app before. */
++  said(key: string): PersonalOrder;
++  /** What the user saw before, and what they see now, by the layout as the server answers it. */
++  saw: Reading;
++  now: Reading;
++  /** What they would see now had they hidden nothing: where each thing has its place. */
++  open: Reading;
++  /** The places that must be drawn now. */
++  must: Set<string>;
++}
++const idsOf = (reading: Reading, key: string) => reading.boxes.get(key)?.groups.flat() ?? [];
++
++/** Whether a container is drawn at all: what holds it is. */
++const isDrawn = ({ now }: View, { holder }: Box) => holder === null || now.things.has(holder);
++
++/** A group without a page in which nothing is left: the user hid each, or it is such a group again. */
++function emptied(view: View, id: string): boolean {
++  const node = view.on.things.get(id)?.node as ResolvedNavItem | undefined;
++  if (!node) return false;
++  const { children, pageId } = node;
++  const { hidden } = view.said(id);
++  return (
++    pageId === undefined &&
++    children.length > 0 &&
++    children.every((child) => hidden.includes(child.id) || emptied(view, child.id))
++  );
++}
++
++/** Rule 1: what is new to the person is drawn, where the app of the admin has it. */
++function newThing(view: View, box: Box, seen: Set<string>) {
++  const { was, on, now, open, own, said } = view;
++  const { key, kind, groups } = box;
++  const before = new Set(idsOf(was, key));
++  const drawn = new Set(idsOf(now, key));
++  if (isDrawn(view, box)) {
++    for (const id of groups.flat()) {
++      if (before.has(id)) continue;
++      seen.add('a new thing');
++      if (!drawn.has(id) && !(kind === 'items' && emptied(view, id))) {
++        return `${at(key, id)} is new and not drawn`;
++      }
++    }
++  }
++  // The place: behind the nearest one before it that the user placed, or behind others that are new.
++  const { order } = said(key);
++  const mine = new Set(ownIn(box, own, on));
++  const there = open.boxes.get(key)?.groups ?? [];
++  if (there.length !== groups.length) return `${key} has ${there.length} sections`;
++  for (const [g, ids] of groups.entries()) {
++    const laid = there[g] as string[];
++    const isNew = (id: string | undefined) =>
++      id !== undefined && ids.includes(id) && !order.includes(id);
++    for (const [i, id] of ids.entries()) {
++      if (order.includes(id)) continue;
++      const behind = ids.slice(0, i).findLast((other) => order.includes(other));
++      let place = laid.indexOf(id) - 1;
++      while (isNew(laid[place])) {
++        const other = ids.indexOf(laid[place] as string);
++        if (other > i || (behind !== undefined && other < ids.indexOf(behind))) {
++          return `${at(key, id)} stands behind the new ${laid[place]}`;
++        }
++        place -= 1;
++      }
++      if (behind !== undefined) seen.add('a new thing behind a placed one');
++      if (laid[place] === behind) continue;
++      // Own fields with no field of the app before them stand first in the last section.
++      const leading = laid.slice(0, place + 1);
++      const first = order.findIndex((one) => on.boxes.get(key)?.groups.flat().includes(one));
++      const ahead = first === -1 ? order : order.slice(0, first);
++      const allowed =
++        behind === undefined &&
++        kind === 'fields' &&
++        g === groups.length - 1 &&
++        leading.every((one) => mine.has(one) && ahead.includes(one));
++      if (!allowed) return `${at(key, id)} stands behind ${laid[place]}, not behind ${behind}`;
++      seen.add('a new field behind own ones');
++    }
++  }
++  return undefined;
++}
++
++/** Whether `id` is all that is left in a group that must stay, however deep. */
++function lastInKept({ on, now, must }: View, id: string): boolean {
++  let here = id;
++  for (;;) {
++    const key = on.things.get(here)?.box;
++    const group = on.things.get(key ?? '');
++    if (!key || !group?.box || (group.node as ResolvedNavItem).pageId !== undefined) return false;
++    if (idsOf(now, key).length !== 1) return false;
++    if (must.has(at(group.box, key))) return true;
++    here = key;
++  }
++}
++
++/** Rule 2: what the user hid is drawn only as the last one, or because it must stay now. */
++function backAgain(view: View, box: Box, seen: Set<string>) {
++  const { now, must, said } = view;
++  const { key, kind, groups, unsure = [] } = box;
++  const drawn = idsOf(now, key);
++  for (const id of said(key).hidden) {
++    if (groups.flat().includes(id)) seen.add('a hidden thing that is still there');
++    if (!drawn.includes(id)) continue;
++    if (must.has(at(key, id))) {
++      seen.add('a hidden thing that must stay now');
++      continue;
++    }
++    if (NEVER_EMPTY.has(kind)) {
++      const surely = (ids: string[]) => ids.filter((one) => !unsure.includes(one));
++      const left = surely(groups.flat()).length > 0 ? surely(drawn) : drawn;
++      if (left.length === 1 && left[0] === id) {
++        seen.add('a hidden thing that is the last one');
++        continue;
++      }
++    }
++    if (kind === 'items' && lastInKept(view, id)) {
++      seen.add('the last item of a kept group');
++      continue;
++    }
++    return `${at(key, id)} was hidden and is drawn`;
++  }
++  return undefined;
++}
++
++/** Rule 3: what the user placed stands in their order, fields within each section. */
++function reordered(view: View, box: Box, seen: Set<string>) {
++  const { on, saw, now, open, own, said } = view;
++  const { key, kind, groups } = box;
++  const { order } = said(key);
++  if (order.length === 0) return undefined;
++  const before = idsOf(saw, key);
++  const mine = ownIn(box, own, on);
++  for (const ids of now.boxes.get(key)?.groups ?? []) {
++    const placed = ids.filter((id) => order.includes(id));
++    if (placed.length > 1) seen.add('an order that holds');
++    if (canon(placed) !== canon(order.filter((id) => ids.includes(id)))) {
++      return `${key}: [${ids}] is not in the order [${order}]`;
++    }
++    // And by what the user saw, without a look into the layout.
++    const ofApp = ids.filter((id) => before.includes(id) && !mine.includes(id));
++    if (canon(ofApp) !== canon(before.filter((id) => ofApp.includes(id)))) {
++      return `${key}: [${ids}] was [${before}]`;
++    }
++  }
++  if (kind !== 'fields') return undefined;
++  // An own field belongs to the section of the field of the app before it, else to the last one.
++  const sectionOf = (reading: Reading, id: string) =>
++    reading.boxes.get(key)?.groups.findIndex((ids) => ids.includes(id));
++  let section = groups.length - 1;
++  for (const id of order) {
++    const home = groups.findIndex((ids) => ids.includes(id));
++    if (home !== -1) section = home;
++    else if (mine.includes(id)) {
++      const stands = sectionOf(open, id);
++      if (stands !== undefined && stands !== -1 && stands !== section) {
++        return `${at(key, id)} stands in section ${stands}, not in ${section}`;
++      }
++      if (section < groups.length - 1) seen.add('an own field in a section before the last');
++    }
++  }
++  return undefined;
++}
++
++/** Rule 4: what is in the app and not drawn, the user hid, or it went with what they hid. */
++function lost(view: View, box: Box) {
++  const { on, now, own, said } = view;
++  if (!isDrawn(view, box)) return undefined;
++  const { key, kind, groups } = box;
++  const { order, hidden } = said(key);
++  const drawn = new Set(idsOf(now, key));
++  for (const id of groups.flat()) {
++    if (drawn.has(id) || hidden.includes(id) || (kind === 'items' && emptied(view, id))) continue;
++    return `${at(key, id)} is lost`;
++  }
++  const full = (now.boxes.get(key)?.groups ?? []).some(
++    (ids) => ids.length >= (kind === 'columns' ? LARGEST.columns : LARGEST.section),
++  );
++  for (const id of ownIn(box, own, on)) {
++    if (drawn.has(id) || hidden.includes(id) || (full && kind !== 'items')) continue;
++    if (kind === 'columns' && !order.includes(id)) continue;
++    return `the own ${at(key, id)} is lost`;
++  }
++  return undefined;
++}
++
++/** Rule 5: the cut layout names only what is there, draws the same, and is cut once. */
++function cutDiffers(pair: Pair, layer: Pair['layers'][number], view: View) {
++  const base = baseOf(pair.after, layer.target);
++  if (!base) return undefined;
++  const { own } = pair;
++  const { on, now } = view;
++  const none: ReadonlySet<string> = new Set();
++  const cut = deepFreeze(reconcileLayout(base, layer.layout, own, none));
++  for (const [key, { order, hidden }] of Object.entries(cut)) {
++    const box = on.boxes.get(key);
++    if (!box) return `${key} is not in the app`;
++    const here = new Set([...box.groups.flat(), ...ownIn(box, own, on)]);
++    const other = [...order, ...hidden].find((id) => !here.has(id));
++    if (other !== undefined) return `${at(key, other)} is not in the app`;
++  }
++  const uncut = draw(base, layer.layout, own);
++  if (canon(uncut) !== canon(draw(base, cut, own))) return `the cut ${canon(cut)} draws another`;
++  if (canon(reconcileLayout(base, cut, own, none)) !== canon(cut)) return 'cutting twice';
++  // With things the company keeps, what was drawn and not hidden is drawn still.
++  for (const [key, { groups }] of readBase(uncut).boxes) {
++    const left = new Set(idsOf(now, key));
++    const gone = groups.flat().find((id) => !left.has(id) && !view.said(key).hidden.includes(id));
++    if (gone !== undefined) return `${at(key, gone)} went by the cut`;
++  }
++  return undefined;
++}
++
++/** What a pair reaches, for the counts. */
++function count(pair: Pair, view: View, seen: Set<string>) {
++  const { was, on, now, own, said } = view;
++  const mine = new Set(own.fields.map(({ id }) => id));
++  const shownTo = (app: App) =>
++    new Set(app.recordTypes.flatMap(({ fields }) => fields.map(({ id }) => id)));
++  const known = shownTo(pair.after);
++  for (const box of on.boxes.values()) {
++    const { key, kind, groups } = box;
++    const all = groups.flat();
++    if (kind === 'items' && all.length > 0 && !isDrawn(view, box)) seen.add('a hidden group');
++    if (!isDrawn(view, box)) continue;
++    if (kind !== 'items' && idsOf(now, key).some((id) => mine.has(id))) {
++      seen.add('an own field drawn');
++    }
++    const before = was.boxes.get(key)?.groups;
++    if (kind !== 'fields' || !before) continue;
++    const arranged = said(key).order.length > 0;
++    if (arranged && before.some((ids) => ids.every((id) => !known.has(id)))) {
++      seen.add('a section emptied by a role, in an order');
++    }
++    if ((now.boxes.get(key)?.groups.length ?? 0) < groups.length) seen.add('an emptied section');
++    if (!arranged) continue;
++    if (groups.some((ids) => ids.every((id) => !before.flat().includes(id)))) {
++      seen.add('a section added');
++    }
++    const home = (id: string) => before.findIndex((ids) => ids.includes(id));
++    if (groups.some((ids) => new Set(ids.map(home).filter((g) => g !== -1)).size > 1)) {
++      seen.add('a field moved to another section');
++    }
++  }
++}
++
++function judge(pair: Pair): Findings {
++  const found: Findings = new Map();
++  const { before, after, own, keepVisible } = pair;
++  const keep = mustStay(after, keepVisible);
++  const seen = new Set<string>();
++  for (const layer of pair.layers) {
++    const base = baseOf(after, layer.target);
++    if (!base) continue;
++    const { layout } = layer;
++    const past = baseOf(before, layer.target);
++    const unhidden = Object.entries(layout).map(([key, { order }]) => [key, { order, hidden: [] }]);
++    const on = readBase(base);
++    const cut = deepFreeze(reconcileLayout(base, layout, own, keep));
++    const view: View = {
++      ...{ on, own, was: past ? readBase(past) : NO_READING },
++      said: (key) => (Object.hasOwn(layout, key) ? (layout[key] ?? NOTHING) : NOTHING),
++      saw: past ? readBase(draw(past, layout, own)) : NO_READING,
++      now: readBase(draw(base, cut, own)),
++      open: readBase(draw(base, Object.fromEntries(unhidden), own)),
++      must: new Set(mustShow(on, after, keepVisible).map(({ key, id }) => at(key, id))),
++    };
++    const note = (rule: number, wrong: string | undefined) => {
++      if (wrong !== undefined && !found.has(rule)) found.set(rule, wrong);
++    };
++    for (const box of on.boxes.values()) {
++      note(1, newThing(view, box, seen));
++      note(2, backAgain(view, box, seen));
++      note(3, reordered(view, box, seen));
++      note(4, lost(view, box));
++    }
++    note(5, cutDiffers(pair, layer, view));
++    count(pair, view, seen);
++  }
++  for (const name of seen) tally.add(name);
++  return found;
++}
++
++describe('a layer and 5,000 generated changes of the app under it', () => {
++  let found: Findings = new Map();
++  let counts: Record<string, number> = {};
++  beforeAll(() => {
++    found = prove({ seed: SEED, count: PAIRS, thrown: 1 }, make, judge);
++    counts = { ...tally.counts };
++    process.stderr.write(`ZZ ${JSON.stringify({ counts, asked })}\n`);
++  }, 240_000);
++  const nothing = (rule: number) => expect(found.get(rule) ?? 'nothing').toBe('nothing');
++  const reached = (name: string, least: number) =>
++    expect(counts[name] ?? 0, name).toBeGreaterThanOrEqual(least);
++
++  it('follows 1: what is new is drawn, behind its nearest neighbour of the order of the admin', () => {
++    nothing(1);
++    reached('real', PAIRS);
++    reached('a new thing', 1000);
++    reached('a new thing behind a placed one', 500);
++    reached('a new field behind own ones', 10);
++  });
++
++  it('follows 2: nothing hidden is back, but the last one and what must stay now', () => {
++    nothing(2);
++    reached('a hidden thing that is still there', 1000);
++    for (const why of ['that must stay now', 'that is the last one']) {
++      reached(`a hidden thing ${why}`, 50);
++    }
++    reached('the last item of a kept group', 5);
++  });
++
++  it('follows 3: what the user placed keeps its order, fields in each section', () => {
++    nothing(3);
++    reached('an order that holds', 1000);
++    reached('a section emptied by a role, in an order', 500);
++    reached('a section added', 100);
++    reached('a field moved to another section', 50);
++    reached('an own field in a section before the last', 100);
++  });
++
++  it('follows 4: nothing is lost that the user did not hide', () => {
++    nothing(4);
++    reached('an own field drawn', 1000);
++    reached('a hidden group', 1000);
++    reached('an emptied section', 500);
++  });
++
++  it('follows 5: the cut layout draws the same as the uncut one', () => {
++    nothing(5);
++  });
++});
+diff --git a/packages/config/test/personal-gen.ts b/packages/config/test/personal-gen.ts
+new file mode 100644
+index 0000000000..9daad9e040
+--- /dev/null
++++ b/packages/config/test/personal-gen.ts
+@@ -0,0 +1,726 @@
++// Generated apps, changes an admin makes to them, and layers of a user, for the proofs of the
++// personal layer (track TUP1; KUP1, KUP9). All from an `Rng`, so a case is the same on every
++// machine. What a layer may name is read here by the walk of personal-support.ts, never by the code
++// the proofs judge; of that code only `applyPersonalOps` is called, to make a layer.
++import {
++  applyPersonalOps,
++  type BlockNode,
++  type ConfigInput,
++  type ConfigObject,
++  type PersonalLayout,
++  type PersonalOp,
++  type PersonalOrder,
++  type PersonalOwn,
++  placesBehindLater,
++  resolveConfig,
++} from '../src/index.ts';
++import { copy, type Rng } from './gen.ts';
++import { type App, baseOf, ownIn, type Reading, readBase, targetsOf } from './personal-support.ts';
++
++// ---------- the app of a company ----------
++
++interface GenField {
++  id: string;
++  type: 'text' | 'number' | 'boolean' | 'date';
++  required: boolean;
++  /** The store numbers new records: a text field the form never asks for. */
++  numbered: boolean;
++}
++interface GenType {
++  id: string;
++  fields: GenField[];
++}
++interface GenItem {
++  id: string;
++  roles?: string[];
++  /** Absent on a group. */
++  pageId?: string;
++  children: GenItem[];
++}
++interface GenPage {
++  id: string;
++  roles?: string[];
++  root: BlockNode;
++}
++interface GenRole {
++  id: string;
++  /** What the role says of a field: `hidden` or `readonly`. */
++  fields: Record<string, 'hidden' | 'readonly'>;
++}
++/** An app as the company has it, before a role cuts it. */
++export interface Company {
++  types: GenType[];
++  items: GenItem[];
++  pages: GenPage[];
++  roles: GenRole[];
++}
++
++type Json = BlockNode['settings'];
++type Column = { field: string; total?: string };
++type Section = { title?: { en: string }; fields: string[] };
++type Tab = { id: string; label: { en: string }; feature?: string };
++
++const several = <T>(count: number, make: (i: number) => T): T[] =>
++  Array.from({ length: count }, (_, i) => make(i));
++export function shuffled<T>(rng: Rng, list: readonly T[]): T[] {
++  const out = [...list];
++  for (let i = out.length - 1; i > 0; i -= 1) {
++    const j = rng.int(i + 1);
++    [out[i], out[j]] = [out[j] as T, out[i] as T];
++  }
++  return out;
++}
++const insert = <T>(rng: Rng, list: T[], one: T) => list.splice(rng.int(list.length + 1), 0, one);
++
++function genField(rng: Rng): GenField {
++  const type = rng.pick(['text', 'text', 'number', 'boolean', 'date'] as const);
++  return {
++    ...{ id: rng.id(), type, required: rng.chance(0.3) },
++    numbered: type === 'text' && rng.chance(0.1),
++  };
++}
++
++/** Some roles of the company, one at least. */
++const someRoles = (rng: Rng, roles: readonly GenRole[]) =>
++  shuffled(rng, roles)
++    .slice(0, 1 + rng.int(roles.length))
++    .map(({ id }) => id);
++
++/** A literal a form takes for a field of the type, and what gives no sure value. */
++export const LITERALS = { text: 'start', number: 5, date: '2030-01-31', boolean: true } as const;
++const UNSURE = [{ value: 'no date, no number' }, { var: 'user.id' }, { field: 'given' }];
++
++function genDefaults(rng: Rng, fields: readonly GenField[]): Json[] {
++  return fields.flatMap(({ id, type }): Json[] => {
++    if (rng.chance(0.5)) return [];
++    const unsure = { ...rng.pick(type === 'text' ? UNSURE.slice(1) : UNSURE) };
++    return [{ field: id, from: rng.chance(0.6) ? { value: LITERALS[type] } : unsure } as Json];
++  });
++}
++
++/** `fields` in one to four sections, none empty. */
++function inSections(rng: Rng, fields: readonly string[]): Section[] {
++  const sections: Section[] = [];
++  for (const [i, id] of fields.entries()) {
++    const last = sections.at(-1);
++    if (last && (sections.length === 4 || i < 60) && last.fields.length < 60 && !rng.chance(0.3)) {
++      last.fields.push(id);
++    } else if (last && sections.length === 4 && last.fields.length < 60) last.fields.push(id);
++    else sections.push({ title: { en: `Section of ${id.slice(0, 8)}` }, fields: [id] });
++  }
++  return sections;
++}
++
++const newColumn = (rng: Rng, field: string): Column => ({
++  field,
++  ...(rng.chance(0.2) ? { total: 'count' } : {}),
++});
++const newTab = (rng: Rng): Tab => ({
++  ...{ id: `t${rng.int(1e9)}`, label: { en: 'Tab' } },
++  ...(rng.chance(0.3) ? { feature: 'views.core' } : {}),
++});
++
++/** A block of any kind with valid settings, and what it holds. */
++function genBlock(rng: Rng, company: Pick<Company, 'types' | 'roles'>, depth: number): BlockNode {
++  const { id: typeId, fields } = rng.pick(company.types);
++  const mixed = shuffled(rng, fields);
++  const some = (least: number, most: number) =>
++    mixed.slice(0, least + rng.int(most - least + 1)).map(({ id }) => id);
++  const wide = fields.length > 60;
++  const inside = () => several(1 + rng.int(3), () => genBlock(rng, company, depth + 1));
++  const node = (type: string, settings: unknown, more: Partial<BlockNode> = {}): BlockNode => ({
++    ...{ id: rng.id(), type, v: 1, settings: settings as Json, ...more },
++    ...(rng.chance(0.08) ? { roles: someRoles(rng, company.roles) } : {}),
++  });
++  const kinds = ['list', 'list', 'detail', 'detail', 'detail', 'form', 'form', 'board', 'text'];
++  const kind = rng.pick(depth < 3 ? [...kinds, 'tabs', 'tabs', 'group', 'group', 'slot'] : kinds);
++  switch (kind) {
++    case 'list': {
++      const columns = (wide && rng.chance(0.8) ? some(27, 30) : some(1, 6)).map((field) =>
++        newColumn(rng, field),
++      );
++      if (columns.length < 30 && rng.chance(0.2)) insert(rng, columns, { field: 'createdAt' });
++      const view = rng.chance(0.04) ? { viewId: rng.id() } : {};
++      return node('list', { typeId, columns, pageSize: 50, ...view });
++    }
++    case 'detail': {
++      const recordId = { var: 'page.id' };
++      if (wide && rng.chance(0.8)) {
++        const most = some(57, 60);
++        const rest = mixed.slice(most.length).map(({ id }) => id);
++        const sections = [{ fields: most }, ...(rest.length > 0 ? [{ fields: rest }] : [])];
++        return node('detail', { typeId, recordId, sections: shuffled(rng, sections) });
++      }
++      return node('detail', { typeId, recordId, sections: inSections(rng, some(1, 8)) });
++    }
++    case 'form': {
++      const mode = rng.chance(0.7) ? 'create' : 'edit';
++      const taken = some(1, 8);
++      const defaults = genDefaults(
++        rng,
++        fields.filter(({ id }) => taken.includes(id)),
++      );
++      const recordId = mode === 'edit' ? { recordId: { var: 'page.id' } } : {};
++      return node('form', {
++        ...{ typeId, mode, sections: inSections(rng, taken), ...recordId },
++        ...(defaults.length > 0 ? { defaults } : {}),
++      });
++    }
++    case 'board': {
++      const [columnFieldId, titleFieldId] = [rng.pick(fields).id, rng.pick(fields).id];
++      return node('board', { typeId, columnFieldId, titleFieldId, cardFieldIds: some(0, 3) });
++    }
++    case 'tabs': {
++      const tabs = several(1 + rng.int(4), () => newTab(rng));
++      const slots = Object.fromEntries(
++        tabs.flatMap(({ id }) => (rng.chance(0.85) ? [[id, inside()]] : [])),
++      );
++      return node('tabs', { tabs, variable: 'tab' }, { slots });
++    }
++    case 'group':
++      return node('text', { text: { en: 'Group' } }, { children: inside() });
++    case 'slot':
++      return node(
++        'inboxConversation',
++        { leadId: { var: 'page.id' } },
++        { slots: { subject: inside() } },
++      );
++    default:
++      return node('text', { text: { en: 'Text' } });
++  }
++}
++
++/** An item of the menu; a group holds one to four. */
++function genItem(rng: Rng, company: Pick<Company, 'pages' | 'roles'>, depth: number): GenItem {
++  const holds = depth < 3 && rng.chance(0.4);
++  return {
++    id: rng.id(),
++    ...(rng.chance(0.08) ? { roles: someRoles(rng, company.roles) } : {}),
++    ...(holds && rng.chance(0.75) ? {} : { pageId: rng.pick(company.pages).id }),
++    children: holds ? several(1 + rng.int(4), () => genItem(rng, company, depth + 1)) : [],
++  };
++}
++
++function genPage(rng: Rng, company: Pick<Company, 'types' | 'roles'>, wide = false): GenPage {
++  const children = several((wide ? 1 : 2) + rng.int(4), () => genBlock(rng, company, 1));
++  return {
++    id: rng.id(),
++    ...(rng.chance(0.05) ? { roles: someRoles(rng, company.roles) } : {}),
++    root: { id: rng.id(), type: 'text', v: 1, settings: { text: { en: 'Page' } }, children },
++  };
++}
++
++/**
++ * An app of a company: two record types, two or three roles, one to four pages, a menu. `giant`: one
++ * page with so many long lists that their orders do not fit into a layout.
++ */
++export function genCompany(rng: Rng, giant = false): Company {
++  const wide = giant || rng.chance(0.15);
++  const types = [
++    { id: rng.id(), fields: several(wide ? 64 : 4 + rng.int(8), () => genField(rng)) },
++    { id: rng.id(), fields: several(3 + rng.int(6), () => genField(rng)) },
++  ];
++  const fields = types.flatMap((type) => type.fields);
++  const roles = several(2 + rng.int(2), (): GenRole => {
++    const hides = rng.chance(0.75) ? 1 + rng.int(4) : 0;
++    const some = shuffled(rng, fields).slice(0, hides + rng.int(3));
++    return {
++      id: rng.id(),
++      fields: Object.fromEntries(some.map(({ id }, i) => [id, i < hides ? 'hidden' : 'readonly'])),
++    };
++  });
++  const pages = several(wide ? 1 : rng.pick([1, 1, 2, 2, 3, 4]), () =>
++    genPage(rng, { types, roles }, wide),
++  );
++  if (giant) {
++    const company = { types: types.slice(0, 1), roles };
++    const blocks = several(300, () => genBlock(rng, company, 3));
++    const listed = blocks.filter(({ type }) => type === 'list' || type === 'detail');
++    (pages[0] as GenPage).root.children = listed.slice(0, 48);
++  }
++  const items = several(1 + rng.int(6), () => genItem(rng, { pages, roles }, 1));
++  return { types, items, pages, roles };
++}
++
++/** The roles a person holds: one, or two. */
++export const genHeld = (rng: Rng, { roles }: Company): string[] =>
++  shuffled(rng, roles)
++    .slice(0, rng.chance(0.7) ? 1 : 2)
++    .map(({ id }) => id);
++
++const USER = { id: '0190f1aa-0000-7000-8000-000000000001' };
++const TEMPLATE = '0190f1aa-0000-7000-8000-000000000002';
++
++/** The company's app as documents, as they are stored. */
++export function inputOf({ types, items, pages, roles }: Company): ConfigInput {
++  const objects: ConfigObject[] = [];
++  const add = (kind: string, id: string, body: unknown) =>
++    objects.push({ id, kind, key: `k${objects.length}`, rev: 1, body } as ConfigObject);
++  for (const { id, fields } of types) {
++    add('record_type', id, { name: { en: 'Type' }, pluralName: { en: 'Types' }, storage: 'json' });
++    for (const [order, { id: fieldId, type, required, numbered }] of fields.entries()) {
++      const more = {
++        ...(required ? { required } : {}),
++        ...(numbered ? { autoNumber: { prefix: 'N-', digits: 4 } } : {}),
++      };
++      add('field', fieldId, { typeId: id, type, name: { en: 'Field' }, order, ...more });
++    }
++  }
++  const ALL = { allow: true };
++  for (const { id, fields } of roles) {
++    const rules = types.map((type) => {
++      const said = type.fields.flatMap((f) => (fields[f.id] ? [[f.id, fields[f.id]]] : []));
++      const actions = { read: ALL, create: ALL, update: ALL, delete: ALL };
++      return [type.id, { ...actions, fields: Object.fromEntries(said) }];
++    });
++    add('role', id, { name: { en: 'Role' }, grants: {}, rules: Object.fromEntries(rules) });
++  }
++  const limited = (to: string[] | undefined) => (to === undefined ? {} : { roles: to });
++  for (const { id, roles: to, root } of pages) {
++    add('page', id, { title: { en: 'Page' }, params: [], vars: [], root, ...limited(to) });
++  }
++  const addItems = (list: readonly GenItem[], parentId?: string) => {
++    for (const [order, { id, pageId, roles: to, children }] of list.entries()) {
++      add('nav_item', id, {
++        ...{ label: { en: 'Item' }, order, ...limited(to) },
++        ...(pageId === undefined ? {} : { pageId }),
++        ...(parentId === undefined ? {} : { parentId }),
++      });
++      addItems(children, id);
++    }
++  };
++  addItems(items);
++  return {
++    layers: [{ templateId: TEMPLATE, version: 1, doc: { schemaVersion: 2, objects } }],
++    doc: { schemaVersion: 2, objects: [] },
++    features: ['core'],
++  };
++}
++
++/** What a person with the roles `held` is given: by the real `resolveConfig`. */
++export function resolved(company: Company, held: readonly string[]): App {
++  const { navigation, pages, recordTypes } = resolveConfig(inputOf(company), held, USER);
++  return { navigation, pages, recordTypes };
++}
++
++// ---------- what an admin changes ----------
++
++/** Every list of blocks of a page. */
++function blockLists(page: GenPage): BlockNode[][] {
++  const lists: BlockNode[][] = [];
++  const walk = (node: BlockNode) => {
++    for (const list of [
++      ...(node.children ? [node.children] : []),
++      ...Object.values(node.slots ?? {}),
++    ]) {
++      lists.push(list);
++      for (const child of list) walk(child);
++    }
++  };
++  walk(page.root);
++  return lists;
++}
++function itemLists(items: GenItem[]): GenItem[][] {
++  return [items, ...items.flatMap((item) => itemLists(item.children))];
++}
++const heightOf = (node: BlockNode): number =>
++  1 +
++  Math.max(0, ...[node.children ?? [], ...Object.values(node.slots ?? {})].flat().map(heightOf));
++
++/** Moves one member of a list to another place of it, or to another list that is not `within` it. */
++function move<T extends object>(rng: Rng, lists: T[][], within: (one: T) => T[][]): void {
++  const from = lists.filter((list) => list.length > 0);
++  if (from.length === 0) return;
++  const list = rng.pick(from);
++  const [one] = list.splice(rng.int(list.length), 1) as [T];
++  const inside = new Set(within(one));
++  const others = lists.filter((other) => !inside.has(other));
++  insert(rng, rng.chance(0.6) ? list : rng.pick(others), one);
++}
++
++/** The arrays of ids of a list, a detail, a form or a board, one for each section. */
++function idLists(node: BlockNode): { ids: string[]; most: number }[] {
++  const { sections, cardFieldIds } = node.settings as {
++    sections?: Section[];
++    cardFieldIds?: string[];
++  };
++  if (sections) return sections.map(({ fields }) => ({ ids: fields, most: 60 }));
++  return cardFieldIds ? [{ ids: cardFieldIds, most: 3 }] : [];
++}
++
++/** A field of the type that is not in `taken`: one that is there, or a new one. */
++function anotherField(rng: Rng, type: GenType, taken: readonly string[]): string {
++  const free = type.fields.filter(({ id }) => !taken.includes(id));
++  if (free.length > 0 && rng.chance(0.5)) return rng.pick(free).id;
++  const made = genField(rng);
++  type.fields.push(made);
++  return made.id;
++}
++
++/** One change to the list inside a block. */
++function changeList(rng: Rng, company: Company, node: BlockNode): void {
++  const settings = node.settings as unknown as {
++    typeId: string;
++    columns?: Column[];
++    sections?: Section[];
++    tabs?: Tab[];
++  };
++  const what = rng.pick(['add', 'add', 'remove', 'move', 'move'] as const);
++  const { tabs, columns, sections } = settings;
++  if (tabs) {
++    if (what === 'add' && tabs.length < 20) {
++      const tab = newTab(rng);
++      insert(rng, tabs, tab);
++      (node.slots as Record<string, BlockNode[]>)[tab.id] = [genBlock(rng, company, 3)];
++    } else if (what === 'remove' && tabs.length > 1) {
++      const [gone] = tabs.splice(rng.int(tabs.length), 1) as [Tab];
++      delete node.slots?.[gone.id];
++    } else if (rng.chance(0.3)) {
++      const tab = rng.pick(tabs);
++      if (tab.feature) delete tab.feature;
++      else tab.feature = 'views.core';
++    } else move(rng, [tabs], () => []);
++    return;
++  }
++  const type = company.types.find(({ id }) => id === settings.typeId) as GenType;
++  if (columns) {
++    if (what === 'add' && columns.length < 30) {
++      const taken = columns.map(({ field }) => field);
++      insert(rng, columns, newColumn(rng, anotherField(rng, type, taken)));
++    } else if (what === 'remove' && columns.length > 1) columns.splice(rng.int(columns.length), 1);
++    else move(rng, [columns], () => []);
++    return;
++  }
++  const lists = idLists(node);
++  const taken = lists.flatMap(({ ids }) => ids);
++  if (sections && rng.chance(0.45)) {
++    // A section added, with new fields or with those of others, or one removed, or put elsewhere.
++    if (what === 'add' && sections.length < 20) {
++      const last = sections.at(-1) as Section;
++      const fields =
++        rng.chance(0.3) && last.fields.length > 1
++          ? last.fields.splice(0, 1 + rng.int(last.fields.length - 1))
++          : [anotherField(rng, type, taken)];
++      if (rng.chance(0.5)) fields.push(anotherField(rng, type, [...taken, ...fields]));
++      insert(rng, sections, { title: { en: 'New' }, fields });
++    } else if (what === 'remove' && sections.length > 1) {
++      sections.splice(rng.int(sections.length), 1);
++    } else move(rng, [sections], () => []);
++    return;
++  }
++  const list = rng.pick(lists);
++  if (what === 'add' && list.ids.length < list.most) {
++    // First more often than by chance: there own fields can stand before it.
++    const id = anotherField(rng, type, taken);
++    if (rng.chance(0.3)) list.ids.unshift(id);
++    else insert(rng, list.ids, id);
++  } else if (what === 'remove' && (!sections || list.ids.length > 1)) {
++    list.ids.splice(rng.int(Math.max(1, list.ids.length)), 1);
++  } else {
++    // Within the section, or to another one with room; none is left empty.
++    const from = lists.filter(({ ids }) => ids.length > 1);
++    if (from.length === 0) return;
++    const { ids } = rng.pick(from);
++    const [id] = ids.splice(rng.int(ids.length), 1) as [string];
++    const others = lists.filter((other) => other.ids !== ids && other.ids.length < other.most);
++    insert(rng, others.length > 0 && rng.chance(0.7) ? rng.pick(others).ids : ids, id);
++  }
++}
++
++/** Mostly those the person arranged, where there are any: there a change meets a layer. */
++function preferred(rng: Rng, nodes: BlockNode[], rather: ReadonlySet<string>): BlockNode[] {
++  const some = nodes.filter(({ id }) => rather.has(id));
++  return some.length > 0 && rng.chance(0.7) ? some : nodes;
++}
++
++/** Every held role hides all fields of a section that is not the only one of its block. */
++function emptySection(
++  rng: Rng,
++  company: Company,
++  held: readonly string[],
++  rather: ReadonlySet<string>,
++): void {
++  const nodes = company.pages.flatMap(blockLists).flat();
++  const sectioned = nodes.filter((node) => ((node.settings.sections as Json[])?.length ?? 0) > 1);
++  if (sectioned.length === 0) return;
++  const node = rng.pick(preferred(rng, sectioned, rather));
++  const { fields } = rng.pick(node.settings.sections as unknown as Section[]);
++  if (fields.length > 20) return;
++  for (const role of company.roles.filter(({ id }) => held.includes(id))) {
++    for (const id of fields) role.fields[id] = 'hidden';
++  }
++}
++
++/**
++ * The company's app after one to six changes of an admin, `rather` to these blocks; `company` stays
++ * as it is.
++ */
++export function changed(
++  rng: Rng,
++  company: Company,
++  held: readonly string[],
++  rather: ReadonlySet<string> = new Set(),
++): Company {
++  const next = copy(company);
++  const { pages, items, roles, types } = next;
++  const oneOf = <T>(list: readonly T[], then: (one: T) => void) => {
++    if (list.length > 0) then(rng.pick(list));
++  };
++  if (rng.chance(0.45)) emptySection(rng, next, held, rather);
++  for (let count = 1 + rng.int(6); count > 0; count -= 1) {
++    const page = rng.pick(pages);
++    const lists = blockLists(page);
++    const nodes = lists.flat();
++    const kind = rng.int(20);
++    if (kind < 3) insert(rng, rng.pick(itemLists(items)), genItem(rng, next, 2));
++    else if (kind < 4) {
++      oneOf(
++        itemLists(items).filter((list) => list.length > 0),
++        (list) => list.splice(rng.int(list.length), 1),
++      );
++    } else if (kind < 6) {
++      move(rng, itemLists(items), (item) => itemLists(item.children));
++    } else if (kind < 8) insert(rng, rng.pick(lists), genBlock(rng, next, 2));
++    else if (kind < 9) {
++      oneOf(
++        lists.filter((list) => list.length > 0),
++        (list) => list.splice(rng.int(list.length), 1),
++      );
++    } else if (kind < 11) {
++      const before = copy(page.root);
++      move(rng, lists, (node) => blockLists({ id: '', root: node }));
++      if (heightOf(page.root) > 11) page.root = before;
++    } else if (kind < 17) {
++      // Details and forms more often: their sections are where the most can go wrong.
++      const sectioned = nodes.filter(({ type }) => type === 'detail' || type === 'form');
++      const listed = nodes.filter(({ type }) => ['list', 'board', 'tabs'].includes(type));
++      const some = rng.chance(0.7) && sectioned.length > 0 ? sectioned : listed;
++      oneOf(preferred(rng, some, rather), (node) => {
++        for (let more = 1 + rng.int(2); more > 0; more -= 1) changeList(rng, next, node);
++      });
++    } else if (kind < 18) {
++      oneOf(rng.pick(types).fields, ({ id }) => {
++        const { fields } = rng.pick(roles);
++        if (fields[id]) delete fields[id];
++        else fields[id] = rng.chance(0.7) ? 'hidden' : 'readonly';
++      });
++    } else if (kind < 19) {
++      const limited: { roles?: string[] }[] = [...itemLists(items).flat(), ...nodes];
++      oneOf(limited, (one) => {
++        if (one.roles) delete one.roles;
++        else one.roles = someRoles(rng, roles);
++      });
++    } else {
++      oneOf(rng.pick(types).fields, (field) => {
++        field.required = !field.required;
++      });
++    }
++  }
++  return next;
++}
++
++// ---------- the user: own things and layers ----------
++
++/** Own fields of both record types and own pages; more of them where a list is nearly full. */
++export function genOwn(rng: Rng, { types }: Company): PersonalOwn {
++  const fields = types.flatMap(({ id: typeId, fields: { length } }) =>
++    several(length > 60 ? 3 + rng.int(5) : Math.max(0, rng.int(6) - 2), () => ({
++      ...{ id: rng.id(), typeId },
++    })),
++  );
++  const pages = several(Math.max(0, rng.int(5) - 2), () => ({ id: rng.id() }));
++  return { fields: shuffled(rng, fields), pages };
++}
++
++/** What a hostile layer names beside ids: members every object has, and nothing. */
++const NAMES = ['__proto__', 'constructor', 'toString', 'root', 'children', ''];
++
++/** All that can be named in `on`: things, members of lists, own ones, and what nobody has. */
++function namesIn(rng: Rng, on: Reading, own: PersonalOwn): string[] {
++  const members = [...on.boxes.values()].flatMap(({ groups }) => groups.flat());
++  const mine = [...own.fields, ...own.pages].map(({ id }) => id);
++  return [...new Set([...on.things.keys(), ...members, ...mine, ...NAMES, rng.id(), rng.id()])];
++}
++
++const entryIn = (layout: PersonalLayout, key: string): PersonalOrder | undefined =>
++  Object.hasOwn(layout, key) ? layout[key] : undefined;
++
++/**
++ * One request: up to six operations a person can do, and now and then one they cannot; most of them
++ * in one container, `onto` if it is given.
++ */
++export function genOps(
++  rng: Rng,
++  on: Reading,
++  own: PersonalOwn,
++  layout: PersonalLayout,
++  onto?: string,
++): PersonalOp[] {
++  const boxes = [...on.boxes.values()].filter((box) => box.groups.flat().length > 0);
++  if (boxes.length === 0) return [];
++  const lists = boxes.filter(({ kind }) => kind !== 'blocks' && kind !== 'items');
++  // A list with little room left is filled up with own fields.
++  const nearlyFull = lists.filter((box) => {
++    const most = box.kind === 'columns' ? 26 : 56;
++    return box.groups.some((ids) => ids.length > most) && ownIn(box, own, on).length > 0;
++  });
++  const filling = nearlyFull.length > 0 && rng.chance(0.7);
++  const some = filling ? nearlyFull : lists.length > 0 && rng.chance(0.65) ? lists : boxes;
++  const focus = boxes.find(({ key }) => key === onto) ?? rng.pick(some);
++  if (rng.chance(0.12)) {
++    // All of a section, or all there is.
++    const all = rng.chance(0.5) ? rng.pick(focus.groups) : focus.groups.flat();
++    return shuffled(rng, all)
++      .slice(0, 50)
++      .map((id) => ({ op: 'hide', container: focus.key, id }));
++  }
++  const strange = () => rng.pick(namesIn(rng, on, own));
++  return several(1 + rng.int(6), (): PersonalOp => {
++    const box = rng.chance(0.7) ? focus : rng.pick(boxes);
++    const mine = ownIn(box, own, on);
++    const isOwn = mine.length > 0 && rng.chance(filling ? 0.8 : 0.4);
++    const group = rng.pick(box.groups.filter((ids) => ids.length > 0));
++    let id = rng.pick(isOwn ? mine : group);
++    if (rng.chance(0.02)) id = strange();
++    const container = rng.chance(0.01) ? rng.pick([...on.boxes.keys(), ...NAMES]) : box.key;
++    const what = filling ? 0.2 + 0.8 * rng.next() : rng.next();
++    if (what < 0.3) return { op: 'hide', container, id };
++    if (what < 0.42) {
++      const hidden = entryIn(layout, container)?.hidden ?? [];
++      return { op: 'show', container, id: hidden.length > 0 ? rng.pick(hidden) : id };
++    }
++    const neighbours = [...(isOwn ? box.groups.flat() : group), ...(rng.chance(0.3) ? mine : [])];
++    const others = neighbours.filter((other) => other !== id);
++    const after = others.length === 0 || rng.chance(0.25) ? null : rng.pick(others);
++    return { op: 'place', container, id, after: rng.chance(0.02) ? strange() : after };
++  });
++}
++
++/** What was asked of `applyPersonalOps`, and what it said. */
++export interface Asked {
++  /** Not sent: the contract refuses such a list (`placesBehindLater`). */
++  refused: number;
++  changed: number;
++  issues: number;
++}
++
++/** The layouts of a user after up to `most` requests for each target, by target. */
++export function genLayouts(
++  rng: Rng,
++  app: App,
++  { own, keep, most }: { own: PersonalOwn; keep: ReadonlySet<string>; most: number },
++  asked: Asked,
++): Map<string, PersonalLayout> {
++  const layouts = new Map<string, PersonalLayout>();
++  for (const target of targetsOf(app)) {
++    const base = baseOf(app, target);
++    if (!base) continue;
++    const on = readBase(base);
++    let layout: PersonalLayout = {};
++    for (let count = rng.int(most + 1); count > 0; count -= 1) {
++      const ops = genOps(rng, on, own, layout);
++      if (placesBehindLater(ops)) {
++        asked.refused += 1;
++        continue;
++      }
++      const answer = applyPersonalOps(base, layout, ops, own, keep);
++      if ('layout' in answer) {
++        layout = answer.layout;
++        asked.changed += 1;
++      } else asked.issues += 1;
++    }
++    layouts.set(target, layout);
++  }
++  return layouts;
++}
++
++/** A layer nobody made by operations: any key, any id, ids twice, everything hidden. */
++export function hostileLayout(rng: Rng, on: Reading, own: PersonalOwn): PersonalLayout {
++  const names = namesIn(rng, on, own);
++  const real = [...on.boxes.keys()];
++  const entries = several(1 + rng.int(6), (): [string, PersonalOrder] => {
++    const key = rng.chance(0.75)
++      ? rng.pick(real)
++      : rng.pick([...NAMES, `${rng.pick(names)}#${rng.pick(['fields', 'columns', 'tabs'])}`]);
++    const box = on.boxes.get(key);
++    const here = [...(box?.groups.flat() ?? []), ...(box ? ownIn(box, own, on) : [])];
++    // Ids of this box, some twice, between ids of other places.
++    const some = (share: number) =>
++      shuffled(rng, [
++        ...here.filter(() => rng.chance(share)),
++        ...here.filter(() => rng.chance(0.15)),
++        ...several(rng.int(6), () => rng.pick(names)),
++      ]);
++    const hidden = rng.chance(0.3) ? [...here, ...some(0.2)] : some(0.3);
++    return [key, { order: rng.chance(0.2) ? [] : some(0.7), hidden }];
++  });
++  // Not by assignment: a key may be `__proto__`.
++  return Object.fromEntries(entries);
++}
++
++/**
++ * `layout` near one of its limits, with ids that are gone: up to about the bytes a user may have, or
++ * with a container in which one more id is too many. `focus`: the container to go on with.
++ */
++export function heavy(
++  rng: Rng,
++  on: Reading,
++  layout: PersonalLayout,
++): { layout: PersonalLayout; focus?: string } {
++  const entries = new Map(Object.entries(copy(layout)));
++  const gone = (count: number) => several(Math.max(0, count), () => rng.id());
++  const boxes = [...on.boxes.values()].filter(({ groups }) => groups.flat().length > 1);
++  if (rng.chance(0.6) && boxes.length > 0) {
++    const { key, groups } = rng.pick(boxes);
++    const ids = groups.flat();
++    const known = ids.slice(0, ids.length - rng.int(3));
++    const order = [...known, ...gone(500 - rng.int(3) - known.length)];
++    const hidden = rng.chance(0.5) ? gone(500 - rng.int(2)) : [];
++    return { layout: Object.fromEntries(entries.set(key, { order, hidden })), focus: key };
++  }
++  const most = 20_000 + rng.int(45_000);
++  let bytes = JSON.stringify(layout).length;
++  while (bytes < most) {
++    const order = gone(Math.min(200, 1 + Math.floor((most - bytes) / 39)));
++    entries.set(`${rng.id()}/children`, { order, hidden: [] });
++    bytes += 39 * order.length + 70;
++  }
++  return { layout: Object.fromEntries(entries) };
++}
++
++/** Whole orders of the containers of a giant page, up to about the bytes; `focus` has none yet. */
++export function filledUp(rng: Rng, on: Reading): { layout: PersonalLayout; focus?: string } {
++  const lists = [...on.boxes.values()].filter(
++    ({ kind }) => kind === 'columns' || kind === 'fields',
++  );
++  const entries: [string, PersonalOrder][] = [];
++  const most = 62_500 + rng.int(2500);
++  let bytes = 2;
++  for (const { key, groups } of shuffled(rng, lists)) {
++    const order = groups.flatMap((ids) => shuffled(rng, ids));
++    bytes += 39 * order.length + key.length + 30;
++    if (bytes > most) return { layout: Object.fromEntries(entries), focus: key };
++    entries.push([key, { order, hidden: [] }]);
++  }
++  return { layout: Object.fromEntries(entries) };
++}
++
++/** Ids the company keeps visible: of the app, of what the user hid, and one that is gone. */
++export function genKeepVisible(
++  rng: Rng,
++  app: App,
++  layouts: ReadonlyMap<string, PersonalLayout>,
++): string[] {
++  if (rng.chance(0.45)) return [];
++  const things = targetsOf(app).flatMap((target) => {
++    const base = baseOf(app, target);
++    return base ? [...readBase(base).things.keys()] : [];
++  });
++  const hidden = [...layouts.values()].flatMap((layout) =>
++    Object.values(layout).flatMap((entry) => entry.hidden),
++  );
++  const some = several(1 + rng.int(3), () =>
++    rng.pick(hidden.length > 0 && rng.chance(0.5) ? hidden : [...things, rng.id()]),
++  );
++  return [...new Set(some)];
++}
+diff --git a/packages/config/test/personal-never-widens.test.ts b/packages/config/test/personal-never-widens.test.ts
+new file mode 100644
+index 0000000000..7aff502ff9
+--- /dev/null
++++ b/packages/config/test/personal-never-widens.test.ts
+@@ -0,0 +1,510 @@
++// KUP1 (docs/design/part-47.md, sections 3 and 12; track TUP1S04): over 10,000 generated apps,
++// roles and layers, a layer brings nothing in and breaks no block. Each case is an app of a
++// company cut by the roles of one person through the real `resolveConfig`, with a layer that is
++// made by operations, made for another role or an older app, or hostile. The rules are read off
++// the result by the walk of personal-support.ts. A failure names its seed and case, with the
++// smallest inputs that still fail.
++import { beforeAll, describe, expect, it } from 'vitest';
++import { createRegistry } from '../../blocks/src/registry.ts';
++import { registerStandardBlocks } from '../../blocks/src/standard.ts';
++import {
++  applyPersonalOps,
++  type BlockNode,
++  mustStay,
++  PERSONAL_LIMITS,
++  type PersonalBase,
++  type PersonalLayout,
++  type PersonalOp,
++  type PersonalOwn,
++  placesBehindLater,
++  type ResolvedNavItem,
++  reconcileLayout,
++} from '../src/index.ts';
++import { canon, deepFreeze, type Rng } from './gen.ts';
++import {
++  type Asked,
++  changed,
++  filledUp,
++  genCompany,
++  genHeld,
++  genKeepVisible,
++  genLayouts,
++  genOps,
++  genOwn,
++  heavy,
++  hostileLayout,
++  resolved,
++} from './personal-gen.ts';
++import {
++  type App,
++  at,
++  baseOf,
++  draw,
++  type Findings,
++  LARGEST,
++  listsOf,
++  MENU,
++  mustShow,
++  NEVER_EMPTY,
++  ownIn,
++  prove,
++  type Reading,
++  readBase,
++  Tally,
++  type Target,
++  targetsOf,
++} from './personal-support.ts';
++
++const SEED = 0x47_01;
++const CASES = 10_000;
++
++const registry = createRegistry();
++registerStandardBlocks(registry);
++
++/** A menu or a page of the app, the layout over it, and a request that comes after it. */
++interface Layer {
++  target: Target;
++  layout: PersonalLayout;
++  ops: PersonalOp[];
++}
++interface Case {
++  app: App;
++  own: PersonalOwn;
++  keepVisible: string[];
++  layers: Layer[];
++}
++
++const tally = new Tally();
++const asked: Asked = { refused: 0, changed: 0, issues: 0 };
++
++const KINDS = ['operations', 'another app', 'hostile'] as const;
++
++function make(rng: Rng, number: number): Case {
++  const kind = KINDS[number % 3] as (typeof KINDS)[number];
++  const giant = number % 250 === 0;
++  const company = genCompany(rng, giant);
++  const held = genHeld(rng, company);
++  const app = resolved(company, held);
++  tally.add('real');
++  const own = genOwn(rng, company);
++  const keep = rng.chance(0.5)
++    ? new Set<string>()
++    : mustStay(app, genKeepVisible(rng, app, new Map()));
++  let layouts = new Map<Target, PersonalLayout>();
++  if (kind === 'operations') layouts = genLayouts(rng, app, { own, keep, most: 3 }, asked);
++  if (kind === 'another app') {
++    const other = rng.chance(0.4)
++      ? resolved(company, genHeld(rng, company))
++      : resolved(changed(rng, company, held), held);
++    layouts = genLayouts(rng, other, { own, keep, most: 4 }, asked);
++  }
++  const layers = targetsOf(app).flatMap((target): Layer[] => {
++    const base = baseOf(app, target);
++    if (!base) return [];
++    const on = readBase(base);
++    let layout = kind === 'hostile' ? hostileLayout(rng, on, own) : (layouts.get(target) ?? {});
++    let focus: string | undefined;
++    if (giant && target !== MENU) ({ layout, focus } = filledUp(rng, on));
++    else if (rng.chance(0.03)) ({ layout, focus } = heavy(rng, on, layout));
++    let ops = genOps(rng, on, own, layout, focus);
++    if (placesBehindLater(ops)) {
++      asked.refused += 1;
++      ops = [];
++    }
++    return [{ target, layout, ops }];
++  });
++  if (layers.some(({ layout }) => Object.keys(layout).length > 0)) tally.add(kind);
++  return { app, own, keepVisible: genKeepVisible(rng, app, layouts), layers };
++}
++
++// ---------- the rules ----------
++
++const same = (a: unknown, b: unknown) => a === b || canon(a) === canon(b);
++
++/** Settings, checked once: a block in which nothing changed keeps the very same ones. */
++const checked = new WeakMap<object, boolean>();
++function passes({ type, settings }: BlockNode): boolean {
++  const known = checked.get(settings);
++  if (known !== undefined) return known;
++  const ok = registry.get(type)?.settings.safeParse(settings).success === true;
++  checked.set(settings, ok);
++  return ok;
++}
++
++/** What the settings of a block say beside its list: each member of the list whole, and the rest. */
++function strangeSettings(was: BlockNode, now: BlockNode, arranged: boolean, own: Set<string>) {
++  if (was.settings === now.settings) return undefined;
++  if (!arranged) return same(was.settings, now.settings) ? undefined : 'settings without a list';
++  const [a, b] = [listsOf(was), listsOf(now)];
++  const rest = (settings: object) => ({
++    ...settings,
++    ...{ columns: 0, sections: 0, cardFieldIds: 0, tabs: 0 },
++  });
++  const members = (settings: object) => Object.keys(settings).sort();
++  if (!same(rest(a), rest(b)) || !same(members(a), members(b))) return 'settings beside the list';
++  for (const column of b.columns ?? []) {
++    const old = a.columns?.find(({ field }) => field === column.field);
++    if (!same(column, old ?? { field: own.has(column.field) ? column.field : null }))
++      return 'a column';
++  }
++  for (const tab of b.tabs ?? []) {
++    if (
++      !same(
++        tab,
++        a.tabs?.find(({ id }) => id === tab.id),
++      )
++    )
++      return 'a tab';
++  }
++  // Each section is one that was there, with its title and none of another one's fields.
++  let next = 0;
++  for (const { fields, ...more } of b.sections ?? []) {
++    const ofApp = fields.filter((id) => !own.has(id));
++    const g = (a.sections ?? []).findIndex((section, i) => {
++      const { fields: were, ...title } = section;
++      return i >= next && ofApp.every((id) => were.includes(id)) && same(title, more);
++    });
++    if (g === -1) return `a section [${fields}]`;
++    next = g + 1;
++  }
++  return undefined;
++}
++
++/** Rule 1: nothing that was not there, nothing elsewhere, nothing twice, nothing else changed. */
++function widened(
++  base: PersonalBase,
++  on: Reading,
++  drawn: PersonalBase,
++  now: Reading,
++  own: PersonalOwn,
++) {
++  const mine = new Set([...own.fields, ...own.pages].map(({ id }) => id));
++  if ('page' in base && 'page' in drawn) {
++    if (!same({ ...base.page, root: 0 }, { ...drawn.page, root: 0 })) return 'the head of the page';
++    if (drawn.page.root.id !== base.page.root.id) return 'the root of the page';
++  }
++  for (const { key, groups } of now.boxes.values()) {
++    const was = on.boxes.get(key);
++    if (!was) {
++      // An own page is an item, and holds nothing.
++      if (!mine.has(key) || groups.flat().length > 0) return `the container ${key}`;
++      continue;
++    }
++    const here = groups.flat();
++    if (new Set(here).size !== here.length) return `${key} has an id twice`;
++    const there = new Set(was.groups.flat());
++    const other = here.find((id) => !there.has(id) && !mine.has(id));
++    if (other !== undefined) return at(key, other);
++  }
++  for (const [id, { node, box }] of now.things) {
++    const was = on.things.get(id);
++    if (!was) {
++      if (!mine.has(id)) return `the thing ${id}`;
++      if (!same(node, { id, key: id, label: {}, children: [] }))
++        return `an own page ${canon(node)}`;
++      continue;
++    }
++    if (box !== was.box) return `${id} in ${box}, not in ${was.box}`;
++    if (node === was.node) continue;
++    const shell = (one: ResolvedNavItem | BlockNode) => ({
++      ...one,
++      ...{ settings: 0, children: 'children' in one && one.children !== undefined },
++      slots: 'slots' in one ? Object.keys(one.slots ?? {}) : 0,
++    });
++    if (!same(shell(was.node), shell(node))) return `the block or item ${id}`;
++    if ('settings' in node && 'settings' in was.node) {
++      const arranged = ['columns', 'fields', 'cardFieldIds', 'tabs'].some((list) =>
++        on.boxes.has(`${id}#${list}`),
++      );
++      const strange = strangeSettings(was.node, node, arranged, mine);
++      if (strange) return `${strange} of ${id}`;
++    }
++  }
++  return undefined;
++}
++
++/**
++ * Rule 2: a block fails its schema only where the role left its list empty; then nothing touched it.
++ * And a group of the menu has something left to open.
++ */
++function broken(on: Reading, now: Reading) {
++  for (const [id, { node }] of now.things) {
++    // A group that opens nothing. An own page has no page id yet.
++    if ('children' in node && !('settings' in node) && !node.pageId && on.things.has(id)) {
++      if (node.children?.length === 0) return `the group ${id} has nothing left`;
++    }
++    if (!('settings' in node) || passes(node)) continue;
++    const was = on.things.get(id)?.node as BlockNode | undefined;
++    const { columns, sections } = listsOf(node);
++    if ((columns ?? sections)?.length !== 0 || !was || !same(was.settings, node.settings)) {
++      return `${node.type} ${id}: ${JSON.stringify(node.settings)}`;
++    }
++    tally.add('a block the role left empty');
++  }
++  return undefined;
++}
++
++/** Rule 4, for every layout: a block keeps one of its list, and a tab that surely shows. */
++function lastGone(on: Reading, now: Reading) {
++  for (const { key, kind, groups, holder, unsure = [] } of on.boxes.values()) {
++    if (!NEVER_EMPTY.has(kind) || !now.things.has(holder ?? '')) continue;
++    const left = now.boxes.get(key)?.groups.flat() ?? [];
++    if (left.length === 0) return `${key} is empty`;
++    const surely = (ids: string[]) => ids.some((id) => !unsure.includes(id));
++    if (surely(groups.flat()) && !surely(left))
++      return `${key} has only tabs that depend on a feature`;
++  }
++  return undefined;
++}
++
++/** Rule 5: own fields in lists of their type, own pages at the top. */
++function misplaced(on: Reading, now: Reading, own: PersonalOwn) {
++  const mine = new Set([...own.fields, ...own.pages].map(({ id }) => id));
++  for (const [key, { groups }] of now.boxes) {
++    const box = on.boxes.get(key);
++    const allowed = box ? ownIn(box, own, on) : [];
++    for (const id of groups.flat()) {
++      if (mine.has(id) && !allowed.includes(id)) return at(key, id);
++    }
++  }
++  return undefined;
++}
++
++/** Rule 6, of what is drawn: no list is longer than its block allows. */
++function tooLong(now: Reading) {
++  for (const { key, kind, groups } of now.boxes.values()) {
++    const count = groups.flat().length;
++    if (kind === 'fields') {
++      if (groups.length > LARGEST.sections || groups.some((ids) => ids.length > LARGEST.section)) {
++        return `${key}: ${groups.map((ids) => ids.length)}`;
++      }
++    } else if (kind !== 'items' && kind !== 'blocks' && count > LARGEST[kind]) {
++      return `${key}: ${count}`;
++    }
++  }
++  return undefined;
++}
++
++/** The very same menu or page: read once. */
++const untouched = (a: PersonalBase, b: PersonalBase) =>
++  'nav' in a ? 'nav' in b && a.nav === b.nav : 'page' in b && a.page === b.page;
++
++const bytesOf = (layout: PersonalLayout) => Buffer.byteLength(JSON.stringify(layout), 'utf8');
++/** Whether a user can have it: a hostile layout may already be longer than any that is stored. */
++const inLimits = (layout: PersonalLayout) =>
++  bytesOf(layout) <= PERSONAL_LIMITS.layoutBytes &&
++  Object.values(layout).every(({ order, hidden }) => order.length <= 500 && hidden.length <= 500);
++
++type Answer = ReturnType<typeof applyPersonalOps>;
++
++/** Rule 6, of a request: its limits, an issue that changes nothing, and the same one sent twice. */
++function wrongAnswer(
++  answer: Answer,
++  { layout, ops }: Layer,
++  again: (layout: PersonalLayout, ops: PersonalOp[]) => Answer,
++) {
++  if ('issue' in answer) {
++    tally.add(answer.issue);
++    if (answer.issue === 'too_large') {
++      if (bytesOf(layout) > 60_000) tally.add('too many bytes');
++      if (Object.values(layout).some(({ order }) => order.length >= 498)) tally.add('too many ids');
++    }
++    return same(Object.keys(answer), ['issue']) ? undefined : 'an issue and a layout';
++  }
++  if (inLimits(layout) && !inLimits(answer.layout)) return 'an answer above the limits';
++  const twice = again(deepFreeze(answer.layout), ops);
++  if ('issue' in twice) tally.add('an issue the second time');
++  else if (!same(twice.layout, answer.layout)) {
++    return `twice: ${canon(answer.layout)}, then ${canon(twice.layout)}`;
++  }
++  return undefined;
++}
++
++/** Rule 6, of one own field put somewhere: it is drawn there, or there was no room. */
++function wrongRoom(
++  base: PersonalBase,
++  { layout, ops }: Layer,
++  own: PersonalOwn,
++  again: (layout: PersonalLayout, ops: PersonalOp[]) => Answer,
++) {
++  const op = ops.find((one) => one.op === 'place' && own.fields.some(({ id }) => id === one.id));
++  if (!op) return undefined;
++  const { container, id } = op;
++  const entryOf = (from: PersonalLayout) =>
++    (Object.hasOwn(from, container) ? from[container] : undefined) ?? { order: [], hidden: [] };
++  const drawn = (from: PersonalLayout) => readBase(draw(base, from, own)).boxes.get(container);
++  const answer = again(layout, [op]);
++  if ('layout' in answer) {
++    const now = drawn(answer.layout);
++    return !now || now.groups.flat().includes(id) || entryOf(answer.layout).hidden.includes(id)
++      ? undefined
++      : `${at(container, id)} was taken and is not drawn`;
++  }
++  if (answer.issue !== 'too_large') return undefined;
++  // Where the block is hidden nothing is drawn to count.
++  const groups = drawn(layout)?.groups;
++  if (!groups) return undefined;
++  const full =
++    groups.some((ids) => ids.length >= LARGEST.section) || groups.flat().length >= LARGEST.columns;
++  if (full) tally.add('no room for an own field');
++  return full || entryOf(layout).order.length > 400 || bytesOf(layout) > 60_000
++    ? undefined
++    : `${at(container, id)} is too large, and there is room`;
++}
++
++/** Rule 6, of the last thing a request put somewhere: it stands directly behind the one it names. */
++function wrongPlace(
++  base: PersonalBase,
++  on: Reading,
++  { ops }: Layer,
++  answer: Answer,
++  own: PersonalOwn,
++) {
++  const op = ops.findLast((one) => one.op === 'place');
++  if (op?.op !== 'place' || !('layout' in answer)) return undefined;
++  const { container, id, after } = op;
++  // Drawn as if nothing were hidden: what is hidden has its place too.
++  const unhidden = Object.entries(answer.layout).map(([key, { order }]) => [
++    key,
++    { order, hidden: [] },
++  ]);
++  const now = readBase(draw(base, Object.fromEntries(unhidden), own)).boxes.get(container);
++  const groups = now?.groups ?? [];
++  const here = groups.find((ids) => ids.includes(id));
++  // Own fields that do not fit are left out, the one it names too.
++  const isOwn = (one: string | null) => own.fields.some((field) => field.id === one);
++  if ((!here && isOwn(id)) || (isOwn(after) && !groups.flat().includes(after as string))) {
++    return undefined;
++  }
++  const before = here?.[here.indexOf(id) - 1] ?? null;
++  const home = on.boxes.get(container)?.groups.some((ids) => ids.includes(id));
++  if (before !== after) return `${at(container, id)} stands behind ${before}, not behind ${after}`;
++  return after !== null || home || here === groups.at(-1)
++    ? undefined
++    : `the own ${at(container, id)} is not first in the last section`;
++}
++
++/** What a drawn layout reaches, for the counts. */
++function count(on: Reading, now: Reading, own: PersonalOwn, seen: Set<string>) {
++  const mine = new Set(own.fields.map(({ id }) => id));
++  for (const { key, kind, groups, holder } of on.boxes.values()) {
++    if (!now.things.has(holder ?? '') && holder !== null) {
++      if (kind === 'items' && groups.flat().length > 0) seen.add('a hidden group');
++      continue;
++    }
++    if (kind !== 'columns' && kind !== 'fields') continue;
++    const drawn = now.boxes.get(key)?.groups ?? [];
++    if (drawn.flat().some((id) => mine.has(id))) seen.add('an own field drawn');
++    if (drawn.length < groups.length) seen.add('an emptied section');
++    const most = kind === 'columns' ? LARGEST.columns : LARGEST.section;
++    if (drawn.some((ids) => ids.length === most && ids.some((id) => mine.has(id)))) {
++      seen.add('a full list with own fields');
++    }
++  }
++}
++
++function judge({ app, own, keepVisible, layers }: Case): Findings {
++  const found: Findings = new Map();
++  const note = (rule: number, wrong: string | undefined) => {
++    if (wrong !== undefined && !found.has(rule)) found.set(rule, wrong);
++  };
++  const keep = mustStay(app, keepVisible);
++  const kept = [...keep];
++  const seen = new Set<string>();
++  for (const layer of layers) {
++    const base = baseOf(app, layer.target);
++    if (!base) continue;
++    const on = readBase(base);
++    const again = (layout: PersonalLayout, ops: PersonalOp[]) =>
++      applyPersonalOps(base, layout, ops, own, keep);
++    const answer = again(layer.layout, layer.ops);
++    if (layer.ops.length > 0) {
++      note(6, wrongAnswer(answer, layer, again));
++      note(6, wrongRoom(base, layer, own, again));
++      note(6, wrongPlace(base, on, layer, answer, own));
++    }
++    const after = 'layout' in answer ? deepFreeze(answer.layout) : layer.layout;
++    // The layout as it is, and the one after the request as the server answers it.
++    const cut = deepFreeze(reconcileLayout(base, after, own, keep));
++    for (const layout of [layer.layout, cut]) {
++      const drawn = draw(base, layout, own);
++      const now = untouched(base, drawn) ? on : readBase(drawn);
++      note(1, widened(base, on, drawn, now, own));
++      note(2, broken(on, now));
++      note(4, lastGone(on, now));
++      note(5, misplaced(on, now, own));
++      note(6, tooLong(now));
++      count(on, now, own, seen);
++      if (layout !== cut) continue;
++      for (const { key, id } of mustShow(on, app, keepVisible)) {
++        // A form needs its fields where it is drawn.
++        const form = key.endsWith('#fields') ? key.slice(0, -'#fields'.length) : null;
++        const shown = now.boxes.get(key)?.groups.some((ids) => ids.includes(id));
++        if (!shown && (form === null || now.things.has(form))) {
++          note(4, `${at(key, id)} must be drawn`);
++        }
++        if (Object.hasOwn(after, key) && after[key]?.hidden.includes(id)) {
++          seen.add('a mark of what must stay');
++        }
++      }
++    }
++  }
++  if (!same([...keep], kept)) note(3, 'the set of what must stay was changed');
++  for (const name of seen) tally.add(name);
++  return found;
++}
++
++describe('a layer over 10,000 generated apps', () => {
++  let found: Findings = new Map();
++  let counts: Record<string, number> = {};
++  beforeAll(() => {
++    found = prove({ seed: SEED, count: CASES, thrown: 3 }, make, judge);
++    counts = { ...tally.counts };
++    process.stderr.write(`ZZ ${JSON.stringify({ counts, asked })}\n`);
++  }, 240_000);
++  const nothing = (rule: number) => expect(found.get(rule) ?? 'nothing').toBe('nothing');
++  const reached = (name: string, least: number) =>
++    expect(counts[name] ?? 0, name).toBeGreaterThanOrEqual(least);
++
++  it('never wider 1: all that is drawn was there or is own, once and in its own container', () => {
++    nothing(1);
++    reached('real', CASES);
++    for (const kind of KINDS) reached(kind, CASES / 4);
++    reached('a hidden group', 1000);
++    reached('an emptied section', 500);
++  });
++
++  it('never wider 2: every block passes the schema of its own settings, no group is left with nothing', () => {
++    nothing(2);
++  });
++
++  it('never wider 3: nothing throws, hostile layers included, and no input is changed', () => {
++    // Every input is frozen, so a write into one throws.
++    nothing(3);
++    reached('hostile', CASES / 4);
++    expect(asked.refused).toBeGreaterThan(0);
++  });
++
++  it('never wider 4: what must stay is drawn with all that holds it, and the last one of a list', () => {
++    nothing(4);
++    reached('a mark of what must stay', 500);
++  });
++
++  it('never wider 5: an own field only in lists of its type, an own page only at the top', () => {
++    nothing(5);
++    reached('an own field drawn', 1000);
++  });
++
++  it('never wider 6: no list and no layout above its limits; the same request twice is once', () => {
++    nothing(6);
++    for (const name of [
++      'a full list with own fields',
++      'no room for an own field',
++      'too many ids',
++    ]) {
++      reached(name, 50);
++    }
++    reached('too many bytes', 5);
++    for (const issue of ['unknown_id', 'not_here', 'must_stay', 'too_large']) reached(issue, 100);
++  });
++});
+diff --git a/packages/config/test/personal-support.ts b/packages/config/test/personal-support.ts
+index 4188632cbd..56b5c06096 100644
+--- a/packages/config/test/personal-support.ts
++++ b/packages/config/test/personal-support.ts
+@@ -1,13 +1,18 @@
+ // Small menus, pages and layouts for the tests of the personal layer (track TUP1). The ids are
+ // plain words, so that an expected order can be read.
+-import type {
+-  BlockNode,
+-  PersonalLayout,
+-  PersonalOrder,
+-  PersonalOwn,
+-  ResolvedNavItem,
+-  ResolvedPage,
++import {
++  applyPersonalNav,
++  applyPersonalPage,
++  type BlockNode,
++  type PersonalBase,
++  type PersonalLayout,
++  type PersonalOrder,
++  type PersonalOwn,
++  type ResolvedConfig,
++  type ResolvedNavItem,
++  type ResolvedPage,
+ } from '../src/index.ts';
++import { deepFreeze, hashOf, Rng } from './gen.ts';
+ 
+ /** The record type of the blocks below, and another one. */
+ export const TYPE = 'type-of-the-blocks';
+@@ -109,3 +114,291 @@ export const tabsOf = (from: ResolvedPage, id: string) =>
+ /** The sections of a detail or a form as `[title, field, ..]`, in their order. */
+ export const sectionsOf = (from: ResolvedPage, id: string) =>
+   settingsOf(from, id).sections.map(({ title, fields }) => [title.en, ...fields]);
++
++// ---------- the reading of the proofs (KUP1, KUP9) ----------
++//
++// What stands where, by a walk written from the design (docs/design/part-47.md, section 5) and not
++// from the code the proofs judge: it calls neither `PERSONAL_LISTS` nor anything of places.ts,
++// apply.ts, ops.ts or stay.ts. Only `draw` calls the code that is judged.
++
++/** What a person with their roles is given, as far as a layout is laid over it. */
++export type App = Pick<ResolvedConfig, 'navigation' | 'pages' | 'recordTypes'>;
++/** What one layout is for: the menu, or the page with this id. */
++export type Target = string;
++export const MENU: Target = 'nav';
++
++/** One list of ids a person may arrange. */
++export interface Box {
++  key: string;
++  kind: 'items' | 'blocks' | 'columns' | 'fields' | 'cardFieldIds' | 'tabs';
++  /** The ids as they stand: one group for each section of `fields`, else one group. */
++  groups: string[][];
++  /** The item or the block the box belongs to; null for the top of the menu. */
++  holder: string | null;
++  /** The record type of the block, where the list is one of fields. */
++  typeId?: string;
++  /** The tabs that depend on a feature. */
++  unsure?: string[];
++}
++/** An item or a block, and the key of the box it stands in; null for the root of a page. */
++export interface Thing<T = ResolvedNavItem | BlockNode> {
++  node: T;
++  box: string | null;
++}
++export interface Reading {
++  boxes: Map<string, Box>;
++  things: Map<string, Thing>;
++}
++
++export const targetsOf = (app: App): Target[] => [MENU, ...app.pages.map(({ id }) => id)];
++export function baseOf(app: App, target: Target): PersonalBase | null {
++  if (target === MENU) return { nav: app.navigation };
++  const page = app.pages.find(({ id }) => id === target);
++  return page === undefined ? null : { page };
++}
++
++/** Largest numbers, as the blocks have them: in the whole block, and in one section. */
++export const LARGEST = { columns: 30, cardFieldIds: 3, tabs: 20, section: 60, sections: 20 };
++/** The lists that are never drawn empty. */
++export const NEVER_EMPTY: ReadonlySet<Box['kind']> = new Set(['columns', 'fields', 'tabs']);
++
++type Lists = {
++  typeId?: string;
++  viewId?: string;
++  columns?: { field: string; total?: string }[];
++  sections?: { title?: unknown; fields: string[] }[];
++  cardFieldIds?: string[];
++  tabs?: { id: string; feature?: string }[];
++};
++/** The settings of a block as the five blocks with a list have them. */
++export const listsOf = (node: BlockNode) => node.settings as unknown as Lists;
++
++/** The list inside the settings of a block; null where there is none, none now, or a saved view. */
++function boxInside(node: BlockNode): Box | null {
++  const { typeId, viewId, columns, sections, cardFieldIds, tabs } = listsOf(node);
++  const box = (kind: Box['kind'], groups: string[][], more: Partial<Box> = {}): Box | null =>
++    groups.flat().length === 0
++      ? null
++      : { key: `${node.id}#${kind}`, kind, groups, holder: node.id, ...more };
++  const typed = typeId === undefined ? {} : { typeId };
++  switch (node.type) {
++    case 'list':
++      if (viewId !== undefined) return null;
++      return box('columns', [(columns ?? []).map(({ field }) => field)], typed);
++    case 'detail':
++    case 'form':
++      return box(
++        'fields',
++        (sections ?? []).map(({ fields }) => fields),
++        typed,
++      );
++    case 'board':
++      return box('cardFieldIds', [cardFieldIds ?? []], typed);
++    case 'tabs': {
++      const unsure = (tabs ?? []).filter(({ feature }) => feature).map(({ id }) => id);
++      return box('tabs', [(tabs ?? []).map(({ id }) => id)], { unsure });
++    }
++    default:
++      return null;
++  }
++}
++
++/** Every box and every thing of a menu or a page, each holder before what it holds. */
++export function readBase(base: PersonalBase): Reading {
++  const boxes: Reading['boxes'] = new Map();
++  const things: Reading['things'] = new Map();
++  if ('nav' in base) {
++    const walk = (key: string, holder: string | null, list: readonly ResolvedNavItem[]) => {
++      boxes.set(key, { key, kind: 'items', groups: [list.map(({ id }) => id)], holder });
++      for (const node of list) {
++        things.set(node.id, { node, box: key });
++        walk(node.id, node.id, node.children);
++      }
++    };
++    walk('root', null, base.nav);
++    return { boxes, things };
++  }
++  const walk = (node: BlockNode, box: string | null) => {
++    things.set(node.id, { node, box });
++    const inside = boxInside(node);
++    if (inside) boxes.set(inside.key, inside);
++    const lists = [
++      ...(node.children ? ([['children', node.children]] as const) : []),
++      ...Object.entries(node.slots ?? {}),
++    ];
++    for (const [slot, list] of lists) {
++      const key = `${node.id}/${slot}`;
++      const groups = [list.map(({ id }) => id)];
++      boxes.set(key, { key, kind: 'blocks', groups, holder: node.id });
++      for (const child of list) walk(child, key);
++    }
++  };
++  walk(base.page.root, null);
++  return { boxes, things };
++}
++
++/** The user's own ids that may stand in a box, in their order. */
++export function ownIn({ kind, key, holder, typeId }: Box, own: PersonalOwn, on: Reading): string[] {
++  if (key === 'root' && kind === 'items') return own.pages.map(({ id }) => id);
++  const block = on.things.get(holder ?? '')?.node as BlockNode | undefined;
++  const takes = kind === 'columns' || (kind === 'fields' && block?.type === 'detail');
++  return takes ? own.fields.filter((f) => f.typeId === typeId).map(({ id }) => id) : [];
++}
++
++/** One place: a member of a box. */
++export const at = (key: string, id: string) => `${key} > ${id}`;
++
++/** Values of `personal-gen.ts` a form takes as they are, by the type of the field. */
++const TAKES: Record<string, (value: unknown) => boolean> = {
++  text: (value) => typeof value === 'string' && value !== '',
++  number: (value) => typeof value === 'number',
++  date: (value) => typeof value === 'string' && /^2\d{3}-\d\d-\d\d$/.test(value),
++};
++
++/** The fields of a form that nobody can leave out: nothing else gives them a value. */
++export function neededIn(node: BlockNode, recordTypes: App['recordTypes']): string[] {
++  const settings = node.settings as {
++    typeId: string;
++    mode?: string;
++    defaults?: { field: string; from: { value?: unknown } }[];
++  };
++  if (node.type !== 'form') return [];
++  const fields = recordTypes.find(({ id }) => id === settings.typeId)?.fields ?? [];
++  const given = settings.mode === 'create' ? (settings.defaults ?? []) : [];
++  return fields
++    .filter((f) => f.required && !f.readonly && f.type !== 'boolean' && !f.autoNumber)
++    .filter(({ id, type }) => !given.some((d) => d.field === id && TAKES[type]?.(d.from.value)))
++    .map(({ id }) => id);
++}
++
++/**
++ * The places that must be drawn: of each id of `keepVisible` in the app, its own and those of all
++ * that holds it, tabs too; and of each form the fields it needs.
++ */
++export function mustShow(
++  on: Reading,
++  app: App,
++  keepVisible: readonly string[],
++): { key: string; id: string }[] {
++  const places = new Map<string, { key: string; id: string }>();
++  const add = (key: string, id: string) => places.set(at(key, id), { key, id });
++  for (const id of keepVisible) {
++    let thing = on.things.get(id);
++    let here = id;
++    while (thing?.box) {
++      add(thing.box, here);
++      const holder = on.boxes.get(thing.box)?.holder;
++      if (!holder) break;
++      const slot = thing.box.slice(holder.length + 1);
++      if (on.boxes.get(`${holder}#tabs`)?.groups[0]?.includes(slot)) {
++        add(`${holder}#tabs`, slot);
++      }
++      here = holder;
++      thing = on.things.get(holder);
++    }
++  }
++  for (const { key, kind, groups, holder } of on.boxes.values()) {
++    if (kind !== 'fields') continue;
++    const needed = new Set(
++      neededIn(on.things.get(holder ?? '')?.node as BlockNode, app.recordTypes),
++    );
++    for (const id of groups.flat()) if (needed.has(id)) add(key, id);
++  }
++  return [...places.values()];
++}
++
++/** The menu or the page with the layout laid over it: the code the proofs judge. */
++export function draw(base: PersonalBase, layout: PersonalLayout, own: PersonalOwn): PersonalBase {
++  return 'nav' in base
++    ? { nav: applyPersonalNav(base.nav, layout, own) }
++    : { page: applyPersonalPage(base.page, layout, own) };
++}
++
++/**
++ * `value` with as many items of its arrays and members of its layouts taken away as `fails` allows:
++ * what is left still fails. Only for the text of a failure.
++ */
++export function smallest<T>(value: T, fails: (value: T) => boolean): T {
++  let now = structuredClone(value);
++  let tries = 4000;
++  const without = (path: readonly (string | number)[]): T => {
++    const next = structuredClone(now);
++    let parent = next as Record<string | number, unknown>;
++    for (const key of path.slice(0, -1)) parent = parent[key] as typeof parent;
++    const last = path.at(-1) as string | number;
++    if (Array.isArray(parent)) parent.splice(last as number, 1);
++    else delete parent[last];
++    return next;
++  };
++  const visit = (path: (string | number)[]) => {
++    const read = () =>
++      path.reduce<unknown>((v, key) => (v as Record<string | number, unknown>)[key], now);
++    const node = read();
++    if (typeof node !== 'object' || node === null) return;
++    const removable = Array.isArray(node) || path.at(-1) === 'layout';
++    for (const key of Object.keys(node).reverse()) {
++      const step = Array.isArray(node) ? Number(key) : key;
++      if (removable && tries > 0) {
++        tries -= 1;
++        const next = without([...path, step]);
++        if (fails(next)) {
++          now = next;
++          continue;
++        }
++      }
++      visit([...path, step]);
++    }
++  };
++  visit([]);
++  return now;
++}
++
++/** What a proof found: by the number of its rule the text of the first case that breaks it. */
++export type Findings = Map<number, string>;
++
++/**
++ * Judges `count` cases, each made from the seed and its own number alone, so that any one is found
++ * again by the two. `judge` gives by rule what is wrong in a case; what it or `make` throws counts
++ * for the rule `thrown`. The text holds the seed, the number and the smallest inputs that still fail.
++ */
++export function prove<C>(
++  { seed, count, thrown }: { seed: number; count: number; thrown: number },
++  make: (rng: Rng, number: number) => C,
++  judge: (made: C) => Findings,
++): Findings {
++  const judged = (made: C): Findings => {
++    try {
++      return judge(made);
++    } catch (error) {
++      return new Map([
++        [thrown, `threw ${(error as Error).stack?.split('\n').slice(0, 3).join(' ')}`],
++      ]);
++    }
++  };
++  const found: Findings = new Map();
++  for (let number = 0; number < count; number += 1) {
++    const name = `seed ${seed}, case ${number}`;
++    let made: C;
++    try {
++      made = deepFreeze(make(new Rng(hashOf(`${seed}:${number}`)), number));
++    } catch (error) {
++      if (!found.has(thrown))
++        found.set(thrown, `${name}: making it threw ${(error as Error).stack}`);
++      continue;
++    }
++    for (const rule of judged(made).keys()) {
++      if (found.has(rule)) continue;
++      const least = smallest(made, (one) => judged(one).has(rule));
++      found.set(rule, `${name}: ${judged(least).get(rule)}\nsmallest: ${JSON.stringify(least)}`);
++    }
++  }
++  return found;
++}
++
++/** Tallies of what the cases reached: a proof over cases that never meet a rule proves nothing. */
++export class Tally {
++  readonly counts: Record<string, number> = {};
++  add(name: string, count = 1) {
++    this.counts[name] = (this.counts[name] ?? 0) + count;
++  }
++}

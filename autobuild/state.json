@@ -4,7 +4,14 @@
   "started_at": "2026-12-30T17:05:40Z",
   "runner": "01Mqro95qnMcr5mbrPkFTDby",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUP1S04",
+    "phase": "build",
+    "attempt": 1,
+    "base": "0a6100deec5601c1059b384697150d8e1acf4816",
+    "issued": true,
+    "issued_at": "2026-12-30T19:25:18Z"
+  },
   "steps": {
     "TUP1S01": {
       "status": "done",
@@ -32,7 +39,7 @@
     },
     "TUP1S04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUP1S05": {
       "status": "todo",
@@ -78,5 +85,5 @@
   ],
   "watchdog": "trig_01Ut5rAgphSKrFE4z1NvSGN4",
   "runner_started_at": "2026-12-30T17:05:43Z",
-  "reason": "gap after TUP1S03: whole run, hand-over"
+  "reason": "the account's weekly limit; the track is released for another chain (board order 1206)"
 }
