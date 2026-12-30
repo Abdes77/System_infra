@@ -1,7 +1,9 @@
 // The timeline block in a page: each state of autobuild/SPEC.md QU09.3, comments, replies, events
 // and changes as people read them, which feed "Load more" and "Try again" ask, hostile text, and a
 // history that comes and goes with the tenant's feature.
+import type { BlockNode } from '@erp/config';
 import { FIELD_TYPES } from '@erp/records/model';
+import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   BlockBoundary,
@@ -246,6 +248,52 @@ describe('its states', () => {
     await m.render(block(rt.runtime(), {}, own));
     expect(component).toHaveBeenCalledTimes(1);
     expect(entryIds(m.host)).toEqual(['c1']);
+  });
+});
+
+describe('its room in a slot, which leaves no space between its blocks', () => {
+  const registered = (id: string, type: string, settings: BlockNode['settings']) => (
+    <BlockBoundary key={id} registry={registry} node={{ id, type, v: 1, settings }} />
+  );
+  const timeline = registered('timeline', 'timeline', {
+    typeId: DEAL,
+    recordId: { var: 'page.deal' },
+  });
+  const above = registered('above', 'text', { text: { en: 'Above' } });
+  /** The block in a tab as the page draws it, below `blocks`. */
+  const inTab = async (rt: TimelineRuntime, ...blocks: ReactNode[]) => {
+    const settings = { variable: 'tab', tabs: [{ id: 'one', label: { en: 'One' } }] };
+    m = mount();
+    await m.render(
+      <BlockRuntimeContext.Provider value={rt.runtime()}>
+        <BlockBoundary
+          registry={registry}
+          node={{ id: 'tabs', type: 'tabs', v: 1, settings }}
+          slots={{ one: [...blocks, timeline] }}
+        />
+      </BlockRuntimeContext.Provider>,
+    );
+    const found = root(m.host);
+    expect(found?.parentElement?.getAttribute('role')).toBe('tabpanel');
+    return found as Element;
+  };
+  // The classes that set a block apart apply below another block only.
+  const isApart = (e: Element) =>
+    e.classList.contains('not-first:mt-4') && !e.matches(':first-child');
+
+  const refused = timelineRuntime();
+  refused.comments.error = refusal('NOT_FOUND');
+  it.each([
+    ['the list', timelineRuntime({ comments: [comment('c1', 1)] }), 'Comment c1'],
+    ['a refused record', refused, 'This record does not exist or you may not see it.'],
+    ['no record', timelineRuntime({ page: {} }), 'No record is chosen.'],
+    ['no type', timelineRuntime({ types: [] }), 'This view is not available.'],
+  ])('%s keeps 16 px from the block above it, and none as the first', async (_name, rt, text) => {
+    const below = await inTab(rt, above);
+    expect(below.textContent).toContain(text);
+    expect(isApart(below)).toBe(true);
+    m?.unmount();
+    expect(isApart(await inTab(rt))).toBe(false);
   });
 });
 

@@ -13299,6 +13299,7 @@ Defaults taken by the designs (`docs/design/part-49.md`, `part-53.md`, `part-55.
 - TUI09S13: The timeline of the tab "Activity" has the title "Activity", so that it does not say "Latest activity" like the short one of the tab "Details".
 - TUI09S13: `interaction_new` opened with several records goes by the deal, then the contact, then the company; its form without a record leaves "Happened at" empty when no `date` came, instead of taking the present time (QU09.13 gives it `page.date` only).
 - TUI09S13: `crm-upgrade.test.ts` ("before" and the list of changes) and `crm-panels.test.ts` (the slot's third entry) got new expectations because the template gained three pages that name the type `interaction` and changed eight; "before" keeps the old Cancel of the five forms, so the plan names them. The other upgrade tests passed unchanged. The template has 168 objects, under the 200 operations of one `templates.draftApply`.
+- TUI09S13 (review): The `timeline` block keeps 16 px from the block above it in a slot (`not-first:mt-4`), as `module_panels` does (TIP14S04): it touched the last card of the detail. The space belongs to the block, in each of its states, so no page needs a setting and the tab "Activity", where it stands first, has none.
 
 ## Final build, track TIMPL1
 

@@ -34,9 +34,16 @@ import { RelatedChain, type Source, useStanding } from './RelatedChain.tsx';
 import { type VisibleRelated, visibleRelated } from './related.ts';
 import type { TimelineSettings } from './settings.ts';
 
+/** A slot leaves no space between its blocks: the block keeps its own from the one above it. */
+const APART = 'not-first:mt-4';
+
 function Notice({ id, children }: { id: string; children: string }) {
   return (
-    <section data-slot="timeline-block" data-block-id={id} className="text-muted-foreground">
+    <section
+      data-slot="timeline-block"
+      data-block-id={id}
+      className={`text-muted-foreground ${APART}`}
+    >
       {children}
     </section>
   );
@@ -347,6 +354,7 @@ function Timeline({
       data-slot="timeline-block"
       data-block-id={id}
       aria-labelledby={headingId}
+      className={APART}
     >
       <Card className="gap-3.5 p-5 shadow-none">
         <div className="flex flex-wrap items-center justify-between gap-2">

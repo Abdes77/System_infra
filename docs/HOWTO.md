@@ -118,8 +118,10 @@ Also, when the type holds money or other data a role must not see:
   `packages/config/test/templates/templates.test.ts`.
 - Write an upgrade test of your own, like `packages/server-admin/test/crm-upgrade.test.ts` or
   `packages/config/test/templates/crm-inbox-upgrade.test.ts`, with its own list of removed objects.
-- Related records in the timeline (block `timeline` version 2, design 4.5) are not built yet
-  (`autobuild/UI_DEFERRED.md`), so no recipe for them exists.
+- Records of another type in the timeline of a record: `related` and `add` of the block `timeline`
+  version 2 (`docs/BLOCKS.md`, "Timeline"), as `interaction` has them on `company_detail`,
+  `contact_detail` and `deal_detail`. Keep the reference to the shown record `indexed`; `add`
+  needs a page with a create form that takes the record as its parameter, as `interaction_new`.
 
 ## Add a feature key
 
