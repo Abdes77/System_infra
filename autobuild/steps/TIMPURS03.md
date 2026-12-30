@@ -37,6 +37,8 @@ A reader that never got ready is "not ready", never a verdict on the document, a
 - A new process after a page ended for time gets the same rule. No clock may be left behind after the answer, and a `send` that settles after the end does nothing.
 - The process's own clock (clock.ts) begins when it has the job, so it needs no change here (S04 changes only the signal it ends with); say so in the report after reading it.
 
+**Two attacks of the package keep their one answer** (test/attacks.ts, finding TIMPU2-F1): "PDF: 2 million lines, drawn" ends at the shipped time (`time`), "PDF: 2 million lines, drawn without a clock" at the shipped memory (`picture_too_large`). However the clocks change here, neither case and neither answer changes.
+
 ## Tests
 
 `clocks:` at least 20, fake timers and the made runner of parent.test.ts (lift the helper into a file both import, unchanged, if needed) with a `send` whose settling the test decides:

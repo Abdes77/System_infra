@@ -8,7 +8,7 @@
 
 - autobuild/SPEC.md Q40.715 whole (what it does not say, and what a lie costs); docs/design/part-40-documents.md D8
 - packages/intake-docs/src/pdf/visible.ts whole (`hiddenGlyphs`, `draw` with its `operationsFilter`, `TooDense`), src/pdf/runs.ts lines 236 to 312 (`lookAtPage`), src/pdf/open.ts, src/pdf/glyphs.ts (`walk`, `Glyph.show`, `lost`), how src/pdf/ sets `lookMs`
-- packages/intake-docs/src/pictures/{page,pdf-pictures,draw}.ts, src/process/{protocol,parent,entry,clock}.ts, autobuild/reports/TIMPURS01R.md
+- packages/intake-docs/src/pictures/{page,pdf-pictures,draw}.ts, src/process/{protocol,parent,entry,clock}.ts, autobuild/reports/TIMPURS01R.md, autobuild/reports/TIMPURS01R.review.md ("Q40.715:")
 - packages/intake-docs/test/pdf-runs.test.ts lines 1 to 420 (the pages for each form), test/{cuts,cuts-caller}.test.ts, test/pdf-write.ts
 
 ## Owns
@@ -30,6 +30,7 @@
 - **What the reader does**, after the last picture has left it:
   1. A photo or scan file (not a PDF): `none`.
   2. A PDF page: find the hidden and the doubtful glyphs with the code `readPage` uses (`lookAtPage`, `hiddenGlyphs`). `unknown` when it was too dense, when a font was lost, when a picture could not be decoded, or when anything threw.
+     **Two traps the review of S01R measured.** `hiddenGlyphs` skips every glyph whose text is only white space; that is right for reading, wrong here: a font can draw letters and give a blank as their text (the word `Planted` in near-white with its letters mapped to a space changes the drawing, and `lookAtPage` finds nothing). So for the drawing such a glyph is judged like any other when it paints something, and where that cannot be told the page is `unknown`; an honest space that paints nothing stays without effect. And go by the glyphs themselves (the map `why`, the set), never by the two numbers `hidden` and `unsure`: these count letters and are 0 for a letter of no width. What `readPage` gives stays as it is.
   3. No such glyph: `none`.
   4. Otherwise draw the page a second time as it was drawn for the pictures (same document, width, turn and options), without **every** text operation in which such a glyph stands (`operationsFilter` by `Glyph.show`, as `draw` in visible.ts does), and compare it with the first drawing **pixel for pixel, at the drawn size, with no tolerance**: equal is `none`, one differing byte is `some`.
 - An operation that holds hidden and visible letters goes out whole and so gives `some`: that errs to the safe side; leave it so.
@@ -38,12 +39,13 @@
 - **Time and memory.** The look comes last and has what is left of the page's time (`maxPageMs` from when the job was there) less a reserve of 1,000 ms; none left: `unknown` at once. Both the finding and the second drawing stop when it runs out (`isLate`, `onContinue`). Keep one canvas of the first drawing, compare in strips of rows, and release both.
 - **On the wire** one message `hidden` with the value, after the last picture and before `done`. The caller takes only the three values, once, in that place; another value, a second one, one too early, or none before `done` is `corrupt`.
 - **No page fails because of the look.** When every picture of the plan has come and been checked, and the process then stops without having said the value (page clock, `maxMs`, memory, crash), the caller answers with the pictures and `unknown`. A `signal` stays `time`. Something wrong said after the pictures stays `corrupt`.
-- The comment at `DrawnCuts.hiddenText` says in plain words: about text objects only, not about faint writing in a scan or drawn as lines; whoever sends a picture to a model treats all but `none` as "hold back"; it never makes a document safe, because a reader that was taken over can say `none`.
+- The comment at `DrawnCuts.hiddenText` says in plain words: about text objects only and by the limits of D8 (text just over them counts as seen), not about faint writing in a scan or drawn as lines; whoever sends a picture to a model treats all but `none` as "hold back"; it never makes a document safe, because a reader that was taken over can say `none`.
 
 ## Tests
 
-`hidden:` (hidden-drawn.test.ts, at least 22):
+`hidden:` (hidden-drawn.test.ts, at least 25):
 - **a case for each form of D8**: layer, mode 3, mode 7, opacity, small, outside, white (near-white), covered, unseen, and for doubtful text. The truth is measured apart from the code under test: the same page written **without** that text, drawn by `drawPage`'s code; where the two drawings differ the answer must not be `none`, where they are equal it is `none` (or `unknown` where the rule says so). Each form has, where it can, one page with a trace and one without;
+- **letters that say they are blanks**: painted near-white and mapped to a space, to a no-break space and to a character of no width: never `none`; a page of ordinary words with ordinary spaces stays `none`;
 - a trace of one pixel, and of one step of colour (254 on 255); the same page at width 1,344 and 200, turned by 90, and with its own `/Rotate`;
 - a scan with an invisible text layer: `none`; hidden and visible words in one operation: `some`; text in a pattern, a form, an annotation, a Type 3 font, a soft mask;
 - **every** drawable document of the package: the value printed, each scan and photo without a trace `none`, no page without hidden text other than `none`; drawing twice with nothing left out is equal for each;

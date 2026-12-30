@@ -114,9 +114,13 @@ Vendor (its documentation, and its package `@vercel/sandbox` 5.4.1 as published,
   page drawn without all of these is the same, pixel for pixel, at the size that was asked; `some`, when the two
   differ; `unknown` in every other case (too dense, no time left, a font or picture that could not be read, an error).
   A scan with an invisible text layer so gets `none`, and so does a photo. It is worked out in the reader with the
-  code that `readPage` uses, inside the page's clock, and never makes a page fail. The server refuses any other value;
+  code that `readPage` uses, inside the page's clock, after the last picture. When the process ends there, the server
+  answers with the pictures and `unknown`, so no page fails because of it. The server refuses any other value;
   **whoever sends a picture to the model treats all but `none` as "hold back"**. Nothing is left out of the drawing.
-  - *What it does not say:* it is about text objects only. Faint writing inside a scanned picture or drawn as lines
+  - *Letters that say they are blanks* (review of TIMPURS01R): a letter whose text is white space or of no width, but which
+    paints something, counts as hidden or doubtful by the same limits; where that cannot be told the page gets
+    `unknown`. Reading may go on skipping such letters.
+  - *What it does not say:* it is about text objects only, and by the limits of D8: text just over them counts as seen. Faint writing inside a scanned picture or drawn as lines
     is not found by it, and no caller may claim more.
   - *What a lie costs:* a reader that was taken over can say `none` of any page. It wins nothing by it: the same reader
     can already send a picture of its own making with any text in it (15.4). What bounds both is the same: the model has
