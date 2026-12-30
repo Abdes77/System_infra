@@ -4,17 +4,7 @@
   "started_at": "2026-12-30T11:05:59Z",
   "runner": "01Mqro985C4dLXpKpVfBjo52",
   "lean": true,
-  "current": {
-    "id": "TIMPVWS02",
-    "phase": "review",
-    "attempt": 2,
-    "base": "de801fec10626b9633ed7c5d14b8f1f6f1131f7b",
-    "issued": true,
-    "issued_at": "2026-12-30T14:38:25Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "d92af5fbd60ad0c8e163b00ffbbd61bb738efea2"
-  },
+  "current": null,
   "steps": {
     "TIMPVWS01": {
       "status": "done",
@@ -25,8 +15,12 @@
       "review": "applied"
     },
     "TIMPVWS02": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T16:43:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVWS03": {
       "status": "todo",
@@ -100,13 +94,5 @@
   ],
   "watchdog": "trig_01LW1pg1qJXqeQMwAccKWZBY",
   "runner_started_at": "2026-12-30T11:06:13Z",
-  "last_failure": {
-    "id": "TIMPVWS02",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/timpvw-gate.mjs green A TIMPVWS02\" exited with code 1 (twice in a row). Last output:\ntimpvw-gate green failed:\n  /tmp/timpvw-A-verify.log has no last line \"exit <n>\": the run has not ended, or was killed",
-    "log": "autobuild/logs/TIMPVWS02.build.1.log",
-    "at": "2026-12-30T12:35:22Z"
-  },
-  "reason": "rest until the account's week comes back (Tuesday 21:00 UTC); the chain session wakes this track"
+  "reason": "main and the plan's corrections"
 }

@@ -278,13 +278,11 @@ const accountOut = (account: SourceConfig['account']): { label: string | null } 
 
 /**
  * What the answer of a connection depends on, as one text to compare: where it leads, its version and
- * when a person last signed in; null when it is gone or switched off. In a change the connection
- * stays as it is until that ends.
+ * when a person last signed in; null when it is gone or switched off.
  */
 async function stateOfConnection(
   tx: TenantReadTx | TenantWriteTx,
   connectionId: string,
-  lock: '' | 'for share of c' = '',
 ): Promise<string | null> {
   const [row] = await tx.query<{ now: string }>(
     `select jsonb_build_array(c.connector, c.host, c.version, c.created_at, o.connected_at)::text
@@ -292,10 +290,23 @@ async function stateOfConnection(
        from tenant.integration_connections c
        left join tenant.integration_oauth o
          on o.tenant_id = c.tenant_id and o.connection_id = c.id
-      where c.tenant_id = $1::uuid and c.id = $2::uuid and c.status = 'active' ${lock}`,
+      where c.tenant_id = $1::uuid and c.id = $2::uuid and c.status = 'active'`,
     [tx.tenantId, connectionId],
   );
   return row?.now ?? null;
+}
+
+/**
+ * `stateOfConnection` in a change, with the connection as it is until that ends. The lock is a
+ * statement of its own: one that waited for the row would go on with the sign-in it read before.
+ */
+async function heldConnection(tx: TenantWriteTx, connectionId: string): Promise<string | null> {
+  await tx.query(
+    `select 1 from tenant.integration_connections
+      where tenant_id = $1::uuid and id = $2::uuid for share`,
+    [tx.tenantId, connectionId],
+  );
+  return stateOfConnection(tx, connectionId);
 }
 
 /**
@@ -331,7 +342,7 @@ export async function chooseObjects(
   const { project: seen, source } = await toAsk(t, input.projectId);
   const { objects } = input;
   checkObjects(objects);
-  const params = paramsOf(source, input.params, seen.sourceConfig.params);
+  paramsOf(source, input.params, seen.sourceConfig.params);
   const { connectionId } = seen;
   const before = await t.db.read((tx) => stateOfConnection(tx, connectionId));
   const open = await openFor(t, seen, source);
@@ -345,11 +356,13 @@ export async function chooseObjects(
       const project = connected(await ownProjectForUpdate(tx, t.user.id, seen.id));
       refuseUnlessOpen(project);
       await refuseActiveRun(tx, project.id);
-      const now = await stateOfConnection(tx, project.connectionId, 'for share of c');
+      const now = await heldConnection(tx, project.connectionId);
       if (now === null) throw conflict('connection_off');
       // Somebody changed it or signed in meanwhile: the answer may be of another account.
       if (now !== before) throw conflict('connection_busy');
       await refuseOtherAccount(tx, project, account);
+      // Another choice may have saved others meanwhile.
+      const params = paramsOf(source, input.params, project.sourceConfig.params);
       const config: SourceConfig = { source: source.key, params, objects, account };
       await tx.query(
         `update tenant.intake_projects set source_config = $3::jsonb, touched_at = now()

@@ -3,7 +3,7 @@
 // ../sources/fakes. Who else may learn of such a project is in isolation/intake-cases/connected.ts.
 import type { JsonObject } from '@erp/config';
 import { newId } from '@erp/db/id';
-import { closeConnections, withConn } from '@erp/db/testing';
+import { closeConnections, pollUntil, withConn } from '@erp/db/testing';
 import type { TestReply } from '@erp/egress/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getConnector } from '../../../src/connectors/index.ts';
@@ -124,6 +124,33 @@ const setConnection = (id: string, set: string) =>
       where tenant_id = $1::uuid and id = $2::uuid`,
     [id],
   );
+
+/**
+ * Runs `work` with the row that `lock` takes held by another transaction, which changes `change` and
+ * ends once `work` waits for the row.
+ */
+const changedWhileWaiting = <T>(
+  [lock, change]: readonly [string, string],
+  params: unknown[],
+  work: () => Promise<T>,
+): Promise<T> =>
+  withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+    await c.query(lock, [ws.tenantId, ...params]);
+    await c.query(change, [ws.tenantId, ...params]);
+    const working = work();
+    await pollUntil(async () => {
+      const [row] = await c.query(
+        `select exists (select 1 from pg_catalog.pg_locks l
+                         where not l.granted
+                           and pg_backend_pid() = any(pg_catalog.pg_blocking_pids(l.pid))) as waits`,
+      );
+      return row?.waits === true;
+    });
+    await c.query('commit');
+    return working;
+  });
 
 const T1 = '2026-12-30T08:00:00.000Z';
 const T2 = '2026-12-30T09:30:00.000Z';
@@ -293,6 +320,11 @@ describe('intake.sources.list', () => {
     const some = listSources(['connectors.core', 'connectors.oauth', 'intake.airtable']);
     expect(some.map(({ key }) => key)).toEqual(['airtable']);
     expect(some[0]?.connectors.length).toBeLessThan(airtable.length);
+    // A connector may be on without its source: the token of Airtable has a key of its own.
+    expect(keys(['connectors.core', 'intake.airtable_token'])).toEqual([]);
+    expect(keys(['connectors.core', 'intake.airtable_token', 'intake.airtable'])).toEqual([
+      'airtable: airtable',
+    ]);
   });
 });
 
@@ -546,6 +578,47 @@ describe('intake.sources.choose', () => {
       expect(await configOf(projectId)).toEqual(before);
     }
     expect(vendor.requests).toHaveLength(5);
+  });
+
+  it('choose: a sign-in that ends while the save waits for the connection refuses it', async () => {
+    const vendor = await pipedrive();
+    const projectId = await projectOf(vendor);
+    const before = await configOf(projectId);
+    // As `storeTokens` does: the row of the connection first, then the time of the sign-in.
+    const signIn = [
+      `select 1 from tenant.integration_connections
+        where tenant_id = $1::uuid and id = $2::uuid for update`,
+      `with sealed as (update tenant.integration_connections set updated_at = now()
+                        where tenant_id = $1::uuid and id = $2::uuid)
+       insert into tenant.integration_oauth (tenant_id, connection_id, flow, connected_at)
+       values ($1::uuid, $2::uuid, 'code', now())`,
+    ] as const;
+    const reply = await changedWhileWaiting(signIn, [vendor.connectionId], () =>
+      ask('sources.choose', { projectId, objects: ['persons'] }),
+    );
+    expect(refusalOf(reply)).toBe('CONFLICT connection_busy');
+    expect(await configOf(projectId)).toEqual(before);
+  });
+
+  it('choose: without parameters it keeps those another choice saved meanwhile', async () => {
+    const vendor = await sheets();
+    const projectId = await projectOf(vendor);
+    const objects = [`${SPREADSHEET_A}:0`];
+    const params = { spreadsheets: [SPREADSHEET_A] };
+    okOf(await ask('sources.choose', { projectId, objects, params }));
+    const both = { spreadsheets: [SPREADSHEET_A, SPREADSHEET_B] };
+    const other = [
+      'select 1 from tenant.intake_projects where tenant_id = $1::uuid and id = $2::uuid for update',
+      `update tenant.intake_projects
+          set source_config = jsonb_set(source_config, '{params}', '${JSON.stringify(both)}')
+        where tenant_id = $1::uuid and id = $2::uuid`,
+    ] as const;
+    okOf(
+      await changedWhileWaiting(other, [projectId], () =>
+        ask('sources.choose', { projectId, objects }),
+      ),
+    );
+    expect(await configOf(projectId)).toMatchObject({ params: both });
   });
 
   it('choose: a connection that is switched off is not asked', async () => {
