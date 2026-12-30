@@ -139,6 +139,9 @@ describe('another staff member in this page', () => {
     const { PlanPage } = await import('../src/routes/plans/page');
     const { planQuery } = await import('../src/routes/plans/queries');
     const plan = (name: string) => ({ key: 'basic', name, features: [], limits: {} }) as never;
+    // The page reads the plan with `tenants.read`, and asks who is signed in before it sends.
+    const writer = { ...meOf('s1'), permissions: ['tenants.read', 'plans.write'] };
+    fake.api.staff.me.mockResolvedValue(writer);
     let answer = (_plan: never) => {};
     fake.api.plans.get.mockResolvedValue(plan('Plan'));
     fake.api.plans.setFeature.mockImplementation(
@@ -155,7 +158,7 @@ describe('another staff member in this page', () => {
       history: createMemoryHistory({ initialEntries: ['/'] }),
     });
     await act(async () => {
-      queryClient.setQueryData(['me'], { ...meOf('s1'), permissions: ['plans.write'] });
+      queryClient.setQueryData(['me'], writer);
       page.render(
         <QueryClientProvider client={queryClient}>
           <I18nextProvider i18n={i18n}>
@@ -169,7 +172,7 @@ describe('another staff member in this page', () => {
       expect(box.querySelector('[role="switch"]')).not.toBeNull();
     });
     await act(async () => box.querySelector<HTMLElement>('[role="switch"]')?.click());
-    expect(fake.api.plans.setFeature).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(fake.api.plans.setFeature).toHaveBeenCalledTimes(1));
     await act(async () => {
       queryClient.setQueryData(['me'], meOf('s2'));
     });
