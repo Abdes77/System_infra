@@ -302,6 +302,8 @@ const MEASURED = {
   e7da8fba172510dc76c4a89ffe67cc4f6e331bce: 349.99,
   // Its kpi.json says 348.26 kB too; five builds on 30 December 2026: 350.02 to 350.03 kB, over the limit by itself (docs/DECISIONS.md).
   b7b7de539b9230d006aee5d5e409dd51e8951c4b: 350.02,
+  // Its kpi.json says 348.26 kB too; five builds on 30 December 2026: 340.61 to 340.63 kB (docs/DECISIONS.md).
+  '5656e4d24aca2e9c3df57677521455c9310e188b': 340.62,
 };
 
 const testCount = (text) => (text.match(/^\s*test\(/gm) ?? []).length;
