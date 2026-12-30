@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T23:12:35Z",
   "runner": "01Mqro99JDQmjVuR8Bdjs5Vh",
   "lean": true,
-  "current": {
-    "id": "TIMPSCS03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "3e6f757a7ecb348bc7bb0b299e1f3e535b074170",
-    "issued": false,
-    "issued_at": "2026-12-30T16:24:57Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPSCS01": {
       "status": "done",
@@ -33,8 +24,12 @@
       "review": "applied"
     },
     "TIMPSCS03": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T18:21:55Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
     },
     "TIMPSCS04": {
       "status": "todo",
@@ -83,5 +78,6 @@
     "TIMPSCS10"
   ],
   "watchdog": "trig_01Qadw6WCmjiHeHEJJJ8STwS",
-  "runner_started_at": "2026-12-29T23:12:45Z"
+  "runner_started_at": "2026-12-29T23:12:45Z",
+  "reason": "usage limit of the week: rest until 5 January 2027, 21:03 UTC; then the newer main, then S04"
 }
