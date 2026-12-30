@@ -7,11 +7,93 @@ index e504f0face..de834f342a 100644
  - TAS5-GATE-1 (29 December 2026, track TAS5, low, for the build tooling, not repaired here): when a check of `autobuild/ab.mjs gate` times out, `killTree` stops the shell but not a process group of its own that `pnpm verify` started: the vitest run of the timed-out check went on for more than five minutes beside the next attempt, until the session stopped it by hand.
  - 2026-12-29 (TIMPVH closing, TIMPVH-M1, REPAIRED the same day on claude/keeper-repairs-11-a: the case stopped moving its clock while jobs still restarted the wait): `packages/jobs/test/sleep.test.ts`, "sleep-product-schedules", ran over its 5,000 ms once in a full `pnpm verify` (5,035 ms; 142,820 others passed) and twice more alone (once `until` gave up after its own 4 s). It takes about 2.3 s or about 4.3 s, nothing between, on `main` 3e7bada16 as on the track (main: 2 of 6 short, 4 of 6 long), so half of its runs end 0.7 s under the limit. The step of 2 s looks like one wait of a poll the test does not drive; the cause was not looked for. No limit was changed.
 +- 2026-12-30, TUI04S09b (low, OPEN, red by chance; whose: the keeper): packages/ads-wire-google/test/media.test.ts > uploadImage > builds the largest image in under a second, within the gate: "RangeError: Maximum call stack size exceeded" in `jsonBody` (packages/ads-wire-google/test/fields.ts:50), the regular expression `("(?:[^"\\]|\\.)*")|\s+` over a text of megabytes. Once in a full verify of 4,352 s (4 CPUs, nothing beside it); alone 24 of 24 passed. Not a time limit: the expression uses the stack for each character of a long text. Repair: `[^"\\]+` or a loop in the helper.
+diff --git a/autobuild/reports/TUI04S09b.md b/autobuild/reports/TUI04S09b.md
+new file mode 100644
+index 0000000000..62d20fdcc0
+--- /dev/null
++++ b/autobuild/reports/TUI04S09b.md
+@@ -0,0 +1,76 @@
++STATUS: DONE
++
++TUI04S09b, both briefs (S09b, the refusal; S09c, what will be refused, said before publishing).
++
++Verify: to run
++
++Attempt 2. Attempt 1 failed the gate on `publish-refusal.test.tsx` (11 tests of 12). That check stops at the first short file: `draft-problems.test.tsx` was short too (3 of 4). Comparing the briefs with the tests gave these gaps, now covered:
++
++- A `feature_off` that a card says was said a second time by the note of the section "Workflows" (`RefusedNote`), and a problem of another object with a code the note did not know (`type_changed` at a field) was called a wrong form of the workflow there, with the general line not drawn. A defect in the code of attempt 1: the new test was red first, then `isPublishRefusal` (`right-words.ts`) was repaired. It now looks at the object the problem stands at as well as the code.
++- The refusal and the draft's problems for somebody who may not edit workflows (no button): claimed in the report of attempt 1, not tested.
++- The way to the workflow by keyboard from "Versions", after a refused rollback.
++- The real editor of data sources in place of the probe section that stood for it.
++- Two draft problems of a workflow that read the same; a problem of a workflow the draft no longer has.
++
++Checks run on the final code:
++
++- `node autobuild/steps/tui04-checks.mjs tests packages/builder/test packages/i18n -- packages/builder/test/workflow-editor/publish-refusal.test.tsx=12 packages/builder/test/workflow-editor/draft-problems.test.tsx=4 packages/builder/test/workflow-editor/hidden-notice.test.tsx=8`: exit 0, "publish-refusal.test.tsx 14, draft-problems.test.tsx 6, hidden-notice.test.tsx 11"
++- `npx vitest run packages/builder/test packages/i18n`: Test Files 71 passed (71), Tests 1137 passed (1137)
++- `npx vitest run packages/server/test/workflows/publish-refusal-reader.test.ts apps/client/test/page-data-builder apps/client/test/builder-access`: Test Files 3 passed (3), Tests 26 passed (26)
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each
++
++## Done when, S09b
++
++- Eight shapes in words: `publish-refusal.test.tsx`, "says each missing right in words, by name, and no path, code or id"
++- Two refused workflows and another object's problem: "says two workflows in cards and another object’s problem in the line, each once"; other object alone: "draws the line for another object’s problem alone, also in the workflows section"
++- Each problem once, whatever its code: "says a function that is off in the card, and a field’s old type in the line, with no note beside them"
++- `too_many_active`: "says the limit of workflows that may be on"; unreadable: "says a general sentence for what cannot be read"
++- Refused rollback: "has the same cards, the rest in its line, and nothing after it succeeds"; "after a refused publish shows its cards once, and they go with a rollback that succeeds"
++- Cards kept by a reload and gone after the next success: "is kept by a reload and goes with the next success"
++- A data source refused by its own editor (`onRefused`): "has no card for a data source its own editor was refused, though the refusal names a workflow" (the real section "Data sources"; also after going to "Workflows")
++- Server's own message read by the screen: `publish-refusal-reader.test.ts` green
++- `role="alert"`, focus on the heading, keyboard to the workflow from another section: "is announced, takes the focus, and leads to the workflow by keyboard from any section" (from "Data"); after a rollback: "is announced, and leads from "Versions" to the workflow by keyboard"
++- Who may not edit workflows: "offers no way to the workflow to who may publish but not edit workflows"
++- No path, code or id in our sentences: asserted in the first test; `test/store/publish-issue-text.test.ts` unchanged and green
++- 390 px: "wraps a long name at 390 px". happy-dom has no layout, so this asserts the wrapping classes (`min-w-0`, `break-words`), not a measured scroll width
++
++## Done when, S09c
++
++- Draft problems of two workflows and another object, each once: `draft-problems.test.tsx`, "are said by name in their own list, and the rest in the general one, each once"; "leave no general list when nothing else is wrong"; "say a sentence once when two problems of a workflow read the same"; "stay in the general list for a workflow the draft no longer has"
++- Who may not edit workflows: "are read, without a way to the page, by who may not edit workflows"
++- The rename: `hidden-notice.test.tsx`, "says on the page, after a rename and before \"Publish\", that the role reads what is hidden"; body: "says what the server answers for a body that names something hidden" (the check is a stand-in); "counts a computed field over a hidden one", "counts the link field of a via"
++- No notice: "says nothing to who sees the field, a field only the draft has included"; "says nothing for a record type the answer lacks, or after a failed read"; "asks nothing and says nothing for" a run as the person, staff, without `config.publish`, a role without conditions
++- The notice names no field, type or value: asserted in the rename test
++- Keyboard from a problem to its workflow: `draft-problems.test.tsx`, "lead to their workflow by keyboard, from another section, also at 390 px" (390 px as above: classes, not measured)
++
++States per screen: loading: none of its own (the cards are drawn from data already held; the notice says nothing until it has an answer). Empty: nothing is drawn. Error: the refusal itself; a failed read gives no notice. No permission: no "Open the workflow" without `config.edit.workflows`, no notice without `config.publish`. Read-only: the cards only read.
++
++`git diff --stat` of the four builder files:
++
++```
++ packages/builder/src/Builder.tsx                  | 27 +++++++++++++++++---
++ packages/builder/src/context.tsx                  |  4 +++
++ packages/builder/src/store.ts                     | 19 +++++++++++---
++ packages/builder/src/versions/VersionsSection.tsx | 31 +++++++++++++++++------
++ 4 files changed, 66 insertions(+), 15 deletions(-)
++```
++
++The 15 removed lines are the ones the added code replaces: the two conditions of the builder's two lists, the two `describeError` calls of the store, and the one of the rollback with its import.
++
++NOT FROM BLOCKS: the workflow editor, refusals: the builder itself draws no block (docs/design/part-60.md section 2)
++NOT FROM BLOCKS: the workflow editor, what will be refused: the builder itself draws no block (docs/design/part-60.md section 2)
++
++Existing code: no search and no package (platform-specific screens). Used `workflowPublishRefusals`, `workflowValidationIssues`, `workflowDraftIssuesById`, `issueText`, `stepLabels`, `describeError`, `liveRoleDef`, `conditionFields`, `grantCatalogKey` and the `Alert` of `@erp/ui`.
++
++Deviations:
++- `store.ts` changed for two things: parting the general line, and `forgetRefusal()` (without it a rollback that succeeds left the cards of an earlier refusal).
++- `Builder.tsx` has more than the one line: `openWorkflow` and its state, the two new components, and the condition under which the general line is drawn in the section `workflows`.
++- `workflowEditor:issue.missing_ref` changed, so the tests of the editor that expect the old sentence expect the new one (inputs, recipients, run-as, step-tree, steps-connector, steps-messages, steps-records, trigger-form). Only the text.
++- `refused.test.tsx`: the case "a refusal of the publish check" expects the card, as the brief says.
++- The open workflow now stays open across a change of section (it lives in the builder's context).
++- `too_many_active` names the limit in words, without its number (the builder is not given it).
++- The `when` of a `via` branch is read by the notice, but a stored role cannot hold one (`accessRule` in `packages/config/src/format/schema.ts`), so no test covers it.
++- `versions.test.tsx` is unchanged; the rollback's tests are in `publish-refusal.test.tsx`.
++- `autobuild/state.json` and `autobuild/FINDINGS.md` were already modified when attempt 2 started and were not touched by it.
++
++Skipped: none. No browser test (S10); no browser seconds added.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 29a7e54ce4..2da8edc250 100644
+index 29a7e54ce4..724c104b59 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -16555,3 +16555,7 @@ The corrections of the payment events after their required review (R14c), decide
+@@ -16555,3 +16555,8 @@ The corrections of the payment events after their required review (R14c), decide
  ## Track TUI04: main 13d894911d merged after S09a (30 December 2026)
  
  - TUI04: from S09b on, a green run of GitHub on the draft pull request of the track takes the place of the local full verify of a step (order 1031); `autobuild/steps/tui04-checks.mjs` accepts it only when the commit holds exactly the code of the tree and every job is green. S09b and S09c are built and reviewed as one step (order 1031, point 2: same package, both small).
@@ -19,8 +101,9 @@ index 29a7e54ce4..2da8edc250 100644
 +- TUI04S09b: the text of `too_many_active` names the limit in words without its number, which the builder is not given; a `DraftStore.forgetRefusal` was added so that a rollback that succeeds takes the cards of an earlier refusal away.
 +- TUI04S09b: `workflowEditor:issue.missing_ref` now reads "… or you may not see it"; the existing tests that expect the old sentence expect the new one.
 +- TUI04S09c: the notice asks for the person's view of the draft only when the role's conditions name a field, and counts only fields the draft has; two draft problems of one workflow that read the same are said once.
++- TUI04S09b: which refusals the cards and the general line say, and the note of the section "Workflows" does not, is decided by the code and by the object the problem stands at: a `feature_off` a card says was said twice, and a `type_changed` of a field was called a wrong form of the workflow there.
 diff --git a/packages/builder/src/Builder.tsx b/packages/builder/src/Builder.tsx
-index 6a3e304a7c..f2a7d78670 100644
+index 6a3e304a7c..864289cd1a 100644
 --- a/packages/builder/src/Builder.tsx
 +++ b/packages/builder/src/Builder.tsx
 @@ -16,6 +16,9 @@ import { type BuilderSection, defaultSections } from './sections.ts';
@@ -65,7 +148,7 @@ index 6a3e304a7c..f2a7d78670 100644
          newBlockType,
          setNewBlockType,
          keyPrefix: own.keyPrefix,
-@@ -183,7 +197,11 @@ export function Builder({
+@@ -183,7 +197,13 @@ export function Builder({
              </nav>
            ) : null}
  
@@ -74,11 +157,13 @@ index 6a3e304a7c..f2a7d78670 100644
 +            <PublishRefusal refused={store.refused} />
 +          )}
 +          {store.error &&
-+          (previewing || section?.key !== 'workflows' || isPublishRefusal(store.refused)) ? (
++          (previewing ||
++            section?.key !== 'workflows' ||
++            isPublishRefusal(store.refused, store.objects)) ? (
              <p role="alert" data-slot="builder-error" className="text-sm text-destructive">
                {store.error}
              </p>
-@@ -193,11 +211,12 @@ export function Builder({
+@@ -193,11 +213,12 @@ export function Builder({
                {t('invalidSettings')}
              </p>
            ) : null}
@@ -558,7 +643,7 @@ index 0000000000..89d275b42b
 +  );
 +}
 diff --git a/packages/builder/src/workflow-editor/RefusedNote.tsx b/packages/builder/src/workflow-editor/RefusedNote.tsx
-index 93d96f2868..146f9400bd 100644
+index 93d96f2868..0af9e46f9d 100644
 --- a/packages/builder/src/workflow-editor/RefusedNote.tsx
 +++ b/packages/builder/src/workflow-editor/RefusedNote.tsx
 @@ -4,16 +4,7 @@ import { useTranslation } from '@erp/i18n';
@@ -593,7 +678,7 @@ index 93d96f2868..146f9400bd 100644
    const { store } = useBuilder();
    if (store.refusedCode === null && store.error === null) return null;
 +  // A refused publish is said by its cards and the builder's own line.
-+  if (isPublishRefusal(store.refused)) return null;
++  if (isPublishRefusal(store.refused, store.objects)) return null;
    // An error without a refusal: the draft could not be loaded again, after a publish for example.
    const reason =
      store.refusedCode === null ? 'notLoaded' : reasonOf(store.refusedCode, store.refused);
@@ -645,10 +730,10 @@ index 66aaf6a7f3..6e0df96941 100644
    const [said, setSaid] = useState('');
 diff --git a/packages/builder/src/workflow-editor/right-words.ts b/packages/builder/src/workflow-editor/right-words.ts
 new file mode 100644
-index 0000000000..90ecad638e
+index 0000000000..da2fd5e154
 --- /dev/null
 +++ b/packages/builder/src/workflow-editor/right-words.ts
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,178 @@
 +// A refused publish or rollback, as the screen says it: which of the server's problems are a
 +// workflow's own (the cards say those), what is left for the general line, and each missing right
 +// in words. No name is made up: a field or type the draft does not know is "something you may not
@@ -688,27 +773,43 @@ index 0000000000..90ecad638e
 +  'last_admin',
 +]);
 +
-+/** Whether the issues are those of a refused publish (a refused change is at `ops.<n>`). */
-+export const isPublishRefusal = (issues: readonly DraftIssue[]): boolean =>
-+  issues.some((i) => PUBLISH_CODES.has(i.code));
-+
 +export interface PartedRefusal extends WorkflowRefusals {
 +  /** The issues no card says. */
 +  others: DraftIssue[];
 +}
++
++/** Whether a workflow card (or the limit above the cards) says the issue. */
++const carded = (issue: DraftIssue, objects: readonly LiveObject[]): boolean =>
++  issue.path === 'objects'
++    ? issue.code === 'too_many_active'
++    : CARD_CODES.has(issue.code) &&
++      objects.some((o) => o.kind === 'workflow' && issue.path === `objects.${o.id}`);
++
++/**
++ * Whether the cards and the builder's general line say the refusal, so that the section's own note
++ * is silent: a code of the publish check, what a card says, or a problem at another object than a
++ * workflow (`type_changed` at a field). A refused change of a workflow is at `ops.<n>`, or at the
++ * workflow with a code of its form.
++ */
++export const isPublishRefusal = (
++  issues: readonly DraftIssue[],
++  objects: readonly LiveObject[],
++): boolean =>
++  issues.some(
++    (i) =>
++      PUBLISH_CODES.has(i.code) ||
++      carded(i, objects) ||
++      objects.some((o) => o.kind !== 'workflow' && `${i.path}.`.startsWith(`objects.${o.id}.`)),
++  );
 +
 +/** The issues of a refusal, parted into what the workflow cards say and what is left. */
 +export function partRefusal(
 +  issues: readonly DraftIssue[],
 +  objects: readonly LiveObject[],
 +): PartedRefusal {
-+  const carded = (issue: DraftIssue): boolean =>
-+    issue.path === 'objects'
-+      ? issue.code === 'too_many_active'
-+      : CARD_CODES.has(issue.code) &&
-+        objects.some((o) => o.kind === 'workflow' && issue.path === `objects.${o.id}`);
-+  const own = issues.filter(carded);
-+  return { ...workflowPublishRefusals(own, objects), others: issues.filter((i) => !carded(i)) };
++  const own = issues.filter((i) => carded(i, objects));
++  const others = issues.filter((i) => !carded(i, objects));
++  return { ...workflowPublishRefusals(own, objects), others };
 +}
 +
 +/**
@@ -813,16 +914,19 @@ index 0000000000..90ecad638e
 +}
 diff --git a/packages/builder/test/workflow-editor/draft-problems.test.tsx b/packages/builder/test/workflow-editor/draft-problems.test.tsx
 new file mode 100644
-index 0000000000..f3034335ee
+index 0000000000..af34430d7e
 --- /dev/null
 +++ b/packages/builder/test/workflow-editor/draft-problems.test.tsx
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,135 @@
 +// The draft's problems of workflows (TUI04S09c): by name and in words, with the way to the page;
 +// the builder's general list keeps everything else, each problem said once.
++import { createRegistry, registerStandardBlocks } from '@erp/blocks';
 +import { act } from 'react';
 +import { afterEach, describe, expect, it, vi } from 'vitest';
-+import type { Mounted } from '../forms/helpers.tsx';
++import { allGrants, Builder, type BuilderApi } from '../../src/index.tsx';
++import { type Mounted, mount } from '../forms/helpers.tsx';
 +import {
++  ALL_FEATURES,
 +  button,
 +  EVERY_MONDAY,
 +  focused,
@@ -881,6 +985,52 @@ index 0000000000..f3034335ee
 +    view = opened.view;
 +    expect(q(opened.host, 'draft-issues')).toBeNull();
 +    expect(q(opened.host, 'workflow-draft-problems')).not.toBeNull();
++  });
++
++  it('say a sentence once when two problems of a workflow read the same', async () => {
++    const same = [
++      { path: `objects.${ON_DEAL}.body.trigger.typeId`, code: 'missing_ref' },
++      { path: `objects.${ON_DEAL}.body.runAs.roleId`, code: 'missing_ref' },
++      { path: `objects.${EVERY_MONDAY}.body.runAs.roleId`, code: 'missing_ref' },
++    ];
++    const opened = await openWorkflows({ source: memorySource({ issues: same }) });
++    view = opened.view;
++    const sections = [...opened.host.querySelectorAll('[data-slot="draft-workflow"]')];
++    // Once for each workflow that has it.
++    expect(sections.map((s) => [...s.querySelectorAll('li')].map((l) => l.textContent))).toEqual([
++      ['Something it names no longer exists, or you may not see it.'],
++      ['Something it names no longer exists, or you may not see it.'],
++    ]);
++  });
++
++  it('stay in the general list for a workflow the draft no longer has', async () => {
++    const opened = await openWorkflows({
++      source: memorySource({ issues: issues.slice(0, 3), without: [EVERY_MONDAY] }),
++    });
++    view = opened.view;
++    const host = opened.host;
++    expect(host.querySelectorAll('[data-slot="draft-workflow"]')).toHaveLength(1);
++    const general = q(host, 'draft-issues') as HTMLElement;
++    expect(general.querySelectorAll('li')).toHaveLength(1);
++    expect(general.textContent).toContain('something_new');
++  });
++
++  it('are read, without a way to the page, by who may not edit workflows', async () => {
++    const grants = { ...allGrants(), 'config.edit.workflows': false };
++    const registry = createRegistry();
++    registerStandardBlocks(registry);
++    const api = {
++      me: { get: vi.fn(async () => ({ features: ALL_FEATURES, stage: 'ok' })) },
++      builder: {},
++    } as unknown as BuilderApi;
++    view = mount();
++    await view.render(
++      <Builder api={api} registry={registry} source={memorySource({ issues, grants })} />,
++    );
++    await settle();
++    const list = q(view.host, 'workflow-draft-problems') as HTMLElement;
++    expect(list.textContent).toContain('No step is marked as the first one.');
++    expect(list.querySelector('button')).toBeNull();
 +  });
 +
 +  it('lead to their workflow by keyboard, from another section, also at 390 px', async () => {
@@ -1205,26 +1355,35 @@ index b185253fe6..67aa693954 100644
      await show(checkOf([ours]), draw);
 diff --git a/packages/builder/test/workflow-editor/publish-refusal.test.tsx b/packages/builder/test/workflow-editor/publish-refusal.test.tsx
 new file mode 100644
-index 0000000000..8e519dea24
+index 0000000000..f5723b2fd6
 --- /dev/null
 +++ b/packages/builder/test/workflow-editor/publish-refusal.test.tsx
-@@ -0,0 +1,345 @@
+@@ -0,0 +1,400 @@
 +// A refused publish or rollback (TUI04S09b): one card per workflow with its problem in words and
 +// the way to its page, the rest in the builder's own line, each problem said once.
 +
 +import { createRegistry, registerStandardBlocks } from '@erp/blocks';
++import type { ConfigObject } from '@erp/config';
 +import { act } from 'react';
 +import { afterEach, describe, expect, it, vi } from 'vitest';
-+import { useBuilder } from '../../src/context.tsx';
-+import { Builder, type BuilderApi, defaultSections } from '../../src/index.tsx';
-+import type { BuilderSection } from '../../src/sections.ts';
++import { allGrants, Builder, type BuilderApi } from '../../src/index.tsx';
 +import type { VersionEntry } from '../../src/source.ts';
++import {
++  dialog,
++  FEATURES,
++  ORDERS,
++  object,
++  openBuilder,
++  ordersBody,
++  pressed,
++} from '../datasource-editor/helpers.tsx';
 +import { click, type Mounted, mount } from '../forms/helpers.tsx';
 +import {
 +  ALL_FEATURES,
 +  button,
 +  DEAL,
 +  EVERY_MONDAY,
++  FOUR,
 +  focused,
 +  memorySource,
 +  ON_DEAL,
@@ -1425,49 +1584,75 @@ index 0000000000..8e519dea24
 +    expect(q(host, 'builder-error')).toBeNull();
 +  });
 +
-+  it('has no card for a change whose editor takes the refusal itself', async () => {
-+    const source = memorySource();
-+    source.refuse = refusal(at(ON_DEAL, 'run_as_exceeds'));
-+    const taken = vi.fn();
-+    const Probe = () => {
-+      const { store } = useBuilder();
-+      return (
-+        <button
-+          type="button"
-+          onClick={() => void store.applyOps([{ op: 'remove', id: ON_DEAL }], taken)}
-+        >
-+          Try
-+        </button>
-+      );
-+    };
-+    const sections: BuilderSection[] = [
-+      {
-+        ...(defaultSections[0] as BuilderSection),
-+        key: 'probe',
-+        feature: undefined,
-+        Component: Probe,
-+      },
++  it('has no card for a data source its own editor was refused, though the refusal names a workflow', async () => {
++    const own = [
++      object(ORDERS, 'data_source', 'x_orders', ordersBody),
++      { ...(FOUR[0] as (typeof FOUR)[number]), kind: 'workflow', rev: 1 } as ConfigObject,
 +    ];
++    const opened = await openBuilder({ own, features: [...FEATURES, 'workflows.core'] });
++    view = opened.view;
++    const { host, source } = opened;
++    await pressed('Delete Orders');
++    source.refusal = refusal(at(ON_DEAL, 'run_as_exceeds'));
++    await pressed('Delete', dialog() as HTMLElement);
++    // The editor says it in its question, which stays open.
++    expect(dialog()?.textContent).toContain('The change could not be saved. Try again.');
++    expect(q(host, 'publish-refusal')).toBeNull();
++    expect(q(host, 'builder-error')).toBeNull();
++    await click(opened.tab('Workflows'));
++    await act(async () => {
++      await vi.waitFor(() => expect(q(host, 'workflows')).toBeTruthy(), { timeout: 10_000 });
++    });
++    await settle();
++    expect(q(host, 'publish-refusal')).toBeNull();
++    expect(q(host, 'workflow-refused')).toBeNull();
++  });
++
++  it('says a function that is off in the card, and a field’s old type in the line, with no note beside them', async () => {
++    const source = memorySource();
++    const { host } = await publishRefused(
++      refusal(at(ON_DEAL, 'feature_off', 'workflows.schedule')),
++      source,
++    );
++    expect(q(host, 'refused-workflow')?.textContent).toContain('switched off');
++    expect(q(host, 'builder-error')).toBeNull();
++    expect(q(host, 'workflow-refused')).toBeNull();
++
++    source.publish = vi.fn(async () => {
++      throw refusal(at(TITLE, 'type_changed'));
++    });
++    await click(button('Publish', host));
++    await settle();
++    expect(q(host, 'publish-refusal')).toBeNull();
++    expect(q(host, 'builder-error')?.textContent).toContain(`objects.${TITLE}: type_changed`);
++    expect(q(host, 'workflow-refused')).toBeNull();
++  });
++
++  it('offers no way to the workflow to who may publish but not edit workflows', async () => {
++    const grants = { ...allGrants(), 'config.edit.workflows': false };
++    const source = memorySource({ grants });
++    // Somebody else's change is in the draft.
++    const load = source.load;
++    source.load = vi.fn(async () => ({ ...(await load()), open: true }));
++    source.publish = vi.fn(async () => {
++      throw refusal(at(ON_DEAL, 'run_as_exceeds', [{ kind: 'grant', grant: 'customize' }]));
++    });
 +    const registry = createRegistry();
 +    registerStandardBlocks(registry);
-+    view = mount();
 +    const api = {
 +      me: { get: vi.fn(async () => ({ features: ALL_FEATURES, stage: 'ok' })) },
 +      builder: {},
-+    };
-+    await view.render(
-+      <Builder
-+        api={api as unknown as BuilderApi}
-+        registry={registry}
-+        source={source}
-+        sections={sections}
-+      />,
-+    );
++    } as unknown as BuilderApi;
++    view = mount();
++    const { host } = view;
++    await view.render(<Builder api={api} registry={registry} source={source} />);
 +    await settle();
-+    await click(button('Try', view.host));
++    await click(button('Publish', host));
 +    await settle();
-+    expect(taken).toHaveBeenCalledTimes(1);
-+    expect(q(view.host, 'publish-refusal')).toBeNull();
++    const card = q(host, 'refused-workflow');
++    expect(card?.textContent).toContain('Tell sales');
++    expect(card?.textContent).toContain('The permission “Customize”');
++    expect(card?.querySelector('button')).toBeNull();
 +  });
 +
 +  it('wraps a long name at 390 px', async () => {
@@ -1552,6 +1737,26 @@ index 0000000000..8e519dea24
 +    await click(button('Workflows', host));
 +    await settle();
 +    expect(q(host, 'publish-refusal')).toBeNull();
++  });
++
++  it('is announced, and leads from "Versions" to the workflow by keyboard', async () => {
++    const source = withVersions(memorySource(), versions);
++    const opened = await openWorkflows({ source });
++    view = opened.view;
++    const host = opened.host;
++    await click(button('Versions', host));
++    await settle();
++    source.rollback.mockRejectedValueOnce(refusal(at(EVERY_MONDAY, 'run_as_exceeds')));
++    await rollBack(host);
++    expect(q(host, 'publish-refusal')?.getAttribute('role')).toBe('alert');
++    await press(button('Open the workflow Weekly summary', host), 'Enter');
++    await act(async () => {
++      await vi.waitFor(() => expect(q(host, 'workflow-page')).toBeTruthy(), { timeout: 10_000 });
++    });
++    await settle();
++    const title = q(host, 'workflow-page')?.querySelector('h2');
++    expect(title?.textContent).toBe('Weekly summary');
++    expect(focused()).toBe(title);
 +  });
 +});
 diff --git a/packages/builder/test/workflow-editor/recipients.test.tsx b/packages/builder/test/workflow-editor/recipients.test.tsx
