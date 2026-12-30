@@ -35,6 +35,10 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
   meter_due:
     'the AI use beyond the allowance that is due, per tenant and month (migration 0670): its id only says where a page starts, answers amounts, plan key, customer and subscription id, writes nothing',
+  ads_due_tenants:
+    'the tenants of one tenant database due for a run of advertising, each moved 10 minutes ahead (migration 4115): takes a kind, a limit, a database id and the time, answers tenant ids',
+  ads_platform_state:
+    'whether an advertising platform is stopped, sealed or in a breaker (migration 4117): takes a platform and the time, answers three booleans of no tenant',
 };
 
 /** A running test of the platform, data of no tenant, which `world.ts` plants for the calls below. */
@@ -2016,6 +2020,146 @@ export const functions: PlatformInputs = {
   door_clean: {
     args: [
       { type: 'int', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  // The due runs of advertising (TADSS05a, migration 4115). Put, begin and done trust the tenant id
+  // the server passes, as `billing_set_past_due` does; B's ids of another kind name no tenant
+  // (TENANT_NOT_FOUND, or no row) and change nothing. What B's own id reaches is written down in
+  // client-functions.test.ts (CF-8, TADSS05a), rolled back.
+  ads_due_put: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'watch' },
+      { type: 'timestamptz', value: () => '2100-01-01T00:00:00Z' },
+    ],
+  },
+  ads_due_begin: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'watch' },
+    ],
+  },
+  ads_due_done: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'watch' },
+      { type: 'timestamptz', value: () => '2100-01-01T00:00:00Z' },
+    ],
+  },
+  // Names tenants of a whole database (ACROSS_TENANTS): its own case in platform-api.test.ts, in a
+  // transaction that is rolled back. No tenant is in the database named here.
+  ads_due_tenants: {
+    args: [
+      { type: 'text', value: () => 'watch' },
+      { type: 'int', value: () => 1 },
+      { type: 'text', value: () => 'k1-none' },
+      { type: 'timestamptz', value: () => null },
+    ],
+  },
+  // The limits over all tenants (TADSS05b, migration 4117). The four that take a tenant id trust
+  // the one the server passes; B's ids of another kind name no tenant, so they write nothing. What
+  // B's own id reaches is written down in client-functions.test.ts (CF-8, TADSS05b), rolled back.
+  // `ads_platform_state` takes none (ACROSS_TENANTS): its own case in platform-api.test.ts.
+  ads_platform_state: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'timestamptz', value: () => null },
+    ],
+  },
+  ads_exposure_put: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'bigint', value: () => 0 },
+      { type: 'boolean', value: () => true },
+    ],
+  },
+  ads_budget_note: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'bigint', value: () => 0 },
+    ],
+  },
+  ads_failure_note: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'timestamptz', value: () => null },
+    ],
+  },
+  ads_breaker_open: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'over_limit' },
+      { type: 'timestamptz', value: () => null },
+    ],
+  },
+  // The routes of advertising (TADSS05c, migration 4119). The world plants for each tenant the held
+  // route google / account / `k1-ads-<tenant id>`; account and claim id are the id of its record.
+  // With B's tenant id and A's key a put is `taken` and a release finds no row of B's; with A's
+  // tenant id and B's key the same, also under B's claim id. An id of B that names no tenant is
+  // TENANT_NOT_FOUND, or names a key nobody holds (A may claim it as its own).
+  ads_route_put: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'text', value: () => 'account' },
+      {
+        type: 'text',
+        value: (t) => `k1-ads-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.recordId },
+      { type: 'uuid', value: (t) => t.recordId },
+      { type: 'timestamptz', value: () => null },
+    ],
+  },
+  ads_route_remove: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'text', value: () => 'account' },
+      {
+        type: 'text',
+        value: (t) => `k1-ads-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId'] },
+      { type: 'timestamptz', value: () => null },
+      { type: 'boolean', value: () => false },
+      { type: 'boolean', value: () => true },
+    ],
+  },
+  // Found by the platform's id alone, like `schedule_route_find`: B's key answers B's tenant and
+  // account id, nothing else.
+  ads_route_find: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'text', value: () => 'account' },
+      {
+        type: 'text',
+        value: (t) => `k1-ads-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'timestamptz', value: () => null },
+    ],
+    trusted: ['tenantId'],
+  },
+  // B's own id answers B's routes (CF-8, TADSS05c), and its old released rows would go, as with
+  // every function that trusts the tenant id the server passes; B's one route is held and stays.
+  ads_routes_of: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  ads_routes_clear: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'timestamptz', value: () => null },
     ],
   },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the

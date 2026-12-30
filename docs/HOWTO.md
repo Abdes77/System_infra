@@ -1007,6 +1007,14 @@ feature), and for closed ones when the job says `account: 'settles'`. The run ha
    after the database woke, after a write, and an hour after its last run. Read the handler before
    you set it. Never set it for work that comes from outside or from the calendar (a mailbox, a
    token that runs out, a daily summary): leave it out, and the database wakes for the schedule.
+6. Few tenants due at a time: add `due: (limit, databaseId) => Promise<string[]>`, the tenants of
+   that database to run for (`dueLimit`: 1 to 1,000, default 200); all tenants are not walked then.
+   A send is dropped while the tenant's last run waits or runs: keep the wake-up in your own table.
+   `due` is asked after the claim, and what it names is a hint: a job goes only to an active tenant
+   of that database that has the job's feature, never to a closed one (also for `account:
+   'settles'`), and to one whose account is not open only when the job `records` or `settles`.
+   Without `mayWait` such a schedule wakes a sleeping dedicated database like any other, and for
+   that question the tenants of the database are walked.
 
 ## Loop over tenants or databases in client code
 

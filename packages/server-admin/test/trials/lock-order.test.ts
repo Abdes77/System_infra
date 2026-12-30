@@ -165,6 +165,27 @@ describe('two staff transactions on one tenant', () => {
        values ('google', now() + interval '1 day', $1::uuid, 1)`,
       [tenantId],
     );
+    await sql(
+      `insert into platform.ads_due (tenant_id, kind, due_at, woken)
+       values ($1::uuid, 'watch', now() + interval '1 day', false)`,
+      [tenantId],
+    );
+    await sql(
+      'insert into platform.ads_exposure (tenant_id, worst_usd_cents) values ($1::uuid, 0)',
+      [tenantId],
+    );
+    // Older than what the breaker counts, younger than what a clean-up of another file removes.
+    await sql(
+      `insert into platform.ads_failures (platform, tenant_id, at)
+       values ('amazon', $1::uuid, now() - interval '1 hour')`,
+      [tenantId],
+    );
+    await sql(
+      `insert into platform.ads_routes
+         (platform, kind, external_id, tenant_id, account_id, claim_id, claimed_at, held_since)
+       values ('amazon', 'account', $1::text, $1::uuid, $1::uuid, $1::uuid, now(), now())`,
+      [tenantId],
+    );
     // Every table that names a tenant, so that one a later deletion adds is looked at too.
     const tables = await sql<{ name: string }>(
       `select c.relname as name from pg_class c
@@ -185,7 +206,11 @@ describe('two staff transactions on one tenant', () => {
     expect(Object.keys(before)).toEqual(
       expect.arrayContaining([
         'ads_alarms',
+        'ads_due',
+        'ads_exposure',
+        'ads_failures',
         'ads_pace_tenants',
+        'ads_routes',
         'tenant_billing',
         'tenant_overrides',
       ]),

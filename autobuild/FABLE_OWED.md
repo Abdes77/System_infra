@@ -734,3 +734,26 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | TIMPVM | TIMPVMS03 (review) | independent review of the connector `microsoft_contacts`: the sign-in to Microsoft (addresses, scopes, refresh and rotation), only GET, only the fixed host, links cut to their token (runs on Opus at high) | 3e3fb9aa2, 9cfa0ae61 |
 | TIMPUR | TIMPURS01B (review) | the last part of the required review of a guard of part 44: limits of time and memory, damaged files, deliberate breaks against the tests (the Fable review ended early after the main part; these run on Opus at high). The review of the next step on the same guard, S01C, covers them again | the commit is named when it is in main |
 | TIMPUR | TIMPURS01C (review) | the required review of a guard of part 44, the step after S01B (runs on Opus at high: the Fable review of S01B ended early on this kind of work) | the commit is named when it is in main |
+
+## Track TADS: advertising server core
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TADS | TADSS06 | second look at the change of `runSchedules` (which tenants get a job) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS06'` |
+| TADS | TADSS03a | second look at the tables `ads_settings`, `ads_accounts`, `ads_limits`, `ads_months` (tenant isolation, what bounds spending) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS03a'` |
+| TADS | TADSS03b | second look at the tables `ads_plans`, `ads_plan_versions`, `ads_changes` (tenant isolation, a change sent twice) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS03b'` |
+| TADS | TADSS04 | second look at the tables `ads_objects`, `ads_budget_days`, `ads_assets`, `ads_figures`, `ads_reads` (tenant isolation) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS04'` |
+| TADS | TADSS05a | second look at `ads_due`, the clock check (`ads_test_clock`) and their definer functions (ids over all tenants) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS05a'` |
+| TADS | TADSS15a | second look at the transitions of the journal (a change sent twice or lost) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS15a'` |
+| TADS | TADSS12a | second look at the split, the frozen rates, the ceiling and the reading of funds (money); `budgetTotal` with the share of lead finding, `budgetShareChanged`, `lockSettings` (independent review done on Opus at high) | `git log --oneline --grep '^TADSS12a'` |
+| TADS | TADSS05b | second look at `ads_exposure_put`, `ads_failure_note`, `ads_breaker_open`, `ads_platform_state` (limits over all tenants), and that the hint `budget_usd_cents` never counts as exposure (independent review done on Opus at high) | `git log --oneline --grep '^TADSS05b'` |
+| TADS | TADSS05c | second look at `platform.ads_routes` with `held_since`, `released_at`, `kept_closed` and the 2 minutes after a release (who holds a route and since when: no tenant gets the leads of the one before), and its definer functions, and `lost` (a new hold after the tenant lost control, also for the same tenant) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS05c'` |
+| TADS | TADSS11a | second look at `accounts/` (one account, one tenant); the identities of TikTok and LinkedIn (independent review done on Opus at high) | `git log --oneline --grep '^TADSS11a'` |
+| TADS | TADSS10a | second look at `owned` (whose object a request names); one source for each id, and no composed id from parts of two rows (independent review done on Opus at high) | `git log --oneline --grep '^TADSS10a'` |
+| TADS | TADSS19b | second look at the stop, seal, breaker and exposure command (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS19b'` |
+| TADS | TADSS22a | second look at `figures_read_at`, the archive of spending (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS22a'` |
+| TADS | TADSS00 | second look at the free half as a whole (tenant isolation, lock order) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS00'` |
+| TADS | TADSS02d | second look at the guard's own rule for what lowers (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS02d'` |
+| TADS | TADSS04b | second look at what a customer's export holds of the platforms' fees, and at the table's isolation (independent review done on Opus at high) | `git log --oneline --grep '^TADSS04b'` |
+| TADS | cap rule, ninth round | second look at contract section 12 (money): the floor of what counts as spent, the comparison that proves a new counter, the excuses S1, S8 and S10 of the models (independent review done on Opus at high) | `autobuild/reports/cap-rule/review-round-9.md` |
+| TADS | TADSS15b | second look at the entrance of the journal and `stopIn` (isolation, a change sent twice, the stop), who may use the basis `runner` (independent review done on Opus at high) | `git log --oneline --grep '^TADSS15b'` |

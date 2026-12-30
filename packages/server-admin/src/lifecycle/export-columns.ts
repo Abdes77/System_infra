@@ -21,14 +21,37 @@ export const EXPORT_RULE = 1;
 /** The columns of each table that an archive holds, separated by a space. One line a table. */
 export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   activity: 'tenant_id id type_id record_id kind actor_user_id at data',
+  ads_accounts:
+    'tenant_id id origin connection_id platform external_id parent_external_id identity_id name currency time_zone status closed_at mode usable payable needs needs_who needs_from stopped_at stop_cause paused_until_fixed resume_plan cap_minor spent_archived_minor opened_at first_active_at structure_read_at figures_read_at figures_through booked_through access_error_at next_watch_at created_at updated_at',
+  ads_assets:
+    'tenant_id account_id kind asset_key platform_id label state country found_at created_at updated_at',
+  ads_budget_days: 'tenant_id object_id day max_minor created_at updated_at',
+  ads_changes:
+    'tenant_id id account_id plan_id change_key action basis reason raising state wait_reason cancel_reason attempt unapplied first_sent_at sent_at read_back_at missing_reads next_at partial open_step joined_to guard before external_id error need need_who need_since holds_account approved_by approved_at decided_by_staff undo_of created_at updated_at',
   ads_charges:
     'tenant_id id purpose period through_month budget_minor media_minor fee_minor fee_bp tax_minor currency stripe_invoice_id state tries next_at lease_until synced_at error_code created_at updated_at paid_at',
+  ads_figures:
+    'tenant_id account_id day level external_id spend_minor impressions clicks platform_leads platform_value_minor read_at created_at updated_at',
   ads_funding:
     'tenant_id budget_minor wanted_minor currency next_budget_minor next_from renew refund_after stopped_at fee_bp_override agreed_at agreed_by agreed_fee_bp agreed_budget_minor created_at updated_at alarms',
   ads_funds:
     'tenant_id id source_key kind media_minor fee_minor tax_minor currency account_id day charge_id created_at updated_at',
+  ads_limits:
+    'tenant_id scope_id amount_minor currency set_by set_at peak_month peak_minor split_minor base_minor created_at updated_at',
+  ads_months: 'tenant_id month currency rates created_at updated_at',
+  ads_objects:
+    'tenant_id id account_id kind external_id parent_id marker ours plan_id plan_key status review review_reasons daily_minor lifetime_minor shared_budget_id end_day plan_last_day budget_since budget_previous_max end_day_moved edits paused_by final_url content_hash data first_seen_at seen_at changed_at unconfirmed_since budget_alarm_on created_at updated_at',
+  ads_plan_versions:
+    'tenant_id plan_id version plan hash source problems facts by created_at updated_at',
+  ads_plans: 'tenant_id id status current_version running_version created_at updated_at',
+  ads_platform_fee_days:
+    'tenant_id account_id day country spend_minor known currency customer_minor customer_rate_ppm read_at created_at updated_at',
+  ads_reads:
+    'tenant_id account_id kind day wanted_until lease_until complete_at failures last_error created_at updated_at',
   ads_refunds:
     'tenant_id id charge_id media_minor fee_minor tax_minor currency cause via refund_minor credit_minor state stripe_credit_note_id stripe_refund_id error_code next_at synced_at created_at updated_at',
+  ads_settings:
+    'tenant_id state only_platform terms_version terms_by terms_at country_fees_at percent_on_all_at mode budget_minor budget_currency ceiling_minor ceiling_currency stopped_at stopped_by stopped_by_staff stop_reason domains bindings run_role_id version created_at updated_at',
   ai_conversations:
     'tenant_id id user_id title access_digest closed_at closed_reason message_count tokens created_at updated_at expires_at',
   ai_messages:
@@ -258,8 +281,45 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
 
 /** The columns that no archive holds, with the reason. */
 export const COLUMNS_LEFT_OUT: readonly { table: string; column: string; reason: string }[] = [
+  {
+    table: 'ads_accounts',
+    column: 'cap_reading',
+    reason: 'what our app noted of a counter at the platform, made for our app',
+  },
+  { table: 'ads_changes', column: 'error_message', reason: "the platform's words, for staff only" },
+  {
+    table: 'ads_changes',
+    column: 'noted',
+    reason: 'what the sending noted about the platform for staff',
+  },
+  {
+    table: 'ads_changes',
+    column: 'steps',
+    reason: "a platform's raw answers, addresses that work by themselves among them",
+  },
   { table: 'ads_charges', column: 'payment_url', reason: 'who knows it can open the payment page' },
   { table: 'ads_funds', column: 'note', reason: 'no secret: words of our staff for our own books' },
+  {
+    table: 'ads_platform_fee_days',
+    column: 'fee_minor',
+    reason: "what a platform's fee cost us; what the customer paid is customer_minor",
+  },
+  {
+    table: 'ads_platform_fee_days',
+    column: 'rate_ppm',
+    reason: "the rate of a platform's fee to us",
+  },
+  { table: 'ads_reads', column: 'cursor', reason: 'page marks of a platform, made for our app' },
+  {
+    table: 'ads_reads',
+    column: 'report_id',
+    reason: 'a report under way at a platform, made for our app',
+  },
+  {
+    table: 'ads_settings',
+    column: 'port_owed',
+    reason: 'what our app still has to tell its own payment part',
+  },
   { table: 'api_keys', column: 'secret_hash', reason: 'hash of the secret of an API key' },
   { table: 'files', column: 'bytes', reason: 'no secret: the bytes are the entries files/<id>' },
   { table: 'inbox_channels', column: 'secret_box', reason: 'sealed secrets of a channel' },
@@ -358,6 +418,32 @@ const CALLER_KEY = {
  * of a staff member (null stays null), nothing for the hash of a token.
  */
 export const REPLACED_VALUES: readonly { table: string; column: string; sql: string }[] = [
+  {
+    // Above an account that we opened stands our own manager account (`accounts/managed.ts`).
+    table: 'ads_accounts',
+    column: 'parent_external_id',
+    sql: `case when t."origin" <> 'managed' then t."parent_external_id" end`,
+  },
+  // Only staff approve and decide (Q41.1159).
+  { table: 'ads_changes', column: 'approved_by', sql: staffWord('approved_by') },
+  { table: 'ads_changes', column: 'decided_by_staff', sql: staffWord('decided_by_staff') },
+  {
+    table: 'ads_plan_versions',
+    column: 'by',
+    sql: `case when t."source" = 'staff' and t."by" is not null then 'staff' else t."by"::text end`,
+  },
+  {
+    // What staff wrote about their own stop is for staff.
+    table: 'ads_settings',
+    column: 'stop_reason',
+    sql: `case when not t."stopped_by_staff" then t."stop_reason" end`,
+  },
+  {
+    table: 'ads_settings',
+    column: 'stopped_by',
+    sql: `case when t."stopped_by_staff" and t."stopped_by" is not null then 'staff'
+      else t."stopped_by"::text end`,
+  },
   ...AUDIT_VALUES.map((v) => ({ table: 'audit_log', ...v })),
   ...AUDIT_VALUES.map((v) => ({ table: 'audit_log_v2', ...v })),
   { table: 'command_log', column: 'actor_staff_id', sql: staffWord('actor_staff_id') },

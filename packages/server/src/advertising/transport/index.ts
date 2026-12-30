@@ -22,11 +22,13 @@ import {
   sendThrough,
 } from './connected.ts';
 import { ourCenterFor } from './discovery.ts';
+import { isFiguresRead } from './figures-read.ts';
 import { managedSource } from './managed.ts';
 import { paceKeyOf } from './pacing.ts';
 import { isPageId, sendAsPage } from './page.ts';
 import type { BuiltAdsPlatform } from './platforms.ts';
 import { staysInAccount } from './reach.ts';
+import { readsBack } from './read-back.ts';
 import { onlyReduces } from './reduces.ts';
 import { checkRequest, copyOf } from './request.ts';
 import type { AdsPlatform, WireRequest, WireResponse } from './wire-types.ts';
@@ -64,6 +66,10 @@ export interface SendInput {
   cost?: number;
   /** 'safety' skips the tenant's share and may use the reserve, never more than the platform's limit. */
   priority?: 'normal' | 'safety';
+  /** Our change whose pause this read looks for. It proves nothing: the door asks the journal. */
+  readBackOf?: string;
+  /** This read is of the account's spending. It proves nothing: the door has its own list. */
+  readsFigures?: true;
 }
 export type SendAnswer =
   | { kind: 'answered'; response: WireResponse }
@@ -127,7 +133,13 @@ async function sendForRow(
   const { db, actor, hosts, request, cost, priority } = input;
   // A pause or a removal leaves whatever the plan or the billing stage is; all else below holds for it.
   const reduces = onlyReduces(row.platform, request);
-  const closed = await closedFor(db.tenantId, row.platform, row.origin, reduces);
+  let closed = await closedFor(db.tenantId, row.platform, row.origin, reduces);
+  // So does a read for a purpose that the caller names and the door itself proves.
+  const isProven =
+    closed?.reason === 'feature_off' &&
+    as === undefined &&
+    ((await readsBack(input, row)) || (await isFiguresRead(input, row)));
+  if (isProven) closed = await closedFor(db.tenantId, row.platform, row.origin, true);
   if (closed !== null) return closed;
   // `closedFor` lets only a platform that is built pass.
   const platform = row.platform as BuiltAdsPlatform;
@@ -154,7 +166,7 @@ async function sendForRow(
   const source =
     connectionId === null
       ? await managedSource(platform, row)
-      : connectionSource({ db, actor, platform, connectionId, reduces });
+      : connectionSource({ db, actor, platform, connectionId, reduces: reduces || isProven });
   if ('kind' in source) return source;
   const { tenantId } = db;
   const paceKey = paceKeyOf(platform, row.externalId, request.url);

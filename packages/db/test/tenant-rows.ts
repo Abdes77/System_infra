@@ -1388,6 +1388,120 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       trial_id: '00000000-0000-0000-0000-000000000000',
     },
   }),
+  // Advertising (TADS, migrations 4110 and 4111). A connected account: a tenant has at most one
+  // managed one per platform, so two rows of this factory can stand side by side.
+  ads_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  ads_accounts: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      origin: 'connected',
+      connection_id: newId(),
+      platform: 'google',
+      external_id: newId(),
+      currency: 'EUR',
+      time_zone: 'Europe/Berlin',
+      status: 'active',
+    },
+  }),
+  ads_limits: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      scope_id: newId(),
+      amount_minor: 50_000,
+      currency: 'EUR',
+      set_by: 'tenant',
+      set_at: '2030-01-01T00:00:00Z',
+    },
+  }),
+  ads_months: (tenantId) => ({ row: { tenant_id: tenantId, month: '2030-01', currency: 'EUR' } }),
+  // Migration 4112: a plan never launched, its first version, and a change ready to be claimed.
+  ads_plans: (tenantId) => ({ row: { tenant_id: tenantId, id: newId(), current_version: 1 } }),
+  ads_plan_versions: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      plan_id: newId(),
+      version: 1,
+      plan: { campaigns: [] },
+      hash: createHash('sha256').update(newId()).digest('hex'),
+      source: 'staff',
+      problems: [],
+      facts: {},
+    },
+  }),
+  ads_changes: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      account_id: newId(),
+      change_key: createHash('sha256').update(newId()).digest('hex'),
+      action: { kind: 'set_status', objectId: newId(), planKey: null, status: 'paused' },
+      basis: { kind: 'staff', requestId: newId() },
+      reason: { code: 'test', figures: {} },
+      raising: false,
+      state: 'ready',
+    },
+  }),
+  // Migrations 4113 and 4114: a person's campaign as a list showed it, a budget and a figure of one
+  // day, a place that was found, and a reading not begun.
+  ads_objects: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      account_id: newId(),
+      kind: 'campaign',
+      external_id: newId(),
+      ours: false,
+      status: 'active',
+      first_seen_at: '2030-01-01T00:00:00Z',
+    },
+  }),
+  ads_budget_days: (tenantId) => ({
+    row: { tenant_id: tenantId, object_id: newId(), day: '2030-01-01', max_minor: 2_000 },
+  }),
+  ads_assets: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      account_id: newId(),
+      kind: 'place',
+      asset_key: newId(),
+      platform_id: '1014895',
+      state: 'ready',
+      found_at: '2030-01-01T00:00:00Z',
+    },
+  }),
+  ads_figures: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      account_id: newId(),
+      day: '2030-01-01',
+      level: 'campaign',
+      external_id: newId(),
+      spend_minor: 1_250,
+      impressions: 900,
+      clicks: 14,
+      platform_leads: 1.5,
+      read_at: '2030-01-02T00:00:00Z',
+    },
+  }),
+  ads_reads: (tenantId) => ({
+    row: { tenant_id: tenantId, account_id: newId(), kind: 'structure' },
+  }),
+  // Migration 4116: 5 % on a day's spending in a country the platform names, all of it our cost.
+  ads_platform_fee_days: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      account_id: newId(),
+      day: '2030-01-01',
+      country: 'AT',
+      spend_minor: 10_000,
+      known: true,
+      rate_ppm: 50_000,
+      fee_minor: 500,
+      currency: 'EUR',
+      read_at: '2030-01-02T00:00:00Z',
+    },
+  }),
   // A user with a layer of their own (TUP5, migration 4700); every mark has its default.
   personal_users: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
 };

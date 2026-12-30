@@ -12733,6 +12733,8 @@ use, the one in use before it and imports newer than the one in use.
 - `accounts.ts`: the second look at which accounts, objects and identities a finished request names.
 - `reach.ts`: what an account under our manager may ask at all, method and path per platform.
 - `reduces.ts`: whether a request can only reduce spending (a pause or a removal).
+- `read-back.ts`: whether a request is the read-back of a pause of ours that is under way.
+- `figures-read.ts`: whether a request reads the spending of an account the workspace holds.
 - `request.ts`: the shape of a finished request (address, hosts, placeholders, body).
 - `secrets.ts`: the secret values of a request and every form they can come back in; cleaning of answers.
 - `pacing.ts`: pacing, stops and `noteRate`.
@@ -12747,7 +12749,7 @@ use, the one in use before it and imports newer than the one in use.
 Nothing is sent when a step fails. Never call a door inside a database transaction.
 
 1. Load the account with `account.load(db, account.id)`; else `no_account`.
-2. Features of the tenant: `advertising.core`, `advertising.<platform>`, and `advertising.managed` (managed) or `connectors.core` and `connectors.oauth` (connected); else `feature_off`. A request that `onlyReduces` proves to be a pause or a removal skips this step and no other.
+2. Features of the tenant: `advertising.core`, `advertising.<platform>`, and `advertising.managed` (managed) or `connectors.core` and `connectors.oauth` (connected); else `feature_off`. A request that `onlyReduces` proves to be a pause or a removal skips this step and no other. So do two reads, only at `sendWire` and only after this step said `feature_off` ("Two reads without the features" below).
 3. `platformAvailable` (else `not_available`), then the registered stop (else `platform_stopped`).
 4. The shape of the request (`request.ts`) and the account (`accountOf`, `objects`, `accounts.ts`, and for a managed row `reach.ts`); else `wrong_account` with an alarm, or a `TypeError` with a fixed text.
 5. The credential, chosen by the row's `origin` alone.
@@ -12795,6 +12797,13 @@ A stop holds per platform and account after HTTP `429` or `noteRate` (`retry-aft
 ### A pause at every billing stage
 
 `reduces.ts` lists the exact method, address, headers and body of the wires' `setStatus` pauses and removals. Such a request leaves whatever the plan or the billing stage is. A budget, a bid, an end day, Google's criteria of an ad group or campaign, the end of a Microsoft insertion order or Google account budget and Meta's `DELETED` keep the feature check.
+
+### Two reads without the features
+
+The caller names the purpose, which proves nothing; the door proves it. Each has its own list of whole requests (method, address, query, header names and body, word for word), never the HTTP method alone. Steps 3 to 9 hold for both as for every request, a connection's token is used while it lives and never renewed, and with the features there nothing below is asked.
+
+- **The read-back of a pause under way** (`SendInput.readBackOf`, the id of our change; `read-back.ts`): the read of one campaign. `tenant.ads_changes` of the workspace must have that change, of this account and this campaign, setting `paused` or `removed`, in state `sending` or `unknown` with an `open_step`. One thing of that list is not word for word: the fields of Google's query may stand in any order, each once and no other, because its wire does not promise their order.
+- **The spending figures of an account the workspace holds** (`SendInput.readsFigures`; `figures-read.ts`): the wires' figures of the levels account and campaign. `platform.ads_routes` must give the account to this workspace and this row; the kept route of a closed managed account counts, one given back does not. Microsoft's poll and download leave only while `tenant.ads_reads` has a report of the account under way, for the poll that very report.
 
 **Not solved:** a connected account whose token has run out cannot be paused once the plan has no advertising, because the refresh in `connectors/` asks for the features (TADH-F8 in `autobuild/FINDINGS.md`). A Google keyword and a Microsoft insertion order keep the feature check.
 
@@ -16509,6 +16518,132 @@ changed: `docs/HOWTO.md`, "Move the posting wire of Meta to a new API version".
 **Live check.** `tools/posts/live-meta.mjs` asks the open questions against a Page of our own
 (`docs/HUMAN_TODO.md`, 12.TPO-8); it was not run against Meta.
 
+## Advertising: the server core (track TADS)
+
+What stands so far is the free half (steps up to TADSS00): everything that needs neither `@erp/ads` (track TADK) nor
+the door to the platforms (`packages/server/src/advertising/transport/`, track TADH). Nothing is sent to a platform and
+no procedure and no job exists yet: nothing but tests calls `clearOld`, `tidyRoutes` or a reading. The design is
+`docs/design/part-41.md`; the code is `packages/server/src/advertising/`.
+
+| Folder | What it does |
+|---|---|
+| `core/` | the only clock (`clock.ts`), the tenant's lock (`settings.ts`), what is kept and the only deletes (`keep.ts`), whether an id is the tenant's own (`owned.ts`), the terms (`terms.ts`) |
+| `accounts/` | the account rows and their locks (`rows.ts`), their life (`life.ts`), managed ones (`managed.ts`), the routes (`routes.ts`) |
+| `limits/` | ceiling, budget, split, exchange rates of a month, money received and not booked |
+| `changes/journal.ts` | the only code that moves a change from state to state |
+| `changes/write.ts` | the only code that adds a change: `writeChanges` checks form, key, account, object and plan, and writes each once; `runnerBasis` numbers the runner's second change of a day |
+| `changes/propose.ts` | `proposeChanges`: what plans, policies, tests and staff hand in, at most 200 at once |
+| `changes/stop.ts` | `stopIn`, the one stop; `pauseCampaign`, `removeLeaving`, `endSystemStop`. They only close |
+| `sync/` | pages of a list (`pages.ts`) and the figures read (`figures-store.ts`) |
+| `report/` | spending, leads and customers, one function for tenant and staff |
+| `funds-port.ts`, `share-port.ts` | what the money (TADY) and lead finding (part 39) register at the start; without them there is no managed money and no share |
+| `funds-view-port.ts` | what a budget costs before it is paid, and a charge that never takes more than the total the person was shown (TADY); without it nothing managed is quoted or charged |
+| `limits/cap-units.ts`, `limits/balance.ts` | per platform, whether the unit of its account limit is confirmed (TADR) and the prepaid balance (TADM); without a filler: not confirmed, not known |
+| `changes/checks.ts` | `CLAIM_CHECKS`: what later tracks may hold back in the claim; never a pause, a removal or what lowers spending |
+| `core/needs.ts`, `core/platform-states.ts` | what each track says a person must do, and how a platform without an account stands; links come only from registered lines |
+
+**Tables** (tenant schema, all protected, no foreign key: ids inside a tenant are checked in code):
+
+| Table (migration) | What a row is | Who writes it now |
+|---|---|---|
+| `ads_settings` (4110) | the tenant: state, mode, wanted budget, own ceiling, terms | `lockSettings` makes the row; `setCeiling` |
+| `ads_accounts` (4110) | an advertising account; it is never deleted | `registerManagedAccount`; `accounts/life.ts` (status, facts, access errors); `completeRead` (`figures_read_at`, `figures_through`); `clearOld` (`spent_archived_minor`); `stopIn` and `endSystemStop` (`stopped_at`, `stop_cause`) |
+| `ads_limits` (4111) | the limit of a month: `scope_id` is an account, or the tenant itself for the budget in force. No row: nothing may spend | `limits/split.ts`; the budget in force comes with `setBudget` (TADSS12b) |
+| `ads_months` (4111) | the exchange rates a month is counted with; a stored rate never changes | `monthRates` |
+| `ads_plans`, `ads_plan_versions` (4112) | a plan and each version of it | TADSS18a and 18b; `clearOld` deletes |
+| `ads_changes` (4112) | the journal: one change wanted at a platform | `writeChanges` adds them, `changes/journal.ts` moves them; `clearOld` deletes |
+| `ads_objects`, `ads_budget_days` (4113) | what exists at the platform; the highest budget of each day | `noteConversion` (kind `conversion`); the rest by the record and the sync (TADSS15c, 20a) |
+| `ads_assets` (4113) | what was found or uploaded there | `noteAsset` |
+| `ads_figures`, `ads_reads` (4114) | figures per day and object; how far a reading got | `sync/figures-store.ts`; `clearOld` deletes |
+| `ads_platform_fee_days` (4116) | what a platform bills on top of the ads, per account, day and country, `unassigned` for what no country explains: the whole fee (`rate_ppm`, `fee_minor`: our cost, for staff alone, in no export) and what of it the customer paid (`customer_minor`, `customer_rate_ppm`; null: our cost, 0: rounded to nothing) | nobody yet: TADSS22d the fee, 22e the customer's part; `clearOld` deletes after 25 months |
+
+Columns that 4116 adds, all null until somebody writes them: `ads_assets.country` (the platform's own word for a place,
+through `noteAsset`, which refuses a place whose label it cannot keep word for word: `place_unclear`);
+`ads_accounts.cap_reading` (the last complete reading of the account's counter; only `limits/cap.ts` reads and makes its
+inside, TADSS13b and 22b) and `ads_settings.port_owed` (what the money's port still has to hear, TADSS12b), both marks of our app
+and in no export; `ads_settings.country_fees_at` and `percent_on_all_at` (TADSS19d), which `lockSettings` answers.
+
+Platform schema, reached by the app only through `platform_api` functions: `ads_due` and `ads_test_clock` (4115: which
+tenant is due for which run), `ads_platforms`, `ads_exposure` and `ads_failures` (4117: stop, seal, breaker, ceiling on
+all tenants together), `ads_routes` (4119). `ads_platforms` is switched with `pnpm ads:switch` (`docs/RUNBOOK.md`).
+
+**One order of locks.** Whoever decides something about a tenant's advertising calls `lockSettings` first, in the
+transaction of its `commitChange`, and then takes only what comes later in this list, each table by id:
+
+1. `ads_settings`: `lockSettings`
+2. `ads_months`: `monthRates`, through `limitRates`, by month
+3. `ads_funding`: `FundsPort.view` (`readFunds`), for share; the money's own changes lock it for update (`lockFunding`)
+4. `finder_shares`: `BudgetSharePort.view` (`budgetTotal`)
+5. `ads_limits`: `lockedAccounts` in `limits/split.ts`, the whole tenant
+6. `ads_accounts`: `lockAccounts`, `lockAccount`; `beginRead` and `completeRead` lock the one account of the reading
+7. `ads_changes`: `writeChanges`, `cancelOpen`, `wakeWaiting`, `noteUnapplied`; a move (`moveChange`) locks its one row by its update
+8. `ads_objects`: `noteConversion`
+9. `ads_assets`, `ads_plans` and their versions: nothing is asked for after them
+
+- The rows of `ads_reads`, `ads_figures` and `ads_platform_fee_days` are locked only under the lock of their account, the
+  reading before its figures and those before the fee days. The three steps of a reading take no lock of the tenant,
+  so a long reading holds nobody else back.
+- `clearOld` takes 1, all accounts when figures or fee days are old, then figures, fee days, changes, old readings,
+  plans. The readings stand
+  out of the order there: it asks for no account after them, and the changes it holds have ended, while who stores
+  figures wakes at most waiting ones (`wakeWaiting`).
+- `tenants.delete` empties the tenant's tables in batches first (phase `purge`, `purge_tenant_batch` table by table in the
+  order of `purge_order`). Our tables have no foreign key, so among themselves they go by name, `ads_settings` last and
+  not first. Each batch is one statement on one table in a transaction of its own: it never holds rows of two tables, so no
+  order between tables is broken. Then `deleteTenant` (phase `platform`) calls `tenant_fn.purge_tenant` for what was
+  written meanwhile: all tables by name in one transaction, almost always empty by then. Only a closed tenant is deleted,
+  and it begins no job. One still under way can meet either in a deadlock: PostgreSQL ends one of the two, and a deletion
+  that was ended goes on at the next tick after its lease, from its last checkpoint (at most five attempts in a row).
+- `writeChanges`, `stopIn`, `pauseCampaign`, `removeLeaving` and `endSystemStop` take 1 by themselves: who calls them holds
+  1 already or nothing of the list. Several accounts are stopped with one `stopIn`, never with one call for each.
+- `noteAsset` reads the account without a lock, because its caller may hold a change already.
+- `openLimit` writes the limit of an account that was just inserted, so 5 after 6: harmless under 1, which it needs.
+- A new account that should get a share: `openLimit` in the commit that writes it, then `budgetShareChanged` after that
+  commit. `rescaleLimits` in the same transaction would take the months and the funding after the account, and rates asked
+  for before the insert do not have the new account's currency.
+- Routes stand in the platform database. They are claimed before the transaction that writes the row and given back after
+  the one that closes it, never inside it. `budgetShareChanged` and `setCeiling` put `ads_due` after their commit.
+- In the platform database: tenants (`for key share`) before `ads_due` before `ads_platforms` in `platformSwitch`; a row of
+  `ads_platforms` before the tenant in the functions of 4117, which hold it for one statement only. The two orders do not
+  meet: those functions lock a tenant at most `for key share`, too, and only an active one. `tenants.delete` locks the
+  tenant `for update`, then its rows of `ads_due`, `ads_exposure`, `ads_failures` and `ads_routes`, never `ads_platforms`.
+
+`packages/server/test/advertising/locks.test.ts` records what each path really locks and holds the list of every
+`for update` of the folder; `linear.test.ts` holds every statement over many rows to reading each table once, whatever the
+statistics say. So a query here joins nothing row by row: what it needs is read into an array or a hashed `in`.
+
+**Routes** (`accounts/routes.ts`). `platform.ads_routes` says which one tenant holds an account or a Page of a platform.
+`withRoute` claims it under a new claim id, runs the commit that writes the row, looks once more, and gives it back only if
+the commit failed and no row keeps it. A process that ends in between leaves at most a route of the same tenant without a
+row, which `tidyRoutes` clears once a day (not in its first hour). `keeperOf` alone says who keeps a route: an account that
+is not closed; for the route of the account itself also a closed managed one, because it hangs under our manager account
+for good. A route that was given back is nobody else's for 2 minutes. Another tenant's hold is `account_in_use` and says
+nothing more.
+
+**What `figures_read_at` promises.** For the levels the caller named as needed (at TikTok always `account`, too), no stored
+figure of a day that was not settled is older than this instant. It is the moment before the first page was asked for, not
+the moment the last one was stored, and never later than the database's own clock at the lease. Only `completeRead` moves
+it, never back, and only when the reading reached the end of every list, began at the first open day (`mustStartBy`) or
+before, reached the day on which it began, had every needed level, and the row still held the value the caller had judged
+the open days from. `figures_through` moves with it and is the last whole day read. Otherwise the figures are stored and
+the promise stays as old as it was. A null means that nothing is promised, never that nothing was spent.
+
+**Spending, counted one way.** The report and `notBookedMinor` count for each day of an account the higher of its campaigns
+together and its own figure, because campaigns that are in no list spend as well. `accountSpent` counts the account's own
+figures and the archive and is null when a day is missing. `clearOld` moves days older than 25 months into
+`spent_archived_minor`, the account's own figure where there is one; the report refuses such days (`DAYS_NOT_KEPT`).
+
+**Alarms** (`core/alarm.ts`, Q41.1183). `adsAlarm(code, { tenantId, platform?, accountId?, changeId?, ref? })` is how a
+condition reaches a person: the line `ads.alarm` with ids alone, one more in the tenant's count of the day
+(`platform.ads_alarms`, through `ads_alarm_note`), then the one listener of `setAdsAlarm`, for which it waits 5 seconds at most. It never throws. It is never
+called inside a transaction: alarms are collected and raised after the commit. The codes are `ADS_ALARM_CODES`
+(`packages/db/src/ads-lists.ts`), and the check of the table holds the same list (4177) under the six platforms and `all`,
+which stands for an alarm of no single platform. The same check holds the codes of prepaid money under `stripe`, which
+`fundsAlarm` writes and `adsAlarm` never does; a later migration that writes it anew keeps both
+(`packages/db/test/ads-alarm-codes.test.ts`). A `wrong_account` that the door answered is counted by the door. A mistake of
+our own goes through `core/mistake.ts`: `noteMistake` writes where it was and raises `our_mistake`; `mistakeLine` writes the
+line alone, inside a transaction or where no tenant is known.
+
 ## The personal layer (track TUP5; docs/design/part-47.md)
 
 The base on which a member of a workspace may make their own version of their role's app: an order and hidden
@@ -16807,7 +16942,7 @@ TADM:
 **Lead finding's share** (part 39). Part 39 books the kind `shared` and no other, through `bookEntry`, and calls
 `lockFunding` before it locks its own tables. It registers a `BudgetSharePort` (`share-port.ts`:
 `registerBudgetShare`, `view`, `settle`) in every process that runs code of the advertising money: the client app, the
-staff app and the worker. `share.ts` is the only caller: the renewal asks `view` (`claimedMinor`, `openMinor`), every
+staff app and the worker. `funds/share.ts` is the caller here (`limits/share.ts` of the server core asks `view` too, for the budget): the renewal asks `view` (`claimedMinor`, `openMinor`), every
 refund and the deletion ask `settle` first. `view` and `settle` lock nothing but `finder_shares` and finder tables
 after it. Without a port, a `shared` row or the key `finder.core` keeps refunds back (`open`), so a process that forgot
 to register pays nothing back for work already done. An answer that stays `open` raises `share_open` 2 days after the

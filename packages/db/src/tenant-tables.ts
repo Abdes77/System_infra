@@ -261,6 +261,24 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   intake_sources: { restore: 'restore' },
   intake_links: { restore: 'restore' },
   intake_writes: { restore: 'restore' },
+  // TADS: who may advertise, through which accounts and up to how much. Rewinding it would open a
+  // limit or forget money already spent.
+  ads_settings: { restore: 'keep' },
+  ads_accounts: { restore: 'keep' },
+  ads_limits: { restore: 'keep' },
+  ads_months: { restore: 'keep' },
+  // The journal of money already spent: a rewound change would be sent a second time.
+  ads_plans: { restore: 'keep' },
+  ads_plan_versions: { restore: 'keep' },
+  ads_changes: { restore: 'keep' },
+  // What stands at a platform and what it cost: a rewound picture would be acted on.
+  ads_objects: { restore: 'keep' },
+  ads_budget_days: { restore: 'keep' },
+  ads_assets: { restore: 'keep' },
+  ads_figures: { restore: 'keep' },
+  ads_reads: { restore: 'keep' },
+  // What a platform's fee cost us and what of it the customer paid: money that moved outside.
+  ads_platform_fee_days: { restore: 'keep' },
   // counter: sequences of issued numbers.
   record_counters: { restore: 'counter', columns: ['next_value'] },
   // T07D: the counters of number patterns, one per field and scope (period, `perFieldId` value).

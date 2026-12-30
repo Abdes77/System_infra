@@ -1,0 +1,540 @@
+{
+  "version": 1,
+  "status": "paused",
+  "started_at": "2026-12-22T22:24:15Z",
+  "runner": "01Mqro96hoeoyKAAsdkKqPfW",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TADSS07a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T23:10:35Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS02a": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T00:08:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS06": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T01:08:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS03a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:17:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS03b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:36:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:24:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS05a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T19:34:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS05b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T22:50:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS05c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:32:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS12a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:36:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS15a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:07:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS11a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:58:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS10a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T01:34:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS22a": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-24T02:40:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS25b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T03:04:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS19b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T01:54:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS00": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T04:12:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS01": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "node autobuild/steps/phases.mjs pnpm test packages/db packages/api-contract packages/api-contract-admin packages/server-admin"
+      ],
+      "done_at": "2026-12-25T05:45:38Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TADSS02b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS05d": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T19:08:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS07b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T13:57:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS08a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS08b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS09a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS09b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS10b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS12b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS15b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T20:40:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS11b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS15c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS16": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS17": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS18a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS18b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS19c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS19d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS20a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS20b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS21": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS22b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS22c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS18c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS23": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS24a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS24b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS25c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS26a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS26b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS27": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS28": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS29a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS29b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS30": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS31": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS33": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS32": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS09c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS10c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS13b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS11c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS14b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS15d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS16b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS17b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS23b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS08c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS25a": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T08:44:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS02d": {
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "done_at": "2026-12-25T11:28:24Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS02c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T12:36:53Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS07d": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T21:40:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS07c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS10d": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T05:39:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS04b": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm kpi:k1 --gate"
+      ],
+      "done_at": "2026-12-30T16:33:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS22d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS13c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS07e": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T08:47:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADSS22e": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS22f": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS25d": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
+  "known": [
+    "TADSS07a",
+    "TADSS02a",
+    "TADSS06",
+    "TADSS03a",
+    "TADSS03b",
+    "TADSS04",
+    "TADSS05a",
+    "TADSS15a",
+    "TADSS12a",
+    "TADSS05b",
+    "TADSS05c",
+    "TADSS11a",
+    "TADSS10a",
+    "TADSS19b",
+    "TADSS22a",
+    "TADSS25b",
+    "TADSS00",
+    "TADSS01",
+    "TADSS25a",
+    "TADSS02d",
+    "TADSS02c",
+    "TADSS07b",
+    "TADSS07d",
+    "TADSS10d",
+    "TADSS07e",
+    "TADSS04b",
+    "TADSS05d",
+    "TADSS15b",
+    "TADSS02b",
+    "TADSS13",
+    "TADSS12b",
+    "TADSS07c",
+    "TADSS08a",
+    "TADSS08c",
+    "TADSS09a",
+    "TADSS09c",
+    "TADSS09b",
+    "TADSS10b",
+    "TADSS10c",
+    "TADSS11b",
+    "TADSS11c",
+    "TADSS14",
+    "TADSS14b",
+    "TADSS15d",
+    "TADSS18a",
+    "TADSS13b",
+    "TADSS13c",
+    "TADSS15c",
+    "TADSS16",
+    "TADSS16b",
+    "TADSS17",
+    "TADSS17b",
+    "TADSS18b",
+    "TADSS19c",
+    "TADSS19d",
+    "TADSS20a",
+    "TADSS20b",
+    "TADSS21",
+    "TADSS22b",
+    "TADSS22c",
+    "TADSS22d",
+    "TADSS18c",
+    "TADSS23",
+    "TADSS23b",
+    "TADSS24a",
+    "TADSS24b",
+    "TADSS22e",
+    "TADSS22f",
+    "TADSS25c",
+    "TADSS26a",
+    "TADSS25d",
+    "TADSS26b",
+    "TADSS27",
+    "TADSS28",
+    "TADSS29a",
+    "TADSS29b",
+    "TADSS30",
+    "TADSS31",
+    "TADSS33",
+    "TADSS32"
+  ],
+  "watchdog": "trig_01ELEfcSQVtQkMh9gYV3NTpQ",
+  "runner_started_at": "2026-12-22T22:24:17Z",
+  "taken_over_at": "2026-12-29T21:24:26Z",
+  "reason": "rest until 5 January; brief edits wait"
+}

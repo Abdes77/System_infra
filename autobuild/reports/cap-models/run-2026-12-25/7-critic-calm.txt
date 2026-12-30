@@ -1,0 +1,29 @@
+norefundnoanew the rule 3639 runs of 3 days from seed 400001 60004 ms 49198 events
+{"daily cap not needed any more: money, split, reading, limit or unit changed":{"n":262,"max":0},"repeat writes":{"n":150,"max":3}}
+accounts that stood still for a sign: 0, minutes on average 0, at most 0; with nothing else in the way 0, on average 0, at most 0
+minutes above, by what held a cap: {} 
+pauses: {}
+
+## daily cap not needed any more: money, split, reading, limit or unit changed
+0d00:00 start: received 10000, A0 fee 5% w1, A1 fee 0% w2 endless
+0d00:02 run: A1 cap more=6666  written [recv 10000 left 10000 may 0]
+0d00:03 run: A0 cap more=3174  written [recv 10000 left 10000 may 0]
+0d00:05 A1 held: breaker until +216
+0d00:05 A1 cap applied: limit 8700, leaves 6592
+0d00:07 A0 cap applied: limit 3100, leaves 3100
+0d00:26 split: A0 now 6
+0d00:26 run: A1 cap more=2500 (lower) written [recv 10000 left 10000 may 6592]
+0d03:41 A1 free of breaker
+0d03:41 split: A0 now 1
+0d03:41 run: cap 2500 of A1 cancelled (overtaken)
+
+## repeat writes
+0d00:00 start: received 50000, A0 fee 10.7% w3 endless, A1 fee 5% w2, A2 fee 0% w3 endless
+0d00:03 run: A0 cap more=16937  written [recv 50000 left 50000 may 0]
+0d00:04 run: A2 cap more=18750  written [recv 50000 left 50000 may 0]
+0d00:05 split: A1 now 5
+0d00:05 run: A1 cap more=21644  written [recv 50000 left 50000 may 0]
+0d00:05 run: cap 18750 of A2 cancelled (overtaken)
+0d00:05 run: A2 cap more=8611  written [recv 50000 left 50000 may 0]
+0d00:05 run: cap 21644 of A1 cancelled (overtaken)
+0d00:05 run: A1 cap more=21610  written [recv 50000 left 50000 may 0]

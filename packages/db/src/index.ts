@@ -1,6 +1,18 @@
 // @erp/db. This file holds the contract of docs/contracts/tenancy.md: implementations live in
 // their own files and are re-exported from here.
 
+export {
+  ADS_ALARM_CODES,
+  ADS_BREAKER_REASONS,
+  ADS_DUE_KINDS,
+  ADS_PLATFORM_KEYS,
+  ADS_ROUTE_KINDS,
+  type AdsAlarmCode,
+  type AdsBreakerReason,
+  type AdsDueKind,
+  type AdsPlatformKey,
+  type AdsRouteKind,
+} from './ads-lists.ts';
 // The size of a tenant database (TS6CS07, part 30 2.12): one fixed read as erp_admin.
 export { type DatabaseSizeOptions, databaseSizeBytes } from './capacity.ts';
 export {

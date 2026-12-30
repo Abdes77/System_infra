@@ -2,11 +2,15 @@
 // credential reaches the account of every tenant, so the tests have two tenants under one manager on
 // every platform: what one of them asks for the other's account must never leave. The database, the
 // gate and the sockets are real; only the platform is ours, and it counts what reaches it.
-import { createHmac } from 'node:crypto';
+import { createHmac, randomInt } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { commitChange, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withManagerRows } from '../../../../db/test/ads-managers-lock.ts';
+import { insertSql } from '../../../../db/test/contract/support.ts';
+import { tenantRows } from '../../../../db/test/tenant-rows.ts';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
 import {
   type AccountRef,
@@ -14,6 +18,7 @@ import {
   noteRate,
   registerPlatformStop,
   type SendAnswer,
+  type SendInput,
   sendDiscovery,
   sendManager,
   sendWire,
@@ -28,6 +33,7 @@ import {
 } from '../../../src/advertising/transport/platforms.ts';
 import { secretForms } from '../../../src/advertising/transport/secrets.ts';
 import type { WireRequest } from '../../../src/advertising/transport/wire-types.ts';
+import { attackCase } from '../attacks/cases.ts';
 import { foreignId, RAISING, REDUCING, SAMPLES, type Sample } from './requests.ts';
 import {
   type AdsTenant,
@@ -124,6 +130,115 @@ const verifiedAt = async (platform: BuiltAdsPlatform): Promise<unknown> => {
   );
   return row?.verified_at ?? null;
 };
+
+// ---------------------------------------------------------------------------------------------
+// The two reads that leave without the features (step TADSS07e)
+// ---------------------------------------------------------------------------------------------
+
+/** What the fixtures of each wire name, and their files: the campaign, and the figures of both levels. */
+const WIRES: Readonly<
+  Record<
+    BuiltAdsPlatform,
+    { account: string; objectId: string; readBack: string; figures: readonly [string, string] }
+  >
+> = {
+  google: {
+    account: '1234567890',
+    objectId: '111~777~S',
+    readBack: 'getObject/build',
+    figures: ['readFigures/build', 'readFigures/build-campaign'],
+  },
+  meta: {
+    account: '1001',
+    objectId: '4001',
+    readBack: 'getObject/build-campaign',
+    figures: ['readFigures/build-account', 'readFigures/build-campaign'],
+  },
+  microsoft: {
+    account: '9000000101',
+    objectId: '9000000301',
+    readBack: 'getObject/build-campaign',
+    figures: ['submitReport/build-account', 'submitReport/build'],
+  },
+  tiktok: {
+    account: '7000000000000000001',
+    objectId: '7300000000000000001',
+    readBack: 'getObject/build-campaign',
+    figures: ['readFigures/build-account', 'readFigures/build-campaigns'],
+  },
+  linkedin: {
+    account: '510000001',
+    objectId: '610000001',
+    readBack: 'getObject/build-campaign',
+    figures: ['readFigures/build', 'readFigures/build-campaign'],
+  },
+};
+const REPORT_ID = '30000000000000901';
+
+/** A request as a wire records it (`packages/ads-wire-*`), for this account under our manager. */
+function recorded(platform: BuiltAdsPlatform, file: string, account: string): WireRequest {
+  const root = new URL('../../../../', import.meta.url);
+  const whole = readFileSync(
+    new URL(`ads-wire-${platform}/test/fixtures/${file}.json`, root),
+    'utf8',
+  )
+    .replaceAll(WIRES[platform].account, account)
+    // Google's `login-customer-id`; the store of files whose name the gate of the tests knows.
+    .replaceAll('"9876543210"', JSON.stringify(MANAGERS[platform]))
+    .replaceAll('example0001', 'store');
+  const { json, body = json, query = {}, ...rest } = JSON.parse(whole).request;
+  const text = (value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value));
+  const members = Object.entries(query).map(([k, v]) => `${k}=${encodeURIComponent(text(v))}`);
+  const url = [rest.url, ...(members.length > 0 ? [members.join('&')] : [])].join('?');
+  const places = JSON.stringify([url, rest.headers]);
+  const secrets = new Set([...places.matchAll(/\{\{secret:(\w+)\}\}/g)].map(([, name]) => name));
+  return { ...rest, url, secrets: [...secrets], ...(body ? { body: text(body) } : {}) };
+}
+
+/** An account id that no other test uses: the routes are of all workspaces. */
+const newAccount = (): string => `2${String(randomInt(1e14)).padStart(14, '0')}`;
+
+/** Asks for the read with every number in it vouched for. */
+const askFor = (
+  at: AdsTenant,
+  row: AccountRef,
+  request: WireRequest,
+  change: Partial<SendInput>,
+): Promise<SendAnswer> =>
+  sendWire(
+    inputFor(at, row, {
+      request,
+      accountOf: () => null,
+      objects: {
+        ids: `${decodeURIComponent(request.url)} ${request.body}`.match(/\d+/g) ?? [],
+        owned: async () => true,
+      },
+      priority: 'safety',
+      ...change,
+    }),
+  );
+
+/** Writes a row past the code of the journal and of the figures; answers its id. */
+async function putRow(
+  at: AdsTenant,
+  table: 'ads_changes' | 'ads_reads',
+  over: Record<string, unknown>,
+): Promise<string> {
+  const { row } = tenantRows[table]?.(at.tenantId) ?? {};
+  const full = { ...row, ...over };
+  const { text, params } = insertSql(table, full);
+  await commitChange(at.db, {
+    actor: at.actor,
+    action: 'advertising.test',
+    object: { kind: 'advertising.test', id: at.tenantId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: (tx) => tx.query(text, params),
+    audit: () => ({}),
+    events: () => [{ topic: 'advertising.test.changed', payload: {} }],
+  });
+  return String((full as { id?: string }).id);
+}
 
 /** Refused, nothing sent, one alarm for the tenant and one line with our ids only. */
 async function wrongAccount(
@@ -608,6 +723,213 @@ describe('with a row of our manager', () => {
           refused('platform_stopped', MINUTE),
         );
       nothingSent();
+    });
+
+    describe('the read-back of a pause, and the figures', () => {
+      const SENT_AT = '2026-12-30T10:00:00.000Z';
+      const putPause = (at: AdsTenant, row: AccountRef, over: Record<string, unknown> = {}) =>
+        putRow(at, 'ads_changes', {
+          account_id: row.id,
+          action: {
+            ...{ kind: 'set_status', planKey: null, status: 'paused' },
+            objectId: WIRES[row.platform as BuiltAdsPlatform].objectId,
+          },
+          state: 'sending',
+          ...{ attempt: 1, sent_at: SENT_AT, first_sent_at: SENT_AT },
+          open_step: { key: 'status', at: SENT_AT },
+          ...over,
+        });
+      const rowAt = (platform: BuiltAdsPlatform, externalId: string): AccountRef =>
+        managedRow(platform, {
+          ...{ id: newId(), externalId },
+          // The account's own customer, as the fixtures name it.
+          ...(platform === 'microsoft' ? { parentExternalId: '9000000201' } : {}),
+        });
+      /** An account of the workspace under our manager, held, with its claim. */
+      async function holding(at: AdsTenant, platform: BuiltAdsPlatform) {
+        const account = newAccount();
+        const row = rowAt(platform, account);
+        const claimId = newId();
+        expect(await claimRoute(at, row, claimId)).toBe('new');
+        const remove = (how: { keep?: boolean } = {}) =>
+          platformApi().ads_route_remove(
+            ...([platform, 'account', account, at.tenantId, claimId, null] as const),
+            how,
+          );
+        return { row, account, remove };
+      }
+      const claimRoute = (at: AdsTenant, row: AccountRef, claimId = newId()) =>
+        platformApi().ads_route_put(
+          ...([row.platform, 'account', row.externalId ?? '', at.tenantId] as const),
+          ...([row.id, claimId, null] as const),
+        );
+      const figuresOf = (platform: BuiltAdsPlatform, account: string): WireRequest[] =>
+        WIRES[platform].figures.map((file) => recorded(platform, file, account));
+      const afterSubmit = (account: string): WireRequest[] =>
+        ['pollReport/build', 'downloadReport/build'].map((file) =>
+          recorded('microsoft', file, account),
+        );
+      const FIGURES = { readsFigures: true } as const;
+
+      afterAll(() =>
+        withConn('migrator', 'platform', (c) =>
+          c.query('delete from platform.ads_routes where tenant_id = any($1::uuid[])', [
+            [b, ...Object.values(staged.tenants)].map(({ tenantId }) => tenantId),
+          ]),
+        ),
+      );
+
+      describe.each(WITHOUT_FEATURES)('%s', (stage) => {
+        it.each(PLATFORMS)('%s: the read-back leaves with our credential', async (platform) => {
+          const { access } = await putManager(platform);
+          const at = await staged.at(stage);
+          const row = rowAt(platform, WIRES[platform].account);
+          const request = recorded(platform, WIRES[platform].readBack, WIRES[platform].account);
+          const readBackOf = await putPause(at, row);
+          expect(await askFor(at, row, request, { readBackOf })).toMatchObject({
+            kind: 'answered',
+          });
+          expect(world.api.map(({ body }) => body)).toEqual([request.body ?? '']);
+          expect(tokenAt(0)).toBe(access);
+          // Another account's, another workspace's, a finished one, and none.
+          const wrong = [
+            await putPause(at, { ...row, id: newId() }),
+            await putPause(b, row),
+            await putPause(at, row, { state: 'applied', open_step: null }),
+            newId(),
+          ];
+          for (const other of wrong)
+            expect(await askFor(at, row, request, { readBackOf: other })).toEqual(
+              refused('feature_off'),
+            );
+          expect(world.api).toHaveLength(1);
+          expect(log).not.toHaveBeenCalled();
+        });
+
+        it.each(PLATFORMS)('%s: the figures leave, a closed account’s too', async (platform) => {
+          const { access } = await putManager(platform);
+          const at = await staged.at(stage);
+          const { row, account, remove } = await holding(at, platform);
+          const requests = figuresOf(platform, account);
+          if (platform === 'microsoft') {
+            await putRow(at, 'ads_reads', { account_id: row.id, report_id: REPORT_ID });
+            requests.push(...afterSubmit(account));
+          }
+          for (const isClosed of [false, true]) {
+            // The route of a closed account is kept: its last days are still to be read.
+            if (isClosed) expect(await remove({ keep: true })).toBe(true);
+            world.api.length = 0;
+            for (const request of requests)
+              expect(await askFor(at, row, request, FIGURES), request.url).toMatchObject({
+                kind: 'answered',
+              });
+            expect(world.api.map(({ body }) => body)).toEqual(requests.map((r) => r.body ?? ''));
+            expect([tokenAt(0), tokenAt(1)]).toEqual([access, access]);
+          }
+          expect(log).not.toHaveBeenCalled();
+          for (const request of requests)
+            expect(await askFor(at, row, request, {})).toEqual(refused('feature_off'));
+        });
+
+        it.each(PLATFORMS)('%s: a change shaped like a read stays in', async (platform) => {
+          expect(attackCase('A4-23').title).toBe('A change shaped like a read of figures');
+          await putManager(platform);
+          const at = await staged.at(stage);
+          const { row, account } = await holding(at, platform);
+          for (const request of figuresOf(platform, account)) {
+            const { method, url, headers, body } = request;
+            const isGet = method === 'GET';
+            const changes: Partial<WireRequest>[] = [
+              { method: isGet ? 'POST' : 'PUT' },
+              { method: 'DELETE' },
+              { headers: { ...headers, 'X-HTTP-Method-Override': 'DELETE' } },
+              isGet
+                ? { url: `${url}&method=post` }
+                : { body: String(body).replace(/\}$/, ',"method":"mutate"}') },
+              ...(platform === 'google' ? [{ url: url.replace(':search', ':mutate') }] : []),
+            ];
+            for (const change of changes)
+              expect(
+                await askFor(at, row, { ...request, ...change }, FIGURES),
+                JSON.stringify(change),
+              ).toEqual(refused('feature_off'));
+          }
+          nothingSent();
+          expect(await alarmCount(at, platform)).toBe(0);
+        });
+
+        it.each(PLATFORMS)('%s: not an account that is not held', async (platform) => {
+          expect(attackCase('A4-25').title).toBe("The figures of another workspace's account");
+          expect(attackCase('A4-26').title).toBe('The figures of an account that was given back');
+          await putManager(platform);
+          const at = await staged.at(stage);
+          const theirs = await holding(b, platform);
+          const { row, account, remove } = await holding(at, platform);
+          for (const request of figuresOf(platform, theirs.account)) {
+            const missing = { account: { id: theirs.row.id, load: async () => null } };
+            expect(await askFor(at, row, request, { ...FIGURES, ...missing })).toEqual(
+              refused('no_account'),
+            );
+            const ofTheirs = { ...row, externalId: theirs.account };
+            expect(await askFor(at, ofTheirs, request, FIGURES)).toEqual(refused('feature_off'));
+          }
+          const allStayIn = async () => {
+            for (const request of figuresOf(platform, account))
+              expect(await askFor(at, row, request, FIGURES)).toEqual(refused('feature_off'));
+          };
+          expect(await remove()).toBe(true);
+          await allStayIn();
+          await withConn('migrator', 'platform', (c) =>
+            c.query(
+              `update platform.ads_routes
+                  set claimed_at = claimed_at - interval '1 hour',
+                      held_since = held_since - interval '1 hour',
+                      released_at = released_at - interval '1 hour',
+                      created_at = created_at - interval '1 hour'
+                where platform = $1 and kind = 'account' and external_id = $2`,
+              [platform, account],
+            ),
+          );
+          expect(await claimRoute(b, { ...row, id: newId() })).toBe('new');
+          await allStayIn();
+          nothingSent();
+          expect(await alarmCount(at, platform)).toBe(0);
+        });
+      });
+
+      it.each(PLATFORMS)('%s: figures that name another account', async (platform) => {
+        expect(attackCase('A4-24').title).toBe('Figures of one account that name another one');
+        await putManager(platform);
+        const at = await staged.at('advertising not in the plan');
+        const { row, account } = await holding(at, platform);
+        const foreign = newAccount();
+        const second = (text: string): string =>
+          platform === 'linkedin'
+            ? text.replace(account, `${account},urn%3Ali%3AsponsoredAccount%3A${foreign}`)
+            : text.replace(`"${account}"`, `"${account}","${foreign}"`);
+        const [right] = figuresOf(platform, account) as [WireRequest];
+        const forms: [WireRequest, Partial<SendInput>][] = [
+          ...figuresOf(platform, foreign).map((one): [WireRequest, object] => [one, {}]),
+          [right, { accountOf: () => foreign }],
+          ...(platform === 'linkedin' ? [[{ ...right, url: second(right.url) }, {}] as never] : []),
+          ...(platform === 'microsoft'
+            ? [
+                [{ ...right, body: second(String(right.body)) }, {}] as never,
+                [
+                  { ...right, headers: { ...right.headers, CustomerAccountId: foreign } },
+                  {},
+                ] as never,
+              ]
+            : []),
+        ];
+        for (const [request, change] of forms)
+          await wrongAccount(
+            ...([at, platform] as const),
+            () => askFor(at, row, request, { ...FIGURES, ...change }),
+            JSON.stringify(request),
+            row.id,
+          );
+      });
     });
   });
 

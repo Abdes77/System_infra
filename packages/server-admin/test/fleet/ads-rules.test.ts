@@ -141,4 +141,19 @@ describe('ads_wrong_account', () => {
     expect(await run(new Date(NOW.getTime() + 2 * day))).toMatchObject({ opened: 0, resolved: 1 });
     expect(await open()).toEqual([]);
   });
+
+  it('counts no other code, and opens for an alarm that named no platform', async () => {
+    await platformApi().ads_alarm_note('meta', one, 'pause_failed');
+    expect(await conditions(new Date())).toEqual([]);
+    await platformApi().ads_alarm_note('all', one, 'wrong_account');
+    expect(await conditions(new Date())).toEqual([condition(one, 'all', 1)]);
+    expect(
+      await evaluateRules({
+        rules: [ADS_WRONG_ACCOUNT_RULE],
+        now: new Date(),
+        tenantIds: [one, two],
+        deps: { env: { ALERT_EMAILS: MAIL } },
+      }),
+    ).toMatchObject({ opened: 1 });
+  });
 });

@@ -475,6 +475,17 @@ export async function deleteTenant(
     // Payment accounts, closed ones too (TWS9S02): they reference platform.tenants without a
     // cascade. From here on a late event of one of them finds no tenant and is ignored.
     await tx.query('delete from platform.payment_accounts where tenant_id = $1::uuid', [tenantId]);
+    // The tables of advertising reference platform.tenants without a cascade. The lock above is taken
+    // before the first of them, in the order of `ads_route_put`: what is not committed yet is waited
+    // for and deleted with the rest, what comes later waits and finds no tenant, and a second deletion
+    // of the tenant waits there.
+    // Due runs of advertising (TADSS05a).
+    await tx.query('delete from platform.ads_due where tenant_id = $1::uuid', [tenantId]);
+    // Exposure and failures of advertising (TADSS05b).
+    await tx.query('delete from platform.ads_exposure where tenant_id = $1::uuid', [tenantId]);
+    await tx.query('delete from platform.ads_failures where tenant_id = $1::uuid', [tenantId]);
+    // Routes of advertising (TADSS05c).
+    await tx.query('delete from platform.ads_routes where tenant_id = $1::uuid', [tenantId]);
     // Restore runs (part 38): the procedure refuses while one is open; one statement, so a real
     // run and its dry run go together.
     await tx.query('delete from platform.tenant_restore_runs where tenant_id = $1::uuid', [

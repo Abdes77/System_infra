@@ -1,0 +1,26 @@
+{
+ "step": "TADSS07a",
+ "at": "2026-12-22T22:33:19.434Z",
+ "exit": 0,
+ "seconds": 1591,
+ "files": 1555,
+ "tests": 59306,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "2bba4ee421761a794a0f1dd9343bc0e1d0f2af5821a92d9b971d34bc6cb1af35",
+ "code": {
+  ".env.example": "4d52d0852f2a39712201d175f6c941180e6430c0db30511cfd731a9449054387",
+  "packages/server/src/advertising/core/clock.ts": "a4b89be905ce8d71b0042c23021914b8fdf6fe2e8c2676b97ac72b16a0931e6f",
+  "packages/server/src/advertising/core/terms.ts": "54ec640d6ab140c4f176bc365640bb1412ae314d63ac8bd71d09ac4e38bf9231",
+  "packages/server/src/advertising/funds-port.ts": "b9b9c41bc935ed6ac7dbaa5d9a3f134b0a23911ef7242f4f4353a9a77703cf60",
+  "packages/server/src/advertising/locales/en.json": "7e0ffeac41021f11190ed9d65d142d96b6cc96ee7f8bd8ef5b9c3660c28d0481",
+  "packages/server/src/advertising/sync/pages.ts": "9103db1e5e29936438c5da3099ee5b251c3a9409f02818bb1586b9d2a6683bc0",
+  "packages/server/src/advertising/text.ts": "c658b7edea6784980f69c71c0182d5f4498f0fae86dde296a0416deb47371ecb",
+  "packages/server/src/advertising/wire.ts": "c8a2010cc9f43ae96cf7d0761c33f1a683dbcd4ac89e49c36532fb1b07d764b3",
+  "packages/server/test/advertising/clock.test.ts": "53188f1c45c49b8baf4c21c010fab44824c2daf2c44adc6d9914d5cfb70f0978",
+  "packages/server/test/advertising/contract-copy.test.ts": "a3685b4e1374795e800d950d64b83caae7bf5203d07504242bec31e26a7b18f2",
+  "packages/server/test/advertising/funds-port.test.ts": "5336c78c091befab224401ea5019657c72fe481b0fb42ca667199f822f2b33cd",
+  "packages/server/test/advertising/pages.test.ts": "1eeb341cfd2162b79defd21980e2f51de7015b96d97ae7c65fc67d4738438e15",
+  "packages/server/test/advertising/terms.test.ts": "72c78bd7402d30836430bd9d6da7333ee252eb2c35ea60dd9636276f9d1c1c17"
+ }
+}

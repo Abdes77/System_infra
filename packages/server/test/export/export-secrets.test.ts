@@ -619,6 +619,9 @@ describe('a table or a column nobody has named', () => {
     'notification_users.last_digest_on',
     'staff_access.staff_name', // the workspace is shown it
     'webhook_deliveries.endpoint_id', // the id of a row
+    'ads_objects.content_hash', // of the text of an ad
+    'ads_plan_versions.hash', // of the plan beside it
+    'ads_settings.stopped_by_staff', // yes or no, which the workspace is shown
   ];
 
   it('is no secret and no member of staff, going by its name, and nothing else is out', () => {
@@ -637,8 +640,19 @@ describe('a table or a column nobody has named', () => {
         ({ table, column }) => `${table}.${column}`,
       ),
     ).toEqual([
+      'ads_accounts.cap_reading', // a mark of our app, as the page marks below
+      // The words and raw answers of an advertising platform, for staff and for our app.
+      'ads_changes.error_message',
+      'ads_changes.noted',
+      'ads_changes.steps', // an answer may hold an address that works by itself
       'ads_charges.payment_url', // the address of an open payment page
       'ads_funds.note', // the reason staff wrote for a correction, for our own books
+      // What a platform's fee cost us, and its rate; the customer's own part is in the archive.
+      'ads_platform_fee_days.fee_minor',
+      'ads_platform_fee_days.rate_ppm',
+      'ads_reads.cursor',
+      'ads_reads.report_id',
+      'ads_settings.port_owed', // a mark of our app, too
       'files.bytes', // the bytes are entries of their own
       'payments.session_url', // the address of an open payment page: who knows it can open it
     ]);

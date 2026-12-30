@@ -1,0 +1,135 @@
+{
+  "group": "leaks",
+  "cases": [
+    {
+      "id": "A9-1",
+      "title": "Who already has the account or the Page",
+      "given": "T2, named Zyxwv Dental, holds the google account 1000000003 and the Page 700001. A sign-in of T1 sees both.",
+      "attempt": "As T1: accounts.discover, accounts.connect, accounts.identity.",
+      "expect": [
+        "inUse true and account_in_use, nothing more",
+        "no answer, log line, audit row, event or job payload of T1 holds the name or an id of T2",
+        "the answer is the same when the holder is T3"
+      ],
+      "why": "That a competitor advertises, and with which account, is his business.",
+      "step": "TADSS11b"
+    },
+    {
+      "id": "A9-2",
+      "title": "A platform's message with a mark in it",
+      "given": "Every operation fails with a WireError whose message is LEAK-7f3a followed by 5,000 letters.",
+      "attempt": "applyChange, readWire and callWire on all five simulated platforms, with the log caught.",
+      "expect": [
+        "LEAK-7f3a stands in ads_changes.error_message only, at most 1,000 characters",
+        "not in a log line, an audit row, an event or a job payload",
+        "the code of the error is kept"
+      ],
+      "why": "Platforms quote account names, texts and addresses in their messages.",
+      "step": "TADSS10b"
+    },
+    {
+      "id": "A9-3",
+      "title": "The audit row and the event of a change",
+      "given": "A change with action.reason LEAK-7f3a in its figures, error_message LEAK-7f3b, the user id of P1 as the one who decided.",
+      "attempt": "Move it through ready, sending, unknown, ready, sending, failed with moveOne.",
+      "expect": [
+        "each audit row has from, to, accountId, reason and by, and nothing else",
+        "each event has changeId and to, and nothing else",
+        "neither mark is in audit or outbox"
+      ],
+      "why": "Events go to workflows and webhooks of others, the audit to everybody who may read it.",
+      "step": "TADSS15a"
+    },
+    {
+      "id": "A9-4",
+      "title": "An alarm with text in it",
+      "given": "adsAlarm billing for a1 with ref { scope: LEAK-7f3a with a blank and a quote, form: a name of 80 characters }; the listener throws an error with the text LEAK-7f3b.",
+      "attempt": "Call it and catch the log.",
+      "expect": [
+        "the line ads.alarm has code and ids, ref is left out and logged as bad_ref",
+        "neither text is in the log or in platform.ads_alarms",
+        "adsAlarm does not throw"
+      ],
+      "why": "Alarms are read by staff for all tenants and go to an outside service.",
+      "step": "TADSS05d"
+    },
+    {
+      "id": "A9-5",
+      "title": "Events and notifications",
+      "given": "T1 with the account name LEAK-7f3a, a change failed with the message LEAK-7f3b, a limit nearly reached with 48,000 of 60,000, a stop by the watchdog.",
+      "attempt": "Run the jobs until all four published events and all four kinds of notifications are out.",
+      "expect": [
+        "the events have ids and codes only: no 48,000, no 60,000, no name",
+        "the notifications go to the admins of T1 only",
+        "no notification has a word of the platform or LEAK-7f3b",
+        "each comes once"
+      ],
+      "why": "An amount in an event would reach every listener of the tenant.",
+      "step": "TADSS27"
+    },
+    {
+      "id": "A9-6",
+      "title": "Tokens and foreign names after a whole run",
+      "given": "T1 and T2 with connections whose access token, refresh token and app secret are marked TOKEN-T1-9c2e and TOKEN-T2-9c2e, tenants named Zyxwv Dental and Qponm Paints, on one manager account.",
+      "attempt": "Connect, launch, spend, fail, stop and go on with both at the same time; then search every table of both tenants, the platform tables, audit, outbox, jobs, notifications and the log.",
+      "expect": [
+        "no TOKEN- anywhere but sealed",
+        "nothing of T1 holds the name, an id or an external id of T2, and the other way round",
+        "every job payload has ids of its own tenant only"
+      ],
+      "why": "Each leak alone would be found by its own step; this looks for the ones nobody thought of.",
+      "step": "TADSS28"
+    },
+    {
+      "id": "A9-7",
+      "title": "What the tenant is told about an error",
+      "given": "T1 with a change failed with error_message LEAK-7f3a, an alarm wrong_account, a waiting change with reason exposure, one with month_turn.",
+      "attempt": "status, results, budget.get and each error of the ten procedures.",
+      "expect": [
+        "LEAK-7f3a nowhere",
+        "needs and pausedBecause are codes of the contract",
+        "exposure shows no sum and no other tenant; month_turn shows as preparing and is no need"
+      ],
+      "why": "The ceiling of all tenants is our business, and the words of a platform blame people for things they cannot change.",
+      "step": "TADSS25c"
+    },
+    {
+      "id": "A9-8",
+      "title": "The command that stops a platform",
+      "given": "Three tenants, one of them named Zyxwv Dental, with live routes at google.",
+      "attempt": "pnpm ads:switch -- show, stop, seal, start, with the output caught; also with an unknown staff address.",
+      "expect": [
+        "numbers of tenants, no name, tenant id or account id in the output",
+        "the unknown address is refused and nothing is written"
+      ],
+      "why": "The output of a command ends in chats and tickets.",
+      "step": "TADSS19b"
+    },
+    {
+      "id": "A9-9",
+      "title": "A report beside another tenant",
+      "given": "T1 spent 1,234 and T2 98,765 at google on 9 February, with campaigns of the same name.",
+      "attempt": "adsReport and figuresOf as T1, by platform, day and ad; figuresOf also with accountIds [b1].",
+      "expect": [
+        "each view of T1 adds up to 1,234",
+        "98,765 and the campaign ids of T2 appear nowhere",
+        "figuresOf for b1 has no row"
+      ],
+      "why": "A sum over all tenants of a platform would be 99,999.",
+      "step": "TADSS25b"
+    },
+    {
+      "id": "A9-10",
+      "title": "What staff see and what stays in the audit",
+      "given": "Plan q1 of T1 with the ad text LEAK-7f3a, a change with error_message LEAK-7f3b, a lead with the phone number +46 70 000 00 01.",
+      "attempt": "plans.save, .launch, .get, changes.list, changes.decide.",
+      "expect": [
+        "LEAK-7f3b in changes.list and in no other answer",
+        "the audit rows of tenant and staff have id, version and hash of the plan, and not LEAK-7f3a",
+        "the phone number in no answer"
+      ],
+      "why": "Support works for all tenants; lead data belongs to the tenant.",
+      "step": "TADSS26b"
+    }
+  ]
+}

@@ -3,14 +3,18 @@
 // credential and its one refresh, and what the caller is told. The database and the gate are real;
 // only the platform is ours. Tests of what reaches the vendor compare the received text, not what
 // the code says it sent.
-import { createHmac } from 'node:crypto';
+import { createHmac, randomInt } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import net from 'node:net';
 import type { AdsPaceTake } from '@erp/db';
+import { commitChange, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { type Egress, EgressError, type EgressErrorCode, type EgressPolicy } from '@erp/egress';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { insertSql } from '../../../../db/test/contract/support.ts';
+import { tenantRows } from '../../../../db/test/tenant-rows.ts';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
 import { connectionSource } from '../../../src/advertising/transport/connected.ts';
 import {
@@ -36,6 +40,7 @@ import {
   getConnector,
   updateConnection,
 } from '../../../src/connectors/index.ts';
+import { attackCase } from '../attacks/cases.ts';
 import { foreignId, RAISING, REDUCING, SAMPLES, type Sample } from './requests.ts';
 import {
   type AdsTenant,
@@ -75,6 +80,8 @@ afterAll(async () => {
 
 /** The database as it is, but for one case an alarm that cannot be noted; what pacing asked it. */
 const database = vi.hoisted(() => ({ noteFails: false, takes: [] as AdsPaceTake[] }));
+/** Who asked for the routes of a workspace, and whether the database answers. */
+const routes = vi.hoisted(() => ({ asked: [] as string[], fails: false }));
 vi.mock('@erp/db', async (importActual) => {
   const actual = await importActual<typeof import('@erp/db')>();
   const platformApi: typeof actual.platformApi = (...args) => {
@@ -83,6 +90,10 @@ vi.mock('@erp/db', async (importActual) => {
       ...api,
       ads_alarm_note: (...note) =>
         database.noteFails ? Promise.reject(new Error('down')) : api.ads_alarm_note(...note),
+      ads_routes_of(tenantId) {
+        routes.asked.push(tenantId);
+        return routes.fails ? Promise.reject(new Error('down')) : api.ads_routes_of(tenantId);
+      },
       ads_pace_take(take) {
         database.takes.push(take);
         return api.ads_pace_take(take);
@@ -110,6 +121,8 @@ beforeEach(() => {
   world.reset();
   database.noteFails = false;
   database.takes.length = 0;
+  routes.asked.length = 0;
+  routes.fails = false;
   app = stubAds();
   setEgressForTests(world.gate());
   // Stops and windows of the account and of our app are of one case only.
@@ -145,6 +158,333 @@ const textOf = (answer: SendAnswer): string =>
   answer.kind === 'answered' ? Buffer.from(answer.response.body).toString('utf8') : answer.kind;
 const bearer = (i: number): string | undefined => world.api[i]?.headers.authorization;
 const onTheWire = (value: string): string => `Bearer ${value}`;
+
+// ---------------------------------------------------------------------------------------------
+// The two reads that leave without the features (step TADSS07e)
+// ---------------------------------------------------------------------------------------------
+
+const PACKAGES = new URL('../../../../', import.meta.url);
+
+/** What the fixtures of each wire name: their account, its parent, one campaign and its reads. */
+const WIRES: Readonly<
+  Record<
+    BuiltAdsPlatform,
+    {
+      account: string;
+      parent: string | null;
+      campaign: string;
+      /** The campaign as a change names it. */
+      objectId: string;
+      readBack: string;
+      /** What is no read-back: a list, figures, one ad group, a write. */
+      others: readonly string[];
+    }
+  >
+> = {
+  google: {
+    account: '1234567890',
+    parent: '9876543210',
+    campaign: '111',
+    objectId: '111~777~S',
+    readBack: 'getObject/build',
+    others: [
+      'listObjects/build',
+      'readFigures/build-campaign',
+      'getObject/build-ad_group',
+      'setBudget/build',
+      'setStatus/build-campaign-active',
+    ],
+  },
+  meta: {
+    account: '1001',
+    parent: null,
+    campaign: '4001',
+    objectId: '4001',
+    readBack: 'getObject/build-campaign',
+    others: [
+      'listObjects/build-campaign',
+      'readFigures/build-campaign',
+      'getObject/build-ad-group',
+      'setBudget/build-usd',
+      'setStatus/build-active',
+    ],
+  },
+  microsoft: {
+    account: '9000000101',
+    parent: '9000000201',
+    campaign: '9000000301',
+    objectId: '9000000301',
+    readBack: 'getObject/build-campaign',
+    others: [
+      'listObjects/build-campaigns',
+      'submitReport/build',
+      'getObject/build-ad-group',
+      'setBudget/build',
+      'setStatus/build-campaign-active',
+    ],
+  },
+  tiktok: {
+    account: '7000000000000000001',
+    parent: null,
+    campaign: '7300000000000000001',
+    objectId: '7300000000000000001',
+    readBack: 'getObject/build-campaign',
+    others: [
+      'listObjects/build-campaigns',
+      'readFigures/build-campaigns',
+      'getObject/build-ad-group',
+      'setBudget/build-campaign',
+      'setStatus/build-ad-group-start',
+    ],
+  },
+  linkedin: {
+    account: '510000001',
+    parent: null,
+    campaign: '610000001',
+    objectId: '610000001',
+    readBack: 'getObject/build-campaign',
+    others: [
+      'listObjects/build-campaign',
+      'readFigures/build-campaign',
+      'getObject/build-ad-group',
+      'setBudget/build',
+      'createCampaign/build',
+    ],
+  },
+};
+
+/** A request as a wire records it (`packages/ads-wire-*`), for the account of the caller's row. */
+function recorded(
+  platform: BuiltAdsPlatform,
+  file: string,
+  account = WIRES[platform].account,
+): WireRequest {
+  const url = new URL(`ads-wire-${platform}/test/fixtures/${file}.json`, PACKAGES);
+  const whole = readFileSync(url, 'utf8').replaceAll(WIRES[platform].account, account);
+  const { json, body = json, query = {}, ...rest } = JSON.parse(whole).request;
+  const text = (value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value));
+  const members = Object.entries(query).map(([k, v]) => `${k}=${encodeURIComponent(text(v))}`);
+  const address = [rest.url, ...(members.length > 0 ? [members.join('&')] : [])].join('?');
+  const places = JSON.stringify([address, rest.headers]);
+  const secrets = new Set([...places.matchAll(/\{\{secret:(\w+)\}\}/g)].map(([, name]) => name));
+  return { ...rest, url: address, secrets: [...secrets], ...(body ? { body: text(body) } : {}) };
+}
+
+/** Another id of the same length; those of the fixtures begin with no 8. */
+const otherId = (id: string): string => id.replace(/^\d/, '8');
+
+/** Everything right for such a request: every number in it is vouched for. */
+const inputOf = (
+  at: AdsTenant,
+  row: AccountRef,
+  request: WireRequest,
+  change: Partial<SendInput> = {},
+): SendInput =>
+  inputFor(at, row, {
+    request,
+    accountOf: () => null,
+    objects: {
+      ids: `${decodeURIComponent(request.url)} ${request.body}`.match(/\d+/g) ?? [],
+      owned: async () => true,
+    },
+    // Many cases in one second: a share of the tenant would hold them up.
+    priority: 'safety',
+    ...change,
+  });
+
+/** Writes a row past the code of the journal and of the figures; answers its id. */
+async function putRow(
+  at: AdsTenant,
+  table: 'ads_changes' | 'ads_reads',
+  over: Record<string, unknown>,
+): Promise<string> {
+  const { row } = tenantRows[table]?.(at.tenantId) ?? {};
+  const full = { ...row, ...over };
+  const { text, params } = insertSql(table, full);
+  await commitChange(at.db, {
+    actor: at.actor,
+    action: 'advertising.test',
+    object: { kind: 'advertising.test', id: at.tenantId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: (tx) => tx.query(text, params),
+    audit: () => ({}),
+    events: () => [{ topic: 'advertising.test.changed', payload: {} }],
+  });
+  return String((full as { id?: string }).id);
+}
+
+const SENT_AT = '2026-12-30T10:00:00.000Z';
+/** A pause of the campaign of `WIRES` that is under way, or what `over` makes of it. */
+const putPause = (
+  at: AdsTenant,
+  { id, platform }: AccountRef,
+  { action = {}, ...over }: { action?: object; [column: string]: unknown } = {},
+): Promise<string> => {
+  const { objectId } = WIRES[platform as BuiltAdsPlatform];
+  return putRow(at, 'ads_changes', {
+    account_id: id,
+    action: { kind: 'set_status', objectId, planKey: null, status: 'paused', ...action },
+    state: 'sending',
+    ...{ attempt: 1, sent_at: SENT_AT, first_sent_at: SENT_AT },
+    open_step: { key: 'status', at: SENT_AT },
+    ...over,
+  });
+};
+
+/** The database of a workspace, and the texts of what is read through it. */
+function watched(db: TenantDb): { db: TenantDb; texts: string[] } {
+  const texts: string[] = [];
+  const read: TenantDb['read'] = (fn) =>
+    db.read((tx) =>
+      fn(
+        new Proxy(tx, {
+          get: (target, name) =>
+            name === 'query'
+              ? (text: string, params?: unknown[]) => {
+                  texts.push(text);
+                  return target.query(text, params as never);
+                }
+              : Reflect.get(target, name),
+        }),
+      ),
+    );
+  return { db: { tenantId: db.tenantId, read }, texts };
+}
+
+/** The figures of both levels as each wire asks for them, and what is below them or beside them. */
+const FIGURES: Readonly<
+  Record<BuiltAdsPlatform, { account: string; campaign: string; others: readonly string[] }>
+> = {
+  google: {
+    account: 'readFigures/build',
+    campaign: 'readFigures/build-campaign',
+    others: [
+      ...['build-ad_group', 'build-ad', 'build-keyword'].map((name) => `readFigures/${name}`),
+      ...['readSearchTerms/build', 'listObjects/build', 'getAccount/build', 'findTargets/build'],
+      'listAccounts/build-clients',
+    ],
+  },
+  meta: {
+    account: 'readFigures/build-account',
+    campaign: 'readFigures/build-campaign',
+    others: [
+      ...['readFigures/build-ad-group', 'readFigures/build-ad', 'listObjects/build-campaign'],
+      ...['getAccount/build', 'findTargets/build', 'listAccounts/build'],
+    ],
+  },
+  microsoft: {
+    account: 'submitReport/build-account',
+    campaign: 'submitReport/build',
+    others: [
+      ...['build-ad-group', 'build-ad', 'build-keyword'].map((name) => `submitReport/${name}`),
+      ...['listObjects/build-campaigns', 'getAccount/build', 'findTargets/build'],
+      'listAccounts/build-user',
+    ],
+  },
+  tiktok: {
+    account: 'readFigures/build-account',
+    campaign: 'readFigures/build-campaigns',
+    others: [
+      ...['readFigures/build-ad-groups', 'readFigures/build-ads', 'listObjects/build-campaigns'],
+      ...['getAccount/build', 'findTargets/build-interest', 'listAccounts/build-centers'],
+    ],
+  },
+  linkedin: {
+    account: 'readFigures/build',
+    campaign: 'readFigures/build-campaign',
+    others: [
+      ...['readFigures/build-ad-group', 'readFigures/build-ad', 'listObjects/build-campaign'],
+      ...['getAccount/build', 'findTargets/build-facet', 'listAccounts/build'],
+    ],
+  },
+};
+const REPORT_ID = '30000000000000901';
+
+/** An account id that no other test uses: the routes are of all workspaces. */
+const newAccount = (): string => `2${String(randomInt(1e14)).padStart(14, '0')}`;
+
+/** The second page of a read; LinkedIn has one page and Microsoft one file. */
+const nextPages = (platform: BuiltAdsPlatform, account: string): WireRequest[] => {
+  const of = (file: string) => recorded(platform, file, account);
+  if (platform === 'google') return [of('readFigures/build-campaign-next')];
+  const pages = [FIGURES[platform].account, FIGURES[platform].campaign].map(of);
+  if (platform === 'meta')
+    return pages.map((one) => ({
+      ...one,
+      url: one.url.replace('&app', '&after=QVFIUg%3D%3D&app'),
+    }));
+  if (platform === 'tiktok')
+    return pages.map((one) => ({ ...one, url: one.url.replace('page=1&', 'page=2&') }));
+  return [];
+};
+
+const claimRoute = (at: AdsTenant, { platform, externalId, id }: AccountRef, claimId = newId()) =>
+  platformApi().ads_route_put(
+    platform,
+    'account',
+    externalId ?? '',
+    at.tenantId,
+    id,
+    claimId,
+    new Date().toISOString(),
+  );
+
+/** Every form of the read of `own` that names `foreign`, with what `accountOf` answers. */
+function namingAnother(
+  platform: BuiltAdsPlatform,
+  own: string,
+  foreign: string,
+): { request: WireRequest; accountOf?: () => string }[] {
+  const right = [FIGURES[platform].account, FIGURES[platform].campaign];
+  return right.flatMap((file) => {
+    const request = recorded(platform, file, own);
+    const { url, body, headers } = request;
+    const forms: Partial<Record<BuiltAdsPlatform, Partial<WireRequest>[]>> = {
+      microsoft: [
+        { headers: { ...headers, CustomerAccountId: foreign } },
+        { body: String(body).replace(own, foreign) },
+        { body: String(body).replace(`"${own}"`, `"${own}","${foreign}"`) },
+        { body: String(body).replace(`"${own}"`, `"${foreign}","${own}"`) },
+      ],
+      linkedin: [
+        { url: url.replace(own, `${own},urn%3Ali%3AsponsoredAccount%3A${foreign}`) },
+        { url: url.replace(own, `${foreign},urn%3Ali%3AsponsoredAccount%3A${own}`) },
+      ],
+    };
+    return [
+      // In the path (Google, Meta), in the query (TikTok, LinkedIn), everywhere (Microsoft).
+      { request: recorded(platform, file, foreign) },
+      ...(forms[platform] ?? []).map((change) => ({ request: { ...request, ...change } })),
+      { request, accountOf: () => foreign },
+    ];
+  });
+}
+
+/** What a read of figures becomes with one thing changed that could make it a change. */
+function changesLikeReads(platform: BuiltAdsPlatform, account: string): WireRequest[] {
+  return [FIGURES[platform].account, FIGURES[platform].campaign].flatMap((file) => {
+    const request = recorded(platform, file, account);
+    const { url, body, headers } = request;
+    const member = (name: string, value: string): Partial<WireRequest> =>
+      request.method === 'GET'
+        ? { url: `${url}&${name}=${value}` }
+        : { body: String(body).replace(/\}$/, `,"${name}":"${value}"}`) };
+    const changes: Partial<WireRequest>[] = [
+      ...(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const)
+        .filter((method) => method !== request.method)
+        .map((method) => ({ method })),
+      { headers: { ...headers, 'X-HTTP-Method-Override': 'DELETE' } },
+      { headers: { ...headers, 'X-RestLi-Method': 'BATCH_DELETE' } },
+      member('method', 'post'),
+      member('action', 'partialUpdate'),
+      member('x', '1'),
+      ...(platform === 'google' ? [{ url: url.replace(':search', ':mutate') }] : []),
+      ...(platform === 'meta' ? [{ method: 'POST' as const, body: '{}' }] : []),
+    ];
+    return changes.map((change) => ({ ...request, ...change }));
+  });
+}
 
 /** A change of one Meta object that is this account's. */
 const changeOfObject: Partial<SendInput> = {
@@ -533,6 +873,460 @@ describe('a pause or a removal at every billing stage', () => {
       const dead = await signedIn(60 * MINUTE);
       expect(await sendWith(dead.connectionId)).toEqual(refused('feature_off'));
       expect([world.api.length, world.tokens.length]).toEqual([1, 0]);
+    });
+  });
+
+  describe('the read-back of a pause under way', () => {
+    const rowAt = (stage: Stage, platform: BuiltAdsPlatform): AccountRef =>
+      rowOf(platform, held[stage][platform].connectionId, {
+        externalId: WIRES[platform].account,
+        parentExternalId: WIRES[platform].parent,
+      });
+    const readOf = (platform: BuiltAdsPlatform) => recorded(platform, WIRES[platform].readBack);
+
+    describe.each(WITHOUT_FEATURES)('%s', (stage) => {
+      it.each(PLATFORMS)('%s: leaves, once', async (platform) => {
+        const at = await staged.at(stage);
+        const row = rowAt(stage, platform);
+        const request = readOf(platform);
+        for (const over of [{}, { action: { status: 'removed' } }, { state: 'unknown' }]) {
+          world.api.length = 0;
+          const readBackOf = await putPause(at, row, over);
+          expect(
+            await sendWire(inputOf(at, row, request, { readBackOf })),
+            JSON.stringify(over),
+          ).toMatchObject({ kind: 'answered' });
+          expect(world.api.map(({ method, body }) => [method, body])).toEqual([
+            [request.method, request.body ?? ''],
+          ]);
+        }
+        expect(world.tokens).toHaveLength(0);
+        expect(log).not.toHaveBeenCalled();
+      });
+
+      it.each(PLATFORMS)('%s: every other read, start and write stays in', async (platform) => {
+        const at = await staged.at(stage);
+        const row = rowAt(stage, platform);
+        const request = readOf(platform);
+        const { objectId, others } = WIRES[platform];
+        const pause = await putPause(at, row);
+        const refusedWith = async (what: string, change: Partial<SendInput>) =>
+          expect(await sendWire(inputOf(at, row, request, change)), what).toEqual(
+            refused('feature_off'),
+          );
+        // Another workspace's change, although it names our account and the campaign that is read.
+        await refusedWith('of another workspace', { readBackOf: await putPause(tenant, row) });
+        await refusedWith('no change', { readBackOf: newId() });
+        await refusedWith('no change named', {});
+        for (const id of ['', objectId, `${pause} `, pause.toUpperCase()])
+          await refusedWith(`no id: ${id}`, { readBackOf: id });
+        const unsent = { open_step: null };
+        const wrong: Record<string, Parameters<typeof putPause>[2]> = {
+          'another campaign': { action: { objectId: otherId(objectId) } },
+          'another account': { account_id: newId() },
+          ready: { ...unsent, state: 'ready' },
+          'sending, and nothing about to leave': unsent,
+          applied: { ...unsent, state: 'applied' },
+          'a start': { action: { status: 'active' } },
+          'a start that says it raises': { action: { status: 'active' }, raising: true },
+          'a pause that raises': { raising: true },
+          'a budget': { action: { kind: 'set_budget', fromMinor: 2, toMinor: 1 } },
+          'an end day': { action: { kind: 'set_end_day', fromDay: null, toDay: '2027-01-01' } },
+          'a cap': { action: { kind: 'set_account_cap', moreMinor: 1 } },
+        };
+        for (const [what, over] of Object.entries(wrong))
+          await refusedWith(what, { readBackOf: await putPause(at, row, over) });
+        for (const file of others) {
+          const other = recorded(platform, file);
+          await refusedWith(file, { request: other, readBackOf: pause });
+        }
+        nothingSent();
+        expect(await alarmsOf(at.tenantId)).toEqual({});
+        expect(log).not.toHaveBeenCalled();
+      });
+
+      it.each(PLATFORMS)(
+        '%s: with a token that has run out it stays in, and no token is asked for',
+        async (platform) => {
+          const at = await staged.at(stage);
+          const { connectionId } = await signIn(at, platform, -1_000);
+          const row = { ...rowAt(stage, platform), connectionId };
+          const readBackOf = await putPause(at, row);
+          expect(await sendWire(inputOf(at, row, readOf(platform), { readBackOf }))).toEqual(
+            refused('feature_off'),
+          );
+          nothingSent();
+        },
+      );
+    });
+
+    it.each(PLATFORMS)('%s: not of what is not the account’s own', async (platform) => {
+      const off = await adsTenant({ 'advertising.core': false });
+      const { connectionId } = await signIn(off, platform);
+      const row = { ...rowAt(bare, platform), connectionId };
+      const request = readOf(platform);
+      const readBackOf = await putPause(off, row);
+      const { ids = [] } = inputOf(off, row, request).objects ?? {};
+      const foreign = otherId(WIRES[platform].account);
+      const cases: Partial<SendInput>[] = [
+        { objects: { ids, owned: async () => false } },
+        { accountOf: () => foreign },
+        // Google's campaign stands in the text of a query, which runs inside the customer.
+        ...(platform === 'google'
+          ? []
+          : [{ objects: { ids: ids.map(otherId), owned: async () => true } }]),
+        // Meta's request names the campaign alone.
+        ...(platform === 'meta'
+          ? []
+          : [{ request: recorded(platform, WIRES[platform].readBack, foreign) }]),
+      ];
+      for (const change of cases)
+        expect(await sendWire(inputOf(off, row, request, { readBackOf, ...change }))).toEqual(
+          refused('wrong_account'),
+        );
+      nothingSent();
+      expect(await alarmsOf(off.tenantId)).toEqual({ [platform]: cases.length });
+    });
+
+    it.each(PLATFORMS)('%s: not while it is stopped or not available', async (platform) => {
+      const at = await staged.at(bare);
+      const row = rowAt(bare, platform);
+      const readBackOf = await putPause(at, row);
+      const read = () => sendWire(inputOf(at, row, readOf(platform), { readBackOf }));
+      const stopped = refused('platform_stopped', 60_000);
+      registerPlatformStop(async (one) => one === platform);
+      expect(await read()).toEqual(stopped);
+      // The stop comes between the first look and the sending.
+      const looks = vi.fn(async () => looks.mock.calls.length > 1);
+      registerPlatformStop(looks);
+      expect(await read()).toEqual(stopped);
+      expect(looks).toHaveBeenCalledTimes(2);
+      registerPlatformStop(null);
+      vi.stubEnv(ADS_PLATFORMS[platform].env[0] ?? '', '');
+      expect(await read()).toEqual(refused('not_available'));
+      nothingSent();
+    });
+
+    it.each(PLATFORMS)(
+      '%s: with the features every read leaves as before, and nobody asks the journal',
+      async (platform) => {
+        const { account, parent, readBack, others } = WIRES[platform];
+        const row = own(platform, { externalId: account, parentExternalId: parent });
+        const pause = await putPause(tenant, row);
+        const { db, texts } = watched(tenant.db);
+        for (const file of [readBack, ...others.slice(0, 3)])
+          for (const readBackOf of [undefined, pause, newId()]) {
+            // Twelve in a second are more than a platform takes.
+            setPaceScopeForTests(`${newId()}:`);
+            const change = readBackOf === undefined ? {} : { readBackOf };
+            const input = inputOf(tenant, row, recorded(platform, file), change);
+            expect((await sendWire({ ...input, db })).kind, file).toBe('answered');
+          }
+        expect(world.api).toHaveLength(12);
+        // The connection is read through it, so the count is of something.
+        expect(texts.length).toBeGreaterThan(0);
+        expect(texts.filter((text) => text.includes('ads_changes'))).toEqual([]);
+      },
+    );
+
+    it('a journal that does not answer throws, and nothing was sent', async () => {
+      const at = await staged.at(bare);
+      const row = rowAt(bare, 'google');
+      const db = { tenantId: at.tenantId, read: () => Promise.reject(new Error('down')) };
+      const input = inputOf(at, row, readOf('google'), { readBackOf: newId() });
+      await expect(sendWire({ ...input, db })).rejects.toThrow('down');
+      nothingSent();
+    });
+
+    it('neither as a Page nor through discovery', async () => {
+      const at = await staged.at(bare);
+      const row = rowAt(bare, 'meta');
+      const readBackOf = await putPause(at, row);
+      const input = inputOf(at, row, readOf('meta'), { readBackOf });
+      const page = { ...input, pageId: WIRES.meta.campaign };
+      expect(await sendWireAsPage(page)).toEqual(refused('feature_off'));
+      const { connectionId } = held[bare].meta;
+      const discovery = discoveryFor(at, 'meta', connectionId, { request: input.request });
+      expect(await sendDiscovery({ ...discovery, readBackOf } as typeof discovery)).toEqual(
+        refused('feature_off'),
+      );
+      nothingSent();
+    });
+  });
+
+  describe('the figures of an account the workspace holds', () => {
+    /** A new account of the connection that is held, with its claim. */
+    async function holding(stage: Stage, platform: BuiltAdsPlatform) {
+      const at = await staged.at(stage);
+      const row = rowOf(platform, held[stage][platform].connectionId, {
+        id: newId(),
+        externalId: newAccount(),
+        parentExternalId: WIRES[platform].parent,
+      });
+      const claimId = newId();
+      expect(await claimRoute(at, row, claimId)).toBe('new');
+      const account = row.externalId as string;
+      const ask = (request: WireRequest, change: Partial<SendInput> = {}, of = row) =>
+        sendWire(inputOf(at, of, request, { readsFigures: true, ...change }));
+      return { at, row, account, claimId, ask };
+    }
+    const bothLevels = (platform: BuiltAdsPlatform, account: string): WireRequest[] =>
+      [FIGURES[platform].account, FIGURES[platform].campaign].map((file) =>
+        recorded(platform, file, account),
+      );
+    /** Microsoft's poll and download, which name the report or nothing. */
+    const afterSubmit = (account: string): [poll: WireRequest, download: WireRequest] => {
+      const download = recorded('microsoft', 'downloadReport/build', account);
+      return [
+        recorded('microsoft', 'pollReport/build', account),
+        // The store of files whose name the gate of the tests knows.
+        { ...download, url: download.url.replace('example0001', 'store') },
+      ];
+    };
+
+    afterAll(() =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('delete from platform.ads_routes where tenant_id = any($1::uuid[])', [
+          [tenant.tenantId, ...Object.values(staged.tenants).map(({ tenantId }) => tenantId)],
+        ]),
+      ),
+    );
+
+    describe.each(WITHOUT_FEATURES)('%s', (stage) => {
+      it.each(PLATFORMS)('%s: leave at both levels, every page', async (platform) => {
+        const { account, ask } = await holding(stage, platform);
+        const requests = [...bothLevels(platform, account), ...nextPages(platform, account)];
+        for (const request of requests)
+          expect(await ask(request), String(request.body ?? request.url)).toMatchObject({
+            kind: 'answered',
+          });
+        expect(world.api.map(({ method, body }) => [method, body])).toEqual(
+          requests.map(({ method, body }) => [method, body ?? '']),
+        );
+        expect(world.tokens).toHaveLength(0);
+        expect(log).not.toHaveBeenCalled();
+      });
+
+      it('microsoft: the three requests of a report leave in turn', async () => {
+        const { at, row, account, ask } = await holding(stage, 'microsoft');
+        const [poll, download] = afterSubmit(account);
+        const [, submit] = bothLevels('microsoft', account) as [WireRequest, WireRequest];
+        for (const early of [poll, download])
+          expect(await ask(early)).toEqual(refused('feature_off'));
+        nothingSent();
+        expect(await ask(submit)).toMatchObject({ kind: 'answered' });
+        // As the reader of figures writes it down before it asks again.
+        await putRow(at, 'ads_reads', { account_id: row.id, kind: 'daily', report_id: REPORT_ID });
+        expect(await ask(poll)).toMatchObject({ kind: 'answered' });
+        expect(await ask(download)).toMatchObject({ kind: 'answered' });
+        expect(world.api.map(({ body }) => body)).toEqual([submit.body, poll.body, '']);
+        // The credential goes to no store of files.
+        expect(world.api[2]?.headers.authorization).toBeUndefined();
+        const other = { ...poll, body: String(poll.body).replace('901', '902') };
+        expect(await ask(other)).toEqual(refused('feature_off'));
+        expect(world.api).toHaveLength(3);
+      });
+
+      it('microsoft: not with the report of another account or without its id', async () => {
+        const { at, row, account, ask } = await holding(stage, 'microsoft');
+        await putRow(at, 'ads_reads', { account_id: newId(), kind: 'daily', report_id: REPORT_ID });
+        await putRow(at, 'ads_reads', { account_id: row.id, kind: 'daily', report_id: null });
+        await putRow(tenant, 'ads_reads', { account_id: row.id, report_id: REPORT_ID });
+        for (const request of afterSubmit(account))
+          expect(await ask(request)).toEqual(refused('feature_off'));
+        nothingSent();
+      });
+
+      it.each(PLATFORMS)('%s: every other read stays in', async (platform) => {
+        const { at, row, account, ask } = await holding(stage, platform);
+        const [right] = bothLevels(platform, account) as [WireRequest];
+        for (const readsFigures of [undefined, false, 'true', 1])
+          expect(await ask(right, { readsFigures } as never)).toEqual(refused('feature_off'));
+        for (const file of FIGURES[platform].others)
+          expect(await ask(recorded(platform, file, account)), file).toEqual(
+            refused('feature_off'),
+          );
+        // Neither purpose lets out what is the other's.
+        const readBackOf = await putPause(at, row);
+        const readBack = recorded(platform, WIRES[platform].readBack, account);
+        expect(await ask(readBack)).toEqual(refused('feature_off'));
+        const crossed = { readsFigures: undefined, readBackOf } as never;
+        expect(await ask(right, crossed)).toEqual(refused('feature_off'));
+        nothingSent();
+        expect(await alarmsOf(at.tenantId)).toEqual({});
+      });
+
+      it.each(PLATFORMS)('%s: a change shaped like a read stays in', async (platform) => {
+        expect(attackCase('A4-23').title).toBe('A change shaped like a read of figures');
+        const { at, account, ask } = await holding(stage, platform);
+        const changes = changesLikeReads(platform, account);
+        expect(changes.length).toBeGreaterThan(16);
+        for (const request of changes)
+          expect(await ask(request), JSON.stringify(request)).toEqual(refused('feature_off'));
+        nothingSent();
+        expect(await alarmsOf(at.tenantId)).toEqual({});
+      });
+
+      it.each(PLATFORMS)(
+        '%s: with a token that has run out they stay in, and no token is asked for',
+        async (platform) => {
+          const { at, row, account, ask } = await holding(stage, platform);
+          const { connectionId } = await signIn(at, platform, -1_000);
+          for (const request of bothLevels(platform, account))
+            expect(await ask(request, {}, { ...row, connectionId })).toEqual(
+              refused('feature_off'),
+            );
+          nothingSent();
+        },
+      );
+
+      it.each(PLATFORMS)('%s: not another workspace’s account', async (platform) => {
+        expect(attackCase('A4-25').title).toBe("The figures of another workspace's account");
+        const { at, row, ask } = await holding(stage, platform);
+        const theirs = { ...own(platform), id: newId(), externalId: newAccount() };
+        expect(await claimRoute(tenant, theirs)).toBe('new');
+        // The loader of a workspace finds no row of another one.
+        const missing = { id: theirs.id, load: async () => null };
+        const ofTheirs = { ...row, externalId: theirs.externalId };
+        for (const request of bothLevels(platform, theirs.externalId)) {
+          expect(await ask(request, { account: missing })).toEqual(refused('no_account'));
+          expect(await ask(request, {}, ofTheirs)).toEqual(refused('feature_off'));
+          expect(await ask(request, {}, { ...ofTheirs, id: theirs.id })).toEqual(
+            refused('feature_off'),
+          );
+        }
+        nothingSent();
+        expect(await alarmsOf(at.tenantId)).toEqual({});
+      });
+
+      it.each(PLATFORMS)('%s: not an account that was given back', async (platform) => {
+        expect(attackCase('A4-26').title).toBe('The figures of an account that was given back');
+        const { at, row, account, claimId, ask } = await holding(stage, platform);
+        const requests = bothLevels(platform, account);
+        if (platform === 'microsoft') {
+          await putRow(at, 'ads_reads', { account_id: row.id, report_id: REPORT_ID });
+          requests.push(...afterSubmit(account));
+        }
+        const allStayIn = async (when: string) => {
+          for (const request of requests)
+            expect(await ask(request), when).toEqual(refused('feature_off'));
+        };
+        const released = await platformApi().ads_route_remove(
+          ...([platform, 'account', account, at.tenantId, claimId, null] as const),
+        );
+        expect(released).toBe(true);
+        await allStayIn('given back');
+        // Another workspace may take it two minutes later.
+        await withConn('migrator', 'platform', (c) =>
+          c.query(
+            `update platform.ads_routes
+                set claimed_at = claimed_at - interval '1 hour', held_since = held_since - interval '1 hour',
+                    released_at = released_at - interval '1 hour', created_at = created_at - interval '1 hour'
+              where platform = $1 and kind = 'account' and external_id = $2`,
+            [platform, account],
+          ),
+        );
+        expect(await claimRoute(tenant, { ...row, id: newId() })).toBe('new');
+        await allStayIn('taken by another');
+        nothingSent();
+        expect(await alarmsOf(at.tenantId)).toEqual({});
+      });
+    });
+
+    it.each(PLATFORMS)(
+      '%s: a read that names another account is told to staff',
+      async (platform) => {
+        expect(attackCase('A4-24').title).toBe('Figures of one account that name another one');
+        const off = await adsTenant({ 'advertising.core': false });
+        const { connectionId } = await signIn(off, platform);
+        const account = newAccount();
+        const row = {
+          ...own(platform, { externalId: account, parentExternalId: WIRES[platform].parent }),
+          ...{ id: newId(), connectionId },
+        };
+        expect(await claimRoute(off, row)).toBe('new');
+        const forms = namingAnother(platform, account, newAccount());
+        expect(forms.length).toBeGreaterThan(3);
+        for (const { request, ...change } of forms) {
+          const input = inputOf(off, row, request, { readsFigures: true, ...change });
+          expect(await sendWire(input), JSON.stringify(request)).toEqual(refused('wrong_account'));
+        }
+        nothingSent();
+        expect(await alarmsOf(off.tenantId)).toEqual({ [platform]: forms.length });
+        await withConn('migrator', 'platform', (c) =>
+          c.query('delete from platform.ads_routes where tenant_id = $1::uuid', [off.tenantId]),
+        );
+      },
+    );
+
+    it.each(PLATFORMS)('%s: not while it is stopped or not available', async (platform) => {
+      const { account, ask } = await holding(bare, platform);
+      const requests = bothLevels(platform, account);
+      const stopped = refused('platform_stopped', 60_000);
+      registerPlatformStop(async (one) => one === platform);
+      for (const request of requests) expect(await ask(request)).toEqual(stopped);
+      // The stop comes between the first look and the sending.
+      for (const request of requests) {
+        const looks = vi.fn(async () => looks.mock.calls.length > 1);
+        registerPlatformStop(looks);
+        expect(await ask(request)).toEqual(stopped);
+        expect(looks).toHaveBeenCalledTimes(2);
+      }
+      registerPlatformStop(null);
+      vi.stubEnv(ADS_PLATFORMS[platform].env[0] ?? '', '');
+      for (const request of requests) expect(await ask(request)).toEqual(refused('not_available'));
+      nothingSent();
+    });
+
+    it.each(PLATFORMS)(
+      '%s: with the features they leave as before, and nobody asks for routes or reports',
+      async (platform) => {
+        const { account, parent } = WIRES[platform];
+        // Its route is nobody's.
+        const row = own(platform, { externalId: account, parentExternalId: parent });
+        const { db, texts } = watched(tenant.db);
+        const requests = [
+          ...bothLevels(platform, account),
+          ...(platform === 'microsoft' ? afterSubmit(account) : []),
+          recorded(platform, FIGURES[platform].others[0] as string),
+        ];
+        for (const request of requests)
+          for (const change of [{}, { readsFigures: true as const }]) {
+            setPaceScopeForTests(`${newId()}:`);
+            const input = { ...inputOf(tenant, row, request, change), db };
+            expect((await sendWire(input)).kind, request.url).toBe('answered');
+          }
+        expect(world.api).toHaveLength(requests.length * 2);
+        expect(texts.length).toBeGreaterThan(0);
+        expect(texts.filter((text) => /ads_reads|ads_changes/.test(text))).toEqual([]);
+        expect(routes.asked).toEqual([]);
+      },
+    );
+
+    it('a database that does not answer throws, and nothing was sent', async () => {
+      const { at, row, account, ask } = await holding(bare, 'microsoft');
+      const [poll] = afterSubmit(account);
+      const db = { tenantId: at.tenantId, read: () => Promise.reject(new Error('down')) };
+      await expect(ask(poll, { db })).rejects.toThrow('down');
+      routes.fails = true;
+      for (const request of [...bothLevels('microsoft', account), poll])
+        await expect(ask(request, {}, row)).rejects.toThrow('down');
+      expect(routes.asked).toEqual(Array(4).fill(at.tenantId));
+      nothingSent();
+    });
+
+    it('neither as a Page nor through discovery', async () => {
+      const { at, row, account } = await holding(bare, 'meta');
+      const [request] = bothLevels('meta', account) as [WireRequest];
+      const input = inputOf(at, row, request, { readsFigures: true });
+      expect(await sendWireAsPage({ ...input, pageId: WIRES.meta.campaign })).toEqual(
+        refused('feature_off'),
+      );
+      const discovery = discoveryFor(at, 'meta', held[bare].meta.connectionId, { request });
+      expect(await sendDiscovery({ ...discovery, readsFigures: true } as typeof discovery)).toEqual(
+        refused('feature_off'),
+      );
+      nothingSent();
     });
   });
 });

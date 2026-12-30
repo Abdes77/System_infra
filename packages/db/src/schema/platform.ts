@@ -1305,7 +1305,8 @@ export const adsHolds = platformSchema.table(
  * How often a code happened to a tenant on a day (UTC), the count behind the staff alarm
  * (migration 4100): written by erp_client only through `platform_api.ads_alarm_note`. Under the
  * platform `stripe` it counts the alarms of prepaid advertising money (migration 4173), with the nil
- * tenant id for an invoice that leads to no tenant.
+ * tenant id for an invoice that leads to no tenant; under every other one, and `all`, the codes of
+ * `ADS_ALARM_CODES` (migration 4177).
  */
 export const adsAlarms = platformSchema.table(
   'ads_alarms',
@@ -1323,14 +1324,21 @@ export const adsAlarms = platformSchema.table(
     index('ads_alarms_tenant_idx').on(t.tenantId, t.day),
     check(
       'ads_alarms_platform_check',
-      sql`${t.platform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon', 'stripe')`,
+      sql`${t.platform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon', 'all', 'stripe')`,
     ),
     check(
       'ads_alarms_code_check',
       sql`case when ${t.platform} = 'stripe'
         then ${t.code} in ('invoice_mismatch', 'paid_without_money', 'refund_failed', 'dispute',
                            'fee_missing', 'share_open')
-        else ${t.code} in ('wrong_account') end`,
+        else ${t.code} in (
+          'wrong_account', 'our_mistake', 'created_twice', 'gave_up', 'pause_failed', 'breaker',
+          'over_limit', 'changed_outside', 'ceiling', 'exposure', 'billing', 'policy', 'lost_access',
+          'feature_off_running', 'cap_failed', 'too_large', 'place_unclear', 'rule_note',
+          'rule_last_ad', 'brief_incomplete', 'plan_invalid', 'plan_waiting', 'budget_unreadable',
+          'change_stuck', 'account_malformed', 'booking_late', 'refund_left', 'fees_unread',
+          'scope_lost', 'leads_unbound', 'leads_waiting', 'leads_behind', 'leads_no_access',
+          'leads_maybe_lost', 'lead_missing', 'lead_unreadable', 'lead_foreign') end`,
     ),
     check('ads_alarms_count_check', sql`${t.count} >= 1`),
   ],
@@ -1690,5 +1698,165 @@ export const automationTotals = platformSchema.table(
     index('automation_totals_due_idx')
       .on(t.dueAt)
       .where(sql`${t.dueAt} is not null and ${t.counted} > 0`),
+  ],
+);
+
+/**
+ * Which tenants are due for which run of advertising (track TADS, migration 4115): reached by
+ * erp_client only through `platform_api.ads_due_*`. `kind` is one of `ADS_DUE_KINDS`.
+ */
+export const adsDue = platformSchema.table(
+  'ads_due',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    kind: text('kind').notNull(),
+    dueAt: at('due_at').notNull(),
+    woken: boolean('woken').notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'ads_due_pkey', columns: [t.tenantId, t.kind] }),
+    check(
+      'ads_due_kind_check',
+      sql`${t.kind} in ('watch', 'figures', 'structure', 'end_days', 'accounts', 'deposits', 'decide', 'plan', 'leads')`,
+    ),
+    index('ads_due_kind_due_at_idx').on(t.kind, t.dueAt),
+  ],
+);
+
+/**
+ * Empty but in scratch databases of tests (migration 4115): its one row lets the functions of
+ * advertising take any time. No app role has a right on it.
+ */
+export const adsTestClock = platformSchema.table(
+  'ads_test_clock',
+  { onlyRow: boolean('only_row').primaryKey() },
+  (t) => [check('ads_test_clock_only_row_check', sql`${t.onlyRow}`)],
+);
+
+/**
+ * Whether a platform is stopped, sealed or in a breaker (track TADS, migration 4117): one row for
+ * each of `ADS_PLATFORM_KEYS` and the row `all`, which alone may hold the ceiling on the exposure
+ * (null: no managed spending). A trigger moves `updated_at` strictly forward at every write.
+ */
+export const adsPlatforms = platformSchema.table(
+  'ads_platforms',
+  {
+    platform: text('platform').primaryKey(),
+    stoppedAt: at('stopped_at'),
+    stoppedBy: uuid('stopped_by'),
+    reason: text('reason'),
+    sealedAt: at('sealed_at'),
+    breakerUntil: at('breaker_until'),
+    breakerReason: text('breaker_reason'),
+    exposureMaxUsdCents: bigint('exposure_max_usd_cents', { mode: 'number' }),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'ads_platforms_platform_check',
+      sql`${t.platform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon', 'all')`,
+    ),
+    check(
+      'ads_platforms_breaker_reason_check',
+      sql`${t.breakerReason} in ('failures', 'over_limit')`,
+    ),
+    check(
+      'ads_platforms_breaker_check',
+      sql`(${t.breakerUntil} is null) = (${t.breakerReason} is null)`,
+    ),
+    check(
+      'ads_platforms_exposure_max_check',
+      sql`${t.exposureMaxUsdCents} is null or (${t.platform} = 'all' and ${t.exposureMaxUsdCents} between 0 and 9007199254740991)`,
+    ),
+    check('ads_platforms_updated_at_check', sql`isfinite(${t.updatedAt})`),
+  ],
+);
+
+/**
+ * What a tenant's managed accounts may still spend at worst, in US cents (migration 4117).
+ * `budgetUsdCents` is a hint for the order of a stop and never counts as exposure.
+ */
+export const adsExposure = platformSchema.table(
+  'ads_exposure',
+  {
+    tenantId: uuid('tenant_id')
+      .primaryKey()
+      .references(() => tenants.id),
+    worstUsdCents: bigint('worst_usd_cents', { mode: 'number' }).notNull(),
+    budgetUsdCents: bigint('budget_usd_cents', { mode: 'number' }).notNull().default(0),
+  },
+  (t) => [
+    check(
+      'ads_exposure_worst_usd_cents_check',
+      sql`${t.worstUsdCents} between 0 and 9007199254740991`,
+    ),
+    check(
+      'ads_exposure_budget_usd_cents_check',
+      sql`${t.budgetUsdCents} between 0 and 9007199254740991`,
+    ),
+  ],
+);
+
+/** The failed changes of the last day, which open the breaker of a platform (migration 4117). */
+export const adsFailures = platformSchema.table(
+  'ads_failures',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    platform: text('platform').notNull(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    at: at('at').notNull(),
+  },
+  (t) => [
+    check(
+      'ads_failures_platform_check',
+      sql`${t.platform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon')`,
+    ),
+    index('ads_failures_at_idx').on(t.at, t.platform),
+    index('ads_failures_tenant_id_idx').on(t.tenantId),
+  ],
+);
+
+/**
+ * Which tenant holds an account, Page, form, hook or result target of an advertising platform, and
+ * since when (track TADS, migration 4119): reached by erp_client only through
+ * `platform_api.ads_route*`. `kind` is one of `ADS_ROUTE_KINDS`.
+ */
+export const adsRoutes = platformSchema.table(
+  'ads_routes',
+  {
+    platform: text('platform').notNull(),
+    kind: text('kind').notNull(),
+    externalId: text('external_id').notNull(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    accountId: uuid('account_id').notNull(),
+    claimId: uuid('claim_id').notNull(),
+    claimedAt: at('claimed_at').notNull(),
+    heldSince: at('held_since').notNull(),
+    releasedAt: at('released_at'),
+    keptClosed: boolean('kept_closed').notNull().default(false),
+    lost: boolean('lost').notNull().default(false),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: 'ads_routes_pkey', columns: [t.platform, t.kind, t.externalId] }),
+    check(
+      'ads_routes_platform_check',
+      sql`${t.platform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon')`,
+    ),
+    check('ads_routes_kind_check', sql`${t.kind} in ('account', 'page', 'form', 'hook', 'target')`),
+    check('ads_routes_external_id_length', sql`char_length(${t.externalId}) between 1 and 500`),
+    check(
+      'ads_routes_external_id_control',
+      sql`${t.externalId} !~ '[\\u0001-\\u001f\\u007f-\\u009f]'`,
+    ),
+    check('ads_routes_kept_closed_held', sql`not ${t.keptClosed} or ${t.releasedAt} is null`),
+    check('ads_routes_lost_released', sql`not ${t.lost} or ${t.releasedAt} is not null`),
+    index('ads_routes_tenant_id_idx').on(t.tenantId),
   ],
 );

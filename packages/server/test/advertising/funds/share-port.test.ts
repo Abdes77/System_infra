@@ -62,6 +62,8 @@ const BLOCK = `export interface BudgetSharePort {
    * transaction and can be repeated: after a commit it finds nothing more to book. 'open': something is still under way.
    */
   settle(tx: TenantWriteTx): Promise<'settled' | 'open'>;
+  /** No lock. For display only: nothing may decide on it. */
+  look?(db: TenantDb, months: string[]): Promise<{ claimedMinor: number; openMinor: number }>;
 }
 `;
 const SENTENCES = [

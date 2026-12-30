@@ -2,12 +2,14 @@
 // (docs/contracts/tenancy.md §3). This is the only way the client role reaches platform data.
 // An error the function raises (`raise exception '<CODE>'`) becomes a PlatformApiError.
 import postgres from 'postgres';
+import type { AdsRouteKind } from './ads-lists.ts';
 import { markInTransaction } from './connection-failure.ts';
 import type {
   AdsAlarmCode,
   AdsFundsAlarmCode,
   AdsManager,
   AdsPlatformKey,
+  AdsRoutePut,
   AutomationStateRow,
   BillingAdvance,
   BillingDuplicate,
@@ -120,6 +122,11 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_OFFER',
   'SHELF_BUSY',
   'INVALID_TOTALS',
+  'ADS_CLOCK',
+  'UNKNOWN_PLATFORM',
+  'INVALID_AMOUNT',
+  'INVALID_REASON',
+  'INVALID_RELEASE',
 ]);
 
 /**
@@ -291,6 +298,47 @@ async function withinLimit(
   } finally {
     clearTimeout(timer);
     if (!timedOut) conn?.release();
+  }
+}
+
+/** The limits of `ads_due_tenants`: the server stops a statement, the caller waits no longer in all. */
+export const CLAIM_LIMITS = { statementMs: 3000, totalMs: 5000 } as const;
+
+/**
+ * Runs `fn` in one transaction whose statements the server stops after `statementMs`, a wait for a
+ * lock included, and rejects after `totalMs` in all, the wait for a connection included. What
+ * comes back too late is rolled back, unless its commit was already on the way. Nothing is
+ * cancelled from here (see `pingDb`): the server's own limit ends the statement, and the
+ * connection goes back to the pool with the end of the transaction.
+ */
+export async function withinLimits<T>(
+  sql: Sql,
+  fn: (tx: postgres.TransactionSql) => Promise<T>,
+  limits: { statementMs: number; totalMs: number } = CLAIM_LIMITS,
+): Promise<T> {
+  let gaveUp: Error | undefined;
+  const work = sql.begin(async (tx) => {
+    if (gaveUp) throw gaveUp;
+    await tx.unsafe("select set_config('statement_timeout', $1, true)", [
+      String(limits.statementMs),
+    ]);
+    const result = await fn(tx);
+    if (gaveUp) throw gaveUp;
+    return { result };
+  });
+  // Whatever happens to it after the race is settled is not an unhandled rejection.
+  work.catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      gaveUp = new Error(`the database did not answer within ${limits.totalMs} ms`);
+      reject(gaveUp);
+    }, limits.totalMs);
+  });
+  try {
+    return ((await Promise.race([work, timeout])) as { result: T }).result;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -1712,7 +1760,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       await rows('select platform_api.ads_hold_clear($1::text, $2::text)', [platform, account]);
     },
     async ads_alarm_note(
-      platform: AdsPlatformKey | 'stripe',
+      platform: AdsPlatformKey | 'all' | 'stripe',
       tenantId: string | null,
       code: AdsAlarmCode | AdsFundsAlarmCode,
     ) {
@@ -1820,6 +1868,116 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async door_clean(limit) {
       const r = await first('select platform_api.door_clean($1::int) as deleted', [limit]);
       return (r as Row).deleted as number;
+    },
+    async ads_due_put(tenantId, kind, dueAt) {
+      await rows('select platform_api.ads_due_put($1::uuid, $2::text, $3::timestamptz)', [
+        tenantId,
+        kind,
+        dueAt,
+      ]);
+    },
+    async ads_due_tenants(kind, limit, databaseId, now) {
+      try {
+        const due = await withinLimits(poolOf(role ?? currentDbRole(), env), (tx) =>
+          tx.unsafe(
+            'select * from platform_api.ads_due_tenants($1::text, $2::int, $3::text, $4::timestamptz)',
+            [kind, limit, databaseId, now],
+          ),
+        );
+        return due.map((r) => r.tenant_id as string);
+      } catch (error) {
+        throw toPlatformError(error);
+      }
+    },
+    async ads_due_begin(tenantId, kind) {
+      await rows('select platform_api.ads_due_begin($1::uuid, $2::text)', [tenantId, kind]);
+    },
+    async ads_due_done(tenantId, kind, nextDueAt) {
+      await rows('select platform_api.ads_due_done($1::uuid, $2::text, $3::timestamptz)', [
+        tenantId,
+        kind,
+        nextDueAt,
+      ]);
+    },
+    async ads_platform_state(platform, now) {
+      const r = (await first(
+        'select * from platform_api.ads_platform_state($1::text, $2::timestamptz)',
+        [platform, now],
+      )) as Row;
+      return {
+        stopped: r.stopped as boolean,
+        sealed: r.sealed as boolean,
+        breaker: r.breaker as boolean,
+      };
+    },
+    async ads_exposure_put(tenantId, usdCents, exact = false) {
+      const r = await first(
+        'select platform_api.ads_exposure_put($1::uuid, $2::bigint, $3::boolean) as stands',
+        [tenantId, usdCents, exact],
+      );
+      return (r as Row).stands as boolean;
+    },
+    async ads_budget_note(tenantId, usdCents) {
+      await rows('select platform_api.ads_budget_note($1::uuid, $2::bigint)', [tenantId, usdCents]);
+    },
+    async ads_failure_note(platform, tenantId, now) {
+      const r = await first(
+        'select platform_api.ads_failure_note($1::text, $2::uuid, $3::timestamptz) as opened',
+        [platform, tenantId, now],
+      );
+      return (r as Row).opened as boolean;
+    },
+    async ads_breaker_open(platform, tenantId, reason, now) {
+      const r = await first(
+        'select platform_api.ads_breaker_open($1::text, $2::uuid, $3::text, $4::timestamptz) as opened',
+        [platform, tenantId, reason, now],
+      );
+      return (r as Row).opened as boolean;
+    },
+    async ads_route_put(platform, kind, externalId, tenantId, accountId, claimId, now) {
+      const r = await first(
+        `select platform_api.ads_route_put(
+           $1::text, $2::text, $3::text, $4::uuid, $5::uuid, $6::uuid, $7::timestamptz) as answer`,
+        [platform, kind, externalId, tenantId, accountId, claimId, now],
+      );
+      return r?.answer as AdsRoutePut;
+    },
+    async ads_route_remove(platform, kind, externalId, tenantId, claimId, now, how = {}) {
+      const r = await first(
+        `select platform_api.ads_route_remove(
+           $1::text, $2::text, $3::text, $4::uuid, $5::uuid, $6::timestamptz, $7::bool, $8::bool)
+           as released`,
+        [platform, kind, externalId, tenantId, claimId, now, how.keep ?? false, how.lost ?? false],
+      );
+      return r?.released === true;
+    },
+    async ads_route_find(platform, kind, externalId, now) {
+      const r = await first(
+        'select * from platform_api.ads_route_find($1::text, $2::text, $3::text, $4::timestamptz)',
+        [platform, kind, externalId, now],
+      );
+      if (!r) return null;
+      return { tenantId: r.tenant_id as string, accountId: r.account_id as string };
+    },
+    async ads_routes_of(tenantId) {
+      const held = await rows('select * from platform_api.ads_routes_of($1::uuid)', [tenantId]);
+      return held.map((r) => ({
+        platform: r.platform as string,
+        kind: r.kind as AdsRouteKind,
+        externalId: r.external_id as string,
+        accountId: r.account_id as string,
+        claimId: r.claim_id as string,
+        claimedAt: iso(r.claimed_at as Date),
+        heldSince: iso(r.held_since as Date),
+        keptClosed: r.kept_closed as boolean,
+      }));
+    },
+    async ads_routes_clear(tenantId, now) {
+      const r = await first(
+        'select platform_api.ads_routes_clear($1::uuid, $2::timestamptz) as cleared',
+        [tenantId, now],
+      );
+      return Number(r?.cleared ?? 0);
     },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);

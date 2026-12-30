@@ -8,14 +8,15 @@
 import { type AdsPlatformKey, authDb } from '@erp/db';
 import { type AlertCondition, type AlertRule, defineAlertRule } from './alerts.ts';
 
-/** The platforms the table of the counts knows. */
-const PLATFORMS: readonly AdsPlatformKey[] = [
+/** The platforms the table of the counts knows; `all`: an alarm that names none. */
+const PLATFORMS: readonly (AdsPlatformKey | 'all')[] = [
   'google',
   'meta',
   'microsoft',
   'tiktok',
   'linkedin',
   'amazon',
+  'all',
 ];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

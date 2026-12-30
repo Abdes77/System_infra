@@ -425,3 +425,4 @@ defineConnectionUse(tableUse('schedule', 'schedule_calendly'));
 defineConnectionUse(tableUse('schedule_calendar', 'schedule_calendars'));
 defineConnectionUse(tableUse('inbox', 'inbox_channels'));
 defineConnectionUse(tableUse('intake_project', 'intake_projects'));
+defineConnectionUse(tableUse('ads_account', 'ads_accounts'));

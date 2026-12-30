@@ -1,6 +1,8 @@
 // Types and error classes of docs/contracts/tenancy.md. The document is the specification; this
 // file is its TypeScript form. Implementing steps may add members, never rename or remove one.
 
+import type { AdsAlarmCode, AdsDueKind, AdsPlatformKey, AdsRouteKind } from './ads-lists.ts';
+
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export type JsonObject = { [key: string]: Json };
 export type Row = Record<string, unknown>;
@@ -1323,10 +1325,15 @@ export interface PlatformApi {
   ads_hold_clear(platform: AdsPlatformKey, account: string): Promise<void>;
   /**
    * Adds one to the tenant's count of the code on today (UTC), for the staff alarm, and removes the
-   * tenant's counts older than 30 days. Writes nothing for an id that names no tenant. Under
-   * `stripe` (prepaid advertising money) the tenant may be null: counted under the nil id.
+   * tenant's counts older than 30 days. Writes nothing for an id that names no tenant. `all`: an
+   * alarm of no single platform. Under `stripe` (prepaid advertising money) the tenant may be null:
+   * counted under the nil id.
    */
-  ads_alarm_note(platform: AdsPlatformKey, tenantId: string, code: AdsAlarmCode): Promise<void>;
+  ads_alarm_note(
+    platform: AdsPlatformKey | 'all',
+    tenantId: string,
+    code: AdsAlarmCode,
+  ): Promise<void>;
   ads_alarm_note(
     platform: 'stripe',
     tenantId: string | null,
@@ -1399,6 +1406,139 @@ export interface PlatformApi {
    * nothing and says nothing: a caller with more tables than that asks more than once.
    */
   intake_profiles_by_signature(signatures: string[]): Promise<IntakeProfile[]>;
+  // Which tenants are due for a run of advertising (`platform.ads_due`, migration 4115). The whole
+  // rule, also for the tracks that add kinds: PUT WAKES, BEGIN TAKES, DONE MOVES LATER.
+  // - Whoever changes something a run must look at puts a wake-up, after the change is written.
+  // - A schedule claims the due tenants with `ads_due_tenants` and sends a job for each. The claim
+  //   takes no wake-up away: the queue may drop its send while a job of that key still runs.
+  // - The run calls `ads_due_begin` first, before it reads anything, and `ads_due_done` last.
+  // `due_at` is a hint: what is to be done, a run reads from the tenant's own tables. Runs of one
+  // tenant and kind never overlap (the queue's exclusive key). Times are ISO texts in UTC.
+  /**
+   * The wake-up: the tenant is due at `dueAt`, or earlier when it was already, and no run that has
+   * begun before can move that later. `TENANT_NOT_FOUND` for an unknown tenant.
+   */
+  ads_due_put(tenantId: string, kind: AdsDueKind, dueAt: string): Promise<void>;
+  /**
+   * The claim: up to `limit` (1 to 1,000, else `INVALID_LIMIT`; a schedule asks for 200 unless it
+   * says more) active tenants of that database due at `now`, the longest due first, then by id.
+   * Each is moved 10 minutes ahead, so a run that is never sent or dies is asked for again. `now`
+   * is `adsNow()`, null the database's time; more than 5 minutes from the real time is
+   * `ADS_CLOCK` outside a test database. It throws when the database does not answer within 3 s,
+   * or 5 s with the wait for a connection: nobody is named this minute, the next minute asks again.
+   */
+  ads_due_tenants(
+    kind: AdsDueKind,
+    limit: number,
+    databaseId: string,
+    now: string | null,
+  ): Promise<string[]>;
+  /** The first act of a run, before it reads anything: takes the wake-ups put so far. */
+  ads_due_begin(tenantId: string, kind: AdsDueKind): Promise<void>;
+  /**
+   * The end of a run: the tenant is due next at `nextDueAt`, also a later time than before, unless
+   * a wake-up came since the begin; then that stays. A tenant without a row gets one.
+   * `TENANT_NOT_FOUND` for an unknown tenant.
+   */
+  ads_due_done(tenantId: string, kind: AdsDueKind, nextDueAt: string): Promise<void>;
+  // The limits over all tenants (`platform.ads_platforms`, `ads_exposure`, `ads_failures`,
+  // migration 4117). A closed or unknown tenant writes nothing and answers false. `now` as in
+  // `ads_due_tenants`. Call each on its own, never inside a transaction of the platform database:
+  // the row it locks is one that every tenant's call waits for.
+  /**
+   * What holds for a platform now, the row for all platforms counted in: `stopped` and `breaker`
+   * refuse everything but lowering, `sealed` refuses every request. Writes nothing.
+   * `UNKNOWN_PLATFORM` when the platform or the row `all` is missing: take that as stopped.
+   */
+  ads_platform_state(
+    platform: AdsPlatformKey | 'all',
+    now: string | null,
+  ): Promise<AdsPlatformState>;
+  /**
+   * Asks for room under the ceiling on what all tenants together may still spend; `usdCents` is
+   * what this tenant's managed accounts may still spend, in whole US cents, rounded up. Called
+   * before the raise is committed. True: the higher of the old and the new value is stored and
+   * fits. False: no ceiling is set, or the sum with that value would pass it; nothing is written.
+   *
+   * `exact` stores the value as it is, so also a lower one, which is stored whatever the ceiling;
+   * a higher one that does not fit is refused like any other, and the lower old value stays: the
+   * number is then too low, so the caller raises an alarm. True says that the value stands, also
+   * without a ceiling or above a lowered one: never take it as leave to spend.
+   * THE CALLER OF `exact` HOLDS THE ROW LOCK ON THE TENANT'S `ads_settings` from before it reads
+   * the amounts until this has answered, as the claim of a raise does. Without it a raise of the
+   * same moment is overwritten, and the number ends lower than what may be spent.
+   */
+  ads_exposure_put(tenantId: string, usdCents: number, exact?: boolean): Promise<boolean>;
+  /**
+   * Notes the tenant's budget in US cents: a hint for the order in which a stop wakes the
+   * tenants, never part of the exposure, its sum or any answer of `ads_exposure_put`.
+   */
+  ads_budget_note(tenantId: string, usdCents: number): Promise<void>;
+  /**
+   * Notes one failed change and answers whether that opened the breaker of the platform just now:
+   * more than 20 failures in 10 minutes, at most 7 of each tenant, open it for 60 minutes.
+   */
+  ads_failure_note(
+    platform: AdsPlatformKey,
+    tenantId: string,
+    now: string | null,
+  ): Promise<boolean>;
+  /**
+   * Opens the breaker of the platform until staff close it (an account went over its limit).
+   * True when it was not open for ever before; false when it was, which is noted all the same
+   * (`updated_at` moves).
+   */
+  ads_breaker_open(
+    platform: AdsPlatformKey,
+    tenantId: string,
+    reason: 'over_limit',
+    now: string | null,
+  ): Promise<boolean>;
+  // Which tenant holds an account, a Page or a form of an advertising platform, and since when
+  // (`platform.ads_routes`, migration 4119). `now` is `adsNow()` or null; more than 5 minutes from
+  // the real time is `ADS_CLOCK` outside a test database. It is only checked: what is stored and
+  // compared is the database's own time (a test database with the test clock takes `now`).
+  /**
+   * Claims a route for the tenant's account `accountId` under `claimId`, a `newId()` made for this
+   * call. `held`: the tenant held it already, account and claim id are replaced. `new`: it holds it
+   * from now on. `taken`: another tenant holds it, or gave it back less than 2 minutes ago; nothing
+   * is written. `TENANT_NOT_FOUND` for an unknown or closed tenant.
+   */
+  ads_route_put(
+    platform: string,
+    kind: AdsRouteKind,
+    externalId: string,
+    tenantId: string,
+    accountId: string,
+    claimId: string,
+    now: string | null,
+  ): Promise<AdsRoutePut>;
+  /**
+   * Gives a route back, only while the tenant holds it under exactly `claimId`; false when it does
+   * not. `keep` does not release: it marks the route of a closed managed account as kept, and
+   * everybody else still gets `taken`. `lost` releases a route whose thing the tenant no longer
+   * controls: its next claim starts a new hold, also for the same tenant. Both: `INVALID_RELEASE`.
+   */
+  ads_route_remove(
+    platform: string,
+    kind: AdsRouteKind,
+    externalId: string,
+    tenantId: string,
+    claimId: string,
+    now: string | null,
+    how?: { keep?: boolean; lost?: boolean },
+  ): Promise<boolean>;
+  /** The tenant and account holding a route now; null when nobody does. */
+  ads_route_find(
+    platform: string,
+    kind: AdsRouteKind,
+    externalId: string,
+    now: string | null,
+  ): Promise<AdsRouteTarget | null>;
+  /** The routes a tenant holds, the kept ones included, by platform, kind and external id. */
+  ads_routes_of(tenantId: string): Promise<AdsRoute[]>;
+  /** Deletes the tenant's routes released over 100 days ago, at most 1,000; answers how many. */
+  ads_routes_clear(tenantId: string, now: string | null): Promise<number>;
 }
 
 /** A counter `door_count_all` counts: `max` is a whole number from 0. */
@@ -1415,9 +1555,8 @@ export interface DoorCount {
 }
 
 /** The advertising platforms the checks of migrations 4100 and 4101 know. */
-export type AdsPlatformKey = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin' | 'amazon';
-/** What `platform.ads_alarms` counts for an advertising platform. */
-export type AdsAlarmCode = 'wrong_account';
+/** What `platform.ads_alarms` counts for an advertising platform, and under `all`. */
+export type { AdsAlarmCode, AdsPlatformKey } from './ads-lists.ts';
 /** What it counts under `stripe`: the alarms of prepaid advertising money (migration 4173). */
 export type AdsFundsAlarmCode =
   | 'invoice_mismatch'
@@ -1558,6 +1697,13 @@ export interface IntakeProfile {
   version: number;
   signatures: string[];
   body: Json;
+}
+
+/** What `ads_platform_state` answers. */
+export interface AdsPlatformState {
+  stopped: boolean;
+  sealed: boolean;
+  breaker: boolean;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */
@@ -1788,6 +1934,30 @@ export interface DatabaseEntry {
   touchedAt: Date | null;
 }
 
+/** What a claim of a route of advertising answers (`ads_route_put`). */
+export type AdsRoutePut = 'new' | 'held' | 'taken';
+
+/** What `ads_route_find` answers: the tenant and account holding a route, nothing else. */
+export interface AdsRouteTarget {
+  tenantId: string;
+  accountId: string;
+}
+
+/** A route of one tenant (`platform.ads_routes`), as `ads_routes_of` answers it. Times: ISO, UTC. */
+export interface AdsRoute {
+  platform: string;
+  kind: AdsRouteKind;
+  externalId: string;
+  accountId: string;
+  /** What `ads_route_remove` wants. */
+  claimId: string;
+  claimedAt: string;
+  /** Nothing that reached the platform before this instant is this tenant's by right. */
+  heldSince: string;
+  /** Kept after a managed account was closed: held, but not live. */
+  keptClosed: boolean;
+}
+
 /** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */
 export interface InboxRouteTarget {
   tenantId: string;
@@ -1981,7 +2151,12 @@ export type PlatformErrorCode =
   | 'INVALID_OFFER'
   /** The workspace's row or the shelf of import profiles is held: nothing changed, try again. */
   | 'SHELF_BUSY'
-  | 'INVALID_TOTALS';
+  | 'INVALID_TOTALS'
+  | 'ADS_CLOCK'
+  | 'UNKNOWN_PLATFORM'
+  | 'INVALID_AMOUNT'
+  | 'INVALID_REASON'
+  | 'INVALID_RELEASE';
 
 // ---------- write path (tenancy.md §5) ----------
 
