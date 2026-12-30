@@ -50,6 +50,13 @@ let tenantId = '';
 let deadlocksBefore = 0;
 /** What the server answered on the connections of this process while the file runs. */
 let watch: DriverWatch;
+/** The deadlocks of this file. A hook takes them out of `watch.met`, so each turns only its own case red. */
+let deadlocks = 0;
+const takeDeadlocks = (): string[] => {
+  const met = watch.met.splice(0);
+  deadlocks += met.length;
+  return met;
+};
 /** What the 100 came to, for the line the run prints. */
 const came = { accepted: 0, refused: 0 };
 
@@ -60,22 +67,29 @@ beforeAll(async () => {
   tenantId = w.ws.tenantId;
 }, 120_000);
 afterEach(async () => {
-  expect(watch.met, 'statements of this file that ended in a deadlock').toEqual([]);
+  expect(takeDeadlocks(), 'statements of this case that ended in a deadlock').toEqual([]);
   await expectConsistentOrders(tenantId);
 });
 afterAll(async () => {
-  await purgeTenant(tenantId);
-  await closeConnections();
-  const ofAll = (await deadlocksOfAll()) - deadlocksBefore;
-  watch.stop();
-  vi.resetModules();
+  let ofAll: number;
+  try {
+    await purgeTenant(tenantId);
+    await closeConnections();
+    ofAll = (await deadlocksOfAll()) - deadlocksBefore;
+  } finally {
+    // Whatever failed above: the files after this one get neither the listeners nor the modules.
+    watch.stop();
+    vi.resetModules();
+  }
+  const late = takeDeadlocks();
   // The second number is for the reader only: other files run beside this one, and one of them makes a
   // deadlock on purpose (`packages/server-admin/test/restore/swap.test.ts`).
   process.stdout.write(
-    `KP4: ${came.accepted} accepted, ${came.refused} refused, ${watch.met.length} deadlocks ` +
+    `KP4: ${came.accepted} accepted, ${came.refused} refused, ${deadlocks} deadlocks ` +
       `(${ofAll} in the whole test database meanwhile, other files included)\n`,
   );
-  expect(watch.met).toEqual([]);
+  expect(late, 'statements after the last case that ended in a deadlock').toEqual([]);
+  expect(deadlocks, 'deadlocks of the whole file').toBe(0);
 }, 60_000);
 
 describe('a deadlock of this file', () => {
@@ -460,12 +474,34 @@ describe('receipts, reversals, closings, placings, line saves and the job, all a
       await standing(6);
       const after = both.map((n) => start(() => saveOn(n, 12, 31)));
       await standing(8);
-      // Everything else at once, and the drafts are let go of.
+      // Everything else at once, and the drafts are let go of. Two kinds wait for their draft: between
+      // the end of one that held the row and the waking of the next the row is free, and who comes just
+      // then takes it. A write before the first job would give that job a header to write; a run of the
+      // job before the placing would write what the save changed, and the placing would come too late.
+      const onceWorked = <T>(n: number, run: () => Promise<T>): Promise<T> =>
+        (jobs[n] as Promise<unknown>).then(run);
+      const oncePlaced = <T>(n: number, run: () => Promise<T>): Promise<T> =>
+        (placings[n] as Promise<unknown>).then(run);
       const rest = start(() =>
         Promise.all([
-          Promise.all(both.flatMap((n) => [saveOn(n, 13, 32), saveOn(n, 14, 33)])),
-          Promise.all(both.flatMap((n) => [addOn(n, 102), addOn(n, 103)])),
-          Promise.all(both.flatMap((n) => [removeOn(n, 17), removeOn(n, 18)])),
+          Promise.all(
+            both.flatMap((n) => [
+              onceWorked(n, () => saveOn(n, 13, 32)),
+              onceWorked(n, () => saveOn(n, 14, 33)),
+            ]),
+          ),
+          Promise.all(
+            both.flatMap((n) => [
+              onceWorked(n, () => addOn(n, 102)),
+              onceWorked(n, () => addOn(n, 103)),
+            ]),
+          ),
+          Promise.all(
+            both.flatMap((n) => [
+              onceWorked(n, () => removeOn(n, 17)),
+              onceWorked(n, () => removeOn(n, 18)),
+            ]),
+          ),
           Promise.all(lateSaves.map((id) => save(id, 1))),
           Promise.all(placed.map(({ id }) => add(id, 100))),
           Promise.all(placed.map(({ lines }) => remove(lines[2] as string))),
@@ -478,7 +514,10 @@ describe('receipts, reversals, closings, placings, line saves and the job, all a
           Promise.all(
             closings.map((one) => call('purchasing.orders.close', { ...one, commandId: newId() })),
           ),
-          Promise.all([...draftIds, p1.id, p2.id, p1.id, p2.id].map((id) => recalcAsJob(w, id))),
+          Promise.all([
+            ...both.map((n) => oncePlaced(n, () => recalcAsJob(w, draftIds[n] as string))),
+            ...[p1.id, p2.id, p1.id, p2.id].map((id) => recalcAsJob(w, id)),
+          ]),
         ]),
       );
       return { jobs, before, placings, after, rest };
