@@ -1,7 +1,8 @@
-STATUS: IN PROGRESS
+STATUS: DONE
 
 Merge of `origin/main` 18e051dd6d into the track at dfbf04024f, prepared in a separate worktree on branch `ts6d-merge-6`.
-**Resolved by reading only: no test, no typecheck and no lint of the repository ran on this tree, and it has no independent review.**
+It was resolved by reading, reviewed by reading (`TS6D-merge-main-6.review.md`: no MUST for this merge) and then checked on the track's own tree
+on 30 December 2026: "Checks on the merge". **A full `pnpm verify` did not run on the merge alone.**
 The merge base is main 5067f0a71 (merge 5); main brings 729 commits, among them the regions of TS7B, the refunds a deletion waits
 for (TWS9-F1), shared screens (TAS5), TS9C, TVSP2 and TIMPV. TS6B is not in it: no other name for `databases.read`, `databases.move` or
 `moves.*` came, and both sides' permissions stand.
@@ -32,7 +33,7 @@ No migration was renumbered: 3030 is free in main. `pnpm-lock.yaml` is main's; `
 - **A deletion that waits for refunds.** Main sends a deletion back from its line to `retain`, `queued`, until staff end the refund. This
   track counted every deletion past `check` as begun, so `staffTenantDb` would have refused `payments.refunds.open` and `.cancel`,
   `lifecycle.cancel` would have been refused, and the deletion would have waited for ever. `deletionBegunSql` is now false for
-  one that waits for refunds and is not past its line; for a move nothing changed. New case in `lifecycle/refunds.test.ts` (not run).
+  one that waits for refunds and is not past its line; for a move nothing changed. New case in `lifecycle/refunds.test.ts`.
 - **The cleanup of a deletion ended while it waits** (`pastCheckSql`): `cancelOperation`, the hourly part and `lifecycle.setRetention` leave a lease
   for one past `check`, so that the tick removes an unfinished retained file.
 - **Jobs of a closed workspace.** Jobs that `settles` now run for a closed tenant. A deletion shuts its database with the state of a move's
@@ -40,7 +41,7 @@ No migration was renumbered: 3030 is free in main. `pnpm-lock.yaml` is main's; `
   tenant still waits first, as in main.
 - **The notice of a move and the regions** (`hosting/notice-sweep.ts`): `perDeployment`, a cursor per region, and a move whose tenant another
   region serves is passed by (`WrongRegionError`), neither logged nor counted as failed. `regions/loops.test.ts` has the job in its list and one new
-  case (not run).
+  case.
 
 Looked at, nothing to correct: `tenant-db.ts`, `registry.ts`, `reporting.ts` (`reportingCopySees` now passes the region guard, which needs the
 client's platform URL; the runner already asks for it), `purge.ts`, `kept-tables.ts` (its sums hold across a move), `rebuild.ts`,
@@ -70,32 +71,64 @@ part of a resolution above.
   exists. Not changed here: Q30.58 and three test files say the opposite. TS6DS14 should decide it; part 31, 2.31 (TS7F) brings the hook.
 - Still open from review 5: a job `@settle` of a tenant whose deletion failed past its line comes back every 30 s (TS6DS14).
 
-## What ran, against the instruction too
+## Checks on the merge
 
-- `git`, `pnpm install`, `pnpm contract:record`, `pnpm i18n:test-language`, and Biome on the 68 files of the merge: 0 errors after one import order
-  was repaired, 1 warning (main's own, `prune-test-tenants.mjs` line 507).
-- 46 of the 47 scripts of `tools/checks/index.json`, one at a time: all ok (`frozen` after the record line was corrected), but before the last
-  lines of `docs/DECISIONS.md` and this report. Not run: `selftest`, and the typecheck.
-- **A mistake: one of them, `deploy-build`, is not a light command.** It built the three functions and made, migrated and dropped a scratch
-  database of its own (`erp_deploy_build_…`) on the shared PostgreSQL, about 16 s, near 01:17 to 01:18 UTC on 30 December 2026. It touches no
-  other database. A case of the test run in `/home/user/System_infra` that failed on a time limit in those minutes should be judged with that in mind.
-- `frozen.mjs --reviewed` is red for old merge lines of main whose commits are not in this shallow clone, and was red for the new line because
-  the merge was not committed yet.
+On 1e66515e8a (the merge with the repair of its review), one after the other, 03:10 to 03:55 UTC:
 
-## Left to run, once the database is free
+| Command | Exit | Result |
+| --- | --- | --- |
+| `pnpm install`, `pnpm db:setup`, `pnpm db:migrate` | 0 | 8 migrations of main applied to `erp_dev` |
+| `pnpm lint` | 0 | 0 errors, 60 warnings |
+| `pnpm typecheck` | 0 | 57 packages |
+| `pnpm check` | 0 | 46 checks, 257 fixtures of the self-test |
+| `frozen.mjs --reviewed` | 0 | 54 frozen files match and are reviewed |
+| g1: `packages/jobs/test`, `packages/db/test/{copy,write-path,migrate,hosting,regions,platform,registry,contract}`, `snapshot`, `tenant-tables` | **1** | 23 failed, 3,407 passed, 3 skipped: reds 1 and 2 |
+| g2: `packages/server-admin/test/{lifecycle,export-delete,tenant-access,gate,restore,experiments}`, `moves`, `coverage`, `payments-cancel`, `packages/api-contract-admin`, `tools/{seed,db}` | 0 | 2,278 passed |
+| g3: `packages/server/test/{hosting,regions,tenant-payments,auth,sso,scim,network,limits,jobs,share,email,billing-stage,assistant,isolation,workflows,background}`, `webhooks-closing`, `packages/i18n` | **1** | 1 failed, 9,862 passed, 2 skipped: red 3 |
+| g4: `tools/checks`, `tools/test` | 0 | 863 passed |
+| `pnpm kpi:k1 --gate` | 0 | 0 leaks, 4,666 cases, 157 of 157 tenant tables |
+| `pnpm kpi:k2 --gate` | 0 | 100%, 24,545 cases |
+| `pnpm test:replica` | 0 | 11 passed |
 
-1. `pg_ctlcluster 16 main start`, `pnpm install --frozen-lockfile`, `pnpm db:setup`, `pnpm db:migrate`
-2. `pnpm typecheck`, `pnpm lint`, `pnpm check`
-3. `pnpm test packages/jobs/test packages/db/test/{copy,write-path,migrate,hosting,regions,platform,registry,contract}
-   packages/db/test/{snapshot,tenant-tables}.test.ts`
-4. `pnpm test packages/server-admin/test/{lifecycle,export-delete,tenant-access,gate,restore,experiments} packages/server-admin/test/{moves,coverage,payments-cancel}.test.ts
-   packages/api-contract-admin tools/seed tools/db`
-5. `pnpm test packages/server/test/{hosting,regions,tenant-payments,auth,sso,scim,network,limits,jobs,share,email,billing-stage,assistant,isolation}
-   packages/server/test/procedures/webhooks-closing.test.ts packages/server/test/{workflows,background} packages/i18n`
-6. `pnpm test tools/checks tools/test`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`
-7. `pnpm test:replica` (the merged `reporting.replica.test.ts`), then the full verify in parts and the independent review
+### The three reds
 
-To generate: nothing is left. `docs/acceptance/suites.json` and `kpi.json` are main's; the track's own readings come with TS6DS15.
+No product code changed; both repairs are in test files.
+
+1. **`packages/db/test/copy/switch.test.ts`, 22 cases, `WrongRegionError`: the set-up was outdated.** One case put the target `b` into `ca` in the deployment of
+   `eu`. Main's client role refuses such a database, and a process keeps a database's region for good (the trigger `databases_region_fixed`), so
+   every later case that reads or writes on `b` failed with it, although `b` was in `eu` again. Every refusal came from the reads and writes of the
+   test itself after the switch; the switch opens its sides as `migrator`, and the rebuild of the queue is a stand-in there. The case now moves the tenant
+   from `na` to `ca` in the deployment of `na`, which serves both (`twoRegions`): the move the rule allows, with all its assertions and one more
+   (the route before it). The registry's caches are dropped at both ends of the case. The guard is as main has it.
+   What the red does show about the product is known: a move to a region of **another** deployment cannot rebuild its queue there. That is finding 2 of the
+   review, which TS6DS14 has to close before the track goes into main. `withCrossRegion` is no way out, it is for provisioning only, and the
+   workspace would still be unreachable. `copy/hooks.test.ts` still has its two moves from `eu` to `ca`; they pass, because they never open the target as
+   client, and TS6DS14 changes them with the rule.
+2. **`packages/db/test/write-path/exports.test.ts`**: `lockMoveDatabases` stood before `localDatabaseIds` in the sorted list. Order only.
+3. **`packages/server/test/assistant/permit.test.ts`, F-91**: 224.6 ms against 200 ms beside 343 other files. Alone, twice: 491 of 491, exit 0. The test and the
+   code it measures are main's. Recorded as TS6D-F2 in `autobuild/FINDINGS.md`; the test is unchanged.
+
+After the repairs:
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `pnpm test packages/db/test/copy packages/db/test/write-path/exports.test.ts` | 0 | 24 files, 707 passed |
+| `pnpm test packages/server/test/assistant/permit.test.ts`, twice | 0, 0 | 491 passed each time |
+| `pnpm typecheck`, `pnpm lint`, `pnpm check`, at the same time | 0, 0, 0 | 57 packages; 0 errors, 60 warnings as before; 46 checks |
+
+`packages/server/test/regions` did not run again: no product code changed since g3.
+
+## Not verified
+
+- **No full `pnpm verify` on the merge alone**; the next step's covers it. Until then these did not run on the merged tree: the build, the browser suites
+  (`pnpm test:e2e`, `pnpm test:a11y`) and every test folder the table does not name.
+- g1 and g3 did not run again as a whole after the repairs, only the files that were red and all of `packages/db/test/copy`.
+- `autobuild/kpi.json` has the reading of the K1 and K2 runs above.
+
+While the merge was prepared, `deploy-build` (one of the scripts of `pnpm check`) ran by mistake near 01:17 to 01:18 UTC on 30 December 2026: it made and dropped a scratch
+database of its own on the shared PostgreSQL and touched no other. A time limit missed by another run in those minutes should be judged with that in mind.
+
+To generate: nothing is left. `docs/acceptance/suites.json` is main's; the track's own readings come with TS6DS15.
 
 ## Briefs that no longer match
 

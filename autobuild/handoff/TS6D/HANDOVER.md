@@ -1,4 +1,4 @@
-# TS6D: hand-over (chain A, 29 December 2026, 14:50 UTC)
+# TS6D: hand-over (chain A, 30 December 2026, 04:10 UTC)
 
 Branch `claude/final-build-ts6d-e-a` (chain A's copy of `claude/final-build-ts6d-e`; nothing goes to the older branches). The run
 goes on in the loop; the same session goes on with `start`, another one with
@@ -8,12 +8,11 @@ goes on in the loop; the same session goes on with `start`, another one with
 
 ## State
 
-- 24 of 35 steps are done, reviewed and pushed: everything up to TS6DS08b, and 10b, 10c, 10d. No step is half built.
-- `main` is merged up to 5067f0a71 (bf979880d and the repairs after it, up to 6b0a4748f). Typecheck, lint, check and
-  `pnpm kpi:k1 --gate` exit 0 (0 leaks). No full `pnpm verify` on this merge (it is run once, at the end of the track). Report:
-  `autobuild/reports/TS6D-merge-main-5.md`.
-- Both merges of main (fd342940e, 5067f0a71) are independently reviewed on Fable: `autobuild/reports/TS6D-merge-main-5.review.md`.
-- Next in plan order: 11a, 11b, 11c, 11d, 12, 13a, 13b, 13c, 14, 15, 16.
+- 25 of 34 steps are done, reviewed and pushed: everything up to TS6DS08b, 10b, 10c, 10d and 11a. 11c is folded into 11d.
+- `main` is merged up to 18e051dd6, reviewed on Fable, tests, K1 and K2 green: `autobuild/reports/TS6D-merge-main-6.md`, `.review.md`.
+- Next in plan order: 11b, 11d (with 11c), 12, 13a, 13b, 13c, 14, 15, 16. TS6DS14 must refuse `cross_region` before the track lands.
+- **The full verify of a step** is run by the session, not by an agent: every job green on GitHub on the track's draft pull request
+  (order 1031; not while the lane waits for machines), or here in eleven parts (about 2 hours). A report gets `Verify: exit 0` only then.
 
 ## To do between steps
 

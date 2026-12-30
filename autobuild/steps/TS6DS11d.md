@@ -1,6 +1,8 @@
-# TS6DS11d · Archive runs beside a move
+# TS6DS11d · Archive runs beside a move, and two alert rules
 
-Group 2.
+Group 2. **This step builds two briefs**: this one, and all of `autobuild/steps/TS6DS11c.md` (its "Outcome", "Owns" and "Done when"
+hold in full; its reports are this step's). Both change `packages/server-admin/src/lifecycle`; one review and one full verify cover both
+(order 1031). Build the alert rules first.
 
 ## Outcome
 

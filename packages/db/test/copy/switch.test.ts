@@ -13,6 +13,7 @@ import { fitsHosting } from '../../src/copy/preflight.ts';
 import { writeTenant } from '../../src/copy/session.ts';
 import { type MovePoint, SWITCH_POINTS } from '../../src/copy/window.ts';
 import type { Env } from '../../src/env.ts';
+import { resetRegistryCaches } from '../../src/registry.ts';
 import { endTenantPools, tenantDbFor } from '../../src/tenant-db.ts';
 import { pollUntil, withConn } from '../../src/testing.ts';
 import {
@@ -132,14 +133,30 @@ function setTarget(set: string): void {
     multi.platform.psql(
       `set session_replication_role = replica; update platform.databases set ${text} where id = 'b'`,
     );
-  onTestFinished(
-    () =>
-      void change(
-        `state = 'active', kind = 'shared',
-         region = (select region from platform.databases where id = 'main')`,
-      ),
-  );
+  onTestFinished(() => void change(`state = 'active', kind = 'shared'`));
   change(set);
+}
+
+/**
+ * Until the case ends, `main` is in `na` and `b` in `ca`: two regions that one deployment serves,
+ * which is the one of the case. The client role opens no database of another deployment's region,
+ * and a process keeps the region of a database for good, so the caches are dropped at both ends.
+ */
+function twoRegions(): void {
+  const regions = (main: string, b: string): void => {
+    multi.platform.psql(
+      `set session_replication_role = replica;
+       update platform.databases set region = case id when 'main' then '${main}' else '${b}' end
+        where id in ('main', 'b')`,
+    );
+    resetRegistryCaches();
+  };
+  onTestFinished(() => {
+    delete multi.env.APP_REGION;
+    regions('eu', 'eu');
+  });
+  multi.env.APP_REGION = 'na';
+  regions('na', 'ca');
 }
 
 // ---------- the whole of it ----------
@@ -147,8 +164,9 @@ function setTarget(set: string): void {
 describe('the switch', () => {
   it('takes along who knew the old database, the feed, the region and the sequences', async () => {
     const DIRTY = 'tenant.record_type_move_dirty';
-    setTarget(`region = 'ca'`);
+    twoRegions();
     const { moveId, tenantId } = await plantReady(multi.env);
+    expect(routeOf(tenantId)).toBe('main na');
     const before = [await write(tenantId)];
     await withConn(
       'migrator',

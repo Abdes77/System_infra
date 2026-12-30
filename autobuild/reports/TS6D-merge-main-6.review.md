@@ -201,3 +201,9 @@ refused, as this track gave. Nobody gets more than either side gave.
 - **14**: finding 2 as work to build, with its rule and the three test files; findings 3, 4 and 8.
 - **16**: "Move a tenant" says that the target is in a region the tenant's own deployment serves.
 - 11d, 13a to 13c and 15: as the builder's report has them.
+
+## After the tests ran (coordinator, 30 December 04:05 UTC)
+
+The tests named above ran on the merge with the repair of this review: server-admin (115 files, the new case of `line.test.ts` among them),
+server (344), jobs and db (121), tools (33), K1 (0 leaks), K2, replica, `frozen.mjs --reviewed`. Two test files needed repair, no product
+code (`TS6D-merge-main-6.md`). Nothing contradicts the verdict; the refusal `cross_region` stays owed by TS6DS14, before the track lands.

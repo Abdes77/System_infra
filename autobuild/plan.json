@@ -1506,7 +1506,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/databases packages/server-admin/test/lifecycle/delete.test.ts packages/server-admin/test/restore packages/db/test/copy",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/databases packages/server-admin/test/lifecycle packages/server-admin/test/tenant-access packages/server-admin/test/restore packages/db/test/copy",
           "timeout_s": 1200
         }
       ],
@@ -1517,60 +1517,21 @@
       "skip_verify": true
     },
     {
-      "id": "TS6DS11c",
-      "title": "Two alert rules: a move that failed, a database that is full",
-      "milestone": "M3",
-      "group": 2,
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Two rules in one package after a written pattern, with thresholds and texts named; the Opus review checks the conditions.",
-      "depends_on": [
-        "TS6DS07b"
-      ],
-      "covers": [
-        "Q30.62"
-      ],
-      "checks": [
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS11c.md || { echo 'autobuild/reports/TS6DS11c.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
-        "f=autobuild/reports/TS6DS11c.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/databases/alert-rules.test.ts packages/server-admin/test/fleet packages/server-admin/test/lifecycle/alert-rules.test.ts",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true
-    },
-    {
       "id": "TS6DS11d",
-      "title": "Archive runs beside a move",
+      "title": "Archive runs beside a move, and two alert rules: a move that failed, a database that is full",
       "milestone": "M3",
       "group": 2,
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "Two owner processes that delete rows by database must wait for each other, on the database and across packages; one slow case drops a real part. It changes when both deletions run, so the review is on Fable. It closes the milestone.",
+      "why": "Two owner processes that delete rows by database must wait for each other, on the database and across packages; one slow case drops a real part. It changes when both deletions run, so the review is on Fable. It closes the milestone. The two alert rules (brief TS6DS11c, a small step of the same package) are built and reviewed with it, with one full verify.",
       "depends_on": [
+        "TS6DS07b",
         "TS6DS07d"
       ],
       "covers": [
-        "Q30.57"
+        "Q30.57",
+        "Q30.62"
       ],
       "checks": [
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS11d.md || { echo 'autobuild/reports/TS6DS11d.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
@@ -1595,6 +1556,10 @@
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts",
           "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/databases/alert-rules.test.ts packages/server-admin/test/fleet packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/lifecycle/refunds.test.ts",
+          "timeout_s": 900
         }
       ],
       "review": {
@@ -1808,7 +1773,6 @@
       "depends_on": [
         "TS6DS12",
         "TS6DS13c",
-        "TS6DS11c",
         "TS6DS11d"
       ],
       "covers": [
