@@ -63,3 +63,8 @@ GitHub's `e2e` and `verify` on the head of the pull request are the remaining pr
   1. `packages/server-admin/test/revenue/deletion.test.ts` (4 cases, foreign key from `funnel_events` to `signups`): main's, orders 1037, 1040, 1041; the repair waits for the keeper. Green alone here.
   2. `packages/server/test/money/fx-fetch-hardening.test.ts` (4 cases): the helper's own folder name. The log cleaner replaced the long name of the worktree in a stack by `[secret]`, and the test forbids the word.
      Repaired in `verify-apart.sh` (folder `tas12-copy`); green in the main tree.
+- `verify-TAS12S01b-20261230T052643131`, exit 1 in 5,732 s, 2 failed of 146,980; both outside the track:
+  1. `packages/ads-wire-google/test/media.test.ts` (stack overflow under load in the test's own helper): main's, orders 1040, 1043; repaired in main b7b7de539b, merged here since.
+  2. `packages/server/test/security/C-1-client-address.test.ts`, "an address the library refuses" (429 for one of six requests from new addresses): the test draws its addresses at random from 65,536 (`fresh()`), so one can be
+     an address the file has already used up. Probable, not replayed. Written in `autobuild/FINDINGS.md`.
+  The next run is on new content: main b7b7de539b and the six repairs of order 1092 (cherry-picked unchanged).
