@@ -8,18 +8,19 @@ The copy was made from 44d8f0c1b8. Nothing is pushed to chain E's branch. What t
 
 **To go on, in this order:**
 1. `node autobuild/ab.mjs status`; a new session: `takeover --lean`, then `watchdog <id of its own check-in>`.
-2. Closed: up to TADSS07e (25 of 80 steps). Next is 04b, then 05d, 15b, 02b, 13, 12b, 07c, 08a, 08c, 09a, 09c, 09b, 10b, 10c, 11b, 11c, 14, 14b, 15d, 18a. None of them needs the cap rule. 22c, 22e, 22f and 24b need TADY in `main`.
-3. `main` is merged up to 5656e4d24a (30 December 2026). **At every next merge**: another track's run files may come or go at the paths of ours (`autobuild/plan.json`, `state.json`, `SPEC.md`,
+2. Closed: up to TADSS04b (26 of 80 steps). Next is 05d, then 15b, 02b, 13, 12b, 07c, 08a, 08c, 09a, 09c, 09b, 10b, 10c, 11b, 11c, 14, 14b, 15d, 18a. None of them needs the cap rule. 22c, 22e, 22f and 24b needed TADY in `main`: it is there.
+3. `main` is merged up to ce3475a2dd (30 December 2026), with TADY (what it changed for us: contract section 17, point 6), TUP5 and TPO11; each merge has its independent review (`autobuild/reports/TADS-merge-main-*.review.md`) and all of it GitHub's green full run of 731a4984f1. **At every next merge**: another track's run files may come or go at the paths of ours (`autobuild/plan.json`, `state.json`, `SPEC.md`,
    `PLAN_REVIEW.md`, `FABLE_OWED.md`, `steps`, `reports`). Ours stay byte for byte. When `main` archives such a run, git carries ours into that archive without a conflict (its rename detection): compare both places afterwards.
 4. The replan of 29 and 30 December is applied (`autobuild/PLAN_REVIEW.md`). A builder no longer runs the full run; the session does: the databases made anew (contract section 5), then `tads-checks.mjs save <step>` (about
-   90 minutes), or GitHub's run with `tads-checks.mjs github <step> <sha>` (contract section 1) on the track's one DRAFT pull request (none is open yet), only while no pull request of the
-   lane waits for a machine. A step is built, checked, committed and pushed, then its full run goes.
+   90 minutes), or GitHub's run with `tads-checks.mjs github <step> <sha>` (contract section 1) on the track's one DRAFT pull request (325), only while no pull request of the
+   lane waits for a machine: about 25 minutes instead of 95, and this machine stays free. `tads-checks.mjs github` writes the `Verify:` line. Three local runs in a row were red with time limits of tests of `main` (TADS-F20, F21).
+   A push that changes only autobuild/ or documents ends its last commit message with [skip ci].
+   The container sleeps when a session only waits: what must go on runs as a tracked background command, never detached; after a wake look whether the database still runs. A step is built, checked, committed and pushed, then its full run goes.
    **Any** test run in another worktree (also a file of `tools/test`) migrates the shared local databases to that worktree's tree; then K1 and the tests here are red. An agent in another worktree runs no test; after a slip: databases anew, runs repeated.
    `ab.mjs next` deletes the review report when it issues a second review try: the reviewer writes the whole file again, and the session looks at the file before the gate.
 5. 12b settles the three open points of `TADSS07d.review.md`; 10b has two rules from the review of 10d (a stop leaves whatever the currency; attack case A4-22).
-6. **The cap rule is read anew by track TADF2 of chain A** (board order 1011, since 29 December 21:30 UTC): no reading of our own. Its report comes on `claude/final-build-tadf2-a`: fetch and
-   look before each step that needs the rule, take it into contract section 12 by a reviewed replan, only then 13b, 15c, 20b and what depends on them. The tool does not know this:
-   it hands out the first open step. This replaces "FIRST TASK" below.
+6. **The cap rule is TADS's own work since order 1130** (30 December 2026). The ninth round lies on the local branch `local/tads-cap-9`, saved here as `autobuild/handoff/TADS/saved/cap-9.patch` until it is merged (from babeff3eb9: `git am`). Its state: `autobuild/reports/cap-rule/README.md` in it, with the reviews.
+   Only when its final runs are green and it is merged by a reviewed replan: 13b, 15c, 20b and what depends on them; then the message to the chain session (chain A wakes TADF2). The tool does not know this: it hands out the first open step. This replaces "FIRST TASK" below.
 7. Reviews owed: `autobuild/FABLE_OWED.md`, lines `| TADS |`.
 
 ## What holds
@@ -43,7 +44,7 @@ The copy was made from 44d8f0c1b8. Nothing is pushed to chain E's branch. What t
 - **Reviews on Fable:** none on this account until the reset (31 December, 21:00 UTC); they run on Opus, high, with the line in `autobuild/FABLE_OWED.md`.
 - **Never beside a full `pnpm verify`:** any other test run, model or agent that computes. It takes about 61 minutes here (3,644 s).
 - **A step is committed by the gate only.** A stop hook asks for commits while a step is open: do not.
-- **Waiting on others:** TADY (the three functions and the six cases of "Ask of TADY"; until then `no_money_port` keeps managed
+- **Waiting on others:** chain E (TADY is in `main`, but did not build `FundsViewPort` and the call of `chargeRefusal` before each try: the three functions and the cases of "Ask of TADY"; until then `no_money_port` keeps managed
   charging closed), TADR (`registerCapUnits`: until its live check is true no cap leaves, so no managed start at a platform with a
   cap), TADM (`registerBalance` for TikTok), chain F (`defineJob({ account })`; our eight jobs say `records`).
 - **Early landing: done** (pull request 244, in `main` since 25 December 2026): 25a's ten files and nine of packages/ads (02d, 02c), the same there as here. `main` is merged at closing; the review of step 01 names the files that will conflict.

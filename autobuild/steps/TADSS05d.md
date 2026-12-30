@@ -27,7 +27,7 @@ listener TADM will set.
 
 ## Do not change
 
-- 4100, 4101, 4173 (TADY). The function `ads_alarm_note` keeps its signature **and its body**: 4173 replaces it, and an older text of it would undo that.
+- 4100, 4101, 4173 (TADY). The function `ads_alarm_note` keeps its signature **and its body**: 4173 replaced it (under `stripe` alone the tenant may be null and is counted under the nil id), and an older text of it would undo that.
 - What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
 
 ## Interfaces and what is settled
@@ -74,13 +74,13 @@ listener TADM will set.
 **From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):
 
 - **The number is 4177.** TADY's `4173_ads_funds_alarms.sql` drops and writes anew both checks of `platform.ads_alarms`, with `wrong_account` alone for the advertising platforms. In a new database it runs after 4118, and every code of ours would be refused; in one that has it already, 4118 would come last and take away TADY's. 4177 is last in both.
-- Its two checks hold **both** lists, whether TADY is in `main` yet or not. Platforms: the six, `all`, and `stripe`. Codes: under `stripe` exactly `invoice_mismatch`, `paid_without_money`, `refund_failed`, `dispute`, `fee_missing`, `share_open`; under every other platform exactly ours; the form of 4173 (`case when platform = 'stripe' then … else … end`).
+- 4177 starts from the two checks as 4173 left them (TADY is in `main` since 30 December 2026; compared with its text, nothing differs) and holds **both** lists. Platforms: the six, `all`, and `stripe`. Codes: under `stripe` exactly `invoice_mismatch`, `paid_without_money`, `refund_failed`, `dispute`, `fee_missing`, `share_open`; under every other platform exactly ours; the form of 4173 (`case when platform = 'stripe' then … else … end`).
 - `ADS_ALARM_CODES` holds our list alone. TADY's type `AdsFundsAlarmCode` and the second form of `ads_alarm_note` in `contract.ts` and `platform-api.ts` stay as they are. A tenant is null only under `stripe`: `adsAlarm` without a tenant is refused as before.
 - `adsAlarm` never writes under `stripe`: the money's alarms are `fundsAlarm`'s and are counted there. TADY's listener (`setFundsAlarm`) is not touched.
 
 ## Done when
 
-- **both lists live together**: `ads-alarm-codes.test.ts` accepts each code under its own platforms and refuses it under the other (`refund_failed` under `meta`, `pause_failed` under `stripe`), and reads the last definition of both checks from the files in the order of their numbers: planted, a file after ours that names `wrong_account` alone turns it red. With TADY in `main`: its own test of the alarms passes unchanged
+- **both lists live together**: `ads-alarm-codes.test.ts` accepts each code under its own platforms and refuses it under the other (`refund_failed` under `meta`, `pause_failed` under `stripe`), and reads the last definition of both checks from the files in the order of their numbers: planted, a file after ours that names `wrong_account` alone turns it red. TADY's own tests of the alarms (`packages/db/test/ads-pace.test.ts`, `packages/server/test/advertising/funds/alarms.test.ts`) pass unchanged
 - `account_malformed`, `booking_late`, `refund_left` and `fees_unread` are accepted; `ads_wrong_account` still opens and closes as in TADH's test
 - `ads-alarm-codes.test.ts`: every code of the spec and `all` accepted, another refused, twice in a day counts 2; both `db:migrate`
   commands twice

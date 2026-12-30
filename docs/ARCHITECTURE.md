@@ -16489,7 +16489,7 @@ transaction of its `commitChange`, and then takes only what comes later in this 
 
 1. `ads_settings`: `lockSettings`
 2. `ads_months`: `monthRates`, through `limitRates`, by month
-3. `ads_funding`: `FundsPort.view` (`readFunds`)
+3. `ads_funding`: `FundsPort.view` (`readFunds`), for share; the money's own changes lock it for update (`lockFunding`)
 4. `finder_shares`: `BudgetSharePort.view` (`budgetTotal`)
 5. `ads_limits`: `lockedAccounts` in `limits/split.ts`, the whole tenant
 6. `ads_accounts`: `lockAccounts`, `lockAccount`; `beginRead` and `completeRead` lock the one account of the reading
@@ -16846,7 +16846,7 @@ TADM:
 **Lead finding's share** (part 39). Part 39 books the kind `shared` and no other, through `bookEntry`, and calls
 `lockFunding` before it locks its own tables. It registers a `BudgetSharePort` (`share-port.ts`:
 `registerBudgetShare`, `view`, `settle`) in every process that runs code of the advertising money: the client app, the
-staff app and the worker. `share.ts` is the only caller: the renewal asks `view` (`claimedMinor`, `openMinor`), every
+staff app and the worker. `funds/share.ts` is the caller here (`limits/share.ts` of the server core asks `view` too, for the budget): the renewal asks `view` (`claimedMinor`, `openMinor`), every
 refund and the deletion ask `settle` first. `view` and `settle` lock nothing but `finder_shares` and finder tables
 after it. Without a port, a `shared` row or the key `finder.core` keeps refunds back (`open`), so a process that forgot
 to register pays nothing back for work already done. An answer that stays `open` raises `share_open` 2 days after the
