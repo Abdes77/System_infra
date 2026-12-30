@@ -95,6 +95,10 @@
         "screens.share.expire",
         "personal.sweep"
       ]
+    },
+    {
+      "reason": "moves a customer's money by fixed rules (what is owed, booked and paid back): no part of it may be worded, tuned or tried as a version",
+      "jobs": ["advertising.funds", "advertising.funds-closeout"]
     }
   ]
 }

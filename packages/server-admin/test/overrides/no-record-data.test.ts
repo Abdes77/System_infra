@@ -332,6 +332,22 @@ describe('no record data in a staff answer', () => {
         key: 'sentinel',
       },
       'staff.settingPresets.assign': { tenantId, preset: null },
+      // Fees hold no record data; `setPlan` is refused (an unknown plan), so no shared plan gets a
+      // fee here, and `setTenant` succeeds.
+      'advertisingFunds.fees.list': {},
+      'advertisingFunds.fees.setPlan': { planKey: 'nr-no-such-plan', feeBp: 1 },
+      'advertisingFunds.fees.setTenant': { tenantId, feeBp: null },
+      // The money of a tenant that never set a budget: the reads and the refund (of nothing) succeed,
+      // the correction is refused, since no currency is known.
+      'advertisingFunds.funds.get': { tenantId },
+      'advertisingFunds.funds.list': { tenantId },
+      'advertisingFunds.funds.adjust': { tenantId, mediaMinor: 1, reason: 'sentinel test' },
+      'advertisingFunds.funds.refund': { tenantId },
+      'advertisingFunds.funds.compare': {
+        lines: [
+          { tenantId, accountId: 'act_1', month: '2026-12', invoicedMinor: 0, currency: 'EUR' },
+        ],
+      },
       // Playbooks are platform content; every write is refused before a row is written: no model
       // to research with, a document that breaks a rule (a price outside the norms), no version.
       'staff.playbooks.list': { segment: 'sentinel-test' },

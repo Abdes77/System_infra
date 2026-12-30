@@ -637,6 +637,8 @@ describe('a table or a column nobody has named', () => {
         ({ table, column }) => `${table}.${column}`,
       ),
     ).toEqual([
+      'ads_charges.payment_url', // the address of an open payment page
+      'ads_funds.note', // the reason staff wrote for a correction, for our own books
       'files.bytes', // the bytes are entries of their own
       'payments.session_url', // the address of an open payment page: who knows it can open it
     ]);
