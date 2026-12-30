@@ -3,6 +3,7 @@
 // found wrong stands in that report with its probe, not here; `review.test.ts` holds the probes of
 // the first review. Probes with "the real table" count in `platform.door_marks` of the run's
 // database, under rules and sites of their own.
+import { AsyncLocalStorage, createHook } from 'node:async_hooks';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { describe, expect, it } from 'vitest';
@@ -70,10 +71,26 @@ const caught = (work: Promise<unknown>): Promise<unknown> =>
     (value) => ({ passed: value }),
     (error) => error,
   );
-async function timed(work: () => Promise<unknown>): Promise<number> {
-  const from = performance.now();
-  await work();
-  return performance.now() - from;
+/**
+ * The jobs Node's native crypto did for `work`, by their names: derivations (`PBKDF2REQUEST`,
+ * `SCRYPTREQUEST`), signatures (`SIGNREQUEST`) and the like, whichever module asked for them,
+ * awaited or synchronous. Counted, not timed, so the load of the machine cannot change it; a job
+ * that other work in this process starts meanwhile is not counted.
+ */
+async function cryptoJobs(work: () => Promise<unknown>): Promise<string[]> {
+  const jobs: string[] = [];
+  const mine = new AsyncLocalStorage<true>();
+  const hook = createHook({
+    init(_id, type) {
+      if (type.endsWith('REQUEST') && mine.getStore()) jobs.push(type);
+    },
+  }).enable();
+  try {
+    await mine.run(true, work);
+  } finally {
+    hook.disable();
+  }
+  return jobs.toSorted();
 }
 /** The rows of the door's table under these keys, in JavaScript's order, read as the table's owner. */
 const marksOf = (keys: string[]) =>
@@ -666,16 +683,32 @@ describe('P6: what a flood costs', () => {
     const id = newId();
     const at = Date.now();
     const challenge = await newChallenge(keys, id, at);
-    const wrong = encoded({ challenge, solution: { counter: 150, derivedKey: 'ab'.repeat(32) } });
+    const solution = { counter: 150, derivedKey: 'ab'.repeat(32) };
+    const wrong = encoded({ challenge, solution });
     expect(await provesTicket(keys, id, wrong, at)).toBe(false);
-    const times = 200;
-    const asking = await timed(async () => {
-      for (let i = 0; i < times; i += 1) await newChallenge(keys, newId(), at);
-    });
-    const checking = await timed(async () => {
-      for (let i = 0; i < times; i += 1) await provesTicket(keys, id, wrong, at);
-    });
-    expect(checking).toBeLessThan(asking / 3);
+    // Asking: one derivation of at least 5,000 rounds, and the signatures of the sum and of its key.
+    expect(challenge.parameters.cost).toBeGreaterThanOrEqual(5_000);
+    const signatures = ['SIGNREQUEST', 'SIGNREQUEST'];
+    const asking = await cryptoJobs(() => newChallenge(keys, newId(), at));
+    expect(asking.filter((job) => job !== 'RANDOMBYTESREQUEST')).toEqual([
+      'PBKDF2REQUEST',
+      ...signatures,
+    ]);
+    // Checking: the two signatures and nothing else, so it went to the last comparison without a
+    // derivation; and the same each time, so no later one costs more.
+    for (let i = 0; i < 200; i += 1)
+      expect(await cryptoJobs(() => provesTicket(keys, id, wrong, at))).toEqual(signatures);
+    // A wrong proof that is refused earlier costs less. Without the signature of its key altcha
+    // would derive the key itself.
+    const { keySignature: _, ...unsigned } = challenge.parameters;
+    for (const [challengeSent, jobs] of [
+      [{ ...challenge, signature: 'ab'.repeat(32) }, ['SIGNREQUEST']],
+      [{ ...challenge, parameters: { ...challenge.parameters, cost: 5_000_000 } }, []],
+      [{ ...challenge, parameters: unsigned }, []],
+    ] as const) {
+      const sent = encoded({ challenge: challengeSent, solution });
+      expect(await cryptoJobs(() => provesTicket(keys, id, sent, at))).toEqual(jobs);
+    }
   }, 30_000);
 });
 
