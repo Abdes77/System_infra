@@ -753,6 +753,8 @@ describe('an event whose work failed or is still running', () => {
   it('an old seat change whose claim could not be written does not undo a newer one when it comes back', async () => {
     const { tenantId, sub } = await paidSignup(2);
     const earlier = seatEvent(sub, 6);
+    // Not of an earlier second than the event the stand-in sends for `setQuantity` below: that is another case.
+    earlier.created += 60;
     const deps = failingOnce('billing_event_begin');
     await expect(onBillingEvent(earlier, deps)).rejects.toThrow('no answer');
     await rig.mock.setQuantity(sub, 4);
@@ -1231,8 +1233,10 @@ describe('an event whose work failed or is still running', () => {
 
   it('a read at Stripe that fails: the event is released and repeated, never taken as done', async () => {
     const { tenantId, sub } = await paidSignup(2);
-    // A seat change, in its first run.
+    // A seat change, in its first run. Its time lies ahead: the stand-in sends an event of its own for
+    // `setQuantity` below, and one of a later second would make this one an older event, rightly dropped.
     const change = seatEvent(sub, 5);
+    change.created += 60;
     const deps = failingOnce('retrieve');
     await expect(onBillingEvent(change, deps)).rejects.toThrow('no answer');
     expect(await seatsOf(tenantId)).toBe(2);
