@@ -32,9 +32,6 @@ Read the whole difference to `main` (`git diff $(git merge-base origin/main HEAD
 - **The two readings** (`autobuild/reviews/TAS1-security-reading.md`, `TAS1-turn-protocol.md`): a table in the report with each point S1 to S28 and P1 to P26, where it is met or why not. If the session left a draft at `autobuild/wip/TAS1-points.md`, check it point by point instead of starting from nothing. The table is the builder's work, not the reviewer's.
 - A fault in TAS8's or T13B's code: repaired here only if it is small and has its own test, else an open finding. **A frozen contract test, a clause of `docs/contracts/` or a frozen case that seems wrong is an open finding, never an edit.**
 
-- Repair finding TAS1-V3 of `autobuild/FINDINGS.md` (a change of a file field cannot be proposed), with a test.
-- From the review of TAS1S08, judge and repair where it can be proved: a cancel, or the switch turned off, that comes during the last look before a save (`mayStillSave`, several reads long) is not seen; a press beside the switch's own call can leave an audit row `ai.action_auto` with `decidedBy: 'user'`; a turn killed right after its transaction that nobody continues leaves a `running` row that can be confirmed and not dismissed.
-
 ## Read
 
 - The whole difference to `main`, both readings, `docs/contracts/permissions.md` clause 5.7, `docs/DECISIONS.md` under this track; of the reports only `grep -A20 '^Deviations:' autobuild/reports/TAS1S*.md`

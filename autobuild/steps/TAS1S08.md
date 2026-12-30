@@ -30,8 +30,6 @@ With the user's switch "ask before saving" off, `propose_create`, `propose_updat
 **No second path**: `one-path.test.ts` searches the source: `performAction` and `runAction` with `'permit'` or `'confirmed'` are called only from `confirmProposal`; no file of `assistant/` calls a write of the record store or `commitChange` on records; every `execute` of a tool, registered ones too, is covered; `assistant/sort-file.ts` (TAS2) is on the list of files looked at as soon as it exists.
 - From TAS1S06a: `confirmProposal` with a lease throws `TurnLostError`, not a `ProposalRefusal`, when a start finds the turn lost or cancelled: end the call, touch nothing. With `begun: 'now'` a refusal by quota, access or grounds leaves the row `running`, ready for `reopenProposal`; a refusal of the store marks it `failed`. `confirm_first` leaves a row begun `now` or `before` `running` too: open it again with `reopenProposal`, also when the first proposal was dismissed or failed.
 
-- From the reviews of TAS1S06b and TAS1S06c: a proposal the switch began keeps `decidedBy: 'switch'` in its row and audit row also when a person's press finishes it: decide which is true and test it. `reopenProposal` does not renew the hour of a proposal. A "yes" after a turn that saved by itself is answered "This was saved already" and never reaches the model, also when the model asked a question of its own: a proposal with `decided_by = 'switch'` must not swallow that "yes" (`turns/yes.ts`).
-
 ## Read
 
 - `packages/server/src/assistant/{decide,reactions,run,mode}.ts`; `packages/server/src/assistant/turns/{permit,proposals,resume,call,budget}.ts`; `ai/{actions,proposals}.ts`; `procedures/assistant.ts` (`settingsGet`)
