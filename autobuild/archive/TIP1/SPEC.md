@@ -21,7 +21,7 @@ Needs: nothing; it can start now. **This page holds all that is needed; the desi
 - An event never holds an amount, a name or an identifier. Ids from `newId()`.
 - Before writing a piece that is not of this product, look for an installed package, then npm, then GitHub, under MIT, Apache-2.0, BSD, ISC, Unlicense or PostgreSQL; nothing from the projects `docs/SPEC.md` section 4 names nor from n8n; say in the step report what was searched. A copied file gets its row in `THIRD_PARTY.md`.
 - The owner's two documents are not in the repository. If you meet a PDF, do not copy, quote or add it; `docs/research/dealership/` is the only source.
-- Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; one full `pnpm verify` ends the track; `pg_ctlcluster 16 main start` before a database command. Fix the code, never weaken a test.
+- Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; the builder of each step runs one full `pnpm verify` to its end and writes the line `Verify: exit 0` into the report, which the gate reads, and the acceptance step and the closing run it on the final tree; `pg_ctlcluster 16 main start` before a database command. Fix the code, never weaken a test.
 
 ## Requirements
 
@@ -84,7 +84,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. Every review is 
 | TIP1S11 | Attempts to do more | test | 40 packs refused | Sonnet, medium | Opus, high | 109 |
 | TIP1S12 | The check neutral-words | build | check, list, allow file, fixtures; `pnpm check:selftest` | Sonnet, medium | Opus, high | 110 |
 | TIP1S13 | Measuring | test | `tools/kpi/industry.mjs`, KIP1, KIP2 | Sonnet, medium | Opus, high | 104 110 |
-| TIP1S14 | Integration, acceptance and documents | accept | `main` merged, `pnpm verify`, `pnpm test:e2e`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md` "Add a pack", "Add a word", "Add a section to the pack", decisions | Sonnet, medium | Opus, high | all |
+| TIP1S14 | Integration, acceptance and documents | accept | `pnpm verify`, `pnpm test:e2e`, KPIs on the tree of the track (`main` is merged once, at the closing: `autobuild/CHAIN.md`, step 6 b), `docs/ARCHITECTURE.md`, `docs/HOWTO.md` "Add a pack", "Add a word", "Add a section to the pack", decisions | Sonnet, medium | Opus, high | all |
 
 ## Appendix: the format, as it is built
 
@@ -142,7 +142,7 @@ The text of the design at the time of this spec; where the two differ, this page
 
 `checkPack` refuses anywhere else in a section a text that looks like an address (`address_not_allowed`), and in the schema's own test a number whose name says rate, price, amount, fee or cost outside the helpers. An address the platform calls stands in the code of a supplier's adapter, never in a pack.
 
-**Module keys with their ranks** (`MODULE_KEYS`): `unit` 10, `buying` 20, `preparation` 30, `pictures` 35, `listings` 38, `work` 40, `billing` 45, `agreements` 48, `sales` 50, `sale_money` 55, `rental` 60, `storage` 70, `showroom` 80, `campaigns` 85, `figures` 90, `suppliers` 95. A new module is one line. **Purposes** (`PURPOSES`): `register`, `data`, `risk`, `trade_system`, `technical_data`, `market_value`, `lender`, `cover`, `maker`.
+**Module keys with their ranks** (`MODULE_KEYS`): `unit` 10, `buying` 20, `preparation` 30, `pictures` 35, `listings` 38, `work` 40, `billing` 45, `agreements` 48, `sales` 50, `sale_money` 55, `rental` 60, `storage` 70, `showroom` 80, `campaigns` 85, `market` 87 (by consent only, refused in a pack: `module_needs_consent`), `figures` 90, `suppliers` 95. A new module is one line. **Purposes** (`PURPOSES`): `register`, `data`, `risk`, `trade_system`, `technical_data`, `market_value`, `lender`, `cover`, `maker`.
 
 **The ten words and their neutral forms** (`one`, `many`, `a`, `the`, `theMany`):
 

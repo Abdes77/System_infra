@@ -663,6 +663,18 @@
     "pass": true,
     "detail": "24 of 24 cases pass; at least 22 required; 2 cases wait for a live run; the picture cases are TIMPU3's; the name of a column is the one place where a model's own words can reach the bundle"
   },
+  "TIP1-KIP1": {
+    "value": 0,
+    "target": "broken packs accepted of 200 at most 0; good packs refused at most 0; refused with another answer than expected at most 0",
+    "pass": true,
+    "detail": "broken packs accepted of 200 0; good packs refused 0; refused with another answer than expected 0; 40 from attempts, 80 from vehicles, 55 from boats, 25 from services; 3 good packs"
+  },
+  "TIP1-KIP2": {
+    "value": 0,
+    "target": "places with an industry word that no exception names at most 0",
+    "pass": true,
+    "detail": "places with an industry word that no exception names 0; 3341 files, 19 exceptions"
+  },
   "KSI5-pick": {
     "value": 6.76,
     "target": "p95 <= 10 ms over 5000 picks, 5000 tenants, 10 automations",

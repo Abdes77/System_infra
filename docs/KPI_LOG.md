@@ -3329,3 +3329,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | S083 | K4 | 0 failed of 5118; old session worked; jobs 1537 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 4450 ms, p95 8813 ms; queue empty after 23 s | target met; pnpm rehearse:upgrade |
 | 2026-12-29 | TSI1close | K1 | 0 leaks (4704 cases, 0 failed; tenant tables covered 158 of 158; tenant procedures covered 354 of 354; tenant jobs covered 80 of 80) | target met; pnpm kpi:k1 --gate, with main 13d894911d |
 | 2026-12-29 | TSI1close | K2 | 24545 of 24545 matrix cases pass, 0 fail | target met; pnpm kpi:k2 --gate, with main 13d894911d |
+| 2026-12-25 | TIP1S13 | TIP1-KIP1 | broken packs accepted of 200 0; good packs refused 0; refused with another answer than expected 0 | target met; 40 from attempts, 80 from vehicles, 55 from boats, 25 from services; 3 good packs |
+| 2026-12-25 | TIP1S13 | TIP1-KIP2 | places with an industry word that no exception names 0 | target met; 2672 files, 15 exceptions |
+| 2026-12-25 | TIP1S14 | TIP1-KIP1 | broken packs accepted of 200 0; good packs refused 0; refused with another answer than expected 0 | target met; 40 from attempts, 80 from vehicles, 55 from boats, 25 from services; 3 good packs |
+| 2026-12-25 | TIP1S14 | TIP1-KIP2 | places with an industry word that no exception names 0 | target met; 3226 files, 19 exceptions |
+| 2026-12-30 | TIP1-closing | TIP1-KIP1 | broken packs accepted of 200 0; good packs refused 0; refused with another answer than expected 0 | target met; 40 from attempts, 80 from vehicles, 55 from boats, 25 from services; 3 good packs |
+| 2026-12-30 | TIP1-closing | TIP1-KIP2 | places with an industry word that no exception names 0 | target met; 3341 files, 19 exceptions |

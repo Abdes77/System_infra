@@ -9458,3 +9458,33 @@ For the chain session:
 Owed reviews: S03: `apps/client/server/index.ts`; S03, S06: `packages/records/test/scope-index-review/implies.test.ts`; S05, S05e, S06, S07: `packages/db/src/testing.ts`; S05: `packages/jobs/src/worker.ts`, `packages/db/test/queue-dead.test.ts`, `packages/db/test/queue.test.ts`; S05c: `packages/config/src/format/document.ts`, `packages/config/src/server/tenant-store.ts`, `packages/server/test/request-path/request-path.test.ts`, `packages/server/test/request-path/remembered-sign-in.ts`; S05d: `packages/db/test/contract/sql-isolation.test.ts`; S05e, S06c: `packages/db/test/isolation-probe.test.ts`; S05e, S06: `packages/db/test/tenant/tenant-db.test.ts`; S05e: `packages/db/test/migrate/support.ts`; S06: `packages/db/test/dated/uuid7.test.ts`, `packages/db/test/id/id.test.ts`, `packages/db/test/jobs-roles.test.ts`, `packages/db/test/ping-cancel.test.ts`, `packages/db/test/resolve-tenant-domain.test.ts`, `packages/db/test/snapshot.test.ts`, `packages/db/test/storage-state.test.ts`, `packages/db/test/tenant-work.test.ts`, `packages/db/test/tx-limit.test.ts`, `packages/db/test/write-path/commit-change.test.ts`, `packages/db/test/write-path/exports.test.ts`, `packages/records/test/formula/classify.test.ts`, `packages/records/test/formula/to-expr-sql.test.ts`, `packages/records/test/guard/guard.test.ts`, `packages/records/test/index-plan-statements.test.ts`, `packages/records/test/index-plan.test.ts`, `packages/records/test/org-unit-field/index.test.ts`, `packages/records/test/org-unit-field/statements.test.ts`, `packages/records/test/scope-index-review/agreement.test.ts`, `packages/records/test/scope-index/agreement.test.ts`, `packages/records/test/scope-index/leak.test.ts`, `packages/records/test/scope-index/plan.test.ts`, `packages/records/test/store/computed-kpi.test.ts`, `packages/records/test/totals-then-by.kpi.test.ts`, `packages/server/test/auth/census.test.ts`, `packages/server/test/auth/email-meter.test.ts`, `packages/server/test/auth/secret.test.ts`, `packages/server/test/auth/signin-account.test.ts`, `packages/server/test/auth/signin-founder.test.ts`, `packages/server/test/auth/signin-handoff.test.ts`, `packages/server/test/auth/signin-methods.test.ts`, `packages/server/test/auth/signin-options.test.ts`, `packages/server/test/auth/signin-passkey.test.ts`, `packages/server/test/auth/signin-password.test.ts`, `packages/server/test/auth/signin-pending.test.ts`, `packages/server/test/auth/signin-reset-timing.test.ts`, `packages/server/test/auth/signin-routes.test.ts`, `packages/server/test/auth/signin-second-factor.test.ts`, `packages/server/test/auth/signin-session.test.ts`, `packages/server/test/auth/signin-social.test.ts`, `packages/server/test/auth/signin-switch-off.test.ts`, `packages/server/test/auth/signin-takeover.test.ts`, `packages/server/test/auth/signin-workspace.test.ts`, `packages/server/test/request-path/access-attributes.test.ts`, `packages/server/test/request-path/app-domain.test.ts`, `packages/server/test/request-path/one-reporter.test.ts`, `packages/server/test/request-path/route-limiter.test.ts`, `packages/db/test/close-connections.test.ts`; S06, S07: `packages/records/test/index-end-to-end.test.ts`; S06c: `packages/server/src/middleware/rpc.ts`, `packages/server/test/request-path/procedure-metas.test.ts`, `packages/db/test/feed-lock.ts`, `packages/db/test/feed-roles.test.ts`, `packages/db/test/change-feed-read.test.ts`; S06d: `packages/jobs/src/testing.ts`; S07: `packages/records/src/testing.ts`, `packages/db/test/kept-conn.test.ts`, `packages/records/test/raw-records.test.ts`, `packages/records/test/index-fill.test.ts`, `packages/records/test/formula/load.test.ts`
 
 The independent reviews of those steps are done (`autobuild/archive/TVSP2/reports/*.review.md`); the list stays for the later review of the owner's rule on sensitive files. New since: `packages/server/test/without-ids.ts` and the six hidden-field tests that use `withoutChance`: independently reviewed on 30 December, accepted.
+
+## Final build, track TIP1
+
+Built: `packages/industry-packs`, the format of an industry pack as a pure package: the ten words and their
+placeholders, sections with their helpers and `schemaRules`, the check `checkPack` with stable codes and the rules
+between versions, patterns matched without a regular expression, the fields of a pack as layer objects, the registry
+and three packs (`vehicles`, `boats`, `services`); the check `neutral-words`; the runner
+`tools/kpi/industry.mjs` with KIP1 and KIP2. Described in `docs/ARCHITECTURE.md`, "Industry packs: the format";
+how to add to it in `docs/HOWTO.md`. No app or package imports the package: there is no variable, migration, job,
+screen or start-up check, and nothing to deploy.
+
+| KPI | Target | Reading (TIP1S14) | Verdict |
+| --- | --- | --- | --- |
+| KIP1 broken packs accepted / good refused / other answer | 0 / 0 / 0 | 0 of 200 / 0 of 3 / 0 | met |
+| KIP2 industry words outside packs | 0 | 0 (3226 files, 19 exceptions) | met |
+
+At the closing, with main 79c123d8e merged: KIP1 0 / 0 / 0, KIP2 0 (3341 files, 19 exceptions), both met.
+
+Not confirmed (`docs/HUMAN_TODO.md`, TIP1-2): parts left out of the facts VEH-1, VEH-2, VEH-3, VEH-5, BT-1 and
+BT-2; the pack's steps did not read the standards ISO 3779 and ISO 10087. For BT-1 and BT-2, `docs/DECISIONS.md`
+(TIP9S03) and `packages/units/src/check-digit.ts` name clause 4 of ISO 10087:2006 (14 characters, 2 + 3 + 5 + 4, no
+check digit); left is to confirm it at the source and enter it in pack-facts.md. The Swedish words still need one
+reading (TIP1-1).
+
+Left to other tracks: publishing and storing packs and the raising of `rev` (TIP8), the words in built-in texts and
+AI texts (TIP11), the unit's screens, which must ask the pack whether a field is retired (TIP12), the pack editor
+(TIP13), and the section `post_kinds`, which needs the pack's key in `PackRefs` and the import of `@erp/posts`
+(a step of its own). Known limits: what `looksLikeAddress` does not see (`docs/DECISIONS.md`, `TIP1S03` and
+`TIP1S11`), and what the format cannot say: equipment and options per class, words per class, names of headings,
+the Swedish mil.
