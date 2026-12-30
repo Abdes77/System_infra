@@ -1,7 +1,7 @@
 From 8c3b12c9a91d4d9a997aaff3d859cbb1a296b81f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 09:47:08 +0000
-Subject: [PATCH] TPO1S06c: build
+Subject: [PATCH 1/2] TPO1S06c: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -1335,6 +1335,222 @@ index 0000000000..702bede189
 +    ]);
 +  });
 +});
+-- 
+2.43.0
+
+
+From 22d8c00f7d99cd362cf3b7e11a0ecf40a657b3b9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 09:53:39 +0000
+Subject: [PATCH 2/2] TPO1S06c: review
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S06c.review.md       |  57 +++++++++++
+ packages/server/test/posts/connect.test.ts | 111 +++++++++++++++++++++
+ 2 files changed, 168 insertions(+)
+ create mode 100644 autobuild/reports/TPO1S06c.review.md
+
+diff --git a/autobuild/reports/TPO1S06c.review.md b/autobuild/reports/TPO1S06c.review.md
+new file mode 100644
+index 0000000000..5e28b05eba
+--- /dev/null
++++ b/autobuild/reports/TPO1S06c.review.md
+@@ -0,0 +1,57 @@
++# TPO1S06c review: Connecting, the sign-in of a channel, and the unfinished ones
++
++Waiting for the database
++
++Verify: not run, `connect.test.ts` without its group "with the database", `vitest-projects.test.ts`, `tsc`, `biome check` and two single checks, all without a database
++
++First half. No SQL of this step has met PostgreSQL yet, and none of my new cases has run.
++
++## Found and changed
++
++No fault found in the code by reading; `connect.ts` is as the builder left it. Tests alone were added, in `packages/server/test/posts/connect.test.ts` (32 cases now wait for the database, 27 of the builder's and 5 of mine):
++
++1. Nothing of the same person that is not free here is taken: an untouched `meta_ads` of his, one a removed channel names, one of his in another company.
++2. His own connection beyond the five oldest is not taken and its version not raised (the builder's DECISIONS line had no case).
++3. Three people pressing twice at once with three free states, six rounds: every address handed out ends on a connection that is there and that this person made. This is the direct test of the question For Fable. It does not check the number of connections (see the open point on six).
++4. An administrator switches the connection off while it is taken over: the press makes another.
++5. Somebody removes the connection a press has just made, between its state and its change: it makes another.
++
++## Looked at by reading, nothing to change
++
++- **What `takeBack` can delete.** Only the connection this press created: the id comes from its own `createConnection`. A person can be sent there by its maker (who then does not take it back), by a taker (the version is raised and committed before his start) or by a channel (it names the connection, so it is not free). `takeBack` locks the row `for update`; transactions are read committed, so each statement after a wait sees what the other wrote. If the taker is first, the version differs and it stays. If `takeBack` is first, the taker's `updateConnection` finds nothing and he looks again.
++- **Lock order.** Connection, the company's lock `posts.unfinished`, no lock on channels, then the OAuth row of a connection already locked. Nobody else takes `posts.unfinished`, and `storeTokens`, `updateConnection`, `removeConnection` and `answer.ts` all take the connection first. No circle found. `putChannel` holds the connection `for key share`, which `for update` waits for, so no channel comes in between.
++- **The count.** Every creation is followed by a count of its own, after the lock and in a new statement, so the last of several sees all of them. Six people at once leave five.
++- **Whose connection.** Only a connection of posting's own connector is looked for, made or signed in on. Advertising's is never written.
++- **The SQL against 0800, 3740 and 5802**: columns, types of the parameters, names of the answers, the length of the key (37 of 40 signs).
++- **`pretendedAddress`**: called once, on the address already made. With the pretended networks off it gives back the same text; `fake.test.ts` holds that for each environment. An error in it leaves the connection, which the limit holds.
++- **Logs and audit**: ids and codes of ours alone, no address and no state.
++
++## The builder's deviations
++
++- **Over the limit a press deletes its connection only while nobody else is on it**: right. The brief's plain deletion would send a second press of the same person to the vendor and back to nothing. The price is in the open point on six.
++- **`unfinished` answers `networks`, a list**: right. One sign-in at Meta is for two networks, and nothing stored says which one was meant.
++- **`connection_disabled`**: right. A second connection beside one an administrator switched off would go round him. TPO1S13 needs the sentence.
++- **Files outside "Owns"** (`limits.ts`, `text.ts`, `locales/en.json`): needed, small.
++
++Changed frozen files: none, by the builder or by me. No path of the `protect` list was changed.
++
++## Commands run
++
++All with a throw-away configuration outside the repository, one worker, every database address at a dead port, files named one by one.
++
++- `connect.test.ts` without "with the database": 10 passed, 32 left out.
++- `tools/test/vitest-projects.test.ts`: 90 passed. Its first run failed before any case, because the ignored folder `.tmp` was missing in this worktree (the global set-up makes it, and this run had none); I made the folder for the run and took it away again.
++- `tsc --noEmit` in `packages/server`: exit 0. The test file with a private tsconfig: no error in it.
++- `biome check` on `src/posts` and the test file: exit 0. Checks `no-crm-code` and `imports`: exit 0.
++
++## Owed (the second half)
++
++- The 32 cases "with the database", then the four paths of this step's gate.
++- Faults planted one at a time, to see that a case catches each: no raised version, no second look after it, no count after the creation, no company's lock, no comparison of the version, the token or the channel in `takeBack`, no filter by connector.
++- `verify.mjs --only typecheck`, `--only lint`, `--only check`.
++
++Open points: everything under "Owed". No "Done when" item is proven as a whole until then.
++Open points: six connections instead of five can stay when two people each press twice within the same moment and both connections over the limit are taken over by the second presses. By reading, not run. The next press by a third person is refused as usual; no repair, because the other way takes a connection from under a sign-in.
++Open points: `connections.oauth.start` (the page of connections) raises no version. Somebody who starts there on a connection in the moment between its creation and its removal by a press that failed comes back to `connection_missing`. That code is frozen for this step.
++Open points: the builder's own one stands: two live addresses of one person can lead to one connection, and the later sign-in counts, also when a channel took it in between.
++For Fable: the builder's question is answered by reading: among the starts of posting there is no such order; the one left is the start on the page of connections, above.
+diff --git a/packages/server/test/posts/connect.test.ts b/packages/server/test/posts/connect.test.ts
+index 702bede189..8b7f92b47a 100644
+--- a/packages/server/test/posts/connect.test.ts
++++ b/packages/server/test/posts/connect.test.ts
+@@ -209,6 +209,17 @@ describe('with the database', () => {
+         ),
+       )
+     ).map((row) => row.id);
++  /** The connection the state of an address was stored for: where that sign-in ends. */
++  const endsOn = async (address: URL): Promise<string | undefined> => {
++    const hash = stateHash(address.searchParams.get('state') ?? '');
++    const [row] = await withConn('migrator', 'platform', (c) =>
++      c.query<{ id: string }>(
++        'select connection_id::text as id from platform.oauth_states where state_hash = $1',
++        [hash],
++      ),
++    );
++    return row?.id;
++  };
+   const forgetStates = ({ tenantId }: Pick<AdsTenant, 'tenantId'>) =>
+     withConn('migrator', 'platform', (c) =>
+       c.query('delete from platform.oauth_states where tenant_id = $1::uuid', [tenantId]),
+@@ -394,6 +405,37 @@ describe('with the database', () => {
+       expect(await connections(t, 'google_social')).toHaveLength(1);
+     });
+ 
++    it('takes nothing of the same person that is not free here: advertising’s, a removed channel’s, another company’s', async () => {
++      const [t, other] = [await postTenant(), await postTenant()];
++      const me = person(t.actor.userId);
++      await signInTo(t, 'meta_ads', 'never');
++      const named = await signInTo(t, 'meta_social', 'never');
++      await plantChannel(t, PAGE, named.connectionId, 'removed');
++      const elsewhere = { ...other, actor: me };
++      await signInTo(elsewhere, 'meta_social', 'never');
++      const [ads, theirs] = [await connections(t, 'meta_ads'), await connections(other)];
++
++      const address = urlOf(await press(t.db, me, { network: 'facebook' }));
++      const mine = await connections(t);
++      expect(mine).toHaveLength(2);
++      const made = mine.find((row) => row.id !== named.connectionId);
++      expect(await endsOn(address)).toBe(made?.id);
++      expect(mine.map((row) => row.version)).toEqual([1, 1]);
++      expect(await connections(t, 'meta_ads')).toEqual(ads);
++      expect(await connections(other)).toEqual(theirs);
++    });
++
++    it('its own beyond the five oldest is not taken and not touched', async () => {
++      const t = await postTenant();
++      const me = person(t.actor.userId);
++      await addresses(t, MOST_UNFINISHED);
++      await signInTo(t, 'meta_social', 'never');
++      const before = await connections(t);
++      expect(before.at(-1)?.created_by).toBe(me.userId);
++      expect(await press(t.db, me, { network: 'facebook' })).toEqual(FULL);
++      expect(await connections(t)).toEqual(before);
++    });
++
+     it('a network that is not ready makes nothing', async () => {
+       const t = await postTenant();
+       const before = await rowsOf(t);
+@@ -731,6 +773,75 @@ describe('with the database', () => {
+       expect(await connections(t)).toHaveLength(1);
+     });
+ 
++    it(
++      'three people pressing twice at once, with few free states: every address ends on a connection of theirs',
++      async () => {
++        let given = 0;
++        for (let round = 0; round < 6; round += 1) {
++          const t = await postTenant();
++          // Room for two more without a channel, or for three; three states are free.
++          await addresses(t, round % 2 === 0 ? 3 : 2);
++          await forgetStates(t);
++          await plantStates(t, 17);
++          const people = [person(), person(), person()];
++          const presses = [...people, ...people].map(({ userId }) => person(userId));
++          const said = await Promise.all(
++            presses.map((one) => press(t.db, one, { network: 'facebook' })),
++          );
++          const left = await connections(t);
++          for (const [i, answer] of said.entries()) {
++            if (answer.kind === 'refused') {
++              expect(['unfinished_limit', 'oauth_state_limit']).toContain(answer.reason);
++              continue;
++            }
++            given += 1;
++            const id = await endsOn(urlOf(answer));
++            const row = left.find((one) => one.id === id);
++            expect(row?.created_by).toBe(presses[i]?.userId);
++          }
++        }
++        expect(given).toBeGreaterThan(0);
++      },
++      LONG,
++    );
++
++    it('an administrator switches it off while it is taken over: the press makes another', async () => {
++      const t = await postTenant();
++      const me = person();
++      urlOf(await press(t.db, me, { network: 'facebook' }));
++      const [first] = await idsOf(t);
++      at.change = async (action) => {
++        if (action !== 'connection.update') return;
++        at.change = null;
++        await inTenant(
++          t,
++          `update tenant.integration_connections
++              set status = 'disabled', version = version + 1 where id = $1::uuid`,
++          [first],
++        );
++      };
++      const address = urlOf(await press(t.db, me, { network: 'facebook' }));
++      const [off, second] = await connections(t);
++      expect(off).toMatchObject({ id: first, status: 'disabled', version: 2 });
++      expect(await endsOn(address)).toBe(second?.id);
++      expect(second?.status).toBe('active');
++    });
++
++    it('somebody removes what a press has just made: it makes another', async () => {
++      const t = await postTenant();
++      let removed = '';
++      at.state = async (when, id) => {
++        if (when !== 'after' || removed !== '') return;
++        removed = id;
++        await removeConnection(t.db, t.actor, id);
++      };
++      const address = urlOf(await press(t.db, person(), { network: 'facebook' }));
++      const left = await idsOf(t);
++      expect(left).toHaveLength(1);
++      expect(left).not.toContain(removed);
++      expect(await endsOn(address)).toBe(left[0]);
++    });
++
+     it('its sign-in ended while the second took it over: the second makes one', async () => {
+       const t = await postTenant();
+       const me = person();
 -- 
 2.43.0
 
