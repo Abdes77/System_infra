@@ -130,8 +130,9 @@ const itself = (item: unknown): unknown => item;
  * a block type called `constructor` has no list.
  */
 export const PERSONAL_LISTS: Readonly<Record<string, PersonalList>> = Object.freeze({
-  // The columns of a saved view take the place of the block's own (`listWithView` of @erp/blocks):
-  // an arrangement of them would be kept and never seen.
+  // A saved view that names columns puts them in the place of the block's own (`listWithView` of
+  // @erp/blocks): an arrangement of these would be kept and never seen. Whether the view names any
+  // is not known here, so a list with a view has no list to arrange, whatever it draws.
   list: oneArray(
     'columns',
     1,

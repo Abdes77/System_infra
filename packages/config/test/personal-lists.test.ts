@@ -218,6 +218,11 @@ describe('PERSONAL_LISTS', () => {
     expect(listOf('form').put(sections, [['__proto__']])).toStrictEqual({
       sections: [{ fields: ['__proto__'] }],
     });
+    // Any text is an id, the empty one too: what a field's name may be is for the block's schema.
+    expect(listOf('list').read({ columns: [{ field: '' }, { field: ' ' }] })).toEqual([['', ' ']]);
+    expect(listOf('form').put({ sections: [{ fields: [A, ''] }] }, [['', A]])).toStrictEqual({
+      sections: [{ fields: ['', A] }],
+    });
     // A member that is not the settings' own is none.
     expect(
       listOf('list').read(JSON.parse(`{"__proto__":{"columns":[{"field":"${A}"}]}}`)),
