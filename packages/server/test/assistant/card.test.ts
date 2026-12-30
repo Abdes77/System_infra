@@ -976,6 +976,54 @@ describe('what a card never leaves out', () => {
     }
   });
 
+  it('a purchase order by its supplier while it is a draft and by its number after, and its lines', async () => {
+    const { ids, sentinel } = w.a;
+    const { purchaseOrderId: id, purchaseOrderLineId: line } = ids;
+    const place = { id, expectedVersion: 1, commandId: newId() };
+    const card = await cardOf(owner, 'purchasing.orders.place', place);
+    expect(rowsOf(card)).toEqual([
+      { labelKey: 'assistant:card.purchaseOrder', value: `${sentinel} supplier` },
+      { labelKey: 'assistant:card.entity', value: expect.any(String) },
+      { labelKey: 'assistant:card.day', type: 'date', value: '2026-01-15' },
+    ]);
+    const close = { id, lineIds: [line], commandId: newId() };
+    expect(
+      shownAt(await cardOf(owner, 'purchasing.orders.close', close), 'purchaseOrderLine'),
+    ).toEqual([`${sentinel} goods`]);
+
+    // A placed one, which the inputs of the isolation suite make.
+    const entry = entryOf('purchasing.orders.cancel');
+    await entry?.prepare?.(
+      (p, input) => callAs(app, { host: ids.host, cookie: w.a.owner.cookie }, p, input),
+      ids,
+    );
+    const cancel = entry?.input(ids) as { id: string };
+    const [{ number } = {}] = await inTenant('admin', 'tenant', ids.tenantId, (c) =>
+      c.query('select number from tenant.rt_purchase_order where id = $1::uuid', [cancel.id]),
+    );
+    expect(number).toEqual(expect.any(String));
+    const placed = await cardOf(owner, 'purchasing.orders.cancel', cancel);
+    expect(shownAt(placed, 'purchaseOrder')).toBe(number);
+
+    // An order of another workspace, a line that is none of the order, and who may not read orders.
+    const theirs = w.b.ids.purchaseOrderId;
+    for (const [path, input] of [
+      ['purchasing.orders.place', { ...place, id: theirs }],
+      ['purchasing.orders.close', { ...close, id: cancel.id }],
+      ['purchasing.orders.close', { ...close, lineIds: [line, w.b.ids.purchaseOrderLineId] }],
+      ['purchasing.orders.cancel', { ...cancel, id: theirs }],
+    ] as const) {
+      expect(await cardOf(owner, path, input), path).toEqual(HIDDEN);
+    }
+    for (const [path, input] of [
+      ['purchasing.orders.place', place],
+      ['purchasing.orders.close', close],
+      ['purchasing.orders.cancel', cancel],
+    ] as const) {
+      expect(await cardOf(limited, path, input), path).toEqual(HIDDEN);
+    }
+  });
+
   it('the bank accounts of the invoicing settings, and that no page means the built-in one', async () => {
     const card = await cardOf(owner, 'invoicing.settings.set', {
       legalEntityId: w.a.ids.entityId,

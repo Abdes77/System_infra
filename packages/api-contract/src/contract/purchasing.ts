@@ -6,6 +6,12 @@ import { procedure } from '../meta.ts';
 import {
   purchasingOrdersCalculateInputSchema,
   purchasingOrdersCalculateOutputSchema,
+  purchasingOrdersCancelInputSchema,
+  purchasingOrdersCancelOutputSchema,
+  purchasingOrdersCloseInputSchema,
+  purchasingOrdersCloseOutputSchema,
+  purchasingOrdersPlaceInputSchema,
+  purchasingOrdersPlaceOutputSchema,
 } from '../schemas/purchasing.ts';
 
 const core = { feature: 'purchasing.orders', scope: 'tenant' } as const;
@@ -21,6 +27,35 @@ const orders = {
   calculate: procedure({ ...core, effect: 'read' })
     .input(purchasingOrdersCalculateInputSchema)
     .output(purchasingOrdersCalculateOutputSchema),
+
+  /**
+   * Places a draft order: it gets the next number of its company and its figures, and its lines are
+   * open for receipts. Answers the record as the caller may see it; the same `commandId` again
+   * answers it anew and changes nothing. `NOT_FOUND` as `calculate`; `FORBIDDEN` without the action
+   * `post` of the order's type; `CONFLICT` `stale_version` when the order is not the one the caller
+   * saw; else `VALIDATION` with every issue of one kind together, and `hidden_field` alone when a
+   * refusal rests on what is hidden from the caller. A refused placing uses no number up.
+   */
+  place: procedure({ ...core, effect: 'change' })
+    .input(purchasingOrdersPlaceInputSchema)
+    .output(purchasingOrdersPlaceOutputSchema),
+
+  /**
+   * Closes a placed order, or the lines named: what is still open on them is expected no more. It
+   * stays a placed order and ends when no line is open. Nothing open is no refusal. Refused as
+   * `place`, with `not_placed`, and `unknown_line` at `lineIds.<i>`.
+   */
+  close: procedure({ ...core, effect: 'change' })
+    .input(purchasingOrdersCloseInputSchema)
+    .output(purchasingOrdersCloseOutputSchema),
+
+  /**
+   * Cancels a placed order for good; it keeps its number. Refused as `place`, with `not_placed`,
+   * `has_receipts` and `has_invoices`.
+   */
+  cancel: procedure({ ...core, effect: 'change' })
+    .input(purchasingOrdersCancelInputSchema)
+    .output(purchasingOrdersCancelOutputSchema),
 };
 
 export const purchasing = { orders };

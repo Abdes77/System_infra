@@ -6466,7 +6466,10 @@
       },
       "purchasing": {
         "orders": {
-          "calculate": "Work out what a purchase order comes to"
+          "calculate": "Work out what a purchase order comes to",
+          "place": "Place a purchase order",
+          "close": "Close a purchase order",
+          "cancel": "Cancel a purchase order"
         }
       },
       "notifications": {
@@ -6862,6 +6865,8 @@
       "invoice": "Invoice",
       "expectedTotal": "Total",
       "payment": "Payment",
+      "purchaseOrder": "Purchase order",
+      "purchaseOrderLine": "Order lines",
       "paysBack": "This is money paid back to the buyer",
       "paidOn": "Day of the payment",
       "method": "Method",

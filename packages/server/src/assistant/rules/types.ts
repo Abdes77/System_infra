@@ -65,6 +65,10 @@ export type IdKind =
   | 'invoice'
   /** A payment of an invoice. */
   | 'payment'
+  /** A purchase order, a draft too. */
+  | 'purchaseOrder'
+  /** A line of the purchase order in `id` beside it. */
+  | 'purchaseOrderLine'
   | 'notification'
   | 'device'
   | 'portalUser'

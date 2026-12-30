@@ -1,23 +1,81 @@
-// What a purchase order comes to (design part 17, 4.2 and 4.3): `purchasing.orders.calculate`, for
-// one caller and through their own store, and the figures of a draft, which the job
-// `purchasing.recalc` stores with the same function, so that the two never tell two stories. Nothing
-// is written here. Server only.
-import { ForbiddenError } from '@erp/db';
-import type { RecordRow, SchemaView } from '@erp/records';
+// The actions on a purchase order (design part 17, 4.2 and 4.3). What an order comes to:
+// `purchasing.orders.calculate`, for one caller and through their own store, and the figures of a
+// draft, which the job `purchasing.recalc` stores with the same function, so that the two never
+// tell two stories. And the three commands: a draft is placed with the next number of its company,
+// a placed order is closed or cancelled. Server only.
+//
+// ONE FORM FOR THE COMMANDS (`command`). Outside the change only two things refuse at once: an order
+// the caller may not read, and the missing right `post`. In the change the command is claimed first,
+// so one sent again is answered, never judged again (Q17.18). Everything is judged on the locked
+// rows. Nothing inside the change takes a second connection: what only the caller's own store may
+// tell, the supplier and the products, is read before it, kept as a finding, and refused only after
+// the claim and when the locked rows still name the same records.
+//
+// WHAT THE CALLER MAY SEE. The right `post` decides, so the order is read as the system and a hidden
+// field never stops a command. A refusal that rests on a value hidden from the caller tells nothing
+// about it: it is `hidden_field` alone (`forMember`).
+//
+// LOCK ORDER (`packages/records/src/store/documents.ts`): documents in the order of their ids, their
+// lines, the company, the number counter. `lockEntityCurrency` is not called: an order stores no
+// amount in the currency of its company.
+import { isDeepStrictEqual } from 'node:util';
+import {
+  type Change,
+  claimCommand,
+  commitChange,
+  completeCommand,
+  ForbiddenError,
+  type OutboxEvent,
+  type TenantReadTx,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
+import {
+  type AccessPolicy,
+  GET_MANY_IDS_MAX,
+  type RecordRow,
+  type RecordStore,
+  type RecordTypeDef,
+  type SchemaView,
+} from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
+import {
+  forCaller,
+  lockDocument,
+  readChildren,
+  type SystemCtx,
+  systemPolicy,
+  takePostingNumber,
+  writeSystemColumns,
+  writeSystemRows,
+} from '@erp/records/system';
+import { assertPeriodOpen } from '../finance/periods.ts';
 import { inOrder, MAX_LINES } from '../invoicing/compute.ts';
 import { columns } from '../invoicing/context.ts';
-import { InvoicingNotFound } from '../invoicing/errors.ts';
+import { InvoicingConflict, InvoicingNotFound } from '../invoicing/errors.ts';
+import { recordDetail, rowEvents } from '../invoicing/events.ts';
 import { cellsOf, hiddenOf } from '../invoicing/load.ts';
-import { everyRow } from '../invoicing/rows.ts';
+import { everyRow, type ReadAs, storeOn, valuesByField } from '../invoicing/rows.ts';
+import { publishedSchemaIn } from '../packs/index.ts';
 import {
+  isSupplier,
   orderHeaderOf,
   orderLineOf,
   type PurchasingContext,
   type PurchasingTypes,
+  purchasingTypes,
   requirePurchasingTypes,
 } from './context.ts';
-import { type Issue, orderTotals } from './rules.ts';
+import {
+  afterCancel,
+  afterClose,
+  type Counters,
+  type Issue,
+  orderStates,
+  orderTotals,
+  placeIssues,
+} from './rules.ts';
+import { checkOrderStock, type PurchasingChangeCtx } from './stock-hooks.ts';
 import { unstoredIssues } from './unstored.ts';
 
 /** The nets of the lines, by position and then id, their sum, and what stands against them. */
@@ -77,24 +135,25 @@ const NEEDED: Record<'order' | 'orderLine', readonly string[]> = {
   orderLine: ['order_id', 'position', 'quantity', 'unit_price', 'discount_percent', 'net_amount'],
 };
 
+/** True when a policy hides one of `read` (columns) of the type, or the type itself. */
+function hides(policy: AccessPolicy, type: RecordTypeDef, read: readonly string[]): boolean {
+  const hidden = hiddenOf(policy, type);
+  const readable = (policy.types[type.id] ?? policy.all)?.read.allow === true;
+  return !readable || read.some((column) => hidden.has(columns(type)[column] ?? ''));
+}
+
 /** Throws `ForbiddenError` unless the caller may read both types and every needed column. */
 function assertVisible(ctx: PurchasingContext, types: PurchasingTypes): void {
   // As the store applies it: a computed field over a hidden one is hidden too.
   const policy = effectivePolicy(ctx.policy, ctx.schema);
   for (const key of ['order', 'orderLine'] as const) {
-    const type = types[key];
-    const hidden = hiddenOf(policy, type);
-    const fields = columns(type);
-    const readable = (policy.types[type.id] ?? policy.all)?.read.allow === true;
-    if (!readable || NEEDED[key].some((column) => hidden.has(fields[column] ?? ''))) {
-      throw new ForbiddenError();
-    }
+    if (hides(policy, types[key], NEEDED[key])) throw new ForbiddenError();
   }
 }
 
-/** The lines of the order `id` the caller may read, by position (none last) and then id. */
+/** The lines of the order `id` that `store` shows, by position (none last) and then id. */
 async function linesOf(
-  { store }: PurchasingContext,
+  { store }: { store: Pick<RecordStore, 'list'> },
   { orderLine }: PurchasingTypes,
   id: string,
 ): Promise<RecordRow[]> {
@@ -127,3 +186,621 @@ export async function calculateOrder(ctx: PurchasingContext, id: string): Promis
     ? draftFigures(ctx.schema, types, header, lines)
     : storedFigures(types, header, lines);
 }
+
+// ---------- the three commands ----------
+
+export const PLACE_ACTION = 'purchasing.order.place';
+export const CLOSE_ACTION = 'purchasing.order.close';
+export const CANCEL_ACTION = 'purchasing.order.cancel';
+
+export interface OrderCommand {
+  id: string;
+  /** A lower-case UUID per action of a person: sent again, it answers what the first call did. */
+  commandId: string;
+}
+export interface PlaceInput extends OrderCommand {
+  /** The version of the order the caller saw. */
+  expectedVersion: number;
+}
+export interface CloseInput extends OrderCommand {
+  /** Only these lines; every line without it. */
+  lineIds?: readonly string[] | undefined;
+}
+
+const refused = (path: string, code: string) => new ValidationError([{ path, code }]);
+const stale = () => new InvoicingConflict('stale_version');
+/** Refuses with every issue of one group together; none refuses nothing. */
+const refuse = (issues: Issue[]): void => {
+  if (issues.length > 0) throw new ValidationError(issues);
+};
+
+/** Ends the change with nothing written: carried out before, or nothing to change. Stays here. */
+class Ended extends Error {}
+
+interface Outcome {
+  before: RecordRow;
+  after: RecordRow;
+  events: OutboxEvent[];
+}
+
+/** The rights of the system in place of the caller's: every row and every value. */
+const systemAs = ({ schema, actor }: ReadAs): ReadAs => ({
+  schema,
+  policy: systemPolicy(),
+  actor,
+});
+const callerAs = ({ schema, policy, actor }: ReadAs): ReadAs => ({ schema, policy, actor });
+
+/** How many lines of the order `id` the policy of `as` shows, whatever their number. */
+async function countLines(
+  tx: TenantReadTx,
+  as: ReadAs,
+  { orderLine }: PurchasingTypes,
+  id: string,
+): Promise<number> {
+  const { groups } = await storeOn(tx, as).totals({
+    typeId: orderLine.id,
+    filter: {
+      v: 1,
+      root: {
+        op: 'eq',
+        left: { field: columns(orderLine).order_id as string },
+        right: { value: id },
+      },
+    },
+    measures: [{ fn: 'count' }],
+    exactCount: true,
+  });
+  return Number(groups[0]?.values[0] ?? 0);
+}
+
+/** The rows of `ids` that `store` shows, however many ids. */
+async function rowsById(
+  store: Pick<RecordStore, 'getMany'>,
+  typeId: string,
+  ids: readonly string[],
+): Promise<Map<string, RecordRow>> {
+  const rows: RecordRow[] = [];
+  for (let at = 0; at < ids.length; at += GET_MANY_IDS_MAX) {
+    rows.push(...(await store.getMany(typeId, ids.slice(at, at + GET_MANY_IDS_MAX))));
+  }
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
+/** An order under its lock. */
+export interface LockedOrder {
+  header: RecordRow;
+  status: string;
+  /** Its lines, locked too, by position and then id; none of a draft, whose lines nobody moves. */
+  lines: RecordRow[];
+}
+
+/**
+ * Locks the orders `ids` and then their lines, in the one order everybody locks several documents
+ * in; an id that is no order is not in the answer. The lines of a draft are not read: a draft may
+ * have more of them than `readChildren` takes, and whoever moves the counters of an order refuses a
+ * draft by its status.
+ */
+export async function lockOrders(
+  c: SystemCtx,
+  ids: readonly string[],
+): Promise<Map<string, LockedOrder>> {
+  const { order, orderLine } = requirePurchasingTypes(c.schema);
+  const locked = new Map<string, LockedOrder>();
+  for (const id of [...new Set(ids)].sort()) {
+    const row = await lockDocument(c, order.id, id);
+    if (row === null) continue;
+    const { status, ...header } = row;
+    locked.set(id, { header, status, lines: [] });
+  }
+  const parent = columns(orderLine).order_id as string;
+  for (const [id, one] of locked) {
+    if (one.status !== 'draft') one.lines = await readChildren(c, orderLine.id, parent, id);
+  }
+  return locked;
+}
+
+/** The placed order `id` with its lines, locked, or the refusal of any other. */
+async function lockPlaced(c: PurchasingChangeCtx, types: PurchasingTypes, id: string) {
+  const held = (await lockOrders(c, [id])).get(id);
+  if (held === undefined) throw new InvoicingNotFound();
+  await assertMayPost(c.store, types, id);
+  if (held.status !== 'posted') throw refused('id', 'not_placed');
+  return { ...held, plain: held.lines.map((row) => orderLineOf(row, types)) };
+}
+
+/** The right `post` on this order, by the rows `store` sees. */
+async function assertMayPost(
+  store: Pick<RecordStore, 'allows'>,
+  { order }: PurchasingTypes,
+  id: string,
+): Promise<void> {
+  if (!(await store.allows(order.id, 'post', id))) throw new ForbiddenError();
+}
+
+/**
+ * Runs one command on the order `input.id` for a member and answers the order as they may see it.
+ * `prepare` reads what needs a connection of its own; it refuses nothing. `act` judges and writes
+ * inside the one change; null says that there is nothing to write, and then the change is given up:
+ * without a write there is no event, and `commitChange` takes no change without one.
+ */
+async function command<T>(
+  ctx: PurchasingContext,
+  action: string,
+  input: OrderCommand,
+  prepare: (types: PurchasingTypes, id: string) => Promise<T>,
+  act: (
+    c: PurchasingChangeCtx,
+    types: PurchasingTypes,
+    id: string,
+    prepared: T,
+  ) => Promise<Outcome | null>,
+): Promise<RecordRow> {
+  const types = requirePurchasingTypes(ctx.schema);
+  const shown = async (): Promise<RecordRow> => {
+    const [row] = await ctx.store.getMany(types.order.id, [input.id]);
+    if (row === undefined) throw new InvoicingNotFound();
+    return row;
+  };
+  // As stored: the claim, the audit and the events name the row as it is kept.
+  const { id } = await shown();
+  await assertMayPost(ctx.store, types, id);
+  const { commandId } = input;
+  const { actor, db, features, policy } = ctx;
+  const object = { kind: 'record', id };
+  try {
+    const prepared = await prepare(types, id);
+    const change: Change<Outcome> = {
+      actor,
+      action,
+      object,
+      authorize: async (tx) => {
+        if ((await claimCommand(tx, { commandId, actor, action, object })).replay) {
+          throw new Ended();
+        }
+      },
+      validate: async () => {},
+      apply: async (tx) => {
+        const schema = await publishedSchemaIn(tx);
+        if (!isDeepStrictEqual(purchasingTypes(schema), types)) throw stale();
+        const c: PurchasingChangeCtx = {
+          tx,
+          schema,
+          actor,
+          requestId: actor.requestId,
+          db,
+          // The caller's rights on this very connection.
+          store: storeOn(tx, { schema, policy, actor }),
+          features,
+          tenantId: tx.tenantId,
+        };
+        const done = await act(c, types, id, prepared);
+        if (done === null) throw new Ended();
+        const { typeId, version } = done.after;
+        await completeCommand(tx, commandId, { typeId, id, version });
+        return done;
+      },
+      audit: ({ before, after }) => recordDetail(before, after),
+      events: ({ events }) => events,
+    };
+    await commitChange(db, change);
+  } catch (error) {
+    if (!(error instanceof Ended)) throw await forMember(ctx, types, id, error);
+  }
+  return shown();
+}
+
+// ---------- what the caller is told ----------
+
+const NO_NUMBER = 'no_number_at_posting';
+
+/** The columns a placing reads, by type: a refusal may rest on any of them. */
+const READ = {
+  order: ['status', 'legal_entity_id', 'supplier_id', 'order_date', 'warehouse_id', 'currency'],
+  orderLine: [
+    'order_id',
+    'product_id',
+    'description',
+    'quantity',
+    'unit_price',
+    'discount_percent',
+  ],
+} as const;
+
+/** The column behind the last part of an issue's path, where the two names differ. */
+const COLUMN: Readonly<Record<string, string>> = {
+  legal_entity: 'legal_entity_id',
+  supplier: 'supplier_id',
+  deliver_to: 'warehouse_id',
+  product: 'product_id',
+};
+
+/** What a refusal rests on; null when only on what the caller sent and on the configuration. */
+function restsOn({ path, code }: Issue): { order: string[]; orderLine: string[] } | null {
+  if (path === 'commandId' || code === NO_NUMBER || code === 'unknown_line') return null;
+  if (code === 'not_draft' || code === 'not_placed') return { order: ['status'], orderLine: [] };
+  if (code === 'has_receipts') return { order: [], orderLine: ['order_id', 'received_quantity'] };
+  if (code === 'has_invoices') {
+    return { order: [], orderLine: ['order_id', 'received_quantity', 'invoiced_quantity'] };
+  }
+  const name = path.split('.').at(-1) ?? '';
+  const column = COLUMN[name] ?? name;
+  return { order: [...READ.order, column], orderLine: [...READ.orderLine, column] };
+}
+
+/**
+ * What the caller is told in place of `error`. When something the refusal rests on is hidden from
+ * them, a column or a line their rules leave out, it is the one issue `hidden_field`, whatever stands
+ * behind it.
+ */
+async function forMember(
+  ctx: PurchasingContext,
+  types: PurchasingTypes,
+  id: string,
+  error: unknown,
+): Promise<unknown> {
+  if (!(error instanceof ValidationError)) return error;
+  // As the store applies it: a computed field over a hidden one is hidden too.
+  const policy = effectivePolicy(ctx.policy, ctx.schema);
+  const rests = error.issues.flatMap((issue) => restsOn(issue) ?? []);
+  const ofLines = rests.flatMap(({ orderLine }) => orderLine);
+  let masked = rests.some(({ order }) => hides(policy, types.order, order));
+  if (!masked && ofLines.length > 0) {
+    masked =
+      hides(policy, types.orderLine, ofLines) ||
+      (await ctx.db.read(async (tx) => {
+        // Fewer lines than the system counts: some are kept from the caller.
+        const all = await countLines(tx, systemAs(ctx), types, id);
+        return (await countLines(tx, callerAs(ctx), types, id)) < all;
+      }));
+  }
+  if (masked) return refused('id', 'hidden_field');
+  // A refusal of the system's write names its field even when the caller may not see it.
+  const caller = {
+    db: ctx.db,
+    schema: ctx.schema,
+    policy,
+    actor: ctx.actor,
+    now: () => new Date(),
+  };
+  return [types.order, types.orderLine].reduce(
+    (refusal, type) => forCaller(caller, type, refusal),
+    error,
+  );
+}
+
+// ---------- placing ----------
+
+let fault: ((tx: TenantWriteTx) => Promise<void> | void) | null = null;
+
+/**
+ * Runs `fn` in every placing between the taking of the number and the write of the header; null
+ * switches it off. A test makes a placing fail there. Not exported from the package.
+ */
+export function usePlacingFaultForTests(fn: typeof fault): void {
+  if (process.env.NODE_ENV === 'production') throw new Error('not in production');
+  fault = fn;
+}
+
+/** What the caller's own store said before the change, and of which records. */
+interface Findings {
+  supplier: string | null;
+  /** Why the supplier is refused; null when it is not. */
+  supplierCode: 'unknown_supplier' | 'not_supplier' | null;
+  /** The products of the lines, sorted, and those of them the caller may not read. */
+  products: string[];
+  unreadable: ReadonlySet<string>;
+}
+
+const supplierOf = (types: PurchasingTypes, header: RecordRow): string | null =>
+  cellsOf(types.order, header).text('supplier_id');
+const productOf = (types: PurchasingTypes, line: RecordRow): string | null =>
+  cellsOf(types.orderLine, line).text('product_id');
+const productsOf = (types: PurchasingTypes, lines: readonly RecordRow[]): string[] =>
+  [...new Set(lines.flatMap((line) => productOf(types, line) ?? []))].sort();
+
+/** Reads the supplier and the products with the caller's store, and refuses nothing. */
+async function findingsOf(
+  ctx: PurchasingContext,
+  types: PurchasingTypes,
+  id: string,
+): Promise<Findings> {
+  const named = await ctx.db.read(async (tx) => {
+    const store = storeOn(tx, systemAs(ctx));
+    const [header] = await store.getMany(types.order.id, [id]);
+    if (header === undefined) return { supplier: null, products: [] };
+    // Too many lines are refused under the lock, before any product is asked for.
+    const few = (await countLines(tx, systemAs(ctx), types, id)) <= MAX_LINES;
+    const lines = few ? await linesOf({ store }, types, id) : [];
+    return { supplier: supplierOf(types, header), products: productsOf(types, lines) };
+  });
+  const { supplier, products } = named;
+  const suppliers = supplier === null ? [] : [supplier];
+  const row = (await rowsById(ctx.store, types.supplier.id, suppliers)).get(supplier ?? '');
+  const readable = await rowsById(ctx.store, types.product.id, products);
+  const notOne = row === undefined ? 'unknown_supplier' : 'not_supplier';
+  return {
+    supplier,
+    supplierCode: row !== undefined && isSupplier(row, types) ? null : notOne,
+    products,
+    unreadable: new Set(products.filter((product) => !readable.has(product))),
+  };
+}
+
+/** Whether the row a header names is not there or archived; `suffix` ends the code. */
+const goneIssue = (
+  path: string,
+  suffix: 'entity' | 'org_unit',
+  [row]: readonly { archived: boolean }[],
+): Issue[] => {
+  if (row === undefined) return [{ path, code: `unknown_${suffix}` }];
+  return row.archived ? [{ path, code: `archived_${suffix}` }] : [];
+};
+
+/**
+ * What stands against the company, the supplier and the warehouse of the locked order. The company's
+ * row is held until the change ends, so that nobody archives it meanwhile; both rows are read bound
+ * to the tenant, for a value written past the store may name anything.
+ */
+async function headerIssues(
+  { tx }: PurchasingChangeCtx,
+  types: PurchasingTypes,
+  header: RecordRow,
+  found: Findings,
+): Promise<Issue[]> {
+  const cells = cellsOf(types.order, header);
+  const unit = cells.text('warehouse_id');
+  const entities = await tx.query<{ archived: boolean }>(
+    `select archived_at is not null as archived from tenant.legal_entities
+      where tenant_id = $1::uuid and id = $2::uuid for share`,
+    [tx.tenantId, cells.text('legal_entity_id')],
+  );
+  const units =
+    unit === null
+      ? null
+      : await tx.query<{ archived: boolean }>(
+          `select archived_at is not null as archived from tenant.org_units
+            where tenant_id = $1::uuid and id = $2::uuid`,
+          [tx.tenantId, unit],
+        );
+  return [
+    ...goneIssue('legal_entity', 'entity', entities),
+    ...(found.supplierCode === null ? [] : [{ path: 'supplier', code: found.supplierCode }]),
+    ...(units === null ? [] : goneIssue('deliver_to', 'org_unit', units)),
+  ];
+}
+
+/** A configuration by which no order can get its number: the issue at the number's field. */
+function numberIssues({ order }: PurchasingTypes): Issue[] {
+  const id = columns(order).number ?? '';
+  const field = order.fields.find((f) => f.id === id);
+  return field?.autoNumber?.at === 'post' ? [] : [{ path: id, code: NO_NUMBER }];
+}
+
+/** The columns a placed order was judged and computed by, which its own writes must not move. */
+const FIXED = {
+  order: ['currency', 'legal_entity_id', 'supplier_id', 'order_date', 'warehouse_id'],
+  orderLine: ['quantity', 'unit_price', 'discount_percent'],
+} as const;
+
+/**
+ * The first column the order was placed by that a formula of the row changed by the write of the
+ * figures (a discount that reads `net_amount`): the order would then contradict itself.
+ */
+function moved(
+  type: RecordTypeDef,
+  read: readonly string[],
+  before: RecordRow,
+  after: RecordRow,
+): string | undefined {
+  const ids = columns(type);
+  const value = (row: RecordRow, column: string) => row.values[ids[column] ?? ''] ?? null;
+  return read.find((column) => !isDeepStrictEqual(value(before, column), value(after, column)));
+}
+
+async function place(
+  c: PurchasingChangeCtx,
+  types: PurchasingTypes,
+  id: string,
+  expectedVersion: number,
+  found: Findings,
+): Promise<Outcome> {
+  const { order, orderLine } = types;
+  const locked = await lockDocument(c, order.id, id);
+  if (locked === null) throw new InvoicingNotFound();
+  const { status, ...before } = locked;
+  await assertMayPost(c.store, types, id);
+  if (status !== 'draft') throw refused('id', 'not_draft');
+  if (before.version !== expectedVersion) throw stale();
+  // Asked first, for `readChildren` throws above `MAX_LINES`.
+  if (
+    (await countLines(
+      c.tx,
+      { schema: c.schema, policy: systemPolicy(), actor: c.actor },
+      types,
+      id,
+    )) > MAX_LINES
+  ) {
+    throw refused('lines', 'too_many_lines');
+  }
+  const lines = await readChildren(c, orderLine.id, columns(orderLine).order_id as string, id);
+  // A supplier or a product nobody asked the caller's store about is never placed.
+  const same =
+    supplierOf(types, before) === found.supplier &&
+    isDeepStrictEqual(productsOf(types, lines), found.products);
+  if (!same) throw stale();
+
+  refuse(await headerIssues(c, types, before, found));
+  refuse(unstoredIssues(c.schema, types));
+  const header = orderHeaderOf(before, types);
+  const plain = lines.map((row) => orderLineOf(row, types));
+  refuse([
+    ...placeIssues(header, plain),
+    ...lines.flatMap((line) =>
+      found.unreadable.has(productOf(types, line) ?? '')
+        ? [{ path: `lines.${line.id}.product`, code: 'unknown_product' }]
+        : [],
+    ),
+  ]);
+  refuse(numberIssues(types));
+  refuse(await checkOrderStock(c, before, lines));
+  const cells = cellsOf(order, before);
+  const entity = cells.text('legal_entity_id') as string;
+  await assertPeriodOpen(c.tx, entity, 'purchase_orders', header.orderDate as string, 'order_date');
+
+  const figures = draftFigures(c.schema, types, before, lines);
+  refuse(figures.issues);
+  const nets = new Map(figures.lines.map((line) => [line.id, line.net]));
+  const written = await writeSystemRows(
+    c,
+    orderLine.id,
+    plain.map((line) => ({
+      id: line.id,
+      values: valuesByField(orderLine, {
+        net_amount: nets.get(line.id) ?? null,
+        warehouse_id: cells.text('warehouse_id'),
+        open_quantity: line.quantity,
+      }),
+    })),
+  );
+  const now = new Map(written.map((row) => [row.id, row]));
+  if (lines.some((row) => moved(orderLine, FIXED.orderLine, row, now.get(row.id) ?? row))) {
+    throw refused('lines', 'formula_conflict');
+  }
+  // After every refusal: a refused placing uses no number up.
+  const number = await takePostingNumber(c, order.id, before);
+  await fault?.(c.tx);
+  const after = await writeSystemColumns(c, order.id, id, {
+    ...valuesByField(order, {
+      status: 'posted',
+      net_total: figures.netTotal,
+      receipt_state: 'none',
+      invoice_state: 'none',
+      posted_at: new Date().toISOString(),
+      posted_by: c.actor.userId,
+    }),
+    [number.fieldId]: number.value,
+  });
+  const conflict = moved(order, FIXED.order, before, after);
+  if (conflict !== undefined) throw refused(conflict, 'formula_conflict');
+  return {
+    before,
+    after,
+    events: [
+      ...rowEvents(lines, written),
+      ...rowEvents([before], [after]),
+      {
+        topic: 'purchasing.order.placed',
+        payload: { typeId: order.id, id, legalEntityId: entity },
+      },
+    ],
+  };
+}
+
+/**
+ * Places the draft `id` for a member, or refuses and changes nothing; answers the order as they may
+ * see it. `InvoicingNotFound` for an order they may not read, `ForbiddenError` without the right
+ * `post` on it, `InvoicingConflict` when it is not the version they saw or names another supplier or
+ * other products by now, `ValidationError` for everything that stands against the order.
+ */
+export const placeOrder = (ctx: PurchasingContext, input: PlaceInput): Promise<RecordRow> =>
+  command(
+    ctx,
+    PLACE_ACTION,
+    input,
+    (types, id) => findingsOf(ctx, types, id),
+    (c, types, id, found) => place(c, types, id, input.expectedVersion, found),
+  );
+
+// ---------- closing and cancelling ----------
+
+const NOTHING = async (): Promise<null> => null;
+
+/** Writes the counters `changed`, then the header (a cancelled order's lines never change). */
+async function writeStates(
+  c: PurchasingChangeCtx,
+  { order, orderLine }: PurchasingTypes,
+  { header, lines }: LockedOrder,
+  changed: ReadonlyMap<string, Counters>,
+  values: Parameters<typeof valuesByField>[1],
+): Promise<Outcome> {
+  const touched = lines.filter((line) => changed.has(line.id));
+  const written = await writeSystemRows(
+    c,
+    orderLine.id,
+    [...changed].map(([id, { cancelled, open }]) => ({
+      id,
+      values: valuesByField(orderLine, { cancelled_quantity: cancelled, open_quantity: open }),
+    })),
+  );
+  // A header that holds these values already is not written and keeps its version.
+  const after = await writeSystemColumns(c, order.id, header.id, valuesByField(order, values));
+  return {
+    before: header,
+    after,
+    events: [...rowEvents(touched, written), ...rowEvents([header], [after])],
+  };
+}
+
+async function close(
+  c: PurchasingChangeCtx,
+  types: PurchasingTypes,
+  id: string,
+  lineIds: readonly string[] | undefined,
+): Promise<Outcome | null> {
+  const held = await lockPlaced(c, types, id);
+  // As stored: an id may be sent in capitals.
+  const named = lineIds?.map((line) => line.toLowerCase());
+  const asked = new Set(named);
+  const mine = held.lines.filter((line) => asked.has(line.id)).map((line) => line.id);
+  // A line the caller may not read is no line for them.
+  const readable = await rowsById(c.store, types.orderLine.id, mine);
+  const seen = held.plain.filter((line) => named === undefined || readable.has(line.id));
+  const judged = afterClose(seen, named);
+  if ('unknown' in judged) {
+    throw new ValidationError(
+      judged.unknown.map((at) => ({ path: `lineIds.${at}`, code: 'unknown_line' })),
+    );
+  }
+  const { changed } = judged;
+  const { receiptState, invoiceState, allClosed } = orderStates(held.plain, changed);
+  const ends = allClosed && cellsOf(types.order, held.header).text('closed_at') === null;
+  const done = await writeStates(c, types, held, changed, {
+    receipt_state: receiptState,
+    invoice_state: invoiceState,
+    ...(ends ? { closed_at: new Date().toISOString() } : {}),
+  });
+  if (done.events.length === 0) return null;
+  const closed = {
+    topic: 'purchasing.order.closed',
+    payload: { id, lineIds: [...changed.keys()] },
+  };
+  return { ...done, events: [...done.events, closed] };
+}
+
+/**
+ * Closes the placed order `id`, or the lines named: nothing more is expected on them. The order has
+ * ended when no line is open any more, and stays a placed one. Where nothing is open, nothing is
+ * written. Refusals as `placeOrder`, with `not_placed` and `unknown_line`.
+ */
+export const closeOrder = (ctx: PurchasingContext, input: CloseInput): Promise<RecordRow> =>
+  command(ctx, CLOSE_ACTION, input, NOTHING, (c, types, id) => close(c, types, id, input.lineIds));
+
+async function cancel(c: PurchasingChangeCtx, types: PurchasingTypes, id: string) {
+  const held = await lockPlaced(c, types, id);
+  const judged = afterCancel(held.plain);
+  if ('refused' in judged) throw refused('id', judged.refused);
+  const done = await writeStates(c, types, held, judged.changed, {
+    status: 'reversed',
+    closed_at: new Date().toISOString(),
+  });
+  const cancelled = { topic: 'purchasing.order.cancelled', payload: { id } };
+  return { ...done, events: [...done.events, cancelled] };
+}
+
+/**
+ * Cancels the placed order `id`, on which nothing was received or invoiced: it keeps its number and
+ * its lines. Refusals as `placeOrder`, with `not_placed`, `has_receipts` and `has_invoices`.
+ */
+export const cancelOrder = (ctx: PurchasingContext, input: OrderCommand): Promise<RecordRow> =>
+  command(ctx, CANCEL_ACTION, input, NOTHING, cancel);

@@ -1,11 +1,108 @@
 // Isolation inputs of part 17 (docs/design/part-17.md 4.2), used by the generated suite of the
 // tenant API (isolation/procedures.test.ts): the procedures of `purchasing.*`, with tenant B's order
-// id in place of A's. The world's order is a draft, which a calculation does not use up.
-import type { ProcedureInputs } from './types.ts';
+// or order line id in place of A's. The world's order stays a draft: a calculation does not use it
+// up, and each of the three commands gets an order of its own, which `prepare` copies from it.
+import { newId } from '@erp/db/id';
+import { objectOf } from '../procedures/support.ts';
+import type { PrepareCall, ProcedureInputs, TenantIds } from './types.ts';
+
+interface Spare {
+  /** The order and the line of A it stands in for. */
+  of: { order: string; line: string };
+  order: string;
+  line: string;
+  version: number;
+}
+const NONE: Spare = { of: { order: '', line: '' }, order: '', line: '', version: 1 };
+/** The order `prepare` made for the next call: a draft to place, and placed ones to close or cancel. */
+let toPlace = NONE;
+let toClose = NONE;
+let toCancel = NONE;
+
+const orderIn = (t: TenantIds, spare: Spare) =>
+  t.purchaseOrderId === spare.of.order ? spare.order : t.purchaseOrderId;
+const lineIn = (t: TenantIds, spare: Spare) =>
+  t.purchaseOrderLineId === spare.of.line ? spare.line : t.purchaseOrderLineId;
+
+async function answered<T>(call: PrepareCall, path: string, input: unknown): Promise<T> {
+  const res = (await call(path, input)) as { status: number; data?: unknown };
+  if (res.status !== 200) {
+    throw new Error(`${path} answered ${res.status}: ${JSON.stringify(res.data)}`);
+  }
+  return res.data as T;
+}
+
+/** A new draft order with one line, with what a person set on A's. */
+async function draftLike(call: PrepareCall, t: TenantIds): Promise<Spare> {
+  const copied = async (type: string, id: string, keys: string[], more = {}) => {
+    const typeId = objectOf('record_type', type).id;
+    const row = await answered<{ values: Record<string, unknown> }>(call, 'records.get', {
+      typeId,
+      id,
+    });
+    const fields = keys.map((key) => objectOf('field', key, typeId).id);
+    const values = Object.fromEntries(fields.map((field) => [field, row.values[field]]));
+    return answered<{ id: string; version: number }>(call, 'records.create', {
+      typeId,
+      values: { ...values, ...more },
+    });
+  };
+  const order = await copied('purchase_order', t.purchaseOrderId, [
+    'legal_entity',
+    'supplier',
+    'order_date',
+    'currency',
+  ]);
+  const lineType = objectOf('record_type', 'purchase_order_line').id;
+  const line = await copied(
+    'purchase_order_line',
+    t.purchaseOrderLineId,
+    ['product', 'description', 'quantity', 'unit_price'],
+    { [objectOf('field', 'order', lineType).id]: order.id },
+  );
+  const of = { order: t.purchaseOrderId, line: t.purchaseOrderLineId };
+  return { of, order: order.id, line: line.id, version: order.version };
+}
+
+const place = ({ order, version }: Spare) => ({
+  id: order,
+  expectedVersion: version,
+  commandId: newId(),
+});
+async function placedLike(call: PrepareCall, t: TenantIds): Promise<Spare> {
+  const draft = await draftLike(call, t);
+  await answered(call, 'purchasing.orders.place', place(draft));
+  return draft;
+}
 
 export const procedures: ProcedureInputs = {
   'purchasing.orders.calculate': {
     input: (t) => ({ id: t.purchaseOrderId }),
     swap: { purchaseOrderId: 'purchaseOrderId' },
+  },
+  'purchasing.orders.place': {
+    input: (t) => place({ ...toPlace, order: orderIn(t, toPlace) }),
+    swap: { purchaseOrderId: 'purchaseOrderId' },
+    prepare: async (call, t) => {
+      toPlace = await draftLike(call, t);
+    },
+  },
+  'purchasing.orders.close': {
+    input: (t) => ({
+      id: orderIn(t, toClose),
+      commandId: newId(),
+      lineIds: [lineIn(t, toClose)],
+    }),
+    swap: { purchaseOrderId: 'purchaseOrderId', purchaseOrderLineId: 'purchaseOrderLineId' },
+    prepare: async (call, t) => {
+      toClose = await placedLike(call, t);
+    },
+  },
+  'purchasing.orders.cancel': {
+    input: (t) => ({ id: orderIn(t, toCancel), commandId: newId() }),
+    swap: { purchaseOrderId: 'purchaseOrderId' },
+    prepare: async (call, t) => {
+      toCancel = await placedLike(call, t);
+    },
   },
 };

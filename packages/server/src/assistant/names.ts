@@ -25,6 +25,7 @@ import { findTemplate } from '../print/template.ts';
 import { localeOf } from '../procedures/approvals.ts';
 import { callerOf } from '../procedures/comments.ts';
 import { ButtonStartError, checkButtonStart } from '../procedures/workflows.ts';
+import { purchasingTypes } from '../purchasing/context.ts';
 import { readScheduleBinding } from '../schedule/binding.ts';
 import { webhookEvent } from '../webhooks/events.ts';
 import { readDelivery } from '../webhooks/store.ts';
@@ -377,6 +378,38 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       if (!found || !invoice) return null;
       const rows = [row('paidOn', found.paidOn, 'date'), ...rowOf('invoice', invoice)];
       return { value: found.amount, type: 'money', rows };
+    },
+    // As an invoice; a draft has no number yet and is known by its supplier.
+    purchaseOrder: async (id) => {
+      const types = passes('purchasing.orders.calculate') ? purchasingTypes(ctx.schema) : null;
+      if (types === null) return null;
+      const held = await values(types.order.id, id);
+      const fields = columns(types.order);
+      const at = (column: string) => held[fields[column] ?? ''];
+      const supplierId = at('supplier_id');
+      const supplier = isUuid(supplierId)
+        ? await recordName(types.supplier.id, supplierId).catch(noName)
+        : null;
+      const day = at('order_date');
+      const rows = [
+        ...rowOf('entity', await kinds.entity(String(at('legal_entity_id')), {})),
+        ...(typeof day === 'string' ? [row('day', day, 'date')] : []),
+      ];
+      return nameOf(at('number'), rows) ?? nameOf(supplier?.value, rows);
+    },
+    // Only a line of the order the same call names: another one would be refused there.
+    purchaseOrderLine: async (id, beside) => {
+      const types = passes('purchasing.orders.calculate') ? purchasingTypes(ctx.schema) : null;
+      if (types === null) return null;
+      const held = await values(types.orderLine.id, id);
+      const fields = columns(types.orderLine);
+      const at = (column: string) => held[fields[column] ?? ''];
+      if (at('order_id') !== String(beside.id).toLowerCase()) return null;
+      const productId = at('product_id');
+      const product = isUuid(productId)
+        ? await recordName(types.product.id, productId).catch(noName)
+        : null;
+      return nameOf(at('description')) ?? nameOf(product?.value);
     },
     notification: async (id) =>
       nameOf((await inPages('notifications.list', 'items', 50, id))?.title),

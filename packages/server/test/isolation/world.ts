@@ -467,6 +467,7 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
               actions: { post: { allow: true }, pay: { allow: true } },
             },
             ...Object.fromEntries(Object.values(PURCHASE_TYPE_IDS).map((id) => [id, rule])),
+            [PURCHASE_TYPE_IDS.order]: { ...rule, actions: { post: { allow: true } } },
           },
         },
       },

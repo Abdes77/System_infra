@@ -415,7 +415,8 @@ describe('point 4: the approval', () => {
   });
 
   // Books that are closed or opened again, an invoice that is posted for good or credited, its
-  // payments and what the next one prints: only the person's own yes to the card lets it through.
+  // payments and what the next one prints, a purchase order that is placed, closed or cancelled for
+  // good: only the person's own yes to the card lets it through.
   it.each([
     'finance.periods.lock',
     'finance.periods.reopen',
@@ -424,6 +425,9 @@ describe('point 4: the approval', () => {
     'invoicing.payments.record',
     'invoicing.payments.void',
     'invoicing.settings.set',
+    'purchasing.orders.place',
+    'purchasing.orders.close',
+    'purchasing.orders.cancel',
   ])('%s never runs without the card, whatever the switches and a permit say', async (path) => {
     const rule = ruleOf(path);
     expect(rule?.class).toBe('always');
@@ -467,7 +471,15 @@ describe('point 4: the approval', () => {
         set: impl.invoicing.settings.set.handler(count),
       },
     };
-    const router = { ...procedures, finance, invoicing } as unknown as AnyRouter;
+    const purchasing = {
+      orders: {
+        ...procedures.purchasing.orders,
+        place: impl.purchasing.orders.place.handler(count),
+        close: impl.purchasing.orders.close.handler(count),
+        cancel: impl.purchasing.orders.cancel.handler(count),
+      },
+    };
+    const router = { ...procedures, finance, invoicing, purchasing } as unknown as AnyRouter;
     const period = {
       legalEntityId: newId(),
       area: 'all',
@@ -493,10 +505,18 @@ describe('point 4: the approval', () => {
       },
       'invoicing.payments.void': { id: newId(), reason: 'Recorded twice' },
       'invoicing.settings.set': { legalEntityId: newId(), patch: { paymentTermsDays: 20 } },
+      'purchasing.orders.place': { id: newId(), expectedVersion: 1, commandId: newId() },
+      'purchasing.orders.close': { id: newId(), commandId: newId(), lineIds: [newId()] },
+      'purchasing.orders.cancel': { id: newId(), commandId: newId() },
     }[path];
     const holdsGrant = vi.fn(async () => true);
     const { runtime } = contexts.admin;
-    const features = [...runtime.features, 'finance.periods', 'invoicing.core'];
+    const features = [
+      ...runtime.features,
+      'finance.periods',
+      'invoicing.core',
+      'purchasing.orders',
+    ];
     const admin = { ...contexts.admin, runtime: { ...runtime, features } } as TenantContext;
     const run = (approval: Approval) =>
       runAction(admin, path, input, approval, { router, holdsGrant });

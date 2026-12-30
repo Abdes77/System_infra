@@ -1,12 +1,19 @@
-// `purchasing` (docs/design/part-17.md 4.2): what a purchase order comes to. The request path has
+// `purchasing` (docs/design/part-17.md 4.2): what a purchase order comes to, its placing,
+// closing and cancelling. The request path has
 // already checked the feature `purchasing.orders` (else NOT_FOUND). The handlers only map: the rules
 // live in `../purchasing/`, and what those refuse becomes the contract's code through `mapped`.
 import type { schemas } from '@erp/api-contract';
-import { InvoicingNotFound } from '../invoicing/errors.ts';
+import { InvoicingConflict, InvoicingNotFound } from '../invoicing/errors.ts';
 import type { RequestContext } from '../middleware/context.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { type PurchasingContext, purchasingContext } from '../purchasing/context.ts';
-import { calculateOrder, type OrderFigures } from '../purchasing/orders.ts';
+import {
+  calculateOrder,
+  cancelOrder,
+  closeOrder,
+  type OrderFigures,
+  placeOrder,
+} from '../purchasing/orders.ts';
 import { impl } from './base.ts';
 import { mapped as mappedStore } from './records.ts';
 
@@ -28,6 +35,9 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
   try {
     return await mappedStore(raise, run);
   } catch (error) {
+    if (error instanceof InvoicingConflict) {
+      throw raise.CONFLICT?.({ data: { reason: error.reason } });
+    }
     if (!(error instanceof InvoicingNotFound)) throw error;
     // The one reason a caller is told; any other stays in the server.
     const told = error.reason === 'purchasing_not_installed';
@@ -41,6 +51,15 @@ export const purchasing = {
       mapped(errors, async () =>
         calculationJson(await calculateOrder(memberContext(context), input.id)),
       ),
+    ),
+    place: impl.purchasing.orders.place.handler(({ input, context, errors }) =>
+      mapped(errors, () => placeOrder(memberContext(context), input)),
+    ),
+    close: impl.purchasing.orders.close.handler(({ input, context, errors }) =>
+      mapped(errors, () => closeOrder(memberContext(context), input)),
+    ),
+    cancel: impl.purchasing.orders.cancel.handler(({ input, context, errors }) =>
+      mapped(errors, () => cancelOrder(memberContext(context), input)),
     ),
   },
 };

@@ -13,6 +13,7 @@ import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
 import {
   createRecordStore,
   type FieldValue,
+  type RecordRow,
   type RecordTypeDef,
   type ValuesPatch,
 } from '@erp/records';
@@ -36,6 +37,7 @@ import {
   purchasingContext,
   requirePurchasingTypes,
 } from '../../src/purchasing/context.ts';
+import { type PlaceInput, placeOrder } from '../../src/purchasing/orders.ts';
 import {
   afterReceipt,
   type OrderLine,
@@ -670,4 +672,63 @@ export async function expectEventPerVersion(tenantId: string, id: string): Promi
   );
   expect(rows.length).toBeGreaterThan(0);
   for (const { record, history, events } of rows) expect(events, record).toEqual(history);
+}
+
+/** Everything a refused or repeated command could leave of the order `id` and of its workspace. */
+export async function traces(tenantId: string, id: string): Promise<unknown> {
+  const [left] = await asOwner(tenantId, (c) =>
+    c.query(
+      `select (select count(*) from tenant.command_log where tenant_id = $1::uuid)::int as commands,
+              (select count(*) from tenant.audit_log where tenant_id = $1::uuid)::int
+                + (select count(*) from tenant.audit_log_v2 where tenant_id = $1::uuid)::int as audit,
+              (select count(*) from tenant.outbox where tenant_id = $1::uuid)::int
+                + (select count(*) from tenant.outbox_v2 where tenant_id = $1::uuid)::int as events,
+              (select count(*) from tenant.record_versions
+                where tenant_id = $1::uuid)::int as versions,
+              (select coalesce(sum(next_value), 0) from tenant.record_counter_scopes
+                where tenant_id = $1::uuid)::text as numbers`,
+      [tenantId],
+    ),
+  );
+  return { left, header: await storedOrder(tenantId, id), lines: await storedLines(tenantId, id) };
+}
+
+/** The audit rows of the kind `purchasing.*` about the record `id`, the oldest first. */
+export const purchasingAudit = (tenantId: string, id: string) =>
+  asOwner(tenantId, (c) =>
+    c.query<{ action: string; actor: string | null; detail: Record<string, unknown> }>(
+      `select action, actor_user_id::text as actor, detail
+         from (select tenant_id, at, id, action, actor_user_id, object_id, detail
+                 from tenant.audit_log
+               union all
+               select tenant_id, at, id, action, actor_user_id, object_id, detail
+                 from tenant.audit_log_v2) a
+        where tenant_id = $1::uuid and object_id = $2 and action like 'purchasing.order.%'
+        order by at, id`,
+      [tenantId, id],
+    ),
+  );
+
+/** The events `purchasing.order.*` about the order `id`, each with its payload. */
+export const orderEvents = (tenantId: string, id: string) =>
+  asOwner(tenantId, (c) =>
+    c.query<{ topic: string; payload: Record<string, unknown> }>(
+      `select topic, payload
+         from (select tenant_id, created_at, id, topic, payload from tenant.outbox
+               union all
+               select tenant_id, created_at, id, topic, payload from tenant.outbox_v2) o
+        where tenant_id = $1::uuid and topic like 'purchasing.order.%' and payload ->> 'id' = $2
+        order by created_at, id`,
+      [tenantId, id],
+    ),
+  );
+
+/** Places the draft `id` through `placeOrder`, at the version it has now unless told otherwise. */
+export async function place(
+  ctx: PurchasingContext,
+  id: string,
+  over: Partial<PlaceInput> = {},
+): Promise<RecordRow> {
+  const expectedVersion = over.expectedVersion ?? (await storedOrder(ctx.tenant.id, id)).version;
+  return placeOrder(ctx, { id, commandId: newId(), ...over, expectedVersion });
 }
