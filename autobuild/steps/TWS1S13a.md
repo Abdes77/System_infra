@@ -6,7 +6,7 @@ The whole track is measured on its final code. You run the one full `pnpm verify
 
 **Corrected on 25 December 2026, after the merge of main 9d38f8b310 and TWS18 ef5a4e4d43; this wins over what stands below:** TWS18 goes on at `origin/claude/final-build-tws18-e`, not `claude/final-build-tws18`; its head ef5a4e4d43 is in the branch and only its acceptance TWS18S16c was open there. Ask that branch.
 
-**Corrected on 30 December 2026, after the merge of main 4117a99956 (autobuild/reports/TWS1-merge-4.md); this wins over everything else here:** No branch of TWS18 has to be asked any more; it is whole in main. A new test file that changes process-wide things needs the undo block (docs/HOWTO.md, "Write a test that runs beside the whole suite"). A reviewer never runs a full verify (order 1007).
+**Corrected on 30 December 2026, after the merge of main 4117a99956 (autobuild/reports/TWS1-merge-4.md); this wins over everything else here:** No branch of TWS18 has to be asked any more; it is whole in main. A new test file that changes process-wide things needs the undo block (docs/HOWTO.md, "Write a test that runs beside the whole suite"). A reviewer never runs a full verify (order 1007). `test:a11y` asks for 59 now.
 
 ## Needs from TWS7 and TWS18
 
