@@ -370,6 +370,15 @@ describe('ads_pace_take', () => {
       };
       await c.query('begin');
       try {
+        // What other files left and is old by now would be counted into the 100 (a full run is longer
+        // than the hour). A row that another connection holds is passed over here as in the function.
+        for (const table of ['ads_pace', 'ads_pace_tenants']) {
+          await c.query(
+            `delete from platform.${table} where ctid = any(array(
+               select ctid from platform.${table}
+                where window_start < clock_timestamp() - interval '1 hour' for update skip locked))`,
+          );
+        }
         await c.query(
           `insert into platform.ads_pace (platform, bucket, window_start)
            select 'meta', $1 || i, '2000-01-01T00:00:00Z'::timestamptz + i * interval '1 s'

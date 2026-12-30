@@ -2,6 +2,29 @@ import type { stripeClient } from './billing/index.ts';
 
 /** The one table of digits, for the staff server, which does not import `@erp/money` itself. */
 export { currencyDigits } from '@erp/money';
+export {
+  adjustFunds,
+  checkInvoiced,
+  compareSpend,
+  type FeeSource,
+  FUNDS_INVOICE_KIND,
+  FundsError,
+  FundsNotSettledError,
+  type FundsNotSettledReason,
+  feeOf,
+  feeOfTenant,
+  fundsOverview,
+  fundsRows,
+  fundsUnsettled,
+  hasFunds,
+  ledgerSpendOf,
+  resolveFee,
+  setFeeOverride,
+  settleFundsForDeletion,
+  staffRefund,
+  startFundsPort,
+} from './advertising/funds/index.ts';
+export { type FundsPort, fundsPort, registerFundsPort } from './advertising/funds-port.ts';
 export { accountName } from './advertising/managed/account-name.ts';
 export { type PlatformLink, platformLink } from './advertising/managed/links.ts';
 export {
@@ -31,29 +54,6 @@ export {
 } from './advertising/managed/tasks.ts';
 export { managedText } from './advertising/managed/text.ts';
 export { tradeOf, trades } from './advertising/managed/trades.ts';
-export {
-  adjustFunds,
-  checkInvoiced,
-  compareSpend,
-  type FeeSource,
-  FUNDS_INVOICE_KIND,
-  FundsError,
-  FundsNotSettledError,
-  type FundsNotSettledReason,
-  feeOf,
-  feeOfTenant,
-  fundsOverview,
-  fundsRows,
-  fundsUnsettled,
-  hasFunds,
-  ledgerSpendOf,
-  resolveFee,
-  setFeeOverride,
-  settleFundsForDeletion,
-  staffRefund,
-  startFundsPort,
-} from './advertising/funds/index.ts';
-export { type FundsPort, fundsPort, registerFundsPort } from './advertising/funds-port.ts';
 export {
   allowedKindsOf,
   BUILDER_MAX_STEPS,

@@ -1622,7 +1622,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             );
             if (!look.ok) return refusedIn(c, look);
           }
-          if (c.waiting?.for === 'refunds') {
+          if (c.waiting) {
             // It waited at the line: asked before the tables are written once more.
             const refunds = await openRefundsOf(tenantId);
             if (refunds > 0 && !(await sealedByDeletion(tenantId, operation.id))) {
