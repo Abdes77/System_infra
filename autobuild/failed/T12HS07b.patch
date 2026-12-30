@@ -1,0 +1,1159 @@
+diff --git a/apps/admin/src/api.ts b/apps/admin/src/api.ts
+index 72d9ddcd4b..7021fbcf87 100644
+--- a/apps/admin/src/api.ts
++++ b/apps/admin/src/api.ts
+@@ -1,6 +1,8 @@
+ // The client of the staff API (`/api/rpc`) with TanStack Query, and the calls of the staff sign-in
+ // (`/api/auth`): the email code, then the authenticator code; a first sign-in enrols an
+-// authenticator. An answer of `UNAUTHENTICATED` becomes an app event that the shell listens to.
++// authenticator. An answer of `UNAUTHENTICATED` becomes an app event that the shell listens to. A call
++// whose work a staff task still does (track T12H) is repeated here until it is answered: a page just
++// stays loading.
+ import type { AdminContract } from '@erp/api-contract-admin';
+ import { createORPCClient } from '@orpc/client';
+ import { RPCLink } from '@orpc/client/fetch';
+@@ -33,12 +35,49 @@ export function issuesOf(error: unknown): { path: string; code: string }[] {
+   return Array.isArray(data?.issues) ? (data.issues as { path: string; code: string }[]) : [];
+ }
+ 
+-const link = new RPCLink({
++/** The staff task a repeated call waits for. Only the link sets it. */
++type CallContext = { staffTask?: string };
++
++/** How long a call goes on waiting for the answer of its staff task, and the pause between two calls. */
++const TASK_WAIT_MS = 120_000;
++const TASK_PAUSE_MS = 1_000;
++
++/** The staff task whose answer an error says to wait for (`CONFLICT` `task_pending`). */
++function pendingTask(error: unknown): string | undefined {
++  if (errorCode(error) !== 'CONFLICT') return undefined;
++  const { data } = error as { data?: { reason?: unknown; fields?: unknown } };
++  const id = data?.reason === 'task_pending' && Array.isArray(data.fields) ? data.fields[0] : null;
++  return typeof id === 'string' ? id : undefined;
++}
++
++/**
++ * Asks until the staff API has the answer. Work in a tenant's data is a staff task; while it is not
++ * done the API answers `task_pending`, and the same call with the id of the task goes on waiting for
++ * it without doing anything twice. No repeat begins later than `TASK_WAIT_MS` after the first call:
++ * then the page gets that `CONFLICT`.
++ */
++async function untilAnswered<T>(ask: (context: CallContext) => Promise<T>): Promise<T> {
++  const until = performance.now() + TASK_WAIT_MS;
++  let context: CallContext = {};
++  for (;;) {
++    try {
++      return await ask(context);
++    } catch (error) {
++      const staffTask = pendingTask(error);
++      if (staffTask === undefined || performance.now() + TASK_PAUSE_MS > until) throw error;
++      context = { staffTask };
++      await new Promise((done) => setTimeout(done, TASK_PAUSE_MS));
++    }
++  }
++}
++
++const link = new RPCLink<CallContext>({
+   url: () => `${window.location.origin}/api/rpc`,
++  headers: ({ context }) => (context.staffTask ? { 'x-staff-task': context.staffTask } : {}),
+   interceptors: [
+-    async ({ next }) => {
++    async ({ next, ...call }) => {
+       try {
+-        return await next();
++        return await untilAnswered((context) => next({ ...call, context }));
+       } catch (error) {
+         if (errorCode(error) === 'UNAUTHENTICATED') emitUnauthenticated();
+         throw error;
+diff --git a/apps/admin/test/task-pending.test.ts b/apps/admin/test/task-pending.test.ts
+new file mode 100644
+index 0000000000..c7c732b509
+--- /dev/null
++++ b/apps/admin/test/task-pending.test.ts
+@@ -0,0 +1,130 @@
++// A staff call whose work is still being done (T12HS07b): the API answers `CONFLICT` `task_pending`, and
++// the link of `src/api.ts` repeats the same call with the header `x-staff-task` until it is answered, at
++// most 2 minutes. The app's real client and oRPC's real link; only `fetch` is a fake.
++import { afterEach, beforeEach, expect, it, vi } from 'vitest';
++
++interface Sent {
++  url: string;
++  task: string | null;
++  body: string;
++  at: number;
++}
++const TASK = '0190b0a0-0000-7000-8000-000000000001';
++const sent: Sent[] = [];
++let answer: (n: number) => Response | Promise<Response>;
++
++const json = (status: number, body: unknown) =>
++  new Response(JSON.stringify({ json: body }), {
++    status,
++    headers: { 'content-type': 'application/json' },
++  });
++const conflict = (reason: string, fields?: string[]) =>
++  json(409, {
++    defined: true,
++    code: 'CONFLICT',
++    status: 409,
++    message: 'Changed by someone else',
++    data: { reason, ...(fields ? { fields } : {}) },
++  });
++const pending = () => conflict('task_pending', [TASK]);
++
++let client: typeof import('../src/api');
++beforeEach(async () => {
++  vi.useFakeTimers();
++  sent.length = 0;
++  vi.stubGlobal('fetch', async (request: Request) => {
++    sent.push({
++      url: request.url,
++      task: request.headers.get('x-staff-task'),
++      body: await request.text(),
++      at: performance.now(),
++    });
++    return answer(sent.length);
++  });
++  // The link takes `fetch` as it is when the module loads.
++  vi.resetModules();
++  client = await import('../src/api');
++});
++afterEach(() => {
++  vi.useRealTimers();
++  vi.unstubAllGlobals();
++});
++
++/** Makes the call; what it settled as, once it did. */
++function ask(): { ok?: unknown; error?: unknown }[] {
++  const settled: { ok?: unknown; error?: unknown }[] = [];
++  void client.api.jobs.retry({ id: 'f1' }).then(
++    (ok) => settled.push({ ok }),
++    (error: unknown) => settled.push({ error }),
++  );
++  return settled;
++}
++const after = (ms: number) => vi.advanceTimersByTimeAsync(ms);
++
++it('task_pending twice, then the answer: one answer to the page, each repeat names the task', async () => {
++  answer = (n) => (n <= 2 ? pending() : json(200, { ok: true }));
++  const settled = ask();
++  await after(900);
++  expect(sent).toHaveLength(1);
++  await after(1_000);
++  expect(sent).toHaveLength(2);
++  expect(settled).toEqual([]);
++  await after(60_000);
++  expect(settled).toEqual([{ ok: { ok: true } }]);
++  expect(sent.map((s) => s.task)).toEqual([null, TASK, TASK]);
++  // The same call each time.
++  expect(new Set(sent.map((s) => `${s.url} ${s.body}`)).size).toBe(1);
++  expect(sent[0]?.url).toMatch(/\/api\/rpc\/jobs\/retry$/);
++  expect(JSON.parse(sent[0]?.body ?? '')).toEqual({ json: { id: 'f1' } });
++
++  // The next call begins without the task of the one before.
++  answer = () => json(200, { ok: true });
++  ask();
++  await after(0);
++  expect(sent.at(-1)?.task).toBeNull();
++});
++
++it('a call that stays pending ends after 2 minutes with the CONFLICT', async () => {
++  // As the API does: it holds each call for 8 seconds.
++  answer = async () => {
++    await new Promise((done) => setTimeout(done, 8_000));
++    return pending();
++  };
++  const settled = ask();
++  await after(110_000);
++  expect(settled).toEqual([]);
++  await after(20_000);
++  expect(settled).toMatchObject([
++    { error: { code: 'CONFLICT', data: { reason: 'task_pending', fields: [TASK] } } },
++  ]);
++  const calls = sent.length;
++  expect((sent.at(-1)?.at ?? 0) - (sent[0]?.at ?? 0)).toBeLessThanOrEqual(120_000);
++  await after(60_000);
++  expect(sent).toHaveLength(calls);
++});
++
++it('another CONFLICT, and one that names no task, go to the page at once', async () => {
++  for (const refuse of [() => conflict('not_open'), () => conflict('task_pending')]) {
++    sent.length = 0;
++    answer = refuse;
++    const settled = ask();
++    await after(5_000);
++    expect(settled).toMatchObject([{ error: { code: 'CONFLICT' } }]);
++    expect(sent).toHaveLength(1);
++  }
++});
++
++it('an error of a repeat ends the wait; a session that ended is told once', async () => {
++  let ended = 0;
++  const stop = client.onUnauthenticated(() => {
++    ended += 1;
++  });
++  const refused = { defined: true, code: 'UNAUTHENTICATED', status: 401, message: 'Sign in' };
++  answer = (n) => (n === 1 ? pending() : json(401, refused));
++  const settled = ask();
++  await after(10_000);
++  stop();
++  expect(settled).toMatchObject([{ error: { code: 'UNAUTHENTICATED' } }]);
++  expect(sent).toHaveLength(2);
++  expect(ended).toBe(1);
++});
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index d1b37c32f8..b530a24ea9 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -4256,6 +4256,16 @@ tenant's data does not open the database: it writes a row in `platform.staff_ten
+ - **Rights and clearing.** `erp_admin` inserts, reads and updates state, lease, result, error and times.
+   `platform_api.staff_tasks_clean()` alone clears and deletes, in every pass: tasks that waited 10 minutes
+   are `expired`; the input goes when a task ends, the result 10 minutes later, the row after 24 hours.
++- **The product's kinds** (T12HS07b) are one module for each procedure file in `staff-tasks/kinds/`, which
++  registers them when `kinds/index.ts` loads. The first are `jobs.retry` and `jobs.discard`: the procedure
++  reads the failure, refuses what needs no tenant (`not_open`, `scheduled`, `tenant_gone`) and asks for the
++  task; the kind reads the failure again, changes the tenant and then resolves the failure row, so a run
++  that died between the two leaves the failure open for a second try. A failure without a tenant or an
++  event, or of a tenant that is gone, is discarded by the request itself. Every kind has a row in
++  `packages/server-admin/test/staff-tasks/kind-inputs.ts`.
++- **The admin app** (`apps/admin/src/api.ts`, the link) repeats a call answered `task_pending` with the
++  header after a pause of 1 second until it is answered; no repeat begins later than 2 minutes after the
++  first call, then the page gets the error.
+ 
+ ### The tenant's own audit log (track T12G)
+ 
+diff --git a/packages/server-admin/src/procedures/jobs.ts b/packages/server-admin/src/procedures/jobs.ts
+index 488722d37f..c6db8ab430 100644
+--- a/packages/server-admin/src/procedures/jobs.ts
++++ b/packages/server-admin/src/procedures/jobs.ts
+@@ -5,21 +5,10 @@
+ // opened on first use. The databases are those a worker serves (`queueDatabases`, TS6CS10). The
+ // queue of a shared database is kept for the process; that of a dedicated one is closed after
+ // `JOBS_QUEUE_IDLE_MS` without a use (and every one once its database is not served any more), so that the staff process does not keep it awake, and the
+-// overview does not open one that sleeps. Tenant rows are written as the admin role, through
+-// `commitChange` (retry) and `markEventDone` (discard), on the database `staffTenantDb` hands out
+-// after the tenant's own log row (`staff_access.job_retry`, `staff_access.job_discard`); the
+-// tenant and the outbox id always come from the failure row, never from the input.
+-import {
+-  type Actor,
+-  authDb,
+-  commitChange,
+-  listDatabases,
+-  markEventDone,
+-  TenantNotFoundError,
+-  type TenantWriteTx,
+-  updateOutboxRow,
+-  writePointer,
+-} from '@erp/db';
++// overview does not open one that sleeps. A retry or discard writes in the tenant of the failure: a
++// staff task does that (`../staff-tasks/kinds/jobs.ts`, T12H), and no request here opens a tenant
++// database. The tenant and the outbox id always come from the failure row, never from the input.
++import { authDb, listDatabases, TenantNotFoundError } from '@erp/db';
+ import {
+   dispatchConfigured,
+   dispatchDatabaseIds,
+@@ -35,7 +24,7 @@ import {
+ } from '@erp/db/queue';
+ import { isAsleep, readSleepNote } from '@erp/jobs';
+ import { mapLimit } from '../fleet/health.ts';
+-import { staffTenantDb } from '../tenant-access.ts';
++import { runStaffTask } from '../staff-tasks/request.ts';
+ import { type AdminContext, impl } from './base.ts';
+ 
+ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
+@@ -563,7 +552,7 @@ export const jobsFailures = impl.jobs.failures.handler(async ({ input, errors })
+  * The failure `id` and the queue of the database that holds it; `NOT_FOUND` when none does,
+  * `VALIDATION` when `id` is not a failure id at all.
+  */
+-async function findFailure(
++export async function findFailure(
+   id: string,
+   errors: unknown,
+ ): Promise<{ queue: Queue; failure: FailureDetail }> {
+@@ -593,89 +582,89 @@ function assertOpen(failure: FailureDetail, errors: unknown): void {
+   }
+ }
+ 
++/** The event that a retry of `failure` runs again; refused when there is none. */
++export function eventToRetry(
++  failure: FailureDetail,
++  errors: unknown,
++): { tenantId: string; outboxId: string } {
++  const raise = errors as Raise;
++  assertOpen(failure, errors);
++  // A scheduled job has no event: its next run comes by itself.
++  if (failure.outboxId === null) throw raise.CONFLICT?.({ data: { reason: 'scheduled' } });
++  if (failure.tenantId === null) throw raise.CONFLICT?.({ data: { reason: 'tenant_gone' } });
++  return { tenantId: failure.tenantId, outboxId: failure.outboxId };
++}
++
++/** The event whose job a discard of `failure` marks as done; null when no tenant has one. */
++export function eventToDiscard(
++  failure: FailureDetail,
++  errors: unknown,
++): { tenantId: string; outboxId: string } | null {
++  assertOpen(failure, errors);
++  const { tenantId, outboxId } = failure;
++  return tenantId === null || outboxId === null ? null : { tenantId, outboxId };
++}
++
+ /**
+- * Resolves the failure and writes the staff audit row of the request. `resolve` changes only an
+- * `open` row: when it changed none, somebody else resolved the failure since it was read, and
++ * Resolves the failure and answers what the staff audit row of the request says. `resolve` changes
++ * only an `open` row: when it changed none, somebody else resolved the failure since it was read, and
+  * this request answers `not_open` like any later one, with no audit row.
+  */
+-async function resolveOpen(
++export async function resolveOpen(
+   queue: Queue,
+   failure: FailureDetail,
+   state: 'retried' | 'discarded',
+-  context: AdminContext,
++  staffId: string,
+   errors: unknown,
+-): Promise<void> {
+-  if (!(await queue.failures.resolve(failure.id, state, context.staff.staffId))) {
++): Promise<{ target: string }> {
++  if (!(await queue.failures.resolve(failure.id, state, staffId))) {
+     throw (errors as Raise).CONFLICT?.({ data: { reason: 'not_open' } });
+   }
+-  await context.audit.record(undefined, { target: `job_failure:${failure.id}` });
++  return { target: `job_failure:${failure.id}` };
+ }
+ 
+-const actorOf = (context: AdminContext): Actor => ({
+-  userId: null,
+-  staffId: context.staff.staffId,
+-  requestId: context.requestId,
+-});
++/** Whether `error` says that the tenant is gone: the database's own error, or the answer of a task. */
++export const isTenantGone = (error: unknown): boolean => {
++  const { code, data } = (error ?? {}) as { code?: unknown; data?: { reason?: unknown } };
++  return (
++    error instanceof TenantNotFoundError ||
++    code === 'TENANT_NOT_FOUND' ||
++    (code === 'CONFLICT' && data?.reason === 'tenant_gone')
++  );
++};
+ 
+-const isTenantGone = (error: unknown): boolean =>
+-  error instanceof TenantNotFoundError ||
+-  (error as { code?: unknown } | null)?.code === 'TENANT_NOT_FOUND';
++/** What both kinds of task (`../staff-tasks/kinds/jobs.ts`) are asked: the failure, nothing else. */
++const askTask = (context: AdminContext, name: string, failure: FailureDetail) =>
++  runStaffTask<{ ok: true }>(context, name, failure.tenantId, { id: failure.id });
+ 
+-/** Thrown inside the retry's transaction when the event row is not there (it rolls back). */
+-class EventGoneError extends Error {}
++// A repeated call (`context.staffTask`) waits for its task, which may have resolved the failure by
++// now: what is refused before a task is made is not asked again.
+ 
+ export const jobsRetry = impl.jobs.retry.handler(async ({ input, context, errors }) => {
+-  const raise = errors as unknown as Raise;
+-  const { queue, failure } = await findFailure(input.id, errors);
+-  assertOpen(failure, errors);
+-  // A scheduled job has no event: its next run comes by itself.
+-  if (failure.outboxId === null) throw raise.CONFLICT?.({ data: { reason: 'scheduled' } });
+-  if (failure.tenantId === null) throw raise.CONFLICT?.({ data: { reason: 'tenant_gone' } });
+-  const { tenantId, outboxId, job } = failure;
++  const { failure } = await findFailure(input.id, errors);
++  if (context.staffTask === undefined) eventToRetry(failure, errors);
+   try {
+-    const db = await staffTenantDb(context, tenantId, 'job_retry', 'admin');
+-    await commitChange(db, {
+-      actor: actorOf(context),
+-      action: 'job.retry',
+-      object: { kind: 'job', id: outboxId },
+-      authorize: async () => {},
+-      validate: async () => {},
+-      apply: async (tx: TenantWriteTx) => {
+-        // The row is reset in the outbox table that holds it (part 11, 2.3); in neither, its day
+-        // was dropped or the id is not of this tenant.
+-        const found = await updateOutboxRow(tx, outboxId, { attempts: 0, availableAt: 'now' });
+-        if (!found) throw new EventGoneError();
+-        await writePointer(tx, { outboxId, topic: `job.${job}` });
+-        return null;
+-      },
+-      audit: () => ({ failureId: failure.id, job }),
+-      // Not `job.*`: that prefix names a job to run.
+-      events: () => [{ topic: 'jobs.failure.retried', payload: { failureId: failure.id, job } }],
+-    });
++    return await askTask(context, 'jobs.retry', failure);
+   } catch (error) {
+-    if (isTenantGone(error)) throw raise.CONFLICT?.({ data: { reason: 'tenant_gone' } });
+-    if (error instanceof EventGoneError) {
+-      throw raise.CONFLICT?.({ data: { reason: 'event_gone' } });
++    if (isTenantGone(error)) {
++      throw (errors as unknown as Raise).CONFLICT?.({ data: { reason: 'tenant_gone' } });
+     }
+     throw error;
+   }
+-  await resolveOpen(queue, failure, 'retried', context, errors);
+-  return { ok: true as const };
+ });
+ 
+ export const jobsDiscard = impl.jobs.discard.handler(async ({ input, context, errors }) => {
+   const { queue, failure } = await findFailure(input.id, errors);
+-  assertOpen(failure, errors);
+-  if (failure.outboxId !== null && failure.tenantId !== null) {
++  if (context.staffTask !== undefined || eventToDiscard(failure, errors) !== null) {
+     try {
+-      // This job only, and never `processed_at`: other jobs of the event may still be open.
+-      const db = await staffTenantDb(context, failure.tenantId, 'job_discard', 'admin');
+-      await markEventDone(db, failure.outboxId, failure.job, null);
++      return await askTask(context, 'jobs.discard', failure);
+     } catch (error) {
+       // A tenant that is gone has nothing left to mark; the failure is still given up.
+       if (!isTenantGone(error)) throw error;
+     }
+   }
+-  await resolveOpen(queue, failure, 'discarded', context, errors);
++  const { staffId } = context.staff;
++  const audit = await resolveOpen(queue, failure, 'discarded', staffId, errors);
++  await context.audit.record(undefined, audit);
+   return { ok: true as const };
+ });
+diff --git a/packages/server-admin/src/staff-tasks/errors.ts b/packages/server-admin/src/staff-tasks/errors.ts
+index 7b8d572b89..814495270c 100644
+--- a/packages/server-admin/src/staff-tasks/errors.ts
++++ b/packages/server-admin/src/staff-tasks/errors.ts
+@@ -49,6 +49,17 @@ export function contractError(
+   return new ORPCError(code, { defined: true, status, message, data });
+ }
+ 
++/** `contractError` in the shape of the `errors` a handler gets, for a body that moved to a kind unchanged. */
++export const contractErrors = Object.fromEntries(
++  (Object.keys(ADMIN_ERRORS) as (keyof typeof ADMIN_ERRORS)[]).map((code) => [
++    code,
++    (options?: { data?: unknown }) => contractError(code, options?.data),
++  ]),
++) as Record<
++  keyof typeof ADMIN_ERRORS,
++  (options?: { data?: unknown }) => ORPCError<string, unknown>
++>;
++
+ /** What the row keeps of `error`, and whether it is a failure somebody must hear of. */
+ export function storedError(error: unknown): { stored: StoredError; report: boolean } {
+   const refusal = hostingRefusal(error);
+diff --git a/packages/server-admin/src/staff-tasks/index.ts b/packages/server-admin/src/staff-tasks/index.ts
+index c67e8f6449..05644ddb83 100644
+--- a/packages/server-admin/src/staff-tasks/index.ts
++++ b/packages/server-admin/src/staff-tasks/index.ts
+@@ -1,5 +1,7 @@
+ // Staff tasks (track T12H): how a staff request has work done in a tenant's data without opening its
+ // database. `runStaffTask` asks, `runStaffTasks` does, `kinds.ts` is the closed list of what can be done.
++import './kinds/index.ts';
++
+ export { contractError, reportedByRunner } from './errors.ts';
+ export {
+   registerStaffTaskKind,
+diff --git a/packages/server-admin/src/staff-tasks/kinds/index.ts b/packages/server-admin/src/staff-tasks/kinds/index.ts
+new file mode 100644
+index 0000000000..cc2aa97bf7
+--- /dev/null
++++ b/packages/server-admin/src/staff-tasks/kinds/index.ts
+@@ -0,0 +1,3 @@
++// Every kind of staff task of the product (track T12H): each module registers its own when it loads.
++// Whoever asks for a task or runs one loads this through `../index.ts`.
++import './jobs.ts';
+diff --git a/packages/server-admin/src/staff-tasks/kinds/jobs.ts b/packages/server-admin/src/staff-tasks/kinds/jobs.ts
+new file mode 100644
+index 0000000000..83baac4f01
+--- /dev/null
++++ b/packages/server-admin/src/staff-tasks/kinds/jobs.ts
+@@ -0,0 +1,110 @@
++// The staff tasks `jobs.retry` and `jobs.discard` (track T12H): what the two procedures of
++// `../../procedures/jobs.ts` change in the tenant of a failure, by the reach of its database, and then
++// the failure row itself. The input is the id of the failure; tenant, event and job are read from its
++// row each time. Interrupted between the tenant's change and the failure row, the failure stays open
++// and a second retry or discard ends it: both changes may be made twice.
++import {
++  authDb,
++  commitChange,
++  getTenantDb,
++  markEventDone,
++  type TenantDb,
++  type TenantWriteTx,
++  updateOutboxRow,
++  writePointer,
++} from '@erp/db';
++import {
++  eventToDiscard,
++  eventToRetry,
++  findFailure,
++  isTenantGone,
++  resolveOpen,
++} from '../../procedures/jobs.ts';
++import { conflict } from '../access-log.ts';
++import { contractErrors as errors } from '../errors.ts';
++import { registerStaffTaskKind, type StaffTaskAnswer } from '../kinds.ts';
++
++interface FailureInput {
++  id: string;
++}
++type Done = StaffTaskAnswer<{ ok: true }>;
++
++/** The tenant of the failure row. One that went while the task waited is answered `tenant_gone`. */
++async function tenantOf({ id }: FailureInput): Promise<string | null> {
++  const { tenantId } = (await findFailure(id, errors)).failure;
++  if (tenantId === null) return null;
++  const known = await authDb('admin').query(
++    'select 1 as one from platform.tenants where id = $1::uuid',
++    [tenantId],
++  );
++  if (known.length === 0) throw conflict('tenant_gone');
++  return tenantId;
++}
++
++/** The tenant's database; the runner has written its log row. */
++const open = (tenantId: string): TenantDb => getTenantDb(tenantId);
++
++/** Thrown inside the retry's transaction when the event row is not there (it rolls back). */
++class EventGoneError extends Error {}
++
++registerStaffTaskKind<FailureInput, { ok: true }>({
++  name: 'jobs.retry',
++  permission: 'jobs.manage',
++  access: 'job_retry',
++  mode: 'write',
++  tenantOf,
++  async run({ id }, { staffId, requestId }): Promise<Done> {
++    const { queue, failure } = await findFailure(id, errors);
++    const { tenantId, outboxId } = eventToRetry(failure, errors);
++    const { job } = failure;
++    try {
++      await commitChange(open(tenantId), {
++        actor: { userId: null, staffId, requestId },
++        action: 'job.retry',
++        object: { kind: 'job', id: outboxId },
++        authorize: async () => {},
++        validate: async () => {},
++        apply: async (tx: TenantWriteTx) => {
++          // The row is reset in the outbox table that holds it (part 11, 2.3); in neither, its day
++          // was dropped or the id is not of this tenant.
++          const found = await updateOutboxRow(tx, outboxId, { attempts: 0, availableAt: 'now' });
++          if (!found) throw new EventGoneError();
++          await writePointer(tx, { outboxId, topic: `job.${job}` });
++          return null;
++        },
++        audit: () => ({ failureId: failure.id, job }),
++        // Not `job.*`: that prefix names a job to run.
++        events: () => [{ topic: 'jobs.failure.retried', payload: { failureId: failure.id, job } }],
++      });
++    } catch (error) {
++      if (isTenantGone(error)) throw conflict('tenant_gone');
++      if (error instanceof EventGoneError) throw conflict('event_gone');
++      throw error;
++    }
++    const audit = await resolveOpen(queue, failure, 'retried', staffId, errors);
++    return { output: { ok: true }, audit };
++  },
++});
++
++registerStaffTaskKind<FailureInput, { ok: true }>({
++  name: 'jobs.discard',
++  permission: 'jobs.manage',
++  access: 'job_discard',
++  mode: 'write',
++  tenantOf,
++  async run({ id }, { staffId }): Promise<Done> {
++    const { queue, failure } = await findFailure(id, errors);
++    const event = eventToDiscard(failure, errors);
++    if (event) {
++      try {
++        // This job only, and never `processed_at`: other jobs of the event may still be open.
++        await markEventDone(open(event.tenantId), event.outboxId, failure.job, null);
++      } catch (error) {
++        // A tenant that is gone has nothing left to mark; the failure is still given up.
++        if (!isTenantGone(error)) throw error;
++      }
++    }
++    const audit = await resolveOpen(queue, failure, 'discarded', staffId, errors);
++    return { output: { ok: true }, audit };
++  },
++});
+diff --git a/packages/server-admin/test/staff-tasks/kind-inputs.ts b/packages/server-admin/test/staff-tasks/kind-inputs.ts
+new file mode 100644
+index 0000000000..c15030c209
+--- /dev/null
++++ b/packages/server-admin/test/staff-tasks/kind-inputs.ts
+@@ -0,0 +1,52 @@
++// One input for each kind of staff task of the product (T12HS07b): the table every kind has a row in.
++// `kinds.test.ts` runs its cases over it, and the isolation tests may import it: this file registers no
++// test. `input` plants in the tenant what the task needs and answers the task's input, which names
++// something of that tenant and of no other; it runs with the tenant's own side at hand (role `client`
++// or `admin`, and the addresses of `erp_dispatch`).
++import { authDb, commitChange, failEvent, getTenantDb, writeEvent } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { jobsQueueOf } from '../../src/procedures/jobs.ts';
++
++export interface KindInput {
++  /** What the tenant's log says of it: `staff_access.<access>`. */
++  access: string;
++  input(tenantId: string): Promise<unknown>;
++}
++
++/** An open failure of an event of the tenant that failed for good. */
++async function failure(tenantId: string): Promise<{ id: string }> {
++  const [tenant] = await authDb('admin').query<{ database: string }>(
++    'select database_id as database from platform.tenants where id = $1::uuid',
++    [tenantId],
++  );
++  const db = getTenantDb(tenantId);
++  const outboxId = await commitChange(db, {
++    actor: { userId: null, staffId: null, requestId: newId() },
++    action: 'kindtest.write',
++    object: { kind: 'test', id: newId() },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: (tx) => writeEvent(tx, { topic: 'kindtest.made', payload: {} }),
++    audit: () => ({}),
++    events: () => [{ topic: 'kindtest.noise', payload: {} }],
++  });
++  await failEvent(db, outboxId);
++  const id = newId();
++  const queue = await jobsQueueOf(tenant?.database ?? 'main');
++  await queue.failures.add({
++    id,
++    queue: 'interactive',
++    job: 'kindtest.job',
++    tenantId,
++    outboxId,
++    attempts: 5,
++    code: 'internal',
++    message: 'it failed',
++  });
++  return { id };
++}
++
++export const KIND_INPUTS: Readonly<Record<string, KindInput>> = {
++  'jobs.retry': { access: 'job_retry', input: failure },
++  'jobs.discard': { access: 'job_discard', input: failure },
++};
+diff --git a/packages/server-admin/test/staff-tasks/kinds.test.ts b/packages/server-admin/test/staff-tasks/kinds.test.ts
+new file mode 100644
+index 0000000000..0fea20d6c3
+--- /dev/null
++++ b/packages/server-admin/test/staff-tasks/kinds.test.ts
+@@ -0,0 +1,310 @@
++// The kinds of staff task of the product (T12HS07b), each over its row in `kind-inputs.ts`: it does its
++// work by the reach of the database, after one row in the log of its tenant, and an id of another tenant
++// is not found. Then `jobs.retry` and `jobs.discard` as the staff API answers them: a runner that dies
++// halfway, a repeated call, a deletion of the tenant.
++import { readFileSync } from 'node:fs';
++import { adminContract, contractToJson } from '@erp/api-contract-admin';
++import { newId } from '@erp/db/id';
++import { openQueue, type Queue } from '@erp/db/queue';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import { procedures } from '../../src/procedures/index.ts';
++import { setJobsQueueOpener } from '../../src/procedures/jobs.ts';
++import { staffTaskKinds } from '../../src/staff-tasks/index.ts';
++import { passesEnded } from '../../src/staff-tasks/start.ts';
++import { queueTask } from '../../src/staff-tasks/store.ts';
++import {
++  type StaffTenantAccessEntry,
++  setStaffTenantAccessForTests,
++} from '../../src/tenant-access.ts';
++import { KIND_INPUTS } from './kind-inputs.ts';
++import { type Answer, gate, lines, makeTasks, type Tasks, WORLD_MS } from './tasks.ts';
++
++const KINDS = Object.entries(KIND_INPUTS);
++let t: Tasks;
++let owner = '';
++let a = '';
++let b = '';
++let queues: Record<string, Queue> = {};
++let ask: (procedure: string, input: unknown, headers?: Record<string, string>) => Promise<Answer>;
++/** The touches of a tenant that began. */
++let opened: StaffTenantAccessEntry[] = [];
++
++/** Opens the queues as they are, but that of `b` with other calls for its failures. */
++const useQueues = (failures: Partial<Queue['failures']> = {}): void =>
++  setJobsQueueOpener(async (id) => {
++    const queue = queues[id];
++    if (!queue) throw new Error(`no queue of ${id}`);
++    return id === 'b' ? { ...queue, failures: { ...queue.failures, ...failures } } : queue;
++  });
++
++beforeAll(async () => {
++  t = await makeTasks('B');
++  owner = await t.staff();
++  a = await t.tenant();
++  b = await t.tenant();
++  queues = {
++    main: await openQueue({ databaseId: 'main' }),
++    b: await openQueue({ databaseId: 'b' }),
++  };
++  const call = t.app({ router: procedures });
++  ask = (procedure, input, headers) => call(owner, procedure, input as never, headers);
++}, WORLD_MS);
++
++beforeEach(async () => {
++  lines();
++  await t.clear();
++  opened = [];
++  setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
++  useQueues();
++  t.be(true);
++});
++
++afterEach(() => setStaffTenantAccessForTests(null));
++afterAll(async () => {
++  await passesEnded();
++  setJobsQueueOpener(null);
++  for (const queue of Object.values(queues)) await queue.close({ timeoutMs: 1_000 });
++  await t?.drop();
++}, WORLD_MS);
++
++/** What a kind asks about in `tenantId`, planted by the tenant's own side. */
++async function planted(name: string, tenantId: string): Promise<{ id: string }> {
++  t.world.prepare();
++  const input = await KIND_INPUTS[name]?.input(tenantId);
++  t.be(true);
++  return input as { id: string };
++}
++const queued = (kind: string, tenantId: string, input: unknown) =>
++  queueTask({ kind, tenantId, staffId: owner, input: JSON.stringify(input) }, `req-${newId()}`);
++const accessRows = async (tenantId: string) =>
++  (await t.log(tenantId)).filter((r) => String(r.action).startsWith('staff_access.'));
++
++/** Every row a kind could change of a tenant, as text. */
++async function rowsOf(tenantId: string): Promise<unknown[]> {
++  const tables = ['audit_log', 'audit_log_v2', 'outbox', 'outbox_v2', 'jobs_done']
++    .map((name) => `tenant.${name}`)
++    .concat('jobs.failures', 'jobs.due');
++  return t.world.owner(
++    'b',
++    tables
++      .map((of) => `select '${of}' as of, r::text as row from ${of} r where tenant_id = $1::uuid`)
++      .join(' union all ')
++      .concat(' order by 1, 2'),
++    [tenantId],
++    tenantId,
++  );
++}
++
++it('every kind of the product has its input, the permission of its procedure and a line in the documents', () => {
++  const kinds = staffTaskKinds().filter((kind) => !kind.name.startsWith('test.'));
++  expect(kinds.map((kind) => kind.name).sort()).toEqual(Object.keys(KIND_INPUTS).sort());
++  const contract = new Map(
++    contractToJson(adminContract).procedures.map((p) => [p.path, p.meta] as const),
++  );
++  const doc = readFileSync(
++    new URL('../../../../docs/ARCHITECTURE.md', import.meta.url),
++    'utf8',
++  ).split('\n');
++  for (const { name, permission, access } of kinds) {
++    expect(contract.get(name), name).toMatchObject({ permission });
++    expect(access, name).toBe(KIND_INPUTS[name]?.access);
++    // The table writes the first procedure of a group in full and the others by their name.
++    const row = doc.find((line) => line.startsWith(`| \`${access}\` |`));
++    expect(row, name).toMatch(new RegExp(`\`(\\w+\\.)?${name.split('.').at(-1)}\``));
++  }
++});
++
++describe.each(KINDS)('%s', (kind, { access }) => {
++  it('works by the reach after one row in the log of its tenant, and none in another', async () => {
++    const input = await planted(kind, a);
++    const before = (await accessRows(a)).length;
++    const other = await rowsOf(b);
++    const id = await queued(kind, a, input);
++    expect((await t.pass()).tasks).toEqual({ done: 1 });
++    expect(await t.row(id)).toMatchObject({ state: 'done', input: null, error: null });
++    // The procedure and the staff member's name (`owner`): no input, no email address.
++    expect((await accessRows(a)).slice(before)).toEqual([
++      {
++        action: `staff_access.${access}`,
++        staff: owner,
++        detail: { procedure: kind, staffName: 'owner' },
++      },
++    ]);
++    expect(opened).toMatchObject([{ tenantId: a, access, role: 'reach', staffId: owner }]);
++    expect(await rowsOf(b)).toEqual(other);
++  });
++
++  it('an id of tenant B in a task for A is not found, and B stays as it was', async () => {
++    const input = await planted(kind, b);
++    const before = { a: await rowsOf(a), b: await rowsOf(b) };
++    const id = await queued(kind, a, input);
++    expect((await t.pass()).tasks).toEqual({ failed: 1 });
++    expect((await t.row(id))?.error).toMatchObject({ type: 'contract', code: 'NOT_FOUND' });
++    expect(opened).toEqual([]);
++    expect({ a: await rowsOf(a), b: await rowsOf(b) }).toEqual(before);
++  });
++
++  it('while a deletion of the tenant runs: refused, no task, no row, nothing opened', async () => {
++    const input = await planted(kind, a);
++    const before = await rowsOf(a);
++    const operation = newId();
++    await t.sql(
++      `insert into platform.tenant_operations (id, tenant_id, kind, state, lease_until)
++       values ($1::uuid, $2::uuid, 'delete', 'running', now() + interval '1 day')`,
++      [operation, a],
++    );
++    try {
++      expect(await ask(kind, input)).toMatchObject({
++        status: 409,
++        data: { code: 'CONFLICT', data: { reason: 'deletion_running' } },
++      });
++    } finally {
++      await t.sql('delete from platform.tenant_operations where id = $1::uuid', [operation]);
++    }
++    expect(await t.taskIds()).toEqual([]);
++    expect(opened).toEqual([]);
++    expect(await rowsOf(a)).toEqual(before);
++  });
++});
++
++describe.each([
++  ['jobs.retry', 'retried'],
++  ['jobs.discard', 'discarded'],
++] as const)('%s, as the staff API answers it', (procedure, state) => {
++  const failureOf = async (id: string) => queues.b?.failures.get(id);
++  /** The row of the request in `platform.staff_audit`. */
++  const audited = async (id: string) =>
++    (await t.audits(`job_failure:${id}`)).filter((r) => r.action === procedure);
++  /** Whether the tenant's change is there: the event waits again, or the job counts as done. */
++  async function changed(id: string): Promise<boolean> {
++    const outboxId = (await failureOf(id))?.outboxId;
++    const [row] = await t.world.owner(
++      'b',
++      procedure === 'jobs.retry'
++        ? `select 1 from tenant.outbox where id = $1::uuid and attempts = 0
++           union all select 1 from tenant.outbox_v2 where id = $1::uuid and attempts = 0`
++        : 'select 1 from tenant.jobs_done where outbox_id = $1::uuid',
++      [outboxId],
++      a,
++    );
++    return row !== undefined;
++  }
++
++  /** The end of a deletion: the platform knows the tenant no more. */
++  async function goes(tenantId: string): Promise<void> {
++    for (const [table, column] of [
++      ['tenant_domains', 'tenant_id'],
++      ['tenants', 'id'],
++    ]) {
++      await t.sql(`delete from platform.${table} where ${column} = $1::uuid`, [tenantId]);
++    }
++  }
++
++  it('killed between the tenant’s change and the failure row: still open, and the repeat ends it', async () => {
++    const { id } = await planted(procedure, a);
++    expect(await changed(id)).toBe(false);
++    const begun = gate();
++    const late = gate();
++    useQueues({
++      resolve: async (...args) => {
++        begun.open();
++        await late.passed;
++        return (await queues.b?.failures.resolve(...args)) ?? false;
++      },
++    });
++    try {
++      const first = ask(procedure, { id });
++      await begun.passed;
++      // The runner is never heard of again: its lease ends.
++      const [task = ''] = await t.taskIds();
++      await t.age(task, 2);
++      await t.pass();
++      expect(await first).toMatchObject({
++        status: 409,
++        data: { code: 'CONFLICT', data: { reason: 'task_interrupted' } },
++      });
++      expect(await changed(id)).toBe(true);
++      expect(await failureOf(id)).toMatchObject({ state: 'open' });
++      expect(await audited(id)).toEqual([]);
++
++      useQueues();
++      expect(await ask(procedure, { id })).toMatchObject({ status: 200, data: { ok: true } });
++      expect(await failureOf(id)).toMatchObject({ state, resolvedBy: owner });
++      expect(await audited(id)).toMatchObject([{ staff: owner }]);
++    } finally {
++      late.open();
++    }
++    await passesEnded();
++    expect(await audited(id)).toHaveLength(1);
++  });
++
++  it('a repeated call gets the answer of its task, though the failure is no longer open', async () => {
++    const { id } = await planted(procedure, a);
++    expect(await ask(procedure, { id })).toMatchObject({ status: 200, data: { ok: true } });
++    const [task = ''] = await t.taskIds();
++    expect(await ask(procedure, { id }, { 'x-staff-task': task })).toMatchObject({
++      status: 200,
++      data: { ok: true },
++    });
++    expect(await ask(procedure, { id })).toMatchObject({
++      status: 409,
++      data: { code: 'CONFLICT', data: { reason: 'not_open' } },
++    });
++    expect(await t.taskIds()).toEqual([task]);
++  });
++
++  it('a failed deletion that closed the tenant: deletion_begun, event and failure as they were', async () => {
++    const { id } = await planted(procedure, a);
++    const before = await rowsOf(a);
++    const operation = newId();
++    const setHosting = (to: string) =>
++      t.world.owner('b', 'select hosting.set_state($1::uuid, $2, null)', [a, to]);
++    await setHosting('read_only');
++    await t.sql(
++      `insert into platform.tenant_operations (id, tenant_id, kind, state, cursor)
++       values ($1::uuid, $2::uuid, 'delete', 'failed', '{"phase": "purge"}')`,
++      [operation, a],
++    );
++    try {
++      expect(await ask(procedure, { id })).toMatchObject({
++        status: 409,
++        data: { code: 'CONFLICT', data: { reason: 'deletion_begun' } },
++      });
++    } finally {
++      await t.sql('delete from platform.tenant_operations where id = $1::uuid', [operation]);
++      await setHosting('active');
++    }
++    expect(await rowsOf(a)).toEqual(before);
++    expect(await failureOf(id)).toMatchObject({ state: 'open' });
++    expect(await audited(id)).toEqual([]);
++  });
++
++  it('a tenant that goes while the task waits is answered as one that was gone', async () => {
++    const gone = await t.tenant();
++    const { id } = await planted(procedure, gone);
++    let reads = 0;
++    useQueues({
++      get: async (failureId) => {
++        reads += 1;
++        // The request read the failure; now the runner does.
++        if (reads === 2) await goes(gone);
++        return (await queues.b?.failures.get(failureId)) ?? null;
++      },
++    });
++    const res = await ask(procedure, { id });
++    expect(opened).toEqual([]);
++    if (procedure === 'jobs.retry') {
++      expect(res).toMatchObject({
++        status: 409,
++        data: { code: 'CONFLICT', data: { reason: 'tenant_gone' } },
++      });
++      expect(await failureOf(id)).toMatchObject({ state: 'open' });
++      expect(await audited(id)).toEqual([]);
++    } else {
++      // There is nothing left to mark; the failure is still given up.
++      expect(res).toMatchObject({ status: 200, data: { ok: true } });
++      expect(await failureOf(id)).toMatchObject({ state, resolvedBy: owner });
++      expect(await audited(id)).toHaveLength(1);
++    }
++  });
++});
+diff --git a/packages/server-admin/test/tenant-access/logged.test.ts b/packages/server-admin/test/tenant-access/logged.test.ts
+index 24e74dec16..c2953f167b 100644
+--- a/packages/server-admin/test/tenant-access/logged.test.ts
++++ b/packages/server-admin/test/tenant-access/logged.test.ts
+@@ -4,7 +4,7 @@
+ // - The source guard: no `.ts` file of `src/` names a tenant opener (`getTenantDb`,
+ //   `snapshotTenantDb`, `purgeTenantData`), nor a function of another package that opens a tenant
+ //   database itself (`loadConfigInput`, `openQueue`), outside `tenant-access.ts` and the entries
+-//   below, each a file and the exact expression with its reason; the seven moved files name none of
++//   below, each a file and the exact expression with its reason; the six moved files name none of
+ //   the tenant openers at all.
+ // - Each moved procedure, called through the staff app, leaves its `staff_access.<access>` row in
+ //   its tenant's log (read through `AUDIT_LOG_SOURCE`) and none in a second tenant's, opened with
+@@ -19,26 +19,15 @@
+ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+ import { dirname, join, relative } from 'node:path';
+ import { gzipSync } from 'node:zlib';
+-import type { TenantWriteTx, TestTenant } from '@erp/db';
+-import {
+-  AUDIT_LOG_SOURCE,
+-  commitChange,
+-  getTenantDb,
+-  OUTBOX_SOURCE,
+-  type Row,
+-  setDbRole,
+-  writeEvent,
+-} from '@erp/db';
++import type { TestTenant } from '@erp/db';
++import { AUDIT_LOG_SOURCE, getTenantDb, OUTBOX_SOURCE, type Row, setDbRole } from '@erp/db';
+ import { newId } from '@erp/db/id';
+-import { dispatchDatabaseIds } from '@erp/db/queue';
+ import {
+   closeConnections,
+   createTestTenant,
+   grantTenantFeature,
+   purgeTenant,
+   restoreProcessEnv,
+-  type ScratchQueue,
+-  scratchQueue,
+   withConn,
+ } from '@erp/db/testing';
+ import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
+@@ -49,7 +38,6 @@ import { deleteTenant } from '../../src/lifecycle/delete.ts';
+ import { DELETION_RUNNING_SQL } from '../../src/lifecycle/operations.ts';
+ import { retainedKey } from '../../src/lifecycle/ops-store.ts';
+ import type { AdminContext } from '../../src/procedures/base.ts';
+-import { setJobsQueueOpener } from '../../src/procedures/jobs.ts';
+ import { cancelRun, requestRun } from '../../src/restore/engine.ts';
+ import { type RestoreSource, RestoreSourceError } from '../../src/restore/source.ts';
+ import {
+@@ -391,7 +379,7 @@ const ENTRIES: readonly Entry[] = [
+     expression: 'const productOpener: JobsQueueOpener = (databaseId) => openQueue({ databaseId });',
+     kind: 'exempt',
+     reason:
+-      "the job queue of a whole tenant database as erp_dispatch, which reaches the queue's tables and no tenant row; jobs.retry and jobs.discard open the tenant itself through staffTenantDb",
++      "the job queue of a whole tenant database as erp_dispatch, which reaches the queue's tables and no tenant row; what jobs.retry and jobs.discard change in the tenant is a staff task (staff-tasks/kinds/jobs.ts)",
+   },
+   {
+     file: 'procedures/jobs.ts',
+@@ -419,6 +407,13 @@ const ENTRIES: readonly Entry[] = [
+     reason:
+       'the runner of the staff tasks (T12HS07a): it writes the log row of a task itself, before the work begins (test/staff-tasks/runner.test.ts)',
+   },
++  {
++    file: 'staff-tasks/kinds/jobs.ts',
++    expression: 'const open = (tenantId: string): TenantDb => getTenantDb(tenantId);',
++    kind: 'logged',
++    reason:
++      'the work of the staff tasks jobs.retry and jobs.discard (T12HS07b), run by the runner alone, after the log row (test/staff-tasks/kinds.test.ts)',
++  },
+   {
+     file: 'experiments/close.ts',
+     expression: 'await stopTenantTest(getTenantDb(tenantId), SYSTEM, testId, why, { now });',
+@@ -450,12 +445,14 @@ const MOVED = [
+   'procedures/export.ts',
+   'procedures/audit.ts',
+   'procedures/tenant-config.ts',
+-  'procedures/jobs.ts',
+   'procedures/record-storage.ts',
+   'procedures/totals-rollups.ts',
+   'procedures/experiments.ts',
+ ];
+ 
++/** The files whose tenant work is staff tasks: they open no tenant at all. */
++const BY_TASK = ['procedures/jobs.ts'];
++
+ /**
+  * Staff request paths that pass through background folders or other packages, each with its
+  * verdict: `logged` (a row in the tenant's log before any read), `exempt` (no tenant's rows read
+@@ -701,7 +698,7 @@ describe('the source guard', () => {
+     }
+   });
+ 
+-  it('the seven moved files name no tenant opener at all, comments and imports included', () => {
++  it('the six moved files name no tenant opener at all, comments and imports included', () => {
+     for (const rel of MOVED) {
+       const file = files.find((f) => f.rel === rel);
+       expect(file, rel).toBeDefined();
+@@ -711,6 +708,15 @@ describe('the source guard', () => {
+     expect(files.find((f) => f.rel === 'tenant-access.ts')?.text).toContain('getTenantDb(');
+   });
+ 
++  it('the files whose tenant work is staff tasks name no opener, not staffTenantDb either (T12HS07b)', () => {
++    for (const rel of BY_TASK) {
++      const text = files.find((f) => f.rel === rel)?.text ?? '';
++      expect(text, rel).toMatch(/\brunStaffTask\b/);
++      expect(DIRECT.test(text), rel).toBe(false);
++      expect(text, rel).not.toMatch(/staffTenantDb|tenantReach/);
++    }
++  });
++
+   it('tenants.ts and templates.ts open no tenant database, not through staffTenantDb either (T12HS06)', () => {
+     for (const rel of ['procedures/tenants.ts', 'procedures/templates.ts', 'config/reported.ts']) {
+       const file = files.find((f) => f.rel === rel);
+@@ -777,7 +783,6 @@ let c: TestTenant;
+ let r: TestTenant;
+ let templateId: string;
+ const tenants: TestTenant[] = [];
+-const scratch: ScratchQueue[] = [];
+ const opened: StaffTenantAccessEntry[] = [];
+ 
+ interface LogRow extends Row {
+@@ -813,38 +818,6 @@ const accessRows = (tenantId: string): Promise<LogRow[]> =>
+     ),
+   );
+ 
+-/** A `commitChange` that writes one outbox event in `t`; resolves to its id. */
+-const writeTestEvent = (t: TestTenant): Promise<string> =>
+-  commitChange(getTenantDb(t.tenantId), {
+-    actor: { userId: null, staffId: null, requestId: newId() },
+-    action: 'loggedtest.write',
+-    object: { kind: 'test', id: newId() },
+-    authorize: async () => {},
+-    validate: async () => {},
+-    apply: (tx: TenantWriteTx) =>
+-      writeEvent(tx, { topic: `loggedtest.${newId().slice(-8)}.made`, payload: {} }),
+-    audit: () => ({}),
+-    events: () => [{ topic: 'loggedtest.noise', payload: {} }],
+-  });
+-
+-/** A failure row of `jobs.failures` for an event of `t`; resolves to its id. */
+-async function addFailure(t: TestTenant): Promise<string> {
+-  const id = newId();
+-  const queue = scratch[0]?.queue;
+-  if (!queue) throw new Error('no scratch queue');
+-  await queue.failures.add({
+-    id,
+-    queue: 'interactive',
+-    job: 'loggedtest.made',
+-    tenantId: t.tenantId,
+-    outboxId: await writeTestEvent(t),
+-    attempts: 5,
+-    code: 'internal',
+-    message: 'it failed',
+-  });
+-  return id;
+-}
+-
+ /** The folders of the object store and the ops store, the file's own. */
+ let stores: ReturnType<typeof stubStores>;
+ 
+@@ -945,14 +918,6 @@ beforeAll(async () => {
+       [r.tenantId],
+     ),
+   );
+-  for (const databaseId of dispatchDatabaseIds()) {
+-    if (databaseId === 'main') scratch.push(await scratchQueue({ databaseId }));
+-  }
+-  setJobsQueueOpener(async () => {
+-    const queue = scratch[0]?.queue;
+-    if (!queue) throw new Error('no scratch queue');
+-    return queue;
+-  });
+   // A published template version, the target of `upgrades.*`.
+   const key = `lg_${newId().replaceAll('-', '').slice(-12)}`;
+   const made = await staff.call('templates.create', { key, name: `Template ${key}` }, owner.cookie);
+@@ -986,14 +951,11 @@ beforeAll(async () => {
+ afterAll(async () => {
+   setDbRole('client');
+   setStaffTenantAccessForTests(null);
+-  setJobsQueueOpener(null);
+   for (const t of tenants) {
+     await withConn('dispatch', t.target, async (conn) => {
+-      await conn.query('delete from jobs.failures where tenant_id = $1::uuid', [t.tenantId]);
+       await conn.query('delete from jobs.due where tenant_id = $1::uuid', [t.tenantId]);
+     });
+   }
+-  for (const s of scratch) await s.drop();
+   await withConn('migrator', 'platform', async (conn) => {
+     await conn.query(
+       `delete from platform.rollout_targets where rollout_id in
+@@ -1170,18 +1132,6 @@ const CASES: Case[] = [
+     role: 'client',
+     input: async () => ({ rolloutId: await doneRollout() }),
+   },
+-  {
+-    procedure: 'jobs.retry',
+-    access: 'job_retry',
+-    role: 'admin',
+-    input: async () => ({ id: await addFailure(a) }),
+-  },
+-  {
+-    procedure: 'jobs.discard',
+-    access: 'job_discard',
+-    role: 'admin',
+-    input: async () => ({ id: await addFailure(a) }),
+-  },
+   {
+     procedure: 'experiments.list',
+     access: 'tests_read',
