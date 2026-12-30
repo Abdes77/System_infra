@@ -11,16 +11,18 @@ import {
   firstAsking,
   type Listed,
 } from '../../../src/intake/connected/ask.ts';
-import { READ_MAX } from '../../../src/intake/connected/state.ts';
+import { jsonOf, READ_MAX, stateOf } from '../../../src/intake/connected/state.ts';
 import {
   type IntakeSource,
   type OpenSource,
   openSource,
+  type ReadState,
+  readSlice,
   SOURCE_LIMITS,
   type SourceErrorCode,
 } from '../../../src/intake/sources/index.ts';
 import { sample, sampleFake } from '../sources/fakes/sample.ts';
-import { prepareKit, type StartedSource, startSource } from '../sources/kit.ts';
+import { faults, kitClock, prepareKit, type StartedSource, startSource } from '../sources/kit.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -289,5 +291,52 @@ describe('askAccount', () => {
     expect(() => askAccount(open, other)).toThrow(TypeError);
     const page = askPage(open, other, 'objects', { params: {} }, firstAsking, at(0));
     await expect(page).rejects.toThrow(TypeError);
+  });
+});
+
+describe('the place of a read', () => {
+  it('round trip: takes every state the runner hands on, as it is', async () => {
+    const read: ReadState[] = [];
+    for (const { key } of sampleFake.objects) {
+      const { end } = await s.drive(key, {
+        cut: true,
+        afterPage: ({ state }) => {
+          if (state !== null) read.push(state);
+        },
+      });
+      read.push(end.read);
+    }
+    // One the vendor refuses, and one that is over.
+    for (const status of [429, 401]) {
+      s.fault = faults.status(status);
+      const q = { object: 'people', fields: [], params: {}, since: null, state: null };
+      const got = await readSlice(await s.open(), q, { clock: kitClock(), onPage: async () => {} });
+      s.fault = null;
+      read.push(got.read);
+    }
+    expect(read.some(({ cursor }) => cursor !== null)).toBe(true);
+    expect(read.some(({ done }) => done)).toBe(true);
+    expect(read.some(({ mark }) => mark !== null)).toBe(true);
+    expect(read.some(({ refusals }) => refusals !== null)).toBe(true);
+
+    for (const one of read) {
+      const { progress, place } = stateOf({}, {});
+      progress.order = ['people'];
+      progress.objects.people = { state: 'reading', rows: 0, gone: 0, restarts: 0, notices: {} };
+      place.now = {
+        object: 'people',
+        part: 'rows',
+        startedAt: isoAt(0),
+        from: null,
+        asking: firstAsking,
+        read: one,
+        size: null,
+        staged: 0,
+        failures: 0,
+        seq: 0,
+      };
+      const saved = jsonOf({ progress, place });
+      expect(stateOf(saved.progress, saved.cursor).place.now).toMatchObject({ read: one });
+    }
   });
 });

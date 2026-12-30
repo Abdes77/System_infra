@@ -311,7 +311,8 @@ const readState = z
       .strictObject({ tries: z.int().min(1), firstRefusedAt: time, timeouts: count })
       .nullable(),
     waitedMs: count.optional(),
-  })
+    // A member the runner gets later has to be named here, or every saved place would be refused.
+  } satisfies Record<keyof ReadState, z.ZodType>)
   .refine((read) => (read.done ? read.cursor : read.mark) === null);
 
 const objectPlace = z.strictObject({

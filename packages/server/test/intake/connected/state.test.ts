@@ -262,6 +262,8 @@ describe('the state of a read', () => {
       [['order'], ['persons']],
       [['order'], [...(progress.order as string[]), 'more']],
       [['order', 1], 'persons'],
+      // As many keys as objects, but one that has none.
+      [['order', 1], 'more'],
       [['objects', 'more'], jsonOf(full()).progress.objects as Json],
       [[...persons, 'state'], 'gone'],
       [[...persons, 'rows'], 2 ** 53],
@@ -303,6 +305,9 @@ describe('the state of a read', () => {
       [['now', 'read', 'mark'], 'm'],
       [['now', 'read', 'refusals', 'tries'], 0],
       [['binding', 'account'], ''],
+      [['binding', 'connector'], 'x'.repeat(256)],
+      [['binding', 'host'], 'x'.repeat(256)],
+      [['binding', 'pin'], 'x'.repeat(256)],
       [
         ['now'],
         { list: 'fields', asking: asking() as unknown as Json, restarts: 0, failures: 0, seq: 0 },
