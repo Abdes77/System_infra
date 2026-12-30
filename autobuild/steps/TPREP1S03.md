@@ -4,6 +4,31 @@
 
 An admin's checklists can be written as drafts, published as versions that never change, archived, and taken anew from the industry's version. Code of a module can make sure a template of its own exists, once, also when eight ask at the same time.
 
+## Begin here: a draft exists, nothing of it was ever run
+
+Another agent wrote this step ahead in a second work copy, by reading only, on the drafts of the steps before it: `git apply --3way --exclude='autobuild/*' autobuild/failed/TPREP1S03-ahead.patch`. It is a draft, not a finished step. Where an earlier step was changed since, the code in the tree wins. Read the draft against this brief, repair it, run everything the brief and the notes name, and judge its decisions: those you keep become `Decision:` lines.
+- From the review of S02: `type_ids` and `class_keys` have no limit in the database, and a `name` over 64 kB is refused there with `23514`. The procedure limits all three, with a test each.
+
+Its notes, as written then ("System_infra", "scratchpad" and "uncommitted" there mean the second work copy):
+
+> TPREP1S03 is fully written in /home/user/tprep1-next (31 paths changed, nothing committed). **Nothing was tested**: no test, check, build, server or database command ran. I ran only Biome on most changed files (clean), tsc twice on server src plus the new tests (no error in the step's files; those left are in lines I did not write), and the ar-XB text generator. `plan.tsx` was not type-checked.
+> **New files:** packages/server/src/checklists/{templates,origins,index}.ts; `checklists.ts` in packages/server/src/procedures, packages/server/src/assistant/rules, packages/api-contract/src/contract and packages/server/test/isolation-inputs; packages/server/test/checklists/{support,templates.test,origins.test}.ts; packages/permissions/test/matrix/{part-50.test,part-50-oracle}.ts.
+> **Changed as the brief names:** config keys, features, limits and index; admin plan.tsx; both procedure and contract `index.ts`; assistant names, rules/index and rules/types; isolation world.ts and types.ts.
+> **Changed outside "Owns", because existing tests or wiring need it:** docs/ARCHITECTURE.md section 10 (2 rows); api-contract/test/contract.test.ts; billing-stage/matrix.test.ts (2 reads); config/test/limits.test.ts; server/src/testing.ts (key left out of test plans); server package.json, pnpm-lock.yaml (by hand) and .dependency-cruiser.cjs; both en.json and ar-XB.json.
+> **Local only:** an untracked symlink packages/server/node_modules/@erp/preparation. Run `pnpm install --frozen-lockfile` to prove the lockfile.
+> **The builder must run:** `pnpm test packages/server/test/checklists packages/server/test/isolation packages/permissions/test/matrix/part-50.test.ts packages/server/test/assistant packages/server/test/billing-stage packages/config packages/api-contract packages/i18n/test/i18n.test.ts apps/admin/test`; then verify `--only typecheck`, `--only lint`, `--only check`; then the full gate and the count baseline.
+> **Most likely to go red:** assistant find.test (new search words), card.test and parity.test, the 60 s setup hook of part-50, and the eight-at-once cases.
+> Decision: name, types and classes hold at once on save; only the document waits for publish. A draft equal to the live version is dropped.
+> Decision: publish checks the version first, so a second publish at the same moment is a conflict. An already published document goes live again without a new version. The origin's document published unchanged counts as "not changed".
+> Decision: `.archive` takes `archived: boolean`, so it can be undone. The limit counts templates not archived; ensure and starting never ask it.
+> Decision: `registerChecklistModule(name)` gives a module its own bound `ensureChecklistTemplate`; the plain export takes only `pack.` and `neutral.` keys.
+> Decision: when a pack reuses a key with another meaning, starting keeps the old version instead of failing.
+> **Brief against code:** `conflict` "with the present version" does not fit the API error schema without changing the exported v1.json. The store error carries the version; the API answers only `reason: 'version'`, and the client reads again with `.get`.
+> **Brief against code:** `templateOf(tx, ref)` became `templateOf({ tx, actor }, ref)`, because writing an origin needs an actor for the audit row. It also returns `typeIds`, `classKeys` and `archived` for `offeredFor`. S04 must call it that way.
+> **Brief against code:** `ConfigLimits` is fixed at four members by its test, so the limit is a separate export, `CHECKLIST_TEMPLATES_LIMIT`.
+> **Faults of S02:** none seen by reading the template tables (5000, 5001).
+> **Scratchpad:** I wrote e1.py, e2.py, e3.py, tsc.log and tsconfig.check.json into /tmp/claude-0/s/801118519457/scratchpad without checking whether files of those names were there. If you had any, they are overwritten.
+
 ## Read
 
 - `autobuild/steps/TPREP1-common.md`; `docs/design/part-50.md` 5.1 (code block and "A module with points of its own"), 6.1 (rows `checklists.templates.*`), 10 ("Read, not copied"), attack 10c in 13; `autobuild/SPEC.md` Q50.103

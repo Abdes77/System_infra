@@ -4,6 +4,33 @@
 
 Whoever may change a record can start a checklist on it, and whoever may read a record sees its checklists; nobody else learns that they exist. The server says what each person may do with a checklist, from the same rules the procedures use.
 
+## Begin here: a draft exists, nothing of it was ever run
+
+Another agent wrote this step ahead in a second work copy, by reading only, on the drafts of the steps before it: `git apply --3way --exclude='autobuild/*' autobuild/failed/TPREP1S04-ahead.patch`. It is a draft, not a finished step. Where an earlier step was changed since, the code in the tree wins. Read the draft against this brief, repair it, run everything the brief and the notes name, and judge its decisions: those you keep become `Decision:` lines.
+- From the review of S02: the database lets a checklist refer to a version that is still a draft. `startChecklist` takes published versions only, also for an exact `versionId`; test it.
+
+Its notes, as written then ("System_infra", "scratchpad" and "uncommitted" there mean the second work copy):
+
+> TPREP1S04 is written in /home/user/tprep1-next (nothing committed). NOTHING WAS TESTED: no vitest, verify, check, build or database command ran.
+> Ran only: `tsc -p packages/server` (0 errors), an ad-hoc tsc over the new and changed tests (no error in the checklist, K1-input or part-50 files; 13 elsewhere, 6 of them in isolation/world.ts, on lines I did not write; no before/after comparison), Biome with --write on the changed files (clean).
+> New, packages/server/src/checklists/: access.ts, holders.ts, can.ts, start.ts, read.ts. New, packages/server/test/checklists/: start.test.ts, read.test.ts, can.test.ts.
+> Changed in packages/server: src/checklists/index.ts, src/procedures/checklists.ts, src/assistant/{card.ts, rules/checklists.ts, locales/en.json}, test/checklists/support.ts, test/isolation/world.ts (each tenant starts a checklist), test/isolation-inputs/{checklists,types}.ts, test/billing-stage/matrix.test.ts.
+> Changed elsewhere: packages/api-contract/src/contract/checklists.ts, packages/i18n/locales/{en,ar-XB}.json (ar-XB by `pnpm i18n:test-language`), packages/permissions/test/matrix/part-50{.test,-oracle}.ts, docs/ARCHITECTURE.md section 10 (one row).
+> Builder must run: `pnpm test packages/server/test/checklists packages/server/test/isolation packages/permissions/test/matrix/part-50.test.ts packages/server/test/assistant packages/server/test/billing-stage packages/api-contract packages/i18n/test/i18n.test.ts`; `node tools/verify.mjs --only typecheck`, then `lint`, then `check`; the full gate and the count baseline.
+> Most likely to need a fix on the first run: can.test.ts "hold the record until the change ends" (reads pg_locks as the app role); read.test.ts (inserts answers, photos and files by SQL); K1 `start` (must stay before `templates.save`, which sets a class); assistant grounds and card tests.
+> Lock order: command, record (`holdReadable`, then `mayWrite` on the same transaction), template, checklist `for update`; then the subject link and filler/holder are asked again. Unknown, foreign and unreadable all give the same NOT_FOUND; FORBIDDEN only to who may read.
+> Decision: the look for an existing id comes before the template, so a repeat still answers `repeated` after archiving or a newer version. A repeated command whose checklist was removed is `not_found`.
+> Decision: `ChecklistView` also has `hiddenSubjects` and `doc` (the pinned document, for the fill screen's rules). `by` and `who` are member names, never ids; null for a link or a former member.
+> Decision: `.on` answers `can` per checklist plus `can.start` and `blocked` for the record. In a head, who/when is the completion, or the start while it is a draft. The list has no paging or limit.
+> Decision: in `can` only `fill` and `start` have rules; the other members are false until their steps add them. `blocked` is `support` for every support session.
+> Decision: `registerChecklistHolder` returns a remover (common page), not `void` (design 5.1). I wrote no line in docs/DECISIONS.md; copy these into the step report.
+> Brief against code 1: no company language is stored anywhere, so the title is the template's `en` name.
+> Brief against code 2: "an API key starts and saves", but keys reach only procedures marked `publicApi`. I did not mark these (365-day public promise, frozen key tests); the functions themselves accept a key's actor, untested.
+> Brief against code 3: `blocked` has no word for the billing stage, so `can.start` may be true in a read-only workspace while the call answers TENANT_READ_ONLY.
+> Assistant: a start by `versionId` gets no card, because names are looked up by template id or origin key; by template or origin it does.
+> Faults of earlier steps: none found in what I read of S01, S02, S03 and S07; I did not review S08. S07's CONTRACT line in docs/DECISIONS.md still has the placeholder sha256 `TO-BE-FILLED-FROM-pnpm-contract:record`.
+> Still owed: the independent review of this access rule (brief: "Owed on Fable").
+
 ## Read
 
 - `autobuild/steps/TPREP1-common.md`; `docs/design/part-50.md` 5.1 (whole code block; "Which …" points only where they name checklists), 6, 6.1 (rows `.start`, `.on`, `.get`, and the paragraph "What a person may do comes from the server"), 7; `autobuild/SPEC.md` Q50.104, Q50.110, Q50.116, Q50.119

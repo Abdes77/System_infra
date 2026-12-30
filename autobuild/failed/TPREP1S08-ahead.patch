@@ -1,0 +1,1045 @@
+diff --git a/e2e/upload.spec.ts b/e2e/upload.spec.ts
+new file mode 100644
+index 0000000000..1e638c540a
+--- /dev/null
++++ b/e2e/upload.spec.ts
+@@ -0,0 +1,155 @@
++// TPREP1S08: `smallerPicture` in a real browser, the only place its bytes can be looked at: a
++// photo as a phone takes it (turned by its Exif mark, with a place, a maker and a thumbnail). No
++// sign-in and no server: the page is answered here.
++import { expect, test } from '@playwright/test';
++import { build } from 'esbuild';
++
++const ORIGIN = 'http://localhost:4418/';
++const MARKERS = ['Exif', 'MarkerMaker', 'MarkerPlace', 'MarkerThumb'];
++
++test('a turned photo comes out upright, small and without its marks', async ({ page }) => {
++  const module = await build({
++    entryPoints: ['packages/runtime/src/files/picture.ts'],
++    bundle: true,
++    format: 'iife',
++    globalName: 'pictures',
++    write: false,
++  });
++  await page.route(`${ORIGIN}**`, (route) =>
++    route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>picture</title>' }),
++  );
++  await page.goto(ORIGIN);
++  await page.addScriptTag({ content: module.outputFiles[0]?.text ?? '' });
++
++  const result = await page.evaluate(async (markers) => {
++    const { smallerPicture } = (
++      window as unknown as {
++        pictures: typeof import('../packages/runtime/src/files/picture');
++      }
++    ).pictures;
++    const jpeg = async (width: number, height: number) => {
++      const canvas = new OffscreenCanvas(width, height);
++      const context = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D;
++      // Lying down as stored: red, green over blue, black.
++      ['red', 'lime', 'blue', 'black'].forEach((color, i) => {
++        context.fillStyle = color;
++        context.fillRect(
++          (i % 2) * (width / 2),
++          Math.floor(i / 2) * (height / 2),
++          width / 2,
++          height / 2,
++        );
++      });
++      const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 });
++      return new Uint8Array(await blob.arrayBuffer());
++    };
++    const ascii = (text: string) => Array.from(`${text}\0`, (c) => c.charCodeAt(0));
++    const u16 = (n: number) => [n & 255, n >> 8];
++    const u32 = (n: number) => [...u16(n & 0xffff), ...u16(n >>> 16)];
++    const entry = (tag: number, type: number, count: number, value: number[]) => [
++      ...u16(tag),
++      ...u16(type),
++      ...u32(count),
++      ...value,
++      ...[0, 0, 0, 0].slice(value.length),
++    ];
++
++    // The thumbnail carries its own mark in a comment segment.
++    const small = await jpeg(32, 16);
++    const comment = ascii('MarkerThumb');
++    const thumbnail = [
++      0xff,
++      0xd8,
++      0xff,
++      0xfe,
++      0,
++      comment.length + 2,
++      ...comment,
++      ...small.slice(2),
++    ];
++    const maker = ascii('MarkerMaker');
++    const place = ascii('MarkerPlace');
++
++    // TIFF, little end first: IFD0 (maker, turn mark, GPS), the GPS IFD (map datum), IFD1
++    // (thumbnail), then the values the entries point at.
++    const ifd0At = 8;
++    const gpsAt = ifd0At + 2 + 3 * 12 + 4;
++    const ifd1At = gpsAt + 2 + 1 * 12 + 4;
++    const makerAt = ifd1At + 2 + 2 * 12 + 4;
++    const placeAt = makerAt + maker.length;
++    const thumbnailAt = placeAt + place.length;
++    const tiff = [
++      ...[0x49, 0x49, 42, 0],
++      ...u32(ifd0At),
++      ...u16(3),
++      ...entry(0x010f, 2, maker.length, u32(makerAt)),
++      ...entry(0x0112, 3, 1, u16(6)),
++      ...entry(0x8825, 4, 1, u32(gpsAt)),
++      ...u32(ifd1At),
++      ...u16(1),
++      ...entry(0x0012, 2, place.length, u32(placeAt)),
++      ...u32(0),
++      ...u16(2),
++      ...entry(0x0201, 4, 1, u32(thumbnailAt)),
++      ...entry(0x0202, 4, 1, u32(thumbnail.length)),
++      ...u32(0),
++      ...maker,
++      ...place,
++      ...thumbnail,
++    ];
++    const exif = [...ascii('Exif'), 0, ...tiff];
++    const stored = await jpeg(3000, 1000);
++    const photo = new File(
++      [
++        new Uint8Array([0xff, 0xd8, 0xff, 0xe1, (exif.length + 2) >> 8, (exif.length + 2) & 255]),
++        new Uint8Array(exif),
++        stored.slice(2),
++      ],
++      'IMG_1.jpeg',
++      { type: 'image/jpeg' },
++    );
++
++    const found = async (blob: Blob) => {
++      const text = new TextDecoder('windows-1252').decode(await blob.arrayBuffer());
++      return markers.filter((m) => text.includes(m));
++    };
++    const smaller = await smallerPicture(photo);
++    const bitmap = await createImageBitmap(smaller);
++    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
++    const context = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D;
++    context.drawImage(bitmap, 0, 0);
++    const colors = [
++      [1, 1],
++      [3, 1],
++      [1, 3],
++      [3, 3],
++    ].map(([x = 0, y = 0]) =>
++      Array.from(
++        context
++          .getImageData((x * bitmap.width) / 4, (y * bitmap.height) / 4, 1, 1)
++          .data.slice(0, 3),
++        (v) => (v > 128 ? 1 : 0),
++      ).join(''),
++    );
++    return {
++      before: await found(photo),
++      after: await found(smaller),
++      name: smaller.name,
++      type: smaller.type,
++      width: bitmap.width,
++      height: bitmap.height,
++      colors,
++    };
++  }, MARKERS);
++
++  expect(result.before).toEqual(MARKERS);
++  // Turned a quarter clockwise: blue, red over black, green; 1000 x 3000 cut to 2,048 long.
++  expect(result).toMatchObject({
++    after: [],
++    name: 'IMG_1.jpg',
++    type: 'image/jpeg',
++    width: 683,
++    height: 2048,
++    colors: ['001', '100', '000', '010'],
++  });
++});
+diff --git a/packages/runtime/src/assistant/files.ts b/packages/runtime/src/assistant/files.ts
+index 2fbfc10d02..8ee5457d9d 100644
+--- a/packages/runtime/src/assistant/files.ts
++++ b/packages/runtime/src/assistant/files.ts
+@@ -2,12 +2,23 @@
+ // docs/design/part-46.md D13). No screen here: TAS7 builds the form on it. Loaded only when used
+ // (`loadAssistantFiles` in ../index.ts).
+ //
+-// A picture is drawn again on a canvas, upright and at most 2,048 long, and saved as JPEG: the
+-// turn mark, the place, the device and the thumbnail of the photo do not travel. Text that is not
++// A picture is drawn again as `../files/picture.ts` draws every picture: upright, at most 2,048
++// long, as JPEG, without the turn mark, the place, the device and the thumbnail. Text that is not
+ // UTF-8 (Swedish Excel writes Windows-1252 or UTF-16) is written again as UTF-8, because the
+ // upload check takes only UTF-8. Every other file goes as it is.
+ import type { TenantContract } from '@erp/api-contract';
+ import type { ContractRouterClient } from '@orpc/contract';
++import {
++  FileNotPreparedError,
++  jpegName,
++  PICTURE_MAX_SIDE,
++  redrawnPicture,
++  staysAName,
++  stemOf,
++} from '../files/picture.ts';
++import { MAX_UPLOAD_BYTES, putBytes, sha256Hex } from '../files/upload.ts';
++
++export { FileNotPreparedError };
+ 
+ type Client = ContractRouterClient<TenantContract>;
+ 
+@@ -25,22 +36,8 @@ export interface PreparedFile {
+   sha256: string;
+ }
+ 
+-/** A file this browser cannot make ready; `assistantFiles.error.<code>` is its text. */
+-export class FileNotPreparedError extends Error {
+-  readonly code: 'picture_not_openable' | 'file_size';
+-  constructor(code: FileNotPreparedError['code']) {
+-    super(code);
+-    this.name = 'FileNotPreparedError';
+-    this.code = code;
+-  }
+-}
+-
+-/** The server's limit of one upload (`files.uploadStart`). */
+-const MAX_BYTES = 25 * 1024 * 1024;
+-const MAX_SIDE = 2048;
++/** The assistant's own quality: its pictures are read, not only looked at. */
+ const JPEG_QUALITY = 0.85;
+-/** A long picture name is cut here, so that it stays one `files.uploadStart` takes. */
+-const MAX_STEM = 200;
+ 
+ const PICTURE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'heif']);
+ const TEXT_TYPES: Readonly<Record<string, string>> = {
+@@ -60,60 +57,6 @@ const checkSize = (size: number, max: number): void => {
+   if (size < 1 || size > max) throw new FileNotPreparedError('file_size');
+ };
+ 
+-const stemOf = (name: string): string => {
+-  const dot = name.lastIndexOf('.');
+-  return dot < 0 ? name : name.slice(0, dot);
+-};
+-
+-/**
+- * The server drops dots, spaces, control characters and folders from a name; a stem made of those
+- * only would leave a name without an extension, which `files.uploadStart` refuses.
+- */
+-const staysAName = (stem: string): boolean =>
+-  /[\p{L}\p{N}\p{S}]/u.test(stem.split(/[/\\]/).pop() ?? '');
+-
+-/** `IMG_1.HEIC` to `IMG_1.jpg`; `picture.jpg` when the name has nothing else to keep. */
+-function jpegName(name: string): string {
+-  const stem = Array.from(stemOf(name)).slice(0, MAX_STEM).join('');
+-  return staysAName(stem) ? `${stem}.jpg` : 'picture.jpg';
+-}
+-
+-/** The picture drawn upright on white, at most `MAX_SIDE` long and never larger, as JPEG. */
+-async function redrawn(file: File): Promise<Blob> {
+-  let bitmap: ImageBitmap | undefined;
+-  let canvas: HTMLCanvasElement | undefined;
+-  try {
+-    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+-    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+-    const width = Math.max(1, Math.round(bitmap.width * scale));
+-    const height = Math.max(1, Math.round(bitmap.height * scale));
+-    canvas = document.createElement('canvas');
+-    canvas.width = width;
+-    canvas.height = height;
+-    const context = canvas.getContext('2d');
+-    if (!context) throw new FileNotPreparedError('picture_not_openable');
+-    context.fillStyle = 'white';
+-    context.fillRect(0, 0, width, height);
+-    context.imageSmoothingQuality = 'high';
+-    context.drawImage(bitmap, 0, 0, width, height);
+-    const target = canvas;
+-    const blob = await new Promise<Blob | null>((resolve) =>
+-      target.toBlob(resolve, 'image/jpeg', JPEG_QUALITY),
+-    );
+-    if (!blob) throw new FileNotPreparedError('picture_not_openable');
+-    return blob;
+-  } catch {
+-    throw new FileNotPreparedError('picture_not_openable');
+-  } finally {
+-    bitmap?.close();
+-    // An empty canvas gives its memory back at once.
+-    if (canvas) {
+-      canvas.width = 0;
+-      canvas.height = 0;
+-    }
+-  }
+-}
+-
+ /**
+  * The bytes of a text file as UTF-8: unchanged when they are UTF-8, else read as UTF-16 by the
+  * byte order mark, else as Windows-1252. Bytes that are neither (a NUL, no mark) stay as they
+@@ -134,24 +77,19 @@ function asUtf8(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+   return new TextEncoder().encode(new TextDecoder(encoding).decode(bytes));
+ }
+ 
+-async function sha256Hex(blob: Blob): Promise<string> {
+-  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+-}
+-
+ /** The file as it will be uploaded; `FileNotPreparedError` when it cannot be. */
+ export async function prepareFile(file: File): Promise<PreparedFile> {
+   const extension = extensionOf(file.name);
+   const picture = file.type ? file.type.startsWith('image/') : PICTURE_EXTENSIONS.has(extension);
+   // Before a byte is read: hashing needs the whole file in memory. A large picture gets smaller.
+-  checkSize(file.size, picture ? Number.POSITIVE_INFINITY : MAX_BYTES);
++  checkSize(file.size, picture ? Number.POSITIVE_INFINITY : MAX_UPLOAD_BYTES);
+ 
+   let blob: Blob = file;
+   let name = file.name;
+   let contentType = file.type;
+   const textType = Object.hasOwn(TEXT_TYPES, extension) ? TEXT_TYPES[extension] : undefined;
+   if (picture) {
+-    blob = await redrawn(file);
++    blob = await redrawnPicture(file, PICTURE_MAX_SIDE, JPEG_QUALITY);
+     name = jpegName(file.name);
+     contentType = 'image/jpeg';
+   } else if (textType) {
+@@ -162,7 +100,7 @@ export async function prepareFile(file: File): Promise<PreparedFile> {
+     const utf8 = asUtf8(bytes);
+     if (utf8 !== bytes) blob = new Blob([utf8], { type: textType });
+   }
+-  checkSize(blob.size, MAX_BYTES);
++  checkSize(blob.size, MAX_UPLOAD_BYTES);
+   return { blob, name, contentType, sha256: await sha256Hex(blob) };
+ }
+ 
+@@ -181,14 +119,11 @@ export async function sendFile(
+     contentType,
+     sha256,
+   });
+-  const response = await fetch(upload.url, {
+-    method: upload.method,
+-    headers: upload.headers,
+-    body: blob,
+-  });
++  // One try, as before: a failing step throws its own error (`uploadFile` repeats, this does not).
++  const status = await putBytes(upload, blob);
+   // The link is a key to the upload: it stays out of the message.
+-  if (!response.ok) throw new Error(`The upload was refused (${response.status})`);
++  if (status < 200 || status >= 300) throw new Error(`The upload was refused (${status})`);
+   await client.files.uploadComplete({ fileId });
+-  const status = await client.assistantFiles.add({ fileId });
+-  return { fileId, ...status };
++  const added = await client.assistantFiles.add({ fileId });
++  return { fileId, ...added };
+ }
+diff --git a/packages/runtime/src/files/picture.ts b/packages/runtime/src/files/picture.ts
+new file mode 100644
+index 0000000000..a3df577851
+--- /dev/null
++++ b/packages/runtime/src/files/picture.ts
+@@ -0,0 +1,86 @@
++// A picture made ready in the browser before it is sent (TPREP1S08; Q50.112): drawn again on a
++// canvas, upright, on white, at most `maxSide` long, and saved as JPEG, so the turn mark, the
++// place, the device and the thumbnail of the photo do not travel. A picture the browser cannot
++// read is refused, and the original is never handed on. Loaded only when used (`loadUploads` in
++// ../index.ts). The assistant's files draw their pictures here too.
++
++/** What a file field of a screen offers to pick. */
++export const PICTURE_ACCEPT = 'image/jpeg,image/png,image/webp';
++
++export const PICTURE_MAX_SIDE = 2048;
++export const PICTURE_QUALITY = 0.82;
++/** A long picture name is cut here, so that it stays one `files.uploadStart` takes. */
++const MAX_STEM = 200;
++
++/** A file this browser cannot make ready; `assistantFiles.error.<code>` is its text. */
++export class FileNotPreparedError extends Error {
++  readonly code: 'picture_not_openable' | 'file_size';
++  constructor(code: FileNotPreparedError['code']) {
++    super(code);
++    this.name = 'FileNotPreparedError';
++    this.code = code;
++  }
++}
++
++export const stemOf = (name: string): string => {
++  const dot = name.lastIndexOf('.');
++  return dot < 0 ? name : name.slice(0, dot);
++};
++
++/**
++ * The server drops dots, spaces, control characters and folders from a name; a stem made of those
++ * only would leave a name without an extension, which `files.uploadStart` refuses.
++ */
++export const staysAName = (stem: string): boolean =>
++  /[\p{L}\p{N}\p{S}]/u.test(stem.split(/[/\\]/).pop() ?? '');
++
++/** `IMG_1.HEIC` to `IMG_1.jpg`; `picture.jpg` when the name has nothing else to keep. */
++export function jpegName(name: string): string {
++  const stem = Array.from(stemOf(name)).slice(0, MAX_STEM).join('');
++  return staysAName(stem) ? `${stem}.jpg` : 'picture.jpg';
++}
++
++/** The picture drawn upright on white, at most `maxSide` long and never larger, as JPEG. */
++export async function redrawnPicture(file: Blob, maxSide: number, quality: number): Promise<Blob> {
++  let bitmap: ImageBitmap | undefined;
++  let canvas: HTMLCanvasElement | undefined;
++  try {
++    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
++    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
++    const width = Math.max(1, Math.round(bitmap.width * scale));
++    const height = Math.max(1, Math.round(bitmap.height * scale));
++    canvas = document.createElement('canvas');
++    canvas.width = width;
++    canvas.height = height;
++    const context = canvas.getContext('2d');
++    if (!context) throw new FileNotPreparedError('picture_not_openable');
++    context.fillStyle = 'white';
++    context.fillRect(0, 0, width, height);
++    context.imageSmoothingQuality = 'high';
++    context.drawImage(bitmap, 0, 0, width, height);
++    const target = canvas;
++    const blob = await new Promise<Blob | null>((resolve) =>
++      target.toBlob(resolve, 'image/jpeg', quality),
++    );
++    if (!blob) throw new FileNotPreparedError('picture_not_openable');
++    return blob;
++  } catch {
++    throw new FileNotPreparedError('picture_not_openable');
++  } finally {
++    bitmap?.close();
++    // An empty canvas gives its memory back at once.
++    if (canvas) {
++      canvas.width = 0;
++      canvas.height = 0;
++    }
++  }
++}
++
++/** The picture as a JPEG file to send; `FileNotPreparedError` when it cannot be read. */
++export async function smallerPicture(
++  file: File,
++  { maxSide = PICTURE_MAX_SIDE, quality = PICTURE_QUALITY } = {},
++): Promise<File> {
++  const blob = await redrawnPicture(file, maxSide, quality);
++  return new File([blob], jpegName(file.name), { type: 'image/jpeg' });
++}
+diff --git a/packages/runtime/src/files/upload.ts b/packages/runtime/src/files/upload.ts
+new file mode 100644
+index 0000000000..16f0174444
+--- /dev/null
++++ b/packages/runtime/src/files/upload.ts
+@@ -0,0 +1,211 @@
++// One upload from the browser for every screen that sends a file (TPREP1S08; Q50.112):
++// `files.uploadStart`, one PUT to the signed link, `files.uploadComplete`, with progress, two
++// repeats after a broken line or a 5xx, and a stop. The link is a key to the upload: no error
++// carries it. Every call of the API goes through the client the screen gives (`ownWork()`,
++// `askFor`), so nothing is asked in the name of somebody who signed in since. Loaded only when
++// used (`loadUploads` in ../index.ts).
++import type { TenantContract } from '@erp/api-contract';
++import type { ContractRouterClient } from '@orpc/contract';
++import { endedWithoutAnswer, toDataError } from '../data/errors.ts';
++
++export { FileNotPreparedError, PICTURE_ACCEPT, smallerPicture } from './picture.ts';
++
++type Client = ContractRouterClient<TenantContract>;
++
++/** The procedures an upload needs. */
++export interface UploadClient {
++  files: Pick<Client['files'], 'uploadStart' | 'uploadComplete' | 'pending'>;
++}
++
++/** Where `files.uploadStart` says the bytes go. */
++export interface UploadLink {
++  url: string;
++  method: 'PUT';
++  headers: Readonly<Record<string, string>>;
++}
++
++export type UploadErrorCode = 'file_size' | 'upload_refused' | 'no_connection' | 'stopped';
++
++export class UploadError extends Error {
++  readonly code: UploadErrorCode;
++  /** `cause` is only ever what an API call threw, which holds no link. */
++  constructor(code: UploadErrorCode, cause?: unknown) {
++    super(code, cause === undefined ? undefined : { cause });
++    this.name = 'UploadError';
++    this.code = code;
++  }
++}
++
++export interface UploadOptions {
++  /** The share sent, 0 to 1: it only goes up, and is 1 once the upload is complete. */
++  onProgress?: (share: number) => void;
++  /** Stops the upload; the PUT ends at once. */
++  signal?: AbortSignal;
++  /** The clock the age of a link is read from, in milliseconds. */
++  now?: () => number;
++  /** The pause before a repeat; ends early when `signal` stops. */
++  wait?: (ms: number, signal?: AbortSignal) => Promise<void>;
++}
++
++/** The server's limit of one upload (`files.uploadStart`). */
++export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
++/** How long a link works (`UPLOAD_LINK_SECONDS` of the server). */
++const LINK_MS = 10 * 60 * 1000;
++/** The pause before the first and the second repeat. */
++const PAUSES_MS = [1000, 3000];
++/** What is shown while the bytes are sent; 1 is left for the completed upload. */
++const SENT_SHARE = 0.99;
++
++export async function sha256Hex(blob: Blob): Promise<string> {
++  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
++  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
++}
++
++/**
++ * One PUT of the bytes to the link; answers the status, and throws when no answer came.
++ * `fetch` tells nothing of how far an upload is, so progress takes `XMLHttpRequest`.
++ */
++export async function putBytes(
++  link: UploadLink,
++  body: Blob,
++  { onShare, signal }: { onShare?: (share: number) => void; signal?: AbortSignal } = {},
++): Promise<number> {
++  if (!onShare) {
++    const { url, method, headers } = link;
++    const response = await fetch(url, { method, headers, body, ...(signal ? { signal } : {}) });
++    return response.status;
++  }
++  signal?.throwIfAborted();
++  const request = new XMLHttpRequest();
++  const stop = () => request.abort();
++  try {
++    return await new Promise<number>((resolve, reject) => {
++      const broken = () => reject(new UploadError('no_connection'));
++      request.upload.onprogress = (event) => {
++        if (event.lengthComputable && event.total > 0) onShare(event.loaded / event.total);
++      };
++      request.onload = () => resolve(request.status);
++      request.onerror = broken;
++      request.ontimeout = broken;
++      request.onabort = broken;
++      request.open(link.method, link.url);
++      for (const [name, value] of Object.entries(link.headers)) {
++        request.setRequestHeader(name, value);
++      }
++      signal?.addEventListener('abort', stop, { once: true });
++      request.send(body);
++    });
++  } finally {
++    signal?.removeEventListener('abort', stop);
++  }
++}
++
++const pause = (ms: number, signal?: AbortSignal): Promise<void> =>
++  new Promise((resolve) => {
++    const done = () => {
++      clearTimeout(timer);
++      signal?.removeEventListener('abort', done);
++      resolve();
++    };
++    const timer = setTimeout(done, ms);
++    signal?.addEventListener('abort', done, { once: true });
++  });
++
++/** What a failed step is: null when another try may help, else the error the upload ends with. */
++function finalError(error: unknown): UploadError | null {
++  if (error instanceof UploadError) return error.code === 'no_connection' ? null : error;
++  const status = (error as { status?: unknown } | null)?.status;
++  if (endedWithoutAnswer(error) || (typeof status === 'number' && status >= 500)) return null;
++  const tooLarge = toDataError(error).issues?.some((issue) => issue.code === 'file_size');
++  return new UploadError(tooLarge ? 'file_size' : 'upload_refused', error);
++}
++
++/**
++ * Starts, sends and completes the upload of `file`. A broken line or a 5xx is tried twice more,
++ * with a new start when the link is older than it works; a refusal (4xx) is not repeated.
++ * Throws `UploadError`.
++ */
++export async function uploadFile(
++  client: UploadClient,
++  file: File,
++  { onProgress, signal, now = Date.now, wait = pause }: UploadOptions = {},
++): Promise<{ fileId: string }> {
++  const goOn = (): void => {
++    if (signal?.aborted) throw new UploadError('stopped');
++  };
++  let shown = -1;
++  const show = (share: number): void => {
++    if (share <= shown) return;
++    shown = share;
++    onProgress?.(share);
++  };
++
++  goOn();
++  // Before a byte is read: hashing needs the whole file in memory.
++  if (file.size < 1 || file.size > MAX_UPLOAD_BYTES) throw new UploadError('file_size');
++  let sha256: string;
++  try {
++    sha256 = await sha256Hex(file);
++  } catch {
++    // The file can no longer be read (moved or changed since it was picked).
++    throw new UploadError('upload_refused');
++  }
++  const announced = {
++    name: file.name,
++    size: file.size,
++    contentType: file.type || 'application/octet-stream',
++    sha256,
++  };
++
++  let started: { fileId: string; upload: UploadLink; at: number } | undefined;
++  let sent = false;
++  /** A `uploadComplete` whose answer never came may still have been done. */
++  let unanswered = false;
++  show(0);
++  for (let attempt = 0; ; attempt++) {
++    try {
++      goOn();
++      if (!started || (!sent && now() - started.at >= LINK_MS)) {
++        const at = now();
++        const { fileId, upload } = await client.files.uploadStart(announced);
++        started = { fileId, upload, at };
++        goOn();
++      }
++      const { fileId, upload } = started;
++      if (!sent) {
++        const status = await putBytes(upload, file, {
++          onShare: (share) => show(Math.min(share, 1) * SENT_SHARE),
++          ...(signal ? { signal } : {}),
++        });
++        if (status >= 500) throw new UploadError('no_connection');
++        if (status < 200 || status >= 300) throw new UploadError('upload_refused');
++        sent = true;
++        goOn();
++      }
++      try {
++        await client.files.uploadComplete({ fileId });
++      } catch (error) {
++        if (finalError(error) === null) unanswered = true;
++        // Not an upload of ours any more: the earlier, unanswered call may have completed it.
++        else if (unanswered && toDataError(error).code === 'NOT_FOUND') {
++          const { files } = await client.files.pending({ fileIds: [fileId] });
++          const state = files.find((f) => f.id === fileId)?.status;
++          if (state !== 'scanning' && state !== 'clean') throw error;
++          show(1);
++          return { fileId };
++        }
++        throw error;
++      }
++      goOn();
++      show(1);
++      return { fileId };
++    } catch (error) {
++      goOn();
++      const final = finalError(error);
++      if (final) throw final;
++      const ms = PAUSES_MS[attempt];
++      if (ms === undefined) throw new UploadError('no_connection');
++      await wait(ms, signal);
++    }
++  }
++}
+diff --git a/packages/runtime/src/index.ts b/packages/runtime/src/index.ts
+index 6326811718..0c060556ff 100644
+--- a/packages/runtime/src/index.ts
++++ b/packages/runtime/src/index.ts
+@@ -24,8 +24,11 @@ export * from './data/index.ts';
+ // Named here as well: the change feed's listeners for other parts (docs/design/part-06.md 4.1).
+ export { onFeed, useFeedSubject } from './data/index.ts';
+ export * from './device/index.ts';
++export type { UploadClient, UploadError, UploadErrorCode, UploadOptions } from './files/upload.ts';
+ /** Files for the assistant (`prepareFile`, `sendFile`); their code is loaded only when used. */
+ export const loadAssistantFiles = () => import('./assistant/files.ts');
++/** Sending a file (`uploadFile`, `smallerPicture`, `PICTURE_ACCEPT`); loaded only when used. */
++export const loadUploads = () => import('./files/upload.ts');
+ export { navIcon } from './nav/icons.ts';
+ export {
+   type LandingOptions,
+diff --git a/packages/runtime/test/files/picture.test.ts b/packages/runtime/test/files/picture.test.ts
+new file mode 100644
+index 0000000000..a9d9017898
+--- /dev/null
++++ b/packages/runtime/test/files/picture.test.ts
+@@ -0,0 +1,75 @@
++// @vitest-environment node
++// TPREP1S08: `smallerPicture` with a fake canvas. What it leaves in the bytes of a real photo is
++// looked at in a browser (e2e/upload.spec.ts).
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { PICTURE_ACCEPT, smallerPicture } from '../../src/files/picture.ts';
++
++let drawn: unknown[][];
++let closed: boolean;
++
++beforeEach(() => {
++  drawn = [];
++  closed = false;
++  vi.stubGlobal(
++    'createImageBitmap',
++    vi.fn(async () => ({
++      width: 4032,
++      height: 3024,
++      close: () => {
++        closed = true;
++      },
++    })),
++  );
++  const canvas = {
++    width: 0,
++    height: 0,
++    getContext: () => ({
++      fillRect: () => {},
++      drawImage: () => {},
++    }),
++    toBlob(done: (b: Blob) => void, type: string, quality: number) {
++      drawn.push([this.width, this.height, type, quality]);
++      done(new Blob(['jpeg-bytes'], { type }));
++    },
++  };
++  vi.stubGlobal('document', { createElement: () => canvas });
++  vi.stubGlobal('fetch', vi.fn());
++  vi.stubGlobal('XMLHttpRequest', vi.fn());
++});
++
++afterEach(() => {
++  vi.unstubAllGlobals();
++});
++
++const photo = (name = 'IMG_1.png') => new File(['photo'], name, { type: 'image/png' });
++
++describe('smallerPicture', () => {
++  it('gives a JPEG file, upright, 2,048 long at quality 0.82', async () => {
++    const original = photo();
++    const smaller = await smallerPicture(original);
++    expect(createImageBitmap).toHaveBeenCalledWith(original, { imageOrientation: 'from-image' });
++    expect(drawn).toEqual([[2048, 1536, 'image/jpeg', 0.82]]);
++    expect(smaller).toMatchObject({ name: 'IMG_1.jpg', type: 'image/jpeg' });
++    expect(await smaller.text()).toBe('jpeg-bytes');
++    expect(closed).toBe(true);
++  });
++
++  it('takes another side and quality', async () => {
++    await smallerPicture(photo(), { maxSide: 1008, quality: 0.5 });
++    expect(drawn).toEqual([[1008, 756, 'image/jpeg', 0.5]]);
++  });
++
++  it('that the browser cannot read is refused with a code, and nothing is sent', async () => {
++    vi.mocked(createImageBitmap).mockRejectedValueOnce(new Error('decode'));
++    await expect(smallerPicture(photo('a.heic'))).rejects.toMatchObject({
++      name: 'FileNotPreparedError',
++      code: 'picture_not_openable',
++    });
++    expect(fetch).not.toHaveBeenCalled();
++    expect(XMLHttpRequest).not.toHaveBeenCalled();
++  });
++
++  it('offers the three kinds a field picks', () => {
++    expect(PICTURE_ACCEPT).toBe('image/jpeg,image/png,image/webp');
++  });
++});
+diff --git a/packages/runtime/test/files/upload.test.ts b/packages/runtime/test/files/upload.test.ts
+new file mode 100644
+index 0000000000..b13ce1d968
+--- /dev/null
++++ b/packages/runtime/test/files/upload.test.ts
+@@ -0,0 +1,301 @@
++// @vitest-environment node
++// TPREP1S08: `uploadFile` with a fake client and a fake `XMLHttpRequest`; the clock and the pause
++// between tries are given in, so nothing waits.
++import { createHash } from 'node:crypto';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { type UploadClient, UploadError, uploadFile } from '../../src/files/upload.ts';
++
++const MINUTE = 60_000;
++const SECRET = 'signature=secret';
++
++/** What one PUT comes to: an HTTP status, a line that breaks half way, or one that hangs. */
++type Put = number | 'broken' | 'hang';
++
++interface Sent {
++  method: string;
++  url: string;
++  headers: Record<string, string>;
++  body: unknown;
++  aborted: boolean;
++}
++
++let puts: Put[];
++let sent: Sent[];
++
++class FakeRequest {
++  upload: { onprogress?: (e: ProgressEvent) => void } = {};
++  status = 0;
++  onload?: () => void;
++  onerror?: () => void;
++  ontimeout?: () => void;
++  onabort?: () => void;
++  private entry: Sent = { method: '', url: '', headers: {}, body: null, aborted: false };
++
++  open(method: string, url: string) {
++    Object.assign(this.entry, { method, url });
++  }
++  setRequestHeader(name: string, value: string) {
++    this.entry.headers[name] = value;
++  }
++  abort() {
++    this.entry.aborted = true;
++    this.onabort?.();
++  }
++  send(body: unknown) {
++    this.entry.body = body;
++    sent.push(this.entry);
++    const put = puts.shift() ?? 200;
++    const progress = (loaded: number) =>
++      this.upload.onprogress?.({ lengthComputable: true, loaded, total: 4 } as ProgressEvent);
++    queueMicrotask(() => {
++      progress(2);
++      if (put === 'hang' || this.entry.aborted) return;
++      if (put === 'broken') return this.onerror?.();
++      progress(4);
++      this.status = put;
++      this.onload?.();
++    });
++  }
++}
++
++beforeEach(() => {
++  puts = [];
++  sent = [];
++  vi.stubGlobal('XMLHttpRequest', FakeRequest);
++});
++
++afterEach(() => {
++  vi.unstubAllGlobals();
++});
++
++const photo = () => new File(['abcd'], 'a.jpg', { type: 'image/jpeg' });
++
++/** An error as the API client throws it. */
++const answered = (status: number, code: string, data?: unknown) =>
++  Object.assign(new Error(code), { code, status, data });
++const lost = () => new TypeError('fetch failed');
++
++function setup() {
++  let starts = 0;
++  const uploadStart = vi.fn(async (_input: unknown) => {
++    starts += 1;
++    return {
++      fileId: `f${starts}`,
++      upload: {
++        url: `https://store.example/f${starts}?${SECRET}`,
++        method: 'PUT' as const,
++        headers: { 'content-type': 'image/jpeg', 'x-check': '1' },
++      },
++      expiresAt: '',
++    };
++  });
++  const uploadComplete = vi.fn(async ({ fileId }: { fileId: string }) => ({
++    fileId,
++    status: 'scanning' as const,
++  }));
++  const pending = vi.fn(async (_input: { fileIds: string[] }) => ({
++    files: [] as { id: string; status: string }[],
++  }));
++  const client = { files: { uploadStart, uploadComplete, pending } } as unknown as UploadClient;
++  const clock = { at: 0, passes: 0 };
++  const waits: number[] = [];
++  const shares: number[] = [];
++  const options = {
++    now: () => clock.at,
++    wait: async (ms: number) => {
++      waits.push(ms);
++      clock.at += clock.passes;
++    },
++    onProgress: (share: number) => {
++      shares.push(share);
++    },
++  };
++  return { client, uploadStart, uploadComplete, pending, clock, waits, shares, options };
++}
++
++const failed = async (promise: Promise<unknown>): Promise<UploadError> => {
++  const error = await promise.then(
++    () => undefined,
++    (e: unknown) => e,
++  );
++  expect(error).toBeInstanceOf(UploadError);
++  return error as UploadError;
++};
++
++const onlyUp = (shares: number[]) => {
++  expect(shares).toEqual([...shares].sort((a, b) => a - b));
++  expect(new Set(shares).size).toBe(shares.length);
++};
++
++describe('uploadFile', () => {
++  it('starts, sends exactly what was answered, completes and tells the progress', async () => {
++    const t = setup();
++    const file = photo();
++    await expect(uploadFile(t.client, file, t.options)).resolves.toEqual({ fileId: 'f1' });
++    expect(t.uploadStart).toHaveBeenCalledWith({
++      name: 'a.jpg',
++      size: 4,
++      contentType: 'image/jpeg',
++      sha256: createHash('sha256').update('abcd').digest('hex'),
++    });
++    expect(sent).toEqual([
++      {
++        method: 'PUT',
++        url: `https://store.example/f1?${SECRET}`,
++        headers: { 'content-type': 'image/jpeg', 'x-check': '1' },
++        body: file,
++        aborted: false,
++      },
++    ]);
++    expect(t.uploadComplete).toHaveBeenCalledWith({ fileId: 'f1' });
++    onlyUp(t.shares);
++    expect(t.shares[0]).toBe(0);
++    expect(t.shares.at(-1)).toBe(1);
++  });
++
++  it('broken off in the PUT goes through at the second try, on the same link', async () => {
++    const t = setup();
++    puts = ['broken'];
++    await expect(uploadFile(t.client, photo(), t.options)).resolves.toEqual({ fileId: 'f1' });
++    expect(sent).toHaveLength(2);
++    expect(t.uploadStart).toHaveBeenCalledTimes(1);
++    expect(t.waits).toEqual([1000]);
++    onlyUp(t.shares);
++    expect(t.shares.at(-1)).toBe(1);
++  });
++
++  it('starts anew for a repeat when the link is over its 10 minutes', async () => {
++    const t = setup();
++    t.clock.passes = 11 * MINUTE;
++    puts = ['broken'];
++    await expect(uploadFile(t.client, photo(), t.options)).resolves.toEqual({ fileId: 'f2' });
++    expect(sent.map((s) => s.url)).toEqual([
++      `https://store.example/f1?${SECRET}`,
++      `https://store.example/f2?${SECRET}`,
++    ]);
++    expect(t.uploadComplete.mock.calls).toEqual([[{ fileId: 'f2' }]]);
++  });
++
++  it('broken three times is no_connection, without the link', async () => {
++    const t = setup();
++    puts = ['broken', 503, 'broken'];
++    const error = await failed(uploadFile(t.client, photo(), t.options));
++    expect(error.code).toBe('no_connection');
++    expect(error.message).toBe('no_connection');
++    expect(error.cause).toBeUndefined();
++    expect(sent).toHaveLength(3);
++    expect(t.waits).toEqual([1000, 3000]);
++    expect(t.uploadComplete).not.toHaveBeenCalled();
++    onlyUp(t.shares);
++    expect(t.shares).not.toContain(1);
++  });
++
++  it('refused by the store is upload_refused and not repeated', async () => {
++    const t = setup();
++    puts = [403];
++    const error = await failed(uploadFile(t.client, photo(), t.options));
++    expect(error.code).toBe('upload_refused');
++    expect(error.cause).toBeUndefined();
++    expect(sent).toHaveLength(1);
++    expect(t.waits).toEqual([]);
++    expect(t.uploadComplete).not.toHaveBeenCalled();
++  });
++
++  it.each([
++    ['too many unfinished', answered(400, 'VALIDATION'), 'upload_refused'],
++    [
++      'a size the server does not take',
++      answered(400, 'VALIDATION', { issues: [{ path: 'size', code: 'file_size' }] }),
++      'file_size',
++    ],
++    [
++      'somebody else signed in',
++      Object.assign(new Error('gone'), { code: 'UNAUTHENTICATED' }),
++      'upload_refused',
++    ],
++  ])('a refusal of the server (%s) is not repeated', async (_, refusal, code) => {
++    const t = setup();
++    t.uploadStart.mockRejectedValue(refusal);
++    expect((await failed(uploadFile(t.client, photo(), t.options))).code).toBe(code);
++    expect(t.uploadStart).toHaveBeenCalledTimes(1);
++    expect(sent).toEqual([]);
++  });
++
++  it('tries the calls of the API again after a lost line or a 5xx', async () => {
++    const t = setup();
++    t.uploadStart.mockRejectedValueOnce(lost());
++    t.uploadComplete.mockRejectedValueOnce(answered(502, 'INTERNAL_SERVER_ERROR'));
++    await expect(uploadFile(t.client, photo(), t.options)).resolves.toEqual({ fileId: 'f1' });
++    expect(t.uploadStart).toHaveBeenCalledTimes(2);
++    expect(t.uploadComplete).toHaveBeenCalledTimes(2);
++    expect(sent).toHaveLength(1);
++  });
++
++  it('counts a completion whose answer was lost as done', async () => {
++    const t = setup();
++    t.uploadComplete
++      .mockRejectedValueOnce(lost())
++      .mockRejectedValueOnce(answered(404, 'NOT_FOUND'));
++    t.pending.mockResolvedValue({ files: [{ id: 'f1', status: 'scanning' }] });
++    await expect(uploadFile(t.client, photo(), t.options)).resolves.toEqual({ fileId: 'f1' });
++    expect(t.pending).toHaveBeenCalledWith({ fileIds: ['f1'] });
++    expect(sent).toHaveLength(1);
++    expect(t.shares.at(-1)).toBe(1);
++  });
++
++  it('does not count it as done when the file is not there', async () => {
++    const t = setup();
++    t.uploadComplete
++      .mockRejectedValueOnce(lost())
++      .mockRejectedValueOnce(answered(404, 'NOT_FOUND'));
++    expect((await failed(uploadFile(t.client, photo(), t.options))).code).toBe('upload_refused');
++  });
++
++  it('stopped in the middle of the PUT ends it at once', async () => {
++    const t = setup();
++    const stop = new AbortController();
++    puts = ['hang'];
++    const upload = uploadFile(t.client, photo(), {
++      ...t.options,
++      signal: stop.signal,
++      onProgress: (share) => {
++        if (share > 0) stop.abort();
++      },
++    });
++    expect((await failed(upload)).code).toBe('stopped');
++    expect(sent).toHaveLength(1);
++    expect(sent[0]?.aborted).toBe(true);
++    expect(t.uploadComplete).not.toHaveBeenCalled();
++    expect(t.waits).toEqual([]);
++  });
++
++  it('stopped during a pause is not tried again', async () => {
++    const t = setup();
++    const stop = new AbortController();
++    puts = ['broken'];
++    const upload = uploadFile(t.client, photo(), {
++      ...t.options,
++      signal: stop.signal,
++      wait: async () => stop.abort(),
++    });
++    expect((await failed(upload)).code).toBe('stopped');
++    expect(sent).toHaveLength(1);
++  });
++
++  it('stopped before it begins calls nothing', async () => {
++    const t = setup();
++    const stop = new AbortController();
++    stop.abort();
++    const upload = uploadFile(t.client, photo(), { ...t.options, signal: stop.signal });
++    expect((await failed(upload)).code).toBe('stopped');
++    expect(t.uploadStart).not.toHaveBeenCalled();
++  });
++
++  it.each([0, 25 * 1024 * 1024 + 1])('of %i bytes is file_size and calls nothing', async (size) => {
++    const t = setup();
++    const file = photo();
++    Object.defineProperty(file, 'size', { value: size });
++    expect((await failed(uploadFile(t.client, file, t.options))).code).toBe('file_size');
++    expect(t.uploadStart).not.toHaveBeenCalled();
++  });
++});

@@ -4,6 +4,33 @@
 
 A module can take an uploaded file into its own keeping, so that no record can claim it and no sweep removes it, and give it up again. Nothing uses it yet; the photos of a checklist follow in S07b, and parts 52 and 54 use the same two functions.
 
+## Begin here: a draft exists, nothing of it was ever run
+
+Another agent wrote this step ahead in a second work copy, by reading only, on the drafts of the steps before it: `git apply --3way --exclude='autobuild/*' autobuild/failed/TPREP1S07-ahead.patch`. It is a draft, not a finished step. Where an earlier step was changed since, the code in the tree wins. Read the draft against this brief, repair it, run everything the brief and the notes name, and judge its decisions: those you keep become `Decision:` lines.
+- **To be settled here, not left open:** the draft says a file that was released and swept within 10 minutes of its upload start can get its bytes back through the still-valid upload link, and nothing removes them then. Acceptance point 7 (nothing is left after an erasure) forbids that. Find how the store and the sweep can close it (for example a last look at the object after the link has ended), test it, and say in the report what is guaranteed.
+- The sweep text of `docs/ARCHITECTURE.md` is to be brought up to date.
+
+Its notes, as written then ("System_infra", "scratchpad" and "uncommitted" there mean the second work copy):
+
+> TPREP1S07 is written in /home/user/tprep1-next, uncommitted. **Nothing was tested**: I ran only biome on the changed code files and tsc for `packages/server/src`, `packages/records/src` and the changed tests. Those are clean, apart from tsc errors in test code I did not change (`scan-job.test.ts:391`, `print/support.ts`, `procedures/support.ts`, `inbox/support.ts`).
+> **New:** `packages/server/src/files/take.ts`, `packages/server/test/files/take.test.ts`.
+> **Changed source:** `packages/server/src/{jobs/file-jobs.ts,jobs/print-outputs-cleanup.ts,inbox/media.ts}`, `files/system-file.ts` (comment only), `packages/records/src/store/attachments.ts`, `docs/contracts/records.md` (1.8, 6.8), `docs/DECISIONS.md` (3 decision lines, 1 CONTRACT line).
+> **Changed tests:** `packages/server/test/files/{jobs-support,sweep-job.test,scan-job.test,attachments.test}.ts`, `packages/server/test/{inbox/media,print/cleanup}.test.ts`, `packages/records/test/attachments/attachments.test.ts`. No existing assertion was changed.
+> **The builder must:**
+> 1. Run `pnpm contract:record`, which writes `tools/contract-frozen.json`. Then put the sha256 and date into the CONTRACT line; the sha is a placeholder, so the frozen check stays red until then.
+> 2. Run the brief's `pnpm test` paths plus `packages/server/test/print packages/server/test/usage-sweep packages/server/test/intake packages/server/test/isolation/kept-files.test.ts`, and the frozen `packages/records/test/contract`.
+> 3. Run `node tools/checks/frozen.mjs`, `tools/verify.mjs --only typecheck|lint|check`, the full verify, and then the count baseline.
+> **Watch when running:** the lock-waiting tests (`meeting` in `take.test.ts`), the 14-case refusal test against the 5 s limit, and the bundle test. None of the SQL has been executed.
+> **Decisions:**
+> - `by` is a user id or `{ holder, id }`. A holder's `giveUp` updates its own rows before the file rows are locked, so "in the same update" is one transaction with two statements.
+> - An id named twice is refused. `releaseFiles` answers a count, and `heldFileStored` throws `unknown_file` if the file was let go.
+> - `HELD` in `file-jobs.ts` still counts a file its record let go, because existing tests keep those for 30 days. Only a module's let-go file stops being held.
+> - The rule `released` runs first and removes bytes before the row. `EXPIRED` and `SCAN_TIMED_OUT` now also ask for `deleted_at is null`, so swept files are not reported again.
+> **Outside "Owns":** `print-outputs-cleanup.ts` (the undo of a stopped attach) would have turned a file a module took back into a print output and removed its bytes on expiry. I added `attached_at is null` there, with a test.
+> **Brief against code:** it names four other places that take "held" as `record_id` alone, and the print cleanup is one more. "Form of design 4" for `registerFileHolder` is not in the design, so its form is mine.
+> **Left open:** a file released and swept within 10 minutes of its upload start could get its bytes back through the still-valid upload link, and nothing would remove them. The brief wants removal at the next sweep, so I left it. The sweep text in `docs/ARCHITECTURE.md` (about line 5589, and the table row at 5648) is now incomplete; I did not touch it.
+> I noticed no fault in the earlier steps' code; I read only the parts this step touches.
+
 ## Read
 
 - `autobuild/steps/TPREP1-common.md`; `docs/design/part-50.md` section 4 "Files" and "Guard", 13 attack 7, 21; `autobuild/SPEC.md` Q50.107

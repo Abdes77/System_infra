@@ -1,0 +1,3539 @@
+diff --git a/.dependency-cruiser.cjs b/.dependency-cruiser.cjs
+index 29eafe5e86..af7bb8f7c1 100644
+--- a/.dependency-cruiser.cjs
++++ b/.dependency-cruiser.cjs
+@@ -244,6 +244,7 @@ const allowed = {
+     T('units'),
+     // Types only (`import type`): the package loads pdf.js and a canvas.
+     T('intake-docs'),
++    T('preparation'),
+   ],
+   'packages/api-contract-admin': [T('api-contract'), T('config')],
+   'packages/server-admin': [
+diff --git a/apps/admin/src/views/tenants/plan.tsx b/apps/admin/src/views/tenants/plan.tsx
+index 3146eadcd1..bfe4f7a02f 100644
+--- a/apps/admin/src/views/tenants/plan.tsx
++++ b/apps/admin/src/views/tenants/plan.tsx
+@@ -2,7 +2,12 @@
+ // on, an override off) and the limits. Changes need `plans.write`; every change is one call of
+ // `overrides.*` and reaches the client server within its 30 s cache time.
+ import type { Overrides } from '@erp/api-contract-admin';
+-import { CONFIG_LIMIT_KEYS, DEFAULT_CONFIG_LIMITS, isLimitValue } from '@erp/config';
++import {
++  CHECKLIST_TEMPLATES_LIMIT,
++  CONFIG_LIMIT_KEYS,
++  DEFAULT_CONFIG_LIMITS,
++  isLimitValue,
++} from '@erp/config';
+ import { useTranslation } from '@erp/i18n';
+ import {
+   Button,
+@@ -23,15 +28,21 @@ import { overridesQuery } from './overrides-query';
+ type Feature = Overrides['features'][number];
+ type Limit = Overrides['limits'][number];
+ 
+-/** The fair-use limits of the configuration with the default each one has (configuration.md §6.7). */
+-const DEFAULTS: Record<string, number> = Object.fromEntries(
+-  (Object.keys(CONFIG_LIMIT_KEYS) as (keyof typeof CONFIG_LIMIT_KEYS)[]).map((member) => [
+-    CONFIG_LIMIT_KEYS[member],
+-    DEFAULT_CONFIG_LIMITS[member],
+-  ]),
+-);
++/**
++ * The limits with a default of their own: the fair-use limits of the configuration
++ * (configuration.md §6.7) and the number of checklist templates.
++ */
++const DEFAULTS: Record<string, number> = {
++  ...Object.fromEntries(
++    (Object.keys(CONFIG_LIMIT_KEYS) as (keyof typeof CONFIG_LIMIT_KEYS)[]).map((member) => [
++      CONFIG_LIMIT_KEYS[member],
++      DEFAULT_CONFIG_LIMITS[member],
++    ]),
++  ),
++  [CHECKLIST_TEMPLATES_LIMIT.key]: CHECKLIST_TEMPLATES_LIMIT.default,
++};
+ 
+-/** The limits the answer lists and, always, the four configuration ones at their default. */
++/** The limits the answer lists and, always, those of `DEFAULTS` at their default. */
+ function withDefaults(limits: readonly Limit[]): Limit[] {
+   const known = new Set(limits.map((l) => l.key));
+   const added: Limit[] = Object.entries(DEFAULTS)
+@@ -40,7 +51,7 @@ function withDefaults(limits: readonly Limit[]): Limit[] {
+   const shown = limits.map((l) => {
+     const fallback = DEFAULTS[l.key];
+     const set = l.override ?? l.plan;
+-    // A configuration limit that does not count is as good as unset (`configLimitsOf`).
++    // A limit with a default that does not count is as good as unset (`limitOr`).
+     return fallback !== undefined && !isLimitValue(set) ? { ...l, effective: fallback } : l;
+   });
+   return [...shown, ...added].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 169626dbb7..3840bd000d 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -3135,6 +3135,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `notifications` (feature `notifications.inbox`, grant `customize`) | `defaultsGet`, `defaultsSet` (the workspace defaults per kind, the kind's own default where none is set; `locked` makes them apply to everyone) |
+ | `push` (feature `notifications.push`) | `subscribe`, `unsubscribe` (the caller's own devices only; an endpoint is stored only on a host of `PUSH_HOSTS` whose addresses are public, else `VALIDATION` code `push_host`, and only with the VAPID variables set, else `push_off`; an endpoint another member registered moves to the caller; a support session is refused with `FORBIDDEN`) |
+ | `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
++| `checklists.templates` (feature `checklists.core`) | `list`, `get` (track TPREP1, docs/design/part-50.md 6.1: the templates a checklist is started from, archived ones too, and those of the registered origins that have no row yet (`id` null, `originKey` set); any member; `get` takes `{ id }` or `{ originKey }` and answers the live document and the draft) |
++| `checklists.templates` (feature `checklists.core`, grant `customize`) | `save`, `publish`, `archive`, `takeOrigin` (each with a `commandId` and `expectedVersion`, a stale one `CONFLICT` with the reason `version`; `save` writes the one draft, `publish` a version that never changes, `keys_changed` for a key with another meaning; at most `checklists.templates` not archived, 200, else `too_large`) |
+ | `billing` (lock-exempt) | `status`, `portal`, `checkout` |
+ | `billing` (lock-exempt, feature `billing.self_service`) | `plans`, `preview`, `change` |
+ | `changes` (feature `changes.feed`, no grant) | `since` (track T06A, docs/design/part-06.md 2.2, 2.5, 4.1: `{ cursor }`, at most 120 characters; answers `cursor`, `reset`, `all`, `types` (per record type the caller may read, the changed ids `getMany` of the caller's own store returned, at most 200, with `partial`), `subjects`, `permissionsVersion`, `configVersion` and `pollSeconds`; `packages/server/src/feed/`) |
+diff --git a/packages/api-contract/src/contract/checklists.ts b/packages/api-contract/src/contract/checklists.ts
+new file mode 100644
+index 0000000000..5f82fec79d
+--- /dev/null
++++ b/packages/api-contract/src/contract/checklists.ts
+@@ -0,0 +1,128 @@
++// `checklists`: checklists on any record (docs/design/part-50.md 6.1, track TPREP1), feature
++// `checklists.core`. `checklists.templates.*` are the templates a checklist is started from: any
++// member reads them, an administrator (grant `customize`) writes a draft, publishes it as a version
++// that never changes, archives a template and takes the document of its origin as a draft.
++//
++// `doc` is the document of `@erp/preparation` (`ChecklistDoc`) as plain JSON: the server judges it
++// with `parseChecklistDoc` and answers with the place of each fault (`doc.sections.0.items.1.key`).
++// An id of another workspace is `NOT_FOUND`, a stale `expectedVersion` `CONFLICT` with the reason
++// `version`: the client reads the template again. No answer holds a person's id.
++import { z } from 'zod';
++import { procedure } from '../meta.ts';
++import { jsonObjectSchema, localizedTextSchema } from '../schemas/config.ts';
++
++const member = { feature: 'checklists.core', scope: 'tenant' } as const;
++const admin = { ...member, grant: 'customize' } as const;
++
++/** The most record types, and the most classes, one template names. */
++export const CHECKLIST_OFFER_MAX = 100;
++/** Characters of a class key and of an origin key. */
++export const CHECKLIST_CLASS_KEY_MAX = 100;
++export const CHECKLIST_ORIGIN_KEY_MAX = 200;
++
++/** A template without its document. */
++export const checklistTemplateSchema = z.object({
++  /** Null for a template of an origin that nobody used or changed yet: `originKey` names it. */
++  id: z.string().nullable(),
++  originKey: z.string().nullable(),
++  name: localizedTextSchema,
++  /** The record types it is offered for; none: every type. */
++  typeIds: z.array(z.string()),
++  /** The classes it is offered for; none: every class. */
++  classKeys: z.array(z.string()),
++  /** `origin`: it came with the platform, a pack or a module; `company`: written here. */
++  from: z.enum(['company', 'origin']),
++  /** A template of an origin of which the company has published a version of its own. */
++  changed: z.boolean(),
++  /** The origin has another document than the one this template last took from it. */
++  newerOrigin: z.boolean(),
++  /** For `expectedVersion`; null for one that is not written yet. */
++  version: z.number().int().nullable(),
++  /** The published version that new checklists take; null before the first one. */
++  live: z.object({ id: z.string(), number: z.number().int() }).nullable(),
++  /** There is a draft that is not published. */
++  draft: z.boolean(),
++  archived: z.boolean(),
++});
++
++const change = z.object({
++  commandId: z.string(),
++  id: z.string(),
++  expectedVersion: z.number().int().min(1),
++});
++const originKey = z.string().min(1).max(CHECKLIST_ORIGIN_KEY_MAX);
++
++export const checklists = {
++  templates: {
++    /**
++     * Every template of the workspace, archived ones too, and those of the origins that are not
++     * written yet.
++     */
++    list: procedure({ ...member, effect: 'read' }).output(
++      z.object({ templates: z.array(checklistTemplateSchema) }),
++    ),
++
++    /**
++     * One template with the document of its live version and its draft. An origin that is not
++     * written yet answers its own document as `doc`.
++     */
++    get: procedure({ ...member, effect: 'read' })
++      .input(z.union([z.strictObject({ id: z.string() }), z.strictObject({ originKey })]))
++      .output(
++        z.object({
++          template: checklistTemplateSchema,
++          doc: jsonObjectSchema.nullable(),
++          draft: jsonObjectSchema.nullable(),
++        }),
++      ),
++
++    /**
++     * Writes the draft. `expectedVersion` null makes a new template with the `id` the client made
++     * (`too_large` at the limit `checklists.templates`). The name and where the template is offered
++     * hold at once; the document holds from `publish` on.
++     */
++    save: procedure({ ...admin, effect: 'change' })
++      .input(
++        z.object({
++          commandId: z.string(),
++          id: z.string(),
++          expectedVersion: z.number().int().min(1).nullable(),
++          name: localizedTextSchema,
++          typeIds: z.array(z.string()).max(CHECKLIST_OFFER_MAX),
++          classKeys: z
++            .array(z.string().min(1).max(CHECKLIST_CLASS_KEY_MAX))
++            .max(CHECKLIST_OFFER_MAX),
++          doc: jsonObjectSchema,
++        }),
++      )
++      .output(checklistTemplateSchema),
++
++    /**
++     * Makes the draft the live version. A document that was published before gets no second version.
++     * `keys_changed` names each item or option whose key meant something else in a published
++     * version.
++     */
++    publish: procedure({ ...admin, effect: 'change' })
++      .input(change)
++      .output(checklistTemplateSchema),
++
++    /** Hides the template from starting, or brings it back; checklists under way keep it. */
++    archive: procedure({ ...admin, effect: 'change' })
++      .input(change.extend({ archived: z.boolean() }))
++      .output(checklistTemplateSchema),
++
++    /**
++     * Takes the present document of the origin as the draft, in the place of a draft that is
++     * there. `expectedVersion` null: only when no draft and no version of the company's own is there.
++     */
++    takeOrigin: procedure({ ...admin, effect: 'change' })
++      .input(
++        z.object({
++          commandId: z.string(),
++          originKey,
++          expectedVersion: z.number().int().min(1).nullable(),
++        }),
++      )
++      .output(checklistTemplateSchema),
++  },
++};
+diff --git a/packages/api-contract/src/contract/index.ts b/packages/api-contract/src/contract/index.ts
+index c5738eb9bb..0fd3eb98f6 100644
+--- a/packages/api-contract/src/contract/index.ts
++++ b/packages/api-contract/src/contract/index.ts
+@@ -13,6 +13,7 @@ import { billing } from './billing.ts';
+ import { branding } from './branding.ts';
+ import { builder } from './builder.ts';
+ import { changes } from './changes.ts';
++import { checklists } from './checklists.ts';
+ import { comments } from './comments.ts';
+ import { config } from './config.ts';
+ import { connections } from './connections.ts';
+@@ -82,6 +83,7 @@ export const contract = {
+   notifications,
+   push,
+   comments,
++  checklists,
+   emailDomains,
+   emailSenders,
+   emailSettings,
+diff --git a/packages/api-contract/test/contract.test.ts b/packages/api-contract/test/contract.test.ts
+index 2a26e28e34..ed7bc55533 100644
+--- a/packages/api-contract/test/contract.test.ts
++++ b/packages/api-contract/test/contract.test.ts
+@@ -203,7 +203,7 @@ describe('tenant contract', () => {
+ });
+ 
+ describe('feature keys', () => {
+-  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the intake key intake.core, then the tenant payments key payments.tenant, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable, intake.airtable_token, intake.notion and intake.jobber, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, then the staff-only key lifecycle.auto_delete, then the period lock key finance.periods, then the voice key assistant.voice, then the import key intake.monday, then the document intake key intake.documents, then the share key assistant.share, then the import keys intake.google_sheets and intake.google_contacts, then the import key intake.microsoft_contacts, re-exported unchanged from @erp/config', () => {
++  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the intake key intake.core, then the tenant payments key payments.tenant, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable, intake.airtable_token, intake.notion and intake.jobber, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, then the staff-only key lifecycle.auto_delete, then the period lock key finance.periods, then the voice key assistant.voice, then the import key intake.monday, then the document intake key intake.documents, then the share key assistant.share, then the import keys intake.google_sheets and intake.google_contacts, then the import key intake.microsoft_contacts, then the checklist key checklists.core, re-exported unchanged from @erp/config', () => {
+     expect(FEATURES).toBe(CONFIG_FEATURES);
+     expect(FEATURES.map((f) => f.key)).toEqual([
+       'core',
+@@ -318,6 +318,7 @@ describe('feature keys', () => {
+       'intake.google_sheets',
+       'intake.google_contacts',
+       'intake.microsoft_contacts',
++      'checklists.core',
+     ]);
+     for (const f of FEATURES) {
+       expect(f.key).toMatch(/^[a-z][a-z0-9_.]{0,39}$/);
+diff --git a/packages/config/src/feature-keys.ts b/packages/config/src/feature-keys.ts
+index 065202e5e4..23cca53635 100644
+--- a/packages/config/src/feature-keys.ts
++++ b/packages/config/src/feature-keys.ts
+@@ -116,6 +116,7 @@ const KEYS = [
+   'intake.google_sheets',
+   'intake.google_contacts',
+   'intake.microsoft_contacts',
++  'checklists.core',
+ ] as const;
+ 
+ export type FeatureKey = (typeof KEYS)[number];
+diff --git a/packages/config/src/features.ts b/packages/config/src/features.ts
+index dd5b7f7d3c..b50f0c59da 100644
+--- a/packages/config/src/features.ts
++++ b/packages/config/src/features.ts
+@@ -547,6 +547,11 @@ export const FEATURES = [
+     description:
+       "Reading a person's Outlook contacts for an import, signed in at Microsoft and never writing; off unless granted",
+   },
++  {
++    key: 'checklists.core',
++    description:
++      'Checklists on any record: templates the company writes and publishes, filled in with photos and kept; off unless granted',
++  },
+ ] as const satisfies readonly FeatureInfo[];
+ 
+ /** Does not compile while a key of `./feature-keys.ts` has no entry above; the error names it. */
+diff --git a/packages/config/src/index.ts b/packages/config/src/index.ts
+index d19de7aa41..3a9cfde2ee 100644
+--- a/packages/config/src/index.ts
++++ b/packages/config/src/index.ts
+@@ -46,8 +46,10 @@ export {
+ export { nodesOf } from './format/refs.ts';
+ export { INTAKE_LIMITS, type IntakeLimits, intakeLimitsOf } from './intake-limits.ts';
+ export {
++  CHECKLIST_TEMPLATES_LIMIT,
+   CONFIG_LIMIT_KEYS,
+   type ConfigLimits,
++  checklistTemplatesLimitOf,
+   configLimitsOf,
+   DEFAULT_CONFIG_LIMITS,
+   isLimitValue,
+diff --git a/packages/config/src/limits.ts b/packages/config/src/limits.ts
+index 070362f17f..530b872bd4 100644
+--- a/packages/config/src/limits.ts
++++ b/packages/config/src/limits.ts
+@@ -57,3 +57,15 @@ export function configLimitsOf(limits: Readonly<Record<string, number>>): Config
+     navDepth: pick('navDepth'),
+   };
+ }
++
++/** The checklist templates a tenant may have that are not archived (docs/design/part-50.md 12). */
++export const CHECKLIST_TEMPLATES_LIMIT = { key: 'checklists.templates', default: 200 } as const;
++
++/** How many checklist templates that are not archived a tenant may have. */
++export const checklistTemplatesLimitOf = (limits: Readonly<Record<string, number>>): number =>
++  limitOr(
++    Object.hasOwn(limits, CHECKLIST_TEMPLATES_LIMIT.key)
++      ? limits[CHECKLIST_TEMPLATES_LIMIT.key]
++      : undefined,
++    CHECKLIST_TEMPLATES_LIMIT.default,
++  );
+diff --git a/packages/config/test/limits.test.ts b/packages/config/test/limits.test.ts
+index 460aea97cd..cb537ebe46 100644
+--- a/packages/config/test/limits.test.ts
++++ b/packages/config/test/limits.test.ts
+@@ -1,13 +1,15 @@
+ // The fair-use limits (T04S12, configuration.md §6.7): the four numbers that were rules of the
+ // format are limits of the plan, checked where a tenant writes (`applyOps`, owner `tenant`) and
+-// never when a document is read.
++// never when a document is read. Beside them the number of checklist templates (TPREP1S03).
+ import { afterAll, describe, expect, it } from 'vitest';
+ import {
+   applyOps,
++  CHECKLIST_TEMPLATES_LIMIT,
+   CONFIG_LIMIT_KEYS,
+   type ConfigDoc,
+   type ConfigLayer,
+   type ConfigLimits,
++  checklistTemplatesLimitOf,
+   configLimitsOf,
+   DEFAULT_CONFIG_LIMITS,
+   type DraftOp,
+@@ -113,6 +115,20 @@ function tooLarge(fn: () => unknown, key: string): void {
+   expect(issues[0]?.message).toContain(key);
+ }
+ 
++describe('checklistTemplatesLimitOf', () => {
++  it('is 200, or what the plan or an override says when it counts', () => {
++    const { key } = CHECKLIST_TEMPLATES_LIMIT;
++    expect(CHECKLIST_TEMPLATES_LIMIT).toEqual({ key: 'checklists.templates', default: 200 });
++    expect(checklistTemplatesLimitOf({})).toBe(200);
++    expect(checklistTemplatesLimitOf({ [key]: 350 })).toBe(350);
++    expect(checklistTemplatesLimitOf({ [key]: 0 })).toBe(0);
++    for (const none of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
++      expect(checklistTemplatesLimitOf({ [key]: none }), String(none)).toBe(200);
++    }
++    expect(checklistTemplatesLimitOf(Object.create({ [key]: 7 }))).toBe(200);
++  });
++});
++
+ describe('configLimitsOf', () => {
+   it('has the defaults and the four keys', () => {
+     expect(DEFAULT_CONFIG_LIMITS).toEqual({
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 9e51c001f2..8a81e45059 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -4746,6 +4746,16 @@
+           "get": "⟦Šĥöŵ ţĥé šţáţé öƒ ţĥé Šţŕíþé áççöüñţ⟧",
+           "disconnect": "⟦Ðíšçöññéçţ ţĥé Šţŕíþé áççöüñţ⟧"
+         }
++      },
++      "checklists": {
++        "templates": {
++          "list": "⟦Ļíšţ ţĥé çĥéçķļíšţš ţĥáţ çáñ ƀé šţáŕţéð⟧",
++          "get": "⟦Šĥöŵ á çĥéçķļíšţ áñð íţš þöíñţš⟧",
++          "save": "⟦Šáṽé á ðŕáƒţ öƒ á çĥéçķļíšţ⟧",
++          "publish": "⟦Þüƀļíšĥ á çĥéçķļíšţ⟧",
++          "archive": "⟦Åŕçĥíṽé á çĥéçķļíšţ öŕ ƀŕíñĝ íţ ƀáçķ⟧",
++          "takeOrigin": "⟦Ţáķé ţĥé íñðüšţŕý'š ṽéŕšíöñ öƒ á çĥéçķļíšţ áš á ðŕáƒţ⟧"
++        }
+       }
+     },
+     "card": {
+@@ -5005,7 +5015,12 @@
+       "screen": "⟦Šçŕééñ⟧",
+       "to": "⟦Šĥáŕéð ƀý⟧",
+       "emails": "⟦Éɱáíļ áððŕéššéš⟧",
+-      "createdAt": "⟦Çŕéáţéð⟧"
++      "createdAt": "⟦Çŕéáţéð⟧",
++      "checklistTemplate": "⟦Çĥéçķļíšţ⟧",
++      "newOne": "⟦á ñéŵ öñé⟧",
++      "typeIds": "⟦Öƒƒéŕéð ƒöŕ⟧",
++      "classKeys": "⟦Öƒƒéŕéð ƒöŕ ţĥé çļáššéš⟧",
++      "doc": "⟦Šéçţíöñš áñð þöíñţš⟧"
+     },
+     "statement": {
+       "create": "⟦Ţö ƀé çŕéáţéð: {{what}}.⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 8391eadc32..681b6aef11 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -4746,6 +4746,16 @@
+           "get": "Show the state of the Stripe account",
+           "disconnect": "Disconnect the Stripe account"
+         }
++      },
++      "checklists": {
++        "templates": {
++          "list": "List the checklists that can be started",
++          "get": "Show a checklist and its points",
++          "save": "Save a draft of a checklist",
++          "publish": "Publish a checklist",
++          "archive": "Archive a checklist or bring it back",
++          "takeOrigin": "Take the industry's version of a checklist as a draft"
++        }
+       }
+     },
+     "card": {
+@@ -5005,7 +5015,12 @@
+       "screen": "Screen",
+       "to": "Shared by",
+       "emails": "Email addresses",
+-      "createdAt": "Created"
++      "createdAt": "Created",
++      "checklistTemplate": "Checklist",
++      "newOne": "a new one",
++      "typeIds": "Offered for",
++      "classKeys": "Offered for the classes",
++      "doc": "Sections and points"
+     },
+     "statement": {
+       "create": "To be created: {{what}}.",
+diff --git a/packages/permissions/test/matrix/part-50-oracle.ts b/packages/permissions/test/matrix/part-50-oracle.ts
+new file mode 100644
+index 0000000000..391f50e678
+--- /dev/null
++++ b/packages/permissions/test/matrix/part-50-oracle.ts
+@@ -0,0 +1,64 @@
++// The cases of the permission matrix of checklists (track TPREP1; docs/design/part-50.md 6.1;
++// autobuild/SPEC.md Q50.103; KPI K2 beside the frozen `../contract/matrix.test.ts`) and what each
++// of them must answer. Written from the rules as they are stated, not from the contract, the request
++// path or the handlers, and it imports nothing:
++//
++//   - any member reads the templates (`list`, `get`);
++//   - writing a draft, publishing, archiving and taking the origin's document need the grant
++//     `customize`; no other grant of a builder replaces it;
++//   - without the feature `checklists.core` none of the procedures is there;
++//   - a workspace that does not pay the platform is read-only first (`restricted`) and then shut,
++//     which comes before every other question;
++//   - a support session may what the person may whose session it is.
++export const READS = ['list', 'get'] as const;
++export const CHANGES = ['save', 'publish', 'archive', 'takeOrigin'] as const;
++export type TemplateRead = (typeof READS)[number];
++export type TemplateChange = (typeof CHANGES)[number];
++export type TemplateProcedure = TemplateRead | TemplateChange;
++/** `builder`: every grant there is but `customize`. */
++export const GRANTS = ['customize', 'builder', 'none'] as const;
++export type GrantOf = (typeof GRANTS)[number];
++export const SESSIONS = ['member', 'support'] as const;
++export type SessionKind = (typeof SESSIONS)[number];
++export const FEATURE = ['on', 'off'] as const;
++export const STAGES = ['open', 'restricted', 'shut'] as const;
++
++/** A workspace at one moment. */
++export interface Setting {
++  stage: (typeof STAGES)[number];
++  feature: (typeof FEATURE)[number];
++}
++export interface TemplateCase extends Setting {
++  procedure: TemplateProcedure;
++  grant: GrantOf;
++  session: SessionKind;
++}
++/** `ok`, or the code of the refusal. */
++export type TemplateOutcome =
++  | 'ok'
++  | 'NOT_FOUND'
++  | 'FORBIDDEN'
++  | 'TENANT_READ_ONLY'
++  | 'TENANT_LOCKED';
++
++export const SETTINGS: readonly Setting[] = STAGES.flatMap((stage) =>
++  FEATURE.map((feature) => ({ stage, feature })),
++);
++
++export const casesOf = (setting: Setting): TemplateCase[] =>
++  [...READS, ...CHANGES].flatMap((procedure) =>
++    GRANTS.flatMap((grant) =>
++      SESSIONS.map((session) => ({ ...setting, procedure, grant, session })),
++    ),
++  );
++
++export const isChange = (procedure: TemplateProcedure): procedure is TemplateChange =>
++  (CHANGES as readonly string[]).includes(procedure);
++
++export function expectedAnswer(c: TemplateCase): TemplateOutcome {
++  if (c.stage === 'shut') return 'TENANT_LOCKED';
++  if (c.stage === 'restricted' && isChange(c.procedure)) return 'TENANT_READ_ONLY';
++  if (c.feature === 'off') return 'NOT_FOUND';
++  if (isChange(c.procedure) && c.grant !== 'customize') return 'FORBIDDEN';
++  return 'ok';
++}
+diff --git a/packages/permissions/test/matrix/part-50.test.ts b/packages/permissions/test/matrix/part-50.test.ts
+new file mode 100644
+index 0000000000..70c8636c67
+--- /dev/null
++++ b/packages/permissions/test/matrix/part-50.test.ts
+@@ -0,0 +1,130 @@
++// The permission matrix of checklists (track TPREP1, step TPREP1S03; KPI K2): the six procedures
++// `checklists.templates.*` as each of three roles, in a member's and in a support session, with the
++// feature on and off, in each stage of a workspace that does not pay the platform. What each must
++// answer is ./part-50-oracle.ts. The calls go through the whole client app with real sessions.
++//
++// One workspace: everybody signs in once. For each setting (stage, feature) its 36 calls are made
++// and every case judges the answer to its own. Each change has a template to itself, written before
++// by the store, so afterwards the tables show for each case whether it changed anything: exactly the
++// allowed ones did. `takeOrigin` has one template for all, its version read before each call.
++import { newId } from '@erp/db/id';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import {
++  publishTemplate,
++  readTemplate,
++  saveTemplate,
++} from '../../../server/src/checklists/index.ts';
++import { testApp } from '../../../server/src/testing.ts';
++import {
++  type ChecklistOffice,
++  checklistOffice,
++  docOf,
++  newTemplate,
++  point,
++  setChecklists,
++} from '../../../server/test/checklists/support.ts';
++import { supportSession } from '../../../server/test/device/support.ts';
++import type { Workspace } from '../../../server/test/procedures/support.ts';
++import { removeSupportStaff } from '../../../server/test/support/staff-member.ts';
++import { setStage } from '../../../server/test/tenant-payments/support.ts';
++import { GRANT_KEYS } from '../../src/index.ts';
++import {
++  casesOf,
++  expectedAnswer,
++  GRANTS,
++  type GrantOf,
++  isChange,
++  SETTINGS,
++  type TemplateCase,
++} from './part-50-oracle.ts';
++
++const ORIGIN = 'neutral.arrival';
++
++let office: ChecklistOffice<GrantOf>;
++const support = {} as Record<GrantOf, { cookie: string }>;
++
++const keyOf = (c: TemplateCase) => `${c.procedure} ${c.grant} ${c.session}`;
++const admin = () => ({
++  ...{ db: office.db, schema: { types: [] }, limits: { 'checklists.templates': 10_000 } },
++  actor: { userId: null, staffId: null, requestId: 'k2-checklists' },
++});
++
++/** A template with a published version 1 and a draft; its version is 3. */
++async function ownTemplate(): Promise<string> {
++  const input = newTemplate();
++  await saveTemplate(admin(), input);
++  await publishTemplate(admin(), { commandId: newId(), id: input.id, expectedVersion: 1 });
++  const doc = docOf(point('damage'), point('keys'));
++  await saveTemplate(admin(), { ...input, commandId: newId(), expectedVersion: 2, doc });
++  return input.id;
++}
++const originNow = async () => (await readTemplate(office.db, { originKey: ORIGIN })).template;
++
++beforeAll(async () => {
++  const others = GRANT_KEYS.filter((key) => key !== 'customize');
++  office = await checklistOffice({
++    customize: { customize: true },
++    builder: Object.fromEntries(others.map((key) => [key, true])),
++    none: {},
++  });
++  const app = testApp();
++  for (const grant of GRANTS) {
++    support[grant] = await supportSession(app, office.users[grant], office as unknown as Workspace);
++  }
++}, 30_000);
++// One place removes the staff members `supportSession` made for this file.
++afterAll(removeSupportStaff);
++
++it('has at least 216 cases', () => {
++  const cases = SETTINGS.flatMap(casesOf);
++  expect(cases.length).toBeGreaterThanOrEqual(216);
++  // The model says yes and each kind of no.
++  expect(new Set(cases.map(expectedAnswer)).size).toBe(5);
++});
++
++describe.each(SETTINGS)('stage $stage, feature $feature', (setting) => {
++  const cases = casesOf(setting);
++  const answers = new Map<string, string>();
++  /** By case: whether the template it was about is another one than before. */
++  const changed = new Map<string, boolean>();
++
++  beforeAll(async () => {
++    await setChecklists(office.tenantId, setting.feature === 'on');
++    const templates = new Map<string, string>();
++    for (const c of cases) templates.set(keyOf(c), await ownTemplate());
++    await setStage(office.tenantId, setting.stage === 'open' ? 'ok' : setting.stage);
++    // A new app: one keeps the state of a tenant for half a minute.
++    const app = testApp();
++    for (const c of cases) {
++      const id = templates.get(keyOf(c)) as string;
++      const stateOf = async () =>
++        c.procedure === 'takeOrigin'
++          ? originNow()
++          : (await readTemplate(office.db, { id })).template;
++      const before = await stateOf();
++      const change = { commandId: newId(), id, expectedVersion: 3 };
++      const input = {
++        list: undefined,
++        get: { id },
++        save: { ...newTemplate({ name: { en: 'Renamed' } }), ...change },
++        publish: change,
++        archive: { ...change, archived: true },
++        takeOrigin: {
++          ...{ commandId: newId(), originKey: ORIGIN, expectedVersion: before.version },
++        },
++      }[c.procedure];
++      const session = c.session === 'member' ? office.sessions[c.grant] : support[c.grant];
++      const res = await app
++        .as(session, office.host)
++        .call(`checklists.templates.${c.procedure}`, input);
++      const { code } = (res.data ?? {}) as { code?: string };
++      answers.set(keyOf(c), res.status === 200 ? 'ok' : (code ?? String(res.status)));
++      changed.set(keyOf(c), (await stateOf()).version !== before.version);
++    }
++  }, 60_000);
++
++  it.each(cases)('$procedure as $grant in a $session session', (c) => {
++    expect(answers.get(keyOf(c))).toBe(expectedAnswer(c));
++    expect(changed.get(keyOf(c))).toBe(isChange(c.procedure) && expectedAnswer(c) === 'ok');
++  });
++});
+diff --git a/packages/server/package.json b/packages/server/package.json
+index 9d3c2066f4..196fbd0330 100644
+--- a/packages/server/package.json
++++ b/packages/server/package.json
+@@ -60,6 +60,7 @@
+     "@erp/knowledge": "workspace:*",
+     "@erp/money": "workspace:*",
+     "@erp/permissions": "workspace:*",
++    "@erp/preparation": "workspace:*",
+     "@erp/print": "workspace:*",
+     "@erp/records": "workspace:*",
+     "@erp/scheduling": "workspace:*",
+diff --git a/packages/server/src/assistant/locales/en.json b/packages/server/src/assistant/locales/en.json
+index b0cf1f0987..01ccba3aad 100644
+--- a/packages/server/src/assistant/locales/en.json
++++ b/packages/server/src/assistant/locales/en.json
+@@ -375,6 +375,16 @@
+           "get": "Show the state of the Stripe account",
+           "disconnect": "Disconnect the Stripe account"
+         }
++      },
++      "checklists": {
++        "templates": {
++          "list": "List the checklists that can be started",
++          "get": "Show a checklist and its points",
++          "save": "Save a draft of a checklist",
++          "publish": "Publish a checklist",
++          "archive": "Archive a checklist or bring it back",
++          "takeOrigin": "Take the industry's version of a checklist as a draft"
++        }
+       }
+     },
+     "card": {
+@@ -634,7 +644,12 @@
+       "screen": "Screen",
+       "to": "Shared by",
+       "emails": "Email addresses",
+-      "createdAt": "Created"
++      "createdAt": "Created",
++      "checklistTemplate": "Checklist",
++      "newOne": "a new one",
++      "typeIds": "Offered for",
++      "classKeys": "Offered for the classes",
++      "doc": "Sections and points"
+     },
+     "statement": {
+       "create": "To be created: {{what}}.",
+diff --git a/packages/server/src/assistant/names.ts b/packages/server/src/assistant/names.ts
+index 559ded3233..b051480b12 100644
+--- a/packages/server/src/assistant/names.ts
++++ b/packages/server/src/assistant/names.ts
+@@ -322,6 +322,14 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
+       return { value: await withMentions(found.body), rows };
+     },
+     mentions: async (body) => ({ value: await withMentions(body) }),
++    checklistTemplate: async (id) => {
++      type Template = { id: string | null; originKey: string | null; name: Record<string, string> };
++      const { templates } = await call<{ templates: Template[] }>('checklists.templates.list');
++      const found = byId(templates, id) ?? byId(templates, id, 'originKey');
++      if (!found) return null;
++      // Two origins may give their checklists one name: the key says which one it is.
++      return nameOf(text(found.name), found.id === id ? undefined : [row('key', id)]);
++    },
+     fact: async (id) => {
+       const all = { includeArchived: true };
+       const { items } = await call<{ items: Listed[] }>('knowledge.items.list', all);
+diff --git a/packages/server/src/assistant/rules/checklists.ts b/packages/server/src/assistant/rules/checklists.ts
+new file mode 100644
+index 0000000000..d3c1b5e251
+--- /dev/null
++++ b/packages/server/src/assistant/rules/checklists.ts
+@@ -0,0 +1,69 @@
++// The rows of `checklists` (packages/api-contract/src/contract/checklists.ts). A template is the
++// company's own text and names no record; what it asks decides what people fill in from then on, so
++// each change is asked.
++import { defineRules } from './registry.ts';
++import type { CardOf, CardRow } from './types.ts';
++
++/** A new template has no name to read yet; without types or classes it is offered everywhere. */
++const saveCard: CardOf = async (_ctx, input, tools) => {
++  const given = input as Record<string, unknown>;
++  const rows: CardRow[] = [];
++  const used: string[] = [];
++  if (given.expectedVersion === null) {
++    rows.push({ labelKey: 'assistant:card.checklistTemplate', value: tools.own('newOne') });
++    used.push('id');
++  }
++  for (const member of ['typeIds', 'classKeys']) {
++    const list = given[member];
++    if (!Array.isArray(list) || list.length > 0) continue;
++    rows.push({ labelKey: `assistant:card.${member}`, value: tools.own('everything') });
++    used.push(member);
++  }
++  return { rows, used };
++};
++
++defineRules('checklists', {
++  'templates.list': {
++    class: 'read',
++    about: 'Lists the checklist templates: name, where each is offered, version, draft, archived.',
++    words: ['checklist', 'inspection', 'form', 'template'],
++    grounds: 'none',
++  },
++  'templates.get': {
++    class: 'read',
++    about: 'Shows one checklist template with its sections, its points and its draft.',
++    words: ['checklist', 'inspection', 'points', 'questions'],
++    grounds: 'none',
++  },
++  'templates.save': {
++    class: 'always',
++    about:
++      'Writes the draft of a checklist template, or a new template. Read the template first; publish it to use it.',
++    words: ['checklist', 'inspection', 'new', 'edit', 'points'],
++    repeat: 'command',
++    ids: { id: 'checklistTemplate', typeIds: 'type' },
++    card: saveCard,
++  },
++  'templates.publish': {
++    class: 'always',
++    about:
++      'Publishes the draft of a checklist template: new checklists use it, those under way keep theirs.',
++    words: ['checklist', 'inspection', 'release', 'activate'],
++    repeat: 'command',
++    ids: { id: 'checklistTemplate' },
++  },
++  'templates.archive': {
++    class: 'always',
++    about: 'Archives a checklist template so nobody can start it, or brings an archived one back.',
++    words: ['checklist', 'delete', 'hide', 'restore'],
++    repeat: 'command',
++    ids: { id: 'checklistTemplate' },
++  },
++  'templates.takeOrigin': {
++    class: 'always',
++    about: "Takes the industry's present version of a checklist as the draft of the template.",
++    words: ['checklist', 'update', 'original', 'industry'],
++    repeat: 'command',
++    ids: { originKey: 'checklistTemplate' },
++  },
++});
+diff --git a/packages/server/src/assistant/rules/index.ts b/packages/server/src/assistant/rules/index.ts
+index 849f150171..b1bbcd9b8b 100644
+--- a/packages/server/src/assistant/rules/index.ts
++++ b/packages/server/src/assistant/rules/index.ts
+@@ -12,6 +12,7 @@ import './billing.ts';
+ import './branding.ts';
+ import './builder.ts';
+ import './changes.ts';
++import './checklists.ts';
+ import './comments.ts';
+ import './config.ts';
+ import './connections.ts';
+diff --git a/packages/server/src/assistant/rules/types.ts b/packages/server/src/assistant/rules/types.ts
+index 7255c46c60..69f1e32392 100644
+--- a/packages/server/src/assistant/rules/types.ts
++++ b/packages/server/src/assistant/rules/types.ts
+@@ -90,6 +90,8 @@ export type IdKind =
+   | 'draft'
+   /** A screen the caller shared. */
+   | 'share'
++  /** A template of checklists, by its id or by the key of its origin. */
++  | 'checklistTemplate'
+   /** An id in the blocks of a screen: only `CardTools.screen` names it, so a card without is hidden. */
+   | 'block'
+   /** What a filter on the type in `typeId` compares: a field, a record, a person, a unit. */
+diff --git a/packages/server/src/checklists/index.ts b/packages/server/src/checklists/index.ts
+new file mode 100644
+index 0000000000..51ab7f7b5b
+--- /dev/null
++++ b/packages/server/src/checklists/index.ts
+@@ -0,0 +1,37 @@
++// Checklists on any record (docs/design/part-50.md 5.1, track TPREP1): what other modules and the
++// procedures use.
++export {
++  type ChecklistChange,
++  type ChecklistModule,
++  type ChecklistSource,
++  type ChecklistSourceContext,
++  type EnsureTemplateInput,
++  ensureChecklistTemplate,
++  listTemplates,
++  type OriginTemplate,
++  readTemplate,
++  registerChecklistModule,
++  registerChecklistSource,
++  registerSubjectClass,
++  type StartableTemplate,
++  type SubjectClassContext,
++  type SubjectClassReader,
++  subjectClassOf,
++  type TakeOriginInput,
++  type TemplateHead,
++  type TemplateRef,
++  type TemplateView,
++  takeOrigin,
++  templateOf,
++} from './origins.ts';
++export {
++  archiveTemplate,
++  CHECKLIST_TEMPLATE_CHANGED,
++  ChecklistConflictError,
++  offeredFor,
++  publishTemplate,
++  type SaveTemplateInput,
++  saveTemplate,
++  type TemplateAdmin,
++  type TemplateChangeInput,
++} from './templates.ts';
+diff --git a/packages/server/src/checklists/origins.ts b/packages/server/src/checklists/origins.ts
+new file mode 100644
+index 0000000000..b7cd4ee4fd
+--- /dev/null
++++ b/packages/server/src/checklists/origins.ts
+@@ -0,0 +1,562 @@
++// Templates that come from somewhere else than the company (docs/design/part-50.md 5.1, "A module
++// with points of its own", and 10, "Read, not copied"; autobuild/SPEC.md Q50.103).
++//
++// - A source (`registerChecklistSource`) says which templates there are for a workspace: ours of no
++//   trade (`neutral.`, registered here), later those of its packs. They are shown and can be
++//   started without a row. The first use or the first change writes the row, once per tenant and
++//   `origin_key`: of several at once the unique index lets one write, and the others wait for it.
++// - The code of a module writes templates of its own through the handle `registerChecklistModule`
++//   gives it. The handle holds the module's name, so no call can name another module's key.
++// - A template the company has not changed takes a newer document of its origin when it is next used;
++//   one it has changed, or archived, is left alone, and the settings say that there is a newer one.
++//
++// Order of locks: these functions lock rows of templates only, and run inside the change of their
++// caller, who has locked its records before. Whoever ensures several templates in one change takes
++// them in the order of their keys.
++import {
++  type Actor,
++  type Json,
++  type TenantDb,
++  type TenantWriteTx,
++  ValidationError,
++  writeAuditEntry,
++  writeEvent,
++} from '@erp/db';
++import { newId } from '@erp/db/id';
++import { type ChecklistDoc, type LocalizedText, NEUTRAL_CHECKLISTS } from '@erp/preparation';
++import { NotFoundError, type RecordStore, type SchemaView } from '@erp/records';
++import {
++  CHECKLIST_TEMPLATE_CHANGED,
++  ChecklistConflictError,
++  changeTemplate,
++  checkedDoc,
++  checkedName,
++  draftOf,
++  lockTemplateLimit,
++  publishDoc,
++  roomForOne,
++  sha256Of,
++  TEMPLATE_COLUMNS,
++  TEMPLATE_KIND,
++  type TemplateAdmin,
++  type TemplateRow,
++  templateIdOf,
++  templateRow,
++  writeDraft,
++} from './templates.ts';
++
++// ---------- the sources ----------
++
++export interface OriginTemplate {
++  /** `<key of the source>.<name>`: at most 200 characters, for good. */
++  key: string;
++  name: LocalizedText;
++  doc: ChecklistDoc;
++  /** Where it is offered when it is first written; absent: everywhere. */
++  typeIds?: readonly string[];
++  classKeys?: readonly string[];
++}
++/** What a source may read: the workspace, inside the caller's transaction when there is one. */
++export interface ChecklistSourceContext {
++  db: TenantDb;
++}
++export interface ChecklistSource {
++  list(ctx: ChecklistSourceContext): readonly OriginTemplate[] | Promise<readonly OriginTemplate[]>;
++}
++
++/** The first part of a key: of a source or a module. */
++const OWN_NAME = /^[a-z][a-z0-9_]{0,39}$/;
++const KEY_MAX = 200;
++/** The sources of ours; no module has one of these names. */
++const SHARED_NAMES: readonly string[] = ['neutral', 'pack'];
++
++const sources = new Map<string, ChecklistSource>();
++const modules = new Set<string>();
++
++/**
++ * Adds a source of templates, whose keys all begin with `<key>.`. Answers what removes it again. A
++ * key twice is an error of the code.
++ */
++export function registerChecklistSource(key: string, source: ChecklistSource): () => void {
++  if (!OWN_NAME.test(key)) throw new TypeError(`registerChecklistSource: "${key}" is no key`);
++  if (sources.has(key)) throw new Error(`registerChecklistSource: "${key}" is there already`);
++  sources.set(key, source);
++  return () => {
++    if (sources.get(key) === source) sources.delete(key);
++  };
++}
++
++/** An origin whose document was judged, with its SHA-256. */
++interface CheckedOrigin extends OriginTemplate {
++  sha256: string;
++}
++/** By document: a source that answers the same object again is judged once. */
++const judged = new WeakMap<ChecklistDoc, { doc: ChecklistDoc; sha256: string }>();
++
++function checkedOrigin(origin: OriginTemplate): CheckedOrigin {
++  try {
++    let known = judged.get(origin.doc);
++    if (known === undefined) {
++      const doc = checkedDoc(origin.doc);
++      known = { doc, sha256: sha256Of(doc) };
++      judged.set(origin.doc, known);
++    }
++    return { ...origin, ...known, name: checkedName(origin.name) };
++  } catch (error) {
++    // A fault of the source, never of the input of whoever asks.
++    if (!(error instanceof ValidationError)) throw error;
++    const codes = error.issues.map(({ path, code }) => `${path} ${code}`).join(', ');
++    throw new Error(`checklist source: "${origin.key}" is no template (${codes})`);
++  }
++}
++
++/** The templates of every source for this workspace, in the order the sources were registered. */
++async function originsOf(ctx: ChecklistSourceContext): Promise<Map<string, CheckedOrigin>> {
++  const found = new Map<string, CheckedOrigin>();
++  for (const [name, source] of sources) {
++    for (const origin of await source.list(ctx)) {
++      if (!isKeyOf(name, origin.key) || found.has(origin.key)) {
++        throw new Error(`checklist source "${name}": the key "${origin.key}" is not its own`);
++      }
++      found.set(origin.key, checkedOrigin(origin));
++    }
++  }
++  return found;
++}
++
++const isKeyOf = (name: string, key: string): boolean =>
++  key.startsWith(`${name}.`) && key.length > name.length + 1 && [...key].length <= KEY_MAX;
++
++// ---------- writing a template of an origin ----------
++
++/** The change of the caller: its transaction and who acts. */
++export interface ChecklistChange {
++  tx: TenantWriteTx;
++  actor: Actor;
++}
++
++/** Nothing of the origin is to be written: the same document, or the company decided otherwise. */
++const settled = (row: TemplateRow, sha256: string): boolean =>
++  row.originSha256 === sha256 || row.changed || row.archived;
++
++async function noteOrigin(
++  { tx, actor }: ChecklistChange,
++  id: string,
++  version: number,
++  detail: { [key: string]: Json },
++): Promise<void> {
++  await writeAuditEntry(tx, {
++    actor,
++    action: 'checklist.template.origin',
++    object: { kind: TEMPLATE_KIND, id },
++    detail: { templateId: id, version, ...detail },
++  });
++  await writeEvent(tx, { topic: CHECKLIST_TEMPLATE_CHANGED, payload: { id, version } });
++}
++
++/**
++ * Makes sure the template of the origin is there with the origin's document, and answers its row.
++ * A row that is `settled` is read without a lock and nothing is written.
++ */
++async function writeOrigin(c: ChecklistChange, origin: CheckedOrigin): Promise<TemplateRow> {
++  const { tx } = c;
++  const { key, sha256, doc } = origin;
++  const by = { originKey: key };
++  const seen = await templateRow(tx, by);
++  if (seen !== null && settled(seen, sha256)) return seen;
++  if (seen === null) {
++    const id = newId();
++    // Of several at once one gets the row; the others wait here for its end and get none.
++    const made = await tx.query(
++      `insert into tenant.checklist_templates
++         (tenant_id, id, name, type_ids, class_keys, origin_key, origin_sha256, version)
++       values ($1::uuid, $2::uuid, $3::jsonb, $4::uuid[], $5::text[], $6, $7, 1)
++       on conflict (tenant_id, origin_key) where origin_key is not null do nothing
++       returning 1 as made`,
++      [
++        tx.tenantId,
++        id,
++        JSON.stringify(origin.name),
++        [...(origin.typeIds ?? [])],
++        [...(origin.classKeys ?? [])],
++        key,
++        sha256,
++      ],
++    );
++    if (made.length > 0) return goLive(c, id, 1, origin);
++  }
++  const row = await templateRow(tx, by, true);
++  if (row === null) throw new Error('checklist origin: the template that was there is gone');
++  if (settled(row, sha256)) return row;
++  // `publishDoc` refuses changed keys before anything is written.
++  return goLive(c, row.id, row.version + 1, { key, sha256, doc });
++}
++
++/** The origin's document as the live version of the template, whose row the caller holds. */
++async function goLive(
++  c: ChecklistChange,
++  id: string,
++  version: number,
++  { key, sha256, doc }: Pick<CheckedOrigin, 'key' | 'sha256' | 'doc'>,
++): Promise<TemplateRow> {
++  const live = await publishDoc(c.tx, id, doc, null);
++  await c.tx.query(
++    `update tenant.checklist_templates
++        set live_version_id = $3::uuid, origin_sha256 = $4, version = $5::int
++      where tenant_id = $1::uuid and id = $2::uuid`,
++    [c.tx.tenantId, id, live.id, sha256, version],
++  );
++  await noteOrigin(c, id, version, { originKey: key, versionId: live.id, number: live.number });
++  const row = await templateRow(c.tx, { id });
++  if (row === null) throw new Error('checklist origin: the template written now is not there');
++  return row;
++}
++
++export interface EnsureTemplateInput {
++  originKey: string;
++  name: LocalizedText;
++  doc: ChecklistDoc;
++}
++
++async function ensureFor(
++  names: readonly string[],
++  c: ChecklistChange,
++  i: EnsureTemplateInput,
++): Promise<{ templateId: string }> {
++  if (!names.some((name) => isKeyOf(name, i.originKey))) {
++    throw new ValidationError([{ path: 'originKey', code: 'foreign_key' }]);
++  }
++  // Judged at every call: the caller may have changed the object since.
++  const doc = checkedDoc(i.doc);
++  const origin = { key: i.originKey, name: checkedName(i.name), doc, sha256: sha256Of(doc) };
++  return { templateId: (await writeOrigin(c, origin)).id };
++}
++
++/**
++ * Makes sure a template with this key and document exists, inside the caller's change: the same
++ * document twice is one version, another one is a new version while the company has not changed the
++ * template (`keys_changed` when a key would mean something else). The name holds from the first
++ * writing on; afterwards it is the company's. This one is for the shared keys `pack.` and
++ * `neutral.`; a module calls the function of its own handle.
++ */
++export const ensureChecklistTemplate = (
++  c: ChecklistChange,
++  i: EnsureTemplateInput,
++): Promise<{ templateId: string }> => ensureFor(SHARED_NAMES, c, i);
++
++export interface ChecklistModule {
++  /** `ensureChecklistTemplate` for the keys `<name>.…` too; any other module's: `foreign_key`. */
++  ensureChecklistTemplate: typeof ensureChecklistTemplate;
++  /** Gives the name back. */
++  remove(): void;
++}
++
++/** The handle of one module's code, called once when the module is loaded. */
++export function registerChecklistModule(name: string): ChecklistModule {
++  if (!OWN_NAME.test(name) || SHARED_NAMES.includes(name)) {
++    throw new TypeError(`registerChecklistModule: "${name}" is no name of a module`);
++  }
++  if (modules.has(name)) throw new Error(`registerChecklistModule: "${name}" is there already`);
++  modules.add(name);
++  const names = [name, ...SHARED_NAMES];
++  return {
++    ensureChecklistTemplate: (c, i) => {
++      if (!modules.has(name)) throw new Error(`the checklist module "${name}" was removed`);
++      return ensureFor(names, c, i);
++    },
++    remove: () => {
++      modules.delete(name);
++    },
++  };
++}
++
++// ---------- the template a checklist is started from ----------
++
++/** A template by id (its live version), one published version, or a template of an origin. */
++export type TemplateRef = { templateId: string } | { versionId: string } | { originKey: string };
++
++export interface StartableTemplate {
++  templateId: string;
++  versionId: string;
++  doc: ChecklistDoc;
++  name: LocalizedText;
++  /** For `offeredFor`. */
++  typeIds: string[];
++  classKeys: string[];
++  archived: boolean;
++}
++
++/** The handle of a transaction that is open, for what only reads. */
++const inside = (tx: TenantWriteTx): TenantDb => ({
++  tenantId: tx.tenantId,
++  read: (fn) => fn(tx),
++});
++
++const isKeysChanged = (error: unknown): boolean =>
++  error instanceof ValidationError && error.issues.every((issue) => issue.code === 'keys_changed');
++
++/** `writeOrigin`; a template whose origin gave a key another meaning keeps the version it has. */
++async function followOrigin(
++  c: ChecklistChange,
++  origin: CheckedOrigin,
++  row: TemplateRow | null,
++): Promise<TemplateRow> {
++  try {
++    return await writeOrigin(c, origin);
++  } catch (error) {
++    // Nothing was written then. A pack must not stop the work of who only starts a checklist.
++    if (row !== null && isKeysChanged(error)) return row;
++    throw error;
++  }
++}
++
++const VERSION = `select ${TEMPLATE_COLUMNS}, v.id::text as "versionId", v.doc
++    from tenant.checklist_template_versions v
++    join tenant.checklist_templates t on t.tenant_id = v.tenant_id and t.id = v.template_id
++   where v.tenant_id = $1::uuid and v.id = $2::uuid and v.published_at is not null`;
++
++/**
++ * The version a checklist is started from, in the caller's change; null for a reference to nothing
++ * here, and for a template without a published version. A template of an origin that nobody used yet
++ * is written now, and one the company has not changed takes the origin's newer document first. An
++ * exact version is answered as it is, also an older one and one of an archived template. Whether the
++ * template may be started on a record is `offeredFor`'s to say.
++ */
++export async function templateOf(
++  c: ChecklistChange,
++  ref: TemplateRef,
++): Promise<StartableTemplate | null> {
++  const { tx } = c;
++  let versionId: string | null;
++  if ('versionId' in ref) {
++    versionId = idOrNull(ref.versionId);
++  } else {
++    let by: { id: string } | { originKey: string };
++    if ('templateId' in ref) {
++      const id = idOrNull(ref.templateId);
++      if (id === null) return null;
++      by = { id };
++    } else by = { originKey: ref.originKey };
++    let row = await templateRow(tx, by);
++    const key = row === null ? ('originKey' in by ? by.originKey : null) : row.originKey;
++    if (key !== null && !(row?.changed || row?.archived)) {
++      const origin = (await originsOf({ db: inside(tx) })).get(key);
++      if (origin !== undefined) row = await followOrigin(c, origin, row);
++    }
++    versionId = row?.liveVersionId ?? null;
++  }
++  if (versionId === null) return null;
++  const [found] = await tx.query<TemplateRow & { versionId: string; doc: ChecklistDoc }>(VERSION, [
++    tx.tenantId,
++    versionId,
++  ]);
++  if (found === undefined) return null;
++  const { id: templateId, name, doc, typeIds, classKeys, archived } = found;
++  return { templateId, versionId: found.versionId, doc, name, typeIds, classKeys, archived };
++}
++
++/** The id as stored, or null for a text that is no id: a reference to nothing. */
++function idOrNull(id: string): string | null {
++  try {
++    return templateIdOf(id);
++  } catch (error) {
++    if (error instanceof NotFoundError) return null;
++    throw error;
++  }
++}
++
++// ---------- the class of a record ----------
++
++export interface SubjectClassContext {
++  /** The person's own store: a class that is hidden from them is no class. */
++  store: RecordStore;
++  schema: SchemaView;
++}
++/** The class key of a record, or null when the reader does not know this type or finds none. */
++export type SubjectClassReader = (
++  ctx: SubjectClassContext,
++  subject: { typeId: string; id: string },
++) => string | null | Promise<string | null>;
++
++const classReaders = new Map<string, SubjectClassReader>();
++
++/** Adds a reader of classes (a module's unit has one). Answers what removes it again. */
++export function registerSubjectClass(key: string, reader: SubjectClassReader): () => void {
++  if (classReaders.has(key)) throw new Error(`registerSubjectClass: "${key}" is there already`);
++  classReaders.set(key, reader);
++  return () => {
++    if (classReaders.get(key) === reader) classReaders.delete(key);
++  };
++}
++
++/** The class the first reader that knows the record names; null without one. */
++export async function subjectClassOf(
++  ctx: SubjectClassContext,
++  subject: { typeId: string; id: string },
++): Promise<string | null> {
++  for (const reader of classReaders.values()) {
++    const key = await reader(ctx, subject);
++    if (key !== null) return key;
++  }
++  return null;
++}
++
++// ---------- what the settings show ----------
++
++/** A template without its document (`checklistTemplateSchema` of the contract). */
++export interface TemplateHead {
++  id: string | null;
++  originKey: string | null;
++  name: LocalizedText;
++  typeIds: string[];
++  classKeys: string[];
++  from: 'company' | 'origin';
++  changed: boolean;
++  newerOrigin: boolean;
++  version: number | null;
++  live: { id: string; number: number } | null;
++  draft: boolean;
++  archived: boolean;
++}
++
++type ListedRow = TemplateRow & { liveNumber: number | null; draft: boolean };
++const listed = (where: string): string => `select ${TEMPLATE_COLUMNS}, v.number as "liveNumber",
++    exists (select 1 from tenant.checklist_template_versions d
++             where d.tenant_id = t.tenant_id and d.template_id = t.id and d.published_at is null)
++      as draft
++  from tenant.checklist_templates t
++  left join tenant.checklist_template_versions v
++    on v.tenant_id = t.tenant_id and v.id = t.live_version_id
++ where t.tenant_id = $1::uuid ${where}
++ order by t.id`;
++
++function headOf(row: ListedRow, origins: ReadonlyMap<string, CheckedOrigin>): TemplateHead {
++  const origin = row.originKey === null ? undefined : origins.get(row.originKey);
++  const { id, originKey, name, typeIds, classKeys, version, liveVersionId, liveNumber } = row;
++  return {
++    ...{ id, originKey, name, typeIds, classKeys, version },
++    from: originKey === null ? 'company' : 'origin',
++    changed: originKey !== null && row.changed,
++    newerOrigin: origin !== undefined && origin.sha256 !== row.originSha256,
++    live:
++      liveVersionId === null || liveNumber === null
++        ? null
++        : { id: liveVersionId, number: liveNumber },
++    draft: row.draft,
++    archived: row.archived,
++  };
++}
++
++const unwritten = (origin: CheckedOrigin): TemplateHead => ({
++  id: null,
++  originKey: origin.key,
++  name: origin.name,
++  typeIds: [...(origin.typeIds ?? [])],
++  classKeys: [...(origin.classKeys ?? [])],
++  from: 'origin',
++  changed: false,
++  newerOrigin: false,
++  version: null,
++  live: null,
++  draft: false,
++  archived: false,
++});
++
++/** The workspace's templates, the oldest first, then those of the origins that have no row yet. */
++export async function listTemplates(db: TenantDb): Promise<TemplateHead[]> {
++  const origins = await originsOf({ db });
++  const rows = await db.read((tx) => tx.query<ListedRow>(listed(''), [tx.tenantId]));
++  const written = new Set(rows.map((row) => row.originKey));
++  return [
++    ...rows.map((row) => headOf(row, origins)),
++    ...[...origins.values()].filter((origin) => !written.has(origin.key)).map(unwritten),
++  ];
++}
++
++export interface TemplateView {
++  template: TemplateHead;
++  /** The document of the live version, or of the origin while there is no row. */
++  doc: ChecklistDoc | null;
++  draft: ChecklistDoc | null;
++}
++
++/** One template with its documents; `NotFoundError` for one that is not of this workspace. */
++export async function readTemplate(
++  db: TenantDb,
++  ref: { id: string } | { originKey: string },
++): Promise<TemplateView> {
++  const byId = 'id' in ref;
++  const value = byId ? templateIdOf(ref.id) : ref.originKey;
++  const origins = await originsOf({ db });
++  const view = await db.read(async (tx): Promise<TemplateView | null> => {
++    const where = byId ? 'and t.id = $2::uuid' : 'and t.origin_key = $2::text';
++    const [row] = await tx.query<ListedRow>(listed(where), [tx.tenantId, value]);
++    if (row === undefined) return null;
++    const [live] = await tx.query<{ doc: ChecklistDoc }>(
++      `select doc from tenant.checklist_template_versions
++        where tenant_id = $1::uuid and id = $2::uuid`,
++      [tx.tenantId, row.liveVersionId],
++    );
++    return {
++      template: headOf(row, origins),
++      doc: live?.doc ?? null,
++      draft: row.draft ? await draftOf(tx, row.id) : null,
++    };
++  });
++  if (view !== null) return view;
++  const origin = byId ? undefined : origins.get(value);
++  if (origin === undefined) throw new NotFoundError();
++  return { template: unwritten(origin), doc: origin.doc, draft: null };
++}
++
++// ---------- taking the origin's document ----------
++
++export interface TakeOriginInput {
++  commandId: string;
++  originKey: string;
++  /** Null: only when there is no draft and no version of the company's own to go. */
++  expectedVersion: number | null;
++}
++
++/**
++ * Takes the present document of the origin as the draft of its template, which is written first
++ * when it is not there. A draft that was there goes; the live version of a changed template stays
++ * until the draft is published.
++ */
++export async function takeOrigin(c: TemplateAdmin, i: TakeOriginInput): Promise<string> {
++  const { originKey, expectedVersion } = i;
++  const origin = (await originsOf({ db: c.db })).get(originKey);
++  if (origin === undefined) throw new NotFoundError();
++  return changeTemplate(c, {
++    action: 'checklist.template.take_origin',
++    commandId: i.commandId,
++    // The template may have no id yet: the key names it for the command and the audit row.
++    object: { kind: 'checklist_origin', id: originKey },
++    apply: async (tx) => {
++      await lockTemplateLimit(tx);
++      const row = await templateRow(tx, { originKey }, true);
++      if (row === null) {
++        if (expectedVersion !== null) throw new NotFoundError();
++        await roomForOne(tx, c.limits);
++      } else {
++        if (row.archived) throw new ValidationError([{ path: 'originKey', code: 'archived' }]);
++        const unseen =
++          expectedVersion === null
++            ? row.changed || (await draftOf(tx, row.id)) !== null
++            : row.version !== expectedVersion;
++        if (unseen) throw new ChecklistConflictError(row.version);
++      }
++      const { id, version: before } = await followOrigin({ tx, actor: c.actor }, origin, row);
++      await writeDraft(tx, id, origin.doc);
++      const version = before + 1;
++      await tx.query(
++        `update tenant.checklist_templates set origin_sha256 = $3, version = $4::int
++          where tenant_id = $1::uuid and id = $2::uuid`,
++        [tx.tenantId, id, origin.sha256, version],
++      );
++      return { id, version, detail: { originKey } };
++    },
++  });
++}
++
++registerChecklistSource('neutral', { list: () => NEUTRAL_CHECKLISTS });
+diff --git a/packages/server/src/checklists/templates.ts b/packages/server/src/checklists/templates.ts
+new file mode 100644
+index 0000000000..aed3c412bd
+--- /dev/null
++++ b/packages/server/src/checklists/templates.ts
+@@ -0,0 +1,532 @@
++// The templates of checklists (docs/design/part-50.md 4, 5.1 and 6.1; autobuild/SPEC.md Q50.103):
++// the only code beside `origins.ts` that writes `tenant.checklist_templates` and
++// `tenant.checklist_template_versions`.
++//
++// - A template has at most one draft, its one version without `published_at`. Publishing gives the
++//   document a number, its SHA-256, who and when; from then on the database lets nobody change it.
++//   The same document never gets a second version: the one that is there becomes the live one.
++// - A key that was published keeps its meaning for good: publishing asks `sameKeys` against every
++//   published version (`keys_changed`, the item named in the message).
++// - Two changes of one template follow each other under the lock on its row, and the one with the
++//   older version is `ChecklistConflictError`. Order of locks: the command, the limit of the
++//   workspace, the row of the template. No record row is locked here.
++// - The name and where a template is offered stand on its row, so they hold at once; only the
++//   document waits for `publishTemplate`.
++// - Audit rows, events and errors hold ids, keys, numbers and codes, never a text of the document.
++import { createHash } from 'node:crypto';
++import { CHECKLIST_TEMPLATES_LIMIT, checklistTemplatesLimitOf } from '@erp/config';
++import {
++  type Actor,
++  type Change,
++  claimCommand,
++  commitChange,
++  completeCommand,
++  type TenantDb,
++  type TenantReadTx,
++  type TenantWriteTx,
++  ValidationError,
++  type ValidationIssue,
++} from '@erp/db';
++import { newId } from '@erp/db/id';
++import {
++  type ChecklistDoc,
++  ChecklistDocError,
++  checklistSha256Input,
++  type LocalizedText,
++  parseChecklistDoc,
++  sameKeys,
++} from '@erp/preparation';
++import { NotFoundError, type SchemaView } from '@erp/records';
++import { jsonbHolds } from '../share/screen-types.ts';
++
++/** The one topic of a change of a template; its payload is `{ id, version }`. */
++export const CHECKLIST_TEMPLATE_CHANGED = 'checklist.template.changed';
++/** The object kind of the audit rows about a template. */
++export const TEMPLATE_KIND = 'checklist_template';
++
++/** Somebody changed the template meanwhile; `version` is the one it has now. */
++export class ChecklistConflictError extends Error {
++  readonly reason = 'version';
++  constructor(readonly version: number) {
++    super('checklist template conflict: version');
++    this.name = 'ChecklistConflictError';
++  }
++}
++
++/** Who changes templates, and with what; the caller has checked the grant `customize`. */
++export interface TemplateAdmin {
++  db: TenantDb;
++  actor: Actor;
++  schema: Pick<SchemaView, 'types'>;
++  /** The limits of the plan and its overrides (`TenantContext.limits`). */
++  limits: Readonly<Record<string, number>>;
++}
++
++const refuse = (path: string, code: string, message?: string): ValidationError =>
++  new ValidationError([{ path, code, ...(message === undefined ? {} : { message }) }]);
++
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
++
++/** The id as it is stored; `NotFoundError` for anything that is no UUID. */
++export function templateIdOf(id: string): string {
++  if (!UUID.test(id)) throw new NotFoundError();
++  return id.toLowerCase();
++}
++
++// ---------- the input ----------
++
++// As `localizedTextSchema` of @erp/config and the labels of a document: `en` is always there.
++const LANGUAGE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
++const NAME_MAX = 200;
++
++/** The name of a template, or `invalid_name`. */
++export function checkedName(name: LocalizedText): LocalizedText {
++  const entries = Object.entries(name);
++  const fine =
++    Object.hasOwn(name, 'en') &&
++    entries.every(
++      ([lang, text]) =>
++        LANGUAGE.test(lang) &&
++        text.trim() !== '' &&
++        [...text].length <= NAME_MAX &&
++        jsonbHolds(text),
++    );
++  // The column holds 64 kB: a name in more languages than there are is none.
++  if (!fine || entries.length > 50) throw refuse('name', 'invalid_name');
++  return name;
++}
++
++/** The document, or every fault of it with its place below `doc`. */
++export function checkedDoc(input: unknown): ChecklistDoc {
++  let doc: ChecklistDoc;
++  try {
++    doc = parseChecklistDoc(input);
++  } catch (error) {
++    if (!(error instanceof ChecklistDocError)) throw error;
++    throw new ValidationError(
++      error.issues.map(({ path, code }) => ({ path: path === '' ? 'doc' : `doc.${path}`, code })),
++    );
++  }
++  if (!jsonbHolds(doc)) throw refuse('doc', 'characters');
++  return doc;
++}
++
++export const sha256Of = (doc: ChecklistDoc): string =>
++  createHash('sha256').update(checklistSha256Input(doc), 'utf8').digest('hex');
++
++function checkedClassKeys(keys: readonly string[]): string[] {
++  if (!keys.every((key) => key.trim() !== '' && jsonbHolds(key))) {
++    throw refuse('classKeys', 'invalid_class');
++  }
++  return [...new Set(keys)];
++}
++
++function checkedTypeIds(ids: readonly string[]): string[] {
++  if (!ids.every((id) => UUID.test(id))) throw refuse('typeIds', 'unknown_type');
++  return [...new Set(ids.map((id) => id.toLowerCase()))];
++}
++
++// ---------- the rows ----------
++
++/** A row of `tenant.checklist_templates`. */
++export type TemplateRow = {
++  id: string;
++  name: LocalizedText;
++  typeIds: string[];
++  classKeys: string[];
++  liveVersionId: string | null;
++  originKey: string | null;
++  /** The document this template last took from its origin. */
++  originSha256: string | null;
++  /** The company published a version of its own. */
++  changed: boolean;
++  archived: boolean;
++  version: number;
++};
++type Runner = Pick<TenantReadTx, 'tenantId' | 'query'>;
++
++/** The columns of a `TemplateRow` of `tenant.checklist_templates t`. */
++export const TEMPLATE_COLUMNS = `t.id::text as id, t.name, to_jsonb(t.type_ids) as "typeIds",
++  to_jsonb(t.class_keys) as "classKeys", t.live_version_id::text as "liveVersionId",
++  t.origin_key as "originKey", t.origin_sha256 as "originSha256",
++  t.changed_at is not null as changed, t.archived_at is not null as archived, t.version`;
++
++const oneRow = (by: 'id' | 'origin_key', lock: boolean): string =>
++  `select ${TEMPLATE_COLUMNS} from tenant.checklist_templates t
++    where t.tenant_id = $1::uuid and t.${by} = $2${by === 'id' ? '::uuid' : '::text'}${
++      lock ? ' for update' : ''
++    }`;
++
++export async function templateRow(
++  tx: Runner,
++  by: { id: string } | { originKey: string },
++  lock = false,
++): Promise<TemplateRow | null> {
++  const [sql, value] =
++    'id' in by ? [oneRow('id', lock), by.id] : [oneRow('origin_key', lock), by.originKey];
++  const [row] = await tx.query<TemplateRow>(sql, [tx.tenantId, value]);
++  return row ?? null;
++}
++
++/** A published version with its document. */
++type PublishedVersion = {
++  id: string;
++  number: number;
++  sha256: string;
++  doc: ChecklistDoc;
++};
++
++export const publishedVersions = (tx: Runner, templateId: string): Promise<PublishedVersion[]> =>
++  tx.query<PublishedVersion>(
++    `select id::text as id, number, sha256, doc from tenant.checklist_template_versions
++      where tenant_id = $1::uuid and template_id = $2::uuid and published_at is not null
++      order by number`,
++    [tx.tenantId, templateId],
++  );
++
++export async function draftOf(tx: Runner, templateId: string): Promise<ChecklistDoc | null> {
++  const [row] = await tx.query<{ doc: ChecklistDoc }>(
++    `select doc from tenant.checklist_template_versions
++      where tenant_id = $1::uuid and template_id = $2::uuid and published_at is null`,
++    [tx.tenantId, templateId],
++  );
++  return row?.doc ?? null;
++}
++
++/** Writes the one draft of the template, in the place of the one that is there. */
++export async function writeDraft(
++  tx: TenantWriteTx,
++  templateId: string,
++  doc: ChecklistDoc,
++): Promise<void> {
++  await tx.query(
++    `insert into tenant.checklist_template_versions (tenant_id, id, template_id, doc)
++     values ($1::uuid, $2::uuid, $3::uuid, $4::jsonb)
++     on conflict (tenant_id, template_id) where published_at is null
++       do update set doc = excluded.doc`,
++    [tx.tenantId, newId(), templateId, JSON.stringify(doc)],
++  );
++}
++
++const removeDraft = (tx: TenantWriteTx, templateId: string) =>
++  tx.query(
++    `delete from tenant.checklist_template_versions
++      where tenant_id = $1::uuid and template_id = $2::uuid and published_at is null`,
++    [tx.tenantId, templateId],
++  );
++
++/** What a published key meant and `next` changes, each item or option once, by its key. */
++function changedKeys(published: readonly PublishedVersion[], next: ChecklistDoc) {
++  const found = new Map<string, ValidationIssue>();
++  for (const { doc } of published) {
++    for (const { path, code } of sameKeys(doc, next)) {
++      if (found.has(path)) continue;
++      const [, section, , item, , option] = path.split('.');
++      const at = next.sections[Number(section)]?.items[Number(item)];
++      const chosen = code === 'option_reused' ? at?.options?.[Number(option)] : undefined;
++      const named = [at?.key, chosen?.key].filter((key) => key !== undefined).join('.');
++      found.set(path, {
++        path: `doc.${path}`,
++        code: 'keys_changed',
++        message: `${code}: ${named}`,
++      });
++    }
++  }
++  return [...found.values()];
++}
++
++/**
++ * Makes `doc` a published version of the template, whose row the caller holds, and answers it: the
++ * one with the same document when there is one, else a new one with the next number. Refused with
++ * `keys_changed` before anything is written. `by`: null for one that code of a module writes.
++ */
++export async function publishDoc(
++  tx: TenantWriteTx,
++  templateId: string,
++  doc: ChecklistDoc,
++  by: string | null,
++): Promise<{ id: string; number: number; sha256: string; written: boolean }> {
++  const published = await publishedVersions(tx, templateId);
++  const sha256 = sha256Of(doc);
++  const same = published.find((version) => version.sha256 === sha256);
++  if (same) return { id: same.id, number: same.number, sha256, written: false };
++  const issues = changedKeys(published, doc);
++  if (issues.length > 0) throw new ValidationError(issues);
++  const id = newId();
++  const number = (published.at(-1)?.number ?? 0) + 1;
++  await tx.query(
++    `insert into tenant.checklist_template_versions
++       (tenant_id, id, template_id, number, doc, sha256, published_at, published_by)
++     values ($1::uuid, $2::uuid, $3::uuid, $4::int, $5::jsonb, $6, now(), $7::uuid)`,
++    [tx.tenantId, id, templateId, number, JSON.stringify(doc), sha256, by],
++  );
++  return { id, number, sha256, written: true };
++}
++
++// ---------- where a template is offered ----------
++
++/**
++ * Whether a new checklist on a record of `typeId` may be started from the template: an archived one
++ * nowhere; without record types everywhere; with classes only on a record of one of them.
++ * `classKey` is what `subjectClassOf` says of the record; null where nobody knows its class.
++ */
++export function offeredFor(
++  template: Pick<TemplateRow, 'typeIds' | 'classKeys' | 'archived'>,
++  typeId: string,
++  classKey: string | null,
++): boolean {
++  if (template.archived) return false;
++  if (template.typeIds.length > 0 && !template.typeIds.includes(typeId.toLowerCase())) return false;
++  return (
++    template.classKeys.length === 0 || (classKey !== null && template.classKeys.includes(classKey))
++  );
++}
++
++// ---------- the limit ----------
++
++/**
++ * One after the other until the transaction ends, so two new templates cannot both be the last one
++ * that is allowed. Taken before the row of a template, never after it.
++ */
++export const lockTemplateLimit = (tx: TenantWriteTx) =>
++  tx.query('select pg_advisory_xact_lock(hashtextextended($1::text, 0))', [
++    `checklists.templates:${tx.tenantId}`,
++  ]);
++
++/** Refuses one more template that is not archived at the workspace's limit. */
++export async function roomForOne(
++  tx: TenantWriteTx,
++  limits: TemplateAdmin['limits'],
++): Promise<void> {
++  const limit = checklistTemplatesLimitOf(limits);
++  const [count] = await tx.query<{ n: number }>(
++    `select count(*)::int as n from tenant.checklist_templates
++      where tenant_id = $1::uuid and archived_at is null`,
++    [tx.tenantId],
++  );
++  if (Number(count?.n ?? 0) >= limit) {
++    throw refuse(
++      'templates',
++      'too_large',
++      `at most ${limit} templates (${CHECKLIST_TEMPLATES_LIMIT.key})`,
++    );
++  }
++}
++
++// ---------- one change of a template ----------
++
++/** Ends a change that has nothing to write: the transaction rolls back and the state is answered. */
++export class NothingToWrite extends Error {
++  constructor(readonly templateId: string) {
++    super('checklist template: nothing to write');
++    this.name = 'NothingToWrite';
++  }
++}
++
++interface Written {
++  id: string;
++  version: number;
++  /** Ids, keys and numbers for the audit row. */
++  detail: Record<string, string | number | boolean | null>;
++}
++
++/**
++ * Runs one change of a template under its command and answers the template's id. A command seen
++ * before, and `NothingToWrite` thrown in `apply`, write nothing: whoever asks reads the present
++ * state of the template.
++ */
++export async function changeTemplate(
++  c: Pick<TemplateAdmin, 'db' | 'actor'>,
++  i: {
++    action: string;
++    commandId: string;
++    /** The object of the command and of the audit row. */
++    object: { kind: string; id: string };
++    apply(tx: TenantWriteTx): Promise<Written>;
++  },
++): Promise<string> {
++  const { actor } = c;
++  const { action, object, commandId } = i;
++  const change: Change<Written> = {
++    actor,
++    action,
++    object,
++    authorize: async () => {},
++    validate: async (tx) => {
++      const claim = await claimCommand(tx, { commandId, actor, action, object });
++      if (!claim.replay) return;
++      const id = (claim.result as { id?: unknown } | null)?.id;
++      if (typeof id !== 'string') throw refuse('commandId', 'key_reused');
++      throw new NothingToWrite(id);
++    },
++    apply: async (tx) => {
++      const written = await i.apply(tx);
++      const { id, version } = written;
++      // A template has no record type: its own id stands for the `typeId` the log asks for.
++      await completeCommand(tx, commandId, { typeId: id, id, version });
++      return written;
++    },
++    audit: ({ id, version, detail }) => ({ templateId: id, version, ...detail }),
++    events: ({ id, version }) => [{ topic: CHECKLIST_TEMPLATE_CHANGED, payload: { id, version } }],
++  };
++  try {
++    return (await commitChange(c.db, change)).id;
++  } catch (error) {
++    if (error instanceof NothingToWrite) return error.templateId;
++    throw error;
++  }
++}
++
++/** The row under its lock, at the version the caller saw. */
++async function lockedRow(tx: TenantWriteTx, id: string, expected: number): Promise<TemplateRow> {
++  const row = await templateRow(tx, { id }, true);
++  if (row === null) throw new NotFoundError();
++  if (row.version !== expected) throw new ChecklistConflictError(row.version);
++  return row;
++}
++
++const templateObject = (id: string) => ({ kind: TEMPLATE_KIND, id });
++
++export interface SaveTemplateInput {
++  commandId: string;
++  id: string;
++  /** Null: a new template with this `id`. */
++  expectedVersion: number | null;
++  name: LocalizedText;
++  typeIds: readonly string[];
++  classKeys: readonly string[];
++  doc: unknown;
++}
++
++/**
++ * Writes the draft, and the name and where the template is offered. A document equal to the live
++ * version is no draft: the one that was there goes.
++ */
++export async function saveTemplate(c: TemplateAdmin, i: SaveTemplateInput): Promise<string> {
++  const id = templateIdOf(i.id);
++  const name = checkedName(i.name);
++  const typeIds = checkedTypeIds(i.typeIds);
++  const classKeys = checkedClassKeys(i.classKeys);
++  const doc = checkedDoc(i.doc);
++  const { expectedVersion } = i;
++  /** A type that is gone may stay on the template that names it; a new one must be there. */
++  const checkTypes = (stored: readonly string[]): void => {
++    const known = new Set([...stored, ...c.schema.types.map((type) => type.id)]);
++    if (!typeIds.every((typeId) => known.has(typeId))) throw refuse('typeIds', 'unknown_type');
++  };
++  return changeTemplate(c, {
++    action: 'checklist.template.save',
++    commandId: i.commandId,
++    object: templateObject(id),
++    apply: async (tx) => {
++      const params = [tx.tenantId, id, JSON.stringify(name), typeIds, classKeys];
++      if (expectedVersion === null) {
++        await lockTemplateLimit(tx);
++        const there = await templateRow(tx, { id });
++        if (there !== null) throw new ChecklistConflictError(there.version);
++        checkTypes([]);
++        await roomForOne(tx, c.limits);
++        await tx.query(
++          `insert into tenant.checklist_templates
++             (tenant_id, id, name, type_ids, class_keys, version)
++           values ($1::uuid, $2::uuid, $3::jsonb, $4::uuid[], $5::text[], 1)`,
++          params,
++        );
++        await writeDraft(tx, id, doc);
++        return { id, version: 1, detail: { created: true, draft: true } };
++      }
++      const row = await lockedRow(tx, id, expectedVersion);
++      if (row.archived) throw refuse('id', 'archived');
++      checkTypes(row.typeIds);
++      const [live] = await tx.query<{ sha256: string }>(
++        `select sha256 from tenant.checklist_template_versions
++          where tenant_id = $1::uuid and id = $2::uuid`,
++        [tx.tenantId, row.liveVersionId],
++      );
++      const draft = live?.sha256 !== sha256Of(doc);
++      if (draft) await writeDraft(tx, id, doc);
++      else await removeDraft(tx, id);
++      const version = row.version + 1;
++      await tx.query(
++        `update tenant.checklist_templates
++            set name = $3::jsonb, type_ids = $4::uuid[], class_keys = $5::text[], version = $6::int
++          where tenant_id = $1::uuid and id = $2::uuid`,
++        [...params, version],
++      );
++      return { id, version, detail: { created: false, draft } };
++    },
++  });
++}
++
++export interface TemplateChangeInput {
++  commandId: string;
++  id: string;
++  expectedVersion: number;
++}
++
++/**
++ * Makes the draft the live version. Without a draft the version that is live is the answer. The
++ * document its origin gave last, published as it is, counts as unchanged: the template follows its
++ * origin again.
++ */
++export async function publishTemplate(c: TemplateAdmin, i: TemplateChangeInput): Promise<string> {
++  const id = templateIdOf(i.id);
++  return changeTemplate(c, {
++    action: 'checklist.template.publish',
++    commandId: i.commandId,
++    object: templateObject(id),
++    apply: async (tx) => {
++      const row = await lockedRow(tx, id, i.expectedVersion);
++      if (row.archived) throw refuse('id', 'archived');
++      const draft = await draftOf(tx, id);
++      if (draft === null) {
++        if (row.liveVersionId !== null) throw new NothingToWrite(id);
++        throw refuse('id', 'nothing_to_publish');
++      }
++      const live = await publishDoc(tx, id, draft, c.actor.userId);
++      await removeDraft(tx, id);
++      const version = row.version + 1;
++      const own = row.originKey !== null && live.sha256 !== row.originSha256;
++      await tx.query(
++        `update tenant.checklist_templates
++            set live_version_id = $3::uuid, version = $4::int,
++                changed_at = case when $5::boolean then coalesce(changed_at, now()) end
++          where tenant_id = $1::uuid and id = $2::uuid`,
++        [tx.tenantId, id, live.id, version, own],
++      );
++      return {
++        id,
++        version,
++        detail: { versionId: live.id, number: live.number, written: live.written },
++      };
++    },
++  });
++}
++
++/** Hides the template from starting, or brings it back. Its versions and checklists stay. */
++export async function archiveTemplate(
++  c: TemplateAdmin,
++  i: TemplateChangeInput & { archived: boolean },
++): Promise<string> {
++  const id = templateIdOf(i.id);
++  const { archived } = i;
++  return changeTemplate(c, {
++    action: 'checklist.template.archive',
++    commandId: i.commandId,
++    object: templateObject(id),
++    apply: async (tx) => {
++      if (!archived) await lockTemplateLimit(tx);
++      const row = await lockedRow(tx, id, i.expectedVersion);
++      if (row.archived === archived) throw new NothingToWrite(id);
++      if (!archived) await roomForOne(tx, c.limits);
++      const version = row.version + 1;
++      await tx.query(
++        `update tenant.checklist_templates
++            set archived_at = case when $3::boolean then now() end, version = $4::int
++          where tenant_id = $1::uuid and id = $2::uuid`,
++        [tx.tenantId, id, archived, version],
++      );
++      return { id, version, detail: { archived } };
++    },
++  });
++}
+diff --git a/packages/server/src/procedures/checklists.ts b/packages/server/src/procedures/checklists.ts
+new file mode 100644
+index 0000000000..4fbc245564
+--- /dev/null
++++ b/packages/server/src/procedures/checklists.ts
+@@ -0,0 +1,82 @@
++// `checklists`: the templates of checklists over the tenant API (docs/design/part-50.md 6.1, track
++// TPREP1). The request path has checked the feature `checklists.core` (else NOT_FOUND) and, for
++// everything that changes, the grant `customize` (else FORBIDDEN) before a handler runs. The
++// handlers are thin: `../checklists/` works in the caller's workspace only, so an id of another one
++// is NOT_FOUND. Each change answers the template as it is afterwards, a repeated command the
++// template as it is now.
++import type { Json } from '@erp/config';
++import type { ChecklistDoc } from '@erp/preparation';
++import {
++  archiveTemplate,
++  ChecklistConflictError,
++  listTemplates,
++  publishTemplate,
++  readTemplate,
++  saveTemplate,
++  type TemplateAdmin,
++  type TemplateHead,
++  takeOrigin,
++} from '../checklists/index.ts';
++import { type RequestContext, tenantContext } from '../middleware/context.ts';
++import { impl } from './base.ts';
++import { mapped as mappedByStore } from './records.ts';
++
++/** As `mapped` of the record store, and a stale version of a template as `CONFLICT`. */
++const mapped = <T>(errors: Record<string, unknown>, run: () => Promise<T>): Promise<T> =>
++  mappedByStore(errors, async () => {
++    try {
++      return await run();
++    } catch (error) {
++      if (!(error instanceof ChecklistConflictError)) throw error;
++      const raise = errors as Record<string, (options: { data: unknown }) => Error>;
++      throw raise.CONFLICT?.({ data: { reason: error.reason } }) ?? error;
++    }
++  });
++
++const adminOf = (context: RequestContext): TemplateAdmin => {
++  const { db, actor, schema, limits } = tenantContext(context);
++  return { db, actor, schema, limits };
++};
++
++/** Runs a change and answers the template it left. */
++async function headAfter(
++  context: RequestContext,
++  change: (c: TemplateAdmin) => Promise<string>,
++): Promise<TemplateHead> {
++  const c = adminOf(context);
++  return (await readTemplate(c.db, { id: await change(c) })).template;
++}
++
++/** A document as the contract has it: plain JSON. */
++const asJson = (doc: ChecklistDoc | null) => doc as unknown as Record<string, Json> | null;
++
++export const checklists = {
++  templates: {
++    list: impl.checklists.templates.list.handler(({ context, errors }) =>
++      mapped(errors, async () => ({ templates: await listTemplates(tenantContext(context).db) })),
++    ),
++
++    get: impl.checklists.templates.get.handler(({ input, context, errors }) =>
++      mapped(errors, async () => {
++        const { template, doc, draft } = await readTemplate(tenantContext(context).db, input);
++        return { template, doc: asJson(doc), draft: asJson(draft) };
++      }),
++    ),
++
++    save: impl.checklists.templates.save.handler(({ input, context, errors }) =>
++      mapped(errors, () => headAfter(context, (c) => saveTemplate(c, input))),
++    ),
++
++    publish: impl.checklists.templates.publish.handler(({ input, context, errors }) =>
++      mapped(errors, () => headAfter(context, (c) => publishTemplate(c, input))),
++    ),
++
++    archive: impl.checklists.templates.archive.handler(({ input, context, errors }) =>
++      mapped(errors, () => headAfter(context, (c) => archiveTemplate(c, input))),
++    ),
++
++    takeOrigin: impl.checklists.templates.takeOrigin.handler(({ input, context, errors }) =>
++      mapped(errors, () => headAfter(context, (c) => takeOrigin(c, input))),
++    ),
++  },
++};
+diff --git a/packages/server/src/procedures/index.ts b/packages/server/src/procedures/index.ts
+index 290e4a8086..60b8f0b69c 100644
+--- a/packages/server/src/procedures/index.ts
++++ b/packages/server/src/procedures/index.ts
+@@ -11,6 +11,7 @@ import { billing } from './billing.ts';
+ import { branding } from './branding.ts';
+ import { builder } from './builder.ts';
+ import { changes } from './changes.ts';
++import { checklists } from './checklists.ts';
+ import { comments } from './comments.ts';
+ import { config } from './config.ts';
+ import { connections } from './connections.ts';
+@@ -78,6 +79,7 @@ export const procedures = {
+   branding,
+   builder: { ...builder, ...publishing },
+   changes,
++  checklists,
+   comments,
+   config,
+   connections,
+diff --git a/packages/server/src/testing.ts b/packages/server/src/testing.ts
+index d39a30b5a6..d273ebfb52 100644
+--- a/packages/server/src/testing.ts
++++ b/packages/server/src/testing.ts
+@@ -135,6 +135,7 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
+     !key.startsWith('schedule.') &&
+     !key.startsWith('reports.') &&
+     !key.startsWith('knowledge.') &&
++    !key.startsWith('checklists.') &&
+     key !== 'billing.self_service' &&
+     !key.startsWith('signin.') &&
+     key !== 'changes.feed' &&
+diff --git a/packages/server/test/billing-stage/matrix.test.ts b/packages/server/test/billing-stage/matrix.test.ts
+index 7210935939..1ee2bc7488 100644
+--- a/packages/server/test/billing-stage/matrix.test.ts
++++ b/packages/server/test/billing-stage/matrix.test.ts
+@@ -173,6 +173,7 @@ describe('the classification of the contract', () => {
+       finance.periods.list
+       voice.recordingList
+       payments.account.get
++      checklists.templates.list checklists.templates.get
+       screens.sharedGet screens.sharedList`.split(/\s+/);
+     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
+     // 4.3), a crawl of a website (it reads pages and asks the model), and speech.
+diff --git a/packages/server/test/checklists/origins.test.ts b/packages/server/test/checklists/origins.test.ts
+new file mode 100644
+index 0000000000..8f39b1b29a
+--- /dev/null
++++ b/packages/server/test/checklists/origins.test.ts
+@@ -0,0 +1,486 @@
++// Templates that come from an origin (step TPREP1S03; docs/design/part-50.md 5.1, 10 and attack
++// 10c in 13; autobuild/SPEC.md Q50.103, Q50.104): the neutral ones without a row, a template a
++// module makes sure of, eight at once, a newer document of an origin the company did and did not
++// change, a key of another module, taking the origin's document as a draft, and the version a
++// checklist is started from.
++import { CHECKLIST_TEMPLATES_LIMIT } from '@erp/config';
++import { ValidationError } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { type ChecklistDoc, NEUTRAL_CHECKLISTS } from '@erp/preparation';
++import { NotFoundError } from '@erp/records';
++import { afterEach, describe, expect, it } from 'vitest';
++import {
++  archiveTemplate,
++  ChecklistConflictError,
++  type ChecklistModule,
++  type ChecklistSource,
++  type EnsureTemplateInput,
++  ensureChecklistTemplate,
++  listTemplates,
++  type OriginTemplate,
++  publishTemplate,
++  readTemplate,
++  registerChecklistModule,
++  registerChecklistSource,
++  registerSubjectClass,
++  type SubjectClassContext,
++  saveTemplate,
++  subjectClassOf,
++  type TemplateRef,
++  takeOrigin,
++  templateOf,
++} from '../../src/checklists/index.ts';
++import {
++  choice,
++  docOf,
++  inChange,
++  newTemplate,
++  point,
++  type StoreTenant,
++  storeTenant,
++  TYPE,
++  templateCount,
++  trailOf,
++  versionsOf,
++} from './support.ts';
++
++// What a test registers is taken back after it.
++const undo: (() => void)[] = [];
++afterEach(() => {
++  for (const remove of undo.splice(0)) remove();
++});
++const source = (key: string, list: ChecklistSource['list']): void => {
++  undo.push(registerChecklistSource(key, { list }));
++};
++const moduleOf = (name: string): ChecklistModule => {
++  const made = registerChecklistModule(name);
++  undo.push(made.remove);
++  return made;
++};
++
++const EIGHT = Array.from({ length: 8 }, (_, i) => i);
++const ARRIVAL = NEUTRAL_CHECKLISTS[0] as (typeof NEUTRAL_CHECKLISTS)[number];
++const KEYS = NEUTRAL_CHECKLISTS.map(({ key }) => key);
++
++const ensure = (
++  t: StoreTenant,
++  i: EnsureTemplateInput,
++  by: typeof ensureChecklistTemplate = ensureChecklistTemplate,
++) => inChange(t, async (c) => (await by(c, i)).templateId);
++const start = (t: StoreTenant, ref: TemplateRef) => inChange(t, (c) => templateOf(c, ref));
++const change = (id: string, expectedVersion: number) => ({
++  commandId: newId(),
++  id,
++  expectedVersion,
++});
++const take = (t: StoreTenant, originKey: string, expectedVersion: number | null) =>
++  takeOrigin(t, { commandId: newId(), originKey, expectedVersion });
++const viewOf = (t: StoreTenant, originKey: string) => readTemplate(t.db, { originKey });
++
++async function issuesOf(run: Promise<unknown>) {
++  const error = await run.then(
++    () => null,
++    (thrown: unknown) => thrown,
++  );
++  if (!(error instanceof ValidationError)) throw new Error(`no refusal: ${String(error)}`);
++  return error.issues;
++}
++
++/** A pack with one checklist, whose document a test exchanges. */
++function packWith(doc: ChecklistDoc, more: Partial<OriginTemplate> = {}) {
++  const pack = { key: 'pack.boats.arrival', name: { en: 'Boat arrives' }, doc, ...more };
++  source('pack', () => [pack]);
++  return pack;
++}
++const ONE = docOf(point('hull'));
++const TWO = docOf(point('hull'), point('engine'));
++
++/** The company changes the template of `key` to `doc` and publishes it. */
++async function changeAs(t: StoreTenant, key: string, doc: ChecklistDoc): Promise<string> {
++  const { template } = await viewOf(t, key);
++  const { id, version } = template as { id: string; version: number };
++  await saveTemplate(t, { ...newTemplate({ doc, name: { en: 'Ours' } }), ...change(id, version) });
++  return publishTemplate(t, change(id, version + 1));
++}
++
++describe('an origin nobody used yet', () => {
++  it('is listed and read without a row', async () => {
++    const t = await storeTenant();
++    const own = newTemplate();
++    await saveTemplate(t, own);
++    const listed = await listTemplates(t.db);
++    expect(listed.map((x) => x.id ?? x.originKey)).toEqual([own.id, ...KEYS]);
++    expect(listed[1]).toEqual({
++      ...{ id: null, originKey: ARRIVAL.key, name: ARRIVAL.name, typeIds: [], classKeys: [] },
++      ...{ from: 'origin', changed: false, newerOrigin: false, version: null, live: null },
++      ...{ draft: false, archived: false },
++    });
++    expect(await viewOf(t, ARRIVAL.key)).toEqual({
++      template: listed[1],
++      doc: ARRIVAL.doc,
++      draft: null,
++    });
++    expect(await templateCount(t.tenantId)).toBe(1);
++    await expect(viewOf(t, 'neutral.nothing')).rejects.toBeInstanceOf(NotFoundError);
++  });
++
++  it('is written once by eight that start from it at once', async () => {
++    const t = await storeTenant();
++    const got = await Promise.all(EIGHT.map(() => start(t, { originKey: ARRIVAL.key })));
++    const [version] = await versionsOf(t.tenantId);
++    for (const one of got) {
++      expect(one).toEqual({
++        ...{ templateId: version?.templateId, versionId: version?.id, doc: ARRIVAL.doc },
++        ...{ name: ARRIVAL.name, typeIds: [], classKeys: [], archived: false },
++      });
++    }
++    expect(await versionsOf(t.tenantId)).toHaveLength(1);
++    expect(await templateCount(t.tenantId)).toBe(1);
++    // It takes the place of the one without a row.
++    const listed = await listTemplates(t.db);
++    expect(listed.map((x) => x.originKey).sort()).toEqual([...KEYS].sort());
++    expect(listed[0]).toMatchObject({ from: 'origin', version: 1, live: { number: 1 } });
++  });
++
++  it('takes the place it is offered at from its source', async () => {
++    packWith(ONE, { typeIds: [TYPE], classKeys: ['boat'] });
++    const t = await storeTenant();
++    const placed = { typeIds: [TYPE], classKeys: ['boat'] };
++    expect((await listTemplates(t.db)).at(-1)).toMatchObject({ id: null, ...placed });
++    expect(await start(t, { originKey: 'pack.boats.arrival' })).toMatchObject(placed);
++  });
++});
++
++describe('a template a module makes sure of', () => {
++  it('eight at once make one template and one version, with one audit row and event', async () => {
++    const t = await storeTenant();
++    const rental = moduleOf('rental');
++    const input = { originKey: 'rental.boats.condition', name: { en: 'Condition' }, doc: ONE };
++    const ids = await Promise.all(
++      EIGHT.map(() => ensure(t, input, rental.ensureChecklistTemplate)),
++    );
++    expect(new Set(ids).size).toBe(1);
++    const versions = await versionsOf(t.tenantId);
++    expect(versions).toHaveLength(1);
++    expect(versions[0]).toMatchObject({ templateId: ids[0], number: 1, by: null });
++    const { audit, events } = await trailOf(t.tenantId);
++    expect(audit).toEqual([
++      {
++        ...{ action: 'checklist.template.origin', by: t.userId },
++        detail: {
++          ...{ templateId: ids[0], version: 1, originKey: input.originKey },
++          ...{ versionId: versions[0]?.id, number: 1 },
++        },
++      },
++    ]);
++    expect(events.map(({ payload }) => payload)).toEqual([{ id: ids[0], version: 1 }]);
++  });
++
++  it('takes a new document while the company has not changed it, and none after', async () => {
++    const t = await storeTenant();
++    const rental = moduleOf('rental');
++    const key = 'rental.condition';
++    const say = (doc: ChecklistDoc) =>
++      ensure(t, { originKey: key, name: { en: 'Condition' }, doc }, rental.ensureChecklistTemplate);
++    const id = await say(ONE);
++    expect(await say(TWO)).toBe(id);
++    expect((await viewOf(t, key)).template).toMatchObject({ version: 2, live: { number: 2 } });
++    // The first document again is its version again.
++    await say(ONE);
++    expect((await viewOf(t, key)).template).toMatchObject({ version: 3, live: { number: 1 } });
++
++    const ours = docOf(point('hull'), point('sails'));
++    await changeAs(t, key, ours);
++    const before = await versionsOf(t.tenantId);
++    expect(before.map((v) => v.number)).toEqual([1, 2, 3]);
++    expect(await say(docOf(point('hull'), point('mast')))).toBe(id);
++    expect(await versionsOf(t.tenantId)).toEqual(before);
++    const view = await viewOf(t, key);
++    expect(view.doc).toEqual(ours);
++    expect(view.template).toMatchObject({ changed: true, name: { en: 'Ours' } });
++  });
++
++  it('a new document for eight at once is one more version', async () => {
++    const t = await storeTenant();
++    const input = { originKey: 'neutral.extra', name: { en: 'Extra' } };
++    await ensure(t, { ...input, doc: ONE });
++    await Promise.all(EIGHT.map(() => ensure(t, { ...input, doc: TWO })));
++    expect((await versionsOf(t.tenantId)).map((v) => v.number)).toEqual([1, 2]);
++  });
++
++  it('an archived one is left alone', async () => {
++    const t = await storeTenant();
++    const input = { originKey: 'neutral.extra', name: { en: 'Extra' } };
++    const id = await ensure(t, { ...input, doc: ONE });
++    await archiveTemplate(t, { ...change(id, 1), archived: true });
++    expect(await ensure(t, { ...input, doc: TWO })).toBe(id);
++    expect(await versionsOf(t.tenantId)).toHaveLength(1);
++  });
++
++  it('refuses a key that would mean something else, and writes nothing', async () => {
++    const t = await storeTenant();
++    const input = { originKey: 'neutral.extra', name: { en: 'Extra' } };
++    await ensure(t, { ...input, doc: docOf(choice('fuel', { full: 'Full', low: 'Low' })) });
++    const before = await versionsOf(t.tenantId);
++    const other = docOf(choice('fuel', { full: 'Full', low: 'Empty' }));
++    expect(await issuesOf(ensure(t, { ...input, doc: other }))).toEqual([
++      {
++        ...{ path: 'doc.sections.0.items.0.options.1.key', code: 'keys_changed' },
++        message: 'option_reused: fuel.low',
++      },
++    ]);
++    expect(await versionsOf(t.tenantId)).toEqual(before);
++  });
++
++  it('refuses the key of another module, whoever calls', async () => {
++    const t = await storeTenant();
++    const [rental, orders] = [moduleOf('rental'), moduleOf('orders')];
++    const input = { name: { en: 'Condition' }, doc: ONE };
++    const foreign = [{ path: 'originKey', code: 'foreign_key' }];
++    await ensure(t, { ...input, originKey: 'rental.a' }, rental.ensureChecklistTemplate);
++    for (const originKey of [
++      'rental.a',
++      'rentals.a',
++      'orders',
++      'orders.',
++      '',
++      'packs.a',
++      'x.pack.a',
++    ]) {
++      const run = ensure(t, { ...input, originKey }, orders.ensureChecklistTemplate);
++      expect(await issuesOf(run), originKey).toEqual(foreign);
++    }
++    // Without a handle only the shared keys.
++    expect(await issuesOf(ensure(t, { ...input, originKey: 'rental.a' }))).toEqual(foreign);
++    const long = `orders.${'x'.repeat(194)}`;
++    expect(
++      await issuesOf(ensure(t, { ...input, originKey: long }, orders.ensureChecklistTemplate)),
++    ).toEqual(foreign);
++    for (const originKey of ['pack.boats.a', 'neutral.a']) {
++      await ensure(t, { ...input, originKey }, orders.ensureChecklistTemplate);
++    }
++    expect(await templateCount(t.tenantId)).toBe(3);
++  });
++
++  it('a name belongs to one module, and never to one of ours', () => {
++    moduleOf('rental');
++    expect(() => registerChecklistModule('rental')).toThrow(/there already/);
++    for (const name of ['pack', 'neutral', 'Rental', '', 'a.b']) {
++      expect(() => registerChecklistModule(name), name).toThrow(TypeError);
++    }
++  });
++});
++
++describe('a source', () => {
++  it('is there until it is removed, and gives keys of its own only', async () => {
++    const t = await storeTenant();
++    const remove = registerChecklistSource('pack', {
++      list: async () => [{ key: 'pack.boats.arrival', name: { en: 'Boat' }, doc: ONE }],
++    });
++    try {
++      expect((await listTemplates(t.db)).map((x) => x.originKey)).toEqual([
++        ...KEYS,
++        'pack.boats.arrival',
++      ]);
++      expect(() => registerChecklistSource('pack', { list: () => [] })).toThrow(/there already/);
++    } finally {
++      remove();
++    }
++    expect((await listTemplates(t.db)).map((x) => x.originKey)).toEqual(KEYS);
++
++    source('orders', () => [{ key: 'neutral.arrival', name: { en: 'Not ours' }, doc: ONE }]);
++    await expect(listTemplates(t.db)).rejects.toThrow(/is not its own/);
++  });
++
++  it('with a wrong document is an error of the code, not a refusal', async () => {
++    const t = await storeTenant();
++    packWith(docOf(point('a'), point('a')));
++    const error = await listTemplates(t.db).catch((thrown: unknown) => thrown);
++    expect(error).toBeInstanceOf(Error);
++    expect(error).not.toBeInstanceOf(ValidationError);
++    expect(String(error)).toMatch(/pack\.boats\.arrival.*duplicate_key/);
++  });
++
++  it('reads through the transaction that is open', async () => {
++    const t = await storeTenant();
++    const seen: string[] = [];
++    source('pack', async ({ db }) => {
++      const [row] = await db.read((tx) =>
++        tx.query<{ n: number }>(
++          `select count(*)::int as n from tenant.checklist_templates where tenant_id = $1::uuid`,
++          [tx.tenantId],
++        ),
++      );
++      seen.push(`${db.tenantId === t.tenantId} ${row?.n}`);
++      return [];
++    });
++    await inChange(t, async (c) => {
++      await ensureChecklistTemplate(c, { originKey: 'pack.a', name: { en: 'A' }, doc: ONE });
++      // Written in this change and not committed: only its own transaction sees it.
++      await templateOf(c, { originKey: 'pack.b' });
++    });
++    expect(seen).toEqual(['true 1']);
++  });
++});
++
++describe('the version a checklist is started from', () => {
++  it('is the live one by id, and exactly the one asked for, older or archived', async () => {
++    const t = await storeTenant();
++    const input = newTemplate({ doc: ONE });
++    await saveTemplate(t, input);
++    const { id } = input;
++    // Nothing is published yet.
++    expect(await start(t, { templateId: id })).toBeNull();
++    const [draft] = await versionsOf(t.tenantId);
++    expect(await start(t, { versionId: draft?.id as string })).toBeNull();
++
++    await publishTemplate(t, change(id, 1));
++    await saveTemplate(t, { ...newTemplate({ doc: TWO }), ...change(id, 2) });
++    await publishTemplate(t, change(id, 3));
++    const [first, second] = await versionsOf(t.tenantId);
++    expect(await start(t, { templateId: id.toUpperCase() })).toMatchObject({
++      ...{ templateId: id, versionId: second?.id, doc: TWO, archived: false },
++    });
++    await archiveTemplate(t, { ...change(id, 4), archived: true });
++    expect(await start(t, { versionId: first?.id as string })).toMatchObject({
++      ...{ templateId: id, versionId: first?.id, doc: ONE, archived: true },
++    });
++
++    const stranger = await storeTenant();
++    for (const ref of [
++      { templateId: id },
++      { versionId: first?.id as string },
++      { templateId: 'x' },
++      { versionId: newId() },
++      { originKey: 'neutral.nothing' },
++    ]) {
++      expect(await start(stranger, ref), JSON.stringify(ref)).toBeNull();
++    }
++    expect(await templateCount(stranger.tenantId)).toBe(0);
++  });
++
++  it('follows the origin while the company has not changed the template', async () => {
++    const t = await storeTenant();
++    const pack = packWith(ONE);
++    const first = await start(t, { originKey: pack.key });
++    const templateId = first?.templateId as string;
++    pack.doc = TWO;
++    expect((await viewOf(t, pack.key)).template).toMatchObject({ newerOrigin: true, version: 1 });
++    // By its id too.
++    expect(await start(t, { templateId })).toMatchObject({ templateId, doc: TWO });
++    expect((await viewOf(t, pack.key)).template).toMatchObject({ newerOrigin: false, version: 2 });
++    // The exact version stays what it was.
++    expect(await start(t, { versionId: first?.versionId as string })).toMatchObject({ doc: ONE });
++
++    const ours = docOf(point('hull'), point('sails'));
++    await changeAs(t, pack.key, ours);
++    pack.doc = docOf(point('hull'), point('mast'));
++    expect(await start(t, { originKey: pack.key })).toMatchObject({ templateId, doc: ours });
++    expect((await viewOf(t, pack.key)).template).toMatchObject({
++      changed: true,
++      newerOrigin: true,
++    });
++  });
++
++  it('stays when the pack gives a key another meaning, and when the pack is gone', async () => {
++    const t = await storeTenant();
++    const pack = packWith(ONE);
++    const first = await start(t, { originKey: pack.key });
++    pack.doc = docOf(point('hull', 'Hull', { kind: 'text' }));
++    expect(await start(t, { originKey: pack.key })).toEqual(first);
++    for (const remove of undo.splice(0)) remove();
++    expect(await start(t, { originKey: pack.key })).toEqual(first);
++    expect(await versionsOf(t.tenantId)).toHaveLength(1);
++  });
++});
++
++describe('taking the document of the origin', () => {
++  it('writes the template and a draft to go on with', async () => {
++    const t = await storeTenant();
++    const id = await take(t, ARRIVAL.key, null);
++    const view = await viewOf(t, ARRIVAL.key);
++    expect(view.template).toMatchObject({ id, version: 2, live: { number: 1 }, draft: true });
++    expect(view.draft).toEqual(ARRIVAL.doc);
++    // Published as it is, it is the version that is there and still follows the origin.
++    await publishTemplate(t, change(id, 2));
++    expect((await viewOf(t, ARRIVAL.key)).template).toMatchObject({
++      ...{ version: 3, live: { number: 1 }, changed: false, draft: false },
++    });
++    expect(await versionsOf(t.tenantId)).toHaveLength(1);
++  });
++
++  it('gives a changed template the newer document as a draft; its own stays live until then', async () => {
++    const t = await storeTenant();
++    const pack = packWith(ONE);
++    await start(t, { originKey: pack.key });
++    const ours = docOf(point('hull'), point('sails'));
++    const id = await changeAs(t, pack.key, ours);
++    pack.doc = TWO;
++    await take(t, pack.key, 3);
++    const view = await viewOf(t, pack.key);
++    expect(view.template).toMatchObject({
++      ...{ id, name: { en: 'Ours' }, version: 4, live: { number: 2 } },
++      ...{ draft: true, changed: true, newerOrigin: false },
++    });
++    expect(view.doc).toEqual(ours);
++    expect(view.draft).toEqual(TWO);
++    await publishTemplate(t, change(id, 4));
++    expect((await viewOf(t, pack.key)).template).toMatchObject({
++      ...{ changed: false, live: { number: 3 } },
++    });
++  });
++
++  it('never throws away what the caller did not see', async () => {
++    const t = await storeTenant();
++    const id = await take(t, ARRIVAL.key, null);
++    const mine = docOf(point('mine'));
++    await saveTemplate(t, { ...newTemplate({ doc: mine }), ...change(id, 2) });
++    for (const expected of [null, 2]) {
++      const error = await take(t, ARRIVAL.key, expected).catch((thrown: unknown) => thrown);
++      expect(error).toBeInstanceOf(ChecklistConflictError);
++      expect(error).toMatchObject({ version: 3 });
++    }
++    expect((await viewOf(t, ARRIVAL.key)).draft).toEqual(mine);
++    await take(t, ARRIVAL.key, 3);
++    expect((await viewOf(t, ARRIVAL.key)).draft).toEqual(ARRIVAL.doc);
++  });
++
++  it('refuses an unknown origin, an archived template and one more than the limit', async () => {
++    const t = await storeTenant({ [CHECKLIST_TEMPLATES_LIMIT.key]: 0 });
++    await expect(take(t, 'neutral.nothing', null)).rejects.toBeInstanceOf(NotFoundError);
++    await expect(take(t, ARRIVAL.key, 1)).rejects.toBeInstanceOf(NotFoundError);
++    expect(await issuesOf(take(t, ARRIVAL.key, null))).toMatchObject([
++      { path: 'templates', code: 'too_large' },
++    ]);
++    expect(await templateCount(t.tenantId)).toBe(0);
++    // Starting from it asks for no room: the work goes on.
++    const { templateId } = (await start(t, { originKey: ARRIVAL.key })) ?? {};
++    await archiveTemplate(t, { ...change(templateId as string, 1), archived: true });
++    expect(await issuesOf(take(t, ARRIVAL.key, 2))).toEqual([
++      { path: 'originKey', code: 'archived' },
++    ]);
++  });
++
++  it('the same command again answers the template', async () => {
++    const t = await storeTenant();
++    const input = { commandId: newId(), originKey: ARRIVAL.key, expectedVersion: null };
++    const id = await takeOrigin(t, input);
++    const before = [await versionsOf(t.tenantId), await trailOf(t.tenantId)];
++    expect(await takeOrigin(t, input)).toBe(id);
++    expect([await versionsOf(t.tenantId), await trailOf(t.tenantId)]).toEqual(before);
++  });
++});
++
++describe('the class of a record', () => {
++  it('is what the first reader that knows it says; without one nobody knows it', async () => {
++    const ctx = {} as SubjectClassContext;
++    const subject = { typeId: TYPE, id: newId() };
++    expect(await subjectClassOf(ctx, subject)).toBeNull();
++    undo.push(registerSubjectClass('other', () => null));
++    undo.push(registerSubjectClass('unit', async (_ctx, { typeId }) => `class of ${typeId}`));
++    expect(await subjectClassOf(ctx, subject)).toBe(`class of ${TYPE}`);
++    expect(() => registerSubjectClass('unit', () => null)).toThrow(/there already/);
++    for (const remove of undo.splice(0)) remove();
++    expect(await subjectClassOf(ctx, subject)).toBeNull();
++  });
++});
+diff --git a/packages/server/test/checklists/support.ts b/packages/server/test/checklists/support.ts
+new file mode 100644
+index 0000000000..817c7bcbcf
+--- /dev/null
++++ b/packages/server/test/checklists/support.ts
+@@ -0,0 +1,228 @@
++// Test support of checklists (track TPREP1): documents, a tenant for the store with an
++// administrator acting in it, a workspace of signed-in people whose roles hold the grants given,
++// and what the tables hold.
++import { commitVersion } from '@erp/config/server';
++import {
++  type Actor,
++  AUDIT_LOG_SOURCE,
++  commitChange,
++  getTenantDb,
++  OUTBOX_SOURCE,
++  type TenantDb,
++  type TenantWriteTx,
++} from '@erp/db';
++import { newId } from '@erp/db/id';
++import { createTestTenant, withConn } from '@erp/db/testing';
++import type { RoleGrants } from '@erp/permissions';
++import { setUserRoles } from '@erp/permissions/server';
++import type { ChecklistDoc, ChecklistItem } from '@erp/preparation';
++import type { SaveTemplateInput, TemplateAdmin } from '../../src/checklists/index.ts';
++import { seedTenant, signInAs, type TestSession } from '../../src/testing.ts';
++import { unique } from '../request-path/support.ts';
++
++// ---------- documents ----------
++
++/** A point that is fine or not. */
++export const point = (
++  key: string,
++  label = key,
++  more: Partial<ChecklistItem> = {},
++): ChecklistItem => ({
++  key,
++  kind: 'check',
++  label: { en: label },
++  help: null,
++  required: true,
++  ...more,
++});
++/** A choice of the options `{ key: label }`. */
++export const choice = (key: string, options: Record<string, string>): ChecklistItem =>
++  point(key, key, {
++    kind: 'choice',
++    options: Object.entries(options).map(([option, en]) => ({ key: option, label: { en } })),
++  });
++/** A document of one section with these points. */
++export const docOf = (...items: ChecklistItem[]): ChecklistDoc => ({
++  format: 1,
++  sections: [{ key: 'all', label: { en: 'All' }, items }],
++});
++
++// ---------- a tenant for the store ----------
++
++/** The one record type the store's tests know. */
++export const TYPE = '0190f350-0000-7000-8000-000000000001';
++
++export interface StoreTenant extends TemplateAdmin {
++  tenantId: string;
++  userId: string;
++}
++
++/** A new tenant and an administrator acting in it; no sign-in, no configuration. */
++export async function storeTenant(limits: Record<string, number> = {}): Promise<StoreTenant> {
++  const { tenantId } = await createTestTenant();
++  const userId = newId();
++  return {
++    tenantId,
++    userId,
++    db: getTenantDb(tenantId),
++    actor: { userId, staffId: null, requestId: `checklists-test-${userId}` },
++    schema: { types: [{ id: TYPE }] } as unknown as TemplateAdmin['schema'],
++    limits,
++  };
++}
++
++/** The input of a save of a new template; `more` changes it. */
++export const newTemplate = (more: Partial<SaveTemplateInput> = {}): SaveTemplateInput => ({
++  commandId: newId(),
++  id: newId(),
++  expectedVersion: null,
++  name: { en: 'Arrival' },
++  typeIds: [],
++  classKeys: [],
++  doc: docOf(point('damage')),
++  ...more,
++});
++
++/** One change of a module, in which it calls our functions. */
++export const inChange = <T>(
++  t: Pick<StoreTenant, 'db' | 'actor'>,
++  run: (c: { tx: TenantWriteTx; actor: Actor }) => Promise<T>,
++): Promise<T> =>
++  commitChange(t.db, {
++    actor: t.actor,
++    action: 'checklists_test.change',
++    object: { kind: 'test', id: newId() },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: (tx) => run({ tx, actor: t.actor }),
++    audit: () => ({}),
++    events: () => [{ topic: 'checklists_test.noise', payload: {} }],
++  });
++
++// ---------- what the tables hold ----------
++
++/** Rows of a query as the migrator reads them; `$1` is the tenant id. */
++export const stored = <R>(tenantId: string, sql: string, params: unknown[] = []): Promise<R[]> =>
++  withConn('migrator', 'tenant', async (c) => {
++    await c.query('begin');
++    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
++    const rows = (await c.query(sql, [tenantId, ...params])) as R[];
++    await c.query('commit');
++    return rows;
++  });
++
++export interface StoredVersion {
++  id: string;
++  templateId: string;
++  number: number | null;
++  sha256: string | null;
++  by: string | null;
++  published: boolean;
++}
++/** Every version of the tenant's templates, a draft last. */
++export const versionsOf = (tenantId: string): Promise<StoredVersion[]> =>
++  stored(
++    tenantId,
++    `select id::text as id, template_id::text as "templateId", number, sha256,
++            published_by::text as by, published_at is not null as published
++       from tenant.checklist_template_versions where tenant_id = $1::uuid
++      order by template_id, number nulls last`,
++  );
++
++export const templateCount = async (tenantId: string): Promise<number> => {
++  const [row] = await stored<{ n: number }>(
++    tenantId,
++    'select count(*)::int as n from tenant.checklist_templates where tenant_id = $1::uuid',
++  );
++  return Number(row?.n);
++};
++
++/** The audit rows and the events about templates, the oldest first. */
++export async function trailOf(tenantId: string) {
++  const [audit, events] = await Promise.all([
++    stored<{ action: string; by: string | null; detail: Record<string, unknown> }>(
++      tenantId,
++      `select action, actor_user_id::text as by, detail from ${AUDIT_LOG_SOURCE} a
++        where tenant_id = $1::uuid and action like 'checklist.%' order by id`,
++    ),
++    stored<{ payload: Record<string, unknown> }>(
++      tenantId,
++      `select payload from ${OUTBOX_SOURCE} o
++        where tenant_id = $1::uuid and topic = 'checklist.template.changed' order by id`,
++    ),
++  ]);
++  return { audit, events };
++}
++
++// ---------- a workspace with people ----------
++
++export const CHECKLISTS_FEATURE = 'checklists.core';
++
++/** Switches the feature of one tenant on or off, and sets limits of its own. */
++export async function setChecklists(
++  tenantId: string,
++  on: boolean,
++  limits: Record<string, number> = {},
++): Promise<void> {
++  await withConn('migrator', 'platform', async (c) => {
++    await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
++      CHECKLISTS_FEATURE,
++    ]);
++    await c.query(
++      `insert into platform.tenant_overrides (tenant_id, features, limits)
++       values ($1::uuid, $2::jsonb, $3::jsonb)
++       on conflict (tenant_id) do update
++         set features = platform.tenant_overrides.features || excluded.features,
++             limits = platform.tenant_overrides.limits || excluded.limits`,
++      [tenantId, JSON.stringify({ [CHECKLISTS_FEATURE]: on }), JSON.stringify(limits)],
++    );
++  });
++}
++
++export interface ChecklistOffice<Who extends string> {
++  tenantId: string;
++  host: string;
++  db: TenantDb;
++  users: Record<Who, string>;
++  sessions: Record<Who, TestSession>;
++}
++
++/** A workspace with the feature on and one signed-in member for each entry of `people`. */
++export async function checklistOffice<Who extends string>(
++  people: Record<Who, RoleGrants>,
++): Promise<ChecklistOffice<Who>> {
++  const subdomain = unique('chk');
++  const seedActor: Actor = { userId: null, staffId: null, requestId: 'checklists-office' };
++  const members = (Object.entries(people) as [Who, RoleGrants][]).map(([who, grants]) => ({
++    ...{ who, grants, roleId: newId() },
++    email: `${who}.${subdomain}@checklists.example.test`,
++  }));
++  const seeded = await seedTenant({
++    subdomain,
++    plan: 'standard',
++    users: members.map((m) => m.email),
++  });
++  const { tenantId, host } = seeded;
++  const db = getTenantDb(tenantId);
++  await commitVersion(db, seedActor, {
++    source: 'provision',
++    expectedVersion: null,
++    pins: [],
++    doc: {
++      schemaVersion: 1,
++      objects: members.map(({ who, grants, roleId }) => ({
++        ...{ id: roleId, kind: 'role' as const, key: `x_${who}`, rev: 1 },
++        body: { name: { en: who }, grants, rules: {} },
++      })),
++    },
++  });
++  const users = {} as Record<Who, string>;
++  const sessions = {} as Record<Who, TestSession>;
++  for (const { who, email, roleId } of members) {
++    users[who] = seeded.users[email] as string;
++    await setUserRoles(db, seedActor, users[who], [roleId]);
++    sessions[who] = await signInAs(email, host);
++  }
++  await setChecklists(tenantId, true);
++  return { tenantId, host, db, users, sessions };
++}
+diff --git a/packages/server/test/checklists/templates.test.ts b/packages/server/test/checklists/templates.test.ts
+new file mode 100644
+index 0000000000..75cae8edd6
+--- /dev/null
++++ b/packages/server/test/checklists/templates.test.ts
+@@ -0,0 +1,513 @@
++// The templates of checklists (step TPREP1S03; docs/design/part-50.md 4, 5.1, 6.1 and 12;
++// autobuild/SPEC.md Q50.103): the draft, publishing, archiving, the limit, two people at once, a
++// command sent again, and the same through the API with and without the grant and the feature. What
++// a call answers is always compared with what the tables hold.
++import { CHECKLIST_TEMPLATES_LIMIT } from '@erp/config';
++import { ValidationError } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import { CHECKLIST_LIMITS, NEUTRAL_CHECKLISTS } from '@erp/preparation';
++import { NotFoundError } from '@erp/records';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import {
++  archiveTemplate,
++  ChecklistConflictError,
++  offeredFor,
++  publishTemplate,
++  readTemplate,
++  type SaveTemplateInput,
++  saveTemplate,
++} from '../../src/checklists/index.ts';
++import { sha256Of } from '../../src/checklists/templates.ts';
++import { testApp } from '../../src/testing.ts';
++import {
++  type ChecklistOffice,
++  checklistOffice,
++  choice,
++  docOf,
++  newTemplate,
++  point,
++  type StoreTenant,
++  setChecklists,
++  stored,
++  storeTenant,
++  TYPE,
++  templateCount,
++  trailOf,
++  versionsOf,
++} from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  await closeConnections();
++  vi.resetModules();
++});
++
++const LIMIT = CHECKLIST_TEMPLATES_LIMIT.key;
++
++/** What a refused call threw: its issues. */
++async function issuesOf(run: Promise<unknown>) {
++  const error = await run.then(
++    () => null,
++    (thrown: unknown) => thrown,
++  );
++  if (!(error instanceof ValidationError)) throw new Error(`no refusal: ${String(error)}`);
++  return error.issues;
++}
++const change = (id: string, expectedVersion: number) => ({
++  commandId: newId(),
++  id,
++  expectedVersion,
++});
++
++/** A new template with this document as its live version 1; answers its input. */
++async function published(t: StoreTenant, more: Partial<SaveTemplateInput> = {}) {
++  const input = newTemplate(more);
++  await saveTemplate(t, input);
++  await publishTemplate(t, change(input.id, 1));
++  return input;
++}
++const headOf = async (t: StoreTenant, id: string) => (await readTemplate(t.db, { id })).template;
++const versionsFor = async (t: StoreTenant, id: string) =>
++  (await versionsOf(t.tenantId)).filter((v) => v.templateId === id);
++
++let t: StoreTenant;
++beforeAll(async () => {
++  t = await storeTenant();
++});
++
++describe('a draft', () => {
++  it('is written, changed and published; the live document stays until then', async () => {
++    const first = docOf(point('damage'));
++    const input = newTemplate({ doc: first, typeIds: [TYPE, TYPE], classKeys: ['van', 'van'] });
++    expect(await saveTemplate(t, input)).toBe(input.id);
++    expect(await readTemplate(t.db, { id: input.id })).toEqual({
++      template: {
++        ...{ id: input.id, originKey: null, name: { en: 'Arrival' } },
++        ...{ typeIds: [TYPE], classKeys: ['van'], from: 'company', changed: false },
++        ...{ newerOrigin: false, version: 1, live: null, draft: true, archived: false },
++      },
++      doc: null,
++      draft: first,
++    });
++
++    await publishTemplate(t, change(input.id, 1));
++    const [one] = await versionsFor(t, input.id);
++    expect(one).toEqual({
++      ...{ id: one?.id, templateId: input.id, number: 1, sha256: sha256Of(first) },
++      ...{ by: t.userId, published: true },
++    });
++
++    const second = docOf(point('damage'), point('keys'));
++    await saveTemplate(t, {
++      ...newTemplate({ doc: second, name: { en: 'Arrival', sv: 'Ankomst' } }),
++      ...change(input.id, 2),
++    });
++    const between = await readTemplate(t.db, { id: input.id });
++    // The name and where it is offered hold at once, the document does not.
++    expect(between.template).toMatchObject({
++      ...{ name: { en: 'Arrival', sv: 'Ankomst' }, typeIds: [], classKeys: [], version: 3 },
++      ...{ live: { id: one?.id, number: 1 }, draft: true },
++    });
++    expect(between.doc).toEqual(first);
++    expect(between.draft).toEqual(second);
++
++    await publishTemplate(t, change(input.id, 3));
++    const after = await readTemplate(t.db, { id: input.id });
++    expect(after.template).toMatchObject({ version: 4, live: { number: 2 }, draft: false });
++    expect(after.doc).toEqual(second);
++    expect(after.draft).toBeNull();
++    expect((await versionsFor(t, input.id)).map((v) => v.number)).toEqual([1, 2]);
++  });
++
++  it('is one for each template, and none when it is the live document', async () => {
++    const { id, doc } = await published(t);
++    const other = docOf(point('damage', 'Any damage'));
++    await saveTemplate(t, { ...newTemplate({ doc: other }), ...change(id, 2) });
++    await saveTemplate(t, {
++      ...newTemplate({ doc: docOf(point('damage', 'No damage')) }),
++      ...change(id, 3),
++    });
++    expect((await versionsFor(t, id)).filter((v) => !v.published)).toHaveLength(1);
++    await saveTemplate(t, { ...newTemplate({ doc }), ...change(id, 4) });
++    expect(await headOf(t, id)).toMatchObject({ draft: false, version: 5 });
++    expect(await versionsFor(t, id)).toHaveLength(1);
++  });
++
++  it('refuses what is no name, no type, no class and no document, and writes nothing', async () => {
++    const before = await templateCount(t.tenantId);
++    const refused = async (more: Partial<SaveTemplateInput>) =>
++      issuesOf(saveTemplate(t, newTemplate(more)));
++    for (const name of [{}, { sv: 'Bara' }, { en: ' ' }, { en: 'x'.repeat(201) }, { en: 'a\0' }]) {
++      expect(await refused({ name: name as Record<string, string> }), JSON.stringify(name)).toEqual(
++        [{ path: 'name', code: 'invalid_name' }],
++      );
++    }
++    for (const typeId of [newId(), 'deal']) {
++      expect(await refused({ typeIds: [TYPE, typeId] })).toEqual([
++        { path: 'typeIds', code: 'unknown_type' },
++      ]);
++    }
++    expect(await refused({ classKeys: ['van', ' '] })).toEqual([
++      { path: 'classKeys', code: 'invalid_class' },
++    ]);
++    // The place of the fault, below `doc`.
++    expect(await refused({ doc: docOf(point('a'), point('a')) })).toEqual([
++      { path: 'doc.sections.0.items.1.key', code: 'duplicate_key' },
++    ]);
++    expect(await refused({ doc: docOf(point('a', 'half \ud800')) })).toEqual([
++      { path: 'doc', code: 'characters' },
++    ]);
++    expect((await refused({ doc: {} })).every(({ path }) => path.startsWith('doc'))).toBe(true);
++    expect(await templateCount(t.tenantId)).toBe(before);
++  });
++
++  it('keeps a type that is gone since, and takes no new one that is not there', async () => {
++    const { id } = await published(t, { typeIds: [TYPE] });
++    const later = { ...t, schema: { types: [] } };
++    const input = { ...newTemplate({ typeIds: [TYPE] }), ...change(id, 2) };
++    await saveTemplate(later, input);
++    expect(await headOf(t, id)).toMatchObject({ typeIds: [TYPE], version: 3 });
++    const more = { ...input, ...change(id, 3), typeIds: [TYPE, newId()] };
++    expect(await issuesOf(saveTemplate(later, more))).toEqual([
++      { path: 'typeIds', code: 'unknown_type' },
++    ]);
++  });
++});
++
++describe('two people at once', () => {
++  it('one save is written, the other is a conflict with the present version', async () => {
++    const { id } = await published(t);
++    const docs = ['left', 'right'].map((key) => docOf(point('damage'), point(key)));
++    const done = await Promise.allSettled(
++      docs.map((doc) => saveTemplate(t, { ...newTemplate({ doc }), ...change(id, 2) })),
++    );
++    const refused = done.flatMap((d) => (d.status === 'rejected' ? [d.reason] : []));
++    expect(refused).toHaveLength(1);
++    expect(refused[0]).toBeInstanceOf(ChecklistConflictError);
++    expect(refused[0]).toMatchObject({ reason: 'version', version: 3 });
++    const { template, draft } = await readTemplate(t.db, { id });
++    expect(template.version).toBe(3);
++    expect(draft).toEqual(docs[done.findIndex((d) => d.status === 'fulfilled')]);
++  });
++
++  it('two new templates with one id are one', async () => {
++    const id = newId();
++    const done = await Promise.allSettled([1, 2].map(() => saveTemplate(t, newTemplate({ id }))));
++    expect(done.map((d) => d.status).sort()).toEqual(['fulfilled', 'rejected']);
++    expect(await versionsFor(t, id)).toHaveLength(1);
++  });
++
++  it('two publish one draft: one version', async () => {
++    const { id } = newTemplate();
++    await saveTemplate(t, newTemplate({ id }));
++    const done = await Promise.allSettled([1, 2].map(() => publishTemplate(t, change(id, 1))));
++    expect(done.map((d) => d.status).sort()).toEqual(['fulfilled', 'rejected']);
++    expect((await versionsFor(t, id)).map((v) => v.number)).toEqual([1]);
++  });
++});
++
++describe('publishing', () => {
++  it('the same document again answers the version that is there', async () => {
++    const { id, doc } = await published(t);
++    const [one] = await versionsFor(t, id);
++    const before = await trailOf(t.tenantId);
++    // Nothing is waiting: the state is answered and nothing is written.
++    expect(await publishTemplate(t, change(id, 2))).toBe(id);
++    expect(await headOf(t, id)).toMatchObject({ version: 2, live: { id: one?.id, number: 1 } });
++    expect(await trailOf(t.tenantId)).toEqual(before);
++
++    // An older document goes live again as the version it was, without a second one.
++    await saveTemplate(t, {
++      ...newTemplate({ doc: docOf(point('damage'), point('keys')) }),
++      ...change(id, 2),
++    });
++    await publishTemplate(t, change(id, 3));
++    await saveTemplate(t, { ...newTemplate({ doc }), ...change(id, 4) });
++    await publishTemplate(t, change(id, 5));
++    expect(await headOf(t, id)).toMatchObject({ live: { id: one?.id, number: 1 }, draft: false });
++    expect((await versionsFor(t, id)).map((v) => v.number)).toEqual([1, 2]);
++  });
++
++  it('refuses a key with another meaning, names it, and writes nothing', async () => {
++    const { id } = await published(t, {
++      doc: docOf(point('damage'), choice('fuel', { full: 'Full', empty: 'Empty' })),
++    });
++    // The option and the point go in version 2 ...
++    await saveTemplate(t, {
++      ...newTemplate({ doc: docOf(choice('fuel', { full: 'Full', half: 'Half' })) }),
++      ...change(id, 2),
++    });
++    await publishTemplate(t, change(id, 3));
++    // ... and come back as something else in the third.
++    const wrong = docOf(
++      point('keys'),
++      point('damage', 'Damage', { kind: 'text' }),
++      choice('fuel', { full: 'Full', empty: 'Nothing left' }),
++    );
++    await saveTemplate(t, { ...newTemplate({ doc: wrong }), ...change(id, 4) });
++    const before = await versionsFor(t, id);
++    expect(await issuesOf(publishTemplate(t, change(id, 5)))).toEqual([
++      {
++        ...{ path: 'doc.sections.0.items.1.kind', code: 'keys_changed' },
++        message: 'kind_changed: damage',
++      },
++      {
++        ...{ path: 'doc.sections.0.items.2.options.1.key', code: 'keys_changed' },
++        message: 'option_reused: fuel.empty',
++      },
++    ]);
++    expect(await versionsFor(t, id)).toEqual(before);
++    expect(await headOf(t, id)).toMatchObject({ version: 5, live: { number: 2 }, draft: true });
++  });
++
++  it('a template of which nothing was published has its draft or nothing', async () => {
++    const input = newTemplate();
++    await saveTemplate(t, input);
++    await stored(
++      t.tenantId,
++      `delete from tenant.checklist_template_versions
++        where tenant_id = $1::uuid and template_id = $2::uuid`,
++      [input.id],
++    );
++    expect(await issuesOf(publishTemplate(t, change(input.id, 1)))).toEqual([
++      { path: 'id', code: 'nothing_to_publish' },
++    ]);
++  });
++});
++
++describe('an archived template', () => {
++  it('is offered nowhere, stays readable, takes no change, and can be brought back', async () => {
++    const { id, doc } = await published(t);
++    expect(offeredFor(await headOf(t, id), TYPE, null)).toBe(true);
++    await archiveTemplate(t, { ...change(id, 2), archived: true });
++    const view = await readTemplate(t.db, { id });
++    expect(view.template).toMatchObject({ archived: true, version: 3, live: { number: 1 } });
++    expect(view.doc).toEqual(doc);
++    expect(offeredFor(view.template, TYPE, null)).toBe(false);
++
++    const archived = [{ path: 'id', code: 'archived' }];
++    const save = { ...newTemplate(), ...change(id, 3) };
++    expect(await issuesOf(saveTemplate(t, save))).toEqual(archived);
++    expect(await issuesOf(publishTemplate(t, change(id, 3)))).toEqual(archived);
++    // The same again changes nothing.
++    await archiveTemplate(t, { ...change(id, 3), archived: true });
++    expect(await headOf(t, id)).toMatchObject({ archived: true, version: 3 });
++
++    await archiveTemplate(t, { ...change(id, 3), archived: false });
++    expect(await headOf(t, id)).toMatchObject({ archived: false, version: 4 });
++  });
++
++  it.each([
++    ['everywhere without types and classes', [], [], null, true],
++    ['on a type it names', [TYPE], [], null, true],
++    ['not on another type', ['0190f350-0000-7000-8000-000000000002'], [], null, false],
++    ['on a class it names', [], ['van', 'boat'], 'boat', true],
++    ['not on another class', [], ['van'], 'boat', false],
++    ['not where nobody knows the class', [], ['van'], null, false],
++    ['only where type and class both fit', [TYPE], ['van'], 'boat', false],
++  ] as const)('is offered %s', (_name, typeIds, classKeys, classKey, offered) => {
++    const template = { typeIds: [...typeIds], classKeys: [...classKeys], archived: false };
++    expect(offeredFor(template, TYPE, classKey)).toBe(offered);
++    expect(offeredFor({ ...template, archived: true }, TYPE, classKey)).toBe(false);
++  });
++});
++
++describe('the limit', () => {
++  it('counts what is not archived, for a new template and for one brought back', async () => {
++    const small = await storeTenant({ [LIMIT]: 2 });
++    const first = await published(small);
++    await published(small);
++    const full = [
++      { path: 'templates', code: 'too_large', message: expect.stringContaining(LIMIT) },
++    ];
++    expect(await issuesOf(saveTemplate(small, newTemplate()))).toEqual(full);
++    // A template that is there can still be changed.
++    await saveTemplate(small, { ...newTemplate({ name: { en: 'New' } }), ...change(first.id, 2) });
++    await archiveTemplate(small, { ...change(first.id, 3), archived: true });
++    await saveTemplate(small, newTemplate());
++    const back = { ...change(first.id, 4), archived: false };
++    expect(await issuesOf(archiveTemplate(small, back))).toEqual(full);
++    expect(await templateCount(small.tenantId)).toBe(3);
++
++    const raised = { ...small, limits: { [LIMIT]: 3 } };
++    await archiveTemplate(raised, back);
++    expect(await headOf(small, first.id)).toMatchObject({ archived: false });
++  });
++
++  it('two new templates at once are not both the last one', async () => {
++    const small = await storeTenant({ [LIMIT]: 1 });
++    const done = await Promise.allSettled([1, 2].map(() => saveTemplate(small, newTemplate())));
++    expect(done.map((d) => d.status).sort()).toEqual(['fulfilled', 'rejected']);
++    expect(await templateCount(small.tenantId)).toBe(1);
++  });
++
++  it('is the number the document package names', () => {
++    expect(CHECKLIST_TEMPLATES_LIMIT.default).toBe(CHECKLIST_LIMITS.templatesPerCompany);
++  });
++});
++
++describe('a command', () => {
++  it('sent again writes nothing and answers the template; its id serves nothing else', async () => {
++    const input = newTemplate();
++    await saveTemplate(t, input);
++    const publish = change(input.id, 1);
++    await publishTemplate(t, publish);
++    const before = [await versionsOf(t.tenantId), await trailOf(t.tenantId)];
++    expect(await saveTemplate(t, input)).toBe(input.id);
++    expect(await publishTemplate(t, publish)).toBe(input.id);
++    const reused = [{ path: 'commandId', code: 'key_reused' }];
++    const other = newTemplate({ commandId: input.commandId });
++    expect(await issuesOf(saveTemplate(t, other))).toEqual(reused);
++    const archive = { ...change(input.id, 2), commandId: input.commandId, archived: true };
++    expect(await issuesOf(archiveTemplate(t, archive))).toEqual(reused);
++    expect([await versionsOf(t.tenantId), await trailOf(t.tenantId)]).toEqual(before);
++  });
++
++  it('leaves an audit row and an event each, with ids and numbers and no text', async () => {
++    const own = await storeTenant();
++    const secret = 'Planted label 7c41';
++    const doc = docOf(point('damage', secret));
++    const { id } = await published(own, { name: { en: secret }, doc });
++    await archiveTemplate(own, { ...change(id, 2), archived: true });
++    const { audit, events } = await trailOf(own.tenantId);
++    expect(audit.map(({ action, by }) => [action, by])).toEqual([
++      ['checklist.template.save', own.userId],
++      ['checklist.template.publish', own.userId],
++      ['checklist.template.archive', own.userId],
++    ]);
++    expect(events.map(({ payload }) => payload)).toEqual(
++      [1, 2, 3].map((version) => ({ id, version })),
++    );
++    expect(JSON.stringify({ audit, events })).not.toContain(secret);
++  });
++});
++
++it('a template of another workspace is not found, and nothing of it changes', async () => {
++  const { id } = await published(t);
++  const stranger = await storeTenant();
++  const before = [await headOf(t, id), await versionsFor(t, id)];
++  for (const wrong of [id, newId(), 'x']) {
++    const tries = await Promise.allSettled([
++      readTemplate(stranger.db, { id: wrong }),
++      saveTemplate(stranger, { ...newTemplate(), ...change(wrong, 2) }),
++      publishTemplate(stranger, change(wrong, 2)),
++      archiveTemplate(stranger, { ...change(wrong, 2), archived: true }),
++    ]);
++    expect(tries.map((d) => d.status === 'rejected' && d.reason instanceof NotFoundError)).toEqual([
++      ...[true, true, true, true],
++    ]);
++  }
++  expect([await headOf(t, id), await versionsFor(t, id)]).toEqual(before);
++  expect(await templateCount(stranger.tenantId)).toBe(0);
++});
++
++describe('over the API', () => {
++  let office: ChecklistOffice<'admin' | 'member'>;
++  beforeAll(async () => {
++    office = await checklistOffice({ admin: { customize: true }, member: {} });
++  }, 30_000);
++
++  /** A new app: one keeps the state of a tenant for half a minute. */
++  const as = (who: 'admin' | 'member', app = testApp()) => {
++    const client = app.as(office.sessions[who], office.host);
++    return async (name: string, input?: unknown) => {
++      const { status, data } = await client.call(`checklists.templates.${name}`, input);
++      return { status, data: data as Record<string, unknown> };
++    };
++  };
++  const calls = (id: string, version: number): [string, unknown][] => [
++    ['save', { ...newTemplate(), ...change(id, version) }],
++    ['publish', change(id, version)],
++    ['archive', { ...change(id, version), archived: true }],
++    ['takeOrigin', { commandId: newId(), originKey: 'neutral.arrival', expectedVersion: null }],
++  ];
++
++  it('a member reads, and only who may customize changes', async () => {
++    const [admin, member] = [as('admin'), as('member')];
++    const input = newTemplate();
++    const made = await admin('save', input);
++    expect(made.status, JSON.stringify(made.data)).toBe(200);
++    expect(made.data).toMatchObject({ id: input.id, version: 1, draft: true, live: null });
++
++    const { status, data } = await member('list');
++    expect(status).toBe(200);
++    const templates = data.templates as { id: string | null; originKey: string | null }[];
++    expect(templates.map((x) => x.id ?? x.originKey)).toEqual([
++      input.id,
++      ...NEUTRAL_CHECKLISTS.map(({ key }) => key),
++    ]);
++    const shown = await member('get', { id: input.id });
++    expect(shown.data).toMatchObject({ doc: null, draft: input.doc });
++    for (const [name, given] of calls(input.id, 1)) {
++      expect((await member(name, given)).status, name).toBe(403);
++    }
++    expect((await admin('get', { id: input.id })).data).toEqual(shown.data);
++    for (const [index, [name]] of calls(input.id, 1).entries()) {
++      const [, given] = calls(input.id, Math.min(index + 1, 3))[index] as [string, unknown];
++      const answer = await admin(name, given);
++      expect(answer.status, `${name} ${JSON.stringify(answer.data)}`).toBe(200);
++    }
++  });
++
++  it('answers a stale version as CONFLICT, a fault as VALIDATION, a stranger as NOT_FOUND', async () => {
++    const admin = as('admin');
++    const input = newTemplate();
++    await admin('save', input);
++    await admin('publish', change(input.id, 1));
++    const stale = await admin('save', { ...input, ...change(input.id, 1) });
++    expect(stale).toMatchObject({ status: 409, data: { code: 'CONFLICT' } });
++    expect(stale.data.data).toEqual({ reason: 'version' });
++    const wrong = await admin('save', newTemplate({ doc: docOf(point('a'), point('a')) }));
++    expect(wrong.status).toBe(422);
++    expect(wrong.data.data).toEqual({
++      issues: [{ path: 'doc.sections.0.items.1.key', code: 'duplicate_key' }],
++    });
++    for (const [name, given] of calls(newId(), 1).slice(0, 3)) {
++      expect((await admin(name, given)).status, name).toBe(404);
++    }
++    expect((await admin('get', { id: newId() })).status).toBe(404);
++    expect((await admin('get', { originKey: 'neutral.nothing' })).status).toBe(404);
++  });
++
++  it('refuses the 201st template and takes it once staff raised the limit', async () => {
++    const there = await templateCount(office.tenantId);
++    // Archived ones do not count, so the rows are filled up to 200 that do.
++    const [used] = await stored<{ n: number }>(
++      office.tenantId,
++      `select count(*)::int as n from tenant.checklist_templates
++        where tenant_id = $1::uuid and archived_at is null`,
++    );
++    const missing = 200 - Number(used?.n);
++    await stored(
++      office.tenantId,
++      `insert into tenant.checklist_templates (tenant_id, id, name)
++       select $1::uuid, id, '{"en":"Filler"}'::jsonb from unnest($2::uuid[]) as id`,
++      [Array.from({ length: missing }, () => newId())],
++    );
++    const refused = await as('admin')('save', newTemplate());
++    expect(refused.status).toBe(422);
++    expect(refused.data.data).toEqual({
++      issues: [{ path: 'templates', code: 'too_large', message: expect.stringContaining(LIMIT) }],
++    });
++    expect(await templateCount(office.tenantId)).toBe(there + missing);
++
++    await setChecklists(office.tenantId, true, { [LIMIT]: 201 });
++    expect((await as('admin')('save', newTemplate())).status).toBe(200);
++    expect((await as('admin')('save', newTemplate())).status).toBe(422);
++  });
++
++  it('is not there without the feature', async () => {
++    await setChecklists(office.tenantId, false);
++    const admin = as('admin');
++    const all: [string, unknown][] = [
++      ['list', undefined],
++      ['get', { originKey: 'neutral.arrival' }],
++      ...calls(newId(), 1),
++    ];
++    for (const [name, given] of all) expect((await admin(name, given)).status, name).toBe(404);
++    await setChecklists(office.tenantId, true);
++    expect((await as('admin')('list')).status).toBe(200);
++  });
++});
+diff --git a/packages/server/test/isolation-inputs/checklists.ts b/packages/server/test/isolation-inputs/checklists.ts
+new file mode 100644
+index 0000000000..4b4ebf1935
+--- /dev/null
++++ b/packages/server/test/isolation-inputs/checklists.ts
+@@ -0,0 +1,43 @@
++// Isolation inputs of `checklists.*` (docs/design/part-50.md 6.1, track TPREP1): every procedure
++// that takes a template id swaps in B's, which must answer NOT_FOUND and leave B's template and its
++// versions unchanged; `save` also names B's own record type, which is no type of A's. The world
++// gives each tenant a template with a published version and a draft (`checklistTemplateId`), whose
++// version is read again before every call. The valid calls run in the order of this file: `save`
++// writes a draft, `publish` publishes it, `archive` comes last, for an archived one takes no change.
++// `takeOrigin` has no id: its valid call, made once, writes A's own copy of a neutral template.
++import { newId } from '@erp/db/id';
++import { checklistDocOf } from '../isolation/world.ts';
++import type { ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
++
++const change = (extra: (t: TenantIds) => Record<string, unknown> = () => ({})): ProcedureEntry => ({
++  input: (t) => ({
++    commandId: newId(),
++    id: t.checklistTemplateId,
++    expectedVersion: t.checklistTemplateVersion,
++    ...extra(t),
++  }),
++  swap: { checklistTemplateId: 'checklistTemplateId' },
++});
++
++export const procedures: ProcedureInputs = {
++  'checklists.templates.list': { input: () => undefined, swap: {} },
++  'checklists.templates.get': {
++    input: (t) => ({ id: t.checklistTemplateId }),
++    swap: { checklistTemplateId: 'checklistTemplateId' },
++  },
++  'checklists.templates.takeOrigin': {
++    input: () => ({ commandId: newId(), originKey: 'neutral.arrival', expectedVersion: null }),
++    swap: {},
++  },
++  'checklists.templates.save': {
++    ...change((t) => ({
++      name: { en: `${t.subdomain} delivery check` },
++      typeIds: [t.sharedTypeId, t.typeId],
++      classKeys: ['van'],
++      doc: checklistDocOf(t.subdomain, 'no scratches'),
++    })),
++    swap: { checklistTemplateId: 'checklistTemplateId', typeId: 'typeId' },
++  },
++  'checklists.templates.publish': change(),
++  'checklists.templates.archive': change(() => ({ archived: true })),
++};
+diff --git a/packages/server/test/isolation-inputs/types.ts b/packages/server/test/isolation-inputs/types.ts
+index 9ad6c48ca5..099d14479e 100644
+--- a/packages/server/test/isolation-inputs/types.ts
++++ b/packages/server/test/isolation-inputs/types.ts
+@@ -134,6 +134,10 @@ export interface TenantIds {
+   knowledgeItemId: string;
+   /** Read again before every call: the `version` of `knowledgeItemId`. */
+   knowledgeItemVersion: number;
++  /** A checklist template of this tenant alone, with a published version and a draft; it names the tenant. */
++  checklistTemplateId: string;
++  /** Read again before every call: the `version` of `checklistTemplateId`. */
++  checklistTemplateVersion: number;
+   /** A published configuration version; tenant B has versions tenant A does not have. */
+   version: number;
+   /** Read again before every call: the open draft's `rev`. */
+diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
+index 845d45343d..2fb78e9a4f 100644
+--- a/packages/server/test/isolation/world.ts
++++ b/packages/server/test/isolation/world.ts
+@@ -36,7 +36,8 @@
+ // with its bytes in the store, a staged table and a ledger.
+ // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
+ // and a paused one with a held delivery (T09ES04). Each tenant's owner shared two
+-// screens as links nobody was mailed (TAS5S05).
++// screens as links nobody was mailed (TAS5S05). Each tenant has a checklist template of its own with
++// a published version and a draft (TPREP1S03).
+ import { createHash } from 'node:crypto';
+ import { mkdtempSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+@@ -70,6 +71,11 @@ import { objectStore } from '../../src/adapters/object-store.ts';
+ import { setPushLookup } from '../../src/adapters/push.ts';
+ import { addOrganizationMember, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
+ import { instanceOf } from '../../src/auth/instance.ts';
++import {
++  publishTemplate,
++  readTemplate as readChecklistTemplate,
++  saveTemplate,
++} from '../../src/checklists/index.ts';
+ import {
+   connectionPin,
+   createConnection,
+@@ -1037,6 +1043,7 @@ async function buildTenant(
+   const inbox = await seedInbox(db, seeded.tenantId, sentinel, inboxChannel.id);
+   const schedule = await seedSchedule(db, as, sentinel);
+   const knowledge = await seedKnowledge(seeded.tenantId, sentinel);
++  const checklist = await seedChecklist(db, sentinel);
+   // A WhatsApp channel and a widget channel made by `inbox.channels.create`'s store (TINB2S10),
+   // and a spare connection of another number of the same business account.
+   await useWorldGraph();
+@@ -1807,6 +1814,8 @@ async function buildTenant(
+     knowledgeSourceVersion: 1,
+     knowledgeItemId: knowledge.itemId,
+     knowledgeItemVersion: 1,
++    checklistTemplateId: checklist.templateId,
++    checklistTemplateVersion: 1,
+     version: Math.max(...versions.map((v) => v.version)),
+     draftRev: 0,
+     latestVersion: 0,
+@@ -1920,6 +1929,8 @@ async function buildTenant(
+       ids.inboxFailedMessageId,
+       ids.knowledgeSourceId,
+       ids.knowledgeItemId,
++      ids.checklistTemplateId,
++      checklist.versionId,
+       draftType.id,
+       ids.orgUnitId,
+       ids.groupId,
+@@ -2142,6 +2153,53 @@ export async function seedKnowledge(
+   return ids;
+ }
+ 
++/** A checklist document with one point, whose labels carry the sentinel. */
++export const checklistDocOf = (sentinel: string, point: string) => ({
++  format: 1 as const,
++  sections: [
++    {
++      key: 'outside',
++      label: { en: `${sentinel} outside` },
++      items: [
++        {
++          key: 'damage',
++          kind: 'check' as const,
++          label: { en: `${sentinel} ${point}` },
++          help: null,
++          required: true,
++        },
++      ],
++    },
++  ],
++});
++
++/**
++ * A checklist template of the tenant (TPREP1S03), written as the settings write it: one published
++ * version and a draft with another document, so that the valid `publish` has something to publish.
++ */
++async function seedChecklist(
++  db: TenantDb,
++  sentinel: string,
++): Promise<{ templateId: string; versionId: string }> {
++  const id = newId();
++  const admin = {
++    ...{ db, schema: { types: [] }, limits: {} },
++    actor: { userId: null, staffId: null, requestId: 'k1-checklists' },
++  };
++  const save = (expectedVersion: number | null, point: string) =>
++    saveTemplate(admin, {
++      ...{ commandId: newId(), id, expectedVersion, typeIds: [], classKeys: [] },
++      name: { en: `${sentinel} arrival check` },
++      doc: checklistDocOf(sentinel, point),
++    });
++  await save(null, 'no damage');
++  await publishTemplate(admin, { commandId: newId(), id, expectedVersion: 1 });
++  await save(2, 'no damage at all');
++  const { live } = (await readChecklistTemplate(db, { id })).template;
++  if (live === null) throw new Error('world: the checklist template has no published version');
++  return { templateId: id, versionId: live.id };
++}
++
+ /** The ids of a tenant's intake project and of what stands in it. */
+ export type IntakeIds = Pick<
+   TenantIds,
+@@ -2473,6 +2531,8 @@ export async function refresh(t: Tenant): Promise<void> {
+                 as "knowledgeSourceVersion",
+               (select version from tenant.knowledge_items where id = $6::uuid)
+                 as "knowledgeItemVersion",
++              (select version from tenant.checklist_templates where id = $9::uuid)
++                as "checklistTemplateVersion",
+               (select version from tenant.inbox_channels where id = $7::uuid) as "widgetVersion",
+               (select version from tenant.import_schedules where id = $8::uuid)
+                 as "importScheduleVersion",
+@@ -2487,6 +2547,7 @@ export async function refresh(t: Tenant): Promise<void> {
+         t.ids.knowledgeItemId,
+         t.ids.inboxWidgetChannelId,
+         t.ids.importScheduleId,
++        t.ids.checklistTemplateId,
+       ],
+     );
+     await c.query('commit');
+@@ -2505,6 +2566,7 @@ export async function refresh(t: Tenant): Promise<void> {
+   t.ids.scheduleSettingsVersion = Number(row.scheduleVersion ?? 0);
+   t.ids.knowledgeSourceVersion = Number(row.knowledgeSourceVersion ?? 1);
+   t.ids.knowledgeItemVersion = Number(row.knowledgeItemVersion ?? 1);
++  t.ids.checklistTemplateVersion = Number(row.checklistTemplateVersion ?? 1);
+   t.ids.importScheduleVersion = Number(row.importScheduleVersion ?? 1);
+   const unit = units.find((u) => u.id === t.ids.orgUnitId);
+   const group = groups.find((g) => g.id === t.ids.groupId);
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 363478acf8..a07630e346 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -1796,6 +1796,9 @@ importers:
+       '@erp/permissions':
+         specifier: workspace:*
+         version: link:../permissions
++      '@erp/preparation':
++        specifier: workspace:*
++        version: link:../preparation
+       '@erp/print':
+         specifier: workspace:*
+         version: link:../print

@@ -4,6 +4,26 @@
 
 One general upload for every screen that sends a file: it makes a picture smaller and upright without its place and device, sends it with progress, tries again when the line breaks, and can be stopped. The assistant's files go through the same code.
 
+## Begin here: a draft exists, nothing of it was ever run
+
+Another agent wrote this step ahead in a second work copy, by reading only, on the drafts of the steps before it: `git apply --3way --exclude='autobuild/*' autobuild/failed/TPREP1S08-ahead.patch`. It is a draft, not a finished step. Where an earlier step was changed since, the code in the tree wins. Read the draft against this brief, repair it, run everything the brief and the notes name, and judge its decisions: those you keep become `Decision:` lines.
+
+Its notes, as written then ("System_infra", "scratchpad" and "uncommitted" there mean the second work copy):
+
+> TPREP1S08 is written in /home/user/tprep1-next, uncommitted. **Nothing was tested.** Only `biome check --write` on the changed files (fixed 1) and `tsc --noEmit -p packages/runtime` (clean) ran; e2e/ is in no type check.
+> Files under packages/runtime/: new `src/files/picture.ts`, `src/files/upload.ts`, `test/files/picture.test.ts`, `test/files/upload.test.ts`; changed `src/assistant/files.ts`, `src/index.ts` (`loadUploads`). Also new `e2e/upload.spec.ts`.
+> Builder must run: `pnpm test packages/runtime/test/files packages/runtime/test/assistant`.
+> Then `pnpm test:e2e` for `e2e/upload.spec.ts` (at most 10 s, unmeasured) and `e2e/assistant-files.spec.ts` (its bundle now pulls in the shared files).
+> Then verify `--only typecheck`, `--only lint`, `--only check`, the full TPREP1 verify, and the count baseline.
+> Also `pnpm bundle:report` before (at 9f1ad92ad6) and after: the first load may grow at most 0.1 kB. The lazy chunk imports `data/errors.ts` from the first load. No report was written.
+> Decision: the assistant uses the shared redraw, SHA-256 and PUT, not `uploadFile`: its frozen test expects one `fetch` try and the raw errors.
+> Decision: `putBytes` uses XHR when progress is asked for (always in `uploadFile`), else `fetch`.
+> Decision: pauses of 1 s and 3 s before the two repeats; `now` and `wait` can be passed in for tests.
+> Decision: if a `uploadComplete` answer is lost and the repeat says NOT_FOUND, `files.pending` settles it, so `UploadClient` needs `pending` too.
+> Decision: `FileNotPreparedError` moved to `picture.ts` (still exported by the assistant module); `smallerPicture` returns a JPEG `File`.
+> Decision: an API refusal is kept as `UploadError.cause` (never the link); the e2e spec was needed because Node has no canvas.
+> Brief against code: `newId?` in `uploadFile` has no use (`uploadStart` takes no id from the client), so I left it out. List this under `Deviations:`.
+
 ## Read
 
 - `autobuild/steps/TPREP1-common.md`; `autobuild/SPEC.md` Q50.112
