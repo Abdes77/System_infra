@@ -52,10 +52,10 @@ index 0000000000..cef5d7ac09
 +Plan changes needed: TPO2: the bytes of a rendition stand in `files`, which is `restore`: a restore of one company can bring such a file back without its row in `post_renditions`, so the function for `renditions` has to find those too.
 +Plan changes needed: TPO1S12b: the kinds of a process are in `expiryKinds`. With `more` true, `earliest` can be an hour that has passed, so an entry is raised only after `more` was false.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index a7fd842d84..766ad8eba5 100644
+index 1984b22cfa..250e45df86 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17192,3 +17192,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -17193,3 +17193,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07e: `namesAddress` reads names of members too, and texts coded in percent signs or in JSON, and takes capitals, a port, a user and a trailing dot for the same host. Without a row the bare name of such a host counts as well. It finds too much rather than too little.
  - TPO1S07e (review): an address that is the start of our row's path and a query passes: a network may hand out one address for all uploads and tell them apart in the query, and its row would else have to be widened to the whole host. Only the bare start, or one with an empty query, is refused.
  - TPO1S07e (review): a dot, slash or backslash coded more than once in the path (`%252e`) is refused as one coded once is, for a far end that decodes twice.

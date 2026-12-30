@@ -1,4 +1,4 @@
-From de5824d8a9c5fcfca7b6502ebbe2299eab15ecaa Mon Sep 17 00:00:00 2001
+From 866559834e9ed795d0e61afa3d10c9145b8c0302 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 04:55:52 +0000
 Subject: [PATCH 1/2] TPO1S07e: build
@@ -81,10 +81,10 @@ index 0000000000..e09fc3b690
 +Plan changes needed: TPO10, TPO11 and the tracks of TikTok and YouTube: each confirms its row, or brings it, in `PLACES` of `upload-box.ts` from the network's own page. `/video-upload/` stands only in a sample of `packages/posts`. Until a network has a wire in `wires.ts` and a row, every address of it is refused.
 +Plan changes needed: TPO1S07b: all faults come as an `UploadBoxError` with `code`, or a `TypeError` for a mistake of the caller; nothing is returned as a value. Network, channel and target go in as one object. `namesAddress` finds a bare host too at a network without a row, so a network whose upload host is also in the public addresses of its posts needs a row first.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 9473be5e6c..5b88ee9ad7 100644
+index ad860764ea..c0c18c7a6d 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17184,3 +17184,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -17185,3 +17185,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07d (review): a wire gets copies of the row and of the ask, so what it changes there reaches neither our checks, nor the class of price, nor the caller's row.
  - TPO1S07d (repair): at LinkedIn the closed list is that of the things (`share`, `ugcPost`, `activity`, `comment`, `image`, `video`, `document`), no longer that of the accounts. A URN of any other kind or namespace, unknown ones too, counts as somebody's account and is refused, since only an `organization` can be the channel's; so is a URN cut short or standing in the id of another. A new kind of thing is added to the list by the track that needs it.
  - TPO1S07d (review of the repair): at LinkedIn a URN in the name of a member, or in a value that is a list or a composed key, counts against a request when it is another's, and never for it when it is the channel's own: LinkedIn may not read it there. A text with a URN and a `%` left after the one decoding is refused, and so are a thing whose id holds a `:` and `organization:<number>` inside a composed id. In a sentence or a link a URN still names nobody.
@@ -1034,7 +1034,7 @@ index 0000000000..a415691bb7
 2.43.0
 
 
-From 824aae577c21d0c80a21720228636f78b43fc273 Mon Sep 17 00:00:00 2001
+From e140bff88aca245f22d361b507cf32f2dba6615f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 05:01:08 +0000
 Subject: [PATCH 2/2] TPO1S07e: review
@@ -1097,10 +1097,10 @@ index 0000000000..33d5c58dc3
 +
 +Plan changes needed: the track of TikTok: its row can name the folder (`/video/`) also when the network puts everything that differs into the query; it confirms the form on the network's own page.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 5b88ee9ad7..a7fd842d84 100644
+index c0c18c7a6d..1984b22cfa 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17190,3 +17190,5 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -17191,3 +17191,5 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07e: ids of a box that are empty or hold a colon are a `TypeError`: with a colon two owners could share one text.
  - TPO1S07e: `upload` left out of the seam `setPostNetworkForTests` keeps the row of our table, as `accountsIn` does; null takes it away.
  - TPO1S07e: `namesAddress` reads names of members too, and texts coded in percent signs or in JSON, and takes capitals, a port, a user and a trailing dot for the same host. Without a row the bare name of such a host counts as well. It finds too much rather than too little.

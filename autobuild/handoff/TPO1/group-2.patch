@@ -1,4 +1,4 @@
-From 0938061d9817d03b4d221ee79468f27b3241a0b7 Mon Sep 17 00:00:00 2001
+From ea08f2b7757d4bbf5f3ffcb5d5c1e5e6fd58af1e Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 04:09:08 +0000
 Subject: [PATCH 1/2] TPO1S07d: build
@@ -170,13 +170,13 @@ index 0000000000..5563f80236
 +Plan changes needed: TPO6: `fields.write` replaces the whole list at the network: write the fields read together with the own ones, and nothing after `unclear`.
 +Plan changes needed: TPO1S21: `docs/ARCHITECTURE.md` still says that no package imports `posts-wire-google` (line 86), and the entries of the two packages need the new importer and the two rules.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 16b3a0701d..8cb5ade11f 100644
+index 70f7f3c3c4..b615d0ee74 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17164,3 +17164,16 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
- - TPO1S01b: the caller's part of the gate's policy is copied when it is checked, so a hook that changes the object later changes nothing. `sendAsPage` makes this check after the fake of a test and before the read.
+@@ -17165,3 +17165,16 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S01b: the type test of `BodyPolicy` is a file of its own, `packages/server/test/connectors/send/policy-types.test.ts`, listed in `packages/server/tsconfig.json`: no other test of the package is type-checked by `pnpm typecheck`.
  - TPO1S01b: in the scan of who may import the sender, a file of posting may have no import that is put together at run time at all, wherever it leads. The scan also took the name in `import(x)` for a path; it counts as unknown now.
+ - TPO1S01b, repair after the full verify: `oauth_refresh_held` has its text and next step wherever the other passing answers of `refreshConnection` have theirs (reasons of an import, data source editor), although neither can hear it today: only the one sender hands `mayAsk` in. `oauth-accounts.tsx` does not get it: that list holds codes stored in the row, and this one is never stored.
 +- TPO1S07d: two import rules, `posts-stand-in-only-fake` (`@erp/posts/stand-in` only from `packages/server/src/posts/fake/**`) and `posts-wire-only-in-wires` (a package `posts-wire-*` only from `packages/server/src/posts/wires.ts`). Tests may import both, and so may `tools/`: the live check of Google and a KPI script there do so already and never ship.
 +- TPO1S07d: the permissions Meta must have given (`needs.must`) stand per network, Facebook's and Instagram's apart, as design part 58 section 3.1 lists them; the caller joins the lists of the networks a connection serves.
 +- TPO1S07d: a network is `not_configured` when posting's own connector has no client, also when a `meta_ads` that posting could reuse has one: the state speaks of connecting, and a connection that is reused is looked at by its own step.
@@ -3254,7 +3254,7 @@ index 0000000000..268c6834f6
 2.43.0
 
 
-From 388bd60e673e40d9d9415727f347cf7cabc29a06 Mon Sep 17 00:00:00 2001
+From 1ee132f54eb08be3e685c7c3546638963cd5ff25 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 04:17:26 +0000
 Subject: [PATCH 2/2] TPO1S07d: review
@@ -3380,10 +3380,10 @@ index 0000000000..bdf23b75e9
 +
 +Plan changes needed: TPO11: a wire writes no URN as the name of a member unless it is the channel's own or a thing, and a member for text beside `commentary` gets its entry in `LINKEDIN_TEXTS`.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 8cb5ade11f..9473be5e6c 100644
+index b615d0ee74..ad860764ea 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17177,3 +17177,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -17178,3 +17178,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07d: the closed list of query names of Google holds at its three real hosts, not for the network's word: a pretended Google Business has an address of its own form. The refused names of credentials and methods hold everywhere.
  - TPO1S07d: `requestOf` tells an upload (`upload`) and a form in parts (`parts`) apart from a `request`. An upload names no account and its host is not checked here, so the door must not send it before TPO1S07e; a form in parts is checked as to address and query, its fields are not.
  - TPO1S07d: whether a text holds a link is judged on its NFKC form, which turns the wide and half-wide points and colons into the plain ones; white space is Unicode's property `White_Space`, so an invisible sign counts as a sign, which is the higher price.
