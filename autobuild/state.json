@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T07:50:19Z",
   "runner": "016VpDmjo2t7epCjgsbtcwwR",
   "lean": true,
-  "current": {
-    "id": "TAB3S13",
-    "phase": "review",
-    "attempt": 2,
-    "base": "b3f0ee9e3bb08fb3aed296e3a980b7fcbfaf095f",
-    "issued": false,
-    "issued_at": "2026-12-29T23:47:00Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB3S02a": {
       "status": "done",
@@ -178,8 +169,16 @@
       ]
     },
     "TAB3S13": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T02:33:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "docs/contracts/tenancy.md",
+        "tools/contract-frozen.json"
+      ]
     },
     "TAB3S14": {
       "status": "todo",
@@ -250,12 +249,5 @@
   "runner_started_at": "2026-12-23T07:50:22Z",
   "taken_over_at": "2026-12-29T17:02:02Z",
   "push_failures": 0,
-  "last_failure": {
-    "id": "TAB3S13",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: docs/contracts/tenancy.md, tools/contract-frozen.json (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 842e2aa316ceddb98b5f80de8ec88b75f1584806 (git show 842e2aa316ceddb98b5f80de8ec88b75f1584806:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-29T23:46:11Z"
-  }
+  "reason": "merge main before TAB3S14a"
 }

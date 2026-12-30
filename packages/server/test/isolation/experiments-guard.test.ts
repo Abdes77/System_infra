@@ -52,6 +52,7 @@ import {
   endTenantApplied,
   openTestOf,
   type PutTotals,
+  purgeTenantUnits,
   putTenantTotals,
   readTenantTest,
   reportTouch,
@@ -106,9 +107,12 @@ import { jobContext } from '../experiments/job-context.ts';
 import {
   asTenantOwner,
   changeTenantTest,
+  daysAgo,
   deleteIndexRows,
+  endedAt,
   indexOf,
   plantTest,
+  plantUnits,
   tenantEvents,
 } from '../experiments/planted-tests.ts';
 import { deletePlatformTests, storedPlatformTest } from '../experiments/platform-tests.ts';
@@ -886,6 +890,21 @@ describe('attack 23, A’s handle and B’s ids', () => {
     // Each of them can be applied by its own.
     for (const one of [ofA, ofB]) expect(await look(one)).toBe('apply');
   });
+
+  it('TAB3 attack 23: old units of B stay when A’s handle comes with a commit of B, also under one test id', async () => {
+    const [a, b] = [await plainTenant(), await plainTenant()];
+    const same = { id: newId(), kind: kind.key, subject: newId(), ...endedAt(daysAgo(40)) };
+    for (const t of [a, b]) {
+      await plantTest(where(t), same);
+      await plantUnits(where(t), same.id, 3);
+    }
+    const purge = (db: TenantDb, into: Tenant) =>
+      purgeTenantUnits(db, (change) => commitChange(dbOf(into), change), new Date());
+    await untouched(() => refusal(purge(dbOf(a), b)), a, b);
+    await untouched(async () => {
+      expect(await purge(dbOf(a), a)).toMatchObject({ deleted: 3 });
+    }, b);
+  });
 });
 
 describe('attack 24, one kind and one subject in both tenants', () => {
@@ -977,6 +996,27 @@ describe('attack 24, one kind and one subject in both tenants', () => {
     } finally {
       fails();
     }
+  });
+
+  it('TAB3 attack 24: a refusal that a page of A reported does not hold back B’s, also under one test id', async () => {
+    const [a, b] = [await plainTenant(), await plainTenant()];
+    const versions = ['old', 'new', 'third'].map((ref, i) => ({
+      ...loose(ref),
+      ...(i === 1 ? { content: { words: ref, price: 100, discount: 0 } } : {}),
+      key: 'abc'.charAt(i) as VersionKey,
+    }));
+    const same = { id: newId(), subject: newId(), versions };
+    const [ofA, ofB] = [await testOf(a, same), await testOf(b, same)];
+    const page = ({ t, subject }: One) =>
+      tenantArmsFor(dbOf(t), { tenantId: t.ids.tenantId, kind: kind.key, subject });
+    const dropped = async (one: One) => (await rowOf(one)).versions[1]?.dropCode;
+    // B's own count is refused, because the index knows this id as A's; its version is out before that.
+    await logged(async () => {
+      await untouched(() => page(ofA), b);
+      expect([await dropped(ofA), await dropped(ofB)]).toEqual([LIMIT, null]);
+      await untouched(() => page(ofB), a);
+    });
+    expect(await dropped(ofB)).toBe(LIMIT);
   });
 });
 

@@ -1,6 +1,7 @@
 // The step `purge-units` of the hourly job (../tenant-tick.ts): who got what is kept for 30 days
 // after a test ended (design part 43, 7.6). The test and its events stay.
 import type { Actor, Change, TenantDb } from '@erp/db';
+import { mustBeOf } from '../tenant-store.ts';
 import type { TenantTickStep } from '../tenant-tick.ts';
 import { oldUnitsBefore, removeUnits, TESTS_SLICE } from '../work.ts';
 
@@ -8,8 +9,8 @@ const SYSTEM: Actor = { userId: null, staffId: null, requestId: 'experiments.pur
 
 /**
  * Deletes one slice of old units, by primary key and the oldest test first, in one change handed to
- * `commit` (`ctx.commit` of a job, or `commitChange`). `again`: there may be more. Without old units
- * nothing is written, no audit row either.
+ * `commit` (`ctx.commit` of a job, or `commitChange`), one of the tenant of `db`. `again`: there may be
+ * more. Without old units nothing is written, no audit row either.
  */
 export async function purgeTenantUnits(
   db: TenantDb,
@@ -35,7 +36,7 @@ export async function purgeTenantUnits(
     action: 'experiments.purge_units',
     object: { kind: 'experiment', id: db.tenantId },
     authorize: async () => {},
-    validate: async () => {},
+    validate: async (tx) => mustBeOf(db, tx),
     apply: (tx) =>
       removeUnits(
         tests.map(({ id }) => id),
