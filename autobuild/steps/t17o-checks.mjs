@@ -2,12 +2,16 @@
 // message when its fact does not hold. <id> is a step id (T17OS01 ...); `review` names the run on
 // the code a review changed, which has its own log. The mechanism is that of track T15K.
 //
-// WHO RUNS THE FULL VERIFY: the builder starts it as its last act and ends; the orchestrator waits,
-// writes its line into the report and runs `verified`. A reviewer never runs one: when a review
-// changed code, the orchestrator runs `verify <id> review` once on the reviewed code. A run is not
-// repeated on content it was already run on.
+// WHO RUNS THE FULL VERIFY: the orchestrator alone, here (`verify`, `wait`) or on GitHub (`github`);
+// it writes the line into the report and runs `verified`. A builder writes `Verify: pending` and
+// ends. A reviewer never runs one: when a review after the run changed code, the orchestrator runs
+// `verify <id> review` once on the reviewed code. A run is not repeated on content it was already
+// run on. Steps T17OS04 to T17OS17 are groups; autobuild/PLAN_REVIEW.md, "Folded on 30 December
+// 2026", says which former step went where.
 //   ready <id>              what the step needs of other tracks is in this branch (NEEDS and WAITS below), its
-//                           brief was refreshed against the merged code, and its protected paths exist
+//                           brief was refreshed against a commit that is merged here (T17OS04 to T17OS17: also
+//                           T15I's before it is in main; T17OS20 to T17OS22: a main that holds T15I archived),
+//                           and its protected paths exist
 //   verify <id> [review]    starts a full `pnpm verify` detached; the log is .tmp/<id>[-review]-verify.log.
 //                           Starts nothing when a run of this very content (any step's) ended: with exit 0
 //                           it takes that log over, with another exit it exits 1 (repair first). A last word
@@ -349,9 +353,9 @@ const INVOICING = 'packages/server/src/invoicing';
 /**
  * Each need: where it comes from, and facts `[path, pattern]`. A path that is a folder is searched
  * with every file below it; without a pattern the path must exist. T12D, T14F, T14N and T15D are in
- * `main` since 4117a99956 (autobuild/archive), so theirs name the track and hold there. T15I is not:
- * its needs name the step of its plan (origin/claude/final-build-t15i at 13a4cff22) that brings
- * them. When a merged name differs, the orchestrator corrects the pattern here while refreshing the
+ * `main` since 4117a99956 (autobuild/archive), so theirs name the track and hold there. T15I is not
+ * in `main` yet: its needs name the step of its plan that brings them, and its commit 37ba2e2da2 is
+ * merged here before it (PLAN_REVIEW.md, "How the run waits"). When a merged name differs, the orchestrator corrects the pattern here while refreshing the
  * brief (autobuild/PLAN_REVIEW.md, "How the run waits"); a fact is never deleted because it is
  * missing.
  */
@@ -417,7 +421,11 @@ const NEEDS = {
   invoicingEvents: ['T15IS08', [
     [`${INVOICING}/events.ts`, /export function rowEvents\b/],
     [`${INVOICING}/events.ts`, /export function recordDetail\b/]]],
-  invoicingRecalc: ['T15IS08', [[`${INVOICING}/recalc.ts`], [`${INVOICING}/jobs.ts`, /registerInvoicingJobs\b/]]],
+  invoicingRecalc: ['T15IS08', [
+    [`${INVOICING}/recalc.ts`],
+    [`${INVOICING}/jobs.ts`, /registerInvoicingJobs\b/],
+    [`${INVOICING}/jobs.ts`, /\bgated: true\b/],
+    [`${INVOICING}/reaction.ts`, /registerRecordReaction\('invoicing\.recalc'/]]],
   invoicingPost: ['T15IS06', [
     [`${INVOICING}/post.ts`],
     ['packages/permissions/test/contract/system-importers.allow.json', /invoicing\/post\.ts/]]],
@@ -433,10 +441,9 @@ const D_TABLES = ['guards', 'tables', 'registry', 'entityField'];
 const D_STORE = [...D_TABLES, 'storeRules', 'systemWrites'];
 const TYPES = [...D_STORE, 'numberAtPost', 'fiscalNumbers', 'tags', 'actions', 'product', 'template', 'templateTools'];
 const CONTEXT = [...TYPES, 'invoicingContext'];
-const CALCULATE = [...CONTEXT, 'invoicingRoles', 'invoicingInputs'];
 /** What writes an order or a receipt: the events and the audit form of a system write are T15I's. */
-const WRITES = [...CALCULATE, 'periods', 'invoicingEvents'];
-const ALL = [...WRITES, 'invoicingRecalc', 'invoicingPost', 'invoicingCredit', 'invoicingPayments', 'invoicingHook', 'invoicingUpgrade', 't15dClosed', 't15iClosed'];
+const WRITES = [...CONTEXT, 'invoicingRoles', 'invoicingInputs', 'periods', 'invoicingEvents', 'invoicingRecalc'];
+const ALL = [...WRITES, 'invoicingPost', 'invoicingCredit', 'invoicingPayments', 'invoicingHook', 'invoicingUpgrade', 't15dClosed', 't15iClosed'];
 /** The steps that wait for nothing of another track. */
 const FREE = ['T17OS01', 'T17OS02a', 'T17OS06a'];
 /**
@@ -448,25 +455,42 @@ const WAITS = {
   T17OS02: D_TABLES,
   T17OS03: D_STORE,
   T17OS06b: D_TABLES,
-  T17OS04: TYPES,
-  T17OS13: [...TYPES, 'invoicingRoles'],
-  T17OS06: CONTEXT,
-  T17OS07a: CALCULATE,
-  T17OS08: WRITES,
-  T17OS09: WRITES,
-  T17OS07b: [...WRITES, 'invoicingRecalc'],
-  T17OS10: WRITES,
-  T17OS11: WRITES,
+  T17OS04: [...CONTEXT, 'invoicingRoles'],
+  T17OS07a: WRITES,
+  T17OS08: [...WRITES, 'invoicingPost'],
+  T17OS10: [...WRITES, 'invoicingPost', 'invoicingCredit'],
+  T17OS11: [...WRITES, 'invoicingHook', 'invoicingUpgrade'],
   T17OS14: WRITES,
-  T17OS12: WRITES,
-  T17OS15: WRITES,
-  T17OS16: WRITES,
   T17OS17: [...WRITES, 't15dClosed'],
-  T17OS18: [...WRITES, 't15dClosed'],
   T17OS20: ALL,
   T17OS21: ALL,
   T17OS22: ALL,
 };
+
+/** The steps built on T15I's branch before it is in `main`, by decision of the chain session (30 December 2026). */
+const EARLY = /^T17OS(04|07|08|10|11|14|17)[a-z]?$/;
+/** Where a closed track lies in `main`. */
+const T15I_ARCHIVE = 'autobuild/archive/T15I';
+
+const gitSays = (...a) => spawnSync('git', a, { cwd: root, encoding: 'utf8' }).status === 0;
+const isMerged = (sha) => gitSays('merge-base', '--is-ancestor', sha, 'HEAD');
+
+/** What the brief's line `Refreshed against:` lacks: the commit it names must be merged into this branch. */
+function refreshed(id) {
+  const line = /^Refreshed against: (.*)$/m.exec(text(`autobuild/steps/${id}.md`))?.[1] ?? '';
+  const early = /^T15I ([0-9a-f]{7,40}) \(main ([0-9a-f]{7,40})\)$/.exec(line);
+  const main = /^main ([0-9a-f]{7,40})\b/.exec(line);
+  if (early && EARLY.test(id)) {
+    return early.slice(1).filter((sha) => !isMerged(sha)).map((sha) => `${sha}, which the brief of ${id} was refreshed against, is not merged into HEAD`);
+  }
+  if (!main) {
+    const form = EARLY.test(id) ? '"Refreshed against: T15I <commit> (main <commit>)" or "Refreshed against: main <commit>"' : '"Refreshed against: main <commit>"';
+    return [`autobuild/steps/${id}.md is not refreshed against the merged code (its line ${form})`];
+  }
+  if (!isMerged(main[1])) return [`main ${main[1]}, which the brief of ${id} was refreshed against, is not merged into HEAD`];
+  if (/^T17OS2\d/.test(id) && !gitSays('cat-file', '-e', `${main[1]}:${T15I_ARCHIVE}`)) return [`main ${main[1]} has no ${T15I_ARCHIVE}: track T15I is not closed in main`];
+  return [];
+}
 
 /** The files at `path`, or below it when it is a folder. */
 function filesAt(path) {
@@ -501,10 +525,8 @@ function ready() {
       if (!there) why.push(`${from}: ${path}${pattern ? ` has nothing that matches ${pattern}` : ' is missing'}`);
     }
   }
-  // The commit that was merged: of `main`, or a reviewed step of T15I's branch before it is there.
-  if (!/^Refreshed against: (main|claude\/final-build-t15i) [0-9a-f]{7,40}\b/m.test(text(`autobuild/steps/${id}.md`))) {
-    why.push(`autobuild/steps/${id}.md is not refreshed against the merged code (its line "Refreshed against: main <commit>")`);
-  }
+  // T17OS02, T17OS03 and T17OS06b need nothing of T15I and name a commit of `main`.
+  why.push(...refreshed(id));
   if (/^Option: not settled yet/m.test(text(`autobuild/steps/${id}.md`))) why.push(`autobuild/steps/${id}.md has a line "Option: not settled yet": the orchestrator settles it while refreshing`);
   if (/^T17OS20[a-z]?$/.test(id)) why.push(...mergeFacts());
   if (why.length) stop(`${id} is not ready.\n  ${why.join('\n  ')}`);
@@ -544,7 +566,7 @@ function mergeFacts() {
   const why = [];
   const sha = mergedMain();
   if (!sha) why.push('docs/DECISIONS.md has no line "- T17O merge: main <commit> ..."');
-  else if (spawnSync('git', ['merge-base', '--is-ancestor', sha, 'HEAD'], { cwd: root }).status !== 0) why.push(`main ${sha} is not merged into HEAD`);
+  else if (!isMerged(sha)) why.push(`main ${sha} is not merged into HEAD`);
   if (k6Rows('T17OMAIN').length === 0) why.push('docs/KPI_LOG.md has no K6 row T17OMAIN');
   const there = /\bK1 there: (\d+) s of \d+/.exec(mergeLine())?.[1];
   const added = k1Added();

@@ -2,6 +2,7 @@
 
 Written on 23 December 2026 as an early start: T15D and T15I, on which most of the track stands, are planned but not built. Three steps can be built now; the other twenty wait and say for what.
 **Compared with `main` at 4117a99956e61cfa7bf91abd0cee2116530bb9b5 on 29 December 2026** (T15D and T14F are in it; T15I is not: read on `origin/claude/final-build-t15i` at 13a4cff22). What changed then: a new step T17OS06b; T17OS02, T17OS03 and T17OS06b wait for nothing any more; the others wait for T15I alone, and for less of it; the answers to "Look at first" below; the builder starts the full verify and does not wait for it.
+**Changed on 30 December 2026**: by decision of the chain session T15I's branch is merged here before it is in `main` (commit 37ba2e2da2, which holds `main` 287ac68c80), and fifteen steps built on it were folded into seven ("Folded on 30 December 2026"). Where the older text below names a folded id, the table there says which step it is now.
 Three critics (architecture, step design, cost) read the first plan; their findings and what became of them are at the end. The corrected plan had no second round.
 
 ## The steps, in plan order
@@ -14,24 +15,36 @@ Three critics (architecture, step design, cost) read the first plan; their findi
 | T17OS02 | `1701`, `1702`, registry, all table lists, guard and restore cases | opus high | opus high (Fable owed) | 01 |
 | T17OS03 | proof of system writes on operational columns and of the lock order; a contract sentence | opus high | opus high (Fable owed) | 02 |
 | T17OS06b | KP3 helper, a posted receipt in SQL | sonnet medium | opus high | 02, 06a |
-| T17OS04 | template types and fields | sonnet medium (option 2) | opus high | 02, 02a |
-| T17OS13 | roles | sonnet medium | opus high (Fable owed) | 04 |
-| T17OS06 | context, test workspace | sonnet medium | opus high | 04, 06a, 06b |
-| T17OS07a | calculation, contract group, isolation world | opus high | opus high (Fable owed) | 03, 06, 13 |
-| T17OS08 | placing | opus high | opus high (Fable owed) | 07a |
-| T17OS09 | closing, cancelling | opus high | opus high | 08 |
-| T17OS07b | the job `purchasing.recalc` | opus high | opus high (Fable owed) | 07a, 08 |
-| T17OS10 | receipts | opus high | opus high (Fable owed) | 09, 07b |
-| T17OS11 | KP2, KP3, KP4 | opus high | opus high | 10 |
-| T17OS14 | K1 cases | opus high | opus high (Fable owed) | 10 |
-| T17OS12 | hook member | opus high | opus high | 10 |
-| T17OS15 | K2 cases | opus high | opus high (Fable owed) | 10 |
-| T17OS16 | upgrade test | sonnet medium | opus high | 10 |
-| T17OS17 | whole flow, rule 10 | opus high | opus high | 11, 14, 12, 15, 16 |
-| T17OS18 | hardening | opus high | opus high | 17 |
-| T17OS20 | acceptance | sonnet medium | none (the gate runs the same commands) | 18 |
+| T17OS04 | template types and fields; roles; context, test workspace | opus high | opus high (Fable owed for the roles) | 02, 02a, 06a, 06b |
+| T17OS07a | calculation, contract group, isolation world; the job `purchasing.recalc` | opus high | opus high (Fable owed) | 03, 04 |
+| T17OS08 | placing, closing, cancelling | opus high | opus high (Fable owed) | 07a |
+| T17OS10 | receipts | opus high | opus high (Fable owed) | 08 |
+| T17OS11 | KP2, KP3, KP4; hook member; upgrade test | opus high | opus high | 10 |
+| T17OS14 | K1 cases, K2 cases | opus high | opus high (Fable owed) | 11 |
+| T17OS17 | whole flow, rule 10, hardening | opus high | opus high | 14 |
+| T17OS20 | acceptance | sonnet medium | none (the gate runs the same commands) | 17 |
 | T17OS21 | documents | sonnet medium | opus high | 20 |
 | T17OS22 | closing check | sonnet medium | none | 21 |
+
+### Folded on 30 December 2026
+
+A full run takes about 95 minutes, and the board allows small steps to be built and reviewed as one step with one full run. Fifteen steps became seven; each keeps the id of its first member. No requirement, check or report line was dropped: the checks of a group are those of its members, equal ones once, and the `beside` lines of a group are one line with all their paths (T17OS04: two).
+
+| Step | Holds | Why together |
+| --- | --- | --- |
+| T17OS04 | T17OS04, T17OS13, T17OS06 | three written pieces; the tests of the context use the real roles |
+| T17OS07a | T17OS07a, T17OS07b | the same figures, asked for and stored; the job needs nothing of the placing (its test sets the state by a system write) |
+| T17OS08 | T17OS08, T17OS09 | one file, one form of the change, one set of locks |
+| T17OS10 | T17OS10 | large by itself |
+| T17OS11 | T17OS11, T17OS12, T17OS16 | three independent proofs and seams after the server is finished, none under section 13 |
+| T17OS14 | T17OS14, T17OS15 | the isolation and the permission proof, both under section 13 |
+| T17OS17 | T17OS17, T17OS18 | both walk the finished module and repair what they find |
+
+- **Model**: all seven are opus high. T17OS04's members were sonnet medium each; together they cross four packages and decide who sees prices, which section 13 of `COORDINATION.md` gives to opus high. T17OS16 alone was sonnet medium.
+- **Required review of COORDINATION section 13** stands in the briefs of T17OS04, T17OS07a, T17OS08, T17OS10 and T17OS14; T17OS17's review is one when its repairs touch isolation or permissions. A group with such a member is reviewed whole under it.
+- **`autobuild/FABLE_OWED.md`** keeps its ten lines by the old ids. The commits go in as: 13 those of T17OS04, 07b those of T17OS07a, 15 those of T17OS14.
+- **`autobuild/state.json`** still has entries `todo` for folded ids. They do nothing: `replan` takes the steps of `plan.json`.
+- T17OS14 is of the kind `harden` and T17OS17 `integrate`, so its report has `Plan changes needed:`.
 
 Against the outline of the spec the ids are the same, except:
 
@@ -47,35 +60,34 @@ Against the outline of the spec the ids are the same, except:
 
 ## What waits for what
 
-`node autobuild/steps/t17o-checks.mjs ready <step>` checks this mechanically (`NEEDS`, `WAITS`; `waits_for` of `plan.json` is made from them and names T15I's steps only, since the rest is in `main`). "Done" means: closed with its review on T15I's branch at 13a4cff22.
+`node autobuild/steps/t17o-checks.mjs ready <step>` checks this mechanically (`NEEDS`, `WAITS`; `waits_for` of `plan.json` is made from them and names T15I's steps only, since the rest is in `main`). "Done" means: closed with its review on T15I's branch at 37ba2e2da2.
 
 | Step | Can be built | Waits for (T15I) | For what |
 | --- | --- | --- | --- |
 | T17OS02 | **as soon as `main` is merged here** | nothing | guards, invoice tables, registry (T15D), `legalEntity` (T14F) are in `main` |
 | T17OS03 | **then** | nothing | `store/documents.ts`, `store/document-locks.ts` are in `main` |
 | T17OS06b | **then** | nothing | SQL on our own tables, `rules.ts` |
-| T17OS04 | with T15I | 01a, 01b, 05c (all done) | `product.json`, `company.json` with its rule, the invoice types as the form; `seededTypes` of `tools/seed/index.mjs` and `legalEntity` in `packages/intake`: without them a document type in the template stops `pnpm seed` and every browser suite |
-| T17OS13 | with T15I | also 14 (done) | the roles `finance` and `viewer`, the form of `actions` |
-| T17OS06 | with T15I | 01a, 01b, 05c, 04 (done) | `invoicing/context.ts` (`columns`), `errors.ts`; the installed types |
-| T17OS07a | with T15I | also 11b, 14 (done) | the isolation world with invoice inputs, `calculate.ts`, `procedures/invoicing.ts`, the roles |
-| T17OS08, 09, 07b, 10, 11, 14, 12, 15, 16, 17, 18 | with T15I | also 08 (done) | `rowEvents` and `recordDetail` of `invoicing/events.ts`, the form of the job |
-| T17OS20, 21, 22 | T15I closed and in `main` | all, 20 the last | they measure and describe what ships |
+| T17OS04 | now | 01a, 01b, 04, 05c, 14 (all done) | `product.json`, `company.json` with its rule, the invoice types as the form; `seededTypes` of `tools/seed/index.mjs` and `legalEntity` in `packages/intake`; the roles `finance` and `viewer`; `invoicing/context.ts` and `errors.ts` |
+| T17OS07a | now | also 08, 11b (done) | the isolation world with invoice inputs, `calculate.ts`, `procedures/invoicing.ts`; `events.ts`, `recalc.ts`, `jobs.ts` |
+| T17OS08 | now | also 06 (done) | `post.ts` as the form |
+| T17OS10 | now | also 09 (done) | `credit.ts` and `createCreditDraft` as the form |
+| T17OS11 | now | also 13, 15 (done) | the hook member and the upgrade test as the form |
+| T17OS14, 17 | now | as 07a | the cases of T15I as the form |
+| T17OS20, 21, 22 | T15I closed and archived in `main` | all, 20 the last | they measure and describe what ships |
 
-**What was taken out of the needs, and why.** Nothing of the requirements moved; these were models to copy, and `main` has one for each:
-- T15IS06 (`post.ts`): `post` in `packages/server/test/finance/documents-flow.test.ts` 315 and `docs/HOWTO.md` "Add a document table", point 10, are the posting order.
-- T15IS09, T15IS10 (`credit.ts`, `payments.ts`): `insertSystemRows` (`packages/records/src/store/documents.ts` 801) makes a draft with its lines in one change; the create condition is asked by a store over that transaction (`store/actions.ts` 112).
-- T15IS13 (hook member): a form only; T17OS12 has a question of its own, below.
-- T15IS15 (`invoicing-upgrade.test.ts`): `crm-upgrade.test.ts` and T15IS01a's `crm-product-upgrade.test.ts` serve.
-- T15D's and T15I's closing sections for T17OS17 and T17OS18: T15D is closed (`docs/BUILD_REPORT.md` 8146); T15I's needs of these two are its done steps.
+**Models, not needs.** On 29 December T15IS06, 09, 10, 13 and 15 were taken out of the needs, because `main` had another model for each. They are done and merged now, so the briefs name T15I's code with file and line, and `WAITS` asks for it again where a step copies its form. Nothing of the requirements moved.
 
-**Looked at and not split off:** a step that brings only the types or only `company.is_supplier` into the template before T15I. The types need T15IS05c's two changes and the same template tests T15I edits; writing any of them here would be a stand-in. The one free field is not worth a step.
+**Looked at before the merge and not split off:** a step that brings only the types or only `company.is_supplier` into the template before T15I. The types need T15IS05c's two changes and the same template tests T15I edits; writing any of them here would be a stand-in. The one free field is not worth a step.
 
 ## How the run waits
 
-Since 29 December 2026 the only need is T15I. T17OS02, T17OS03 and T17OS06b come first in the plan, so the first pause is before the gate that closes T17OS06b.
+**Decided by the chain session on 30 December 2026: T15I's branch is merged early.** T17OS04 to T17OS17 are built on its commit 37ba2e2da2 (with `main` 287ac68c80). Their briefs carry `Refreshed against: T15I 37ba2e2da2 (main 287ac68c80)`; `ready` accepts that form for these seven steps alone and asks that both commits are merged into `HEAD`.
+**T17OS20, T17OS21 and T17OS22 wait**: `ready` wants `Refreshed against: main <commit>` with a commit that is merged here and holds `autobuild/archive/T15I`, and T15I's closing section in the build report. The pause comes before the gate that closes T17OS17.
 
-**To be decided by the orchestrator: merge T15I's branch early, or wait for `main`.** Every need of T17OS04 to T17OS18 is done and reviewed on `origin/claude/final-build-t15i`. The rule below allows its merge at a `<id>: review` commit; `ready` accepts a brief with `Refreshed against: claude/final-build-t15i <commit>` for that case. For it: fifteen steps can go on now.
-Against it: T15I's branch parted from `main` at e62ebe79c, so its merge brings its conflicts with `main` to us first, and what T15I changes afterwards (T15IS06 and later touch `invoicing/`, `roles.json` and the isolation files) has to be merged again and every open brief looked at once more. T17OS20 to T17OS22 wait for `main` in either case.
+What the early merge costs: at 37ba2e2da2 the full run of T15IS16 was still owed and T15IS16b to T15IS20 were not built (16b maps `service_place` on the invoice line). They may still touch `packages/server/src/invoicing`, `roles.json`, `crm-template.test.ts` and `isolation/world.ts`. Each later merge of T15I's branch: only between two steps, an independent review of the merge, one full run, and the open briefs looked at for the files it changed.
+**T15I's files are not changed here.** A need there is a line `Finding for T15I:` in the step's report; the orchestrator brings it to the chain session. Known already:
+- **Before T17OS04 starts**: its new types point at `product`, and the new fields and roles are in the present template, from which `packages/config/test/templates/crm-product-upgrade.test.ts` and `packages/server-admin/test/invoicing-upgrade.test.ts` (both T15I's) make "the version before". Both turn red until they leave our objects out of both versions (no assertion changes). Without the chain session's word on these two edits T17OS04 cannot have a green full run, so ask first and put the answer into the builder's prompt.
+- `rowsOf`, `readDocument` and `countLines` of `invoicing/rows.ts` are bound to invoices, and the command helper of `packages/runtime/src/data/invoicing.ts` (118) sits inside a function: purchasing writes its own in the same form. A shared place for them is a later wish, not a need.
 
 The state tool does not know needs, and the gate that closes a step issues the next one in the same answer. So the pause comes **before** the closing gate. Tried by the critic in a copy of the tool: no attempt is lost.
 
@@ -83,7 +95,7 @@ The state tool does not know needs, and the gate that closes a step issues the n
 2. The orchestrator sets itself a one-time reminder every 30 minutes to look at the needs' branches (`git fetch origin`, then the last commits of `origin/claude/final-build-t15i` and `origin/main`), and sets the next one each time.
 3. When the need is there (its steps committed **with** `<id>: review`), with no agent running and a clean tree:
    merge (below), independent review, refresh the briefs, commit, `node autobuild/ab.mjs replan`, `ready <id>`, `node autobuild/ab.mjs resume`, `node autobuild/ab.mjs next`. `ready` always comes before `resume`.
-4. The same before every later step whose brief is not refreshed.
+4. The same before every later step whose brief is not refreshed (now T17OS20 to T17OS22).
 5. A log in `.tmp` is gone in a new container, and with it the proof: run `verify <id>` and `wait <id>` once more, then the gate. After a restart also `pg_ctlcluster 16 main start` (and `16 t17oside start` while it exists).
 
 An agent whose precondition fails changes nothing and writes no report; the gate then answers `no_work`, which counts no attempt, at most twice in a row. It is never `STATUS: BLOCKED`.
@@ -95,7 +107,7 @@ An agent whose precondition fails changes nothing and writes no report; the gate
 2. `pnpm contract:record` while the merge is open, commit, `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:migrate --target test`.
 3. An independent review of the merge on opus high (`autobuild/reports/T17Omerge<n>.review.md`) and a full `pnpm verify`.
 4. **Refresh the brief of every step that may now start**: each name, path, line number and count; what the merged track did differently (its DECISIONS section and reports); the test paths and `protect` in `autobuild/plan.json` (a missing `protect` path switches off a step's whole protection; `ready` refuses it).
-   The merged name goes into the brief, the behaviour of the design stays. Then `Refreshed against: not yet` becomes `Refreshed against: main <commit>` (the commit merged; `claude/final-build-t15i <commit>` when that branch was merged).
+   The merged name goes into the brief, the behaviour of the design stays. Then `Refreshed against: not yet` becomes `Refreshed against: main <commit>` (the commit merged; `T15I <commit> (main <commit>)` for T17OS04 to T17OS17 when that branch was merged).
 5. A merged name that differs from a pattern in `NEEDS`: correct the pattern; never delete a fact because it is missing. Then `node autobuild/ab.mjs validate`.
 
 ### Look at first when T15D lands: answered on 29 December 2026
@@ -129,14 +141,14 @@ All in `main` at 4117a99956.
 | `neutral-words` | the same, as soon as it is there | **not in `main`**; only on `origin/claude/final-build-tip1` |
 | blocks first, screens | none here | rule 16 puts the screens of this track into part 59: `autobuild/tracks/part-59.json`, TUI14, builds them after this track. They stay out; the three lines in `autobuild/UI_DEFERRED.md` stay |
 
-### To be decided before T17OS12
+### T17OS12 (now in T17OS11): settled on 30 December 2026
 
-`docs/design/part-60.md` D11 (line 39) allows no module a hook or a member of its own again; its table (line 365) turns T17OS12 into registered views and operations, which need TBLK2 and TBLK3. Neither is in `main`. The brief has `Option: not settled yet`, and `ready` fails on it. The rule for settling it stands there: with both in `main` the registered form, otherwise the member as planned with a `NOT FROM BLOCKS` line, which TUI14 replaces.
+**Option 2, the hook member as planned**, with the line `NOT FROM BLOCKS` in the report. `docs/design/part-60.md` D11 (line 39) allows no module a member of its own again, and its table (line 365) turns the step into registered views and operations; those need TBLK2 and TBLK3, and neither is in the merged tree (no `packages/module-registry`, no member `modules` in `packages/blocks/src/hooks.ts`, no archive). T15IS13 built `invoicing` the same way by section 11 of part 60. TUI14 replaces the member.
 
 ### Settled while refreshing T17OS04 and T17OS13
 
-- **T17OS04: option 2**, `required: true` (above). No change in `packages/records`, no contract line, sonnet medium. The step also gives `admin` its rule on the four types: without one a type takes "reads all" from `admin` (found by T15IS01b).
-- **T17OS13, viewer: confirmed.** T15I's roles hide every money field of the invoice types and `product.unit_price` from `viewer`; the brief says the same for ours. The line rule of `sales` on `invoice_line` has no condition, so ours has none.
+- **T17OS04: option 2**, `required: true` (above), looked at again on 30 December 2026: `packages/records/src` of the merged tree differs only by the typed tables of the two tracks. No change in `packages/records`, no contract line, sonnet medium. The step also gives `admin` its rule on the four types: without one a type takes "reads all" from `admin` (found by T15IS01b).
+- **T17OS13 (now in T17OS04), viewer: confirmed** on the merged `roles.json`. T15I's roles hide every money field of the invoice types and `product.unit_price` from `viewer`; the brief says the same for ours. The line rule of `sales` on `invoice_line` has no condition, so ours has none.
 
 ### The merge before the acceptance
 
@@ -155,10 +167,8 @@ Pause before the gate that closes T17OS21, write the commits into the ten lines 
 | --- | --- |
 | T17OS01 beside T17OS02a, then T17OS06a in the same worktree | now |
 | T17OS03 beside T17OS06b | T17OS02 closed |
-| T17OS13 beside T17OS06 | T17OS04 closed |
-| T17OS09 beside T17OS07b | T17OS08 closed |
-| T17OS14 beside T17OS12 | T17OS11 closed; T17OS11 measures and is built alone |
-| T17OS15 beside T17OS16 | T17OS12 closed |
+
+Since the folding every step from T17OS04 on stands on the one before, and one full run per step decides the time, so none of them is built beside another. The first three pairs are history.
 
 Which files each owns and which they share is in `side_by_side` of `autobuild/plan.json`. A second step waits for its own `ready` like any other.
 
@@ -181,7 +191,7 @@ printf '#!/bin/bash\ncd /home/user/t17o-side && export PGPORT=5433 && exec "$@"\
 git status --short   # exactly: M .env.test, M packages/db/src/env.ts
 ```
 
-The builder there is told, beside its brief: work only in that folder, every command as `/home/user/t17o-side/.tmp/run <command>`; change only the files the brief names; leave the two edited files; commit nothing; no `ab.mjs`, no KPI, no full verify, no browser suite; prove the step with `beside`; leave the report's line `Verify:` open. **This wins over point 2 of the gate note.** A test that fails on time alone is run once more by itself.
+The builder there is told, beside its brief: work only in that folder, every command as `/home/user/t17o-side/.tmp/run <command>`; change only the files the brief names; leave the two edited files; commit nothing; no `ab.mjs`, no KPI, no full verify, no browser suite; prove the step with `beside`; leave the report's line `Verify:` open. A test that fails on time alone is run once more by itself.
 While both build there is no full verify, KPI or browser suite in either tree: the first step's full verify starts when the second builder has finished.
 
 When the first step is **closed and committed** and the state tool issues the second one, start no builder but carry the work over, one step at a time:
@@ -205,10 +215,11 @@ pnpm install --offline                        # only T17OS06a
 ## Decisions taken in the plan
 
 - **Gates** by `CHAIN_C.md` difference 8: every step has `skip_verify` and its own checks, `verified <id>` among them, which accepts only a full `pnpm verify` that ran to its end with exit 0 on the code as it is now (a hash of everything outside `docs/` and `autobuild/`) and stands in the report. The full run is also part of the acceptance and the closing. Nothing of `pnpm verify` is left out.
-- **Who runs it** (since 29 December 2026): the builder writes its report with `Verify: pending`, starts the run detached as its last act and ends; the orchestrator waits, writes the line and runs `verified`. A reviewer never runs one; a review that changed code is followed by one run of the orchestrator on the reviewed code (`verify <id> review`). `verify` starts nothing for content that has a finished run: a green one it takes over, also from another step when only `docs/` or `autobuild/` changed since; a red one it refuses until something changed, or until `again` is said for tests that pass alone.
+- **Who runs it** (since 30 December 2026): **the orchestrator alone**, on this machine (`verify`, `wait`) or GitHub's run of the pushed head (`github`). A builder writes its report with `Verify: pending` and ends; the orchestrator writes the line and runs `verified`. A reviewer never runs one. The independent review may come before the full run, as in T17OS02, 03 and 06b: then one run covers builder and review. A review after it that changed code is followed by one run on the reviewed code (`verify <id> review`). `verify` starts nothing for content that has a finished run: a green one it takes over, also from another step when only `docs/` or `autobuild/` changed since; a red one it refuses until something changed, or until `again` is said for tests that pass alone.
   A stale tree, a missing run and another exit than 0 are refused as before.
-- **Required review of COORDINATION section 13**: the briefs of T17OS02, 03, 13, 07a, 07b, 08, 10, 14 and 15 carry that line; the orchestrator chooses the reviewer.
-- **KP2 is a `*.slow.test.ts`**, the repository's convention for measurements. The spec's name would run it in every `pnpm verify`; here it runs in the gates of T17OS11, 14, 15, 17, 18 and 20. T17OS11's DECISIONS line says the frequency differs from the spec.
+- **Rules of 30 December 2026 in every brief**: tests are run by path, never by a vitest project; a node test file that opens the staff cron route starts and ends with fresh modules; a migration that replaces a function starts from its newest body (none is planned); a test beside the whole suite proves speed by counted work, not by a clock.
+- **Required review of COORDINATION section 13**: the briefs of T17OS02, 03, 04, 07a, 08, 10 and 14 carry that line; the orchestrator chooses the reviewer.
+- **KP2 is a `*.slow.test.ts`**, the repository's convention for measurements. The spec's name would run it in every `pnpm verify`; here it runs in the gates of T17OS11, 14, 17 and 20. T17OS11's DECISIONS line says the frequency differs from the spec.
 - **K1 in the acceptance** runs as `pnpm kpi:k1 --gate` and the helper's `k1`, outside `accept:run`; its seconds against 240 are reported.
 - **K3 "not worse"** is `pnpm kpi:k3:compare` against `main`.
 - **Q17.26** (browser test) stays in `autobuild/UI_DEFERRED.md`; its three lines were there already.
@@ -237,7 +248,11 @@ pnpm install --offline                        # only T17OS06a
 **29 December 2026**, after the changes of that day: `verify`, `wait` and `verified` on a throw-away repository with a stand-in for `pnpm`: a red run, the same content refused, `again`, a pending line refused, a green run taken over by another step, a stale tree refused, the run after a review, wrong words. `ready` on an export of `main` with this branch's files over it: T17OS02, T17OS03 and T17OS06b pass; every other step fails for T15I, for its brief that is not refreshed, and for protected files that T15I or an earlier step brings;
 and on an export of T15I's branch, where every need of T17OS04 to T17OS18 is found; what fails there is the export columns and T15D's closing section, which that branch does not have from `main` yet. Not run: any test, check or full verify of the product, for no product code was changed.
 
+**30 December 2026**, after `ready` changed: on a throw-away clone whose commit has 37ba2e2da2 as a parent and holds the merged files with this folder over them: T17OS03, 04, 07a, 08, 10, 11, 14 and 17 pass (with an empty `recalc.ts`, which T17OS07a makes); a commit that is not merged is refused; T17OS21 is refused with T15I's form, with a `main` that lacks the archive and with an unknown commit, and passes with one that holds it. Not run: any test, check or full verify of the product.
+
 ## The critics' findings
+
+The ids in these tables are those of the plan the critics read.
 
 ### Architecture
 
@@ -294,6 +309,7 @@ and on an export of T15I's branch, where every need of T17OS04 to T17OS18 is fou
 
 ## Validate
 
-- `node autobuild/ab.mjs validate` (this branch's own tool, in this folder): valid, 24 steps, 0 errors, 0 warnings.
-- The newer `ab.mjs` of `main` at 4117a99956, on an export of that commit with this branch's files over it: valid, 24 steps, 0 errors; its 8 warnings name `packages/server/src/invoicing` (T15I's, there after its merge) and `orders.ts` and `recalc.ts` (made by T17OS08 and T17OS07b, which come first).
+30 December 2026, after the folding:
+- `node autobuild/ab.mjs validate` in this folder: valid, 16 steps, 0 errors; its warnings name only protected files of T15I, there after the merge, and `recalc.ts`, made by T17OS07a.
+- The same on the merged files: valid, 0 errors, 0 warnings.
 - `node --check autobuild/steps/t17o-checks.mjs`: exit 0.
