@@ -46,9 +46,14 @@ into a new branch, look at it, and only then switch to it.
 
    Each one it names is in the restored copy again, with its people and its data. See "After a
    restore: deleted workspaces that stand again" and do its step 2 before you switch.
+
+   Then end the public links of the portal in the branch, before it serves anybody: "Public links after
+   a restore of a whole database".
 5. Switch to it. In Vercel, open each of the two projects, then Settings, then Environment
    Variables. Replace `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` (and every
    `TENANT_DATABASE_URL_<ID>`) with the pooled address of the new branch. Redeploy both projects.
+   A portal project has the same variables: change them there too and redeploy it, never before
+   the links are ended.
 6. Open the application and sign in to a customer. Keep the old branch for a week, then delete
    it in the console.
 
@@ -1306,11 +1311,14 @@ checks that the cron runs: do that check only then), or AI use is lost or billed
    Before the application is pointed at the copy, run on each restored database as `erp_migrator`
    (the copy carries the old database's standby role, and with it `standby:cleanup` or `standby:init --rebuild` could close or empty the live database):
    `drop publication if exists erp_standby; update standby.state set role = 'none', pair = null, changed_at = now() where id = 1;`
+   Then end the public links of the portal in each restored database, with the variables of step 5:
+   "Public links after a restore of a whole database".
 7. Replace the database variables in both hosting projects (Settings, then Environment
    Variables) with the pooled addresses of `erp_client` (client project) and `erp_admin` (admin
    project) at the new host: `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` and every
    `TENANT_DATABASE_URL_<ID>`. In GitHub, replace the migrator secret (the direct address of
-   `erp_migrator`) that the migration workflow reads. In the copy job, change `BACKUP_DATABASES`
+   `erp_migrator`) that the migration workflow reads. A portal project has the same variables: change
+   them too, never before the links are ended (step 6), and redeploy it with the others. In the copy job, change `BACKUP_DATABASES`
    to the addresses of the new host (the direct address of the backup role there; create that
    role first, connected as the host's admin role:
    `CREATE ROLE erp_backup LOGIN BYPASSRLS PASSWORD '<new>'; GRANT pg_read_all_data TO erp_backup`,
@@ -2170,6 +2178,9 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
      that were moved, removed or changed since. `configAccessChanged`: the pages, data sources and
      other parts of the configuration whose access differs. `giveBack`: the memberships and roles
      that `restoreRemovedAccess` gives back. What is in none of these lists does not come back.
+   - `links`: `revoked`, how many public links of the portal the restore ends: all that are open or
+     suspended now. The command prints the number as `linksRevoked`, and no `linksRevoked` when there is
+     none. With one or more, tell the company before you start: these addresses never open again, also not after an undo.
    - `objects`: `missing` (a restored file row whose bytes are gone from the object store) and
      `newerKept` (files uploaded after `at`: their rows go, their bytes stay).
    - `schema`: migrations and online steps done since `at`.
@@ -2289,11 +2300,15 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    Files uploaded after the first `at` kept their bytes, so the second run finds them. The events
    the first restore had set aside and that `undoAt` holds as not yet sent are sent after the undo
    (`outbox.reopened` in the report). Not brought back by itself: members the first restore removed
-   (give `restoreRemovedAccess`) and invitations it deleted (invite again).
+   (give `restoreRemovedAccess`), invitations it deleted (invite again) and public links (make new ones).
 9. **What happens to people.** Everyone of the tenant is signed out (all their sessions are
    deleted) and signs in again; the new session has a new device key, so every device copy of the
    tenant is wiped at its next start (`## Device copies: AUTH_SECRET rotation and switching them
    off`). They see the workspace as it was at `at`. Invitations made after `at` stop working.
+   Every public link of the portal has ended, whoever made it (`links.revoked` in the report). When the
+   number is not 0, tell the company: each shared address must be made anew and sent again. Their
+   `portalLinks.list` with `includeEnded: true` shows which records were shared, by whom and with
+   which note; the links this restore ended have its time as `revokedAt`.
    A change that began before `at` and was saved after it is undone too: the restore point is what
    had been saved by then. Saves made during the swap wait for it, at most 5 seconds, then they
    are answered `TENANT_BUSY` (try again) and nothing of them is saved. A form that was open before the restore cannot be saved
@@ -2316,6 +2331,7 @@ What is restored and what is not (design 2.4, 2.8, 2.9):
   `running` or `waiting` at `at` and whose step, wait or escalation job ran after `at` comes back
   with no job left to move it on: list the open runs started before `at` with `workflows.runs`
   and end each one that does not move within a few minutes with `workflows.cancel` (`runId`).
+- Ended: every public link of the portal; a link revoked before stays revoked.
 - Never rewound (workflows): the signing secrets of workflow hooks, the receipts that refuse a
   replayed call, and the usage the limits count (`workflow_usage`).
 - Never rewound: the tenant's audit log (the restore adds its own entries
@@ -3898,7 +3914,7 @@ If any plan or tenant has had `ai.overage`: the standby knows what was reported 
 7. Change by hand what the switch does not reach:
    - GitHub: point the secret `MIGRATOR_PLATFORM_DATABASE_URL` at the new primary and remove the three `STANDBY_*` secrets until a new standby exists.
    - The watcher gets the swapped variables (an old one logs `standby.beat_failed`), and the job workers and the nightly copy (`BACKUP_DATABASES`) the new addresses.
-   - A portal project is no target yet and stays at the old database until its variables are changed by hand.
+   - A portal project is no target yet and stays at the old database until its variables are changed by hand. First end the public links in the new primary ("Public links after a restore of a whole database"): one revoked after "data up to" would open again. Only then change the variables and redeploy it. A planned switch loses nothing and needs no ending of links.
    - The reporting copy: unset `REPORTING_TENANT_DATABASE_URL` and every `REPORTING_TENANT_DATABASE_URL_<ID>` of the client project and the workers, and redeploy or restart them (a running process keeps what it proved of a copy). They name a copy of the old primary. Exports then read the database itself; set the variables again once the new primary has a copy ("Reporting copy").
 
 **A planned switch** (`--planned`, the switch back and the staging rehearsal) pauses the app for about two minutes with "The service is briefly unavailable. Please try again in a minute.": announce it in advance and take a quiet hour. No migration and no online step runs during it. A refusal that names tables or migrations is mended with `pnpm standby:migrate`.
@@ -4507,6 +4523,35 @@ psql "<direct address, erp_migrator, tenant database>" -c "select hosting.set_st
 ```
 
 The first write makes the row `active` again. Do not do it while a deletion of the workspace is `running` or `queued`. It changes nothing else: a workspace whose deletion failed past the line still cannot be reopened, and the next deletion closes it again by itself. A workspace that only stands in the list again, because the platform database was put back, is not opened but deleted again.
+
+## Public links after a restore of a whole database
+
+A restored database, a nightly copy and a standby that was behind hold the public links of the portal as they were then. One that was revoked since, because its address leaked say, would open again. Only the portal project opens links, so end them before that project gets the address of the database. It is done by hand: nothing runs it by itself. All open links end, those of closed workspaces too, for nobody can tell which had been revoked. A restore of one tenant ("Restore one tenant to a past moment") does this itself.
+
+1. In a clone with `pnpm install` done, name the two databases by their direct addresses, as `erp_migrator`. For a tenant database with another id than `main` the second name ends in it (`MIGRATOR_TENANT_DATABASE_URL_<ID>`):
+
+   ```
+   export MIGRATOR_PLATFORM_DATABASE_URL="<direct address, erp_migrator, restored or new database>"
+   export MIGRATOR_TENANT_DATABASE_URL="<direct address, erp_migrator, restored or new database>"
+   ```
+2. Count. This changes nothing; it prints the open links per workspace and, in its last line, what to confirm:
+
+   ```
+   pnpm portal:end-links --database main
+   ```
+
+   Read `<host>/<database>` in the first line: it must be the restored database, or after a switch the new primary; never the database customers keep using.
+3. End them, with your own staff email address:
+
+   ```
+   pnpm portal:end-links --database main --confirm <host>/<database> --staff <email>
+   ```
+
+   Each workspace is one transaction with one audit row `portal.link.revoke` (the number of links, and you). When the run stops or the last line says that workspaces failed (exit 1), mend the cause and run the same command again: what ended stays ended.
+4. Do steps 2 and 3 for every tenant database (`--database <id>`); the second line of the output names all that hold workspaces. If a workspace was being moved between two databases at the restored moment, finish or undo that move first: until then its links stand in both, and the command ends only those of the database the platform names for it. Go on only when each ended with exit 0 and step 2 counts 0 links.
+5. Tell the companies the command named that shared addresses must be made anew.
+
+What else was revoked since that moment works again as well and has no such command: API keys, secrets of webhooks and workflow hooks, sessions, directory tokens. Ask the companies to look through theirs and revoke again what they had revoked (finding T20D-F11).
 
 ## After a restore: deleted workspaces that stand again
 
@@ -5476,7 +5521,7 @@ first if single links must be revoked.
 | `state` / `suspendedBy` | Cause | What brings it back |
 | --- | --- | --- |
 | `expired` | its date passed | nothing; make a new link |
-| `revoked` | revoked, or its creator was removed from the workspace | nothing; make a new link |
+| `revoked` | revoked, its creator was removed from the workspace, or staff restored the workspace to a past moment | nothing; make a new link |
 | `suspended` / `portal_off` | the portal is off or has no address | switch the portal on, set `PORTAL_DOMAIN` |
 | `suspended` / `not_portal_role` | the role was deleted or is no portal role | publish the role again |
 | `suspended` / `role_cannot_read` | the role no longer reads this record | restore the role's read rule |
