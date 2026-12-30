@@ -181,9 +181,14 @@ it('no request holds a plain address or number', () => {
   expect(hashed).toBeGreaterThan(COUNT / 3);
 });
 
-it('no answer read holds one, whatever LinkedIn repeats', () => {
+// Two cases for the time: each reads half of the results in every status, 14,400 answers together.
+const HALF = COUNT / 2;
+it.each([
+  { title: 'no answer read holds one, whatever LinkedIn repeats', part: results.slice(0, HALF) },
+  { title: 'nor does one to the other half of the results', part: results.slice(HALF) },
+])('$title', ({ part }) => {
   let named = 0;
-  for (const result of results) {
+  for (const result of part) {
     const input = { conversionId: '104012', results: [result] };
     const body = String(sendResults.build(BASE_CONTEXT, input).body);
     // Without blanks, as LinkedIn wants them: a text with blanks is no address any more.
@@ -203,7 +208,8 @@ it('no answer read holds one, whatever LinkedIn repeats', () => {
       expect(plain ? place : '').toBe('');
     }
   }
-  expect(named).toBeGreaterThan(COUNT / 2);
+  expect(part).toHaveLength(HALF);
+  expect(named).toBeGreaterThan(HALF / 2);
 });
 
 /** What the masking promises to know: a whole address, and seven digits or more in a row. */

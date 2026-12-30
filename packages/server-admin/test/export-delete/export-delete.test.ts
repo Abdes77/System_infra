@@ -647,7 +647,8 @@ describe('tenant export and deletion', () => {
     expect(await auditRows('tenants.delete', a.tenantId)).toHaveLength(0);
   });
 
-  it('refuses to export or delete a tenant another region serves, before anything is written', async () => {
+  /** A closed tenant with a stored file, and the change of the region it is of. */
+  const farTenant = async () => {
     const far = await makeTenant('far', [`${unique('far')}@example.test`]);
     const object = { tenantId: far.tenantId, fileId: newId() };
     await store.write({
@@ -658,7 +659,6 @@ describe('tenant export and deletion', () => {
     expect((await app.call('tenants.close', { tenantId: far.tenantId }, owner.cookie)).status).toBe(
       200,
     );
-    const before = await tenantCounts(far.tenantId);
     const inRegion = (region: string) =>
       withConn('migrator', 'platform', (c) =>
         c.query('update platform.tenants set region = $2 where id = $1::uuid', [
@@ -666,6 +666,20 @@ describe('tenant export and deletion', () => {
           region,
         ]),
       );
+    /** An operation made in another way than the procedures (a tool, a release from before). */
+    const runnersRefuse = async () => {
+      for (const kind of ['delete', 'export'] as const) {
+        const { id } = await createOperation(far.tenantId, kind, { notBefore: new Date(0) });
+        expect(await runOperationInline(id, 8_000)).toBe('failed');
+        expect(await getOperation(id)).toMatchObject({ errorCode: 'other_region' });
+      }
+    };
+    return { far, object, inRegion, runnersRefuse };
+  };
+
+  it('refuses to export or delete a tenant another region serves, before anything is written', async () => {
+    const { far, object, inRegion, runnersRefuse } = await farTenant();
+    const before = await tenantCounts(far.tenantId);
     // `ca` has no deployment of its own: the one of `na` serves it.
     for (const region of ['na', 'ca']) {
       await inRegion(region);
@@ -690,12 +704,8 @@ describe('tenant export and deletion', () => {
       }
       const subscriptions = 'auth.subscription where reference_id = $1::uuid';
       expect(await platformCount(subscriptions, far.tenantId)).toBe(1);
-      // An operation made in another way (a tool, a release from before) ends the same in its runner.
-      for (const kind of ['delete', 'export'] as const) {
-        const { id } = await createOperation(far.tenantId, kind, { notBefore: new Date(0) });
-        expect(await runOperationInline(id, 8_000)).toBe('failed');
-        expect(await getOperation(id)).toMatchObject({ errorCode: 'other_region' });
-      }
+      // An operation made in another way ends the same in its runner.
+      await runnersRefuse();
       // Nor is it restored: its files would all count as missing.
       const restore = requestRun(
         { tenantId: far.tenantId, at: new Date(Date.now() - 60 * 60_000), reason: 'other region' },
@@ -706,11 +716,26 @@ describe('tenant export and deletion', () => {
       expect(await store.read(object)).not.toBeNull();
       expect(await platformCount(subscriptions, far.tenantId)).toBe(1);
     }
-    // A tenant of the EU is answered as before.
+  });
+
+  // Cases of their own: a whole export and a whole deletion take about 2 of the 5 seconds each.
+  it('exports a tenant another region served, once the EU serves it', async () => {
+    const { far, inRegion, runnersRefuse } = await farTenant();
+    await inRegion('na');
+    expect((await exportOf(owner, far.tenantId)).status).toBe(409);
+    await runnersRefuse();
     await inRegion('eu');
     const archive = await exportOf(owner, far.tenantId);
     expect(archive.status).toBe(200);
     await archive.arrayBuffer();
+  });
+
+  it('deletes a tenant another region served, once the EU serves it', async () => {
+    const { far, object, inRegion, runnersRefuse } = await farTenant();
+    await inRegion('na');
+    expect((await del(owner, far.tenantId, far.subdomain)).status).toBe(409);
+    await runnersRefuse();
+    await inRegion('eu');
     // Its planted refund that is `asked` would hold the deletion (TWS9-F1; the case of A below).
     await withConn('migrator', TARGET, async (c) => {
       await c.query('begin');

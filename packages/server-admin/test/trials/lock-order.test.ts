@@ -332,7 +332,7 @@ describe('staff, payment events and the AI meter on one tenant', () => {
     )[0];
 
   /** A payment event: it takes no lock on the tenant before its own row. */
-  const saveSubscription = (tenantId: string) =>
+  const saveSubscription = (tenantId: string, status = 'canceled') =>
     sql('select platform_api.auth_subscription_save($1::jsonb)', [
       JSON.stringify({
         id: newId(),
@@ -340,17 +340,23 @@ describe('staff, payment events and the AI meter on one tenant', () => {
         reference_id: tenantId,
         stripe_customer_id: `cus_${newId()}`,
         stripe_subscription_id: `sub_${newId()}`,
-        status: 'canceled',
+        status,
         period_start: new Date().toISOString(),
       }),
     ]);
+  /**
+   * One whose first payment never came. Any other ends the card-less trial, and the extension is then
+   * refused, rightly, when the event is stored before it looks: nothing here says which comes first.
+   */
+  const saveUnpaid = (tenantId: string) => saveSubscription(tenantId, 'incomplete');
   const setPastDue = (tenantId: string) =>
     sql('select platform_api.billing_set_past_due($1::uuid, now())', [tenantId]);
   const setPlan = (tenantId: string) =>
     sql('select platform_api.tenant_set_plan($1::uuid, $2)', [tenantId, planKey]);
 
   it.each([
-    { name: 'an extension, a saved subscription', event: saveSubscription, staffToo: extend },
+    { name: 'an extension, a saved subscription', event: saveUnpaid, staffToo: extend },
+    { name: 'a grace period, a saved subscription', event: saveSubscription, staffToo: setGrace },
     { name: 'a grace period, a payment overdue', event: setPastDue, staffToo: setGrace },
   ])(
     'a staff change that waits for a pass of the meter holds the tenant; $name and a plan change go on after it',

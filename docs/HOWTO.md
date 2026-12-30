@@ -133,6 +133,10 @@ A key that is a switch of the platform and nothing a customer should read (today
 `lifecycle.auto_delete`) also goes into `STAFF_ONLY_FEATURES` in `feature-keys.ts`: `me.get` and
 `billing.plans` then leave it out. A hosted database knows a new key only after `pnpm seed:platform`;
 until then setting it is refused with `unknown_feature`.
+Two test helpers fill the shared test plan `standard` with every key that is not on their own list of
+exclusions: `TENANT_FEATURES` in `packages/server/src/testing.ts` and `ensureStandardPlan` in
+`packages/server/test/billing/support.ts`. Add the new key to both lists, unless a prefix there covers
+it; else `tools/seed/platform.test.ts` fails, but only in a full run, where the helpers ran first.
 
 ## Add an org unit kind
 
