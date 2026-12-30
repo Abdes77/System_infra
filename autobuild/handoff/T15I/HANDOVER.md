@@ -14,10 +14,13 @@ Branch `claude/final-build-t15i-f` (chain C's `claude/final-build-t15i` stays as
 ## State of 30 December 2026, 05:10 UTC (counts before what stands above)
 
 - Done and reviewed: 09, 10, 12, 13, 15. **T15IS16 is built, reviewed and committed before its gate** (01980b64c2; `autobuild/reports/T15IS16.md` tells its red runs); it owes one whole verify. The review is `autobuild/side/T15IS16.review.md` and goes to `autobuild/reports/` after the build gate.
-- In the branch: merge 9 (main 13d894911, reviewed by reading), T15U's repair of the needless recalc jobs, merge 10 (main 287ac68c80, d09d7607a; independent review owed). A whole local verify on that head began at 05:08.
+- In the branch: merge 9 (main 13d894911, reviewed by reading), T15U's repair of the needless recalc jobs, merge 10 (main 287ac68c80, d09d7607a; reviewed by reading, approved: `autobuild/reports/T15Imerge10.review.md`). A whole local verify on that head began at 05:08.
 - **The gate also takes GitHub's run** (order 1031): the report line `Verify: GitHub, every job green on <40 characters>`; `t15i-checks.mjs verified` asks GitHub itself. It needs the track's draft pull request without a conflict with main (e7da8fba17 conflicts in documents only) and no pull request of the lane waiting for a machine.
 - Then: `Verify:` line, `ab.mjs resume` + `next`, gate, the review report, gate, pause; the corrected briefs (`git apply autobuild/side/briefs.on-merge9.patch`), `replan`; the line `- T15I merge3:` and the K6 reading (`autobuild/steps/NEEDS.md`); `resume`.
 - **Written ahead, no test run yet:** T15IS16b (`autobuild/side/t15i-T15IS16b.on-merge9.patch`), T15IS17 (`t15i-T15IS17.after-16b.patch`, `T15IS17.notes.md`), T15IS17b (`t15i-T15IS17b.on-merge9.patch`).
+- To take from `claude/final-build-t15u-f-a` at the next boundary: 0d4c815bc6 (`invoicing-upgrade.test.ts`, `ensureFeatures`; red by chance on a fresh database) and, when T15U names it, the repair of `e2e/a11y/formulas.spec.ts` line 723 (red with our stored rule on `company.country`; the product is right). Until then GitHub's browser part is red on this branch.
+- **At closing:** main holds run files of other tracks at `autobuild/` (TUI02, TUI09, TUI08: plan, steps and so on). Our pull request must not delete them on main (review of merge 10, F1): compare `git diff --diff-filter=D origin/main...HEAD -- autobuild`, and tell chain A.
+- For T15IS20: a form of main sends the default it shows, so `issue_date` goes as the UTC day unless the page sets the company's day (F4).
 - Track T17O (chain C) builds on 01a, 01b, 04, 05c, 08, 11b and 14: tell chain A before one of them changes. Told on 30 December: what 16b and 17 add.
 
 ## Prepared drafts
