@@ -11,6 +11,7 @@ import {
   isTestId,
   proposalHash,
   type Reader,
+  type TestRow,
   testKind,
 } from '@erp/server/experiments';
 import type { Spent } from './money.ts';
@@ -111,6 +112,8 @@ export interface Change {
   decidedBy?: string | null;
 }
 
+export type EndedTest = Pick<TestRow, 'id' | 'versions' | 'outcome'>;
+
 export interface ProposalHome {
   scope: Scope;
   /** For the functions of a kind that read. */
@@ -155,6 +158,8 @@ export interface ProposalHome {
   chosenOn(day: string): Promise<number>;
   /** `returnedAt`: the end of the last test that went back. */
   testsOf(kind: string, subject: string): Promise<{ open: boolean; returnedAt: Date | null }>;
+  /** The last ended tests of the subject, the newest end first. */
+  endedTests(kind: string, subject: string, most: number): Promise<EndedTest[]>;
   /** Written and waiting proposals that nobody took up for 30 days, oldest first. */
   expired(now: Date, most: number): Promise<Proposal[]>;
   /** When the home last asked the model. */
@@ -355,7 +360,7 @@ export function proposalReads(
   rows: ReadRows,
 ): Pick<
   ProposalHome,
-  'toEnter' | 'of' | 'get' | 'testsOf' | 'expired' | 'lastAsked' | 'versionsTried'
+  'toEnter' | 'of' | 'get' | 'testsOf' | 'endedTests' | 'expired' | 'lastAsked' | 'versionsTried'
 > {
   const proposals = (where: string, params: readonly unknown[], rest?: string) =>
     ownErrors(() =>
@@ -395,6 +400,17 @@ export function proposalReads(
         );
         return { open: row?.open ?? false, returnedAt: row?.returnedAt ?? null };
       }),
+
+    endedTests: (kind, subject, most) =>
+      ownErrors(() =>
+        rows<EndedTest & Record<string, unknown>>(
+          'experiments',
+          'id::text as id, versions, outcome',
+          `kind = $1 and subject = $2 and state = 'ended'`,
+          [kind, subject, most],
+          'order by ended_at desc, id desc limit $3::int',
+        ),
+      ),
 
     // Only a waiting proposal has `waits_since`: its days count from there.
     expired: (now, most) =>

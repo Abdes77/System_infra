@@ -19,7 +19,6 @@ import {
   type AskAnswer,
   type AskInput,
   askProposal,
-  type EarlierTest,
   ExperimentError,
   proposalHash,
   type ShownForecast,
@@ -52,8 +51,10 @@ import {
 } from './home.ts';
 import { roomFor } from './money.ts';
 import { platformHome } from './store.ts';
+import { earlierOf } from './taught.ts';
 import { tenantHome } from './tenant-store.ts';
 import { nextTenant, routeNow, tenantNow } from './tenants.ts';
+import { NEW_VERSION_SHARE, worthStarting } from './worth.ts';
 
 const PROPOSAL_RUNNER_EVERY_MS = 30_000;
 /** The longest one question may take, both requests together. */
@@ -146,25 +147,26 @@ async function caught<T>(
 }
 
 // ---------- what later steps fill ----------
-// TAB4S04a: `declineExpired`. TAB4S04b: `afterWritten`. TAB4S03c and TAB4S04b: `earlierOf`, `limitsOf`
-// and `forecastOf`, which are asked before anything is reserved.
+// TAB4S04a: `declineExpired`. TAB4S04b: the rest of `afterWritten`, and `limitsOf`, which is asked
+// before anything is reserved.
 
 /** Declines a proposal that nobody took up for 30 days. */
 async function declineExpired(_home: ProposalHome, _id: string, _now: Date): Promise<void> {}
 
 /**
- * The one place where a `written` proposal goes on. It is called again a pass later while the row is
- * still `written` and due.
+ * The one place where a `written` proposal goes on: what a test could not teach in its longest time
+ * becomes `too_few`. It is called again a pass later while the row is still `written` and due.
  */
-export async function afterWritten(_home: ProposalHome, _id: string, _now: Date): Promise<void> {}
-
-/** The ended tests of the subject that the model learns from, the newest first. */
-async function earlierOf(
-  _home: ProposalHome,
-  _kind: TestKind,
-  _subject: string,
-): Promise<readonly EarlierTest[]> {
-  return [];
+export async function afterWritten(home: ProposalHome, id: string, now: Date): Promise<void> {
+  const row = await home.get(id);
+  if (row?.state !== 'written') return;
+  const kind = testKind(row.kind);
+  if (!kind) throw new ExperimentError('unknown_kind');
+  const worth = await worthStarting(home, kind, row.subject, NEW_VERSION_SHARE, now);
+  if (worth.go) return;
+  const { codes } = worth;
+  const forecast = worth.forecast && { ...worth.forecast };
+  await home.move(id, row.rev, { state: 'too_few', codes, forecast }, now);
 }
 
 /** The limits of the kind with their values of now. */
@@ -172,13 +174,21 @@ async function limitsOf(_home: ProposalHome, _kind: TestKind): Promise<readonly 
   return [];
 }
 
-/** How long a test of the subject would take. */
+/**
+ * How long a test of the subject would take, for the model; null when nobody can say. Without any
+ * history the forecast has no days either, which would read as "never".
+ */
 async function forecastOf(
-  _home: ProposalHome,
-  _kind: TestKind,
-  _subject: string,
+  home: ProposalHome,
+  kind: TestKind,
+  subject: string,
+  now: Date,
 ): Promise<ShownForecast | null> {
-  return null;
+  const { forecast } = await worthStarting(home, kind, subject, NEW_VERSION_SHARE, now);
+  if (!forecast) return null;
+  const { daysFor20, daysFor50, codes } = forecast;
+  const isUnknown = daysFor50 === null && codes.includes('little_history');
+  return isUnknown ? null : { daysFor20, daysFor50 };
 }
 
 // ---------- 1 and 2: without a model ----------
@@ -246,9 +256,9 @@ async function questionOf(
     kind,
     subject,
     ...known,
-    earlier: await earlierOf(home, kind, subject),
+    earlier: await earlierOf(home, kind, subject, now),
     limits: await limitsOf(home, kind),
-    forecast: await forecastOf(home, kind, subject),
+    forecast: await forecastOf(home, kind, subject, now),
   };
 }
 

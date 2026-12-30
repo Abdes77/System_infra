@@ -114,8 +114,15 @@ const use = (...steps: Step[]) => {
   modelHooks.languageModel = model;
   return model;
 };
+/** The loop alone: what goes on with an answer is told in worth.test.ts, so here its row stays as it was saved. */
 const pass = (options: ProposalTickOptions = {}) =>
-  runProposalTick({ clock: async () => now, cursorPrefix: prefix, tenantIds: [], ...options });
+  runProposalTick({
+    clock: async () => now,
+    cursorPrefix: prefix,
+    tenantIds: [],
+    afterWritten: async () => {},
+    ...options,
+  });
 const monthCost = async () => (await monthUse(t0)).costMicroUsd;
 const rowsOf = async (key: string): Promise<Proposal[]> => {
   const rows = await db.query<{ subject: string }>(

@@ -89,11 +89,13 @@ afterEach(() => {
 
 const later = (ms: number, from = t0) => new Date(from.getTime() + ms);
 const monthCost = async (at = t0) => (await monthUse(at)).costMicroUsd;
+/** The loop alone: what goes on with an answer is told in worth.test.ts, so here its row stays as it was saved. */
 const pass = (tenants: readonly TestTenant[], options: ProposalTickOptions = {}) =>
   runProposalTick({
     clock: async () => now,
     cursorPrefix: prefix,
     tenantIds: tenants.map((t) => t.tenantId),
+    afterWritten: async () => {},
     ...options,
   });
 const errors = () => vi.mocked(console.error).mock.calls.map((call) => String(call[0]));
