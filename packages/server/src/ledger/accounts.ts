@@ -234,12 +234,12 @@ export async function installChartIn(
 }
 
 /**
- * Whether `policy` lets its holder create every record of the type `typeId`. A rule with a condition
- * does not: nothing here judges the condition on the accounts of the chart.
+ * Whether `policy` lets its holder do `action` with every record of the type `typeId`. A rule with a
+ * condition does not: whoever asks judges no condition.
  */
-function mayCreateAll(policy: AccessPolicy, typeId: string): boolean {
+export function mayAll(policy: AccessPolicy, typeId: string, action: 'read' | 'create'): boolean {
   const own = Object.hasOwn(policy.types, typeId) ? policy.types[typeId] : undefined;
-  const rule = (own ?? policy.all)?.create;
+  const rule = (own ?? policy.all)?.[action];
   return rule?.allow === true && rule.when === undefined && rule.via === undefined;
 }
 
@@ -268,7 +268,7 @@ export async function installChart(
   // so its pack, from the moment a pack is applied (`money/entities.ts`).
   const { entity, pack } = await requirePack(ctx, input.legalEntityId, 'accounting');
   const typeId = requireLedgerTypes(ctx.schema).account.type.id;
-  if (!mayCreateAll(ctx.policy, typeId)) throw new ForbiddenError();
+  if (!mayAll(ctx.policy, typeId, 'create')) throw new ForbiddenError();
 
   const { commandId } = input;
   const { actor } = ctx;

@@ -23,6 +23,7 @@ import { liveAccounts } from './accounts.ts';
 import { type LedgerCallContext, type LedgerTypes, requireLedgerTypes } from './context.ts';
 import { LedgerFieldsHidden } from './post.ts';
 import { fullLedgerReader } from './reader.ts';
+import { isStorableDay } from './settings.ts';
 
 /** The most ids `in` of a filter takes (records.md §4.1). */
 const IN_MAX = 200;
@@ -77,24 +78,12 @@ export class LedgerBusy extends Error {
 
 // ---------- the query ----------
 
-/** A real day that the database can hold too: its calendar has no year 0. */
-function isDay(value: unknown): value is string {
-  if (typeof value !== 'string' || value < FIRST_DAY) return false;
-  try {
-    splitRange(value, value);
-    return true;
-  } catch (error) {
-    if (error instanceof RangeError) return false;
-    throw error;
-  }
-}
-
 /** `q` with its account ids in their stored form, each once; every fault of it is refused at once. */
 function checkedQuery(q: SumsQuery): SumsQuery {
   const issues: ValidationIssue[] = [];
   const openStart = q.from === null;
-  if (!openStart && !isDay(q.from)) issues.push({ path: 'from', code: 'invalid_day' });
-  if (!isDay(q.to)) issues.push({ path: 'to', code: 'invalid_day' });
+  if (!openStart && !isStorableDay(q.from)) issues.push({ path: 'from', code: 'invalid_day' });
+  if (!isStorableDay(q.to)) issues.push({ path: 'to', code: 'invalid_day' });
   if (issues.length === 0 && !openStart && (q.from as string) > q.to) {
     issues.push({ path: 'to', code: 'invalid_range' });
   }

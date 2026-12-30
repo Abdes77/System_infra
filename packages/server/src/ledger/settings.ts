@@ -58,6 +58,10 @@ const SETTINGS_JSON = `json_build_object(
 /** The members of a row a change compares and writes. */
 type Members = Omit<StoredLedgerSettings, 'legalEntityId' | 'version'>;
 
+/** A real day that the database can hold too: its calendar has no year 0. */
+export const isStorableDay = (value: unknown): value is string =>
+  isRealDay(value) && !value.startsWith('0000');
+
 const answerOf = (stored: StoredLedgerSettings): LedgerSettings => ({
   ...stored,
   roles: ACCOUNT_ROLES.map(({ key, kinds, usedBy }) => ({ key, kinds: [...kinds], usedBy })),
@@ -271,8 +275,7 @@ export async function setLedgerSettings(
   const { account } = requireLedgerTypes(ctx.schema);
   const issues = await accountIssues(ctx.store, account, patch.accounts ?? {}, pack.id);
   const from = patch.autopostFrom ?? null;
-  // PostgreSQL has no year 0.
-  if (from !== null && (!isRealDay(from) || from.startsWith('0000'))) {
+  if (from !== null && !isStorableDay(from)) {
     issues.push({ path: 'autopostFrom', code: 'invalid_day' });
   }
   if (issues.length > 0) throw new ValidationError(issues);

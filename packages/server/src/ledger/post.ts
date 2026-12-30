@@ -55,8 +55,9 @@ import {
   writeSystemRows,
 } from '@erp/records/system';
 import { assertPeriodOpen } from '../finance/periods.ts';
+import { MoneyEntityNotFound } from '../money/entities.ts';
 import { appliedPackIn, requirePack } from '../packs/index.ts';
-import { accountsByIds } from './accounts.ts';
+import { accountsByIds, mayAll } from './accounts.ts';
 import { type LedgerCallContext, type LedgerTypes, requireLedgerTypes } from './context.ts';
 import {
   entryLinesOf,
@@ -65,6 +66,7 @@ import {
   type PostingAccount,
   type PostingEntity,
   postingIssues,
+  textOf,
 } from './lines.ts';
 
 /** The most lines of an entry: `readChildren` reads no more, and the trigger of 1802 takes no more. */
@@ -168,9 +170,6 @@ function postingRefusal(error: unknown, types: LedgerTypes, lineIds: readonly st
 }
 
 // ---------- the posting ----------
-
-export const textOf = (value: FieldValue | undefined): string | undefined =>
-  typeof value === 'string' && value !== '' ? value : undefined;
 
 const linesOf = (types: LedgerTypes, entryId: string): Expr => ({
   v: 1,
@@ -444,13 +443,6 @@ function hides(
   return forCaller(person, type, asked).issues.some((issue) => issue.path === '');
 }
 
-/** Whether the caller reads every record of `type`: a rule with a condition may leave some out. */
-function readsAll(person: ReturnType<typeof personOf>, typeId: string): boolean {
-  const { types, all } = person.policy;
-  const rule = (Object.hasOwn(types, typeId) ? types[typeId] : all)?.read;
-  return rule?.allow === true && rule.when === undefined && rule.via === undefined;
-}
-
 const LINE_PATH = /^lines\.\d+(?:\.(\w+))?$/;
 
 /**
@@ -469,18 +461,16 @@ export function refusalFor(
   const about = (issue: ValidationIssue): boolean => {
     const at = LINE_PATH.exec(issue.path);
     if (!at) {
-      // `requirePack` names the entity by the member of its own callers.
-      const key = issue.path === 'legalEntityId' ? 'legal_entity' : issue.path;
-      const field = entry.f[key as keyof typeof entry.f];
+      const field = entry.f[issue.path as keyof typeof entry.f];
       return field !== undefined && hides(person, entry, [field]);
     }
-    if (!readsAll(person, line.type.id)) return true;
+    if (!mayAll(person.policy, line.type.id, 'read')) return true;
     const own = at[1] === undefined ? undefined : line.f[at[1] as keyof typeof line.f];
     // An issue of the whole line is about its two sides.
     if (hides(person, line, own === undefined ? [line.f.debit, line.f.credit] : [own])) return true;
     if (own !== line.f.account) return false;
     return (
-      !readsAll(person, account.type.id) ||
+      !mayAll(person.policy, account.type.id, 'read') ||
       (issue.code === 'inactive_account' && hides(person, account, [account.f.active])) ||
       (issue.code === 'account_other_pack' && hides(person, account, [account.f.pack]))
     );
@@ -498,6 +488,21 @@ export function refusalFor(
 }
 
 // ---------- a person posts ----------
+
+/**
+ * `requirePack` for the legal entity of an entry. It names the entity by the member of its other
+ * callers and an unknown one as `NOT_FOUND`; here both are issues of the entry, at `legal_entity`. The
+ * check, the posting and the reversal all ask through this, so that they answer alike.
+ */
+export async function requireEntryPack(ctx: Pick<LedgerCallContext, 'db'>, entityId: string) {
+  try {
+    return await requirePack(ctx, entityId, 'accounting');
+  } catch (error) {
+    if (error instanceof MoneyEntityNotFound) throw refused('legal_entity', 'unknown_entity');
+    if (!(error instanceof ValidationError)) throw error;
+    throw new ValidationError(error.issues.map((issue) => ({ ...issue, path: 'legal_entity' })));
+  }
+}
 
 /** Rolls the change of a repeated command back: nothing is written. */
 class Replayed extends Error {
@@ -540,7 +545,7 @@ export async function postManualEntry(
   // Before the change: it takes a connection of its own. Without an entity `postEntry` refuses.
   const entityId = textOf(stored.values[f.legal_entity]);
   if (entityId !== undefined) {
-    await requirePack(ctx, entityId, 'accounting').catch((error: unknown) => {
+    await requireEntryPack(ctx, entityId).catch((error: unknown) => {
       throw error instanceof ValidationError ? refusalFor(ctx, types, error) : error;
     });
   }
@@ -693,30 +698,33 @@ export async function checkEntryFor(ctx: LedgerCallContext, id: string): Promise
   const entityId = textOf(row.values[entry.f.legal_entity]);
   const known =
     entityId === undefined
-      ? null
-      : await ctx.db.read(async (tx) => {
-          const entity = (await entitiesIn(tx, [entityId])).get(entityId);
-          return entity && { entity, pack: await appliedPackIn(tx, entity.id) };
-        });
-  const currency = known?.entity.baseCurrency ?? '';
+      ? undefined
+      : (await ctx.db.read((tx) => entitiesIn(tx, [entityId]))).get(entityId);
+  const currency = known?.baseCurrency ?? '';
   if (lines.length > ENTRY_LINES_MAX) {
     const issues = [{ path: 'lines', code: 'too_many_lines' }];
     return { ...(await sumsOf(store, types, id)), currency, issues };
   }
   const totals = { ...entryTotals(entryLinesOf(types, lines)), currency };
-  const alone = (code: string) => ({ ...totals, issues: [{ path: 'legal_entity', code }] });
-  if (entityId === undefined) return alone('required');
-  if (!known) return alone('unknown_entity');
-  if (!known.pack) return alone('pack_not_applied');
+  const shown = (issues: readonly ValidationIssue[]) => ({
+    ...totals,
+    issues: issues.map(({ path, code }) => ({ path, code })),
+  });
+  if (entityId === undefined) return shown([{ path: 'legal_entity', code: 'required' }]);
+  const books = await requireEntryPack(ctx, entityId).catch((error: unknown) => {
+    if (error instanceof ValidationError) return error;
+    throw error;
+  });
+  if (books instanceof ValidationError) return shown(books.issues);
   const issues: ValidationIssue[] = postingIssues({
     types,
     lines,
     accounts: await visibleAccounts(store, types, accountIdsOf(types, lines)),
-    entity: postingEntity(known.entity, known.pack.packId),
+    entity: postingEntity(books.entity, books.applied.packId),
   });
   const { entry_date } = entry.f;
   if (textOf(row.values[entry_date]) === undefined && !hides(person, entry, [entry_date])) {
     issues.push({ path: 'entry_date', code: 'required' });
   }
-  return { ...totals, issues: issues.map(({ path, code }) => ({ path, code })) };
+  return shown(issues);
 }

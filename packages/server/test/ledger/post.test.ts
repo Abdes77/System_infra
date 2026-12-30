@@ -559,14 +559,10 @@ describe('a refused posting', () => {
       const books = await openBooks(w);
       const { lines, header, issues } = of(books);
       const { id } = await draft(w, books, lines, header);
-      // What a person learns first is `requirePack`; the check of the entry stands on `postEntry`.
+      // The function alone, a person's posting and the check before it say the same.
       const before = await trace();
       expect(await issuesOf(inChange((c) => postEntry(c, id)))).toEqual(issues);
-      if (header?.legal_entity === undefined || header.legal_entity === null) {
-        expect(await issuesOf(post(w.ctx, id))).toEqual(issues);
-      } else {
-        expect(await errorOf(post(w.ctx, id))).toMatchObject({ code: 'NOT_FOUND' });
-      }
+      expect(await issuesOf(post(w.ctx, id))).toEqual(issues);
       expect((await checkEntryFor(w.ctx, id)).issues).toEqual(issues);
       expect(await trace()).toEqual(before);
       await firstNumberIsFree(books);
@@ -629,10 +625,7 @@ describe('a refused posting', () => {
     const none = issue('legal_entity', 'pack_not_applied');
     expect(await issuesOf(inChange((c) => postEntry(c, unpacked)))).toEqual(none);
     expect((await checkEntryFor(w.ctx, unpacked)).issues).toEqual(none);
-    // A person is told by `requirePack`, before the change.
-    expect(await issuesOf(post(w.ctx, unpacked))).toEqual(
-      issue('legalEntityId', 'pack_not_applied'),
-    );
+    expect(await issuesOf(post(w.ctx, unpacked))).toEqual(none);
 
     const closed = await openBooks(w);
     const { id: late } = await draft(w, closed);
@@ -1074,7 +1067,7 @@ describe('who posts', () => {
     expect(await as({ [entry.type.id]: { hidden: [entry.f.legal_entity] } })).toEqual(
       issue('', 'pack_not_applied'),
     );
-    expect(await issuesOf(post(w.ctx, id))).toEqual(issue('legalEntityId', 'pack_not_applied'));
+    expect(await issuesOf(post(w.ctx, id))).toEqual(issue('legal_entity', 'pack_not_applied'));
     for (const one of off) await setActive(one, true);
   });
 

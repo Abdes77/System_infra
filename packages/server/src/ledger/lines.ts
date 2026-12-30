@@ -34,7 +34,8 @@ export interface PostingIssue {
 
 const SIDES = ['debit', 'credit'] as const;
 
-const text = (value: FieldValue | undefined): string | undefined =>
+/** A text value; an empty one is none. */
+export const textOf = (value: FieldValue | undefined): string | undefined =>
   typeof value === 'string' && value !== '' ? value : undefined;
 
 const isMoney = (value: FieldValue | undefined): value is Money =>
@@ -51,21 +52,21 @@ export function entryLinesOf(types: LedgerTypes, rows: readonly RecordRow[]): En
   const f = types.line.f;
   return rows.map(({ values }) => {
     const line: EntryLine = {
-      accountId: text(values[f.account]) ?? '',
+      accountId: textOf(values[f.account]) ?? '',
       debit: amountOf(values[f.debit]),
       credit: amountOf(values[f.credit]),
     };
-    const description = text(values[f.description]);
+    const description = textOf(values[f.description]);
     if (description !== undefined) line.description = description;
-    const costCenterId = text(values[f.cost_center]);
+    const costCenterId = textOf(values[f.cost_center]);
     if (costCenterId !== undefined) line.costCenterId = costCenterId;
-    const projectId = text(values[f.project]);
+    const projectId = textOf(values[f.project]);
     if (projectId !== undefined) line.projectId = projectId;
-    const partnerId = text(values[f.partner]);
+    const partnerId = textOf(values[f.partner]);
     if (partnerId !== undefined) line.partnerId = partnerId;
-    const vatNumber = text(values[f.vat_number]);
+    const vatNumber = textOf(values[f.vat_number]);
     if (vatNumber !== undefined) line.vatNumber = vatNumber;
-    const taxCode = text(values[f.tax_code]);
+    const taxCode = textOf(values[f.tax_code]);
     if (taxCode !== undefined) line.taxCode = taxCode;
     const foreign = f.amount_currency === undefined ? undefined : values[f.amount_currency];
     if (isMoney(foreign)) line.amountCurrency = foreign;
@@ -89,7 +90,7 @@ export function postingIssues(input: {
   const a = types.account.f;
   lines.forEach(({ values }, i) => {
     const path = `lines.${i}.account`;
-    const id = text(values[f.account]);
+    const id = textOf(values[f.account]);
     const account = id === undefined ? undefined : accounts.get(id);
     if (!account || account.deleted) {
       issues.push({ path, code: 'unknown_account' });
@@ -152,8 +153,8 @@ export function lineCopies(input: {
     const account = accounts.get(line.accountId);
     const vatRole = account
       ? vatRoleOf(
-          text(account.values[a.kind]) ?? '',
-          text(account.values[a.report_line]) ?? '',
+          textOf(account.values[a.kind]) ?? '',
+          textOf(account.values[a.report_line]) ?? '',
           line.taxCode,
         )
       : null;

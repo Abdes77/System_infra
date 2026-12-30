@@ -26,11 +26,10 @@ import {
   systemReads,
   writeSystemColumns,
 } from '@erp/records/system';
-import { requirePack } from '../packs/index.ts';
 import { printText } from '../print/text.ts';
 import { unstorableText } from '../storable-text.ts';
 import { type LedgerCallContext, type LedgerTypes, requireLedgerTypes } from './context.ts';
-import { entryLinesOf } from './lines.ts';
+import { entryLinesOf, textOf } from './lines.ts';
 import {
   auditRows,
   createSystemEntry,
@@ -38,8 +37,8 @@ import {
   type RowAudit,
   refusalFor,
   refused,
+  requireEntryPack,
   type SystemEntryInput,
-  textOf,
   updated,
   type Written,
 } from './post.ts';
@@ -231,11 +230,9 @@ export async function reverseEntry(
   const answered = (error: unknown) =>
     error instanceof ValidationError ? atDate(refusalFor(ctx, types, error)) : error;
   // Before the change: it takes a connection of its own.
-  await requirePack(ctx, String(stored.values[f.legal_entity]), 'accounting').catch(
-    (error: unknown) => {
-      throw answered(error);
-    },
-  );
+  await requireEntryPack(ctx, String(stored.values[f.legal_entity])).catch((error: unknown) => {
+    throw answered(error);
+  });
 
   const action = 'ledger.entry.reverse';
   const object = { kind: 'record', id };

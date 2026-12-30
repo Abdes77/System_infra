@@ -11,6 +11,7 @@ import { NotFoundError } from '@erp/records';
 import type { SystemCtx } from '@erp/records/system';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ledgerEntryReverseInputSchema } from '../../../api-contract/src/schemas/ledger.ts';
+import { inTenant } from '../../../db/test/contract/support.ts';
 import { lockPeriod } from '../../src/finance/periods.ts';
 import { verifyBalances } from '../../src/ledger/balances.ts';
 import type { LedgerCallContext } from '../../src/ledger/context.ts';
@@ -474,6 +475,27 @@ describe('who reverses', () => {
     const made = await reverse(id, { date: '2026-04-02' }, blind);
     expect(made).toEqual({ id: expect.any(String), number: '' });
     expect(await issuesOf(reverse(made.id, {}, blind))).toEqual(issue('id', 'not_reversible'));
+    // Why the company of the entry keeps no books is said at its field, or at none when that is hidden.
+    const without = await openBooks(w);
+    const other = await posted(without);
+    await inTenant(
+      'migrator',
+      w.t.target,
+      w.t.tenantId,
+      (c) =>
+        c.query(
+          `update tenant.country_pack_entities set parts = parts - 'chart'
+            where legal_entity_id = $1::uuid`,
+          [without.entity],
+        ),
+      true,
+    );
+    expect(await issuesOf(reverse(other))).toEqual(issue('legal_entity', 'pack_not_applied'));
+    expect(
+      await issuesOf(
+        reverse(other, {}, w.as({ [entry.type.id]: { hidden: [entry.f.legal_entity] } })),
+      ),
+    ).toEqual(issue('', 'pack_not_applied'));
   });
 });
 
