@@ -56,6 +56,8 @@ describe('catalogs', () => {
       'datasources',
       'imports',
       'sharing',
+      'notifications',
+      'signin',
     ]);
   });
   it('has a text for each refusal of a write on a document, beside `id_taken`', () => {

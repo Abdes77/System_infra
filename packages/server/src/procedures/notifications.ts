@@ -36,8 +36,23 @@ import {
 import { type RenderRow, renderMany } from '../notifications/render.ts';
 import { hasNotificationText, notificationText } from '../notifications/text.ts';
 import { vapidConfig } from '../notifications/vapid.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
 import { mapped } from './records.ts';
+
+registerShellEntries({
+  key: 'notifications',
+  place: 'menu',
+  labelKey: 'notifications:menu',
+  icon: 'bell',
+  opens: { route: '/inbox' },
+  feature: 'notifications.inbox',
+  order: 90,
+  number: {
+    textKey: 'notifications:unread',
+    count: (_ctx, known) => known.inboxUnread ?? 0,
+  },
+});
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A language tag as `notification_users.locale` holds it. */

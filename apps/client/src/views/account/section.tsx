@@ -1,21 +1,12 @@
-// What the sections of the account page share: the card of a section, the question before a change,
-// and one call at a time with what it was refused for.
+// What the sections of the account page share: the card of a section, the question before a change
+// (views/question.tsx), and one call at a time with what it was refused for.
 import { useTranslation } from '@erp/i18n';
-import {
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@erp/ui';
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from '@erp/ui';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { againWindow, signInAgain } from '../../sign-in-again';
 import type { Refusal } from './account-calls';
+
+export { Question } from '../question';
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
@@ -95,49 +86,4 @@ export function useCall() {
     }
   }
   return { busy, said, setSaid, run };
-}
-
-interface QuestionProps {
-  title: string;
-  text: ReactNode;
-  confirm: string;
-  busy: boolean;
-  onConfirm: () => void;
-  onClose: () => void;
-  children?: ReactNode;
-}
-
-/** Asks before a change and says what follows. */
-export function Question(props: QuestionProps) {
-  const { title, text, confirm, busy, onConfirm, onClose, children } = props;
-  const { t } = useTranslation(['auth', 'common']);
-  function submit(event: FormEvent): void {
-    event.preventDefault();
-    onConfirm();
-  }
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        closeLabel={t('common:close')}
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-        onInteractOutside={(event) => event.preventDefault()}
-      >
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{text}</DialogDescription>
-        </DialogHeader>
-        <form className="flex flex-col gap-3" onSubmit={submit}>
-          {children}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button type="button" variant="outline" onClick={onClose}>
-              {t('common:cancel')}
-            </Button>
-            <Button type="submit" disabled={busy}>
-              {confirm}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
 }

@@ -4,7 +4,14 @@
   "started_at": "2026-12-25T18:25:42Z",
   "runner": "016VpDmnFsUEMx5GCniGwUhX",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI01S17",
+    "phase": "build",
+    "attempt": 1,
+    "base": "5bbbcf1eed371ccc37359ae59404ce7b030e065b",
+    "issued": false,
+    "issued_at": "2026-12-30T03:02:12Z"
+  },
   "steps": {
     "TUI01S10": {
       "status": "done",
@@ -72,7 +79,7 @@
     },
     "TUI01S17": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI01S18": {
       "status": "todo",
@@ -125,9 +132,9 @@
     "TUI01S22",
     "TUI01S23"
   ],
-  "watchdog": "trig_016UauMjikffgSsYmzWJvVLb",
+  "watchdog": null,
   "runner_started_at": "2026-12-25T19:30:23Z",
   "push_failures": 0,
-  "taken_over_at": "2026-12-29T12:21:53Z",
-  "reason": "main is merged before the GitHub run of group 2"
+  "taken_over_at": "2026-12-30T08:40:56Z",
+  "reason": "verify groups 2 and 3 become one (orders 159, 1031, 1123)"
 }

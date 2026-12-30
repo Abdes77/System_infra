@@ -19,6 +19,7 @@ import {
   GLOBEX,
   inside,
   invited,
+  makeAdmin,
   newMember,
   setPassword,
   signInHere,
@@ -397,6 +398,97 @@ for (const [mode, width] of [
       await dialog.getByRole('button', { name: 'New backup codes' }).click();
       await expect(dialog.getByRole('list', { name: 'Backup codes' })).toBeVisible();
       await scan('account-new-codes');
+    });
+  });
+}
+
+// The sign-in rules of the workspace with their questions, and signing a member out (TUI01S17), with
+// pictures. acme is only read: a question is asked and left, and what acme's own rules do not show
+// is answered here.
+for (const [mode, width] of [
+  ['light', 1280],
+  ['dark', 390],
+] as const) {
+  test.describe(`the sign-in rules, ${mode}`, () => {
+    test.use({ viewport: { width, height: 844 } });
+
+    /** Signed in at acme as an administrator of the test's own; answers the scan of a screen. */
+    async function asAdmin(page: Page): Promise<(name: string) => Promise<void>> {
+      if (mode === 'dark') await darken(page);
+      const email = newMember('acme');
+      makeAdmin(email);
+      await signInOnPage(page, ACME, email);
+      await inside(page, ACME);
+      return async (name) => {
+        await page.mouse.move(0, 0);
+        // The picture first: a window slides for a moment when the direction of the text changes.
+        await atRest(page);
+        const open = (await page.getByRole('dialog').count()) > 0;
+        const path = `.tmp/pictures/tui01b/${name}-${width}.png`;
+        await page.screenshot({ path, fullPage: !open });
+        await scanOverPage(page, `${name}, ${mode}`);
+      };
+    }
+    const answer = (page: Page, procedure: string, status: number, json: unknown) =>
+      page.route(`**/api/rpc/signin/${procedure}`, (route) =>
+        route.fulfill({ status, json: { json } }),
+      );
+    const RULES = `http://${ACME}/settings/sign-in`;
+
+    test(`the sign-in rules and their question (${mode})`, async ({ page }) => {
+      const scan = await asAdmin(page);
+      await page.goto(RULES);
+      await expect(page.getByRole('switch', { name: 'Password' })).toBeChecked();
+      await scan('sign-in-rules');
+      await page.getByRole('radio', { name: 'Required' }).click();
+      for (const name of ['Google', 'Microsoft']) await page.getByRole('switch', { name }).click();
+      const save = page.getByRole('button', { name: 'Save', exact: true });
+      const question = page.getByRole('dialog', { name: 'Save these rules?' });
+      // This administrator has no second step: the server says so at its field.
+      await save.click();
+      await expect(page.getByRole('alert')).toContainText('you would lock yourself out');
+      await scan('sign-in-rules-refused');
+      await answer(page, 'policySet', 200, { version: 1, applied: false, sessionsEnded: 12 });
+      await save.click();
+      await expect(question).toContainText('This ends 12 sign-ins.');
+      await scan('sign-in-rules-question');
+    });
+
+    test(`somebody else's rules, kept rules and "Loosen", and signing a member out (${mode})`, async ({
+      page,
+    }) => {
+      const scan = await asAdmin(page);
+      await page.goto(RULES);
+      await page.getByRole('switch', { name: 'Google' }).click();
+      const conflict = { defined: true, code: 'CONFLICT', status: 409, message: '' };
+      await answer(page, 'policySet', 409, { ...conflict, data: { reason: 'version' } });
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByRole('alert')).toContainText('Somebody else changed the rules');
+      await scan('sign-in-rules-conflict');
+      // What was not saved is left on purpose.
+      page.on('dialog', (dialog) => void dialog.accept());
+      await answer(page, 'policyGet', 200, {
+        ...{ isDefault: false, version: 4, editable: false },
+        policy: {
+          ...{ methods: ['password', 'passkey'], secondFactor: 'required', ssoRequired: true },
+          ...{ idleMinutes: 90, rememberIdleDays: null, absoluteHours: 721 },
+          breakGlassUserId: null,
+        },
+        available: { methods: ['email-code'], secondFactor: true, ssoRequired: true },
+      });
+      await page.goto(RULES);
+      await expect(page.getByText('These rules were set earlier')).toBeVisible();
+      await scan('sign-in-rules-kept');
+      await page.getByRole('button', { name: 'Loosen: Sign-in through the company' }).click();
+      await scan('sign-in-rules-loosen');
+      await page.keyboard.press('Escape');
+
+      const member = newMember('acme');
+      await page.goto(`http://${ACME}/settings/members`);
+      await page.getByRole('button', { name: `More for ${member}` }).click();
+      await page.getByRole('menuitem', { name: 'Sign out of this workspace' }).click();
+      await expect(page.getByRole('dialog')).toContainText(`Sign ${member} out`);
+      await scan('members-sign-out');
     });
   });
 }

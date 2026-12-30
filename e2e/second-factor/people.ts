@@ -2,6 +2,7 @@
 // member of its own: an authenticator, once set up, cannot be taken off again by a test, and the
 // files run side by side on one stack, so two of them never sign in as the same person, read each
 // other's mail or change what the other reads (docs/HOWTO.md, "Commands").
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -49,6 +50,31 @@ export function newMember(...workspaces: (keyof typeof LIKE)[]): string {
     db,
   );
   return email;
+}
+
+export interface OwnWorkspace {
+  /** The subdomain; the founder and administrator is `admin@<name>.test`. */
+  name: string;
+  /** Further members, with the founder's roles. */
+  people?: string[];
+  features?: string[];
+  policy?: {
+    methods: string[];
+    idleMinutes: number;
+    rememberIdleDays?: number;
+    absoluteHours: number;
+  };
+  invite?: string;
+}
+
+/**
+ * Makes workspaces nobody else reads, so that a test may change their rules and leaves none behind
+ * that another one meets (`workspaces.mjs`); answers the host name and the open invitation of each.
+ */
+export function ownWorkspaces(list: OwnWorkspace[]): { host: string; invitation: string }[] {
+  const args = ['exec', 'tsx', 'e2e/second-factor/workspaces.mjs', JSON.stringify(list)];
+  const said = execFileSync('pnpm', args, { encoding: 'utf8' });
+  return JSON.parse(said.trim().split('\n').at(-1) as string);
 }
 
 /** Gives the person the roles the admin of acme has there. */

@@ -2,7 +2,6 @@
 // new backup codes, a passkey added, used and removed, the way into a workspace that takes passkeys
 // only, a sign-in that is too old, and another person in the same browser. The authenticator of the
 // passkeys is Chromium's virtual one.
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import { totpCode } from '../admin/helpers';
@@ -20,6 +19,7 @@ import {
   field,
   keyOf,
   newMember,
+  ownWorkspaces,
   PATH,
   problem,
   setPassword,
@@ -161,15 +161,10 @@ test('an invited person adds a passkey and enters a workspace that takes nothing
 }) => {
   const email = `invited-${randomUUID().slice(0, 8)}@e2e.test`;
   const name = `keys${randomUUID().slice(0, 8)}`;
-  const made = execFileSync(
-    'pnpm',
-    ['exec', 'tsx', 'e2e/second-factor/passkeys-workspace.mjs', name, email],
-    { encoding: 'utf8' },
-  );
-  const { host: hostname, invitation } = JSON.parse(made.trim().split('\n').at(-1) as string) as {
-    host: string;
-    invitation: string;
-  };
+  const [made] = ownWorkspaces([
+    { name, invite: email, policy: { methods: ['passkey'], idleMinutes: 720, absoluteHours: 720 } },
+  ]);
+  const { host: hostname, invitation } = made as { host: string; invitation: string };
   const host = `${hostname}:3000`;
   await authenticator(page);
   const next = `/accept-invitation?id=${invitation}`;

@@ -4,7 +4,8 @@
 // is shut for non-payment. The expected keys are written out from `apps/client/src/views/shell.tsx`
 // as it was, not computed; `scheduling` came later, with the page of TUI17, which had no entry, as did
 // `legal-entities`, `currencies` and `imports` with those of TUI06, `voice` with that of TAS3,
-// `shared` with that of TAS5, and `usage` and `modules` with those of TUI08.
+// `shared` with that of TAS5, `usage` and `modules` with those of TUI08, and `sign-in` and
+// `notifications` with part B of TUI01.
 import type { FeatureKey } from '@erp/config';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -29,6 +30,7 @@ afterAll(async () => {
 /** The features the entries and the Ask button name, but `core`, which every workspace has. */
 const KEYS = [
   'builder',
+  'signin.policy',
   'org.units',
   'money.entities',
   'money.currencies',
@@ -43,6 +45,7 @@ const KEYS = [
   'assistant.share',
   'device.copy',
   'ai.chat',
+  'notifications.inbox',
 ] as const satisfies readonly FeatureKey[];
 type Key = (typeof KEYS)[number];
 
@@ -55,11 +58,12 @@ const ROWS: Row[] = [
     'all',
     KEYS,
     'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling voice shared device',
+    'members sign-in usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling voice shared device',
     true,
   ],
   ['none', [], '', 'members usage', false],
   ['only builder', ['builder'], 'builder', 'members usage', false],
+  ['only signin.policy', ['signin.policy'], '', 'members sign-in usage', false],
   ['only org.units', ['org.units'], '', 'members usage organisation groups', false],
   ['only money.entities', ['money.entities'], '', 'members usage legal-entities', false],
   ['only money.currencies', ['money.currencies'], '', 'members usage currencies', false],
@@ -74,10 +78,18 @@ const ROWS: Row[] = [
   ['only assistant.share', ['assistant.share'], '', 'members usage shared', false],
   ['only device.copy', ['device.copy'], '', 'members usage device', false],
   ['only ai.chat', ['ai.chat'], '', 'members usage', true],
+  ['only notifications.inbox', ['notifications.inbox'], '', 'members usage', false],
   [
     'all but builder',
     without('builder'),
     '',
+    'members sign-in usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling voice shared device',
+    true,
+  ],
+  [
+    'all but signin.policy',
+    without('signin.policy'),
+    'builder',
     'members usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling voice shared device',
     true,
   ],
@@ -85,99 +97,106 @@ const ROWS: Row[] = [
     'all but org.units',
     without('org.units'),
     'builder',
-    'members usage legal-entities currencies navigation modules design domain email connections imports scheduling voice shared device',
+    'members sign-in usage legal-entities currencies navigation modules design domain email connections imports scheduling voice shared device',
     true,
   ],
   [
     'all but money.entities',
     without('money.entities'),
     'builder',
-    'members usage organisation groups currencies navigation modules design domain email connections imports scheduling voice shared device',
+    'members sign-in usage organisation groups currencies navigation modules design domain email connections imports scheduling voice shared device',
     true,
   ],
   [
     'all but money.currencies',
     without('money.currencies'),
     'builder',
-    'members usage organisation groups legal-entities navigation modules design domain email connections imports scheduling voice shared device',
+    'members sign-in usage organisation groups legal-entities navigation modules design domain email connections imports scheduling voice shared device',
     true,
   ],
   [
     'all but settings.module',
     without('settings.module'),
     'builder',
-    'members usage organisation groups legal-entities currencies design domain email connections imports scheduling voice shared device',
+    'members sign-in usage organisation groups legal-entities currencies design domain email connections imports scheduling voice shared device',
     true,
   ],
   [
     'all but design.packs',
     without('design.packs'),
     'builder',
-    'members usage organisation groups legal-entities currencies navigation modules domain email connections imports scheduling voice shared device',
+    'members sign-in usage organisation groups legal-entities currencies navigation modules domain email connections imports scheduling voice shared device',
     true,
   ],
   [
     'all but domains.custom',
     without('domains.custom'),
     'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design email connections imports scheduling voice shared device',
+    'members sign-in usage organisation groups legal-entities currencies navigation modules design email connections imports scheduling voice shared device',
     true,
   ],
   [
     'all but email.domains',
     without('email.domains'),
     'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design domain connections imports scheduling voice shared device',
+    'members sign-in usage organisation groups legal-entities currencies navigation modules design domain connections imports scheduling voice shared device',
     true,
   ],
   [
     'all but connectors.core',
     without('connectors.core'),
     'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design domain email imports scheduling voice shared device',
+    'members sign-in usage organisation groups legal-entities currencies navigation modules design domain email imports scheduling voice shared device',
     true,
   ],
   [
     'all but imports.scheduled',
     without('imports.scheduled'),
     'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections scheduling voice shared device',
+    'members sign-in usage organisation groups legal-entities currencies navigation modules design domain email connections scheduling voice shared device',
     true,
   ],
   [
     'all but schedule.core',
     without('schedule.core'),
     'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections imports voice shared device',
+    'members sign-in usage organisation groups legal-entities currencies navigation modules design domain email connections imports voice shared device',
     true,
   ],
   [
     'all but assistant.voice',
     without('assistant.voice'),
     'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling shared device',
+    'members sign-in usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling shared device',
     true,
   ],
   [
     'all but assistant.share',
     without('assistant.share'),
     'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling voice device',
+    'members sign-in usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling voice device',
     true,
   ],
   [
     'all but device.copy',
     without('device.copy'),
     'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling voice shared',
+    'members sign-in usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling voice shared',
     true,
   ],
   [
     'all but ai.chat',
     without('ai.chat'),
     'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling voice shared device',
+    'members sign-in usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling voice shared device',
     false,
+  ],
+  [
+    'all but notifications.inbox',
+    without('notifications.inbox'),
+    'builder',
+    'members sign-in usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling voice shared device',
+    true,
   ],
 ];
 
@@ -188,7 +207,7 @@ const OF_GRANT: Record<GrantSet, [user: string, settings: string]> = {
     'builder',
     'legal-entities currencies navigation modules design domain email connections imports scheduling voice shared device',
   ],
-  manageMembers: ['', 'members usage organisation groups voice shared'],
+  manageMembers: ['', 'members sign-in usage organisation groups voice shared'],
   'config.edit.pages': ['builder', 'voice shared'],
   'config.edit.data': ['builder', 'voice shared'],
   'config.edit.workflows': ['builder', 'connections imports voice shared'],
@@ -235,8 +254,11 @@ describe('me.get shell', () => {
         ).toEqual({
           user: admin ? user : '',
           settings: admin ? settings : own,
-          // No "Settings" for a member who has none.
-          menu: admin || own !== '' ? 'settings' : '',
+          // Every member's own notifications; no "Settings" for a member who has none.
+          menu: [
+            ...(on.includes('notifications.inbox') ? ['notifications'] : []),
+            ...(admin || own !== '' ? ['settings'] : []),
+          ].join(' '),
           numbers: [],
           ask,
         });
@@ -255,7 +277,7 @@ describe('me.get shell', () => {
       expect([keysOf(shell.user), keysOf(shell.settings), keysOf(shell.menu)], set).toEqual([
         user,
         settings,
-        settings === '' ? '' : 'settings',
+        settings === '' ? 'notifications' : 'notifications settings',
       ]);
     }
   }, 60_000);
@@ -273,6 +295,7 @@ describe('me.get shell', () => {
       user: [{ key: 'builder', labelKey: 'shell:builder', to: '/builder' }],
       settings: [
         to('members', 'members', 'shell:members.menu', 'users'),
+        to('sign-in', 'sign-in', 'signin:menu', 'shield'),
         to('usage', 'usage', 'billing:links.usage', 'gauge'),
         to('organisation', 'organisation', 'shell:organisation.menu', 'network'),
         to('groups', 'groups', 'shell:userGroups.menu', 'users-round'),
@@ -291,6 +314,12 @@ describe('me.get shell', () => {
         to('device', 'device', 'device:menu', 'smartphone'),
       ],
       menu: [
+        {
+          key: 'notifications',
+          labelKey: 'notifications:menu',
+          to: '/inbox',
+          icon: 'bell',
+        },
         {
           key: 'settings',
           labelKey: 'shell:settings.menu',
@@ -337,7 +366,7 @@ describe('me.get shell', () => {
       await overdue(15);
       const readOnly = await meOf(session, g.ws.host);
       expect(readOnly.locked).toBe(false);
-      expect(keysOf(readOnly.shell?.menu ?? [])).toBe('settings');
+      expect(keysOf(readOnly.shell?.menu ?? [])).toBe('notifications settings');
     } finally {
       await overdue(null);
     }
