@@ -547,6 +547,11 @@ export const FEATURES = [
     description:
       "Reading a person's Outlook contacts for an import, signed in at Microsoft and never writing; off unless granted",
   },
+  {
+    key: 'blocks.general',
+    description:
+      "Building pages from the modules' own lists, operations and settings, with the blocks layout, lines, summary and settings; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 /** Does not compile while a key of `./feature-keys.ts` has no entry above; the error names it. */

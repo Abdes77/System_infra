@@ -530,6 +530,9 @@ importers:
       '@erp/jobs':
         specifier: workspace:*
         version: link:../../packages/jobs
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../../packages/module-registry
       '@erp/money':
         specifier: workspace:*
         version: link:../../packages/money
@@ -612,6 +615,9 @@ importers:
       '@erp/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../../packages/module-registry
       '@erp/money':
         specifier: workspace:*
         version: link:../../packages/money

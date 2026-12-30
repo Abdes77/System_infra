@@ -18,6 +18,7 @@ import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
 import { MutationCache, QueryClient, type QueryKey, queryOptions } from '@tanstack/react-query';
+import { type ModuleCall, withCall } from './module-call';
 import { offlineView } from './offline-view';
 
 export type AppEventName =
@@ -171,7 +172,13 @@ const link = new RPCLink({
   interceptors,
 });
 
-export const api: ContractRouterClient<TenantContract> = createORPCClient(link);
+/** The client of the tenant API, with the `call` that takes a name of the module catalogue. */
+export type AppApi = ContractRouterClient<TenantContract> & { call: ModuleCall };
+
+export const api: AppApi = withCall(
+  createORPCClient<ContractRouterClient<TenantContract>>(link),
+  link,
+);
 
 /**
  * `schedule.settings.bind`, as a client of its own: the oRPC client gives the names `bind`,
@@ -192,7 +199,7 @@ export interface PreviewRequest {
   roles?: readonly string[];
 }
 
-const previewClients = new Map<string, ContractRouterClient<TenantContract>>();
+const previewClients = new Map<string, AppApi>();
 
 /**
  * The same API with `x-config-preview: 1` (read-only) or `live`, and with `roles` the header
@@ -200,10 +207,7 @@ const previewClients = new Map<string, ContractRouterClient<TenantContract>>();
  * published version (§8.3). One client per kind
  * and set of roles, so a component that depends on it draws once.
  */
-export function previewApiFor({
-  live,
-  roles = [],
-}: PreviewRequest): ContractRouterClient<TenantContract> {
+export function previewApiFor({ live, roles = [] }: PreviewRequest): AppApi {
   const value = live === true ? 'live' : '1';
   const asRoles = [...new Set(roles)].sort().join(',');
   const cacheKey = `${value}|${asRoles}`;
@@ -218,14 +222,17 @@ export function previewApiFor({
       }),
       interceptors,
     });
-    client = createORPCClient(previewLink) as ContractRouterClient<TenantContract>;
+    client = withCall(
+      createORPCClient<ContractRouterClient<TenantContract>>(previewLink),
+      previewLink,
+    );
     previewClients.set(cacheKey, client);
   }
   return client;
 }
 
 /** The read-only preview client: `previewApiFor({})`. */
-export const previewApi: ContractRouterClient<TenantContract> = previewApiFor({});
+export const previewApi: AppApi = previewApiFor({});
 
 export const queryClient = new QueryClient({
   // A write refused by a rate limit shows one toast (see Root); a write is never tried again by
