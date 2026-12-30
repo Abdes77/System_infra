@@ -18,6 +18,10 @@
 // until the call that began it must be over, the next call of the turn does not. `once` is run only by
 // the call whose own write began it. It is `failed` only when its first run was refused; when nobody
 // can say what became of it, it is `unknown`.
+//
+// What the switch saves without a question (TAS1S08) was stored as `running` when `../assistant/turns/
+// autosave.ts` decided it. Here everything is asked once more as the last thing before the write
+// (`mayStillSave`); what does not hold any more opens the card again.
 import { schemas } from '@erp/api-contract';
 import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -35,6 +39,7 @@ import type { ActionCard } from '../assistant/card.ts';
 import { assistantMode } from '../assistant/mode.ts';
 import { inputToRun } from '../assistant/propose.ts';
 import { type ActionResult, type RunDeps, runAction } from '../assistant/run.ts';
+import { mayStillSave } from '../assistant/turns/autosave.ts';
 import { previewAsked } from '../device/mode.ts';
 import { readable } from '../feed/filter.ts';
 import { type QuotaRefusal, quotaRefusal } from '../limits/quota.ts';
@@ -813,6 +818,10 @@ async function runProposed(
  * an action of another kind nothing says so: the repeat leaves it `unknown`, and `running` is the
  * answer while another call may be saving it.
  *
+ * By the switch: only a row that is begun already, by the call that holds its turn. It is saved when
+ * `mayStillSave` says so and opened again when not (`assistant_off`); any other refusal before the save
+ * leaves it `running`, and `finishUnasked` opens it.
+ *
  * `deps` is for tests; the handlers, the reporter and the mode are those of the process.
  */
 export async function confirmProposal(
@@ -824,6 +833,7 @@ export async function confirmProposal(
   refuseUnlessAllowed(ctx, by.begun === 'before');
   const row = await ownProposal(ctx, id);
   const isAction = row.kind === 'action';
+  const bySwitch = by.decidedBy === 'switch';
   const scope = await scopeOf(ctx, row, by.lease);
   const answer = (result: ProposalResult) => {
     if (scope === 'closed' || 'done' in result) return {};
@@ -842,7 +852,11 @@ export async function confirmProposal(
     return answer(result);
   };
   const repeat =
-    row.turnId !== null && by.begun !== 'now' && isBegun(row) && row.state !== 'failed';
+    row.turnId !== null &&
+    by.begun !== 'now' &&
+    !bySwitch &&
+    isBegun(row) &&
+    row.state !== 'failed';
   const refuse = async (refused: ProposalRefusal) => {
     if (!repeat) throw refused;
     if (!isAction) return fail(refused);
@@ -885,9 +899,16 @@ export async function confirmProposal(
     );
     if (quota) return refuse(new ProposalRefusal('quota', quota));
   }
+  // The switch never starts what the user was shown as a card.
+  if (bySwitch && by.begun === undefined) throw new ProposalRefusal('not_open');
   const { row: begun, started } = await beginProposal(ctx, row, by);
   const already = resultOf(begun);
   if (already) return answer(already);
+  if (bySwitch && !(await mayStillSave(ctx, begun, by.lease, deps))) {
+    const done = isAction && !beganNow ? null : await reopenProposal(ctx, begun, by.lease);
+    if (done) return answer(done);
+    throw new ProposalRefusal('assistant_off');
+  }
   if (isAction) {
     const isFirst = started || beganNow;
     if (!isFirst) refuseUnlessRepeatable(begun, by);

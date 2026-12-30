@@ -216,11 +216,11 @@ async function saved(turn: Held, marked = true): Promise<ProposalRow> {
       commandId: newId(),
       action: { kind: 'create', typeId: FIRM, recordId: newId(), values },
     },
-    { dependsOn: [], begin: { decidedBy: 'switch', also: async () => {} } },
+    { dependsOn: [], begin: { decidedBy: 'words', also: async () => {} } },
   );
   if (!marked) before.set('ai.action_confirm', dies);
   const carriedOut = confirmProposal(me, row.id, {
-    decidedBy: 'switch',
+    decidedBy: 'words',
     lease: turn.lease,
     begun: 'now',
   });

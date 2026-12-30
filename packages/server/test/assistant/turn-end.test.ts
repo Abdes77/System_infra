@@ -298,7 +298,8 @@ const leftFor = (turn: Held, seconds: number) =>
      updated_at = now() - interval '${seconds} seconds'`,
   );
 
-const BY_SWITCH: Begin = { decidedBy: 'switch', also: async () => {} };
+// Begun by a call that holds the turn. What the switch begins needs a permit: `turn-autosave.test.ts`.
+const BEGUN = { decidedBy: 'words', also: async () => {} } as unknown as Begin;
 /** A create of the turn that is `running` and not carried out yet. */
 async function begun(turn: Held, values: Record<string, unknown> = { [FIRM_NAME]: 'Saved' }) {
   const action = {
@@ -312,12 +313,12 @@ async function begun(turn: Held, values: Record<string, unknown> = { [FIRM_NAME]
     toolRun(turn),
     { name: 'propose_create', input: { typeId: FIRM, values } },
     { id: newId(), commandId: newId(), action },
-    { dependsOn: [], begin: BY_SWITCH },
+    { dependsOn: [], begin: BEGUN },
   );
   return row;
 }
 const carryOut = (turn: Held, { id }: ProposalRow) =>
-  confirmProposal(me, id, { decidedBy: 'switch', lease: turn.lease, begun: 'now' });
+  confirmProposal(me, id, { decidedBy: 'words', lease: turn.lease, begun: 'now' });
 /** A record the turn has saved. */
 async function saved(turn: Held, values?: Record<string, unknown>): Promise<ProposalRow> {
   const row = await begun(turn, values);
@@ -800,7 +801,7 @@ describe('an end without an answer', () => {
     expect(await proposalsOf(turn.row.id)).toMatchObject([{ state: 'running' }]);
     await cancelAndEnd(me, turn.row.id, deps);
     expect(await proposalsOf(turn.row.id)).toMatchObject([
-      { state: 'confirmed', decidedBy: 'switch', result: { recordId: row.recordId } },
+      { state: 'confirmed', decidedBy: 'words', result: { recordId: row.recordId } },
     ]);
   });
 

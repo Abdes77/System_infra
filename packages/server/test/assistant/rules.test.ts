@@ -165,12 +165,17 @@ describe('the rows', () => {
     expect(own.filter(([, rule]) => rule.class !== 'never').map(([path]) => path)).toEqual([]);
     // One file writes the switch: a second one would need a look at what the assistant may call.
     const files = readdirSync('packages/server/src', { recursive: true, encoding: 'utf8' });
-    const writers = files.filter(
-      (file) =>
-        file.endsWith('.ts') &&
-        /tenant\.assistant_settings/.test(readFileSync(`packages/server/src/${file}`, 'utf8')),
-    );
-    expect(writers).toEqual(['procedures/assistant.ts']);
+    const naming = (sql: RegExp) =>
+      files
+        .filter(
+          (file) =>
+            file.endsWith('.ts') && sql.test(readFileSync(`packages/server/src/${file}`, 'utf8')),
+        )
+        .sort();
+    const write = /\b(insert into|update|delete from|truncate)\s+tenant\.assistant_settings\b/;
+    expect(naming(write)).toEqual(['procedures/assistant.ts']);
+    // The one other file that names the table reads it, for the settings page and before each save.
+    expect(naming(/assistant_settings/)).toEqual(['assistant/state.ts', 'procedures/assistant.ts']);
   });
 
   it('of class write are listed in docs/HOWTO.md as in the check', () => {

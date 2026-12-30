@@ -553,9 +553,9 @@ describe('one tenant loses the assistant one second after its state was read', (
     try {
       expect(await turnOf('send', message())).toMatchObject(STOPPED);
       expect(looks).toEqual([
-        { mode: 'on', featuresOn: true },
-        { mode: 'on', featuresOn: true },
-        { mode: 'on', featuresOn: false },
+        { mode: 'on', featuresOn: true, autosave: false },
+        { mode: 'on', featuresOn: true, autosave: false },
+        { mode: 'on', featuresOn: false, autosave: false },
       ]);
       expect(model.prompts).toHaveLength(1);
     } finally {

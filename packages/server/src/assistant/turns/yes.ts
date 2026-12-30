@@ -313,8 +313,15 @@ export async function answerYes(
   if (open.length === 0) {
     const unsure = idsOf('running', 'unknown');
     if (unsure.length > 0) return answerIn(lang, 'unknown', unsure);
-    const saved = idsOf('confirmed');
-    return saved.length > 0 ? answerIn(lang, 'already', saved) : 'model';
+    // What was saved unasked waited for no "yes": this one answers something the model said.
+    const rows = await readProposals(ctx.db, ctx.user.id, idsOf('confirmed'));
+    const saved = [...rows.values()].filter(({ decidedBy }) => decidedBy !== 'switch');
+    if (saved.length === 0) return 'model';
+    return answerIn(
+      lang,
+      'already',
+      saved.map(({ id }) => id),
+    );
   }
 
   const press = answerIn(lang, 'press', open);

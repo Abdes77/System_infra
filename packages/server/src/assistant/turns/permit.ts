@@ -63,14 +63,17 @@ type Stored = { state: 'asked' } | { state: 'none' } | ({ state: 'given' } & Sto
 
 const TASK = 'assistant.permit';
 /** A message allows nothing any more when its turn is this old (S12). */
-const PERMIT_MS = 10 * 60_000;
+export const PERMIT_MS = 10 * 60_000;
 /** With less time than this left of the call no request is begun. */
 const LEAST_MS = 3_000;
 /** The most time of the request. */
 const REQUEST_MS = 5_000;
 
-const given = (stored: Stored): StoredPermit | null =>
-  stored.state === 'given' ? { permit: stored.permit, names: stored.names } : null;
+/** The permit in what a turn's row holds; null without one. */
+export function permitIn(stored: unknown): StoredPermit | null {
+  const held = stored as Stored | null;
+  return held?.state === 'given' ? { permit: held.permit, names: held.names } : null;
+}
 
 // ---------- what the reader is given ----------
 
@@ -325,13 +328,13 @@ async function stored(
     before = (await lockTurn(tx, lease)).permit;
     return before === null ? saveTurn(tx, lease, { permit: { state: 'asked' } }) : null;
   });
-  if (!marked) return given(before as Stored);
+  if (!marked) return permitIn(before);
   const { stored: made, used } = await read(ctx, marked, call);
   await commitTurn(ctx.db, ctx.actor, 'permit', lease.turnId, async (tx) => {
     const row = await lockTurn(tx, lease);
     return saveTurn(tx, lease, { permit: made, ...joinedTo(row, { counters: used }) });
   });
-  return given(made);
+  return permitIn(made);
 }
 
 /** The permit of each call, by its lease: the tools of one call share the request and the answer. */

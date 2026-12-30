@@ -26,8 +26,12 @@ const CALLERS: Record<string, Asked> = {
     by: 'request',
     procedures: ['assistant.send', 'assistant.continue'],
   },
-  // The tools that save without asking will (TAS1S08), inside the two requests above.
-  'packages/server/src/assistant/turns/permit.ts': { by: 'nobody', starts: /\bpermitOf\(/ },
+  // The tools that save without asking (`turns/autosave.ts`), inside the two requests above.
+  'packages/server/src/assistant/turns/permit.ts': {
+    by: 'request',
+    starts: /\bpermitOf\(/,
+    procedures: ['assistant.send', 'assistant.continue'],
+  },
   'packages/server/src/workflows/ai-step.ts': {
     by: 'job',
     in: 'packages/server/src/workflows/steps/ai.ts',

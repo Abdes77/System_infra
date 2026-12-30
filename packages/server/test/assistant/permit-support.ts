@@ -142,13 +142,15 @@ const RECORDS: Record<string, string[]> = {
   company: ['Nordic', 'Bosch', 'Volvo', 'Volvo Cars'],
 };
 
-export async function permitWorld(): Promise<PermitWorld> {
+/** `more`: configuration of the caller's own beside the types. */
+export async function permitWorld(more: ConfigObject[] = []): Promise<PermitWorld> {
   const roles = Object.fromEntries(Object.keys(ROLES).map((who) => [who, newId()])) as Record<
     Who,
     string
   >;
   const w = await crmWorkspace('standard', [
     ...OBJECTS,
+    ...more,
     ...(Object.keys(ROLES) as Who[]).map((who) =>
       object('role', roles[who], `x_${who}`, {
         name: { en: who },
