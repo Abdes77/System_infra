@@ -18,6 +18,7 @@ export {
   type Grants,
 } from '@erp/permissions/contract';
 
+import type { IndustryPack } from '@erp/industry-packs';
 import type { Expr, Operand } from '@erp/records/expr';
 import type { FieldTypeKey, StorageKind } from '@erp/records/model';
 import type { WorkflowBody } from '@erp/workflow';
@@ -522,6 +523,67 @@ export interface Pin {
 export interface ConfigLayer extends Pin {
   doc: unknown;
 }
+/** The kinds of a layer, in the order in which they stand (§3.1). */
+export const LAYER_KINDS = ['base', 'module', 'pack'] as const;
+export type LayerKind = (typeof LAYER_KINDS)[number];
+/** The lists of a pack that can be the options of a field (§3.7). */
+export const PACK_LISTS = ['unit.classes', 'unit.states'] as const;
+export type PackList = (typeof PACK_LISTS)[number];
+/** To whom a role of a module is given when the module is added (design part 48, D5). */
+export type ModuleRoleFor = 'admins' | 'choose' | 'portal';
+/** The members of `module.json` (design part 48, 10.3): what a module says of its layer. */
+export interface ModuleFile {
+  /** The id of its template, a lower-case UUID. */
+  id: string;
+  /** Permanent, as `rank` and the entries of `types` are. */
+  key: string;
+  name: LocalizedText;
+  /** Where its layer stands among those of the modules, the lowest first. */
+  rank: number;
+  /** Module key to the least version this module needs of it. */
+  requires: Record<string, number>;
+  /** The feature keys that make it work. */
+  features: string[];
+  /** Every role object of the layer. */
+  roles: { id: string; for: ModuleRoleFor }[];
+  /**
+   * What is there only while other modules are: the id of an object, the id of a block node, or
+   * `<role id>:<type id>` for one rule of a role, to the keys of the modules that must all be there.
+   */
+  when: Record<string, string[]>;
+  /** Id of a record type to its neutral key. */
+  types: Record<string, string>;
+  /** Id of a field to the list of the packs that gives its options. */
+  options: Record<string, PackList>;
+  /** Neutral type key to the key of the type's field that holds a class, or null without one. */
+  extensible: Record<string, { class: string | null }>;
+  /** Tables of its own whose rows count as data at a rollback (§7.15). */
+  tables: string[];
+}
+/** What a published version of a module says; `words`: a text of its layer holds `$t(words:`. */
+export type LayerManifest = ModuleFile & { words: boolean };
+/** What a published version of a base says, when it says anything; `when` as in `ModuleFile`. */
+export interface BaseManifest {
+  when: Record<string, string[]>;
+  words: boolean;
+}
+/** A pinned template version as it was published: what `composeLayers` takes (§3.7). */
+export interface RawLayer extends ConfigLayer {
+  kind: LayerKind;
+  key: string;
+  /** Of a module always, of a base when it has one, of a pack null. */
+  manifest: LayerManifest | BaseManifest | null;
+  /** Of a pack its document, else null. */
+  pack: IndustryPack | null;
+}
+/** A layer whose `doc` is the document of the pin (§3.7), composed for one list of pins. */
+export type ComposedLayer = RawLayer;
+/** A pin and what decides its place (§3.1); `rank` of a module, else null. */
+export interface LayerRef extends Pin {
+  kind: LayerKind;
+  key: string;
+  rank: number | null;
+}
 /** The layers lowest first and the tenant's document as stored; a template alone has an empty one. */
 export interface ConfigStack {
   layers: readonly ConfigLayer[];
@@ -587,6 +649,17 @@ export const CONFIG_ISSUE_CODES = [
   'unknown_template_version',
   'not_pinned',
   'not_newer',
+  // the pins of a tenant (§7.16) and the targets of a change of them (§10.1), part 48
+  'invalid_order',
+  'two_bases',
+  'already_pinned',
+  'not_a_pack',
+  'pin_removed',
+  'older_version',
+  // a rollback that would hide what a module or a pack holds (§7.15)
+  'layer_has_data',
+  // a module without another one it needs (§10.4)
+  'requires',
   // a draft operation on something the tenant's features do not open (`builder.draftApply`)
   'feature_off',
   // the builder's check of a publish or a rollback (part 8, design 2.25, 4.3)
@@ -843,4 +916,30 @@ export interface UpgradePlan {
   draft: ConfigDoc | null;
   /** The issues the rebased draft will show; they refuse nothing. */
   draftIssues: ConfigIssue[];
+}
+
+/** One change of a tenant's pins (§10.1): a layer more, a newer version of one, or a pack made the active one. */
+export type LayerTarget =
+  | { do: 'add' | 'upgrade'; layer: LayerRef }
+  | { do: 'activate'; templateId: string };
+/** What a module of the new pins needs and does not find: missing, or older than `version`. */
+export interface MissingModule {
+  /** The key of the module that needs. */
+  module: string;
+  /** The key of the module it needs. */
+  needs: string;
+  /** The least version of it. */
+  version: number;
+}
+/** The plan of one or several targets at once (§10.1): one new version for all of them. */
+export interface LayersPlan extends Omit<UpgradePlan, 'from'> {
+  /** The pin of the first target's template before the change; null when that target adds it. */
+  from: Pin | null;
+  targets: LayerTarget[];
+  /** The layers the tenant did not have, in the order of the new pins. */
+  added: LayerRef[];
+  /** Empty, or `issues` has a `requires` for each module named here. */
+  requires: MissingModule[];
+  /** The ids of the roles that are live before and after and give more after, ascending. */
+  widened: string[];
 }
