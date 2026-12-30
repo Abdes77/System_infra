@@ -209,10 +209,10 @@ index fd876688a6..55138edb8c 100644
  | `workflows` | `jobs/workflows-trigger.ts` | a record trigger, or an open run that may read the type |
  
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index b5ec46bd20..abfb0bda87 100644
+index b1038f8ba7..121e7e9e65 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -19343,3 +19343,18 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -19344,3 +19344,18 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS08: the audit row of a reversal is one, at the original: `{ typeId, version, changes, reversalId }`. `reversalId` is an id and no value, so it stays for every reader of the original, as every other member beside `changes` does.
  - CONTRACT 2026-12-30 | file: `docs/contracts/permissions.md` | sha256: 1101a373c791520d150c9453c5fb873ed49fb06b57ee78280ede5f6d9fd039c7 | clause: permissions.md §6.2 | reason: the review of T16CS08 found the clause silent on what the new importer asks and on `postGivenInChange`, which asks no right and no product, so that its words on `post.ts` no longer held alone; it now says both | review: autobuild/reports/T16CS08.review.md
  - T16CS08 (review): a move that was reversed keeps its source in the unique index of migration 1601 (one move per record, its reversal apart), so no second move can be created for that source: `already_exists`. A test says so. Whether a purchase receipt or an invoice may get a new move after a reversal is for the steps that set a source (T16I, part 17); it needs a migration.

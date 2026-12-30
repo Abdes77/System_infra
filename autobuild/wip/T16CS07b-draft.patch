@@ -147,13 +147,13 @@ index 0000000000..ea67472441
 +  migration `1601_inventory_moves.sql` (indexes).
 +- Callers: no product code outside `post.ts` calls the new functions yet, by the brief (T16CS08, T16CS10 and part 17 come later); not searched for separately.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index ed1dd96c34..b945c33dee 100644
+index e96ba49893..d219f2de15 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -19312,3 +19312,17 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
- - T16CS07a: (review) the rate read before the transaction is that of one version of the move: when the locked move has another one the answer is a conflict, also when it is the version the caller named. Else a save of the currency or the day that lands between the two would be booked at the rate of the old one.
+@@ -19313,3 +19313,17 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS07a: (review) `not_shown` also stands for an issue at a visible field whose code tells of a hidden one of the move: `same_warehouse` and `entity_mismatch` with a hidden warehouse, `currency_mix` with a hidden currency, and with a hidden kind every issue of `to_warehouse` and of a line but `unknown_product` and `not_stock_item`. The preview leaves these out for the same callers.
  - T16CS07a (after the whole run): `packages/config/test/format/field-options.test.ts` names every number pattern a document sets on purpose; the stock move's `STK-{FY}-{seq:6}` was missing there and is added.
+ - T16CS07a (after the second whole run): `expectConsistent` of `packages/server/test/inventory/support.ts` compares the lines with their entries in one pass (a union, grouped by line and warehouse) instead of one look-up per line. Four cases of `count.test.ts` ran past their time in a whole run: the look-up has no index, and while the statistics do not know a new tenant it took 3 to 16 s for 3,000 lines. It finds the same rows (five planted errors, both forms equal).
 +- T16CS07b: several moves in one change keep one order, written at the head of `post.ts`: every stored document is locked, then all moves are created (in ascending order of their source; a second move for one source waits for the first change), then they are posted. One move: `postMoveInChange`. More than one: the new `lockForPosting(c, moveIds)` once, then `postMoveInChange` for each. It locks the moves, their lines, the warehouse settings, the entities and ALL balances in one call of `lockSystemRowsByKey`, and answers the events of the balances it made. It is in `post.ts` because no other file of part 17 may import `@erp/records/system`.
 +- T16CS07b: `lockForPosting` first takes an advisory lock of the tenant, as `packages/config/src/server/turn.ts` does. The number counters cannot be locked ahead, and posting in ascending id order, as T16CS07a's comment said, does not order them (two moves of two companies); so changes that post several moves go one after the other. A posting on its own takes one counter, and that last, so it does not take this lock.
 +- T16CS07b: `lockForPosting` takes at most 2,000 balances in one change (`too_many` at `lines`), the limit of `lockSystemRowsByKey`.
@@ -2056,7 +2056,7 @@ index 54ab292284..6d7b1ea128 100644
      const { productCost } = w.types;
      if (!productCost) throw new Error('the product has a standard cost');
 diff --git a/packages/server/test/inventory/support.ts b/packages/server/test/inventory/support.ts
-index 6f658397cb..81a3a41d7e 100644
+index 720dcd7fa2..94f51c9335 100644
 --- a/packages/server/test/inventory/support.ts
 +++ b/packages/server/test/inventory/support.ts
 @@ -191,8 +191,10 @@ async function putRows(

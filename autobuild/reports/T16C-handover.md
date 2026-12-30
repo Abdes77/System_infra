@@ -9,7 +9,7 @@ State of 30 December 2026, 18:15 UTC. The work goes on until chain C says that t
 - Built and independently reviewed, no green full verify yet, as patches in `autobuild/wip/`, to be applied in this order on the branch:
   1. `T16CS07a-`, `T16CS07b-`, `T16CS08-`, `T16CS09-`, `T16CS10-`, `T16CS12-draft.patch` (the name says draft, each holds its review report and corrections)
   2. `T16CS13-draft.patch` (built and reviewed, K2 100 percent)
-  3. `T16CS11-draft.patch`, when it is there: unfinished, read its report first
+  The place of `T16CS11-draft.patch` is between 10 and 12.
 - `kinds-of-retained-archives-test.patch`: one more case for `packages/server-admin/test/lifecycle/stock-ledger.test.ts` (passes, not reviewed); goes in with the next merge of `main`.
 
 ## Full verify of T16CS06b, 15 and 01b (content cb646f1eda, on main 0a1f28e748)
@@ -37,7 +37,8 @@ T16CS01b's last gate: `pnpm test packages/records` failed once and passed when r
 ## Shared full verify of 07a, 07b, 08, 09, 10, 12 and 13 (one stack, order 1214)
 
 - 18:34, stack on main 9a262aa7a4 (merge 12): red. `field-options.test.ts` (the stock move's number pattern was not in its list) and the two inbox measurements `inbox/kpi.test.ts`, `inbox/meta/kpi.test.ts` (the reorder job ended `skipped` where there is no stock). 3 failed, 174,891 passed; nothing else. Both repairs are independently reviewed and folded into the patches of T16CS07a and T16CS09.
-- 19:55, the stack with the repairs: running.
+- 19:53, the stack with the repairs: stopped at 20:10, red in `packages/server/test/inventory/count.test.ts` (four cases over their time). Cause, reproduced with `analyze` before the file: the test helper `expectConsistent` looked up the entries of each line one by one, which takes seconds while the statistics do not know the tenant. Rewritten as one pass (in the patch of T16CS07a).
+- T16CS11 is built (`T16CS11-draft.patch`, its place is between 10 and 12); its review and that of the helper run since 20:20. Then one full verify of the eight steps.
 - The line of `tools/checks/assistant-actions.mjs` that T16CS07a needs is a commit of its own before the step (board order 1218); `tools/checks` stays protected.
 
 ## Next

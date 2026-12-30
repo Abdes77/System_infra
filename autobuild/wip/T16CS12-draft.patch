@@ -200,13 +200,13 @@ index 0000000000..f38bce31e3
 +
 +No frozen contract file changed. No file was copied from elsewhere.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index ccdefa9a3a..3345c8375a 100644
+index 736e0619cc..c7841fd1e8 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -19366,3 +19366,11 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
- - T16CS10: a product that was made a service while it had stock gets its line, because the brief says every product with stock; the posting then refuses the line with `not_stock_item`. A deleted product gets none. A warehouse that is archived or not set up is not judged here but by the posting.
- - T16CS10: the lines stand in the order in which their balances were first made; the brief names no order.
- - T16CS10: the assistant row is `always`, because `write` is a closed list, with `not_shown` explained as in the rows of posting.
+@@ -19372,3 +19372,11 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - T16CS11: `expectConsistent` holds every entry's `quantity_after` and `value_after` against the sum of the entries of its balance up to it, not the last one alone; with the sum of all entries equal to the balance this says of the last one what the brief asks. Its other two sums are read in one pass instead of once for each line, because T16C-KS2 asks them after every step.
+ - T16CS11: the sequence of T16C-KS2 and the race of T16C-KS3 run in the hook of their file and the cases judge what came out, so no case comes near its 5 s in the whole suite. T16C-KS2 stops at its first fault and names the step.
+ - T16CS11: the full form writes the row of docs/KPI_LOG.md before it is judged, so a missed target has its row too.
 +- T16CS12: the cases of stock run on the shared world of `isolation/world.ts` as it is: `world.ts`, `isolation-inputs/{inventory,types}.ts` were not changed. The helpers of `packages/server/test/inventory/support.ts` (drafts, products, balances, postings) take a tenant of the world, so no second set of them was written.
 +- T16CS12: case 3 sends each of the four procedures all three moves of B (draft, posted, count), and `post` and `reverse` carry a command id that B used before. A command id belongs to its tenant: A's own call under it is carried out, and does not answer B's move.
 +- T16CS12: case 5 also covers `lockSystemRowsByKey` (posting uses only that), `writeSystemRows`, and a reorder rule of B under A's warehouse and product. The server functions that take ids and have no procedure, `createStockMove`, `insertDraftLines` and `lockForPosting`, have cases of their own under case 4.
