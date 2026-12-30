@@ -16,6 +16,11 @@
 // The answer is the vendor's authorize URL and nothing else; the verifier and the state hash
 // appear in no answer, audit row, event or error. The redirect URI comes from the environment
 // (`oauthRedirectUri`), never from the request.
+//
+// Where the finish sends the browser back to (Q58.112): a caller of this function on the server may
+// name a key of `OAUTH_BACK_PATHS`, never an address. The key is a member of the first sealed box
+// and of nothing else; no procedure takes one. Without a key the way back is the page of the
+// connections, and the box says nothing about it.
 import { type Actor, commitChange, PlatformApiError, platformApi, type TenantDb } from '@erp/db';
 import { getConnector, oauthFlowUsable } from '../registry.ts';
 import {
@@ -36,6 +41,20 @@ import { oauthRedirectUri } from './redirect.ts';
 import { newState, stateHash } from './state.ts';
 import { OAuthHostChangedError, signInTarget } from './store.ts';
 
+/**
+ * The pages a sign-in may come back to besides `/settings/connections`, by the key a caller names.
+ * The table is closed: a key that is no own member of it is no key.
+ */
+export const OAUTH_BACK_PATHS = Object.freeze({
+  post_channels: '/settings/post-channels',
+} as const);
+export type OAuthBackKey = keyof typeof OAUTH_BACK_PATHS;
+
+/** Whether a value is a key of the table (nothing a plain object inherits is one). */
+export function isOAuthBackKey(value: unknown): value is OAuthBackKey {
+  return typeof value === 'string' && Object.hasOwn(OAUTH_BACK_PATHS, value);
+}
+
 export interface StartOAuthFlowInput {
   /** The person who starts the flow; the finish must come from their session. */
   userId: string;
@@ -44,6 +63,11 @@ export interface StartOAuthFlowInput {
   host?: string;
   /** The tenant's feature keys that are on. */
   features: readonly string[];
+  /**
+   * The page the finish sends the browser back to; left out: the page of the connections. A key the
+   * server's own code names, never a value of a request.
+   */
+  back?: OAuthBackKey;
 }
 
 /** The owner a state's box is sealed for: the state's own hash. */
@@ -90,7 +114,7 @@ export async function startOAuthFlow(
   actor: Actor,
   input: StartOAuthFlowInput,
 ): Promise<{ url: string }> {
-  const { userId, connectionId, host, features } = input;
+  const { userId, connectionId, host, features, back } = input;
   if (typeof userId !== 'string' || userId === '') {
     throw new TypeError('startOAuthFlow: no user starts the flow');
   }
@@ -98,6 +122,9 @@ export async function startOAuthFlow(
     throw new TypeError('startOAuthFlow: the host is not a host name');
   }
   if (!Array.isArray(features)) throw new TypeError('startOAuthFlow: no feature list');
+  if (back !== undefined && !isOAuthBackKey(back)) {
+    throw new TypeError('startOAuthFlow: not a key of a page to come back to');
+  }
   const connection = await readConnection(db, connectionId);
   if (connection === null) throw new ConnectionNotFoundError();
   const def = getConnector(connection.connector);
@@ -126,7 +153,12 @@ export async function startOAuthFlow(
   const state = newState();
   const verifier = newVerifier();
   const hash = stateHash(state);
-  const sealed: Record<string, string> = { verifier, userId, ...(host ? { host } : {}) };
+  const sealed: Record<string, string> = {
+    verifier,
+    userId,
+    ...(host ? { host } : {}),
+    ...(back ? { back } : {}),
+  };
   let box: SecretBox & { connection: SecretBox };
   try {
     box = {

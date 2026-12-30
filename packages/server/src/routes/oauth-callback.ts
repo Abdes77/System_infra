@@ -6,10 +6,11 @@
 //   that state's tenant host; any other request is `400 {"code":"oauth_state_invalid"}`.
 // - `GET /api/connections/oauth/finish` (`OAUTH_FINISH_PATH`): only on a workspace's own host
 //   (its hostname alone names the tenant), never on the app host even under a preview tenant (else
-//   `404`). The starter's session finishes the
-//   flow; the browser goes back to `/settings/connections?oauth=ok` or
-//   `?oauth=failed&code=<code>` on this host. From outside the workspace's network allow-list the
-//   session finishes nothing: `403 NETWORK_NOT_ALLOWED`, the state left for a try from inside.
+//   `404`). The starter's session finishes the flow; the browser goes back to
+//   `/settings/connections?oauth=ok` or `?oauth=failed&code=<code>` on this host, or with the same
+//   parameters to the page whose key the start sealed into the state's box (`OAUTH_BACK_PATHS`,
+//   Q58.112). From outside the workspace's network allow-list the session finishes nothing:
+//   `403 NETWORK_NOT_ALLOWED`, the state left for a try from inside.
 //
 // Every answer of both is `cache-control: no-store` and `referrer-policy: no-referrer` (as the
 // hand-off redemption) and echoes nothing of the request but, on the forward, the state and code
@@ -20,6 +21,7 @@ import { scrubError } from '../adapters/scrub.ts';
 import {
   finishOAuthFlow,
   OAUTH_SETTINGS_PATH,
+  type OAuthBackPath,
   oauthForward,
   readOAuthQuery,
 } from '../connectors/oauth/callback.ts';
@@ -65,12 +67,18 @@ const invalidState = (): Response =>
 
 const redirect = (location: string): Response => answer(302, { location }, null);
 
-/** Back to the connections page of this host: `oauth=ok`, or `oauth=failed&code=<code>`. */
-function backToSettings(code: string | null): Response {
+/**
+ * Back to a settings page of this host: `oauth=ok`, or `oauth=failed&code=<code>`. The page is the
+ * connections' unless the outcome holds another.
+ */
+function backToSettings(
+  code: string | null,
+  page: typeof OAUTH_SETTINGS_PATH | OAuthBackPath = OAUTH_SETTINGS_PATH,
+): Response {
   const params = new URLSearchParams();
   params.set('oauth', code === null ? 'ok' : 'failed');
   if (code !== null) params.set('code', code);
-  return redirect(`${OAUTH_SETTINGS_PATH}?${params.toString()}`);
+  return redirect(`${page}?${params.toString()}`);
 }
 
 export const oauthCallbackRoute: RouteModule = {
@@ -123,9 +131,10 @@ export const oauthCallbackRoute: RouteModule = {
         });
         if (outcome.kind === 'invalid') return invalidState();
         if (outcome.kind === 'network') return privately(fail(c, 'NETWORK_NOT_ALLOWED'));
-        return backToSettings(outcome.kind === 'ok' ? null : outcome.code);
+        return backToSettings(outcome.kind === 'ok' ? null : outcome.code, outcome.back);
       } catch (error) {
         console.error(`oauth finish: ${scrubError(error)}`);
+        // Whatever threw, the box may not have been read: the default page.
         return backToSettings('oauth_error');
       }
     });

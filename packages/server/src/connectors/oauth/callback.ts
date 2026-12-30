@@ -15,6 +15,10 @@
 //    the sign-in was opened for (another connector, or another account host) gets no token call,
 //    and one that changed during the exchange no token: both are `oauth_state_invalid`.
 //
+// Where the browser goes in the end (Q58.112): `/settings/connections`, or the page whose key the
+// start sealed into the box (`OAUTH_BACK_PATHS`). Every outcome of a state whose box opened holds
+// that page, whatever happened; nothing of the request has a say in it.
+//
 // A vendor that names its code `auth_code` (`codeParam` of the connector's dialect) may send a
 // `code` with another value beside it: for its connector `auth_code` alone counts, for every other
 // connector `auth_code` is ignored (Q41.403).
@@ -56,13 +60,19 @@ import {
 } from './flow.ts';
 import { isVerifierShape } from './pkce.ts';
 import { OAUTH_FINISH_PATH, oauthRedirectUri } from './redirect.ts';
-import { oauthStateOwner, openStateTarget } from './start.ts';
+import {
+  isOAuthBackKey,
+  OAUTH_BACK_PATHS,
+  type OAuthBackKey,
+  oauthStateOwner,
+  openStateTarget,
+} from './start.ts';
 import { isStateShape, stateHash } from './state.ts';
 import { OAuthHostChangedError, signInTarget, storeTokens } from './store.ts';
 
 /** The grant of `connections.*`, read from the published configuration. */
 const GRANT = 'config.edit.workflows';
-/** The page the finish sends the browser back to, on the tenant's host. */
+/** The page the finish sends the browser back to on the tenant's host, unless the start named one. */
 export const OAUTH_SETTINGS_PATH = '/settings/connections';
 /** The longest code taken from a vendor. */
 export const MAX_CODE_LENGTH = 2048;
@@ -143,6 +153,15 @@ function openStateBox(tenantId: string, hash: string, box: unknown): Record<stri
   }
 }
 
+/**
+ * The page the opened box names, or undefined for the default: no box, no key (every state of the
+ * connections page and of before Q58.112) or a key that is not in the table.
+ */
+function backOf(box: Record<string, string> | null): OAuthBackPath | undefined {
+  if (box === null || !Object.hasOwn(box, 'back')) return undefined;
+  return isOAuthBackKey(box.back) ? OAUTH_BACK_PATHS[box.back] : undefined;
+}
+
 /** The tenant's registered host, `<subdomain>.<tenantDomain()>`; null when it cannot be built. */
 async function registeredHost(tenantId: string): Promise<string | null> {
   const domain = tenantDomain();
@@ -206,13 +225,17 @@ export async function oauthForward(query: OAuthQuery): Promise<string | null> {
 
 /**
  * The outcome of a finish: `invalid` is the `400` and `network` the `403` of a session outside the
- * workspace's network allow-list (nothing consumed by either); else where to send back.
+ * workspace's network allow-list (nothing consumed by either); the others are sent back, to `back`
+ * when they have it, else to `OAUTH_SETTINGS_PATH`.
  */
 export type FinishOutcome =
   | { kind: 'invalid' }
   | { kind: 'network' }
-  | { kind: 'ok' }
-  | { kind: 'failed'; code: string };
+  | { kind: 'ok'; back?: OAuthBackPath }
+  | { kind: 'failed'; code: string; back?: OAuthBackPath };
+
+/** A page of the closed table, as a constant: no text of a box or a request is ever one. */
+export type OAuthBackPath = (typeof OAUTH_BACK_PATHS)[OAuthBackKey];
 
 export interface FinishInput {
   request: Request;
@@ -302,7 +325,8 @@ function targetFits(target: Record<string, string> | null, row: ConnectionRow): 
 /**
  * Hop 2, the finish on the tenant's host. Before the state is taken, a refusal leaves it alone (it
  * runs out after 10 minutes); from the take on the state is spent and every outcome is `ok` or a
- * failure code. The tenant is the state row's, and it must be the host's.
+ * failure code. The tenant is the state row's, and it must be the host's. Every outcome that is sent
+ * back gets the page its box names, here and nowhere else, so that no refusal can forget it.
  */
 export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome> {
   const tenant = input.host.tenant;
@@ -311,15 +335,36 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
   const hash = stateHash(query.state);
   const row = await platformApi().oauth_state_peek(hash);
   if (row === null || row.tenantId !== tenant.id) return { kind: 'invalid' };
-  const peekedBox = openStateBox(row.tenantId, hash, row.codeVerifierBox);
+  const box = openStateBox(row.tenantId, hash, row.codeVerifierBox);
+  const { tenantId, connectionId } = row;
+  const outcome = await finishState(input, { hash, tenantId, connectionId, box });
+  const back = backOf(box);
+  if (back === undefined || outcome.kind === 'invalid' || outcome.kind === 'network') {
+    return outcome;
+  }
+  return { ...outcome, back };
+}
+
+/** The state of a finish as it was found before the take, its box opened (null: it does not open). */
+interface FoundState {
+  hash: string;
+  tenantId: string;
+  connectionId: string;
+  box: Record<string, string> | null;
+}
+
+/** The finish of a state of the host's own tenant, without the page it is sent back to. */
+async function finishState(input: FinishInput, found: FoundState): Promise<FinishOutcome> {
+  const { query } = input;
+  const { hash, tenantId } = found;
 
   // 1. The starter's own session, the workspace, the features and the grant: else nothing taken.
-  const finisher = await finisherOf(input, tenant.id, row.connectionId, peekedBox);
+  const finisher = await finisherOf(input, tenantId, found.connectionId, found.box);
   if (!finisher.ok) return finisher.refusal;
 
   // 2. The take: once, whoever else is finishing the same state at this moment.
   const taken = await platformApi().oauth_state_take(hash);
-  if (taken === null || taken.tenantId !== tenant.id || taken.connectionId !== row.connectionId) {
+  if (taken === null || taken.tenantId !== tenantId || taken.connectionId !== found.connectionId) {
     return failed('oauth_state_invalid');
   }
   const box = openStateBox(taken.tenantId, hash, taken.codeVerifierBox);
@@ -334,7 +379,7 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
   }
   // The connection as it is now, still the one the sign-in was opened for; its connector says
   // under which name the code came.
-  const db = getTenantDb(tenant.id);
+  const db = getTenantDb(tenantId);
   const connection = await readConnection(db, taken.connectionId);
   if (connection !== null && !targetFits(target, connection)) {
     return failed('oauth_state_invalid');
