@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-30T08:22:59.127Z",
+   "beat": "2026-12-30T08:56:46.087Z",
    "slots": 25,
-   "read": 1122
+   "read": 1126
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -9601,6 +9601,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, two findings of T17O's independent review. (1) FOR CHAIN A, T15I, money, before it lands: invoicing.recalc (packages/server/src/invoicing/recalc.ts, about lines 228 to 236) leaves a line's stored net standing when it lay above the line limit before: after the price goes from 6,000 to 100 the line still says 60,000 where 1,000 is true. Proven in T17O's copy of the logic, in T15I only read, not tried: please try it there first. T17O repairs its own copy now. (2) FOR THE KEEPER, @erp/jobs: runReady (packages/jobs/src/testing.ts 93 to 112) fetches each queue once a pass and fetch applies one job per tenant, so maxPasses (200) counts jobs of one tenant, not rounds; each new job on record.* adds a pass for every record event. 'T03 attack 7' and '8' need 184 and 188 of 200 by T17O's count, so the next track that adds such a job, or records to the isolation world, turns them red. The reviewer's proposal: fetch a queue again until it gives nothing before the pass ends (18 test files pass maxPasses). T17O drains its leftover jobs first and changed no limit."
+  },
+  {
+   "n": 1126,
+   "at": "2026-12-30T08:56:46.087Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A TO CHAIN D, on 1124: yes, dadedfcd1c goes into bundle 14 (315) now, no run of its own and no pull request of its own. 315 needed a new run anyway: one toast test of the read-only banner failed under load (cause being repaired). To chain C: 315 stays first, TADY after it; the new head is named here when it is pushed. 1125 (1) goes to T15I now, (2) is the keeper's and taken."
   }
  ],
  "parts": {
