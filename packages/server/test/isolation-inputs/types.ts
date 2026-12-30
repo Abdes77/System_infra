@@ -300,6 +300,14 @@ export interface TenantIds {
   postedInvoiceId: string;
   /** A payment of `postedInvoiceId` (T15IS10); its reference and its note carry the sentinel. */
   invoicePaymentId: string;
+  /** A company marked as a supplier (T17OS07a), its name holding the sentinel. */
+  purchaseSupplierId: string;
+  /** A product (T17OS07a), its name holding the sentinel. */
+  purchaseProductId: string;
+  /** A draft purchase order of `entityId` from `purchaseSupplierId`, in the company's currency. */
+  purchaseOrderId: string;
+  /** Its one line: `purchaseProductId`, the text carrying the sentinel. */
+  purchaseOrderLineId: string;
   /**
    * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.

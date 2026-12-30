@@ -1,0 +1,46 @@
+// `purchasing` (docs/design/part-17.md 4.2): what a purchase order comes to. The request path has
+// already checked the feature `purchasing.orders` (else NOT_FOUND). The handlers only map: the rules
+// live in `../purchasing/`, and what those refuse becomes the contract's code through `mapped`.
+import type { schemas } from '@erp/api-contract';
+import { InvoicingNotFound } from '../invoicing/errors.ts';
+import type { RequestContext } from '../middleware/context.ts';
+import { tenantContext } from '../middleware/context.ts';
+import { type PurchasingContext, purchasingContext } from '../purchasing/context.ts';
+import { calculateOrder, type OrderFigures } from '../purchasing/orders.ts';
+import { impl } from './base.ts';
+import { mapped as mappedStore } from './records.ts';
+
+type Raise = Record<string, (options?: { data?: unknown }) => Error>;
+
+/** Typed, so `tsc` proves that the figures fit `purchasingOrdersCalculateOutputSchema`. */
+const calculationJson = (figures: OrderFigures): schemas.PurchasingOrdersCalculateOutput => figures;
+
+/** What the purchasing functions need of a member, from the procedure context. */
+const memberContext = (context: RequestContext): PurchasingContext =>
+  purchasingContext(tenantContext(context));
+
+/**
+ * Runs a handler and raises the contract error for what the purchasing functions refused; what the
+ * record store and the rules of the values refuse is raised as `records.*` raises it.
+ */
+async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
+  const raise = errors as Raise;
+  try {
+    return await mappedStore(raise, run);
+  } catch (error) {
+    if (!(error instanceof InvoicingNotFound)) throw error;
+    // The one reason a caller is told; any other stays in the server.
+    const told = error.reason === 'purchasing_not_installed';
+    throw raise.NOT_FOUND?.(told ? { data: { reason: error.reason } } : undefined);
+  }
+}
+
+export const purchasing = {
+  orders: {
+    calculate: impl.purchasing.orders.calculate.handler(({ input, context, errors }) =>
+      mapped(errors, async () =>
+        calculationJson(await calculateOrder(memberContext(context), input.id)),
+      ),
+    ),
+  },
+};

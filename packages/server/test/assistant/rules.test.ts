@@ -362,6 +362,8 @@ describe('the grounds of the rows of notifications, portal users and schedule', 
       'screens.check',
       'screens.sharedList',
       'webhooks.deliveries',
+      // names the lines of a purchase order without their type
+      'purchasing.orders.calculate',
     ]) {
       expect(groundsOf(path, {}), path).toBe('overflow');
     }

@@ -6,14 +6,29 @@
 // in its own `afterEach`.
 import { type ConfigObject, effectiveConfig } from '@erp/config';
 import { loadConfigInput, toSchemaView } from '@erp/config/server';
-import type { SqlRunner, TenantDb } from '@erp/db';
+import { commitChange, type SqlRunner, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
-import { createRecordStore, type RecordTypeDef, type ValuesPatch } from '@erp/records';
+import {
+  createRecordStore,
+  type FieldValue,
+  type RecordTypeDef,
+  type ValuesPatch,
+} from '@erp/records';
 import type { LegalEntity } from '@erp/records/entities';
+import {
+  lockDocument,
+  readChildren,
+  type SystemCtx,
+  writeSystemColumns,
+  writeSystemRows,
+} from '@erp/records/system';
 import { expect } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
+import { columns } from '../../src/invoicing/context.ts';
+import { cellsOf } from '../../src/invoicing/load.ts';
+import { valuesByField } from '../../src/invoicing/rows.ts';
 import { createEntity, type EntityInput } from '../../src/money/entities.ts';
 import {
   type PurchasingContext,
@@ -346,6 +361,32 @@ export function fieldId(type: RecordTypeDef, key: string): string {
 export const valuesOf = (type: RecordTypeDef, values: ValuesPatch): ValuesPatch =>
   Object.fromEntries(Object.entries(values).map(([key, value]) => [fieldId(type, key), value]));
 
+/**
+ * The template's role `admin` as a role of its own that hides fields (by type and key) and, with
+ * `rules`, has another rule on a type; null takes the rule away.
+ */
+export function adminWithout(
+  types: PurchasingTypes,
+  hidden: Partial<Record<DocumentKind, string[]>>,
+  rules: Partial<Record<DocumentKind, RoleDef['rules'][string] | null>> = {},
+): RoleDef {
+  const role = structuredClone(templateRole('admin'));
+  for (const [kind, rule] of Object.entries(rules) as [
+    DocumentKind,
+    RoleDef['rules'][string] | null,
+  ][]) {
+    if (rule === null) delete role.rules[types[kind].id];
+    else role.rules[types[kind].id] = rule;
+  }
+  for (const [kind, keys] of Object.entries(hidden) as [DocumentKind, string[]][]) {
+    const rule = role.rules[types[kind].id];
+    if (!rule) throw new Error(`the role has no rule on ${kind}`);
+    const fields = keys.map((key) => [fieldId(types[kind], key), 'hidden' as const]);
+    rule.fields = { ...rule.fields, ...Object.fromEntries(fields) };
+  }
+  return { ...role, id: newId() };
+}
+
 /** The features `purchasingWorkspace` grants. */
 const GRANTED = ['purchasing.orders', 'money.entities'] as const;
 
@@ -500,4 +541,133 @@ export function documentMaker(w: PurchasingWorkspace, as = w.admin): DocumentMak
       await store.remove(types[kind].id, id, { expectedVersion: await versionOf(kind, id) });
     },
   };
+}
+
+// ---------- stored rows, and what only the system does ----------
+
+/** The stored columns of a row. */
+export type Stored = Record<string, unknown> & { id: string; version: number };
+export const storedOrder = async (tenantId: string, id: string): Promise<Stored> => {
+  const [found] = await asOwner(tenantId, (c) =>
+    c.query<{ row: Stored }>(
+      `select to_jsonb(r) as row from tenant.rt_purchase_order r
+        where r.tenant_id = $1::uuid and r.id = $2::uuid`,
+      [tenantId, id],
+    ),
+  );
+  if (!found) throw new Error(`no order ${id}`);
+  return found.row;
+};
+/** The live lines of an order, by position and then id. */
+export const storedLines = async (tenantId: string, id: string): Promise<Stored[]> => {
+  const rows = await asOwner(tenantId, (c) =>
+    c.query<{ row: Stored }>(
+      `select to_jsonb(r) as row from tenant.rt_purchase_order_line r
+        where r.tenant_id = $1::uuid and r.order_id = $2::uuid and r.deleted_at is null
+        order by r.position, r.id`,
+      [tenantId, id],
+    ),
+  );
+  return rows.map(({ row }) => row);
+};
+
+/** `count` lines of 1.00 SEK on a draft, planted after the lines it has: the store takes one at a time. */
+export async function plantLines(
+  w: PurchasingWorkspace,
+  orderId: string,
+  count: number,
+): Promise<void> {
+  await asOwner(
+    w.ws.tenantId,
+    (c) =>
+      c.query(
+        `insert into tenant.rt_purchase_order_line
+           (tenant_id, id, type_id, order_id, position, description, quantity, unit_price,
+            unit_price_currency)
+         select $1::uuid, gen_random_uuid(), $2::uuid, $3::uuid, n, 'Line', 1, 100, 'SEK'
+           from generate_series(100, 99 + $4::int) n`,
+        [w.ws.tenantId, w.types.orderLine.id, orderId, count],
+      ),
+    true,
+  );
+}
+
+/**
+ * A draft order placed as a placing leaves it, by the system's own writes under the order's lock;
+ * `over` are further system columns of the header, by column.
+ */
+export async function placeBySystem(
+  w: PurchasingWorkspace,
+  id: string,
+  over: Record<string, FieldValue | null> = {},
+): Promise<void> {
+  const { order, orderLine } = w.types;
+  const { actor, schema } = w.admin;
+  await commitChange(w.ws.db, {
+    actor,
+    action: 'test.place',
+    object: { kind: 'record', id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const c: SystemCtx = { tx, schema, actor };
+      if ((await lockDocument(c, order.id, id)) === null) throw new Error(`no order ${id}`);
+      const parent = columns(orderLine).order_id as string;
+      const lines = await readChildren(c, orderLine.id, parent, id);
+      await writeSystemRows(
+        c,
+        orderLine.id,
+        lines.map((line) => {
+          const open_quantity = cellsOf(orderLine, line).number('quantity');
+          return { id: line.id, values: valuesByField(orderLine, { open_quantity }) };
+        }),
+      );
+      const header = {
+        status: 'posted',
+        number: `PO-${id}`,
+        receipt_state: 'none',
+        invoice_state: 'none',
+        posted_at: `${ORDERED}T10:00:00.000Z`,
+        posted_by: actor.userId,
+        ...over,
+      };
+      await writeSystemColumns(c, order.id, id, valuesByField(order, header));
+    },
+    audit: () => ({}),
+    events: () => [{ topic: 'test.place', payload: {} }],
+  });
+}
+
+/**
+ * Every version of the order and of its lines in the history has exactly one `record.*` event, and
+ * no event tells of another version. Only for an order whose every write emitted one: not for
+ * planted rows, nor after `placeBySystem`.
+ */
+export async function expectEventPerVersion(tenantId: string, id: string): Promise<void> {
+  const rows = await asOwner(tenantId, (c) =>
+    c.query<{ record: string; history: string[]; events: string[] }>(
+      `with r as (
+         select o.id from tenant.rt_purchase_order o
+          where o.tenant_id = $1::uuid and o.id = $2::uuid
+         union all
+         select l.id from tenant.rt_purchase_order_line l
+          where l.tenant_id = $1::uuid and l.order_id = $2::uuid
+       ), o as (
+         select topic, payload from tenant.outbox where tenant_id = $1::uuid
+         union all
+         select topic, payload from tenant.outbox_v2 where tenant_id = $1::uuid
+       )
+       select r.id::text as record,
+              array(select v.action || 'd ' || v.version from tenant.record_versions v
+                     where v.tenant_id = $1::uuid and v.record_id = r.id
+                     order by v.version) as history,
+              array(select substr(o.topic, 8) || ' ' || (o.payload ->> 'version')
+                      from o where o.topic like 'record.%' and o.payload ->> 'id' = r.id::text
+                     order by (o.payload ->> 'version')::int) as events
+         from r order by r.id`,
+      [tenantId, id],
+    ),
+  );
+  expect(rows.length).toBeGreaterThan(0);
+  for (const { record, history, events } of rows) expect(events, record).toEqual(history);
 }

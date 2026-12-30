@@ -46,6 +46,7 @@ import './portalSettings.ts';
 import './portalUsers.ts';
 import './print.ts';
 import './publicApi.ts';
+import './purchasing.ts';
 import './push.ts';
 import './records.ts';
 import './reports.ts';

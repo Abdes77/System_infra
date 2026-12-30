@@ -75,6 +75,10 @@ const EMPTY: Record<string, { lists: string[]; why: string }> = {
     lists: ['issues', 'features'],
     why: 'the workflow is right and needs no further feature; both lists hold codes and keys',
   },
+  'purchasing.orders.calculate': {
+    lists: ['issues'],
+    why: 'the line of the draft is sound; an issue is a path and a code, and the row is `overflow`',
+  },
 };
 
 /** Inputs besides the registry's: answers that hold ids or values of records in another place. */

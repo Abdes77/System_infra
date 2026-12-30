@@ -6464,6 +6464,11 @@
           "set": "Change the invoicing settings"
         }
       },
+      "purchasing": {
+        "orders": {
+          "calculate": "Work out what a purchase order comes to"
+        }
+      },
       "notifications": {
         "defaultsGet": "Show the notification defaults",
         "list": "List my notifications",

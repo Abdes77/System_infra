@@ -356,6 +356,18 @@ describe('invoicing', () => {
   });
 });
 
+describe('purchasing', () => {
+  // The job writes the nets and the total and a version of the draft, with events of their own.
+  it('reacts to a purchase order and its lines, whatever the features, and to nothing an order names', async () => {
+    const off = { ...ctx, features: [] };
+    for (const key of ['purchase_order', 'purchase_order_line']) {
+      expect(await answers(ctx, typeOf(key)), key).toEqual(BOTH);
+      expect(await answers(off, typeOf(key)), key).toEqual(BOTH);
+    }
+    expect(await answers(ctx, typeOf('product'))).toEqual(NOBODY);
+  });
+});
+
 describe('F-58: an API key', () => {
   it('reacts to every type its role can read, while it works', async () => {
     const deals = roleWith('deals', { [DEAL]: { read: { allow: true } } });

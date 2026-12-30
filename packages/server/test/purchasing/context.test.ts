@@ -4,15 +4,13 @@
 // and that `purchasingWorkspace` and `insertPostedReceipt` serve the types of the template.
 import { effectiveConfig } from '@erp/config';
 import { commitVersion, loadConfigInput, toSchemaView } from '@erp/config/server';
-import { commitChange, getTenantDb } from '@erp/db';
+import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import type { RecordTypeDef, SchemaView } from '@erp/records';
 import { typedTable } from '@erp/records/model';
-import { lockDocument, writeSystemColumns } from '@erp/records/system';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { InvoicingNotFound } from '../../src/invoicing/errors.ts';
-import { valuesByField } from '../../src/invoicing/rows.ts';
 import {
   fields,
   isSupplier,
@@ -33,6 +31,7 @@ import {
   ORDERED,
   orderDifferences,
   type PurchasingWorkspace,
+  placeBySystem,
   purchasingWorkspace,
   templateRole,
   valuesOf,
@@ -217,35 +216,6 @@ describe('a supplier', () => {
 });
 
 describe('stored rows as the values of the rules', () => {
-  /** The order `id` placed as a placing leaves it, by the system's own writes. */
-  const place = (id: string, lines: { id: string; quantity: number }[]) =>
-    commitChange(w.ws.db, {
-      actor: w.admin.actor,
-      action: 'test.place',
-      object: { kind: 'record', id },
-      authorize: async () => {},
-      validate: async () => {},
-      apply: async (tx) => {
-        const c = { tx, schema, actor: w.admin.actor };
-        expect((await lockDocument(c, types.order.id, id))?.id).toBe(id);
-        for (const line of lines) {
-          const values = valuesByField(types.orderLine, { open_quantity: line.quantity });
-          await writeSystemColumns(c, types.orderLine.id, line.id, values);
-        }
-        const header = {
-          status: 'posted',
-          number: `PO-${id}`,
-          receipt_state: 'none',
-          invoice_state: 'none',
-          posted_at: `${ORDERED}T10:00:00.000Z`,
-          posted_by: w.admin.actor.userId,
-        };
-        await writeSystemColumns(c, types.order.id, id, valuesByField(types.order, header));
-      },
-      audit: () => ({}),
-      events: () => [{ topic: 'test.place', payload: {} }],
-    });
-
   it('maps a header, its lines and the lines of a receipt', async () => {
     const make = documentMaker(w);
     const { store } = w.admin;
@@ -296,10 +266,7 @@ describe('stored rows as the values of the rules', () => {
     const { store } = w.admin;
     const order = await make.order({}, [{ quantity: 10 }, { quantity: 4 }]);
     const [one, two] = order.lines as [string, string];
-    await place(order.id, [
-      { id: one, quantity: 10 },
-      { id: two, quantity: 4 },
-    ]);
+    await placeBySystem(w, order.id);
     expect(await orderDifferences(w.ws.tenantId)).toEqual([]);
 
     const made = await insertPostedReceipt(

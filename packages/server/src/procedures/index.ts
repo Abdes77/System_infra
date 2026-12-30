@@ -43,6 +43,7 @@ import { portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
 import { publicApi } from './public-api.ts';
 import { publishing } from './publishing.ts';
+import { purchasing } from './purchasing.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { uniqueProcedures } from './records-unique.ts';
@@ -127,4 +128,5 @@ export const procedures = {
   workflows,
   workflowHooks,
   webhooks,
+  purchasing,
 };

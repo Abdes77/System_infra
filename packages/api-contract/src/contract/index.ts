@@ -42,6 +42,7 @@ import { portalDomains } from './portal-domains.ts';
 import { portalSettings, portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
 import { publicApi } from './public-api.ts';
+import { purchasing } from './purchasing.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { reports } from './reports.ts';
@@ -122,5 +123,6 @@ export const contract = {
   portalDomains,
   voice,
   billing,
+  purchasing,
 };
 export type TenantContract = typeof contract;

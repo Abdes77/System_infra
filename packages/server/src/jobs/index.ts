@@ -15,6 +15,7 @@ import { registerInvoicingJobs } from '../invoicing/jobs.ts';
 import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
 import { over } from '../limits/mode.ts';
 import { reportError } from '../middleware/report.ts';
+import { registerPurchasingJobs } from '../purchasing/jobs.ts';
 import { registerScheduleJobs } from '../schedule/jobs.ts';
 import { cutForSender } from '../share/cut.ts';
 import { defineScreensShareSend } from '../share/send.ts';
@@ -132,5 +133,6 @@ export function registerServerJobs(): void {
   registerVoiceRecordingsSweepJob();
   defineScreensShareSend({ cut: cutForSender });
   registerScreensShareExpireJob();
+  registerPurchasingJobs();
   registerOutboxHandlers(outboxHandlers);
 }

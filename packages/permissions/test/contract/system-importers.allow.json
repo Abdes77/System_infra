@@ -10,5 +10,6 @@
   "packages/server-admin/src/config/upgrade.ts",
   "tools/perf/**",
   "tools/seed/**",
-  "packages/records/src/store/computed.ts"
+  "packages/records/src/store/computed.ts",
+  "packages/server/src/purchasing/recalc.ts"
 ]

@@ -35,6 +35,7 @@
 // intake project of its owner (`seedIntake`, TIMPS1S03): a finished collect run, an uploaded file
 // with its bytes in the store, a staged table and a ledger.
 // Each has a draft invoice and a posted one with a payment (T15IS06, T15IS09, T15IS10).
+// Each has a supplier, a product and a draft purchase order with one line (T17OS07a).
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
 // and a paused one with a held delivery (T09ES04). Each tenant's owner shared two
 // screens as links nobody was mailed (TAS5S05).
@@ -249,6 +250,15 @@ const INVOICE_TYPE_IDS = {
   line: '01a2a4c9-29a4-74a3-8200-19f8b537aca8',
   tax: '01a2a4c9-29a4-74a4-8390-8472b4460e50',
 } as const;
+/** The purchasing types of the CRM template (docs/design/part-17.md 3.1) and what they point at. */
+const PURCHASE_TYPE_IDS = {
+  order: '01a2c54f-6f86-7474-86ea-624bb3f727d8',
+  orderLine: '01a2c54f-6f86-7475-827e-fb836f0fc36a',
+  receipt: '01a2c54f-6f86-7476-9fef-6ed9ffc817f6',
+  receiptLine: '01a2c54f-6f86-7477-a85d-b216e5085de2',
+  supplier: '0190f200-0000-7000-8000-000000000101',
+  product: '01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534',
+} as const;
 
 export interface World {
   a: Tenant;
@@ -456,6 +466,7 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
               ...rule,
               actions: { post: { allow: true }, pay: { allow: true } },
             },
+            ...Object.fromEntries(Object.values(PURCHASE_TYPE_IDS).map((id) => [id, rule])),
           },
         },
       },
@@ -818,6 +829,18 @@ const columnsOfType = (typeId: string) => {
       return o.kind === 'field' && body?.typeId === typeId && body.column === column;
     });
     if (!field) throw new Error(`world: no field holds the column ${column}`);
+    return field.id;
+  };
+};
+/** The id of a field of the CRM template by its type and its key; the template is read once. */
+const fieldsByKey = () => {
+  const { doc } = readTemplate(join(templatesDir, 'crm')) as { doc: ConfigDoc };
+  return (typeId: string, key: string): string => {
+    const field = doc.objects.find(
+      (o) =>
+        o.kind === 'field' && o.key === key && (o.body as { typeId?: string }).typeId === typeId,
+    );
+    if (!field) throw new Error(`world: no field has the key ${key}`);
     return field.id;
   };
 };
@@ -1399,16 +1422,16 @@ async function buildTenant(
   // one; the buyer's name, a person's, and the line's text carry the sentinel.
   const invoiceFields = columnsOfType(INVOICE_TYPE_IDS.invoice);
   const lineFields = columnsOfType(INVOICE_TYPE_IDS.line);
-  const invoiced = async (typeId: string, values: Record<string, unknown>): Promise<string> => {
+  const recorded = async (typeId: string, values: Record<string, unknown>): Promise<string> => {
     const res = await as.call('records.create', { typeId, values });
     if (res.status !== 200) throw new Error(`world: records.create answered ${res.status}`);
     return (res.data as { id: string }).id;
   };
-  const invoiceId = await invoiced(INVOICE_TYPE_IDS.invoice, {
+  const invoiceId = await recorded(INVOICE_TYPE_IDS.invoice, {
     [invoiceFields('legal_entity_id')]: entity.id,
     [invoiceFields('buyer_name')]: `${sentinel} buyer`,
   });
-  await invoiced(INVOICE_TYPE_IDS.line, {
+  await recorded(INVOICE_TYPE_IDS.line, {
     [lineFields('invoice_id')]: invoiceId,
     [lineFields('description')]: `${sentinel} service`,
     [lineFields('quantity')]: 1,
@@ -1478,6 +1501,33 @@ async function buildTenant(
     },
     true,
   );
+  // A supplier, a product and a draft purchase order with one line (T17OS07a), made as the owner
+  // makes them; the names and the line's text carry the sentinel.
+  const crmField = fieldsByKey();
+  const purchased = (type: keyof typeof PURCHASE_TYPE_IDS, values: Record<string, unknown>) => {
+    const typeId = PURCHASE_TYPE_IDS[type];
+    const byId = Object.entries(values).map(([key, value]) => [crmField(typeId, key), value]);
+    return recorded(typeId, Object.fromEntries(byId));
+  };
+  const purchaseSupplierId = await purchased('supplier', {
+    name: `${sentinel} supplier`,
+    is_supplier: true,
+  });
+  const purchaseProductId = await purchased('product', { name: `${sentinel} product` });
+  const purchaseOrderId = await purchased('order', {
+    legal_entity: entity.id,
+    supplier: purchaseSupplierId,
+    order_date: '2026-01-15',
+    currency: entity.baseCurrency,
+  });
+  const purchaseOrderLineId = await purchased('orderLine', {
+    order: purchaseOrderId,
+    position: 1,
+    product: purchaseProductId,
+    description: `${sentinel} goods`,
+    quantity: 3,
+    unit_price: { amount: 4711, currency: entity.baseCurrency },
+  });
 
   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
   const notified = await commitNotify(db, actor, {
@@ -1970,6 +2020,10 @@ async function buildTenant(
     invoiceId,
     postedInvoiceId,
     invoicePaymentId,
+    purchaseSupplierId,
+    purchaseProductId,
+    purchaseOrderId,
+    purchaseOrderLineId,
     manualRateDay: plan.manualRate.day,
     notificationId,
     pushEndpoint,
@@ -2080,6 +2134,10 @@ async function buildTenant(
       ids.invoiceId,
       ids.postedInvoiceId,
       ids.invoicePaymentId,
+      ids.purchaseSupplierId,
+      ids.purchaseProductId,
+      ids.purchaseOrderId,
+      ids.purchaseOrderLineId,
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,
