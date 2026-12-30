@@ -356,3 +356,16 @@ totalled (`queryable`: not those calculated when read). `form` also shows live v
 by "show when", formula defaults and rule messages (`blocks/form/live.tsx` and `formula.ts`, whose
 evaluation is loaded only when the record type has formulas). The blocks `list`, `board`, `chart` and
 `figure` are at version 2 (the setting `viewId`, "Data needs" above).
+
+## The chat block (track TUI16)
+
+Block `chat` (feature `ai.chat`): questions about the records the person may read, the kept conversations (with
+`ai.history`), records, tables and charts in an answer, and the card of a proposed change (`ai.actions`). Settings:
+`title` and `placeholder` (language maps, both optional). It works on a page, in the "Ask" panel and on `/chat`, where
+no page is open. How it is built: `docs/ARCHITECTURE.md`, "The AI chat on screen (track TUI16)".
+
+Two hooks of `@erp/blocks` for a block that may stand outside an open page, where `usePageScope` throws:
+
+- `useRecordTypes()`: the record types and fields the person sees; an empty list when the runtime has none.
+- `useRecordOpener()`: `hrefOf(typeId, id)` (the address of the page that shows the record, or null) and
+  `open(typeId, id)` (in the drawer; from inside the drawer in the modal window). Null when the runtime opens none.
