@@ -20,7 +20,10 @@
 //   github <id> [review]    GitHub's run on the pushed head as the full verify (orders 1031 and 1038 of the board): every job
 //                           green on exactly this code; writes the same log as `verify`
 //   verified <id>           one full verify ran to its end with exit 0 on the code as it is now, and is in
-//                           the report (<id>.md, or <id>.review.md for the run after a review)
+//                           the report (<id>.md, or <id>.review.md for the run after a review). Steps that
+//                           stand on each other may share one run (order 1214 of the board): the report then
+//                           says `Stack: <full commit id>`, the last commit that holds them all; that run is of
+//                           its code, and the code as it is now is that of a commit it stands on
 //   beside <test path>...   typecheck, lint and check in one lane beside `pnpm test <paths>`
 //   start <name> [step]     starts a long run detached (RUNS below: k1, k2, k3, k4, k6, a11y, e2e; k4 and k3 name the
 //                           step in their reading, T17OS20 without one); one long run at a time
@@ -159,6 +162,33 @@ async function wait() {
   console.log(lastLine(text(log)));
 }
 
+/** The report's line that names the last commit of the stack whose one run covers the step. */
+const STACK_LINE = /^Stack: ([0-9a-f]{40})$/m;
+
+/** The tree ids of `commit` and of what it stands on, back to the merged main and T15I, as codeTree() makes them. */
+function codeTreesUnder(commit) {
+  const git = (env, ...a) => {
+    const r = spawnSync('git', a, { cwd: root, env: { ...process.env, ...env }, encoding: 'utf8' });
+    if (r.status !== 0) stop(`git ${a[0]} failed: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const index = join(root, `.tmp/t17o-stack-${process.pid}`);
+  mkdirSync(join(root, '.tmp'), { recursive: true });
+  try {
+    // First parents only, and no further than the last merge: a stack is built on one main.
+    const line = git({}, 'rev-list', '--first-parent', '--parents', '--max-count=60', commit).split('\n').map((l) => l.split(' '));
+    const merge = line.findIndex((ids) => ids.length > 2);
+    return (merge < 0 ? line : line.slice(0, merge)).map(([id]) => {
+      rmSync(index, { force: true });
+      git({ GIT_INDEX_FILE: index }, 'read-tree', id);
+      git({ GIT_INDEX_FILE: index }, 'rm', '-r', '-q', '-f', '--cached', '--ignore-unmatch', '--', 'autobuild', 'docs');
+      return git({ GIT_INDEX_FILE: index }, 'write-tree');
+    });
+  } finally {
+    rmSync(index, { force: true });
+  }
+}
+
 /** The report's line; a list mark, bold, backticks and a full stop around it do not matter. */
 const VERIFY_LINE = /^\s*(?:[-*]\s+)?[*_`]*Verify:[*_`]*\s*[*_`]*exit 0 in (\d+) s[*_`]*\.?[*_`]*\s*$/m;
 
@@ -213,11 +243,16 @@ function verified() {
     }
     const end = /^exit 0 in (\d+) s$/.exec(lastLine(body));
     const said = VERIFY_LINE.exec(read(report) ?? '');
+    const stack = STACK_LINE.exec(read(report) ?? '')?.[1];
+    const ran = body.split('\n', 1)[0];
+    // One run for a stack: it ran on the code of the named commit, and this code lies under it.
+    const under = stack && ran !== `tree ${now}` ? codeTreesUnder(stack) : [];
+    const covered = ran === `tree ${now}` || (ran === `tree ${under[0]}` && under.includes(now));
     if (!end) why.push(`the last line of ${log} is "${lastLine(body)}", want "exit 0 in <n> s"`);
-    else if (body.split('\n', 1)[0] !== `tree ${now}`) why.push(`${log} is stale: files outside autobuild/ and docs/ changed since that run began`);
+    else if (!covered) why.push(stack ? `${log} is not a run of ${stack}, or this code is not that of a commit under it` : `${log} is stale: files outside autobuild/ and docs/ changed since that run began`);
     else if (!said) why.push(`${report} lacks the line "Verify: exit 0 in ${end[1]} s"`);
     else if (said[1] !== end[1]) why.push(`${report} says ${said[1]} s, ${log} ${end[1]} s`);
-    else return ok(`full pnpm verify of this code exited 0 in ${end[1]} s (${log})`);
+    else return ok(`full pnpm verify of ${ran === `tree ${now}` ? 'this code' : `${stack}, the stack this code is part of,`} exited 0 in ${end[1]} s (${log})`);
   }
   stop(why.join('; '));
 }
