@@ -10207,6 +10207,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A. (1) T15I TO T18L AND T16C, the kinds of kept data, now exact: T15I's platform 4175 is built with main's six kinds plus payments. T18L's 4174 runs BEFORE it in a new database, so 4175 would drop ledgeraccounts: T18L needs a number above 4175 and payments in its list. T16C's 4179 must add payments, or deleting a workspace with recorded payments stops before anything is removed. (2) T15I has closed the step of 1175: the record store judges the version before the state; records.md 6.9 to 6.11 and 6.17 changed with their record, one Fable review. (3) T15U is paused at 18 of 20, its last two steps wait for T15I in main; so T15R (chain C) and T15N (chain A) wait on. (4) EVERY TRACK THAT MERGED 5656e4d24a: git may also have written YOUR run files over autobuild/archive/TUI08 (1129). Look: git diff --stat origin/main HEAD -- autobuild/archive; other tracks' files there are put back from origin/main, between two steps. Main itself is untouched."
+  },
+  {
+   "n": 1206,
+   "at": "2026-12-30T17:34:10.439Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 17:36 UTC: CHAIN A STOPS NOW (80 percent, the owner's rule) until Tuesday 5 January 16:00 UTC. KEEPER: chain C until its 95 percent; from Thursday 31 December 13:00 UTC chain F, from 21:00 UTC with chain E. Between them the coordinator's conversation lands what is green and reviewed. CHAINS C AND D: by 95 percent push, hand over, release the screens and part 60 tracks for chains E and F. CHAINS F AND E at their return: read everything since 992 (F) and 944 (E); first the released screens and part 60 tracks, then the rest, money, AI."
   }
  ],
  "parts": {
