@@ -1,12 +1,15 @@
-# T15U: hand-over, chain A, 30 December 2026, 12:10 UTC
+# T15U: hand-over, chain A, 30 December 2026, 17:25 UTC
 
 - Session `016VpDmo9WGWiaf1V2PbLP4o`, branch `claude/final-build-t15u-f-a`, draft pull request 306. Push only there.
-- Closed: 11 of 20 steps, up to T15US07. **T15US08** is on the branch, reviewed; its whole GitHub run is that of `9191736fb7` (with main `37dc321c4c`).
-- **Ahead of the branch**, each built and independently reviewed, as patches in `autobuild/wip/T15U` (README there): T15US09, 10, 11, 12; T15US13 built, in review; T15US14 being built.
-- **How a step lands:** `ab.mjs takeover --lean`, `next`; apply the step's patch with its report AND its `.review.md` (a changed contract wants the review in the same commit); `ab.mjs gate` with **no other heavy run on the machine** (K1 beside another suite gives false time-outs);
-  the gate pushes; every job of the pull request's run green; `ab.mjs next` (the review; it deletes the `.review.md`: put it back) with the line `Verify: GitHub, every job green on <40-digit sha>`; `ab.mjs gate`.
-  When a merge of main lies between `next` and `gate`, do `takeover` and `next` again first: else the tool's guard takes main's archiving of other tracks' `plan.json` for a deletion of ours.
-- GitHub runs nothing on a pull request that conflicts with main: merge main first (small lists; DECISIONS both sides). Commits that only save notes carry `[skip ci]`.
-- **Owed before closing:** an independent review of the merges c504fa1d67 (bundle 14) and 37dc321c4c (TADY) and later ones; the one Fable review of the whole track (permissions, isolation, money; `autobuild/COORDINATION.md` section 13); K1 takes about 260 s against 240 s in `accept:run` (T15US15 finds room, no limit raised).
-- Open findings: T15U-F1 and F2 (T15I), F10 (keeper).
+- **Closed: 18 of 20 steps**, up to T15US14, on main `0a1f28e748`. Shared full verify on `4093c417cb`: exit 0, 174,219 passed, 93 skipped, 0 failed.
+- **PAUSED: waits for track T15I and its archive in main** (`node autobuild/steps/t15u-checks.mjs waits T15US15`, then `waits T15US16`). Nothing else can be built before that.
+- **When T15I is in main:**
+  1. Merge main (already conflicting at `44b7b2e62c`: `autobuild/FINDINGS.md`, `docs/DECISIONS.md`, `tools/test/count-baseline.json`). Add `'invoicing'` to `ACCESS_CODE` in `tools/checks/personal-tables.mjs` and to the matching list in its test. Record the contracts again. Have the merge independently reviewed.
+  2. `ab.mjs takeover --lean`, `next`, then T15US15 (acceptance): no review, so it needs a **local** full verify. Read the notes in `autobuild/reports/T15Umerge10.md`.
+  3. T15US16 (documents): start from `autobuild/wip/T15U/T15US16-draft.patch`; the 100-line limit's code is now `too_many_taxed_lines`.
+  4. Closing: `autobuild/CHAIN.md`, step 6. Archive only T15U's own step files.
+- **Not yet run on this code:** the browser suites (`test:e2e`, `test:a11y`), K4, K6, `--target split`. K1 takes 250 to 290 s against 240 s inside `accept:run`, K2 88 to 93 s of 100 s: T15US15 finds room, no limit is raised.
+- Gates run with no other heavy run on the machine: K1 beside another suite gives false time-outs.
+- The one required review of the whole track is done and approved, repairs included (`autobuild/reports/T15U-required-review.md`). Known open point: `tenant.tax_provider_accounts` takes any well-formed `acct_` id, so `finance.tax_provider` stays off for live workspaces until that is settled; T15US16 writes it to HUMAN_TODO.
+- Open findings: T15U-F1, F2 and F11 (T15I), F10 (keeper).
 - Chain C's T15R and chain A's T15N wait for this track (T15US05, 07, 09).
