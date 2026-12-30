@@ -1,3 +1,27 @@
+# TS10B: stopped by board order 1206 (30 December 2026, 17:40 UTC), released to the chains that build on
+
+**This section is the newest state; where the text below differs, it holds.** Nobody works on the track now; no agent, run or check-in is left.
+
+- **Branch** `claude/final-build-ts10b-e-a`. Another chain continues on a copy of it (COORDINATION section 2) and changes `branch` in `autobuild/plan.json`, also the session link in `commit_trailer`.
+- **Closed:** 27 of 44 steps (TS10BS01 to TS10BS23), built and reviewed. `main` is merged up to 44b7b2e62c.
+- **Green full verify:** 330738ae52, exit 0 (172,662 passed), covers all of these.
+- **Unreviewed:** TS10BS24, commit 6c1b5b201a. Built, its build gate passed (own tests, typecheck, lint, check, the suites of its package); **no independent review, no full verify.** Three
+  points its builder names for the reviewer are in `autobuild/reports/TS10BS24.md` (the exclusive lock at the end of a cancel, `cleanStoppedAt`, `tooLate`).
+- **Next commands:** new container: `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`, the same with `--target test` and with `--target moved --no-generated`. Then
+  `node autobuild/ab.mjs takeover`, a check-in of the session's own with `watchdog <id>`, `resume`, `next`: it prints the review of TS10BS24. After its gate: TS10BS25.
+- **Remaining order:** 25, 28, 28b, 26, 27, 28a, 29, 30, 31, 32, 32a, 33, 33a, 34, 35, 36. TS10BS34 is the second and last review on Fable (`PLAN_REVIEW.md`, "Fable"); it also covers what
+  changed in `packages/db/src/type-placements.ts` and `contract.ts` after TS10BS19 (review of TS10BS23).
+- **Open findings:** TS10B-F5 (`restore/kept-again.test.ts`, main's, failed once by chance); `test:legacy` over its limit, on `main` too (TS10BS32a).
+
+**Traps**
+
+- **Merge `main` only between two steps** until the repaired `ab.mjs` is in `main` (board 1199, 1203). `ab.mjs` issues the next step by itself when a gate passes: run `ab.mjs pause <reason>` BEFORE the last
+  gate of a step when something has to be done between two steps.
+- At a merge git may move this track's `plan.json`, `state.json`, `SPEC.md` and `PLAN_REVIEW.md` into another track's archive (it happened with TUI08): compare
+  `git diff --stat <merged main> HEAD -- autobuild/archive`; it must be empty (it is, at this head).
+- Draft pull request 323 only gives runs on GitHub; its red marks are of cancelled runs and of one test of `main` that `main` has repaired. A chain on a copy opens its own.
+- A full verify takes 70 to 80 minutes here. It ran in a worktree of its own beside a builder that was told to run nothing whole until it ended.
+
 # TS10B: hand-over
 
 State of 30 December 2026. `node autobuild/ab.mjs status` says which step is next; `autobuild/PLAN_REVIEW.md` ("Round fourteen", "Round twelve", "Fable",
