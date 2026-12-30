@@ -310,6 +310,31 @@ describe('calculated columns', () => {
     expect(shownCells(view.host).map((row) => row.length)).toEqual([5, 5, 5, 5, 5]);
     expect(shownCells(view.host)[1]).toEqual(['Open', '3', '€10.00', '', '30%']);
   });
+
+  it('with a problem say it without any row only while the page is built', async () => {
+    const none = answers([], [0, []]);
+    const settings = base({ measures, calculated: [wrong, share] });
+    const rt = await show(settings, { totals: none, building: true });
+    expect(q('[data-slot="report-problem"]')?.closest('th')?.textContent).toContain('Wrong');
+    expect(shownCells(view.host)).toHaveLength(1);
+    expect(q('[data-slot="report-empty"]')?.textContent).toBe(say.empty);
+    // With rows the line goes.
+    await rt.answer({ totals });
+    expect(shownCells(view.host)).toHaveLength(4);
+    expect(q('[data-slot="report-empty"]')).toBeNull();
+    // Without a problem, and for a reader, it is the empty state of every report block.
+    for (const [calculated, building] of [
+      [[share], true],
+      [[wrong, share], false],
+    ] as const) {
+      view.unmount();
+      view = mount();
+      await show(base({ measures, calculated }), { totals: none, building });
+      expect(q('[data-slot="report-frame"]')?.getAttribute('data-state')).toBe('empty');
+      expect(q('table')).toBeNull();
+      expect(view.host.textContent).toBe(say.empty);
+    }
+  });
 });
 
 describe('a total that stopped at the cap', () => {

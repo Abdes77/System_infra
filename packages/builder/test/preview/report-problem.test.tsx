@@ -60,7 +60,7 @@ const config = {
   heldRoleIds: [ROLE],
   grants: {},
 };
-const client = () =>
+const client = (groups: object[]) =>
   ({
     me: {
       get: vi.fn(async () => ({
@@ -77,7 +77,7 @@ const client = () =>
       })),
     },
     records: {
-      totals: vi.fn(async () => ({ groups: [{ key: 'open', values: [3] }] })),
+      totals: vi.fn(async () => ({ groups })),
     },
     config: { resolved: vi.fn(async () => ({ version: 1, config })) },
   }) as unknown as PreviewApi;
@@ -99,13 +99,18 @@ const waitFor = async (check: () => boolean) => {
 };
 
 describe('a calculated column with a problem, in the preview', () => {
-  it('stands with its problem under the heading; "View as" leaves it out', async () => {
+  it.each([
+    ['with rows', [{ key: 'open', values: [3] }], 'table'],
+    // The starter's page opens on this month, which may have no record yet.
+    ['without any row', [], '[data-slot="report-frame"][data-state="empty"]'],
+  ])('%s stands with its problem under the heading; "View as" leaves it out', async (...of) => {
+    const [, groups, seenAs] = of;
     mounted = mount();
     const { host } = mounted;
     await mounted.render(
       <Preview
-        api={client()}
-        apiFor={() => client()}
+        api={client(groups)}
+        apiFor={() => client(groups)}
         registry={registry}
         pageId={PAGE}
         rev={1}
@@ -122,7 +127,7 @@ describe('a calculated column with a problem, in the preview', () => {
     await act(async () => search.focus());
     await click(host.querySelector('[role="option"][data-role-key="sales"]'));
     await waitFor(() => host.querySelector('[data-slot="preview-viewing-as"]') !== null);
-    await waitFor(() => host.querySelector('table') !== null);
+    await waitFor(() => host.querySelector(seenAs) !== null);
     expect(problem()).toBeNull();
     expect(host.textContent).not.toMatch(/Wrong|nope/);
   });

@@ -144,8 +144,15 @@ export const emailTemplate: Starter = {
   },
 };
 
+/**
+ * The fields a new report may group and filter by. A calculated field is left out: one that is
+ * calculated when shown does not exist for the store's totals, and the page would open refused.
+ */
+const storedOf = ({ fields }: TypeView) => fields.filter((f) => !f.body.computed);
+
 /** The first choice field, else the first that can be grouped by, else the month of creation. */
-function groupOf({ fields }: TypeView): { field: string; period?: 'month' } {
+function groupOf(type: TypeView): { field: string; period?: 'month' } {
+  const fields = storedOf(type);
   const found =
     fields.find((f) => f.body.type === 'choice') ??
     fields.find((f) => FIELD_TYPES[f.body.type].groupable);
@@ -153,8 +160,9 @@ function groupOf({ fields }: TypeView): { field: string; period?: 'month' } {
 }
 
 /** The first date or date and time field, else the day of creation. */
-const dateFieldOf = ({ fields }: TypeView): string =>
-  fields.find((f) => f.body.type === 'date' || f.body.type === 'dateTime')?.id ?? 'createdAt';
+const dateFieldOf = (type: TypeView): string =>
+  storedOf(type).find((f) => f.body.type === 'date' || f.body.type === 'dateTime')?.id ??
+  'createdAt';
 
 export const reportPage: Starter = {
   key: 'report',

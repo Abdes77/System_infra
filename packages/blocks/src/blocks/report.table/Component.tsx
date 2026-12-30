@@ -65,13 +65,16 @@ function Drawn({ settings, page, needs, answers }: DrawnProps) {
   const read = totalsState(answers);
   const model =
     read.is === 'ready' && plans ? tableModel(settings, reportContext(page, answers), plans) : null;
+  const empty = model?.rows.length === 0;
+  // Who builds the page reads what is wrong with a calculated column also when there are no rows.
+  const problem = building && plans?.some((p) => p.issues.length > 0) === true;
   const state: ReportState =
     read.is === 'error'
       ? { ...read, typeId: settings.typeId }
       : failed
         ? { is: 'error', error: null }
         : model
-          ? { is: model.rows.length === 0 ? 'empty' : 'ready' }
+          ? { is: empty && !problem ? 'empty' : 'ready' }
           : { is: 'loading' };
   const groups = answers.totals.get(needKey(needs.groups));
   const foot = needs.foot && answers.totals.get(needKey(needs.foot));
@@ -93,6 +96,11 @@ function Drawn({ settings, page, needs, answers }: DrawnProps) {
                   capped: foot?.capped ? foot : undefined,
                 })}
               />
+              {empty ? (
+                <p data-slot="report-empty" className="text-xs text-muted-foreground">
+                  {page.i18n.t('reports:screen.empty')}
+                </p>
+              ) : null}
               {groups?.truncated ? (
                 <p data-slot="report-truncated" className="text-xs text-muted-foreground">
                   {page.i18n.t('reports:screen.truncated')}

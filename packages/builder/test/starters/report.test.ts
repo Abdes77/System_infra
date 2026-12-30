@@ -14,7 +14,7 @@ registerStandardBlocks(registry);
 
 /** A type whose fields are of the given kinds, in this order. */
 const TASK = id(12);
-const taskField = (n: number, type: string): ConfigObject =>
+const taskField = (n: number, type: string, more: object = {}): ConfigObject =>
   ({
     id: id(40 + n),
     kind: 'field',
@@ -26,17 +26,20 @@ const taskField = (n: number, type: string): ConfigObject =>
       name: { en: `T${n}` },
       order: n,
       ...(type === 'choice' ? { options: [{ id: 'open', label: { en: 'Open' } }] } : {}),
+      ...more,
     },
   }) as ConfigObject;
 
 async function made(
   typeId: string,
-  kinds: string[] = [],
+  kinds: (string | [type: string, more: object])[] = [],
   { features = ['reports.pages', 'reports.export'], toMenu = false } = {},
 ) {
   const source = memorySource([
     recordType(TASK, 'task', 'Task'),
-    ...kinds.map((kind, i) => taskField(i + 1, kind)),
+    ...kinds.map((kind, i) =>
+      typeof kind === 'string' ? taskField(i + 1, kind) : taskField(i + 1, ...kind),
+    ),
   ]);
   const objects = source.live();
   const type = typesOf(objects, new Set()).find((t) => t.id === typeId);
@@ -113,6 +116,25 @@ describe('the starter "Report page"', () => {
   ])('without %s groups by the month of creation', async (_, typeId, kinds) => {
     const { block } = await made(typeId, kinds);
     expect(block('report.table')?.settings).toMatchObject({
+      groupBy: { field: 'createdAt', period: 'month' },
+      range: { fieldId: 'createdAt' },
+    });
+  });
+
+  it('passes over a calculated field, which the totals may not know', async () => {
+    const computed = { computed: { formula: 'TODAY()' } };
+    const kinds: [string, object][] = [
+      ['date', computed],
+      ['boolean', {}],
+      ['date', {}],
+    ];
+    const { block } = await made(TASK, kinds);
+    expect(block('report.table')?.settings).toMatchObject({
+      groupBy: { field: id(42) },
+      range: { fieldId: id(43) },
+    });
+    const only = await made(TASK, kinds.slice(0, 1));
+    expect(only.block('report.table')?.settings).toMatchObject({
       groupBy: { field: 'createdAt', period: 'month' },
       range: { fieldId: 'createdAt' },
     });
