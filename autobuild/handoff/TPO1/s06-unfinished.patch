@@ -1,7 +1,7 @@
 From cca9a9c6fecd2b34dec5433a8e8572468dbaaf4c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 09:26:16 +0000
-Subject: [PATCH] TPO1S06: build
+Subject: [PATCH 1/2] TPO1S06: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -2495,6 +2495,451 @@ index 0000000000..9b244f4948
 +    }, 60_000);
 +  });
 +});
+-- 
+2.43.0
+
+
+From bb37358a7d86b4aaec5061cdd1d81a7d57793c2e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 09:35:12 +0000
+Subject: [PATCH 2/2] TPO1S06: review
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S06.review.md          |  46 +++++++
+ docs/DECISIONS.md                            |   2 +
+ packages/server/src/posts/channels/answer.ts |  45 +++++--
+ packages/server/src/posts/channels/found.ts  |  10 +-
+ packages/server/test/posts/channels.test.ts  | 132 ++++++++++++++++++-
+ 5 files changed, 219 insertions(+), 16 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S06.review.md
+
+diff --git a/autobuild/reports/TPO1S06.review.md b/autobuild/reports/TPO1S06.review.md
+new file mode 100644
+index 0000000000..6381c4d89c
+--- /dev/null
++++ b/autobuild/reports/TPO1S06.review.md
+@@ -0,0 +1,46 @@
++# TPO1S06 review: Channel store, what the network answers
++
++Waiting for the database
++
++Verify: not run, `channels.test.ts` without its group "with the database", the five test files named below, `tsc`, `biome check` and single checks, all without a database
++
++First half. No SQL of this step has met PostgreSQL yet, neither the builder's nor mine.
++
++## Found and repaired
++
++1. **High if it happens, very rare: an old answer could pass for a new sign-in** (the builder's open point). `connected_at` and `tokenSince` are when their transactions began. A renewal that began after a new sign-in and ended before it gives the old token the later time, and `connected_at <= since` then holds for an answer of the person before. Now `askNetwork` reads `connected_at` together with the channels, before the first question (`Asked.connectedAt`), and the locked row must have the same; any difference is `stale`. The connection is compared as before: the locked row is the one that was asked, and the channel must still name it. A connection made again under the same id has another `connected_at` or none. The comparison with `since` stays beside it. `channels/answer.ts`; seven cases without a database, two of which fail without the repair, and one case for `test` and `add` with it. DECISIONS line.
++2. **Low: `add` with a zero character in the account's id would have ended in an error of the database** instead of `not_listed`, by reading the code. A listed id with half of a sign would have been stored as another id. Both now count as an id the table does not take (`isId`, `channels/found.ts`); three more ids in the case of what `add` refuses.
++3. **Low: an account under several others, blocked under the first and usable under the second, was made with the first as its parent**: at Instagram that is the Page whose token posts. Now a new channel takes the parent under which it is usable; the one a channel has stays, as the brief says. Test added, DECISIONS line. The wires of today give no such list.
++4. **Low: `writeAnswer` and `putChannel` believed their caller.** Later steps call them: a list that is not whole would have been written as a look (`checked_at`, `sign_in_ends_at`), and `putChannel` would have made a channel of any account handed to it. Both are now a `TypeError` before the first statement. Test added.
++5. **Tests**: added one account added by two sign-ins four times at once (one row), and Google's sign-in without a named end (null after `test`). Both wait for the database.
++
++Each repair 1 to 4 was taken out again, one at a time: a case without a database failed each time. Of repair 2 that holds for the list only; that `add` no longer runs into the error of the database is not proven until its case has run.
++
++## Looked at, nothing to change
++
++- **Lock order.** The connection `for key share`, its OAuth row `for update`, the lock of the company, the channels by id: the order of `storeTokens`, `claimRefreshLease`, `markRefreshFailed`, `pauseRefresh`, `updateConnection` and `removeConnection`. No way round was found. Transactions are read committed, so each statement after a wait sees what the other one wrote; the count comes after the lock of the company.
++- **Awaits between question and row.** The limit, the gate of the tests and the locks. What can change there (sign-in, mark, status of the connection, the channel's connection, status and version, a channel somebody else made) is compared under the lock.
++- **A channel for an account that is not listed.** The id is compared sign for sign, the row takes the id of the answer, a caller's other members are refused, and Facebook's list holds no account of Instagram. No way found.
++- **The SQL by reading**, against 5802 and 5808: types of the parameters, the consent in one statement, the reset of a removed channel, the name of at most 200 signs, `facts` as JSON text.
++- **What is logged and audited**: ids and words of ours alone.
++- **The builder's deviations**: accepted, `add` with a strange member as a `TypeError` without a request among them.
++- No path of the `protect` list and no frozen contract was changed, by the builder or by me. Changed frozen files: none.
++
++## Commands run
++
++- `packages/server/test/posts/channels.test.ts` without "with the database": 34 passed, 47 left out.
++- `packages/server/test/posts/{meta,answers,accounts}.test.ts`, `packages/server/test/connectors/send/importers.test.ts`, `tools/test/vitest-projects.test.ts`: 997 passed.
++- `tsc --noEmit` in `packages/server`: exit 0; the new test file with a private tsconfig: no error in it. `biome check` on `src/posts` and the test file: exit 0.
++- Checks `no-crm-code`, `imports`, `db-access`, `layout`, `markers`, `literal-text`, `json-types`, `connector-call-sources`, `neutral-words`, `url-can-parse`: exit 0.
++
++## Owed (the second half)
++
++- The 47 cases "with the database" of `channels.test.ts`, then the four paths of this step's gate.
++- Faults planted in the locks and in the SQL of `answer.ts`, one at a time, to see that a case catches each.
++- `verify.mjs --only typecheck`, `--only lint`, `--only check`.
++
++Open points: everything under "Owed".
++Open points: the other side of the two clocks. When a save of the connection (its name, say) begins before a sign-in and ends after it, the token's time is earlier than `connected_at`, and every answer is `stale` until the connection is saved, renewed or signed in again; at Meta nothing renews. It writes nothing wrong and the two have to meet within milliseconds, so it is left. `connectedAt` alone would do without `since`; `since` was kept as asked, as a second proof about the token itself.
++Open points: `test` writes the facts of the list, as the brief says, and today's lists have none: what the check reads with `facts` (the account's own number of posts a day) is gone until the next check.
++For Fable: TPO1S09 judges a dead token by `connected_at` and `refreshed_at` against `tokenSince`, with the same two clocks: a renewal that began before a save and ended after it looks older than the refused token, and living channels would be turned. `Asked.connectedAt` helps for the sign-in; the renewal needs its own answer there.
++For Fable: whether `test` should keep facts that the list does not name (the point above) belongs to TPO1S09, which writes them.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 8edce264e8..50fc85371a 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18425,3 +18425,5 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - TPO1S06: `add` that gives a channel another connection without changing its status does not raise `version`: an answer for the old connection is held back by the connection's id, which is compared under the lock.
+ - TPO1S06: `add` with any member beside connection, network and account is a `TypeError` before the network is asked, and a connection whose connector is none of the network's is `NOT_FOUND`: both are the caller's words, and at the door the second would raise the alarm for staff.
+ - TPO1S06: `found` names a network that is off with the reason instead of leaving it out, so that the procedure can answer `feature_off`; it is not asked.
++- TPO1S06 (review): an answer counts only while the `connected_at` of the locked row is also the one read before the first question (`Asked.connectedAt`); any difference is `stale`. The comparison with `since` stays beside it, but proves nothing alone: `connected_at` and `tokenSince` are when their transactions began, so a renewal that began after a new sign-in and ended before it gives the old token the later time. Price: a sign-in that ends between that first read and the first question costs one question more.
++- TPO1S06 (review): an account listed under several others, blocked under some, is made with the first parent under which it is usable; the parent a channel has stays while it is listed. An id with a zero character or half of a sign counts as not listed: the database refuses the one and stores the other as another id.
+diff --git a/packages/server/src/posts/channels/answer.ts b/packages/server/src/posts/channels/answer.ts
+index da780c48f7..0acd79a875 100644
+--- a/packages/server/src/posts/channels/answer.ts
++++ b/packages/server/src/posts/channels/answer.ts
+@@ -11,11 +11,15 @@
+ //   2. where channels are counted, the lock of the company (`../limits.ts`);
+ //   3. the channels, in the order of their ids.
+ //
+-// `stale`: another sign-in than the one that was asked. `sign_in_again`: a connection that is gone,
+-// disabled, never signed in, or whose renewal the vendor refused: the network lists everything until the
+-// token ends, so a list never undoes a refusal; only what clears `refresh_failed_at` does. A renewal that
+-// is only paused leaves that column null. `moved`: the channel is no longer what it was before the first
+-// question, so this answer makes nothing active.
++// `stale`: another sign-in than the one that was asked. An answer counts only while `connected_at` is the
++// one read before the first question and not later than `since`. The second alone is not enough: both its
++// times are when a transaction began, so a renewal that began after a new sign-in and ended before it gives
++// the old token the later time.
++// `sign_in_again`: a connection that is gone, disabled, never signed in, or whose renewal the vendor
++// refused: the network lists everything until the token ends, so a list never undoes a refusal; only what
++// clears `refresh_failed_at` does. A renewal that is only paused leaves that column null.
++// `moved`: the channel is no longer what it was before the first question, so this answer makes nothing
++// active.
+ import { type Actor, type Change, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
+ import type { AccountFacts, Network } from '@erp/posts';
+ import { countChannels, lockPostLimit } from '../limits.ts';
+@@ -25,6 +29,7 @@ import {
+   askAccounts,
+   askSignIn,
+   earliest,
++  isId,
+   type ListedAccount,
+   type NoAnswer,
+   nameOf,
+@@ -50,6 +55,8 @@ export interface ChannelBefore {
+ export interface Asked {
+   connectionId: string;
+   network: Network;
++  /** `connected_at` of the sign-in before the first question; null: nobody had signed in. */
++  connectedAt: Date | null;
+   /** The earliest `tokenSince` of its answers; null: one of them names no sign-in, so nothing is written. */
+   since: Date | null;
+   /** Right before the first question. */
+@@ -85,10 +92,16 @@ async function channelsBefore(
+   db: TenantDb,
+   { connectionId, network }: SignIn,
+   externalId: string | undefined,
+-): Promise<{ connector: string | null; channels: ChannelBefore[] }> {
++): Promise<{ connector: string | null; connectedAt: Date | null; channels: ChannelBefore[] }> {
++  // One that the table would not take has no channel, and the database refuses some of them with an error.
++  const about = externalId === undefined ? null : isId(externalId) ? externalId : '';
+   return db.read(async (tx) => {
+-    const [connection] = await tx.query<{ connector: string }>(
+-      'select connector from tenant.integration_connections where id = $1::uuid',
++    const [connection] = await tx.query<{ connector: string; connected_at: Date | null }>(
++      `select c.connector, o.connected_at
++         from tenant.integration_connections c
++         left join tenant.integration_oauth o
++           on o.tenant_id = c.tenant_id and o.connection_id = c.id
++        where c.id = $1::uuid`,
+       [connectionId],
+     );
+     const rows = await tx.query<{
+@@ -100,10 +113,11 @@ async function channelsBefore(
+       `select id::text, external_id, status, version from tenant.post_channels
+         where network = $1 and (($2::text is null and connection_id = $3::uuid) or external_id = $2)
+         order by id`,
+-      [network, externalId ?? null, connectionId],
++      [network, about, connectionId],
+     );
+     return {
+       connector: connection?.connector ?? null,
++      connectedAt: connection?.connected_at ?? null,
+       channels: rows.map((row) => ({
+         id: row.id,
+         externalId: row.external_id,
+@@ -170,10 +184,11 @@ export async function askNetwork(
+   { externalId, ...signIn }: SignIn & { externalId?: string },
+ ): Promise<Asked> {
+   const { connectionId, network } = signIn;
+-  const { connector, channels: before } = await channelsBefore(db, signIn, externalId);
++  const { connector, connectedAt, channels: before } = await channelsBefore(db, signIn, externalId);
+   const asked: Asked = {
+     connectionId: connectionId.toLowerCase(),
+     network,
++    connectedAt,
+     since: null,
+     askedAt: new Date(),
+     before,
+@@ -239,6 +254,8 @@ export const signInEndsAt = ({ refresh_ends_at, expires_at, renews }: SignInEnds
+ 
+ /** Locks the sign-in and holds the answer against it; what an answer writes beside the status. */
+ async function lockSignIn(tx: TenantWriteTx, asked: Asked): Promise<{ look: Look }> {
++  // A list that is not whole says nothing, and nothing of it may look like an answer.
++  if (asked.why !== null) throw new TypeError('posts: there is no answer to write');
+   const [connection] = await tx.query<{ status: string; renews: boolean }>(
+     `select status, coalesce('oauthRefreshToken' = any(secret_names), false) as renews
+        from tenant.integration_connections where id = $1::uuid for key share`,
+@@ -266,7 +283,10 @@ async function lockSignIn(tx: TenantWriteTx, asked: Asked): Promise<{ look: Look
+   // Here and not in SQL: `since` is cut to milliseconds and the column is not, so there every token would
+   // look older than itself. A renewal in between does not matter: it is the same person.
+   const { since, askedAt } = asked;
+-  if (since === null || connectedAt.getTime() > since.getTime()) throw new NotWritten('stale');
++  const isSame = connectedAt.getTime() === asked.connectedAt?.getTime();
++  if (!isSame || since === null || connectedAt.getTime() > since.getTime()) {
++    throw new NotWritten('stale');
++  }
+   const endsAt = signInEndsAt({ ...oauth, renews: connection.renews });
+   return {
+     look: {
+@@ -403,6 +423,9 @@ export async function putChannel(
+   account: ListedAccount,
+   { newId, limit, actor }: { newId: string; limit: number; actor: Actor },
+ ): Promise<{ channelId: string; status: PostChannelStatus; isNew: boolean }> {
++  if (judge(asked, account.externalId).said !== 'listed') {
++    throw new TypeError('posts: only what the network lists becomes a channel');
++  }
+   const { look } = await lockSignIn(tx, asked);
+   await lockPostLimit(tx, 'posts.channels');
+   const [row] = await tx.query<ChannelRow>(
+diff --git a/packages/server/src/posts/channels/found.ts b/packages/server/src/posts/channels/found.ts
+index e948597247..e3e7678816 100644
+--- a/packages/server/src/posts/channels/found.ts
++++ b/packages/server/src/posts/channels/found.ts
+@@ -148,13 +148,15 @@ export interface ListedAccount {
+   /** Cut and clean; null: the network gave none. */
+   name: string | null;
+   detail: string | null;
+-  /** The accounts it stands under, in the order of the list. */
++  /** The accounts it stands under: that of the row that counts first, then in the order of the list. */
+   parents: readonly string[];
+ }
+ 
++/** What no text of the database holds as it is: a zero is refused, half of a sign becomes another one. */
++const NOT_KEPT = /[\0\p{Cs}]/u;
+ /** Text of 1 to 300 signs, as the table takes an id; never changed, only taken or left. */
+-const isId = (id: unknown): id is string =>
+-  typeof id === 'string' && id !== '' && [...id.slice(0, 601)].length <= 300;
++export const isId = (id: unknown): id is string =>
++  typeof id === 'string' && id !== '' && [...id.slice(0, 601)].length <= 300 && !NOT_KEPT.test(id);
+ 
+ /**
+  * The accounts of one network, each once, from the rows of every page: LinkedIn lists a page once for each
+@@ -186,7 +188,7 @@ export function mergeAccounts(
+       facts: best.facts,
+       name: textOf('name'),
+       detail: textOf('detail'),
+-      parents: [...new Set(rows.map((row) => row.parentExternalId).filter(isId))],
++      parents: [...new Set([best, ...rows].map((row) => row.parentExternalId).filter(isId))],
+     });
+   }
+   return merged;
+diff --git a/packages/server/test/posts/channels.test.ts b/packages/server/test/posts/channels.test.ts
+index 9b244f4948..dfacdc4794 100644
+--- a/packages/server/test/posts/channels.test.ts
++++ b/packages/server/test/posts/channels.test.ts
+@@ -6,7 +6,7 @@
+ // the door, the gate with its sockets, the sign-ins and the database are real; the networks are ours, so
+ // "asked again" always means that a request arrived. Meta and Google answer in their own form, read by
+ // their real wires; LinkedIn has no wire yet, so its rows come from one of this file.
+-import type { TenantDb } from '@erp/db';
++import type { TenantDb, TenantWriteTx } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { closeConnections, withConn } from '@erp/db/testing';
+ import type { RecordedRequest, TestReply } from '@erp/egress/testing';
+@@ -29,6 +29,7 @@ import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
+ import {
+   type Asked,
+   commitAnswer,
++  putChannel,
+   signInEndsAt,
+   writeAnswer,
+ } from '../../src/posts/channels/answer.ts';
+@@ -219,12 +220,18 @@ describe('the merged list', () => {
+     expect(parentOf(one, 'accounts/3')).toBe('accounts/1');
+     expect(parentOf(one)).toBe('accounts/1');
+     expect(parentOf(only([under('')]))).toBeNull();
++    // The first under which it can be used.
++    const blocked = { ...under('accounts/3'), blocked: 'role_missing' };
++    expect(parentOf(only([blocked, under('accounts/4')]))).toBe('accounts/4');
++    expect(parentOf(only([blocked, under('accounts/4')]), 'accounts/3')).toBe('accounts/3');
+   });
+ 
+   it('holds the network that was asked, and no id the table would refuse', () => {
+     const items = [row('1', { network: 'facebook' }), row('1', { network: 'instagram' })];
+     expect(only(items, 'instagram').externalId).toBe('1');
++    // The last two: refused by the database with an error, and stored as another id.
+     const odd = [row(''), row('x'.repeat(301)), row('👍'.repeat(300)), row(7 as never)];
++    odd.push(row('1\u0000'), row('1\uD83D'));
+     expect(only(odd).externalId).toBe('👍'.repeat(300));
+   });
+ 
+@@ -318,6 +325,69 @@ it('a sign-in ends with its refresh token, without one with its access token', (
+   expect(signInEndsAt({ refresh_ends_at: null, expires_at: null, renews: false })).toBeNull();
+ });
+ 
++describe('whose answer it is', () => {
++  const at = (seconds: number) => new Date(Date.UTC(2026, 11, 1, 10, 0, seconds));
++  const asked = (change: Partial<Asked> = {}): Asked => ({
++    connectionId: newId(),
++    network: 'linkedin',
++    connectedAt: at(10),
++    since: at(10),
++    askedAt: at(20),
++    before: [],
++    why: null,
++    accounts: mergeAccounts('linkedin', [row('1'), row('2', { blocked: 'role_missing' })]),
++    isRightMissing: false,
++    ...change,
++  });
++  /** The locked rows of a living sign-in that was made at this time. */
++  const signedInAt = (connectedAt: Date) =>
++    ({
++      tenantId: newId(),
++      query: async (sql: string) => {
++        if (sql.includes('from tenant.integration_connections'))
++          return [{ status: 'active', renews: true }];
++        const ends = { refresh_failed_at: null, refresh_ends_at: null, expires_at: null };
++        return sql.includes('from tenant.integration_oauth')
++          ? [{ connected_at: connectedAt, ...ends }]
++          : [];
++      },
++    }) as unknown as TenantWriteTx;
++
++  it.each([
++    ['the same sign-in', at(10), {}, null],
++    ['the same, renewed in between', at(10), { since: at(15) }, null],
++    ['a later one', at(12), {}, 'stale'],
++    // It began before the renewal of the old one, and ended after it.
++    ['a later one, and a token with a later time still', at(12), { since: at(15) }, 'stale'],
++    ['one where there was none', at(12), { connectedAt: null, since: at(15) }, 'stale'],
++    ['a token that is older than its sign-in', at(10), { since: at(9) }, 'stale'],
++    ['a token of no sign-in', at(10), { since: null }, 'stale'],
++  ])('%s', async (_, connectedAt, change, why) => {
++    const written = writeAnswer(signedInAt(connectedAt), asked(change), []);
++    if (why === null) expect(await written).toEqual([]);
++    else await expect(written).rejects.toMatchObject({ why });
++  });
++
++  it('nothing is written of a list that is not whole, nor of an account it does not allow', async () => {
++    const query = vi.fn();
++    const tx = { tenantId: newId(), query } as unknown as TenantWriteTx;
++    await expect(writeAnswer(tx, asked({ why: 'not_answered' }), [])).rejects.toThrow(TypeError);
++    const [one, blocked] = [...asked().accounts.values()];
++    const other = { ...one, externalId: '3' };
++    for (const [change, account] of [
++      [{ why: 'not_answered' }, one],
++      [{ isRightMissing: true }, one],
++      [{}, blocked],
++      [{}, other],
++    ] as const) {
++      const more = { newId: newId(), limit: 10, actor: { userId: null } };
++      const put = putChannel(tx, asked(change), account as never, more as never);
++      await expect(put).rejects.toThrow(TypeError);
++    }
++    expect(query).not.toHaveBeenCalled();
++  });
++});
++
+ // ---------------------------------------------------------------------------------------------
+ // With the database
+ // ---------------------------------------------------------------------------------------------
+@@ -596,6 +666,10 @@ describe('with the database', () => {
+         'urn:li:organization:12AB',
+         'urn%3Ali%3Aorganization%3A12ab',
+         '',
++        // The database takes neither: the first is an error there, the second becomes another sign.
++        'urn:li:organization:12ab\u0000',
++        'urn:li:organization:12ab\uD83D',
++        'x'.repeat(301),
+       ]) {
+         world.reset();
+         world.onApi = answerTo;
+@@ -713,6 +787,21 @@ describe('with the database', () => {
+       });
+     });
+ 
++    it('one account by two sign-ins at once is one channel', async () => {
++      const id = newNumber();
++      net.pages = [page(id)];
++      const two = [await signInTo(a, 'meta_social', null), await signInTo(a, 'meta_social', null)];
++      const answers = await Promise.all(
++        [...two, ...two].map(({ connectionId }) => adding(a, connectionId, 'facebook', id)),
++      );
++      const rows = (await channels(a, 'facebook')).filter((one) => one.external_id === id);
++      expect(rows).toHaveLength(1);
++      expect(rows[0]).toMatchObject({ status: 'active', version: 1 });
++      for (const answer of answers)
++        expect(answer).toMatchObject({ kind: 'added', channelId: rows[0]?.id });
++      expect(answers.filter((one) => one.kind === 'added' && one.isNew)).toHaveLength(1);
++    });
++
+     it('a removed channel comes back without its old promises, and with its branches', async () => {
+       const { connectionId, channelId, externalId } = await lostPage(a, 'removed');
+       const units = [newId(), newId()];
+@@ -984,6 +1073,8 @@ describe('with the database', () => {
+     expect(await endOf()).toBe(tokenEnd);
+ 
+     const google = await lostPlace(a);
++    await testing(a, google.channelId);
++    expect((await channelRow(a, google.channelId)).sign_in_ends_at).toBeNull();
+     await setSignIn(a, google.connectionId, `refresh_ends_at = '${refreshEnd}'`);
+     await testing(a, google.channelId);
+     const { sign_in_ends_at: end } = await channelRow(a, google.channelId);
+@@ -1130,6 +1221,43 @@ describe('with the database', () => {
+       expect(await statusOf(a, channelId)).toBe('sign_in_again');
+     });
+ 
++    it('a sign-in that began before a renewal and ended after it: the old answer is not for it', async () => {
++      const { connectionId, channelId, externalId } = await lostPlace(a);
++      const before = await channelRow(a, channelId);
++      // Both times are the start of a change: the token of the old sign-in has the later one.
++      const renewedLater = () =>
++        inTenant(
++          a,
++          `update tenant.integration_connections set updated_at = now() + interval '1 minute'
++            where id = $1::uuid`,
++          [connectionId],
++        );
++      const somebodyElse = async () => {
++        await signInAnew(a, connectionId);
++        net.places = {};
++      };
++      net.places = { 'accounts/1': [place(externalId, { title: OLD })] };
++      await renewedLater();
++      between(somebodyElse);
++      expect(await wordsOf(a, channelId)).toEqual({ [channelId]: 'not_listed' });
++      expect(new Set(tokensAsked()).size).toBe(2);
++      expect(await channelRow(a, channelId)).toMatchObject({
++        status: 'sign_in_again',
++        name: before.name,
++      });
++
++      net.places = { 'accounts/1': [place(externalId, { title: OLD })] };
++      await renewedLater();
++      between(somebodyElse);
++      expect(await adding(a, connectionId, 'google_business', externalId)).toMatchObject({
++        reason: 'not_listed',
++      });
++      expect(await channelRow(a, channelId)).toMatchObject({
++        status: 'sign_in_again',
++        name: before.name,
++      });
++    });
++
+     it('a sign-in after the change leaves it, and a second one in a row is no answer', async () => {
+       const { connectionId, channelId } = await lostPlace(a);
+       await testing(a, channelId);
+@@ -1281,6 +1409,7 @@ describe('with the database', () => {
+           return { network, externalId, id };
+         }),
+       );
++      const connectedAt = (await readOAuthStatus(a.db, connectionId))?.connectedAt ?? null;
+       /** An answer that lists the channels of a network, asked right now. */
+       const answered = async (network: Network): Promise<Asked> => {
+         const theirs = planted.filter((one) => one.network === network);
+@@ -1288,6 +1417,7 @@ describe('with the database', () => {
+         return {
+           connectionId,
+           network,
++          connectedAt,
+           since: new Date(),
+           askedAt: new Date(),
+           before: rows
 -- 
 2.43.0
 
