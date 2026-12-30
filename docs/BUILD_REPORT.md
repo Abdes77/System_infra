@@ -9741,3 +9741,77 @@ for a tenant without advertising money). Before `advertising.funds` is switched 
 events (TADY-2) and the run in Stripe's test mode (TADY-6) of `docs/HUMAN_TODO.md`.
 
 Frozen clauses changed: none.
+
+## Final build, track TUI16
+
+Track TUI16 (30 December 2026) built the screens of the AI chat that tracks T13D and T13B left out: what it is:
+`docs/ARCHITECTURE.md`, "The AI chat on screen (track TUI16)"; operation: `docs/RUNBOOK.md`. No migration, no online
+step, no new feature key in a plan.
+
+**What people get** (with `ai.chat`; the second and third need `ai.history`, the last also `ai.actions`):
+
+- The page `/chat`, "AI chat" in the user menu, and the same chat in the "Ask" panel.
+- Their own kept conversations: a list, a new one, delete; a plain sentence when one is closed, gone or not kept.
+- Records, small tables and charts in an answer, read with their own rights, and a record opens beside the chat.
+- A card for a proposed change or workflow start, field by field, with Confirm and Dismiss. Nothing is written before
+  Confirm.
+
+**Requirements** (`autobuild/SPEC.md`; the named tests are in `autobuild/reports/TUI16S15.md`):
+
+| Requirement | Proof | Verdict |
+| --- | --- | --- |
+| QU16.1 conversations | `conversation.test.tsx`, `list.test.tsx`, `e2e/ai-chat.spec.ts` | met |
+| QU16.2 record and table | `parts.test.tsx`, `e2e/ai-chat.spec.ts`, `packages/runtime/test/render/record-opener.test.tsx` | met |
+| QU16.3 chart | `chart.test.tsx`, `e2e/ai-chat.spec.ts`; the chart colour tokens have no test | met |
+| QU16.4 the card | `card.test.tsx`, `e2e/ai-actions.spec.ts` | met |
+| QU16.5 deciding | `decide.test.tsx`, `e2e/ai-actions.spec.ts` | met |
+| QU16.6 workflow | `card.test.tsx`, `e2e/ai-actions.spec.ts`; no page of runs exists to link to | met |
+| QU16.7 suites | `e2e/ai-chat.spec.ts`, `e2e/ai-actions.spec.ts`, `e2e/a11y/ai-chat.spec.ts` | met |
+| QU16.8 the place | `apps/client/test/chat.test.tsx`, `packages/server/test/shell/entries.test.ts` | met |
+| QU16.9 every state, every device | the tests above and the a11y spec | not fully met, see below |
+| QU16.10 hostile text | `hostile.test.tsx`, `e2e/ai-chat.spec.ts` | met |
+| QU16.11 hidden fields | `hostile.test.tsx`, `probe.test.tsx`, `packages/server/test/ai/actions.test.ts`, `e2e/ai-actions.spec.ts` | met |
+| QU16.12 the server decides | `decide.test.tsx` | met |
+| QU16.13 first load | `tui16-checks.mjs shell`, `apps/client/test/chat.test.tsx` | met |
+| QU16.14 scripted answers | `packages/server/test/ai/stand-in-file.test.ts`, `packages/server/test/ai/model.test.ts` | met |
+| QU16.15 proof | whole browser suites (269 and 67 passed), 52 pictures, the independent review of TUI16S13 and its repairs in TUI16S14, these documents | met |
+
+(The unit tests without a path are in `packages/blocks/test/chat/`.)
+
+**First load.** No code of the chat is in the first load; its texts are, because the catalog is one file per language
+that everybody loads. KU16c adds 1,151 bytes to `en.json` (gzip) against main at the merge base (the row of
+`docs/KPI_LOG.md` says 1,159: its first number also held the file's name, which gzip stores).
+
+**KPI readings** (`docs/KPI_LOG.md`, `autobuild/kpi.json`; 30 December 2026):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KU16a writes per decision | 0 before a press, 1 for two presses or tabs, 0 after dismiss, expiry, delete | as the target | met |
+| KU16b browser time of the track | at most 60 s | 56.5 s for 6 tests | met |
+| KU16c first load | code at most 346 kB | 341.76 kB gzip, nothing of the chat's code in it | met |
+| KU16d hostile text and hidden fields | all attack cases, 0 requests to another host | 100 %, 0 | met |
+| KU16e accessibility | 0 serious or critical findings | 0; `test:a11y` 67 of 67 | met |
+| KU16f reads | one per table; 0 AI calls on pages without the chat | as the target | met |
+| K1 | 0 leaks | went over its 240 s in the acceptance run and passed alone (286 s, 0 leaks in 4,896 cases) | met alone; over its time limit |
+| K2 | 100 % | 26,275 of 26,275 | met |
+| K5 | sign-up at most 60 s | 7.09 s | met |
+| K6 | navigation at most 150 ms, shell at most 350 kB | 87.4 ms, 341.76 kB | met |
+| K7 | 100 % | 70 of 70 | met |
+
+K3 and K4 were not run: the track changes nothing in the record store or its queries and adds no migration.
+
+**Pictures** (each state at 1440 and 390 px): `autobuild/reports/TUI16-screens/`; `shoot.mjs` there takes them again.
+
+**Not met or not verified:**
+
+- QU16.9: after "AI chat" is opened from the user menu, the menu takes the focus back about 0.2 s later, so typing at
+  once can go to the menu button and Enter can press a menu entry. The fault is in the frame
+  (`packages/ui/src/layout/app-shell.tsx`, track TUI01) and is open in `autobuild/FINDINGS.md`.
+- At 320 px only the card has a kept test; the list, record, table and chart have one at 390 px and were looked at by
+  hand at 320 px. No real screen reader was used.
+- No live model was asked (`docs/HUMAN_TODO.md`, 12.TUI16-1).
+- A done workflow start does not link to its run: there is no page of runs yet (TUI04).
+- The chat does not say that an answer rests on a part of the records (`autobuild/FINDINGS.md`, CFR13-F4).
+- K1 is over its 240 s limit and `test:e2e` ran 26 s under its 2,400 s; no limit was raised.
+
+Deploy: nothing. `AI_STAND_IN_FILE` is read only where `APP_ENV` is `development` or `test`; leave it unset when hosted.

@@ -3496,6 +3496,9 @@ A proposal is a change that an answer of `ai.converse` suggests and the person c
    `proposalsExactly` (`via: 'converse'`). Run `pnpm kpi:ai --gate`.
    The kind and its members go into `expectedProposalSchema` of `case.ts` first.
 9. **The card's line** in `autobuild/UI_DEFERRED.md`.
+   The card is built (track TUI16): a new kind is said in `packages/blocks/src/blocks/chat/proposal.ts` (what Confirm
+   would do, and `complete` only when the card says all of it), drawn in `parts/ProposalCard.tsx`, and tested in
+   `packages/blocks/test/chat/card.test.tsx` and `decide.test.tsx`.
 
 ## Keep a table after deletion
 
@@ -4535,3 +4538,34 @@ control routes: `/mock/events` `{ mode }` (`deliver`, `hold`, `drop`, `repeat`, 
 `/mock/customers/<id>/next-payment` (refuse a card, or ask for the customer); `/mock/refunds` and `/mock/disputes`
 (made outside); `GET /mock/ledger?customer=` (what Stripe holds). The routes are described at the head of
 `server.mjs` and in `money-back.mjs`.
+
+## Add a part to an AI answer
+
+A part is what an answer of `ai.converse` shows beside its text (`docs/ARCHITECTURE.md`, sections 28 and "The AI chat
+on screen"). It holds references, never values: the screen reads them again with the viewer's rights.
+
+1. **The contract.** A schema in `answerPartSchema` (`packages/api-contract/src/schemas/ai.ts`) and the same member in
+   `AskPart` (`packages/blocks/src/hooks.ts`).
+2. **The server.** A display tool in `packages/server/src/ai/parts.ts` that checks the call against what the caller may
+   read and refuses what names anything else. A part made from a stored row is given out through `showParts`
+   (`ai/proposals.ts`).
+3. **The screen.** One case in `Part` of `packages/blocks/src/blocks/chat/AnswerParts.tsx`, its component under
+   `parts/` (in `PartRoot`, no live region of its own, lazy if it brings a library). Add the kind to `COUNTED` of
+   `useSaid.ts` and its text `records:chat.said.<kind>`.
+4. **Tests.** `packages/blocks/test/chat/parts.test.tsx` and the server's tests of the tool.
+5. **Hostile cases** in `hostile.test.tsx`: text with HTML and addresses in every name it draws; a type, field or record
+   the person does not have is "Not available" with no id; nothing in it draws a card, a button or a link from text.
+
+## Script an AI answer in a browser test
+
+The server of the suite has no key, so the stand-in of the model answers, and it reads `AI_STAND_IN_FILE` of
+`.env.e2e` at each turn. Use `e2e/ai.ts`:
+
+1. `scriptAnswers([{ match, steps }])`: a question that contains `match` (make it unique) gets these model turns, tool
+   calls or the final text. `readsRecords(typeId, ids)` is the turn that reads records, so that the answer rests on
+   them; `proposesUpdate`, `proposesCreate` and `proposesWorkflow` are the proposal calls.
+2. `clearAnswers()` in `test.afterEach`.
+3. The workspace `fjord` has `ai.history`, `ai.actions` and `workflows.core` (`e2e/README.md`); `typeOf`,
+   `makeRecord`, `converse`, `chatOn` and `cardIn` are the other helpers.
+
+The formula language writes the literal `TRUE` in capitals. No browser test asks a live model.

@@ -18721,3 +18721,5 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TADYS17: where the merge had already written a paragraph into `docs/ARCHITECTURE.md` (closed workspace, deletion, alarms), the new section points to it instead of saying it again.
 - TUI16S15: K3 and K4 are judged by the commits of the track, not by the diff against 4dc8235d3 (that diff now holds what main merged since; no TUI16S commit and nothing of origin/main...HEAD touches packages/records or packages/db, and the track adds no migration or online step).
 - TUI16S15: KU16c states the growth of en.json against main's merge base beside the reading at e3bdd5f62 (main's own texts arrived since and would otherwise be counted as the track's).
+- TUI16S16: the documents give 1,151 bytes as the growth of `en.json`, not the 1,159 of the KPI row (the review of S15 found the file name counted in; the row is not this step's).
+- TUI16S16: the brief's hand-over to TUI01 is not written up, because TUI01 is in main and `/chat` keeps its own route; the documents describe the code as it is.
