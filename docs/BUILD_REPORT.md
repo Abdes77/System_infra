@@ -9661,8 +9661,8 @@ procedure, no job, no screen. No file was copied and no outside package added.
 | TPO11S10 | The whole wire | done | exit 0, 3219 s |
 | TPO11S12a | A small LinkedIn before the pretended network, the shared cases | done | exit 0, 3186 s |
 | TPO11S12b | Histories: faults, kills, unreadable refusals | done | exit 0, 5518 s |
-| TPO11S11b | The live tool (the briefs S11a and S11b as one step) | done | by the session; its line is in `autobuild/reports/TPO11S13.md` |
-| TPO11S13 | These documents and the acceptance | this step | by the session; in the same report |
+| TPO11S11b | The live tool (the briefs S11a and S11b as one step) | done | exit 0, 6193 s |
+| TPO11S13 | These documents and the acceptance | done | exit 0, 4792 s (168,000 tests, on main 5656e4d24a) |
 
 The commits of the runs are in `autobuild/handoff/TPO11/runs.md`.
 
@@ -9670,7 +9670,7 @@ The commits of the runs are in `autobuild/handoff/TPO11/runs.md`.
 | --- | --- |
 | `pnpm test packages/posts-wire-linkedin` | exit 0: 25 files, 5,794 tests |
 | `pnpm test packages/ads-wire-linkedin` | exit 0: 33 files, 2,137 tests |
-| `node autobuild/steps/tpo11-checks.mjs kpi --record` | exit 0: 30 of 30 |
+| `node autobuild/archive/TPO11/steps/tpo11-checks.mjs kpi --record` | exit 0: 30 of 30 |
 
 | Measure | Target | Reading | Verdict |
 | --- | --- | --- | --- |

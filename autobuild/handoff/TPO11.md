@@ -2,9 +2,9 @@
 
 **Continued by chain C on the copy `claude/final-build-tpo11-c` (from 7914f499c1).** Chain F is away. Everything below that waits for 31 December, names chain F's session or its branch is over; push only to the copy. Check-in: trig_01PELGxbcH9mHXPpZnMpBiat (minute 32). At the end: no pull request; one message to the parent session, then wait.
 
-- Closed: S01a to S12b and S11b with S11a (`runs.md`). S13 is written. Its acceptance run (`.tmp/tpo11-verify.log`, in this tree): the first, on main e7da8fba17, was red in one case (TS9C-M2, `autobuild/FINDINGS.md`); two more were stopped by the session: one after 20 minutes to take chain A's six repairs of bundle 13 (order 1092), one after 45 minutes, red in `lock-order.test.ts` (TSI1-merge2-F1), to take the four of `keeper-repairs-20-a` (a831a084de d71a5cffb2 d460ba0d34 02a3105b45). All ten are cherry-picked unchanged, test files only. The fourth was stopped after half an hour to merge main 5656e4d24a (TPO10 is in it) and take b83fa31894 and 52b4ddd1e7 as well. The fifth run started 30 December about 08:25 UTC on that merge. S13's documents lie in `autobuild/handoff/TPO11/S13.patch` until its own commit (then delete the patch).
-- After it: `Verify: exit 0` into the report of S13, gate, review, `ab.mjs finish`, closing (CHAIN.md step 6 a to c, the run of S13 stands for the closing when `main` did not move and only `autobuild/` changed), `pnpm test:e2e`, the one message to the parent.
-- **`main` holds the live run files of track TUI08** (`autobuild/plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md`). Ours stand there while our run lasts. When ours are archived: `git checkout origin/main -- ` those four, so that nothing of TUI08 is deleted.
+- All 15 steps are closed (S11a and S11b as one). The acceptance run of S13 ended with exit 0 on main 5656e4d24a: 168,000 tests passed, 4,792 s; its story stands in `autobuild/archive/TPO11/reports/TPO11S13.md`.
+- The run is archived in `autobuild/archive/TPO11/`; paths `autobuild/steps/` and `autobuild/reports/` below are there now.
+- Left: `pnpm test:e2e`, the one message to the parent, then wait. When "main moved" comes: merge, then typecheck, lint, check, the tests of the changed packages, `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`. On "done": delete the check-in.
 
 ## The note of chain F, 25 December 2026, 20:45 UTC
 
