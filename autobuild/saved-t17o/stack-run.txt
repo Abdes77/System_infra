@@ -1,0 +1,20 @@
+EXCERPT of the log of the whole run of the stack 006a0d490317f786d55958f998d0b6d3c49a9292; the full log is only on the machine: /home/user/t17o-s03/.tmp/T17OS17-verify.log
+tree eb7f2b8c36d451e3b945170057478f3bb7547ea0
+      Tests  175975 passed | 93 skipped (176068)
+ Test Files  3816 passed | 42 skipped (3858)
+KP4 most repeats of one call: 2
+verify: node tools/db/ensure.mjs
+verify: node tools/db/ensure.mjs ok in 0.1 s
+verify: ok in 5682.0 s
+verify: pnpm check ok in 129.5 s
+verify: pnpm check started
+verify: pnpm lint ok in 37.1 s
+verify: pnpm lint started
+verify: pnpm test
+verify: pnpm test ok in 5681.8 s
+verify: pnpm typecheck ok in 72.2 s
+verify: pnpm typecheck started
+--- failures
+Error: NOT_FOUND
+Error: connect ECONNREFUSED 127.0.0.1:3000
+exit 0 in 5683 s
