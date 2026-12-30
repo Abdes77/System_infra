@@ -100,6 +100,42 @@ describe('ops-role check', () => {
     ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 11]);
   });
 
+  it('reads the bodies of a class and of a getter, and every way to call', () => {
+    put(
+      'packages/server/src/bodies.ts',
+      [
+        'export class A {',
+        '  run() { return withTickReach(work); }',
+        "  open() { return setDbRole('ops'); }",
+        '  get url() { return process.env.OPS_TENANT_DATABASE_URL; }',
+        "  get tenantRole() { return 'reach'; }",
+        '}',
+        "export const o = { get r() { return tenantReach('main'); } };",
+        "db?.withConn?.({ as: 'ops' }, work);",
+        "db.getTenantDb!(id, { as: 'ops' });",
+        "export const r: db.DbRole = 'ops';",
+        "type DbRole = 'admin' | 'ops';",
+        "export const p = { tenantRole() { return 'reach'; } };",
+      ].join('\n'),
+    );
+    const r = run();
+    expect(r.status).toBe(1);
+    expect(findings(r.stderr)).toEqual(
+      [
+        'packages/server/src/bodies.ts:2: withTickReach',
+        "packages/server/src/bodies.ts:3: the role 'ops' given to setDbRole()",
+        'packages/server/src/bodies.ts:4: OPS_TENANT_DATABASE_URL',
+        'packages/server/src/bodies.ts:5: the property tenantRole',
+        'packages/server/src/bodies.ts:7: tenantReach',
+        "packages/server/src/bodies.ts:8: the role 'ops' given to withConn()",
+        "packages/server/src/bodies.ts:9: the role 'ops' given to getTenantDb()",
+        "packages/server/src/bodies.ts:10: the role 'ops' in a statement that names DbRole",
+        "packages/server/src/bodies.ts:11: the role 'ops' in a statement that names DbRole",
+        'packages/server/src/bodies.ts:12: the property tenantRole',
+      ].sort(),
+    );
+  });
+
   it('fails the names and addresses outside the allowed places', () => {
     put(
       'packages/server-admin/src/procedures/a.ts',

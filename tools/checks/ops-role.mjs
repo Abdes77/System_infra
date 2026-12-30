@@ -68,14 +68,15 @@ function parse(rel, text) {
 }
 
 const isNode = (value) => typeof value?.type === 'string';
+/**
+ * The nodes directly below `node`. The parser gives some parts no type of their own, the arguments of
+ * a call and the function of a class method, a getter or a setter: what stands in them counts here.
+ */
 const childrenOf = (node) =>
   Object.entries(node)
     .filter(([key]) => key !== 'span')
-    .flatMap(([, value]) => {
-      // Arguments of a call are `{ spread, expression }` without a type of their own.
-      const list = Array.isArray(value) ? value : [value];
-      return list.map((v) => (v && !isNode(v) && isNode(v.expression) ? v.expression : v));
-    })
+    .flatMap(([, value]) => (Array.isArray(value) ? value : [value]))
+    .flatMap((v) => (v && typeof v === 'object' && !isNode(v) ? childrenOf(v) : [v]))
     .filter(isNode);
 
 /** Where `node` starts. A property of an object has no span of its own: its first part has one. */
@@ -99,6 +100,10 @@ function propertyOf(node, parent) {
     case 'AssignmentPatternProperty':
     case 'ClassProperty':
     case 'TsPropertySignature':
+    case 'MethodProperty':
+    case 'GetterProperty':
+    case 'SetterProperty':
+    case 'ClassMethod':
       return node.key;
     case 'Identifier':
       // `{ tenantRole }`: the name stands for the property itself.
@@ -156,14 +161,18 @@ function nameOfValue(holder, value) {
   }
 }
 
+/** The name of the called function: also of `f?.()`, `a?.f()` and `f!()`. */
 function calledName(call) {
-  const { callee } = call;
+  let { callee } = call;
+  while (WRAPPERS.has(callee.type) || callee.type === 'OptionalChainingExpression') {
+    callee = callee.base ?? callee.expression;
+  }
   return callee.type === 'MemberExpression' ? keyName(callee.property) : keyName(callee);
 }
 
+/** Whether `DbRole` is named in `node`: used, used by its module (`db.DbRole`) or declared. */
 const namesDbRole = (node) =>
-  (node.type === 'TsTypeReference' && node.typeName.value === 'DbRole') ||
-  childrenOf(node).some(namesDbRole);
+  (node.type === 'Identifier' && node.value === 'DbRole') || childrenOf(node).some(namesDbRole);
 
 /** Why the string `node` below `above` (outermost first) is used as a role; otherwise undefined. */
 function roleUse(node, above) {
