@@ -588,11 +588,13 @@ export async function loadRows(
   const byEmail = ({ field: { transform } }: Step) =>
     transform.kind === 'user' && transform.by === 'email';
   if (ctx.members === null && steps.some(byEmail)) {
-    ctx.members = new Map();
+    // Kept only once it was read whole: after an error the next call asks again.
+    const members = new Map<string, string>();
     for (const { userId, email } of await ctx.listMembers()) {
       const key = normalizeEmailKey(email);
-      if (key !== null) ctx.members.set(key, userId);
+      if (key !== null) members.set(key, userId);
     }
+    ctx.members = members;
   }
   const wanted = new Map<string, Wanted>();
   for (const { values } of applied.values()) {

@@ -515,6 +515,21 @@ describe('the cells', () => {
     }
   });
 
+  it('asks for the members again after an error, rather than know nobody', async () => {
+    const id = await stage({ T: { columns: ['Id', 'Who'], rows: [['1', SELLER]] } });
+    const members = vi
+      .fn<RowContext['listMembers']>()
+      .mockRejectedValueOnce(new Error('no answer'))
+      .mockResolvedValue([{ userId: 'seller', email: SELLER }]);
+    const plan = [object('T', 'thing', [field('seller', 'Who', { kind: 'user', by: 'email' })])];
+    const opened = await open(id, plan, { members });
+    await keyed(opened);
+    await expect(loaded(opened, 'T')).rejects.toThrow('no answer');
+    expect((await loaded(opened, 'T')).prepare(1).cells).toEqual({ seller: 'seller' });
+    await loaded(opened, 'T');
+    expect(members).toHaveBeenCalledTimes(2);
+  });
+
   it('skips a row for the first field that says so, not for a value that is only dropped', async () => {
     const { prepare } = await things(
       ['A', 'B'],
@@ -980,6 +995,26 @@ describe('a reference', () => {
     const { prepare } = await loaded(opened, 'Things');
     expect(codes(prepare(1))).toEqual(['firm ambiguous_reference']);
     expect(prepare(2).cells.firm).toBe(kept);
+  });
+
+  it('by an id that several rows hold leads to the last of them, the one that is imported', async () => {
+    const id = await stage({
+      Firms: firmsOf([
+        ['1', 'Old'],
+        ['1', 'Older'],
+        ['1', 'Kept'],
+        ['2', 'Beta'],
+      ]),
+      Things: thingsOf('1', '2'),
+    });
+    const opened = await open(id, [FIRMS, byId()]);
+    await keyed(opened);
+    const [kept, beta] = [newId(), newId()];
+    await decide(id, 1, 3, { recordId: kept });
+    await decide(id, 1, 4, { recordId: beta });
+    const { prepare } = await loaded(opened, 'Things');
+    expect([1, 2].map((n) => prepare(n).cells.firm)).toEqual([kept, beta]);
+    expect(prepare(1).issues).toEqual([]);
   });
 
   it('never leaves its project or its workspace, by a key, a column or a link', async () => {
