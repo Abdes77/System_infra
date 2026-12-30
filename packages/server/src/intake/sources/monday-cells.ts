@@ -21,6 +21,7 @@
 // told apart as one of its country stays as the vendor wrote it; a row given twice on one page counts
 // twice unless the caller drops the first before reading it.
 import type { Json, JsonObject } from '@erp/config';
+import type { Cell } from '@erp/intake';
 import { isSupportedCountry, parsePhoneNumberFromString } from 'libphonenumber-js';
 import { connectorText } from '../../connectors/text.ts';
 import { cellOf, cleanText, isoTime, uniqueColumns } from './cells.ts';
@@ -31,7 +32,6 @@ import {
   type SourceField,
   type SourceNotice,
 } from './define.ts';
-import type { Cell } from './table.ts';
 
 /** Every notice code of the source `monday`, of all its files (the table in TIMPVDS03a). */
 export const NOTICE_CODES = [

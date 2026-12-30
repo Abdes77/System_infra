@@ -4,8 +4,8 @@
 // one connection and to the read operations it names here. This module holds the types, the limits
 // and the registry; `index.ts` registers the built-in sources.
 import { FEATURE_KEYS, type FeatureKey, type Json, type JsonObject } from '@erp/config';
+import type { SourceTable } from '@erp/intake';
 import { getConnector } from '../../connectors/registry.ts';
-import type { SourceTable } from './table.ts';
 
 /** Every number a source and its runner are held to. */
 export const SOURCE_LIMITS = {

@@ -18254,6 +18254,15 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - `/stripe/other` keeps the default limit in the library (`webhook-limits.test.ts`), so an exemption of `/stripe/*` would fail a test.
 - TUI08, who is signed in: React attaches the listener of `useSyncExternalStore` one task after the drawing, so a second user who became known in that gap was drawn one task (10 to 17 ms) late, over the page of the first. `useOwnerOf` and the runtime's provider now listen from the drawing itself until React's listener is there (`useStoreAtOnce`, `RuntimeDataProvider.tsx`). No timer and no second source of who is signed in.
 
+## Final build, track TIMPVW
+
+- TIMPVWS01: six codes stand in `DECIDING_NOTICES` beside those of the brief, found in the notices of the eight sources, because each says that rows may be missing: `rows_fewer`, `row_repeated` and `order_unsure` (Jobber; a row that comes twice counts in its sum, so it may hide one that is missing), `rows_added` (Google Sheets), `subitems_not_given` and `subitems_not_compared` (monday.com). `not_a_row` (Notion) is not among them: what it counts is no row. Codes about cells, columns and whole tables that were not listed are not either.
+- TIMPVWS01: `jsonOf` reads back what it is about to write and throws `ReadStateError` when `stateOf` would refuse it: a mistake shows in the commit that makes it, where the last good state still stands, not in every slice after it.
+- TIMPVWS01: `ReadProgress.objects` has exactly the keys of `order`, and the records by key have no prototype. An object that waits has its entry from the start.
+- TIMPVWS01: `keepSince` counts the whole `since` (time, mark and account) as bytes of JSON, and a refusal also drops an earlier `since` of that object: the next read of it is whole, as the notice says.
+- TIMPVWS01: `Asking` is declared in `connected/state.ts`, which stores it, and exported by `ask.ts` too, so that the two files do not import each other.
+- TIMPVWS01: `askPage` answers a place whose times lie further ahead than any wait (a day and an hour) with `cursor_expired`, as `readSlice` does with a state it cannot have written; otherwise a damaged time would hold a list up for ever.
+
 ## The public links end with a restore (T20D-F5, 30 December 2026)
 
 - T20D-F5: a restore of a tenant by staff ends every public link of the tenant that is neither revoked nor expired, whoever made it, not only those whose creator's rights the restore changes. The safe side wins: a link is judged by its creator's roles, the definitions of those roles and of the portal role, the page, the record and the portal's switch, and a restore gives all of them back, so any of them could open a suspended link or widen one; and whether its creator is still a member stands in the sign-in store, which the swap's transaction does not hold. The price: shared addresses must be made anew after a restore, which the preview says beforehand (`links.revoked`) and the runbook tells staff.

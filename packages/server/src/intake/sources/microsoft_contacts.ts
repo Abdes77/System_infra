@@ -57,6 +57,7 @@
 // No `waitMs`: no header of Microsoft is known that says how much of a limit is left. A 429 is left
 // to the runner.
 import type { Json, JsonObject } from '@erp/config';
+import type { Cell } from '@erp/intake';
 import { connectorText } from '../../connectors/text.ts';
 import { isoTime } from './cells.ts';
 import {
@@ -98,7 +99,6 @@ import {
   writeGroupPlace,
   writePlace,
 } from './microsoft-contacts-parts.ts';
-import type { Cell } from './table.ts';
 
 const CONTACTS = 'contacts';
 const GROUPS = 'contact_groups';

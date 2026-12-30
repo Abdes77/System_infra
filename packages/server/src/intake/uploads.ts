@@ -27,6 +27,7 @@ import { scrubError } from '../adapters/scrub.ts';
 import { cleanFileName, extensionOf } from '../files/detect.ts';
 import { checkQuota, type QuotaContext, STORAGE_BYTES } from '../limits/quota.ts';
 import { UPLOAD_LINK_SECONDS } from '../procedures/files.ts';
+import { refuseUnlessFiles } from './connected/kind.ts';
 import {
   change,
   IntakeConflictError,
@@ -128,6 +129,7 @@ async function insertSource(
       // The project's row is locked, so of two starts at once the second counts the first.
       const project = await ownProjectForUpdate(tx, userId, projectId);
       refuseUnlessOpen(project);
+      refuseUnlessFiles(project);
       const [present] = await tx.query<{ n: number }>(
         `select count(*)::int as n from tenant.intake_sources
           where tenant_id = $1::uuid and project_id = $2::uuid`,

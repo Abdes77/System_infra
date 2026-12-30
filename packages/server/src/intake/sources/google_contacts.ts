@@ -23,6 +23,7 @@
 // The lists of objects and fields are one call each and hold no pace. Google sends no header about
 // what is left, so no `waitMs`: the runner waits by itself after a 429.
 import type { Json } from '@erp/config';
+import type { Cell } from '@erp/intake';
 import { z } from 'zod';
 import { connectorText } from '../../connectors/text.ts';
 import { cellOf, choiceCell, cleanText, isoTime } from './cells.ts';
@@ -41,7 +42,6 @@ import {
   type SourceObject,
   type SourcePage,
 } from './define.ts';
-import type { Cell } from './table.ts';
 
 const PEOPLE = 'contacts';
 const GROUPS = 'contact_groups';

@@ -12,9 +12,10 @@
 // that holds objects of its own (people, links, unknown types). An object with `error` or
 // `specialValue` and no `state` is a computed value that failed. Those two forms are not documented
 // by Airtable: pyairtable 3.5.1 expects them for computed fields.
+
+import type { Cell } from '@erp/intake';
 import { cellOf, choiceCell, cleanText, isoTime } from './cells.ts';
 import { SOURCE_LIMITS, type SourceField, type SourceNotice } from './define.ts';
-import type { Cell } from './table.ts';
 
 type Type = SourceField['type'];
 type Options = NonNullable<SourceField['options']>;

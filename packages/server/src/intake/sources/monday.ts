@@ -32,6 +32,7 @@
 //   only: no page says whether a pasted token still works then.
 import { createHash } from 'node:crypto';
 import type { Json, JsonObject } from '@erp/config';
+import type { Cell } from '@erp/intake';
 import { z } from 'zod';
 import { cellOf, cleanText, isoTime } from './cells.ts';
 import {
@@ -72,7 +73,6 @@ import {
   stepAfterDeath,
 } from './monday-long.ts';
 import { readSubitems } from './monday-subitems.ts';
-import type { Cell } from './table.ts';
 
 /** Rows of a page, and the largest page the vendor gives. */
 const PAGE = 500;

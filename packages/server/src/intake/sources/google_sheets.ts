@@ -20,6 +20,7 @@
 //   it: Sheets gives no version of a tab.
 import { createHash } from 'node:crypto';
 import type { Json, JsonObject } from '@erp/config';
+import type { Cell } from '@erp/intake';
 import { z } from 'zod';
 import { columnLetters, isTab, type SheetCell } from '../../connectors/types/google.ts';
 import { cellOf } from './cells.ts';
@@ -48,7 +49,6 @@ import {
   sheetCell,
   sheetFields,
 } from './google-sheets-cells.ts';
-import type { Cell } from './table.ts';
 
 const MAX_LINKS = 20;
 /** Tabs of one page of the objects, and the characters their ranges may have in an address. */

@@ -64,13 +64,13 @@ export type OptionsInput = { [K in keyof ProjectOptions]?: ProjectOptions[K] | u
 
 /**
  * What a connected source reads (TIMPVW; this track only types it). `account` is the vendor
- * account behind the connection, written once, before the first page.
+ * account behind the connection, written once, before the first page; null: not asked yet.
  */
 export type SourceConfig = {
   source: string;
   params: JsonObject;
   objects: string[];
-  account: { id: string; label: string } | null;
+  account: { id: string | null; label: string | null } | null;
 };
 
 export type ProjectState = 'open' | 'closed' | 'removing';
@@ -1034,11 +1034,14 @@ export async function createProject(
     options?: OptionsInput | undefined;
     /** The workspace's resolved limits. */
     limits: Readonly<Record<string, number>>;
+    /** For a project of a connection; nothing of it is checked here. */
+    source?: { connectionId: string; config: SourceConfig } | undefined;
   },
 ): Promise<string> {
   const name = nameOf(input.name);
   const options = mergedOptions(withDefaults({}), input.options ?? {});
   const limits: IntakeLimits = intakeLimitsOf(input.limits);
+  const from = [input.source?.connectionId ?? null, JSON.stringify(input.source?.config ?? {})];
   const id = newId();
   return commitChange(db, {
     ...change(actor, 'project.create', 'project', id),
@@ -1059,9 +1062,10 @@ export async function createProject(
       }
       await tx.query(
         `insert into tenant.intake_projects
-           (tenant_id, id, name, owner_user_id, source_kind, options)
-         values ($1::uuid, $2::uuid, $3, $4::uuid, 'files', $5::jsonb)`,
-        [tx.tenantId, id, name, input.userId, JSON.stringify(options)],
+           (tenant_id, id, name, owner_user_id, source_kind, options, connection_id, source_config)
+         values ($1::uuid, $2::uuid, $3, $4::uuid, case when $6::uuid is null then 'files'
+                 else 'connector' end, $5::jsonb, $6, $7::jsonb)`,
+        [tx.tenantId, id, name, input.userId, JSON.stringify(options), ...from],
       );
       return id;
     },

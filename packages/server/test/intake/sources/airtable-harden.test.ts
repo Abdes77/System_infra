@@ -23,6 +23,7 @@ import {
   airtableSignin,
   airtable as airtableToken,
 } from '../../../src/connectors/types/airtable.ts';
+import { askPage, firstAsking } from '../../../src/intake/connected/ask.ts';
 import { airtable } from '../../../src/intake/sources/airtable.ts';
 import {
   type CallOutcome,
@@ -168,8 +169,8 @@ async function list(
 }
 
 /**
- * The files of src that ask the runner this way, today none. A gap that only such a caller can close
- * does not show at the runner itself, so its test turns red as soon as there is one.
+ * The files of src that ask the runner this way. A gap that only such a caller can close does not show
+ * at the runner itself, so its test turns red as soon as there is one.
  */
 function callersOf(name: 'askSource' | 'readSlice'): string[] {
   const src = new URL('../../../src/', import.meta.url);
@@ -1674,6 +1675,32 @@ describe('H8 limits', () => {
     30_000,
   );
 
+  /** A list by `askPage`, on a clock that moves by what it says; the code that ended it. */
+  async function refusedForGood(what: List | 'fields') {
+    const from = Date.now();
+    const waits: number[] = [];
+    let [time, at] = [from, firstAsking];
+    for (;;) {
+      const q = { params: {}, object: BOATS_KEY };
+      const got = await askPage(await s.open(), airtable, what, q, at, new Date(time));
+      if (got.state !== 'stopped' && got.next !== null) at = got.next;
+      if (got.state === 'wait') {
+        if (got.code !== undefined) waits.push(got.afterSeconds);
+        time += got.afterSeconds * 1_000;
+      } else if (got.state === 'stopped' || got.next === null) {
+        // By `nextWait`, which adds up to a tenth.
+        expect(waits.slice(0, 3).map((n, i) => n - 30 * 2 ** i <= 3 * 2 ** i)).toEqual([
+          true,
+          true,
+          true,
+        ]);
+        expect(Math.min(...waits)).toBeGreaterThanOrEqual(30);
+        expect(time - from).toBeGreaterThanOrEqual(86_400_000);
+        return got.state === 'stopped' ? got.code : null;
+      }
+    }
+  }
+
   it.each(LISTS)(
     '%s of a month that is spent say so at any call, and go on whole from their place',
     async (what) => {
@@ -1696,28 +1723,23 @@ describe('H8 limits', () => {
     30_000,
   );
 
-  // `askSource` neither waits nor counts refusals (run.ts, closed to this track). TIMPVW closes it:
-  // whoever asks for a list waits 1 s between two pages, 30 s after `rate_limited`, and calls it
-  // `quota_spent` after an hour. Then a list that is refused for good must end with that code.
+  // `askSource` neither waits nor counts refusals; whoever asks for a list does it by `askPage`.
   it.each(forms)(
-    'known gap: lists refused with the form %s say rate_limited and nothing of a wait (turn round when repaired)',
+    'lists refused with the form %s are asked again after 30 s and more, and end with quota_spent',
     async (form) => {
+      const tooFast = { form, count: Number.POSITIVE_INFINITY };
       for (const what of LISTS) {
         await start({ basesPerPage: 3 });
         const { cursors } = await list(what);
         // At the first request of the list, and at each call of every later page.
         for (let after = 0; after < Math.min(cursors.length * 2, 6); after += 1) {
-          await start({
-            basesPerPage: 3,
-            tooFast: { form, count: Number.POSITIVE_INFINITY, after },
-          });
-          expect((await list(what)).code).toBe('rate_limited');
+          await start({ basesPerPage: 3, tooFast: { ...tooFast, after } });
+          expect(await refusedForGood(what)).toBe('quota_spent');
         }
       }
-      await start({ tooFast: { form, count: Number.POSITIVE_INFINITY } });
-      expect(await askFields(BOATS_KEY)).toEqual(refused('rate_limited'));
-      const callers = callersOf('askSource');
-      expect(callers, 'does this caller wait, and end with quota_spent?').toEqual([]);
+      await start({ tooFast });
+      expect(await refusedForGood('fields')).toBe('quota_spent');
+      expect(callersOf('askSource')).toEqual(['intake/connected/ask.ts']);
     },
     30_000,
   );

@@ -6,6 +6,7 @@
 // a log line names the source and the class of an error, never its text, which may be a vendor's.
 import type { Json, JsonObject } from '@erp/config';
 import type { Actor, TenantDb } from '@erp/db';
+import type { Cell } from '@erp/intake';
 import {
   CONNECTORS_CORE_FEATURE,
   type ConnectorCallResult,
@@ -39,7 +40,6 @@ import {
   type SourcePipeline,
   type SourceUser,
 } from './define.ts';
-import type { Cell } from './table.ts';
 import { nextWait } from './wait.ts';
 
 export interface OpenSourceInput {

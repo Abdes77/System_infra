@@ -28,7 +28,7 @@ vi.mock('../../../src/connectors/text.ts', async (importOriginal) => {
 const FOLDER = 'packages/server/src/intake/sources';
 const SOURCE = 'microsoft_contacts.ts';
 /** Files of every source. `joinFields` of cells.ts makes a notice too, but this source has no use for it. */
-const KIT = new Set(['answer.ts', 'cells.ts', 'define.ts', 'run.ts', 'table.ts', 'wait.ts']);
+const KIT = new Set(['answer.ts', 'cells.ts', 'define.ts', 'run.ts', 'wait.ts']);
 const NOTICES = 'autobuild/handoff/TIMPVM/NOTICES.md';
 
 interface Catalog {

@@ -30,6 +30,7 @@
 // - `next_start` counts rows the token may not see. If so, the id compared differs and the read ends
 //   with `cursor_expired`: it is never shorter without a word.
 import type { Json, JsonObject } from '@erp/config';
+import type { Cell } from '@erp/intake';
 import { z } from 'zod';
 import { cellOf, choiceCell, hasOption, isoTime } from './cells.ts';
 import {
@@ -46,7 +47,6 @@ import {
   type SourcePage,
   type SourcePipeline,
 } from './define.ts';
-import type { Cell } from './table.ts';
 
 // ---------- the objects ----------
 

@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
 import {
   activeRunOf,
+  createProject,
   IntakeConflictError,
   moveRun,
   ownProject,
@@ -850,5 +851,29 @@ describe('intake/store.ts inside a transaction', () => {
       sourceKind: 'connector',
       sourceConfig: config,
     });
+  });
+
+  it('source: made with one, the limit of projects counts it, and no text of it is in the log', async () => {
+    const db = getTenantDb(ws.tenantId);
+    const label = `Acme ${newId()}`;
+    const input = {
+      userId: me.userId,
+      name: 'Connected',
+      source: {
+        connectionId: newId(),
+        config: { source: 'x', params: {}, objects: ['a'], account: { id: null, label } },
+      },
+    };
+    const actor = { userId: me.userId, staffId: null, requestId: `projects-test:${newId()}` };
+    const id = await createProject(db, actor, { ...input, limits: { 'intake.projects': 1000 } });
+    expect(await ownProject(db, me.userId, id)).toMatchObject({
+      sourceKind: 'connector',
+      connectionId: input.source.connectionId,
+      sourceConfig: input.source.config,
+    });
+    expect((await logOf(ws, id)).map(({ name }) => name)).toContain('intake.project.create');
+    expect(await logOf(ws, label)).toEqual([]);
+    const full = createProject(db, actor, { ...input, limits: { 'intake.projects': 1 } });
+    await expect(full).rejects.toThrow(ValidationError);
   });
 });

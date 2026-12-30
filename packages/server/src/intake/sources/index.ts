@@ -12,6 +12,7 @@ import './google_sheets.ts';
 import './google_contacts.ts';
 import './microsoft_contacts.ts';
 
+export type { Cell, SourceBundle, SourceTable } from '@erp/intake';
 export { readAnswer } from './answer.ts';
 export { cellOf, choiceCell, cleanText, isoTime, joinFields, uniqueColumns } from './cells.ts';
 export * from './define.ts';
@@ -30,5 +31,4 @@ export {
   type SliceResult,
   type SourceQuestions,
 } from './run.ts';
-export type { Cell, SourceBundle, SourceTable } from './table.ts';
 export { type NextWait, nextWait } from './wait.ts';

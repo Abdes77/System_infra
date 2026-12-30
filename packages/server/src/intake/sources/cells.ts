@@ -2,8 +2,9 @@
 // From a vendor's values to cells (docs/design/part-40-sources.md section 4, "Rules every source
 // obeys", with V3, V8 and V11 of part-40-sources-review.md). Pure, and nothing here throws,
 // whatever it is given: the values come from outside.
+
+import type { Cell } from '@erp/intake';
 import { type Paged, SOURCE_LIMITS, type SourceField, type SourceNotice } from './define.ts';
-import type { Cell } from './table.ts';
 
 const listOf = <T>(value: readonly T[]): readonly T[] => (Array.isArray(value) ? value : []);
 

@@ -360,6 +360,22 @@ describe('intake.files.start and complete', () => {
     expect(await refused({ size: FILE_BYTES })).toBe('answered');
   });
 
+  it('files refused: a project of a connection takes none, by nobody, and a closed one says closed', async () => {
+    const projectId = await project();
+    const before = await counts(projectId);
+    await sql(
+      ws,
+      `update tenant.intake_projects set source_kind = 'connector', connection_id = $3::uuid
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [projectId, newId()],
+    );
+    const start = async () => refusalOf(await as(ws, 'files.start', announce(projectId)));
+    expect(await start()).toBe('CONFLICT not_a_files_project');
+    expect(await counts(projectId)).toEqual(before);
+    await setState(projectId, 'closed');
+    expect(await start()).toBe('CONFLICT project_closed');
+  });
+
   it('a project takes 20 sources: of two starts at once for the last place one is refused', async () => {
     const projectId = await project();
     const first = await start(projectId);

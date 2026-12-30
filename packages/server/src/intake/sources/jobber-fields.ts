@@ -14,9 +14,9 @@
 // saved fields is not guessed. A definition renamed, added or cut after the fields were saved cannot
 // be seen here.
 import type { Json, JsonObject } from '@erp/config';
+import type { Cell } from '@erp/intake';
 import { cellOf, choiceCell, cleanText, hasOption, isoTime } from './cells.ts';
 import { SOURCE_LIMITS, type SourceField, type SourceNotice } from './define.ts';
-import type { Cell } from './table.ts';
 
 export type CustomKind = 'TEXT' | 'NUMERIC' | 'TRUE_FALSE' | 'AREA' | 'DROPDOWN' | 'LINK';
 

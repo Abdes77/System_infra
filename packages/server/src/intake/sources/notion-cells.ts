@@ -9,10 +9,10 @@
 // of a column cut at 25 are `gaps`; their notice stands in the row until `fill` closes the gap.
 import { parseUrl } from '@erp/egress';
 import { fromLocal } from '@erp/formula/dates';
+import type { Cell } from '@erp/intake';
 import { cellOf, choiceCell, cleanText, hasOption, isoTime, uniqueColumns } from './cells.ts';
 import { SOURCE_LIMITS, type SourceField, type SourceNotice } from './define.ts';
 import { groupsOf, isPropertyId, uuidOf } from './notion-ids.ts';
-import type { Cell } from './table.ts';
 
 /** An answer that is not of the vendor's shape; the source makes it `bad_answer`. */
 export class NotionShapeError extends Error {

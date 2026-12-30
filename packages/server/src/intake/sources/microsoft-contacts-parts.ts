@@ -4,10 +4,10 @@
 // whatever it is given, for every value comes from outside. A place and a mark hold ids, numbers,
 // codes and Microsoft's tokens only, never a text a person wrote.
 import type { JsonObject } from '@erp/config';
+import type { Cell } from '@erp/intake';
 import { z } from 'zod';
 import { cellOf, choiceCell, cleanText, isoTime } from './cells.ts';
 import type { SourceField } from './define.ts';
-import type { Cell } from './table.ts';
 
 const isObject = (value: unknown): value is JsonObject =>
   value !== null && typeof value === 'object' && !Array.isArray(value);

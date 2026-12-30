@@ -1,11 +1,12 @@
 // The pure part of the source `google_sheets` (step TIMPVGS06): a pasted link to an id, the header
 // of a tab, the columns with their types, and a cell of Google's answer to our text. No call is made
 // here and nothing throws: every value comes from outside. What is lost is counted, never guessed.
+
+import type { Cell } from '@erp/intake';
 import { isValidTimeZone, zonedInstant } from '@erp/scheduling';
 import { columnLetters, type SheetCell } from '../../connectors/types/google.ts';
 import { cellOf, cleanText, isoTime } from './cells.ts';
 import { SOURCE_LIMITS, type SourceField, type SourceNotice } from './define.ts';
-import type { Cell } from './table.ts';
 
 /** A row of a sheet as the connector gives it; `null` (or a hole) is an empty cell. */
 export type SheetRow = readonly (SheetCell | null)[];
