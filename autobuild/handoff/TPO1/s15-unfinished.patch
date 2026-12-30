@@ -1,4 +1,4 @@
-From bb7f0192d764ad7b7ff132b6f3e3335729f72d31 Mon Sep 17 00:00:00 2001
+From 5af54ce9f25390f54af5a65489f5e5a79837e848 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 18:45:07 +0000
 Subject: [PATCH 1/4] TPO1S09b: build
@@ -61,7 +61,7 @@ index 84302d0a7f..d0d1e278a7 100644
  }
 diff --git a/autobuild/reports/TPO1S09b.md b/autobuild/reports/TPO1S09b.md
 new file mode 100644
-index 0000000000..391cfec092
+index 0000000000..c9a4643b5e
 --- /dev/null
 +++ b/autobuild/reports/TPO1S09b.md
 @@ -0,0 +1,88 @@
@@ -142,7 +142,7 @@ index 0000000000..391cfec092
 +
 +Existing code: nothing generic was built, so nothing was searched. Used what is installed: esbuild, postgres, pg-boss through `openQueue`.
 +
-+Open points: KPO15 and KPO11 are not measured, not recorded, and their SQL has never run.
++Open points: when this was written KPO15 and KPO11 had not been measured; both were measured and recorded in the review (docs/KPI_LOG.md, both 0).
 +Open points: KPO11 will probably be red for `missing_right` (seed 5811, history 174 first) until `pages_show_list` counts for Instagram too.
 +Open points: KPO11 may miss its floor of 30 killed runs (27 are certain); then more kills in the histories, not a lower floor.
 +For Fable: is `pages_show_list` to be needed for Instagram channels as well? Without it the list that a loss is read from is not whole.
@@ -5206,7 +5206,7 @@ base-commit: 3e3773364b9d77b8aceea56053cc7c0bf2854856
 2.43.0
 
 
-From be0be495dcae2e02bd447c1452a273a2183cbbe8 Mon Sep 17 00:00:00 2001
+From 362c00979803971ccba494728612e691ec0f8921 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 18:45:07 +0000
 Subject: [PATCH 2/4] TPO1S09b: review
@@ -6571,7 +6571,7 @@ index 0a7f1c57db..7bcf4ada20 100644
 2.43.0
 
 
-From ced7298aac74577837e1cf5ff9d54af08c58dd02 Mon Sep 17 00:00:00 2001
+From 4d49af3066cac27501cdfc01c57dcc8a5c5a46da Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 18:35:39 +0000
 Subject: [PATCH 3/4] TPO1S15: build
@@ -12373,7 +12373,7 @@ index 2a0475824a..7c5f1e0d3d 100644
 2.43.0
 
 
-From 02698b75e3c0e53b6fd6a753372c2a793cfac0e4 Mon Sep 17 00:00:00 2001
+From 276e4422f66f144c197e963d0307fba06a86416b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 18:35:39 +0000
 Subject: [PATCH 4/4] TPO1S15: review
