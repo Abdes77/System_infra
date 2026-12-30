@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "ccac4bdbf293fbf1d29dc36a7d11b17f36a324b2",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-30T05:07:02Z"
   },
   "steps": {
@@ -220,7 +220,7 @@
     "T18LS25",
     "T18LS26"
   ],
-  "watchdog": "trig_01VnSaHQXuko6ydyQYqNT4x3",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T07:24:11Z",
-  "taken_over_at": "2026-12-29T21:24:10Z"
+  "taken_over_at": "2026-12-30T05:08:03Z"
 }
