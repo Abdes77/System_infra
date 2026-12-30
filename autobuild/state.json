@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T07:24:08Z",
   "runner": "01Mqro96LKLFhCFeRvy1z3Lg",
   "lean": true,
-  "current": {
-    "id": "T18LS14",
-    "phase": "review",
-    "attempt": 1,
-    "base": "774d3b8101845265b1e91185d39b7fe62857c25d",
-    "issued": false,
-    "issued_at": "2026-12-30T20:59:32Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T18LS01": {
       "status": "done",
@@ -158,11 +149,15 @@
       "attempts": 0
     },
     "T18LS14": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "node autobuild/steps/t18l-checks.mjs beside packages/server/test/ledger packages/api-contract packages/server/test/billing-stage packages/server/test/procedures packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts packages/server/test/assistant packages/i18n"
-      ]
+      ],
+      "done_at": "2026-12-30T21:38:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T18LS15": {
       "status": "todo",
