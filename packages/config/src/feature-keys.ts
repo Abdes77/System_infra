@@ -114,6 +114,9 @@ const KEYS = [
   'intake.monday',
   'intake.documents',
   'assistant.share',
+  'intake.google_sheets',
+  'intake.google_contacts',
+  'intake.microsoft_contacts',
 ] as const;
 
 export type FeatureKey = (typeof KEYS)[number];
