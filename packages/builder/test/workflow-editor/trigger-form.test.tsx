@@ -475,7 +475,7 @@ describe('a button', () => {
 
   it('says a role that is gone at the roles', async () => {
     await open({ kind: 'button', roles: [id(99)] });
-    await words('Something it names no longer exists.');
+    await words('Something it names no longer exists, or you may not see it.');
   });
 });
 
@@ -679,7 +679,7 @@ describe('the drawer', () => {
     const issue = { path: 'trigger.typeId', code: 'missing_ref' };
     const check = vi.fn(async () => ({ issues: [issue], features: [] as string[] }));
     await open(record, {}, { check });
-    const gone = 'Something it names no longer exists.';
+    const gone = 'Something it names no longer exists, or you may not see it.';
     await words(gone);
     check.mockRejectedValueOnce(new Error('server words'));
     await click(box('updated'));

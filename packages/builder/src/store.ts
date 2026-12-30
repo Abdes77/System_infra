@@ -14,6 +14,7 @@ import {
 } from '@erp/config';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DraftIssue, DraftSource, DraftState } from './source.ts';
+import { onlyOthers } from './workflow-editor/right-words.ts';
 
 export interface PageObject {
   id: string;
@@ -70,6 +71,8 @@ export interface DraftStore {
   setInvalid(source: string, invalid: boolean, pageId?: string): void;
   flush(): Promise<void>;
   publish(note?: string): Promise<boolean>;
+  /** Empties `refused` and `refusedCode`: for a success the store did not make (a rollback). */
+  forgetRefusal(): void;
   discard(): Promise<boolean>;
   reload(): Promise<void>;
 }
@@ -354,7 +357,8 @@ export function useDraftStore(
         } catch (e) {
           if (onRefused) onRefused(e);
           else {
-            setError(describeError(e));
+            const left = onlyOthers(e, liveObjects(now));
+            setError(left === null ? null : describeError(left));
             setRefusal(refusalOf(e));
           }
           try {
@@ -423,9 +427,15 @@ export function useDraftStore(
         await sourceRef.current.publish(now, note);
       } catch (e) {
         await reload();
-        setError(
-          describeError(e, (issue) => issueTextRef.current?.(issue, liveObjects(stateRef.current))),
-        );
+        // What a workflow card says is not said a second time in the line.
+        const left = onlyOthers(e, liveObjects(stateRef.current));
+        if (left !== null) {
+          setError(
+            describeError(left, (issue) =>
+              issueTextRef.current?.(issue, liveObjects(stateRef.current)),
+            ),
+          );
+        }
         setRefusal(refusalOf(e));
         return false;
       }
@@ -487,6 +497,7 @@ export function useDraftStore(
     setInvalid,
     flush,
     publish,
+    forgetRefusal: () => setRefusal(NOT_REFUSED),
     discard,
     reload,
   };

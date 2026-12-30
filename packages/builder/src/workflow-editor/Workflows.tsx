@@ -1,6 +1,6 @@
 // The section "Workflows": the draft's workflows, a new one, duplicate, on and off, remove. Every
-// change goes to the draft through `store.applyOps`. Which workflow is open is kept here; its page
-// takes the place of the list.
+// change goes to the draft through `store.applyOps`. Which workflow is open is kept by the builder; its
+// page takes the place of the list.
 
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
@@ -47,11 +47,10 @@ function useReadOnly(): boolean {
 
 export function Workflows() {
   const { t, i18n } = useTranslation('workflowEditor');
-  const { store } = useBuilder();
+  const { store, openWorkflowId: openId, openWorkflow: setOpenId } = useBuilder();
   const prefix = useKeyPrefix();
   const readOnly = useReadOnly();
   const locked = readOnly || store.saving;
-  const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [said, setSaid] = useState('');

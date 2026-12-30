@@ -231,7 +231,9 @@ describe('Condition', () => {
       issues: [{ path: `steps.${S1}.when`, code: 'missing_ref' }],
     });
     const input = slot(form.host, 'formula-input');
-    expect(input?.textContent).toContain('Something it names no longer exists.');
+    expect(input?.textContent).toContain(
+      'Something it names no longer exists, or you may not see it.',
+    );
     expect(slot(form.host, 'formula-full')?.textContent).toBe(
       'A formula may have at most 4,000 characters.',
     );
@@ -293,7 +295,7 @@ describe('Create a record', () => {
     expect(options(picker(form.host, 'Field 1'))[0]).toContain('(not found)');
     expect(area(form.host, 'Value for an unknown field').value).toBe('1');
     expect(form.host.querySelector('[data-slot="value-row"]')?.textContent).toContain(
-      'Something it names no longer exists.',
+      'Something it names no longer exists, or you may not see it.',
     );
     expect(slot(form.host, 'value-unused')?.textContent).toBe(
       'Total gets its value by itself, so what is written here is not used.',
@@ -363,7 +365,9 @@ describe('Create a record', () => {
       ],
     });
     expect(slot(form.host, 'save-as')?.textContent).toContain('This name is already in use.');
-    expect(form.host.textContent).toContain('Something it names no longer exists.');
+    expect(form.host.textContent).toContain(
+      'Something it names no longer exists, or you may not see it.',
+    );
   });
 
   it('says which later steps use a name that is renamed', async () => {
@@ -546,7 +550,7 @@ describe('Change a record', () => {
     expect(area(form.host, 'Which record of this type').value).toBe('x');
     expect(area(form.host, 'Value for Name').value).toBe('"n"');
     expect(slot(form.host, 'formula-input')?.textContent).toContain(
-      'Something it names no longer exists.',
+      'Something it names no longer exists, or you may not see it.',
     );
     expect(form.changes).toEqual([]);
     await typeFormula(area(form.host, 'Value for Name'), '"m"');
@@ -620,7 +624,7 @@ describe('Wait', () => {
     expect(hasControl(form.host, 'Number')).toBe(false);
     expect(area(form.host, 'Date').value).toBe('today');
     expect(slot(form.host, 'formula-input')?.textContent).toContain(
-      'Something it names no longer exists.',
+      'Something it names no longer exists, or you may not see it.',
     );
     expect(form.changes).toEqual([]);
   });

@@ -166,7 +166,11 @@ describe('the problems of a formula', () => {
 
   it.each<[string, WorkflowIssue, string]>([
     ['a code it does not know', { path, code: 'brand_new', from: 0, to: 4 }, general],
-    ['one without a place', { path, code: 'missing_ref' }, 'Something it names no longer exists.'],
+    [
+      'one without a place',
+      { path, code: 'missing_ref' },
+      'Something it names no longer exists, or you may not see it.',
+    ],
   ])('says %s in our words, tied to the input', async (_name, issue, words) => {
     const host = await show(checkOf([issue]), draw);
     expect(times(words)).toBe(1);
@@ -192,15 +196,17 @@ describe('the problems of a formula', () => {
     expect(messages(host)).toEqual([
       UNKNOWN,
       'This part has a type the formula cannot use here, for example text where a number is needed.',
-      'Something it names no longer exists.',
+      'Something it names no longer exists, or you may not see it.',
     ]);
-    expect(describedBy(area(host))).toContain('Something it names no longer exists.');
+    expect(describedBy(area(host))).toContain(
+      'Something it names no longer exists, or you may not see it.',
+    );
     expect(describedBy(area(host))).toContain(UNKNOWN);
   });
 
   it('stays marked wrong and tied while the editor draws its own marks anew', async () => {
     const ours = { path, code: 'missing_ref' };
-    const words = 'Something it names no longer exists.';
+    const words = 'Something it names no longer exists, or you may not see it.';
     const host = await show(checkOf([{ path, code: 'unknown_name', from: 0, to: 4 }, ours]), draw);
     // The editor's own problem goes: it writes `aria-invalid="false"`, and ours is still there.
     await show(checkOf([ours]), draw);

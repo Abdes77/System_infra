@@ -15,8 +15,11 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { canPublish } from '../access.ts';
 import { useBuilder } from '../context.tsx';
-import type { VersionEntry } from '../source.ts';
+import type { DraftIssue, VersionEntry } from '../source.ts';
 import { describeError, objectName, publishIssueText } from '../store.ts';
+import { workflowValidationIssues } from '../workflow-editor/issues.ts';
+import { PublishRefusal } from '../workflow-editor/PublishRefusal.tsx';
+import { onlyOthers } from '../workflow-editor/right-words.ts';
 
 const NOTE_MAX = 500;
 
@@ -31,6 +34,8 @@ export function VersionsSection() {
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false);
   const [done, setDone] = useState<number | null>(null);
+  // What the last rollback was refused for; null: the cards are those of a refused publish.
+  const [refused, setRefused] = useState<readonly DraftIssue[] | null>(null);
   const supported = source.versions !== undefined && source.rollback !== undefined;
   const baseVersion = store.state?.baseVersion;
 
@@ -48,6 +53,9 @@ export function VersionsSection() {
   useEffect(() => {
     void load();
   }, [load, baseVersion]);
+
+  // A later publish or change speaks for itself.
+  useEffect(() => setRefused(null), [store.refused]);
 
   if (!supported) {
     return (
@@ -78,19 +86,25 @@ export function VersionsSection() {
       await store.flush();
       await source.rollback(toVersion, note.trim() === '' ? undefined : note.trim());
       setError(null);
+      setRefused(null);
+      store.forgetRefusal();
       setDone(toVersion);
       choose(null);
       await store.reload();
       await load();
     } catch (e) {
+      setRefused(workflowValidationIssues(e));
+      const left = onlyOthers(e, store.objects);
       setError(
-        describeError(e, (issue) =>
-          publishIssueText(
-            (key, values) => t(key, { ...values }),
-            issue,
-            (id) => objectName(store.objects, id, i18n.language),
-          ),
-        ),
+        left === null
+          ? null
+          : describeError(left, (issue) =>
+              publishIssueText(
+                (key, values) => t(key, { ...values }),
+                issue,
+                (id) => objectName(store.objects, id, i18n.language),
+              ),
+            ),
       );
     } finally {
       setWorking(false);
@@ -101,6 +115,7 @@ export function VersionsSection() {
     <div data-slot="versions" className="flex flex-col gap-3">
       <h2 className="m-0 text-lg font-semibold">{t('versions.title')}</h2>
       <p className="m-0 text-sm text-muted-foreground">{t('versions.hint')}</p>
+      <PublishRefusal refused={refused ?? store.refused} />
       {error ? (
         <p role="alert" data-slot="versions-error" className="text-sm text-destructive">
           {error}

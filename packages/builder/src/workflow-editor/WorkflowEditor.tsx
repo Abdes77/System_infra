@@ -18,6 +18,7 @@ import { type FormLookups, FormLookupsProvider, LocalizedTextEditor } from '../f
 import { rolesOf } from '../roles-editor/model.ts';
 import { EditorDrawer } from './EditorDrawer.tsx';
 import { FeatureOff } from './FeatureOff.tsx';
+import { HiddenNotice } from './HiddenNotice.tsx';
 import { coveredText, issueText } from './issue-text.ts';
 import type { WorkflowListRow } from './list.ts';
 import { workflowNameOk } from './NewWorkflow.tsx';
@@ -174,6 +175,7 @@ export function WorkflowEditor({ row, body, lookups, ...props }: WorkflowEditorP
               onRemoveWorkflow={props.onRemove}
             />
           ) : null}
+          <HiddenNotice body={body} />
           <Problems
             check={check}
             body={body}

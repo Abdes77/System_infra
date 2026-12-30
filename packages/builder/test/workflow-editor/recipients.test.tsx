@@ -328,10 +328,12 @@ describe('roles, record and limit', () => {
       },
     );
     expect(form?.host.querySelector(`[data-user-id="${ANNA}"]`)?.textContent).toContain(
-      'Something it names no longer exists.',
+      'Something it names no longer exists, or you may not see it.',
     );
     const roles = group(form?.host as HTMLElement, 'Tell: roles');
-    expect(roles.nextElementSibling?.textContent).toBe('Something it names no longer exists.');
+    expect(roles.nextElementSibling?.textContent).toBe(
+      'Something it names no longer exists, or you may not see it.',
+    );
     expect(record().textContent).toContain(
       'Something is missing or has a form that is not allowed.',
     );

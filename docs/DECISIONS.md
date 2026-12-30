@@ -16555,3 +16555,8 @@ The corrections of the payment events after their required review (R14c), decide
 ## Track TUI04: main 13d894911d merged after S09a (30 December 2026)
 
 - TUI04: from S09b on, a green run of GitHub on the draft pull request of the track takes the place of the local full verify of a step (order 1031); `autobuild/steps/tui04-checks.mjs` accepts it only when the commit holds exactly the code of the tree and every job is green. S09b and S09c are built and reviewed as one step (order 1031, point 2: same package, both small).
+- TUI04S09b: a card says `run_as_exceeds`, `invalid_formula`, `missing_ref` and `feature_off` at a workflow of the draft, and `too_many_active`; every other issue, also one of a workflow the draft no longer has, keeps the builder's general line.
+- TUI04S09b: the text of `too_many_active` names the limit in words without its number, which the builder is not given; a `DraftStore.forgetRefusal` was added so that a rollback that succeeds takes the cards of an earlier refusal away.
+- TUI04S09b: `workflowEditor:issue.missing_ref` now reads "… or you may not see it"; the existing tests that expect the old sentence expect the new one.
+- TUI04S09c: the notice asks for the person's view of the draft only when the role's conditions name a field, and counts only fields the draft has; two draft problems of one workflow that read the same are said once.
+- TUI04S09b: which refusals the cards and the general line say, and the note of the section "Workflows" does not, is decided by the code and by the object the problem stands at: a `feature_off` a card says was said twice, and a `type_changed` of a field was called a wrong form of the workflow there.

@@ -127,13 +127,19 @@ describe('Send an e-mail', () => {
         { path: `steps.${S1}.to`, code: 'invalid_shape' },
       ],
     });
-    expect(group(f.host, 'Text').textContent).toContain('Something it names no longer exists.');
+    expect(group(f.host, 'Text').textContent).toContain(
+      'Something it names no longer exists, or you may not see it.',
+    );
     expect(slot(f.host, 'email-to')?.textContent).toContain(
       'Something is missing or has a form that is not allowed.',
     );
     const rows = f.host.querySelectorAll('[data-slot="address-row"]');
-    expect(rows[1]?.textContent).toContain('Something it names no longer exists.');
-    expect(rows[0]?.textContent).not.toContain('Something it names no longer exists.');
+    expect(rows[1]?.textContent).toContain(
+      'Something it names no longer exists, or you may not see it.',
+    );
+    expect(rows[0]?.textContent).not.toContain(
+      'Something it names no longer exists, or you may not see it.',
+    );
     expect(group(f.host, 'Subject').textContent).toContain(
       'Something is longer or larger than allowed.',
     );
@@ -310,9 +316,11 @@ describe('Ask for approval', () => {
     const problem = document.getElementById(due(f.host).getAttribute('aria-describedby') ?? '');
     expect(problem?.textContent).toBe('Something is missing or has a form that is not allowed.');
     expect(group(f.host, 'If nobody has decided by then, also ask').textContent).toContain(
-      'Something it names no longer exists.',
+      'Something it names no longer exists, or you may not see it.',
     );
-    expect(group(f.host, 'Ask').textContent).not.toContain('Something it names no longer exists.');
+    expect(group(f.host, 'Ask').textContent).not.toContain(
+      'Something it names no longer exists, or you may not see it.',
+    );
   });
 
   it('shows a loaded step unchanged and says problems at the approvers', async () => {

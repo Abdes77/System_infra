@@ -45,11 +45,6 @@ const CASES: [string, unknown, string][] = [
     'format',
   ],
   ['an unknown code', refusal('SOMETHING_NEW'), 'general'],
-  [
-    "a refusal of the publish check, which is no matter of a body's form",
-    refusal('VALIDATION', { issues: [{ path: `objects.${ON_DEAL}`, code: 'run_as_exceeds' }] }),
-    'general',
-  ],
 ];
 
 describe('a refused change', () => {
@@ -74,6 +69,28 @@ describe('a refused change', () => {
     source.refuse = null;
     await press((await openMenu(host, 'a_deal'))('Turn off'), 'Enter');
     expect(host.querySelector('[data-slot="workflow-refused"]')).toBeNull();
+  });
+
+  // What the publish check raises for a workflow is said by its card, with no second note.
+  it('a refusal of the publish check is said by the card of its workflow alone', async () => {
+    const source = memorySource();
+    const opened = await openWorkflows({ source });
+    view = opened.view;
+    const host = opened.host;
+    source.refuse = refusal('VALIDATION', {
+      issues: [{ path: `objects.${ON_DEAL}`, code: 'run_as_exceeds' }],
+    });
+    await press((await openMenu(host, 'a_deal'))('Turn off'), 'Enter');
+    const card = host.querySelector('[data-slot="refused-workflow"]');
+    expect(card?.textContent).toContain('Tell sales');
+    expect(host.querySelector('[data-slot="workflow-refused"]')).toBeNull();
+    expect(host.querySelector('[data-slot="builder-error"]')).toBeNull();
+    for (const part of [SERVER_ENGLISH, 'objects.', 'run_as_exceeds', ON_DEAL]) {
+      expect(host.textContent).not.toContain(part);
+    }
+    source.refuse = null;
+    await press((await openMenu(host, 'a_deal'))('Turn off'), 'Enter');
+    expect(host.querySelector('[data-slot="publish-refusal"]')).toBeNull();
   });
 
   it('keeps the new workflow dialog and what was typed, and says it there', async () => {

@@ -445,7 +445,9 @@ describe('Call a connected system', () => {
     expect(slot(f.host, 'connection-note')?.textContent).toBe(
       'This connection is not there any more. Choose another one.',
     );
-    expect(f.host.textContent).toContain('Something it names no longer exists.');
+    expect(f.host.textContent).toContain(
+      'Something it names no longer exists, or you may not see it.',
+    );
     expect(slot(f.host, 'other-input')?.textContent).toContain('method: GET');
     expect(slot(f.host, 'input-remove')).toBeNull();
     expect(f.changes).toEqual([]);

@@ -158,7 +158,7 @@ describe('whose rights', () => {
         },
         { timeout: 10_000 },
       );
-    await says('Something it names no longer exists.');
+    await says('Something it names no longer exists, or you may not see it.');
     check.mockRejectedValueOnce(new Error('server words'));
     await setValue(role(), SALES);
     await says('The check for problems did not work.');
@@ -166,7 +166,7 @@ describe('whose rights', () => {
     expect(role()?.value).toBe(SALES);
     await press(slot('drawer-check-failed')?.querySelector('button'), 'Enter');
     expect(slot('drawer-check-failed')).toBeNull();
-    await says('Something it names no longer exists.');
+    await says('Something it names no longer exists, or you may not see it.');
   });
 
   it('a save of the rights leaves every other member as it was', async () => {
@@ -197,7 +197,9 @@ describe('whose rights', () => {
     await vi.waitFor(
       async () => {
         await settle();
-        expect(drawer().textContent).toContain('Something it names no longer exists.');
+        expect(drawer().textContent).toContain(
+          'Something it names no longer exists, or you may not see it.',
+        );
       },
       { timeout: 10_000 },
     );

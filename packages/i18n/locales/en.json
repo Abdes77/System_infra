@@ -6284,7 +6284,7 @@
       "unknown_name": "The record it names is not known at this place.",
       "run_as_required": "A schedule or an incoming call must run with the rights of a role.",
       "trigger_needs_type": "The record type that starts it does not exist.",
-      "missing_ref": "Something it names no longer exists."
+      "missing_ref": "Something it names no longer exists, or you may not see it."
     },
     "trigger": {
       "edit": "Change what starts it",
@@ -6663,6 +6663,60 @@
       "addFormula": "Add a formula",
       "formulaName": "Formula {{n}}",
       "full": "A step can name at most {{max}} people, roles and record fields together."
+    },
+    "refusal": {
+      "title": "Nothing was published",
+      "tooMany": "Too many workflows would be on: this workspace has a limit on how many may be on at the same time. Turn some off, then try again.",
+      "run_as_exceeds": "It would do or read more than you may. Somebody who may do all of this can publish it:",
+      "exceeds": "It would do or read more than you may. Somebody with those rights can publish it.",
+      "invalid_formula": "A formula in it does not work, or uses something you may not see. Somebody who may see it can publish it.",
+      "missing_ref": "Something it names no longer exists, or you may not see it.",
+      "featureOff": "It needs a function that is switched off for this workspace.",
+      "where": "Look {{places}}.",
+      "unreadable": "Not all of what is wrong can be shown here.",
+      "open": "Open the workflow"
+    },
+    "right": {
+      "grant": "The permission “{{grant}}”",
+      "named": "“{{name}}”",
+      "field": "the field “{{name}}”",
+      "unseen": "something you may not see",
+      "system": {
+        "id": "which record it is",
+        "createdAt": "when the record was created",
+        "createdBy": "who created the record",
+        "updatedAt": "when the record was saved",
+        "updatedBy": "who saved the record"
+      },
+      "action": {
+        "read": "To read records of {{type}}",
+        "create": "To create records of {{type}}",
+        "update": "To change records of {{type}}",
+        "delete": "To delete records of {{type}}"
+      },
+      "hidden": "To see {{field}} of {{type}}",
+      "hiddenFor": {
+        "read": "To see {{field}} of {{type}}, which decides which records the role may read",
+        "create": "To see {{field}} of {{type}}, which decides which records the role may create",
+        "update": "To see {{field}} of {{type}}, which decides which records the role may change",
+        "delete": "To see {{field}} of {{type}}, which decides which records the role may delete"
+      },
+      "readonly": "To change {{field}} of {{type}}",
+      "write": {
+        "create": "To create records without any condition, {{place}}",
+        "update": "To read and change records without any condition, {{place}}"
+      },
+      "writeField": "To write {{field}}, {{place}}",
+      "read": "To read {{field}} of every record of {{type}}, {{place}}",
+      "readAny": "To read on every record something you may not see, {{place}}",
+      "place": {
+        "trigger": "in what starts it",
+        "step": "in the step “{{step}}”",
+        "workflow": "in this workflow"
+      }
+    },
+    "hidden": {
+      "notice": "The role it runs with chooses records by something you may not see. Publishing a change to this workflow, even only of its name, can be refused; somebody who may see it can publish it."
     }
   },
   "sharing": {

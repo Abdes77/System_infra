@@ -365,7 +365,9 @@ describe('what the tree draws', () => {
     await press((await openMenu(opened.host, 'w'))('Open'), 'Enter');
     await vi.waitFor(async () => {
       await settle();
-      expect(part(s(1), 'step-issues')?.textContent).toBe('Something it names no longer exists.');
+      expect(part(s(1), 'step-issues')?.textContent).toBe(
+        'Something it names no longer exists, or you may not see it.',
+      );
     });
   });
 });

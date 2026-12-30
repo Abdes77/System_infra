@@ -16,6 +16,9 @@ import { type BuilderSection, defaultSections } from './sections.ts';
 import { type BuilderApi, type DraftSource, tenantSource } from './source.ts';
 import { objectName, publishIssueText, useDraftStore } from './store.ts';
 import { themeColorsOf } from './theme-editor/model.ts';
+import { DraftProblems, otherDraftIssues } from './workflow-editor/DraftProblems.tsx';
+import { PublishRefusal } from './workflow-editor/PublishRefusal.tsx';
+import { isPublishRefusal } from './workflow-editor/right-words.ts';
 
 export interface BuilderProps {
   api: BuilderApi;
@@ -56,6 +59,13 @@ export function Builder({
   const [newBlockType, setNewBlockType] = useState('');
   const [sectionKey, setSectionKey] = useState(sections[0]?.key ?? '');
   const [previewing, setPreviewing] = useState(false);
+  const [openWorkflowId, setOpenWorkflowId] = useState<string | null>(null);
+  const openWorkflow = (id: string | null) => {
+    setOpenWorkflowId(id);
+    if (id === null) return;
+    setSectionKey('workflows');
+    setPreviewing(false);
+  };
   const previewApi = useMemo(
     () => givenPreviewApi ?? previewApiFor?.({}),
     [givenPreviewApi, previewApiFor],
@@ -92,6 +102,8 @@ export function Builder({
   // The colours of the draft's theme, for the preview.
   const themeColors = useMemo(() => themeColorsOf(store.objects), [store.objects]);
   const publishes = state ? mayPublish(state.grants) : false;
+  // The problems of workflows are said by name in their own list.
+  const otherIssues = otherDraftIssues(state?.issues ?? [], store.objects);
   const blocked = store.invalid.size > 0;
   const canPublish =
     state?.open === true && !store.saving && !blocked && (state?.issues.length ?? 0) === 0;
@@ -118,6 +130,8 @@ export function Builder({
         features,
         pageId,
         setPageId,
+        openWorkflowId,
+        openWorkflow,
         newBlockType,
         setNewBlockType,
         keyPrefix: own.keyPrefix,
@@ -183,7 +197,13 @@ export function Builder({
             </nav>
           ) : null}
 
-          {store.error && (previewing || section?.key !== 'workflows') ? (
+          {section?.key === 'versions' && !previewing ? null : (
+            <PublishRefusal refused={store.refused} />
+          )}
+          {store.error &&
+          (previewing ||
+            section?.key !== 'workflows' ||
+            isPublishRefusal(store.refused, store.objects)) ? (
             <p role="alert" data-slot="builder-error" className="text-sm text-destructive">
               {store.error}
             </p>
@@ -193,11 +213,12 @@ export function Builder({
               {t('invalidSettings')}
             </p>
           ) : null}
-          {state.issues.length > 0 ? (
+          <DraftProblems />
+          {otherIssues.length > 0 ? (
             <div role="alert" data-slot="draft-issues" className="text-sm text-destructive">
               <p className="m-0 font-medium">{t('issuesTitle')}</p>
               <ul className="m-0 list-disc ps-5">
-                {state.issues.map((i) => (
+                {otherIssues.map((i) => (
                   <li key={`${i.path}:${i.code}`}>
                     <IssueText issue={i} objects={store.objects} />
                   </li>
