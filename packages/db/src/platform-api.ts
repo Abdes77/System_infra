@@ -4,7 +4,10 @@
 import postgres from 'postgres';
 import { markInTransaction } from './connection-failure.ts';
 import type {
+  AdsAlarmCode,
+  AdsFundsAlarmCode,
   AdsManager,
+  AdsPlatformKey,
   AutomationStateRow,
   BillingAdvance,
   BillingDuplicate,
@@ -1543,6 +1546,10 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       return ((r as Row).preset as string | null) ?? null;
     },
+    async ads_fee_of(planKey) {
+      const r = await first('select platform_api.ads_fee_of($1::text) as fee_bp', [planKey]);
+      return ((r as Row).fee_bp as number | null) ?? null;
+    },
     async knowledge_playbook_published(segment) {
       const r = await first(
         'select version, document from platform_api.knowledge_playbook_published($1::text)',
@@ -1740,7 +1747,11 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async ads_hold_clear(platform, account) {
       await rows('select platform_api.ads_hold_clear($1::text, $2::text)', [platform, account]);
     },
-    async ads_alarm_note(platform, tenantId, code) {
+    async ads_alarm_note(
+      platform: AdsPlatformKey | 'stripe',
+      tenantId: string | null,
+      code: AdsAlarmCode | AdsFundsAlarmCode,
+    ) {
       await rows('select platform_api.ads_alarm_note($1::text, $2::uuid, $3::text)', [
         platform,
         tenantId,
