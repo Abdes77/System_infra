@@ -101,7 +101,7 @@
     "TIMPCS08",
     "TIMPCS09"
   ],
-  "watchdog": "trig_01GMj2dGKbaWUKkcwg8hSepx",
+  "watchdog": null,
   "runner_started_at": "2026-12-29T22:05:56Z",
-  "taken_over_at": "2026-12-30T08:33:01Z"
+  "taken_over_at": "2026-12-30T14:21:28Z"
 }
