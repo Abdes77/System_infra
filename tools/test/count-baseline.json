@@ -112903,7 +112903,7 @@
    "tests": 37,
    "skipped": 0,
    "names": {
-    "staff contract > has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, assistantSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers and payments": [
+    "staff contract > has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, advertisingFunds, assistantSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers, payments and automations": [
      1,
      0
     ],
@@ -164409,11 +164409,11 @@
      1,
      0
     ],
-    "the kinds of design part 38, 2.4 > keeps the change log and the feed epoch, 89 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TADS)": [
+    "the kinds of design part 38, 2.4 > keeps the change log and the feed epoch, 93 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TADS, TADY)": [
      1,
      0
     ],
-    "the kinds of design part 38, 2.4 > has 65 restore, 84 keep, two counters, nine transient and seven guard": [
+    "the kinds of design part 38, 2.4 > has 65 restore, 88 keep, two counters, nine transient and seven guard": [
      1,
      0
     ]
@@ -420427,7 +420427,7 @@
      1,
      0
     ],
-    "has the eight feature keys, and the standard plan holds none of them": [
+    "has the nine feature keys, and the standard plan holds none of them": [
      1,
      0
     ],

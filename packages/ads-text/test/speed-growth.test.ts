@@ -18,8 +18,8 @@ import { frameText } from './examples.ts';
 const LENGTH = 100_000;
 const ROUNDS = 5;
 /**
- * How many times the work of a line that of twice its length may be. Today 2.00 at most, and 2.02 of
- * memory, of which a sample is taken.
+ * How many times the work of a line that of twice its length may be. Today 2.00 at most, and 1.93 to
+ * 2.03 of memory, of which a sample is taken.
  */
 const MOST_GROWTH: Room = { code: 2.1, matching: 2.1, builtIn: 2.1, memory: 2.2 };
 /** What two fastest runs may differ by on a busy machine. */
