@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:21:44Z",
   "runner": "016VpDmo1AUKN9wahTv6R3mT",
   "lean": true,
-  "current": {
-    "id": "TUI02S08b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "0ebd4771c404aaf746d02dd35278576e6e2e4839",
-    "issued": false,
-    "issued_at": "2026-12-30T13:36:08Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI02S01": {
       "status": "done",
@@ -138,8 +129,12 @@
       "review": "applied"
     },
     "TUI02S08b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T15:31:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI02S09": {
       "status": "todo",
@@ -232,5 +227,6 @@
   ],
   "watchdog": "trig_01TiQsMnmj66FvV51NF51sbb",
   "runner_started_at": "2026-12-23T21:21:52Z",
-  "taken_over_at": "2026-12-30T01:37:21Z"
+  "taken_over_at": "2026-12-30T01:37:21Z",
+  "reason": "plan and briefs are corrected between steps after merges of main"
 }
