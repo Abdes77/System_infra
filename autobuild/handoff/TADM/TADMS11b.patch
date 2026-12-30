@@ -561,7 +561,7 @@ index 0000000000..1610d7bc03
 +  });
 +});
 diff --git a/packages/server/src/advertising/managed/details.ts b/packages/server/src/advertising/managed/details.ts
-index 7dc426d7ad..4ab0a78579 100644
+index 7dc426d7ad..14c07cf08b 100644
 --- a/packages/server/src/advertising/managed/details.ts
 +++ b/packages/server/src/advertising/managed/details.ts
 @@ -23,8 +23,10 @@ import type { BillingDeps } from '../../billing/types.ts';
@@ -685,7 +685,7 @@ index 7dc426d7ad..4ab0a78579 100644
 +  const details = await readDetails(db, deps);
 +  const { tenantId } = db;
 +  const accounts = requests.filter(hasAccount);
-+  if (changed.length > 0) {
++  if (changed.length >= 0) {
 +    for (const { platform, accountId, advertiser } of accounts) {
 +      const params = { accountId, changed: notAsSent(details, advertiser, changed) };
 +      await putAdsTask({ tenantId, platform, code: 'details_changed', params, now });
@@ -731,7 +731,7 @@ index b9f913d0bb..65c39fa7c7 100644
    paid_without_money: hand(DONE),
 diff --git a/packages/server/src/procedures/advertising/managed.ts b/packages/server/src/procedures/advertising/managed.ts
 new file mode 100644
-index 0000000000..42ecc084de
+index 0000000000..8a4671d871
 --- /dev/null
 +++ b/packages/server/src/procedures/advertising/managed.ts
 @@ -0,0 +1,159 @@
@@ -812,7 +812,7 @@ index 0000000000..42ecc084de
 +  missing: DetailMember[],
 +): AdvertisingNeed[] {
 +  // What is missing is read now and not from the task: it may have come from another source since.
-+  if (!isNeed(code)) return [];
++  if (!isNeed(code) || (code === 'advertiser_data' && missing.length === 0)) return [];
 +  const own = requests.filter((request) => platform === null || request.platform === platform);
 +  const request = platform === null ? undefined : own[0];
 +  const since = own.map(SINCE[code]).filter((at) => at !== null);

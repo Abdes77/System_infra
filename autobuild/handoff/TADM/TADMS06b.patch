@@ -1,10 +1,14 @@
 diff --git a/autobuild/reports/TADMS06b.md b/autobuild/reports/TADMS06b.md
 new file mode 100644
-index 0000000000..f57746c68d
+index 0000000000..73c7b911c0
 --- /dev/null
 +++ b/autobuild/reports/TADMS06b.md
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,148 @@
 +STATUS: DONE
++
++This step holds three small ones of one package, built and reviewed apart and closed with one full run (order 1031, point 2): TADMS06b, TADMS23c, TADMS24a.
++
++# Part TADMS06b
 +
 +TADMS06b "The extras port, and the tie to the kernel", built in lane 2, left uncommitted. No `save`, no full `pnpm verify`.
 +
@@ -39,12 +43,123 @@ index 0000000000..f57746c68d
 +- TADMS06b: `millis` and `millisOrNaN` read an instant only when the date and time of the text are those it is read as, so 30 February and 24:00 are refused.
 +
 +Lines for autobuild/FINDINGS.md: none
++
++# Part TADMS23c
++
++# TADMS23c: Leaving, the order, as rules
++
++Files: `packages/server/src/advertising/managed/leave-rules.ts`, `packages/server/test/advertising/managed/leave-rules.test.ts`. Both new. Nothing committed. Run in lane 3, so there is no `save` and no full verify.
++
++## Done when
++
++1. Every platform from the first step to `left`; each step held up by each condition, false and unknown; each time one minute before and after.
++   - `node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/leave-rules.test.ts`: exit 0, `Tests  79 passed (79)`, `tadm-checks tests: ok`.
++   - Cases: "every platform from the first step to left" (five platforms; LinkedIn also its closing on day 35), "each step is held by each of its conditions, false and unknown", "each time, one minute before and after" (3 days, 10 days of trying, 10 days of removal, 35 days, 1 hour).
++2. Called off before and after step (4) and after a failed removal; a campaign that appears in each step: "calling it off", "a campaign that appears meanwhile", same run.
++3. `idleCode`, every code alone, two at once gives the first of the order: "idleCode", same run.
++4. Attack cases: "the balance could not be read" and "a 0 that was never read", "the figures are complete but for the day of the pause", "... of another account" (older round), "deposit_stuck of another account", same run. No JSON case carries the step id TADMS23c.
++5. The plan's commands:
++   - `tadm-checks.mjs needs tadh`: exit 0, `ok`.
++   - `tadm-checks.mjs apart`: exit 0, `ok`.
++   - `tadm-checks.mjs contract`: exit 0, `ok`.
++   - `tadm-checks.mjs tests ...leave-rules.test.ts`: exit 0 (item 1).
++6. Checks:
++   - `autobuild/steps/phases.sh`: typecheck exit 0, check exit 0. Its lint was killed by the kernel for lack of memory (137) while running beside the others.
++   - `node tools/verify.mjs --only lint`, run alone on the same files: exit 0.
++   - `tadm-checks.mjs scope TADMS23c`: exit 0, `ok`.
++   - Extra: `pnpm test packages/server/test/advertising/managed`: 27 files, 1270 tests, all passed.
++
++Rule 14: nothing generic to fetch. Used `localDay` and `isTimeZone` of `@erp/money` for the day of the pause in the account's zone, `millis`, `millisOrNaN`, `DAY_MS`, `HOUR_MS` of `look-times.ts`, `PLATFORM_RULES` and `ListedTaskCode`. No new package.
++
++Deviations:
++- Choices where the brief and spec are silent are in the lines for docs/DECISIONS.md below. The reviewer should weigh the second one: at TikTok, after 10 days of trying and with the task put, the leaving goes on although the account is still usable.
++- Size: about 830 lines of code and tests, above the aim of 770. Nothing was cut.
++
++Also changed: none
++
++Provides: `packages/server/src/advertising/managed/leave-rules.ts`:
++- `nextLeaveStep(facts: LeaveFacts, now: string): LeaveAnswer`, where `LeaveAnswer = { do: LeaveStep; task: ListedTaskCode | null } | { waitFor: LeaveStep; until: string | null }`
++- `mayCancel(facts: LeaveFacts): boolean`
++- `idleCode(facts: IdleFacts): IdleCode | null`
++- types `LeaveStep`, `IdleCode`, `When = { at: string | null } | null`, `LeaveFacts`, `IdleAccount`, `IdleFacts`, `LeaveAnswer`
++
++Notes for TADMS23a and TADMS23b:
++- On `{ do: 'remove' }` with `closeSentAt` null, set `close_sent_at` first, also when there is nothing to remove.
++- A `task` in an answer: put it, then report `byHandTask: true` for the rest of this leaving, also after staff ended it. A `{ do: 'remove', task: 'close_by_hand' }` can come while nothing can be read.
++- `leadsAskedAt` has no column among the request's; the caller has to keep it (job cursor or payload).
++- `end` covers the row, the place, the Page and `left`; after it `ended: true`. `{ waitFor: 'end', until: null }` means nothing is left.
++- `idleCode`: for a tenant closed by billing, or after `force`, pass those accounts as `closed: true`.
++
++Skipped: none
++
++Lines for docs/DECISIONS.md:
++- TADMS23c: every read in `LeaveFacts` names its account and one of another account counts as not known; a balance of 0 counts only when read after the last pause and the last ended deposit and with no deposit open.
++- TADMS23c: at TikTok, after 10 days of trying (`close_tried_since`) and with `close_by_hand` put, the leaving goes on as at a platform that staff close, if `getAccount` says the account is still usable (unknown waits); the look at closed accounts closes it on day 30.
++- TADMS23c: the 10 days for a campaign that cannot be removed count from `close_sent_at` (there is no other column); one that was never sent a removal is tried before the leaving goes on; after 10 days without a complete read the task is put and the leaving still waits.
++- TADMS23c: the table also answers LinkedIn's closing 35 days after the row says `closed`; the job that sends it is TADMS24b's.
++- TADMS23c: `idleCode` fails closed (an unknown fact answers its code), and money of an account at a platform without deposits is not `money_out`.
++
++Lines for autobuild/FINDINGS.md: none here; the line stands in the review report.
++
++# Part TADMS24a
++
++# TADMS24a, the look at closed accounts: the rules
++
++Built: `packages/server/src/advertising/managed/watch-rules.ts` (pure) and `packages/server/test/advertising/managed/watch-rules.test.ts` (120 tests). Every command ran in lane 4 on the final files.
++
++## Done when
++
++- Point 24 at its borders, each platform; day 29, 30, 34, 35; grace of a billing-closed tenant: `T` = `tadm-checks tests .../watch-rules.test.ts`: `Test Files 1 passed (1), Tests 120 passed (120)`, `tadm-checks tests: ok`. The 47 and 49 hour clock is `ads_watch_note`'s (packages/db/test/ads-closed-accounts.test.ts covers it); here a failed look at 47 h and 49 h is still `ok` false.
++- `a failed reading is never "nothing spent"`: that describe block in the same run: missing, broken off, refused and late give `ok` false; 1,000 seeded orders (fast-check, seed 24, 0.9 s) give `ok` true only when all three readings came whole.
++- Microsoft's report over four runs; a cursor older than 24 hours; a campaign switched on between list and figures: in the same run.
++- Attack cases: another account's id in each answer (account, campaigns, figures, row level, stop answer, report rows, cap read back); a list and figures that never end stop at `MAX_PAGES` 50, campaigns at `MAX_CAMPAIGNS` 2,000, report polls at `MAX_POLLS` 30. "A slot of an open account cannot be made from the types": `OPEN_ACCOUNT_IS_NO_SLOT` in the source, checked by typecheck (tests are not typechecked), says that neither `AccountRef` nor `RequestRow` is an `AdsWatch`. It does not stop code from writing an `AdsWatch` by hand. No case in `attacks/*.json` names TADMS24a.
++- Requests of one quiet account: counted in the test: at most 3, at Microsoft at most 6 (a report ready at the first poll). The exceptions are under Deviations.
++- `tadm-checks needs tadh`: ok. `apart`: `59 files read`, ok. `contract`: `5 copies`, ok. `tests ...`: ok.
++- `flock .../lock/phases lane.sh run 4 autobuild/steps/phases.sh`: `typecheck: exit 0`, `lint: exit 0`, `check: exit 0`. (An earlier lint run without the lock ended with 137, out of memory: no result.)
++- `tadm-checks scope TADMS24a`: ok. `save` not run (lane).
++- Planted faults, each caught by the test and taken out again: `ok` without figures; `ok` without the list; 24 h boundary; removal in grace; closing a day early; zone not counted again; cap boundary; no second list; 34 days back; an action sent twice.
++
++Rule 14: nothing generic to search for (platform rules of our own); used what exists: `localDay` and `isTimeZone` of `@erp/money`, `millis`, `instant`, `DAY_MS` of `look-times.ts`, `fast-check`.
++
++Provides: watch-rules.ts (`nothingSeen(now): WatchSeen`; `nextStep(platform, slot, seen, now): WatchStep`; `seenAfter(platform, slot, seen, step, reply, now): WatchSeen`; `judge(platform, slot, seen, now): AdsWatchSeen`; types `WatchStep`, `SentStep`, `WatchSeen`, `WatchReply<T>`, `WatchAnswers`, `WatchAccount`, `WatchFigure`; constants `DAYS_BACK`, `MAX_PAGES`, `MAX_CAMPAIGNS`, `MAX_POLLS`, `CLOSE_AFTER_DAYS`, `OPEN_ACCOUNT_IS_NO_SLOT`)
++
++Deviations:
++- A third function `seenAfter` (and `nothingSeen`) beside the two of contract section 7: the rules that judge an answer (another account, unreadable, bounds) must live with `WatchSeen`. TADMS24b calls `nextStep`, sends, `seenAfter`, until `note`, then `judge`. A reply is a `WireAnswer`; not sent, lost or no wire is `{ ok: false, error: null }`.
++- Two steps beyond the list of the brief: `wait` (Microsoft, at least 2 minutes between polls) and `note.wrongAccount` (the caller puts `alarm_wrong_account`).
++- The order is account, list, stops, figures, cap, closing, so that a slow report delays no stop. When the figures then show spending of today or yesterday and the list had nothing to stop, the campaigns are listed once more (one more request, only on an account that spends).
++- More than 3 requests for an account that spends nothing: TikTok from day 31 (its wire takes 30 days a request) and LinkedIn from day 32 (its wire pages by 31 days) make 4; Meta makes 4 on a day it refuses the cap, and set plus read back on the day it takes it. A Microsoft report that is slow adds one request per poll.
++- Meta: a cap of the smallest amount with nothing spent counts as holding (the wire writes 1 where 0 would mean "no cap"); otherwise it would be set again every day.
++- `closeAccount` is sent only for an account the platform calls usable (not for one that is closed or suspended: the latter when it is usable again), or when an accepted closing is followed by spending on a later day.
++- A slot without a zone and without `closedAt` (billing closed, in grace) reads no figures in the look that learns the zone: the closing instant is not in `AdsWatch`; the next look, an hour later, gets `watchFrom` in the zone.
++- A cursor older than 24 hours keeps only the days seen and an accepted closing; everything else is null.
++- Size: 448 lines of code and 645 of tests, above the aim of 770; no clean cut, finished whole.
++
++Also changed: none
++
++Skipped: none
++
++## For TADMS24b and the reviewer
++
++- `ads_watch_note` makes an account due after an hour only for `running` > 0 or a failed reading. An account that was only capped is due after 20 hours, though the TADMS24b brief says an hour.
++- A TikTok account that leaving closed has no `close_ok_at` in its slot unless leaving notes it; being not usable, it is not closed again, so its look ends only when the platform no longer knows it.
++- The report's download address stays in `WatchSeen`, so in the platform's cursor; keep it out of logs.
++- At Microsoft `sendForSlot` needs the slot's parent; `judge` passes the account answer's `managerId` as `parentExternalId`.
++
++Lines for docs/DECISIONS.md:
++- TADMS24a: the look's answers are judged by a third pure function `seenAfter`; steps `wait` and `note.wrongAccount` added, because a plain `WatchSeen` in a cursor needs one place that reads answers.
++- TADMS24a: campaigns are listed and stopped before the figures, and listed once more when figures of today or yesterday show spending and nothing was to stop, so that a slow report delays no stop and a campaign switched on meanwhile is seen.
++- TADMS24a: Meta's cap of the smallest amount with nothing spent counts as holding.
++- TADMS24a: a slot without zone and closing instant reads no figures in the look that learns the zone.
++
++Lines for autobuild/FINDINGS.md: none
 diff --git a/autobuild/reports/TADMS06b.review.md b/autobuild/reports/TADMS06b.review.md
 new file mode 100644
-index 0000000000..70b0cc08e5
+index 0000000000..784a86bfe4
 --- /dev/null
 +++ b/autobuild/reports/TADMS06b.review.md
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,252 @@
++# Part TADMS06b
++
 +# TADMS06b · Review
 +
 +No changes needed.
@@ -117,6 +232,184 @@ index 0000000000..70b0cc08e5
 +  `WireManager` and `WireIdentity` of `wire.ts`; `closeAccount` of LinkedIn's wire
 +- `deposit-loss.ts` in part; the other callers by a search for the three functions
 +- the brief of TADMS09; TADMS23a, TADMS24a and the specs of TADT2, TADL2, TADG2, TADF2 and TADB2 by search
++
++# Part TADMS23c
++
++# TADMS23c · Review
++
++Verdict: the order and the times are right. Two faults were found and mended, each with a test; one weak test and three comments were mended too.
++Leaving may go on at TikTok after 10 days of failed closing (see "The TikTok question").
++
++Changed (nothing else; no frozen contract file, nothing copied, no package):
++- `packages/server/src/advertising/managed/leave-rules.ts`
++- `packages/server/test/advertising/managed/leave-rules.test.ts`
++
++## Found and mended
++
++1. **MUST: a TikTok account that is only suspended or in review reached `left` without a closing ever being sent.** `usable: false` counted as closed.
++   But TikTok's wire says `usable` false for every account that is not approved (in review, refused, punished), and Q41.1251 takes "not usable is
++   done" only after a closing was sent. Contract section 6, point 24: "the wires cannot tell closed from suspended". The same at LinkedIn after
++   the row is closed: an account on hold was answered with "nothing is left", even before day 35. Now `usable: false` counts only when
++   `closeTriedSince` is set; before that the closing is sent (TikTok 3 days after the last delivery, LinkedIn on day 35).
++   Test: "an account that is not usable is closed all the same: it may only be suspended".
++2. **SHOULD: `mayCancel` said yes for an account whose row is closed.** `force` and the closing transaction close the row without step (4), so
++   `closeSentAt` is null, and a wish could have put the request back to `open` on a closed account. Now it says no when the row is closed, not known,
++   or of another account. Test: "never when the row is closed, or not known not to be".
++3. **Weak test:** `byHandTask` unknown at TikTok after 10 days was only tried together with an unknown `usable`, so a fault that ignored it passed. The
++   test now has a usable account.
++4. **Comments that would have misled TADMS23a:** `paused.at` is when the last pause was confirmed, never the time of a later read (else the figures
++   never catch up and the leaving never ends); `lastChange` is a change to a campaign, not a closing (else the structure of a closed account would have
++   to be read again); `account.usable` is null from the moment a closing is sent until its result is known.
++
++## The TikTok question
++
++After 10 days of trying, with `close_by_hand` put and the account still usable, the leaving goes on. **Allowed; left as built.** No text says it
++outright. For it:
++- The brief ends its list of times with "then `close_by_hand`, and leaving goes on". It can be read as meant for the campaigns alone, as TADMS23a's brief says it.
++- Q41.1251 ends the trying with the task; at Google and Meta that same task is the whole of the platform's own way.
++- Q41.1253 closes the row of a usable TikTok account without sending anything, and Q41.1243 knows a closed account whose `close_by_hand` is open.
++- What is left cannot run at that moment: campaigns removed (or tried for 10 days, with the task), last days booked, balance 0 or `deposit_stuck` open.
++  After it the daily look goes on, and the closing is sent again on day 30.
++
++Against it: Q41.1250 wants each step true before the next, and point 24 names only `force` as the case in which leaving did not close at TikTok.
++Waiting instead would hold the customer's Page and its next account until staff act. The caller may want this confirmed; to wait instead, only the
++line `facts.byHandTask && usable ? null : wait('close')` changes.
++
++## The other deviations
++
++- Reads that name their account; a 0 that counts only when read after the last pause and deposit: right, this is what the attack cases ask.
++- 10 days for a campaign counted from `close_sent_at`: accepted. Consequence: a campaign that appears after day 10 is tried once, then the leaving goes
++  on, also when that one try failed for a passing reason. The task is put and the daily look removes it.
++- After 10 days without a complete read: the task, and it waits. Right, null never goes on.
++- LinkedIn on day 35 answered here too: harmless; the job that sends it uses `watch-rules.ts`.
++- `idleCode` fails closed; no `money_out` where there are no deposits: right.
++- `leadsRead` unknown after the hour waits, though the spec says "at most 1 hour": the brief's "null always waits" is absolute, and each run asks again.
++- Size about 860 lines: accepted.
++
++## For TADMS23a and TADMS24b
++
++- The table cannot tell how old a read is, beyond "after the last change". Read the structure anew right before `end`; at TikTok up to 13 days may lie
++  between the removal and the end.
++- After a closing that TikTok refused for certain, an account that is not usable counts as done at once, because the facts do not say how the
++  closing was answered. Q41.1251 says so for a lost or unclear answer only. Give `usable: null` after a certain refusal of such an account until the next day's try.
++- `byHandTask` is one fact for two reasons. If staff ended the task for a campaign and TikTok then refuses the closing for 10 days, no second task is put.
++- `by_hand` of `afterClose` (TADMS14a) has no fact here: the table goes on answering `close` until the 10 days are over. Put the task at once and do not send again.
++
++Ran:
++- `tadm-checks.mjs tests packages/server/test/advertising/managed/leave-rules.test.ts`, final files: exit 0, 81 tests (79 before)
++- `tadm-checks.mjs` `needs tadh`, `apart`, `contract`, `scope TADMS23c`, final files: each exit 0
++- `phases.sh`, final files: typecheck, lint and check each exit 0
++- `pnpm test packages/server/test/advertising/managed`, final files: exit 0, 27 files, 1,272 tests
++- 67 planted faults in `nextLeaveStep`, `mayCancel`, `idleCode` and their helpers, one at a time: 66 caught, the last one after the test of point 3 was mended
++  (then only that fault and its neighbour were run again). They were put in while the module was loaded, never into the file, so none is left. A first run
++  of these was void (the faults were not loaded, a cached module was tested) and is not counted.
++- 1,500,000 seeded random sets of facts against rules written anew from the spec (no `end` with a campaign alive, a closing never tried, no valid
++  read, no task; no removal before steps 1 to 3; no closing within 3 days; no wrong calling off): 0 violations, after the repairs
++- not run: `save`, the full `pnpm verify`
++
++Read:
++- the brief, the builder's report, both files whole; the briefs of TADMS23a, 23b, 24a, 24b; contract sections 1 to 5, 6 (points 1, 10, 12, 14 to 17, 23 to 30, 32, 39), 7 (leave-rules), 8
++- Q41.1250 to Q41.1253, Q41.1243, and the table of states of Q41.1220
++- `managed/{rules,look-times,tasks}.ts`, the head of `managed/answers.ts`, `ads_task_put` in migration 4122, `usable` in the wires of TikTok and LinkedIn, `localDay` and `isTimeZone`
++- callers and readers of the three functions: none in the code yet; the briefs of TADMS23a and TADMS23b name them
++
++Lines for docs/DECISIONS.md: (besides the builder's)
++- TADMS23c (review): `usable: false` counts as closed only after a closing was sent (`close_tried_since`), at TikTok and at LinkedIn: a suspended, held or unapproved account can come back.
++- TADMS23c (review): a leaving whose row is closed, or not known not to be, cannot be called off, also while `close_sent_at` is null (`force`).
++
++Lines for autobuild/FINDINGS.md: (in place of the builder's line, which says that a second put only raises the count)
++- TADMS23c review: `managed/tasks.ts`, `deposit_stuck` has no subject, so there is one open task per tenant and platform. A put for another account of the tenant raises its count and replaces its `accountId` (`ads_task_put`), so the task names only the account that was put last. A leaving of the other account waits for its money until its own put comes again; it never closes wrongly. Repair by TADMS19b, 21 or 23a: give the task the subject `account_id`.
++
++# Part TADMS24a
++
++# TADMS24a, review
++
++Seven faults mended in `watch-rules.ts`, each with a test; none of them made a failed reading "nothing spent" in the normal
++case. One count in the builder's report was wrong (TikTok). No frozen file changed.
++
++## The request counts (the builder's first deviation)
++
++No limit of the spec is broken by the code. The number of the brief ("at most 3, at Microsoft at most 6") is impossible by its
++own rules at two platforms, and **at TikTok it is worse than the builder's report says**:
++
++| Platform | Quiet account | From day 31 / 32 | Why |
++| --- | --- | --- | --- |
++| Google, Meta | 3 | 3 | |
++| Microsoft | 5 (+1 for each poll of a slow report) | 5 | |
++| TikTok | **4, every day** | 5 from day 31 | its `listObjects` always reads two lists (Smart+, then by hand); 30 days a request |
++| LinkedIn | 3 | 4 from day 32 | 31 days a request |
++
++"Campaigns to the end of the list" and "every day, at most 35 back" cannot be had there with fewer. I ran the real wires with
++empty answers to prove both. The builder's test did not show it, because its platform answered TikTok's list in one page and
++LinkedIn's figures in one request. The test platform now pages as the wires do, and the numbers above are pinned.
++Meta also makes 4 on a day it refuses the cap; contract point 24.3 asks for that ("tried the next day").
++
++## Found and mended
++
++1. **Medium. Microsoft: an old download address was used.** The address works for 5 minutes (note of `pollReport`). When a run
++   ended between poll and download, the next run used the dead address and the reading failed, possibly each time. After 4
++   minutes the report is now polled again.
++2. **Medium. A first day that lies ahead counted as whole.** With `watchFrom` after tomorrow (a closing written by a wrong
++   clock) `judge` said `ok`, 0 spent, until that day came. Only "closed today" is whole without figures now; else `ok` is false.
++3. **Medium. The look could go on for ever after an accepted closing.** `ads_watch_note` asks for another accepted closing when
++   the sum grew after it, also by late figures of the closing day or before. The rule only saw later days, so it never closed
++   again. It now does when the look still goes on 4 days after the closing and the figures show spending.
++4. **Medium. LinkedIn was not closed on day 35 when it was not usable** (suspended). The brief has no such condition, nobody
++   closes at LinkedIn before this look, and such a look had no end. It is now closed, until that was accepted once. TikTok stays
++   as built: leaving closes there, and "not usable" is the only sign of it.
++5. **Low. The closing day could be booked as spending.** Slot without a zone and `getAccount` refused: figures were read from
++   the UTC day, which east of UTC can be the day of closing, and `new_minor` never goes down. Now one day later (`ok` is false
++   there anyway).
++6. **Low. Meta's cap was set again every day in TWD, CRC, BHD and JOD** when nothing was spent: the smallest amount the wire
++   writes is 100 or 10 of our minor units there, not 1, so the account never counted as capped. Ours is now recognised, read
++   back in this look or equal to the slot's `capMinor`.
++7. **Low. A cursor from a wrong clock waited for its time** and nothing was noted. More than 24 hours ahead is forgotten too.
++
++Tests: 120 to 145. One test of the builder was wrong and is corrected, not loosened: "not asked to close when it is not usable"
++at every platform (see 4). Added besides: no closing in the grace of a tenant that only billing closed (that fault survived).
++
++## The other deviations, judged
++
++- `seenAfter`, `nothingSeen`, `wait`, `note.wrongAccount`: right. Section 7 names two functions only, but says nothing of who
++  reads an answer; both named signatures are kept.
++- Stops before figures, and a second list when today or yesterday shows spending: right, no rule broken.
++- No figures in the look that learns the zone without `closedAt`: right; `ok` is false and the next look is an hour later.
++- After 24 hours only days and an accepted closing are kept: right.
++- "An open account's slot cannot be made from the types": `OPEN_ACCOUNT_IS_NO_SLOT` proves only that `AccountRef` and
++  `RequestRow` do not fit. A literal can still be written by hand; more needs a change in `@erp/db`. Accepted.
++- Size above the aim: no clean cut, accepted.
++
++## For TADMS24b
++
++- Its brief repeats "at most 3 requests": use the table above.
++- The wires of Google, Microsoft, TikTok and LinkedIn turn an account answer about another account into an unreadable error, so
++  there the look ends as failed but `note.wrongAccount` stays false. And when `sendForSlot` answers `not_sent` with
++  `wrong_account`, `seenAfter` is not told: the caller itself puts `alarm_wrong_account` (contract point 26).
++
++Lines for docs/DECISIONS.md:
++- TADMS24a (review): a quiet TikTok account takes 4 requests a day, 5 from day 31, and LinkedIn 4 from day 32, not 3: TikTok's wire lists two families of campaigns, and the days read are more than one request holds. This replaces the builder's line on the count.
++- TADMS24a (review): LinkedIn is closed from day 35 also when it is not usable, until a closing was accepted, because nobody closes it before and its look would have no end; at TikTok "not usable" still means that leaving closed it. This replaces the first half of the builder's line on `closeAccount`.
++- TADMS24a (review): a closing is sent again when the look still goes on 4 days after an accepted one and the figures show any spending, because `ads_watch_note` then waits for another accepted closing.
++- TADMS24a (review): a first day more than one ahead of today makes the reading not whole, and a cursor more than 24 hours ahead is forgotten: both come from a wrong clock.
++
++Lines for autobuild/FINDINGS.md: none
++
++Changed after the full run: /home/user/System_infra/packages/server/src/advertising/managed/watch-rules.ts, /home/user/System_infra/packages/server/test/advertising/managed/watch-rules.test.ts (no full run was made yet; the one after the join covers both)
++
++Third-party files: none copied, no row needed.
++
++Ran:
++- on the final files: `tadm-checks needs tadh`, `apart`, `contract`, `tests packages/server/test/advertising/managed/watch-rules.test.ts` (145 passed), `scope TADMS24a`: all exit 0; `phases.sh` under the lock: typecheck, lint and check exit 0. Not run: `save`, a full verify (lane, reviewer).
++- 40 planted faults in every rule that matters: 38 caught at once. "Closing in grace" survived until its test was added, then was caught; "TikTok in one request" was first planted with a syntax error and was caught when planted right. The source has the same hash before and after (`4e59509bdf343cd8`), so none is left.
++- a simulation outside the repository: 45 days, five platforms, four zones, slot zone known and new, a new campaign made every day until day 40, scheduled by a copy of the rules of `ads_watch_note` in JavaScript (not the database): what was noted equals what was spent after closing in all 40 runs, no campaign ran longer than 19.3 hours, Meta spent 0, TikTok ended on day 33.8 and LinkedIn on day 39.
++- the real wires with made-up answers: TikTok's list, LinkedIn's figures of 36 days, Meta's cap in EUR, TWD, BHD and JPY.
++
++Read:
++- the brief, the builder's report, the contract (sections 1 to 4, 6.23 to 6.29, 7 watch-rules, 8), Q41.1251, Q41.1253, Q41.1261, `TADMS24b.md`
++- `watch-rules.ts` and its test in full; `managed/{rules,look-times}.ts`; `transport/{wire-types,index,managed}.ts`
++- `4126_ads_closed_accounts.sql`, the slot functions of `4121_ads_slots.sql`, `AdsWatch` and `AdsWatchSeen` in `packages/db/src/contract.ts`
++- in the five wires: accounts, campaign lists, figures or reports, `setStatus`, `setAccountCap`, LinkedIn's `closeAccount`
++- callers of the changed functions: none yet but the test; TADMS24b will be the first
 diff --git a/packages/server/src/advertising/managed/extras.ts b/packages/server/src/advertising/managed/extras.ts
 new file mode 100644
 index 0000000000..af7b25b6ca
@@ -223,6 +516,346 @@ index 0000000000..af7b25b6ca
 +  }
 +  registered.clear();
 +}
+diff --git a/packages/server/src/advertising/managed/leave-rules.ts b/packages/server/src/advertising/managed/leave-rules.ts
+new file mode 100644
+index 0000000000..cc43e50ac4
+--- /dev/null
++++ b/packages/server/src/advertising/managed/leave-rules.ts
+@@ -0,0 +1,334 @@
++// What comes next when a customer leaves, what it waits for and when it can still be called off
++// (autobuild/specs/TADM/SPEC.md Q41.1250 to Q41.1253; TADM contract section 6, point 23). Pure and one
++// table for all platforms: the caller reads the facts, does the one thing and asks again.
++//
++// (1) pause, (2) the figures of every day up to the last pause, (3) TikTok: the money back, (4) every
++// campaign removed and read back, then the platform's own way, (5) the last leads, then the row, the
++// place and the Page. From `closeSentAt` on, steps 1 to 3 are not looked at again.
++//
++// A fact that is null is not known: it waits and never goes on. Every read names the account it was made
++// for; one of another account (an older or a newer round) is not known either.
++import { isTimeZone, localDay } from '@erp/money';
++import { DAY_MS, HOUR_MS, millis, millisOrNaN } from './look-times.ts';
++import { type ManagedPlatform, PLATFORM_RULES, type PlatformRule } from './rules.ts';
++import type { ListedTaskCode } from './tasks.ts';
++
++/** TikTok takes a closing only this long after the last delivery (Q41.1251). */
++const AFTER_DELIVERY_MS = 3 * DAY_MS;
++/** After this long, a closing that does not work and a campaign that cannot be removed go to staff. */
++const BY_HAND_MS = 10 * DAY_MS;
++/** A LinkedIn account is closed this long after ours, so that the month's invoice is there. */
++const LATER_MS = 35 * DAY_MS;
++const LEADS_MS = HOUR_MS;
++/** A balance that is older proves nothing for closing the tenant (Q41.1253). */
++const BALANCE_MS = DAY_MS;
++
++export type LeaveStep =
++  | 'pause'
++  | 'await_figures'
++  | 'money_back'
++  | 'remove'
++  | 'close'
++  | 'last_leads'
++  | 'end';
++
++/** Null: not known. `at` null: it never happened. */
++export type When = { at: string | null } | null;
++
++export interface LeaveFacts {
++  platform: ManagedPlatform | null;
++  /** The account of the request, of this round. */
++  accountId: string | null;
++  /** The account's row. `closedAt`: since when it says `closed`. */
++  row: { accountId: string; closed: boolean | null; closedAt: string | null } | null;
++  /** `close_sent_at` of the request. Null: step (4) has not begun; the caller sets it before it removes. */
++  closeSentAt: string | null;
++  /** When a closing was first sent (`close_tried_since` of the request). Null: none was. */
++  closeTriedSince: string | null;
++  /** The request was `refused` before it left. */
++  givenUp: boolean | null;
++  /**
++   * `confirmed`: every campaign of ours is confirmed paused. `at`: when the last pause was confirmed; where
++   * nothing had to be paused, when that was first seen. Never the time of a later read that saw the same:
++   * the figures would never catch up with it.
++   */
++  paused: { accountId: string; confirmed: boolean | null; at: string | null } | null;
++  /** The account's zone. */
++  zone: string | null;
++  /** Every day through `through` is complete and booked. */
++  figures: { accountId: string; through: string | null } | null;
++  /** TikTok only: the last balance that was read, and the deposits of the account. */
++  money: {
++    accountId: string;
++    balanceMinor: number | null;
++    readAt: string | null;
++    depositOpen: boolean | null;
++    depositEnded: When;
++  } | null;
++  /** The `accountId` of each open task `deposit_stuck` of the tenant. */
++  stuck: readonly (string | null)[] | null;
++  /**
++   * The last complete read of the structure: the campaigns that are not removed, whoever made them, and
++   * how many of those were never sent a removal.
++   */
++  campaigns: {
++    accountId: string;
++    readAt: string | null;
++    notRemoved: number | null;
++    untried: number | null;
++  } | null;
++  /** The last change that was sent to a campaign of the account. A closing is none. */
++  lastChange: When;
++  /** `close_by_hand` was put for this account in this leaving, open or ended. */
++  byHandTask: boolean | null;
++  lastDelivery: When;
++  /**
++   * What `getAccount` last answered, or false once a closing was accepted; null from the moment a closing
++   * is sent until one of the two is known. False alone does not say "closed": an account in review, held or
++   * suspended is not usable either.
++   */
++  account: { accountId: string; usable: boolean | null } | null;
++  /** `beforeClose` says that the last leads are read; true where there is no such thing. */
++  leadsRead: boolean | null;
++  /** When it was first asked. Null: never. */
++  leadsAskedAt: string | null;
++  /** The place is freed, the request is `left`, the Page is given back. */
++  ended: boolean | null;
++}
++
++export type LeaveAnswer =
++  | { do: LeaveStep; task: ListedTaskCode | null }
++  | { waitFor: LeaveStep; until: string | null };
++
++const act = (step: LeaveStep, task: ListedTaskCode | null = null): LeaveAnswer => ({
++  do: step,
++  task,
++});
++const wait = (step: LeaveStep, until: string | null = null): LeaveAnswer => ({
++  waitFor: step,
++  until,
++});
++
++/** A read counts only for the account it was made for. */
++function own<T extends { accountId: string }>(facts: LeaveFacts, read: T | null): T | null {
++  return read !== null && read.accountId === facts.accountId ? read : null;
++}
++
++/** False for an instant that is not there or cannot be read. */
++const isAfter = (at: string | null, than: string | null) =>
++  at !== null && than !== null && millisOrNaN(at) > millisOrNaN(than);
++const isOver = (since: string | null, ms: number, now: number) =>
++  since !== null && now - millisOrNaN(since) >= ms;
++const later = (since: string, ms: number) => new Date(millis(since) + ms).toISOString();
++const isCount = (n: number | null): n is number => n !== null && Number.isSafeInteger(n) && n >= 0;
++
++/**
++ * The one next thing to do, or the one thing it waits for. `end` closes the row, frees the place, gives the
++ * Page back and writes `left`; each may be repeated (contract section 6, point 28). After it only LinkedIn
++ * has something left: `{ waitFor: 'end', until: null }` means that nothing is.
++ */
++export function nextLeaveStep(facts: LeaveFacts, now: string): LeaveAnswer {
++  const at = millis(now);
++  const row = own(facts, facts.row);
++  if (facts.platform === null || row === null || row.closed === null) {
++    return wait(facts.closeSentAt === null ? 'pause' : 'remove');
++  }
++  const { closes, billingBy } = PLATFORM_RULES[facts.platform];
++  if (row.closed) return afterClosing(facts, row.closedAt, closes === 'later', at);
++  if (facts.closeSentAt === null) {
++    return beforeRemoval(facts, billingBy === 'deposit') ?? act('remove');
++  }
++  return (
++    removal(facts, facts.closeSentAt, at) ??
++    ownWay(facts, closes, at) ??
++    lastLeads(facts, at) ??
++    act('end')
++  );
++}
++
++/** Steps (1) to (3); null: all are true. */
++function beforeRemoval(facts: LeaveFacts, hasBalance: boolean): LeaveAnswer | null {
++  const paused = own(facts, facts.paused);
++  if (paused === null || paused.confirmed === null) return wait('pause');
++  if (!paused.confirmed) return act('pause');
++
++  const through = own(facts, facts.figures)?.through ?? null;
++  const pausedAt = millisOrNaN(paused.at ?? '');
++  if (
++    through === null ||
++    facts.zone === null ||
++    !isTimeZone(facts.zone) ||
++    Number.isNaN(pausedAt)
++  ) {
++    return wait('await_figures');
++  }
++  if (!(through >= localDay(new Date(pausedAt), facts.zone))) return wait('await_figures');
++
++  return hasBalance ? moneyBack(facts, paused.at) : null;
++}
++
++/** Until the balance is 0, or this account's `deposit_stuck` is open. */
++function moneyBack(facts: LeaveFacts, pausedAt: string | null): LeaveAnswer | null {
++  if (facts.accountId !== null && facts.stuck?.includes(facts.accountId)) return null;
++  const money = own(facts, facts.money);
++  // A transfer under way can still change what is there.
++  if (money === null || money.depositOpen !== false) return wait('money_back');
++  const { balanceMinor, readAt, depositEnded } = money;
++  // A balance of 0 that was not read after the last pause and the last deposit proves nothing.
++  const read =
++    balanceMinor !== null &&
++    Number.isSafeInteger(balanceMinor) &&
++    depositEnded !== null &&
++    isAfter(readAt, pausedAt) &&
++    (depositEnded.at === null || isAfter(readAt, depositEnded.at));
++  if (!read) return wait('money_back');
++  return balanceMinor > 0 ? act('money_back') : null;
++}
++
++/** Step (4), first half: every campaign removed and read back. Null: done, or left to staff. */
++function removal(facts: LeaveFacts, sentAt: string, now: number): LeaveAnswer | null {
++  const read = own(facts, facts.campaigns);
++  const change = facts.lastChange;
++  const over = isOver(sentAt, BY_HAND_MS, now);
++  const task = over && facts.byHandTask === false ? 'close_by_hand' : null;
++  const known =
++    read !== null &&
++    change !== null &&
++    isAfter(read.readAt, sentAt) &&
++    (change.at === null || isAfter(read.readAt, change.at)) &&
++    isCount(read.notRemoved);
++  // Staff hear of it after 10 days also when nothing can be read; the leaving waits all the same.
++  if (!known) return task === null ? wait('remove') : act('remove', task);
++  if (read.notRemoved === 0) return null;
++  if (!over) return act('remove');
++  // One that appeared late has not been tried yet: it is not one that "cannot be removed".
++  if (!isCount(read.untried) || facts.byHandTask === null) return wait('remove');
++  return read.untried > 0 || task !== null ? act('remove', task) : null;
++}
++
++/**
++ * Not usable counts as closed only after a closing was sent (Q41.1251; contract section 6, point 24): an
++ * account that is suspended, held or in review can come back.
++ */
++const isClosedThere = (facts: LeaveFacts) =>
++  facts.closeTriedSince !== null && own(facts, facts.account)?.usable === false;
++
++/** Step (4), second half, by `PLATFORM_RULES.closes`. Null: done, or left to staff or to later. */
++function ownWay(
++  facts: LeaveFacts,
++  closes: PlatformRule['closes'],
++  now: number,
++): LeaveAnswer | null {
++  if (closes === 'leave' || closes === 'later') return null;
++  if (closes === 'staff') {
++    if (facts.byHandTask === null) return wait('close');
++    return facts.byHandTask ? null : act('close', 'close_by_hand');
++  }
++  if (isClosedThere(facts)) return null;
++  const usable = own(facts, facts.account)?.usable ?? null;
++  if (isOver(facts.closeTriedSince, BY_HAND_MS, now)) {
++    if (facts.byHandTask === false) return act('close', 'close_by_hand');
++    return facts.byHandTask && usable ? null : wait('close');
++  }
++  const delivery = facts.lastDelivery;
++  if (delivery === null) return wait('close');
++  if (delivery.at !== null && !isOver(delivery.at, AFTER_DELIVERY_MS, now)) {
++    const known = !Number.isNaN(millisOrNaN(delivery.at));
++    return wait('close', known ? later(delivery.at, AFTER_DELIVERY_MS) : null);
++  }
++  // Never a second closing while nobody knows what the first one did.
++  return usable === null ? wait('close') : act('close');
++}
++
++/** Null: the last leads are read, or an hour has passed. */
++function lastLeads(facts: LeaveFacts, now: number): LeaveAnswer | null {
++  if (facts.leadsRead === true) return null;
++  if (!isOver(facts.leadsAskedAt, LEADS_MS, now)) return act('last_leads');
++  return facts.leadsRead === false ? null : wait('last_leads');
++}
++
++/** The row says `closed`. */
++function afterClosing(
++  facts: LeaveFacts,
++  closedAt: string | null,
++  closesLater: boolean,
++  now: number,
++): LeaveAnswer {
++  if (facts.ended === null) return wait('end');
++  if (!facts.ended) return act('end');
++  if (!closesLater || isClosedThere(facts)) return wait('end');
++  if (closedAt === null || Number.isNaN(millisOrNaN(closedAt))) return wait('close');
++  if (!isOver(closedAt, LATER_MS, now)) return wait('close', later(closedAt, LATER_MS));
++  const usable = own(facts, facts.account)?.usable ?? null;
++  return usable === null ? wait('close') : act('close');
++}
++
++/**
++ * Whether a running leaving may still be called off (Q41.1252): only while step (4) has not begun and the
++ * row is not closed (`force` closes it without step (4)), and never for a request that was given up with an
++ * account that was not usable: there the wish waits for `left`. Who may call it off (`barred_at`) is the
++ * caller's.
++ */
++export function mayCancel(facts: LeaveFacts): boolean {
++  if (facts.closeSentAt !== null || own(facts, facts.row)?.closed !== false) return false;
++  return facts.givenUp === false || own(facts, facts.account)?.usable === true;
++}
++
++export type IdleCode = 'opening' | 'money_out' | 'keys_missing' | 'campaigns_left' | 'account_open';
++
++export interface IdleAccount {
++  platform: ManagedPlatform | null;
++  closed: boolean | null;
++  /** Its `deposit_stuck` is open. */
++  stuck: boolean | null;
++  depositOpen: boolean | null;
++  /** Null: none was read. */
++  balanceMinor: number | null;
++  balanceReadAt: string | null;
++  putInMinor: number | null;
++  settledMinor: number | null;
++  /** Every key that leaving needs is on. */
++  keysOn: boolean | null;
++  /** Every campaign is confirmed removed. */
++  removed: boolean | null;
++}
++
++export interface IdleFacts {
++  now: string;
++  /** The state of each request. */
++  requests: readonly (string | null)[] | null;
++  /** Every managed account of the tenant. */
++  accounts: readonly IdleAccount[] | null;
++}
++
++function moneyOut(account: IdleAccount, now: number): boolean {
++  const { platform, balanceMinor, balanceReadAt, putInMinor, settledMinor } = account;
++  if (account.stuck === true) return false;
++  // Money goes into an account only where it is paid by deposit.
++  if (platform !== null && PLATFORM_RULES[platform].billingBy !== 'deposit') return false;
++  if (account.depositOpen !== false) return true;
++  if (balanceMinor !== null && !(balanceMinor <= 0)) return true;
++  if (putInMinor === null || settledMinor === null) return true;
++  if (putInMinor <= settledMinor) return false;
++  const fresh = balanceReadAt !== null && now - millisOrNaN(balanceReadAt) <= BALANCE_MS;
++  return balanceMinor === null || !fresh;
++}
++
++/**
++ * What still keeps the tenant from being closed or deleted (Q41.1253), the first of the order; null:
++ * nothing. What is not known counts against closing. A closed account counts for nothing: what a tenant
++ * closed by billing or `force` skips is said by the facts.
++ */
++export function idleCode(facts: IdleFacts): IdleCode | null {
++  const now = millis(facts.now);
++  const { requests, accounts } = facts;
++  if (requests === null || requests.some((s) => s === null || s === 'sending' || s === 'unknown')) {
++    return 'opening';
++  }
++  if (accounts === null) return 'money_out';
++  const open = accounts.filter((account) => account.closed !== true);
++  if (open.some((account) => moneyOut(account, now))) return 'money_out';
++  if (open.some((account) => account.keysOn !== true)) return 'keys_missing';
++  if (open.some((account) => account.removed !== true)) return 'campaigns_left';
++  return open.length > 0 ? 'account_open' : null;
++}
 diff --git a/packages/server/src/advertising/managed/look-times.ts b/packages/server/src/advertising/managed/look-times.ts
 index 69c0c7cb36..2404578720 100644
 --- a/packages/server/src/advertising/managed/look-times.ts
@@ -265,6 +898,495 @@ index a41730b416..be3a5ddabc 100644
  
  export type ManagedPlatform = keyof typeof PLATFORM_RULES;
  /** The five, in the order of the rules. */
+diff --git a/packages/server/src/advertising/managed/watch-rules.ts b/packages/server/src/advertising/managed/watch-rules.ts
+new file mode 100644
+index 0000000000..24e3918f0b
+--- /dev/null
++++ b/packages/server/src/advertising/managed/watch-rules.ts
+@@ -0,0 +1,483 @@
++// The look at an account that no tenant's job looks after (TADM contract section 6, points 23, 24 and
++// 28): what to ask or stop next, when a reading is whole, and what `ads_watch_note` is told. Pure.
++//
++// The job asks `nextStep`, sends it, hands the answer to `seenAfter` and asks again, until the step is
++// `note`; then `judge`. `WatchSeen` is plain JSON, so it can lie in a cursor between runs. A reading is
++// whole (`ok`) only when the account, the campaigns to the end and the figures of every day came; only
++// then does a day without a row mean 0. Whatever failed is never "nothing spent".
++import type { AdsWatch, AdsWatchSeen } from '@erp/db';
++import { isTimeZone, localDay } from '@erp/money';
++import type { AccountRef } from '../transport/index.ts';
++import type { WireError } from '../transport/wire-types.ts';
++import { DAY_MS, instant, millis } from './look-times.ts';
++import type { RequestRow } from './request.ts';
++import { type ManagedPlatform, PLATFORM_RULES } from './rules.ts';
++
++/** The days read back at most, today not counted. */
++export const DAYS_BACK = 35;
++/** Bounds of one look: a list or a report that never ends is "not read" from here on. */
++export const MAX_PAGES = 50;
++export const MAX_CAMPAIGNS = 2000;
++export const MAX_POLLS = 30;
++/** Microsoft asks to poll a report every 2 to 15 minutes. */
++const POLL_WAIT_MS = 2 * 60_000;
++/** The address of a finished report works for 5 minutes; after 4 it is asked for again. */
++const ADDRESS_MS = 4 * 60_000;
++/** TikTok answers at most 30 days in one request; the other wires page by themselves. */
++const TIKTOK_DAYS = 30;
++/** Days after our closing of an account until the platform is asked to close it. */
++export const CLOSE_AFTER_DAYS: Readonly<Partial<Record<ManagedPlatform, number>>> = {
++  tiktok: 30,
++  linkedin: 35,
++};
++/** `ads_watch_note` ends a quiet look 3 days after an accepted closing, so at the next look after that. */
++const CLOSING_ENDS_MS = 4 * DAY_MS;
++/**
++ * The smallest amounts Meta takes, in our minor units: a hundredth, or a whole unit, of a currency with
++ * 0, 2 or 3 digits. The wire writes it for a cap of 0, which would mean "no cap".
++ */
++const SMALLEST_CAPS: readonly number[] = [1, 10, 100];
++
++/** `AdsWatch` comes from `ads_watch_next` alone: no row of an open account has its shape. */
++type NoSlot<T> = T extends AdsWatch ? never : true;
++export const OPEN_ACCOUNT_IS_NO_SLOT: [NoSlot<AccountRef>, NoSlot<RequestRow>] = [true, true];
++
++export type WatchStep =
++  | { do: 'read_account' }
++  | { do: 'list_campaigns'; cursor: string | null }
++  | { do: 'read_figures'; from: string; to: string; cursor: string | null }
++  | { do: 'submit_report'; from: string; to: string }
++  | { do: 'poll_report'; reportId: string }
++  | { do: 'download_report'; from: string; to: string; downloadUrl: string }
++  /** The report is not ready: end this run and ask again at `until`. */
++  | { do: 'wait'; until: string }
++  | { do: 'set_status'; id: string; status: 'removed' | 'paused' }
++  /** `setAccountCap` with `moreMinor` 0. */
++  | { do: 'set_cap'; spentMinor: number }
++  | { do: 'close_account' }
++  /** The look is over. `wrongAccount`: the caller puts the task `alarm_wrong_account`. */
++  | { do: 'note'; wrongAccount: boolean };
++
++/** What the wires answer to each step that sends, as far as it is read. */
++export interface WatchAccount {
++  accountId: string;
++  managerId: string | null;
++  currency: string;
++  timeZone: string;
++  usable: boolean;
++  cap: { amountMinor: number; spentMinor: number } | null;
++}
++export interface WatchFigure {
++  day: string;
++  level: string;
++  id: string;
++  spendMinor: number;
++}
++export interface WatchAnswers {
++  read_account: WatchAccount;
++  list_campaigns: {
++    items: readonly { id: string; parentId: string | null; status: string }[];
++    nextCursor: string | null;
++  };
++  read_figures: { items: readonly WatchFigure[]; nextCursor: string | null };
++  submit_report: { reportId: string };
++  poll_report: { state: 'running' | 'done' | 'failed'; downloadUrl: string | null };
++  download_report: readonly WatchFigure[];
++  set_status: { id: string };
++  set_cap: { ok: true };
++  close_account: { ok: true };
++}
++export type SentStep = Extract<WatchStep, { do: keyof WatchAnswers }>;
++/** A `WireAnswer` fits. `error: null`: nothing was sent, the answer was lost, or no wire does it. */
++export type WatchReply<T> =
++  | { ok: true; value: T }
++  | { ok: false; error: Pick<WireError, 'class' | 'outcome'> | null };
++
++type Read = 'open' | 'whole' | 'broken';
++export interface WatchSeen {
++  startedAt: string;
++  wrongAccount: boolean;
++  /** The platform says there is no such account. */
++  gone: boolean;
++  accountAsked: boolean;
++  /** Only forms that `ads_watch_note` takes; anything else is null. */
++  account: {
++    currency: string | null;
++    timeZone: string | null;
++    parent: string | null;
++    usable: boolean;
++    cap: WatchAccount['cap'];
++  } | null;
++  /** `stop`: campaigns that need an action; `again`: listed a second time, after the figures. */
++  list: { state: Read; cursor: string | null; pages: number; stop: string[]; again: boolean };
++  figures: {
++    state: Read;
++    /** The first day of the request that comes next. */
++    at: string | null;
++    cursor: string | null;
++    pages: number;
++    /** `pollAt`: when it is asked again; with an address, how long that is used. */
++    report: { id: string; url: string | null; polls: number; pollAt: string } | null;
++    /** Days with spend; null until a part of the figures came. */
++    days: Record<string, number> | null;
++  };
++  /** Actions that were sent: none is sent twice in one look. */
++  tried: string[];
++  cap: 'none' | 'read_back' | 'read' | 'refused';
++  closeSent: boolean;
++  closeOk: boolean;
++}
++
++export function nothingSeen(now: string): WatchSeen {
++  return {
++    startedAt: instant(now),
++    wrongAccount: false,
++    gone: false,
++    accountAsked: false,
++    account: null,
++    list: { state: 'open', cursor: null, pages: 0, stop: [], again: false },
++    figures: { state: 'open', at: null, cursor: null, pages: 0, report: null, days: null },
++    tried: [],
++    cap: 'none',
++    closeSent: false,
++    closeOk: false,
++  };
++}
++
++/**
++ * A cursor older than 24 hours is forgotten: the reading failed. So is one from further ahead, which a
++ * wrong clock wrote: it would wait for its report until then.
++ */
++const expired = (seen: WatchSeen, now: string) =>
++  Math.abs(millis(now) - millis(seen.startedAt)) > DAY_MS;
++
++const dayPlus = (day: string, n: number) =>
++  new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
++const dayOf = (at: string, zone: string) => localDay(new Date(millis(at)), zone);
++
++const noteText = (value: string | null, form: RegExp) =>
++  value !== null && form.test(value) ? value : null;
++const noteZone = (zone: string) => (zone.length <= 64 && isTimeZone(zone) ? zone : null);
++/** The form of a day that `ads_watch_note` takes. */
++const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
++const isMinor = (n: number) => Number.isSafeInteger(n) && n >= 0 && n <= 999_999_999_999_999;
++
++/** The zone the days are counted in: the slot's, else what the account says, else UTC. */
++function zoneOf(slot: AdsWatch, seen: WatchSeen): string {
++  const zone = slot.timeZone ?? seen.account?.timeZone ?? 'UTC';
++  return isTimeZone(zone) ? zone : 'UTC';
++}
++
++/**
++ * The days whose figures are read, `from` after `to` when there is none yet. Null: they cannot be read
++ * in this look, without a currency, or while the first closed day is not known in a zone just learnt.
++ */
++function daysToRead(slot: AdsWatch, seen: WatchSeen): { from: string; to: string } | null {
++  if ((slot.currency ?? seen.account?.currency ?? null) === null) return null;
++  const zone = zoneOf(slot, seen);
++  let first = slot.watchFrom;
++  if (slot.timeZone === null && seen.account === null) {
++    // The account did not answer, so no zone is known, and east of UTC the first day can still be the
++    // day of closing. Nothing lowers a sum again: only the days after it are certain.
++    first = dayPlus(first, 1);
++  } else if (slot.timeZone === null && seen.account?.timeZone) {
++    // `watchFrom` was counted in UTC. Without `closedAt` the next look gets it in the zone.
++    if (slot.closedAt === null) return null;
++    first = dayPlus(dayOf(slot.closedAt, zone), 1);
++  }
++  const to = dayOf(seen.startedAt, zone);
++  const oldest = dayPlus(to, -DAYS_BACK);
++  if (first < oldest) first = oldest;
++  return { from: first, to };
++}
++
++const chunkEnd = (platform: ManagedPlatform, at: string, to: string) => {
++  const last = platform === 'tiktok' ? dayPlus(at, TIKTOK_DAYS - 1) : to;
++  return last < to ? last : to;
++};
++
++function figureStep(
++  platform: ManagedPlatform,
++  slot: AdsWatch,
++  seen: WatchSeen,
++  now: string,
++): WatchStep | null {
++  const range = daysToRead(slot, seen);
++  const { state, at, cursor, report } = seen.figures;
++  if (state !== 'open' || range === null || range.from > range.to) return null;
++  if (platform !== 'microsoft') {
++    const from = at ?? range.from;
++    return { do: 'read_figures', from, to: chunkEnd(platform, from, range.to), cursor };
++  }
++  if (report === null) return { do: 'submit_report', ...range };
++  const early = millis(now) < millis(report.pollAt);
++  if (early && report.url !== null)
++    return { do: 'download_report', ...range, downloadUrl: report.url };
++  if (early) return { do: 'wait', until: report.pollAt };
++  return { do: 'poll_report', reportId: report.id };
++}
++
++/**
++ * Meta's cap with `moreMinor` 0 holds. Where nothing is spent it is the smallest amount: 1, or more in
++ * a currency that Meta takes in larger steps, and then it is ours, read back now or at an earlier look.
++ */
++function capHolds(slot: AdsWatch, seen: WatchSeen, cap: WatchAccount['cap']): boolean {
++  if (cap === null) return false;
++  const { amountMinor, spentMinor } = cap;
++  if (amountMinor <= Math.max(spentMinor, 1)) return true;
++  const ours = seen.cap === 'read' || amountMinor === slot.capMinor;
++  return spentMinor === 0 && ours && SMALLEST_CAPS.includes(amountMinor);
++}
++
++function closeDue(
++  platform: ManagedPlatform,
++  slot: AdsWatch,
++  seen: WatchSeen,
++  now: string,
++): boolean {
++  const after = CLOSE_AFTER_DAYS[platform];
++  const { account, figures } = seen;
++  if (after === undefined || account === null || !slot.closed || slot.closedAt === null)
++    return false;
++  if (millis(now) - millis(slot.closedAt) < after * DAY_MS) return false;
++  if (account.usable) return true;
++  // Suspended or closed: the wires cannot tell. At TikTok leaving closes, at LinkedIn only this look.
++  if (slot.closeOkAt === null) return PLATFORM_RULES[platform].closes === 'later';
++  // Spending seen after a closing the platform accepted: only another accepted closing ends the look.
++  // Figures of earlier days that grew since show by the look not having ended.
++  const closedDay = dayOf(slot.closeOkAt, zoneOf(slot, seen));
++  const overdue = millis(now) - millis(slot.closeOkAt) >= CLOSING_ENDS_MS;
++  return Object.keys(figures.days ?? {}).some((day) => overdue || day > closedDay);
++}
++
++export function nextStep(
++  platform: ManagedPlatform,
++  slot: AdsWatch,
++  seen: WatchSeen,
++  now: string,
++): WatchStep {
++  const over: WatchStep = { do: 'note', wrongAccount: seen.wrongAccount };
++  if (expired(seen, now) || seen.wrongAccount || seen.gone) return over;
++  if (!seen.accountAsked) return { do: 'read_account' };
++  if (seen.list.state === 'open') return { do: 'list_campaigns', cursor: seen.list.cursor };
++  const id = seen.list.stop.find((one) => !seen.tried.includes(one));
++  if (id !== undefined) return { do: 'set_status', id, status: slot.closed ? 'removed' : 'paused' };
++  const figures = figureStep(platform, slot, seen, now);
++  if (figures !== null) return figures;
++  if (platform === 'meta' && seen.account !== null) {
++    if (seen.cap === 'read_back') return { do: 'read_account' };
++    const { cap } = seen.account;
++    if (seen.cap === 'none' && !capHolds(slot, seen, cap))
++      return { do: 'set_cap', spentMinor: cap?.spentMinor ?? 0 };
++  }
++  if (!seen.closeSent && closeDue(platform, slot, seen, now)) return { do: 'close_account' };
++  return over;
++}
++
++function takeAccount(slot: AdsWatch, seen: WatchSeen, value: WatchAccount): void {
++  if (value.accountId !== slot.externalId) {
++    seen.wrongAccount = true;
++    return;
++  }
++  const { cap } = value;
++  seen.account = {
++    currency: noteText(value.currency, /^[A-Z]{3}$/),
++    timeZone: noteZone(value.timeZone),
++    parent: noteText(value.managerId, /^[!-~]{1,100}$/),
++    usable: value.usable,
++    cap: cap !== null && isMinor(cap.amountMinor) && isMinor(cap.spentMinor) ? { ...cap } : null,
++  };
++}
++
++function takeCampaigns(
++  slot: AdsWatch,
++  seen: WatchSeen,
++  value: WatchAnswers['list_campaigns'],
++): void {
++  const { list } = seen;
++  // A campaign has no parent, or it is the account.
++  if (value.items.some((c) => c.parentId !== null && c.parentId !== slot.externalId)) {
++    seen.wrongAccount = true;
++    return;
++  }
++  for (const { id, status } of value.items) {
++    const needs = status !== 'removed' && (slot.closed || status !== 'paused');
++    if (needs && !list.stop.includes(id)) list.stop.push(id);
++  }
++  list.pages += 1;
++  list.cursor = value.nextCursor;
++  if (list.stop.length > MAX_CAMPAIGNS) {
++    list.stop.length = MAX_CAMPAIGNS;
++    list.state = 'broken';
++  } else if (value.nextCursor === null) list.state = 'whole';
++  else if (list.pages >= MAX_PAGES) list.state = 'broken';
++}
++
++/** Takes the rows of one answer for the days `from` to `to`; false: nothing of it can be used. */
++function takeRows(
++  slot: AdsWatch,
++  seen: WatchSeen,
++  rows: readonly WatchFigure[],
++  { from, to }: { from: string; to: string },
++): boolean {
++  if (rows.some((row) => row.level !== 'account' || row.id !== slot.externalId)) {
++    seen.wrongAccount = true;
++    return false;
++  }
++  if (
++    rows.some(
++      (row) => !(DAY.test(row.day) && row.day >= from && row.day <= to && isMinor(row.spendMinor)),
++    )
++  ) {
++    seen.figures.state = 'broken';
++    return false;
++  }
++  const days = seen.figures.days ?? {};
++  // The greatest number of a day, never a sum: a page that comes twice adds nothing.
++  for (const { day, spendMinor } of rows) {
++    if (spendMinor > 0) days[day] = Math.max(days[day] ?? 0, spendMinor);
++  }
++  seen.figures.days = days;
++  return true;
++}
++
++function takeFigures(
++  platform: ManagedPlatform,
++  slot: AdsWatch,
++  seen: WatchSeen,
++  step: Extract<SentStep, { do: 'read_figures' }>,
++  value: WatchAnswers['read_figures'],
++): void {
++  const range = daysToRead(slot, seen);
++  const { figures } = seen;
++  if (range === null || !takeRows(slot, seen, value.items, step)) return;
++  figures.pages += 1;
++  figures.at = step.from;
++  figures.cursor = value.nextCursor;
++  const end = chunkEnd(platform, step.from, range.to);
++  if (value.nextCursor === null) {
++    if (end >= range.to) figures.state = 'whole';
++    else figures.at = dayPlus(end, 1);
++  }
++  if (figures.state === 'open' && figures.pages >= MAX_PAGES) figures.state = 'broken';
++}
++
++/**
++ * A campaign can be switched on between the list and the figures: where the figures show spending of
++ * today or yesterday and the list had nothing to stop, the campaigns are listed once more.
++ */
++function listAgain(slot: AdsWatch, seen: WatchSeen): void {
++  const { list, figures } = seen;
++  if (figures.state === 'open' || list.again || list.state !== 'whole' || list.stop.length > 0)
++    return;
++  const yesterday = dayPlus(dayOf(seen.startedAt, zoneOf(slot, seen)), -1);
++  if (Object.keys(figures.days ?? {}).some((day) => day >= yesterday))
++    seen.list = { state: 'open', cursor: null, pages: 0, stop: [], again: true };
++}
++
++/** What was seen, with the answer to `step`, a step `nextStep` gave for it. */
++export function seenAfter<S extends SentStep>(
++  platform: ManagedPlatform,
++  slot: AdsWatch,
++  before: WatchSeen,
++  step: S,
++  reply: WatchReply<WatchAnswers[S['do']]>,
++  now: string,
++): WatchSeen {
++  const seen = structuredClone(before);
++  const sent: SentStep = step;
++  const value = <K extends keyof WatchAnswers>() => (reply as { value: WatchAnswers[K] }).value;
++  const { figures } = seen;
++  switch (sent.do) {
++    case 'read_account':
++      if (seen.accountAsked) seen.cap = 'read';
++      seen.accountAsked = true;
++      if (reply.ok) takeAccount(slot, seen, value<'read_account'>());
++      else if (reply.error?.class === 'notFound' && before.account === null) seen.gone = true;
++      break;
++    case 'list_campaigns':
++      if (reply.ok) takeCampaigns(slot, seen, value<'list_campaigns'>());
++      else seen.list.state = 'broken';
++      break;
++    case 'read_figures':
++      if (reply.ok) takeFigures(platform, slot, seen, sent, value<'read_figures'>());
++      else figures.state = 'broken';
++      break;
++    case 'submit_report':
++      if (reply.ok) {
++        const { reportId } = value<'submit_report'>();
++        figures.report = { id: reportId, url: null, polls: 0, pollAt: instant(now) };
++      } else figures.state = 'broken';
++      break;
++    case 'poll_report': {
++      const poll = reply.ok ? value<'poll_report'>() : null;
++      const { report } = figures;
++      if (poll === null || poll.state === 'failed' || report === null) figures.state = 'broken';
++      else if (poll.state === 'done') {
++        report.url = poll.downloadUrl;
++        report.pollAt = new Date(millis(now) + ADDRESS_MS).toISOString();
++        // Done without an address: there are no rows.
++        if (poll.downloadUrl === null) {
++          figures.state = 'whole';
++          figures.days ??= {};
++        }
++      } else {
++        report.url = null;
++        report.polls += 1;
++        report.pollAt = new Date(millis(now) + POLL_WAIT_MS).toISOString();
++        if (report.polls >= MAX_POLLS) figures.state = 'broken';
++      }
++      break;
++    }
++    case 'download_report':
++      if (!reply.ok) figures.state = 'broken';
++      else if (takeRows(slot, seen, value<'download_report'>(), sent)) figures.state = 'whole';
++      break;
++    case 'set_status':
++      seen.tried.push(sent.id);
++      if (reply.ok && value<'set_status'>().id !== sent.id) seen.wrongAccount = true;
++      break;
++    case 'set_cap':
++      // A certain refusal changed nothing; everything else is read back.
++      seen.cap = reply.ok || reply.error?.outcome !== 'not_applied' ? 'read_back' : 'refused';
++      break;
++    case 'close_account':
++      seen.closeSent = true;
++      seen.closeOk = reply.ok;
++      break;
++  }
++  listAgain(slot, seen);
++  return seen;
++}
++
++/** What `ads_watch_note` is told of this look. */
++export function judge(
++  platform: ManagedPlatform,
++  slot: AdsWatch,
++  seen: WatchSeen,
++  now: string,
++): AdsWatchSeen {
++  const stale = expired(seen, now) || seen.wrongAccount;
++  const account = stale ? null : seen.account;
++  const range = daysToRead(slot, seen);
++  // Closed today: no day to read yet. A first day further ahead comes from a wrong clock, and what is
++  // spent until then would never be seen: not whole.
++  const none = range !== null && range.from === dayPlus(range.to, 1);
++  const running = !stale && seen.list.state === 'whole' ? seen.list.stop.length : null;
++  // Days that were seen count whatever else failed.
++  const newDays = none ? {} : seen.figures.days;
++  const figuresWhole = none || (range !== null && seen.figures.state === 'whole');
++  const cap = platform === 'meta' && account !== null ? account.cap : null;
++  return {
++    ok: account !== null && !seen.gone && running !== null && figuresWhole,
++    newDays: newDays === null ? null : { ...newDays },
++    running,
++    usable: account?.usable ?? null,
++    capMinor: capHolds(slot, seen, cap) ? (cap?.amountMinor ?? null) : null,
++    closeOk: seen.closeOk,
++    gone: !stale && seen.gone,
++    parentExternalId: account?.parent ?? null,
++    currency: account?.currency ?? null,
++    timeZone: account?.timeZone ?? null,
++  };
++}
 diff --git a/packages/server/test/advertising/managed/extras.test.ts b/packages/server/test/advertising/managed/extras.test.ts
 new file mode 100644
 index 0000000000..e6d8de74d8
@@ -402,6 +1524,548 @@ index 0000000000..e6d8de74d8
 +  expect(ours).toEqual(Object.keys(full).sort());
 +  expect(members('../../../../ads-wire-tiktok/src/transactions.ts')).toEqual(ours);
 +});
+diff --git a/packages/server/test/advertising/managed/leave-rules.test.ts b/packages/server/test/advertising/managed/leave-rules.test.ts
+new file mode 100644
+index 0000000000..22df9ef22d
+--- /dev/null
++++ b/packages/server/test/advertising/managed/leave-rules.test.ts
+@@ -0,0 +1,536 @@
++// Leaving, as rules (Q41.1250 to Q41.1253; TADM contract section 6, point 23).
++import { describe, expect, it } from 'vitest';
++import {
++  type IdleAccount,
++  type IdleFacts,
++  idleCode,
++  type LeaveAnswer,
++  type LeaveFacts,
++  type LeaveStep,
++  mayCancel,
++  nextLeaveStep,
++} from '../../../src/advertising/managed/leave-rules.ts';
++import { MANAGED_PLATFORMS, type ManagedPlatform } from '../../../src/advertising/managed/rules.ts';
++
++const DAY = 24 * 60;
++const T0 = Date.parse('2027-03-01T00:00:00.000Z');
++/** Minutes after 2027-03-01T00:00Z. */
++const at = (minutes: number) => new Date(T0 + minutes * 60_000).toISOString();
++const NOW = at(20 * DAY);
++
++const A = 'account-round-2';
++const OLD = 'account-round-1';
++
++/** An account for which every step up to `end` is true. */
++function ready(platform: ManagedPlatform, over: Partial<LeaveFacts> = {}): LeaveFacts {
++  return {
++    platform,
++    accountId: A,
++    row: { accountId: A, closed: false, closedAt: null },
++    closeSentAt: at(19 * DAY),
++    closeTriedSince: at(19 * DAY + 3),
++    givenUp: false,
++    paused: { accountId: A, confirmed: true, at: at(18 * DAY) },
++    zone: 'UTC',
++    figures: { accountId: A, through: '2027-03-19' },
++    money: {
++      accountId: A,
++      balanceMinor: 0,
++      readAt: at(18 * DAY + 1),
++      depositOpen: false,
++      depositEnded: { at: null },
++    },
++    stuck: [],
++    campaigns: { accountId: A, readAt: at(19 * DAY + 2), notRemoved: 0, untried: 0 },
++    lastChange: { at: at(19 * DAY + 1) },
++    byHandTask: true,
++    lastDelivery: { at: at(10 * DAY) },
++    account: { accountId: A, usable: false },
++    leadsRead: true,
++    leadsAskedAt: null,
++    ended: false,
++    ...over,
++  };
++}
++
++const step = (facts: LeaveFacts, now = NOW) => nextLeaveStep(facts, now);
++const does = (s: LeaveStep, task: 'close_by_hand' | null = null): LeaveAnswer => ({ do: s, task });
++const waits = (s: LeaveStep, until: string | null = null): LeaveAnswer => ({ waitFor: s, until });
++
++/** Step (4) has not begun. */
++const before = (platform: ManagedPlatform, over: Partial<LeaveFacts> = {}) =>
++  ready(platform, {
++    closeSentAt: null,
++    closeTriedSince: null,
++    byHandTask: false,
++    account: { accountId: A, usable: true },
++    ...over,
++  });
++
++const campaigns = (over: Partial<NonNullable<LeaveFacts['campaigns']>> = {}) => ({
++  accountId: A,
++  readAt: at(19 * DAY + 2),
++  notRemoved: 0,
++  untried: 0,
++  ...over,
++});
++const money = (over: Partial<NonNullable<LeaveFacts['money']>> = {}) => ({
++  ...(ready('tiktok').money as NonNullable<LeaveFacts['money']>),
++  ...over,
++});
++
++describe('every platform from the first step to left', () => {
++  it.each(MANAGED_PLATFORMS)('%s', (platform) => {
++    const facts = before(platform, {
++      paused: { accountId: A, confirmed: false, at: null },
++      figures: { accountId: A, through: '2027-03-17' },
++      money: money({ balanceMinor: 30000 }),
++      campaigns: campaigns({ notRemoved: 2, untried: 2 }),
++      leadsRead: false,
++    });
++    const see = (expected: LeaveAnswer) => expect(step(facts)).toEqual(expected);
++    see(does('pause'));
++    facts.paused = { accountId: A, confirmed: true, at: at(18 * DAY) };
++    see(waits('await_figures'));
++    facts.figures = { accountId: A, through: '2027-03-19' };
++    if (platform === 'tiktok') {
++      see(does('money_back'));
++      facts.money = money();
++    }
++    see(does('remove'));
++    facts.closeSentAt = at(19 * DAY);
++    see(does('remove'));
++    facts.campaigns = campaigns();
++    if (platform === 'google' || platform === 'meta') {
++      see(does('close', 'close_by_hand'));
++      facts.byHandTask = true;
++    }
++    if (platform === 'tiktok') {
++      see(does('close'));
++      facts.closeTriedSince = NOW;
++      facts.account = { accountId: A, usable: false };
++    }
++    see(does('last_leads'));
++    facts.leadsRead = true;
++    see(does('end'));
++    facts.row = { accountId: A, closed: true, closedAt: NOW };
++    see(does('end'));
++    facts.ended = true;
++    if (platform === 'linkedin') {
++      facts.account = { accountId: A, usable: true };
++      see(waits('close', at(55 * DAY)));
++      expect(step(facts, at(55 * DAY))).toEqual(does('close'));
++      facts.closeTriedSince = at(55 * DAY);
++      facts.account = { accountId: A, usable: false };
++    }
++    see(waits('end'));
++  });
++});
++
++describe('each step is held by each of its conditions, false and unknown', () => {
++  const other = { accountId: OLD };
++  it.each<[string, Partial<LeaveFacts>, LeaveAnswer]>([
++    ['the row unknown', { row: null }, waits('pause')],
++    [
++      'the row of another account',
++      { row: { ...other, closed: false, closedAt: null } },
++      waits('pause'),
++    ],
++    ['closed unknown', { row: { accountId: A, closed: null, closedAt: null } }, waits('pause')],
++    ['no account', { accountId: null }, waits('pause')],
++    ['no platform', { platform: null }, waits('pause')],
++    ['a campaign runs', { paused: { accountId: A, confirmed: false, at: null } }, does('pause')],
++    ['paused unknown', { paused: null }, waits('pause')],
++    ['confirmed unknown', { paused: { accountId: A, confirmed: null, at: at(0) } }, waits('pause')],
++    [
++      'paused, another account',
++      { paused: { ...other, confirmed: true, at: at(0) } },
++      waits('pause'),
++    ],
++    [
++      'the time of the pause unknown',
++      { paused: { accountId: A, confirmed: true, at: null } },
++      waits('await_figures'),
++    ],
++    ['the zone unknown', { zone: null }, waits('await_figures')],
++    ['a zone that is none', { zone: 'Mars/Base' }, waits('await_figures')],
++    ['figures unknown', { figures: null }, waits('await_figures')],
++    [
++      'figures through unknown',
++      { figures: { accountId: A, through: null } },
++      waits('await_figures'),
++    ],
++    [
++      'figures of another account',
++      { figures: { ...other, through: '2027-03-19' } },
++      waits('await_figures'),
++    ],
++  ])('%s', (_name, over, expected) => {
++    for (const platform of MANAGED_PLATFORMS) {
++      expect(step(before(platform, over))).toEqual(expected);
++    }
++  });
++
++  it('the figures are complete but for the day of the pause', () => {
++    const facts = before('google', { figures: { accountId: A, through: '2027-03-18' } });
++    expect(step(facts)).toEqual(waits('await_figures'));
++    facts.figures = { accountId: A, through: '2027-03-19' };
++    expect(step(facts)).toEqual(does('remove'));
++    // the day is the account's: 2027-03-19T00:00Z is still the 18th in New York
++    facts.figures = { accountId: A, through: '2027-03-18' };
++    facts.zone = 'America/New_York';
++    expect(step(facts)).toEqual(does('remove'));
++    facts.zone = 'Asia/Tokyo';
++    expect(step(facts)).toEqual(waits('await_figures'));
++  });
++
++  it.each<[string, Partial<LeaveFacts>, LeaveAnswer]>([
++    ['money is there', { money: money({ balanceMinor: 1 }) }, does('money_back')],
++    [
++      'the balance could not be read',
++      { money: money({ balanceMinor: null }) },
++      waits('money_back'),
++    ],
++    ['no reading at all', { money: null }, waits('money_back')],
++    ['a 0 that was never read', { money: money({ readAt: null }) }, waits('money_back')],
++    ['a 0 read before the pause', { money: money({ readAt: at(18 * DAY) }) }, waits('money_back')],
++    [
++      'a 0 read before a deposit ended',
++      { money: money({ depositEnded: { at: at(18 * DAY + 1) } }) },
++      waits('money_back'),
++    ],
++    [
++      'the end of the deposits unknown',
++      { money: money({ depositEnded: null }) },
++      waits('money_back'),
++    ],
++    ['a transfer is open', { money: money({ depositOpen: true }) }, waits('money_back')],
++    ['open deposits unknown', { money: money({ depositOpen: null }) }, waits('money_back')],
++    ['the balance of another account', { money: money({ accountId: OLD }) }, waits('money_back')],
++    [
++      'deposit_stuck of another account',
++      { money: money({ balanceMinor: 500 }), stuck: [OLD, null] },
++      does('money_back'),
++    ],
++    [
++      'deposit_stuck unknown',
++      { money: money({ balanceMinor: 500 }), stuck: null },
++      does('money_back'),
++    ],
++    [
++      'deposit_stuck of this account',
++      { money: money({ balanceMinor: 500 }), stuck: [OLD, A] },
++      does('remove'),
++    ],
++    ['stuck, nothing readable', { money: null, stuck: [A] }, does('remove')],
++    ['below 0', { money: money({ balanceMinor: -5 }) }, does('remove')],
++  ])('money back: %s', (_name, over, expected) => {
++    expect(step(before('tiktok', over))).toEqual(expected);
++  });
++
++  it('only TikTok has money in the account', () => {
++    expect(step(before('meta', { money: money({ balanceMinor: 500 }) }))).toEqual(does('remove'));
++  });
++
++  it.each<[string, Partial<LeaveFacts>]>([
++    ['a read before the last removal', { campaigns: campaigns({ readAt: at(19 * DAY + 1) }) }],
++    [
++      'a read before step 4 began',
++      { campaigns: campaigns({ readAt: at(19 * DAY) }), lastChange: { at: null } },
++    ],
++    ['no read', { campaigns: null }],
++    ['a read without a time', { campaigns: campaigns({ readAt: null }) }],
++    ['a read of another account', { campaigns: campaigns({ accountId: OLD }) }],
++    ['the number unknown', { campaigns: { ...campaigns(), notRemoved: null } }],
++    ['the last change unknown', { lastChange: null }],
++  ])('the removal is read back: %s', (_name, over) => {
++    for (const platform of MANAGED_PLATFORMS) {
++      expect(step(ready(platform, over))).toEqual(waits('remove'));
++    }
++  });
++
++  it('a campaign that is left is removed again, at every platform', () => {
++    for (const platform of MANAGED_PLATFORMS) {
++      const facts = ready(platform, { campaigns: campaigns({ notRemoved: 1 }) });
++      expect(step(facts)).toEqual(does('remove'));
++    }
++  });
++
++  it.each<[string, Partial<LeaveFacts>, LeaveAnswer]>([
++    ['TikTok: usable unknown', { account: null }, waits('close')],
++    [
++      'TikTok: usable of another account',
++      { account: { accountId: OLD, usable: false } },
++      waits('close'),
++    ],
++    ['TikTok: still usable', { account: { accountId: A, usable: true } }, does('close')],
++    [
++      'TikTok: the last delivery unknown',
++      { account: { accountId: A, usable: true }, lastDelivery: null },
++      waits('close'),
++    ],
++    [
++      'TikTok: a delivery that cannot be read',
++      { account: { accountId: A, usable: true }, lastDelivery: { at: 'x' } },
++      waits('close'),
++    ],
++    [
++      'TikTok: never delivered',
++      { account: { accountId: A, usable: true }, lastDelivery: { at: null } },
++      does('close'),
++    ],
++    ['the leads not read', { leadsRead: false }, does('last_leads')],
++    ['the leads unknown, never asked', { leadsRead: null }, does('last_leads')],
++    [
++      'the leads unknown after an hour',
++      { leadsRead: null, leadsAskedAt: at(0) },
++      waits('last_leads'),
++    ],
++  ])('%s', (_name, over, expected) => {
++    expect(step(ready('tiktok', over))).toEqual(expected);
++  });
++
++  it('an account that is not usable is closed all the same: it may only be suspended', () => {
++    const suspended = { closeTriedSince: null, account: { accountId: A, usable: false } };
++    expect(step(ready('tiktok', suspended))).toEqual(does('close'));
++    const delivered = { ...suspended, lastDelivery: { at: at(18 * DAY) } };
++    expect(step(ready('tiktok', delivered))).toEqual(waits('close', at(21 * DAY)));
++    const row = { accountId: A, closed: true, closedAt: at(0) };
++    const left = ready('linkedin', { ...suspended, row, ended: true });
++    expect(step(left, at(35 * DAY - 1))).toEqual(waits('close', at(35 * DAY)));
++    expect(step(left, at(35 * DAY + 1))).toEqual(does('close'));
++    left.closeTriedSince = at(35 * DAY + 1);
++    expect(step(left, at(35 * DAY + 2))).toEqual(waits('end'));
++  });
++
++  it('the task for staff is put before a staff platform goes on', () => {
++    expect(step(ready('google', { byHandTask: null }))).toEqual(waits('close'));
++    expect(step(ready('meta', { byHandTask: false }))).toEqual(does('close', 'close_by_hand'));
++    expect(step(ready('microsoft', { byHandTask: false }))).toEqual(does('end'));
++  });
++
++  it('the end is repeated until it is written', () => {
++    const row = { accountId: A, closed: true, closedAt: NOW };
++    expect(step(ready('google', { row, ended: null }))).toEqual(waits('end'));
++    expect(step(ready('google', { row, ended: false }))).toEqual(does('end'));
++    expect(step(ready('linkedin', { row, ended: false }))).toEqual(does('end'));
++  });
++});
++
++describe('each time, one minute before and after', () => {
++  it('3 days after the last delivery at TikTok', () => {
++    const facts = ready('tiktok', {
++      account: { accountId: A, usable: true },
++      lastDelivery: { at: at(17 * DAY) },
++    });
++    expect(step(facts, at(20 * DAY - 1))).toEqual(waits('close', at(20 * DAY)));
++    expect(step(facts, at(20 * DAY + 1))).toEqual(does('close'));
++    expect(step(facts, at(20 * DAY))).toEqual(does('close'));
++  });
++
++  it('10 days of trying at TikTok, then by hand', () => {
++    const facts = ready('tiktok', {
++      account: { accountId: A, usable: true },
++      closeTriedSince: at(10 * DAY),
++      byHandTask: false,
++    });
++    expect(step(facts, at(20 * DAY - 1))).toEqual(does('close'));
++    expect(step(facts, at(20 * DAY + 1))).toEqual(does('close', 'close_by_hand'));
++    facts.byHandTask = true;
++    expect(step(facts, at(20 * DAY + 1))).toEqual(does('end'));
++    facts.account = { accountId: A, usable: null };
++    expect(step(facts, at(20 * DAY + 1))).toEqual(waits('close'));
++    facts.byHandTask = null;
++    facts.account = { accountId: A, usable: true };
++    expect(step(facts, at(20 * DAY + 1))).toEqual(waits('close'));
++  });
++
++  it('10 days for a campaign that cannot be removed', () => {
++    for (const platform of MANAGED_PLATFORMS) {
++      const facts = ready(platform, {
++        closeSentAt: at(10 * DAY),
++        byHandTask: false,
++        campaigns: campaigns({ notRemoved: 1 }),
++        account: { accountId: A, usable: false },
++      });
++      expect(step(facts, at(20 * DAY - 1))).toEqual(does('remove'));
++      expect(step(facts, at(20 * DAY + 1))).toEqual(does('remove', 'close_by_hand'));
++      facts.byHandTask = true;
++      expect(step(facts, at(20 * DAY + 1))).toEqual(does('end'));
++      // one that appeared late is tried before anything goes on
++      facts.campaigns = campaigns({ notRemoved: 2, untried: 1 });
++      expect(step(facts, at(20 * DAY + 1))).toEqual(does('remove'));
++      facts.campaigns = { ...campaigns({ notRemoved: 1 }), untried: null };
++      expect(step(facts, at(20 * DAY + 1))).toEqual(waits('remove'));
++    }
++  });
++
++  it('after 10 days without a read staff hear of it, and it still waits', () => {
++    const facts = ready('meta', { closeSentAt: at(10 * DAY), byHandTask: false, campaigns: null });
++    expect(step(facts, at(20 * DAY - 1))).toEqual(waits('remove'));
++    expect(step(facts, at(20 * DAY + 1))).toEqual(does('remove', 'close_by_hand'));
++    facts.byHandTask = true;
++    expect(step(facts, at(30 * DAY))).toEqual(waits('remove'));
++  });
++
++  it('35 days after our closing at LinkedIn', () => {
++    const facts = ready('linkedin', {
++      row: { accountId: A, closed: true, closedAt: at(0) },
++      ended: true,
++      account: { accountId: A, usable: true },
++    });
++    expect(step(facts, at(35 * DAY - 1))).toEqual(waits('close', at(35 * DAY)));
++    expect(step(facts, at(35 * DAY + 1))).toEqual(does('close'));
++    facts.account = null;
++    expect(step(facts, at(35 * DAY + 1))).toEqual(waits('close'));
++    facts.row = { accountId: A, closed: true, closedAt: null };
++    expect(step(facts, at(35 * DAY + 1))).toEqual(waits('close'));
++  });
++
++  it('an hour for the last leads', () => {
++    const facts = ready('google', { leadsRead: false, leadsAskedAt: at(20 * DAY - 60) });
++    expect(step(facts, at(20 * DAY - 1))).toEqual(does('last_leads'));
++    expect(step(facts, at(20 * DAY + 1))).toEqual(does('end'));
++  });
++
++  it('now must be an instant', () => {
++    expect(() => step(ready('google'), 'today')).toThrow(RangeError);
++  });
++});
++
++describe('a campaign that appears meanwhile', () => {
++  it.each(MANAGED_PLATFORMS)('%s: before step 4 it is paused', (platform) => {
++    for (const over of [{}, { figures: null }, { money: money({ balanceMinor: 9 }) }]) {
++      const facts = before(platform, {
++        ...over,
++        paused: { accountId: A, confirmed: false, at: at(18 * DAY) },
++        campaigns: campaigns({ notRemoved: 1, untried: 1 }),
++      });
++      expect(step(facts)).toEqual(does('pause'));
++    }
++  });
++
++  it.each(MANAGED_PLATFORMS)(
++    '%s: from step 4 on it puts the leaving back to the removal',
++    (platform) => {
++      const appeared = {
++        campaigns: campaigns({ notRemoved: 1, untried: 1 }),
++        // not back to the start: none of this is looked at again
++        paused: { accountId: A, confirmed: false, at: null },
++        figures: null,
++        money: null,
++      };
++      for (const over of [
++        { account: { accountId: A, usable: true }, byHandTask: false },
++        { leadsRead: false },
++        {},
++      ]) {
++        expect(step(ready(platform, { ...over, ...appeared }))).toEqual(does('remove'));
++      }
++    },
++  );
++});
++
++describe('calling it off', () => {
++  it('before step 4, not after it, also when a removal failed', () => {
++    for (const platform of MANAGED_PLATFORMS) {
++      expect(mayCancel(before(platform))).toBe(true);
++      expect(mayCancel(ready(platform))).toBe(false);
++      const failed = ready(platform, { campaigns: campaigns({ notRemoved: 1 }) });
++      expect(mayCancel(failed)).toBe(false);
++    }
++  });
++
++  it('never when the row is closed, or not known not to be: `force` closes it without step 4', () => {
++    for (const row of [
++      { accountId: A, closed: true, closedAt: NOW },
++      { accountId: A, closed: null, closedAt: null },
++      { accountId: OLD, closed: false, closedAt: null },
++      null,
++    ]) {
++      expect(mayCancel(before('google', { row }))).toBe(false);
++    }
++  });
++
++  it('never for a given-up request whose account is not known to be usable', () => {
++    const facts = (givenUp: boolean | null, usable: boolean | null, accountId = A) =>
++      before('google', { givenUp, account: { accountId, usable } });
++    expect(mayCancel(facts(true, false))).toBe(false);
++    expect(mayCancel(facts(true, null))).toBe(false);
++    expect(mayCancel(facts(null, null))).toBe(false);
++    expect(mayCancel(facts(true, true, OLD))).toBe(false);
++    expect(mayCancel(facts(true, true))).toBe(true);
++    expect(mayCancel(facts(false, false))).toBe(true);
++  });
++});
++
++describe('idleCode', () => {
++  const account: IdleAccount = {
++    platform: 'tiktok',
++    closed: false,
++    stuck: false,
++    depositOpen: false,
++    balanceMinor: 0,
++    balanceReadAt: at(20 * DAY - 60),
++    putInMinor: 100,
++    settledMinor: 100,
++    keysOn: true,
++    removed: true,
++  };
++  const closed: IdleAccount = { ...account, closed: true };
++  const code = (accounts: IdleAccount[] | null, requests: (string | null)[] | null = ['open']) =>
++    idleCode({ now: NOW, requests, accounts } satisfies IdleFacts);
++  const one = (over: Partial<IdleAccount>) => code([{ ...account, ...over }]);
++
++  it('every code alone', () => {
++    expect(code([], ['waiting', 'left'])).toBeNull();
++    expect(code([closed])).toBeNull();
++    expect(code([closed], ['sending'])).toBe('opening');
++    expect(code([closed], ['unknown'])).toBe('opening');
++    expect(code([closed], [null])).toBe('opening');
++    expect(code([closed], null)).toBe('opening');
++    expect(code(null)).toBe('money_out');
++    expect(one({ balanceMinor: 1 })).toBe('money_out');
++    expect(one({ keysOn: false })).toBe('keys_missing');
++    expect(one({ keysOn: null })).toBe('keys_missing');
++    expect(one({ removed: false })).toBe('campaigns_left');
++    expect(one({ removed: null })).toBe('campaigns_left');
++    expect(one({})).toBe('account_open');
++    expect(one({ closed: null })).toBe('account_open');
++  });
++
++  it('what is money out', () => {
++    expect(one({ depositOpen: true })).toBe('money_out');
++    expect(one({ depositOpen: null })).toBe('money_out');
++    expect(one({ putInMinor: null })).toBe('money_out');
++    expect(one({ settledMinor: null })).toBe('money_out');
++    expect(one({ platform: null, depositOpen: true })).toBe('money_out');
++    // above settled spending, the reading must be at most 24 hours old
++    const owed = { putInMinor: 101 };
++    expect(one({ ...owed, balanceReadAt: at(19 * DAY) })).toBe('account_open');
++    expect(one({ ...owed, balanceReadAt: at(19 * DAY - 1) })).toBe('money_out');
++    expect(one({ ...owed, balanceReadAt: null })).toBe('money_out');
++    expect(one({ ...owed, balanceMinor: null })).toBe('money_out');
++    expect(one({ balanceMinor: null, balanceReadAt: null })).toBe('account_open');
++  });
++
++  it('closed accounts, a stuck deposit and platforms without deposits are not money out', () => {
++    const full = { balanceMinor: 500, depositOpen: true };
++    expect(code([{ ...closed, ...full, keysOn: false, removed: false }])).toBeNull();
++    expect(one({ ...full, stuck: true })).toBe('account_open');
++    expect(one({ ...full, stuck: null })).toBe('money_out');
++    expect(one({ ...full, platform: 'google' })).toBe('account_open');
++  });
++
++  it('two at once: the first of the order', () => {
++    const all = { balanceMinor: 1, keysOn: false, removed: false };
++    expect(code([{ ...account, ...all }], ['open', 'unknown'])).toBe('opening');
++    expect(code([{ ...account, ...all }])).toBe('money_out');
++    expect(one({ keysOn: false, removed: false })).toBe('keys_missing');
++    // across accounts too, whichever stands first
++    const left = { ...account, removed: false };
++    expect(code([left, { ...account, keysOn: false }])).toBe('keys_missing');
++    expect(code([left, { ...account, balanceMinor: 1 }])).toBe('money_out');
++    expect(code([account, left])).toBe('campaigns_left');
++  });
++});
 diff --git a/packages/server/test/advertising/managed/look-times.test.ts b/packages/server/test/advertising/managed/look-times.test.ts
 index 89a77b2860..713d61d603 100644
 --- a/packages/server/test/advertising/managed/look-times.test.ts
@@ -476,3 +2140,766 @@ index 169ea6fce6..a6c5cefbb1 100644
    it('has these five platforms, the ones the slots table allows', () => {
      const check = /check \(platform in \(([^)]*)\)\)/.exec(SQL)?.[1] ?? '';
      expect(Object.keys(PLATFORM_RULES)).toEqual([...check.matchAll(/'(\w+)'/g)].map((m) => m[1]));
+diff --git a/packages/server/test/advertising/managed/watch-rules.test.ts b/packages/server/test/advertising/managed/watch-rules.test.ts
+new file mode 100644
+index 0000000000..0ec2e43bf7
+--- /dev/null
++++ b/packages/server/test/advertising/managed/watch-rules.test.ts
+@@ -0,0 +1,757 @@
++// The look at closed accounts without a database (TADM contract section 6, point 24): what is asked and
++// stopped next, when a reading is whole, and that nothing that failed is ever "nothing spent".
++import type { AdsWatch } from '@erp/db';
++import * as fc from 'fast-check';
++import { describe, expect, it } from 'vitest';
++import {
++  MANAGED_PLATFORMS,
++  type ManagedPlatform,
++  PLATFORM_RULES,
++} from '../../../src/advertising/managed/rules.ts';
++import {
++  CLOSE_AFTER_DAYS,
++  judge,
++  MAX_CAMPAIGNS,
++  MAX_PAGES,
++  MAX_POLLS,
++  nextStep,
++  nothingSeen,
++  OPEN_ACCOUNT_IS_NO_SLOT,
++  type SentStep,
++  seenAfter,
++  type WatchAccount,
++  type WatchFigure,
++  type WatchReply,
++  type WatchSeen,
++  type WatchStep,
++} from '../../../src/advertising/managed/watch-rules.ts';
++
++const H = 3_600_000;
++const D = 24 * H;
++const CLOSED = Date.parse('2027-03-01T12:00:00.000Z');
++const at = (ms: number) => new Date(CLOSED + ms).toISOString();
++/** The day `n` days after closing, in UTC. */
++const day = (n: number) => at(n * D).slice(0, 10);
++const NOW = at(5 * D);
++
++const slotOf = (more: Partial<AdsWatch> = {}): AdsWatch => ({
++  slotId: 'slot',
++  externalId: '111',
++  parentExternalId: null,
++  currency: 'EUR',
++  timeZone: 'UTC',
++  watchFrom: day(1),
++  closed: true,
++  closedAt: at(0),
++  closeOkAt: null,
++  missingSince: null,
++  capMinor: null,
++  ...more,
++});
++
++interface World {
++  account: WatchAccount;
++  campaigns: { id: string; parentId: string | null; status: string }[];
++  rows: WatchFigure[];
++}
++const accountOf = (more: Partial<WatchAccount> = {}): WatchAccount => ({
++  accountId: '111',
++  managerId: '999',
++  currency: 'EUR',
++  timeZone: 'UTC',
++  usable: false,
++  cap: { amountMinor: 500, spentMinor: 500 },
++  ...more,
++});
++const worldOf = (more: Partial<World> = {}): World => ({
++  account: accountOf(),
++  campaigns: [],
++  rows: [],
++  ...more,
++});
++const row = (n: number, spendMinor: number, id = '111'): WatchFigure => ({
++  day: day(n),
++  level: 'account',
++  id,
++  spendMinor,
++});
++const campaign = (id: string, status = 'active') => ({ id, parentId: null, status });
++
++const ok = (value: unknown) => ({ ok: true as const, value });
++const refused = (cls = 'permission', outcome: 'not_applied' | 'unknown' = 'not_applied') => ({
++  ok: false as const,
++  error: { class: cls as 'permission', outcome },
++});
++const lost = { ok: false as const, error: null };
++
++/** What the platform answers to a step, from its world. */
++function answer(world: World, step: SentStep, now: string): WatchReply<never> {
++  const rows = (from: string, to: string) => world.rows.filter((r) => r.day >= from && r.day <= to);
++  const value = (() => {
++    switch (step.do) {
++      case 'read_account':
++        return world.account;
++      case 'list_campaigns':
++        return { items: world.campaigns.map((c) => ({ ...c })), nextCursor: null };
++      case 'read_figures':
++        return { items: rows(step.from, step.to), nextCursor: null };
++      case 'submit_report':
++        return { reportId: `r${now}` };
++      case 'poll_report':
++        return { state: 'done', downloadUrl: 'https://x.example/r' };
++      case 'download_report':
++        return rows(step.from, step.to);
++      case 'set_status': {
++        const found = world.campaigns.find((c) => c.id === step.id);
++        if (found) found.status = step.status;
++        return { id: step.id };
++      }
++      case 'set_cap':
++        world.account = {
++          ...world.account,
++          cap: { amountMinor: Math.max(step.spentMinor, 1), spentMinor: step.spentMinor },
++        };
++        return { ok: true };
++      case 'close_account':
++        world.account = { ...world.account, usable: false };
++        return { ok: true };
++    }
++  })();
++  return ok(value) as never;
++}
++
++/**
++ * Where a wire needs more than one request for what the others answer in one: TikTok lists its two
++ * families of campaigns one after the other, LinkedIn gives figures of 31 days at a time.
++ */
++function inParts(platform: ManagedPlatform, world: World, step: SentStep): unknown {
++  if (platform === 'tiktok' && step.do === 'list_campaigns' && step.cursor === null)
++    return ok({ items: [], nextCursor: 'manual' });
++  if (platform !== 'linkedin' || step.do !== 'read_figures') return undefined;
++  const from = step.cursor ?? step.from;
++  const plus = (n: number) => new Date(Date.parse(from) + n * D).toISOString().slice(0, 10);
++  const more = plus(30) < step.to;
++  const last = more ? plus(30) : step.to;
++  const items = world.rows.filter((r) => r.day >= from && r.day <= last);
++  return ok({ items, nextCursor: more ? plus(31) : null });
++}
++
++interface Look {
++  platform: ManagedPlatform;
++  slot: AdsWatch;
++  seen: WatchSeen;
++  sent: SentStep[];
++  last: WatchStep;
++}
++/** Runs a look until `note` or `wait`; `change` may answer in the platform's place. */
++function run(
++  platform: ManagedPlatform,
++  slot: AdsWatch,
++  world: World,
++  now = NOW,
++  change: (step: SentStep, n: number) => unknown = () => undefined,
++  before = nothingSeen(now),
++): Look {
++  let seen = before;
++  const sent: SentStep[] = [];
++  for (let n = 0; n < 500; n += 1) {
++    const step = nextStep(platform, slot, seen, now);
++    if (step.do === 'note' || step.do === 'wait') return { platform, slot, seen, sent, last: step };
++    sent.push(step);
++    const reply = (change(step, n) ??
++      inParts(platform, world, step) ??
++      answer(world, step, now)) as WatchReply<never>;
++    // Through a cursor: plain JSON.
++    seen = JSON.parse(JSON.stringify(seenAfter(platform, slot, seen, step, reply, now)));
++  }
++  throw new Error('the look never ends');
++}
++const judged = (look: Look, now = NOW) => judge(look.platform, look.slot, look.seen, now);
++const kinds = (look: Look) => look.sent.map((s) => s.do);
++const only = (kind: SentStep['do'], reply: unknown) => (step: SentStep) =>
++  step.do === kind ? reply : undefined;
++
++describe.each(MANAGED_PLATFORMS)('a closed account at %s', (platform) => {
++  const quiet = () => run(platform, slotOf(), worldOf());
++
++  it('is read once, and then nothing runs', () => {
++    const look = quiet();
++    expect(judged(look)).toEqual({
++      ok: true,
++      newDays: {},
++      running: 0,
++      usable: false,
++      capMinor: platform === 'meta' ? 500 : null,
++      closeOk: false,
++      gone: false,
++      parentExternalId: '999',
++      currency: 'EUR',
++      timeZone: 'UTC',
++    });
++  });
++
++  it('reads the days from the day after closing to today, 35 back at most', () => {
++    const range = (now: string) => {
++      const look = run(platform, slotOf(), worldOf(), now);
++      const asked = look.sent.filter((s) => 'from' in s) as { from: string; to: string }[];
++      return [asked[0]?.from, asked.at(-1)?.to];
++    };
++    expect(range(at(D))).toEqual([day(1), day(1)]);
++    expect(range(at(36 * D))).toEqual([day(1), day(36)]);
++    expect(range(at(37 * D))).toEqual([day(2), day(37)]);
++  });
++
++  it('has nothing to read on the day of closing, and is whole', () => {
++    const look = run(platform, slotOf(), worldOf(), at(H));
++    expect([...new Set(kinds(look))]).toEqual(['read_account', 'list_campaigns']);
++    expect(judged(look, at(H))).toMatchObject({ ok: true, newDays: {} });
++  });
++
++  it('is not whole while the first day lies ahead, as after a wrong clock', () => {
++    const look = run(platform, slotOf({ watchFrom: day(7) }), worldOf({ rows: [row(5, 9)] }));
++    expect(judged(look)).toMatchObject({ ok: false, newDays: null });
++  });
++
++  it('passes on what was spent', () => {
++    const world = worldOf({ rows: [row(2, 70), row(3, 0)] });
++    expect(judged(run(platform, slotOf(), world)).newDays).toEqual({ [day(2)]: 70 });
++  });
++
++  it('removes what is not removed, and pauses while only billing closed the tenant', () => {
++    const campaigns = () => [campaign('1'), campaign('2', 'paused'), campaign('3', 'removed')];
++    const done = run(platform, slotOf(), worldOf({ campaigns: campaigns() }));
++    expect(done.sent.filter((s) => s.do === 'set_status')).toEqual([
++      { do: 'set_status', id: '1', status: 'removed' },
++      { do: 'set_status', id: '2', status: 'removed' },
++    ]);
++    // Still to stop at that list, so the account is due again after an hour.
++    expect(judged(done).running).toBe(2);
++    const grace = run(
++      platform,
++      slotOf({ closed: false, closedAt: null }),
++      worldOf({ campaigns: campaigns() }),
++    );
++    expect(grace.sent.filter((s) => s.do === 'set_status')).toEqual([
++      { do: 'set_status', id: '1', status: 'paused' },
++    ]);
++    expect(judged(grace).running).toBe(1);
++    expect(kinds(grace)).not.toContain('close_account');
++  });
++
++  it('does not repeat an action without a certain answer', () => {
++    const world = worldOf({ campaigns: [campaign('1'), campaign('2')] });
++    const look = run(platform, slotOf(), world, NOW, only('set_status', lost));
++    expect(kinds(look).filter((k) => k === 'set_status')).toHaveLength(2);
++    expect(judged(look)).toMatchObject({ ok: true, running: 2 });
++  });
++
++  const closeDay = CLOSE_AFTER_DAYS[platform] ?? 35;
++  it.each([29, 30, 34, 35, 60])('on day %i it is closed by its interface only when due', (n) => {
++    const world = worldOf({ account: accountOf({ usable: true }) });
++    const look = run(platform, slotOf(), world, at(n * D));
++    const due = CLOSE_AFTER_DAYS[platform] !== undefined && n >= closeDay;
++    expect(kinds(look).includes('close_account')).toBe(due);
++    expect(judged(look, at(n * D)).closeOk).toBe(due);
++  });
++
++  it('is not asked to close a millisecond early', () => {
++    const world = worldOf({ account: accountOf({ usable: true }) });
++    const early = run(platform, slotOf(), world, at(closeDay * D - 1));
++    expect(kinds(early)).not.toContain('close_account');
++  });
++
++  it('is not closed while only billing closed the tenant', () => {
++    const world = worldOf({ account: accountOf({ usable: true }) });
++    const look = run(platform, slotOf({ closed: false }), world, at(60 * D));
++    expect(kinds(look)).not.toContain('close_account');
++  });
++
++  // At LinkedIn nobody closed it before this look, so it can only be suspended or closed by hand.
++  it('that is not usable is closed at LinkedIn alone, until that was accepted', () => {
++    const look = (more: Partial<AdsWatch>) => run(platform, slotOf(more), worldOf(), at(50 * D));
++    expect(kinds(look({})).includes('close_account')).toBe(platform === 'linkedin');
++    expect(kinds(look({ closeOkAt: at(49 * D) }))).not.toContain('close_account');
++  });
++
++  it('a slot of an open account has no such type', () => {
++    expect(OPEN_ACCOUNT_IS_NO_SLOT).toEqual([true, true]);
++  });
++});
++
++describe('the requests of one quiet account in a day', () => {
++  // Contract point 24 asks for 3, at Microsoft 6. TikTok's wire needs two for the campaigns, and from
++  // day 31 and 32 on the days read are more than TikTok's 30 and LinkedIn's 31 of one request.
++  it.each([
++    ['google', 3, 3],
++    ['meta', 3, 3],
++    ['microsoft', 5, 5],
++    ['tiktok', 4, 5],
++    ['linkedin', 3, 4],
++  ] as const)('%s: %i, and after 35 days %i', (platform, early, late) => {
++    const count = (n: number) =>
++      run(platform, slotOf({ closeOkAt: at((n - 1) * D) }), worldOf(), at(n * D)).sent.length;
++    expect([count(5), count(30)]).toEqual([early, early]);
++    expect([count(32), count(40)]).toEqual([late, late]);
++  });
++});
++
++describe('closing', () => {
++  it('is what the platform rules say: TikTok by its interface, LinkedIn later by ours', () => {
++    expect(Object.keys(CLOSE_AFTER_DAYS).sort()).toEqual(['linkedin', 'tiktok']);
++    expect(PLATFORM_RULES.tiktok.closes).toBe('api');
++  });
++
++  it('is asked again when spending was seen after an accepted closing', () => {
++    const slot = slotOf({ closeOkAt: at(31 * D) });
++    const look = (rows: WatchFigure[]) => run('tiktok', slot, worldOf({ rows }), at(34 * D));
++    expect(kinds(look([row(31, 9)]))).not.toContain('close_account');
++    expect(kinds(look([row(32, 9)]))).toContain('close_account');
++  });
++
++  it('is asked again when figures of a day before it grew: the look did not end', () => {
++    const slot = slotOf({ closeOkAt: at(31 * D) });
++    const look = (n: number, rows = [row(30, 9)]) =>
++      run('tiktok', slot, worldOf({ rows }), at(n * D));
++    expect(kinds(look(34))).not.toContain('close_account');
++    expect(kinds(look(35))).toContain('close_account');
++    expect(kinds(look(35, []))).not.toContain('close_account');
++  });
++
++  it('counts only when accepted, and is not sent twice in a look', () => {
++    const world = worldOf({ account: accountOf({ usable: true }) });
++    const look = run('tiktok', slotOf(), world, at(31 * D), only('close_account', lost));
++    expect(kinds(look).filter((k) => k === 'close_account')).toHaveLength(1);
++    expect(judged(look, at(31 * D)).closeOk).toBe(false);
++  });
++});
++
++describe('the cap', () => {
++  const look = (cap: WatchAccount['cap'], change?: (step: SentStep) => unknown) =>
++    run('meta', slotOf(), worldOf({ account: accountOf({ cap }) }), NOW, change);
++
++  it.each([
++    ['none, nothing read as spent', null, 0],
++    ['above what is spent', { amountMinor: 501, spentMinor: 500 }, 500],
++    ['above the smallest amount', { amountMinor: 2, spentMinor: 0 }, 0],
++  ])('is set with moreMinor 0 and read back: %s', (_, cap, spentMinor) => {
++    const done = look(cap);
++    expect(done.sent.slice(-2)).toEqual([{ do: 'set_cap', spentMinor }, { do: 'read_account' }]);
++    expect(judged(done).capMinor).toBe(Math.max(spentMinor, 1));
++  });
++
++  it.each([
++    { amountMinor: 500, spentMinor: 500 },
++    { amountMinor: 400, spentMinor: 500 },
++    { amountMinor: 1, spentMinor: 0 },
++  ])('holds at %o', (cap) => {
++    expect(kinds(look(cap))).not.toContain('set_cap');
++    expect(judged(look(cap)).capMinor).toBe(cap.amountMinor);
++  });
++
++  // Taiwan dollars: Meta takes whole ones only, so the wire writes 1, which is 100 of our minor units.
++  it('of the smallest amount holds in a currency of larger steps, once it is ours', () => {
++    const dollar = { amountMinor: 100, spentMinor: 0 };
++    const world = worldOf({ account: accountOf({ cap: null }) });
++    const set = run('meta', slotOf(), world, NOW, (step) => {
++      if (step.do === 'set_cap') world.account = accountOf({ cap: dollar });
++      return step.do === 'set_cap' ? ok({ ok: true }) : undefined;
++    });
++    expect(judged(set).capMinor).toBe(100);
++    const next = (capMinor: number | null, cap = dollar) =>
++      kinds(run('meta', slotOf({ capMinor }), worldOf({ account: accountOf({ cap }) })));
++    expect(next(100)).not.toContain('set_cap');
++    expect(next(null)).toContain('set_cap');
++    expect(next(500, { amountMinor: 500, spentMinor: 0 })).toContain('set_cap');
++    const no = look(dollar, only('set_cap', refused()));
++    expect(judged(no).capMinor).toBeNull();
++  });
++
++  it('refused is not read back; uncertain is, and the reading stays whole', () => {
++    const no = look(null, only('set_cap', refused()));
++    expect(kinds(no).at(-1)).toBe('set_cap');
++    const unsure = look(null, only('set_cap', lost));
++    expect(kinds(unsure).at(-1)).toBe('read_account');
++    expect(judged(unsure)).toMatchObject({ ok: true, capMinor: null });
++  });
++
++  it.each(MANAGED_PLATFORMS.filter((p) => p !== 'meta'))('is never set at %s', (platform) => {
++    const done = run(platform, slotOf(), worldOf({ account: accountOf({ cap: null }) }));
++    expect(kinds(done)).not.toContain('set_cap');
++  });
++});
++
++/** The request that brings each of the three readings. */
++const READINGS = {
++  account: ['read_account'],
++  list: ['list_campaigns'],
++  figures: ['read_figures', 'submit_report', 'poll_report', 'download_report'],
++} as const;
++const readingOf = (step: SentStep) =>
++  Object.values(READINGS).some((list) => (list as readonly string[]).includes(step.do));
++
++describe('a failed reading is never "nothing spent"', () => {
++  const world = () => worldOf({ rows: [row(2, 70)] });
++
++  it.each(MANAGED_PLATFORMS)(
++    '%s: each reading missing, broken off, refused and late',
++    (platform) => {
++      const sent = run(platform, slotOf(), world()).sent.filter(readingOf);
++      expect(sent.length).toBeGreaterThanOrEqual(3);
++      for (const broken of new Set(sent.map((s) => s.do))) {
++        for (const reply of [lost, refused(), refused('transient', 'unknown'), refused('rate')]) {
++          const look = run(platform, slotOf(), world(), NOW, only(broken, reply));
++          expect(judged(look).ok, broken).toBe(false);
++        }
++      }
++      // Late: the answers came, but the look was forgotten.
++      const late = run(platform, slotOf(), world());
++      expect(judged(late, at(6 * D + 1))).toMatchObject({ ok: false, running: null });
++    },
++  );
++
++  it('a missing reading of each kind: what was never asked is not whole', () => {
++    for (const n of [0, 1, 2]) {
++      let seen = nothingSeen(NOW);
++      const w = world();
++      for (let i = 0; i < n; i += 1) {
++        const step = nextStep('google', slotOf(), seen, NOW) as SentStep;
++        seen = seenAfter('google', slotOf(), seen, step, answer(w, step, NOW), NOW);
++      }
++      expect(judge('google', slotOf(), seen, NOW)).toMatchObject({ ok: false, newDays: null });
++    }
++  });
++
++  it('days that came count although the reading failed', () => {
++    const look = run('google', slotOf(), world(), NOW, only('list_campaigns', lost));
++    expect(judged(look)).toMatchObject({ ok: false, running: null, newDays: { [day(2)]: 70 } });
++    const none = run('google', slotOf(), world(), NOW, only('read_figures', lost));
++    expect(judged(none)).toMatchObject({ ok: false, running: 0, newDays: null });
++  });
++
++  it.each([
++    ['a day before closing', { ...row(0, 5) }],
++    ['a day after today', row(9, 5)],
++    ['no day', { ...row(2, 5), day: '2027-03-0x' }],
++    ['a fraction', row(2, 1.5)],
++    ['a number below 0', row(2, -1)],
++  ])('figures with %s are not read', (_, bad) => {
++    const change = only('read_figures', ok({ items: [bad], nextCursor: null }));
++    const look = run('google', slotOf(), world(), NOW, change);
++    expect(judged(look)).toMatchObject({ ok: false, newDays: null });
++  });
++
++  it('1,000 seeded orders of answers and failures: whole only when all three came', async () => {
++    const fate = fc.array(fc.constantFrom('ok', 'ok', 'ok', 'lost', 'refused', 'broken off'), {
++      minLength: 12,
++      maxLength: 12,
++    });
++    await fc.assert(
++      fc.property(fc.constantFrom(...MANAGED_PLATFORMS), fate, (platform, fates) => {
++        const failed = new Set<string>();
++        const came = new Set<string>();
++        const look = run(platform, slotOf(), world(), NOW, (step, n) => {
++          // The page a broken list promised never comes.
++          if (step.do === 'list_campaigns' && step.cursor === 'next') return refused();
++          const how = fates[n % fates.length];
++          if (how === 'ok') {
++            came.add(step.do);
++            return undefined;
++          }
++          if (readingOf(step)) failed.add(step.do);
++          if (how === 'lost') return lost;
++          // A first page that promises a second, which then fails.
++          if (how === 'broken off' && step.do === 'list_campaigns' && step.cursor === null)
++            return ok({ items: [], nextCursor: 'next' });
++          return refused();
++        });
++        const all =
++          failed.size === 0 &&
++          READINGS.account.every((k) => came.has(k)) &&
++          came.has('list_campaigns') &&
++          came.has(platform === 'microsoft' ? 'download_report' : 'read_figures');
++        const seen = judged(look);
++        expect(seen.ok).toBe(all);
++        if (seen.ok) expect(seen.newDays).toEqual({ [day(2)]: 70 });
++      }),
++      { seed: 24, numRuns: 1000 },
++    );
++  });
++
++  it('forgets a cursor after 24 hours, not a millisecond before', () => {
++    const look = run('google', slotOf(), world());
++    expect(judged(look, at(6 * D)).ok).toBe(true);
++    expect(judged(look, at(6 * D + 1))).toEqual({
++      ok: false,
++      newDays: { [day(2)]: 70 },
++      running: null,
++      usable: null,
++      capMinor: null,
++      closeOk: false,
++      gone: false,
++      parentExternalId: null,
++      currency: null,
++      timeZone: null,
++    });
++    expect(nextStep('google', slotOf(), look.seen, at(6 * D + 1))).toEqual({
++      do: 'note',
++      wrongAccount: false,
++    });
++  });
++
++  it('forgets a cursor that a wrong clock wrote, instead of waiting for its time', () => {
++    const later = at(35 * D);
++    const running = only('poll_report', ok({ state: 'running', downloadUrl: null }));
++    const look = run('microsoft', slotOf(), world(), later, running);
++    expect(look.last.do).toBe('wait');
++    expect(nextStep('microsoft', slotOf(), look.seen, NOW).do).toBe('note');
++    expect(judged(look, NOW).ok).toBe(false);
++  });
++
++  // The 48 hours are `ads_watch_note`'s (packages/db/test/ads-closed-accounts.test.ts).
++  it.each([47, 49])('after %i hours of failures a failure is still one', (hours) => {
++    const look = run('google', slotOf(), world(), at(hours * H), only('read_figures', lost));
++    expect(judged(look, at(hours * H))).toMatchObject({ ok: false, newDays: null });
++  });
++
++  it('an account the platform does not know is gone, never quiet', () => {
++    const look = run('google', slotOf(), worldOf(), NOW, only('read_account', refused('notFound')));
++    expect(kinds(look)).toEqual(['read_account']);
++    expect(judged(look)).toMatchObject({ ok: false, gone: true });
++  });
++});
++
++describe("Microsoft's report", () => {
++  const world = () => worldOf({ rows: [row(2, 70)] });
++
++  it('comes over four runs', () => {
++    const w = world();
++    const running = only('poll_report', ok({ state: 'running', downloadUrl: null }));
++    let seen = nothingSeen(NOW);
++    const runs: string[][] = [];
++    const times = [0, 1, 2, 4].map((minutes) => at(5 * D + minutes * 60_000));
++    for (const [i, now] of times.entries()) {
++      const look = run('microsoft', slotOf(), w, now, i < 3 ? running : undefined, seen);
++      seen = look.seen;
++      runs.push(kinds(look));
++    }
++    expect(runs).toEqual([
++      ['read_account', 'list_campaigns', 'submit_report', 'poll_report'],
++      [],
++      ['poll_report'],
++      ['poll_report', 'download_report'],
++    ]);
++    expect(runs.flat().length).toBeLessThanOrEqual(7);
++    expect(judge('microsoft', slotOf(), seen, times[3] as string)).toMatchObject({
++      ok: true,
++      newDays: { [day(2)]: 70 },
++    });
++  });
++
++  it('is asked for a new address when the first one is too old to use', () => {
++    let seen = nothingSeen(NOW);
++    for (let n = 0; n < 4; n += 1) {
++      const step = nextStep('microsoft', slotOf(), seen, NOW) as SentStep;
++      seen = seenAfter('microsoft', slotOf(), seen, step, answer(world(), step, NOW), NOW);
++    }
++    const next = (ms: number) => nextStep('microsoft', slotOf(), seen, at(5 * D + ms)).do;
++    expect([next(0), next(4 * 60_000 - 1)]).toEqual(['download_report', 'download_report']);
++    const now = at(5 * D + 4 * 60_000);
++    const look = run('microsoft', slotOf(), world(), now, undefined, seen);
++    expect(kinds(look)).toEqual(['poll_report', 'download_report']);
++    expect(judged(look, now)).toMatchObject({ ok: true, newDays: { [day(2)]: 70 } });
++    // No report any more behind the old address: it is not used again.
++    const running = only('poll_report', ok({ state: 'running', downloadUrl: null }));
++    const again = run('microsoft', slotOf(), world(), now, running, seen);
++    expect([kinds(again), again.last.do]).toEqual([['poll_report'], 'wait']);
++  });
++
++  it('that is done without an address has no rows', () => {
++    const none = only('poll_report', ok({ state: 'done', downloadUrl: null }));
++    const look = run('microsoft', slotOf(), worldOf(), NOW, none);
++    expect(look.sent).toHaveLength(4);
++    expect(judged(look)).toMatchObject({ ok: true, newDays: {} });
++  });
++
++  it.each(['failed', 'running'])('that stays %s is not read', (state) => {
++    const change = only('poll_report', ok({ state, downloadUrl: null }));
++    let look = run('microsoft', slotOf(), world(), NOW, change);
++    for (let i = 1; look.last.do === 'wait'; i += 1) {
++      look = run('microsoft', slotOf(), world(), at(5 * D + i * 2 * 60_000), change, look.seen);
++      expect(i).toBeLessThan(MAX_POLLS + 1);
++    }
++    expect(judged(look, at(5 * D + 2 * H))).toMatchObject({ ok: false, newDays: null });
++  });
++});
++
++describe('figures over several requests', () => {
++  it('asks TikTok for 30 days at a time, and keeps both halves', () => {
++    const world = worldOf({ rows: [row(2, 7), row(36, 8)] });
++    const look = run('tiktok', slotOf(), world, at(36 * D));
++    expect(look.sent.filter((s) => s.do === 'read_figures')).toMatchObject([
++      { from: day(1), to: day(30) },
++      { from: day(31), to: day(36) },
++    ]);
++    expect(judged(look, at(36 * D))).toMatchObject({
++      ok: true,
++      newDays: { [day(2)]: 7, [day(36)]: 8 },
++    });
++    const half = run('tiktok', slotOf(), world, at(36 * D), (s) =>
++      s.do === 'read_figures' && s.from === day(31) ? lost : undefined,
++    );
++    expect(judged(half, at(36 * D))).toMatchObject({ ok: false, newDays: { [day(2)]: 7 } });
++  });
++
++  it('follows the cursor, and a page that comes twice adds nothing', () => {
++    const page = (nextCursor: string | null) => ok({ items: [row(2, 70)], nextCursor });
++    const look = run('linkedin', slotOf(), worldOf(), NOW, (s) =>
++      s.do === 'read_figures' ? page(s.cursor === null ? 'b' : null) : undefined,
++    );
++    expect(judged(look)).toMatchObject({ ok: true, newDays: { [day(2)]: 70 } });
++  });
++
++  it.each(['list_campaigns', 'read_figures'] as const)(
++    'a %s that never ends stops at the bound',
++    (kind) => {
++      const endless = only(kind, ok({ items: [], nextCursor: 'more' }));
++      const look = run('google', slotOf(), worldOf(), NOW, endless);
++      expect(look.sent.filter((s) => s.do === kind)).toHaveLength(MAX_PAGES);
++      expect(judged(look).ok).toBe(false);
++    },
++  );
++
++  it('a list of too many campaigns is not whole, and what was seen is stopped', () => {
++    const items = Array.from({ length: MAX_CAMPAIGNS + 1 }, (_, i) => campaign(`${i}`));
++    const step = { do: 'list_campaigns', cursor: null } as const;
++    const reply = ok({ items, nextCursor: null }) as never;
++    let seen = { ...nothingSeen(NOW), accountAsked: true };
++    seen = seenAfter('google', slotOf(), seen, step, reply, NOW);
++    expect(seen.list).toMatchObject({ state: 'broken' });
++    expect(seen.list.stop).toHaveLength(MAX_CAMPAIGNS);
++    expect(nextStep('google', slotOf(), seen, NOW)).toMatchObject({ do: 'set_status', id: '0' });
++    expect(judge('google', slotOf(), seen, NOW).running).toBeNull();
++  });
++});
++
++describe('a campaign switched on between list and figures', () => {
++  const switchOn = (rows: WatchFigure[]) => {
++    const world = worldOf({ rows });
++    let listed = false;
++    return run('google', slotOf(), world, NOW, (step) => {
++      if (step.do === 'read_figures' && !listed) {
++        listed = true;
++        world.campaigns.push(campaign('7'));
++      }
++      return undefined;
++    });
++  };
++
++  it('shows in the figures of today or yesterday: listed again and removed', () => {
++    for (const n of [4, 5]) {
++      const look = switchOn([row(n, 30)]);
++      expect(kinds(look)).toEqual([
++        'read_account',
++        'list_campaigns',
++        'read_figures',
++        'list_campaigns',
++        'set_status',
++      ]);
++      expect(judged(look)).toMatchObject({ ok: true, running: 1, newDays: { [day(n)]: 30 } });
++    }
++  });
++
++  it('is not looked for when only older days show spending', () => {
++    expect(kinds(switchOn([row(3, 30)]))).toHaveLength(3);
++  });
++
++  it('leaves the number unknown when the second list fails', () => {
++    const world = worldOf({ rows: [row(5, 30)] });
++    let lists = 0;
++    const look = run('google', slotOf(), world, NOW, (step) => {
++      if (step.do !== 'list_campaigns') return undefined;
++      lists += 1;
++      return lists === 2 ? lost : undefined;
++    });
++    expect(judged(look)).toMatchObject({ ok: false, running: null });
++  });
++});
++
++describe('an answer about another account', () => {
++  const world = () => worldOf({ campaigns: [campaign('1')], rows: [row(2, 70)] });
++  const other = { account: accountOf({ accountId: '222', usable: true }) };
++  it.each([
++    ['google', 'read_account', other.account],
++    [
++      'google',
++      'list_campaigns',
++      { items: [{ ...campaign('1'), parentId: '222' }], nextCursor: null },
++    ],
++    ['google', 'read_figures', { items: [row(2, 5, '222')], nextCursor: null }],
++    ['google', 'read_figures', { items: [{ ...row(2, 5), level: 'campaign' }], nextCursor: null }],
++    ['google', 'set_status', { id: '222' }],
++    ['microsoft', 'download_report', [row(2, 5, '222')]],
++  ] as const)('%s %s ends the look as failed and names it', (platform, kind, value) => {
++    const look = run(platform, slotOf(), world(), NOW, only(kind, ok(value)));
++    expect(look.last).toEqual({ do: 'note', wrongAccount: true });
++    expect(look.sent.at(-1)?.do).toBe(kind);
++    expect(judged(look)).toMatchObject({ ok: false, running: null, usable: null, gone: false });
++    // Nothing of the other account's figures is kept.
++    expect(Object.values(judged(look).newDays ?? {})).not.toContain(5);
++  });
++
++  it('also when it is the cap read back', () => {
++    let reads = 0;
++    const look = run('meta', slotOf(), worldOf({ account: accountOf({ cap: null }) }), NOW, (s) => {
++      if (s.do !== 'read_account') return undefined;
++      reads += 1;
++      return reads === 2 ? ok(other.account) : undefined;
++    });
++    expect(look.last).toEqual({ do: 'note', wrongAccount: true });
++    expect(judged(look).ok).toBe(false);
++  });
++});
++
++describe('the zone, the currency and the forms the note takes', () => {
++  const unzoned = (more: Partial<AdsWatch> = {}) => slotOf({ timeZone: null, ...more });
++  const zoned = (timeZone: string) => worldOf({ account: accountOf({ timeZone }) });
++  const firstDay = (look: Look) =>
++    look.sent.find((s) => s.do === 'read_figures')?.from as string | undefined;
++
++  it('counts the closing day again in the zone just learnt, before figures are read', () => {
++    // Closed at 12:00 UTC: already the next day at UTC+14, still the same day at UTC-11.
++    expect(firstDay(run('google', unzoned(), zoned('Pacific/Kiritimati')))).toBe(day(2));
++    expect(firstDay(run('google', unzoned(), zoned('Pacific/Pago_Pago')))).toBe(day(1));
++  });
++
++  it('reads only days that are certain when the account does not say its zone', () => {
++    const refuse = only('read_account', refused());
++    const look = run('google', unzoned(), worldOf({ rows: [row(1, 5), row(2, 7)] }), NOW, refuse);
++    expect(firstDay(look)).toBe(day(2));
++    expect(judged(look)).toMatchObject({ ok: false, newDays: { [day(2)]: 7 } });
++  });
++
++  it('without a closing instant reads no figures until the slot has the zone', () => {
++    const look = run('google', unzoned({ closed: false, closedAt: null }), zoned('Europe/Berlin'));
++    expect(firstDay(look)).toBeUndefined();
++    expect(judged(look)).toMatchObject({ ok: false, newDays: null, timeZone: 'Europe/Berlin' });
++  });
++
++  it('counts in UTC when no usable zone is known', () => {
++    const look = run('google', unzoned({ closed: false, closedAt: null }), zoned('Nowhere/Town'));
++    expect(firstDay(look)).toBe(day(1));
++    expect(judged(look)).toMatchObject({ ok: true, timeZone: null });
++  });
++
++  it('without a currency reads no amount and is not whole', () => {
++    const world = worldOf({ account: accountOf({ currency: 'euro' }), rows: [row(2, 7)] });
++    const look = run('google', slotOf({ currency: null }), world);
++    expect(firstDay(look)).toBeUndefined();
++    expect(judged(look)).toMatchObject({ ok: false, newDays: null, currency: null });
++  });
++
++  it('passes a parent, cap or zone in another form as null', () => {
++    const cap = { amountMinor: -1, spentMinor: 0 };
++    const account = accountOf({ managerId: 'a b', cap, timeZone: 'x'.repeat(65) });
++    const look = run('meta', slotOf(), worldOf({ account }), NOW, only('set_cap', refused()));
++    expect(judged(look)).toMatchObject({ parentExternalId: null, capMinor: null, timeZone: null });
++  });
++});

@@ -4,8 +4,9 @@ Chain C builds on the copy `claude/final-build-tadm-e-c`. 29 of 79 steps are clo
 
 | Step | State | Where |
 | --- | --- | --- |
-| TADMS20d | issued by `ab.mjs`; being built on 18d | lane 7, `TADMS20d.patch` (an unfinished state) |
-| TADMS06b, 23c, 24a, 26b | built and reviewed, each waits for its full run and its join | lanes 2, 3, 4, 6, `<step>.patch` |
+| TADMS20d | issued by `ab.mjs`; built, money review under way | lane 7, `TADMS20d.patch` |
+| TADMS06b with 23c and 24a in it (one step, one run) | built and reviewed, full run started 00:20 | lane 2, `TADMS06b.patch` |
+| TADMS26b | built and reviewed, waits for its full run and join | lane 6, `TADMS26b.patch` |
 | TADMS11b | built, under review | lane 5, `TADMS11b.patch` |
 | TADMS18e and 25a (side by side), 25b, 26c, 06c | not begun, in this order | |
 

@@ -11,3 +11,5 @@
 - 23c: at TikTok leaving goes on after 10 days of failed closing with the staff task put (accepted as built: Q41.1251, Q41.1253).
 - leaks.json case M7-12: the case is wrong, the briefs are right; new wording in autobuild/reports/TADMS26b.review.md: by TADMS26c (next step in that area) or before TADMS26.
 - TADMS14: also stores the name it sent as advertiser.legalName. TADMS25b: SPENDING_REFUSED -> managedSpendingRefusal().
+- TADMS27 (20d): settleDeposit takes `timeZone`. TADMS20c, 21: read the balance again in the same run whenever money back is found.
+- One step for small ones of one package (order 1031, point 2): plan step TADMS06b holds 23c and 24a; drop those two from plan.json, their briefs' Owns/Done when into the brief of 06b, dependencies repointed.
