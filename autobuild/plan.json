@@ -3450,7 +3450,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "It changes the order of refusals in the record store, which every write goes through, and a frozen contract; it needs one independent review of permissions, and the full verify of T15IS17b proves it.",
+      "why": "It changes the order of refusals in the record store, which every write goes through, a frozen contract, and what the commands of invoicing tell of a hidden status; it needs one independent review of permissions, and the full verify of T15IS17b proves it.",
       "depends_on": [
         "T15IS17"
       ],
@@ -3458,12 +3458,12 @@
         "Q15.60"
       ],
       "checks": [
-        "node autobuild/steps/t15i-checks.mjs report T15IS17a --owed 'Red first:' 'Tests changed:' 'Callers:' 'Stays distinguishable:'",
+        "node autobuild/steps/t15i-checks.mjs report T15IS17a --owed 'Red first:' 'Commands:' 'Tests changed:' 'Callers:' 'Stays distinguishable:'",
         "node autobuild/steps/t15i-checks.mjs contract T15IS17a docs/contracts/records.md",
         "node autobuild/steps/t15i-checks.mjs contract T15IS17a docs/contracts/permissions.md",
         "node autobuild/steps/t15i-checks.mjs balance",
         {
-          "cmd": "node autobuild/steps/t15i-checks.mjs beside packages/records packages/server/test/invoicing packages/server/test/procedures packages/server/test/csv packages/server/test/ai/actions.test.ts packages/server/test/ai/loop.test.ts packages/server/test/finance/documents-flow.test.ts packages/server/test/crm-template.test.ts packages/server/test/crm-invoice-reach.test.ts packages/server/test/isolation/part-15-documents.test.ts packages/permissions/test/matrix/part-15-documents.test.ts packages/runtime/test/offline ++ pnpm test:contract packages/records/test/contract packages/permissions/test/contract ++ pnpm kpi:k2 --gate",
+          "cmd": "node autobuild/steps/t15i-checks.mjs beside packages/records packages/server/test/invoicing packages/server/test/procedures packages/server/test/csv packages/server/test/ai/actions.test.ts packages/server/test/ai/loop.test.ts packages/server/test/finance/documents-flow.test.ts packages/server/test/crm-template.test.ts packages/server/test/crm-invoice-reach.test.ts packages/server/test/isolation/part-15-documents.test.ts packages/server/test/isolation/part-15-invoicing.test.ts packages/permissions/test/matrix/part-15-documents.test.ts packages/runtime/test/offline ++ pnpm test:contract packages/records/test/contract packages/permissions/test/contract ++ pnpm kpi:k2 --gate",
           "timeout_s": 5400
         }
       ],
@@ -3629,12 +3629,12 @@
       ],
       "checks": [
         "node autobuild/steps/t15i-checks.mjs ready",
-        "node autobuild/steps/t15i-checks.mjs report T15IS17b --owed 'F1 a:' 'F1 b:' 'F1 c:' 'F1 d:' 'K1 seconds:'",
+        "node autobuild/steps/t15i-checks.mjs report T15IS17b --owed 'F1 a:' 'F1 b:' 'F1 c:' 'F1 d:' 'Kinds:' 'K1 seconds:'",
         {
           "cmd": "node autobuild/steps/t15i-checks.mjs verified T15IS17b",
           "timeout_s": 1800
         },
-        "test -z \"$(git status --porcelain -- packages/db/migrations | grep -v '/platform/1522_')\" || { echo \"only platform migration 1522 is made here\"; exit 1; }",
+        "test -z \"$(git status --porcelain -- packages/db/migrations | grep -v '/platform/4175_')\" || { echo \"only platform migration 4175 is made here\"; exit 1; }",
         "node autobuild/steps/t15i-checks.mjs retention",
         "node autobuild/steps/t15i-checks.mjs balance",
         "node tools/checks/frozen.mjs --reviewed",
@@ -3793,7 +3793,7 @@
     },
     {
       "id": "T15IS18",
-      "title": "Upgrade measurement: K4 with migrations 1520, 1521 and 1522 under load",
+      "title": "Upgrade measurement: K4 with migrations 1520, 1521 and 4175 under load",
       "milestone": "M4",
       "kind": "test",
       "model": "sonnet",

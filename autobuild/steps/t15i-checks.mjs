@@ -425,7 +425,7 @@ async function kinv() {
 function k4() {
   const { detail = '' } = JSON.parse(text('autobuild/kpi.json')).K4 ?? {};
   const held = detail.split('applied under load:')[1] ?? '';
-  const missing = ['1520_', '1521_'].filter((n) => !held.includes(n));
+  const missing = ['1520_', '1521_', '4175_'].filter((n) => !held.includes(n));
   if (missing.length) stop(`the run did not apply ${missing.join(' and ')} under load: ${detail}`);
   ok(detail);
 }
@@ -556,7 +556,11 @@ function retention() {
         .filter((f) => f.endsWith('.sql') && /add\s+constraint\s+retained_archives_kind_check/i.test(text(`${platform}/${f}`)))
         .sort()
         .at(-1);
-      if (!last || !text(`${platform}/${last}`).includes(`'${payments.kind}'`)) why.push(`${last ?? 'no migration'} does not let platform.retained_archives take the kind ${payments.kind}`);
+      const takes = last ? text(`${platform}/${last}`) : '';
+      // Each such migration writes the whole list: a kind of another track that it leaves out is refused from then on.
+      for (const kind of ['audit', 'documents', 'documentfiles', ...entries.map((e) => e.kind)]) {
+        if (!takes.includes(`'${kind}'`)) why.push(`${last ?? 'no migration'} does not let platform.retained_archives take the kind ${kind}`);
+      }
     }
   } else {
     if (payments) why.push(`${kept} names invoicing_payments before S5a of T15D is in the tree`);

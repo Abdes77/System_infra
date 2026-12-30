@@ -1,6 +1,6 @@
 # Track T15I: what the waiting steps need, the last merge, and the prepared drafts
 
-Read by the orchestrator, not by the build tool. State of 30 December 2026: T15IS05a to T15IS16 (in plan order) are done; the last merge is number 9, with `main` `b7b7de539b` (T15D whole, its S5a included, since merge 8). Waiting: T15IS16b, 17, 17b, 18, 19, 20, in this order.
+Read by the orchestrator, not by the build tool. State of 30 December 2026: T15IS05a to T15IS17 (in plan order, 16b included) are done; the last merge is number 12, with `main` `ce3475a2dd` (T15D whole, its S5a included, since merge 8; TADY since merge 12). Waiting: T15IS17a, 17b, 18, 19, 20, in this order.
 `checks` below is `node autobuild/steps/t15i-checks.mjs`.
 
 | Step | Needs, beside earlier steps | There? |
@@ -26,9 +26,9 @@ Read by the orchestrator, not by the build tool. State of 30 December 2026: T15I
 
 T15IS16 has kind `integrate`: when it passes, `ab.mjs` answers `milestone_closed` and issues nothing. **Never run `next` before the line `- T15I merge3:` exists.**
 - **Merge `origin/main` only when** it holds something more this track needs; T15D came with merge 8. Otherwise the merge happens at closing.
-- **Without a merge** the line names the newest `main` this branch holds: `- T15I merge3: main b7b7de539b (held since merge 11, no new merge); T15IMAIN <n> kB; K1 on main <s> s.` The K6 start reading is then taken on `b7b7de539b` too (or on the commit of a later merge), the last merged commit without this track.
+- **Without a merge** the line names the newest `main` this branch holds: `- T15I merge3: main ce3475a2dd (held since merge 12, no new merge); T15IMAIN <n> kB; K1 on main <s> s.` The K6 start reading is then taken on `ce3475a2dd` too (or on the commit of a later merge), the last merged commit without this track.
 - **With a merge** it names the merged commit of `main`, and the reading is taken on that commit.
-- Every later merge of `main` gets a new reading and a new line; the last one counts.
+- Every later merge of `main` gets a new reading and a new line; the last one counts. **Owed since merge 12:** the row and the line in the tree are of `b7b7de539b` (350.03 kB); `ready` does not see that, it only finds that both agree.
 
 The start reading of K6, alone on the machine:
 
@@ -51,6 +51,7 @@ git merge --no-ff --no-commit <ref>                 # no ab.mjs command until th
 git checkout HEAD -- autobuild/plan.json autobuild/state.json autobuild/SPEC.md autobuild/steps
 git cat-file -e HEAD:autobuild/PLAN_REVIEW.md 2>/dev/null && git checkout HEAD -- autobuild/PLAN_REVIEW.md || git rm -qf --ignore-unmatch autobuild/PLAN_REVIEW.md
 git checkout MERGE_HEAD -- $(git diff --name-only --no-renames --diff-filter=D MERGE_HEAD -- autobuild/steps autobuild/failed)   # run files of other tracks that main holds stay (order 1075)
+git checkout MERGE_HEAD -- autobuild/archive && git diff --stat MERGE_HEAD -- autobuild/archive   # git follows main's move of a closed track's plan.json, state.json, SPEC and PLAN_REVIEW and writes ours there (merge 12); must print nothing
 git checkout --theirs -- autobuild/kpi.json docs/acceptance/suites.json 2>/dev/null   # only when they conflict
 git diff --name-only --diff-filter=U                # the rest by the rules below, then git add
 pnpm install                                        # writes the lock file; never edit it by hand
@@ -104,4 +105,4 @@ Not taken: a computation handed into the change as finished. Posting computes fr
 - T15D: `documentTypeOf`, `fieldOfColumn`, `typedTable`, `isSystemField` from `@erp/records/model`; `lockDocument`, `readChildren` (throws above 1,000), `writeSystemColumns(c, typeId, id, values, { expectedVersion?, fillEmpty? })`, `writeSystemRows(c, typeId, rows, { fillEmpty? })` (up to 1,000 rows of one document), `insertSystemRows`, `replaceSystemRows(c, typeId, parentFieldId, parentId, rows, keyOf)`, `takePostingNumber` (answers `{ fieldId, value }`, the caller writes it) from `@erp/records/system`;
   `assertPeriodOpen(tx, entityId, area, day, path)`; `tenant_fn.period_guard`; feature `finance.periods`; column `posted_tax_code`; lock order: every document of the change in ascending id order, lines, legal entity, counter.
 - T12D: `TypeRule.actions`, `store.allows(typeId, key, recordId?)`, `covers`, `readOnlyPolicy`.
-- Deletion and erasure: T15D's S5a (kinds `documents`, `documentfiles`) and T12I (`retainOnErasure`): the payments by T15IS17b, with the one platform migration 1522 (free on every fetched branch at merge 11; look again before T15IS17b), the mark by T15IS17 point 4.
+- Deletion and erasure: T15D's S5a (kinds `documents`, `documentfiles`) and T12I (`retainOnErasure`): the payments by T15IS17b, with the one platform migration 4175 (it writes the whole list of kinds, so it must be above every such migration in `main`, 4172 at merge 12; look again before T15IS17b and at each merge after it). T18L (`4174`, `ledgeraccounts`) and T16C (`4179`, `stockledger`) write the whole list too, without `payments`: whoever comes to `main` later writes the list of all, under a higher number. The patch `t15i-T15IS17b.on-merge9.patch` no longer applies plainly and has the old number, the mark by T15IS17 point 4.
