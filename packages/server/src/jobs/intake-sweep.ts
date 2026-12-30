@@ -37,7 +37,13 @@ import {
 } from '@erp/jobs';
 import { objectStore } from '../adapters/object-store.ts';
 import { commitInSlice } from '../intake/collect.ts';
-import { closeLoad, loadNotice, type UnclosedLoad, unclosedLoads } from '../intake/report.ts';
+import {
+  closeLoad,
+  LEDGER_TOLD,
+  loadNotice,
+  type UnclosedLoad,
+  unclosedLoads,
+} from '../intake/report.ts';
 import { settleRun } from '../intake/settle.ts';
 import {
   COUNTS_AT_END,
@@ -852,10 +858,12 @@ const sweepStale: Part = async (s) => (await emptyStale(s)) && (await deleteOrph
 /**
  * Part 5: the ledger of runs that finished more than 30 days ago, of a removed project too. The
  * writes of an undo stand in the ledger of the load it takes back, so that ledger stays until 30
- * days after the undo as well. A row nobody settled yet is left for part 1.
+ * days after the undo as well. A row nobody settled yet is left for part 1, and with it all rows of
+ * its load: the counts part 1 gives that load may come from the ledger alone (`closeLoad`).
  */
 const sweepLedger: Part = (s) => {
   const over = (n: number) => `r.state not in ${ACTIVE} and r.finished_at < $${n}::timestamptz
+    and ${LEDGER_TOLD}
     and not exists (select 1 from tenant.intake_runs u
                      where u.tenant_id = r.tenant_id and u.undoes_run_id = r.id
                        and (u.state in ${ACTIVE} or u.finished_at >= $${n}::timestamptz))`;

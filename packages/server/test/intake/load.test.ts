@@ -22,7 +22,7 @@ import { registerServerJobs } from '../../src/index.ts';
 import { commitTurn, Overtaken } from '../../src/intake/load.ts';
 import { finishLoad } from '../../src/intake/load-end.ts';
 import { startLoad as start } from '../../src/intake/load-start.ts';
-import { VERIFY } from '../../src/intake/report.ts';
+import { closeLoad, VERIFY } from '../../src/intake/report.ts';
 import { ledgerOf, settleRun } from '../../src/intake/settle.ts';
 import {
   cancelRun,
@@ -1216,6 +1216,22 @@ async function stall({ projectId, runId }: Load): Promise<void> {
 }
 const cancelled = ({ projectId, runId }: Load) => cancelRun(ws.db, actor, ws.me, projectId, runId);
 
+/** As a restore leaves a load at work (`stopIntake` of server-admin). */
+async function restored({ projectId, runId }: Load): Promise<void> {
+  await sql(
+    ws,
+    `update tenant.intake_runs set state = 'failed', error_code = 'restored', finished_at = now(),
+            asked_at = null where tenant_id = $1::uuid and id = $2::uuid`,
+    [runId],
+  );
+  await sql(
+    ws,
+    `update tenant.intake_objects set state = 'stale'
+      where tenant_id = $1::uuid and project_id = $2::uuid`,
+    [projectId],
+  );
+}
+
 describe('a load that is over and settled', () => {
   /** Counts for every table, no batch, and no row of the ledger without its end. */
   async function expectClosed(load: Load, firms: object, people: object = {}): Promise<void> {
@@ -1244,21 +1260,6 @@ describe('a load that is over and settled', () => {
     const importId = await write(load, 1);
     await inChange(ws, (tx) => cancelImport(tx, importId));
     await age(load);
-  }
-  /** As a restore leaves a load at work (`stopIntake` of server-admin). */
-  async function restored({ projectId, runId }: Load): Promise<void> {
-    await sql(
-      ws,
-      `update tenant.intake_runs set state = 'failed', error_code = 'restored', finished_at = now(),
-              asked_at = null where tenant_id = $1::uuid and id = $2::uuid`,
-      [runId],
-    );
-    await sql(
-      ws,
-      `update tenant.intake_objects set state = 'stale'
-        where tenant_id = $1::uuid and project_id = $2::uuid`,
-      [projectId],
-    );
   }
   const CANCELLED = ['cancelled', null];
   const STALLED = ['failed', 'stalled'];
@@ -1406,6 +1407,65 @@ describe('a load that is over and settled', () => {
     },
     60_000,
   );
+});
+
+describe('the counts of a load that is over', () => {
+  it('stay as they are when a second one closes it after the staging went on to another run', async () => {
+    const load = await begun(TWO);
+    await cancelled(load);
+    await turn(load);
+    const { counts } = await runOf(load.runId);
+    expect(counts.objects.firms).toMatchObject({ rows: 2, skipped: 2 });
+    await previewed(load);
+    // As a sweep that found the load before somebody else closed it.
+    expect(await inChange(ws, (tx) => closeLoad(tx, load))).toBe(false);
+    expect((await runOf(load.runId)).counts).toEqual(counts);
+  }, 60_000);
+
+  it('are not written while a row is without its end, whoever asks', async () => {
+    const load = await betweenBatches();
+    await turn(load);
+    const close = () => inChange(ws, (tx) => closeLoad(tx, load));
+    const before = await runOf(load.runId);
+    expect(await close(), 'at work').toBe(false);
+    await restored(load);
+    // Found as settled by a sweep, say, and not so any more once it holds the project.
+    expect(await close(), 'over').toBe(false);
+    const { counts, importId } = await runOf(load.runId);
+    expect({ counts, importId }).toEqual({ counts: before.counts, importId: before.importId });
+    expect(importId).not.toBeNull();
+  }, 60_000);
+
+  it('tell every record though a row gets its end only after 30 days', async () => {
+    const load = await betweenBatches();
+    await turn(load);
+    const { importId } = await runOf(load.runId);
+    await restored(load);
+    await sql(
+      ws,
+      `update tenant.intake_runs set finished_at = now() - interval '31 days'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [load.runId],
+    );
+    // The import of the people is still at work: the firms alone are settled.
+    await sweepNow();
+    const states = async () => (await ledgerOf(ws.db, load.runId)).map(({ state }) => state);
+    expect(await states()).toEqual(['written', 'written', 'handed', 'handed']);
+
+    await inChange(ws, (tx) => cancelImport(tx, importId as string));
+    await sql(
+      ws,
+      `update tenant.imports set finished_at = now() - interval '1 hour' where tenant_id = $1::uuid`,
+    );
+    await sweepNow();
+    const { counts, importId: batch } = await runOf(load.runId);
+    expect(counts.objects).toMatchObject({
+      firms: { created: 2, updated: 0 },
+      people: { created: 0, updated: 0 },
+    });
+    expect(batch).toBeNull();
+    expect(await states(), 'and then the ledger goes').toEqual([]);
+  }, 60_000);
 });
 
 describe('a row settled without a hash', () => {

@@ -325,6 +325,12 @@ const isStaged = (tx: TenantReadTx, run: LoadRun): Promise<boolean> =>
     },
   );
 
+/** The run `r` is a load that is over and whose books are not closed (`closeLoad`). */
+const UNCLOSED = `r.kind = 'load' and r.state in ('done', 'failed', 'cancelled')
+  and (r.batch_import_id is not null or not r.counts ? 'objects')`;
+/** The run `r` may lose its ledger, from which alone a load that is not closed may get its counts. */
+export const LEDGER_TOLD = `not (${UNCLOSED})`;
+
 /** The run `r` has a row whose end nobody knows yet. */
 const HAS_OPEN = `exists (select 1 from tenant.intake_writes w
   where w.tenant_id = r.tenant_id and w.run_id = r.id and w.state in ('open', 'handed'))`;
@@ -332,9 +338,10 @@ const HAS_OPEN = `exists (select 1 from tenant.intake_writes w
 /**
  * Closes the books of a load that ends or has ended, in the caller's transaction, which holds the
  * project: its counts, with every table of its plan, and no batch any more, both in one update. Not
- * while a row is without its end: then nothing is written and the answer is false. A second call
- * writes the same. Once the staged rows are not the load's any more, its tables tell only what the
- * ledger knows, `created` and `updated`. `verified` as for `reportOf`; left out, it is the run's own.
+ * while a row is without its end: then nothing is written and the answer is false. So it is for a load
+ * that is closed already: its staged rows may be another run's by now, and would tell less. Once they
+ * are not the load's any more, its tables tell only what the ledger knows, `created` and `updated`.
+ * `verified` as for `reportOf`; left out, it is the run's own.
  */
 export async function closeLoad(
   tx: TenantWriteTx,
@@ -347,12 +354,15 @@ export async function closeLoad(
     cursor: JsonObject;
     counts: Partial<RunCounts>;
     open: boolean;
+    closed: boolean;
   }>(
-    `select r.plan, r.cursor, r.counts, ${HAS_OPEN} as open from tenant.intake_runs r
+    `select r.plan, r.cursor, r.counts, ${HAS_OPEN} as open,
+            r.state in ('done', 'failed', 'cancelled') and not (${UNCLOSED}) as closed
+       from tenant.intake_runs r
       where r.tenant_id = $1::uuid and r.id = $2::uuid and r.kind = 'load' for update`,
     at,
   );
-  if (!run || run.open) return false;
+  if (!run || run.open || run.closed) return false;
   const plan = run.plan ?? { objects: [] };
   const sums = verified === undefined ? verifyCursorOf(run.cursor) : verified;
   let counts: Partial<RunCounts>;
@@ -391,9 +401,7 @@ export const unclosedLoads = (
 ): Promise<UnclosedLoad[]> =>
   tx.query<UnclosedLoad>(
     `select r.id::text as id, r.project_id::text as "projectId", r.state from tenant.intake_runs r
-      where r.tenant_id = $1::uuid and r.kind = 'load'
-        and r.state in ('done', 'failed', 'cancelled')
-        and (r.batch_import_id is not null or not r.counts ? 'objects') and not ${HAS_OPEN}
+      where r.tenant_id = $1::uuid and ${UNCLOSED} and not ${HAS_OPEN}
         and ($2::uuid is null or r.project_id = $2::uuid) and ($3::uuid is null or r.id > $3::uuid)
       order by r.id limit $4::int`,
     [tx.tenantId, projectId, after, limit],
