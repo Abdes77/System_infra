@@ -129,7 +129,8 @@ describe('billing.status', () => {
       const ended = await read(who);
       // Cancelled at once at Stripe: the rest of the period was paid, so it stays open until its end.
       expect(ended).toMatchObject({ state: 'active', stage: 'ok', subscribed: false });
-      expect(ended).not.toHaveProperty('endsAt');
+      expect(ended).toMatchObject({ endsAt });
+      expect(ended).not.toHaveProperty('endedAt');
     }
     expect((await read('member')).payer).toEqual({
       name: expect.any(String),

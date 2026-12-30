@@ -2,7 +2,7 @@
 // `stripe_customer_id` of an organization (docs/contracts/tenancy.md §1.3). Reached only through
 // the keyed functions of migration 0107 (finding F-01, docs/design/part-01.md section 3.1), never
 // table SQL; a subscription belongs to the organization whose id is the tenant id.
-import { type AuthDb, authDb, platformApi } from '@erp/db';
+import { type AuthDb, authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { recordAuthCall } from '../auth/keys.ts';
 
@@ -206,6 +206,34 @@ export async function subscriptionSeats(tenantId: string, given?: AuthDb): Promi
 }
 
 /**
+ * `subscriptionSeats`, and whether the workspace is cancelled as far as its rows say: one that runs is
+ * cancelled to a day, or none runs and one ended. For the request path, which asks the database for the seats
+ * anyway: this is the same one question. What the workspace is then, `workspaceEndOf` (./end.ts) says.
+ */
+export async function seatsAndEnd(
+  tenantId: string,
+  given?: AuthDb,
+): Promise<{ seats: number | null; cancelled: boolean }> {
+  recordAuthCall('subscription', 'subscriptionSeats', 'reference_id');
+  const [row] = await db(given).query(
+    `select platform_api.auth_subscription_seats($1::uuid) as seats,
+            case when coalesce(bool_or(s.runs), false)
+                 then bool_or(s.runs and (s.r ->> 'cancel_at_period_end' = 'true'
+                                          or s.r ->> 'cancel_at' is not null))
+                 else coalesce(bool_or(s.r ->> 'status' = 'canceled'), false) end as cancelled
+       from (select r.r, r.r ->> 'status' = any (string_to_array($2, ',')) as runs
+               from platform_api.billing_subscription_ids($1::uuid, 100) i(id)
+              cross join lateral platform_api.auth_subscription_by_stripe_id(i.id) r(r)) s`,
+    [tenantId, SEATED_STATUSES.join(',')],
+  );
+  const seats = row?.seats;
+  return {
+    seats: seats === null || seats === undefined ? null : Number(seats),
+    cancelled: row?.cancelled === true,
+  };
+}
+
+/**
  * The Stripe ids of the tenant's subscriptions, those with a row, whatever Stripe customer they
  * hang on: at most `limit` (migration 0648).
  */
@@ -230,12 +258,4 @@ export async function customerOfTenant(tenantId: string, given?: AuthDb): Promis
     [tenantId],
   );
   return (row?.customer as string | null | undefined) ?? null;
-}
-
-/**
- * The last paid day of a workspace whose every current subscription is cancelled to a day; null while one
- * goes on and without a current one (`ends_at` of `platform_api.workspace_end`, migration 5990).
- */
-export async function subscriptionEndsAt(tenantId: string): Promise<Date | null> {
-  return (await platformApi().workspace_end(tenantId)).endsAt;
 }

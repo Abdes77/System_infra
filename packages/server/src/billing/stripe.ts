@@ -344,29 +344,69 @@ async function askPreview(
   return { invoice, lines: lines.filter(ours) };
 }
 
+/**
+ * What is asked of the end of a subscription (read on 30 December 2026):
+ * - `with_period`: `cancel_at_period_end` true, "to complete the duration of time the customer has already
+ *   paid for" (docs.stripe.com/billing/subscriptions/cancel, "Cancel at the end of the current billing period");
+ * - `not_with_period`: the same field false, which "only affects subscriptions that haven't reached the end of
+ *   their billing period" (that page, "Stop a pending cancellation");
+ * - `no_day`: `cancel_at` empty, for a day of its own (that page, "Set a custom cancel date": such a day is
+ *   changed, added or removed by `cancel_at`; docs.stripe.com/api/subscriptions/update; an empty value unsets
+ *   a field, as the type of the installed SDK has it).
+ * The two fields are never sent together.
+ */
+const END_PARAMS = {
+  with_period: { cancel_at_period_end: true },
+  not_with_period: { cancel_at_period_end: false },
+  no_day: { cancel_at: '' },
+} as const satisfies Record<string, Stripe.SubscriptionUpdateParams>;
+export type EndWanted = keyof typeof END_PARAMS;
+
+/**
+ * How long somebody who cancels waits for one answer. No retry: what Stripe has is read after a failure, and
+ * all of it has to fit into the 30 s a hosted function may run.
+ */
+export const END_CALL = { timeout: 8_000, maxNetworkRetries: 0 } as const;
+
+/** Sets a subscription to end, or takes that back (`POST /v1/subscriptions/:id`); nothing else changes. */
+export async function setSubscriptionEnd(
+  subscriptionId: string,
+  wanted: EndWanted,
+  idempotencyKey: string,
+  deps: Pick<BillingDeps, 'stripe'> = {},
+): Promise<Stripe.Response<Stripe.Subscription>> {
+  const stripe = deps.stripe ?? stripeClient();
+  return stripe.subscriptions.update(subscriptionId, END_PARAMS[wanted], {
+    ...END_CALL,
+    idempotencyKey,
+  });
+}
+
 /** What a cancellation came to: Stripe's answers for a cancelled or unknown subscription are not errors here. */
 export type CancelOutcome = 'cancelled' | 'already_cancelled' | 'not_found';
 
 /**
  * Cancels a subscription at once (`DELETE /v1/subscriptions/:id`). When Stripe refuses the
  * request, the subscription is looked up to tell "already cancelled" (it exists, status
- * `canceled`) from "no such subscription" (`resource_missing`); any other failure throws.
+ * `canceled`) from "no such subscription" (`resource_missing`); any other failure throws. No final
+ * invoice and no proration is made: both are Stripe's default, and nothing here asks for them.
  */
 export async function cancelSubscription(
   subscriptionId: string,
   deps: Pick<BillingDeps, 'stripe'> = {},
+  bound?: Stripe.RequestOptions,
 ): Promise<CancelOutcome> {
   const stripe = deps.stripe ?? stripeClient();
   const invalid = (error: unknown): error is Stripe.errors.StripeInvalidRequestError =>
     error instanceof stripe.errors.StripeInvalidRequestError;
   try {
-    await stripe.subscriptions.cancel(subscriptionId);
+    await stripe.subscriptions.cancel(subscriptionId, {}, bound);
     return 'cancelled';
   } catch (error) {
     if (!invalid(error)) throw error;
     let found: Stripe.Subscription;
     try {
-      found = await stripe.subscriptions.retrieve(subscriptionId);
+      found = await stripe.subscriptions.retrieve(subscriptionId, {}, bound);
     } catch (lookup) {
       if (invalid(lookup) && lookup.code === 'resource_missing') return 'not_found';
       throw lookup;

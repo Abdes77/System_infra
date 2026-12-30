@@ -23,8 +23,10 @@ export {
   type ApiKeyItem,
 } from './contract/api-keys.ts';
 export {
+  BILLING_CANCEL_REFUSALS,
   BILLING_CHANGE_REFUSALS,
   BILLING_CHECKOUT_REFUSALS,
+  type BillingCancelRefusal,
   type BillingChangeRefusal,
   type BillingCheckoutRefusal,
 } from './contract/billing.ts';

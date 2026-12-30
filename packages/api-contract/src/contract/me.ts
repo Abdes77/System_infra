@@ -71,7 +71,7 @@ export const meSchema = z.object({
       daysLeft: z.number().int(),
     })
     .nullable(),
-  /** The workspace is shut for non-payment (`stage === 'shut'`). */
+  /** The workspace is shut (`stage === 'shut'`): for non-payment or, with `ended`, because it was cancelled. */
   locked: z.boolean(),
   /** The non-payment stage: in `restricted` the workspace reads but changes nothing. */
   stage: billingStageSchema.optional(),
@@ -83,6 +83,16 @@ export const meSchema = z.object({
   state: billingStateNameSchema.optional(),
   /** When the trial ends (ISO date); `null` outside a trial. */
   trialEndsAt: z.string().nullable().optional(),
+  /**
+   * The last day (ISO date) of a cancelled workspace that is still open (`endsAt` of `billing.status`): given
+   * to the billing user from the cancellation on, to everybody in the last 7 days. Else absent.
+   */
+  subscriptionEndsAt: z.string().optional(),
+  /**
+   * Access ended because the workspace was cancelled, not for a debt; its data is kept until `keptUntil`
+   * (ISO date). Else absent.
+   */
+  ended: z.object({ keptUntil: z.string() }).optional(),
   /** Set when the session is a support sign-in by staff. */
   support: z.object({ staffId: z.string(), expiresAt: z.string() }).nullable(),
   /**

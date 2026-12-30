@@ -3,7 +3,7 @@ import { customerFeatures } from '@erp/config';
 import { platformApi } from '@erp/db';
 import { dormant, NULL_METHODS, signinDeps } from '../auth/index.ts';
 import { platformOrigin } from '../auth/instance.ts';
-import { daysLeft } from '../billing/index.ts';
+import { DAY_MS, daysLeft, endFacts } from '../billing/index.ts';
 import { permissionsVersion } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { type PersonalSwitch, personalSwitch } from '../personal/switch.ts';
@@ -47,6 +47,24 @@ export function signInOf(ctx: Pick<TenantContext, 'session' | 'auth'>) {
   };
 }
 
+/** So long before the last day of a cancelled workspace everybody in it is told, not only who pays. */
+const TELL_ALL_MS = 7 * DAY_MS;
+
+/** What the shell tells of the end of a workspace that is cancelled (`subscriptionEndsAt`, `ended`). */
+function endOf({ runtime, user }: Pick<TenantContext, 'runtime' | 'user'>) {
+  if (!runtime.end) return {};
+  const { endsAt, endedAt, keptUntil } = endFacts(runtime.end);
+  const told =
+    endsAt && (runtime.billingUserId === user.id || endsAt.getTime() - Date.now() <= TELL_ALL_MS);
+  return {
+    ...(told ? { subscriptionEndsAt: iso(endsAt) } : {}),
+    // The stage shuts, never this: both come from one read of the database, but not from one moment.
+    ...(runtime.billing.stage === 'shut' && endedAt && keptUntil
+      ? { ended: { keptUntil: iso(keptUntil) } }
+      : {}),
+  };
+}
+
 /** The features of the personal layer, each with the part of the stop that switches it off. */
 const PERSONAL_FEATURES: ReadonlyMap<string, keyof PersonalSwitch> = new Map([
   ['personal.layout', 'layout'],
@@ -85,7 +103,8 @@ export async function buildMe(ctx: TenantContext) {
   const { tenant, user, session, runtime, features, config, configVersion, grants, db } = ctx;
   const { attributesHash } = ctx;
   const { stage, restrictedAt, shutAt, state, trialEndsAt } = runtime.billing;
-  // The alert counts down to the day changes stop (the read-only stage); `locked` is the shut.
+  // The alert counts down to the day changes stop (the read-only stage); `locked` is the shut. An ended
+  // workspace has no such day (`restrictedAt` is null), so a debt from after the end counts to none.
   let billingAlert: { pastDueSince: string; lockAt: string | null; daysLeft: number } | null = null;
   if (runtime.pastDueSince && restrictedAt && runtime.billingUserId === user.id) {
     billingAlert = {
@@ -128,6 +147,7 @@ export async function buildMe(ctx: TenantContext) {
     shutAt: shutAt ? iso(shutAt) : null,
     state,
     trialEndsAt: trialEndsAt ? iso(trialEndsAt) : null,
+    ...endOf(ctx),
     support: session.supportStaffId
       ? { staffId: session.supportStaffId, expiresAt: iso(session.expiresAt) }
       : null,
