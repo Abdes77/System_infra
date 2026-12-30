@@ -30,13 +30,17 @@ export interface BlockDataError {
   current?: RecordRow;
   /** On `CONFLICT` after a refused merge: the ids of the fields that clash. */
   fields?: string[];
-  /** On `CONFLICT`: why it was refused, when the server says (for example `referenced`). */
+  /**
+   * On `CONFLICT`: why it was refused, when the server says (for example `referenced`); on
+   * `NOT_FOUND` what is missing, when it does (for example `purchasing_not_installed`).
+   */
   reason?: string;
   /**
    * On `VALIDATION`: what was refused, by input path and code (for example `outputId`,
-   * `print_stale`); `ruleId` names the rule of the record type that did not hold.
+   * `print_stale`); `ruleId` names the rule of the record type that did not hold, and `available`
+   * is the quantity that would have been taken (`over_receipt`), a decimal.
    */
-  issues?: { path: string; code: string; ruleId?: string }[];
+  issues?: { path: string; code: string; ruleId?: string; available?: string }[];
 }
 
 export interface RecordsState {
@@ -834,6 +838,82 @@ export interface InvoicingRuntime {
   voidPayment(input: { id: string; reason: string }): Promise<InvoicingPayment>;
 }
 
+/**
+ * What a purchase order comes to, and all that stands against these figures: `issues` is empty when
+ * every line has its net. A placing refuses more than that (a missing date, a closed period).
+ */
+export interface OrderCalculation {
+  /** By position. A line without a net has the code of its first issue. */
+  lines: {
+    id: string;
+    net: { amount: number; currency: string } | null;
+    issue: string | null;
+  }[];
+  netTotal: { amount: number; currency: string } | null;
+  /** The path of a line's value is `lines.<id>.<field>`. */
+  issues: { path: string; code: string }[];
+}
+/**
+ * Purchase orders and goods receipts (docs/design/part-17.md 4.5). The changes reject with a
+ * `BlockDataError`, a refusal with its `issues`. Each is done once however often it is sent: one that
+ * failed without an answer may be called again with the same input, and answers what the first one
+ * made. Only while the page stays open: after a reload, or with another input, it is a new one.
+ *
+ * Supplier invoices (track T17I) bring their functions in an interface of their own beside this one,
+ * which joins it here behind `extends`; what is written here does not change for them. The runtime
+ * fills them from a file of their own beside `packages/runtime/src/data/purchasing.ts`.
+ */
+export interface PurchasingRuntime {
+  /**
+   * The figures of a draft, worked out now, or those a placed order has: what a screen shows, for the
+   * stored ones of a draft follow its lines only after a moment. A null id reads nothing. The error
+   * is `NOT_FOUND` with the reason `purchasing_not_installed` in a workspace without the purchasing
+   * types, and `FORBIDDEN` when a figure, or a value it is made of, is hidden from the user.
+   */
+  useOrderCalculation(orderId: string | null): {
+    status: LoadStatus;
+    error: BlockDataError | null;
+    refetch(): void;
+    calculation: OrderCalculation | null;
+  };
+  /**
+   * Places a draft. `expectedTotal` is the total shown, in minor units: a screen always sends it, as a
+   * line changed by somebody else shows only there. On `stale_version` load the draft again and show
+   * it; never repeat the placing by itself.
+   */
+  placeOrder(input: {
+    id: string;
+    expectedVersion: number;
+    expectedTotal?: { amount: number; currency: string } | undefined;
+  }): Promise<RecordRow>;
+  /**
+   * What is still open is expected no more, on the lines named or on all. Nothing open is no refusal:
+   * the order comes back as it is.
+   */
+  closeOrder(input: { id: string; lineIds?: string[] | undefined }): Promise<RecordRow>;
+  /** For good, and only while nothing was received or invoiced; the order keeps its number. */
+  cancelOrder(input: { id: string }): Promise<RecordRow>;
+  /** Makes the draft of a receipt of everything still open on a placed order and answers its id. */
+  receiptFromOrder(input: { orderId: string }): Promise<{ id: string }>;
+  /**
+   * Posts a draft receipt. `expectedLines` is every line shown, with the order line it receives and its
+   * quantity as a decimal string, 1 to 1,000 of them: a screen always sends the lines it shows, as a
+   * line saved, added or removed by somebody else shows only there. On `stale_version` load the draft
+   * with its lines again and show it; never repeat the posting by itself. `exchangeRate` is the
+   * company's currency for one unit of the order's. An issue `over_receipt` says in `available` what
+   * may still be received; `hidden_field` at `lines.<id>.order_line` that the user may not see the
+   * goods of that line, so somebody else has to post the receipt.
+   */
+  postReceipt(input: {
+    id: string;
+    expectedVersion: number;
+    expectedLines?: { id: string; orderLineId: string; quantity: string }[] | undefined;
+    exchangeRate?: string | undefined;
+  }): Promise<RecordRow>;
+  /** For good: its goods are open on the order again, or cancelled when the order was closed. */
+  reverseReceipt(input: { id: string }): Promise<RecordRow>;
+}
+
 /** The value of one page variable an export sends. */
 export type ReportVarValue = string | number | boolean | null;
 /**
@@ -952,6 +1032,8 @@ export interface BlockRuntime {
   print?: PrintRuntime;
   /** Invoices and their payments; absent without the feature `invoicing.core` or its client. */
   invoicing?: InvoicingRuntime;
+  /** Purchase orders and receipts; absent without the feature `purchasing.orders` or its client. */
+  purchasing?: PurchasingRuntime;
   /** Exports of a report page; absent without the feature `reports.export` or its client. */
   reports?: ReportsRuntime;
   /**
@@ -1071,6 +1153,10 @@ export function usePrint(): BlockRuntime['print'] | null {
 /** Invoices and their payments; `null` when the runtime offers none. */
 export function useInvoicing(): InvoicingRuntime | null {
   return useBlockRuntime('useInvoicing').invoicing ?? null;
+}
+/** Purchase orders and goods receipts; `null` when the runtime offers none. */
+export function usePurchasing(): PurchasingRuntime | null {
+  return useBlockRuntime('usePurchasing').purchasing ?? null;
 }
 /**
  * Exports the open page as PDF or spreadsheet; `null` when the runtime offers no exports. The

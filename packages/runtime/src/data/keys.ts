@@ -153,6 +153,16 @@ export const taxCodesKey = (tenantId: string, legalEntityId: string, day: string
 export const invoicingSettingsKey = (tenantId: string, legalEntityId: string) =>
   [...invoicingKey(tenantId), 'settings', legalEntityId] as const;
 
+// Purchase orders and receipts (`purchasing.*`): `['purchasing', tenantId, ...]`, kept from the device
+// copy as the figures of invoices are.
+export const purchasingKey = (tenantId: string) => ['purchasing', tenantId] as const;
+
+export const orderCalculationPrefix = (tenantId: string) =>
+  [...purchasingKey(tenantId), 'calculation'] as const;
+
+export const orderCalculationKey = (tenantId: string, orderId: string) =>
+  [...orderCalculationPrefix(tenantId), orderId] as const;
+
 // A data source's rows (`dataSources.rows`): `['dataSources', tenantId, dataSourceId, params]`,
 // so a tenant switch never reads the previous tenant's rows. Not under `records`: the device copy
 // never stores them, and the change feed leaves them out (each new read may cost an outside call).
@@ -197,9 +207,12 @@ function typeIdOf([root, , a, b]: QueryKey): unknown {
   return root === 'formulas' && a === 'computed' ? b : undefined;
 }
 
+/** The roots of what is read of one document: an invoice, or a purchase order. */
+const readsDocument = (root: unknown): boolean => root === 'invoicing' || root === 'purchasing';
+
 /** The document whose figures or payments a key reads. */
 const documentIdOf = ([root, , kind, id]: QueryKey): unknown =>
-  root === 'invoicing' && (kind === 'calculation' || kind === 'payments') ? id : undefined;
+  readsDocument(root) && (kind === 'calculation' || kind === 'payments') ? id : undefined;
 
 /**
  * Which other keys may hold the same thing as `key`, once the server refused it: every read of the
@@ -212,7 +225,7 @@ export function sameSubject(key: QueryKey): ((other: QueryKey) => boolean) | nul
   const [root, tenantId, , kind, id] = key;
   if (root === SEARCH_KEY) return ([other]) => other === SEARCH_KEY;
   if (root === 'people') return (other) => other[0] === root && other[1] === tenantId;
-  if (root === 'invoicing') {
+  if (readsDocument(root)) {
     const documentId = documentIdOf(key);
     return documentId === undefined
       ? null
@@ -228,7 +241,7 @@ export function sameSubject(key: QueryKey): ((other: QueryKey) => boolean) | nul
       const input = other[3] as { recordId?: unknown } | undefined;
       return recordId !== undefined && input?.recordId === recordId;
     }
-    if (other[0] === 'invoicing') return recordId !== undefined && documentIdOf(other) === recordId;
+    if (readsDocument(other[0])) return recordId !== undefined && documentIdOf(other) === recordId;
     return typeIdOf(other) === typeId;
   };
 }

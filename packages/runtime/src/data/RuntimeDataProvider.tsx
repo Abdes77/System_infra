@@ -150,6 +150,7 @@ import {
 import { ORG_UNITS_FEATURE, type OrgUnitsApi, useOrgUnits } from './org-units.ts';
 import { askFor } from './own.ts';
 import { createPrintRuntime, type PrintApi, PrintLanguage } from './print.ts';
+import { createPurchasingRuntime, type PurchasingApi } from './purchasing.ts';
 import {
   CURRENCIES_FEATURE,
   labelsOptions,
@@ -253,6 +254,11 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
    */
   invoicing?: InvoicingApi;
   finance?: { tax: { codes: TaxCodesApi } };
+  /**
+   * Purchase orders and receipts (`purchasing.*`); with the feature `purchasing.orders` the runtime
+   * offers `purchasing`, a client without it offers none.
+   */
+  purchasing?: PurchasingApi;
   /**
    * The rows of a data source (`dataSources.rows`); with the feature `datasources.core` the
    * runtime offers `dataSources`, a client without it offers none.
@@ -1697,6 +1703,23 @@ function MeGate({
         : undefined,
     [hasInvoicing, hasTaxCodes, api, client, cache, tenantId],
   );
+  // Purchasing likewise. The provider does not hold the types of the workspace: one without the
+  // purchasing types gets the member, and every call of it answers `purchasing_not_installed`.
+  const hasPurchasing =
+    (features?.includes('purchasing.orders') ?? false) && api.purchasing?.orders !== undefined;
+  const purchasing = useMemo(
+    () =>
+      hasPurchasing && api.purchasing && tenantId
+        ? createPurchasingRuntime({
+            purchasing: api.purchasing,
+            client,
+            cache,
+            tenantId,
+            retry: writeRetryOf(cache),
+          })
+        : undefined,
+    [hasPurchasing, api, client, cache, tenantId],
+  );
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -1714,6 +1737,7 @@ function MeGate({
             ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
             hasMoneyRates: features.includes(CURRENCIES_FEATURE),
             ...(invoicing ? { invoicing } : {}),
+            ...(purchasing ? { purchasing } : {}),
             ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
             ...(inbox ? { inbox } : {}),
             ...(meetings ? { meetings } : {}),
@@ -1768,6 +1792,7 @@ function MeGate({
       reporter,
       hasMoney,
       invoicing,
+      purchasing,
       dataSourcesAccess,
       inbox,
       meetings,
