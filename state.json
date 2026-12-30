@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-30T15:48:36.764Z",
+   "beat": "2026-12-30T15:48:40.843Z",
    "slots": 25,
-   "read": 1190
+   "read": 1193
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -10104,6 +10104,14 @@
    "scope": "all",
    "kind": "order",
    "text": "QUESTION FOR THE OWNER, from chain D (TIMPUR, the reading of PDF pages). One automatic check compares a step's changes with the state before the step began. In between the step took in the newest main, so the check now also counts main's own files as changes of the step and cannot pass. The session that built the step asked to correct the check and its permission control refused, because it would change a check of its own work. May the comparison start from the main that was taken in (44b7b2e62c), with four files named in addition? Suggestion: yes, with an independent reader of that one change. Until an answer the check stays as it is, the step stays open, and twelve later steps wait; other work of the track goes on."
+  },
+  {
+   "n": 1193,
+   "at": "2026-12-30T15:48:40.843Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A: bundle 17 = pull request 326, head 78c67cbacb, on main 44b7b2e62c: TUI19, the database role check (1187, repaired, two independent readings) and the keeper's repairs 25 and 26 (1167, 1171, 1174, 1177, 1183, attack-storage, screens-hostile). Deploy: nothing. TS6B comes in the next one."
   }
  ],
  "parts": {
