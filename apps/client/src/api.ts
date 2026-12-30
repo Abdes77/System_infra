@@ -10,6 +10,7 @@ import {
   followOwner,
   leaveTo,
   onOtherUser,
+  ownerOf,
   wipeOnSignOut,
   wipeOnUnauthenticated,
 } from '@erp/runtime';
@@ -27,7 +28,9 @@ export type AppEventName =
   | 'signed-out'
   | 'read-only-refused'
   | 'service-unavailable'
-  | 'limits-refused';
+  | 'limits-refused'
+  /** A call of the personal layer (`personal.*`) was refused: a part of it may be off by now. */
+  | 'personal-refused';
 
 /** What a `limits-refused` event carries: the refusal's code and, for a quota, its key. */
 export interface LimitsRefusal {
@@ -132,16 +135,15 @@ function retryAfter(_failureCount: number, error: unknown): number {
  */
 const QUOTA_SHOWN_BY_CALLER: readonly string[] = ['dataSources.rows', 'importSchedules.preview'];
 
+/** One call as the link hands it to an interceptor; `path` is the procedure's (`me.get`: two). */
+interface InterceptedCall {
+  next: () => Promise<unknown>;
+  signal?: AbortSignal | undefined;
+  path?: readonly string[];
+}
+
 const interceptors = [
-  async ({
-    path,
-    next,
-    signal,
-  }: {
-    path?: readonly string[];
-    next: () => Promise<unknown>;
-    signal?: AbortSignal | undefined;
-  }) => {
+  async ({ next, signal, path }: InterceptedCall) => {
     const began = Date.now();
     try {
       const answer = await next();
@@ -161,6 +163,11 @@ const interceptors = [
       // a path is unknown and raises it.
       if (code === 'QUOTA_EXCEEDED' && !QUOTA_SHOWN_BY_CALLER.includes(path?.join('.') ?? '')) {
         emitAppEvent('limits-refused', limitsRefusalOf(error));
+      }
+      // Switched off, or the thing is gone: the shell reads the configuration again either way.
+      // That reading (`config.resolved`) is no such call, so it can never ask for another.
+      if (path?.[0] === 'personal' && (code === 'NOT_FOUND' || code === 'FORBIDDEN')) {
+        emitAppEvent('personal-refused');
       }
       throw error;
     }
@@ -297,8 +304,21 @@ onAppEvent('unauthenticated', () => {
   void bounded(wipeOnUnauthenticated());
 });
 
-export const meQuery = () =>
-  queryOptions({ queryKey: ['me'], queryFn: () => api.me.get(), staleTime: 30_000 });
+/**
+ * Reads `me`. When it names somebody else than before, `followOwner` above empties this client in
+ * the tick the answer is kept. A configuration held while nobody was known is not covered there (no
+ * user before, so nothing to leave), and it may hold what somebody made for themselves
+ * (`personal`): it is dropped before anybody is told who is signed in, and read anew where shown.
+ */
+async function readMe() {
+  const me = await api.me.get();
+  if (!ownerOf(queryClient)) {
+    void queryClient.resetQueries({ queryKey: ['config'], exact: true });
+  }
+  return me;
+}
+
+export const meQuery = () => queryOptions({ queryKey: ['me'], queryFn: readMe, staleTime: 30_000 });
 export const configQuery = () =>
   queryOptions({ queryKey: ['config'], queryFn: () => api.config.resolved(), staleTime: 30_000 });
 export const myTenantsQuery = () =>

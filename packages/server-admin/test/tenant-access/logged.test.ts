@@ -220,6 +220,12 @@ const ENTRIES: readonly Entry[] = [
     reason: `whether money lies at an advertising platform, yes or no: ${DELETION}; for one that stops there, and so leaves the tenant, platform.tenant_operations keeps who asked, when and the code`,
   },
   {
+    file: 'lifecycle/delete.ts',
+    expression: "return await getTenantDb(tenantId, 'admin').read(adsMoney);",
+    kind: 'exempt',
+    reason: `the same yes or no right before prepaid advertising money is settled: ${DELETION}; for one that stops there, as above`,
+  },
+  {
     file: 'lifecycle/retained.ts',
     expression: "return getTenantDb(tenantId, 'admin').read(async (tx) => {",
     kind: 'exempt',
@@ -703,7 +709,7 @@ describe('the source guard', () => {
   it('the deletion asks about money at the platforms in one place: a yes or no of two tables, for no staff request of its own', () => {
     // The entry above excuses the line that opens the tenant, not what is read under it. So the
     // question is held here: one statement over the tenant's deposits and balances that answers one
-    // boolean, in two functions that do not leave the file and are called by the deletion alone.
+    // boolean, in three functions that do not leave the file and are called by the deletion alone.
     const text = files.find((f) => f.rel === 'lifecycle/delete.ts')?.text ?? '';
     const bodyOf = (head: string) => {
       const start = text.indexOf(head);
@@ -728,11 +734,22 @@ describe('the source guard', () => {
     expect(asked.trimEnd().endsWith("return getTenantDb(tenantId, 'admin').read(adsMoney);")).toBe(
       true,
     );
-    // Neither is exported, and no other file names one, a comment included.
-    expect(text).not.toMatch(/export[^\n;]*\badsMoney(Of)?\b/);
-    const named = files.filter((f) => /\badsMoney(Of)?\b/.test(f.text)).map((f) => f.rel);
+    // The third: the same question for a deletion that is about to settle prepaid money. It reads nothing
+    // else, answers yes, no or "no answer", and logs an error only without its text's values.
+    const before = bodyOf('\nasync function adsMoneyBeforeFunds(');
+    expect(before).toContain('): Promise<boolean | null> {');
+    expect(before).not.toMatch(/\b(tenant|platform|auth|hosting)\.\w+/);
+    expect(before.match(/getTenantDb\(/g)).toHaveLength(1);
+    expect(before).toContain("return await getTenantDb(tenantId, 'admin').read(adsMoney);");
+    expect(before).toContain('scrubError(error)');
+    expect(before.trimEnd().endsWith('return null;\n  }')).toBe(true);
+    // None is exported, and no other file names one, a comment included.
+    expect(text).not.toMatch(/export[^\n;]*\badsMoney(Of|BeforeFunds)?\b/);
+    const named = files
+      .filter((f) => /\badsMoney(Of|BeforeFunds)?\b/.test(f.text))
+      .map((f) => f.rel);
     expect(named).toEqual(['lifecycle/delete.ts']);
-    // The two callers: the first phase of the runner, and the transaction that ends the writes.
+    // The three callers: the first phase of the runner, every settling, and the transaction that ends the writes.
     const code = text
       .split('\n')
       .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
@@ -741,7 +758,10 @@ describe('the source guard', () => {
     expect(code).toContain(
       'if (await adsMoneyOf(tenantId, isAutomatic(operation))) return stoppedByMoney();',
     );
-    expect(code.match(/\badsMoney\b(?!Of)/g)).toHaveLength(3);
+    expect(code.match(/\badsMoneyBeforeFunds\(/g)).toHaveLength(2);
+    expect(code).toContain('const money = await adsMoneyBeforeFunds(tenantId);');
+    // The function itself, the read of each of the two others, and the transaction.
+    expect(code.match(/\badsMoney\b/g)).toHaveLength(4);
     expect(code).toContain('if (await adsMoney(tx)) {');
   });
 

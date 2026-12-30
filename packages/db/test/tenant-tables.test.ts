@@ -147,6 +147,7 @@ describe('the kinds of design part 38, 2.4', () => {
   // TS9BS01: the definitions of stored totals are `keep` (a staff decision is not rewound); their
   // rows and members are `transient` (derived, rebuilt from the restored records).
   // TSI1S04 adds `automation_units` as `keep`: evidence of what each version did.
+  // TUP5S02 adds `personal_users` as `restore`: it goes back with the personal rows it speaks of.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
   // TADMS03: accounts opened and money sent at the advertising platforms are never rewound.
   const ADS_KEEP = ['ads_advertisers', 'ads_account_requests', 'ads_balances', 'ads_deposits'];
@@ -169,8 +170,9 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(84);
   });
 
-  it('has 65 restore, 75 keep, two counters, nine transient and seven guard', () => {
-    expect(of('restore')).toHaveLength(65);
+  it('has 66 restore, 75 keep, two counters, nine transient and seven guard', () => {
+    expect(of('restore')).toHaveLength(66);
+    expect(TENANT_TABLES.personal_users).toEqual({ restore: 'restore' });
     // T06A's two tables, TWS9's three and TADM's four are counted by the cases before this one.
     const others = [...FEED_KEEP, ...PAYMENTS_KEEP, ...ADS_KEEP];
     expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(75);

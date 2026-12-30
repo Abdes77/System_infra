@@ -42,6 +42,18 @@ registerShellEntries(
     order: 55,
     soldApart: { aboutKey: 'shell:moduleSettings.locked.what' },
   },
+  {
+    key: 'personal',
+    place: 'settings',
+    labelKey: 'shell:personal.menu',
+    icon: 'pen-line',
+    opens: { route: '/settings/personal' },
+    // Not `personal.share`: alone it shows nothing on the page (C47-6).
+    feature: ['personal.layout', 'personal.fields', 'personal.pages'],
+    needs: 'settings.module',
+    right: 'customize',
+    order: 57,
+  },
 );
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;

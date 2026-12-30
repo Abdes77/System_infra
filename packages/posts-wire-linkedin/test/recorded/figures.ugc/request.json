@@ -1,0 +1,14 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/share-statistics?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page writes ugcPosts[0]=…&ugcPosts[1]=… and nowhere ugcPosts=List(…).",
+  "request": {
+    "method": "GET",
+    "url": "https://api.linkedin.com/rest/organizationalEntityShareStatistics?q=organizationalEntity&organizationalEntity=urn%3Ali%3Aorganization%3A1000001&ugcPosts=List(urn%3Ali%3AugcPost%3A7000000000000000004,urn%3Ali%3AugcPost%3A7000000000000000005)",
+    "headers": {
+      "linkedin-version": "202611",
+      "x-restli-protocol-version": "2.0.0"
+    }
+  }
+}
