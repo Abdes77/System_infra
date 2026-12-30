@@ -1,0 +1,256 @@
+diff --git a/autobuild/reports/TIMPUS03a.review.md b/autobuild/reports/TIMPUS03a.review.md
+new file mode 100644
+index 0000000000..9736ba023d
+--- /dev/null
++++ b/autobuild/reports/TIMPUS03a.review.md
+@@ -0,0 +1,41 @@
++# Review of TIMPUS03a · Exact reading, in slices
++
++Two problems found and repaired, one point left open for the session. No frozen contract file changed, no path the builder was not allowed to change was touched, no file was copied.
++
++## Repaired
++
++1. **MUST: a reader could be asked for the same for ever.** A slice that finds a `position` asks for the same answer again. When that answer now held nothing more to write
++   (example: the first answer had 100,001 lines and a `resume`, the slice ended behind the first part, the second answer has 100,000 lines), `position` was never cleared
++   and `resume` never moved on: every slice ended `again` after 0 s, without end. Reproduced with the scripted reader: the run was still `running` after five more slices.
++   - Now `corrupt`: `writeAnswer` in `packages/server/src/intake/document-collect.ts` ends the source when nothing is left to write and `position` still stands.
++   - Same cause, less serious: a repeated answer was compared by pages and heads of tables only. One with other lines in a part that is already written, or without the row that is
++     next, was taken: the document ended `staged` with lines or rows missing. `follows` now compares the number of lines and the last line of each written part, and the next row has to be there.
++2. **SHOULD: no limit over all calls for what has no characters.** The limits of the port hold for one answer. Over up to 500 calls only the characters of lines and the rows were added up.
++   Lines without a word, notices, and names of tables and columns counted against nothing, not even the project's bytes: 500,000 empty lines a call would come to gigabytes in `intake_document_parts`.
++   - Now `corrupt` above 1,000,000 lines, tables, columns and notices together, or 10,000,000 characters of names, over all calls. That is twice what one answer may hold, so a true document should not meet it.
++   - `documentSoFar` in `packages/server/src/intake/document-store.ts` answers the number of lines of a part for this.
++
++Tests: six new cases in `packages/server/test/intake/document-collect.test.ts` ("cut and asked for the same again…", "over all its calls…"). All six fail on the code as it was handed over and pass now.
++Two lines in `docs/DECISIONS.md`.
++
++## Open, not changed
++
++- **`bodies_differ`.** `TIMPU-common.md` says no table is made from text marked so; this step's brief speaks of marked lines only. The reader marks no line for it, it gives one notice for the message.
++  So a table of an e-mail whose two bodies say different things is staged, and the notice `bodies_differ` stands at the source. I left it, because the design says the notice does not tell which body is true,
++  and that which one is read stays as it is. Whoever builds the pages (TIMPUS11 shows the notice) should know that such a table can be loaded.
++- That a call ends after 14 s is kept by nobody here: one that hangs is let go when the run is cut off at 20 s, which counts as a failed attempt of the job. TIMPUS10 has to end the call itself.
++- Names of tables and columns from a line that is perhaps hidden: the server cannot see it in the answer, as the builder says. By reading, the parsers for PDF and HTML keep marked lines out of tables, header included; I did not try it with a real file.
++
++## Checked and found right
++
++- By reading: `later`, `away`, `short` and their counts; the first-work rule; 18 s before the bytes are fetched; `deadline`; the comparison of the document in every commit; `beginDocument` only for an `uploaded` source;
++  `taken` and tables found again; `stale` tables; limits; the end of a source; tenant and project in every new statement; audit entries, `cursor` and `progress` without text or names.
++- By attack: a `resume` nested 8,000 deep is taken by the database, so it does not end the run.
++- The tests of the step assert what they claim. The changed expectation in `document-reader.test.ts` is the rounding the brief asks for.
++
++## Run after the repairs
++
++- `timpu-gate.mjs tests` with `document-collect`, `document-reader` and `document-store`: 3 files, 179 tests passed.
++- `timpu-gate.mjs tests` with the second list of "Done when": 33 files passed, 1 skipped; 575 tests passed, 3 skipped (as in the builder's report).
++- `timpu-gate.mjs outside`, `fences`, `phases`: ok.
++- Not run: the whole `pnpm verify`. The builder's run was green, but on the code before these repairs; by `TIMPU-common.md` the session makes it again (`timpu-gate.mjs wait TIMPUS03a`).
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 14233cd687..710bc8be29 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18972,3 +18972,5 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - TIMPUS03a: NUL and half a surrogate pair in a cell of a document become U+FFFD, as in its lines, not removed as for files. Why: places count characters. Names of tables and columns are cut to 200 characters.
+ - TIMPUS03a: a line that is perhaps hidden counts as a line left, so the lines of such a document are not emptied. Why: TIMPUS04 tells the person how much was left out.
+ - TIMPUS03a: `intake.collect.start` clears the code of every source that waits, in its own commit (`startCollect`, outside "Owns"). Why: the person who just started the reading would else still see the old reason.
++- TIMPUS03a (review): an answer that is asked for once more is `corrupt` also when a part that is written had other lines, when the row that is next is not in it, or when it leaves nothing to write although something was left. Why: in the last case `resume` never moved on, and the reader was asked for the same without end.
++- TIMPUS03a (review): lines, tables, columns and notices of a document together are at most 1,000,000 over all calls, and the characters of its names 10,000,000, else `corrupt`. Why: lines without a word and notices count against no limit of the project, and a PDF is read in up to 500 calls. It is twice what one answer may hold, so that a true document never meets it.
+diff --git a/packages/server/src/intake/document-collect.ts b/packages/server/src/intake/document-collect.ts
+index cec4ea70e8..9983d3181d 100644
+--- a/packages/server/src/intake/document-collect.ts
++++ b/packages/server/src/intake/document-collect.ts
+@@ -68,6 +68,11 @@ export const READER_NEEDS_MS = 18_000;
+ const COMMIT_NEEDS_MS = 3_000;
+ /** The most of one document (D14): more rows are an export, tables beyond are named in a notice. */
+ export const DOCUMENT_MAX = { rows: 20_000, tables: 50, columns: 50 } as const;
++/**
++ * The most lines, tables, columns and notices of a document, and characters of its names, over all calls:
++ * twice what one answer may hold, so that a true one is never too much, also with the names said again.
++ */
++const OVER_ALL = { items: 2 * READER_FIGURES.maxItems, names: 2 * READER_FIGURES.maxChars };
+ /** The most characters of the name of a table or a column that are kept. */
+ const NAME_MAX = 200;
+ 
+@@ -138,6 +143,22 @@ const outlineOf = ({ pages, tables }: Pick<PartSoFar, 'pages' | 'tables'>) => [
+   tables.map(({ number, name, columns, page }) => [number, name, columns, page]),
+ ];
+ 
++/** The lines, tables, columns and notices of an answer or a part, and the characters of its names. */
++function sizeOf(of: {
++  lines: number;
++  tables: readonly (TableHead | FoundTable)[];
++  notices: readonly unknown[];
++}): { items: number; names: number } {
++  let items = of.lines + of.notices.length;
++  let names = 0;
++  for (const one of of.tables) {
++    const { name, columns } = 'table' in one ? one.table : one;
++    items += 1 + columns.length;
++    names += columns.reduce((sum, column) => sum + column.length, name.length);
++  }
++  return { items, names };
++}
++
+ /**
+  * Whether `read` can be the answer that comes after what is stored; with a `position` the one that is
+  * being written, given once more. The number of a page, a line and a table is given once only, and
+@@ -153,10 +174,16 @@ function follows(read: ReadDocument, soFar: SoFar | null): boolean {
+   if (soFar && soFar.document.format !== read.format) return false;
+   if (position && written.length > 0) {
+     const given = partsOf(read);
+-    const [first] = given;
+-    if (!first || written.length > given.length) return false;
++    const isAlike = written.every((part, i) => {
++      const { lines } = given[i] ?? { lines: [] };
++      return part.lines === lines.length && part.lastLine === (lines.at(-1)?.line ?? 0);
++    });
++    if (!isAlike || written.length > given.length) return false;
++    const [first] = given as [DocumentPart];
+     if (!isSame(outlineOf(asStored(first)), outlineOf(written[0] as PartSoFar))) return false;
+-    if (position.row > (read.tables[position.table]?.table.rows.length ?? 0)) return false;
++    // The row that is next was there.
++    const { table, row } = position;
++    if (row > 0 && row >= (read.tables[table]?.table.rows.length ?? 0)) return false;
+   }
+ 
+   const lastPage = before.flatMap(({ pages }) => pages).at(-1)?.page;
+@@ -169,6 +196,10 @@ function follows(read: ReadDocument, soFar: SoFar | null): boolean {
+     before.reduce((sum, part) => sum + part.chars, 0) +
+     read.lines.reduce((sum, { text }) => sum + text.length, 0);
+   if (chars > READER_FIGURES.maxChars) return false;
++  // Lines without a word, names and notices take room too, and no limit of the project counts them.
++  const all = [...before, { ...read, lines: read.lines.length }].map(sizeOf);
++  if (all.reduce((sum, { items }) => sum + items, 0) > OVER_ALL.items) return false;
++  if (all.reduce((sum, { names }) => sum + names, 0) > OVER_ALL.names) return false;
+ 
+   const heads = new Map(before.flatMap(({ tables }) => tables).map((head) => [head.number, head]));
+   const marked = new Set(read.lines.filter((line) => line.maybeHidden).map(({ line }) => line));
+@@ -394,6 +425,8 @@ async function writeAnswer(
+     tables.set(objectNo, { key, rows: written + rows.length });
+     if (writer.isOver) return AGAIN;
+   }
++  // Given once more it holds less than when its writing began: going on would never end.
++  if (writer.document?.position) return CORRUPT;
+   return resume ? AGAIN : endSource(at, writer);
+ }
+ 
+diff --git a/packages/server/src/intake/document-store.ts b/packages/server/src/intake/document-store.ts
+index 5b29fafdb6..b75c00e28a 100644
+--- a/packages/server/src/intake/document-store.ts
++++ b/packages/server/src/intake/document-store.ts
+@@ -436,8 +436,12 @@ export async function documentWithParts(
+   };
+ }
+ 
+-/** A part without its lines: of them only the number of the last one and their characters. */
+-export type PartSoFar = Omit<DocumentPart, 'lines'> & { lastLine: number; chars: number };
++/** A part without its lines: only how many, the number of the last one and their characters. */
++export type PartSoFar = Omit<DocumentPart, 'lines'> & {
++  lines: number;
++  lastLine: number;
++  chars: number;
++};
+ 
+ /** The document with what is written of it so far, in one statement for the same reason. */
+ export async function documentSoFar(
+@@ -446,10 +450,11 @@ export async function documentSoFar(
+ ): Promise<{ document: StoredDocument; parts: PartSoFar[] } | null> {
+   const [first, ...rest] = await tx.query<Row & PartSoFar & { document: DocumentRow | null }>(
+     `select 0 as part_no, d.document, null::jsonb as pages, null::jsonb as tables,
+-            null::jsonb as notices, 0 as "lastLine", 0::float8 as chars
++            null::jsonb as notices, 0 as lines, 0 as "lastLine", 0::float8 as chars
+        from (${DOCUMENT}) d
+      union all
+-     select part_no, null, pages, tables, notices, coalesce((lines->-1->>'line')::int, 0),
++     select part_no, null, pages, tables, notices, jsonb_array_length(lines),
++            coalesce((lines->-1->>'line')::int, 0),
+             (select coalesce(sum(length(l->>'text')), 0)::float8 from jsonb_array_elements(lines) l)
+        from tenant.intake_document_parts
+       where tenant_id = $1::uuid and source_id = $2::uuid and project_id = $3::uuid
+@@ -460,10 +465,11 @@ export async function documentSoFar(
+   return {
+     document: documentIn(first.document),
+     parts: rest.map(
+-      ({ pages, tables, notices, lastLine, chars }): PartSoFar => ({
++      ({ pages, tables, notices, lines, lastLine, chars }): PartSoFar => ({
+         pages,
+         tables,
+         notices,
++        lines,
+         lastLine,
+         chars,
+       }),
+diff --git a/packages/server/test/intake/document-collect.test.ts b/packages/server/test/intake/document-collect.test.ts
+index 6242e8b9f9..467ce575d7 100644
+--- a/packages/server/test/intake/document-collect.test.ts
++++ b/packages/server/test/intake/document-collect.test.ts
+@@ -277,6 +277,9 @@ const line = (number: number, text = `line ${number}`, more: Partial<DocLine> =
+   role: 'text',
+   ...more,
+ });
++/** `count` lines with the same text, from number `from` on. */
++const linesOf = (count: number, from = 1, text = 'x'): DocLine[] =>
++  Array.from({ length: count }, (_, i) => line(from + i, text));
+ /** A table of `rows` rows whose cells say where they stand, from row `from` on. */
+ function table(
+   number: number,
+@@ -1076,6 +1079,59 @@ describe('an answer that ends its document', () => {
+     expect(await collect(projectId, { sliceMs: 0 })).toMatchObject(DONE);
+     expect((await sourcesOf(projectId))[0]).toMatchObject({ state: 'failed', error: 'corrupt' });
+   });
++
++  const ROWS = gives({ tables: [table(1, STAGE_PAGE_ROWS + 1), table(2, 1)] });
++  it.each<[string, ...{ gives: DocResult }[]]>([
++    [
++      // Nothing of this one is left to write, and `resume` would be the same for ever.
++      'fewer lines',
++      gives({ lines: linesOf(PART_LINES + 1) }, at(2)),
++      gives({ lines: linesOf(PART_LINES) }, at(2)),
++    ],
++    [
++      'other lines in a part that is written',
++      gives({ lines: linesOf(PART_LINES + 1) }, at(2)),
++      gives({ lines: linesOf(PART_LINES + 1, 2) }),
++    ],
++    [
++      'fewer rows than are written',
++      // Asked for the second time it writes the first page.
++      ROWS,
++      ROWS,
++      gives({ tables: [table(1, STAGE_PAGE_ROWS), table(2, 1)] }),
++    ],
++  ])(
++    'cut and asked for the same again, it gives %s: `corrupt`',
++    async (_, ...reads) => {
++      const reader = use(...reads);
++      const projectId = await project(['a.pdf', '%PDF-a'], CSV);
++      const runId = await start(projectId);
++      // One commit a slice, up to the other answer.
++      while (reader.reads.length < reads.length) await slice(runId, { sliceMs: 0 });
++      for (let n = 0; n < 5 && (await runNow(runId)).state === 'running'; n++) await slice(runId);
++      expect(await runNow(runId)).toMatchObject(DONE);
++      expect((await sourcesOf(projectId))[0]).toMatchObject({ state: 'failed', error: 'corrupt' });
++    },
++    60_000,
++  );
++
++  it.each<[string, (call: number) => Partial<ReadDocument>]>([
++    ['lines without a word', (n) => ({ lines: linesOf(340_000, (n - 1) * 340_000 + 1, '') })],
++    ['notices', () => ({ notices: Array(340_000).fill({ code: 'page_unread' }) })],
++    ['names of columns', (n) => ({ tables: [table(n, 0, { columns: ['x'.repeat(3_400_000)] })] })],
++  ])(
++    'over all its calls more than a document holds, %s: `corrupt`',
++    async (_, part) => {
++      const answer = (n: number) =>
++        gives({ pages: [page(n)], ...part(n) }, n === 3 ? null : at(n + 1));
++      use(answer(1), answer(2), answer(3));
++      const projectId = await project(['a.pdf', '%PDF-a'], CSV);
++      expect(await collect(projectId)).toMatchObject(DONE);
++      expect((await sourcesOf(projectId))[0]).toMatchObject({ state: 'failed', error: 'corrupt' });
++      expect(await partsOf(projectId)).toEqual([]);
++    },
++    60_000,
++  );
+ });
+ 
+ describe('an answer that is taken with care', () => {
