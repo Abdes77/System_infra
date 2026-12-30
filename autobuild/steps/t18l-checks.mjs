@@ -2,6 +2,16 @@
 // message when its fact does not hold. <id> is a step id (T18LS01 ...); `review` names the
 // run after the review, which has its own log.
 //   verify <id> [review]    starts a full `pnpm verify` detached; one log per run, <runs>/<id>[-review]-verify-<run>.log
+//   verify <id>=<commit> <id>=<commit> ...   one full run for a group of steps, each built, reviewed and
+//                           committed as one commit with its review report in it (board order 159). The commits
+//                           follow each other in this order, the last is HEAD, the tree is clean, and no two of
+//                           them change the same file outside autobuild/ and docs/; else it refuses before it
+//                           starts. It prints the table of the files for the reports. One log for the group,
+//                           <runs>/T18L-group-verify-<run>.log, and a record per step, <runs>/<id>-review-verify.json
+//                           (<id>-verify.json for a step the plan gives no review); copy them together.
+//                           `wait <id> review` waits for the run; `verified <id>` counts it only for the code
+//                           of that step's own commit, proves the rules above again from git, and wants the
+//                           report as that commit has it: only lines that begin with "Verify:" may be added
 //   wait <id> [review] [for=<s>]   waits up to 8.5 minutes for that run and prints its last line.
 //                           Exit 0: it passed; 1: it failed; 2: it died without an end; 3: it still runs
 //   verified <id>           a full verify of the code as it is now exited 0 and is in the report. Only while
@@ -40,6 +50,8 @@ import {
   readlinkSync,
   renameSync,
   rmSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
@@ -163,7 +175,7 @@ function treeOf(fill) {
   mkdirSync(join(root, '.tmp'), { recursive: true });
   const index = join(root, `.tmp/t18l-index-${process.pid}`);
   const git = (...a) => {
-    const r = spawnSync('git', a, { cwd: root, env: { ...process.env, GIT_INDEX_FILE: index }, encoding: 'utf8' });
+    const r = spawnSync('git', a, { cwd: root, env: { ...process.env, GIT_INDEX_FILE: index }, encoding: 'utf8', maxBuffer: 1 << 28 });
     if (r.status !== 0) stop(`git ${a[0]} failed: ${r.stderr}`);
     return r.stdout.trim();
   };
@@ -179,7 +191,14 @@ function treeOf(fill) {
 const codeTree = () =>
   treeOf((git, index) => {
     const own = spawnSync('git', ['rev-parse', '--git-path', 'index'], { cwd: root, encoding: 'utf8' }).stdout.trim();
-    copyFileSync(own.startsWith('/') ? own : join(root, own), index);
+    const from = own.startsWith('/') ? own : join(root, own);
+    copyFileSync(from, index);
+    // Git reads a file again when its time is not older than the index; a copy with a newer time would hide
+    // an edit of the same size made in the second in which the index was written.
+    const at = Math.floor(statSync(from).mtimeMs / 1000);
+    utimesSync(index, at, at);
+    const hidden = git('ls-files', '-v', '-z').split('\0').filter((l) => /^[a-zS] /.test(l));
+    if (hidden.length) stop(`git is told not to look at these files (assume-unchanged or skip-worktree), so their code cannot be proved: ${hidden.slice(0, 10).map((l) => l.slice(2)).join(', ')}`);
     git('add', '-A', '--', '.');
   });
 /** The code tree of a commit. */
@@ -191,7 +210,7 @@ function stepArgs() {
   const forArg = rest.find((a) => /^for=\d+$/.test(a));
   const others = rest.filter((a) => a !== forArg);
   if (!STEP.test(id ?? '') || others.length > 1 || (others.length === 1 && others[0] !== 'review') || (forArg && cmd !== 'wait')) {
-    stop(`usage: ${cmd} <step id>${cmd === 'verified' ? '' : ' [review]'}${cmd === 'wait' ? ' [for=<seconds>]' : ''}`);
+    stop(`usage: ${cmd} <step id>${cmd === 'verified' ? '' : ' [review]'}${{ wait: ' [for=<seconds>]', verify: ' | verify <step id>=<commit> <step id>=<commit>...' }[cmd] ?? ''}`);
   }
   return { id, name: `${id}${others.length ? '-review' : ''}`, seconds: forArg ? Number(forArg.slice(4)) : 510 };
 }
@@ -208,23 +227,114 @@ const END = /^exit (\d+) in (\d+) s, run ([0-9a-f]{8}), tree ([0-9a-f]{40}|chang
 /** The run a step's `verify` started last: `{ run, pid, start, tree, log }`. */
 const runOf = (name) => JSON.parse(readRun(join(RUNS, `${name}-verify.json`)) ?? 'null');
 
-async function verify() {
-  const { name } = stepArgs();
-  runsFolder();
+const BLOCKED = /^STATUS:\s*BLOCKED\b/m;
+/** What a report says, without its `Verify:` lines (they come after the run) and empty lines. */
+const saidIn = (report) => report.split('\n').map((l) => l.trimEnd()).filter((l) => l && !l.startsWith('Verify:')).join('\n');
+/**
+ * The group that `<id>=<commit>` pairs name, read from git and the plan alone: `{ steps }`, each
+ * `{ id, commit, name, report, said, files, tree }` with its report and the code tree of its commit, or `{ why }` when they may not share
+ * a run. The start of a run and `verified` both ask it, so a record cannot say what git does not.
+ */
+function groupOf(pairs) {
+  const git = (...a) => {
+    const r = spawnSync('git', a, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
+    return r.status === 0 ? r.stdout : null;
+  };
+  if (pairs.length < 2) return { why: 'a group has at least two steps' };
+  const plan = JSON.parse(text('autobuild/plan.json')).steps;
+  const steps = [];
+  const owners = new Map();
+  for (const pair of pairs) {
+    const [, id, given] = /^([^=]+)=([^=]+)$/.exec(pair) ?? [];
+    if (!id || !STEP.test(id)) return { why: `"${pair}" is not <step id>=<commit>` };
+    const step = plan.find((s) => s.id === id);
+    if (!step) return { why: `${id} is not in autobuild/plan.json` };
+    if (steps.some((s) => s.id === id)) return { why: `${id} is named twice` };
+    const commit = git('rev-parse', '--verify', '--quiet', '--end-of-options', `${given}^{commit}`)?.trim();
+    if (!commit) return { why: `${id}: there is no commit ${given}` };
+    const parents = git('rev-list', '--parents', '-n', '1', commit).trim().split(' ').slice(1);
+    if (parents.length !== 1) return { why: `${id}: ${commit} has ${parents.length} parents, a step's commit has one` };
+    const last = steps.at(-1);
+    if (last && parents[0] !== last.commit) {
+      if (last.commit === commit) return { why: `${last.id} and ${id} name the same commit ${commit}` };
+      if (git('merge-base', '--is-ancestor', last.commit, commit) === null) {
+        return { why: `${id} (${commit}) does not follow ${last.id} (${last.commit}): the commits are not on one line in the given order` };
+      }
+      const between = git('log', '--format=%h %s', `${last.commit}..${commit}^`).trim().split('\n');
+      return { why: `between ${last.id} and ${id} lie commits of no named step: ${between.join('; ')}` };
+    }
+    // Without rename detection a renamed file is there with both names.
+    const all = git('diff-tree', '-r', '--no-commit-id', '--name-only', '--no-renames', '--ignore-submodules=none', '-z', commit).split('\0').filter(Boolean);
+    const name = step.review ? `${id}-review` : id;
+    const report = `autobuild/reports/${id}${step.review ? '.review' : ''}.md`;
+    const said = all.includes(report) ? (git('cat-file', 'blob', `${commit}:${report}`) ?? '') : '';
+    if (!said.trim()) return { why: `${id}: its commit ${commit} does not bring ${report}` };
+    if (BLOCKED.test(said)) return { why: `${id}: ${report} in ${commit} says STATUS: BLOCKED` };
+    const files = all.filter((f) => !/^(autobuild|docs)\//.test(f));
+    for (const f of files) owners.set(f, [...(owners.get(f) ?? []), id]);
+    steps.push({ id, commit, name, report, said, files });
+  }
+  const end = steps.at(-1).commit;
+  const rewritten = steps.find((s) => git('cat-file', 'blob', `${end}:${s.report}`) !== s.said);
+  if (rewritten) return { why: `${rewritten.report} is not the same in ${end}, the last commit, as in the commit of ${rewritten.id}` };
+  const twice = [...owners].filter(([, ids]) => ids.length > 1);
+  if (twice.length) return { why: `these files are changed by more than one step: ${twice.map(([f, ids]) => `${f} (${ids.join(', ')})`).join('; ')}` };
+  return { steps: steps.map((s) => ({ ...s, tree: codeTreeOf(s.commit) })) };
+}
+/** The first lines of a log. That of a group names every step with its commit and code tree. */
+const headOf = (run, tree, steps = []) =>
+  [`run ${run}, tree ${tree}`, ...(steps.length ? [`group of ${steps.length} steps`] : []), ...steps.map((s) => `${s.id}=${s.commit}, tree ${s.tree}`), ''].join('\n');
+
+function refuseIfRunning(name) {
   const before = runOf(name);
   if (isAlive(before)) stop(`run ${before.run} of ${name} still runs (process ${before.pid}, log ${logOf(before)}); use wait`);
+}
+
+function verify() {
+  if (args.some((a) => a.includes('='))) return verifyGroup();
+  const { name } = stepArgs();
+  runsFolder();
+  refuseIfRunning(name);
   const mine = takeLock(`verify ${name}`);
-  const run = mine.token.slice(0, 8);
   const tree = codeTree();
+  launch(mine, name, tree, [], [{ name, tree }]);
+}
+
+function verifyGroup() {
+  runsFolder();
+  const { why, steps } = groupOf(args);
+  if (why) stop(why);
+  const git = (...a) => spawnSync('git', a, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
+  const last = steps.at(-1);
+  const head = git('rev-parse', 'HEAD').stdout.trim();
+  if (head !== last.commit) stop(`HEAD is ${head}, not the commit of ${last.id}, the last step (${last.commit})`);
+  const status = git('status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none');
+  if (status.status !== 0) stop(`git status failed: ${status.stderr}`);
+  if (status.stdout) stop(`the working tree is not clean:\n${status.stdout.trimEnd().split('\n').slice(0, 10).join('\n')}`);
+  for (const { name } of steps) refuseIfRunning(name);
+  const mine = takeLock(`verify ${steps.map((s) => s.id).join(' ')}`);
+  if (codeTree() !== last.tree) stop(`the code on disk is not that of ${last.commit}`);
+  console.log('| Step | Commit | Files outside autobuild/ and docs/ |\n|---|---|---|');
+  for (const s of steps) console.log(`| ${s.id} | ${s.commit} | ${s.files.map((f) => `\`${f}\``).join(', ') || 'none'} |`);
+  console.log(`\nNo file outside autobuild/ and docs/ twice: ${steps.flatMap((s) => s.files).length} files, each changed by one step.\n`);
+  const group = steps.map((s) => `${s.id}=${s.commit}`);
+  launch(mine, 'T18L-group', last.tree, steps, steps.map(({ name, tree }) => ({ name, tree, group })));
+}
+
+/** Starts the detached run on the code `tree` with one log and writes the records that name it. */
+function launch(mine, name, tree, steps, records) {
+  const run = mine.token.slice(0, 8);
   const log = `${name}-verify-${run}.log`;
-  writeFileSync(join(RUNS, log), `run ${run}, tree ${tree}\n`);
+  writeFileSync(join(RUNS, log), headOf(run, tree, steps));
   const child = spawn(process.execPath, [self, '_verify', name, run, tree, mine.token], { cwd: root, detached: true, stdio: 'ignore' });
   child.unref();
   // The lock and the record now name the process that lives as long as the run.
   const heir = { ...mine, pid: child.pid, start: startOf(child.pid) };
   renameSync(writeLock(heir), LOCK);
   handedOver = true;
-  writeFileSync(join(RUNS, `${name}-verify.json`), JSON.stringify({ run, pid: heir.pid, start: heir.start, tree, log }));
+  for (const { name: of, ...rest } of records) {
+    writeFileSync(join(RUNS, `${of}-verify.json`), JSON.stringify({ run, pid: heir.pid, start: heir.start, ...rest, log }));
+  }
   ok(`run ${run} started; log ${join(RUNS, log)}`);
 }
 
@@ -342,11 +452,35 @@ function onGithub(id, now) {
   return { commit, note: again.length ? `; green only when run again: ${again.join(', ')}` : '' };
 }
 
+/**
+ * What a record says of a group, held against git: `{ ran }`, the code tree its run must have had, or `{ why }`.
+ * A single run had the tree of its record. That of a group had the tree of the last commit, the record must
+ * hold the tree of this step's own commit, and the log must begin with this very group. The step's report must
+ * still say what its commit says, but for the `Verify:` line: a review that went on after the start does not count.
+ */
+function ranOn(record, id, name) {
+  const body = readRun(logOf(record)) ?? '';
+  if (!('group' in record)) {
+    return /^.*\ngroup of \d+ steps\n/.test(body) ? { why: `${logOf(record)} is the log of a group, the record of ${name} names none` } : { ran: record.tree };
+  }
+  const { group } = record;
+  if (!Array.isArray(group) || !group.every((g) => /^\w+=[0-9a-f]{40}$/.test(g))) return { why: `the group in the record of ${name} cannot be read` };
+  const { why, steps } = groupOf(group);
+  if (why) return { why: `the group of run ${record.run} does not hold: ${why}` };
+  const mine = steps.find((s) => s.id === id);
+  if (mine?.name !== name) return { why: `${name} is not in the group of run ${record.run} (${steps.map((s) => s.name).join(', ')})` };
+  if (record.tree !== mine.tree) return { why: `the record of ${name} does not hold the code tree of ${mine.commit}` };
+  if (saidIn(read(mine.report) ?? '') !== saidIn(mine.said)) return { why: `${mine.report} says something else than in ${mine.commit}, before run ${record.run}; only "Verify:" lines may be added` };
+  const ran = steps.at(-1).tree;
+  if (!body.startsWith(headOf(record.run, ran, steps))) return { why: `${logOf(record)} is not the log of this group` };
+  return { ran };
+}
+
 function verified() {
   const { id } = stepArgs();
   runsFolder();
   if (reviewFollows(id)) return console.log('full verify due after the review');
-  if (/^STATUS:\s*BLOCKED\b/m.test(read(`autobuild/reports/${id}.review.md`) ?? '')) stop(`the review of ${id} says STATUS: BLOCKED`);
+  if (BLOCKED.test(read(`autobuild/reports/${id}.review.md`) ?? '')) stop(`the review of ${id} says STATUS: BLOCKED`);
   const now = codeTree();
   const why = [];
   const hub = onGithub(id, now);
@@ -361,12 +495,17 @@ function verified() {
       why.push(`no run of ${name}`);
       continue;
     }
+    const { ran, why: fault } = ranOn(record, id, name);
+    if (fault) {
+      why.push(fault);
+      continue;
+    }
     const line = lastLine(readRun(logOf(record)) ?? '');
     const end = END.exec(line);
     if (!end) why.push(`run ${record.run} of ${name} has no end: "${line}"`);
     else if (end[1] !== '0') why.push(`run ${record.run} of ${name} exited ${end[1]}`);
     else if (end[4] === 'changed') why.push(`${COUNTS} changed while run ${record.run} of ${name} ran`);
-    else if (end[3] !== record.run || end[4] !== record.tree) why.push(`${logOf(record)} is not the log of run ${record.run}`);
+    else if (end[3] !== record.run || end[4] !== ran) why.push(`${logOf(record)} is not the log of run ${record.run}`);
     else if (record.tree !== now) why.push(`run ${record.run} of ${name} is stale: ${COUNTS} changed since`);
     else if (!(read(report) ?? '').split('\n').includes(`Verify: exit 0 in ${end[2]} s, run ${record.run}`)) {
       why.push(`${report} lacks the line "Verify: exit 0 in ${end[2]} s, run ${record.run}"`);
