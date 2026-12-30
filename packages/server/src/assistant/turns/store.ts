@@ -414,7 +414,7 @@ export const turnEvent = (row: TurnRow): OutboxEvent => ({
 export async function commitTurn(
   db: TenantDb,
   actor: Actor,
-  verb: 'start' | 'lease' | 'calls' | 'release' | 'cancel' | 'end',
+  verb: 'start' | 'lease' | 'calls' | 'permit' | 'release' | 'cancel' | 'end',
   turnId: string,
   write: (tx: TenantWriteTx) => Promise<TurnRow | null>,
 ): Promise<TurnRow | null> {

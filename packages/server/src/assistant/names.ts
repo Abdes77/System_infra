@@ -3,7 +3,14 @@
 // `list` or `get` procedure of its group behind the gate (`callAsUser`), through the caller's
 // record store, or from the caller's own configuration. A reader lives for one card, and so does
 // what it read. An id without a name ends the card (`CardHiddenError`): nobody can judge it.
-import { effectiveConfig, type LiveObject, parseConfigDoc, type StoredObject } from '@erp/config';
+import {
+  effectiveConfig,
+  type LiveObject,
+  parseConfigDoc,
+  type ResolvedField,
+  type ResolvedRecordType,
+  type StoredObject,
+} from '@erp/config';
 import { loadConfigInput } from '@erp/config/server';
 import { ForbiddenError, ValidationError } from '@erp/db';
 import { NotFoundError } from '@erp/records';
@@ -93,6 +100,10 @@ const nameOf = (value: unknown, rows?: CardRow[]): Named | null =>
 /** The names of records that are not saved yet, by record id, with their type. */
 export type UnsavedNames = ReadonlyMap<string, { typeId: string; name: string }>;
 
+/** Whether the system alone fills the field of the type: a value sent for it is dropped. */
+export const isFilled = (type: ResolvedRecordType, field: ResolvedField): boolean =>
+  field.computed !== undefined || isSystemField(type, field);
+
 /** The reader of one card of `input`. */
 export async function cardReader(
   ctx: TenantContext,
@@ -146,7 +157,7 @@ export async function cardReader(
       name: found.name,
       fields: found.fields
         .filter((f) => !f.unpublished && !access.hidden.includes(f.id))
-        .map((f) => (f.computed || isSystemField(found, f) ? { ...f, filled: true } : f)),
+        .map((f) => (isFilled(found, f) ? { ...f, filled: true } : f)),
     };
   }
   async function values(typeId: string, id: unknown): Promise<Members> {

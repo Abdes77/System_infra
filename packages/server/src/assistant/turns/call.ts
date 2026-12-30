@@ -45,6 +45,7 @@ import {
   type LimitCode,
   microUsdOf,
   overLimit,
+  quarter,
   SLOW_STEP_MS,
   TURN_LIMITS,
 } from './budget.ts';
@@ -104,9 +105,6 @@ export const retryAfterMs = (error: unknown): number =>
   error instanceof TenantBusyError
     ? Math.min(RETRY_MOST_MS, error.retryAfterSeconds * 1000)
     : RETRY_MOST_MS;
-
-/** The tokens of so many characters or bytes, by estimate. */
-const quarter = (length: number): number => Math.ceil(length / 4);
 
 /** The bytes of a whole request: the instructions, the messages and the texts of the tools. */
 function requestBytes(system: string, messages: readonly SdkMessage[], tools: ToolSet): number {

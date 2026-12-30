@@ -13,7 +13,14 @@ import {
   PEOPLE_LIMIT_MAX,
   PEOPLE_QUERY_MAX,
 } from '../notifications/people.ts';
-import { foldName, lookOf, NAMES_MAX, type NameResult, nameKey } from './permit.ts';
+import {
+  foldName,
+  lookOf,
+  NAMES_MAX,
+  type NameResult,
+  nameKey,
+  type WantedName,
+} from './permit.ts';
 
 /** The rows looked through for equal labels; more of them are not counted. */
 const ROWS_MAX = 50;
@@ -40,17 +47,38 @@ const isOdd = (name: string): boolean =>
   name.normalize('NFKC') !== name.normalize('NFC') ||
   /[\p{Default_Ignorable_Code_Point}\p{Cf}]/u.test(name);
 
+/** The words of a name as they look: what stands between spaces, so "Acme-Old" is one word. */
+const wordsOf = (name: string): string[] =>
+  lookOf(name)
+    .split(' ')
+    .map((word) => word.replace(/\p{P}/gu, ''));
+
+/** Whether `name` is `shorter` with one word more at its end: "Norrvik Syd" beside "Norrvik". */
+const isLonger = (name: string, shorter: string): boolean => {
+  const words = wordsOf(name);
+  const first = wordsOf(shorter);
+  return words.length === first.length + 1 && first.every((word, i) => word === words[i]);
+};
+
 /**
  * The one id whose name equals `name`, case and outer spaces aside. Another that looks the same
- * makes it unclear, also when no name is equal: the user cannot have said which.
+ * makes it unclear, also when no name is equal: the user cannot have said which. With `alone` so
+ * does one that has a word more (`isLonger`): the user may have left it out.
  */
-function equalTo(name: string, found: readonly { id: string; name: unknown }[]): NameResult {
+function equalTo(
+  name: string,
+  found: readonly { id: string; name: unknown }[],
+  alone: boolean,
+): NameResult {
   const looks = twinOf(name);
   const [one, ...more] = found.filter(
     (each): each is { id: string; name: string } =>
       typeof each.name === 'string' && twinOf(each.name) === looks,
   );
   if (!one) return { kind: 'none' };
+  if (alone && found.some((each) => typeof each.name === 'string' && isLonger(each.name, name))) {
+    return UNCLEAR;
+  }
   return more.length === 0 && foldName(one.name) === foldName(name)
     ? { kind: 'one', id: one.id }
     : UNCLEAR;
@@ -107,11 +135,15 @@ function filterFor(label: string, name: string): ExprNode {
   return { op: 'or', args: [whole, { op: 'and', args: [...halves, holds(UNSEEN)] }] };
 }
 
-/** The record of a type that is called `name`, among those the caller may read. */
+/**
+ * The record of a type that is called `name`, among those the caller may read; with `alone` only
+ * when no other of them is called so with a word more (`resolveNames`).
+ */
 export async function resolveName(
   ctx: TenantContext,
   typeId: string,
   name: string,
+  alone = false,
 ): Promise<NameResult> {
   const wanted = name.trim();
   if (wanted === '' || wanted.length > NAME_MAX || isOdd(wanted)) return UNCLEAR;
@@ -131,14 +163,19 @@ export async function resolveName(
     return equalTo(
       wanted,
       rows.map((row) => ({ id: row.id, name: row.values[label] })),
+      alone,
     );
   } catch {
     return UNCLEAR;
   }
 }
 
-/** The member of the workspace who is called `name`. */
-export async function resolvePerson(ctx: TenantContext, name: string): Promise<NameResult> {
+/** The member of the workspace who is called `name`; `alone` as for `resolveName`. */
+export async function resolvePerson(
+  ctx: TenantContext,
+  name: string,
+  alone = false,
+): Promise<NameResult> {
   const wanted = name.trim();
   if (wanted === '' || wanted.length > PEOPLE_QUERY_MAX || isOdd(wanted)) return UNCLEAR;
   try {
@@ -146,7 +183,11 @@ export async function resolvePerson(ctx: TenantContext, name: string): Promise<N
     // The list is cut there: another of the same name could follow.
     if (people.length >= PEOPLE_LIMIT_MAX) return UNCLEAR;
     const looks = twinOf(wanted);
-    return equalTo(wanted, await findPeople(ctx.tenant.id, (each) => twinOf(each) === looks));
+    const found = await findPeople(
+      ctx.tenant.id,
+      (each) => twinOf(each) === looks || isLonger(each, wanted),
+    );
+    return equalTo(wanted, found, alone);
   } catch {
     return UNCLEAR;
   }
@@ -173,23 +214,28 @@ async function resolvePlace(
   }
 }
 
-const answerFor = (ctx: TenantContext, of: string, name: string): Promise<NameResult> => {
-  if (of === 'person') return resolvePerson(ctx, name);
+const answerFor = (ctx: TenantContext, { of, name, quoted }: WantedName): Promise<NameResult> => {
+  if (of === 'person') return resolvePerson(ctx, name, !quoted);
   if (of === 'orgUnit' || of === 'legalEntity') return resolvePlace(ctx, of, name);
-  return resolveName(ctx, of, name);
+  return resolveName(ctx, of, name, !quoted);
 };
 
-/** The answers for the names of `namesIn`, for `readPermit`; past `NAMES_MAX` all are `unclear`. */
+/**
+ * The answers for the names of `namesIn`, for `readPermit`; past `NAMES_MAX` all are `unclear`. So
+ * is a name typed without quotation marks when the caller can find another one that has a word more
+ * at its end: "Set deal Norrvik stage to Lost" can mean the deal Norrvik Syd. One they may not read
+ * changes nothing.
+ */
 export async function resolveNames(
   ctx: TenantContext,
-  wanted: readonly { of: string; name: string }[],
+  wanted: readonly WantedName[],
 ): Promise<Map<string, NameResult>> {
   const found = new Map<string, NameResult>();
-  for (const { of, name } of wanted) {
-    const key = nameKey(of, name);
+  for (const each of wanted) {
+    const key = nameKey(each.of, each.name);
     if (found.has(key)) continue;
     if (found.size >= NAMES_MAX) found.set(key, UNCLEAR);
-    else found.set(key, await answerFor(ctx, of, name));
+    else found.set(key, await answerFor(ctx, each));
   }
   return found;
 }
