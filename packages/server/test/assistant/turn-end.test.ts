@@ -126,7 +126,7 @@ const OBJECTS: ConfigObject[] = [
   role(BOSS, 'x_boss', { [FIRM]: WRITES, [SEEN]: WRITES, [MANY]: WRITES }),
 ];
 
-const FEATURES = ['ai.chat', 'ai.history', 'ai.actions'];
+const FEATURES = ['assistant.core', 'ai.chat', 'ai.history', 'ai.actions'];
 const seeder = { userId: null, staffId: null, requestId: 'test.turn-end' };
 let ws: Workspace;
 let user: TurnUser;

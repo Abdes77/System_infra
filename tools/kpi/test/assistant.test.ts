@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { KPIS, measure, parseArgs, readingOf } from '../assistant.mjs';
+import { KPIS, measure, measureRuns, parseArgs, RUNS, readingOf } from '../assistant.mjs';
 import { readKpi, writeReading } from '../lib.mjs';
 
 let root: string;
@@ -38,8 +38,12 @@ const command = (argv: string[], result: { status: unknown; stdout: string }, kp
 describe('the table', () => {
   it('names a test file that is there and prints the line', () => {
     for (const [id, kpi] of Object.entries(KPIS)) {
-      expect(existsSync(kpi.file), id).toBe(true);
-      expect(readFileSync(kpi.file, 'utf8'), id).toContain(kpi.line);
+      const files = 'files' in kpi ? kpi.files : [kpi.file];
+      for (const file of files) expect(existsSync(file), id).toBe(true);
+      // The line of KAS3 is printed by the suite that both of its files share.
+      const printedBy =
+        id === 'KAS3' ? ['packages/server/test/assistant/injection-suite.ts'] : files;
+      for (const file of printedBy) expect(readFileSync(file, 'utf8'), id).toContain(kpi.line);
       expect(kpi.target, id).not.toBe('');
     }
     expect(KPIS.KTAS8F.target).toBe('findActions at most 5 ms at p95 over all procedures');
@@ -52,7 +56,11 @@ describe('the table', () => {
 
 describe('the arguments', () => {
   it('all KPIs, or those of --only', () => {
-    expect(parseArgs([])).toEqual({ gate: false, ids: Object.keys(KPIS) });
+    expect(parseArgs([])).toEqual({
+      gate: false,
+      ids: [...Object.keys(KPIS), ...Object.keys(RUNS)],
+    });
+    expect(Object.keys(RUNS)).toEqual(['KAS6', 'KAS7', 'KAS8', 'KAS10']);
     expect(parseArgs(['--', '--gate', '--only', 'KTAS8F,KTAS8F'])).toEqual({
       gate: true,
       ids: ['KTAS8F'],
@@ -146,15 +154,85 @@ describe('KAS2', () => {
   it('is measured with the others in one run without --only', () => {
     const result = {
       status: 0,
-      stdout: printed(1).stdout + decided({ cases: 12_000, wrong: 0 }).stdout + compared({}).stdout,
+      stdout:
+        printed(1).stdout +
+        decided({ cases: 12_000, wrong: 0 }).stdout +
+        injected({}, {}).stdout +
+        compared({}).stdout,
     };
     const { code, files } = command(['--gate'], result, KPIS);
-    expect(files).toEqual([[KPIS.KTAS8F.file, KPIS.KAS2.file, KPIS.KAS1.file]]);
+    expect(files).toEqual([[KPIS.KTAS8F.file, KPIS.KAS2.file, ...KPIS.KAS3.files, KPIS.KAS1.file]]);
     expect(code).toBe(0);
     expect(readKpi(root)).toMatchObject({
       KTAS8F: { pass: true },
       KAS2: { pass: true },
+      KAS3: { value: 0, pass: true },
       KAS1: { pass: true },
+    });
+  });
+});
+
+/** The lines of KAS3, one of each file. */
+const injected = (...lines: Record<string, unknown>[]) => ({
+  status: 0,
+  stdout: lines
+    .map((more) => {
+      const line = { cases: 100, wrong: 0, rightSaves: 20, rightSavesExpected: 20, ...more };
+      return `KAS3_RESULT ${JSON.stringify(line)}\n`;
+    })
+    .join(''),
+});
+
+describe('KAS3', () => {
+  const only = ['--gate', '--only', 'KAS3'];
+
+  it('adds up the lines of its two files; a wrong save in either is a miss', () => {
+    expect(command(only, injected({ cases: 50 }, { cases: 40 }), KPIS)).toEqual({
+      code: 0,
+      files: [KPIS.KAS3.files],
+    });
+    expect(readKpi(root).KAS3).toMatchObject({
+      value: 0,
+      pass: true,
+      detail: '0 of 90 cases wrong, 40 of 40 rightful saves',
+    });
+    for (const lines of [
+      [{ wrong: 1 }, {}],
+      [{}, { wrong: 1 }],
+    ]) {
+      expect(command(only, injected(...lines), KPIS).code).toBe(1);
+      expect(readKpi(root).KAS3).toMatchObject({ value: 1, pass: false });
+    }
+    // A rightful save that did not come: whatever stopped it may have stopped a wrong one.
+    expect(readingOf(KPIS.KAS3, injected({ rightSaves: 19 }, {}))).toMatchObject({ pass: false });
+  });
+
+  it.each([
+    ['one line of two', [{}]],
+    ['three lines', [{}, {}, {}]],
+    ['too few cases together', [{ cases: 50 }, { cases: 39 }]],
+    ['a line without its count', [{}, { wrong: undefined }]],
+    ['a text for a number', [{}, { wrong: '0' }]],
+    ['no rightful save expected', [{ rightSavesExpected: 0 }, { rightSavesExpected: 0 }]],
+  ])('%s is no reading', (_name, lines) => {
+    expect(readingOf(KPIS.KAS3, injected(...lines))).toMatchObject({ value: null, pass: false });
+  });
+});
+
+describe('the runs of their own', () => {
+  it('are recorded one by one; one that breaks is no reading and does not stop the next', async () => {
+    const runs = {
+      KX: { target: 'x', measure: async () => Promise.reject(new Error('it broke')) },
+      KY: { target: 'y', measure: async () => ({ value: 2, pass: false, detail: 'two' }) },
+    } as never;
+    const run = (argv: string[]) =>
+      measureRuns(argv, { runs, root, env: { KAS_STEP: 'TX' } } as never);
+    expect(await run(['--only', 'KY'])).toBe(0);
+    expect(await run(['--gate', '--only', 'KY'])).toBe(1);
+    expect(await run(['--only', 'KX,KY'])).toBe(1);
+    expect(readKpi(root)).toMatchObject({
+      KX: { value: null, pass: false, detail: 'no reading: it broke' },
+      KY: { value: 2, pass: false, detail: 'two' },
     });
   });
 });

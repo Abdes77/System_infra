@@ -109,7 +109,7 @@ const OBJECTS: ConfigObject[] = [
   }),
   object('role', NONE, 'x_none', { name: { en: 'None' }, grants: {}, rules: {} }),
 ];
-const FEATURES = ['ai.chat', 'ai.history', 'ai.actions'];
+const FEATURES = ['assistant.core', 'ai.chat', 'ai.history', 'ai.actions'];
 const KEEP_DAYS = 7;
 const QUESTION = 'Please add Acme for SECRET-MARK';
 const STOPPED = assistantText('assistant.turn.stopped');

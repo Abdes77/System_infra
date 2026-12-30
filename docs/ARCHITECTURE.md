@@ -12384,6 +12384,17 @@ point: a name in `TURN_POINTS`, one `atPoint` in the code outside every transact
 check and what rests on it (it is an `await`: a call beside it runs there), the same name in `POINTS`, and who hits
 it in `FIXED`.
 
+**Speed, many tenants, switched off (KAS6, KAS8, KAS10, TAS1S10b).** `pnpm kpi:assistant` without `--only` runs every
+KPI of the assistant, these and KAS7 included. They share `turns.mjs` (database, bundle, end), `turns-child.ts` (the
+process that answers the users), `provider.ts` (stands in for the model at `fetch`, so the AI SDK's work counts and
+every request is seen, the one for a permit too) and `wire.ts` (each statement with its time, from the diagnostics
+channels of the driver, and the plans of `auto_explain`). KAS8 fills 5,000 tenants and 1,000,000 turns
+(`kas8-fill.mjs`) and measures copies of that database. `kas-speed.test.ts` runs them small, with faults.
+
+**A press on Confirm asks for the workspace's feature again** (TAS1S10b): `refuseWhileStopped` of `ai/actions.ts` refuses
+a proposal of a turn with `feature_off` when `assistant.core` is gone, read past the cache. Before, only the staff's stop
+for everyone was asked, and the cards of a workspace that was switched off could be confirmed without an end.
+
 **Any other action** (kind `action`, TAS1S06b) runs through `runAction` and gives `{ done: true }`: no
 output, id or value of it is kept or answered. How it is repeated follows `repeat` of its rule:
 

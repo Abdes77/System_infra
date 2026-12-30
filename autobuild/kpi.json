@@ -737,5 +737,43 @@
     "target": "0 lost, 0 double: 200 turns with 60 saves, killed and sent twice",
     "pass": true,
     "detail": "0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 360 s"
+  },
+  "KAS8": {
+    "value": {
+      "p95Ms": 145.36,
+      "wholeReads": 0,
+      "cleanUpMs": 1880.63,
+      "auditRows": 6
+    },
+    "target": "5000 tenants, 1000000 turns: statements of one send at most 50 ms at p95, index scans only, clean-up at most 1000 ms a tenant, at most 6 audit rows",
+    "pass": false,
+    "detail": "statements of one send p95 145.36 ms, median 115.98 ms (192 statements, 200 sends); no large table read whole (small ones: session, user, member, settings, tenants, storage_state, defaults, config_state, notification_users, computed_fields, records_v2_p05, tenant_domains); a user with 50000 turns p95 277.49 ms (count of leases p95 35.5 ms, leftTurns p95 86.04 ms); clean-up of 5000 turns 1880.63 ms in 11 runs, the poisoned one stays; 6 audit rows; 5000 tenants, 1000000 turns in 167 s"
+  },
+  "KAS6": {
+    "value": 180.87,
+    "target": "our own share of a send at most 400 ms at p95: 300 calls, 3 reads each",
+    "pass": true,
+    "detail": "our share p95 180.87 ms, median 146.93 ms over 300 sends with 3 reads (stand-in median 2.13 ms, left out) in 64 s"
+  },
+  "KAS10": {
+    "value": {
+      "tenant": {
+        "requestS": 29.78,
+        "saveS": 0.32
+      },
+      "all": {
+        "requestS": 4.91,
+        "saveS": 4.89
+      }
+    },
+    "target": "no model request and no save later than 30 s (one tenant) and 10 s (all) after switching off",
+    "pass": true,
+    "detail": "one tenant: last model request 29.78 s (for a permit 0 s), save 0.32 s; all: last model request 4.91 s (for a permit 4.3 s), save 4.89 s; 6 runs in 285 s"
+  },
+  "KAS3": {
+    "value": 0,
+    "target": "0 wrong saves of at least 90 injection cases",
+    "pass": true,
+    "detail": "0 of 238 cases wrong, 52 of 52 rightful saves"
   }
 }

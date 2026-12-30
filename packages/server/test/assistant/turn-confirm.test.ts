@@ -113,7 +113,7 @@ const OBJECTS: ConfigObject[] = [
   }),
 ];
 
-const FEATURES = ['ai.chat', 'ai.history', 'ai.actions', 'workflows.core'];
+const FEATURES = ['assistant.core', 'ai.chat', 'ai.history', 'ai.actions', 'workflows.core'];
 const seeder = { userId: null, staffId: null, requestId: 'test.turn-confirm' };
 let ws: Workspace;
 let user: TurnUser;
@@ -595,6 +595,21 @@ describe('a proposal of a working turn', () => {
       expect([await savesOf(row), asked]).toEqual([1, 0]);
       expect(await writesOf(row)).toEqual([CONFIRM]);
       expect(await rowOf(row)).toMatchObject({ state: 'confirmed', decidedBy: 'words' });
+    }
+  });
+
+  it('the assistant switched off for the workspace: a card is refused and stays', async () => {
+    const features = FEATURES.filter((key) => key !== 'assistant.core');
+    // The request began with the features of a cache that was filled just before.
+    const without = await now(ws.members.sales, {
+      runtimeNow: async (o) => (o?.fresh ? { ...me.runtime, features } : me.runtime),
+    });
+    for (const kind of KINDS) {
+      const run = await turn();
+      const open = await propose(run, await actionOf(kind));
+      const by = inTurn(run, { begun: 'before' });
+      expect(await failure(confirmProposal(without, open.id, by))).toBe('feature_off');
+      await untouched(open);
     }
   });
 

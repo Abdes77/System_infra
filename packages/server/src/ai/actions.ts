@@ -708,11 +708,19 @@ async function settleNow(ctx: TenantContext, row: ProposalRow) {
 }
 
 /**
- * The stop of staff for everyone, asked for a proposal of a turn that is to be run now. It stays as it
- * is. A proposal of the chat asks nothing: the chat has a stop of its own, the key `ai.chat`.
+ * The stops of the assistant, asked for a proposal of a turn that is to be run now: the workspace has
+ * lost its feature, read again past the cache as before a save of the switch (the request may have
+ * begun with one of 30 s ago), or staff have stopped it for everyone. The proposal stays as it is. A proposal of the chat
+ * asks nothing: the chat has a stop of its own, the key `ai.chat`.
  */
-async function refuseWhileStopped(row: ProposalRow, deps: RunDeps): Promise<void> {
+async function refuseWhileStopped(
+  ctx: TenantContext,
+  row: ProposalRow,
+  deps: RunDeps,
+): Promise<void> {
   if (row.turnId === null || !(row.state === 'proposed' || row.state === 'running')) return;
+  const now = ctx.runtimeNow ? await ctx.runtimeNow({ fresh: true }) : ctx;
+  if (!now?.features.includes('assistant.core')) throw new ProposalRefusal('feature_off');
   const mode = await (deps.mode ?? assistantMode)();
   if (mode !== 'on' && mode !== 'ask_always') throw new ProposalRefusal('assistant_off');
 }
@@ -845,7 +853,7 @@ export async function confirmProposal(
   /** This call began the row when it stored it; only a call with the lease of the turn can say so. */
   const beganNow = by.begun === 'now' && by.lease !== undefined;
   if (isAction && row.state === 'running' && !beganNow) refuseUnlessRepeatable(row, by);
-  await refuseWhileStopped(row, deps);
+  await refuseWhileStopped(ctx, row, deps);
   /** Marks it `failed`; when its action was carried out after all, the answer is what it gave. */
   const fail = async (refused: ProposalRefusal, of = row) => {
     const result = await finishProposal(ctx, of, { refused: refused.stored });
