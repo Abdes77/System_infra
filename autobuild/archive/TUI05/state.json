@@ -1,0 +1,351 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T21:04:00Z",
+  "runner": "016VpDmotXeQhLi7VVwur6Sx",
+  "lean": false,
+  "current": null,
+  "steps": {
+    "TUI05S00": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-24T03:50:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI05S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T08:17:46Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TUI05S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T08:58:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI05S04": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-24T08:24:33Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI05S23": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T15:33:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI05S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T12:22:31Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI05S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T08:42:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI05S07": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/blocks/test/computed-display.test.tsx packages/blocks/test/list packages/blocks/test/print packages/blocks/test/security packages/blocks/test/hidden-settings.test.ts packages/runtime/test"
+      ],
+      "done_at": "2026-12-24T15:06:04Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI05S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T12:32:40Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI05S07b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T17:09:45Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI05S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T15:15:40Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI05S10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T12:49:08Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI05S11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T23:17:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI05S12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T17:23:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI05S13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T09:35:29Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI05S12b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T23:05:40Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI05S14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T17:50:47Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI05S15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T00:25:43Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI05S16": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T14:02:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI05S17": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI05S18": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI05S19": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-29T16:49:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI05S20": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T12:14:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI05S21": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T00:55:04Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI05S22": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T02:45:49Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI05S22b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T03:55:42Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI05S24": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:15:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI05S25": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T09:28:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI05S26": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T16:56:41Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI05S30": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:21:33Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI05S31": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T13:43:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI05S27": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T17:29:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI05S29": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T17:32:58Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI05S28": {
+      "status": "blocked",
+      "attempts": 1,
+      "rescued": true,
+      "partial_work": "autobuild/failed/TUI05S28.patch",
+      "reason": "the track's own navigation bound (99.5 ms, 30 over a reading of another machine) is not met on this machine, where main alone misses it too (medians: track 123.8 ms, main 129.7 ms); K6 itself is met; the coordinator lets the track land so",
+      "blocked_at": "2026-12-29T23:22:22Z"
+    },
+    "TUI05S01b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T12:01:38Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TUI05S11b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T23:23:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI05S11c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T02:32:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TUI05S00",
+    "TUI05S01",
+    "TUI05S04",
+    "TUI05S06",
+    "TUI05S03",
+    "TUI05S01b",
+    "TUI05S20",
+    "TUI05S05",
+    "TUI05S08",
+    "TUI05S10",
+    "TUI05S07",
+    "TUI05S09",
+    "TUI05S23",
+    "TUI05S07b",
+    "TUI05S12",
+    "TUI05S14",
+    "TUI05S12b",
+    "TUI05S11",
+    "TUI05S11b",
+    "TUI05S15",
+    "TUI05S21",
+    "TUI05S11c",
+    "TUI05S22",
+    "TUI05S22b",
+    "TUI05S24",
+    "TUI05S30",
+    "TUI05S25",
+    "TUI05S13",
+    "TUI05S31",
+    "TUI05S16",
+    "TUI05S19",
+    "TUI05S26",
+    "TUI05S27",
+    "TUI05S29",
+    "TUI05S28"
+  ],
+  "watchdog": "trig_01G6U8wv8zXQrjsPgJvRKKB7",
+  "runner_started_at": "2026-12-23T21:04:05Z",
+  "taken_over_at": "2026-12-29T12:19:15Z",
+  "last_failure": {
+    "id": "TUI05S28",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI05S28.md) says:\nVerify: exit 1 in 9205 s (first full run: 146,802 passed, 3 failed, all in main's tests, see below). The second full run was stopped after 67 minutes, without a red test until then, because main had moved on: by board order 1031 GitHub's green run on the head of the pull request, which holds the current main, stands in for it.\n\nWhy blocked: the gate of this step runs `node autobuild/steps/tui05-checks.mjs shell` (autobuild/plan.json), and it exits 1 on the navigation bound (\"Not met or not certain\", second item), so \"the step's commands ... pass\" of Done when does not hold and QU05.39 is not met. The second full verify was also still running when this was written.\n\nThis report was written by another session than the one that made the runs. It ran no test, build, server or browser; it read logs and files and ran the read-only checks named below.\n\nRequirements:\n\nFound by searching test titles for the number; one title is given (a second where one alone says too little). The tests were not read to judge how far each proves its requirement.\n\n- QU05.1: `packages/blocks/test/form-formula.test.tsx` \"QU05.1, KU5d: `save` fields equal what the store saves\"\n- QU05.2: `packages/blocks/test/fo",
+    "log": null,
+    "at": "2026-12-29T23:22:12Z"
+  },
+  "finished_at": "2026-12-29T23:22:25Z"
+}

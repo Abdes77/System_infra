@@ -142,7 +142,6 @@ describe('the unit field', () => {
       unique: true,
       onDelete: 'clear',
       autoNumber: { prefix: 'A-' },
-      computed: { formula: '1' },
       defaultValue: { formula: '2' },
       showWhen: { formula: 'true' },
       tags: ['salary_data', 'personal'],
@@ -151,6 +150,16 @@ describe('the unit field', () => {
       { ...common, type: 'choice', options: [{ id: 'a', label: { en: 'A' } }] },
       { ...common, type: 'reference', targetTypeId: id(501) },
       { ...common, type: 'orgUnit', orgUnitDefault: 'creator' },
+      // A calculated field has no default, no number pattern and no unique values.
+      {
+        typeId: COMPANY,
+        type: 'text',
+        name: { en: 'B' },
+        order: 80,
+        indexed: true,
+        computed: { formula: '1' },
+        tags: ['personal'],
+      },
     ];
     const held = new Set(bodies.flatMap((b) => Object.keys(b)));
     expect([...held].sort()).toEqual(Object.keys(fieldBodySchema.shape).sort());

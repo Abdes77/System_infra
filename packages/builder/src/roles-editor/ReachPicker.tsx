@@ -46,7 +46,10 @@ export interface ReachType {
   id: string;
   /** The singular name. */
   singular: Record<string, string>;
-  /** Every field a condition may name: the type's own, then the system fields. */
+  /**
+   * Every field a condition may name: the type's own but those calculated when shown, then the
+   * system fields.
+   */
   conditionFields: readonly ConditionField[];
   unitFields: readonly UnitFieldView[];
   linkFields: readonly LinkFieldView[];
@@ -472,6 +475,10 @@ export function ReachPicker({
           check={checkRoleCondition}
         />
       ) : null}
+      {/* No currency is guessed here: an amount without one is a line that is not finished. */}
+      {!keptView && shown === 'condition' && fields.some((f) => f.type === 'money')
+        ? note(t('forms.amountNeedsCurrency'))
+        : null}
       {portalNot ? (
         <p data-slot="role-portal-not" className="m-0 text-sm">
           {t('roles.reach.portalNot')}

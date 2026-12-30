@@ -47,6 +47,7 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
     label: text,
     format: plain,
     convertMoney: plain,
+    viewId: { is: 'refused' },
   },
   chart: {
     typeId: type,
@@ -58,6 +59,7 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
     kind: plain,
     label: text,
     convertMoney: plain,
+    viewId: { is: 'refused' },
   },
   list: {
     typeId: type,
@@ -68,7 +70,10 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
     'sort[].dir': plain,
     pageSize: plain,
     userFilter: plain,
+    createLabel: text,
     convertMoney: plain,
+    // A view changes what the list asks for, and `callsOf` and the cut judge only what stands here.
+    viewId: { is: 'refused' },
   },
   // The catalogue does not hold the field types of a board: `columnFieldId` and `sumFieldId`.
   board: {
@@ -80,6 +85,7 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
     sumFieldId: field('measure', 'money'),
     pageSize: plain,
     convertMoney: plain,
+    viewId: { is: 'refused' },
   },
   calendar: {
     'sources[].typeId': type,
@@ -101,11 +107,15 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
     'sections[].title': text,
     'sections[].fields[]': field('column'),
     showPdf: plain,
+    // A switch, but a made screen never offers to delete a record.
+    showDelete: { is: 'refused' },
   },
   text: { text },
   tabs: {
     'tabs[].id': { is: 'made', as: 'tab' },
     'tabs[].label': text,
+    // Free text by its schema, and only a page of the workspace has a use for it.
+    'tabs[].feature': { is: 'refused' },
     variable: { is: 'made', as: 'variable' },
   },
 };

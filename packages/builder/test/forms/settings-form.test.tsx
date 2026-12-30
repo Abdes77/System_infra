@@ -12,6 +12,7 @@ import { act, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { SettingsForm } from '../../src';
+import { widgetOf } from '../../src/forms/schema.ts';
 import {
   button,
   byLabel,
@@ -83,6 +84,16 @@ const SAMPLES: Record<string, Settings> = {
     weekStart: 'locale',
     allowMove: true,
   },
+  timeline: {
+    typeId: TYPE,
+    recordId: { var: 'page.item' },
+    title: { en: 'Activity' },
+    comments: true,
+    changes: true,
+    events: true,
+    compose: true,
+    pageSize: 25,
+  },
   inboxLeads: { label: { en: 'Inbox' } },
   inboxConversation: { leadId: { var: 'page.lead' } },
   meetings: { label: { en: 'Meetings' }, bookingId: { var: 'page.booking' } },
@@ -140,6 +151,10 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'View'), 'week');
     return (s) => s.view;
   },
+  timeline: async (h) => {
+    await setValue(byLabel(h, 'Entries shown'), '5');
+    return (s) => s.pageSize;
+  },
   inboxLeads: async (h) => {
     await setValue(byLabel(h, 'Text in en'), 'Leads');
     return (s) => s.label;
@@ -170,6 +185,7 @@ const EXPECTED: Record<string, unknown> = {
   chat: { en: 'Ask me' },
   'datasource.table': 50,
   calendar: 'week',
+  timeline: 5,
   inboxLeads: { en: 'Leads' },
   inboxConversation: { var: 'page.other' },
   meetings: { var: 'page.other' },
@@ -247,6 +263,47 @@ describe('the settings form of every standard block', () => {
       expect(def.settings.safeParse((last as Seen).value).success).toBe(true);
     });
   }
+
+  for (const def of registry.list()) {
+    it(`${def.type}: sends nothing by itself, and an edit keeps what the form does not show`, async () => {
+      const stored: Settings = { ...SAMPLES[def.type], later: { a: [] } };
+      const seen = await show(def, stored);
+      expect(seen).toEqual([]);
+      await (EDITS[def.type] as (h: HTMLElement) => Promise<unknown>)(view.host);
+      const value = seen.at(-1)?.value as Settings;
+      const changed = Object.keys({ ...stored, ...value }).filter(
+        (key) => JSON.stringify(stored[key]) !== JSON.stringify(value[key]),
+      );
+      expect(changed).toHaveLength(1);
+    });
+  }
+
+  it('list: an edit writes no default over a setting that is not there', async () => {
+    const stored: Settings = {
+      typeId: TYPE,
+      viewId: PAGE,
+      // A field the lookups do not know: the condition is shown as JSON.
+      filter: { v: 1, root: { op: 'empty', arg: { field: PAGE_2 } } },
+    };
+    const seen = await show(registry.get('list') as AnyBlockDefinition, stored);
+    expect(seen).toEqual([]);
+    await setValue(byLabel(view.host, 'Rows per page'), '50');
+    expect(seen.at(-1)?.value).toStrictEqual({ ...stored, pageSize: 50 });
+  });
+
+  it('QU05.47: the saved view of a block is picked, never typed', () => {
+    const withView = registry.list().flatMap((def) => {
+      const json = settingsJsonSchema(def) as { properties: Record<string, Settings> };
+      const view = json.properties.viewId;
+      return view ? [[def.type, widgetOf(view)]] : [];
+    });
+    expect(withView).toEqual([
+      ['board', 'view'],
+      ['chart', 'view'],
+      ['figure', 'view'],
+      ['list', 'view'],
+    ]);
+  });
 
   it('covers every block of registerStandardBlocks', () => {
     expect(registry.list().map((d) => d.type)).toEqual(Object.keys(SAMPLES).sort());
@@ -402,8 +459,13 @@ describe('widgets', () => {
     expect(columns()).toEqual([QTY, TITLE]);
     await click(button(view.host, 'Remove item 2'));
     expect(columns()).toEqual([QTY]);
-    // At the least of one the last column stays.
-    expect((button(view.host, 'Remove item 1') as HTMLButtonElement).disabled).toBe(true);
+    expect((seen.at(-1) as Seen).valid).toBe(true);
+    // The last column may go (a list can take its columns from a saved view), but without a view
+    // the form says what is missing and the settings are not valid.
+    await click(button(view.host, 'Remove item 1'));
+    expect(columns()).toEqual([]);
+    expect((seen.at(-1) as Seen).valid).toBe(false);
+    expect(view.host.textContent).toContain('a list needs a column or a saved view');
   });
 
   it('an operand shows each branch of the union with its own label, and edits one at a time', async () => {

@@ -317,6 +317,32 @@ export function toLines(
   return back.status === 'complete' && same(back.value, expr) ? lines : null;
 }
 
+/** The same lines with every amount that can be read in `from` written as `to` writes it. */
+export function linesIn(
+  lines: Lines,
+  fields: readonly ConditionField[],
+  from: string,
+  to: string,
+): Lines {
+  const money = byKey(
+    fields.filter((f) => f.type === 'money'),
+    (f) => f.id,
+  );
+  const written = (field: ConditionField, raw: unknown): unknown => {
+    if (Array.isArray(raw)) return raw.map((entry) => written(field, entry));
+    const value = typeof raw === 'string' ? literal(field, raw, from) : undefined;
+    return value === undefined ? raw : rawOf(ruleField(field), value, to);
+  };
+  return {
+    ...lines,
+    rules: lines.rules.map((rule) => {
+      if ('rules' in rule) return linesIn(rule, fields, from, to);
+      const field = money.get(rule.field);
+      return field ? { ...rule, value: written(field, rule.value) } : rule;
+    }),
+  };
+}
+
 // ---------- the variables of a role condition ----------
 
 /** The field types each variable fits and its text; a variable without an entry is not offered. */

@@ -17,6 +17,7 @@ import { idsIn, treeOf } from '../condition/words.ts';
 import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { LocalizedTextEditor } from '../forms/index.ts';
 import { selectClass } from '../forms/parts.tsx';
+import { draftModes } from '../page-editor/lookups.ts';
 import { textValid } from '../schema-editor/model.ts';
 import type { BuilderApi } from '../source.ts';
 import { CopyRole } from './CopyRole.tsx';
@@ -48,9 +49,16 @@ interface TypeView extends ReachType {
   key: string;
   name: Record<string, string>;
   fields: (ConditionField & { key: string; name: Record<string, string> })[];
+  /** Every field the words of a stored condition may name, also one no condition is offered. */
+  wordFields: readonly ConditionField[];
 }
 
-function typeViews(objects: readonly LiveObject[], systemName: (id: string) => string): TypeView[] {
+/** `modes`: how each computed field is calculated. No condition can read one of mode `read`. */
+function typeViews(
+  objects: readonly LiveObject[],
+  modes: ReturnType<typeof draftModes>,
+  systemName: (id: string) => string,
+): TypeView[] {
   const fields = objects.flatMap((o) => (o.kind === 'field' ? [o] : []));
   const types = objects.flatMap((o) => (o.kind === 'record_type' ? [o] : []));
   const singular = new Map(types.map((o) => [o.id as string, o.body.name]));
@@ -79,7 +87,8 @@ function typeViews(objects: readonly LiveObject[], systemName: (id: string) => s
         name: o.body.pluralName,
         singular: o.body.name,
         fields: views,
-        conditionFields: [...views, ...system],
+        conditionFields: [...views.filter((f) => modes.get(f.id) !== 'read'), ...system],
+        wordFields: [...views, ...system],
         unitFields: own.flatMap((f) =>
           f.body.type === 'orgUnit'
             ? [
@@ -109,8 +118,8 @@ export function RolesEditor() {
   const { t: tr } = useTranslation('records');
   const types = useKept(
     useMemo(
-      () => typeViews(store.objects, (id) => tr(`list.system.${id}`)),
-      [store.objects, i18n.language],
+      () => typeViews(store.objects, draftModes(store.state), (id) => tr(`list.system.${id}`)),
+      [store.objects, store.state, i18n.language],
     ),
   );
   const [roleId, setRoleId] = useState<string | null>(null);
@@ -469,7 +478,7 @@ function useConditionNames(
   const names = useMemo<ConditionNames>(
     () => ({
       fields: Object.fromEntries(
-        type.conditionFields.map((f) => [
+        type.wordFields.map((f) => [
           f.id,
           {
             name:
@@ -585,7 +594,7 @@ function useRoleNames(rules: RoleBody['rules'], types: readonly TypeView[]) {
     const ids = new Set<string>();
     for (const type of types) {
       const fields = Object.fromEntries(
-        type.conditionFields.map((f) => [f.id, { name: '', type: f.type }]),
+        type.wordFields.map((f) => [f.id, { name: '', type: f.type }]),
       );
       for (const action of RULE_ACTIONS) {
         const when = (ruleAt(rules, type.id, action) as { when?: unknown } | undefined)?.when;
