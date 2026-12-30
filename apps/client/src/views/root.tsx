@@ -102,18 +102,13 @@ async function fileMissing(): Promise<void> {
   if (checking) return;
   checking = true;
   try {
-    const answer = await fetch('/api/health', {
-      cache: 'no-store',
-      signal: AbortSignal.timeout(10_000),
-    });
-    // A captive portal answers everything with a page of its own.
-    const { ok } = (await answer.json()) as { ok?: unknown };
-    if (ok === true && !(await loadMessages())) emitAppEvent('refresh-required');
+    // A captive portal answers everything with a page of its own, which is no JSON.
+    const { ok } = await (await fetch('/api/health', { cache: 'no-store' })).json();
+    if (ok && !(await loadMessages())) emitAppEvent('refresh-required');
   } catch {
     // No network.
-  } finally {
-    checking = false;
   }
+  checking = false;
 }
 
 export function Root() {

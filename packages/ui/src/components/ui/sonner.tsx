@@ -10,7 +10,6 @@
 // whoever listens finds out whether the file is gone or only the network (`loadMessages` tries again).
 import { type ComponentType, useEffect, useState } from 'react';
 import type { ExternalToast, ToasterProps } from 'sonner';
-import { cn } from '../../lib/utils';
 
 type View = typeof import('./toaster-view');
 type Kind = 'success' | 'error';
@@ -32,18 +31,17 @@ const PLAIN_MS = 10_000;
 const library: {
   view?: View;
   loading?: Promise<boolean>;
-  failed: boolean;
   waiting: Waiting[];
   next: number;
 } = {
-  failed: false,
   waiting: [],
   next: 0,
 };
-const listeners = new Set<() => void>();
+/** Called when the messages change; `lost`: the library did not come. */
+const listeners = new Set<(lost?: boolean) => void>();
 
-const tellAll = () => {
-  for (const tell of listeners) tell();
+const tellAll = (lost?: boolean) => {
+  for (const tell of listeners) tell(lost);
 };
 const draw = ({ kind, message, options }: Waiting, { toast: drawn }: View) =>
   void drawn[kind](message, options);
@@ -51,7 +49,6 @@ const draw = ({ kind, message, options }: Waiting, { toast: drawn }: View) =>
 /** Loads the library unless it is there or on its way: whether it came. Never rejects. */
 export function loadMessages(): Promise<boolean> {
   if (library.loading) return library.loading;
-  library.failed = false;
   library.loading = import('./toaster-view').then(
     (view) => {
       library.view = view;
@@ -62,8 +59,7 @@ export function loadMessages(): Promise<boolean> {
     },
     () => {
       library.loading = undefined;
-      library.failed = true;
-      tellAll();
+      tellAll(true);
       window.addEventListener('online', () => void loadMessages(), { once: true });
       return false;
     },
@@ -139,7 +135,7 @@ function Plain({ one }: { one: Waiting }) {
   return shown ? (
     <p
       data-slot="plain-message"
-      className="m-0 rounded-lg border bg-popover p-4 text-sm text-popover-foreground shadow-lg"
+      className="m-0 ms-auto w-full max-w-sm rounded-lg border bg-popover p-4 text-sm text-popover-foreground shadow-lg"
     >
       {one.message}
     </p>
@@ -158,11 +154,11 @@ function Toaster({ onMissing, ...props }: ToasterProps & { onMissing?: () => voi
   const [waiting, setWaiting] = useState(library.waiting);
   useEffect(() => {
     if (Drawn) return;
-    const look = () => {
+    const look = (lost?: boolean) => {
       setWaiting(library.waiting);
-      const { view, failed } = library;
+      const { view } = library;
       if (view) setDrawn(() => view.Toaster);
-      else if (failed && library.waiting.length > 0) onMissing?.();
+      if (lost && library.waiting.length > 0) onMissing?.();
     };
     listeners.add(look);
     // Something may have come between the drawing and this effect.
@@ -176,22 +172,20 @@ function Toaster({ onMissing, ...props }: ToasterProps & { onMissing?: () => voi
   return (
     <div aria-live="polite" data-slot="messages">
       {Drawn ? <Drawn {...props} /> : null}
-      {!Drawn && waiting.length > 0 ? (
-        <div
-          dir={props.dir}
-          // Above every dialog, where the library draws too.
-          className={cn(
-            'fixed start-4 end-4 z-[999999999] flex flex-col gap-2 md:start-auto md:w-89',
-            props.position?.startsWith('top')
-              ? 'top-[calc(env(safe-area-inset-top,0px)+1rem)]'
-              : 'bottom-6',
-          )}
-        >
-          {waiting.map((one) => (
-            <Plain key={one.nr} one={one} />
-          ))}
-        </div>
-      ) : null}
+      <div
+        dir={props.dir}
+        className="pointer-events-none fixed flex flex-col gap-2"
+        // Where the library draws: above every dialog, at the edge and distance the app gives it.
+        style={{
+          zIndex: 999_999_999,
+          insetInline: '1rem',
+          ...(typeof props.offset === 'object' ? props.offset : { bottom: '1.5rem' }),
+        }}
+      >
+        {waiting.map((one) => (
+          <Plain key={one.nr} one={one} />
+        ))}
+      </div>
     </div>
   );
 }

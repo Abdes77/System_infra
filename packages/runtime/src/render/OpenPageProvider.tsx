@@ -4,7 +4,7 @@
 import { type PageScope, useBlockRuntime } from '@erp/blocks';
 import type { PageVariable, ResolvedPage } from '@erp/config';
 import { newId } from '@erp/db/id';
-import { text as pickText, useTranslation } from '@erp/i18n';
+import { useTranslation } from '@erp/i18n';
 import type { Scope, ScopeValue } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
 import { toast } from '@erp/ui';
@@ -143,24 +143,19 @@ export function OpenPageProvider({
       // asked in their name (`ownCache`).
       const own = ownCache(queryClient);
       const { mine } = own;
-      const title = pickText(page.title, lang) || page.key;
-      const scopeNow = { ...scope, now: new Date().toISOString() };
+      const env = {
+        page,
+        registry: rt.registry,
+        api: askedThrough(api, askFor(own)),
+        features,
+        scope: { ...scope, now: new Date().toISOString() },
+        recordTypes: config.recordTypes,
+        lang,
+        t: (key: string) => t(key),
+      };
       // Loaded with the first print: no page needs it to be drawn.
       import('../print/printPage.ts')
-        .then(async ({ downloadBlob, makePagePdf, pdfFilename }) => {
-          const blob = await makePagePdf({
-            page,
-            title,
-            registry: rt.registry,
-            api: askedThrough(api, askFor(own)),
-            features,
-            scope: scopeNow,
-            recordTypes: config.recordTypes,
-            lang,
-            t: (key) => t(key),
-          });
-          if (mine()) downloadBlob(blob, pdfFilename(title));
-        })
+        .then(({ savePagePdf }) => savePagePdf(env, mine))
         .catch((error: unknown) => {
           if (mine()) console.warn('the PDF could not be made', error);
         });
