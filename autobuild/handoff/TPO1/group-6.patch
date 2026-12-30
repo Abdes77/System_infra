@@ -1,4 +1,4 @@
-From 1c320543a9e2940b1efd3b0f872e4fa269b98a87 Mon Sep 17 00:00:00 2001
+From ed8cbe073ef092ba147fef07e6a8ffe836d97078 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 10:32:49 +0000
 Subject: [PATCH 1/4] TPO1S08: build
@@ -1216,7 +1216,7 @@ index 0000000000..2466828277
 +  });
 +});
 diff --git a/packages/server/test/posts/channels-people.test.ts b/packages/server/test/posts/channels-people.test.ts
-index 97bbc74227..b65e5dea07 100644
+index 6baa1ee3d1..890dc46811 100644
 --- a/packages/server/test/posts/channels-people.test.ts
 +++ b/packages/server/test/posts/channels-people.test.ts
 @@ -26,6 +26,7 @@ import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
@@ -2025,7 +2025,7 @@ index 52c8509677..0003f67f6c 100644
 2.43.0
 
 
-From 35a6dacb1ca7476a3ad34e3748aec58bab8ca6f6 Mon Sep 17 00:00:00 2001
+From 597c59f2378eb7a1da58d910e5123172814275f1 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 10:40:50 +0000
 Subject: [PATCH 2/4] TPO1S08: review
@@ -2277,7 +2277,7 @@ index 35573b6719..3c9ee87219 100644
 2.43.0
 
 
-From 6e5d1b811fb2fee1dda1bb1ad1ff1ea0ab77a6a8 Mon Sep 17 00:00:00 2001
+From 723df9930abee5a4d4e1aa038d44c114ffdab770 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 11:01:22 +0000
 Subject: [PATCH 3/4] TPO1S12b: build
@@ -4766,7 +4766,7 @@ index 0000000000..f7f57656a1
 2.43.0
 
 
-From facfc1fd1fcada4bef36a77b151069e9e6db9eea Mon Sep 17 00:00:00 2001
+From 60bc5bea921d40376c5bff88219cc21202532396 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 11:13:05 +0000
 Subject: [PATCH 4/4] TPO1S12b: review

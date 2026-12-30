@@ -4922,15 +4922,15 @@ index 702bede189..49d14a1d2b 100644
 2.43.0
 
 
-From c331ebb046ea4c392962617f9c597418ef976a14 Mon Sep 17 00:00:00 2001
+From da5533bc988eccacb59050d9913555195356dd56 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 10:09:28 +0000
+Date: Wed, 30 Dec 2026 12:42:44 +0000
 Subject: [PATCH 5/6] TPO1S06b: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S06b.md                 |   69 +
+ autobuild/reports/TPO1S06b.md                 |   70 +
  docs/DECISIONS.md                             |    9 +
  packages/server/src/posts/channels/can.ts     |   61 +
  packages/server/src/posts/channels/list.ts    |  268 ++++
@@ -4938,7 +4938,7 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  packages/server/src/posts/channels/set.ts     |  326 +++++
  packages/server/src/posts/channels/units.ts   |   74 ++
  .../server/test/posts/channels-people.test.ts | 1137 +++++++++++++++++
- 8 files changed, 1947 insertions(+), 1 deletion(-)
+ 8 files changed, 1948 insertions(+), 1 deletion(-)
  create mode 100644 autobuild/reports/TPO1S06b.md
  create mode 100644 packages/server/src/posts/channels/can.ts
  create mode 100644 packages/server/src/posts/channels/list.ts
@@ -4948,13 +4948,14 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 
 diff --git a/autobuild/reports/TPO1S06b.md b/autobuild/reports/TPO1S06b.md
 new file mode 100644
-index 0000000000..3d495a9724
+index 0000000000..69566b5dc9
 --- /dev/null
 +++ b/autobuild/reports/TPO1S06b.md
-@@ -0,0 +1,69 @@
-+STATUS: BLOCKED
+@@ -0,0 +1,70 @@
++STATUS: DONE
 +
-+Waiting for the database
++The database runs this report calls owed were made in the review (TPO1S06b.review.md): all green, and this commit passes its own test file alone (57 of 57).
++
 +
 +Verify: shared, not run by the builder
 +
@@ -6959,39 +6960,43 @@ index 0000000000..9ef123e027
 2.43.0
 
 
-From 55963b3aa271b8fe02ec6ab883b8a73b46d8bb18 Mon Sep 17 00:00:00 2001
+From 47b1cc3f42b0c089b054a0a6cd2cd7e8eb2e9120 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 10:15:52 +0000
+Date: Wed, 30 Dec 2026 12:42:44 +0000
 Subject: [PATCH 6/6] TPO1S06b: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S06b.review.md          | 41 ++++++++++++++
- .../server/test/posts/channels-people.test.ts | 55 ++++++++++++++++++-
- 2 files changed, 95 insertions(+), 1 deletion(-)
+ autobuild/reports/TPO1S06b.review.md          | 40 ++++++++++
+ .../server/test/posts/channels-people.test.ts | 77 ++++++++++++++++++-
+ 2 files changed, 116 insertions(+), 1 deletion(-)
  create mode 100644 autobuild/reports/TPO1S06b.review.md
 
 diff --git a/autobuild/reports/TPO1S06b.review.md b/autobuild/reports/TPO1S06b.review.md
 new file mode 100644
-index 0000000000..0081627a46
+index 0000000000..3cd0cb21af
 --- /dev/null
 +++ b/autobuild/reports/TPO1S06b.review.md
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,40 @@
 +# TPO1S06b, review
 +
-+Waiting for the database
++Verify: not run, `pnpm test packages/server/test/posts/channels-people.test.ts`, `pnpm test packages/server/test/posts`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, `biome check` and `tsc` on the test file
 +
-+Verify: not run, `channels-people.test.ts` without "with the database" (33 passed, 26 left out), `tsc --noEmit` in `packages/server`, `biome check` on `src/posts` and the test file, `no-crm-code.mjs`, `imports.mjs`
++How they ended:
 +
-+First half: read and attacked without a database. No SQL of this step has met PostgreSQL, so what is said of it below is from reading alone.
++- `channels-people.test.ts`: all 59 cases passed at the first run with a database, 60 with the case added after it.
++- The step's gate commands, before that last case was added: typecheck, lint and check exit 0; `packages/server/test/posts` 14 files, 1606 cases passed. Its line `Verify: exit 0, in parts` is the session's and was not asked.
++- After it: the one test file, and `biome check` and `tsc` on it. No other file changed.
++- The commit "TPO1S06b: build" alone, in a worktree of its own: its 57 cases passed. It needs nothing of this review, so there is no patch.
 +
 +## Found and changed
 +
-+No fault found in the code so far; no file under `src` was changed. Two cases were missing in `packages/server/test/posts/channels-people.test.ts` and are added; **neither has run**, both need the database:
++No fault found in the code; no file under `src` was changed. Three cases were missing in `packages/server/test/posts/channels-people.test.ts` and are added:
 +
-+- Small: nothing proved the lock on the units. "waits for a unit that is being archived, and does not take it as a new one": the archiving is open in another transaction while `set` names the unit; `set` has to wait and then refuse it, the row unchanged.
-+- Small: nothing proved that leaving a unit counts. "who is taken out of its unit loses it with the next question": `yoursOf` and the members' list, after each step out of the branch, above it, above it alone, elsewhere, nowhere.
++- Small: the lock on the units. "waits for a unit that is being archived, and does not take it as a new one".
++- Small: leaving a unit. "who is taken out of its unit loses it with the next question".
++- Medium: a planted fault nobody noticed. Without the comparison of `rev` after the question, a channel that somebody changed between the first look and the question went on, over a change the caller had not seen. The code has the comparison; "nothing goes on that somebody turned before the network was asked" now holds it.
 +
 +## Read and attacked
 +
@@ -7004,23 +7009,18 @@ index 0000000000..0081627a46
 +- **Locks**: `set` takes the channel, then its units in one order; the save of a unit and of a membership takes no channel; an answer takes the connection, the sign-in, then the channels, and `set` and `stop` take no connection. No circle seen.
 +- **Faults planted without a database**, one at a time, each caught: a preview not blocked, trouble told before `not_yours`, a network that is not set up counted as one to connect, `[]` let through, the switch of staff left out.
 +
++- **Faults planted with the database**, one at a time, 14, each caught (the fifth only by the new case): an unknown id let through; a new archived unit let through; no lock on the channel in `set`; no `for share` on the units; no comparison of `rev` after the question; an answer about the whole connection; no comparison of `rev` with the row; `customize` passing the branches; units without those below; unknown units dropped; removed channels listed; a sixth member for members; a refused renewal taken as signed in; the name of a branch for everybody.
++
 +The builder's deviations are sound: `trouble` beside `reason`, `set` and `pause` asking for the right themselves, a pause possible with the network's feature off.
 +
 +Frozen files changed: none. Files of the `protect` list changed: none. Copied files: none.
 +
-+## Owed (the second half)
-+
-+- `pnpm test packages/server/test/posts`, first the 26 cases "with the database".
-+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
-+- Faults that need the database: an unknown id left out, an archived new unit let through, `customize` passing the branches, no lock on the channel, no `for share` on the units, no comparison of `rev` after the question, an answer written for the whole connection.
-+
-+Open points: everything under "Owed".
 +Open points: a place left behind in `user_org_units` for a unit whose row is gone still opens that unit's channel for its old member (the builder names it too). No code of ours deletes a unit.
 +For Fable: somebody who comes new into a unit above an archived one, with what is below it, gets the archived unit's channels, because `orgUnitsBelow` holds archived units. The brief names that function and also says "nobody else gets it"; is that meant for the units above as well?
 +For Fable: `yoursOf` is true for a caller without a user on a channel that is open to all; whoever lets a key of the API act on a channel has to ask for more than `yoursOf`.
 +For Fable: going on asks for the right once, before the network is asked, which can take a while; `add` and `test` do the same.
 diff --git a/packages/server/test/posts/channels-people.test.ts b/packages/server/test/posts/channels-people.test.ts
-index 9ef123e027..97bbc74227 100644
+index 9ef123e027..6baa1ee3d1 100644
 --- a/packages/server/test/posts/channels-people.test.ts
 +++ b/packages/server/test/posts/channels-people.test.ts
 @@ -8,7 +8,7 @@
@@ -7099,6 +7099,35 @@ index 9ef123e027..97bbc74227 100644
      it('automatic posting is allowed or not, and never touches the consent', async () => {
        const { id } = await channelFor(a);
        const by = newId();
+@@ -1120,6 +1173,28 @@ describe('with the database', () => {
+       expect(await rowOf(a, id)).toMatchObject({ connection_id: connectionId, status: 'active' });
+     });
+ 
++    it('nothing goes on that somebody turned before the network was asked', async () => {
++      const { id, externalId } = await channelFor(a, [], { status: 'paused' });
++      net.pages = [page(externalId)];
++      const caller = adminOf(a);
++      const read = a.db.read.bind(a.db);
++      // Right after the first look at the row, and before the one that belongs to the question.
++      const spy = vi.spyOn(a.db, 'read').mockImplementationOnce(async (fn) => {
++        const row = await read(fn);
++        await changeChannel(a, id, 'automatic = true, version = version + 1');
++        return row;
++      });
++      try {
++        await expect(pause(caller, { channelId: id, paused: false, rev: 1 })).rejects.toThrow(
++          PostConflictError,
++        );
++        expect(spy.mock.calls.length).toBeGreaterThan(1);
++      } finally {
++        spy.mockRestore();
++      }
++      expect(await rowOf(a, id)).toMatchObject({ status: 'paused', automatic: true, version: 2 });
++    });
++
+     it('two at once: one pauses, the other hears that it changed', async () => {
+       const { id } = await channelFor(a);
+       const branch = await unit(a, 'Branch');
 -- 
 2.43.0
 
