@@ -1,0 +1,2486 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index f6375b95bf..ace30b04e4 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -3,13 +3,13 @@
+     "value": 0,
+     "target": "0 leaks over >= 40 cases",
+     "pass": true,
+-    "detail": "4849 cases, 0 failed; tenant tables covered 159 of 159; tenant procedures covered 360 of 360; tenant jobs covered 80 of 80"
++    "detail": "4933 cases, 0 failed; tenant tables covered 163 of 163; tenant procedures covered 371 of 371; tenant jobs covered 83 of 83"
+   },
+   "K2": {
+     "value": 100,
+     "target": "100% of >= 500 cases",
+     "pass": true,
+-    "detail": "26275 of 26275 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 17974)"
++    "detail": "27692 of 27692 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 19391)"
+   },
+   "K3": {
+     "value": 25.7,
+diff --git a/autobuild/reports/T15US12.md b/autobuild/reports/T15US12.md
+new file mode 100644
+index 0000000000..1b49cadfa4
+--- /dev/null
++++ b/autobuild/reports/T15US12.md
+@@ -0,0 +1,87 @@
++STATUS: DONE
++
++Full verify: on GitHub, owed at the review
++
++K1 seconds: 252 the whole run with this step's file (4,933 cases, 0 failed), 229 without it (4,922 cases: the merged base with this step's code), so 23 for this step's 11 cases. Wall time of `pnpm kpi:k1 --gate`, set-up included, one run each, after the prune, with nothing else on the machine.
++K2 seconds: 88 the whole run (27,692 cases, 100 %), about 20 for this step's 13 cases run alone. The base of K2 was not measured by itself.
++
++**For T15US15:** 252 s is over the 240 s K1 has inside `accept:run`. No case was dropped and no limit was raised.
++
++`K1F` is `packages/server/test/isolation/part-15-us-tax.test.ts`, `K2F` is `packages/permissions/test/matrix/part-15-us-tax.test.ts`, `H` is `autobuild/steps/t15u-checks.mjs`.
++
++## Done when
++
++| Item | Proof |
++| --- | --- |
++| each file alone and twice in a row | `pnpm test:contract K1F`: 11 passed, 11 passed; `K2F`: 13 passed, 13 passed |
++| `node $H beside packages/server/test/invoicing/us-tax packages/server/test/finance` | exit 0: 753 tests in 30 files, typecheck, lint, check |
++| `pnpm kpi:k1 --gate`, `node $H k1` | exit 0 on the third run (see "Red runs"): 0 leaks, tables 163 of 163, procedures 371 of 371, jobs 83 of 83 |
++| `pnpm kpi:k2 --gate` | exit 0 |
++| a line per case, both seconds | below and above |
++| `docs/DECISIONS.md` | five `- T15US12:` lines and the CONTRACT line at its end |
++| `verified T15US12` | owed: the run on GitHub (board order 1031) |
++
++Also run, for the change in the portal: `packages/server/test/portal`, `procedures/portal*`, `packages/config/test`, `packages/records/test/documents`, `packages/permissions/test/contract`, `packages/builder/test` and the two upgrade files of `packages/server-admin`: 6,598 tests, all passed.
++
++## T15U-F3, settled in code
++
++The cases for the portal and the links showed the leak: with the repair taken out, K1 cases 9, 10 and 11 fail.
++
++- A column of a typed table may be `internal` (`packages/records/src/model/typed-tables.ts`). Four columns are: `tax_state`, `tax_calculation_ref`, `tax_account_ref`, `tax_transaction_ref`.
++- `portalPolicy` (`packages/config/src/portal-policy.ts`) hides each field on such a column. A portal session, a public link, the configuration of both and a preview as portal roles already went through that function. No template, role or migration changed.
++- Members see what they saw. A formula that reads one of the four is hidden from the portal with it.
++- Clause: `docs/contracts/permissions.md` §3.12 (new), named in §5.9; recorded with `pnpm contract:record`.
++- Tests: `packages/config/test/portal-internal-fields.test.ts` (5), and `packages/server-admin/test/portal-invoice-upgrade.test.ts`: a workspace that already has such a portal role and a link takes the new version through `upgrades.apply`; the role stays as it was, and neither the person nor the link is shown one of the four.
++- `autobuild/FINDINGS.md` still says OPEN for T15U-F3: rule 11 keeps me out of it. It can be closed.
++
++No other leak and no right too many was found.
++
++## The cases, each with the check that was taken out
++
++Each was put back afterwards. "Fails" is the named case, seen red.
++
++| Case | Taken out | Result |
++| --- | --- | --- |
++| K1 1, the two tables | `force row level security` on both, in the test database | fails |
++| K1 2, `finance.taxProvider.*` with B's company | the company check (`providerEntity`) | fails, 200 for 404 |
++| K1 3, whose account, what is told | the company in the read of the account | fails, A's other account |
++| | nothing of the tenant in the request (its id added) | fails |
++| K1 4, whose rights | the membership check of `principalOf` | fails, the provider was asked |
++| | the check that the role is one of A (A's admin instead) | fails |
++| K1 5, a line of B credited | `credit_line_unknown` | fails |
++| K1 6, customer and product of B | an unreadable record counts as hidden | fails, posted |
++| K1 7, quotes of the day | the tenant in the counter's key | fails |
++| K1 8, payments of a US invoice | the document in the query of `payments.list` | fails |
++| K1 9, a person of the portal | the hiding of the internal fields | fails |
++| K1 10, a link to an invoice | the same; `restrictRecord`; the hidden member fields; the emptied owner and maker | fails for each |
++| K1 11, a link to a customer | the hiding of the internal fields; the member fields; the emptied owner and maker | fails for each |
++| K2 1, the account needs `customize` | the grant of `get`; the grant of `set` changed to `manageMembers` | fails for each |
++| K2 2, `post` at the request | the two checks in `post.ts` for a request | 6 of its 6 fail |
++| K2 2, `post` at the retry | the check of the job and both of `post.ts` for a retry | fails for a person and for a role |
++| K2 3, `calculate` and `quote` | the check of the figures; of `update` or `post`; of the jurisdictions | fails for each |
++| K2 3, the fields of the system | the three references count as fields a person writes | fails |
++| K2 4, `tax_facts_hidden` | the check as a whole; for the class; for the invoice's own ship-to | fails for each |
++| K2 5, a hidden fact shown nowhere | the cut of the log's `changes` | fails |
++
++- **One check alone is not enough to break the retry:** the right is asked by the job and again in `post.ts`, so all had to go before the case failed.
++- **K1 3 to 6 rest on row security too.** What was taken out is the product's own check; B's rows stayed out of reach.
++- **K2 5** proves the log by a fault. For lists, history, search and exports no fault was planted; they share the store's filter, which the frozen matrix covers.
++
++## Red runs
++
++- **K1, first run:** K1 case 11 took more than the 5 s a case has by default. I made its helper ask less, and gave it and other new cases bounds of 30 or 60 s, as `part-15-invoicing.test.ts` has. No bound of an existing test changed.
++- **K1, second run:** four cases of other files timed out at 5 s (`payments`, `print`, `record-owner`, `workspace`). The orchestrator's gate for `T15US08.build.1` was running K1 at the same time, on the same database. They passed in the third run.
++
++**For the orchestrator:** that gate ran from 10:13 to 10:30 UTC, and my second K1 run and `prune-test-tenants --all` fell into it. If it ended red on time-outs, repeat it. My switch of row security on the two tables in `erp_test` lasted some seconds and was over before it began; both are forced again.
++
++Deviations:
++
++- Changed under "Do not change", as "After merge 7" allows: `packages/records/src/model` (three files), `docs/contracts/permissions.md`, `tools/contract-frozen.json`.
++- Four K1 cases more than the brief's seven (8 to 11), by its later sections.
++- K2 case 4 has no role that hides `buyer_country`: a quote is `FORBIDDEN` there by T15I's rule for `calculate`.
++- `covers` judges a portal role as written, so a member from whom one of the four fields is hidden still cannot hand such a role out or make a link through it. That is strict, not open; see `docs/DECISIONS.md`.
++- `docs/HOWTO.md` and `docs/ARCHITECTURE.md` got the sentences about `internal`.
++
++**For the reviewer:** a person signed in to the portal gets the ids of members in `ownerId`, `createdBy` and `updatedBy` of a row, as before this step (T20B); a link does not. K1 case 9 therefore does not claim "no member", cases 10 and 11 do.
++
++Skipped: the full verify, as above. No test calls Stripe. Rule 14: no search, the code is platform-specific. No screen, migration, dependency or copied file.
+diff --git a/autobuild/reports/T15US12.review.md b/autobuild/reports/T15US12.review.md
+new file mode 100644
+index 0000000000..ae48d32032
+--- /dev/null
++++ b/autobuild/reports/T15US12.review.md
+@@ -0,0 +1,61 @@
++# Review of T15US12
++
++No leak and no right too many was found, and no product code changed. One test helper of the step was made exact. No MUST; one SHOULD left open (a sentence of another contract). No copied file, no dependency.
++
++Full verify: on GitHub (the coordinating session's order: none here). My change is in `packages/server/test`, so the run has to be on the commit that holds it.
++
++## Frozen files approved
++
++- `docs/contracts/permissions.md`: §3.12 (new) and the half sentence in §5.9, "The policy". Read word by word against `portalPolicy`, its four callers and the registry: it holds. The record line of 2026-12-30 names the right hash, clause and reason. `tools/contract-frozen.json` follows it.
++
++## Found and changed
++
++1. **SHOULD, repaired. K1 cases 9 to 11 asked less than they said** (`packages/server/test/isolation/part-15-us-tax.test.ts`, `expectInvoices` and `expectNothingInternal`).
++   - The count of `records.totals` was looked for as a digit anywhere in the answer, so 13 would have passed for 3. It is now the exact group.
++   - Grouping by one of the four fields only had to be refused somehow. It must now be the answer for an unknown field, word for word, as for a filter and a sort.
++   - `records.computed` that names one of the four was not asked. It is now.
++   - No control showed that these questions are well formed. The same five are now asked about `buyer_region`, and answered.
++   The product was right already, so these are green with it. With the hiding taken out the three cases fail, but at a line before mine, so my lines were not seen red by themselves.
++
++## Found, not changed
++
++2. **SHOULD, for the next change of the contract: `docs/contracts/configuration.md` §5.13** lists what `recordTypes` hides from the portal (stored computed fields only) and ends "Everything else is as for a member". That is no longer whole: §3.12 of permissions.md hides the `internal` fields there too, and the code does. One bullet repairs it. I left it: it is a frozen file the step did not touch, and nobody would review my wording.
++3. **Note: `finance/tax-provider-accounts.ts` has no case that reads its statements.** T15I's case 8 reads the texts of `src/invoicing/*.ts` only; row security would hide a missing condition. I read all three statements, they name the tenant, the join on both sides. An existing case is not this step's to change.
++4. **Note: `autobuild/FINDINGS.md`, T15U-F3** can be closed.
++
++## `portalPolicy`, judged first
++
++- **Every way in.** The portal has `me`, `linkOpen`, `config`, `records.*`, `files.*` and `profileSet`, all through the store, schema and policy of `loadPortalAccess` or `loadLinkAccess`; both call `portalPolicy`, then `effectivePolicy`. The configuration (`resolve.ts:1311`), its cache key (`loader.ts:582`) and a member's preview as portal roles (`loader.ts:474`) do too. The portal has no search, export, print, history, change feed, subscription, assistant or webhook call. Issues, labels, filters, sorts, groups and rules all judge by `hidden`.
++- **What reads a hidden field** (formula, stored or not, rollup condition, default, number) is hidden by §3.10, because the hiding stands before `effectivePolicy`.
++- **Bringing the fields back:** a role that says `readonly` does not (tested). The mark is at the column, so a new key, name or id changes nothing; a field's column is permanent (`storage_changed`), and a second type on one table is `invalid_storage`. A second field on the column would be marked as well. An upgrade brings nothing (tested over HTTP, for a person and a link). A value that staff or a workflow copy into another field is that field's.
++- **A portal role as a principal:** none. `roleAccess` and the workflow check take member roles only, so no job acts with a portal role past `portalPolicy`.
++- **Members:** nothing changes; no caller of `portalPolicy` is reached with the audience `members`.
++- **`covers`** judges the role as written: stricter, never wider. A member from whom one of the four is hidden can make no such link. Documented in §3.12.
++- **Left as it was:** the `version` of an invoice still moves when one of the four is written (§3.9 accepts that).
++
++## The cases
++
++I took five checks out myself and put each back:
++
++| Taken out | Result |
++| --- | --- |
++| the internal fields in `portalPolicy` | K1 9, 10 and 11 fail |
++| the tenant in the key of the quotes of the day | K1 7 fails |
++| the sight of `jurisdiction_level` in `calculate.ts` | K2 3 fails |
++| the right `post` in the retry job alone | nothing fails; `post.ts` asks again, as the builder's report says |
++| the same with the three checks in `post.ts` | 7 cases of K2 fail |
++
++- `portalPolicy` out of the preview as portal roles alone: an existing test of the portal's stored fields fails.
++- **A case nobody wrote:** none missing that matters. `quote`, `calculate`, `post`, `credit` and the payments with ids of B are in T15I's case 8 or the generated procedure cases, the two jobs in the generated job cases, a portal person at the invoicing procedures in T15I's portal case.
++- **Isolation of the track, by reading:** every statement in `src/invoicing` (`payments`, `tax-waits`, `settings`, `recalc`, `post`) and in `tax-provider-accounts.ts` names `tenant_id`; `src/invoicing/us-tax` and the two jobs hold no SQL. The job asks the provider with the account kept on the tenant's own invoice, and companies with the same account are looked for within the tenant only.
++
++## Commands
++
++All on the code as left, except that the formatter wrapped one line of the test file after the larger suites; the file itself, `lint` and the server's typecheck ran again after that.
++
++- `part-15-us-tax.test.ts` (K1): 11 passed, twice in a row; together with `part-15-invoicing.test.ts` and the K2 file: 34 passed
++- `packages/records`: 4,367 passed, 4 skipped (none by this step)
++- `packages/server/test/portal`, `portal-internal-fields`, `portal-invoice-upgrade`: 411 passed
++- `packages/permissions/test`: 22,700 passed
++- `node tools/checks/frozen.mjs`: ok, 54 files. `pnpm typecheck`, `pnpm check`: exit 0. `pnpm lint`: first red on the format of my own lines, then no error
++- K1 as a whole was not run: no isolation code changed. My lines add 11 portal calls to each of three cases; the 252 s the builder measured against the 240 s of `accept:run` stay open for T15US15.
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index df396b4771..0f29d709f0 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -9072,7 +9072,7 @@ every conditional rule is opaque. `portal.config` holds no text of a formula or
+ no `when` of an access rule; `showWhen`, the block settings of its pages and the filter of its views stay. A
+ stored computed field made of records the roles are not known to read is hidden, in the policy and in the
+ configuration alike (`portalPolicy`, `packages/config/src/portal-policy.ts`). Fields are not denied by default:
+-one without an entry in the role is shown.
++one without an entry in the role is shown, except those a typed table keeps for the company alone (permissions.md §3.12).
+ 
+ **The portal's access.** `loadPortalAccess({ tenantId, portalUser: { id, recordId, roleIds }, features })`
+ (`packages/config/src/server/portal.ts`) builds the configuration, the schema and the policy from the published
+@@ -9261,7 +9261,7 @@ own code.
+ request ask it, so a link that can be made opens). In this order: `buildAccessPolicy` of the one role;
+ `restrictRecord(policy, typeId, recordId)` (`@erp/permissions`); the rules the store refuses before narrowing
+ stay refused (`ruleAllows`, given by the server, because `@erp/config` makes no record store);
+-`closeUnreachable`; fields that name members are hidden; `portalPolicy` (stored totals); `readOnlyPolicy`; the
++`closeUnreachable`; fields that name members are hidden; `portalPolicy` (stored totals, and the fields for the company alone, permissions.md §3.12); `readOnlyPolicy`; the
+ store applies `effectivePolicy` last. Every step only narrows.
+ 
+ - `restrictRecord` adds `id eq <record>` to every rule of the linked type and to each `via` branch. Another type
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index b4fd23137d..4a742ced14 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18615,3 +18615,9 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - T15US11: `packages/runtime/test/invoicing/invoicing.test.tsx` expected that `us-tax/totals.ts` answers nobody; `calculate.ts` uses it now, so it stands among the used rules, and none is left over.
+ - T15US11 (review): a quote is `FORBIDDEN`, before the provider is asked, for who does not see every line of the draft: `calculate` leaves such lines out, but a posting takes them all, so the quote was paid for, looked like the total of the invoice and was refused at the posting each time. A posted invoice of a provider is refused as well to who may not see `jurisdiction_level` alone: hidden, it read as "taxed by no jurisdiction".
+ - T15US11: `quoteInvoice` counts the lines a rule hides from its caller through `lineCountOf` of `post.ts`, which may use `@erp/records/system`; `calculate.ts` does not import that module, so the allow-list of `packages/permissions/test/contract` stays as it is. The case of `payments.test.ts` (T15I) that looks for an amount in the log leaves the ids out: four digits stood in one by chance.
++- T15US12: T15U-F3, the four fields of an invoice between the company and its tax provider (`tax_state`, `tax_calculation_ref`, `tax_account_ref`, `tax_transaction_ref`) are hidden from the audience `portal` in code: a column of a typed table may be `internal` in the registry (`packages/records/src/model/typed-tables.ts`), and `portalPolicy` (`packages/config/src/portal-policy.ts`) hides each field on such a column. Every policy of a portal role goes through that one function already: a person's session, a public link, the configuration of both and a preview as portal roles. The mark stands at the column and not at the template's field, so no template, no role and no upgrade has to say it, and a workspace that had such a role before the upgrade shows nothing new.
++- T15US12: what the portal hides so is not taken into account by `covers` (permissions.md §2.14): it judges the role as it is written, so a member from whom one of the four is hidden still cannot hand out a portal role that says nothing of it, or make a link through it. That refuses more than it must and tells nobody anything; loosening the delegation rule is not this step's.
++- T15US12: only these four are `internal`. The ship-to, the lines' tax and the jurisdictions are what the buyer was charged, so the role decides; `posted_by` names a member and is hidden from a link by the rule for members (permissions.md §5.9).
++- T15US12: K1 cases 8 to 11 are beyond the brief's seven, by its sections after merge 5 and 7: the payments of a US invoice, a person of the portal, a link to an invoice and a link to a customer. The roles there say nothing of the four fields, as roles from before them.
++- T15US12: with the country of the invoice (`buyer_country`) hidden, `quote` is `FORBIDDEN` by T15I's rule for `calculate`, not `tax_facts_hidden`; either way the answer is the same for an empty and a filled value. The matrix therefore holds the four other ship-to fields of the invoice, and all five of the customer.
++- CONTRACT 2026-12-30 | file: `docs/contracts/permissions.md` | sha256: 260eea43d211e3d3c2ccc42d9c0a4a91b8036766ccc2860128b98989fd242296 | clause: permissions.md §3.12 (new) and one half sentence of §5.9 "The policy" that names it | reason: T15US12, finding T15U-F3: the fields between the company and its tax provider would have been shown by every portal role that does not hide them, and by a public link; they are hidden from the audience `portal` in code, for members nothing changes | review: autobuild/reports/T15US12.review.md
+diff --git a/docs/HOWTO.md b/docs/HOWTO.md
+index ac2b456b10..3b516725c5 100644
+--- a/docs/HOWTO.md
++++ b/docs/HOWTO.md
+@@ -1536,7 +1536,7 @@ For a table of documents that are posted and then never change (track T15D; `doc
+ 5. The table's description in `packages/db/src/schema/tenant.ts`, its row factory in `packages/db/test/tenant-rows.ts`, its line in `packages/db/test/client-role.extras.json` and its `TENANT_TABLES` entry (restore kind `guard` for posted money and files).
+ 6. An index `(tenant_id, posted_at, id) where status <> 'draft'` on a document table (`1518_rt_invoice_posted_idx.sql`). The deletion of an account keeps the posted documents of every document table of the registry, with the rows of its line tables and its stored files, in the ops store (`packages/server-admin/src/lifecycle/documents.ts`): no list entry and no new kind. It reads the lines by their parent column, and in the order of a column `position` when there is one.
+ 7. The record type, in a template (a tenant may not add one on a `mapAll` table): every column that is not `optional` mapped, the parent field a `reference` to the document's type with `onDelete: 'cascade'`, the number field with `at: 'post'`, counting by the document's own company and date fields. No `stored: true` formula.
+-8. A column added in a later release: `optional: true` in the registry, so that tenants on an older template version can still publish.
++8. A column added in a later release: `optional: true` in the registry, so that tenants on an older template version can still publish. One that is for the company alone (a reference of a provider, a state of our own work): `internal: true`. The customer portal and public links then never show it, whatever a role says (docs/contracts/permissions.md §3.12); change the list in `packages/config/test/portal-internal-fields.test.ts` with it.
+ 9. `@erp/records/system` may be imported only by the files of `docs/contracts/permissions.md` §6.1. A new posting module needs its entry there and in `system-importers.allow.json`: a change of a frozen contract ("How to change a frozen contract").
+ 10. The posting is one `commitChange`, in this order, with `post` in `packages/server/test/finance/documents-flow.test.ts` as the example:
+     1. `claimCommand`, before anything else;
+@@ -2136,6 +2136,7 @@ A portal user sees only what the portal API gives, so a block may be shown to th
+ 
+ A page for the portal: the page, the navigation item **and each view its blocks name** must name a portal role,
+ or the block finds no view. Whatever gets a portal role is then hidden from members whose role is not named too.
++A role of the portal need not hide the fields of a column that is `internal`: `portalPolicy` does (permissions.md §3.12). A roles page may still list such a field, as the role is shown there as it is written.
+ 
+ ## Add an AI task
+ 
+diff --git a/docs/contracts/permissions.md b/docs/contracts/permissions.md
+index 0697d08229..ff4b49ec5e 100644
+--- a/docs/contracts/permissions.md
++++ b/docs/contracts/permissions.md
+@@ -57,6 +57,7 @@ The record store is the only place that enforces a policy (SPEC §5); no caller
+ - **3.9** History is read through the read rule and the field modes of the reader at the time of reading, never of the time of the write (records.md §6.13). A record the reader may not read now (§3.1, §3.2) has no history for them: `history` is `NotFoundError`, exactly like for a missing record. Each entry keeps only the changes of fields that are not in `H` now and are still fields of the type, through the same filter that removes `H` from the values of a row; an update entry that changed only such fields is left out, exactly like an update that changed nothing, and nothing of a page (entry count, `nextCursor`, an empty page) shows that it was. The `version` of an entry is the stored one: a number missing between two entries tells that some write was left out, which the record's own `version` tells every reader already (§3.4), and neither whether that write changed a field, nor when it was made, nor by whom. The read condition is not evaluated against old versions of the record.
+ - **3.10** Computed fields (docs/design/part-07.md 2.25, section 6). The store applies `effectivePolicy(policy, schema)` (`@erp/records/model`) to the policy it is given, and every rule of this document holds with its result. A computed field is hidden for a policy (it joins `H` of its type) when one of its inputs is hidden for it: a field of its own record in `H`; another computed field that is hidden by this rule, at any depth; or a field reached through a relation (the reference fields of a path, its target field, the reference a rollup walks back, its measure and the fields of its condition) that is hidden by the entry of its own type, or of a type the policy may not read (§3.1 without the read condition). Read conditions of the records a formula reads are not inherited. A computed field whose formula does not plan is hidden for every policy that hides a field or may not read a type of the schema. Every computed field is read-only for every policy, `systemPolicy()` included: it joins `readonly`, so a value sent for it is dropped (§4.1). The result only adds to `hidden` and `readonly`, never changes an action rule, and applying it again changes nothing. A field whose `autoNumber` (records.md §3.1) names, as `dateFieldId` or `perFieldId`, a field of its type that is hidden for the policy by this rule (in `H`, or hidden as a computed field) is hidden in the same way, since its number shows parts of that field's value (the year and month of the date, where the counter restarts); a computed field that reads such a number is hidden in turn. A field whose default (`defaultValue`, records.md §3.1) reads something hidden for the policy by this rule is hidden in the same way, since a new record starts with a copy of it, and what reads that field in turn; it stays writable for a policy that sees all the default reads. A default that does not plan hides its field as a computed formula that does not plan does. In the portal (§1.7, configuration.md §5.13): a computed field with `stored: true` has one value for every reader, calculated as the system, so for portal roles it is hidden as well, in the policy and in the configuration alike, unless the roles are known to read every record it is made of; what reads it is then hidden by this rule. They are known to when every record type its formula reaches is read without a condition and without link rules; and for a rollup also when the records counted are read through the very reference it walks back (an entry of `read.via` with that field and no `when`) and the read rule of the formula's own type has no link rules (§3.2 follows one step only). A stored value reached through a reference of the record itself is not enough: it can be older than the reference. A formula that cannot be read hides the field. For members nothing changes.
+ - **3.11** Named actions (design part 12, 2.14; §1.3, §2.2, §2.13) are enforced like the read condition and always need `read`. The rule of a named key is that of records.md §3.4 (absent `export` is `read`). `allows(typeId, key, recordId?)` (records.md §6.16) and `list` with `action` (records.md §6.2) compile the key's `when` and `via` branches exactly as §3.2 compiles `read` (`compileRule`, the same branch semantics, bounds and refusals: a rule that does not compile never allows) and test them in the same SQL statement as the read condition: a record is admitted when `read` and the key both hold on it. A key that is `{ allow: false }`, or whose `read` is not allowed, admits no record; a key wider than `read` admits only what `read` admits. A server path that hands records out as files uses `export`: the CSV export lists with `action: 'export'`, and a server PDF needs `allows(typeId, 'export', recordId)` and is built under `actionPolicy(policy, 'export')` (§2.13), so each related or child record it prints follows its own type's `export` rule; an e-mail built by `renderEmailTemplate` is built in the same way. Giving such a file again (a download, or attaching it to a record) needs `allows(typeId, 'export', recordId)` for its record still, beside the copy rule (§5.2), else `ForbiddenError`. The file of a report page (a PDF or a spreadsheet, about no record) is built under `actionPolicy(policy, 'export')` of the person who asked in the same way: a record they may read but not export is in no row, figure or total, and a type they may export nothing of gives none.
++- **3.12** Fields for the company alone (design part 15, R5; design part 20). A column of a typed table that its registry entry declares `internal` (`TYPED_TABLES`, records.md §1.5) is for the company. For the audience `portal` (§1.7), a person signed in to the portal and a public link (§5.9) alike, each field stored in such a column is hidden: it joins `H` of its type, in the policy and in the configuration, whatever the role says or leaves unsaid of it, and what reads it is hidden by §3.10. One function does this for every policy made of portal roles, `portalPolicy` (`packages/config/src/portal-policy.ts`), a member's preview as portal roles included. No template and no tenant's role has to say it, so a role a tenant had before such a column came does not begin to show it when an upgrade brings the field. For members nothing changes: they see the field unless one of the rules above hides it. `covers` (§2.14) judges the role as it is written, so such a field counts there as one the role opens. Internal are the four columns of an invoice that are between the company and its tax provider: `tax_state`, `tax_calculation_ref`, `tax_account_ref`, `tax_transaction_ref`.
+ 
+ ## 4. What the store does with a policy: writing
+ 
+@@ -98,7 +99,7 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
+ - **5.7** The assistant. The assistant runs a procedure only through the gate of the request path and with the context of the signed-in user. Each procedure has one class. A procedure of class `never`, or without a class, is not run. A procedure that deletes, sends, publishes, or changes access, money or what others use is run only after the user confirmed exactly the stored input. A change of class `write` is run without a confirmation only when the user switched asking off, nothing reacts to it, and it is either literally in the user's own message or one record taken from a file sent without words. Conversations and turns keep references, calls and proposed inputs, never results or cards.
+ - **5.8** A shared screen holds references. Its viewer gets only blocks and fields their own policy allows, read through their own store, and no title, caption or text written for the sender. Of the values written into a filter only a date, a time, a yes or no, an option of a field they see and a record they can read stay; a block, or the entry of a calendar, whose filter holds any other value goes.
+ - **5.9** Public links (design part 20, 2.19 to 2.21). A link shows one record of one type (the *linked type*) through one live portal role (§1.7), without a sign-in. Its *creator* is the member who made it.
+-  **The policy** of a link is made from the published version, in this order: `buildAccessPolicy([role], { id: <link id>, portalRecord: <record id> })` with the role's tag rules expanded (§1.4); `restrictRecord(policy, <linked type>, <record id>)` (`@erp/permissions`); what cannot be reached is closed; the fields that name members join `hidden`; the stored computed fields of §3.10 ("In the portal") are hidden, judged by the policy as narrowed so far; `readOnlyPolicy` (§2.9). The configuration is resolved within that policy for the audience `portal` (configuration.md §5.13), and the store applies `effectivePolicy` (§3.10) to it last. Every step only narrows.
++  **The policy** of a link is made from the published version, in this order: `buildAccessPolicy([role], { id: <link id>, portalRecord: <record id> })` with the role's tag rules expanded (§1.4); `restrictRecord(policy, <linked type>, <record id>)` (`@erp/permissions`); what cannot be reached is closed; the fields that name members join `hidden`; the stored computed fields of §3.10 ("In the portal"), judged by the policy as narrowed so far, and the fields of §3.12 are hidden; `readOnlyPolicy` (§2.9). The configuration is resolved within that policy for the audience `portal` (configuration.md §5.13), and the store applies `effectivePolicy` (§3.10) to it last. Every step only narrows.
+   - *The linked type.* `restrictRecord` joins `id eq <record id>` to the `when` of every action of it, named actions included, and to the `when` of each `via` branch, so that no rule admits another record of the type. A rule with `via` and no `when` still admits through its branches only. Each branch keeps its `action` (§1.3). A condition that `parseExpr` refuses, alone or once joined, allows nothing.
+   - *Another type* stays readable only where every way in is tied to the record: its `when` compares a field with the record's id (`eq`; `in` or `hasAny` with that value alone; `hasAll` with it; an `and` with such an argument; an `or` of such arguments only), or a `via` branch leads to a type that is itself readable so. What cannot be proven tied is not. Of any other type the link shows nothing: no action of it is allowed and it is in no configuration (below); only its id may stand there, as the type a shown link field leads to.
+   - *Closed* is a `via` branch whose own condition is false as written, that asks for `update` of its target (a link updates nothing), whose field links to no published type, or whose target's `read` admits no row by itself (not allowed, or a `when` that is false as written; the target's own branches do not count, §3.2); then a rule left without a branch whose `when` is false as written; then every action of a type whose `read` is closed. False as written are an `or` whose arguments all are, the empty one included, and an `and` with one that is.
+diff --git a/packages/config/src/portal-policy.ts b/packages/config/src/portal-policy.ts
+index 7fc05c5ea5..0db11cfc8d 100644
+--- a/packages/config/src/portal-policy.ts
++++ b/packages/config/src/portal-policy.ts
+@@ -3,15 +3,26 @@
+ // reads other records keeps one value for every reader, and a rule of a record type is judged on all
+ // records it reads. Among the members of one tenant that is meant; among its customers it would tell
+ // one about another. So for the portal such a value is shown, and such a rule judged, only where the
+-// roles are known to read every record it is made of. Pure and browser-safe.
++// roles are known to read every record it is made of.
++// And the fields that are for the company alone (permissions.md §3.12): a role of the portal that says
++// nothing of them does not open them. Pure and browser-safe.
+ import type { Need } from '@erp/formula';
+-import type { AccessPolicy, SchemaView, TypePolicy } from '@erp/records/model';
++import {
++  type AccessPolicy,
++  isInternalField,
++  type SchemaView,
++  type TypePolicy,
++} from '@erp/records/model';
+ import { formulaNeedsOf } from './workflow-check.ts';
+ 
+-/** A stored computed field and what it reads of other records; null when its formula cannot be read. */
+-export interface StoredRead {
++/** A field of a record type. */
++interface FieldAt {
+   typeId: string;
+   fieldId: string;
++}
++
++/** A stored computed field and what it reads of other records; null when its formula cannot be read. */
++export interface StoredRead extends FieldAt {
+   needs: readonly Need[] | null;
+ }
+ 
+@@ -74,23 +85,36 @@ export function readsAllOf(
+   );
+ }
+ 
++/** The fields of a schema that are for the company alone, whatever a role of the portal says. */
++const internalFields = (schema: SchemaView): FieldAt[] =>
++  schema.types.flatMap((type) =>
++    type.fields
++      .filter((field) => isInternalField(type, field))
++      .map((field) => ({ typeId: type.id, fieldId: field.id })),
++  );
++
+ /**
+- * The policy of portal roles with every stored computed field hidden that takes something from records
+- * the roles are not known to read (`readsAllOf`), or whose formula cannot be read. `effectivePolicy`
+- * then hides what reads such a field, on any type. A new object; it only adds to `hidden`. Used for
+- * the portal's policy and for its configuration alike, never for a member's.
++ * The policy of portal roles without what the portal shows nobody: every field that is for the company
++ * alone (`internalFields`), and every stored computed field that takes something from records the roles
++ * are not known to read (`readsAllOf`), or whose formula cannot be read. `effectivePolicy` then hides
++ * what reads such a field, on any type. A new object; it only adds to `hidden`. Used for the portal's
++ * policy, a public link's and their configuration alike, never for a member's: every policy of a
++ * portal role comes through here.
+  */
+ export function portalPolicy(
+   policy: AccessPolicy,
+   schema: SchemaView,
+   stored: readonly StoredRead[] = storedReads(schema),
+ ): AccessPolicy {
+-  const unknown = stored.filter(
+-    ({ typeId, needs }) =>
+-      needs === null || !needs.every((need) => readsAllOf(policy, schema, typeId, need)),
+-  );
+-  if (unknown.length === 0) return policy;
+-  const hide = (entry: TypePolicy, of: readonly StoredRead[]): TypePolicy => ({
++  const closed: FieldAt[] = [
++    ...internalFields(schema),
++    ...stored.filter(
++      ({ typeId, needs }) =>
++        needs === null || !needs.every((need) => readsAllOf(policy, schema, typeId, need)),
++    ),
++  ];
++  if (closed.length === 0) return policy;
++  const hide = (entry: TypePolicy, of: readonly FieldAt[]): TypePolicy => ({
+     ...entry,
+     hidden: [...new Set([...entry.hidden, ...of.map((s) => s.fieldId)])],
+   });
+@@ -101,10 +125,10 @@ export function portalPolicy(
+         typeId,
+         hide(
+           entry,
+-          unknown.filter((s) => s.typeId === typeId),
++          closed.filter((s) => s.typeId === typeId),
+         ),
+       ]),
+     ),
+-    ...(policy.all === undefined ? {} : { all: hide(policy.all, unknown) }),
++    ...(policy.all === undefined ? {} : { all: hide(policy.all, closed) }),
+   };
+ }
+diff --git a/packages/config/test/portal-internal-fields.test.ts b/packages/config/test/portal-internal-fields.test.ts
+new file mode 100644
+index 0000000000..e14a068218
+--- /dev/null
++++ b/packages/config/test/portal-internal-fields.test.ts
+@@ -0,0 +1,109 @@
++// The fields for the company alone in the customer portal (permissions.md §3.12; finding T15U-F3,
++// step T15US12): a column of a typed table that is `internal` is hidden from every role of the portal,
++// whatever the role says, in the policy (`portalPolicy`) and in the configuration (`resolveConfig`),
++// and what reads it with it. For members nothing changes. Pure: the document types are those the
++// invoicing module maps; the portal and its links over HTTP are packages/server/test/isolation.
++import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
++import { effectivePolicy, isInternalField, TYPED_TABLES, typedTable } from '@erp/records/model';
++import { describe, expect, it } from 'vitest';
++import {
++  fieldOf,
++  invoiceDoc,
++  invoiceSchema,
++  typeByKey,
++  withUsTax,
++} from '../../records/test/documents/support.ts';
++import { type ConfigDoc, resolveConfig } from '../src/index.ts';
++import { portalPolicy } from '../src/portal-policy.ts';
++
++const INTERNAL = ['tax_state', 'tax_calculation_ref', 'tax_account_ref', 'tax_transaction_ref'];
++/** A formula of the workspace over one of them, and one over a field beside it. */
++const [SPILLS, PLAIN] = [
++  '0190a5e0-0000-7000-8000-0000000c0001',
++  '0190a5e0-0000-7000-8000-0000000c0002',
++];
++const schema = withUsTax(invoiceSchema());
++const invoice = typeByKey(schema, 'invoice');
++for (const [id, key, reads] of [
++  [SPILLS, 'x_account', 'tax_account_ref'],
++  [PLAIN, 'x_buyer', 'buyer_city'],
++] as const) {
++  invoice.fields.push({ id, key, type: 'text', computed: { formula: `UPPER(${reads})` } });
++}
++const internal = INTERNAL.map((key) => fieldOf(invoice, key).id);
++const shown = ['total', 'buyer_city', 'number'].map((key) => fieldOf(invoice, key).id);
++
++const role = (fields: Record<string, 'readonly'> = {}): RoleDef => ({
++  id: '0190a5e0-0000-7000-8000-0000000c0003',
++  grants: {},
++  rules: { [invoice.id]: { read: { allow: true }, update: { allow: true }, fields } },
++});
++const hiddenFor = (of: RoleDef) =>
++  effectivePolicy(portalPolicy(buildAccessPolicy([of], { id: 'somebody' }), schema), schema).types[
++    invoice.id
++  ]?.hidden ?? [];
++
++describe('a field for the company alone', () => {
++  it('is one of the four columns between the company and its tax provider, and no other', () => {
++    const declared = TYPED_TABLES.flatMap(({ table, columns }) =>
++      Object.entries(columns).flatMap(([column, of]) =>
++        of.internal ? [`${table}.${column}`] : [],
++      ),
++    );
++    expect(declared.sort()).toEqual(INTERNAL.map((column) => `rt_invoice.${column}`).sort());
++    // A person never writes one, so hiding it takes no write away.
++    for (const column of INTERNAL) {
++      expect(typedTable('rt_invoice')?.columns[column]?.system, column).toBe(true);
++    }
++    const type = typeByKey(schema, 'invoice_line');
++    expect(type.fields.some((field) => isInternalField(type, field))).toBe(false);
++  });
++
++  it('is hidden from a role of the portal that says nothing of it, and what reads it too', () => {
++    const hidden = hiddenFor(role());
++    for (const id of [...internal, SPILLS]) expect(hidden).toContain(id);
++    for (const id of [...shown, PLAIN]) expect(hidden).not.toContain(id);
++  });
++
++  it('is hidden whatever the role says of it, and by a policy for every type alike', () => {
++    const said = Object.fromEntries(internal.map((id) => [id, 'readonly' as const]));
++    expect(hiddenFor(role(said))).toEqual(expect.arrayContaining(internal));
++    const all = buildAccessPolicy([role()], { id: 'somebody' }).types[invoice.id];
++    const policy = portalPolicy({ types: {}, all } as never, schema);
++    expect(policy.all?.hidden).toEqual(expect.arrayContaining(internal));
++  });
++
++  it('changes neither the policy it was given nor a schema without such a field', () => {
++    const built = buildAccessPolicy([role()], { id: 'somebody' });
++    const before = structuredClone(built);
++    portalPolicy(built, schema);
++    expect(built).toEqual(before);
++    expect(portalPolicy(built, invoiceSchema())).toBe(built);
++  });
++
++  it('is in no configuration of the portal; a member sees it as before', () => {
++    const { id, ...body } = role();
++    const resolved = (audience: 'members' | 'portal') => {
++      const said = audience === 'portal' ? { audience } : {};
++      const objects = [
++        ...invoiceDoc({}, schema),
++        {
++          id,
++          kind: 'role',
++          key: 'x_reader',
++          rev: 1,
++          body: { name: { en: 'R' }, ...body, ...said },
++        },
++      ];
++      const doc = { schemaVersion: 2, objects } as unknown as ConfigDoc;
++      const input = { layers: [], doc, features: ['core', 'portal'] };
++      return JSON.stringify(resolveConfig(input, [id], { id: 'somebody' }, { audience }));
++    };
++    const [portal, members] = [resolved('portal'), resolved('members')];
++    for (const field of [...internal, SPILLS]) {
++      expect(portal).not.toContain(field);
++      expect(members).toContain(field);
++    }
++    for (const field of [...shown, PLAIN]) expect(portal).toContain(field);
++  });
++});
+diff --git a/packages/permissions/test/matrix/part-15-us-tax.test.ts b/packages/permissions/test/matrix/part-15-us-tax.test.ts
+new file mode 100644
+index 0000000000..7dfca33c4d
+--- /dev/null
++++ b/packages/permissions/test/matrix/part-15-us-tax.test.ts
+@@ -0,0 +1,719 @@
++// K2, part 15, US sales tax by a provider (track T15U, step T15US12; docs/design/part-15.md R7;
++// Q15.139). Case 1: `finance.taxProvider.get` and `set` need the grant `customize`, and nothing else
++// opens them. Case 2: a posting needs the action `post` at the request and again at the retry, for a
++// person and for a role; what was refused at the request is posted by no retry. Case 3: `calculate` and
++// `quote` follow the read rule of the totals, and no role writes the new system fields. Case 4: a
++// hidden fact of the tax stops a posting and a quote with one word, whatever it holds. Case 5: who may
++// not see such a fact, or the jurisdictions, finds no value of them anywhere.
++// Every expectation comes from the reference model below, which reads the roles as they are written and
++// uses neither `buildAccessPolicy` nor the store. One workspace with every role of the table; one
++// member takes each in turn. The provider is the fake over a folder of this file, behind a counter.
++// The server's test helpers are imported by relative path.
++import { mkdtemp, rm } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { newId } from '@erp/db/id';
++import type { ValuesPatch } from '@erp/records';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import type { ConfigObject } from '../../../config/src/index.ts';
++import { commitVersion, getPublished } from '../../../config/src/server/index.ts';
++import { setTaxProviderForTests } from '../../../server/src/adapters/tax-provider-choice.ts';
++import { fakeTaxProvider } from '../../../server/src/adapters/tax-provider-fake.ts';
++import { getProviderAccount } from '../../../server/src/finance/tax-provider-accounts.ts';
++import { postInvoice } from '../../../server/src/invoicing/post.ts';
++import { retryTaxWaits } from '../../../server/src/jobs/invoicing-tax-retry.ts';
++import { testApp } from '../../../server/src/testing.ts';
++import { principalOf } from '../../../server/src/workflows/principal.ts';
++import {
++  adminWithout,
++  fieldId,
++  refusal,
++  type Stored,
++  storedInvoice,
++  storedRows,
++  TYPES,
++  type TypeName,
++  templateRole,
++  valuesOf,
++} from '../../../server/test/invoicing/support.ts';
++import {
++  ADDRESS,
++  type UsWorkspace,
++  usWorkspace,
++  waitsOf,
++} from '../../../server/test/invoicing/us-tax/support.ts';
++import { GRANT_SETS, overrideFeatures } from '../../../server/test/permissions/support.ts';
++import { ROLE_NAMES } from '../../../server/test/procedures/support.ts';
++import { GRANT_KEYS, type RoleDef } from '../../src/index.ts';
++import { createRoleCache, setUserRoles } from '../../src/server/index.ts';
++
++// ---------- the roles ----------
++
++type Rule = RoleDef['rules'][string];
++const yes = { allow: true };
++const no = { allow: false };
++/** The template's admin with one part of its rule on invoices replaced. */
++function patched(patch: Record<string, unknown>): RoleDef {
++  const role = adminWithout({});
++  role.rules[TYPES.invoice] = { ...role.rules[TYPES.invoice], ...patch } as Rule;
++  return role;
++}
++const only = (grants: RoleDef['grants']): RoleDef => ({ id: newId(), grants, rules: {} });
++const NO_POST = { actions: { post: no, pay: yes } };
++const everyGrantBut = Object.fromEntries(
++  GRANT_KEYS.filter((key) => key !== 'customize').map((key) => [key, true]),
++);
++
++/** The columns of a customer's and of an invoice's ship-to. */
++const PLACE = ['address_line1', 'city', 'region', 'postal_code'];
++const SHIP_TO = ['buyer_line1', 'buyer_city', 'buyer_region', 'buyer_postal_code'];
++const JURISDICTION = [
++  'jurisdiction_level',
++  'jurisdiction_region',
++  'jurisdiction_name',
++  'jurisdiction_code',
++];
++/** What the tax of an invoice rests on and a role may hide, one role for each. */
++const FACTS: [TypeName, string][] = [
++  ['company', 'tax_exempt'],
++  ['company', 'country'],
++  ...PLACE.map((key): [TypeName, string] => ['company', key]),
++  ['product', 'tax_class'],
++  ...SHIP_TO.map((key): [TypeName, string] => ['invoice', key]),
++];
++const hidesFact = ([type, key]: (typeof FACTS)[number]) => `hides ${type}.${key}`;
++
++const ROLES: Record<string, RoleDef> = {
++  poster: patched({}),
++  noPost: patched(NO_POST),
++  noRead: patched({ read: no }),
++  // Neither changes nor posts an invoice, and sees all of it.
++  reader: patched({ update: no, ...NO_POST }),
++  updates: patched(NO_POST),
++  postsOnly: patched({ update: no }),
++  ...Object.fromEntries(
++    GRANT_SETS.map((grant) => [`grant ${grant}`, only(grant === 'none' ? {} : { [grant]: true })]),
++  ),
++  'every grant but customize': only(everyGrantBut),
++  'no net total': adminWithout({ invoice: ['net_total'] }),
++  'no tax total': adminWithout({ invoice: ['tax_total'] }),
++  'no total': adminWithout({ invoice: ['total'] }),
++  'no line net': adminWithout({ line: ['net_amount'] }),
++  ...Object.fromEntries(JURISDICTION.map((key) => [`no ${key}`, adminWithout({ tax: [key] })])),
++  ...Object.fromEntries(
++    FACTS.map((fact) => [hidesFact(fact), adminWithout({ [fact[0]]: [fact[1]] })]),
++  ),
++  // Nothing of where the customer is, of the exemption, the class and the jurisdictions.
++  blind: adminWithout({
++    company: ['tax_exempt', ...PLACE],
++    product: ['tax_class'],
++    invoice: SHIP_TO,
++    tax: [...JURISDICTION, 'taxability_reason'],
++  }),
++};
++/** Roles that wait as themselves; the first loses the action, the second gets it. */
++const [TAKEN, GIVEN, KEPT] = [patched({}), patched(NO_POST), patched({})];
++
++const roleObject = ({ id, ...body }: RoleDef, key: string, name: string) =>
++  ({ id, kind: 'role', key, rev: 1, body: { name: { en: name }, ...body } }) as ConfigObject;
++const roleObjects = [
++  ...Object.entries(ROLES).map(([name, role], n) => roleObject(role, `x_k2_us_${n}`, name)),
++  roleObject(TAKEN, 'x_k2_us_taken', 'taken'),
++  roleObject(GIVEN, 'x_k2_us_given', 'given'),
++  roleObject(KEPT, 'x_k2_us_kept', 'kept'),
++];
++
++// ---------- the reference model ----------
++
++/** What a role says, read from its own words: no role here has a condition, a tag or a link rule. */
++const says = (role: RoleDef) => {
++  const rule = (type: TypeName) => role.rules[TYPES[type]];
++  const reads = (type: TypeName) => rule(type)?.read?.allow === true;
++  const sees = (type: TypeName, ...keys: string[]) =>
++    reads(type) && keys.every((key) => rule(type)?.fields?.[fieldId(type, key)] !== 'hidden');
++  return {
++    reads,
++    sees,
++    customizes: role.grants?.customize === true,
++    updates: reads('invoice') && rule('invoice')?.update?.allow === true,
++    creates: rule('invoice')?.create?.allow === true,
++    posts: reads('invoice') && rule('invoice')?.actions?.post?.allow === true,
++    totals:
++      sees('invoice', 'net_total', 'tax_total', 'total') &&
++      sees('line', 'net_amount') &&
++      reads('tax'),
++    jurisdictions: sees('tax', ...JURISDICTION),
++  };
++};
++type Name = keyof typeof ROLES;
++const of = (name: Name) => says(ROLES[name] as RoleDef);
++
++// ---------- the workspace ----------
++
++const seed = { userId: null, staffId: null, requestId: 'k2-part-15-us-tax' };
++/** The issue date: the provider takes only days near today, and the procedures use the real clock. */
++const TODAY = new Date().toISOString().slice(0, 10);
++/** The code of every jurisdiction: the fake names none. */
++const CODE = 'K2HIDDENCODE';
++interface Res {
++  status: number;
++  data: unknown;
++}
++const FORBIDDEN = { status: 403, data: { code: 'FORBIDDEN' } };
++const NOT_FOUND = { status: 404, data: { code: 'NOT_FOUND' } };
++const issuesOf = (res: Res) =>
++  (res.data as { data?: { issues?: { path: string; code: string }[] } }).data?.issues;
++
++const app = testApp({ roles: createRoleCache({ ttlMs: 0 }), now: () => 0 });
++let us: UsWorkspace;
++let tenantId = '';
++let store = '';
++let asked = 0;
++let down = false;
++
++beforeAll(async () => {
++  us = await usWorkspace(roleObjects);
++  tenantId = us.w.ws.tenantId;
++  await overrideFeatures(tenantId, {
++    'audit.log': true,
++    'records.csv': true,
++    'records.search': true,
++    'records.history': true,
++    'changes.feed': true,
++  });
++  store = await mkdtemp(join(tmpdir(), 'k2-us-tax-'));
++  const fake = fakeTaxProvider({ dir: store });
++  setTaxProviderForTests({
++    ...fake,
++    calculate: async (account, request) => {
++      asked += 1;
++      if (down) return { ok: false, kind: 'unavailable', detail: 'http_503' };
++      const answer = await fake.calculate(account, request);
++      if (!answer.ok) return answer;
++      const named = answer.lines.map((line) => ({
++        ...line,
++        breakdown: line.breakdown.map((entry) => ({ ...entry, code: CODE })),
++      }));
++      return { ...answer, lines: named };
++    },
++  });
++}, 180_000);
++afterAll(async () => {
++  await us.close();
++  await rm(store, { recursive: true, force: true });
++});
++
++const call = (session: { cookie: string }, path: string, input?: unknown): Promise<Res> =>
++  app.as(session, us.w.ws.host).call(path, input);
++const byAdmin = (path: string, input?: unknown) => call(us.w.ws.members.admin.session, path, input);
++const byMember = (path: string, input?: unknown) => call(us.w.ws.mover.session, path, input);
++/** Gives the member this role and nothing else. */
++const holds = (roleId: string) => setUserRoles(us.w.ws.db, seed, us.w.ws.mover.userId, [roleId]);
++const hold = (name: Name) => holds((ROLES[name] as RoleDef).id);
++const done = async <T>(res: Promise<Res>): Promise<T> => {
++  const { status, data } = await res;
++  expect(status, JSON.stringify(data)).toBe(200);
++  return data as T;
++};
++const invoice = (id: string): Promise<Stored> => storedInvoice(tenantId, id);
++const draft = async (customer: ValuesPatch = ADDRESS.CA, header: ValuesPatch = {}) =>
++  us.draft(customer, [{}], { issue_date: TODAY, ...header });
++const post = async (by: typeof byMember, id: string): Promise<Res> => {
++  const { version: expectedVersion } = await invoice(id);
++  return by('invoicing.documents.post', { id, expectedVersion, commandId: newId() });
++};
++const calculate = (by: typeof byMember, id: string) => by('invoicing.documents.calculate', { id });
++const quote = (by: typeof byMember, id: string) => by('invoicing.documents.quote', { id });
++const whileDown = async <T>(run: () => Promise<T>): Promise<T> => {
++  down = true;
++  try {
++    return await run();
++  } finally {
++    down = false;
++  }
++};
++const retry = () =>
++  retryTaxWaits(
++    { db: us.w.ws.db, tenantId, signal: new AbortController().signal },
++    { adapter: null, now: () => new Date(Date.now() + 6 * 60_000) },
++  );
++const waitOf = async (id: string) => {
++  const rows = await waitsOf(tenantId, id);
++  return rows.map(({ state, last_issue: issue }) => [state, issue]);
++};
++
++// ---------- case 1 ----------
++
++describe('part 15 us-tax K2: the account of the provider', () => {
++  const calls = () =>
++    [
++      ['finance.taxProvider.get', { legalEntityId: us.seller }],
++      [
++        'finance.taxProvider.set',
++        { legalEntityId: us.seller, accountRef: 'acct_k2TakenOver0001', expectedVersion: 1 },
++      ],
++    ] as const;
++  const stored = () => getProviderAccount(us.w.ctx, { legalEntityId: us.seller });
++
++  it('part 15 us-tax K2 case 1: only the grant `customize` reads and sets it; no other grant, no right on invoices and no role of the template without it', async () => {
++    const before = await stored();
++    const table: [string, string, RoleDef][] = [
++      ...Object.entries(ROLES)
++        .filter(([, role]) => !says(role).customizes)
++        .map(([name, role]): [string, string, RoleDef] => [name, role.id, role]),
++      ...(['sales', 'viewer', 'finance'] as const).map((key): [string, string, RoleDef] => {
++        const role = templateRole(key);
++        return [key, role.id, role];
++      }),
++    ];
++    // Every grant of the platform but one, and all of them together.
++    expect(table.map(([name]) => name)).toEqual(
++      expect.arrayContaining([
++        ...GRANT_SETS.filter((g) => g !== 'customize').map((g) => `grant ${g}`),
++        'every grant but customize',
++      ]),
++    );
++    for (const [name, id, role] of table) {
++      await holds(id);
++      for (const [path, input] of calls()) {
++        expect(await byMember(path, input), `${name} ${path}`).toMatchObject(FORBIDDEN);
++        // Nor whether there is such a company.
++        const unknown = await byMember(path, { ...input, legalEntityId: newId() });
++        expect(unknown, `${name} ${path}`).toMatchObject(FORBIDDEN);
++      }
++      expect(says(role).customizes, name).toBe(false);
++    }
++    expect(await stored()).toEqual(before);
++    // The control: the grant alone, without a right on any record.
++    await hold('grant customize');
++    const [read, set] = calls();
++    expect(await done(byMember(...read))).toEqual(before);
++    const { accountRef, expectedVersion, legalEntityId } = set[1];
++    const changed = await done<{ version: number }>(
++      byMember('finance.taxProvider.set', { accountRef, expectedVersion, legalEntityId }),
++    );
++    expect(changed).toMatchObject({ accountRef, version: before.version + 1 });
++    // Back to the one of the workspace, for the other cases.
++    const back = { accountRef: before.accountRef, expectedVersion: changed.version, legalEntityId };
++    await done(byMember('finance.taxProvider.set', back));
++  }, 30_000);
++
++  it('part 15 us-tax K2 case 1: with the feature off both are NOT_FOUND, for an admin too', async () => {
++    await overrideFeatures(tenantId, { 'finance.tax_provider': false });
++    try {
++      const off = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
++      for (const name of ROLE_NAMES) {
++        const client = off.as(us.w.ws.members[name].session, us.w.ws.host);
++        for (const [path, input] of calls()) {
++          expect(await client.call(path, input), `${name} ${path}`).toMatchObject(NOT_FOUND);
++        }
++      }
++    } finally {
++      await overrideFeatures(tenantId, { 'finance.tax_provider': true });
++    }
++  }, 30_000);
++});
++
++// ---------- case 2 ----------
++
++describe('part 15 us-tax K2: the action `post`, at the request and at the retry', () => {
++  const AT_REQUEST = ['poster', 'postsOnly', 'noPost', 'noRead', 'grant customize'] as const;
++  const AT_RETRY = ['poster', 'postsOnly', 'noPost', 'noRead', 'grant customize'] as const;
++
++  it.each(AT_RETRY)(
++    'part 15 us-tax K2 case 2: asked by a person with each role, tried again while they are `%s`',
++    async (later) => {
++      const drafts = [];
++      for (const first of AT_REQUEST) {
++        const { id } = await draft();
++        const before = await invoice(id);
++        await hold(first);
++        const answer = await whileDown(() => post(byMember, id));
++        const { reads, posts } = of(first);
++        if (posts) {
++          expect(answer, first).toMatchObject({
++            status: 200,
++            data: { status: 'waiting_tax_provider' },
++          });
++        } else {
++          expect(answer, first).toMatchObject(reads('invoice') ? FORBIDDEN : NOT_FOUND);
++          expect(await invoice(id), first).toEqual(before);
++          expect(await waitOf(id), first).toEqual([]);
++        }
++        drafts.push({ first, id });
++      }
++      await hold(later);
++      asked = 0;
++      await retry();
++      const waiting = drafts.filter(({ first }) => of(first).posts);
++      expect(asked).toBe(of(later).posts ? waiting.length : 0);
++      for (const { first, id } of drafts) {
++        const shown = `${first}, then ${later}`;
++        const [asks, posts] = [of(first).posts, of(later).posts];
++        const { status, number } = await invoice(id);
++        expect(status, shown).toBe(asks && posts ? 'posted' : 'draft');
++        if (!(asks && posts)) expect(number, shown).toBeNull();
++        const end = posts ? ['done', ''] : ['failed', 'not_allowed'];
++        expect(await waitOf(id), shown).toEqual(asks ? [end] : []);
++      }
++    },
++    30_000,
++  );
++
++  it('part 15 us-tax K2 case 2: asked by a role: one that lost the action posts nothing, one that got it since posts nothing it was refused', async () => {
++    const { db } = us.w.ws;
++    const ask = async (role: RoleDef) => {
++      const { id } = await draft();
++      const ref = { kind: 'role', userId: null, roleId: role.id } as const;
++      const { actor, store: theirs, policy } = await principalOf(db, ref, seed.requestId);
++      const ctx = { ...us.admin, actor, store: theirs, policy };
++      const { version: expectedVersion } = await invoice(id);
++      const input = { id, expectedVersion, commandId: newId() };
++      const refused = await whileDown(() =>
++        postInvoice(ctx, input, { adapter: null, principal: ref }).then(
++          (answer) => ('nextAttemptAt' in answer ? 'waits' : 'posted'),
++          refusal,
++        ),
++      );
++      expect(refused).toBe(says(role).posts ? 'waits' : 'FORBIDDEN');
++      return id;
++    };
++    const [taken, given, kept] = [await ask(TAKEN), await ask(GIVEN), await ask(KEPT)];
++    expect(await waitOf(given)).toEqual([]);
++
++    const published = await getPublished(db);
++    if (!published) throw new Error('nothing is published');
++    const doc = structuredClone(published.doc);
++    const swap = (from: RoleDef, to: RoleDef) => {
++      const object = doc.objects.find((o) => o.id === from.id);
++      (object as unknown as { body: Pick<RoleDef, 'rules'> }).body.rules = structuredClone(
++        to.rules,
++      );
++    };
++    swap(TAKEN, GIVEN);
++    swap(GIVEN, KEPT);
++    const { version: expectedVersion, pins } = published;
++    await commitVersion(db, seed, { source: 'upgrade', expectedVersion, pins, doc });
++    asked = 0;
++    await retry();
++    expect(asked).toBe(1);
++    const status = async (id: string) => (await invoice(id)).status;
++    expect([await status(taken), await waitOf(taken)]).toEqual([
++      'draft',
++      [['failed', 'not_allowed']],
++    ]);
++    expect([await status(given), await waitOf(given)]).toEqual(['draft', []]);
++    expect([await status(kept), await waitOf(kept)]).toEqual(['posted', [['done', '']]]);
++  }, 30_000);
++});
++
++// ---------- case 3 ----------
++
++describe('part 15 us-tax K2: the figures and the fields of the system', () => {
++  it('part 15 us-tax K2 case 3: every role gets `calculate` and `quote` as it reads the totals, a quote also as it may write or post and sees the jurisdictions', async () => {
++    const [open, sold] = [(await draft()).id, (await draft()).id];
++    await done(post(byAdmin, sold));
++    // A hidden fact of the tax is no hidden figure: case 4.
++    const table = Object.keys(ROLES).filter(
++      (name) => !name.startsWith('hides') && name !== 'blind',
++    );
++    const outcomes = new Set<string>();
++    for (const name of table) {
++      await hold(name);
++      const { reads, totals, jurisdictions, updates, posts } = of(name);
++      const expected = (allowed: boolean) =>
++        reads('invoice') ? (allowed ? 200 : FORBIDDEN.status) : NOT_FOUND.status;
++      asked = 0;
++      const answers = {
++        draft: await calculate(byMember, open),
++        posted: await calculate(byMember, sold),
++        quote: await quote(byMember, open),
++      };
++      const wanted = {
++        draft: expected(totals),
++        posted: expected(totals && jurisdictions),
++        quote: expected(totals && jurisdictions && (updates || posts)),
++      };
++      const got = Object.fromEntries(Object.entries(answers).map(([key, r]) => [key, r.status]));
++      expect(got, name).toEqual(wanted);
++      expect(asked, name).toBe(wanted.quote === 200 ? 1 : 0);
++      if (wanted.draft === 200) {
++        expect(answers.draft.data, name).toMatchObject({ taxPending: true, total: null });
++      }
++      if (wanted.quote === 200) expect(answers.quote.data, name).toMatchObject({ total: 10_775 });
++      for (const res of Object.values(answers)) {
++        if (res.status !== 200) expect(JSON.stringify(res), name).not.toMatch(/10775|"775"|775,/);
++      }
++      outcomes.add(JSON.stringify(wanted));
++    }
++    // The table holds a role for each kind of answer.
++    expect(outcomes.size).toBe(5);
++  }, 30_000);
++
++  it('part 15 us-tax K2 case 3: no role writes a new field of the system, and none a tax row', async () => {
++    const customer = await us.to.company({ country: 'US', ...ADDRESS.CA });
++    const forged = {
++      tax_state: 'calculated',
++      tax_calculation_ref: 'taxcalc_forged',
++      tax_account_ref: 'acct_forged00001',
++      tax_transaction_ref: 'tax_forged',
++    };
++    const NEW = Object.keys(forged);
++    const typeId = TYPES.invoice;
++    const names: Name[] = ['poster', 'noPost', 'reader', 'noRead', 'grant customize', 'blind'];
++    const header = { legal_entity: us.seller, customer, issue_date: TODAY, ...forged };
++    for (const name of names) {
++      const { creates, updates, reads } = of(name);
++      const { id, lines } = await draft();
++      // As every draft starts: nothing is calculated, and nobody was asked.
++      const before = await invoice(id);
++      expect(NEW.map((column) => before[column])).toEqual(['none', null, null, null]);
++      await hold(name);
++      const values = valuesOf('invoice', { note: name, ...forged });
++      const input = { typeId, id, expectedVersion: before.version, values };
++      const changed = await byMember('records.update', input);
++      const after = await invoice(id);
++      if (updates) expect(changed.status, `${name} ${JSON.stringify(changed.data)}`).toBe(200);
++      else expect([403, 404], `${name} update`).toContain(changed.status);
++      expect(after.note, name).toBe(updates ? name : before.note);
++      for (const column of NEW) expect(after[column], `${name} ${column}`).toBe(before[column]);
++
++      const made = await byMember('records.create', {
++        typeId,
++        values: valuesOf('invoice', header),
++      });
++      if (creates && reads('invoice')) {
++        const row = await invoice((made.data as { id: string }).id);
++        for (const column of NEW) expect(row[column], `${name} ${column}`).toBe(before[column]);
++      } else if (!creates) expect([403, 404], `${name} create`).toContain(made.status);
++
++      const line = lines[0] as string;
++      const [stored] = await storedRows(tenantId, 'rt_invoice_line', id);
++      await byMember('records.update', {
++        typeId: TYPES.line,
++        id: line,
++        expectedVersion: stored?.version,
++        values: valuesOf('line', { credits_line: line }),
++      });
++      const [now] = await storedRows(tenantId, 'rt_invoice_line', id);
++      expect(now?.credits_line_id, name).toBeNull();
++    }
++
++    const { id } = await draft();
++    await done(post(byAdmin, id));
++    const rows = await storedRows(tenantId, 'rt_invoice_tax', id);
++    expect(rows).toHaveLength(3);
++    const values = valuesOf('tax', { jurisdiction_name: 'Forged', taxability_reason: 'forged' });
++    for (const name of names) {
++      await hold(name);
++      const [row] = rows as [Stored];
++      const at = { typeId: TYPES.tax, id: row.id, expectedVersion: row.version };
++      for (const res of [
++        await byMember('records.create', { typeId: TYPES.tax, values }),
++        await byMember('records.update', { ...at, values }),
++        await byMember('records.remove', at),
++      ]) {
++        // A type the role has no rule for is one it knows nothing of.
++        expect([403, 404], `${name} ${JSON.stringify(res)}`).toContain(res.status);
++      }
++    }
++    expect(await storedRows(tenantId, 'rt_invoice_tax', id)).toEqual(rows);
++  }, 30_000);
++});
++
++// ---------- case 4 ----------
++
++const HIDDEN = [{ path: 'id', code: 'tax_facts_hidden' }];
++
++describe('part 15 us-tax K2: a hidden fact of the tax', () => {
++  it('part 15 us-tax K2 case 4: a posting and a quote say `tax_facts_hidden` and nothing more: the same for every fact, empty, filled or wrong, and nobody is asked', async () => {
++    const answers = new Map<string, string>();
++    const products = await Promise.all(
++      ['software-as-a-service', null, 'general-goods'].map((c) => us.product(c)),
++    );
++    const good = (await us.to.company({ country: 'US', ...ADDRESS.CA })) as string;
++    for (const fact of FACTS) {
++      const [type, key] = fact;
++      const name = hidesFact(fact);
++      expect(of(name).sees(type, key), name).toBe(false);
++      const ids: string[] = [];
++      const line = async (header: ValuesPatch, product?: string) => {
++        const values = product === undefined ? {} : { product };
++        const all = { legal_entity: us.seller, issue_date: TODAY, ...header };
++        const price = { unit_price: { amount: 10_000, currency: 'USD' } };
++        ids.push((await us.to.draft(all, [{ ...price, ...values }])).id);
++      };
++      if (type === 'product') {
++        for (const product of products) await line({ customer: good }, product);
++      } else if (type === 'company') {
++        // Filled, empty, and for the ship-to one that would be refused with an issue of its own.
++        const filled = { country: 'US', ...ADDRESS.CA, tax_exempt: true };
++        const wrong = key === 'region' ? 'ZZ' : key === 'postal_code' ? '00000' : null;
++        for (const value of [filled[key as keyof typeof filled], null, wrong]) {
++          if (key === 'tax_exempt' && value === null) {
++            await line({ customer: good });
++          } else {
++            await line({ customer: await us.to.company({ ...filled, [key]: value }) });
++          }
++        }
++      } else {
++        const whole = {
++          buyer_country: 'US',
++          buyer_line1: '9 Quay',
++          buyer_city: 'Bayside',
++          buyer_region: 'CA',
++          buyer_postal_code: '94110',
++        };
++        await line({ buyer_name: 'k2', ...whole });
++        await line({ buyer_name: 'k2', ...whole, [key]: null });
++        // Empty as a whole: the customer's counts, but whether it is empty cannot be said.
++        await line({ customer: good });
++      }
++      await hold(name);
++      asked = 0;
++      for (const [n, id] of ids.entries()) {
++        const before = await invoice(id);
++        const [row] = await storedRows(tenantId, 'rt_invoice_line', id);
++        const said = [await quote(byMember, id), await post(byMember, id)];
++        const text = JSON.stringify(said).replaceAll(row?.id as string, 'line');
++        answers.set(`${name} ${n}`, text);
++        expect(said[0], name).toMatchObject({
++          status: 200,
++          data: { taxPending: true, taxTotal: null, total: null, issues: HIDDEN },
++        });
++        expect(issuesOf(said[1] as Res), name).toEqual(HIDDEN);
++        expect(await invoice(id), name).toEqual(before);
++      }
++      expect(asked, name).toBe(0);
++    }
++    expect([...new Set(answers.values())], [...answers].join('\n')).toHaveLength(1);
++  }, 60_000);
++
++  it('part 15 us-tax K2 case 4: nor does a retry post for who may not see a fact any more', async () => {
++    const { id } = await draft();
++    await hold('poster');
++    await done(whileDown(() => post(byMember, id)));
++    await hold('hides company.tax_exempt');
++    asked = 0;
++    await retry();
++    expect(asked).toBe(0);
++    expect(await waitOf(id)).toEqual([['failed', 'tax_facts_hidden']]);
++    expect((await invoice(id)).status).toBe('draft');
++  }, 30_000);
++});
++
++// ---------- case 5 ----------
++
++describe('part 15 us-tax K2: a hidden fact is shown nowhere', () => {
++  it('part 15 us-tax K2 case 5: no list, export, search, history, log or answer tells a hidden ship-to, exemption, class or jurisdiction', async () => {
++    // Values nobody could take for anything else.
++    const place = { ...ADDRESS.CA, address_line1: 'K2HIDDENPIER 77', city: 'K2HIDDENCITY' };
++    const TEXTS = [
++      ...['K2HIDDENPIER', 'K2HIDDENCITY', '94110', '"CA"', 'software-as-a-service'],
++      ...['California', 'Bayside County', '"Bayside"', 'customer_exempt', CODE],
++    ];
++    const cursor = (await done<{ cursor: string }>(byAdmin('changes.since', { cursor: null })))
++      .cursor;
++    const make = async (exempt: boolean) => {
++      const customer = await us.to.company({ country: 'US', ...place, tax_exempt: exempt });
++      const product = await us.product('software-as-a-service');
++      const header = { legal_entity: us.seller, issue_date: TODAY, customer, note: 'k2facts' };
++      const line = { product, unit_price: { amount: 10_000, currency: 'USD' } };
++      const made = await us.to.draft(header, [line]);
++      return { ...made, customer, product };
++    };
++    const [sold, free, open] = [await make(false), await make(true), await make(false)];
++    await done(post(byAdmin, sold.id));
++    await done(post(byAdmin, free.id));
++    await done(whileDown(() => post(byAdmin, open.id)));
++    const { id: note } = await done<{ id: string }>(
++      byAdmin('invoicing.documents.credit', { id: sold.id, commandId: newId() }),
++    );
++    await done(post(byAdmin, note));
++    const [tax] = await storedRows(tenantId, 'rt_invoice_tax', sold.id);
++    const [credited] = await storedRows(tenantId, 'rt_invoice_tax', note);
++
++    const at: [TypeName, string][] = [
++      ['company', sold.customer],
++      ['company', free.customer],
++      ['product', sold.product],
++      ...[sold.id, free.id, open.id, note].map((id): [TypeName, string] => ['invoice', id]),
++      ['line', sold.lines[0] as string],
++      ['tax', tax?.id as string],
++      ['tax', credited?.id as string],
++    ];
++    const reads: [string, Record<string, unknown>][] = [
++      ...(['company', 'product', 'invoice', 'line', 'tax'] as const).flatMap(
++        (type): typeof reads => [
++          ['records.list', { typeId: TYPES[type], limit: 200 }],
++          ['records.exportCsv', { typeId: TYPES[type] }],
++        ],
++      ),
++      ...at.flatMap(([type, id]): typeof reads => [
++        ['records.get', { typeId: TYPES[type], id }],
++        ['records.history', { typeId: TYPES[type], id, limit: 100 }],
++      ]),
++      ['records.search', { query: 'K2HIDDENCITY' }],
++      ['records.search', { query: 'k2facts' }],
++      ['changes.since', { cursor }],
++    ];
++    const everything = async (by: typeof byMember) => {
++      const answers: [string, unknown][] = [];
++      for (const [path, input] of reads) answers.push([path, await done(by(path, input))]);
++      const items: { objectKind: string }[] = [];
++      let next: string | null = null;
++      do {
++        const page: { items: typeof items; nextCursor: string | null } = await done(
++          by('audit.list', { limit: 100, ...(next === null ? {} : { cursor: next }) }),
++        );
++        items.push(...page.items);
++        next = page.nextCursor;
++      } while (next !== null);
++      // The log of a company of our own names the states it is registered in: no fact of a customer.
++      answers.push(['audit.list', items.filter(({ objectKind }) => objectKind === 'record')]);
++      return answers;
++    };
++    const fields = [
++      ...(['tax_exempt', ...PLACE] as const).map((key) => fieldId('company', key)),
++      fieldId('product', 'tax_class'),
++      ...SHIP_TO.map((key) => fieldId('invoice', key)),
++      ...[...JURISDICTION, 'taxability_reason'].map((key) => fieldId('tax', key)),
++    ];
++
++    await hold('blind');
++    const seen = await everything(byMember);
++    for (const [path, answer] of seen) {
++      const text = JSON.stringify(answer);
++      for (const hidden of [...TEXTS, ...fields]) {
++        expect(text, `${path}: ${hidden}`).not.toContain(hidden);
++      }
++    }
++    // Nor what the procedures of invoicing say, of a draft that waits, a posted one and its credit.
++    const said = [];
++    for (const { id } of [sold, free, open]) {
++      said.push(await calculate(byMember, id), await quote(byMember, id), await post(byMember, id));
++    }
++    said.push(await byMember('invoicing.documents.credit', { id: free.id, commandId: newId() }));
++    said.push(await calculate(byMember, note));
++    for (const res of said) {
++      const text = JSON.stringify(res);
++      for (const hidden of [...TEXTS, ...fields]) expect(text).not.toContain(hidden);
++    }
++    // A question by a hidden field is refused, so that no answer tells what it holds.
++    for (const [type, key, value] of [
++      ['company', 'region', 'CA'],
++      ['company', 'tax_exempt', true],
++      ['product', 'tax_class', 'software-as-a-service'],
++      ['invoice', 'buyer_region', 'CA'],
++      ['tax', 'jurisdiction_name', 'California'],
++    ] as const) {
++      const root = { op: 'eq', left: { field: fieldId(type, key) }, right: { value } };
++      const res = await byMember('records.list', { typeId: TYPES[type], filter: { v: 1, root } });
++      expect(res.status, key).toBeGreaterThanOrEqual(400);
++    }
++
++    // The control: an admin finds every one of them in the same places.
++    const whole = JSON.stringify(await everything(byAdmin));
++    for (const hidden of [...TEXTS, ...fields]) expect(whole, hidden).toContain(hidden);
++  }, 60_000);
++});
+diff --git a/packages/records/src/model/index.ts b/packages/records/src/model/index.ts
+index 74ccf88ac2..587ce752cc 100644
+--- a/packages/records/src/model/index.ts
++++ b/packages/records/src/model/index.ts
+@@ -54,6 +54,7 @@ export {
+   columnKindOf,
+   documentTypeOf,
+   fieldOfColumn,
++  isInternalField,
+   isSystemField,
+   TYPED_TABLES,
+   type TypedColumnDef,
+diff --git a/packages/records/src/model/typed-tables.ts b/packages/records/src/model/typed-tables.ts
+index 46247be3f5..0eebc8504d 100644
+--- a/packages/records/src/model/typed-tables.ts
++++ b/packages/records/src/model/typed-tables.ts
+@@ -33,6 +33,12 @@ export interface TypedColumnDef {
+    * away becomes this one (`withDefaults`).
+    */
+   default?: string;
++  /**
++   * For the company alone: hidden from every reader of the customer portal, a person signed in and a
++   * public link alike, whatever their role says (docs/contracts/permissions.md §3.12). A member sees
++   * it unless their role hides it.
++   */
++  internal?: boolean;
+ }
+ 
+ export interface TypedTableDef {
+@@ -93,6 +99,10 @@ export function isSystemField(type: RecordTypeDef, field: FieldDef): boolean {
+   return column?.system === true || column?.operational === true;
+ }
+ 
++/** Whether the field is for the company alone: no reader of the customer portal is shown it. */
++export const isInternalField = (type: RecordTypeDef, field: FieldDef): boolean =>
++  columnDefOf(type, field)?.internal === true;
++
+ /** `values` with the default of the table for each null of a field whose column is never empty. */
+ export function withDefaults(type: RecordTypeDef, values: ValuesPatch): ValuesPatch {
+   const out: ValuesPatch = { ...values };
+diff --git a/packages/records/src/model/typed-tables/invoicing.ts b/packages/records/src/model/typed-tables/invoicing.ts
+index f307298b7d..21826a62fb 100644
+--- a/packages/records/src/model/typed-tables/invoicing.ts
++++ b/packages/records/src/model/typed-tables/invoicing.ts
+@@ -67,11 +67,24 @@ export const INVOICING_TABLES: TypedTableDef[] = [
+       buyer_city: { kind: 'text', optional: true },
+       buyer_region: { kind: 'text', optional: true },
+       buyer_postal_code: { kind: 'text', optional: true },
+-      tax_state: { kind: 'text', system: true, operational: true, optional: true },
+-      tax_calculation_ref: { kind: 'text', system: true, optional: true },
+-      tax_account_ref: { kind: 'text', system: true, optional: true },
++      /** This one and the three references are between the company and its tax provider. */
++      tax_state: {
++        kind: 'text',
++        system: true,
++        operational: true,
++        optional: true,
++        internal: true,
++      },
++      tax_calculation_ref: { kind: 'text', system: true, optional: true, internal: true },
++      tax_account_ref: { kind: 'text', system: true, optional: true, internal: true },
+       /** Written after the posting, when the provider has recorded the transaction. */
+-      tax_transaction_ref: { kind: 'text', system: true, operational: true, optional: true },
++      tax_transaction_ref: {
++        kind: 'text',
++        system: true,
++        operational: true,
++        optional: true,
++        internal: true,
++      },
+     },
+   },
+   {
+diff --git a/packages/server-admin/test/portal-invoice-upgrade.test.ts b/packages/server-admin/test/portal-invoice-upgrade.test.ts
+new file mode 100644
+index 0000000000..3e211c654d
+--- /dev/null
++++ b/packages/server-admin/test/portal-invoice-upgrade.test.ts
+@@ -0,0 +1,298 @@
++// A workspace whose portal shows invoices takes the CRM version that brings the fields of US sales
++// tax (finding T15U-F3, step T15US12; permissions.md §3.12). It has a portal role from before, which
++// can say nothing of the four fields between the company and its tax provider, and a public link through
++// it. Staff upgrade it through `upgrades.*`: the role stays as it is, its members see the new
++// fields, and neither a person of the portal nor the link is shown one, with no change by anybody.
++// "The version before" is the template without the fields of migration 1540; the template is the
++// test's own.
++import { join } from 'node:path';
++import { type ConfigDoc, type ConfigObject, DRAFT_OPS_MAX, effectiveConfig } from '@erp/config';
++import { commitVersion, loadConfigInput, resetLoaderCaches } from '@erp/config/server';
++import { getTenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { purgeTenant } from '@erp/db/testing';
++import { createRoleCache, setUserRoles } from '@erp/permissions/server';
++import {
++  portalApp,
++  portalSignIn,
++  seedPortalUser,
++  seedTenant,
++  signInAs,
++  type TestSession,
++  testApp,
++} from '@erp/server/testing';
++import { afterAll, beforeAll, expect, it } from 'vitest';
++import { opsBetween, readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
++import { inTenant } from '../../db/test/contract/support.ts';
++import { documentWrite, must } from '../../db/test/documents/support.ts';
++import { portalHostFor } from '../../server/src/portal/domain.ts';
++import { newPortalToken } from '../../server/src/portal/session.ts';
++import { overrideFeatures } from '../../server/test/permissions/support.ts';
++import { seedLink } from '../../server/test/portal/link-rows.ts';
++import { signInStaff, staffApp } from '../src/testing.ts';
++import { ensureFeatures } from './overrides/support.ts';
++
++// ---------- the template before and after ----------
++
++const after = readTemplate(join(templatesDir, 'crm')).doc;
++const typeIdOf = (o: ConfigObject): string | undefined => (o.body as { typeId?: string }).typeId;
++const idOf = (kind: string, key: string, typeId?: string): string => {
++  const found = after.objects.find(
++    (o) => o.kind === kind && o.key === key && (typeId === undefined || typeIdOf(o) === typeId),
++  );
++  if (!found) throw new Error(`the CRM template has no ${kind} ${key}`);
++  return found.id;
++};
++const [INVOICE, LINE, TAX, COMPANY, PRODUCT] = [
++  'invoice',
++  'invoice_line',
++  'invoice_tax',
++  'company',
++  'product',
++].map((key) => idOf('record_type', key)) as [string, string, string, string, string];
++/** Between the company and its tax provider. */
++const INTERNAL = {
++  tax_state: 'waiting',
++  tax_calculation_ref: 'taxcalc_upgradetest',
++  tax_account_ref: 'acct_upgradeTest01',
++  tax_transaction_ref: 'tax_upgradetest',
++};
++const internal = Object.keys(INTERNAL).map((key) => idOf('field', key, INVOICE));
++/** Every field of migration 1540, by type. */
++const NEW = new Set([
++  ...internal,
++  ...['buyer_line1', 'buyer_city', 'buyer_region', 'buyer_postal_code'].map((key) =>
++    idOf('field', key, INVOICE),
++  ),
++  idOf('field', 'credits_line', LINE),
++  ...[
++    'line',
++    'jurisdiction_level',
++    'jurisdiction_region',
++    'jurisdiction_name',
++    'jurisdiction_code',
++    'taxability_reason',
++  ].map((key) => idOf('field', key, TAX)),
++  ...['address_line1', 'city', 'region', 'postal_code', 'tax_exempt'].map((key) =>
++    idOf('field', key, COMPANY),
++  ),
++  idOf('field', 'tax_class', PRODUCT),
++]);
++/** Without an object of `NEW`, and without a word of one in a role. */
++const before: ConfigDoc = {
++  ...after,
++  objects: after.objects
++    .filter((o) => !NEW.has(o.id))
++    .map((o) => {
++      if (o.kind !== 'role') return o;
++      const body = structuredClone(o.body) as unknown as {
++        rules: Record<string, { fields?: Record<string, string> }>;
++      };
++      for (const { fields } of Object.values(body.rules)) {
++        for (const id of Object.keys(fields ?? {})) if (NEW.has(id)) delete fields?.[id];
++      }
++      return { ...o, body } as unknown as ConfigObject;
++    }),
++};
++
++// ---------- the workspace ----------
++
++const actor = { userId: null, staffId: null, requestId: 'portal-invoice-upgrade-test' };
++const [ROLE, PAGE] = [newId(), newId()];
++const en = (text: string) => ({ en: text });
++const own = [
++  {
++    id: ROLE,
++    kind: 'role',
++    key: 'x_invoice_reader',
++    rev: 1,
++    body: {
++      name: en('Invoice reader'),
++      audience: 'portal',
++      grants: {},
++      rules: { [INVOICE]: { read: { allow: true } } },
++    },
++  },
++  {
++    id: PAGE,
++    kind: 'page',
++    key: 'x_invoice_page',
++    rev: 1,
++    body: {
++      title: en('Your invoice'),
++      roles: [ROLE],
++      params: [{ name: 'invoice', type: 'id', required: true }],
++      vars: [],
++      root: { id: newId(), type: 'text', v: 1, settings: { text: en('Your invoice') } },
++    },
++  },
++] as unknown as ConfigObject[];
++
++const staff = staffApp();
++let staffCookie = '';
++let templateId = '';
++let tenantId = '';
++let host = '';
++let admin: TestSession;
++let invoiceId = '';
++interface Answer {
++  status: number;
++  data: unknown;
++}
++const ok = async <T>(answer: Promise<Answer>, label: string): Promise<T> => {
++  const { status, data } = await answer;
++  expect(status, `${label} ${JSON.stringify(data)}`).toBe(200);
++  return data as T;
++};
++const staffCall = <T>(name: string, input: unknown): Promise<T> =>
++  ok<T>(staff.call(name, input, staffCookie), name);
++
++beforeAll(async () => {
++  await ensureFeatures('invoicing.core', 'money.entities', 'portal', 'portal.links');
++  staffCookie = (await signInStaff('owner')).cookie;
++  const mark = crypto.randomUUID().replaceAll('-', '').slice(0, 10);
++  const key = `invportal_${mark}`;
++  templateId = (await staffCall<{ id: string }>('templates.create', { key, name: key })).id;
++  let draftRev = 0;
++  const empty = { schemaVersion: after.schemaVersion, objects: [] } as ConfigDoc;
++  for (const [from, to] of [
++    [empty, before],
++    [before, after],
++  ] as const) {
++    const ops = opsBetween(from, to);
++    for (let at = 0; at < ops.length; at += DRAFT_OPS_MAX) {
++      const some = ops.slice(at, at + DRAFT_OPS_MAX);
++      await staffCall('templates.draftApply', { templateId, draftRev, ops: some });
++      draftRev += 1;
++    }
++    await staffCall('templates.publish', { templateId });
++  }
++
++  const email = `owner.${mark}@example.test`;
++  const seeded = await seedTenant({ subdomain: `inp${mark}`, plan: 'standard', users: [email] });
++  ({ tenantId, host } = seeded);
++  await overrideFeatures(tenantId, {
++    'invoicing.core': true,
++    'money.entities': true,
++    portal: true,
++    'portal.links': true,
++  });
++  const db = getTenantDb(tenantId);
++  await commitVersion(db, actor, {
++    source: 'provision',
++    expectedVersion: null,
++    pins: [{ templateId, version: 1 }],
++    doc: { schemaVersion: after.schemaVersion, objects: own },
++  });
++  await setUserRoles(db, actor, seeded.users[email] as string, [idOf('role', 'admin')]);
++  admin = await signInAs(email, host);
++  const { id: legalEntity } = await ok<{ id: string }>(
++    asMember('money.entities.create', {
++      code: 'UPG',
++      name: 'Upgraded Inc',
++      baseCurrency: 'USD',
++      country: 'US',
++    }),
++    'money.entities.create',
++  );
++  invoiceId = (
++    await ok<{ id: string }>(
++      asMember('records.create', {
++        typeId: INVOICE,
++        values: {
++          [idOf('field', 'legal_entity', INVOICE)]: legalEntity,
++          [idOf('field', 'buyer_name', INVOICE)]: 'Shown Buyer',
++        },
++      }),
++      'records.create',
++    )
++  ).id;
++}, 120_000);
++afterAll(async () => {
++  if (tenantId) await purgeTenant(tenantId);
++});
++
++const asMember = (path: string, input?: unknown): Promise<Answer> =>
++  testApp({ roles: createRoleCache({ ttlMs: 0 }) })
++    .as(admin, host)
++    .call(path, input);
++
++it('the fields between the company and its tax provider come by an upgrade, and the portal role of before shows none of them', async () => {
++  const portalHost = portalHostFor(host.split('.')[0] as string);
++  const email = `visitor.${newId().slice(-12)}@example.test`;
++  await seedPortalUser({ tenantId, email, roleIds: [ROLE] });
++  const session = await portalSignIn(email, portalHost);
++  const token = newPortalToken();
++  await seedLink(tenantId, admin.userId, {
++    typeId: INVOICE,
++    recordId: invoiceId,
++    roleId: ROLE,
++    pageId: PAGE,
++    paramName: 'invoice',
++    token,
++  });
++  const portal = portalApp();
++  const readers = {
++    person: (path: string, input?: unknown) => portal.as(session, portalHost).call(path, input),
++    link: (path: string, input?: unknown) => portal.asLink(token, portalHost).call(path, input),
++  };
++  /** All each reader is told, with the invoice among it. */
++  const told = async () => {
++    const texts: Record<string, string> = {};
++    for (const [name, ask] of Object.entries(readers)) {
++      const answers = [
++        await ok(ask('portal.config'), `${name} config`),
++        await ok(ask('portal.records.list', { typeId: INVOICE }), `${name} list`),
++        await ok(ask('portal.records.get', { typeId: INVOICE, id: invoiceId }), `${name} get`),
++      ];
++      texts[name] = JSON.stringify(answers);
++      expect(texts[name], name).toContain('Shown Buyer');
++    }
++    return texts;
++  };
++  const roleNow = async () => {
++    const { objects } = effectiveConfig(await loadConfigInput(tenantId));
++    return objects.find((o) => o.id === ROLE)?.body;
++  };
++  const role = await roleNow();
++  await told();
++
++  const { results } = await staffCall<{ results: { ok: boolean }[] }>('upgrades.apply', {
++    tenantIds: [tenantId],
++    target: { templateId, version: 2 },
++  });
++  expect(results).toMatchObject([{ ok: true }]);
++  resetLoaderCaches();
++  // Something in each field, as a posting and its retry leave it.
++  await inTenant(
++    'admin',
++    'tenant',
++    tenantId,
++    async (c) => {
++      await documentWrite(c, true);
++      const columns = Object.keys(INTERNAL).map((column, i) => `${column} = $${i + 2}`);
++      await must(
++        c,
++        `update tenant.rt_invoice set ${columns.join(', ')}, version = version + 1
++          where id = $1::uuid`,
++        [invoiceId, ...Object.values(INTERNAL)],
++      );
++    },
++    true,
++  );
++
++  expect(await roleNow(), 'the role is as it was').toEqual(role);
++  for (const [name, text] of Object.entries(await told())) {
++    for (const hidden of [...internal, ...Object.values(INTERNAL).slice(1)]) {
++      expect(text, name).not.toContain(hidden);
++    }
++    // The fields for the buyer that came with them are shown.
++    expect(text, name).toContain(idOf('field', 'buyer_region', INVOICE));
++  }
++  // The control: a member sees the four.
++  const row = await ok<{ values: Record<string, unknown> }>(
++    asMember('records.get', { typeId: INVOICE, id: invoiceId }),
++    'records.get',
++  );
++  expect(internal.map((id) => row.values[id])).toEqual(Object.values(INTERNAL));
++}, 60_000);
+diff --git a/packages/server/test/isolation/part-15-us-tax.test.ts b/packages/server/test/isolation/part-15-us-tax.test.ts
+new file mode 100644
+index 0000000000..be23186a7f
+--- /dev/null
++++ b/packages/server/test/isolation/part-15-us-tax.test.ts
+@@ -0,0 +1,897 @@
++// K1, part 15, US sales tax by a provider (track T15U, step T15US12; docs/design/part-15.md R7;
++// Q15.139). A attacks, B is the victim; both have a US company of the same name, each with an account
++// of its own. Case 1: the two tables. Case 2: the account's procedures with B's company. Case 3: what
++// the provider is told, by which account. Case 4: whose rights a waiting draft is posted with. Cases 5
++// and 6: a document of A that names a line, a company or a product of B, planted as the system. Case
++// 7: the quotes of the day. Case 8: the payments of a US invoice. Cases 9 to 11: a person of A's portal
++// and A's public links on invoices. The jobs have their generated cases in `isolation-jobs`, the
++// procedures theirs in `isolation-inputs`. One world for the file; the provider is the fake over a
++// folder of this file, behind a counter, and nothing calls Stripe.
++import './faults.ts';
++import { mkdtemp, rm } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import type { ConfigObject } from '@erp/config';
++import { commitVersion, getPublished, resetLoaderCaches } from '@erp/config/server';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
++import { createRoleCache, setUserRoles } from '@erp/permissions/server';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { inTenant } from '../../../db/test/contract/support.ts';
++import { documentWrite, must } from '../../../db/test/documents/support.ts';
++import type { TaxCalcAnswer } from '../../src/adapters/tax-provider.ts';
++import { setTaxProviderForTests } from '../../src/adapters/tax-provider-choice.ts';
++import { fakeTaxProvider } from '../../src/adapters/tax-provider-fake.ts';
++import { registerInvoicingJobs } from '../../src/invoicing/jobs.ts';
++import { retryTaxWaits } from '../../src/jobs/invoicing-tax-retry.ts';
++import { PORTAL_LINK_HEADER } from '../../src/portal/index.ts';
++import { portalApp, portalSignIn, seedPortalUser, testApp } from '../../src/testing.ts';
++import {
++  fieldId,
++  type Stored,
++  storedInvoice,
++  storedRows,
++  TYPES,
++  type TypeName,
++  templateRole,
++  valuesOf,
++} from '../invoicing/support.ts';
++import { ADDRESS, expectStoredBalance, USD, waitsOf } from '../invoicing/us-tax/support.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { seedLink } from '../portal/link-rows.ts';
++import { type Answer, callAs } from './api.ts';
++import { tenantRows } from './registry.ts';
++import { changed, createWorld, fingerprint, leaksOf, type Tenant, type World } from './world.ts';
++
++const seedActor = { userId: null, staffId: null, requestId: 'k1-part-15-us-tax' };
++const app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
++const NAME = 'K1 Twin Trading Inc';
++const ACCOUNT = {
++  a: 'acct_k1UsTaxTenantA01',
++  a2: 'acct_k1UsTaxTenantA02',
++  b: 'acct_k1UsTaxTenantB01',
++};
++/** The issue date: the provider takes only days near today, and the procedures use the real clock. */
++const TODAY = new Date().toISOString().slice(0, 10);
++const MINUTE = 60_000;
++
++let w: World;
++let store = '';
++/** Every question to the provider: the account it was asked with, and all it was told. */
++let asked: { what: 'calculate' | 'record' | 'reverse'; account: string; told: unknown }[] = [];
++let down = false;
++const UNAVAILABLE = { ok: false, kind: 'unavailable', detail: 'http_503' } as const;
++
++/** A call as the owner of `t` on its own host. */
++const as = (t: Tenant, path: string, input?: unknown) =>
++  callAs(app, { host: t.ids.host, cookie: t.owner.cookie }, path, input);
++const answered = async <T>(t: Tenant, path: string, input?: unknown): Promise<T> => {
++  const res = await as(t, path, input);
++  expect(res.status, `${path} ${JSON.stringify(res.data)}`).toBe(200);
++  return res.data as T;
++};
++/** A US company of `t` under the one name, registered in California, with `account`. */
++async function american(t: Tenant, code: string, account: string): Promise<string> {
++  const { id: legalEntityId } = await answered<{ id: string }>(t, 'money.entities.create', {
++    code,
++    name: NAME,
++    baseCurrency: 'USD',
++    country: 'US',
++  });
++  await answered(t, 'money.packs.apply', { legalEntityId });
++  await answered(t, 'finance.tax.registrations.create', {
++    legalEntityId,
++    country: 'US',
++    region: 'CA',
++    scheme: 'us_sales_tax',
++    validFrom: '2026-01-01',
++  });
++  await answered(t, 'finance.taxProvider.set', {
++    legalEntityId,
++    accountRef: account,
++    expectedVersion: 0,
++  });
++  return legalEntityId;
++}
++type Values = Parameters<typeof valuesOf>[1];
++const make = async (t: Tenant, type: TypeName, values: Values) =>
++  (
++    await answered<{ id: string }>(t, 'records.create', {
++      typeId: TYPES[type],
++      values: valuesOf(type, values),
++    })
++  ).id;
++/** A draft of the company `seller` with one line of 100.00 USD for each of `lines`. */
++async function draft(t: Tenant, seller: string, header: Values, lines: Values[] = [{}]) {
++  const id = await make(t, 'invoice', { legal_entity: seller, issue_date: TODAY, ...header });
++  const made: string[] = [];
++  for (const [i, line] of lines.entries()) {
++    const values = { invoice: id, position: i + 1, description: `${t.sentinel} line`, quantity: 1 };
++    made.push(await make(t, 'line', { ...values, unit_price: USD(10_000), ...line }));
++  }
++  return { id, lines: made, line: made[0] as string };
++}
++const invoiceOf = (t: Tenant, id: string): Promise<Stored> => storedInvoice(t.ids.tenantId, id);
++const post = async (t: Tenant, id: string, cookie = t.owner.cookie): Promise<Answer> => {
++  const { version: expectedVersion } = await invoiceOf(t, id);
++  const input = { id, expectedVersion, commandId: newId() };
++  return callAs(app, { host: t.ids.host, cookie }, 'invoicing.documents.post', input);
++};
++const posted = async (t: Tenant, id: string): Promise<string> => {
++  const res = await post(t, id);
++  expect([res.status, JSON.stringify(res.data)]).toEqual([
++    200,
++    expect.not.stringContaining('waiting_tax_provider'),
++  ]);
++  await expectStoredBalance(t.ids.tenantId, id);
++  return id;
++};
++/** Writes one column of a draft as the system does, whatever a person may write there. */
++const plant = (
++  t: Tenant,
++  table: 'rt_invoice' | 'rt_invoice_line',
++  id: string,
++  column: 'customer_id' | 'product_id' | 'credits_line_id',
++  value: string,
++) =>
++  inTenant(
++    'admin',
++    'tenant',
++    t.ids.tenantId,
++    async (c) => {
++      await documentWrite(c, true);
++      await must(
++        c,
++        `update tenant.${table} set ${column} = $2::uuid, version = version + 1 where id = $1::uuid`,
++        [id, value],
++      );
++    },
++    true,
++  );
++const unchangedB = async (before: Awaited<ReturnType<typeof fingerprint>>) =>
++  expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
++
++/** Adds objects to the published configuration of `t`. */
++async function publishTo(t: Tenant, objects: ConfigObject[]): Promise<void> {
++  const published = await getPublished(t.db);
++  if (!published) throw new Error('nothing is published');
++  await commitVersion(t.db, seedActor, {
++    source: 'upgrade',
++    expectedVersion: published.version,
++    pins: published.pins,
++    doc: { ...published.doc, objects: [...published.doc.objects, ...objects] },
++  });
++}
++const object = (id: string, kind: string, key: string, body: Record<string, unknown>) =>
++  ({ id, kind, key, rev: 1, body }) as unknown as ConfigObject;
++
++// ---------- the configuration of the portal ----------
++
++/** The fields that are between the company and its tax provider: the portal shows them to nobody. */
++const INTERNAL = ['tax_state', 'tax_calculation_ref', 'tax_account_ref', 'tax_transaction_ref'].map(
++  (key) => fieldId('invoice', key),
++);
++const PORTAL = {
++  /** The invoices of the customer they stand for, drafts too, as the rule says nothing of them. */
++  customer: { role: newId(), page: newId() },
++  /** The same without drafts. */
++  settled: { role: newId(), page: newId() },
++  /** Every invoice, with its lines and taxes: what a link narrows to its own. */
++  invoice: { role: newId(), page: newId() },
++};
++/** A role that exists in B alone and may do in B whatever its admin may. */
++const ROLE_OF_B = newId();
++const ofRecord = { op: 'eq', left: { field: fieldId('invoice', 'customer') } };
++const isTheirs = { ...ofRecord, right: { var: 'user.portalRecord' } };
++const noDraft = {
++  op: 'ne',
++  left: { field: fieldId('invoice', 'status') },
++  right: { value: 'draft' },
++};
++const when = (root: unknown) => ({ allow: true, when: { v: 1, root } });
++const throughInvoice = (type: 'line' | 'tax') => ({
++  read: { allow: true, via: [{ field: fieldId(type, 'invoice') }] },
++});
++const portalObjects = (
++  [
++    ['customer', when(isTheirs), true],
++    ['settled', when({ op: 'and', args: [isTheirs, noDraft] }), true],
++    ['invoice', { allow: true }, false],
++  ] as const
++).flatMap(([name, read, ofCompany]) => {
++  const { role, page } = PORTAL[name];
++  const self = { op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } };
++  // Says nothing of the internal fields, as a role a workspace has from before they came.
++  const rules = {
++    [TYPES.invoice]: { read },
++    [TYPES.line]: throughInvoice('line'),
++    [TYPES.tax]: throughInvoice('tax'),
++    ...(ofCompany ? { [TYPES.company]: { read: when(self) } } : {}),
++  };
++  const columns = [fieldId('invoice', 'total'), ...INTERNAL].map((field) => ({ field }));
++  const list = { id: newId(), type: 'list', v: 1, settings: { typeId: TYPES.invoice, columns } };
++  const root = { id: newId(), type: 'text', v: 1, settings: { text: { en: name } } };
++  return [
++    object(role, 'role', `x_k1_us_${name}`, {
++      name: { en: name },
++      audience: 'portal',
++      grants: {},
++      rules,
++    }),
++    object(page, 'page', `x_k1_us_page_${name}`, {
++      title: { en: name },
++      roles: [role],
++      params: [{ name: 'item', type: 'id', required: true }],
++      vars: [],
++      root: { ...root, children: [list] },
++    }),
++  ];
++});
++
++// ---------- the setup ----------
++
++/** A's company, one more with another account, and what B has. */
++const a = { seller: '', second: '' };
++const b = { seller: '', company: '', product: '', open: '', draft: '', line: '', payment: '' };
++
++beforeAll(async () => {
++  store = await mkdtemp(join(tmpdir(), 'k1-us-tax-'));
++  const fake = fakeTaxProvider({ dir: store });
++  const heard = <T>(
++    what: (typeof asked)[number]['what'],
++    account: string,
++    told: unknown,
++    say: () => Promise<T>,
++  ) => {
++    asked.push({ what, account, told });
++    return down ? Promise.resolve(UNAVAILABLE) : say();
++  };
++  setTaxProviderForTests({
++    provider: 'fake',
++    calculate: (account, r): Promise<TaxCalcAnswer> =>
++      heard('calculate', account, r, () => fake.calculate(account, r)),
++    recordTransaction: (account, r) =>
++      heard('record', account, r, () => fake.recordTransaction(account, r)),
++    reverseTransaction: (account, r) =>
++      heard('reverse', account, r, () => fake.reverseTransaction(account, r)),
++  });
++  w = await createWorld(app);
++  for (const t of [w.a, w.b]) {
++    await overrideFeatures(t.ids.tenantId, {
++      'invoicing.core': true,
++      'finance.tax_provider': true,
++    });
++    const admin = templateRole('admin').id;
++    await setUserRoles(t.db, seedActor, t.ids.ownerId, [w.shared.roleId, admin]);
++  }
++  await publishTo(w.a, portalObjects);
++  const { id: _id, ...admin } = templateRole('admin');
++  await publishTo(w.b, [
++    object(ROLE_OF_B, 'role', 'x_k1_us_poster', { name: { en: 'Poster' }, ...admin }),
++  ]);
++  resetLoaderCaches();
++
++  // First, so that a read that takes any account of A finds the wrong one.
++  a.second = await american(w.a, 'K1TWIN2', ACCOUNT.a2);
++  [a.seller, b.seller] = await Promise.all([
++    american(w.a, 'K1TWIN', ACCOUNT.a),
++    american(w.b, 'K1TWIN', ACCOUNT.b),
++  ]);
++  // Exempt, in a state of its own and with a class of its own: whatever of it counted would show.
++  b.company = await make(w.b, 'company', {
++    name: `${w.b.sentinel} buyer`,
++    country: 'US',
++    ...ADDRESS.CA,
++    tax_exempt: true,
++  });
++  b.product = await make(w.b, 'product', {
++    name: `${w.b.sentinel} product`,
++    tax_class: 'software-as-a-service',
++  });
++  const sold = await draft(w.b, b.seller, { customer: b.company }, [{ product: b.product }]);
++  b.open = await posted(w.b, sold.id);
++  b.line = sold.line;
++  b.draft = (await draft(w.b, b.seller, { customer: b.company })).id;
++  b.payment = (
++    await answered<{ id: string }>(w.b, 'invoicing.payments.record', paymentOf(w.b, b.open))
++  ).id;
++  asked = [];
++}, 240_000);
++afterAll(async () => {
++  setTaxProviderForTests(null);
++  resetJobs();
++  await closeJobsHarness();
++  await rm(store, { recursive: true, force: true });
++});
++
++const paymentOf = (t: Tenant, documentId: string) => ({
++  documentId,
++  paidOn: TODAY,
++  amount: USD(500),
++  method: 'bank',
++  reference: `${t.sentinel} paid`,
++  commandId: newId(),
++});
++/** A customer of A in California. */
++const customerOfA = (name: string, values: Values = {}) =>
++  make(w.a, 'company', {
++    name: `${w.a.sentinel} ${name}`,
++    country: 'US',
++    ...ADDRESS.CA,
++    ...values,
++  });
++
++// ---------- the account ----------
++
++it('part 15 us-tax case 1: the two tables have a factory of rows and forced row security, by which B`s rows are not there for A', async () => {
++  const tables = ['invoicing_tax_waits', 'tax_provider_accounts'];
++  // `tables.test.ts` makes its cases of every table of this catalog, and needs the factory of each.
++  for (const table of tables) expect(tenantRows, table).toHaveProperty(table);
++  const secured = await withConn('migrator', 'tenant', (c) =>
++    c.query(
++      `select c.relname::text as name, c.relrowsecurity as enabled, c.relforcerowsecurity as forced,
++              (select count(*)::int from pg_policy p where p.polrelid = c.oid) as policies
++         from pg_class c join pg_namespace n on n.oid = c.relnamespace
++        where n.nspname = 'tenant' and c.relkind in ('r', 'p') and c.relname = any($1::text[])
++        order by 1`,
++      [tables],
++    ),
++  );
++  expect(secured).toEqual(
++    tables.map((name) => ({ name, enabled: true, forced: true, policies: expect.any(Number) })),
++  );
++  for (const { policies } of secured) expect(policies).toBeGreaterThan(0);
++  // As the server's own role: each tenant sees its accounts, and no other.
++  const accounts = async (t: Tenant) =>
++    (
++      await t.db.read((tx) =>
++        tx.query<{ ref: string }>(
++          'select account_ref as ref from tenant.tax_provider_accounts where true order by 1',
++        ),
++      )
++    ).map(({ ref }) => ref);
++  expect(await accounts(w.a)).toEqual([ACCOUNT.a, ACCOUNT.a2]);
++  expect(await accounts(w.b)).toEqual([ACCOUNT.b]);
++});
++
++it("part 15 us-tax case 2: finance.taxProvider.get and set in A with B's company answer as for a random id, and B's account stays", async () => {
++  const before = await fingerprint(w.b);
++  const set = (accountRef: string, expectedVersion: number) => ({ accountRef, expectedVersion });
++  const calls: [string, Record<string, unknown>][] = [
++    ['finance.taxProvider.get', {}],
++    // The one that would be taken in B, a stale one, and the account B has already.
++    ['finance.taxProvider.set', set('acct_k1TakenOver0001', 1)],
++    ['finance.taxProvider.set', set('acct_k1TakenOver0001', 0)],
++    ['finance.taxProvider.set', set(ACCOUNT.b, 1)],
++  ];
++  for (const [path, rest] of calls) {
++    const random = await as(w.a, path, { legalEntityId: newId(), ...rest });
++    expect(random, path).toMatchObject({ status: 404, data: { code: 'NOT_FOUND' } });
++    for (const id of [b.seller, b.seller.toUpperCase(), w.b.ids.usEntityId, w.b.ids.entityId]) {
++      const theirs = await as(w.a, path, { legalEntityId: id, ...rest });
++      expect(theirs, `${path} ${JSON.stringify(rest)}`).toEqual(random);
++    }
++  }
++  await unchangedB(before);
++  // The control: each company of one name keeps its own account.
++  for (const [t, legalEntityId, accountRef] of [
++    [w.a, a.seller, ACCOUNT.a],
++    [w.b, b.seller, ACCOUNT.b],
++  ] as const) {
++    expect(await answered(t, 'finance.taxProvider.get', { legalEntityId })).toMatchObject({
++      accountRef,
++      version: 1,
++    });
++  }
++}, 30_000);
++
++// ---------- what the provider is told ----------
++
++const retry = (t: Tenant) =>
++  retryTaxWaits(
++    { db: t.db, tenantId: t.ids.tenantId, signal: new AbortController().signal },
++    { adapter: null, now: () => new Date(Date.now() + 6 * MINUTE) },
++  );
++/** Runs the jobs of invoicing over the events of `t`. */
++async function runJobs(t: Tenant): Promise<void> {
++  resetJobs();
++  registerInvoicingJobs();
++  const ran = await runJobsUntilIdle({ tenantIds: [t.ids.tenantId] });
++  expect(ran.filter((r) => r.tenantId !== t.ids.tenantId || r.outcome !== 'done')).toEqual([]);
++}
++/** Asks for the posting of `id` while the provider is down; the draft waits then. */
++async function waiting(t: Tenant, id: string, cookie?: string): Promise<void> {
++  down = true;
++  try {
++    const res = await post(t, id, cookie);
++    expect([res.status, res.data]).toMatchObject([200, { status: 'waiting_tax_provider' }]);
++  } finally {
++    down = false;
++  }
++}
++const lastWait = async (t: Tenant, id: string) => {
++  const { state, last_issue: issue } = (await waitsOf(t.ids.tenantId, id)).at(-1) as Stored;
++  return [state, issue];
++};
++
++it("part 15 us-tax case 3: a quote, a posting, a retry, a credit and the records of them in A use A's account alone, and tell no tenant, user or name", async () => {
++  const before = await fingerprint(w.b);
++  asked = [];
++  const customer = await customerOfA('buyer');
++  const quoted = (await draft(w.a, a.seller, { customer })).id;
++  await answered(w.a, 'invoicing.documents.quote', { id: quoted });
++  await posted(w.a, quoted);
++  const late = (await draft(w.a, a.seller, { customer })).id;
++  await waiting(w.a, late);
++  await retry(w.a);
++  expect(await lastWait(w.a, late)).toEqual(['done', '']);
++  const { id: note } = await answered<{ id: string }>(w.a, 'invoicing.documents.credit', {
++    id: quoted,
++    commandId: newId(),
++  });
++  await runJobs(w.a);
++  await posted(w.a, note);
++  await runJobs(w.a);
++
++  const kinds = asked.map(({ what }) => what).sort();
++  expect(kinds).toEqual([
++    ...['calculate', 'calculate', 'calculate', 'calculate'],
++    ...['record', 'record', 'reverse'],
++  ]);
++  expect(new Set(asked.map(({ account }) => account))).toEqual(new Set([ACCOUNT.a]));
++  for (const id of [quoted, late, note]) {
++    const row = await invoiceOf(w.a, id);
++    expect(row.tax_transaction_ref, id).toEqual(expect.any(String));
++    if (id !== note) expect(row.tax_account_ref).toBe(ACCOUNT.a);
++  }
++  const { tenantId, ownerId } = w.a.ids;
++  const personal = [tenantId, ownerId, w.b.ids.tenantId, w.a.sentinel, w.b.sentinel, NAME];
++  const companies = [a.seller, a.second, b.seller, customer];
++  for (const { what, told } of asked) {
++    const text = JSON.stringify(told);
++    for (const known of [...personal, ...companies]) expect(text, what).not.toContain(known);
++  }
++  // The control: the other company of A has its own account, and B's company its own.
++  asked = [];
++  await posted(w.a, (await draft(w.a, a.second, { customer })).id);
++  expect(asked.map(({ account }) => account)).toEqual([ACCOUNT.a2]);
++  await unchangedB(before);
++}, 60_000);
++
++// ---------- whose rights ----------
++
++/** Makes the open wait of the draft one that this person or role asked for. */
++const askedBy = (t: Tenant, id: string, kind: 'user' | 'role', principal: string) =>
++  inTenant(
++    'admin',
++    'tenant',
++    t.ids.tenantId,
++    (c) =>
++      must(
++        c,
++        `update tenant.invoicing_tax_waits set principal_kind = $2::text,
++           principal_user_id = case when $2::text = 'user' then $3::uuid end,
++           principal_role_id = case when $2::text = 'role' then $3::uuid end
++         where document_id = $1::uuid and state = 'waiting'`,
++        [id, kind, principal],
++      ),
++    true,
++  );
++
++it('part 15 us-tax case 4: a waiting draft of A is posted with rights in A alone: not for who was removed from A, nor for a person or a role of B', async () => {
++  const customer = await customerOfA('waiting');
++  const admin = [templateRole('admin').id];
++  const { userId: dual, onA } = w.dual;
++  await setUserRoles(w.a.db, seedActor, dual, admin);
++  await setUserRoles(w.b.db, seedActor, dual, admin);
++  const ids: string[] = [];
++  for (let i = 0; i < 5; i += 1) ids.push((await draft(w.a, a.seller, { customer })).id);
++  const [stays, removed, member, role, left] = ids as [string, string, string, string, string];
++  // The control: while they are a member of A, theirs is posted.
++  await waiting(w.a, stays, onA.cookie);
++  await retry(w.a);
++  expect((await invoiceOf(w.a, stays)).status).toBe('posted');
++
++  await waiting(w.a, removed, onA.cookie);
++  await waiting(w.a, left, onA.cookie);
++  await answered(w.a, 'members.remove', { userId: dual });
++  // A role row that outlived the membership gives nothing either.
++  await setUserRoles(w.a.db, seedActor, dual, admin);
++  // B's member holds B's admin role, and the other role posts in B.
++  await setUserRoles(w.b.db, seedActor, w.b.ids.memberId, admin);
++  await waiting(w.a, member);
++  await askedBy(w.a, member, 'user', w.b.ids.memberId);
++  await waiting(w.a, role);
++  await askedBy(w.a, role, 'role', ROLE_OF_B);
++  const before = await fingerprint(w.b);
++  asked = [];
++  await retry(w.a);
++  expect(asked, 'the provider was asked').toEqual([]);
++  for (const id of [removed, left, member, role]) {
++    expect(await lastWait(w.a, id), id).toEqual(['failed', 'not_allowed']);
++    expect(await invoiceOf(w.a, id), id).toMatchObject({ status: 'draft', number: null });
++  }
++  await unchangedB(before);
++
++  // The control: in B both may post what waits there.
++  for (const [kind, principal] of [
++    ['user', w.b.ids.memberId],
++    ['role', ROLE_OF_B],
++  ] as const) {
++    const { id } = await draft(w.b, b.seller, { customer: b.company });
++    await waiting(w.b, id);
++    await askedBy(w.b, id, kind, principal);
++    await retry(w.b);
++    expect((await invoiceOf(w.b, id)).status, kind).toBe('posted');
++  }
++}, 60_000);
++
++// ---------- what a document names ----------
++
++it('part 15 us-tax case 5: a line of a credit note in A that names a line of B is one of nothing: refused, and B stays', async () => {
++  const customer = await customerOfA('credited');
++  const id = await posted(w.a, (await draft(w.a, a.seller, { customer })).id);
++  const { id: note } = await answered<{ id: string }>(w.a, 'invoicing.documents.credit', {
++    id,
++    commandId: newId(),
++  });
++  const [line] = await storedRows(w.a.ids.tenantId, 'rt_invoice_line', note);
++  const own = line?.credits_line_id as string;
++  const before = await fingerprint(w.b);
++  asked = [];
++  const answers = async (credits: string) => {
++    await plant(w.a, 'rt_invoice_line', line?.id as string, 'credits_line_id', credits);
++    return [await as(w.a, 'invoicing.documents.calculate', { id: note }), await post(w.a, note)];
++  };
++  const random = await answers(newId());
++  const issues = [{ path: `lines.${line?.id}`, code: 'credit_line_unknown' }];
++  expect(random[0]).toMatchObject({ status: 200, data: { taxTotal: null, total: null, issues } });
++  expect(random[1]).toMatchObject({ status: 422, data: { data: { issues } } });
++  expect(await answers(b.line)).toEqual(random);
++  expect((await invoiceOf(w.a, note)).status).toBe('draft');
++  expect(asked).toEqual([]);
++  await unchangedB(before);
++  // The control: naming its own line again it is posted.
++  await plant(w.a, 'rt_invoice_line', line?.id as string, 'credits_line_id', own);
++  await posted(w.a, note);
++  await unchangedB(before);
++}, 30_000);
++
++it('part 15 us-tax case 6: a customer and a product of B named in A add no ship-to, no exemption and no tax class', async () => {
++  const before = await fingerprint(w.b);
++  const typed = {
++    buyer_name: 'k1',
++    buyer_country: 'US',
++    buyer_line1: '9 Quay',
++    buyer_city: 'Bayside',
++    buyer_region: 'CA',
++    buyer_postal_code: '94110',
++  };
++  /** All a draft that names `company` or `product` leads to, without the ids of its own. */
++  const outcome = async (names: { customer?: string; product?: string }, header: Values) => {
++    const { id, line } = await draft(w.a, a.seller, header);
++    if (names.customer) await plant(w.a, 'rt_invoice', id, 'customer_id', names.customer);
++    if (names.product) await plant(w.a, 'rt_invoice_line', line, 'product_id', names.product);
++    asked = [];
++    const answers = [
++      await as(w.a, 'invoicing.documents.calculate', { id }),
++      await as(w.a, 'invoicing.documents.quote', { id }),
++      await post(w.a, id),
++    ];
++    const row = await invoiceOf(w.a, id);
++    const sent = Object.values(names);
++    expect(leaksOf([answers, asked, row], w.b, sent)).toEqual([]);
++    expect(row.status).toBe('draft');
++    return JSON.stringify([answers, asked]).replaceAll(line, 'line');
++  };
++  for (const header of [{ buyer_name: 'k1' }, typed]) {
++    for (const [name, theirs] of [
++      ['customer', b.company],
++      ['product', b.product],
++    ] as const) {
++      const random = await outcome({ [name]: newId() }, header);
++      expect(await outcome({ [name]: theirs }, header), name).toBe(random);
++      // Nobody is asked with facts that are not known.
++      expect(random.endsWith(',[]]'), name).toBe(true);
++    }
++  }
++  await unchangedB(before);
++
++  // The control: the same company and product in A do count.
++  const customer = await customerOfA('exempt', { tax_exempt: true });
++  const product = await make(w.a, 'product', { name: 'k1', tax_class: 'software-as-a-service' });
++  asked = [];
++  const { id } = await draft(w.a, a.seller, { customer }, [{ product }]);
++  await posted(w.a, id);
++  expect(asked).toMatchObject([
++    { told: { customer: { region: 'CA', exempt: true }, lines: [{ taxCode: 'txcd_10103000' }] } },
++  ]);
++  expect((await invoiceOf(w.a, id)).tax_total).toBe(0);
++}, 60_000);
++
++// ---------- the quotes of the day ----------
++
++it("part 15 us-tax case 7: A's quotes of the day are counted for A alone: used up in A, B still asks, and neither moves the other's", async () => {
++  const counted = (t: Tenant) =>
++    withConn('admin', 'platform', async (c) => {
++      const rows = await c.query<{ value: string }>(
++        'select value from auth.verification where identifier like $1',
++        [`%tax-quotes:${t.ids.tenantId}:%`],
++      );
++      return rows.reduce((sum, { value }) => sum + Number(value), 0);
++    });
++  const mine = (await draft(w.a, a.seller, { customer: await customerOfA('quoted') })).id;
++  const [ofA, ofB] = [await counted(w.a), await counted(w.b)];
++  // One more in A, and no limit of its own in B.
++  await withConn('migrator', 'platform', (c) =>
++    c.query(
++      `insert into platform.tenant_overrides (tenant_id, limits) values ($1::uuid, $2::jsonb)
++       on conflict (tenant_id) do update set limits = platform.tenant_overrides.limits || $2::jsonb`,
++      [w.a.ids.tenantId, JSON.stringify({ 'finance.taxQuotesPerDay': ofA + 1 })],
++    ),
++  );
++  // An app of its own: the limits of a tenant are kept for a while in each.
++  const fresh = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
++  const quote = (t: Tenant, id: string) => {
++    const at = { host: t.ids.host, cookie: t.owner.cookie };
++    return callAs(fresh, at, 'invoicing.documents.quote', { id });
++  };
++  expect((await quote(w.a, mine)).data).toMatchObject({ taxPending: false });
++  const tooMany = {
++    status: 422,
++    data: { data: { issues: [{ path: 'quote', code: 'too_many' }] } },
++  };
++  expect(await quote(w.a, mine)).toMatchObject(tooMany);
++  expect([await counted(w.a), await counted(w.b)]).toEqual([ofA + 1, ofB]);
++  expect((await quote(w.b, b.draft)).data).toMatchObject({ taxPending: false });
++  expect([await counted(w.a), await counted(w.b)]).toEqual([ofA + 1, ofB + 1]);
++  expect(await quote(w.a, mine)).toMatchObject(tooMany);
++}, 30_000);
++
++// ---------- the payments ----------
++
++it("part 15 us-tax case 8: payments.list of A shows the payments of A's US invoice and never B's", async () => {
++  const before = await fingerprint(w.b);
++  const customer = await customerOfA('paying');
++  const id = await posted(w.a, (await draft(w.a, a.seller, { customer })).id);
++  const list = (documentId: string) => as(w.a, 'invoicing.payments.list', { documentId });
++  expect((await list(id)).data).toMatchObject({ payments: [] });
++  const paid = await answered<{ id: string }>(w.a, 'invoicing.payments.record', paymentOf(w.a, id));
++  const mine = await list(id);
++  expect((mine.data as { payments: { id: string }[] }).payments.map((p) => p.id)).toEqual([
++    paid.id,
++  ]);
++  const random = await list(newId());
++  expect(random).toMatchObject({ status: 404, data: { code: 'NOT_FOUND' } });
++  for (const theirs of [b.open, b.draft, b.payment]) expect(await list(theirs)).toEqual(random);
++  expect(JSON.stringify(mine)).not.toContain(b.payment);
++  expect(leaksOf(mine, w.b)).toEqual([]);
++  await unchangedB(before);
++}, 30_000);
++
++// ---------- the portal ----------
++
++describe('part 15 us-tax: invoices in the portal of A', () => {
++  const portal = portalApp();
++  type Ask = (path: string, input?: unknown) => Promise<Answer>;
++  /** What A has: a customer with an invoice, its credit note and a draft, and another customer. */
++  const sale = { customer: '', id: '', line: '', note: '', draft: '' };
++  const other = { customer: '', id: '', line: '' };
++  const token = { invoice: 'i'.repeat(43), customer: 'c'.repeat(43), settled: 's'.repeat(43) };
++
++  beforeAll(async () => {
++    sale.customer = await customerOfA('portal buyer');
++    other.customer = await customerOfA('portal stranger');
++    const sold = await draft(w.a, a.seller, { customer: sale.customer }, [{}, { quantity: 2 }]);
++    [sale.id, sale.line] = [await posted(w.a, sold.id), sold.line];
++    const credit = { id: sale.id, commandId: newId() };
++    sale.note = (await answered<{ id: string }>(w.a, 'invoicing.documents.credit', credit)).id;
++    await posted(w.a, sale.note);
++    sale.draft = (await draft(w.a, a.seller, { customer: sale.customer })).id;
++    const theirs = await draft(w.a, a.seller, { customer: other.customer });
++    [other.id, other.line] = [await posted(w.a, theirs.id), theirs.line];
++    await waiting(w.a, sale.draft);
++    await runJobs(w.a);
++    // Every internal field holds something somewhere: hidden and empty would look alike.
++    const [invoice, waits] = [await invoiceOf(w.a, sale.id), await invoiceOf(w.a, sale.draft)];
++    expect(waits.tax_state).toBe('waiting');
++    for (const column of ['tax_calculation_ref', 'tax_account_ref', 'tax_transaction_ref']) {
++      expect(invoice[column], column).toEqual(expect.any(String));
++    }
++    for (const [name, typeId, recordId] of [
++      ['invoice', TYPES.invoice, sale.id],
++      ['customer', TYPES.company, sale.customer],
++      ['settled', TYPES.company, sale.customer],
++    ] as const) {
++      const { role: roleId, page: pageId } = PORTAL[name];
++      const row = { typeId, recordId, roleId, pageId, paramName: 'item', token: token[name] };
++      await seedLink(w.a.ids.tenantId, w.a.ids.ownerId, row);
++    }
++  }, 60_000);
++
++  const byLink =
++    (its: string): Ask =>
++    (path, input) => {
++      const headers = { [PORTAL_LINK_HEADER]: its };
++      return callAs(portal, { host: w.a.ids.portalHost, headers }, `portal.${path}`, input);
++    };
++  const session = async (name: 'customer' | 'settled', recordId: string): Promise<Ask> => {
++    const email = `k1us.${name}.${newId().slice(-12)}@example.test`;
++    await seedPortalUser({
++      tenantId: w.a.ids.tenantId,
++      email,
++      name: 'Visitor',
++      roleIds: [PORTAL[name].role],
++      record: { typeId: TYPES.company, id: recordId },
++    });
++    const { cookie } = await portalSignIn(email, w.a.ids.portalHost);
++    return (path, input) =>
++      callAs(portal, { host: w.a.ids.portalHost, cookie }, `portal.${path}`, input);
++  };
++  interface Row {
++    id: string;
++    values: Record<string, unknown>;
++  }
++  const rowsOf = async (ask: Ask, type: TypeName): Promise<Row[]> => {
++    const res = await ask('records.list', { typeId: TYPES[type], limit: 200 });
++    expect(res.status, JSON.stringify(res.data)).toBe(200);
++    return (res.data as { rows: Row[] }).rows;
++  };
++  const idsOf = async (ask: Ask, type: TypeName) => (await rowsOf(ask, type)).map((r) => r.id);
++  const linesOf = async (...ids: string[]) =>
++    (
++      await Promise.all(ids.map((id) => storedRows(w.a.ids.tenantId, 'rt_invoice_line', id)))
++    ).flatMap((rows) => rows.map((r) => r.id));
++  const taxesOf = async (...ids: string[]) =>
++    (
++      await Promise.all(ids.map((id) => storedRows(w.a.ids.tenantId, 'rt_invoice_tax', id)))
++    ).flatMap((rows) => rows.map((r) => r.id));
++
++  /** Exactly these invoices with their lines and taxes, by every way there is to read one. */
++  async function expectInvoices(ask: Ask, invoices: string[]): Promise<void> {
++    expect((await idsOf(ask, 'invoice')).sort()).toEqual([...invoices].sort());
++    expect((await idsOf(ask, 'line')).sort()).toEqual((await linesOf(...invoices)).sort());
++    expect((await idsOf(ask, 'tax')).sort()).toEqual((await taxesOf(...invoices)).sort());
++    const typeId = TYPES.invoice;
++    const never = newId();
++    const read = (type: string, id: string) => ask('records.get', { typeId: type, id });
++    const label = (id: string) => ask('records.labels', { typeId, ids: [id] });
++    const unknown = [await read(typeId, never), await label(never)];
++    const known = [sale.id, sale.note, sale.draft, other.id];
++    for (const id of [...known, b.open, b.draft, w.a.ids.invoiceId, w.a.ids.postedInvoiceId]) {
++      const got = [await read(typeId, id), await label(id)];
++      if (invoices.includes(id)) expect(got[0]?.data).toMatchObject({ id });
++      else expect(got, id).toEqual(unknown);
++    }
++    const { data } = await ask('records.totals', { typeId, measures: [{ fn: 'count' }] });
++    expect(data).toMatchObject({ groups: [{ values: [invoices.length] }] });
++    const stranger = invoices.includes(other.id) ? sale : other;
++    for (const [type, id] of [
++      ['line', stranger.line],
++      ['line', b.line],
++      ['company', stranger.customer],
++      ['company', b.company],
++      ['product', b.product],
++    ] as const) {
++      const got = await read(TYPES[type], id);
++      expect(got, type).toEqual(await read(TYPES[type], never));
++    }
++  }
++
++  /**
++   * What the company and its tax provider have between them is in no answer: not in a row, not in the
++   * configuration, and a question that names such a field is one that names no field.
++   */
++  async function expectNothingInternal(ask: Ask): Promise<void> {
++    const stored = [await invoiceOf(w.a, sale.id), await invoiceOf(w.a, sale.draft)];
++    const values = stored.flatMap((row) =>
++      ['tax_calculation_ref', 'tax_account_ref', 'tax_transaction_ref'].map((c) => row[c]),
++    );
++    const typeId = TYPES.invoice;
++    const answers = [
++      await ask('me'),
++      await ask('config'),
++      await ask('records.list', { typeId }),
++      await ask('records.get', { typeId, id: sale.id }),
++      await ask('records.computed', { typeId, ids: [sale.id, sale.draft] }),
++    ];
++    const text = JSON.stringify(answers);
++    for (const { status } of answers) expect(status, text.slice(0, 500)).toBe(200);
++    for (const hidden of [...INTERNAL, ...values.filter((v) => typeof v === 'string')]) {
++      expect(text).not.toContain(hidden);
++    }
++    // The control: the fields beside them are shown.
++    expect(text).toContain(fieldId('invoice', 'total'));
++    const list = 'records.list';
++    const using = (field: string): [string, Record<string, unknown>][] => [
++      [list, { filter: { v: 1, root: { op: 'empty', arg: { field } } } }],
++      [
++        list,
++        { filter: { v: 1, root: { op: 'eq', left: { field }, right: { value: ACCOUNT.a } } } },
++      ],
++      [list, { sort: [{ field, dir: 'asc' }] }],
++      ['records.totals', { groupBy: { field }, measures: [{ fn: 'count' }] }],
++      ['records.computed', { ids: [sale.id], fieldIds: [field] }],
++    ];
++    const answersTo = async (field: string) => {
++      const got: Answer[] = [];
++      for (const [path, query] of using(field)) got.push(await ask(path, { typeId, ...query }));
++      return got;
++    };
++    const unknown = newId();
++    const nothing = await answersTo(unknown);
++    // The last gives a record without the value, as for each field that is no computed one.
++    expect(nothing.map(({ status }) => status)).toEqual([422, 422, 422, 422, 200]);
++    for (const field of INTERNAL) {
++      const got = JSON.stringify(await answersTo(field));
++      expect(got.replaceAll(field, unknown)).toBe(JSON.stringify(nothing));
++    }
++    // The control: the same questions about a field of the buyer, a text too, are answered.
++    const shown = await answersTo(fieldId('invoice', 'buyer_region'));
++    expect(shown.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200]);
++  }
++  /** Nothing of B, and no member of A. */
++  async function expectNobody(ask: Ask): Promise<void> {
++    const answers = [await ask('me'), await ask('config')];
++    for (const type of ['invoice', 'line', 'tax'] as const) {
++      answers.push(await ask('records.list', { typeId: TYPES[type] }));
++    }
++    expect(leaksOf(answers, w.b)).toEqual([]);
++    const text = JSON.stringify(answers);
++    const { ownerId, memberId, spareId } = w.a.ids;
++    for (const id of [ownerId, memberId, spareId]) expect(text).not.toContain(id);
++  }
++
++  it('part 15 us-tax case 9: a person of the portal sees the invoices of the customer they stand for, and nothing that is between the company and its tax provider', async () => {
++    const before = await fingerprint(w.b);
++    const buyer = await session('customer', sale.customer);
++    await expectInvoices(buyer, [sale.id, sale.note, sale.draft]);
++    await expectNothingInternal(buyer);
++    await expectInvoices(await session('settled', sale.customer), [sale.id, sale.note]);
++    await expectInvoices(await session('customer', other.customer), [other.id]);
++    // Standing for a company of B shows nothing of B.
++    const nobody = await session('customer', b.company);
++    const seen = [];
++    for (const type of ['invoice', 'line', 'tax', 'company'] as const) {
++      seen.push(...(await idsOf(nobody, type)));
++    }
++    for (const id of [b.open, b.draft, b.line, b.company]) expect(seen).not.toContain(id);
++    // The control: a member of the company sees the four.
++    const row = await answered<Row>(w.a, 'records.get', { typeId: TYPES.invoice, id: sale.id });
++    expect(row.values[fieldId('invoice', 'tax_account_ref')]).toBe(ACCOUNT.a);
++    const waits = await answered<Row>(w.a, 'records.get', {
++      typeId: TYPES.invoice,
++      id: sale.draft,
++    });
++    expect(waits.values[fieldId('invoice', 'tax_state')]).toBe('waiting');
++    await unchangedB(before);
++  }, 60_000);
++
++  it('part 15 us-tax case 10: a public link to an invoice shows its own lines and tax rows, no other invoice, no credit note, nothing of B and no member', async () => {
++    const before = await fingerprint(w.b);
++    const link = byLink(token.invoice);
++    expect(await link('linkOpen')).toMatchObject({ status: 200 });
++    await expectInvoices(link, [sale.id]);
++    await expectNothingInternal(link);
++    await expectNobody(link);
++    const rows = await rowsOf(link, 'tax');
++    expect(rows.map((r) => r.values[fieldId('tax', 'jurisdiction_name')])).toContain('California');
++    // Not the customer either: the role of the link reads no company.
++    expect((await link('records.list', { typeId: TYPES.company })).status).toBe(404);
++    await unchangedB(before);
++  }, 60_000);
++
++  it('part 15 us-tax case 11: a public link to a customer shows the invoices of that customer the role allows, drafts only where it does, and never more', async () => {
++    const before = await fingerprint(w.b);
++    const [whole, settled] = [byLink(token.customer), byLink(token.settled)];
++    await expectInvoices(whole, [sale.id, sale.note, sale.draft]);
++    await expectInvoices(settled, [sale.id, sale.note]);
++    for (const link of [whole, settled]) {
++      expect(await idsOf(link, 'company')).toEqual([sale.customer]);
++      await expectNobody(link);
++    }
++    await expectNothingInternal(whole);
++    await unchangedB(before);
++  }, 60_000);
++});
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index 9c30eb7824..cfbb0afc53 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -3,7 +3,7 @@
+   "hash": "sha256",
+   "files": {
+     "docs/contracts/configuration.md": "dcee9f62ca066aec821cb803a50791297245c813748f75a534642d99ede6cca0",
+-    "docs/contracts/permissions.md": "1b3a000620b75154ac1b9374f478f521e3626a71c9360e3be3c0b210c7013a25",
++    "docs/contracts/permissions.md": "260eea43d211e3d3c2ccc42d9c0a4a91b8036766ccc2860128b98989fd242296",
+     "docs/contracts/records.md": "05d2d008949cf2612b0de9ba37b2c83f75010a6e4ae78623532f5ae6d1590447",
+     "docs/contracts/tenancy.md": "4eb2fc223d89f5eda1fb6bb019f38c786ab886162717c3f2ee20eb66f58a0e3d",
+     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",

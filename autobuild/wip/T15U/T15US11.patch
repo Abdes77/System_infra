@@ -249,10 +249,10 @@ index b3be58a939..df396b4771 100644
  | `invoicing` (feature `invoicing.core`) | `documents.credit` (`id`, `commandId`; the actions `post` and `create` of the invoice's type and `create` of its lines, change: makes the draft of a credit note of a posted invoice with all its lines, `FORBIDDEN` when a copied value is hidden from the caller; design part 15, 4.6) |
  | `invoicing` (feature `invoicing.core`) | `payments.list` (`documentId`; any member who may read the invoice, read: its payments, the newest day first, voided ones too; `FORBIDDEN` when its paid amount is hidden from them; design part 15, 4.6) |
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 029c52c7d9..8ab4d6c4ce 100644
+index 029c52c7d9..b4fd23137d 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18603,3 +18603,14 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -18603,3 +18603,15 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T15US10: the job registers no record reaction: it is started by `invoicing.tax.posted`, never by a saved record, and its `record.updated` comes from `rowEvents` in `setTaxTransactionRef`.
  - T15US10 (review): the provider has 15 of the 20 seconds of a run to answer (`ASK_MS`). A partial reversal is three calls and more, each with 10 seconds of its own, so a slow provider could take longer than a run may; the run was then cut off as `timeout`, and after 5 attempts within minutes the document stood among the failed jobs, though the provider was only slow. Now that is no answer, and the event comes again like in an outage; an answer that comes later is of the transaction the next try gets.
  - T15US10 (review): known limit, not changed here: the Stripe driver sends no `posted_at` with a recording (`encodeTaxRecord`), so Stripe takes the time of the recording for the period of the liability. A document recorded after the end of a month it was posted in (an outage, a failed job started again) stands one period later in Stripe's reports than in our books. The adapter is not this step's, its interface has no place for the time, and what Stripe accepts there (not before the tax date, not after now) cannot be tried without an account.
@@ -267,6 +267,7 @@ index 029c52c7d9..8ab4d6c4ce 100644
 +- T15US11: Q15.138: there is no workflow step `invoicing.post` in the code yet; the line for T15W's spec is in the step's report.
 +- T15US11: `packages/runtime/test/invoicing/invoicing.test.tsx` expected that `us-tax/totals.ts` answers nobody; `calculate.ts` uses it now, so it stands among the used rules, and none is left over.
 +- T15US11 (review): a quote is `FORBIDDEN`, before the provider is asked, for who does not see every line of the draft: `calculate` leaves such lines out, but a posting takes them all, so the quote was paid for, looked like the total of the invoice and was refused at the posting each time. A posted invoice of a provider is refused as well to who may not see `jurisdiction_level` alone: hidden, it read as "taxed by no jurisdiction".
++- T15US11: `quoteInvoice` counts the lines a rule hides from its caller through `lineCountOf` of `post.ts`, which may use `@erp/records/system`; `calculate.ts` does not import that module, so the allow-list of `packages/permissions/test/contract` stays as it is. The case of `payments.test.ts` (T15I) that looks for an amount in the log leaves the ids out: four digits stood in one by chance.
 diff --git a/packages/api-contract/src/contract/invoicing.ts b/packages/api-contract/src/contract/invoicing.ts
 index 1b8d2c770a..52e41786e6 100644
 --- a/packages/api-contract/src/contract/invoicing.ts
@@ -840,10 +841,10 @@ index 6b287cf8c2..a3d3b59dee 100644
    // is another one by then, but only when the call names it: without it there is no card, so nobody
    // confirms an amount they did not see.
 diff --git a/packages/server/src/invoicing/calculate.ts b/packages/server/src/invoicing/calculate.ts
-index 98e410da23..08ee19ec41 100644
+index 98e410da23..1703b1f226 100644
 --- a/packages/server/src/invoicing/calculate.ts
 +++ b/packages/server/src/invoicing/calculate.ts
-@@ -1,12 +1,20 @@
+@@ -1,12 +1,19 @@
  // `invoicing.documents.calculate` (design part 15, 4.6; Q15.63): what an invoice amounts to and
  // what stands against posting it, for one caller. Everything is read through the caller's own
 -// store, nothing is written and VIES is never asked. Server only.
@@ -852,7 +853,6 @@ index 98e410da23..08ee19ec41 100644
  import { ForbiddenError } from '@erp/db';
  import type { RecordRow } from '@erp/records';
  import { effectivePolicy } from '@erp/records/model';
-+import { systemPolicy } from '@erp/records/system';
  import type { TaxCategory } from '@erp/tax';
  import type { VatDeps } from '../finance/vat.ts';
 -import { type ComputedInvoice, exemptionTextOf, inOrder, taxPointOf } from './compute.ts';
@@ -866,15 +866,14 @@ index 98e410da23..08ee19ec41 100644
  import {
    columns,
    type InvoicingContext,
-@@ -22,7 +30,7 @@ import {
+@@ -20,6 +27,7 @@ import {
+   computeWithAnswer,
+   creditedInvoice,
    creditsProvided,
++  lineCountOf,
    sightOfCredited,
  } from './post.ts';
--import { rateText, rowsOf } from './rows.ts';
-+import { countLines, rateText, rowsOf } from './rows.ts';
- import type { TaxRow } from './tax-engine.ts';
- import {
-   askTaxProvider,
+ import { rateText, rowsOf } from './rows.ts';
 @@ -30,16 +38,23 @@ import {
    computeProviderInvoice,
  } from './tax-provider-engine.ts';
@@ -900,7 +899,7 @@ index 98e410da23..08ee19ec41 100644
  /**
   * The columns the answer is made of, read or shown. A caller who may not see one of them gets no
   * answer: a hidden figure is not computed anew, and a hidden value taken as empty would give
-@@ -101,6 +116,78 @@ function assertVisible(ctx: InvoicingContext, types: InvoicingTypes): void {
+@@ -101,6 +116,80 @@ function assertVisible(ctx: InvoicingContext, types: InvoicingTypes): void {
    }
  }
  
@@ -935,8 +934,10 @@ index 98e410da23..08ee19ec41 100644
 +): Promise<void> {
 +  // More than a document may have are not all read, and are refused without a question.
 +  if (seen > MAX_LINES) return;
-+  const as = { schema: ctx.schema, policy: systemPolicy(), actor: ctx.actor };
-+  if ((await ctx.db.read((tx) => countLines(tx, types, as, id))) > seen) throw new ForbiddenError();
++  const as = { schema: ctx.schema, actor: ctx.actor };
++  if ((await ctx.db.read((tx) => lineCountOf(tx, types, as, id))) > seen) {
++    throw new ForbiddenError();
++  }
 +}
 +
 +const jurisdictionsOf = (rows: readonly UsTaxRow[]): JurisdictionTotal[] =>
@@ -979,7 +980,7 @@ index 98e410da23..08ee19ec41 100644
  /** The figures a posted document was posted with. */
  function storedFigures(
    types: InvoicingTypes,
-@@ -110,6 +197,7 @@ function storedFigures(
+@@ -110,6 +199,7 @@ function storedFigures(
  ): CalculatedInvoice {
    const document = cellsOf(types.invoice, header);
    const total = document.money('total');
@@ -987,7 +988,7 @@ index 98e410da23..08ee19ec41 100644
    const figures = lines.map((row) => {
      const cells = cellsOf(types.line, row);
      return {
-@@ -145,6 +233,9 @@ function storedFigures(
+@@ -145,6 +235,9 @@ function storedFigures(
      netTotal: document.money('net_total')?.amount ?? null,
      taxTotal: document.money('tax_total')?.amount ?? null,
      total: total?.amount ?? null,
@@ -997,7 +998,7 @@ index 98e410da23..08ee19ec41 100644
      issues: [],
    };
  }
-@@ -172,42 +263,44 @@ function shownFigures(computed: ComputedProviderInvoice, language: string): Calc
+@@ -172,42 +265,44 @@ function shownFigures(computed: ComputedProviderInvoice, language: string): Calc
      taxTotal,
      total,
      taxPending,
@@ -1067,7 +1068,7 @@ index 98e410da23..08ee19ec41 100644
  }
  
  /**
-@@ -216,10 +309,51 @@ async function providerFigures(
+@@ -216,10 +311,51 @@ async function providerFigures(
   * figure or a value behind it is hidden from the caller, on a credit note also of what it credits.
   * Lines a rule hides are not in the answer.
   */
@@ -1120,7 +1121,7 @@ index 98e410da23..08ee19ec41 100644
  ): Promise<CalculatedInvoice> {
    const types = requireInvoicingTypes(ctx.schema);
    const [header] = await ctx.store.getMany(types.invoice.id, [id]);
-@@ -227,7 +361,13 @@ export async function calculateInvoice(
+@@ -227,7 +363,13 @@ export async function calculateInvoice(
    assertVisible(ctx, types);
    const lines = await rowsOf(ctx.store, types.line, header.id);
    if (cellsOf(types.invoice, header).text('status') !== 'draft') {
@@ -1135,7 +1136,7 @@ index 98e410da23..08ee19ec41 100644
    }
    // A credit note repeats the tax of its invoice. That is read as the posting reads it, whole; the
    // caller gets figures made of it only when they may see all of it.
-@@ -256,11 +396,18 @@ export async function calculateInvoice(
+@@ -256,11 +398,18 @@ export async function calculateInvoice(
      ...figures,
      lines: figures.lines.map(({ id }) => ({ id, ...NO_FIGURES })),
      ...NO_TOTALS,
@@ -1156,6 +1157,28 @@ index 98e410da23..08ee19ec41 100644
    }
    const answer = await computeDocument(types, header, source, loaded, (credited) => ({
      ...loaded.input,
+diff --git a/packages/server/src/invoicing/post.ts b/packages/server/src/invoicing/post.ts
+index 7b1512c166..0f69b0f8a0 100644
+--- a/packages/server/src/invoicing/post.ts
++++ b/packages/server/src/invoicing/post.ts
+@@ -343,6 +343,17 @@ export interface CreditSource {
+ /** A page of ids in one filter. */
+ const IDS = 100;
+ 
++/**
++ * How many lines the document `id` has, those a rule hides from the caller too. A number to compare
++ * with what the caller sees, never shown: `quoteInvoice` asks nothing for a document it holds in part.
++ */
++export const lineCountOf = (
++  tx: TenantReadTx,
++  types: InvoicingTypes,
++  as: Omit<ReadAs, 'policy'>,
++  id: string,
++): Promise<number> => countLines(tx, types, { ...as, policy: systemPolicy() }, id);
++
+ /**
+  * The invoice the credit note `header` credits, read on `tx` with every value: its tax as it was
+  * posted, and the tax rows of its posted credit notes. Null when there is none. Under the invoice's
 diff --git a/packages/server/src/invoicing/recalc.ts b/packages/server/src/invoicing/recalc.ts
 index b4e72ddedc..25001b6f49 100644
 --- a/packages/server/src/invoicing/recalc.ts
@@ -1407,6 +1430,23 @@ index 6cf0255033..e6c3870149 100644
        'knowledge.sources.add',
        'knowledge.sources.crawl',
        'voice.speak',
+diff --git a/packages/server/test/invoicing/payments.test.ts b/packages/server/test/invoicing/payments.test.ts
+index 666dc1ed4c..30648323d4 100644
+--- a/packages/server/test/invoicing/payments.test.ts
++++ b/packages/server/test/invoicing/payments.test.ts
+@@ -624,7 +624,11 @@ describe('who may record and void', () => {
+     await setUserRoles(w.ws.db, w.ctx.actor, w.ws.mover.userId, [NO_PAID.id]);
+     const cut = await read(w.ws.mover.session);
+     expect(cut).toContain(id);
+-    for (const secret of [paid, open, '4321']) expect(cut).not.toContain(secret);
++    for (const secret of [paid, open]) expect(cut).not.toContain(secret);
++    // The amount is looked for beside the ids: four digits stand in one of them by chance.
++    const id36 = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
++    expect(whole.replace(id36, '')).toContain('4321');
++    expect(cut.replace(id36, '')).not.toContain('4321');
+   });
+ });
+ 
 diff --git a/packages/server/test/invoicing/us-tax/calculate.test.ts b/packages/server/test/invoicing/us-tax/calculate.test.ts
 new file mode 100644
 index 0000000000..e8150e550d
