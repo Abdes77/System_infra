@@ -5,8 +5,10 @@
 // as it was, not computed; `scheduling` came later, with the page of TUI17, which had no entry, as did
 // `legal-entities`, `currencies` and `imports` with those of TUI06, `voice` with that of TAS3,
 // `shared` with that of TAS5, `usage` and `modules` with those of TUI08, and `channels`, `ai-replies`
-// and `knowledge` with those of TUI18.
+// and `knowledge` with those of TUI18. The menu entry `approvals` (TUI04S11) is every member's with
+// `workflows.approvals`, with the number of the approvals that wait for them.
 import type { FeatureKey } from '@erp/config';
+import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setPublicPlansForTests } from '../../src/shell/plans.ts';
@@ -47,6 +49,7 @@ const KEYS = [
   'assistant.share',
   'device.copy',
   'ai.chat',
+  'workflows.approvals',
 ] as const satisfies readonly FeatureKey[];
 type Key = (typeof KEYS)[number];
 
@@ -81,6 +84,14 @@ const ROWS: Row[] = [
   ['only assistant.share', ['assistant.share'], '', 'members usage shared', false],
   ['only device.copy', ['device.copy'], '', 'members usage device', false],
   ['only ai.chat', ['ai.chat'], '', 'members usage', true],
+  ['only workflows.approvals', ['workflows.approvals'], '', 'members usage', false],
+  [
+    'all but workflows.approvals',
+    without('workflows.approvals'),
+    'builder',
+    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
+    true,
+  ],
   [
     'all but builder',
     without('builder'),
@@ -263,8 +274,11 @@ describe('me.get shell', () => {
         ).toEqual({
           user: admin ? user : '',
           settings: admin ? settings : own,
-          // No "Settings" for a member who has none.
-          menu: admin || own !== '' ? 'settings' : '',
+          // "Approvals" for every member; no "Settings" for a member who has none.
+          menu: [
+            ...(on.includes('workflows.approvals') ? ['approvals'] : []),
+            ...(admin || own !== '' ? ['settings'] : []),
+          ].join(' '),
           numbers: [],
           ask,
         });
@@ -283,7 +297,7 @@ describe('me.get shell', () => {
       expect([keysOf(shell.user), keysOf(shell.settings), keysOf(shell.menu)], set).toEqual([
         user,
         settings,
-        settings === '' ? '' : 'settings',
+        settings === '' ? 'approvals' : 'approvals settings',
       ]);
     }
   }, 60_000);
@@ -323,6 +337,12 @@ describe('me.get shell', () => {
       ],
       menu: [
         {
+          key: 'approvals',
+          labelKey: 'workflows:approvals.menu',
+          to: '/approvals',
+          icon: 'clipboard-list',
+        },
+        {
           key: 'settings',
           labelKey: 'shell:settings.menu',
           to: '/settings',
@@ -334,6 +354,49 @@ describe('me.get shell', () => {
       ask: true,
     });
   });
+
+  it('counts at "Approvals" what waits for each role, and draws no number without one', async () => {
+    await overrideFeatures(g.ws.tenantId, states(KEYS));
+    const app = freshApp();
+    const asOwner = (sql: string, params: unknown[]) =>
+      withConn('migrator', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [g.ws.tenantId]);
+        await c.query(sql, params);
+        await c.query('commit');
+      });
+    const id = newId();
+    for (const role of ROLE_NAMES) {
+      const { session, userId } = g.ws.members[role];
+      const numbers = async () => (await shellAnswer(session, g.ws.host, app)).numbers;
+      expect(await numbers(), role).toEqual([]);
+      await asOwner(
+        `insert into tenant.workflow_approvals
+           (tenant_id, id, run_id, step_run_id, workflow_id, title, mode)
+         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, '{"en":"A"}', 'any')`,
+        [g.ws.tenantId, id, newId(), newId(), newId()],
+      );
+      await asOwner(
+        `insert into tenant.workflow_approval_assignees (tenant_id, approval_id, user_id, added_by)
+         values ($1::uuid, $2::uuid, $3::uuid, 'step')`,
+        [g.ws.tenantId, id, userId],
+      );
+      try {
+        expect(await numbers(), role).toEqual([
+          { key: 'approvals', count: 1, textKey: 'workflows:approvals.count' },
+        ]);
+      } finally {
+        await asOwner(
+          'delete from tenant.workflow_approval_assignees where tenant_id = $1::uuid and approval_id = $2::uuid',
+          [g.ws.tenantId, id],
+        );
+        await asOwner(
+          'delete from tenant.workflow_approvals where tenant_id = $1::uuid and id = $2::uuid',
+          [g.ws.tenantId, id],
+        );
+      }
+    }
+  }, 60_000);
 
   it('is the same in device.open', async () => {
     await overrideFeatures(g.ws.tenantId, states(KEYS));
@@ -368,7 +431,7 @@ describe('me.get shell', () => {
       await overdue(15);
       const readOnly = await meOf(session, g.ws.host);
       expect(readOnly.locked).toBe(false);
-      expect(keysOf(readOnly.shell?.menu ?? [])).toBe('settings');
+      expect(keysOf(readOnly.shell?.menu ?? [])).toBe('approvals settings');
     } finally {
       await overdue(null);
     }

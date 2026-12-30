@@ -5549,6 +5549,71 @@
       "failed": "Failed",
       "skipped": "Skipped",
       "cancelled": "Cancelled"
+    },
+    "approvals": {
+      "menu": "Approvals",
+      "count_one": "{{count}} approval waiting",
+      "count_other": "{{count}} approvals waiting",
+      "title": "Approvals",
+      "help": "What a workflow asks you to decide.",
+      "loading": "Loading approvals…",
+      "tabs": {
+        "label": "Which approvals",
+        "open": "Open",
+        "decided": "Decided"
+      },
+      "empty": {
+        "open": "Nothing waits for you.",
+        "decided": "Nothing is decided yet."
+      },
+      "columns": {
+        "title": "About",
+        "workflow": "Workflow",
+        "record": "Record",
+        "asked": "Asked on",
+        "due": "Due",
+        "state": "State",
+        "mine": "Your decision"
+      },
+      "overdue": "Overdue",
+      "state": {
+        "open": "Waiting",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "cancelled": "Cancelled"
+      },
+      "decision": {
+        "approve": "Approved",
+        "reject": "Rejected",
+        "pending": "Not decided yet",
+        "none": "Did not decide"
+      },
+      "loadMore": "Load more",
+      "loadMoreFailed": "More could not be loaded.",
+      "untitled": "Approval",
+      "untitledRecord": "Record without a name",
+      "about": "About this approval",
+      "assignees": "Who was asked",
+      "you": "{{name}} (you)",
+      "someone": "Someone",
+      "stopped": "The workflow was stopped, so nothing has to be decided.",
+      "decidedBy": "Decided by {{names}}.",
+      "waiting": "You have decided. The others have not all answered yet.",
+      "comment": {
+        "label": "Comment (optional)",
+        "hint": "The others who were asked can read it.",
+        "used": "{{used}} of {{max}} characters"
+      },
+      "approve": "Approve",
+      "reject": "Reject",
+      "confirm": {
+        "title": "Reject this approval?",
+        "text": "Your rejection cannot be taken back."
+      },
+      "done": {
+        "approve": "You approved it.",
+        "reject": "You rejected it."
+      }
     }
   },
   "print": {

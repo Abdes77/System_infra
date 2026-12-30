@@ -22,6 +22,7 @@ import { listPeople } from '../notifications/people.ts';
 import { readUserSettings } from '../notifications/prefs.ts';
 import { pickText, UNKNOWN_ACTOR } from '../notifications/render.ts';
 import { notificationText } from '../notifications/text.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import {
   ApprovalConflictError,
   type ApprovalSummary,
@@ -34,6 +35,20 @@ import { textIn } from '../workflows/render.ts';
 import { impl } from './base.ts';
 import { readOnlyPreview } from './preview-guard.ts';
 import { mapped } from './records.ts';
+
+registerShellEntries({
+  key: 'approvals',
+  place: 'menu',
+  labelKey: 'workflows:approvals.menu',
+  opens: { route: '/approvals' },
+  feature: 'workflows.approvals',
+  order: 40,
+  icon: 'clipboard-list',
+  number: {
+    textKey: 'workflows:approvals.count',
+    count: (_ctx, known) => known.approvalsOpen ?? 0,
+  },
+});
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 

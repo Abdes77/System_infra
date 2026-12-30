@@ -1,9 +1,11 @@
 // `me.shell` as the server answers it for a test's user: the entries of the settings pages, each
 // only with its feature and grant (`null`: every member) (packages/server/src/procedures/*.ts), and the menu entry
-// "Settings" while the list is not empty.
+// "Settings" while the list is not empty; the menu entry "Approvals" with `workflows.approvals`,
+// for every member, with the number `me.approvals.open` when it is over 0.
 interface Who {
   features: readonly string[];
   grants: Readonly<Record<string, boolean>>;
+  approvals?: { open: number };
 }
 
 const SETTINGS = [
@@ -45,23 +47,39 @@ const SETTINGS = [
   ['device', 'device:menu', '/settings/device', 'device.copy', 'customize'],
 ] as const;
 
-export function shellFor({ features, grants }: Who) {
+export function shellFor({ features, grants, approvals }: Who) {
   const settings = SETTINGS.flatMap(([key, labelKey, to, feature, grant]) =>
     (feature === 'core' || features.includes(feature)) && (grant === null || grants[grant] === true)
       ? [{ key, labelKey, to }]
       : [],
   );
-  const menu = settings.length
-    ? [
-        {
-          key: 'settings',
-          labelKey: 'shell:settings.menu',
-          to: '/settings',
-          group: 'admin' as const,
-        },
-      ]
-    : [];
-  return { user: [], settings, menu, numbers: [], ask: false };
+  const asked = features.includes('workflows.approvals');
+  const menu = [
+    ...(asked
+      ? [
+          {
+            key: 'approvals',
+            labelKey: 'workflows:approvals.menu',
+            to: '/approvals',
+            icon: 'clipboard-list' as const,
+          },
+        ]
+      : []),
+    ...(settings.length
+      ? [
+          {
+            key: 'settings',
+            labelKey: 'shell:settings.menu',
+            to: '/settings',
+            group: 'admin' as const,
+          },
+        ]
+      : []),
+  ];
+  const open = asked ? (approvals?.open ?? 0) : 0;
+  const numbers =
+    open > 0 ? [{ key: 'approvals', count: open, textKey: 'workflows:approvals.count' }] : [];
+  return { user: [], settings, menu, numbers, ask: false };
 }
 
 /** The `me` with the `shell` the server would answer for it. */
