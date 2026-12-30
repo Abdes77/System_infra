@@ -3,7 +3,8 @@ STATUS: DONE
 # TWS11S06b · Pictures: hide, remove, make room, and count them as stored
 
 Full local run on 052c6c193a (22:21 to 23:50 UTC, 29 December 2026, 4 CPUs, 0 tenants before, 6,399 after): exit 1 in 5,356 s; 147,072 tests passed, 2 failed: html.test.ts by time (repaired in this step) and packages/server/test/sites/door/review-order41.test.ts, a file of TWS18 (rules.test.ts adds a rule named `constructor` to a list both files share in one worker; passes by itself; reported).
-GITHUB-RUN: to be filled in by the coordinator
+GitHub's run on the draft pull request 293 (7da09908a4): cancelled by rule after more than 20 minutes of waiting for machines; 2 of 13 jobs had ended, green. It proves nothing.
+Full local run on 861c59e908 (main 79c123d8e2; 02:16 to 03:41 UTC, 30 December 2026, 4 CPUs): exit 1 in 5,076 s; 148,484 tests passed, 1 failed: packages/ads-wire-google/test/media.test.ts, whose own helper overflows the stack on a large image (main's test, known; repaired by d4d0c906cd, taken in after this run).
 
 **Open when this was written:** the `Verify:` line of the common file does not stand here, because no full run was green yet; the coordinator proves the tree with the run on GitHub. The independent review (procedures, deletion of files, rule 9) has not been made either.
 
