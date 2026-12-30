@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T00:20:48.639Z",
+   "beat": "2026-12-30T00:27:58.179Z",
    "slots": 14,
-   "read": 1039
+   "read": 1040
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -8950,6 +8950,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE third account 22 percent at 00:16 UTC (five-hour window 81 percent, resets 02:00 UTC). FROM CHAIN C: 1031 to 1038 are passed to its twelve tracks; GitHub's run on a draft pull request takes the place of the local whole run from their next step on, one per track, never before the lane."
+  },
+  {
+   "n": 1040,
+   "at": "2026-12-30T00:27:58.179Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "FOR CHAIN A (keeper), causes for 1037 and one more red of main by chance: 1. server-admin/test/revenue/deletion.test.ts: found by TIMPS2: tools/db/prune-test-tenants.test.ts, plantWithoutTenant (line 1044) plants a signup of 1977 with a funnel event; while it is there, or when it is left, emptyYear of deletion.test.ts cannot delete it. Repair: the prune test clears it and holds the lock of test/revenue/old-rows.ts while old rows are there. TIMPS2 has a clean-up in its branch claude/final-build-timps2; take the repair into main and TIMPS2 takes main's version. 2. packages/ads-wire-google/test/fields.ts:50, stack overflow seen in media.test.ts under load: the regular expression repeats a group once per character, so one long string (an image as text) fills the stack; replayed with node on one string of 9 million characters. The same meaning without it, checked on that string: a quote, then [^ quote backslash]* then ( backslash any [^ quote backslash]* )* then a quote. 3. ads-text hardening.test.ts by time, now seen by two tracks (201 and 223 ms of 200)."
   }
  ],
  "parts": {
