@@ -63,6 +63,7 @@ import {
 } from '@erp/workflow';
 import { accessFor, PREVIEW_HEADER, previewOptions } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { callerHolder, NOBODY } from '../workflows/caller-holder.ts';
 import { draftPolicy } from '../workflows/draft-policy.ts';
 import { workflowLimitsOf } from '../workflows/limits.ts';
@@ -86,6 +87,18 @@ import { localeOf, namesOf, readableRecords, workflowNames } from './approvals.t
 import { impl } from './base.ts';
 import { draftWithLayers } from './builder.ts';
 import { readOnlyPreview } from './preview-guard.ts';
+
+registerShellEntries({
+  key: 'workflows',
+  place: 'settings',
+  labelKey: 'workflows:menu',
+  opens: { route: '/settings/workflows' },
+  feature: 'workflows.core',
+  right: 'config.edit.workflows',
+  order: 96,
+  icon: 'workflow',
+  soldApart: { aboutKey: 'workflows:about' },
+});
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 type Hidden = (typeId: string, fieldId: string) => boolean;

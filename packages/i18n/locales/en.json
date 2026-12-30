@@ -5614,6 +5614,206 @@
         "approve": "You approved it.",
         "reject": "You rejected it."
       }
+    },
+    "menu": "Workflows",
+    "about": "Workflows do recurring steps for you: when something changes, at a set time, at a button or on a call from another system. Here you see what ran and what failed, and can stop it.",
+    "settings": {
+      "title": "Workflows",
+      "help": "What ran, what failed, and what is used of your plan's limits.",
+      "loading": "Loading workflows…",
+      "builder": "Open the builder",
+      "stale": "The list could not be read again, so what you see may be old.",
+      "usage": {
+        "title": "Used of your plan's limits",
+        "value": {
+          "free": "{{used}} of {{limit}}",
+          "near": "{{used}} of {{limit}}, nearly used up",
+          "full": "{{used}} of {{limit}}, limit reached",
+          "over": "{{used}} of {{limit}}, over the limit",
+          "none": "{{used}} of {{limit}}, none allowed"
+        },
+        "runs": {
+          "label": "Runs this month",
+          "then": "At the limit a run is not started."
+        },
+        "calls": {
+          "label": "Calls to connected systems this month",
+          "then": "At the limit a step that calls a connected system fails."
+        },
+        "emails": {
+          "label": "Emails sent today",
+          "then": "At the limit a step that sends an email fails."
+        },
+        "active": {
+          "label": "Enabled workflows",
+          "then": "At the limit publishing one more enabled workflow is refused.",
+          "over": "Over the limit nothing can be published until enough workflows are turned off."
+        },
+        "skipped": {
+          "limit": "Not started this month because of the limit: {{number}}",
+          "chain": "Stopped this month because too many workflows started each other in a chain: {{number}}"
+        }
+      },
+      "list": {
+        "title": "Published workflows",
+        "empty": "No workflow is published."
+      },
+      "columns": {
+        "name": "Workflow",
+        "trigger": "Starts by",
+        "state": "State",
+        "runs": "Runs, 7 days",
+        "failed": "Failed, 7 days",
+        "open": "Open runs",
+        "actions": "Actions"
+      },
+      "trigger": {
+        "record": "A change to a record",
+        "schedule": "A schedule",
+        "button": "A button",
+        "webhook": "An incoming call"
+      },
+      "on": "On",
+      "off": "Off",
+      "card": {
+        "runs": "Runs in 7 days: {{number}}",
+        "failed": "Failed in 7 days: {{number}}",
+        "open": "Open runs: {{number}}",
+        "runsOf": "Runs in 7 days: {{number}}, {{name}}",
+        "failedOf": "Failed in 7 days: {{number}}, {{name}}"
+      },
+      "actions": "Actions for {{name}}",
+      "cancel": {
+        "action": "Cancel all open runs",
+        "title": "Cancel all open runs of {{name}}?",
+        "text_one": "{{number}} open run is cancelled, and the approvals it waits for. What earlier steps did stays.",
+        "text_other": "{{number}} open runs are cancelled, and the approvals they wait for. What earlier steps did stays.",
+        "keep": "Keep them",
+        "busy": "Cancelling…",
+        "done_one": "{{number}} run of {{name}} cancelled.",
+        "done_other": "{{number}} runs of {{name}} cancelled.",
+        "none": "No run of {{name}} was left to cancel: they had ended meanwhile."
+      }
+    },
+    "addresses": {
+      "action": "Addresses",
+      "title": "Incoming addresses of {{name}}",
+      "help": "Another system starts this workflow by a signed call to one of its addresses.",
+      "once": "The secret of an address is shown once, right after it is made or replaced. If you reload the page before you have copied it, it is lost.",
+      "off": "Incoming calls are not switched on for this workspace.",
+      "gone": "This workflow is not published, or it is not started by an incoming call.",
+      "none": "This workflow has no address yet.",
+      "stale": "The addresses could not be read again, so they are not shown.",
+      "new": "New address",
+      "working": "Working…",
+      "made": "Made:",
+      "changed": "Secret changed:",
+      "removedMark": "Removed",
+      "removed": "Address removed.",
+      "copyAddress": "Copy the address",
+      "rotate": {
+        "action": "New secret",
+        "title": "Make a new secret?",
+        "text": "The old secret of {{url}} stops at once. Calls signed with it are refused until the other system has the new one."
+      },
+      "remove": {
+        "action": "Remove",
+        "title": "Remove this address?",
+        "text": "Every call to {{url}} is refused from now on. This cannot be undone."
+      },
+      "secret": {
+        "title": "Copy the secret now",
+        "warning": "This is the only time the secret is shown. If you reload or leave the page before you have copied it, it is lost and you need a new one.",
+        "address": "Address",
+        "value": "Secret",
+        "copy": "Copy the secret",
+        "done": "I have copied it"
+      },
+      "recipe": {
+        "title": "How the other system signs a call",
+        "send": "Send a POST with a JSON object of at most 64 kB.",
+        "header": "Sign each call with this header, the HMAC keyed with the secret:",
+        "time": "The time may differ from the server's by 300 seconds at most, and each signature is accepted once.",
+        "answers": "A started run is answered with 202 and its runId. A refused call is answered with 404, without a reason; a body over 64 kB with 413, and more than 120 calls a minute to the address with 429.",
+        "example": "An example with curl. Put the secret where it says <secret>."
+      }
+    },
+    "runs": {
+      "title": "Runs",
+      "help": "What your workflows did, newest first.",
+      "loading": "Loading the runs…",
+      "back": "All workflows",
+      "list": "Runs",
+      "filter": {
+        "workflow": "Workflow",
+        "allWorkflows": "All workflows",
+        "status": "Status",
+        "all": "All",
+        "gone": "A workflow that is no longer published",
+        "goneNamed": "{{name}} (no longer published)",
+        "unknown": "A workflow whose name could not be read",
+        "failed": "The workflows to choose from could not be loaded."
+      },
+      "columns": {
+        "workflow": "Workflow",
+        "startedBy": "Started by",
+        "record": "Record",
+        "status": "Status",
+        "started": "Started",
+        "duration": "Duration",
+        "error": "Problem"
+      },
+      "open": "Open the run of {{name}}, started {{time}}",
+      "none": "No workflow has run yet.",
+      "noneFiltered": "No run fits these filters.",
+      "loadMore": "Load more",
+      "loadMoreFailed": "More could not be loaded.",
+      "stale": "This could not be read again, so it may be old.",
+      "paused": "Waits until the workspace can write again",
+      "unknownError": "The run stopped with a problem we cannot name",
+      "one": "Run of {{name}}",
+      "oneUnnamed": "One run",
+      "oneHelp": "Its steps in the order they ran.",
+      "gone": "This run is no longer there.",
+      "steps": "Steps",
+      "noSteps": "No step has run yet.",
+      "wakes": "Goes on at",
+      "working": "Working…",
+      "cancel": {
+        "action": "Cancel run",
+        "title": "Cancel this run?",
+        "text": "It stops here, and an approval it waits for is dropped. What earlier steps did stays.",
+        "keep": "Keep running"
+      },
+      "retry": {
+        "text": "It goes on at the step that failed. What earlier steps did stays.",
+        "textSends": "It goes on at the step that failed, and sends now what was not sent. What earlier steps did stays."
+      },
+      "said": {
+        "done": "The run was cancelled.",
+        "over": "This run was already over. Nothing was cancelled.",
+        "again": "The run goes on again."
+      },
+      "output": {
+        "branch": {
+          "then": "Took the path “If true”.",
+          "else": "Took the path “Otherwise”."
+        },
+        "decision": {
+          "approved": "Approved.",
+          "rejected": "Rejected."
+        },
+        "asked": "People were asked to approve.",
+        "recordWritten": "The record was written.",
+        "recordLeft": "The record was left as it was.",
+        "emailSent": "The e-mail was sent.",
+        "emailNobody": "There was nobody to send it to, so no e-mail was sent.",
+        "emailNotSent": "The e-mail did not go to every address.",
+        "http": "The outside system answered with HTTP status {{status}}.",
+        "waited": "Waited.",
+        "notWaited": "Did not need to wait.",
+        "ai": "Answered; the answer is not shown here."
+      }
     }
   },
   "print": {

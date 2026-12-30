@@ -42,6 +42,7 @@ const SETTINGS = [
   ['ai-replies', 'channels:menu.ai', '/settings/ai-replies', 'inbox.ai.reply', 'customize'],
   ['scheduling', 'meetings:settings.title', '/settings/scheduling', 'schedule.core', 'customize'],
   ['knowledge', 'channels:menu.knowledge', '/settings/knowledge', 'knowledge.core', 'customize'],
+  ['workflows', 'workflows:menu', '/settings/workflows', 'workflows.core', 'config.edit.workflows'],
   ['voice', 'assistant:voice.page.menu', '/settings/voice', 'assistant.voice', null],
   ['shared', 'sharing:own.title', '/settings/shared', 'assistant.share', null],
   ['device', 'device:menu', '/settings/device', 'device.copy', 'customize'],

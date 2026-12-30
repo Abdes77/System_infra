@@ -93,16 +93,20 @@ export function Duration({ from, to }: { from: string | null; to: string | null 
 export function AppLink({
   href,
   className,
+  label,
   children,
 }: {
   href: string;
   className?: string;
+  /** What a screen reader calls it, where the text alone does not say which one it is. */
+  label?: string;
   children: ReactNode;
 }) {
   const router = useRouter();
   return (
     <a
       href={href}
+      aria-label={label}
       className={cn(
         'underline underline-offset-4 max-sm:inline-flex max-sm:min-h-10 max-sm:items-center',
         className,
