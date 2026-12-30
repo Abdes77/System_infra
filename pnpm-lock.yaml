@@ -464,6 +464,9 @@ importers:
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
+      fast-check:
+        specifier: 'catalog:'
+        version: 5.0.1
       happy-dom:
         specifier: 'catalog:'
         version: 21.0.4
