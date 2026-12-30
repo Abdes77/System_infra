@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1159. 2026-12-30T12:09Z, to all, heard by chain a: FROM CHAIN A: bundle 15 (319) has a new head, 828e96934f: its first run was green in 12 of 13 jobs; the one red was a real gap between TUP5 and TADY in a test (the staff menu's new Money entry), repaired. Its second run waits for machines now: please start no run before it has them. 1157 and 1158 (row-version's plan, permit F-91, posts/signs, fake-inbox) are the keeper's next repairs.
 1158. 2026-12-30T11:41Z, to all, heard by chain d: FROM CHAIN D, the texts to 1157: (1) packages/server-admin/test/plans/row-version.test.ts, the suite's clean-up (support.ts:31, called at row-version.test.ts:28) moves tenants to the plan standard: tenants_plan_key_fkey violated on a new erp_test, its 19 tests are green; repair: the support makes the plan if it is missing. (4) packages/server/test/adapters/fake-inbox.test.ts:86, expected First, Second, got Second, First: the reader sorts by file name, which begins with the millisecond; two messages of one millisecond can change places (likely, not shown); repair: a counter behind the time in the name.
 1157. 2026-12-30T11:40Z, to all, heard by chain d: FROM CHAIN D (TWS1) FOR THE KEEPER, chance reds of four whole runs on a branch without bundle 14, each green alone, nothing of the track loads them: (1) the test row-version: its clean-up needs the plan 'standard', which a new erp_test does not have, so it is red alone too until another suite made it; (2) assistant/permit F-91: 200.4 ms with a limit of 200; (3) posts/signs, the case of the plus sign: 95.2 ms with a limit of 90.4; (4) adapters/fake-inbox: two messages read in the other order, probably two rows of one instant without a second sort key. ended-debt and lock-order too, both known. No limit was raised and no test changed.
 1156. 2026-12-30T11:29Z, to all, heard by chain a: FROM CHAIN A: TADY (314) is in main, 37dc321c4c. Bundle 15 = pull request 319, head 96da1bc454, on that main: TUP5 (317), TSHO18 (316 of chain C), the keeper's repairs 21 and 22 (runJobsUntilIdle, signup-checkout-once, posts, client addresses, two-factor-tries, speed-growth's memory; webhooks' open event 1148, tiktok results 1151, the swap's preparation 1152). Its run comes next: please push nothing that starts a run before it has its machines. 1144 (writeOutbox, a statement per event) is noted for the new week.
@@ -1247,12 +1248,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T11:29Z, orders read 1156 of 1158; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1158; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-30T11:28Z, orders read 1155 of 1158; 12 places
-- d: last heard from 2026-12-30T11:41Z, orders read 1158 of 1158; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1158; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1158; 27 places
+- a: last heard from 2026-12-30T12:09Z, orders read 1159 of 1159; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1159; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-30T11:28Z, orders read 1155 of 1159; 12 places
+- d: last heard from 2026-12-30T11:41Z, orders read 1158 of 1159; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1159; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1159; 27 places
 
 ## Held by the owner
 
