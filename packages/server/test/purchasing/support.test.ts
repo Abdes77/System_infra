@@ -263,6 +263,19 @@ describe('the check of the order counters (KP3)', () => {
     await expectConsistentOrders(t);
   });
 
+  it('names a line whose counter is no number, and goes on with the other orders', async () => {
+    for (const column of ['invoiced_quantity', 'cancelled_quantity']) {
+      const { t, o } = await received();
+      const other = await order(t, [5]);
+      await setLine(t, o.lines[0], `${column} = 'NaN'`);
+      await setOrder(t, other.id, "receipt_state = 'full'");
+      expect(await orderDifferences(t), column).toEqual([
+        onLine(o.lines[0], column, 'NaN', 'a quantity'),
+        onOrder(other.id, 'receipt_state', 'full', 'none'),
+      ]);
+    }
+  });
+
   it('finds a posted receipt on a draft order', async () => {
     const t = await tenant();
     const o = await order(t, [5], 'draft');
