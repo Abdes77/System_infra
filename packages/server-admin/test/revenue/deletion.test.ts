@@ -50,7 +50,8 @@ vi.mock('@erp/server', async (importOriginal) => ({
 useFakeInbox();
 
 const DAY = 86_400_000;
-const T0 = Date.now() + 400 * DAY;
+// At noon: a warning that goes out in the last minutes of a UTC day moves the deletion a day on.
+const T0 = Math.floor(Date.now() / DAY + 400) * DAY + DAY / 2;
 /** When the automatic deletions of this file are due. */
 const DUE = T0 + 7 * DAY;
 const PAID = new Date('2026-12-01T10:00:00.000Z');

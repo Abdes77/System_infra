@@ -84,6 +84,56 @@ copy of the template takes 95 ms.
 
 Beside these stands the number of workers: it makes no work, but leaves 1.8 CPUs idle.
 
-## Failures of this run
+## What was repaired, and the same run again
 
-145,000 cases, 9 failed and one worker ended. All of them pass alone; what each was is below the measurement after the repairs.
+| Repair | Where | Measured by itself |
+| --- | --- | --- |
+| Compiled code is kept between processes (`NODE_COMPILE_CACHE`) | `vitest.config.ts` | five isolated files, three pairs in turn: 19.2 s -> 18.4 s, about 0.3 s of a worker for each process |
+| `date-fns` by its own files | `packages/intake` | loading it: 0.58 -> 0.18 s |
+| Stripe's client does not pause in the set-up of the 100 rounds | `payments-cancel.test.ts` | the file: 151.5 -> 35.3 s |
+| PostgreSQL's own `psql` | `tools/db/lib.mjs` | a call: 39.5 -> 11.2 ms alone; in the whole run still 43 ms (53 before, in the smaller set) |
+
+| Whole run | Before | After |
+| --- | --- | --- |
+| Wall time | 5,691 s | **5,912 s** |
+| Start and import, seconds of a worker | 1,891 | 2,013 |
+| Hooks | 982 | 1,078 |
+| Cases | 8,920 | 9,354 |
+| Waiting for PostgreSQL | 2,961 | 3,181 |
+| Timers | 905 | 837 |
+
+**The whole run did not get faster.** The second one was 4 % slower. Nearly every file took longer, also those
+the repairs do not touch: the median of the pure CPU project `browser` is 1.11 times the first run, of `node` 1.16. The
+second run also had another order (the first had no earlier durations to sort by). Whether the machine was slower or the
+order plays a part was not separated. The compile cache is not the cause: three pairs over four packages of `browser` in turn
+gave 17.2 s without and 16.8 s with it. Added up, the repairs are worth about 300 to 400 seconds of a worker, some
+3 minutes of 95, which is less than two runs differ here.
+
+So: no single cause can be taken away that would bring this run near 55 minutes. What is left is the number of tests and
+the CPUs that stand idle.
+
+## Failures of the two runs
+
+Neither run was green. After the second one only `deletion.test.ts` changed again; that tree has had no whole run.
+
+| Test | Run | Cause | State |
+| --- | --- | --- | --- |
+| `webhooks/fanout`, `webhooks/flood`, `workflows/triggers` | 1 | the probe: it hid the statements they count | probe repaired; green in run 2 |
+| `print/test/escape.test.ts`, SIGABRT | 1, 2 | the probe: with it the worker reaches its heap limit, without it 189 of 189 pass (both tried alone) | nothing to repair |
+| `sites/door/review-order41` | 1 | `rules.test.ts` left a rule `constructor` in the lists that all files of a worker share | repaired; green in run 2 |
+| `ads-wire-google/test/media` | 1 | the helper's pattern ran out of stack on 6 MB; seen without the probe too | repaired; green in run 2 |
+| `revenue/deletion`, 4 cases | 1 | signups before 1993 still had events. Which file left them was not found: a look every 40 s in run 2 saw none | the file removes such events itself; not seen in run 2 |
+| `revenue/deletion`, 6 cases | 2 | the file ran at 23:56 UTC: a deletion warned of that late in the day is due a day later. Shown with the clock of the file at 23:56 (the same 6 fail), 21:34 and 12:00 (pass) | its time is always noon now |
+| `ads-wire-linkedin/test/results-generated`, 5,450 ms of 5,000 | 2 | not found. 1.5 s in run 1, 1.1 s on GitHub; hardly any CPU was idle in the five seconds in which it ended | left; passes alone |
+
+Seen once in a smaller run: `procedures/number-pattern-access.test.ts` looks for `2019` in a whole answer and found it in a random
+id (`…b72019f6…`).
+
+## Proposals, not done
+
+- `number-pattern-access.test.ts`: leave ids and times out of the search, as `isolation/portal-data.test.ts` does. It tests hidden
+  fields, so it needs its review.
+- Sessions of the test roles: fewer rounds of the password check (`scram_iterations`) would take a part of the 6 ms. It touches how the
+  test databases are secured. Gain not measured, at most a few hundred seconds of a worker.
+- `export-reporting.test.ts` waits 106 s for real deadlines; a clock of its own would need a seam in the product.
+- The number of workers is measured by chain A; nothing was tried here.
