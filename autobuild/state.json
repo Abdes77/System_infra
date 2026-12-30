@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T07:24:08Z",
   "runner": "01Mqro96LKLFhCFeRvy1z3Lg",
   "lean": true,
-  "current": {
-    "id": "T18LS08c",
-    "phase": "review",
-    "attempt": 2,
-    "base": "ac83d88a2bba0dafbb6bf7f7ec477bcc2daa27f9",
-    "issued": false,
-    "issued_at": "2026-12-30T04:59:54Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T18LS01": {
       "status": "done",
@@ -184,8 +175,12 @@
       "review": "applied"
     },
     "T18LS08c": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T05:06:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -220,13 +215,5 @@
   ],
   "watchdog": "trig_01VnSaHQXuko6ydyQYqNT4x3",
   "runner_started_at": "2026-12-23T07:24:11Z",
-  "taken_over_at": "2026-12-29T21:24:10Z",
-  "last_failure": {
-    "id": "T18LS08c",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/t18l-checks.mjs beside packages/server-admin/test/lifecycle packages/server-admin/test/export-delete packages/db/test/ledger\" exited with code 1 (twice in a row). Last output:\nt18l beside: the test database is in use by \"pnpm test packages/permissions/test/matrix/part-18.test.ts\" in /home/user/wt-s15 since 2026-12-30T04:59:25.630Z (process 27529); wait for it, then start again",
-    "log": "autobuild/logs/T18LS08c.build.1.log",
-    "at": "2026-12-30T04:59:54Z"
-  }
+  "taken_over_at": "2026-12-29T21:24:10Z"
 }
