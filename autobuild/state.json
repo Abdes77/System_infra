@@ -4,17 +4,7 @@
   "started_at": "2026-12-24T23:49:43Z",
   "runner": "01Mqro95PmBS38Td8vx5LuRr",
   "lean": true,
-  "current": {
-    "id": "TIP1S14",
-    "phase": "review",
-    "attempt": 1,
-    "base": "3fb1488b32a1bcdd1f12e69376ab85e2b591fb6a",
-    "issued": true,
-    "issued_at": "2026-12-29T21:24:58Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "5145395126459280e5c5254c126b4b2e6a33a346"
-  },
+  "current": null,
   "steps": {
     "TIP1S01": {
       "status": "done",
@@ -129,8 +119,17 @@
       "review": "applied"
     },
     "TIP1S14": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T03:51:48Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied",
+      "review_changed_protected": [
+        ".dependency-cruiser.cjs",
+        "packages/ads-wire-google/test/fields.ts",
+        "tools/test/count-baseline.json"
+      ]
     },
     "TIP1S16": {
       "status": "done",

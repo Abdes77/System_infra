@@ -25,3 +25,11 @@ The trials changed files under `packages/industry-packs` and `tools/kpi/industry
 - `pnpm lint` and `pnpm check`: exit 0. `pnpm test packages/industry-packs`: 897 passed.
 - Checks 1 and 6 to 17 of the step in `autobuild/plan.json`: exit 0, among them KIP1 and KIP2 with `--gate --no-write` (target met) and "no removed line".
 - Not run, as told: the full `pnpm verify` and `pnpm test:e2e`. So the three checks that read `.tmp/verify/vitest.json`, `.tmp/tip1s14-verify.log` and `.tmp/tip1s14-e2e.log` were not run; those files are not in this folder's `.tmp`. The detached run in the other worktree started before this review's lines were added to the three documents.
+
+## Protected files changed in this review
+
+Written by the gate: the plan protects these paths, and they differ from the build that was reviewed.
+
+- `.dependency-cruiser.cjs`
+- `packages/ads-wire-google/test/fields.ts`
+- `tools/test/count-baseline.json`
