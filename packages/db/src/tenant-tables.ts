@@ -201,6 +201,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   schedule_calendly: { restore: 'keep' },
   // TAB3: what a test put into use, and its undo; a restore must not forget it.
   experiment_applies: { restore: 'keep' },
+  // TADY: advertising money received, spent and paid back outside the database; never rewound.
+  ads_funds: { restore: 'keep' },
+  ads_charges: { restore: 'keep' },
+  ads_funding: { restore: 'keep' },
+  ads_refunds: { restore: 'keep' },
   // TWS9: money that moved at the provider, its events (a repeated one is not worked off again),
   // its refunds and the hashes of its pay addresses.
   payments: { restore: 'keep' },

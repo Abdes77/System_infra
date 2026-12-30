@@ -60,4 +60,39 @@ describe('holdLock', () => {
     await expect(release()).rejects.toThrow('no cleaning');
     expect(await isFree(key)).toBe(true);
   });
+
+  /** Ends the session that holds `key`, as a lost connection does. */
+  const loseLock = async (key: string) => {
+    const ended = await sql(
+      `select pg_terminate_backend(pid, 5000) as ended from pg_locks
+        where locktype = 'advisory' and granted and objsubid = 1
+          and ((classid::int8 << 32) | objid::int8) = $1::int8`,
+      [key],
+    );
+    expect(ended).toEqual([{ ended: true }]);
+  };
+
+  it('a lock lost with its connection fails the release, which cleans nothing of the next one', async () => {
+    const key = newKey();
+    let runs = 0;
+    const release = await holdLock(key, async () => void ++runs);
+    await loseLock(key);
+    const next = await holdLock(key);
+    try {
+      await expect(release()).rejects.toThrow(/^test lock \d+: lost before its release/);
+      expect(runs).toBe(1);
+      expect(await isFree(key)).toBe(false);
+    } finally {
+      await next();
+    }
+  });
+
+  it('a lock lost during the last cleaning fails the release', async () => {
+    const key = newKey();
+    let runs = 0;
+    const release = await holdLock(key, async () => {
+      if (++runs === 2) await loseLock(key);
+    });
+    await expect(release()).rejects.toThrow(/^test lock \d+: lost before its release/);
+  });
 });

@@ -11,6 +11,7 @@ import {
 } from '@erp/api-contract';
 import { BUILDER_FOCUSES } from '@erp/config';
 import { z } from 'zod';
+import { advertisingFunds } from './advertising/funds.ts';
 import { advertisingManagers } from './advertising/managers.ts';
 import { automations } from './automations.ts';
 import { finder } from './finder.ts';
@@ -2864,6 +2865,7 @@ export const adminContract = {
   alerts,
   isolation,
   design,
+  advertisingFunds,
   assistantSwitch,
   lifecycle,
   rollouts,
