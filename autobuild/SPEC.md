@@ -11,7 +11,7 @@ Branch `claude/final-build-tui26`, started from TUI08's head before it is in `ma
 This is money and access to a workspace: the required independent review (`autobuild/COORDINATION.md`, section 13) reads
 the whole change before the merge; the chain session starts it. The spec was checked against the code at ede7e60d2 on
 30 December 2026: section "What the spec had wrong" lists each correction with its proof, "Decisions" (D1 to D12) says each requirement is built, "For the owner" holds the one question that only he can answer. Corrected once more by the first review of the
-plan (`autobuild/PLAN_REVIEW.md`; its findings are named A1 to C14 here).
+plan (`autobuild/PLAN_REVIEW.md`; its findings are named A1 to C14 here) and by the second one (its nine findings: Z1 to Z9).
 
 ## What is so today
 
@@ -87,13 +87,18 @@ current (`active`, `trialing`, `past_due`), at least one `canceled`, and every o
 one while no debt clock runs (A9: it charges nothing). An `unpaid` or `paused` one alone is no cancellation. Why Stripe cancelled does not
 matter: whoever owed before the end falls under the debt's rule before this one. Its last paid day is, over all `canceled` rows, the greatest
 of `coalesce(ended_at, cancel_at)` and `period_end`. While a subscription still runs, the planned last day is the greater of `cancel_at`
-and `period_end`, or `period_end` alone with `cancel_at_period_end`:
+and `period_end`, or `period_end` alone with `cancel_at_period_end`; it is computed over all rows as if the running ones had ended on it, so
+the day that is shown before is the day that counts afterwards (Z8):
+- a row that was `unpaid` or `paused` when it ended was not paid for its period: that period gives no day. `auth_subscription_save` notes it
+  at the moment of the change (`platform.billing_end_checks.period_unpaid`), because the row reads `canceled` afterwards. When a debt is paid
+  after the end the note goes, in `billing_end_hold`: then the period was paid. Where no other day is known the period counts all the same.
 - cancelled to the period's end: that end. To another day: that day, never before the period that was paid (`cancel_at` is stored, D9).
 - cancelled at once by staff at Stripe: the rest of what was paid stays open. A refund does not shorten it by itself: staff who refunded
   close the workspace by hand. Known limit: in such a rest the seats have no upper limit, as today after any end.
 - ended by Stripe for non-payment: the debt clock runs, so the debt's stages hold. When the debt is PAID later, the payment opens the
   workspace, as REQUIREMENTS section 9 promises, for 14 days or to the end of the paid period, whichever is later (D6); then it is shut, and a
-  new plan is bought on `/billing`. Pages and mails say so before he pays. A voided or forgiven invoice is no payment and gives no 14 days.
+  new plan is bought on `/billing`. Pages and mails say so before he pays. A voided or forgiven invoice is no payment and gives no 14 days;
+  only when another event stops the clock after it are 14 days too many given, which is accepted (Z1).
 - known limit (A6): an unpaid period that was voided or forgiven counts as paid, because our row holds only the period. On the safe side;
   it stands on the release list and in the RUNBOOK.
 - `ended_at` and `cancel_at` null: `period_end` counts. All null: no day is known, so it stays open and stands on the release's list and staff's page.
@@ -105,10 +110,12 @@ workspace that is not ended; (3) a card-less trial that never subscribed; (4) a 
 because cancelled: `active`/`ok` until the open-until day, then `shut`; (6) else `active`/`ok` (staff's own, free, billed outside Stripe).
 A debt that begins at or after the last paid day (a last invoice, say) falls to (5): it opens no shut workspace, and shortens nothing (A2).
 The page offers paying it; the workspace counts as gone (D7), and its deletion waits for what an open debt or refund makes it wait for today.
-Open until = the greatest of the last paid day, the hold of D6 and staff's `shut_until` and `grace_until`. A date of staff that lies after
-the moment the hold was set takes the place of an infinite hold (A12). So staff give a later end with `overrides.setStage`, the right
-`billing.override` and its audit row. The triggers of 5985 clear those dates only when a debt clock starts or stops; a date in the past does
-nothing to a later end. The ended rule is computed only where no current subscription was found, so who pays costs no more than today (A14).
+Open until = the greatest of the last paid day, the hold of D6 and staff's `shut_until` and `grace_until`. While the hold is infinite, a date
+of staff that lies after the moment the hold was set takes its place, but never less than 14 days from that moment (A12, Z9): a date left
+from an old debt, two days after the release, shuts nobody in two days. So staff give a later end with `overrides.setStage`, the right
+`billing.override` and its audit row. The triggers of 5985 clear those dates when a debt clock starts or stops. That would take back a later end
+staff had promised, in the moment somebody pays (Z2). So 5990 gives `platform.billing_clock_turned` a new body (the file 5985 is not edited):
+when the clock stops and every subscription that began is over, only dates that have passed are cleared; everything else stays as it is. The ended rule is computed only where no current subscription was found, so who pays costs no more than today (A14).
 
 **D4. The moment.** The database's `now()` reaches the open-until day. A server that has the workspace in its 30 s cache serves it up to
 30 s longer; accepted. A new purchase opens at once in the process that took the event (`noteBillingChange`) and within 30 s elsewhere.
@@ -116,24 +123,43 @@ During the deploy the migration runs first: an old server then shuts an ended wo
 does not know the new notice kinds, leaves them, and the new server claims them again after an hour.
 
 **D5. The event of the end comes late or never.** Nobody is shut on our clock alone. While a row reads current it is open, whatever dates
-it carries. The ten-minute sweep asks Stripe and saves the answer the way events do (`tokenOf`, `keepSubscription`: never over a newer
-state) for three sorts of current rows: (a) the stored end has passed by 10 minutes: at every sweep; (b) no stored end and `period_end` passed
-more than 3 days ago, a lost end or a lost renewal (A7): once a day; (c) nobody ever stored `cancel_at` for it, every row of before this
-release (A8): until an answer was saved. Confirmed ended: shut from the stored day. Still running at Stripe: the row is corrected and stays
-open. No answer: it stays open, is asked again, and is reported to us once a day. Late, doubled and out-of-order events keep 5983 and
-`events.ts` as they are.
+it carries. The ten-minute sweep asks Stripe about two sorts of current rows: (a) the stored end has passed by 10 minutes: at every sweep;
+(b) no stored end and `period_end` passed more than 3 days ago, a lost end or a lost renewal (A7): once a day.
+And once after the release it goes through **one pass over Stripe's own list** of the subscriptions that are not over, 100 a call, because our
+rows of before the release never held `cancel_at` (A8, Z3). It acts only on a row of ours that does not hold the end Stripe names, remembers
+its place in `platform.job_cursors` (`billing.ends_pass`, made by the migration only where a current row without a stored end exists), and is
+then over for good. It begins an hour after the migration, when no old server answers any more.
+- **After the notices, and little of it.** All asking comes after `billing_advance` and the notices of the same run: one page of the list and at
+  most 20 single questions a run, 5 s each and never into the last 3 s. The first question without an answer ends the asking of the run; the
+  order is the longest not asked first. So a silent Stripe holds up no notice, and no row holds up the others.
+- **Nothing new, nothing done.** An answer that says what our row says is only noted: no save, no dropped cache, and `tenants.plan_key`, which
+  staff may have set, stays. Anything new is saved the way events do it (`tokenOf`, `keepSubscription`: never over a newer state).
+- **An end that our row did not hold**, found by asking, gets the hold of D6 first: nobody was told of it.
+- Confirmed ended: shut from the stored day. Still running at Stripe: the row is corrected and stays open. No answer: it stays open, is asked
+  again, and is reported to us once a day.
+- **An end that comes by an event before the pass is through** (Z3) also gets 14 days. The migration gives a dated hold to the current rows with
+  `canceled_at` and no `cancel_at_period_end`. Whether Stripe fills in `canceled_at` for a day of one's own cannot be tried here (no key; a
+  line in `docs/HUMAN_TODO.md`), so nothing rests on it: as long as the pass is not through, `auth_subscription_save` itself sets the
+  hold when a current row without a stored end becomes `canceled`. The price: whoever is cancelled at once at Stripe in those
+  first hours has 14 days too. If the pass never ends, because no key is there, this stays so: open, not shut.
+Late, doubled and out-of-order events keep 5983 and `events.ts` as they are.
 
 **D6. The hold: R7, and a debt paid after the end.** `platform.tenant_billing` gets three columns: `end_hold_for` (the last paid day it
 belongs to), `end_hold_at` (when it was set) and `end_hold_until`. The hold counts only for an end up to `end_hold_for`, so it needs no
 clearing and never prolongs a later cancellation. The number 14 stands once, in SQL. It is set by:
 - the migration, in the same transaction as the new rule: `infinity` for every workspace that is ended at that moment, `greatest(end, now()
   + 14 days)` for every one already cancelled to a day to come. `infinity` becomes a date only through `platform_api.billing_end_told`, called
-  after the notice was really sent: 14 days after the sending, never less. Nobody to mail, or three failed sends: it stays open and stands
-  on the list; staff give it a date, and the notice then goes out anew with that date (A12).
-- `platform_api.billing_end_hold(tenant, end)`: `greatest(end, now() + 14 days)`, never less than the hold that stands. Called by the
-  sweep before it saves an end that nobody had stored (D5 c), and by `events.ts` when an `invoice.paid` settles the clock of an ended
-  workspace, right before the clock is stopped; it does nothing without a running clock or a given end. So a crash between the two repeats
-  it, a second delivery finds no clock and changes nothing, and `invoice.voided` or a forgiven invoice never comes there (A1).
+  after the notice was really sent, with the day it named: at least 14 days after the sending, never less. Nobody to mail, or three failed sends: it stays open and stands
+  on the list; staff give it a date, and the notice then goes out anew with that date (A12). Current rows that may hold an end we do
+  not know: D5.
+- `platform_api.billing_end_hold(tenant, end)`: `greatest(end, now() + 14 days)`, never less than the hold that stands. With an end: called
+  for one that our row did not hold (D5). Without one (null): called by `events.ts` before EVERY stop of a running clock, whichever
+  event is the occasion: `invoice.paid`, a failure that is no longer owed, a subscription's event, a purchase (Z1); only not for
+  `invoice.voided` and `invoice.marked_uncollectible`. Without an end it sets something only while the debt's rule (2) decides and every
+  subscription is over, the very condition of `pay_opens_days` (Z5); it does nothing without a running clock. So a crash between hold and clock
+  repeats it, and a second delivery finds no clock and changes nothing (A1).
+- When Stripe says that a subscription is over which our row still calls current (the payment came before the event of the end), that row
+  is brought up to date first, as in D5; else the condition would not hold and the payer would lose his 14 days.
 RUNBOOK gets the query that lists them, run before and after the release.
 
 **D7. One function says who is gone and until when: `platform_api.workspace_end(tenant)`**, one row; both servers and the lifecycle read
@@ -141,8 +167,8 @@ it, nobody computes it again. Its columns, by these names in every step:
 
 | Column | What it says |
 | --- | --- |
-| `ends_at` | the planned last day while every current subscription is cancelled, else null |
-| `would_end_at` | the last day a cancellation made now would have, while a subscription runs on; else null |
+| `ends_at` | the planned last day while every current subscription is cancelled (over all rows, D2), else null |
+| `would_end_at` | the last day a cancellation made now would have, while a subscription runs on (over all rows, D2); else null |
 | `ended_at` | the last paid day of an ended workspace (D2), unless rule (2) decides; else null |
 | `day_unknown` | true: ended, and no day is known (it stays open) |
 | `open_until`, `held` | the day access ends or ended; `held` true and `open_until` null while the hold is infinite |
@@ -154,8 +180,8 @@ it, nobody computes it again. Its columns, by these names in every step:
 
 `gone_at` of a closed workspace is `closed_at`; of a shut, ended one the greatest of the day access ended and the moment the debt clock was last
 known to be stopped (`tenant_billing.clock_event_at`, 5981; it can only be later, A1). Both are never earlier than the stored floor
-`tenant_overrides.gone_floor` (A4): a trigger writes there the day that held before staff's dates change or 5985 clears them, and
-`tenants.reopen` the old `closed_at`. The trigger writes only for a workspace that has a `gone_at` or an open-until day. The floor has no say in access. It lies in the row that changes, so it takes no lock of its own.
+`tenant_overrides.gone_floor` (A4): a trigger writes there the day that held before staff's dates change or a stopped clock clears them, but never
+a day to come: `least(that day, now())` (Z7), so a mistyped year that staff correct leaves no trace; and `tenants.reopen` the old `closed_at`. The trigger writes only for a workspace that has a `gone_at` or an open-until day. The floor has no say in access. It lies in the row that changes, so it takes no lock of its own.
 **The value 90 stands in this function, once**, beside 30 for the one exception: a card-less trial that never subscribed. Effective days = the
 greater of that and `tenant_retention.closed_keep_days`: 60 or 400 that somebody chose stays or wins, and a stored 30, which
 `setRetention` also writes when staff change only the audit years, no longer shortens anything. `setRetention` refuses less than the
@@ -178,16 +204,23 @@ workspace's base. A workspace staff made that never paid and is closed: 90 too, 
    `billing_subscription_save` is not changed.
 6. Whatever takes the mark back (that purchase, a posted document, an open refund, a changed kept row) also sets the workspace back to
    `active` in the same transaction, if this deletion had closed it: `/billing` works again.
-7. While a deletion is past its line nobody is told `closed` (A11): the customer read the day a week before.
+7. **`gone_at` stands for `closed_at` in every comparison of the deletion** (Z6), for a workspace that is only shut has no `closed_at` and each
+   comparison would fail: the hold of a cancelled deletion (`heldSql`, `auto.ts:103-106`), the withdrawal of a stale one (`auto.ts:186`),
+   "closed since it was made" (`delete.ts:887`), the closing a deletion compares with, the order of the candidates and the alert rules. Else
+   what staff cancelled, or what stopped for posted documents, would be made anew by the next hourly run.
+8. While a deletion is past its line nobody is told `closed` (A11): the customer read the day a week before.
 A deletion that already waits: its day only moves later. It ends `extended` and is made and announced anew before the new day, exactly
 as after `lifecycle.setRetention` today. One that is past its line goes on. Staff's `tenants.delete` stays as it is: a shut workspace is
 closed by staff first, which starts its days anew. The staff page shows the day "kept until" before the question (A5); it refuses nothing.
 
 **D9. What is changed in the parts that passed the money review.** `events.ts`: one field more in `subscriptionFields` (`cancelAt`), the
-comments at 260-266 and 488, and in `changeClock`, only for `what === 'paid'` with a clock that runs and nothing owed any more, the one
-call of `billing_end_hold` before `billing_clock_save` (D6). `auth_subscription_save` gets a new body in 5990 that also takes `cancel_at`,
-"named: written; not named: kept", as it does for the trial's dates; so an old server never erases it. That it was named, and when Stripe was
-last asked, stands in a small platform table of its own, `platform.billing_end_checks` (Stripe ids and times only, no tenant): not in
+comments at 260-266 and 488, and in `changeClock`, with a clock that runs and nothing owed any more, the bringing up to date of a row that is
+over at Stripe and the one call of `billing_end_hold` before `billing_clock_save` (D6), on every occasion but the two events of an invoice
+that was not paid; for that `changeClock` learns the occasion. The question about one subscription (token, read, compare, hold, save) stands once and
+is used here and by the sweep. `auth_subscription_save` gets a new body in 5990 that also takes `cancel_at`,
+"named: written; not named: kept", as it does for the trial's dates; so an old server never erases it; and it does the two things of D2 (an unpaid period) and D5
+(an end before the pass). What it notes, and when Stripe was last asked and answered, stands in a small platform table of its own,
+`platform.billing_end_checks` (Stripe ids, times and one flag, no tenant): not in
 `billing_subscription_marks`, where every write changes the token of the subscription (5983:36-50) and would disturb an event under way. 5980 to 5989 are not edited; `billing_checkout_store` gets a new body in 5992 (D8.4).
 `billing_advance` and both claim functions get new bodies in 5991, because their candidate filters skip a workspace stored as `active`.
 `billing_state` keeps its columns and stays STABLE; it is `create or replace`.
@@ -204,6 +237,10 @@ last asked, stands in a small platform table of its own, `platform.billing_end_c
 | access ended | `ended` (new) | ended, not "no payment was received"; data kept until <day>; buy again or ask for the data |
 | 7 days before a queued deletion | the lifecycle's notice, as today | the day, and that buying again keeps everything |
 
+The order for a mail that names an open-until day (Z4): first every mail, then `billing_end_told`, last `billing_notice_sent`. The day of a held notice
+is fixed when it is first claimed (`billing_notices.names_day`, 15 days on), so a repeat after a death has the same words under the same keys and
+nobody reads two days (the mail service refuses another text under a used key); the day that then stands is never before the one mailed; a death
+after `billing_end_told` finds the hold dated, and the repeated notice lapses.
 A mail that names an open-until day marks the key of that day as sent, so no second mail repeats it. A debt that falls to rule (5) sends no
 `payment_failed`: its sentence about read-only would be untrue; the page shows the debt.
 
@@ -247,9 +284,9 @@ owed. The payment service's own page keeps cancelling switched off (`docs/HUMAN_
     (`packages/server-admin/src/auth/subscription-end.ts:30`), the day the cancellation was asked for.
 13. Not said: the same hole is open for a trial with a card cancelled before the first charge (`docs/OPEN_QUESTIONS.md:244`).
 14. "`clock-model.test.ts` learns the new state": that model holds the debt clock only and no state of the workspace
-    (`packages/server/test/billing/clock-model.test.ts:1-9`). Its table stays whole and unchanged; the new rule gets a model of its own (S01).
+    (`packages/server/test/billing/clock-model.test.ts:1-9`). Its table stays whole and unchanged; the new rule gets a model of its own (S01a).
 15. The hand-over's `packages/server-admin/test/**/subscription-end.test.ts` asserts today's fault (an ended workspace is `active`): it and
-    `packages/server/test/billing/subscription-end.test.ts` change with the rule, by name, in S01.
+    `packages/server/test/billing/subscription-end.test.ts` change with the rule, by name, in S01a.
 16. A finding of the plan's review that does not hold (A10): the website chat does refuse a shut workspace. Both callers of `loadChannel`
     pass `inbox_route_find` (`packages/server/src/inbox/widget/service.ts:305-309, 400-402`), which leaves out stage `shut` (3610:35). Workflow
     hooks end in `startRun`, which refuses `shut` (`workflows/runs.ts:424-426`); a new payment page of a tenant's customers is refused
@@ -261,7 +298,7 @@ owed. The payment service's own page keeps cancelling switched off (`docs/HUMAN_
 ## Rules
 
 - Migrations are additive, platform numbers 5990 to 5999 (TUI08 has 5980 to 5989). Looked at on 30 December 2026: no other branch changes
-  `billing_state` or `billing_advance` or uses 599x; S01 looks again before it writes.
+  `billing_state` or `billing_advance` or uses 599x; S01a and S01b look again before they write.
 - Events of Stripe keep every rule of the closed money review of TUI08: an end told late, twice or out of order never shuts a workspace
   that runs on another subscription. `clock-model.test.ts` stays whole.
 - No new settings table, no new block, no new tenant table (`platform.billing_end_checks`, D9, names no tenant); existing pages and texts are extended. Nothing is charged for real and no live
@@ -271,10 +308,11 @@ owed. The payment service's own page keeps cancelling switched off (`docs/HUMAN_
 
 ## Size
 
-Nine steps. S01 the rule in the database, alone for its review. S02 what runs by itself, S03 what the customer presses. S04a the ninety
-days and staff's procedures, S05 the customer's pages, S06 staff's page, S04b the deletion's line (after the pages, so that nothing waits for
-it), S07 the two walks with the repairs they ask for, S08 KPIs, documents and the release list. Four whole runs, all on GitHub:
-S01 | S02, S03 | S04a, S05, S06, S04b | S07, S08, the last one after the one merge of main (`autobuild/handoff/TUI26/WHOLE_RUNS.md`).
+Eleven steps. S01a the rule in the database, S01b the sweep and the notices in the database, S02a what Stripe says (events, asking), S02b what
+the customer is told, S03 what the customer presses. S04a the ninety days and staff's procedures, S05 the customer's pages, S06 staff's page,
+S04b the deletion's line (after the pages, so that nothing waits for it), S07 the two walks with the repairs they ask for, S08 KPIs, documents
+and the release list. Each has a review of its own. Four whole runs, all on GitHub: S01a, S01b | S02a, S02b, S03 | S04a, S05, S06, S04b |
+S07, S08, the last one after the one merge of main (`autobuild/handoff/TUI26/WHOLE_RUNS.md`).
 
 ## For the owner
 

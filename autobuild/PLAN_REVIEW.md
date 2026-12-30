@@ -39,3 +39,22 @@ Every finding is applied except where a ruling below says otherwise.
 6 MUST. See B 5.
 7 SHOULD. Leave the automatic deletion of a workspace that is still shut to a later track. RULING: not taken. R5 is the owner's word (order 976) and stays whole; it is S04b, after the staff's page can be built, so nothing waits for it.
 8 to 14 SHOULD. Applied; the money and access review before the merge is arranged by the chain session, with its line in `autobuild/FABLE_OWED.md`.
+
+# Round 2 (30 December 2026), one critic on the parts that round 1 added. The last round.
+
+1 MUST. The clock of a debt is stopped on three occasions, not only by `invoice.paid`. RULING: `billing_end_hold` before every stop of a running clock, except for `invoice.voided` and `invoice.marked_uncollectible`.
+  When another event stops the clock after a voided invoice, 14 days too many are accepted.
+2 MUST. The trigger of 5985 clears a later end that staff promised. RULING: 5990 gives `platform.billing_clock_turned` a new body (5985 is not edited): at a stop with every subscription over it clears only dates that have passed.
+3 MUST. Asking Stripe about every current row starves the sweep and leaves people without notice. RULING: one pass over Stripe's list, 100 a call, acting only on rows whose `cancel_at` ours does not hold; it remembers its place.
+  All asking runs after the notices, with a cap per run. The migration gives a dated hold also to current rows with `canceled_at` set and no `cancel_at_period_end`. What Stripe fills in for an own date cannot be tried
+  here (no key): a line in `docs/HUMAN_TODO.md`; nothing may depend on it for safety. `tenants.plan_key` set by staff must not be reset by a check that found no new state.
+4 SHOULD. Order: mails, `billing_end_told`, `billing_notice_sent`; a death between each pair is a test.
+5 SHOULD. The hold only while the debt's rule decides (one condition with `pay_opens_days`).
+6 SHOULD. `gone_at` stands for `closed_at` in every place of the deletion that compares with it; the two tests named.
+7 SHOULD. The floor is `least(old day, now())`.
+8 SHOULD. The period of a row that was `unpaid` or `paused` when it ended gives no day; the day shown is the day kept.
+9 SHOULD. While the hold is infinite, a date of staff counts, but never less than 14 days from the setting of the hold.
+
+All nine are applied.
+The planner's four additions (a row brought up to date before the hold, the day fixed at the first claim of a notice, the note of an unpaid period, 14 days for ends without a stored day until the pass is through) are accepted.
+S01 and S02 are split in two. The plan is closed; no third round.

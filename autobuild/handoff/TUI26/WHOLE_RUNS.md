@@ -14,8 +14,8 @@ At most one run at a time; none while a pull request at the head of the lane wai
 
 | Group | Steps | Why it ends there | The line names |
 | --- | --- | --- | --- |
-| 1 | S01 | the state every reader takes has changed | TUI26S01 |
-| 2 | S02, S03 | the server is whole; both steps are in one package | TUI26S03 |
+| 1 | S01a, S01b | the state every reader takes has changed, and what is stored and told of it | TUI26S01b |
+| 2 | S02a, S02b, S03 | the server is whole; the steps are in one package | TUI26S03 |
 | 3 | S04a, S05, S06, S04b | everything a customer or staff can touch is built, the deletion's line too | TUI26S04b |
 | 4 | S07, S08 | the head that lands, with main in it | TUI26S08 |
 
@@ -37,7 +37,7 @@ At most one run at a time; none while a pull request at the head of the lane wai
 
 - One red test that the group does not touch: run that job once more. A second red counts.
 - Red by our work: no line. Still paused, add a repair step to the plan right after the last step of the group, with the letter `r`:
-  `TUI26S01r`, `TUI26S03r`, `TUI26S04br`. It has a brief of its own (what is red, with the log's lines; the files it may change), opus at high,
+  `TUI26S01br`, `TUI26S03r`, `TUI26S04br`. It has a brief of its own (what is red, with the log's lines; the files it may change), opus at high,
   a review by opus at high that did not see the work, the test files that were red and the three `--only` checks. The steps of the next group
   depend on it. Then `node autobuild/ab.mjs validate`, `replan`, `resume`. After its review: steps 1 to 6 again, and the line names the last
   step of the group as in the table.

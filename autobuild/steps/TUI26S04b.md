@@ -18,7 +18,7 @@ The lifecycle that exists deletes an ended workspace on its day without ever hav
 
 ## Read
 
-- autobuild/SPEC.md D1, D7, D8, R4, R5 and "Where a requirement cannot hold as worded"; the closing blocks of the reports of S01 and S04a
+- autobuild/SPEC.md D1, D7, D8, R4, R5 and "Where a requirement cannot hold as worded"; the closing blocks of the reports of S01a, S01b and S04a
 - packages/server-admin/src/lifecycle/{auto,notice,delete}.ts with their head comments; in delete.ts above all 855-1160 and 1430-1510; alert-rules.ts:245-440; packages/server-admin/src/tenant-lock.ts
 - packages/server-admin/src/procedures/reopen.ts:38-130 (`endDeletions`, `sendWaitingEvents`)
 - packages/server/src/billing/open-checkout.ts:1-60 (races 3 to 10) and 140-223 (`afterPayment`)
@@ -32,11 +32,11 @@ The lifecycle that exists deletes an ended workspace on its day without ever hav
 
 ## Do not change
 
-- The key and that a plan never counts for it; the 7 days of notice; the holds of staff and of posted documents; the order of the phases; the certificate; `tenants.delete`, which goes on asking for a closed workspace; `billing_subscription_save`. No migration: a proven fault of S01's SQL is `STATUS: BLOCKED` with the failing case.
+- The key and that a plan never counts for it; the 7 days of notice; the holds of staff and of posted documents; the order of the phases; the certificate; `tenants.delete`, which goes on asking for a closed workspace; `billing_subscription_save`. No migration: a proven fault of the SQL of S01a or S01b is `STATUS: BLOCKED` with the failing case.
 
 ## Interfaces
 
-- D8, points 1 to 7, as written. "Gone" and its day come from the one fragment of S04a, with "or shut and ended" beside the status `closed` in auto, notice, delete and the alert rules.
+- D8, points 1 to 8, as written. "Gone" and its day come from the one fragment of S04a, with "or shut and ended" beside the status `closed` in auto, notice, delete and the alert rules. `gone_at` stands for `closed_at` in EVERY comparison (D8.7): `heldSql` (auto.ts:103-106), the stale withdrawal (auto.ts:186), `closed_since` (delete.ts:887), the closing that is compared, the order of the candidates, the alert rules; the report lists each `closed_at` left in lifecycle/** with its reason.
 - The stored Checkout session is judged by the code of `afterPayment`, not by a copy: the old, paid one whose subscription has a row that is not `incomplete` is over, and the deletion goes on.
 - The cursor remembers that this deletion closed the workspace. Mark and closing, and taking both back, are each one transaction with the lease-fenced checkpoint. `closed_at` is `gone_at` to the microsecond, so the later looks see the same closing.
 - One more answer of `endWritesUnless`: `bought`, a current subscription found in the platform database after the closing. The mark and the closing are taken back and the deletion ends `not_closed`. After every closing that is undone the waiting events are sent again as `tenants.reopen` does.
@@ -50,6 +50,7 @@ The lifecycle that exists deletes an ended workspace on its day without ever hav
 - the same file, the payment page: open at the line: expired first; paid with no row, or `incomplete`: waits, and then ends; the old paid one of the first purchase: goes on; Stripe silent: waits; a new page asked for after the closing is refused without an address
 - a posted document, an open refund and a changed kept row found after the closing give the workspace back to `/billing`; a runner that dies between closing and removing goes on once
 - staff's date given while the deletion waits: it ends `not_closed`, or `extended` where only the day moved; no `closed` mail between the line and the end
+- a waiting deletion of a shut workspace cancelled by staff, and one stopped for posted documents: the next hourly run makes nothing, in each case; paid and ended anew afterwards: a new one is made
 - the tests that stood before pass; each changed one is named
 
 ## Out of scope

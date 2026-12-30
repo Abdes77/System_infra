@@ -18,7 +18,7 @@ Every place that counts the days of a closed workspace takes them from `platform
 
 ## Read
 
-- autobuild/SPEC.md D3, D6, D7, R5, R6 and correction 5; the closing blocks of the reports of S01 and S03
+- autobuild/SPEC.md D3, D6, D7, R5, R6 and correction 5; the closing blocks of the reports of S01a and S03
 - packages/server-admin/src/lifecycle/operations.ts:285-380, auto.ts:85-130 and 290-320, alert-rules.ts:245-440 (the uses of `DELETE_AT_SQL`)
 - packages/server-admin/src/procedures/{lifecycle,reopen,tenants,overrides}.ts; packages/server-admin/src/auth/{subscription-end,tenant-data}.ts
 - packages/api-contract-admin/src/contract.ts:50-105, 355-403, 1880-1890, 2000-2006
@@ -37,7 +37,7 @@ Every place that counts the days of a closed workspace takes them from `platform
 
 - `DEFAULT_CLOSED_KEEP_DAYS` goes; `DELETE_AT_SQL` keeps its name and becomes `delete_at` of `workspace_end`. The key and the status are asked first, so the hourly query does not compute every workspace.
 - `lifecycle.retention` answers the days that count and `deleteAt`, for a shut, ended workspace too. `setRetention` refuses fewer than the workspace's base with `too_small`; changing only the audit years writes no number of days that shortens anything.
-- `tenants.reopen` writes the old `closed_at` to `tenant_overrides.gone_floor` (never lowering it). Its answer gets the optional field **`shut: true`** when the workspace is open again but still shut because its subscription ended.
+- `tenants.reopen` writes the old `closed_at` to `tenant_overrides.gone_floor` (never lowering it, never a time to come). Its answer gets the optional field **`shut: true`** when the workspace is open again but still shut because its subscription ended.
 - `tenants.get` (in `billing`) and `overrides.get`, names S06 draws word for word:
   - **`subscription`** `{ ended, at, openUntil?, ownUntil?, held? }`: `at` the planned or last paid day, never from `canceled_at`; **ended with an unknown day is `ended: true, at: null`**; `openUntil`, `ownUntil`, `held` as the columns of D7.
   - **`keep`** (optional; every closed or ended workspace, trials too) `{ days, until, pending, autoDelete }`: **`days`** is the number of days that counts; `until` the day the data is kept until, null while unknown or held; `pending` the day of a deletion that waits, else null; `autoDelete` whether the key is on for it.
