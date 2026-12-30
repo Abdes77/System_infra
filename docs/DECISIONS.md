@@ -15476,6 +15476,13 @@ A person from whom a field is hidden could publish a default, a rule or a role c
 - TIP8S01: the suites hold packs and layers of their own and do not read `samplePack()` of TIP1, whose file may still change; the case type and the helpers stand in `compose-cases.ts`, since no fourth file was named.
 - TIP8S01: the contract says 40 pins from now on, while `PINS_MAX` stays 1 until TIP8S06; section 12 of `docs/contracts/configuration.md` says which step brings what.
 - TIP8S01: (review, 30 December 2026) the line above on `pinsAfter` holds for all but one thing: two packs added in one call stand in the order of the targets, so the last one is active when nothing is activated (contract 10.1; a case holds it). The same goes for two `activate`s.
+- TIP8S03: `parseModule` takes in `objects` the entries of all objects files in one list; its fault paths start with `file.` (module.json) or `objects.<id>`.
+- TIP8S03: a module key in `requires` or `when` that `refs.ranks` does not have is `missing_ref`; in a module a `when` key `<role id>:<type id>` names nothing (`missing_ref`), it is for a base only.
+- TIP8S03: `too_long` is judged on every language map that holds a word, those in page settings included; a plain string in settings has no limit. A `$t(words:` in module.json, its name included, is `word_out_of_place`: composing reads the layer's document only.
+- TIP8S03: `parseBaseManifest` answers `{ manifest }` or `{ faults }`, ignores the other members of template.json, does not check the module keys it has no list for, and judges the words of the base's document by the same rules as a module's (its `words` flag comes from that).
+- TIP8S03: `adminsRoleFaults` takes a role body, lets `grants: {}` and `false` grants pass (an effective role always has the member; the file's `grants` is refused by `parseModule`), and refuses what is no object (`invalid_shape`).
+- TIP8S03: portal link rules are tied as the least fixed point (a chain of `via` that ends in a tied rule counts, a circle never does); `eq` counts with the portal record on either side.
+- TIP8S03: the sample `beta` has its own admins' role beside the portal role; `alpha` alone names missing references at its page (the node under `when: ["beta"]`) and at its choose role (the rule for beta's type, which composing leaves out), `beta` alone `invalid_target` at its reference to alpha's type.
 
 ## TIMPS1S12 (25 December 2026)
 

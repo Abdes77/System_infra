@@ -1,0 +1,36 @@
+{
+  "id": "01a2c5d5-6da6-7598-ae5e-88a2d7c6f2df",
+  "key": "alpha",
+  "name": {
+    "en": "Alpha"
+  },
+  "rank": 11,
+  "requires": {},
+  "features": ["core"],
+  "roles": [
+    {
+      "id": "01a2c5d5-6da7-7446-bd84-04334f3cdc7a",
+      "for": "admins"
+    },
+    {
+      "id": "01a2c5d5-6da7-7447-bb58-4207dae2ae24",
+      "for": "choose"
+    }
+  ],
+  "when": {
+    "01a2c5d5-6da7-743f-8745-fae797afb0c6": ["beta"]
+  },
+  "types": {
+    "01a2c5d5-6da6-7599-b7b3-9625751d248f": "unit"
+  },
+  "options": {
+    "01a2c5d5-6da6-759b-a1d4-5e2a4eebbd00": "unit.classes",
+    "01a2c5d5-6da6-759c-abd6-583d31dc25fe": "unit.states"
+  },
+  "extensible": {
+    "unit": {
+      "class": "alpha_class"
+    }
+  },
+  "tables": []
+}

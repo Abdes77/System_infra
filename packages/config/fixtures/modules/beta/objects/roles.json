@@ -1,0 +1,86 @@
+{
+  "objects": [
+    {
+      "id": "01a2c5d5-6da7-745b-9eb3-01a4614b007a",
+      "kind": "role",
+      "key": "beta_admin",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Jobs admin"
+        },
+        "rules": {
+          "01a2c5d5-6da7-7449-bcfb-a1faa7e50693": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            }
+          },
+          "01a2c5d5-6da7-744a-b0ed-37a6e2a7d117": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-745c-a5da-709d36aa7f7a",
+      "kind": "role",
+      "key": "beta_portal",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Jobs for a customer"
+        },
+        "audience": "portal",
+        "rules": {
+          "01a2c5d5-6da7-7449-bcfb-a1faa7e50693": {
+            "read": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "01a2c5d5-6da7-7454-aef9-259d59440df7"
+                  },
+                  "right": {
+                    "var": "user.portalRecord"
+                  }
+                }
+              }
+            }
+          },
+          "01a2c5d5-6da7-744a-b0ed-37a6e2a7d117": {
+            "read": {
+              "allow": true,
+              "via": [
+                {
+                  "field": "01a2c5d5-6da7-745a-9be4-90cc845a5df2"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

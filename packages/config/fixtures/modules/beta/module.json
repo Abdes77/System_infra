@@ -1,0 +1,37 @@
+{
+  "id": "01a2c5d5-6da7-7448-9f89-0d34339f5d72",
+  "key": "beta",
+  "name": {
+    "en": "Beta"
+  },
+  "rank": 12,
+  "requires": {
+    "alpha": 1
+  },
+  "features": ["core"],
+  "roles": [
+    {
+      "id": "01a2c5d5-6da7-745b-9eb3-01a4614b007a",
+      "for": "admins"
+    },
+    {
+      "id": "01a2c5d5-6da7-745c-a5da-709d36aa7f7a",
+      "for": "portal"
+    }
+  ],
+  "when": {},
+  "types": {
+    "01a2c5d5-6da7-7449-bcfb-a1faa7e50693": "work_order",
+    "01a2c5d5-6da7-744a-b0ed-37a6e2a7d117": "work_line"
+  },
+  "options": {},
+  "extensible": {
+    "work_order": {
+      "class": null
+    },
+    "work_line": {
+      "class": null
+    }
+  },
+  "tables": ["rt_sample"]
+}

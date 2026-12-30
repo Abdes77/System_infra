@@ -1,0 +1,49 @@
+{
+  "objects": [
+    {
+      "id": "01a2c5d5-6da7-744a-b0ed-37a6e2a7d117",
+      "kind": "record_type",
+      "key": "beta_note",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Job note"
+        },
+        "pluralName": {
+          "en": "Job notes"
+        },
+        "storage": "json",
+        "labelFieldId": "01a2c5d5-6da7-7459-9ad5-2cbca657204a"
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-7459-9ad5-2cbca657204a",
+      "kind": "field",
+      "key": "beta_note_text",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da7-744a-b0ed-37a6e2a7d117",
+        "type": "text",
+        "name": {
+          "en": "Text"
+        },
+        "order": 10
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-745a-9be4-90cc845a5df2",
+      "kind": "field",
+      "key": "beta_note_job",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da7-744a-b0ed-37a6e2a7d117",
+        "type": "reference",
+        "name": {
+          "en": "Job"
+        },
+        "order": 20,
+        "targetTypeId": "01a2c5d5-6da7-7449-bcfb-a1faa7e50693"
+      }
+    }
+  ]
+}

@@ -1,0 +1,153 @@
+{
+  "objects": [
+    {
+      "id": "01a2c5d5-6da6-759e-9c32-7dbd0ba613b5",
+      "kind": "page",
+      "key": "alpha_units",
+      "rev": 1,
+      "body": {
+        "title": {
+          "en": "$t(words:unit.manyCap)"
+        },
+        "params": [],
+        "vars": [],
+        "root": {
+          "id": "01a2c5d5-6da6-759f-9b3c-c2c5da712af1",
+          "type": "text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "All $t(words:unit.many)"
+            }
+          },
+          "children": [
+            {
+              "id": "01a2c5d5-6da7-743e-96f8-d101db92a34d",
+              "type": "list",
+              "v": 1,
+              "settings": {
+                "typeId": "01a2c5d5-6da6-7599-b7b3-9625751d248f",
+                "columns": [
+                  {
+                    "field": "01a2c5d5-6da6-759a-89b7-4ebd2d231819"
+                  }
+                ],
+                "empty": "No $t(words:unit.many) yet"
+              }
+            },
+            {
+              "id": "01a2c5d5-6da7-743f-8745-fae797afb0c6",
+              "type": "button",
+              "v": 1,
+              "settings": {
+                "label": {
+                  "en": "New job"
+                }
+              },
+              "on": {
+                "click": {
+                  "do": "createRecord",
+                  "typeId": "01a2c5d5-6da7-7449-bcfb-a1faa7e50693",
+                  "values": {}
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-7441-b600-223f647ecc6a",
+      "kind": "nav_item",
+      "key": "alpha_nav",
+      "rev": 1,
+      "body": {
+        "label": {
+          "en": "$t(words:unit.manyCap)"
+        },
+        "order": 110,
+        "pageId": "01a2c5d5-6da6-759e-9c32-7dbd0ba613b5"
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-7442-81c7-a508d70232d6",
+      "kind": "view",
+      "key": "alpha_by_state",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "$t(words:unit.manyCap) by state"
+        },
+        "typeId": "01a2c5d5-6da6-7599-b7b3-9625751d248f",
+        "columns": ["01a2c5d5-6da6-759a-89b7-4ebd2d231819", "01a2c5d5-6da6-759c-abd6-583d31dc25fe"],
+        "sort": [
+          {
+            "field": "01a2c5d5-6da6-759a-89b7-4ebd2d231819",
+            "dir": "asc"
+          }
+        ]
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-7443-b1ae-b5f45b33c414",
+      "kind": "workflow",
+      "key": "alpha_added",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "When $t(words:unit.a) is added"
+        },
+        "description": {
+          "en": "Runs for every new $t(words:unit.one)"
+        },
+        "enabled": false,
+        "trigger": {
+          "kind": "record",
+          "typeId": "01a2c5d5-6da6-7599-b7b3-9625751d248f",
+          "on": ["created"]
+        },
+        "runAs": {
+          "kind": "trigger"
+        },
+        "steps": [
+          {
+            "id": "01a2c5d6-8ae2-707f-a72e-675e2b72ab67",
+            "type": "wait",
+            "hours": 1
+          }
+        ],
+        "start": "01a2c5d6-8ae2-707f-a72e-675e2b72ab67"
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-7445-8127-1d91b069b97c",
+      "kind": "data_source",
+      "key": "alpha_feed",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "$t(words:unit.manyCap) feed"
+        },
+        "kind": "connector",
+        "connectionKey": "alpha_feed",
+        "operation": "list",
+        "input": {},
+        "params": [],
+        "rows": {
+          "format": "json",
+          "pointer": "/items"
+        },
+        "columns": [
+          {
+            "key": "name",
+            "name": {
+              "en": "Name of $t(words:unit.the)"
+            },
+            "type": "text",
+            "from": "/name"
+          }
+        ]
+      }
+    }
+  ]
+}

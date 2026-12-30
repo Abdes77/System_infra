@@ -1,0 +1,266 @@
+{
+  "objects": [
+    {
+      "id": "01a2c5d5-6da7-7449-bcfb-a1faa7e50693",
+      "kind": "record_type",
+      "key": "beta_job",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Job"
+        },
+        "pluralName": {
+          "en": "Jobs"
+        },
+        "storage": "table",
+        "table": "rt_sample",
+        "labelFieldId": "01a2c5d5-6da7-744b-8a90-7d0b36f5405b"
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-744b-8a90-7d0b36f5405b",
+      "kind": "field",
+      "key": "beta_text",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da7-7449-bcfb-a1faa7e50693",
+        "type": "text",
+        "name": {
+          "en": "text"
+        },
+        "order": 10,
+        "column": "c_text"
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-744c-be17-3627d8716cce",
+      "kind": "field",
+      "key": "beta_long_text",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da7-7449-bcfb-a1faa7e50693",
+        "type": "longText",
+        "name": {
+          "en": "long text"
+        },
+        "order": 20
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-744d-a00e-2877ed99b4b2",
+      "kind": "field",
+      "key": "beta_number",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da7-7449-bcfb-a1faa7e50693",
+        "type": "number",
+        "name": {
+          "en": "number"
+        },
+        "order": 30,
+        "column": "c_numeric"
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-744e-8376-42210ad0d120",
+      "kind": "field",
+      "key": "beta_money",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da7-7449-bcfb-a1faa7e50693",
+        "type": "money",
+        "name": {
+          "en": "money"
+        },
+        "order": 40,
+        "column": "c_money"
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-744f-b79a-4110e16a8e35",
+      "kind": "field",
+      "key": "beta_date",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da7-7449-bcfb-a1faa7e50693",
+        "type": "date",
+        "name": {
+          "en": "date"
+        },
+        "order": 50,
+        "column": "c_date"
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-7450-a7ec-6b5acad76773",
+      "kind": "field",
+      "key": "beta_date_time",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da7-7449-bcfb-a1faa7e50693",
+        "type": "dateTime",
+        "name": {
+          "en": "date time"
+        },
+        "order": 60,
+        "column": "c_timestamptz"
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-7451-9384-8af64138ccfd",
+      "kind": "field",
+      "key": "beta_boolean",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da7-7449-bcfb-a1faa7e50693",
+        "type": "boolean",
+        "name": {
+          "en": "boolean"
+        },
+        "order": 70,
+        "column": "c_boolean"
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-7452-ac4e-0e62f5d58f8b",
+      "kind": "field",
+      "key": "beta_choice",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da7-7449-bcfb-a1faa7e50693",
+        "type": "choice",
+        "name": {
+          "en": "choice"
+        },
+        "order": 80,
+        "options": [
+          {
+            "id": "todo",
+            "label": {
+              "en": "Todo"
+            }
+          },
+          {
+            "id": "doing",
+            "label": {
+              "en": "Doing"
+            }
+          },
+          {
+            "id": "done",
+            "label": {
+              "en": "Done"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-7453-b953-86ab94b92f0d",
+      "kind": "field",
+      "key": "beta_multi_choice",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da7-7449-bcfb-a1faa7e50693",
+        "type": "multiChoice",
+        "name": {
+          "en": "multi choice"
+        },
+        "order": 90,
+        "column": "c_jsonb",
+        "options": [
+          {
+            "id": "red",
+            "label": {
+              "en": "Red"
+            }
+          },
+          {
+            "id": "green",
+            "label": {
+              "en": "Green"
+            }
+          },
+          {
+            "id": "blue",
+            "label": {
+              "en": "Blue"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-7454-aef9-259d59440df7",
+      "kind": "field",
+      "key": "beta_reference",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da7-7449-bcfb-a1faa7e50693",
+        "type": "reference",
+        "name": {
+          "en": "reference"
+        },
+        "order": 100,
+        "column": "c_uuid",
+        "targetTypeId": "01a2c5d5-6da6-7599-b7b3-9625751d248f"
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-7455-b555-696f4760fe22",
+      "kind": "field",
+      "key": "beta_user",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da7-7449-bcfb-a1faa7e50693",
+        "type": "user",
+        "name": {
+          "en": "user"
+        },
+        "order": 110
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-7456-b19f-629b4096f4b8",
+      "kind": "field",
+      "key": "beta_email",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da7-7449-bcfb-a1faa7e50693",
+        "type": "email",
+        "name": {
+          "en": "email"
+        },
+        "order": 120
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-7457-bca9-a88070e63756",
+      "kind": "field",
+      "key": "beta_phone",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da7-7449-bcfb-a1faa7e50693",
+        "type": "phone",
+        "name": {
+          "en": "phone"
+        },
+        "order": 130
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-7458-b53b-5597867c09b6",
+      "kind": "field",
+      "key": "beta_url",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da7-7449-bcfb-a1faa7e50693",
+        "type": "url",
+        "name": {
+          "en": "url"
+        },
+        "order": 140
+      }
+    }
+  ]
+}

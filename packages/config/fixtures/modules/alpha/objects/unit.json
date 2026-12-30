@@ -1,0 +1,152 @@
+{
+  "objects": [
+    {
+      "id": "01a2c5d5-6da6-7599-b7b3-9625751d248f",
+      "kind": "record_type",
+      "key": "alpha_unit",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "$t(words:unit.oneCap)"
+        },
+        "pluralName": {
+          "en": "$t(words:unit.manyCap)"
+        },
+        "storage": "json",
+        "labelFieldId": "01a2c5d5-6da6-759a-89b7-4ebd2d231819",
+        "rules": [
+          {
+            "id": "01a2c5d5-6da7-745d-8a68-c064e223a534",
+            "check": "LEN(alpha_title) < 100",
+            "message": {
+              "en": "The name of $t(words:unit.a) is too long"
+            },
+            "fieldId": "01a2c5d5-6da6-759a-89b7-4ebd2d231819"
+          }
+        ]
+      }
+    },
+    {
+      "id": "01a2c5d5-6da6-759a-89b7-4ebd2d231819",
+      "kind": "field",
+      "key": "alpha_title",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da6-7599-b7b3-9625751d248f",
+        "type": "text",
+        "name": {
+          "en": "Name of $t(words:unit.the)"
+        },
+        "order": 10,
+        "required": true
+      }
+    },
+    {
+      "id": "01a2c5d5-6da6-759b-a1d4-5e2a4eebbd00",
+      "kind": "field",
+      "key": "alpha_class",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da6-7599-b7b3-9625751d248f",
+        "type": "choice",
+        "name": {
+          "en": "Class"
+        },
+        "order": 20,
+        "options": [
+          {
+            "id": "other",
+            "label": {
+              "en": "Other $t(words:unit.one)"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "01a2c5d5-6da6-759c-abd6-583d31dc25fe",
+      "kind": "field",
+      "key": "alpha_state",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da6-7599-b7b3-9625751d248f",
+        "type": "choice",
+        "name": {
+          "en": "State"
+        },
+        "order": 30,
+        "options": [
+          {
+            "id": "expected",
+            "label": {
+              "en": "Expected"
+            }
+          },
+          {
+            "id": "received",
+            "label": {
+              "en": "Received"
+            }
+          },
+          {
+            "id": "in_preparation",
+            "label": {
+              "en": "In preparation"
+            }
+          },
+          {
+            "id": "ready",
+            "label": {
+              "en": "Ready"
+            }
+          },
+          {
+            "id": "for_sale",
+            "label": {
+              "en": "For sale"
+            }
+          },
+          {
+            "id": "reserved",
+            "label": {
+              "en": "Reserved"
+            }
+          },
+          {
+            "id": "sold",
+            "label": {
+              "en": "Sold"
+            }
+          },
+          {
+            "id": "delivered",
+            "label": {
+              "en": "Delivered"
+            }
+          },
+          {
+            "id": "archived",
+            "label": {
+              "en": "Archived"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "01a2c5d5-6da6-759d-8d44-b0ad4778970b",
+      "kind": "field",
+      "key": "alpha_note",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c5d5-6da6-7599-b7b3-9625751d248f",
+        "type": "longText",
+        "name": {
+          "en": "Note"
+        },
+        "order": 40,
+        "tags": ["alpha_private"]
+      }
+    }
+  ]
+}

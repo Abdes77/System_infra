@@ -75,6 +75,17 @@ export {
   materialize,
   rebasePatch,
 } from './merge.ts';
+export {
+  type AdminsRoleScope,
+  adminsRoleFaults,
+  MODULE_FAULT_CODES,
+  type ModuleFault,
+  type ModuleFaultCode,
+  type ModuleRefs,
+  type ParsedModule,
+  parseBaseManifest,
+  parseModule,
+} from './module-file.ts';
 export { NAV_ICON_NAMES, type NavIconName } from './nav-icons.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
 export {

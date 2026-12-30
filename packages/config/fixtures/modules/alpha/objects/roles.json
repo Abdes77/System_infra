@@ -1,0 +1,57 @@
+{
+  "objects": [
+    {
+      "id": "01a2c5d5-6da7-7446-bd84-04334f3cdc7a",
+      "kind": "role",
+      "key": "alpha_admin",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "$t(words:unit.manyCap) admin"
+        },
+        "rules": {
+          "01a2c5d5-6da6-7599-b7b3-9625751d248f": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            },
+            "tags": {
+              "alpha_private": "readonly"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "01a2c5d5-6da7-7447-bb58-4207dae2ae24",
+      "kind": "role",
+      "key": "alpha_clerk",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "$t(words:unit.manyCap) clerk"
+        },
+        "rules": {
+          "01a2c5d5-6da6-7599-b7b3-9625751d248f": {
+            "read": {
+              "allow": true
+            }
+          },
+          "01a2c5d5-6da7-7449-bcfb-a1faa7e50693": {
+            "read": {
+              "allow": true
+            }
+          }
+        }
+      }
+    }
+  ]
+}
