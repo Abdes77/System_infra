@@ -7,13 +7,15 @@
 import type { ConfigObject } from '@erp/config';
 import { effectiveConfig, toSchemaView } from '@erp/config';
 import { commitVersion, loadConfigInput } from '@erp/config/server';
-import { getTenantDb } from '@erp/db';
+import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import { createRecordStore, type RecordStore } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+// The table of the layout the tenant is on, inside its transaction.
+import { jsonRecordTable } from '../../../records/src/store/get.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
 import { portalApp, portalSignIn, seedPortalUser } from '../../src/testing.ts';
 import { callAs } from '../isolation/api.ts';
@@ -284,6 +286,55 @@ describe.each<Layout>(['legacy', 'split'])('in the %s layout', (layout) => {
       expect(await idsOf(mine.cookie, { typeId: INVOICE, filter: of(mine.account) })).toHaveLength(
         2,
       );
+    }
+  });
+
+  // Order 461: the caller's sort goes to the store as it is. The table holds microseconds and a row
+  // shows milliseconds; a page that went on from the shown time repeated rows or left them out.
+  it('pages of a list sorted by a time give each of their records once, in order', async () => {
+    const { system, tenantId } = world();
+    const { id: account } = await system.create(ACCOUNT, { values: { [NAME]: 'Gamma Three' } });
+    const ids: string[] = [];
+    for (let i = 0; i < 10; i++) {
+      const values = { [NO]: `Three ${i}`, [CUSTOMER_REF]: account };
+      ids.push((await system.create(INVOICE, { values })).id);
+    }
+    // Six of them as one batch write leaves them: with one time.
+    const batch = ids.slice(2, 8);
+    await commitChange(getTenantDb(tenantId), {
+      actor,
+      action: 'test.batch',
+      object: { kind: 'type', id: INVOICE },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: (tx) =>
+        tx.query(
+          `update ${jsonRecordTable()} set created_at = now(), updated_at = now()
+            where type_id = $1::uuid and id = any($2::uuid[])`,
+          [INVOICE, batch],
+        ),
+      audit: () => ({}),
+      events: () => [{ topic: 'record.updated', payload: {} }],
+    });
+    const cookie = await signedIn(world(), 'cleo', ACCOUNT, account);
+    const [first, last] = [[...ids.slice(0, 2), ...ids.slice(8)], [...batch].sort()];
+    for (const field of ['createdAt', 'updatedAt']) {
+      for (const dir of ['asc', 'desc']) {
+        const want = dir === 'asc' ? [...first, ...last] : [...last, ...[...first].reverse()];
+        const got: string[] = [];
+        let cursor: string | null = null;
+        do {
+          const page: Rows & { nextCursor: string | null } = await ok(cookie, 'records.list', {
+            typeId: INVOICE,
+            sort: [{ field, dir }],
+            limit: 3,
+            ...(cursor === null ? {} : { cursor }),
+          });
+          got.push(...page.rows.map((r) => r.id));
+          cursor = page.nextCursor;
+        } while (cursor !== null && got.length <= ids.length);
+        expect(got, `${field} ${dir}`).toEqual(want);
+      }
     }
   });
 

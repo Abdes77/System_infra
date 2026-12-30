@@ -51,11 +51,12 @@ async function peopleOf(tenantId: string, ids: readonly string[]): Promise<Map<s
 }
 
 /** The comment caller of the request: its store, actor, features, grant and language. */
-function callerOf(context: RequestContext): CommentCaller {
+export function callerOf(context: RequestContext): CommentCaller {
   const t = tenantContext(context);
   return {
     db: t.db,
     store: t.store,
+    access: { schema: t.schema, policy: t.policy },
     actor: t.actor,
     features: t.features,
     lang: headerLocale(t.headers) ?? 'en',

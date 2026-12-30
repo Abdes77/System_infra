@@ -1,0 +1,418 @@
+{
+  "shellKb": 328.4,
+  "shellBytesGzip": 328402,
+  "targetKb": 350,
+  "pass": true,
+  "parserInShell": false,
+  "parserFiles": [],
+  "shell": [
+    {
+      "file": "assets/index-Bs8VoY_U.js",
+      "bytes": 272171,
+      "gzipBytes": 82318
+    },
+    {
+      "file": "assets/src-DZM345xG.js",
+      "bytes": 209739,
+      "gzipBytes": 57894
+    },
+    {
+      "file": "assets/src-C7w_iT9k.js",
+      "bytes": 95209,
+      "gzipBytes": 30060
+    },
+    {
+      "file": "assets/model-BpZTkFAT.js",
+      "bytes": 101204,
+      "gzipBytes": 28527
+    },
+    {
+      "file": "assets/dist-wTQCYwg4.js",
+      "bytes": 66901,
+      "gzipBytes": 23358
+    },
+    {
+      "file": "assets/org-deps-DcCj2k0J.js",
+      "bytes": 59352,
+      "gzipBytes": 21200
+    },
+    {
+      "file": "assets/src-Bd3g7GTn.js",
+      "bytes": 57063,
+      "gzipBytes": 18610
+    },
+    {
+      "file": "assets/index-37z1BAFn.css",
+      "bytes": 89123,
+      "gzipBytes": 14689
+    },
+    {
+      "file": "assets/page-data-BmTTPAmK.js",
+      "bytes": 40620,
+      "gzipBytes": 13518
+    },
+    {
+      "file": "assets/id-C26qeeRt.js",
+      "bytes": 31835,
+      "gzipBytes": 10749
+    },
+    {
+      "file": "assets/boot-Bx0rWZOg.js",
+      "bytes": 15556,
+      "gzipBytes": 5661
+    },
+    {
+      "file": "assets/fields-B4UjYwsQ.js",
+      "bytes": 15283,
+      "gzipBytes": 4783
+    },
+    {
+      "file": "assets/jsx-runtime-CXxlYV1o.js",
+      "bytes": 8243,
+      "gzipBytes": 3119
+    },
+    {
+      "file": "assets/keys-BvQmeRTG.js",
+      "bytes": 4916,
+      "gzipBytes": 2039
+    },
+    {
+      "file": "assets/useSelector-C8aBCzjc.js",
+      "bytes": 4101,
+      "gzipBytes": 1678
+    },
+    {
+      "file": "assets/format-CphFlnD2.js",
+      "bytes": 2798,
+      "gzipBytes": 1497
+    },
+    {
+      "file": "assets/query-DJsuzQ_8.js",
+      "bytes": 3535,
+      "gzipBytes": 1440
+    },
+    {
+      "file": "assets/react-dom-APay8R9Q.js",
+      "bytes": 3908,
+      "gzipBytes": 1415
+    },
+    {
+      "file": "assets/preload-helper-DdBB-4Xk.js",
+      "bytes": 1717,
+      "gzipBytes": 883
+    },
+    {
+      "file": "assets/hooks-CNOyL59n.js",
+      "bytes": 1754,
+      "gzipBytes": 795
+    },
+    {
+      "file": "assets/with-selector-eIv0sffE.js",
+      "bytes": 1677,
+      "gzipBytes": 748
+    },
+    {
+      "file": "assets/query-CYeOOevH.js",
+      "bytes": 1379,
+      "gzipBytes": 733
+    },
+    {
+      "file": "assets/model-B0xr-5da.js",
+      "bytes": 1567,
+      "gzipBytes": 727
+    },
+    {
+      "file": "assets/rolldown-runtime-9C0vUP4u.js",
+      "bytes": 1169,
+      "gzipBytes": 648
+    },
+    {
+      "file": "assets/query-Bb9JGlzr.js",
+      "bytes": 760,
+      "gzipBytes": 431
+    },
+    {
+      "file": "assets/not-found-wMh0ocmk.js",
+      "bytes": 379,
+      "gzipBytes": 258
+    },
+    {
+      "file": "assets/query-CB50LP6V.js",
+      "bytes": 325,
+      "gzipBytes": 238
+    },
+    {
+      "file": "assets/useRouter-DKh-BgVZ.js",
+      "bytes": 195,
+      "gzipBytes": 162
+    },
+    {
+      "file": "assets/meetings-C505K-_W.js",
+      "bytes": 102,
+      "gzipBytes": 114
+    },
+    {
+      "file": "assets/inbox-D7e8aPHk.js",
+      "bytes": 96,
+      "gzipBytes": 110
+    }
+  ],
+  "lazy": [
+    {
+      "file": "assets/react-pdf.browser-DCzS91ig.js",
+      "bytes": 1263416,
+      "gzipBytes": 462769
+    },
+    {
+      "file": "assets/PuckEditor-DwQYCcHv.js",
+      "bytes": 497794,
+      "gzipBytes": 130908
+    },
+    {
+      "file": "assets/Component-BI-cKM1q.js",
+      "bytes": 450087,
+      "gzipBytes": 121737
+    },
+    {
+      "file": "assets/dist-BlzY0hwn.js",
+      "bytes": 299163,
+      "gzipBytes": 91028
+    },
+    {
+      "file": "assets/builder-C94VPLpb.js",
+      "bytes": 125883,
+      "gzipBytes": 36160
+    },
+    {
+      "file": "assets/QueryBuilder-CH10S5j_.js",
+      "bytes": 104285,
+      "gzipBytes": 29932
+    },
+    {
+      "file": "assets/chunk-ZOLLDKZQ-ppODwgdP.js",
+      "bytes": 69230,
+      "gzipBytes": 25260
+    },
+    {
+      "file": "assets/chunk-6GAUEKMC-CLqX0GLm.js",
+      "bytes": 54894,
+      "gzipBytes": 18612
+    },
+    {
+      "file": "assets/PuckEditor-B5CLEpCs.css",
+      "bytes": 97537,
+      "gzipBytes": 14491
+    },
+    {
+      "file": "assets/core.esm-GE1hm8e1.js",
+      "bytes": 41687,
+      "gzipBytes": 13548
+    },
+    {
+      "file": "assets/lookups-CUI3zd_B.js",
+      "bytes": 38383,
+      "gzipBytes": 11726
+    },
+    {
+      "file": "assets/react-redux-CpAql1RS.js",
+      "bytes": 30031,
+      "gzipBytes": 11285
+    },
+    {
+      "file": "assets/Component-CgfdLfsb.js",
+      "bytes": 36007,
+      "gzipBytes": 11283
+    },
+    {
+      "file": "assets/Component-mkIPjtzq.js",
+      "bytes": 27912,
+      "gzipBytes": 9876
+    },
+    {
+      "file": "assets/scheduling-CQ_jaez8.js",
+      "bytes": 21515,
+      "gzipBytes": 7521
+    },
+    {
+      "file": "assets/connections-CjfB0ho7.js",
+      "bytes": 20645,
+      "gzipBytes": 5900
+    },
+    {
+      "file": "assets/email-BoENC2kE.js",
+      "bytes": 24693,
+      "gzipBytes": 5741
+    },
+    {
+      "file": "assets/dist-5U8Opkn_.js",
+      "bytes": 16850,
+      "gzipBytes": 5562
+    },
+    {
+      "file": "assets/live-BhkR4yfm.js",
+      "bytes": 9230,
+      "gzipBytes": 3674
+    },
+    {
+      "file": "assets/Component-DcKHwiQ0.js",
+      "bytes": 8143,
+      "gzipBytes": 3332
+    },
+    {
+      "file": "assets/members-BIc-KSS4.js",
+      "bytes": 9669,
+      "gzipBytes": 3111
+    },
+    {
+      "file": "assets/groups-B-E5dqjf.js",
+      "bytes": 7683,
+      "gzipBytes": 2483
+    },
+    {
+      "file": "assets/organisation-DEUYxoO8.js",
+      "bytes": 6671,
+      "gzipBytes": 2362
+    },
+    {
+      "file": "assets/domain-BYdMr7QK.js",
+      "bytes": 7026,
+      "gzipBytes": 2290
+    },
+    {
+      "file": "assets/Component-CkV_L2Bd.js",
+      "bytes": 4971,
+      "gzipBytes": 2026
+    },
+    {
+      "file": "assets/chunk-XP6XTMTH-DoZTpFwI.js",
+      "bytes": 7663,
+      "gzipBytes": 1944
+    },
+    {
+      "file": "assets/member-org-DYjihWQ1.js",
+      "bytes": 5123,
+      "gzipBytes": 1877
+    },
+    {
+      "file": "assets/index.module-CM8ldY8Q.js",
+      "bytes": 4158,
+      "gzipBytes": 1871
+    },
+    {
+      "file": "assets/Component-D7dDXNGV.js",
+      "bytes": 3392,
+      "gzipBytes": 1587
+    },
+    {
+      "file": "assets/Component-DCPT7erp.js",
+      "bytes": 2866,
+      "gzipBytes": 1333
+    },
+    {
+      "file": "assets/Editor-4RMHJRBF-06x-Kcpv.js",
+      "bytes": 2615,
+      "gzipBytes": 1296
+    },
+    {
+      "file": "assets/chunk-OT7NKYY4-Bkt_BKMg.js",
+      "bytes": 2535,
+      "gzipBytes": 1193
+    },
+    {
+      "file": "assets/Component-UrnB6rCq.js",
+      "bytes": 2348,
+      "gzipBytes": 1023
+    },
+    {
+      "file": "assets/Component-Qis7TpLV.js",
+      "bytes": 1801,
+      "gzipBytes": 964
+    },
+    {
+      "file": "assets/full-YKRCOKOB-DXiDcTwo.js",
+      "bytes": 2122,
+      "gzipBytes": 893
+    },
+    {
+      "file": "assets/Render-H3USS5FU-BbMhzMf4.js",
+      "bytes": 1997,
+      "gzipBytes": 884
+    },
+    {
+      "file": "assets/Component-lDraNljM.js",
+      "bytes": 1566,
+      "gzipBytes": 832
+    },
+    {
+      "file": "assets/loaded-PDPQMHYR-8TadMoXo.js",
+      "bytes": 751,
+      "gzipBytes": 474
+    },
+    {
+      "file": "assets/chunk-KE7W4DVI-hu2iHbb6.js",
+      "bytes": 977,
+      "gzipBytes": 452
+    },
+    {
+      "file": "assets/chunk-LSWL2VF2-BxdRfQyw.js",
+      "bytes": 896,
+      "gzipBytes": 433
+    },
+    {
+      "file": "assets/loaded-GLSVWQPW-DQESyCe2.js",
+      "bytes": 698,
+      "gzipBytes": 430
+    },
+    {
+      "file": "assets/loaded-Y7QGLXJS-D6S_mK-C.js",
+      "bytes": 726,
+      "gzipBytes": 425
+    },
+    {
+      "file": "assets/Component-cMObgacf.js",
+      "bytes": 621,
+      "gzipBytes": 417
+    },
+    {
+      "file": "assets/Component-CprskeT6.js",
+      "bytes": 589,
+      "gzipBytes": 396
+    },
+    {
+      "file": "assets/Component-CCUxR3PE.js",
+      "bytes": 562,
+      "gzipBytes": 389
+    },
+    {
+      "file": "assets/chunk-GINYEIHX-ldD2G947.js",
+      "bytes": 474,
+      "gzipBytes": 336
+    },
+    {
+      "file": "assets/Component-kL8MxASM.js",
+      "bytes": 478,
+      "gzipBytes": 331
+    },
+    {
+      "file": "assets/keyed-type-C5UI9B-Y.js",
+      "bytes": 486,
+      "gzipBytes": 321
+    },
+    {
+      "file": "assets/push-CPTdGMXh.js",
+      "bytes": 478,
+      "gzipBytes": 271
+    },
+    {
+      "file": "assets/chunk-H635BA2V-nc1Goiuh.js",
+      "bytes": 357,
+      "gzipBytes": 187
+    },
+    {
+      "file": "assets/__vite-browser-external-Cfm9xW0J.js",
+      "bytes": 103,
+      "gzipBytes": 117
+    }
+  ],
+  "lazyKb": 1053.29
+}

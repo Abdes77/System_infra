@@ -39,11 +39,12 @@ beforeAll(async () => {
   // the tenant id would be the same string for both (same version, same role id, same features).
   const discarded = await getDraft(w.a.db);
   await discardDraft(w.a.db, actor, { expectedRev: discarded?.rev ?? 0 });
+  let bump = 0;
   while (Math.max(...(await listVersions(w.a.db)).map((v) => v.version)) < w.b.ids.latestVersion) {
     const draft = await getDraft(w.a.db);
     const view = await applyDraftOps(w.a.db, actor, {
       expectedRev: draft?.rev ?? 0,
-      ops: [pageOp(`x_bump_${newId().slice(-8).replace(/\d/g, 'z')}`, 'A bump page')],
+      ops: [pageOp(`x_bump_${++bump}`, 'A bump page')],
     });
     await publish(w.a.db, actor, { baseVersion: view.baseVersion, expectedRev: view.rev });
   }

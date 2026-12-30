@@ -1,0 +1,84 @@
+{
+  "id": "scan-04",
+  "group": "scan",
+  "language": "en",
+  "format": "pdf",
+  "features": ["menu with section headings that are the category", "much noise and specks"],
+  "style": {
+    "look": "plain",
+    "size": "11pt",
+    "centred": true
+  },
+  "picture": {
+    "pages": [
+      {
+        "turn": -1.1
+      }
+    ],
+    "ink": 20,
+    "paper": 236,
+    "noise": 13,
+    "specks": 420,
+    "grey": true,
+    "blur": 0.5,
+    "quality": 55
+  },
+  "tables": [
+    {
+      "name": "The Copper Pan",
+      "columns": {
+        "course": "Course",
+        "dish": "Dish",
+        "about": "Description",
+        "price": "Price"
+      },
+      "chosen": ["Course", "Dish", "Description", "Price"],
+      "rule": "The heading is the course. The words under a dish are its description. The figures at the foot (8 people, 10%) are no prices."
+    }
+  ],
+  "content": [
+    {
+      "title": "The Copper Pan"
+    },
+    {
+      "text": "Lunch from twelve to three",
+      "align": "center"
+    },
+    {
+      "heading": "{course>|Soups and small plates}"
+    },
+    {
+      "priced": [
+        ["{+dish|Leek and potato soup}", "{price|5.50}", "{about|with brown bread}"],
+        ["{+dish|Smoked mackerel pâté}", "{price|7.25}", "{about|pickled cucumber, toast}"],
+        ["{+dish|Baked feta}", "{price|6.90}", "{about|honey and thyme}"],
+        ["{+dish|Bread and butter}", "{price|3.00}"]
+      ]
+    },
+    {
+      "heading": "{course>|From the pan}"
+    },
+    {
+      "priced": [
+        ["{+dish|Lamb hash}", "{price|13.50}", "{about|with a fried egg}"],
+        ["{+dish|Pan-fried plaice}", "{price|16.75}", "{about|brown shrimps, new potatoes}"],
+        ["{+dish|Mushroom rarebit}", "{price|11.25}", "{about|on sourdough}"],
+        ["{+dish|Sausage and lentils}", "{price|12.80}"]
+      ]
+    },
+    {
+      "heading": "{course>|Afters}"
+    },
+    {
+      "priced": [
+        ["{+dish|Sticky ginger cake}", "{price|6.25}", "{about|clotted cream}"],
+        ["{+dish|Poached pear}", "{price|5.95}"],
+        ["{+dish|Two cheeses}", "{price|8.40}", "{about|oatcakes and quince}"]
+      ]
+    },
+    {
+      "small": "Tell us about allergies before you order. A table of 8 or more pays 10% for service.",
+      "align": "center"
+    }
+  ]
+}

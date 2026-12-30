@@ -9,7 +9,7 @@ import { EventEmitter } from 'node:events';
 import { createServer, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { getTenantDb } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { getRequestListener } from '@hono/node-server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
@@ -46,6 +46,19 @@ import {
   userOf,
   verifyDomain,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** Called when the work of a link-code mail begins: its first step is this look-up. */
 const mailBegins = vi.hoisted(() => vi.fn<(tenantId: string) => void>());
@@ -95,6 +108,7 @@ async function byOidc(address: string, sub = unique('sub')): Promise<Begun> {
     provider: 'oidc:acme',
     sub,
     email: address,
+    emailVerified: true,
   });
   expect(res.status).toBe(200);
   const path = await authorizeOidc(provider, url);
@@ -453,12 +467,14 @@ describe("from outside the workspace's networks", () => {
     expect(made.headers.getSetCookie()).toEqual([]);
   });
 
-  it('a workspace without the feature is not asked, whatever list it kept', async () => {
+  it('a workspace without the feature signin.network is asked for the list it kept (J-3)', async () => {
     const plan = await seedPlan(['core', 'signin.sso']);
     const b = await crmWorkspace(plan);
     await setNetworkPolicy(b.tenantId, [net.range]);
-    const res = await getFrom(app, b.host, `/api/sso/oidc/callback/${oidc.id}`, from(net.outside));
-    expect(location(res)).toBe('/login?error=sso_state_invalid');
+    const callback = (address: string) =>
+      getFrom(app, b.host, `/api/sso/oidc/callback/${oidc.id}`, from(address));
+    expect(await errorOf(await callback(net.outside))).toEqual(REFUSED);
+    expect(location(await callback(net.inside))).toBe('/login?error=sso_state_invalid');
   });
 });
 

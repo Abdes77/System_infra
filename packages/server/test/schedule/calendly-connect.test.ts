@@ -4,7 +4,9 @@
 // the events or the call records.
 import type { Actor } from '@erp/db';
 import { platformApi, ValidationError } from '@erp/db';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { ConnectionNotFoundError } from '../../src/connectors/index.ts';
 import { tenantDomain } from '../../src/domain.ts';
 import {
@@ -35,6 +37,18 @@ import {
   startCalendlyFake,
 } from './calendly-support.ts';
 import { asMigrator, type ScheduleTenant } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  setEgressForTests(null);
+});
 
 const actor: Actor = { userId: null, staffId: null, requestId: 'calendly-connect-test' };
 let fake: CalendlyFake;

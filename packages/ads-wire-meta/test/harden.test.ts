@@ -11,6 +11,7 @@ import type {
   WireResult,
 } from '../src/index.ts';
 import { WIRE_NOTES, wire } from '../src/index.ts';
+import { webLink } from '../src/media.ts';
 import { digits } from '../src/request.ts';
 import currencies from '../src/vendor/currencies.json' with { type: 'json' };
 import { errorOf, goodOf, queryOf, respond, unreadable } from './answer.ts';
@@ -269,6 +270,22 @@ describe('placeholders and links', () => {
     ]) {
       expect(op('createAd').build(ctx, { ...input, finalUrl }).body).toContain(finalUrl);
     }
+  });
+
+  it('harden: a link whose host has an umlaut stays good however often links were checked', () => {
+    // `URL.canParse` of Node 22 answers false for it from about the 4,300th call of a process on.
+    const link = 'https://münchen.example/ä';
+    let refused = 0;
+    for (let n = 0; n < 20_000; n++) {
+      try {
+        webLink(link);
+      } catch {
+        refused++;
+      }
+    }
+    expect(refused).toBe(0);
+    expect(() => webLink('https://exa mple.com/')).toThrow(TypeError);
+    expect(() => webLink('https://[')).toThrow(TypeError);
   });
 
   it('harden: half a character in a text throws, the same sign as words does not', () => {

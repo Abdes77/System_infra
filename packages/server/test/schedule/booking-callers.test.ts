@@ -6,10 +6,10 @@
 import { createHash } from 'node:crypto';
 import { AUDIT_LOG_SOURCE, commitChange, OUTBOX_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import type { RecordRow, RecordStore } from '@erp/records';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bookSlot } from '../../src/schedule/book.ts';
 import {
   type Booked,
@@ -46,8 +46,16 @@ import {
   type ScheduleTenant,
   scheduleTenant,
   setRules,
+  storeDayLimit,
   testRules,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Monday 3 March 2031, 07:00 in New York (UTC-5).
 const NOW = new Date('2031-03-03T12:00:00Z');
@@ -533,6 +541,21 @@ describe('TSCH2-KS5 offers and inputs', () => {
       await forgetHold(b, hold);
     } finally {
       await setRules(b.t, RULES);
+    }
+  });
+
+  it('a stored limit the server does not take is no open door for the AI: schedule_day_full', async () => {
+    // Below the lowest limit: one meeting a day.
+    await storeDayLimit(b.t.db, 0);
+    try {
+      const day = { count: 2, from: new Date('2031-03-11T04:00:00Z'), days: 1 };
+      const caller = lead(b);
+      const [one = '', two = ''] = await offered(caller, day);
+      const hold = await calendlyBooks(b, one);
+      expect(await book(caller, two)).toEqual(refusal('schedule_day_full'));
+      await forgetHold(b, hold);
+    } finally {
+      await storeDayLimit(b.t.db, null);
     }
   });
 

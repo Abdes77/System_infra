@@ -9,7 +9,9 @@
 // role is checked by the database it lands in, `hosting.enter` (design part-30 2.4), in a
 // statement it sends anyway; a tenant that moved is looked up and tried once more. A transaction
 // of the role `client` first takes a place of its tenant's cap on database work (tenant-work.ts,
-// design part-06 2.9), one for all its attempts.
+// design part-06 2.9), one for all its attempts. A pool of the role `client` is opened only to a
+// database this deployment's region serves (design part-31 2.18; `assertServedRegion`), its
+// reporting copy included.
 // A handle made with `{ copy: 'reporting' }` reads, as role `client`, on the reporting copy of the
 // tenant's database when one is configured and usable (design part-32 2.13), with the same place of
 // the cap and the same prologue, `hosting.enter` included; it never writes. Such a read that the
@@ -17,7 +19,7 @@
 // to it, runs once more on the database itself, under the place it already holds.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
-import { markInTransaction } from './connection-failure.ts';
+import { markHeldUp, markInTransaction } from './connection-failure.ts';
 import type {
   DatabaseKind,
   DbRole,
@@ -37,6 +39,7 @@ import {
   TenantNotHostedError,
   TransactionTimeoutError,
   UnknownDatabaseError,
+  WrongRegionError,
 } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import {
@@ -48,12 +51,16 @@ import {
 } from './env.ts';
 import { JSON_TYPES } from './json-types.ts';
 import { platformApi } from './platform-api.ts';
+import { insideCrossRegion } from './region-scope.ts';
+import { appRegion, servingRegion } from './regions.ts';
 import {
   cachedDatabaseUrl,
+  databaseRegion,
   databaseUrl,
   environmentUrl,
   forgetCredential,
   knownDatabaseKind,
+  knownDatabaseRegion,
   listDatabases,
 } from './registry.ts';
 import {
@@ -63,6 +70,7 @@ import {
   reportingStatementTimeoutMs,
 } from './reporting.ts';
 import { type TenantWorkPlace, takeTenantWorkPlace } from './tenant-work.ts';
+import { noteWrite, touchesEnded } from './touch.ts';
 import { scrubUrlError } from './url-scrub.ts';
 
 export type Sql = ReturnType<typeof postgres>;
@@ -149,9 +157,13 @@ const openings = new Map<string, Promise<Sql>>();
 /** Every pool of a sealed URL, also once it left the map (a concurrent caller's 28P01, review). */
 const sealedPools = new WeakSet<Sql>();
 
-/** Ends a pool that left the map: running queries get 5 s, then its connections are closed. */
+/**
+ * Ends a pool that left the map: a running transaction gets the limit a transaction of an app role
+ * has in this process (30 s in a worker), at least 5 s, and 5 s when there is no limit; then its
+ * connections are closed.
+ */
 function endPool(sql: Sql): void {
-  sql.end({ timeout: 5 }).catch(() => {});
+  sql.end({ timeout: Math.max(5, transactionLimitMs('client') / 1000) }).catch(() => {});
 }
 
 /** The pool of `url` if it is open, marked as the most recently used. */
@@ -165,8 +177,8 @@ function usePool(url: string): Sql | undefined {
 
 /**
  * Keeps `pool` as the most recently used and ends the least recently used ones beyond
- * `TENANT_POOL_MAX`. A transaction on an ended pool finishes within 5 s or fails with the
- * driver's connection error; a later statement on it is refused (CONNECTION_ENDED).
+ * `TENANT_POOL_MAX`. A transaction on an ended pool finishes in the time `endPool` gives or fails
+ * with the driver's connection error; a later statement on it is refused (CONNECTION_ENDED).
  */
 function keepPool(url: string, pool: Pool): Sql {
   if (pool.sealed) sealedPools.add(pool.sql);
@@ -221,12 +233,33 @@ function poolOfUrl(url: string, kind: DatabaseKind, sealed: boolean): Sql {
 const kindNow = (databaseId: string, role: DbRole, env?: Env): DatabaseKind =>
   knownDatabaseKind(databaseId, role, env) ?? 'shared';
 
+/** Refuses a database of `region` that this deployment does not serve, unless provisioning asks. */
+function assertServedRegion(databaseId: string, region: string, env?: Env): void {
+  if (servingRegion(region) === appRegion(env) || insideCrossRegion()) return;
+  throw new WrongRegionError(databaseId, region);
+}
+
+/**
+ * `assertServedRegion` for the role `client`, whose region is read from the list when unknown.
+ * Internal to this package: the reporting copies (reporting.ts) ask it too.
+ */
+export async function guardRegion(databaseId: string, role: DbRole, env?: Env): Promise<void> {
+  if (role !== 'client') return;
+  assertServedRegion(databaseId, await databaseRegion(databaseId, role, env), env);
+}
+
 /**
  * The pool for one tenant database id and role, without waiting: from the environment or the
- * registry's warm credential cache (`tenantDatabaseIds` warms it), else `UnknownDatabaseError`.
+ * registry's warm credential cache (`tenantDatabaseIds` warms it), else `UnknownDatabaseError`;
+ * so too for the role `client` while no list has named the database's region.
  * Internal (also used by the test seam); a caller that can wait uses `openTenantPool`.
  */
 export function tenantPool(databaseId: string, role: DbRole, env?: Env): Sql {
+  if (role === 'client') {
+    const region = knownDatabaseRegion(databaseId, role, env);
+    if (region === undefined) throw new UnknownDatabaseError(databaseId);
+    assertServedRegion(databaseId, region, env);
+  }
   const own = environmentUrl(databaseId, role, env);
   if (own !== undefined) return poolOfUrl(own, kindNow(databaseId, role, env), false);
   const cached = cachedDatabaseUrl(databaseId, role, env);
@@ -286,6 +319,8 @@ async function sealedPool(
   refetch: boolean,
 ): Promise<Sql> {
   const url = await databaseUrl(databaseId, role, env);
+  // Asked again after the wait: provisioning may have ended meanwhile, and its scope with it.
+  await guardRegion(databaseId, role, env);
   if (pools.get(url)?.proven) return usePool(url) as Sql;
   let opening = openings.get(url);
   if (!opening) {
@@ -298,7 +333,10 @@ async function sealedPool(
     started.then(done, done);
   }
   try {
-    return await opening;
+    const sql = await opening;
+    // And after the first connection: what provisioning left behind runs nothing on it.
+    await guardRegion(databaseId, role, env);
+    return sql;
   } catch (error) {
     // A rotated password: the cached credential is dropped and read once more (design 2.3).
     if (!refetch || !isAuthFailure(error)) throw error;
@@ -309,14 +347,17 @@ async function sealedPool(
 }
 
 /**
- * The pool for one tenant database id and role. An id the environment names gets its pool at
- * once, without a registry call; any other id goes through the registry (`databaseUrl`), and a
- * pool of a sealed URL is handed out only once a connection of it has authenticated: on SQLSTATE
- * 28P01 the pool and the cached credential are dropped and the credential is fetched once more,
- * before any statement of the caller.
+ * The pool for one tenant database id and role. For the role `client` the region of the database
+ * is judged first (`databaseRegion`: a platform call only for an id no list of this process has
+ * named): one another region serves is refused with `WrongRegionError` before anything is looked
+ * up or opened. An id the environment names then gets its pool at once; any other id goes through
+ * the registry (`databaseUrl`), and a pool of a sealed URL is handed out only once a connection of
+ * it has authenticated: on SQLSTATE 28P01 the pool and the cached credential are dropped and the
+ * credential is fetched once more, before any statement of the caller.
  * Internal to this package; never exported from `@erp/db`.
  */
 export async function openTenantPool(databaseId: string, role: DbRole, env?: Env): Promise<Sql> {
+  await guardRegion(databaseId, role, env);
   const own = environmentUrl(databaseId, role, env);
   if (own !== undefined) return poolOfUrl(own, kindNow(databaseId, role, env), false);
   return sealedPool(databaseId, role, env, true);
@@ -328,8 +369,9 @@ export async function openTenantPool(databaseId: string, role: DbRole, env?: Env
  * credential and answers the pool of the credential read once more; else undefined. A pool a
  * concurrent caller already dropped (or one evicted meanwhile) is not dropped twice: this caller
  * gets the pool of the credential as it is now, itself read once more on another 28P01.
+ * Internal to this package (purge.ts, for a transaction of its own).
  */
-async function poolAfterAuthFailure(
+export async function poolAfterAuthFailure(
   sql: Sql,
   failure: unknown,
   databaseId: string,
@@ -390,9 +432,10 @@ function reportingPoolOfUrl(url: string, databaseId: string, env?: Env): Sql {
 
 /**
  * The pool of the reporting copy of one tenant database id; internal (the test seam). Only the
- * variable of that id is read.
+ * variable of that id is read, after the region guard.
  */
-export function reportingPool(databaseId: string, env?: Env): Sql {
+export async function reportingPool(databaseId: string, env?: Env): Promise<Sql> {
+  await guardRegion(databaseId, 'client', env);
   const url = loadReportingUrls(env ?? process.env)[databaseId.toLowerCase()];
   if (!url) throw new Error(`no reporting copy of tenant database "${databaseId}" is configured`);
   return reportingPoolOfUrl(url, databaseId, env);
@@ -423,6 +466,8 @@ export async function reportingStatement(
   text: string,
   params: readonly unknown[] = [],
 ): Promise<Row[]> {
+  // `openTenantPool` asks the region guard; the pool of a copy is opened by its URL alone.
+  if (copyUrl !== null) await guardRegion(databaseId, 'client', env);
   const rows =
     copyUrl === null
       ? await tenantStatement(
@@ -437,11 +482,15 @@ export async function reportingStatement(
   return rows.map((row) => ({ ...row }));
 }
 
-/** Ends every pool of this process (a tool before it exits; tests). */
+/**
+ * Ends every pool of this process (a tool before it exits; tests), and waits for the touches its
+ * last writes started, 5 seconds at most (touch.ts).
+ */
 export async function endTenantPools(): Promise<void> {
   const open = [...pools.values()];
   pools.clear();
   await Promise.all(open.map(({ sql }) => sql.end({ timeout: 5 }).catch(() => {})));
+  await touchesEnded();
 }
 
 const databaseIds = new Map<string, { databaseId: string; at: number }>();
@@ -639,7 +688,9 @@ function mainRoute(databaseId: string, sql: Sql, { copy }: TenantContext): TxRou
  * when it runs on the database itself: any role but `client` (which never asks for the copy's state
  * and opens no reporting pool), no copy, or one that is behind or broken (that writes
  * `reporting.fallback`). The check of the copy (up to 2 s, on the pools, outside any transaction)
- * holds no place of the tenant's cap: this runs before `inTenantTransaction` takes one.
+ * holds no place of the tenant's cap: this runs before `inTenantTransaction` takes one. The copy of
+ * a database another region serves is refused as that database is (`guardRegion`): before its
+ * variable is read, and once more after the wait for its state, before a pool of it is taken.
  */
 async function copyRouteOf(
   tenantId: string,
@@ -647,8 +698,10 @@ async function copyRouteOf(
 ): Promise<TxRoute | null> {
   if (copy !== 'reporting' || role !== 'client') return null;
   const databaseId = await databaseIdOf(tenantId, role, env);
+  await guardRegion(databaseId, role, env);
   const { state, url } = await reportingRoute(databaseId, env);
   if (state.usable && url !== null) {
+    await guardRegion(databaseId, role, env);
     const sql = reportingPoolOfUrl(url, databaseId, env);
     return {
       databaseId,
@@ -907,6 +960,8 @@ async function transactionOn<T>(
       logTransaction(event, { tenantId, role, mode, ms, limitMs });
     }
   };
+  // True while a write waits for the tenant's locks: nothing of `fn` has run yet.
+  let waiting = false;
   // Set by the transaction's callback: stops its deadline once `sql.begin` has settled.
   let disarm = (): void => {};
   // The state `fn` and what it starts see; ended with the transaction. A refused attempt has its
@@ -921,6 +976,8 @@ async function transactionOn<T>(
   if (placeHolder === 'self') scope.placeHolder = scope;
   let result: T;
   try {
+    // Read committed, the server's own level, and it must stay so: `hosting.enter` sees a mark set while
+    // it waited for the hosting lock only because its look takes a new snapshot.
     result = (await sql.begin(mode, (tx) => {
       const started = performance.now();
       const beganAt = new Date();
@@ -1044,10 +1101,12 @@ async function transactionOn<T>(
             // exclusively, and reads the tenant's hosting row after that wait.
             const setTenant = `set_config('app.tenant_id', $${params.length + 1}, true)`;
             await query(`select ${[setTenant, ...settings].join(', ')}`, [...params, tenantId]);
+            waiting = true;
             await entering(`select hosting.enter($1::uuid, $2, true), ${sharedRecordsLock(1)}`, [
               tenantId,
               databaseId,
             ]);
+            waiting = false;
             [stateRow] = await query(`select ${STORAGE_COLUMNS}`);
           } else {
             // Every other transaction reads the state in its second statement, after the tenant
@@ -1092,6 +1151,11 @@ async function transactionOn<T>(
     // a connection failure a client may simply retry (`isDbUnavailable`, design part 31,
     // 2.10). Before it, nothing of the transaction ran.
     if (ended.startedAt !== null) markInTransaction(failure);
+    if (waiting) {
+      const code = (failure as { code?: unknown } | null)?.code;
+      if (ended.timedOut) markHeldUp(ended.timedOut);
+      else if (code === '57014' || code === '55P03') markHeldUp(failure);
+    }
     if (ended.timedOut) {
       log('tx.timeout');
       throw ended.timedOut;
@@ -1101,6 +1165,8 @@ async function transactionOn<T>(
   }
   scope.ended = true;
   log('tx.slow');
+  // Committed, on this database: a dedicated one is noted as in use, beside the caller's way.
+  if (mode === 'read write') noteWrite(databaseId, role, env);
   return result;
 }
 

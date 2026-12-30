@@ -17,7 +17,7 @@ describe('health with a ping', () => {
     for (let i = 0; i < 3; i++) {
       const res = await get(app);
       expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ ok: true });
+      expect(await res.json()).toEqual({ ok: true, region: 'eu' });
     }
     expect(ping).toHaveBeenCalledTimes(3);
   });
@@ -56,7 +56,7 @@ describe('health with a ping', () => {
     fail = false;
     const up = await get(app);
     expect(up.status).toBe(200);
-    expect(await up.json()).toEqual({ ok: true });
+    expect(await up.json()).toEqual({ ok: true, region: 'eu' });
   });
 
   it("under unsafeDbEnv('superuser') it answers 503 superuser and makes no ping", async () => {

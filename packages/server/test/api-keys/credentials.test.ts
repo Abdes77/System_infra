@@ -4,7 +4,13 @@
 // are planted as the migrator.
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  type TestTenant,
+  withConn,
+} from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type ApiCredentialKind,
@@ -14,6 +20,13 @@ import {
 import { mintApiKey } from '../../src/api-keys/format.ts';
 import { apiKeyKind } from '../../src/api-keys/kind.ts';
 import { sameHash } from '../../src/hash.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Both keep their real behaviour and count their calls.
 vi.mock('../../src/hash.ts', { spy: true });

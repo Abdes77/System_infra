@@ -1,0 +1,270 @@
+{
+  "id": "photo-05",
+  "group": "photo",
+  "language": "en",
+  "format": "image",
+  "features": ["nine business cards", "small writing", "a WebP"],
+  "style": {
+    "look": "plain",
+    "size": "10pt",
+    "paper": "85mm 55mm",
+    "margin": "0"
+  },
+  "picture": {
+    "as": "webp",
+    "width": 2000,
+    "height": 1500,
+    "ground": {
+      "colour": [206, 202, 194],
+      "grain": 0.02
+    },
+    "shade": 0.6,
+    "pages": [
+      {
+        "at": [0.18, 0.18],
+        "width": 0.285,
+        "turn": 2
+      },
+      {
+        "at": [0.5, 0.18],
+        "width": 0.285,
+        "turn": -3
+      },
+      {
+        "at": [0.82, 0.18],
+        "width": 0.285,
+        "turn": 1
+      },
+      {
+        "at": [0.18, 0.5],
+        "width": 0.285,
+        "turn": -2
+      },
+      {
+        "at": [0.5, 0.5],
+        "width": 0.285,
+        "turn": 3
+      },
+      {
+        "at": [0.82, 0.5],
+        "width": 0.285,
+        "turn": -4
+      },
+      {
+        "at": [0.18, 0.82],
+        "width": 0.285,
+        "turn": 4
+      },
+      {
+        "at": [0.5, 0.82],
+        "width": 0.285,
+        "turn": -1
+      },
+      {
+        "at": [0.82, 0.82],
+        "width": 0.285,
+        "turn": -3
+      }
+    ],
+    "light": {
+      "from": [1, 0],
+      "to": [0, 1],
+      "dark": 0.28
+    },
+    "ink": 12,
+    "paper": 244,
+    "noise": 4,
+    "blur": 0.35,
+    "quality": 70
+  },
+  "tables": [
+    {
+      "name": "Business cards",
+      "columns": {
+        "name": "Name",
+        "role": "Job title",
+        "firm": "Company",
+        "phone": "Telephone",
+        "mail": "E-mail"
+      },
+      "chosen": ["Business cards", "Name", "Job title", "Company", "Telephone", "E-mail"],
+      "rule": "Each card gives one row. The cards do not say the names of the columns, so plain English words are chosen. What a card does not show is an empty cell."
+    }
+  ],
+  "content": [
+    {
+      "card": [
+        {
+          "title": "{+name|Beatrice Holloway}"
+        },
+        {
+          "heading": "{firm|Holloway Finch}"
+        },
+        {
+          "text": "{role|Solicitor}"
+        },
+        {
+          "text": "{phone|020 7946 0631}"
+        },
+        {
+          "text": "{mail|bea@hollowayfinch.example}"
+        }
+      ],
+      "look": "plain"
+    },
+    {
+      "card": [
+        {
+          "title": "{+firm|Clearview Opticians}"
+        },
+        {
+          "heading": "{name|Nadeem Akhtar}"
+        },
+        {
+          "text": "{role|Optician}"
+        },
+        {
+          "text": "{phone|020 7946 0632}"
+        },
+        {
+          "text": "{mail|nadeem@clearview.example}"
+        }
+      ],
+      "look": "band"
+    },
+    {
+      "card": [
+        {
+          "title": "{+name|Saoirse Kelly}"
+        },
+        {
+          "heading": "{firm|Kelly Frames}"
+        },
+        {
+          "text": "{role|Photographer}"
+        },
+        {
+          "text": "{phone|020 7946 0633}"
+        },
+        {
+          "text": "{mail|saoirse@kellyframes.example}"
+        }
+      ],
+      "look": "dark"
+    },
+    {
+      "card": [
+        {
+          "title": "{+firm|Prado Roastery}"
+        },
+        {
+          "heading": "{name|Mateus Prado}"
+        },
+        {
+          "text": "{role|Coffee roaster}"
+        },
+        {
+          "text": "{phone|020 7946 0634}"
+        },
+        {
+          "text": "{mail|mateus@prado.example}"
+        }
+      ],
+      "look": "warm"
+    },
+    {
+      "card": [
+        {
+          "title": "{+name|Winifred Oakes}"
+        },
+        {
+          "heading": "{firm|Oakes Music Room}"
+        },
+        {
+          "text": "{role|Piano teacher}"
+        },
+        {
+          "text": "{phone|020 7946 0635}"
+        }
+      ],
+      "look": "centred"
+    },
+    {
+      "card": [
+        {
+          "title": "{+name|Hugo Lindqvist}"
+        },
+        {
+          "heading": "{firm|Lindqvist Survey}"
+        },
+        {
+          "text": "{role|Surveyor}"
+        },
+        {
+          "text": "{phone|020 7946 0636}"
+        },
+        {
+          "text": "{mail|hugo@lindqvist.example}"
+        }
+      ],
+      "look": "lined"
+    },
+    {
+      "card": [
+        {
+          "title": "{+name|Tamsin Roe}"
+        },
+        {
+          "heading": "{firm|Roe & Partners}"
+        },
+        {
+          "text": "{role|Vet}"
+        },
+        {
+          "text": "{phone|020 7946 0637}"
+        },
+        {
+          "text": "{mail|tamsin@roevets.example}"
+        }
+      ],
+      "look": "end"
+    },
+    {
+      "card": [
+        {
+          "title": "{+firm|Brook Roofing}"
+        },
+        {
+          "heading": "{name|Elijah Brook}"
+        },
+        {
+          "text": "{phone|020 7946 0638}"
+        },
+        {
+          "text": "{mail|elijah@brookroofing.example}"
+        }
+      ],
+      "look": "plain"
+    },
+    {
+      "card": [
+        {
+          "title": "{+name|Chiara Conti}"
+        },
+        {
+          "heading": "{firm|Conti Languages}"
+        },
+        {
+          "text": "{role|Translator}"
+        },
+        {
+          "text": "{phone|020 7946 0639}"
+        },
+        {
+          "text": "{mail|chiara@conti.example}"
+        }
+      ],
+      "look": "band"
+    }
+  ]
+}

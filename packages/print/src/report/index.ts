@@ -22,10 +22,13 @@
 // - Print: a `null` totals result (refused) prints the frame (title and headings) empty; keys and
 //   values are formatted with ./common.ts (`keyText`, `measureText`; periods in `ctx.lang`,
 //   references by `ctx.label`, people by `ctx.person`); a field the person cannot see is absent
-//   from `ctx.recordTypes` and its column prints empty; `computedAt` adds a muted "as of" line.
+//   from `ctx.recordTypes` and its column prints empty; a `computedAt` adds a muted line
+//   "Figures as of {time}" with the oldest time of the block's results (`oldestTime`,
+//   ./shared.ts).
 // - Sheet: `{ kind: 'sheet' }` for a table of its own, `{ kind: 'figures' }` for a row of the
 //   shared "Figures", `{ kind: 'params' }` for "Parameters", or `null`. Cells are typed: numbers
 //   as numbers, money as `{ money, currency, digits }`, dates as `{ date }`, text as text.
+//   A block with such a time gives it as its last row too (`asOfRows`, ./shared.ts).
 //   `buildReportSheets` (./sheets.ts) collects them with the walk's own rules.
 // - Texts on paper and in sheets come from `ctx.t` with keys `reports:<key>`, in English in the
 //   server's paper catalog (`packages/server/src/print/locales/en.json`, `reports`).
@@ -37,6 +40,9 @@
 //   print, sheet, hidden column, null totals, `computedAt`, `thenBy`), with the fake context of
 //   packages/print/test/blocks/fake-ctx.ts and the types of ./fixtures.ts there; a new type adds
 //   itself to the lists of index.test.ts and settings-entry.test.ts.
+// - The paper form of a screen (./screen.ts: `screen.figure`, `screen.chart`, `screen.text`) follows
+//   the same pattern but is no report block: it is in neither `reportDefs` nor `reportBlockSettings`, and
+//   the server registers it only for a page it made itself.
 import type { PrintRegistry } from '../walk.ts';
 import { reportChart } from './chart.ts';
 import type { ReportDef } from './common.ts';
@@ -101,7 +107,17 @@ export {
   rangeFilter,
   withInitialPeriods,
 } from './range.ts';
-export { buildReportSheets, calculatedIssues } from './sheets.ts';
+export {
+  registerScreenBlocks,
+  type ScreenChartSettings,
+  type ScreenFigureSettings,
+  type ScreenTextSettings,
+  screenChart,
+  screenDefs,
+  screenFigure,
+  screenText,
+} from './screen.ts';
+export { buildReportSheets, calculatedIssues, dataAsOfLine } from './sheets.ts';
 export { reportTable, tableCalculatedInvalid, tableNeeds } from './table.ts';
 
 /** Every report definition of this entry, in the order of design 4.3. */

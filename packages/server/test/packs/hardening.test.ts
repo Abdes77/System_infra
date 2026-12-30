@@ -21,8 +21,8 @@ import {
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
 import * as server from '../../src/index.ts';
@@ -47,6 +47,13 @@ import {
 import { testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { answer, crmWorkspace, DEAL, type Workspace } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const V0 = FIXTURE_PACKS.xa.version;
 const actor = { userId: newId(), staffId: null, requestId: 'test.packs.hardening' };
@@ -243,7 +250,8 @@ describe('the rule that an applier writes only through its transaction', () => {
     commitChange: /\bcommitChange\b/,
     '.db': /\.db\b/,
     'publishedSchema (a second connection)': /\bpublishedSchema\b/,
-    'the tenant of the transaction': /\bset_config\b|\bapp\.tenant_id\b/,
+    'the tenant of the transaction':
+      /\bset_config\b|\bapp\b["\s]*\.["\s]*tenant_id\b|\bhosting\b["\s]*\.(?!ts\b)|\bsearch_path\b|\breset\s+all\b/i,
     'the end of the transaction':
       /\bquery\s*(?:<[^(]*>)?\(\s*[`'"]\s*(?:commit|end|rollback|abort|begin|start|savepoint|release|prepare)\b/i,
   };
@@ -288,6 +296,11 @@ describe('the rule that an applier writes only through its transaction', () => {
       ['publishedSchema (a second connection)', 'await publishedSchema(ctx.tenant.id)'],
       ['the tenant of the transaction', "tx.query(`select set_config('app.tenant_id', $1, true)`)"],
       ['the tenant of the transaction', 'tx.query(`set local app.tenant_id = x`)'],
+      ['the tenant of the transaction', 'tx.query(`select hosting.enter($1::uuid, $2, true)`)'],
+      ['the tenant of the transaction', 'tx.query(`select "hosting" . "enter"($1, $2, true)`)'],
+      ['the tenant of the transaction', 'tx.query(`set local search_path to hosting`)'],
+      ['the tenant of the transaction', 'tx.query(`set local "app"."tenant_id" = x`)'],
+      ['the tenant of the transaction', 'tx.query(`reset all`)'],
       ['the end of the transaction', "await tx.query('commit')"],
       ['the end of the transaction', 'await tx.query<Row>(`\n  ROLLBACK`)'],
     ];
@@ -296,6 +309,17 @@ describe('the rule that an applier writes only through its transaction', () => {
       // A file that registers no applier is not held to the rule.
       expect(breaches(line), line).toEqual([]);
     }
+  });
+
+  it('`hosting.enter`, which the client role may call, changes the tenant of a transaction', async () => {
+    const [own, other] = [await fresh(), await fresh()];
+    const seen = await own.db.read(async (tx) => {
+      const tenantNow = `select current_setting('app.tenant_id') as tenant`;
+      const before = await tx.query<{ tenant: string }>(tenantNow);
+      await tx.query(`select hosting.enter($1::uuid, 'main', false)`, [other.t.tenantId]);
+      return [...before, ...(await tx.query<{ tenant: string }>(tenantNow))];
+    });
+    expect(seen.map((row) => row.tenant)).toEqual([own.t.tenantId, other.t.tenantId]);
   });
 
   it('holds for every file under packages/*/src that registers an applier', () => {

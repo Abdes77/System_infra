@@ -18,6 +18,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { configureJobs, consumeDead, defineJob, enqueueJob, runJob } from '../src/index.ts';
 import { resetJobs } from '../src/testing.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+  vi.restoreAllMocks();
+});
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const jobName = () => `jobtest.${newId().replaceAll('-', '')}`;
 const ATTEMPTS = 3;
@@ -222,6 +229,30 @@ describe('consumeDead', () => {
     expect(all).not.toContain(value);
   }, 30_000);
 
+  it('a job the runner failed for good has had its failed called: the consumer of dead does not call it again', async () => {
+    const hooks: string[] = [];
+    const job = defineJob({
+      name: jobName(),
+      queue: 'interactive',
+      feature: 'core',
+      async handler() {
+        throw Object.assign(new Error('no'), { code: 'jobtest_no' });
+      },
+      async failed(ctx) {
+        hooks.push(ctx.code);
+      },
+    });
+    const ref = await commitChange(getTenantDb(t.tenantId), queueing(job.name, {}));
+    await queue.send('interactive', dataOf(job.name, ref));
+    for (let run = 1; run <= ATTEMPTS; run++) {
+      const [fetched] = await fetchWithin('interactive');
+      expect(await runJob(fetched as QueueJob, { queue, role: 'client' })).toBe('failed');
+    }
+    expect(hooks).toEqual(['jobtest_no']);
+    expect(await consumeDead(queue)).toBe(1);
+    expect(hooks).toEqual(['jobtest_no']);
+  }, 30_000);
+
   it('a dead job whose data is not queue data still gives its row, and the pass goes on', async () => {
     const job = defineJob({
       name: jobName(),
@@ -284,8 +315,9 @@ describe('consumeDead', () => {
     }
   }, 30_000);
 
-  it('a job fetched and abandoned expires, is retried, and after its last expiry gives one row with code expired', async () => {
+  it('a job fetched and abandoned expires, is retried, and after its last expiry gives one row with code expired; its failed is called', async () => {
     let calls = 0;
+    const hooks: { tenantId: string; eventId: string | undefined; code: string }[] = [];
     const job = defineJob({
       name: jobName(),
       queue: 'bulk',
@@ -293,14 +325,18 @@ describe('consumeDead', () => {
       async handler() {
         calls++;
       },
+      async failed(ctx) {
+        hooks.push({ tenantId: ctx.tenantId, eventId: ctx.event?.id, code: ctx.code });
+      },
     });
     const ref = await commitChange(getTenantDb(t.tenantId), queueing(job.name, {}));
     const id = await queue.send('bulk', dataOf(job.name, ref));
     for (let run = 1; run <= ATTEMPTS; run++) {
       const [fetched] = await fetchWithin('bulk');
       expect([fetched?.id, fetched?.attempt]).toEqual([id, run]);
-      // Abandoned: no runner answers. After the expiry the supervise pass fails it.
-      await sleep(2_500);
+      // Abandoned: no runner answers. After the expiry the supervise pass fails it (the job's
+      // start moved back 2.5 s, past the scratch expiry of 2 s, instead of waiting for it).
+      await scratch.age(id, 2.5);
       await queue.supervise();
     }
     expect(await queue.fetch('bulk')).toEqual([]);
@@ -319,5 +355,7 @@ describe('consumeDead', () => {
     });
     expect(await outboxAttempts(ref)).toBe(10);
     expect(calls).toBe(0);
+    // No runner ever saw the job: the consumer of `dead` called the job's own "failed for good".
+    expect(hooks).toEqual([{ tenantId: t.tenantId, eventId: ref, code: 'expired' }]);
   }, 30_000);
 });
