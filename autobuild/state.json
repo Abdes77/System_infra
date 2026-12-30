@@ -10,9 +10,10 @@
     "attempt": 1,
     "base": "48a11504019f205ac368a0394468b16ef983cdd3",
     "issued": false,
-    "issued_at": "2026-12-30T00:58:19Z",
+    "issued_at": "2026-12-30T01:37:14Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "5c56ba661c13e82ce88a28352e7814b149d2c0ad"
   },
   "steps": {
     "TUI02S01": {
@@ -185,7 +186,7 @@
     "TUI02S18",
     "TUI02S19"
   ],
-  "watchdog": "trig_01TiQsMnmj66FvV51NF51sbb",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:21:52Z",
-  "taken_over_at": "2026-12-30T00:58:16Z"
+  "taken_over_at": "2026-12-30T01:37:21Z"
 }
