@@ -1,0 +1,1104 @@
+# Unfinished work of a running step, saved 2026-12-30T02:17:59Z; base a3921a4ed32dff193ff18eea7adc2b18135fdc6f. Not checked: it may hold a fault planted on purpose. Apply with: git apply --index <this file>
+diff --git a/apps/admin/src/routes/money/tenant.test.tsx b/apps/admin/src/routes/money/tenant.test.tsx
+index 9445ea7024..a6d080513b 100644
+--- a/apps/admin/src/routes/money/tenant.test.tsx
++++ b/apps/admin/src/routes/money/tenant.test.tsx
+@@ -113,6 +113,7 @@ const overview = (over: Record<string, unknown> = {}) => ({
+     },
+   ],
+   refunds: [refund('r1', 'waiting'), refund('r2', 'failed')],
++  alarms: [],
+   ...over,
+ });
+ 
+@@ -282,6 +283,31 @@ describe('money of a workspace', () => {
+     expect(button('Try again', failed).getAttribute('aria-disabled')).toBeNull();
+   });
+ 
++  it('shows first which alarms of invoices stand, and no such part without one', async () => {
++    await render();
++    expect(host.querySelector('[data-slot="money-alarms"]')).toBeNull();
++
++    act(() => root.unmount());
++    client.clear();
++    root = createRoot(host);
++    fake.get.mockResolvedValue(
++      overview({
++        alarms: [
++          { code: 'invoice_mismatch', invoiceId: 'in_7' },
++          { code: 'paid_without_money', invoiceId: 'in_8' },
++        ],
++      }),
++    );
++    await render();
++    const part = one('[data-slot="money-alarms"]');
++    expect(part.querySelector('h2')?.textContent).toBe('Needs a person');
++    const shown = [...part.querySelectorAll('[data-alarm]')].map((li) => li.textContent);
++    expect(shown).toHaveLength(2);
++    expect(shown[0]).toMatch(/does not fit the charge.*in_7$/);
++    expect(shown[1]).toMatch(/no money for it is there.*in_8$/);
++    expect(host.querySelector('section')).toBe(part);
++  });
++
+   it('labels every kind, "shared" as Lead finding and a marker not as a correction', async () => {
+     fake.list.mockResolvedValue({
+       rows: [
+diff --git a/apps/admin/src/routes/money/tenant.tsx b/apps/admin/src/routes/money/tenant.tsx
+index 4b790e082b..52af288b0e 100644
+--- a/apps/admin/src/routes/money/tenant.tsx
++++ b/apps/admin/src/routes/money/tenant.tsx
+@@ -93,6 +93,7 @@ function Workspace({
+         </p>
+       ) : (
+         <>
++          <Alarms funds={funds.data} />
+           <Budget
+             tenantId={tenantId}
+             workspace={workspace}
+@@ -174,6 +175,26 @@ function Section({ id, title, children }: { id: string; title: string; children:
+   );
+ }
+ 
++/** What the money code told staff of an invoice, while it stands; nothing when all is right. */
++function Alarms({ funds }: { funds: Funds }) {
++  const { t } = useTranslation('admin');
++  if (funds.alarms.length === 0) return null;
++  return (
++    <Section id="money-alarms" title={t('moneyPage.alarms.title')}>
++      <ul className="m-0 flex list-none flex-col gap-3 p-0 text-sm">
++        {funds.alarms.map(({ code, invoiceId }) => (
++          <li key={`${code}:${invoiceId}`} data-alarm={code} className="flex flex-col gap-0.5">
++            <span className="text-destructive">{t(`moneyPage.alarms.code.${code}`)}</span>
++            <span className="break-all text-muted-foreground">
++              {t('moneyPage.alarms.invoice', { invoice: invoiceId })}
++            </span>
++          </li>
++        ))}
++      </ul>
++    </Section>
++  );
++}
++
+ function useMoney() {
+   const { t, i18n } = useTranslation('admin');
+   return (minor: number | null, currency: string | null) =>
+diff --git a/packages/api-contract-admin/src/advertising/funds.ts b/packages/api-contract-admin/src/advertising/funds.ts
+index 678fdb3177..9289c99474 100644
+--- a/packages/api-contract-admin/src/advertising/funds.ts
++++ b/packages/api-contract-admin/src/advertising/funds.ts
+@@ -109,6 +109,12 @@ const unfinishedRefund = z.object({
+   createdAt: z.string(),
+ });
+ 
++const standingAlarm = z.object({
++  /** The invoice does not fit its charge, or counts as paid without money for it. */
++  code: z.enum(['invoice_mismatch', 'paid_without_money']),
++  invoiceId: z.string(),
++});
++
+ /**
+  * One tenant's advertising money, also a closed one's and without the feature key. A malformed id,
+  * number or text answers `VALIDATION` with its path, an unknown tenant `NOT_FOUND`.
+@@ -150,6 +156,8 @@ const funds = {
+         charges: z.array(unpaidCharge),
+         /** On their way or failed, oldest first. A failed one stays when it was tried again. */
+         refunds: z.array(unfinishedRefund),
++        /** What staff were told of an invoice and nothing has put right yet, by invoice. */
++        alarms: z.array(standingAlarm),
+       }),
+     ),
+   /** The ledger, newest row first; at most 100 rows, 50 when `limit` is left out. */
+diff --git a/packages/db/migrations/platform/4173_ads_funds_alarms.sql b/packages/db/migrations/platform/4173_ads_funds_alarms.sql
+new file mode 100644
+index 0000000000..c2592a50ec
+--- /dev/null
++++ b/packages/db/migrations/platform/4173_ads_funds_alarms.sql
+@@ -0,0 +1,69 @@
++-- The alarms of prepaid advertising money reach staff through `platform.ads_alarms` too (track TADY,
++-- autobuild/reports/MERGE29.review.md, finding 3): a daily count for each tenant and code under the
++-- platform `stripe`, behind the fleet alerts `ads_funds_alarm` and `ads_funds_stranger`. Never an
++-- amount, a name or an id of Stripe. Every row there is stays valid.
++alter table platform.ads_alarms drop constraint ads_alarms_platform_check;
++alter table platform.ads_alarms add constraint ads_alarms_platform_check
++  check (platform in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon', 'stripe'))
++  not valid;
++alter table platform.ads_alarms validate constraint ads_alarms_platform_check;
++alter table platform.ads_alarms drop constraint ads_alarms_code_check;
++alter table platform.ads_alarms add constraint ads_alarms_code_check
++  check (case when platform = 'stripe'
++    then code in ('invoice_mismatch', 'paid_without_money', 'refund_failed', 'dispute',
++                  'fee_missing', 'share_open')
++    else code in ('wrong_account') end)
++  not valid;
++alter table platform.ads_alarms validate constraint ads_alarms_code_check;
++
++-- As in 4100, but for `stripe` the tenant may be null: an invoice whose customer leads to no tenant.
++-- It is counted under the nil id, which no tenant has. Every other id that names no tenant still
++-- writes nothing. The owner and the grants stay those of 4100.
++create or replace function platform_api.ads_alarm_note(
++  p_platform pg_catalog.text,
++  p_tenant_id pg_catalog.uuid,
++  p_code pg_catalog.text
++)
++returns pg_catalog.void
++language plpgsql
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_today pg_catalog.date;
++  v_tenant pg_catalog.uuid;
++  v_seqscan pg_catalog.text := pg_catalog.current_setting('enable_seqscan');
++  v_sort pg_catalog.text := pg_catalog.current_setting('enable_sort');
++  c_old cursor for
++    select a.day
++      from platform.ads_alarms a
++     where a.tenant_id = v_tenant and a.day < v_today - 30
++     order by a.day
++       for update;
++begin
++  -- By an index only, as in ads_pace_take (4100): the tenant's row is locked, and neither the other tenants
++  -- nor their alarms are read.
++  perform pg_catalog.set_config('enable_seqscan', 'off', true);
++  perform pg_catalog.set_config('enable_sort', 'off', true);
++  if p_tenant_id is null and p_platform = 'stripe' then
++    v_tenant := '00000000-0000-0000-0000-000000000000';
++  else
++    select t.id into v_tenant from platform.tenants t where t.id = p_tenant_id for no key update;
++  end if;
++  if v_tenant is null then
++    perform pg_catalog.set_config('enable_seqscan', v_seqscan, true);
++    perform pg_catalog.set_config('enable_sort', v_sort, true);
++    return;
++  end if;
++  v_today := (pg_catalog.clock_timestamp() at time zone 'UTC')::pg_catalog.date;
++  insert into platform.ads_alarms as a (platform, tenant_id, day, code)
++  values (p_platform, v_tenant, v_today, p_code)
++  on conflict (platform, tenant_id, day, code)
++    do update set count = a.count + 1, updated_at = pg_catalog.now();
++  for r in c_old loop
++    delete from platform.ads_alarms a where current of c_old;
++  end loop;
++  perform pg_catalog.set_config('enable_seqscan', v_seqscan, true);
++  perform pg_catalog.set_config('enable_sort', v_sort, true);
++end
++$fn$;
+diff --git a/packages/db/src/contract.ts b/packages/db/src/contract.ts
+index 54cd559d3e..7adc44f304 100644
+--- a/packages/db/src/contract.ts
++++ b/packages/db/src/contract.ts
+@@ -1036,9 +1036,15 @@ export interface PlatformApi {
+   ads_hold_clear(platform: AdsPlatformKey, account: string): Promise<void>;
+   /**
+    * Adds one to the tenant's count of the code on today (UTC), for the staff alarm, and removes the
+-   * tenant's counts older than 30 days. Writes nothing for an id that names no tenant.
++   * tenant's counts older than 30 days. Writes nothing for an id that names no tenant. Under
++   * `stripe` (prepaid advertising money) the tenant may be null: counted under the nil id.
+    */
+   ads_alarm_note(platform: AdsPlatformKey, tenantId: string, code: AdsAlarmCode): Promise<void>;
++  ads_alarm_note(
++    platform: 'stripe',
++    tenantId: string | null,
++    code: AdsFundsAlarmCode,
++  ): Promise<void>;
+   /**
+    * Notes that the vendor of a connector type refused the platform's own OAuth client now, for the
+    * staff alert `oauth_client_refused`; one row per connector type, naming no tenant.
+@@ -1123,8 +1129,16 @@ export interface DoorCount {
+ 
+ /** The advertising platforms the checks of migrations 4100 and 4101 know. */
+ export type AdsPlatformKey = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin' | 'amazon';
+-/** What `platform.ads_alarms` counts. */
++/** What `platform.ads_alarms` counts for an advertising platform. */
+ export type AdsAlarmCode = 'wrong_account';
++/** What it counts under `stripe`: the alarms of prepaid advertising money (migration 4173). */
++export type AdsFundsAlarmCode =
++  | 'invoice_mismatch'
++  | 'paid_without_money'
++  | 'refund_failed'
++  | 'dispute'
++  | 'fee_missing'
++  | 'share_open';
+ /** The input of `ads_pace_take`; `tenant: null` skips the tenant's share. */
+ export interface AdsPaceTake {
+   platform: AdsPlatformKey;
+diff --git a/packages/db/src/platform-api.ts b/packages/db/src/platform-api.ts
+index a8e7b6a2ed..451b9c1930 100644
+--- a/packages/db/src/platform-api.ts
++++ b/packages/db/src/platform-api.ts
+@@ -4,7 +4,10 @@
+ import postgres from 'postgres';
+ import { markInTransaction } from './connection-failure.ts';
+ import type {
++  AdsAlarmCode,
++  AdsFundsAlarmCode,
+   AdsManager,
++  AdsPlatformKey,
+   BillingAdvance,
+   BillingEventClaim,
+   BillingNotice,
+@@ -1480,7 +1483,11 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
+     async ads_hold_clear(platform, account) {
+       await rows('select platform_api.ads_hold_clear($1::text, $2::text)', [platform, account]);
+     },
+-    async ads_alarm_note(platform, tenantId, code) {
++    async ads_alarm_note(
++      platform: AdsPlatformKey | 'stripe',
++      tenantId: string | null,
++      code: AdsAlarmCode | AdsFundsAlarmCode,
++    ) {
+       await rows('select platform_api.ads_alarm_note($1::text, $2::uuid, $3::text)', [
+         platform,
+         tenantId,
+diff --git a/packages/db/src/schema/platform.ts b/packages/db/src/schema/platform.ts
+index b7c45a484f..75e5d60c46 100644
+--- a/packages/db/src/schema/platform.ts
++++ b/packages/db/src/schema/platform.ts
+@@ -1280,7 +1280,9 @@ export const adsHolds = platformSchema.table(
+ 
+ /**
+  * How often a code happened to a tenant on a day (UTC), the count behind the staff alarm
+- * (migration 4100): written by erp_client only through `platform_api.ads_alarm_note`.
++ * (migration 4100): written by erp_client only through `platform_api.ads_alarm_note`. Under the
++ * platform `stripe` it counts the alarms of prepaid advertising money (migration 4173), with the nil
++ * tenant id for an invoice that leads to no tenant.
+  */
+ export const adsAlarms = platformSchema.table(
+   'ads_alarms',
+@@ -1296,8 +1298,17 @@ export const adsAlarms = platformSchema.table(
+   (t) => [
+     primaryKey({ columns: [t.platform, t.tenantId, t.day, t.code] }),
+     index('ads_alarms_tenant_idx').on(t.tenantId, t.day),
+-    check('ads_alarms_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+-    check('ads_alarms_code_check', sql`${t.code} in ('wrong_account')`),
++    check(
++      'ads_alarms_platform_check',
++      sql`${t.platform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon', 'stripe')`,
++    ),
++    check(
++      'ads_alarms_code_check',
++      sql`case when ${t.platform} = 'stripe'
++        then ${t.code} in ('invoice_mismatch', 'paid_without_money', 'refund_failed', 'dispute',
++                           'fee_missing', 'share_open')
++        else ${t.code} in ('wrong_account') end`,
++    ),
+     check('ads_alarms_count_check', sql`${t.count} >= 1`),
+   ],
+ );
+diff --git a/packages/db/test/ads-pace.test.ts b/packages/db/test/ads-pace.test.ts
+index 8eca16961b..396e56ec2e 100644
+--- a/packages/db/test/ads-pace.test.ts
++++ b/packages/db/test/ads-pace.test.ts
+@@ -7,6 +7,7 @@
+ // case that needs the real platform-wide account `*` runs on `amazon`, on which nothing else sends.
+ import { beforeEach, describe, expect, it } from 'vitest';
+ import {
++  type AdsFundsAlarmCode,
+   type AdsHold,
+   type AdsPaceTake,
+   type AdsPlatformKey,
+@@ -841,6 +842,40 @@ describe('ads_alarm_note', () => {
+     expect(await alarmsOf(t.tenantId)).toEqual([]);
+   });
+ 
++  it('counts the alarms of prepaid advertising money under stripe, and only those', async () => {
++    const t = await createTestTenant();
++    const codes: AdsFundsAlarmCode[] = [
++      'invoice_mismatch',
++      'paid_without_money',
++      'refund_failed',
++      'dispute',
++      'fee_missing',
++      'share_open',
++    ];
++    for (const code of codes) await pa().ads_alarm_note('stripe', t.tenantId, code);
++    expect((await alarmsOf(t.tenantId)).map((r) => r.code).sort()).toEqual([...codes].sort());
++    const crossed = (platform: string, code: string) =>
++      failure(pa().ads_alarm_note(platform as 'stripe', t.tenantId, code as 'dispute'));
++    expect(await crossed('stripe', 'wrong_account')).toBe(CHECK);
++    expect(await crossed('meta', 'dispute')).toBe(CHECK);
++    // The other tables know the six platforms alone.
++    expect(await failure(take({ platform: 'stripe' as 'meta', bucket: own('money') }))).toBe(CHECK);
++  });
++
++  it('counts what leads to no tenant under the nil id, for stripe alone', async () => {
++    const NOBODY = '00000000-0000-0000-0000-000000000000';
++    const count = async () =>
++      (await alarmsOf(NOBODY)).filter((r) => r.days === 0).reduce((n, r) => n + Number(r.count), 0);
++    const before = await count();
++    await pa().ads_alarm_note('stripe', null, 'invoice_mismatch');
++    expect(await count()).toBeGreaterThan(before);
++    await pa().ads_alarm_note('meta', null as unknown as string, 'wrong_account');
++    expect((await alarmsOf(NOBODY)).filter((r) => r.platform === 'meta')).toEqual([]);
++    const unknown = newTenantId();
++    await pa().ads_alarm_note('stripe', unknown, 'dispute');
++    expect(await alarmsOf(unknown)).toEqual([]);
++  });
++
+   it('writes nothing for an id that names no tenant, nor for a tenant deleted while it waits', async () => {
+     const unknown = newTenantId();
+     await pa().ads_alarm_note('meta', unknown, 'wrong_account');
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 76eb9d4a8e..8dfb6b24df 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -2803,6 +2803,14 @@
+         "fee": "⟦Öüŕ ƒéé⟧",
+         "tax": "⟦Ţáẋ⟧"
+       },
++      "alarms": {
++        "title": "⟦Ñééðš á þéŕšöñ⟧",
++        "invoice": "⟦Šţŕíþé íñṽöíçé: {{invoice}}⟧",
++        "code": {
++          "invoice_mismatch": "⟦Ţĥíš íñṽöíçé ðöéš ñöţ ƒíţ ţĥé çĥáŕĝé íţ ƀéļöñĝš ţö: íţš áɱöüñţ, çüŕŕéñçý, çüšţöɱéŕ öŕ ðéţáíļš ŵéŕé çĥáñĝéð áţ Šţŕíþé. Ñöţĥíñĝ öƒ íţ ŵáš ƀööķéð.⟧",
++          "paid_without_money": "⟦Ţĥíš íñṽöíçé çöüñţš áš þáíð áţ Šţŕíþé, ƀüţ ñö ɱöñéý ƒöŕ íţ íš ţĥéŕé. Íţ ŵáš ñöţ ƀööķéð áš ŕéçéíṽéð.⟧"
++        }
++      },
+       "charges": {
+         "title": "⟦Çĥáŕĝéš ñöţ ƒíñíšĥéð⟧",
+         "empty": "⟦Ñö çĥáŕĝé íš öþéñ.⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 83a814da55..c1ca15018e 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -2803,6 +2803,14 @@
+         "fee": "Our fee",
+         "tax": "Tax"
+       },
++      "alarms": {
++        "title": "Needs a person",
++        "invoice": "Stripe invoice: {{invoice}}",
++        "code": {
++          "invoice_mismatch": "This invoice does not fit the charge it belongs to: its amount, currency, customer or details were changed at Stripe. Nothing of it was booked.",
++          "paid_without_money": "This invoice counts as paid at Stripe, but no money for it is there. It was not booked as received."
++        }
++      },
+       "charges": {
+         "title": "Charges not finished",
+         "empty": "No charge is open.",
+diff --git a/packages/server-admin/src/fleet/alert-rules.ts b/packages/server-admin/src/fleet/alert-rules.ts
+index 816a87f180..9cd6986c8e 100644
+--- a/packages/server-admin/src/fleet/alert-rules.ts
++++ b/packages/server-admin/src/fleet/alert-rules.ts
+@@ -13,7 +13,8 @@
+ // `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s),
+ // `billing_event_open` of chain F repairs 14 (`billing-events.ts`, warning, platform, 3600 s),
+ // `signin_rule_unmet` of J-3 (`signin-rules.ts`, warning, platform, 3600 s),
+-// `ads_wrong_account` of track TADH (`ads-rules.ts`, critical, tenant, 300 s), and one of track
++// `ads_wrong_account` of track TADH (`ads-rules.ts`, critical, tenant, 300 s), `ads_funds_alarm` and
++// `ads_funds_stranger` of track TADY (`funds-rules.ts`, critical, 300 s), and one of track
+ // TAB2 (`../experiments/figures.ts`):
+ //
+ //   experiment_figures_missing  warning, platform  3600 s  over 2 % of a test's results never came
+@@ -68,6 +69,7 @@ import {
+ import { BILLING_EVENT_OPEN_RULE } from './billing-events.ts';
+ import { claimSlot } from './cursors.ts';
+ import { FINDER_CANARY_RULE } from './finder-canary.ts';
++import { ADS_FUNDS_ALARM_RULE, ADS_FUNDS_STRANGER_RULE } from './funds-rules.ts';
+ import { mapLimit } from './health.ts';
+ import {
+   OAUTH_CLIENT_REFUSED_RULE,
+@@ -492,6 +494,8 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
+   OAUTH_VENDOR_AWAY_RULE,
+   SIGNIN_RULE_UNMET_RULE,
+   figuresMissingRule,
++  ADS_FUNDS_ALARM_RULE,
++  ADS_FUNDS_STRANGER_RULE,
+   ADS_WRONG_ACCOUNT_RULE,
+ ]);
+ 
+diff --git a/packages/server-admin/src/fleet/funds-rules.ts b/packages/server-admin/src/fleet/funds-rules.ts
+new file mode 100644
+index 0000000000..5beea3d7cb
+--- /dev/null
++++ b/packages/server-admin/src/fleet/funds-rules.ts
+@@ -0,0 +1,75 @@
++// The staff alarms of prepaid advertising money (track TADY, autobuild/reports/MERGE29.review.md,
++// finding 3):
++//
++//   ads_funds_alarm     critical, tenant    300 s  the money of a tenant needs a person: the code
++//   ads_funds_stranger  critical, platform  300 s  an advertising invoice that leads to no tenant
++//
++// Both read `platform.ads_alarms` under the platform `stripe` (migration 4173), the daily counts that
++// `tellStaff` of `packages/server/src/advertising/funds/tell-staff.ts` writes. A count of today or
++// yesterday (UTC) keeps the alert open: one alert and one mail for a tenant and a cause, however
++// often it happens. The params are the tenant id, the code and the count; no amount and no name.
++import { type AdsFundsAlarmCode, authDb } from '@erp/db';
++import { type AlertCondition, type AlertRule, defineAlertRule } from './alerts.ts';
++
++/** Every code of the money, in the order of the check of 4173. */
++const CODES: Record<AdsFundsAlarmCode, true> = {
++  invoice_mismatch: true,
++  paid_without_money: true,
++  refund_failed: true,
++  dispute: true,
++  fee_missing: true,
++  share_open: true,
++};
++/** The tenant id of what leads to no tenant. */
++const NOBODY = '00000000-0000-0000-0000-000000000000';
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
++
++async function countsOf(now: Date, tenantIds: readonly string[] | null) {
++  const rows = await authDb('admin').query<{
++    tenant_id: string;
++    code: string;
++    count: string | number;
++  }>(
++    `select a.tenant_id::text as tenant_id, a.code, sum(a.count) as count
++       from platform.ads_alarms a
++      where a.platform = 'stripe' and a.day between $1::date - 1 and $1::date
++        and ($2::uuid[] is null or a.tenant_id = any($2::uuid[]))
++      group by a.tenant_id, a.code
++      order by a.tenant_id, a.code`,
++    [now.toISOString().slice(0, 10), tenantIds],
++  );
++  return rows.map((row) => ({ tenantId: row.tenant_id, code: row.code, count: Number(row.count) }));
++}
++
++export const ADS_FUNDS_ALARM_RULE: AlertRule = defineAlertRule({
++  code: 'ads_funds_alarm',
++  severity: 'critical',
++  subjectKind: 'tenant',
++  everySeconds: 300,
++  params: { tenantId: 'uuid', code: Object.keys(CODES), count: 'count' },
++  async evaluate(ctx) {
++    const only = ctx.tenantIds ? ctx.tenantIds.filter((id) => UUID.test(id)) : null;
++    if (only !== null && only.length === 0) return [];
++    return (await countsOf(ctx.now, only))
++      .filter(({ tenantId }) => tenantId !== NOBODY)
++      .map(
++        ({ tenantId, code, count }): AlertCondition => ({
++          key: `ads_funds_alarm:${tenantId}:${code}`,
++          subjectId: tenantId,
++          params: { tenantId, code, count },
++        }),
++      );
++  },
++});
++
++export const ADS_FUNDS_STRANGER_RULE: AlertRule = defineAlertRule({
++  code: 'ads_funds_stranger',
++  severity: 'critical',
++  subjectKind: 'platform',
++  everySeconds: 300,
++  params: { count: 'count' },
++  async evaluate(ctx) {
++    const count = (await countsOf(ctx.now, [NOBODY])).reduce((sum, row) => sum + row.count, 0);
++    return count > 0 ? [{ key: 'ads_funds_stranger', subjectId: null, params: { count } }] : [];
++  },
++});
+diff --git a/packages/server-admin/src/fleet/locales/en.json b/packages/server-admin/src/fleet/locales/en.json
+index 1436a3535f..e8651476c4 100644
+--- a/packages/server-admin/src/fleet/locales/en.json
++++ b/packages/server-admin/src/fleet/locales/en.json
+@@ -52,6 +52,14 @@
+       "title": "A request for a foreign advertising account was refused",
+       "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account or object that is not this tenant's, and none of them was sent. Check first the row of the tenant's advertising account (its account and manager ids at the platform against what the tenant connected or we opened), then the server's log lines ads.wrong_account of this tenant, which name our id of the account. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."
+     },
++    "ads_funds_alarm": {
++      "title": "Prepaid advertising money needs a person: {{code}}",
++      "body": "Tenant {{tenantId}}, code {{code}}: {{count}} times today and yesterday (UTC). Open the money of this workspace in the staff app; the log lines advertising.funds.alarm of this tenant name the invoice, refund or dispute. invoice_mismatch: an advertising invoice does not fit its charge, so nothing was booked. paid_without_money: an invoice counts as paid, but no money for it is in Stripe. refund_failed: money we paid back did not arrive. dispute: the customer had their bank take a payment back, and the answer has a deadline at Stripe. fee_missing: no fee is set, so the next month cannot be charged. share_open: lead finding did not finish, so the rest is not paid back. A second one of the same code sends no new mail while this alert is open: look for all of them. What to do for each code: docs/RUNBOOK.md, \"Alarms of prepaid advertising money\"."
++    },
++    "ads_funds_stranger": {
++      "title": "An advertising invoice at Stripe belongs to no workspace",
++      "body": "{{count}} times today and yesterday (UTC) Stripe reported an advertising invoice whose customer leads to no workspace, so nothing was booked. The log lines advertising.funds.alarm without a tenant name the invoice. What to do: docs/RUNBOOK.md, \"Alarms of prepaid advertising money\", code invoice_mismatch."
++    },
+     "database_last_open": {
+       "title": "Database {{databaseId}} is nearly full and is the last one open",
+       "body": "The shared database {{databaseId}} is at {{percent}} percent of its limit of {{reason}}, and no other shared database of its region takes new tenants. It stays open, so that sign-ups keep working. Add a shared database to the region, or raise the limit."
+diff --git a/packages/server-admin/test/advertising/funds.test.ts b/packages/server-admin/test/advertising/funds.test.ts
+index d75f4239b7..70220210cb 100644
+--- a/packages/server-admin/test/advertising/funds.test.ts
++++ b/packages/server-admin/test/advertising/funds.test.ts
+@@ -4,14 +4,15 @@
+ // reached, what each log keeps, and how a refusal is answered. The process runs as the role of the
+ // hosted staff app (`apps/admin/server/hosted.ts`), and Stripe is the stand-in.
+ import { STAFF_PERMISSIONS } from '@erp/api-contract-admin';
+-import { setDbRole, type TenantDb } from '@erp/db';
++import { commitChange, setDbRole, type TenantDb } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { closeConnections } from '@erp/db/testing';
++import type { JobContext } from '@erp/jobs';
+ import { createStripeClient, type StripeClient } from '@erp/server';
+ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
++import { noteAlarm } from '../../../server/src/advertising/funds/alarmed.ts';
+ import { runCloseout } from '../../../server/src/advertising/funds/job.ts';
+-import { jobContext } from '../../../server/test/advertising/funds/support.ts';
+ import {
+   ADMIN_TEST_HOST,
+   adminTestApp,
+@@ -22,6 +23,7 @@ import {
+ import { issuesOf } from '../plans/support.ts';
+ import {
+   book,
++  change,
+   closeTenant,
+   eurTenant,
+   fund,
+@@ -41,6 +43,19 @@ afterAll(async () => {
+   vi.resetModules();
+ });
+ 
++/** The context the runner gives a run of the closeout job for this tenant. */
++const closeoutContext = (db: TenantDb): JobContext => ({
++  job: 'advertising.funds-closeout',
++  tenantId: db.tenantId,
++  attempt: 1,
++  lastAttempt: false,
++  signal: new AbortController().signal,
++  db,
++  actor: { userId: null, staffId: null, requestId: newId() },
++  idempotencyKey: `advertising.funds-closeout:${newId()}`,
++  commit: (one) => commitChange(db, one),
++});
++
+ const staff = staffApp();
+ let mock: StripeMock;
+ let stripe: StripeClient;
+@@ -105,6 +120,7 @@ describe('advertisingFunds.funds', () => {
+     await book(db, 'adjust:a', 700, { note: 'Goodwill' });
+     await book(db, 'key_off:2026-12-01T00:00:00.000Z', 0, { note: 'key_off' });
+     await book(db, 'finder:1', -200, { kind: 'shared' });
++    await change(db, (tx) => noteAlarm(tx, 'in_1', 'invoice_mismatch'));
+     const overview = await ok('get', { tenantId }, support);
+     expect(overview).toMatchObject({
+       budgetMinor: tenant.budgetMinor,
+@@ -118,6 +134,7 @@ describe('advertisingFunds.funds', () => {
+       ledger: { receivedMinor: 500, leftMinor: 500, currency: 'EUR' },
+       charges: [{ purpose: 'renewal', state: 'draft', mediaMinor: tenant.budgetMinor }],
+       refunds: [],
++      alarms: [{ code: 'invoice_mismatch', invoiceId: 'in_1' }],
+     });
+     const list = await ok('list', { tenantId }, support);
+     expect(list).toMatchObject({
+@@ -276,7 +293,7 @@ describe('advertisingFunds.funds', () => {
+       data: { reason: 'spend_open' },
+     });
+     const from = new Date();
+-    await runCloseout(jobContext(db), { stripe });
++    await runCloseout(closeoutContext(db), { stripe });
+     const { stoppedAt } = (await ok('get', { tenantId })) as { stoppedAt: string };
+     expect(new Date(stoppedAt).getTime()).toBeGreaterThanOrEqual(from.getTime());
+     // The week in which spending may still be booked is over.
+diff --git a/packages/server-admin/test/fleet/alert-rules.test.ts b/packages/server-admin/test/fleet/alert-rules.test.ts
+index 4320d5410e..87b612088f 100644
+--- a/packages/server-admin/test/fleet/alert-rules.test.ts
++++ b/packages/server-admin/test/fleet/alert-rules.test.ts
+@@ -330,6 +330,25 @@ describe('the rules', () => {
+         3600,
+         { test: 'uuid', count: 'count', percent: 'number' },
+       ],
++      [
++        'ads_funds_alarm',
++        'critical',
++        'tenant',
++        300,
++        {
++          tenantId: 'uuid',
++          code: [
++            'invoice_mismatch',
++            'paid_without_money',
++            'refund_failed',
++            'dispute',
++            'fee_missing',
++            'share_open',
++          ],
++          count: 'count',
++        },
++      ],
++      ['ads_funds_stranger', 'critical', 'platform', 300, { count: 'count' }],
+       [
+         'ads_wrong_account',
+         'critical',
+diff --git a/packages/server-admin/test/fleet/funds-rules.test.ts b/packages/server-admin/test/fleet/funds-rules.test.ts
+new file mode 100644
+index 0000000000..1d4bd35156
+--- /dev/null
++++ b/packages/server-admin/test/fleet/funds-rules.test.ts
+@@ -0,0 +1,141 @@
++// The staff alarms of prepaid advertising money (review of the TADY merge, finding 3): what the two
++// rules open and resolve from `platform.ads_alarms`. The tenants and the days are the file's own;
++// the rows of no tenant stand under the nil id on days of a year no other file uses.
++import { platformApi } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
++import { readFakeInboxSince } from '@erp/server/adapters';
++import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import { FLEET_RULES } from '../../src/fleet/alert-rules.ts';
++import { evaluateRules } from '../../src/fleet/alerts.ts';
++import { ADS_FUNDS_ALARM_RULE, ADS_FUNDS_STRANGER_RULE } from '../../src/fleet/funds-rules.ts';
++import { alertText } from '../../src/fleet/text.ts';
++
++const SUFFIX = newId().replaceAll('-', '').slice(-10);
++const YEAR = 3000 + (Number.parseInt(SUFFIX.slice(0, 6), 16) % 700);
++const NOW = new Date(`${YEAR}-05-10T00:05:00.000Z`);
++const DAY = 24 * 60 * 60_000;
++const TODAY = `${YEAR}-05-10`;
++const YESTERDAY = `${YEAR}-05-09`;
++const MAIL = `funds-rules-${SUFFIX}@example.test`;
++const NOBODY = '00000000-0000-0000-0000-000000000000';
++const CODES = [
++  'invoice_mismatch',
++  'paid_without_money',
++  'refund_failed',
++  'dispute',
++  'fee_missing',
++  'share_open',
++] as const;
++
++let one: string;
++let two: string;
++
++const sql = (text: string, params: unknown[] = []) =>
++  withConn('migrator', 'platform', (c) => c.query(text, params));
++const plant = (tenantId: string, day: string, code: string, count = 1, platform = 'stripe') =>
++  sql(
++    `insert into platform.ads_alarms (platform, tenant_id, day, code, count)
++     values ($1, $2::uuid, $3::date, $4, $5)`,
++    [platform, tenantId, day, code, count],
++  );
++const clean = async () => {
++  await sql('delete from platform.ads_alarms where tenant_id = any($1::uuid[])', [[one, two]]);
++  await sql(
++    `delete from platform.ads_alarms where tenant_id = $1::uuid
++        and day between $2::date - 5 and $2::date + 5`,
++    [NOBODY, TODAY],
++  );
++};
++const ofTenants = (now = NOW) => ADS_FUNDS_ALARM_RULE.evaluate({ now, tenantIds: [one, two] });
++const condition = (tenantId: string, code: string, count: number) => ({
++  key: `ads_funds_alarm:${tenantId}:${code}`,
++  subjectId: tenantId,
++  params: { tenantId, code, count },
++});
++
++beforeAll(async () => {
++  one = (await createTestTenant({ status: 'active' })).tenantId;
++  two = (await createTestTenant({ status: 'closed' })).tenantId;
++  [one, two] = [one, two].sort() as [string, string];
++}, 60_000);
++beforeEach(clean);
++afterAll(async () => {
++  await clean();
++  await sql('delete from platform.alerts where rule = $1 and subject_id = any($2::text[])', [
++    ADS_FUNDS_ALARM_RULE.code,
++    [one, two],
++  ]);
++  for (const id of [one, two]) await purgeTenant(id);
++}, 30_000);
++
++describe('ads_funds_alarm', () => {
++  it('is evaluated by the fleet, critical, every 300 seconds, for every code', () => {
++    expect(FLEET_RULES).toContain(ADS_FUNDS_ALARM_RULE);
++    expect(FLEET_RULES).toContain(ADS_FUNDS_STRANGER_RULE);
++    expect(ADS_FUNDS_ALARM_RULE).toMatchObject({ severity: 'critical', everySeconds: 300 });
++    expect(ADS_FUNDS_ALARM_RULE.params.code).toEqual([...CODES]);
++  });
++
++  it('counts what the money code writes, for each code; a closed workspace too', async () => {
++    for (const code of CODES) await platformApi().ads_alarm_note('stripe', two, code);
++    await platformApi().ads_alarm_note('stripe', two, 'dispute');
++    expect(await ofTenants(new Date())).toEqual(
++      [...CODES].sort().map((code) => condition(two, code, code === 'dispute' ? 2 : 1)),
++    );
++  });
++
++  it('leaves the alarm of a foreign account to its own rule', async () => {
++    await plant(one, TODAY, 'wrong_account', 3, 'google');
++    expect(await ofTenants()).toEqual([]);
++  });
++
++  it('opens one alert and one mail for a tenant and a cause, and resolves it when it is old', async () => {
++    await plant(one, YESTERDAY, 'refund_failed');
++    const since = Date.now();
++    const run = (now: Date) =>
++      evaluateRules({
++        rules: [ADS_FUNDS_ALARM_RULE],
++        now,
++        tenantIds: [one, two],
++        deps: { env: { ALERT_EMAILS: MAIL } },
++      });
++    expect(await run(NOW)).toEqual({ opened: 1, updated: 0, resolved: 0, emailed: 1 });
++    // Again on the next day: the same alert, no second mail.
++    await plant(one, TODAY, 'refund_failed', 2);
++    expect(await run(NOW)).toEqual({ opened: 0, updated: 1, resolved: 0, emailed: 0 });
++    expect(await run(new Date(NOW.getTime() + DAY))).toMatchObject({ updated: 1, emailed: 0 });
++    // Another cause is another alert.
++    await plant(one, TODAY, 'dispute');
++    expect(await run(NOW)).toMatchObject({ opened: 1, updated: 1, emailed: 1 });
++    expect(await readFakeInboxSince(MAIL, since)).toHaveLength(2);
++    expect(await run(new Date(NOW.getTime() + 2 * DAY))).toMatchObject({ opened: 0, resolved: 2 });
++  });
++
++  it('says what each code means and where to look', () => {
++    for (const code of CODES) {
++      const { title, body } = alertText('ads_funds_alarm', { tenantId: one, code, count: 2 });
++      expect(`${title} ${body}`).not.toMatch(/\{\{/);
++      expect(title).toContain(code);
++      for (const part of [one, `code ${code}`, `${code}: `, 'docs/RUNBOOK.md']) {
++        expect(body).toContain(part);
++      }
++    }
++  });
++});
++
++describe('ads_funds_stranger', () => {
++  it('tells of invoices that lead to no tenant, as one alert of the platform', async () => {
++    const of = (now = NOW) => ADS_FUNDS_STRANGER_RULE.evaluate({ now });
++    expect(await of()).toEqual([]);
++    await plant(NOBODY, YESTERDAY, 'invoice_mismatch', 2);
++    await plant(NOBODY, TODAY, 'invoice_mismatch');
++    expect(await of()).toEqual([
++      { key: 'ads_funds_stranger', subjectId: null, params: { count: 3 } },
++    ]);
++    const all = await ADS_FUNDS_ALARM_RULE.evaluate({ now: NOW });
++    expect(all.filter(({ subjectId }) => subjectId === NOBODY)).toEqual([]);
++    expect(await of(new Date(NOW.getTime() + 2 * DAY))).toEqual([]);
++    expect(alertText('ads_funds_stranger', { count: 3 }).body).not.toMatch(/\{\{/);
++  });
++});
+diff --git a/packages/server/src/advertising/funds/alarm.ts b/packages/server/src/advertising/funds/alarm.ts
+index 7dc1ddc905..86a88586a9 100644
+--- a/packages/server/src/advertising/funds/alarm.ts
++++ b/packages/server/src/advertising/funds/alarm.ts
+@@ -1,6 +1,7 @@
+ /**
+  * What staff must look at (track TADY, contract section 5): a code and ids, never an amount or a
+- * name. Until somebody listens it goes to the error log.
++ * name. `tellStaff` listens from the start of every process (`startFundsPort`); before that it goes to
++ * the error log.
+  */
+ export type FundsAlarmCode =
+   | 'invoice_mismatch'
+@@ -30,6 +31,11 @@ export function setFundsAlarm(next: Listener | null): void {
+   listener = next;
+ }
+ 
++/** The same, unless one listens already: the start of a process, which is repeated. */
++export function listenIfNobodyDoes(next: Listener): void {
++  listener ??= next;
++}
++
+ /** Raises an alarm, after the commit it belongs to. Never throws: one its listener loses is logged. */
+ export async function fundsAlarm(alarm: FundsAlarm): Promise<void> {
+   if (!listener) return log(alarm);
+diff --git a/packages/server/src/advertising/funds/alarmed.ts b/packages/server/src/advertising/funds/alarmed.ts
+index 3735afdedf..618f6cc0d1 100644
+--- a/packages/server/src/advertising/funds/alarmed.ts
++++ b/packages/server/src/advertising/funds/alarmed.ts
+@@ -21,6 +21,22 @@ async function standing(db: Reader): Promise<string[]> {
+   return row?.alarms ?? [];
+ }
+ 
++/** An alarm of an invoice that stands: staff were told of it, and nothing has put it right. */
++export interface StandingAlarm {
++  code: 'invoice_mismatch' | 'paid_without_money';
++  invoiceId: string;
++}
++
++/** What stands now, by invoice. */
++export async function standingAlarms(db: Reader): Promise<StandingAlarm[]> {
++  return (await standing(db))
++    .map((key) => {
++      const [code, invoiceId = ''] = key.split(':');
++      return { code: code as StandingAlarm['code'], invoiceId };
++    })
++    .sort((a, b) => a.invoiceId.localeCompare(b.invoiceId));
++}
++
+ /**
+  * Remembers what is wrong with the invoice now (null: nothing) in place of what was. True when staff
+  * have not been told of it: raise it after the commit. Call it under the lock on `ads_funding`.
+diff --git a/packages/server/src/advertising/funds/port.ts b/packages/server/src/advertising/funds/port.ts
+index c4d7fbb0d9..dd8800cd2c 100644
+--- a/packages/server/src/advertising/funds/port.ts
++++ b/packages/server/src/advertising/funds/port.ts
+@@ -5,6 +5,7 @@
+ import type { TenantDb, TenantWriteTx } from '@erp/db';
+ import { type FundsPort, registerFundsPort } from '../funds-port.ts';
+ import { chargeableFee } from './agreement.ts';
++import { listenIfNobodyDoes } from './alarm.ts';
+ import { inForce, monthOf, nextMonth, RENEWAL_DAYS_BEFORE } from './amounts.ts';
+ import { ledgerOf, type Reader, readFunding } from './book.ts';
+ import { type FundsDeps, nowOf } from './deps.ts';
+@@ -12,6 +13,7 @@ import { feeOf, feeOfTenant } from './fee.ts';
+ import { setBudget } from './set-budget.ts';
+ import { bookSpend } from './spend.ts';
+ import { stopFunds } from './stop.ts';
++import { tellStaff } from './tell-staff.ts';
+ 
+ /**
+  * The monthly budget that holds now, null when none does. This alone says what holds: `paid` of
+@@ -110,9 +112,10 @@ export function createFundsPort(deps: FundsDeps = {}): FundsPort {
+ const port = createFundsPort();
+ 
+ /**
+- * Registers the port of this process; safe to repeat. Called when an app or the worker starts: it
++ * Registers the port of this process and who hears its alarms; safe to repeat. Called when an app or the worker starts: it
+  * makes no client, reads no variable and never throws, so no start can fail because of it.
+  */
+ export function startFundsPort(): void {
+   registerFundsPort(port);
++  listenIfNobodyDoes(tellStaff);
+ }
+diff --git a/packages/server/src/advertising/funds/staff.ts b/packages/server/src/advertising/funds/staff.ts
+index 975b9bcb24..2831a068d6 100644
+--- a/packages/server/src/advertising/funds/staff.ts
++++ b/packages/server/src/advertising/funds/staff.ts
+@@ -5,6 +5,7 @@
+  * feature key; only a renewal is made for nobody without it.
+  */
+ import { type Actor, ForbiddenError, type TenantDb, type TenantWriteTx } from '@erp/db';
++import { type StandingAlarm, standingAlarms } from './alarmed.ts';
+ import { dayOf, inForce, monthOf } from './amounts.ts';
+ import { bookEntry, ledgerOf, lockFunding, readFunding, readMinor } from './book.ts';
+ import { type ChargeRow, unpaidCharges } from './charges.ts';
+@@ -107,6 +108,8 @@ export interface FundsOverview {
+   charges: UnpaidCharge[];
+   /** Oldest first; a failed one stays in the list when it was tried again. */
+   refunds: UnfinishedRefund[];
++  /** The alarms of invoices that stand. */
++  alarms: StandingAlarm[];
+ }
+ 
+ // Member by member, so that a new column (the address of the payment page is one) stays inside.
+@@ -150,11 +153,12 @@ const refundOut = (row: RefundRow): UnfinishedRefund => ({
+ export async function fundsOverview(db: TenantDb, deps: FundsDeps = {}): Promise<FundsOverview> {
+   const now = nowOf(deps);
+   const fee = await feeOfTenant(db, deps);
+-  const { funding, ledger, charges, refunds } = await db.read(async (tx) => ({
++  const { funding, ledger, charges, refunds, alarms } = await db.read(async (tx) => ({
+     funding: await readFunding(tx),
+     ledger: await ledgerOf(tx),
+     charges: await unpaidCharges(tx),
+     refunds: await openRefunds(tx, { withFailed: true }),
++    alarms: await standingAlarms(tx),
+   }));
+   // A next budget whose month has begun holds already, also before the job wrote it over.
+   const next = funding?.nextFrom && funding.nextFrom > monthOf(now) ? funding : null;
+@@ -174,6 +178,7 @@ export async function fundsOverview(db: TenantDb, deps: FundsDeps = {}): Promise
+     ledger,
+     charges: charges.map(chargeOut),
+     refunds: refunds.map(refundOut),
++    alarms,
+   };
+ }
+ 
+diff --git a/packages/server/src/advertising/funds/tell-staff.ts b/packages/server/src/advertising/funds/tell-staff.ts
+new file mode 100644
+index 0000000000..15c60437e6
+--- /dev/null
++++ b/packages/server/src/advertising/funds/tell-staff.ts
+@@ -0,0 +1,28 @@
++/**
++ * How an alarm of prepaid advertising money reaches a person (track TADY): the count behind the
++ * fleet alerts `ads_funds_alarm` and `ads_funds_stranger`, which are mailed once and stand in the
++ * staff app until the count is old. The line in the log names the ids; the error report comes on
++ * top and may be cut off with the process. A code and ids, never an amount or a name.
++ */
++import { platformApi } from '@erp/db';
++import { reportableError, throttledReport } from '@erp/jobs';
++import { scrubError } from '../../adapters/scrub.ts';
++import { reportError } from '../../middleware/report.ts';
++import type { FundsAlarm } from './alarm.ts';
++
++/** The listener of every process of the platform (`startFundsPort`). Never throws. */
++export async function tellStaff(alarm: FundsAlarm): Promise<void> {
++  const { code, tenantId } = alarm;
++  console.error('advertising.funds.alarm', alarm);
++  try {
++    await platformApi().ads_alarm_note('stripe', tenantId, code);
++  } catch (error) {
++    console.error('advertising.funds.alarm_not_counted', { code, tenantId }, scrubError(error));
++  }
++  throttledReport(
++    reportError,
++    `advertising.funds:${tenantId}:${code}`,
++    reportableError(null, `advertising.funds: ${code}`),
++    { requestId: 'advertising.funds' },
++  );
++}
+diff --git a/packages/server/test/advertising/funds/staff.test.ts b/packages/server/test/advertising/funds/staff.test.ts
+index 241a292ca5..6608d4333b 100644
+--- a/packages/server/test/advertising/funds/staff.test.ts
++++ b/packages/server/test/advertising/funds/staff.test.ts
+@@ -181,6 +181,7 @@ describe('funds staff: overview and rows', () => {
+       },
+       charges: [],
+       refunds: [],
++      alarms: [],
+     });
+     expect(await fundsRows(db)).toEqual({ rows: [], nextCursor: null });
+   });
+diff --git a/packages/server/test/advertising/funds/tell-staff.test.ts b/packages/server/test/advertising/funds/tell-staff.test.ts
+new file mode 100644
+index 0000000000..7d3c01a4d0
+--- /dev/null
++++ b/packages/server/test/advertising/funds/tell-staff.test.ts
+@@ -0,0 +1,164 @@
++/**
++ * Every alarm of the money reaches a person (review of the TADY merge, finding 3): the start of a
++ * process registers who hears it, each code is counted for the fleet alerts, and what stands is
++ * answered to the staff page. The alerts themselves: packages/server-admin/test/fleet/funds-rules.test.ts.
++ */
++import { newId } from '@erp/db/id';
++import { closeConnections, withConn } from '@erp/db/testing';
++import type Stripe from 'stripe';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  type FundsAlarm,
++  type FundsAlarmCode,
++  fundsAlarm,
++  setFundsAlarm,
++} from '../../../src/advertising/funds/alarm.ts';
++import { ensureInvoice } from '../../../src/advertising/funds/invoice.ts';
++import { startFundsPort } from '../../../src/advertising/funds/port.ts';
++import { fundsOverview } from '../../../src/advertising/funds/staff.ts';
++import { syncInvoice } from '../../../src/advertising/funds/sync.ts';
++import { agreedTenant, claimedCharge, type FundsRig, fundsRig, START } from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  await closeConnections();
++  vi.resetModules();
++});
++
++const NOBODY = '00000000-0000-0000-0000-000000000000';
++const CODES: Record<FundsAlarmCode, true> = {
++  invoice_mismatch: true,
++  paid_without_money: true,
++  refund_failed: true,
++  dispute: true,
++  fee_missing: true,
++  share_open: true,
++};
++
++let rig: FundsRig;
++let lines: unknown[][];
++beforeAll(async () => {
++  rig = await fundsRig();
++});
++beforeEach(() => {
++  lines = [];
++  vi.spyOn(console, 'error').mockImplementation((...line) => {
++    lines.push(line);
++  });
++  setFundsAlarm(null);
++  startFundsPort();
++});
++afterEach(() => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  vi.unstubAllGlobals();
++  rig.setClock(START);
++});
++afterAll(async () => {
++  setFundsAlarm(null);
++  await rig.close();
++});
++
++const counted = async (tenantId: string) =>
++  (await withConn('migrator', 'platform', (c) =>
++    c.query(
++      `select code, sum(count)::int as count from platform.ads_alarms
++        where platform = 'stripe' and tenant_id = $1::uuid group by code order by code`,
++      [tenantId],
++    ),
++  )) as { code: string; count: number }[];
++
++async function invoiced() {
++  const tenant = await agreedTenant(rig);
++  const charge = await claimedCharge(tenant, rig.now());
++  const { id } = (await ensureInvoice(tenant.db, charge, rig.deps())) as Stripe.Invoice;
++  const atStripe = rig.mock.state.invoices.get(id) as { total_excluding_tax: number };
++  return { ...tenant, charge, id, atStripe };
++}
++
++describe('funds alarms: who is told', () => {
++  it('counts every code for its tenant once a process has started, and logs the ids', async () => {
++    const { tenantId } = await rig.tenant();
++    for (const code of Object.keys(CODES) as FundsAlarmCode[]) {
++      await fundsAlarm({ code, tenantId, invoiceId: 'in_1' });
++    }
++    await fundsAlarm({ code: 'dispute', tenantId, disputeId: 'dp_2' });
++    expect(await counted(tenantId)).toEqual(
++      Object.keys(CODES)
++        .sort()
++        .map((code) => ({ code, count: code === 'dispute' ? 2 : 1 })),
++    );
++    expect(lines).toHaveLength(7);
++    expect(lines.at(-1)).toEqual([
++      'advertising.funds.alarm',
++      { code: 'dispute', tenantId, disputeId: 'dp_2' },
++    ]);
++  });
++
++  it('a fault of an invoice: counted once however often it is read, shown while it stands', async () => {
++    const { db, tenantId, id, atStripe } = await invoiced();
++    expect((await fundsOverview(db, rig.deps())).alarms).toEqual([]);
++    const right = atStripe.total_excluding_tax;
++    atStripe.total_excluding_tax = right - 1;
++    for (const _ of [1, 2, 3]) await syncInvoice(id, rig.deps());
++    expect(await counted(tenantId)).toEqual([{ code: 'invoice_mismatch', count: 1 }]);
++    expect((await fundsOverview(db, rig.deps())).alarms).toEqual([
++      { code: 'invoice_mismatch', invoiceId: id },
++    ]);
++    atStripe.total_excluding_tax = right;
++    await syncInvoice(id, rig.deps());
++    expect((await fundsOverview(db, rig.deps())).alarms).toEqual([]);
++  });
++
++  it('an invoice that leads to no tenant is counted under the nil id', async () => {
++    const before = (await counted(NOBODY)).find(({ code }) => code === 'invoice_mismatch');
++    await fundsAlarm({ code: 'invoice_mismatch', tenantId: null, invoiceId: 'in_stranger' });
++    const after = (await counted(NOBODY)).find(({ code }) => code === 'invoice_mismatch');
++    // Another file may meet a stranger at the same time.
++    expect(after?.count ?? 0).toBeGreaterThan(before?.count ?? 0);
++  });
++
++  it('a listener that is there already stays, however often a process starts', async () => {
++    const heard: FundsAlarm[] = [];
++    setFundsAlarm((alarm) => {
++      heard.push(alarm);
++    });
++    startFundsPort();
++    const alarm: FundsAlarm = { code: 'fee_missing', tenantId: newId() };
++    await fundsAlarm(alarm);
++    expect(heard).toEqual([alarm]);
++  });
++
++  it('never throws, and says so in the log, when the count cannot be written', async () => {
++    const { tenantId } = await rig.tenant();
++    // Refused by the check of the table: no code of ours.
++    const alarm = { code: 'nothing_we_know', tenantId } as unknown as FundsAlarm;
++    await expect(fundsAlarm(alarm)).resolves.toBeUndefined();
++    expect(await counted(tenantId)).toEqual([]);
++    expect(lines[0]).toEqual(['advertising.funds.alarm', alarm]);
++    expect(lines[1]?.slice(0, 2)).toEqual([
++      'advertising.funds.alarm_not_counted',
++      { code: 'nothing_we_know', tenantId },
++    ]);
++  });
++
++  it('reports one tenant and cause once in ten minutes, with the code alone', async () => {
++    const { tenantId } = await rig.tenant();
++    const sent: string[] = [];
++    vi.stubEnv('SENTRY_DSN', 'https://key@reports.example.test/7');
++    const real = globalThis.fetch;
++    vi.stubGlobal('fetch', async (url: string | URL | Request, init?: RequestInit) => {
++      if (!String(url).startsWith('https://reports.example.test/')) return real(url, init);
++      sent.push(String(init?.body));
++      return new Response(null, { status: 200 });
++    });
++    for (const invoiceId of ['in_1', 'in_2']) {
++      await fundsAlarm({ code: 'refund_failed', tenantId, invoiceId });
++    }
++    expect(sent).toHaveLength(1);
++    expect(sent[0]).toContain('advertising.funds: refund_failed');
++    expect(sent[0]).not.toMatch(/in_1|in_2/);
++    expect(await counted(tenantId)).toEqual([{ code: 'refund_failed', count: 2 }]);
++  });
++});
