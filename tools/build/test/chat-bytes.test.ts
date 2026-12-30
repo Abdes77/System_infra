@@ -116,7 +116,13 @@ describe('the bytes of the chat’s script', () => {
         process.execPath,
         ['--input-type=module', '-e', source],
         { cwd: dir, env: { ...env, ...(PATH && { PATH }), ...(HOME && { HOME }) } },
-        (error, stdout, stderr) => (error ? failed(new Error(stderr)) : done(stdout)),
+        (error, stdout, stderr) => {
+          if (!error) return done(stdout);
+          // A process that crashes says nothing on stderr: how it ended is all there is to read.
+          const { code, signal } = error;
+          const wrote = `${stdout.length} characters written`;
+          failed(new Error(`the build ended with ${code ?? signal}, ${wrote}: ${stderr}`));
+        },
       );
     });
     const built = JSON.parse(printed) as { marked: number; code: string };
