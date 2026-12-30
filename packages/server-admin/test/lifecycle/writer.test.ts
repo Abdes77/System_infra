@@ -15,7 +15,12 @@ import {
   type OpsStore,
   retainedKey,
 } from '../../src/lifecycle/ops-store.ts';
-import { MIN_PART_BYTES, openWriter, type WriterCursor } from '../../src/lifecycle/writer.ts';
+import {
+  MIN_PART_BYTES,
+  openWriter,
+  PART_BYTES,
+  type WriterCursor,
+} from '../../src/lifecycle/writer.ts';
 import { type FakeS3, fakeS3, MiB, noise, sha256Hex, tempDir } from './support.ts';
 
 const A = newId();
@@ -70,9 +75,10 @@ describe.each([local, s3])('writer', (make) => {
 
   it(`${make().name}: a writer cut off after append, resumed from the last cursor, gives the same file`, async () => {
     const { name, store, fake } = make();
-    // On S3 the middle slice is large enough for a part to leave while appending (13 MiB held).
-    const big = name === 's3' ? 12.5 * MiB : 3 * MiB;
-    const slices = [noise(MiB), noise(big), noise(MiB / 2)];
+    // Nearly all the time goes into the gzip of noise (32 ms a MiB), so only what has to be large is:
+    // on S3 the kept slices reach one part of 5 MiB, and what the dead writer adds makes it hold the
+    // 13 MiB at which a part leaves while appending.
+    const slices = [noise(MiB), noise(name === 's3' ? 4.5 * MiB : 3 * MiB), noise(MiB / 2)];
     const reference = exportKey(A, newId());
     await inSlices(store, reference, slices);
 
@@ -83,7 +89,7 @@ describe.each([local, s3])('writer', (make) => {
     // This writer dies after appending, without a checkpoint.
     const dead = await openWriter(store, key, cursor);
     await dead.append(slices[1] as Buffer);
-    await dead.append(noise(MiB));
+    await dead.append(noise(name === 's3' ? 8 * MiB : MiB));
     const partsSent = () => fake?.commands.filter((c) => c.name === 'UploadPartCommand').length;
     if (name === 's3') expect(partsSent()).toBeGreaterThan(0);
     const next = await openWriter(store, key, cursor);
@@ -183,6 +189,34 @@ describe.each([local, s3])('writer', (make) => {
 });
 
 describe('writer on S3', () => {
+  it('a resumed writer sends a part while appending, and the file reads back as one', async () => {
+    const { store, fake } = s3();
+    const key = exportKey(A, newId());
+    const slices = [noise(MiB), noise(12.5 * MiB), noise(MiB / 2)];
+    const [start, big, end] = slices as [Buffer, Buffer, Buffer];
+    const first = await openWriter(store, key);
+    await first.append(start);
+    const next = await openWriter(store, key, kept(await first.checkpoint()));
+    await next.append(big);
+    const sent = () => fake?.commands.filter((c) => c.name === 'UploadPartCommand').length;
+    expect(sent()).toBe(1);
+    const after = kept(await next.checkpoint());
+    expect(sent()).toBe(2);
+    const last = await openWriter(store, key, after);
+    await last.append(end);
+    const done = await last.finish();
+
+    const file = (await store.read(key)) as Uint8Array;
+    expect(gunzipSync(file).equals(Buffer.concat(slices))).toBe(true);
+    expect(done).toEqual({ bytes: file.byteLength, sha256: sha256Hex(file) });
+    const sizes = fake?.completed.get(key) as number[];
+    expect(sizes).toHaveLength(3);
+    expect(sizes[0]).toBe(PART_BYTES);
+    expect(sizes[1]).toBeGreaterThanOrEqual(MIN_PART_BYTES);
+    expect(sizes[2]).toBeLessThan(MIN_PART_BYTES);
+    expect(fake?.uploads.size).toBe(0);
+  });
+
   it('refuses to resume when the pending object does not match the cursor', async () => {
     const { store, fake } = s3();
     const key = exportKey(A, newId());
