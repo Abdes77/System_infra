@@ -1,4 +1,4 @@
-# Hand-over of track T17O (30 December 2026, 09:35 UTC)
+# Hand-over of track T17O (30 December 2026, 09:16 UTC)
 
 **Last state without T15I: commit 406444dfc5** (holds main 79c123d8e). By the chain session's decision of 30 December 2026, 04:35 UTC, T15I's branch `claude/final-build-t15i-f-a` is merged after it (merge commit, nothing pushed to that branch, nothing changed in its files) and T17OS04 to T17OS18 are built on it. If the full run of the three waiting steps is red only because of T15I's unfinished work, they are run on this commit plus main in a second worktree.
 
@@ -6,7 +6,7 @@
 
 **Full runs so far** (none counts): 5 red of 146,054 on af9c92ed0 (`revenue/deletion`, since repaired in main; T17O-F1); stopped at a red one on 9197e91d9 (T17O-F2); a third on 9197e91d9 with `packages/ads-wire-google/test/media.test.ts`, a limit in time (order 1043, repaired in pull request 304). No failure in this track's code.
 
-**State now (09:35 UTC):** main b7b7de539b (pull request 304, TUI08) is merged and reviewed here (`autobuild/reports/T17Omerge4.md` and `.review.md`); main 5656e4d24a (pull request 312) is in main and still to be merged HERE (it comes with the closing line). T17OS04: built, permission review and its repairs closed. T17OS07a: built, tests green, K1 0 leaks, required review approved, its repairs joined (2604f54612); the check of the last one (b5d95f33e4) is running. T17OS08: built, tests green, K1 0 leaks (a068a8a8a4), required review running. T17OS10: being written on the local branch `t17o-s10`. Twelve test repairs of chain A are picked unchanged (they come again with main).
+**State now (09:16 UTC):** main b7b7de539b (pull request 304, TUI08) is merged and reviewed here (`autobuild/reports/T17Omerge4.md` and `.review.md`); main 5656e4d24a (pull request 312) is in main and still to be merged HERE (it comes with the closing line). T17OS04: built, permission review and its repairs closed. T17OS07a: built, tests green, K1 0 leaks, required review approved, its repairs joined (2604f54612) and approved. T17OS08: built, tests green, K1 0 leaks (a068a8a8a4), required review running. T17OS10: being written on the local branch `t17o-s10`. Twelve test repairs of chain A are picked unchanged (they come again with main).
 
 The whole run on fd8eccf2e2 was red after 1,455 files, nothing of T17O: T17O-F3 (chance in a test of T15I, proven; chain A is asked for the repair, pick it) and T17O-F4 (a time limit).
 
