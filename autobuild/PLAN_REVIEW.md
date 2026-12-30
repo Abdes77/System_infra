@@ -117,3 +117,5 @@ One full verify for each of the steps from S02a on (who runs it: V2), and fewer 
 - No Fable review here: nobody imports the package yet, and `docs/design/part-58.md` section 9 does not name this track. The guard `accountOf` takes effect in TPO1, whose review is on Fable; S10 hands it the list "the token alone is the guard".
 - `packages/server/src/posts/wires.ts` belongs to TPO1; S13 enters the wire only if the file exists by then.
 - Nothing calls LinkedIn's interface. What no page says is `Confirmed: no`, with its careful behaviour and a question for the live check (12.TPO-8).
+
+**30 December 2026:** S11a and S11b are one step again, by the chain's rule on small steps; both briefs stay and are built in their order, on Opus at high effort because together they are more than one sitting on Sonnet. One independent review and one closing run cover both. No check of either is dropped: the 22 and 14 tests, the 42 questions and `closed` of the step before stay in the gate.

@@ -79,6 +79,5 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
 | TPO11S10 | The whole wire | integrate | foreign ids, hostile answers, closed codes | Opus, high | Opus, high | Q58.1103, Q58.1106, Q58.1108 |
 | TPO11S12a | A small LinkedIn before the pretended network, and the shared cases | integrate | the contract every wire passes | Opus, high | Opus, high | Q58.1103 to Q58.1107 |
 | TPO11S12b | Histories: faults, kills, refusals nobody can read | integrate | 0 doubled posts | Opus, high | Opus, high | Q58.1103 to Q58.1107 |
-| TPO11S11a | The live tool: nothing stays on the page | build | `tools/posts/live-linkedin.mjs`, written and not run | Sonnet, medium | Opus, high | Q58.1101, Q58.1105 |
-| TPO11S11b | The live tool: every form and the open questions | build | 42 questions in two parts, written and not run | Sonnet, medium | Opus, high | Q58.1101, Q58.1105 |
+| TPO11S11b | The live tool: nothing stays on the page, every form, the open questions (briefs S11a and S11b, one step) | build | `tools/posts/live-linkedin.mjs`, 42 questions in two parts, written and not run | Opus, high | Opus, high | Q58.1101, Q58.1105 |
 | TPO11S13 | Documents and acceptance | accept | documents, KPI, the closing runs, the full verify | Sonnet, medium | Opus, high | all |

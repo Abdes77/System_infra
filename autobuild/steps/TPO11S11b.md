@@ -1,8 +1,12 @@
-# TPO11S11b: The live tool: every form and the open questions
+# TPO11S11b: The live tool: nothing stays on the page, every form, the open questions
+
+**Two briefs, one step (30 December 2026).** Build `autobuild/steps/TPO11S11a.md` first and whole, until its tests pass; then this brief on top of it. One report (`autobuild/reports/TPO11S11b.md`, with a part for each brief), one review, one closing run. Where a text says "the report of TPO11S11a" or "after its review", it means that first part of your own work. The gate is the one below; TPO11S11a has none of its own, but its "Done when" holds.
+
+**The closing run of TPO11S12b may still be going** while you build. Then everything you start runs with `nice -n 19`, tests with `--maxWorkers=1`, and you leave `--only check` and `ensure.mjs` to the gate, as `TPO11-COMMON.md` section 4 says; `pnpm test tools/posts` and `pnpm test packages/posts-wire-linkedin` are allowed (they need no table).
 
 ## Gate
 
-`node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live` (it runs both test files of the tool), `node autobuild/steps/tpo11-checks.mjs step TPO11S10`, then as `TPO11-COMMON.md` section 4 (typecheck, lint, check; first of all `… closed TPO11S11a`).
+`node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live` (it runs both test files of the tool), `node autobuild/steps/tpo11-checks.mjs step TPO11S10`, then as `TPO11-COMMON.md` section 4 (typecheck, lint, check; first of all `… closed TPO11S12b`).
 
 ## Outcome
 
@@ -10,7 +14,7 @@ The tool of TPO11S11a goes the whole wire and answers each question marked `(liv
 
 ## Read
 
-- `autobuild/steps/TPO11-COMMON.md`; `autobuild/reports/TPO11S11a.md`
+- `autobuild/steps/TPO11-COMMON.md`; `autobuild/steps/TPO11S11a.md` and what it names under "Read"
 - `docs/research/posting-linkedin.md`, "For the live check", and of "Requests" the sections a question needs
 - `tools/posts/live-linkedin.mjs` and its test; `packages/posts-wire-linkedin/src/wire.ts`; `packages/posts/src/wire.ts`
 
@@ -34,7 +38,7 @@ The tool of TPO11S11a goes the whole wire and answers each question marked `(liv
 ## Done when
 
 - `tools/posts/test/live-linkedin-questions.test.ts`, at least 14 tests with a made-up `send`: a good run of each part, in which each key of `QUESTIONS` gets exactly one line over both, everything made is deleted, and the calls, the end among them, are at most 100 in each; a wrong answer to a question gives `no`, an unreadable one `unclear`; the second post of the same words that no answer named, found and deleted; calls that run out: `not_tried` and all deleted; a 429 in the middle of part 2; the first comment refused; the planted token, address, person's name and comment text in no line.
-- The tests of TPO11S11a pass unchanged but for the way of part 1.
+- `tools/posts/test/live-linkedin.test.ts` has the at least 22 tests of TPO11S11a, and they still pass once the ways of this brief are in.
 - The report says `Skipped: the live run (docs/HUMAN_TODO.md, 12.TPO-8)` and names the calls each part needs.
 - The gate's commands exit 0, and the report has its line `Verify: open, the session runs it on the final commit`. A fact that is missing on the research page goes into the report; the page is not changed here.
 

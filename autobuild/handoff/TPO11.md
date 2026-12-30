@@ -4,7 +4,9 @@
 
 - S12a green again on this machine, S12b closed by its gate (review applied, 29 December 22:31 UTC). `origin/main` 29de9b5ee is merged and the merge reviewed (`autobuild/reports/TPO11-merge-main.review.md`).
 - Running: `prove TPO11S12b` on that merge (`.tmp/prove/TPO11S12b.log`; lost with the container: run it again). S11a, S11b and S13 are built only when the run before has ended.
-- Then: `ab.mjs next` (S11a), S11b, S13; closing (CHAIN.md step 6 a to c). At the closing look whether `main` has `tools/checks/neutral-words-allow.json` by then.
+- Its first run was red in one case outside the track (docs/DECISIONS.md, last lines; log `.tmp/prove/TPO11S12b.first.log`); the second and last allowed run started 30 December 00:21 UTC. Red again: take `main` once it holds pull request 292 and TVSP2's d2c1137d32, then prove that merge.
+- S11a and S11b are ONE step now, TPO11S11b (its brief says how), built while that run goes.
+- Then: S13; closing (CHAIN.md step 6 a to c). At the closing look whether `main` has `tools/checks/neutral-words-allow.json` by then.
 - For S13, item 7 of its brief: `packages/ads-signals/test/source-tokens.ts` was changed outside the spec (a line lookup that cost the square of the file's length; same results).
 
 ## The note of chain F, 25 December 2026, 20:45 UTC

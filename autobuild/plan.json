@@ -958,13 +958,13 @@
       ]
     },
     {
-      "id": "TPO11S11a",
-      "title": "The live tool: nothing stays on the page",
+      "id": "TPO11S11b",
+      "title": "The live tool: nothing stays on the page, every form, the open questions",
       "milestone": "M6",
       "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "One file with its guards, order, exit codes and tests written down; opus looks for a post left on the page, a send without the page's number and a secret printed.",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two briefs in one sitting (one review, one closing run): the guards of a tool that posts in public, then 42 questions on top of them; more than one sitting on sonnet.",
       "depends_on": [
         "TPO11S12b"
       ],
@@ -975,80 +975,6 @@
       "checks": [
         {
           "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S12b",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live TPO11S11a",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S10",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tpo11-checks.mjs",
-        "CLAUDE.md",
-        "docs/design",
-        "docs/REQUIREMENTS.md",
-        "docs/plan",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "packages/posts",
-        "packages/ads-signals",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/server/src/inbox/meta",
-        "tools/checks",
-        ".dependency-cruiser.cjs",
-        "packages/ads-wire-linkedin",
-        "packages/linkedin-restli",
-        "packages/posts-wire-linkedin/test/pure.test.ts",
-        "packages/posts-wire-linkedin/test/recorded.test.ts",
-        "packages/posts-wire-linkedin/test/recorded/run.ts",
-        "packages/posts-wire-linkedin/test/recorded/run.test.ts",
-        "packages/posts-wire-linkedin/test/recorded/keys.ts",
-        "docs/research/posting-linkedin.md"
-      ]
-    },
-    {
-      "id": "TPO11S11b",
-      "title": "The live tool: every form and the open questions",
-      "milestone": "M6",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "A table of 42 questions with their answers written down, on top of guards that are built and reviewed; opus looks for an answer that proves nothing.",
-      "depends_on": [
-        "TPO11S11a"
-      ],
-      "covers": [
-        "Q58.1101",
-        "Q58.1105"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S11a",
           "timeout_s": 60
         },
         {
