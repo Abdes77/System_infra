@@ -95,7 +95,7 @@ run('in the list, record failed (as before)',['no "pass" for migrate-all'],{repo
 run('in the list over the cap (as before)',['over 12,600'],{report:line('hosts',{s:big+40,why:words(room+IN)}),list:add('migrate-all',room+IN),rec:recd('migrate-all',70)});
 run('outside, but another suite failed (as before)',['no "pass" for kpi:k4'],{report:both,rec:e=>e.map(x=>x.id==='kpi:k4'?{...x,result:'fail'}:x)});
 run('test:a11y failed or was stopped',['no "pass" for test:a11y'],{report:both,rec:e=>e.map(x=>x.id==='test:a11y'?{...x,result:'fail',timedOut:true}:x)});
-run('test:e2e was stopped by its time',['no "pass" for test:e2e'],{report:both,rec:e=>e.map(x=>x.id==='test:e2e'?{...x,result:'fail',timedOut:true}:x)});
+run('test:e2e was stopped by its time, without the line of the coordinator\'s decision',['test:e2e was stopped by its limit, and'],{report:both,rec:e=>e.map(x=>x.id==='test:e2e'?{...x,result:'fail',timedOut:true}:x)});
 run('a reading made with another command',['the reading of registry was made with another command'],{report:both,rec:e=>e.map(x=>x.id==='registry'?{...x,command:'pnpm test packages/db/test/registry'}:x)});
 run('a KPI reading made with another command',['the reading of kpi:k6 was made with another command'],{report:both,rec:e=>e.map(x=>x.id==='kpi:k6'?{...x,command:'true'}:x)});
 // The list against the one the step began with.

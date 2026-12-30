@@ -13,6 +13,7 @@ The track's acceptance is measured and written down from the files. You run ever
 - Name no `hosts` in the strict run. K3 needs its database first (`node tools/kpi/k3-ready.mjs` before and after).
 - Main's TADY added a test to `test:a11y` (63 now, by the tree's own list), whose first reading was 488.7 s for 62; `test:e2e` took 2,279.7 s for 262.
 - K1 has 4,905 cases after TS6BS14e, before main 2f26226093 was joined: fewer is a missing case; tables, procedures and jobs covered are all of what the run names. K6 of main 37dc321c4c: 81.9 ms and 348.3 kB: compare with it too.
+- **Third pass (attempt 2 of the build):** the coordinator decided on 30 December 2026, 15:09 UTC, that `test:e2e` stopped by its limit is recorded as missed on time with GitHub's green browser jobs as the proof; the checks `suites` and `floor` hold that rule. Every reading of the pass before stands: they are taken over, not made again.
 - Append your rows in docs/KPI_LOG.md and lines in docs/DECISIONS.md once, at the end of the files' own lists.
 
 1. **Suites.** Two entries at the end of `tools/accept/suites.json`, as far as item 2 finds room for them. `migrate-all`, `"step": "TS6BS09"`, command `ERP_SLOW_TESTS=1 pnpm test packages/db/test/migrate/targets.slow.test.ts packages/db/test/migrate/all.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/db/test/generated/registry.slow.test.ts` (KDB3). `hosts`, `"step": "TS6BS12"`, command

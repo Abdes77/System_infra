@@ -1023,6 +1023,43 @@ function changedList(want, now, entries) {
   return bad;
 }
 
+/**
+ * Decision of the coordinator (chain A, 30 December 2026, 15:09 UTC): `test:e2e` stopped by its limit is recorded openly as missed on time, never as a pass, and GitHub's green browser
+ * jobs on the step's head prove that every test passes. Only for this suite, and only when: the entry is
+ * a stop by time whose recorded end (all the tool keeps) shows no failed test, the report has the line
+ * `test:e2e: missed on time, GitHub's browser jobs passed | stopped at <n> s | reached test <m>, no
+ * failure in the recorded end | GitHub's run <id>` with the numbers of the entry, and that run is the one of the report's
+ * `Verify:` line, which `fullrun` asks GitHub about (every job, the browser jobs among them, on this code).
+ */
+function browserMissedOnTime(entry, bad) {
+  if (entry?.id !== 'test:e2e' || entry.result !== 'fail' || entry.timedOut !== true) return false;
+  const report = text('autobuild/reports/TS6BS15.md') ?? '';
+  const line = /^[-*]?\s*test:e2e: missed on time, GitHub's browser jobs passed \| stopped at (\d+) s \| reached test (\d+), no failure in the recorded end \| GitHub's run (\d+)$/m.exec(report);
+  const verify = /^Verify: exit 0 by GitHub's run (\d+)\b/m.exec(report);
+  const tail = String(entry.tail);
+  const numbers = [...tail.matchAll(/^\s*[✓-]\s+(\d+) \[/gm)].map((m) => Number(m[1]));
+  if (/^\s*[✘×]\s/m.test(tail)) bad.push('test:e2e was stopped by its limit, and its output shows a failed test');
+  if (!line) bad.push('test:e2e was stopped by its limit, and autobuild/reports/TS6BS15.md has no line "test:e2e: missed on time, GitHub\'s browser jobs passed | …"');
+  else {
+    if (Number(line[1]) !== Math.floor(Number(entry.seconds))) bad.push(`test:e2e: the line says ${line[1]} s, the record ${entry.seconds} s`);
+    if (Number(line[2]) !== Math.max(0, ...numbers)) bad.push(`test:e2e: the line says test ${line[2]}, the record's last test is number ${Math.max(0, ...numbers)}`);
+    if (line[3] !== verify?.[1]) bad.push(`test:e2e: the line names GitHub's run ${line[3]}, the report's verify line ${verify?.[1] ?? 'none'}`);
+  }
+  if (Date.parse(entry.at) < codeChangedAt()) bad.push('test:e2e was last run before the code last changed');
+  return true;
+}
+
+/** `run.mjs --floor`, but for `test:e2e` when it is recorded as missed on time by the rule above. */
+async function floorCheck() {
+  const { floor } = await import(new URL('../../tools/accept/run.mjs', import.meta.url));
+  const entry = JSON.parse(text('docs/acceptance/suites.json') ?? '[]').find((e) => e.id === 'test:e2e');
+  const bad = [];
+  const missed = browserMissedOnTime(entry, bad);
+  const lines = floor({ root });
+  bad.push(...lines.filter((l) => !(missed && /^test:e2e\b/.test(l.trim()))));
+  finish(bad, missed ? 'every browser suite meets its floor, but test:e2e, missed on time as the report says' : 'every browser suite meets its floor');
+}
+
 function suites() {
   const bad = [];
   const now = JSON.parse(text(LIST));
@@ -1059,7 +1096,7 @@ function suites() {
     if (outside.has(id)) continue;
     const entry = entries.find((e) => e.id === id);
     if (entry && entry.command !== list.find((s) => s.id === id)?.command) bad.push(`the reading of ${id} was made with another command than that of tools/accept/suites.json`);
-    if (missedOnTime(entry, bad)) continue;
+    if (missedOnTime(entry, bad) || browserMissedOnTime(entry, bad)) continue;
     if (entry?.result !== 'pass') bad.push(`docs/acceptance/suites.json has no "pass" for ${id}`);
     else if (Date.parse(entry.at) < since) bad.push(`${id} was last run before the code last changed`);
   }
@@ -1131,7 +1168,7 @@ function docs() {
   finish(bad, 'the lines of Q30.32 are there, no line was changed');
 }
 
-const commands = { ready, early, gate: () => gate(rest), report: () => report(rest[0]), tests: () => tests(rest), static: staticChecks, split: () => split(rest), join: () => join13a(rest[0]), regions: () => regions13b(rest[0]), findings: () => findings(rest[0]), fullrun: () => fullrun(rest[0]), ci, hourly, frozen, suites, docs };
+const commands = { ready, early, gate: () => gate(rest), report: () => report(rest[0]), tests: () => tests(rest), static: staticChecks, split: () => split(rest), join: () => join13a(rest[0]), regions: () => regions13b(rest[0]), findings: () => findings(rest[0]), fullrun: () => fullrun(rest[0]), ci, hourly, frozen, suites, floor: floorCheck, docs };
 if (!Object.hasOwn(commands, cmd ?? '')) {
   console.error(`usage: node autobuild/steps/ts6b-checks.mjs ${Object.keys(commands).join(' | ')}`);
   process.exit(2);

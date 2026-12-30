@@ -1180,7 +1180,7 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/migrate/targets.slow.test.ts packages/db/test/migrate/all.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/db/test/generated/registry.slow.test.ts packages/db/test/hosts/*.test.ts tools/neon-mock/test/*.test.ts tools/db/create.test.ts tools/db/create.slow.test.ts packages/db/test/registry/no-leak.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts",
           "timeout_s": 1800
         },
-        "node tools/accept/run.mjs --floor",
+        "node autobuild/steps/ts6b-checks.mjs floor",
         "node tools/checks/kpi-log.mjs KDB3 && node tools/checks/kpi-log.mjs KDB4 && node tools/checks/kpi-log.mjs KDB10",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs split packages/db/test/hosts packages/db/test/registry packages/db/test/hosting packages/db/test/migrate packages/db/test/role-safety packages/db/test/write-path packages/db/test/dated packages/db/test/logs packages/db/test/generated packages/db/test/records-split.test.ts packages/db/test/records-revert.test.ts tools/db tools/checks/test/ci-workflow packages/server/test/isolation packages/server-admin/test/fleet packages/server-admin/test/cron packages/server-admin/test/restore packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server-admin/test/databases.test.ts packages/server-admin/test/tenant-access packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/lifecycle/archive.test.ts packages/api-contract-admin/test/contract.test.ts",

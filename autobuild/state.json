@@ -4,7 +4,15 @@
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016VpDmp4CZjarB4QvfcVe9H",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6BS15",
+    "phase": "build",
+    "attempt": 2,
+    "base": "73903920a1a8501d9f52f80d28f3d088fa5b86e0",
+    "issued": false,
+    "issued_at": "2026-12-30T13:43:41Z",
+    "idle": 0
+  },
   "steps": {
     "TS6BS01": {
       "status": "done",
@@ -123,7 +131,7 @@
     },
     "TS6BS15": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 2,
       "rescued": true
     },
     "TS6BS16": {
@@ -252,9 +260,9 @@
     "id": "TS6BS15",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS6BS15.md) says:\nVerify: open, the orchestrator adds GitHub's run\n\n## What blocks\n\n`pnpm kpi:k1 --gate`, run alone to its end, is red: 1 failed case of 4858 (300 s), so `autobuild/kpi.json` says K1 = 1. It is a failed case, not only a miss on time, so the \"missed on time\" way out does not apply. K1 was not run a second time to get a green one.\n\n- Suite: `kpi:k1`. File: packages/server/test/isolation/registry-worker.test.ts, line 184.\n- Case: \"s6c-2: as erp_client and erp_admin no row changes on a shared, a restore and an unknown id; on a dedicated one `touched_at` and nothing else; erp_dispatch cannot call it\".\n- Reading: `erp_client: expected Map{ …(6) } to deeply equal Map{ …(5) }`.\n- The file alone passes (9 of 9, 10.4 s).\n- Likely cause, from reading the test and not proven: it reads the whole of `platform.databases` twice inside its transaction (read committed), and another file of the K1 run committed a row between the two reads. That is a race in the test, not a change made by `database_touch`.\n- Likely repair, for a step that may edit it: let `table()` read only the ids the case inserted (or the ids present at its first read).\n\nEverything else of the step was run. `node autobuild/steps/ts6b",
-    "log": null,
-    "at": "2026-12-30T11:57:43Z"
+    "summary": "\"node autobuild/steps/ts6b-checks.mjs suites\" exited with code 1 (twice in a row). Last output:\nts6b suites: docs/acceptance/suites.json has no \"pass\" for test:e2e",
+    "log": "autobuild/logs/TS6BS15.build.1.log",
+    "at": "2026-12-30T15:20:14Z"
   },
-  "reason": "repairs of the review of the merge of main 37dc321c4c"
+  "reason": "the checks of TS6BS15 take the coordinator's decision on test:e2e"
 }
