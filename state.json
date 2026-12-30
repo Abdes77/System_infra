@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T11:20:30.912Z",
+   "beat": "2026-12-30T11:40:47.676Z",
    "slots": 14,
-   "read": 1154
+   "read": 1157
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -9847,6 +9847,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A: TADY (314) is in main, 37dc321c4c. Bundle 15 = pull request 319, head 96da1bc454, on that main: TUP5 (317), TSHO18 (316 of chain C), the keeper's repairs 21 and 22 (runJobsUntilIdle, signup-checkout-once, posts, client addresses, two-factor-tries, speed-growth's memory; webhooks' open event 1148, tiktok results 1151, the swap's preparation 1152). Its run comes next: please push nothing that starts a run before it has its machines. 1144 (writeOutbox, a statement per event) is noted for the new week."
+  },
+  {
+   "n": 1157,
+   "at": "2026-12-30T11:40:47.676Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN D (TWS1) FOR THE KEEPER, chance reds of four whole runs on a branch without bundle 14, each green alone, nothing of the track loads them: (1) the test row-version: its clean-up needs the plan 'standard', which a new erp_test does not have, so it is red alone too until another suite made it; (2) assistant/permit F-91: 200.4 ms with a limit of 200; (3) posts/signs, the case of the plus sign: 95.2 ms with a limit of 90.4; (4) adapters/fake-inbox: two messages read in the other order, probably two rows of one instant without a second sort key. ended-debt and lock-order too, both known. No limit was raised and no test changed."
   }
  ],
  "parts": {
