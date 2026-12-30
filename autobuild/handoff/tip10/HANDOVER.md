@@ -20,6 +20,10 @@ steps are and `node autobuild/ab.mjs start` gives the next action; this file hol
     same as there; DECISIONS lines left to the bundle, except the contract record). S06, its review and the documents of S08 stand on that head in a side worktree
     (typecheck, lint, check green); one whole local run covers all three steps, S08's documents are in review. After a green run: the gates in order.
     When bundle 12 lands and conflicts in `tools/test/count-baseline.json`: take main's, then write our tests in anew.
+  - **30 December 2026, 07:00 UTC.** The whole run is green (exit 0, 153,013 tests). The gate of S07's build refused twice, and rightly by its rule: the keeper's test
+    repairs had been cherry-picked and lie under protected paths. `main` b7b7de539, which holds them, was then merged, but the step had been issued anew with
+    the old files put back. The ten files were compared (byte for byte `main`'s) and the step was issued afresh with `ab.mjs takeover --lean` by the same session, so
+    that the guard holds the tree with `main` in it. No guard file was edited. Lesson: never cherry-pick under a protected path while a step is open; merge `main`.
   - A builder starts its full `pnpm verify` detached in a worktree of its commit and ends; the session waits for it and writes `Verify: exit <n>`.
   - `main` has another track's `autobuild/plan.json`, `state.json`, `SPEC.md` and `PLAN_REVIEW.md`; here ours are kept. After ours went to the archive, take
     main's back (`git checkout origin/main -- <the four>`), so that the reading of deleted files prints nothing.
