@@ -75,3 +75,24 @@ Checked:
 ## After the second reading (the keeper)
 
 Repaired as asked: about a million addresses for each part (100.64.0.0/10 in four), the comments say what is true, and the two cases of delivery.test.ts have the 30 s of the last one.
+
+## Third review (8ea7b7e620, 3ba52e8572, 5bb6bba736, 04890970f2)
+
+Verdict: approved. No findings.
+
+- **Client addresses:** the parts are 100.72-87, 100.88-103 and 100.104-119, about a million addresses each, apart
+  from each other and from the 100.64 of `portal/signin-lockout.test.ts`. Two runs of C-1 meet in about 0.03 % of
+  pairs at most, as the comment says.
+- **two-factor-tries:** proves the same. All nine answers are in before the right password goes out, and all nine must
+  be 400, so a count that is not cleared still gives 429 in the second round. The first case, and "codes and passwords
+  are two counts", still try the limit one after the other.
+- **countLarge:** proves no less. The sample is an unbiased estimate at both intervals, so only its spread changes, and
+  no bound was changed. Measured here by a script of the reviewer's own, with the same V8 calls on the checker of
+  `ads-text`, 25,000 against 50,000 characters, 40 ratios each: at 32 kB mean 2.00, standard deviation 0.071, 1.85 to
+  2.16; at 4 kB mean 1.98, deviation 0.018, 1.95 to 2.02. So 2.2 was within reach of chance at 32 kB and is not at 4 kB.
+  That agrees with what the comments say. The measured run took about a fifth longer.
+- `delivery.test.ts`: only the time limits asked for; the bodies are the same.
+- Run, each alone, all pass: every file that uses `countLarge` (ads-text speed-growth 16 and hardening 418,
+  ads-wire-google media 25 and attacks 49, ai-map-request 49, ai-map-limits 81), two-factor-tries 7, C-1 46, F-03 7.
+  Not run: `pnpm verify`; delivery was not run again.
+- Frozen contract files changed: none.
