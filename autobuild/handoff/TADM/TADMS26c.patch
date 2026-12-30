@@ -1,9 +1,66 @@
+diff --git a/autobuild/reports/TADMS26c.md b/autobuild/reports/TADMS26c.md
+new file mode 100644
+index 0000000000..477053b9ae
+--- /dev/null
++++ b/autobuild/reports/TADMS26c.md
+@@ -0,0 +1,51 @@
++STATUS: DONE
++
++Built in lane 6 (`/var/tmp/tadm-lanes/6`) on TADMS25a and TADMS25b as built, uncommitted. No `save`, no full `pnpm verify` (contract section 3). Every command that starts Node ran through `lane.sh run 6`, the phases under the lock `phases`. Requirements Q41.1266 and Q41.1262 printed.
++
++## Done when
++
++All on the final files, 30 December 2026.
++
++- **One example per state of a request, a deposit, a line.** `account-views.test.ts`: the nine request states, `none` and `closed`, the sixteen reasons. `money-views.test.ts`: the five deposit states. `invoice-views.test.ts`: not compared, fits, differs with each of the eleven reasons, and the missing row. Each view in the three files is parsed by its schema and compared as it is.
++- **Left is at most, the write-off shown is the write-off allowed.** `money-views.test.ts`, the lines A to H of contract section 7's table through `depositAccountOf` (amount shown, its day, the action, `leftAtMostMinor`), line I as the closed account nobody can read (45.00), line J as "no reading a week old" (`too_early` with `mayFrom`) and "the day not settled" (`not_known`, null). The number is the one of `writeOffReading` and `writeOffRoom`, which `writeOff` itself uses.
++- **Attack cases.** Marked texts (a platform's message, a token, a name, an amount) in the text members of the facts come out nowhere but in the member made for them (`no text of a column comes out ...`, `the legal name stands in ...`); a row of another tenant at every place of the facts, nested ones too, throws without a value in the error (accounts, detail, deposits, both invoice views; tasks by `taskRowOf`).
++- **A null figure never becomes 0.** Tests for the account's money, the closed account, the customer's money, the fee of a line and the figures of a missing line.
++- `tadm-checks.mjs needs tadh`: exit 0 (`ok`). `apart`: exit 0, 84 files read. `contract`: exit 0, 5 copies. `tests` with the four files of the brief: exit 0, 4 files, 228 tests.
++- Also run: `views.test.ts`, `managed.test.ts`, `managed/tasks.test.ts`, `managed/free-half.test.ts`: exit 0, 4 files, 245 tests.
++- `autobuild/steps/phases.sh`: typecheck exit 0, lint exit 0, check exit 0. (An earlier run was red in lint for the format of my own files; formatted, then everything ran again.)
++- `tadm-checks.mjs scope TADMS26c`: exit 0 (`ok`).
++- **Planted faults:** 38, one at a time (`.tmp/26c/plant.mjs`): a null shown as 0, another customer's or account's row, the least and the most of a range swapped (`mayFrom` of settle and of the write-off, the expected fee, the last ended deposit), the order of the pauses, texts in a wrong member, the name to type, the proof of a Page, the right for money. The first run missed two (money beside no request was not looked at by a test; the text of a protection); a test was added for each and both are caught. On the formatted files 37 were caught and one pattern was not found; with the pattern corrected it is caught. **None is left:** `sha256sum -c` gives `OK` for the three source files against the sums taken before the planting.
++
++Uses of TADMS25b: the type `InvoiceInput` from `@erp/server` (defined by TADMS25a in `invoice-rules.ts`; the export line in `packages/server/src/index.ts` is 25b's). Nothing of `invoices.ts` or `spending-gate.ts` is imported; `StoredInvoiceLine` follows the columns of migration 4123.
++
++Rule 14: nothing generic was built, so nothing was searched for. Used from what exists: `pauseOf`, `actOf`, `currencyOf`, `spendingRefusedOf`, `taskRowOf`; `putIn`, `moneyOf`, `leftMinor`, `maySettle`, `writeOffReading`, `writeOffRoom`, `proofOf`, `accountName`, `tradeOf`, `managedText`, `PLATFORM_RULES`.
++
++Provides: in `packages/server-admin/src/advertising/`: `account-views.ts` (`accountRowOf(facts: AccountFacts): AccountRow`, `accountDetailOf(facts: AccountDetailFacts): AccountDetail`), `money-views.ts` (`depositAccountOf(facts: AccountMoneyFacts): DepositAccount`, `depositRowOf(facts: AccountMoneyFacts, row: DepositRowFact): DepositRow`, `leftAtMostOf(facts): number | null`, `pauseAmong(tenantId, stops: StopFact[])`, `errorOf(stored: Json | null)`, `ownRow`, `checkRows`), `invoice-views.ts` (`invoiceRowOf(facts: InvoiceFacts): InvoiceRow`, `missingInvoiceRowOf(facts: MissingInvoiceFacts): MissingInvoiceRow`, `StoredInvoiceLine`).
++- `@erp/server` now also exports `putIn`, `moneyOf`, `leftMinor`, `maySettle`, `writeOffReading`, `writeOffRoom`, `proofOf`, and the types `DepositFact`, `BalanceRow`, `RequestRow`.
++
++What whoever reads the facts (TADMS26, 27, TADM2) has to give:
++- `AccountFacts.request` is the row of `tenant.ads_account_requests`, `closed` the row of `ads_closed_accounts()` for that very account; an older closed account is its own entry with `request: null`. `openTasks` are the open tasks of this account only, `stops` its stops of TADS.
++- `AccountMoneyFacts.writeOffSpent`: ask `writeOffReading` first for its day, as for `writeOff`. `spentMinor` and `spentThrough` come from TADS; null stays unknown.
++- `AccountDetailFacts.money.freeMinor` is null when a figure is unknown: `freeMinor()` of the rules answers 0 then, and that 0 must not be passed on.
++- `InvoiceFacts.expected`: the fee that `expectedOf` answers. No column holds it; without it a line that names no fee shows no media and no cost.
++
++Deviations:
++- About 920 lines of code and 1,240 of tests, above the aim of 770; the brief named no cut and the step is whole.
++- The action `back` stays open while a deposit is in doubt, because staff's ask is kept until the next claim (column `back_asked_at`). The account's and the row's own `mayAct` are `in_doubt` as the brief says.
++- `entryOf` choices of a row (`mayTake`) and the code `no_entry` are TADMS27's; `settle` says whether any word with any outside entry is allowed, and `no_entry`, which never refuses every word alone, is not a code here.
++
++Also changed: `packages/server/src/advertising/managed/locales/en.json` (the text `deposit_failed.given`: a row whose entry was given to another deposit must not say "it did not take place"), `packages/server-admin/test/advertising/view-facts.ts` (new: the typed facts that the three test files share).
++- `packages/server/test/advertising/managed/attacks/leaks.json` (owned): the third line of `expect` of M7-12 now reads "the exact name to type is in accounts.get and tasks.list, and in no other answer of staff". Q41.1226 says that `accounts.get` shows the name and nowhere "only"; the spec's list of staff screens names it for `admin.advertising.tasks.*`; and contract section 6, point 33 wants each procedure complete in one call. Its step stays TADMS26.
++
++Skipped: none
++
++Lines for docs/DECISIONS.md:
++- TADMS26c: of several stops the one that must end first is said, in this order: unknown, module_off, plan_over, unpaid, portfolio, page_access, changed_outside, platform, staff, tenant, stopped, funds, total, limit, blind; of one cause the older. An unknown one comes first so that no end is promised.
++- TADMS26c: a waiting account waits for the customer (not started, details, identity, funds), for staff (trade, identity with an open page_check, shut, manager, billing, mistake, unclear, by hand) or for nobody (stopped, old account, quota, slot); made, open, leaving, left and closed accounts say who by their open tasks.
++- TADMS26c: staff may ask money back while a deposit is in doubt (the ask is kept); at an account that is left or closed money only comes back (`mayAct` false, `closed`).
++- TADMS26c: a platform whose only entry is an older closed account also gets the entry of a platform never asked for, and `request` is offered there, not at the closed one.
++- TADMS26c: an outside row whose entry was given to a deposit shows the text "Its transfer is counted at another deposit." and the entry's id without `given:`.
++
++Lines for autobuild/FINDINGS.md:
++- TADMS26c (open, for TADMS26): Q41.1266 has `accounts.list` "from slots and tasks", but a row's state, reason and since stand in the customer's `ads_account_requests`; `accountRowOf` needs that row or the closed account, so the list has to read it per customer.
++- TADMS26c (note, for TADMS26 and TADMS27): when TADMS26 adds `changed` and TADMS27 adds `mayTake` and `no_entry`, `views.ts` and `money-views.ts` have to fill them.
 diff --git a/packages/server-admin/src/advertising/account-views.ts b/packages/server-admin/src/advertising/account-views.ts
 new file mode 100644
-index 0000000000..51c81d0779
+index 0000000000..12369328d8
 --- /dev/null
 +++ b/packages/server-admin/src/advertising/account-views.ts
-@@ -0,0 +1,432 @@
+@@ -0,0 +1,431 @@
 +// What staff are told about an account at a platform, and all of one customer (TADMS26c; Q41.1215,
 +// Q41.1226, Q41.1250, Q41.1266). Pure, as views.ts. A list row and the entry of the detail are built
 +// from the same facts, so that they never say two things of one account.
@@ -81,21 +138,22 @@ index 0000000000..51c81d0779
 +}
 +
 +/** Who has to end a reason; one that is not here ends by itself, or waits for the platform. */
-+const REASON_WAITS: Readonly<Partial<Record<(typeof ACCOUNT_REASONS)[number], 'staff' | 'tenant'>>> =
-+  {
-+    not_started: 'tenant',
-+    shut: 'staff',
-+    details: 'tenant',
-+    trade_check: 'staff',
-+    trade_value: 'staff',
-+    identity: 'tenant',
-+    funds: 'tenant',
-+    manager: 'staff',
-+    billing: 'staff',
-+    mistake: 'staff',
-+    unclear: 'staff',
-+    by_hand: 'staff',
-+  };
++const REASON_WAITS: Readonly<
++  Partial<Record<(typeof ACCOUNT_REASONS)[number], 'staff' | 'tenant'>>
++> = {
++  not_started: 'tenant',
++  shut: 'staff',
++  details: 'tenant',
++  trade_check: 'staff',
++  trade_value: 'staff',
++  identity: 'tenant',
++  funds: 'tenant',
++  manager: 'staff',
++  billing: 'staff',
++  mistake: 'staff',
++  unclear: 'staff',
++  by_hand: 'staff',
++};
 +/** In these states an open task says who is waited for. */
 +const TASKS_SPEAK: readonly AccountState[] = ['made', 'open', 'leaving', 'left', 'closed'];
 +
@@ -142,7 +200,7 @@ index 0000000000..51c81d0779
 +  const open = facts.openTasks.filter((task) => task.platform === facts.platform);
 +  if (state === 'waiting') {
 +    // The Page is the customer's to name, but its check is ours.
-+    
++    if (reason === 'identity' && open.some((task) => task.code === 'page_check')) return 'staff';
 +    return REASON_WAITS[reason as keyof typeof REASON_WAITS] ?? null;
 +  }
 +  if (!TASKS_SPEAK.includes(state)) return null;
@@ -367,8 +425,7 @@ index 0000000000..51c81d0779
 +      member,
 +      label: managedText(`member.${member}`),
 +      value,
-+      valueText:
-+        member === 'trade' && value !== null ? (tradeOf(value)?.label.en ?? value) : value,
++      valueText: member === 'trade' && value !== null ? (tradeOf(value)?.label.en ?? value) : value,
 +      source,
 +      sourceText: source && managedText(`source.${source}`),
 +      needed: REQUIRED_MEMBERS.includes(member) && (!local || country === 'US' || country === 'CA'),
@@ -423,8 +480,7 @@ index 0000000000..51c81d0779
 +      ...currencyOf(money.currency),
 +      receivedMinor: money.currency === null ? null : money.receivedMinor,
 +      // Without what was received nobody knows what is free.
-+      freeMinor:
-+        money.currency === null || money.receivedMinor === null ? null : money.freeMinor,
++      freeMinor: money.currency === null || money.receivedMinor === null ? null : money.freeMinor,
 +    },
 +    // In the order of the platforms; a platform without any is shown as never asked for.
 +    accounts: MANAGED_PLATFORMS.flatMap((platform) => {
@@ -438,10 +494,10 @@ index 0000000000..51c81d0779
 +}
 diff --git a/packages/server-admin/src/advertising/invoice-views.ts b/packages/server-admin/src/advertising/invoice-views.ts
 new file mode 100644
-index 0000000000..3cc9844f5c
+index 0000000000..2cec71cfa7
 --- /dev/null
 +++ b/packages/server-admin/src/advertising/invoice-views.ts
-@@ -0,0 +1,140 @@
+@@ -0,0 +1,148 @@
 +// What staff are told about a line of a platform's invoice, and about an account that has none
 +// (TADMS26c; Q41.1262, TADM contract section 6, points 30 and 37). Pure, as views.ts. A figure that was
 +// not compared, or is of another currency, is not shown.
@@ -494,11 +550,19 @@ index 0000000000..3cc9844f5c
 +  const known = INVOICE_WHY.filter((code) => line.why.includes(code));
 +  // A verdict that the row does not bear out is none.
 +  const fits =
-+    line.ok === true && line.why.length === 0 && line.countedMinor !== null &&
++    line.ok === true &&
++    line.why.length === 0 &&
++    line.countedMinor !== null &&
 +    line.ledgerMinor !== null;
 +  const differs = line.ok === false && known.length > 0;
 +  const verdict =
-+    line.comparedAt === null ? 'not_compared' : fits ? 'fits' : differs ? 'differs' : 'not_compared';
++    line.comparedAt === null
++      ? 'not_compared'
++      : fits
++        ? 'fits'
++        : differs
++          ? 'differs'
++          : 'not_compared';
 +  const why = verdict === 'differs' ? known : [];
 +  const compared = verdict !== 'not_compared' && !why.includes('currency');
 +  // The fee that is certainly in the line: the one it names, else the one amount that can be expected.
@@ -584,10 +648,10 @@ index 0000000000..3cc9844f5c
 +}
 diff --git a/packages/server-admin/src/advertising/money-views.ts b/packages/server-admin/src/advertising/money-views.ts
 new file mode 100644
-index 0000000000..e5e7114c6d
+index 0000000000..c8883cf3e6
 --- /dev/null
 +++ b/packages/server-admin/src/advertising/money-views.ts
-@@ -0,0 +1,345 @@
+@@ -0,0 +1,343 @@
 +// What staff are told about the money at one TikTok account (TADMS26c; Q41.1266, TADM contract
 +// sections 6, points 14, 31 and 36, and 7, `deposit-settle`). Pure, as views.ts: typed facts of ours in,
 +// a value the schema accepts out. What is not known is null and never 0. Every amount that says what
@@ -880,8 +944,7 @@ index 0000000000..e5e7114c6d
 +    writeOffDay: minor === null ? null : (reading?.day ?? null),
 +    writeOff: {
 +      ...actOf(whyNot),
-+      mayFrom:
-+        whyNot === 'too_early' && young !== undefined ? new Date(young).toISOString() : null,
++      mayFrom: whyNot === 'too_early' && young !== undefined ? new Date(young).toISOString() : null,
 +    },
 +  };
 +}
@@ -899,8 +962,7 @@ index 0000000000..e5e7114c6d
 +    facts.state === 'closed' || facts.state === 'left' ? 'closed' : null;
 +  const costs = deposits.map(ourCostOf).filter((cost) => cost !== null);
 +  // Staff may ask for money back while a deposit is open: it is kept for the next claim.
-+  const empty =
-+    !unsure && !sending && balance?.balanceMinor != null && balance.balanceMinor <= 0;
++  const empty = !unsure && !sending && balance?.balanceMinor != null && balance.balanceMinor <= 0;
 +  return {
 +    tenantId: facts.tenant.id,
 +    tenantName: facts.tenant.name,
@@ -935,10 +997,10 @@ index 0000000000..e5e7114c6d
 +}
 diff --git a/packages/server-admin/test/advertising/account-views.test.ts b/packages/server-admin/test/advertising/account-views.test.ts
 new file mode 100644
-index 0000000000..442fc9d58b
+index 0000000000..2bd1a1f0f9
 --- /dev/null
 +++ b/packages/server-admin/test/advertising/account-views.test.ts
-@@ -0,0 +1,529 @@
+@@ -0,0 +1,532 @@
 +// What staff are told about accounts and about one customer (TADMS26c): each state of a request against
 +// its schema, who is waited for, the pause, the Page, what may be done, and what must never come out.
 +import {
@@ -1170,6 +1232,7 @@ index 0000000000..442fc9d58b
 +      view({ protection: { kind, reason, reasonText } }).protection;
 +    expect(of('guard', 'no_cap', 'The platform has no cap.')).toMatchObject({
 +      kind: 'guard',
++      kindText: managedText('protection.guard'),
 +      reason: 'no_cap',
 +      reasonText: 'The platform has no cap.',
 +    });
@@ -1433,6 +1496,8 @@ index 0000000000..442fc9d58b
 +      { money: foreignMoney },
 +      { money: moneyFacts({ deposits: [row(5, { tenantId: T2 })] }) },
 +      { money: moneyFacts({ balance: balanceOf({ tenantId: T2 }) }) },
++      // Money beside no request: no figure of it is shown, and it is looked at all the same.
++      { request: null, money: moneyFacts({ deposits: [row(5, { tenantId: T2 })] }) },
 +      { stops: [stop] },
 +      { request: null, money: null, stops: [stop] },
 +      { openTasks: [{ tenantId: T2, platform: 'tiktok', for: 'staff', code: 'x' }] },
@@ -1470,17 +1535,13 @@ index 0000000000..442fc9d58b
 +});
 diff --git a/packages/server-admin/test/advertising/invoice-views.test.ts b/packages/server-admin/test/advertising/invoice-views.test.ts
 new file mode 100644
-index 0000000000..f7ba736e1d
+index 0000000000..b077b1810a
 --- /dev/null
 +++ b/packages/server-admin/test/advertising/invoice-views.test.ts
-@@ -0,0 +1,194 @@
+@@ -0,0 +1,187 @@
 +// What staff are told about a line of a platform's invoice, and about an account without one (TADMS26c):
 +// each verdict against its schema, what is not known, and whose row it is.
-+import {
-+  INVOICE_WHY,
-+  invoiceRowSchema,
-+  missingInvoiceRowSchema,
-+} from '@erp/api-contract-admin';
++import { INVOICE_WHY, invoiceRowSchema, missingInvoiceRowSchema } from '@erp/api-contract-admin';
 +import { describe, expect, it } from 'vitest';
 +import {
 +  type InvoiceFacts,
@@ -1593,10 +1654,7 @@ index 0000000000..f7ba736e1d
 +
 +  it('accepted once, and only a line that has a rate', () => {
 +    const by = { id: STAFF, name: 'Sam', email: MARKS };
-+    const out = of(
-+      { acceptedAt: time(1), acceptedNote: 'ZZNOTE' },
-+      { acceptedBy: by, setBy: by },
-+    );
++    const out = of({ acceptedAt: time(1), acceptedNote: 'ZZNOTE' }, { acceptedBy: by, setBy: by });
 +    expect(out.accepted).toEqual({ by: { id: STAFF, name: 'Sam' }, at: time(1), note: 'ZZNOTE' });
 +    expect(out.setBy).toEqual({ id: STAFF, name: 'Sam' });
 +    expect(out.accept.whyNot).toBe('done');
@@ -1670,18 +1728,14 @@ index 0000000000..f7ba736e1d
 +});
 diff --git a/packages/server-admin/test/advertising/money-views.test.ts b/packages/server-admin/test/advertising/money-views.test.ts
 new file mode 100644
-index 0000000000..64938a40e8
+index 0000000000..4919c55ece
 --- /dev/null
 +++ b/packages/server-admin/test/advertising/money-views.test.ts
-@@ -0,0 +1,351 @@
+@@ -0,0 +1,354 @@
 +// What staff are told about the money at a TikTok account (TADMS26c): each state of a deposit against
 +// its schema, what is left and what may be written off along the table of contract section 7, and what
 +// must never come out.
-+import {
-+  DEPOSIT_STATES,
-+  depositAccountSchema,
-+  depositRowSchema,
-+} from '@erp/api-contract-admin';
++import { DEPOSIT_STATES, depositAccountSchema, depositRowSchema } from '@erp/api-contract-admin';
 +import { describe, expect, it } from 'vitest';
 +import {
 +  type AccountMoneyFacts,
@@ -1819,7 +1873,11 @@ index 0000000000..64938a40e8
 +// The table of contract section 7, hundredths here. R is the reading of day 3; the list was read 6 days
 +// after it and now is 8 days after it.
 +const R = 3 * D;
-+const at = (balanceMinor: number) => ({ day: time(R).slice(0, 10), askedAt: time(R), balanceMinor });
++const at = (balanceMinor: number) => ({
++  day: time(R).slice(0, 10),
++  askedAt: time(R),
++  balanceMinor,
++});
 +const loss = (deltaMinor: number) => row(deltaMinor, { cause: 'loss', sentAt: null });
 +const TABLE: [string, DepositRowFact[], number | null, number, number | null, number][] = [
 +  // name, rows, spent, balance read, write-off shown, left at most
@@ -1841,29 +1899,32 @@ index 0000000000..64938a40e8
 +];
 +
 +describe('depositAccountOf', () => {
-+  it.each(TABLE)('left is at most, write-off shown: %s', (_name, rows, spent, balance, off, left) => {
-+    const view = account(
-+      moneyFacts({
-+        deposits: rows,
-+        spentMinor: spent,
-+        spentThrough: '2027-03-03',
-+        writeOffSpent: spent === null ? null : { day: at(0).day, minor: spent },
-+        balance: balanceOf({
-+          balanceMinor: balance,
-+          balanceReadAt: time(R + D),
-+          readings: [at(balance)],
-+          transfersLongReadAt: time(R + 6 * D),
++  it.each(TABLE)(
++    'left is at most, write-off shown: %s',
++    (_name, rows, spent, balance, off, left) => {
++      const view = account(
++        moneyFacts({
++          deposits: rows,
++          spentMinor: spent,
++          spentThrough: '2027-03-03',
++          writeOffSpent: spent === null ? null : { day: at(0).day, minor: spent },
++          balance: balanceOf({
++            balanceMinor: balance,
++            balanceReadAt: time(R + D),
++            readings: [at(balance)],
++            transfersLongReadAt: time(R + 6 * D),
++          }),
++          now: time(R + 8 * D),
 +        }),
-+        now: time(R + 8 * D),
-+      }),
-+    );
-+    expect(view.writeOffMinor).toBe(off);
-+    expect(view.writeOffDay).toBe(at(0).day);
-+    expect(view.writeOff).toMatchObject(
-+      off === 0 ? { mayAct: false, whyNot: 'nothing_there' } : { mayAct: true, whyNot: null },
-+    );
-+    expect(view.leftAtMostMinor).toBe(left);
-+  });
++      );
++      expect(view.writeOffMinor).toBe(off);
++      expect(view.writeOffDay).toBe(at(0).day);
++      expect(view.writeOff).toMatchObject(
++        off === 0 ? { mayAct: false, whyNot: 'nothing_there' } : { mayAct: true, whyNot: null },
++      );
++      expect(view.leftAtMostMinor).toBe(left);
++    },
++  );
 +
 +  it('closed and not readable for a week: the whole gap is shown', () => {
 +    const view = account(
@@ -2209,7 +2270,7 @@ index c8747d34f2..6186dac1d4 100644
    "deposit_waits": {
      "unknown": "Look for the transfer in the transactions of our Business Center, then settle this deposit. Do not send the money again by hand.",
 diff --git a/packages/server/src/index.ts b/packages/server/src/index.ts
-index 5d58ce6908..8b83a22cf6 100644
+index 74858eb1b6..2c94aca99c 100644
 --- a/packages/server/src/index.ts
 +++ b/packages/server/src/index.ts
 @@ -3,6 +3,15 @@ import type { stripeClient } from './billing/index.ts';
@@ -2228,14 +2289,18 @@ index 5d58ce6908..8b83a22cf6 100644
  export {
    type InvoiceInput,
    type InvoiceVerdict,
-@@ -16,8 +25,9 @@ export {
+@@ -16,8 +25,13 @@ export {
    type DetailMember,
    REQUIRED_MEMBERS,
  } from './advertising/managed/members.ts';
 +export { proofOf } from './advertising/managed/page-proof-rules.ts';
  export { REQUEST_REASONS, type RequestReason } from './advertising/managed/reasons.ts';
 -export { REQUEST_STATES, type RequestState } from './advertising/managed/request.ts';
-+export { REQUEST_STATES, type RequestRow, type RequestState } from './advertising/managed/request.ts';
++export {
++  REQUEST_STATES,
++  type RequestRow,
++  type RequestState,
++} from './advertising/managed/request.ts';
  export {
    MANAGED_PLATFORMS,
    type ManagedPlatform,
