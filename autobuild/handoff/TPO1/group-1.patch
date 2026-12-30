@@ -1,71 +1,76 @@
-From 8064b94b2b90b3e759d82f9c2885a8571407d69b Mon Sep 17 00:00:00 2001
+From 9b2246643c8059536fefd79d67ad78fdd98b5fa1 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Fri, 25 Dec 2026 20:59:20 +0000
+Date: Wed, 30 Dec 2026 00:14:50 +0000
 Subject: [PATCH] TPO1S14: build
 
-Not reviewed yet.
-
-Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_016RdqYifDTcz8omrf4YQ44H
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S14.md                  |  36 +
+ autobuild/reports/TPO1S14.md                  |  43 +
  docs/ARCHITECTURE.md                          |   2 +-
  docs/DECISIONS.md                             |   3 +
- .../server/src/connectors/oauth/callback.ts   |  59 +-
+ .../server/src/connectors/oauth/callback.ts   |  65 +-
  packages/server/src/connectors/oauth/start.ts |  36 +-
  packages/server/src/routes/oauth-callback.ts  |  25 +-
- .../test/connectors/oauth-return.test.ts      | 821 ++++++++++++++++++
- 7 files changed, 961 insertions(+), 21 deletions(-)
+ .../test/connectors/oauth-return.test.ts      | 945 ++++++++++++++++++
+ 7 files changed, 1098 insertions(+), 21 deletions(-)
  create mode 100644 autobuild/reports/TPO1S14.md
  create mode 100644 packages/server/test/connectors/oauth-return.test.ts
 
 diff --git a/autobuild/reports/TPO1S14.md b/autobuild/reports/TPO1S14.md
 new file mode 100644
-index 0000000000..d6c7324a99
+index 000000000..35ab01174
 --- /dev/null
 +++ b/autobuild/reports/TPO1S14.md
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,43 @@
 +STATUS: DONE
 +
 +Verify: shared, not run by the builder
 +
-+Built: `StartOAuthFlowInput.back?: 'post_channels'`, sealed in the state's box and nowhere else; the closed table `OAUTH_BACK_PATHS` in `oauth/start.ts`; the page in every outcome that is sent back and whose box opened, added at one place in `finishOAuthFlow` (`oauth/callback.ts`); the route sends the browser there. The caller of the key comes with TPO1S06c, the page with TPO1S15.
++Built: the step of `autobuild/handoff/TPO1/group-1.patch`, brought onto the code after the merge of main 4117a9995. `StartOAuthFlowInput.back?: 'post_channels'` is sealed in the state's first box, beside `verifier`, `userId` and `host`, and nowhere else. The closed table `OAUTH_BACK_PATHS` is in `oauth/start.ts`. `finishOAuthFlow` (`oauth/callback.ts`) adds the page to every outcome that is sent back and whose box opened, at one place; the route sends the browser there. The caller of the key comes with TPO1S06c, the page with TPO1S15.
 +
-+Commands, all on the finished work:
-+- `pnpm test packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/routes`: `Test Files 33 passed (33)`, `Tests 1216 passed (1216)`, exit 0.
-+- `node tools/verify.mjs --only typecheck` and `--only lint`: exit 0. `pnpm check`: `check ok`, exit 0 (run directly, not as `verify.mjs --only check`).
-+- The first three of that test command with `network/harden`, `schedule/google-calendar`, `schedule/microsoft-calendar` and `procedures/schedule-calendars`: 36 files, 1,282 tests passed.
-+- **Not run**: the other tests of `packages/server`. The brief asks for the tests of every package touched; the session's time limit did not leave room. The shared verify is the first run of them.
++How the patch was joined:
++- The route and `docs/ARCHITECTURE.md` went in as they were; the three lines of `docs/DECISIONS.md` stand at the end, under `## Final build, track TPO1`.
++- `start.ts`: `main`'s code whole, with the second box `connection` and its owner; the patch added the table, the check of the key and the member of the first box.
++- `callback.ts`: `finishState` holds `main`'s steps in `main`'s order (`openStateTarget`, `targetFits`, `...signInTarget(connection, def)`, the catch of `OAuthHostChangedError`). `oauthForward` and `servedElsewhere` are unchanged.
++- `oauth-return.test.ts`: the undo block, and seven more cases (94 now). The changes are uncommitted on the HEAD the step started at; no `git am` was used.
++
++Commands:
++- The gate's test command, `pnpm test packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/routes`: `Test Files 40 passed (40)`, `Tests 1552 passed (1552)`, exit 0. After it one helper of the new test file (`longHost`) was written more simply; the next run holds the finished file.
++- `pnpm test packages/server/test tools/test/vitest-projects.test.ts`, on the finished work, every test of the package touched: `Test Files 1172 passed | 32 skipped (1204)`, `Tests 32161 passed | 67 skipped (32228)`, 56 minutes, none failed. This step skips nothing; the skipped ones were not looked at one by one (the log names live checks without a key among them).
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, on the finished work: exit 0 each.
 +
 +## Done when
 +
-+- **Every row of the table passes.** `packages/server/test/connectors/oauth-return.test.ts`, 87 cases, about 10 s, through both routes, the whole `Location` compared. Each answer is checked for `cache-control: no-store` and `referrer-policy: no-referrer`; each final address for holding `oauth` and `code` only, and no state, connection id or authorization code.
-+  - Before the take, the state still there: eight refusals, and a box without a usable verifier or user.
-+  - After it, the state spent: vendor errors, bad codes, connection gone (also during the exchange) or disabled, not configured, token refused, connector without this sign-in, the connection's box, and all 17 codes of the gate (a new one does not compile until it is named).
-+  - Two finishes at once: both wait behind a lock of the row, then one `ok`, one `oauth_state_invalid`, one exchange.
-+  - `400`, `403`, throws, unknown keys, copied boxes, query and headers of both hops, `connections.oauth.start` with `back` (ignored), `google_calendar` through `connectCalendar`, `google_ads`.
-+- **The existing tests pass unedited.** `git diff --stat -- packages/server/test` is empty; the only change there is the new file.
-+- **A state of the old release finishes, and the old reader ignores the member.** Shown once with the real code of `HEAD` (`start.ts`, `callback.ts`) beside the new, by a test I then removed: old start and new finish gave `{ kind: 'ok' }`; new start with the key and old finish gave `{ kind: 'ok' }`. In the suite: "a state of the release before: its box without a key finishes and fails as it did".
++- **Every row of the table passes.** `packages/server/test/connectors/oauth-return.test.ts`, 94 cases, through both routes, the whole `Location` compared. Each answer is checked for `cache-control: no-store` and `referrer-policy: no-referrer`; each final address for `oauth` and `code` only, and no state, connection id or authorization code. The new cases:
++  - After the take, all to `/settings/post-channels` with `oauth_state_invalid`, the state spent: the connection has another connector; the state was led to another connection; the second box does not open; the second box is another state's (none of these with an exchange); another connector during the exchange (one exchange). All rows of that table now also check that no token was stored.
++  - Hop 1 for a tenant of another region (`APP_REGION` set to `na` for that hop, with an `auth_code` so that the region is asked): the whole forward address compared, no page and no key in it.
++  - Size: a flow through `startOAuthFlow` with `post_channels`, a workspace host and two account hosts of 253 characters and a connector key of 40 is stored, and stays within the 2,048 bytes with the longest key id added.
++  - The second box holds the connection and the connector only.
++- **The existing tests pass unedited.** `git status` shows one new file under `packages/server/test` and no changed one; the runs above hold the golden test, both hops and `connections-oauth.test.ts`.
++- **A state of the old release finishes, and the old reader ignores the member.** Shown again with the real `start.ts` and `callback.ts` of HEAD beside the new ones, by a scratch test that is removed: old start and new finish gave `{ kind: 'ok' }`; new start with the key and old finish gave `{ kind: 'ok' }`. In the suite: "a state of the release before: its box without a key finishes and fails as it did" (a state with the first box alone).
 +
-+Do the tests catch a fault? I planted nine, one at a time. Eight made 1 to 48 cases fail. One passed unnoticed: the check of the key without its test for text, because `sealSecrets` threw a `TypeError` of its own. The case now compares the message, and the same fault, planted again, fails it. The files were compared with their copies afterwards.
++Do the tests catch a fault? Eleven were planted one at a time, and each made 1 to 49 cases fail: any text of the box as a page, inherited members of the table, refusals without the page, the page from the query, the connector not compared, the second box's code changed, the catch of `OAuthHostChangedError` removed, the key in the second box, the key in the forward address, the start without its check, the other region's tenant read. The source had the same checksum before and after.
 +
 +Searched for existing code (rule 14): not applicable, the step extends the platform's own sign-in.
 +
 +Deviations: a key of 2,000 characters cannot be in a stored box: `oauth_states_box_check` holds a box to 2,048 bytes. The test holds that refusal, and that 1,000 characters go to `/settings/connections` (DECISIONS line).
 +Deviations: `back: 'connections'` is a `TypeError`: the default is left out, never named (DECISIONS line).
-+Deviations: one sentence added to `docs/ARCHITECTURE.md`, "OAuth connections", which the brief does not name.
++Deviations: one sentence in `docs/ARCHITECTURE.md`, "OAuth connections", from the patch.
++Deviations: the patch was applied with `git apply` and by hand, not with `git am`, so that no commit was made.
 +Skipped: none
 +
-+Open points: the `429` and `503` of hop 1 have no new case with a `post_channels` flow. That code is unchanged and its existing tests pass.
-+For Fable: `finishOAuthFlow` is split: `finishState` holds the steps as they were, and the outer function adds the page read from the box opened at the peek, not at the take. Please confirm that no check changed its order.
++Open points: the `429` and `503` of hop 1 have no case of their own with a `post_channels` flow. That code is unchanged and its existing tests pass.
++Open points: the gate asks for a line that begins `Verify: exit 0, in parts`; the track session writes it in place of the line above.
++For Fable: `finishOAuthFlow` is split: `finishState` holds the steps, and the outer function adds the page read from the box opened at the peek, not at the take. Please confirm that no check changed its order.
 +For Fable: a throw goes to `/settings/connections` even when the box had been opened, as the spec says; somebody who came from the page of the channels then lands on the other page.
 +For the live check: none
 +Plan changes needed: none
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 1e1642fc5b..a3be8aa6f4 100644
+index b739e59dd..842e24dcc 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -7491,7 +7491,7 @@ A connector with an `oauth` member (`ConnectorDef.oauth`, `packages/server/src/c
+@@ -7638,7 +7638,7 @@ A connector with an `oauth` member (`ConnectorDef.oauth`, `packages/server/src/c
  
  1. Start: `connections.oauth.start` makes a one-time state and a PKCE verifier (S256), stores the state hash and the sealed verifier through `platform_api.oauth_state_put` (10 minutes), and answers the vendor's authorize URL. The redirect URL is always `https://<platformAppHost()>/api/connections/oauth/callback`, built from the environment only.
  2. The vendor sends the browser to the callback on the app host. The route reads the state with `oauth_state_peek` (nothing consumed) and forwards the browser to `/api/connections/oauth/finish` on the tenant's own host. A bad or unknown state answers `400` with `{"code":"oauth_state_invalid"}`.
@@ -75,23 +80,23 @@ index 1e1642fc5b..a3be8aa6f4 100644
  5. Refresh: `callConnector` refreshes a token that runs out within 60 seconds before the call; the job `connections.oauth.refresh` refreshes every token that runs out within the hour. Client-credentials connections get their token the same way, with no person. Start, finish, refresh, the job and every `callConnector` of an OAuth connector apply one feature rule, `oauthFlowUsable` (`registry.ts`): `connectors.core`, `connectors.oauth` and the connector's own feature; with `connectors.core` off nothing is refreshed and the vendor is not called (chain review S2). Revoke on `connections.remove` needs only the procedure's own `connectors.core`: it is not gated on `connectors.oauth`, so a tenant that lost that feature can still end its grants at the vendor.
  6. Revoke: removing the connection calls the connector's `revokeUrl` (RFC 7009) when it has one, then deletes the tokens with the connection.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 60e19af8b2..a6bf71e5b0 100644
+index 21b1ac389..f888fd1a0 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -15163,3 +15163,6 @@ The corrections of the payment events after their required review (R14c), decide
- - CONTRACT 2026-12-25 | file: `docs/contracts/tenancy.md` | sha256: ef8ba1f3dd1c31702ed442d3b89ae7ff073946b67e16b31123dc125ceae1b4b6 | merge of: 0478e3a0a9c7d94a3f6393bce92b83f6bf76edbd10fcd007e57fec2ce1e7f233, 9017299c4ad9a0f9b2cecea52aaee2fc85f6aec2529f917af0b3353c92b77b86
- - TPO1, merge of main 44bf6a0d12: the one sender cleans our app's secret from an answer in every form main's `clientSecretValues` gives (as it is, form-encoded, in a `basic` header), for advertising and for posting: `appSecretOf` of `connectors/send/secrets.ts` is `appSecretsOf` and answers a list, and so does the one of `advertising/transport/connected.ts`. Changed test: the name in the list of `test/connectors/send/hooks.test.ts`, which holds that the door does not hand it out. The wait a vendor asks for stays with `connectors/send/pacing.ts`; `retryAfterSeconds` of `callConnector` is for an operation of a connector, and the three connectors of posting have none.
- - TPO1 (25 December 2026): the connector that signs in for posts on a Google Business Profile is `google_social`, no longer `google_business` (TPO1S05); where a line above names it among our three connectors, read the new key. The parked track TADQ has a connector `google_business` in a file of the same name, with other hosts, another feature and no revocation, and one registry holds a key once; it was never released, so no connection has the old key. `google_business` stays the name of the network (`packages/posts`, migrations 5800 to 5806, `posts.google_business`) and of the vendor of pacing, and `OAUTH_GOOGLE_BUSINESS_ID` and `_SECRET` stay for both connectors, which use one project at Google. In `social-golden.json` only the key of the entry changed, no recorded request.
+@@ -16500,3 +16500,6 @@ The corrections of the payment events after their required review (R14c), decide
+ - TPO1, briefs after the merge of main 4117a9995, the assistant and the ten procedures of TPO1S13: `list`, `usable`, `found`, `removePreview` are `read`; `pause`, `set`, `test`, `remove` are asked every time; `connect` (its answer is a link that works by itself) and `add` (what was found is ticked on the page) are `never`, and get their `page` in TPO1S15, where the address begins to exist. A channel for posts is a kind of id of its own, `postChannel`; `channel` is the inbox's.
+ - TPO1, briefs after the merge of main 4117a9995, the entry "Channels for posts" in Settings has the icon `megaphone`: `share-2` is the one of "Shared screens" now, in the same list.
+ - TPO1, briefs after the merge of main 4117a9995: no agent of a step runs the full verify, in the groups of one step (2 and 11) too; the track session runs it and writes the entries of `tools/test/count-baseline.json` anew once a group, before that run (`autobuild/RUN.md`).
 +- TPO1S14: the way back `connections` is the default and is written nowhere, neither in the sealed box nor in the outcome of the finish, although Q58.112 names it as a key: two unchanged tests compare both exactly (`connections-oauth.test.ts`, `oauth-golden.json`), and a state of the release before then has the form of a default one. `startOAuthFlow` refuses the word `connections` like any other text that is no key; who wants the default leaves `back` out.
 +- TPO1S14: the closed table of key and page (`OAUTH_BACK_PATHS`) stands once, in `connectors/oauth/start.ts`, which `callback.ts` already imports; the start checks against it and the finish reads the constant from it. The outcome carries the page, not the key, and gets it in one place, after everything that can refuse, so that a later refusal cannot forget it.
 +- TPO1S14: a box sealed with a key of 2,000 characters cannot be stored: `oauth_states_box_check` holds a box to 2,048 bytes. The test holds that refusal, and that a key of 1,000 characters, which fits, goes to `/settings/connections`.
 diff --git a/packages/server/src/connectors/oauth/callback.ts b/packages/server/src/connectors/oauth/callback.ts
-index 816d1695eb..73271255b3 100644
+index 9f6104983..917d9e702 100644
 --- a/packages/server/src/connectors/oauth/callback.ts
 +++ b/packages/server/src/connectors/oauth/callback.ts
-@@ -13,6 +13,10 @@
- //    (`oauth_state_take`, once), exchanges the code through the gate with no transaction open and
- //    seals the tokens into the connection (`storeTokens`).
+@@ -15,6 +15,10 @@
+ //    the sign-in was opened for (another connector, or another account host) gets no token call,
+ //    and one that changed during the exchange no token: both are `oauth_state_invalid`.
  //
 +// Where the browser goes in the end (Q58.112): `/settings/connections`, or the page whose key the
 +// start sealed into the box (`OAUTH_BACK_PATHS`). Every outcome of a state whose box opened holds
@@ -100,14 +105,20 @@ index 816d1695eb..73271255b3 100644
  // A vendor that names its code `auth_code` (`codeParam` of the connector's dialect) may send a
  // `code` with another value beside it: for its connector `auth_code` alone counts, for every other
  // connector `auth_code` is ignored (Q41.403).
-@@ -42,13 +46,13 @@ import {
+@@ -56,13 +60,19 @@ import {
  } from './flow.ts';
  import { isVerifierShape } from './pkce.ts';
  import { OAUTH_FINISH_PATH, oauthRedirectUri } from './redirect.ts';
--import { oauthStateOwner } from './start.ts';
-+import { isOAuthBackKey, OAUTH_BACK_PATHS, type OAuthBackKey, oauthStateOwner } from './start.ts';
+-import { oauthStateOwner, openStateTarget } from './start.ts';
++import {
++  isOAuthBackKey,
++  OAUTH_BACK_PATHS,
++  type OAuthBackKey,
++  oauthStateOwner,
++  openStateTarget,
++} from './start.ts';
  import { isStateShape, stateHash } from './state.ts';
- import { storeTokens } from './store.ts';
+ import { OAuthHostChangedError, signInTarget, storeTokens } from './store.ts';
  
  /** The grant of `connections.*`, read from the published configuration. */
  const GRANT = 'config.edit.workflows';
@@ -116,7 +127,7 @@ index 816d1695eb..73271255b3 100644
  export const OAUTH_SETTINGS_PATH = '/settings/connections';
  /** The longest code taken from a vendor. */
  export const MAX_CODE_LENGTH = 2048;
-@@ -129,6 +133,15 @@ function openStateBox(tenantId: string, hash: string, box: unknown): Record<stri
+@@ -143,6 +153,15 @@ function openStateBox(tenantId: string, hash: string, box: unknown): Record<stri
    }
  }
  
@@ -132,7 +143,7 @@ index 816d1695eb..73271255b3 100644
  /** The tenant's registered host, `<subdomain>.<tenantDomain()>`; null when it cannot be built. */
  async function registeredHost(tenantId: string): Promise<string | null> {
    const domain = tenantDomain();
-@@ -180,13 +193,17 @@ export async function oauthForward(query: OAuthQuery): Promise<string | null> {
+@@ -206,13 +225,17 @@ export async function oauthForward(query: OAuthQuery): Promise<string | null> {
  
  /**
   * The outcome of a finish: `invalid` is the `400` and `network` the `403` of a session outside the
@@ -153,7 +164,7 @@ index 816d1695eb..73271255b3 100644
  
  export interface FinishInput {
    request: Request;
-@@ -254,7 +271,8 @@ async function finisherOf(
+@@ -302,7 +325,8 @@ function targetFits(target: Record<string, string> | null, row: ConnectionRow):
  /**
   * Hop 2, the finish on the tenant's host. Before the state is taken, a refusal leaves it alone (it
   * runs out after 10 minutes); from the take on the state is spent and every outcome is `ok` or a
@@ -163,7 +174,7 @@ index 816d1695eb..73271255b3 100644
   */
  export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome> {
    const tenant = input.host.tenant;
-@@ -263,15 +281,36 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
+@@ -311,15 +335,36 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
    const hash = stateHash(query.state);
    const row = await platformApi().oauth_state_peek(hash);
    if (row === null || row.tenantId !== tenant.id) return { kind: 'invalid' };
@@ -203,34 +214,34 @@ index 816d1695eb..73271255b3 100644
      return failed('oauth_state_invalid');
    }
    const box = openStateBox(taken.tenantId, hash, taken.codeVerifierBox);
-@@ -283,7 +322,7 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
-     return failed(FORWARDED_ERROR.test(query.error) ? query.error : 'oauth_vendor_error');
+@@ -334,7 +379,7 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
    }
-   // The connection as it is now; its connector says under which name the code came.
+   // The connection as it is now, still the one the sign-in was opened for; its connector says
+   // under which name the code came.
 -  const db = getTenantDb(tenant.id);
 +  const db = getTenantDb(tenantId);
    const connection = await readConnection(db, taken.connectionId);
-   const { code } = codeOf(query, connection?.connector);
-   if (!codeOk(code)) return failed('oauth_bad_code');
+   if (connection !== null && !targetFits(target, connection)) {
+     return failed('oauth_state_invalid');
 diff --git a/packages/server/src/connectors/oauth/start.ts b/packages/server/src/connectors/oauth/start.ts
-index 6b04ffa905..ed48097323 100644
+index d0daf336b..0336f2e47 100644
 --- a/packages/server/src/connectors/oauth/start.ts
 +++ b/packages/server/src/connectors/oauth/start.ts
-@@ -9,6 +9,11 @@
+@@ -16,6 +16,11 @@
  // The answer is the vendor's authorize URL and nothing else; the verifier and the state hash
  // appear in no answer, audit row, event or error. The redirect URI comes from the environment
  // (`oauthRedirectUri`), never from the request.
 +//
 +// Where the finish sends the browser back to (Q58.112): a caller of this function on the server may
-+// name a key of `OAUTH_BACK_PATHS`, never an address. The key is a member of the sealed box and of
-+// nothing else; no procedure takes one. Without a key the way back is the page of the connections,
-+// and the box says nothing about it.
++// name a key of `OAUTH_BACK_PATHS`, never an address. The key is a member of the first sealed box
++// and of nothing else; no procedure takes one. Without a key the way back is the page of the
++// connections, and the box says nothing about it.
  import { type Actor, commitChange, PlatformApiError, platformApi, type TenantDb } from '@erp/db';
  import { getConnector, oauthFlowUsable } from '../registry.ts';
- import { SecretsUnavailableError, sealSecrets } from '../secret-box.ts';
-@@ -23,6 +28,20 @@ import { challengeOf, newVerifier } from './pkce.ts';
- import { oauthRedirectUri } from './redirect.ts';
+ import {
+@@ -36,6 +41,20 @@ import { oauthRedirectUri } from './redirect.ts';
  import { newState, stateHash } from './state.ts';
+ import { OAuthHostChangedError, signInTarget } from './store.ts';
  
 +/**
 + * The pages a sign-in may come back to besides `/settings/connections`, by the key a caller names.
@@ -249,7 +260,7 @@ index 6b04ffa905..ed48097323 100644
  export interface StartOAuthFlowInput {
    /** The person who starts the flow; the finish must come from their session. */
    userId: string;
-@@ -31,6 +50,11 @@ export interface StartOAuthFlowInput {
+@@ -44,6 +63,11 @@ export interface StartOAuthFlowInput {
    host?: string;
    /** The tenant's feature keys that are on. */
    features: readonly string[];
@@ -261,7 +272,7 @@ index 6b04ffa905..ed48097323 100644
  }
  
  /** The owner a state's box is sealed for: the state's own hash. */
-@@ -54,7 +78,7 @@ export async function startOAuthFlow(
+@@ -90,7 +114,7 @@ export async function startOAuthFlow(
    actor: Actor,
    input: StartOAuthFlowInput,
  ): Promise<{ url: string }> {
@@ -270,7 +281,7 @@ index 6b04ffa905..ed48097323 100644
    if (typeof userId !== 'string' || userId === '') {
      throw new TypeError('startOAuthFlow: no user starts the flow');
    }
-@@ -62,6 +86,9 @@ export async function startOAuthFlow(
+@@ -98,6 +122,9 @@ export async function startOAuthFlow(
      throw new TypeError('startOAuthFlow: the host is not a host name');
    }
    if (!Array.isArray(features)) throw new TypeError('startOAuthFlow: no feature list');
@@ -280,7 +291,7 @@ index 6b04ffa905..ed48097323 100644
    const connection = await readConnection(db, connectionId);
    if (connection === null) throw new ConnectionNotFoundError();
    const def = getConnector(connection.connector);
-@@ -80,7 +107,12 @@ export async function startOAuthFlow(
+@@ -126,7 +153,12 @@ export async function startOAuthFlow(
    const state = newState();
    const verifier = newVerifier();
    const hash = stateHash(state);
@@ -291,11 +302,11 @@ index 6b04ffa905..ed48097323 100644
 +    ...(host ? { host } : {}),
 +    ...(back ? { back } : {}),
 +  };
-   let box: ReturnType<typeof sealSecrets>;
+   let box: SecretBox & { connection: SecretBox };
    try {
-     box = sealSecrets(db.tenantId, oauthStateOwner(hash), sealed);
+     box = {
 diff --git a/packages/server/src/routes/oauth-callback.ts b/packages/server/src/routes/oauth-callback.ts
-index e5f4d4846a..64c8ff3c29 100644
+index e5f4d4846..64c8ff3c2 100644
 --- a/packages/server/src/routes/oauth-callback.ts
 +++ b/packages/server/src/routes/oauth-callback.ts
 @@ -6,10 +6,11 @@
@@ -358,10 +369,10 @@ index e5f4d4846a..64c8ff3c29 100644
      });
 diff --git a/packages/server/test/connectors/oauth-return.test.ts b/packages/server/test/connectors/oauth-return.test.ts
 new file mode 100644
-index 0000000000..5b56142a49
+index 000000000..8a988075d
 --- /dev/null
 +++ b/packages/server/test/connectors/oauth-return.test.ts
-@@ -0,0 +1,821 @@
+@@ -0,0 +1,945 @@
 +// Where a sign-in comes back to (autobuild/SPEC.md Q58.112, step TPO1S14): a flow that the server's
 +// own code starts with `back: 'post_channels'` ends on `/settings/post-channels` whatever happened on
 +// the way, every other flow on `/settings/connections`, and nobody can choose another address: not
@@ -373,7 +384,7 @@ index 0000000000..5b56142a49
 +// final address must not hold; the tables compare the whole `Location`.
 +import { type Actor, PlatformApiError, platformApi, TenantBusyError } from '@erp/db';
 +import { newId } from '@erp/db/id';
-+import { grantTenantFeature, withConn } from '@erp/db/testing';
++import { closeConnections, grantTenantFeature, withConn } from '@erp/db/testing';
 +import { EgressError, type EgressErrorCode, type EgressResponse } from '@erp/egress';
 +import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 +import { setEgressForTests } from '../../src/adapters/egress.ts';
@@ -393,7 +404,7 @@ index 0000000000..5b56142a49
 +  startOAuthFlow,
 +  stateHash,
 +} from '../../src/connectors/index.ts';
-+import type { StartOAuthFlowInput } from '../../src/connectors/oauth/start.ts';
++import { openStateTarget, type StartOAuthFlowInput } from '../../src/connectors/oauth/start.ts';
 +import { platformAppHost } from '../../src/domain.ts';
 +import { connectCalendar } from '../../src/schedule/calendars/link.ts';
 +import { type TestSession, testApp } from '../../src/testing.ts';
@@ -401,6 +412,15 @@ index 0000000000..5b56142a49
 +import { overrideFeatures } from '../permissions/support.ts';
 +import { answer, crmWorkspace, type RoleName, type Workspace } from '../procedures/support.ts';
 +import { defineFakeOAuthConnector } from './oauth-fake.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
 +
 +const POSTS = '/settings/post-channels';
 +const CONNECTIONS = '/settings/connections';
@@ -425,6 +445,30 @@ index 0000000000..5b56142a49
 +const own: ConnectorDef =
 +  getConnector('tpo1s14_own') ??
 +  defineConnector({ ...code, key: 'tpo1s14_own', feature: OWN_FEATURE });
++/** The longest target a state can name: account hosts of 253 characters under a key of 40. */
++const longHost = (start: string) =>
++  [start.padEnd(60, 'a'), ...Array(3).fill('a'.repeat(59)), 'example.test'].join('.');
++const LONG_KEY = 'tpo1s14_'.padEnd(40, 'k');
++const long: ConnectorDef =
++  getConnector(LONG_KEY) ??
++  defineConnector({
++    ...code,
++    key: LONG_KEY,
++    hosts: {
++      account: {
++        setting: 'region',
++        choices: { one: { api: longHost('api'), oauth: longHost('auth') } },
++      },
++    },
++    settings: [
++      { name: 'region', type: 'choice', labelKey: 'x:y', required: true, options: ['one'] },
++    ],
++    oauth: {
++      ...(code.oauth as NonNullable<ConnectorDef['oauth']>),
++      authorizeUrl: 'https://{oauth}/authorize',
++      tokenUrl: 'https://{oauth}/token',
++    },
++  });
 +const calendar = getConnector('google_calendar') as ConnectorDef;
 +const ads = getConnector('google_ads') as ConnectorDef;
 +const DEFS = [code, cc, own, calendar, ads];
@@ -494,10 +538,7 @@ index 0000000000..5b56142a49
 +    [ws.tenantId, other.tenantId],
 +  ]);
 +});
-+afterAll(() => {
-+  setEgressForTests(null);
-+  vi.unstubAllEnvs();
-+});
++afterAll(() => setEgressForTests(null));
 +
 +// ---------- a flow ----------
 +
@@ -507,12 +548,16 @@ index 0000000000..5b56142a49
 +  requestId: 'tpo1s14',
 +});
 +
-+async function connectionOf(def: ConnectorDef = code, w: Workspace = ws): Promise<string> {
++async function connectionOf(
++  def: ConnectorDef = code,
++  w: Workspace = ws,
++  settings: Record<string, string> = {},
++): Promise<string> {
 +  const id = newId();
 +  await createConnection(
 +    w.db,
 +    actorOf(w),
-+    { id, key: `r_${id.slice(-10)}`, name: 'Return', connector: def.key, settings: {} },
++    { id, key: `r_${id.slice(-10)}`, name: 'Return', connector: def.key, settings },
 +    { features: [...FEATURES, def.feature] },
 +  );
 +  return id;
@@ -530,24 +575,28 @@ index 0000000000..5b56142a49
 +  /** Who starts it. */
 +  role?: RoleName;
 +  back?: StartOAuthFlowInput['back'];
++  /** The connection's settings. */
++  settings?: Record<string, string>;
++  /** The host the start came on; the workspace's own unless said. */
++  host?: string;
 +}
 +
 +/** A flow started as the server's own code starts one; `post_channels` unless said. */
 +async function begin(options: FlowOptions = {}): Promise<Flow> {
-+  const { w = ws, def = code, role = 'admin' } = options;
++  const { w = ws, def = code, role = 'admin', host = w.host } = options;
 +  const back = 'back' in options ? options.back : 'post_channels';
-+  const connectionId = await connectionOf(def, w);
++  const connectionId = await connectionOf(def, w, options.settings);
 +  const { url } = await startOAuthFlow(w.db, actorOf(w, role), {
 +    userId: w.members[role].userId,
 +    connectionId,
-+    host: w.host,
++    host,
 +    features: [...FEATURES, def.feature],
 +    ...(back === undefined ? {} : { back }),
 +  });
 +  return { state: new URL(url).searchParams.get('state') ?? '', connectionId, url };
 +}
 +
-+/** A state stored with a box of these values, sealed as the start seals one. */
++/** A state stored with a first box alone, of these values, as every state was before the second. */
 +async function plant(values: Record<string, string>, def: ConnectorDef = code): Promise<Flow> {
 +  const connectionId = await connectionOf(def);
 +  const state = newState();
@@ -576,6 +625,14 @@ index 0000000000..5b56142a49
 +}
 +const openBox = async (state: string, tenantId = ws.tenantId) =>
 +  openSecrets(tenantId, oauthStateOwner(stateHash(state)), await storedBox(state));
++/** Puts another second box into a state: what the sign-in was opened for. */
++const replaceTarget = (state: string, box: unknown) =>
++  platform(
++    `update platform.oauth_states
++        set code_verifier_box = jsonb_set(code_verifier_box, '{connection}', $2::text::jsonb)
++      where state_hash = $1`,
++    [stateHash(state), JSON.stringify(box)],
++  );
 +const stateLeft = async (state: string) =>
 +  (await platformApi().oauth_state_peek(stateHash(state))) !== null;
 +
@@ -691,6 +748,12 @@ index 0000000000..5b56142a49
 +    // What the reader of the release before takes from a box is what it takes from its own.
 +    expect(box).toMatchObject({ userId: ws.members.admin.userId, host: ws.host });
 +    expect(box.verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
++    // The second box says what the sign-in is for, and nothing of the page.
++    const hash = stateHash(flow.state);
++    expect(openStateTarget(ws.tenantId, hash, await storedBox(flow.state))).toEqual({
++      connectionId: flow.connectionId,
++      connector: code.key,
++    });
 +
 +    const first = await forward({ state: flow.state, code: CODE });
 +    expect(first.location).toBe(
@@ -716,6 +779,39 @@ index 0000000000..5b56142a49
 +    expect(events.map((r) => r.t).join()).toContain('connection.oauth.started');
 +    const places = { url: flow.url, forward: first.location, stored, audit, events };
 +    expect(JSON.stringify(places)).not.toMatch(/post.channels/);
++  });
++
++  it('the key beside the longest host and target there are fits in the row of the state', async () => {
++    const { oauth, api } = { oauth: longHost('auth'), api: longHost('api') };
++    expect([oauth.length, api.length, LONG_KEY.length]).toEqual([253, 253, 40]);
++    const flow = await begin({ def: long, settings: { region: 'one' }, host: longHost('ws') });
++    expect((await openBox(flow.state)).back).toBe('post_channels');
++    const [row] = await platform(
++      `select octet_length(code_verifier_box::text)::int as bytes from platform.oauth_states
++        where state_hash = $1`,
++      [stateHash(flow.state)],
++    );
++    // The longest key id (16) in both boxes would add this much at most.
++    expect(Number(row?.bytes) + 2 * 16).toBeLessThanOrEqual(2048);
++  });
++
++  it('a workspace of another region: the forward address holds no page and no key', async () => {
++    const flow = await begin();
++    // This deployment serves another region than the one of the workspace's database.
++    vi.stubEnv('APP_REGION', 'na');
++    let first: Hop;
++    try {
++      first = await forward({ state: flow.state, code: CODE, auth_code: 'a1', back: 'x' });
++    } finally {
++      vi.stubEnv('APP_REGION', undefined);
++    }
++    // Both names of the code go on: nothing of the workspace was read to choose one.
++    const query = new URLSearchParams({ state: flow.state, code: CODE, auth_code: 'a1' });
++    expect(first.location).toBe(`https://${ws.host}${OAUTH_FINISH_PATH}?${query}`);
++    // The finish, where the workspace is served, ends on the page.
++    expect((await finish(flow, { bring: { code: CODE, auth_code: 'a1' } })).location).toBe(
++      ok(POSTS),
++    );
 +  });
 +
 +  describe('a refusal before the state is taken: the same page, the state still there', () => {
@@ -784,6 +880,26 @@ index 0000000000..5b56142a49
 +          where tenant_id = $1::uuid and id = $2::uuid`,
 +        [f.connectionId, JSON.stringify(sealSecrets(ws.tenantId, 'another owner', { a: 'b' }))],
 +      );
++    /** The connection is another connector's, whose hosts and sign-in are the same. */
++    const turn = (f: Flow) =>
++      inTenant(
++        `update tenant.integration_connections set connector = $3
++          where tenant_id = $1::uuid and id = $2::uuid returning id`,
++        [f.connectionId, own.key],
++      );
++    const lead = async (f: Flow) =>
++      platform('update platform.oauth_states set connection_id = $2::uuid where state_hash = $1', [
++        stateHash(f.state),
++        await connectionOf(),
++      ]);
++    const damageTarget = (f: Flow) => replaceTarget(f.state, { v: 1 });
++    const foreignTarget = async (f: Flow) => {
++      const theirs = (await storedBox((await begin()).state)) as SecretBox & {
++        connection: unknown;
++      };
++      expect(theirs.connection).toBeTypeOf('object');
++      await replaceTarget(f.state, theirs.connection);
++    };
 +    /** What the vendor's endpoint does while the exchange runs. */
 +    const meanwhile = (run: (f: Flow) => Promise<unknown>) => (f: Flow) => {
 +      vendor = async () => {
@@ -794,6 +910,17 @@ index 0000000000..5b56142a49
 +    const answers = (status: number, body: unknown) => () => {
 +      vendor = () => reply(status, body);
 +    };
++
++    /** Whether the connection holds a box and a sign-in; no row for one that is gone. */
++    const stored = (f: Flow) =>
++      inTenant(
++        `select c.secret_box is not null as box, exists (
++                  select 1 from tenant.integration_oauth o
++                   where o.tenant_id = c.tenant_id and o.connection_id = c.id) as oauth
++           from tenant.integration_connections c
++          where c.tenant_id = $1::uuid and c.id = $2::uuid`,
++        [f.connectionId],
++      );
 +
 +    const failures: [
 +      name: string,
@@ -826,6 +953,11 @@ index 0000000000..5b56142a49
 +      ],
 +      ['no answer that can be read', 'oauth_bad_answer', 1, undefined, answers(502, 'down')],
 +      ["the connection's box does not open", 'secrets_unavailable', 1, undefined, spoil],
++      ['the connection has another connector', 'oauth_state_invalid', 0, undefined, turn],
++      ['the state led to another connection', 'oauth_state_invalid', 0, undefined, lead],
++      ['the second box does not open', 'oauth_state_invalid', 0, undefined, damageTarget],
++      ["the second box is another state's", 'oauth_state_invalid', 0, undefined, foreignTarget],
++      ['another connector meanwhile', 'oauth_state_invalid', 1, undefined, meanwhile(turn)],
 +    ];
 +    it.each(failures)('%s: %s', async (_name, failure, exchanged, bring, prepare) => {
 +      const flow = await begin();
@@ -833,6 +965,9 @@ index 0000000000..5b56142a49
 +      expect((await both(flow, bring)).location).toBe(failed(POSTS, failure));
 +      expect(await stateLeft(flow.state)).toBe(false);
 +      expect(exchanges).toBe(exchanged);
++      // No token is stored: a box is there only where the case put one, and it is still that one.
++      const gone = failure === 'connection_missing';
++      expect(await stored(flow)).toEqual(gone ? [] : [{ box: prepare === spoil, oauth: false }]);
 +    });
 +
 +    it('a vendor error given to the finish itself, in its own words', async () => {
@@ -1184,7 +1319,7 @@ index 0000000000..5b56142a49
 +  });
 +});
 
-base-commit: 2c4bcc8dad3d9b23631de576991cf13208ee67a8
+base-commit: 97de28d637f8f6081756cc83ca850eae2a209412
 -- 
 2.43.0
 
