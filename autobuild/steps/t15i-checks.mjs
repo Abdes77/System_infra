@@ -468,7 +468,7 @@ async function endLeftovers(mark) {
   signal('SIGKILL');
 }
 
-const FULL = { 'kpi:k1': ['kpi:k1', '--gate'], 'kpi:k4': ['kpi:k4', '--gate'], 'kpi:k6': ['kpi:k6', '--gate'], 'test:a11y': ['test:a11y'], 'test:e2e': ['test:e2e'] };
+const FULL = { 'kpi:k1': ['kpi:k1', '--gate'], 'kpi:k2': ['kpi:k2', '--gate'], 'kpi:k4': ['kpi:k4', '--gate'], 'kpi:k6': ['kpi:k6', '--gate'], 'test:a11y': ['test:a11y'], 'test:e2e': ['test:e2e'] };
 
 /**
  * The form of T14KS07a (autobuild/CHAIN_C.md difference 5): a suite that its limit stopped, with no failed test, stays

@@ -3166,8 +3166,9 @@
         "packages/purchasing",
         "packages/ledger",
         "packages/permissions/src",
-        "packages/blocks",
-        "packages/runtime",
+        "packages/blocks/src/blocks",
+        "packages/blocks/src/standard.ts",
+        "packages/runtime/src",
         "packages/db/migrations",
         "packages/db/src",
         "packages/blocks/test/contract",
@@ -3337,7 +3338,7 @@
         "node autobuild/steps/t15i-checks.mjs balance",
         "node tools/checks/frozen.mjs --reviewed",
         {
-          "cmd": "node autobuild/steps/t15i-checks.mjs beside packages/server/test/invoicing packages/server-admin/test/invoicing-upgrade.test.ts ++ pnpm kpi:k2 --gate",
+          "cmd": "node autobuild/steps/t15i-checks.mjs beside packages/server/test/invoicing packages/server-admin/test/invoicing-upgrade.test.ts packages/config/test/templates packages/server/test/crm-template.test.ts packages/server/test/device packages/server/test/offline ++ pnpm kpi:k2 --gate",
           "timeout_s": 3600
         },
         {
@@ -3505,6 +3506,7 @@
         "packages/server-admin/src/jobs",
         "packages/server-admin/src/keyset.ts",
         "packages/server-admin/src/marker.ts",
+        "packages/server-admin/src/payments",
         "packages/server-admin/src/playbooks",
         "packages/server-admin/src/procedures",
         "packages/server-admin/src/record-type-moves",
@@ -3524,8 +3526,10 @@
         "packages/server-admin/src/lifecycle/export.ts",
         "packages/server-admin/src/lifecycle/index.ts",
         "packages/server-admin/src/lifecycle/jsonl.ts",
+        "packages/server-admin/src/lifecycle/kept-tables.ts",
         "packages/server-admin/src/lifecycle/locales",
         "packages/server-admin/src/lifecycle/notice.ts",
+        "packages/server-admin/src/lifecycle/open-refunds.ts",
         "packages/server-admin/src/lifecycle/operations.ts",
         "packages/server-admin/src/lifecycle/ops-local-route.ts",
         "packages/server-admin/src/lifecycle/ops-store.ts",
@@ -3786,8 +3790,12 @@
           "timeout_s": 1800
         },
         {
-          "cmd": "node autobuild/steps/t15i-checks.mjs alone pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k2 --strict",
+          "cmd": "node autobuild/steps/t15i-checks.mjs alone pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
           "timeout_s": 1500
+        },
+        {
+          "cmd": "node autobuild/steps/t15i-checks.mjs suite kpi:k2",
+          "timeout_s": 1200
         },
         {
           "cmd": "node autobuild/steps/t15i-checks.mjs suite kpi:k1",
