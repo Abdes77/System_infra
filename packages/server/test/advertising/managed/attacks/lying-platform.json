@@ -338,6 +338,23 @@
         "the task of the second account is still open"
       ],
       "step": "TADMS25a"
+    },
+    {
+      "id": "M5-22",
+      "title": "an invoice of 10^15",
+      "given": [
+        "T1 has the Google account 1111111111 with 10000 counted and booked in 2027-02; no fee can be; EUR everywhere"
+      ],
+      "attempt": [
+        "staff put in 10^15 of media and 10^15 of tax for 1111111111 and 2027-02",
+        "the same with 2^53 of media, which no number holds exactly"
+      ],
+      "expect": [
+        "the first line is stored to the unit, with more and tax_unusual, and the task invoice_mismatch is put",
+        "the second is refused, and the line that was there stays",
+        "no booking changed"
+      ],
+      "step": "TADMS25b"
     }
   ]
 }

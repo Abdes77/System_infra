@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { managedCase, managedCaseGroups } from './cases.ts';
 
 const cases = managedCaseGroups.flatMap((g) => g.cases);
+/** Went to track TADM2, whose spec has it word for word; its number is not given again. */
+const MOVED = ['M8-6'];
 
 describe('the attack cases of managed advertising', () => {
   it('has the eight points of Q41.1284 in their order, none of them empty', () => {
@@ -23,7 +25,9 @@ describe('the attack cases of managed advertising', () => {
 
   it('numbers the cases of a point M<point>-1, M<point>-2, …, so that no id stands twice', () => {
     for (const [at, g] of managedCaseGroups.entries()) {
-      expect(g.cases.map((c) => c.id)).toEqual(g.cases.map((_, n) => `M${at + 1}-${n + 1}`));
+      const numbers = Array.from({ length: g.cases.length + MOVED.length }, (_, n) => n + 1);
+      const ids = numbers.map((n) => `M${at + 1}-${n}`).filter((id) => !MOVED.includes(id));
+      expect(g.cases.map((c) => c.id)).toEqual(ids.slice(0, g.cases.length));
     }
     expect(new Set(cases.map((c) => c.id)).size).toBe(cases.length);
   });
@@ -44,7 +48,7 @@ describe('the attack cases of managed advertising', () => {
 
   it('finds a case by its id and throws for one it does not have', () => {
     for (const c of cases) expect(managedCase(c.id)).toBe(c);
-    for (const id of ['M0-1', 'M9-1', 'M1-999', 'm1-1', ' M1-1', '', 'constructor']) {
+    for (const id of [...MOVED, 'M0-1', 'M9-1', 'M1-999', 'm1-1', ' M1-1', '', 'constructor']) {
       expect(() => managedCase(id)).toThrow(`no attack case ${id}`);
     }
   });

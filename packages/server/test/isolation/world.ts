@@ -59,6 +59,7 @@ import {
 import { ensureDefaultEntity, getEntity } from '@erp/records/entities';
 import { recordTablesOf } from '@erp/records/testing';
 import { canonicalJson } from '@erp/workflow';
+import { afterAll } from 'vitest';
 import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { insertSql } from '../../../db/test/contract/support.ts';
@@ -1210,8 +1211,9 @@ async function buildTenant(
       `insert into platform.ads_slots
          (id, platform, tenant_id, state, asked_at, seen_at, taken_at, external_id)
        values ($1::uuid, 'google', $2::uuid, 'used', now(), now(), now(), $3)`,
-      [newId(), seeded.tenantId, `k1-slot-${seeded.tenantId}`],
+      [newId(), seeded.tenantId, slotIdOf(seeded.tenantId)],
     );
+    placed.push(slotIdOf(seeded.tenantId));
     // The open task of the tenant at Google (TADMS05a), its subject named after the tenant id, its
     // params the sentinel. It is for the tenant: no staff task stays behind in the test database.
     await c.query(
@@ -2657,6 +2659,18 @@ function configurePush(): void {
   process.env.FAKE_PUSH_DIR = mkdtempSync(join(tmpdir(), 'k1-push-'));
   setPushLookup(async () => [{ address: '142.250.74.10', family: 4 }]);
 }
+
+/**
+ * The places at Google that this file's worlds made. A place outlives its tenant: once a later run closes
+ * the tenant, the platform looks after the account, and `ads_watch_next` hands out every one there is.
+ */
+const placed: string[] = [];
+const slotIdOf = (tenantId: string): string => `k1-slot-${tenantId}`;
+afterAll(async () => {
+  await withConn('migrator', 'platform', (c) =>
+    c.query('delete from platform.ads_slots where external_id = any($1::text[])', [placed]),
+  );
+});
 
 /** Builds the world: A with one published version, B with three, both with an open draft. */
 export async function createWorld(app: TestApp): Promise<World> {

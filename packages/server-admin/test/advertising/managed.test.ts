@@ -20,6 +20,7 @@ import {
   managedText,
   platformLink,
   putAdsTask,
+  registerInvoiceComparison,
   type SettingKey,
   settingSchemas,
   TASKS,
@@ -32,6 +33,7 @@ import {
   type ScratchDb,
   scratchDatabases,
 } from '../../../db/test/dated/scratch.ts';
+import { resetInvoiceComparisonForTests } from '../../../server/src/advertising/managed/spending-gate.ts';
 import { REDACTED } from '../../src/audit.ts';
 import { setStaffTenantAccessForTests } from '../../src/tenant-access.ts';
 import { adminTestApp, createStaffUser } from '../../src/testing.ts';
@@ -746,6 +748,20 @@ describe('the settings', () => {
     const on = await settings();
     expect([on.settings.opening.value.google, on.settings.deposits.value.on]).toEqual([true, true]);
     expect(on.spendingRefused?.code).toBe('no_invoice_comparison');
+  });
+
+  it('why no money may go in is asked at each call: gone with a comparison, back without one', async () => {
+    registerInvoiceComparison('stand-in');
+    try {
+      expect((await settings()).spendingRefused).toBeNull();
+    } finally {
+      resetInvoiceComparisonForTests();
+    }
+    expect((await settings()).spendingRefused?.code).toBe('no_invoice_comparison');
+  });
+
+  it('why no money may go in is told to whoever may read the settings, without the right to money too', async () => {
+    expect((await settings([READ])).spendingRefused?.code).toBe('no_invoice_comparison');
   });
 
   it.each(KEYS)('%s is set, read again and refused on an old version', async (key) => {

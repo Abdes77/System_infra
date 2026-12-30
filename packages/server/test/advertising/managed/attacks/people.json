@@ -81,17 +81,6 @@
       "step": "TADMS27"
     },
     {
-      "id": "M8-6",
-      "title": "staff with manage but without money put in an invoice",
-      "given": ["S has advertising.read and .manage, not .money"],
-      "attempt": [
-        "invoices.put { platform: \"google\", month: \"2027-02\", lines: [ { externalId: \"1111111111\", invoicedMinor: 1, taxMinor: 0, currency: \"EUR\" } ] }",
-        "invoices.get for the same month"
-      ],
-      "expect": ["invoices.put: FORBIDDEN and no line stored", "invoices.get answers"],
-      "step": "TADMS25"
-    },
-    {
       "id": "M8-7",
       "title": "manage reaches money by a side door",
       "given": [

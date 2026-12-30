@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TADMS25b",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "b72277be15fc4976a4e5e97ec5c6e61054450227",
-    "issued": true,
-    "issued_at": "2026-12-30T10:46:58Z"
+    "issued": false,
+    "issued_at": "2026-12-30T10:46:58Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TADMS02b": {

@@ -197,7 +197,7 @@
       "expect": [
         "accounts.get shows the class and the code of the error",
         "no answer holds ZZMESSAGE or ZZTOKEN",
-        "the exact name to type is in accounts.get only"
+        "the exact name to type is in accounts.get and tasks.list, and in no other answer of staff"
       ],
       "step": "TADMS26"
     },

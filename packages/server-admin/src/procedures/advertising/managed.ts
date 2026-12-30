@@ -8,7 +8,7 @@
 //
 // A contract names one permission, so the gate asks for `advertising.manage` for every setting, and
 // the handler for `advertising.money` too where the setting lets money move or accounts be made.
-import { ALARM_KIND, type REFUSALS, type TaskAbout, type TaskRow } from '@erp/api-contract-admin';
+import { ALARM_KIND, type TaskAbout, type TaskRow } from '@erp/api-contract-admin';
 import {
   type AdsTaskAnswer,
   type AdsTaskFor,
@@ -21,6 +21,7 @@ import {
 import {
   accountName,
   type ManagedPlatform,
+  managedSpendingRefusal,
   PLATFORM_RULES,
   putAdsTask,
   type SettingKey,
@@ -354,12 +355,6 @@ export const advertisingTasksAdd = impl.advertising.tasks.add.handler(
 const SET = 'advertising.managedSettings.set';
 const settingTarget = (key: string): string => `advertising:setting:${key}`;
 
-/**
- * Why no money may go into managed accounts (TADM contract section 6, point 37): nothing in this
- * version compares the platforms' invoices with our books, so nothing can open that gate.
- */
-const SPENDING_REFUSED: (typeof REFUSALS)[number] = 'no_invoice_comparison';
-
 /** Both, because the gate asks for the first and the handler for the second. */
 const mayMoney = (context: AdminContext): boolean =>
   has(context, 'advertising.manage') && has(context, 'advertising.money');
@@ -433,7 +428,7 @@ export const advertisingManagedSettingsGet = impl.advertising.managedSettings.ge
     return settingsViewOf({
       stored,
       places,
-      spendingRefused: SPENDING_REFUSED,
+      spendingRefused: managedSpendingRefusal(),
       mayManage: has(context, 'advertising.manage'),
       mayMoney: mayMoney(context),
     });

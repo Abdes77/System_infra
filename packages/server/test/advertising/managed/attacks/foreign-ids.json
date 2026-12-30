@@ -275,7 +275,7 @@
         "no task invoice_mismatch for T1 or T2",
         "no booking changed at any tenant"
       ],
-      "step": "TADMS25"
+      "step": "TADMS25b"
     },
     {
       "id": "M1-16",
@@ -335,6 +335,24 @@
         "ads_closed_accounts is refused with 42501"
       ],
       "step": "TADMS05c"
+    },
+    {
+      "id": "M1-19",
+      "title": "T2's account and another platform's id stand among the lines of T1's month",
+      "given": [
+        "T1 has the open Google account 1111111111 with 10000 counted and booked in 2027-02; T2 has 2222222222 with 50000",
+        "T1 has the Meta account 100000000000111 too; no fee can be; EUR everywhere"
+      ],
+      "attempt": [
+        "staff put in, for google and 2027-02: 1111111111 with 10000, 2222222222 with 10000 and 100000000000111 with 10000"
+      ],
+      "expect": [
+        "1111111111 is right, by the figures of T1",
+        "2222222222 is stored for T2 and compared with the figures of T2: less, and the task invoice_mismatch is of T2",
+        "100000000000111 is answered as unknown, with nothing else, and not stored",
+        "T1 has no task; no line of T2 names T1 or its account"
+      ],
+      "step": "TADMS25b"
     }
   ]
 }

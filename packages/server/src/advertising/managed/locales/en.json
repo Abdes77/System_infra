@@ -226,7 +226,8 @@
   "deposit_failed": {
     "answer": "The platform refused it.",
     "silence": "The platform's list does not have it, and the balance does not show it.",
-    "staff": "Our staff looked and found that it did not take place."
+    "staff": "Our staff looked and found that it did not take place.",
+    "given": "Its transfer is counted at another deposit."
   },
   "deposit_waits": {
     "unknown": "Look for the transfer in the transactions of our Business Center, then settle this deposit. Do not send the money again by hand.",
