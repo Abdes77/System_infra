@@ -622,7 +622,8 @@ describe('what the server refuses', () => {
     await click(way('passkey'));
     stub.set.mockRejectedValueOnce(refusal('TENANT_READ_ONLY'));
     await press(texts.save);
-    expect(text()).toContain(en.billing.readOnly.refused);
+    // Not why: a trial that ended is no payment that failed.
+    expect(text()).toContain(en.billing.readOnly.refusedUnknown);
   });
 
   it('the feature went meanwhile: the rules that are kept are shown', async () => {
@@ -818,6 +819,8 @@ describe('rules that are kept', () => {
     await render();
     expect(host.querySelector('form')).toBeNull();
     expect(text()).toContain(texts.keptReadOnly);
+    // The banner names the reason, which may be a trial that ended.
+    expect(texts.keptReadOnly).not.toMatch(/payment/);
     expect(loosen('Second step')).toBeDefined();
   });
 
@@ -826,6 +829,7 @@ describe('rules that are kept', () => {
     read = { ...read, isDefault: true, version: 0, policy: strict() };
     await render();
     expect(text()).toContain(texts.defaultReadOnly);
+    expect(texts.defaultReadOnly).not.toMatch(/payment/);
     expect(loosen('Second step')).toBeUndefined();
   });
 });

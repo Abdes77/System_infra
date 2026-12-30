@@ -8247,8 +8247,8 @@
     "networks": "Allowed networks",
     "default": "Nothing is set yet. What you see here holds until you save.",
     "kept": "These rules were set earlier and stay in force. Changing them is not part of what this workspace has now, but you can loosen them.",
-    "keptReadOnly": "These rules stay in force. This workspace is read-only until the payment is made; until then you can only loosen them.",
-    "defaultReadOnly": "Nothing is set. This is what holds. This workspace is read-only until the payment is made, so it cannot be changed now.",
+    "keptReadOnly": "These rules stay in force. This workspace is read-only, so for now you can only loosen them.",
+    "defaultReadOnly": "Nothing is set. This is what holds. This workspace is read-only, so it cannot be changed now.",
     "ssoRequired": "The people of your company's domains sign in through the company. The ways above are for everybody else.",
     "methods": {
       "title": "Ways to sign in",

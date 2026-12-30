@@ -17851,3 +17851,4 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TUI01S17: `policy.spec.ts` changes the rules of workspaces it makes itself, not those of `basic`. `passkeys-workspace.mjs` of S15 became `workspaces.mjs`, which makes any number of them, behind `ownWorkspaces` of `people.ts`.
 - TUI01S17: a way to sign in that this version does not know stands under its own name and is sent back as it was read.
 - TUI01: verify groups 2 and 3 of part B (S13 to S20) share one whole run after S20 (orders 159 and 1123 of the board); two whole runs of S13 to S15 were red only by time in test files of other tracks, each green alone.
+- TUI01S17: the sign-in rules of a read-only workspace no longer say "until the payment is made": since TUI08 a workspace is read-only after an ended trial too. The page says that it is read-only; the banner above it names the reason.

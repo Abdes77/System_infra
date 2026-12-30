@@ -128,7 +128,8 @@ export function RulesForm({ me, read }: { me: PageMe; read: Read }) {
         return found ? show(found) : say('error.general');
       }
       case 'TENANT_READ_ONLY':
-        return say('billing:readOnly.refused');
+        // Why it is (a payment, or a trial that ended) stands in the banner and in the short message.
+        return say('billing:readOnly.refusedUnknown');
       case 'NOT_FOUND':
       case 'FORBIDDEN': {
         const now = await readRules(work);

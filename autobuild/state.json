@@ -1,16 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T18:25:42Z",
   "runner": "016VpDmnFsUEMx5GCniGwUhX",
   "lean": true,
   "current": {
     "id": "TUI01S17",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "5bbbcf1eed371ccc37359ae59404ce7b030e065b",
     "issued": false,
-    "issued_at": "2026-12-30T03:02:12Z"
+    "issued_at": "2026-12-30T08:41:00Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TUI01S10": {
@@ -132,9 +134,8 @@
     "TUI01S22",
     "TUI01S23"
   ],
-  "watchdog": null,
+  "watchdog": "trig_016UauMjikffgSsYmzWJvVLb",
   "runner_started_at": "2026-12-25T19:30:23Z",
   "push_failures": 0,
-  "taken_over_at": "2026-12-30T08:40:56Z",
-  "reason": "verify groups 2 and 3 become one (orders 159, 1031, 1123)"
+  "taken_over_at": "2026-12-30T08:40:56Z"
 }
