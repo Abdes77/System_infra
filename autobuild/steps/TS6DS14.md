@@ -9,6 +9,20 @@ of. Every finding is repaired with a test, or written down with its reason (Q30.
 
 - Every case of design 5.4 is present and passes (the table in `autobuild/reports/TS6DS12.md`); what the track's
   review reports left open is closed (`grep -n "open\|not fixed\|Findings" autobuild/reports/TS6DS*.review.md`).
+- **Build the refusal of a move to a region another deployment serves** (review of the merge of 18e051dd6, finding 2). It must be in
+  before the track goes to main: after such a move the workspace answers 404, the move does not end, payment events are dropped, and
+  staff can neither delete, export nor restore the tenant. The rule, in `crossRegionRefusal` (`packages/db/src/move-rules.ts`):
+  `cross_region` when `servingRegion(from) !== servingRegion(to)` (`packages/db/src/regions.ts`) and no hook has `crossRegion`, with
+  or without files. Between two regions of one deployment (`na`, `ca`) the rule stays as built: refused with files only.
+  - It holds at the schedule (`moveProblems`: `moves.schedule`, `pnpm db:move schedule` and `drain`), at the preflight and in the
+    window (`copy/hooks.ts`). Files are looked for only where they decide: `moves.schedule` opens no tenant, and writes no
+    `staff_access.move`, for a move that is refused anyway.
+  - Tests: `packages/db/test/copy/hooks.test.ts` (lines 102 to 109; the last case of the file, whose move from `eu` to `ca` is refused
+    now; its aim, region and order of the hooks, is kept by a move from `na` to `ca`), `packages/db/test/copy/schedule.test.ts` (178),
+    `packages/server-admin/test/moves.test.ts` (402, 430) and `tenant-access/logged.test.ts` (the database `ABROAD`): the cases on the
+    look into the tenant go on with two regions of one deployment. Every assertion on the files stays; new ones: without files
+    refused at each of the three places, allowed with a hook, `na` to `ca` without files allowed.
+  - It narrows Q30.58 and part 30, 2.21: one decision line says so, and that the hook of part 31, 2.31 (TS7F) lifts it.
 - Look for, and prove or repair:
   - a transaction of the engine that sends a statement before the tenant is set; replica mode outside
     `writeTenant`; a statement built from table data or from an operator's words
@@ -27,8 +41,15 @@ of. Every finding is repaired with a test, or written down with its reason (Q30.
     `openOperations`, `letWrite` of `copy/window.ts`: a window given up never opens such a tenant) and the experiments part of the fleet tick (`experiments/walk.ts`);
     every platform transaction that names a tenant takes the tenant's row first (`tenant-lock.ts`); every cursor that
     keeps a database id or an address
+  - a deletion that waits for refunds and then for a move, or for both; a closed tenant's jobs that `settles` and its payment
+    events in a window and after the switch (`settlesNow`, `overtaken` in `packages/jobs/src/run.ts`)
   - a one-time outside effect whose record a move refuses: the refresh of a connection's OAuth token (the vendor
-    rotates it; `connectors/oauth/refresh.ts`, `ensureRefreshLease`), a payment call, a mail without a key
+    rotates it; `connectors/oauth/{refresh,callback,store}.ts`, `ensureRefreshLease`), a payment call, a mail without a key
+  - **shared screens in a window** (review of the merge of 18e051dd6, finding 4): `screens.sharedGet` shows the screen and loses the note of
+    the opening (`noteOpening`, `procedures/screens-shared.ts`), so the audit row "opened" of that day can be missing, where
+    `records.exportCsv` answers `TENANT_MOVING`. An audit row must not be missing (REQUIREMENTS section 9): settle it, with a case. The
+    mails of a copy claim their recipient before they send: prove that a window repeats none
+  - the notices of moves by region (TS6DS12): the repair holds, also with a move between `na` and `ca`
   - a pool that ends under a worker's transaction of 30 s (TS6A-F3; `endPool` of `tenant-db.ts` now gives it its own
     limit); a source or target that sleeps (`MoveDeps.databaseAsleep`); a reporting copy that comes back after hours; a switch to the standby while a move is open (`tools/standby/switch.mjs`)
   - that switch while a tenant is **in its window**: `feed:reset -- --all` raises every other tenant and exits 1, so
@@ -57,15 +78,17 @@ of. Every finding is repaired with a test, or written down with its reason (Q30.
   leaving, single sign-on, the directory feed). An audit row must not be missing (REQUIREMENTS section 9): reproduce it, repair it by
   its cause (for example the shared hosting lock held over the change), or say in the report why it cannot be done here and who does.
 
-**From the review of the last merge** (`autobuild/reports/TS6D-merge-main-5.review.md`, finding 2). A job `@settle` of a tenant whose deletion failed past its line is queued
-again every 30 s without an end (`packages/jobs/src/run.ts`, `waitOf`): settle it, with a case.
+**The `@settle` loop** (`autobuild/reports/TS6D-merge-main-5.review.md`, finding 2; `-6.review.md`, finding 8). A job `@settle` of a tenant whose
+deletion failed past its line is queued again every 30 s without an end: `waitOf` (`packages/jobs/src/run.ts`) takes the mark for a
+move's window, and `overtaken`, which now ends this for jobs that `settles`, knows only jobs with a definition. End it there
+too, with a case; a `@settle` in a real window still waits.
 
 ## Read
 
 - `docs/design/part-30.md` 2.16 to 2.23 and 5.4; `docs/THREAT_MODEL.md` (the lines of TS6A)
-- `packages/db/src/copy/**`, `packages/db/src/move-{rules,schedule,guard}.ts`, `packages/db/src/online.ts`,
+- `packages/db/src/copy/**`, `packages/db/src/move-{rules,schedule,guard}.ts`, `packages/db/src/regions.ts`, `packages/db/src/online.ts`,
   `tools/db/{move,setup,ensure}.mjs`, `packages/jobs/src/run.ts` (`runJob`)
-- `packages/server/src/hosting/**`, `packages/server-admin/src/procedures/{moves,delete}.ts`,
+- `packages/server/src/hosting/**`, `packages/server/src/procedures/screens-shared.ts`, `packages/server/src/share/store.ts`, `packages/server-admin/src/procedures/{moves,delete}.ts`,
   `packages/server-admin/src/databases/**`, `packages/server-admin/src/{tenant-access,tenant-lock}.ts`,
   `packages/server-admin/src/experiments/walk.ts`, `packages/server-admin/src/lifecycle/{delete,archive}.ts`,
   `packages/server-admin/src/restore/{engine,replay}.ts`, `packages/server-admin/src/lifecycle/{export,branch}.ts`,
@@ -87,13 +110,16 @@ again every 30 s without an end (`packages/jobs/src/run.ts`, `waitOf`): settle i
   packages/server/test/hosting packages/server/test/isolation/hosting-move.test.ts
   packages/server-admin/test/moves.test.ts packages/server-admin/test/databases
   packages/server-admin/test/lifecycle/beside-move.test.ts
-  packages/server-admin/test/experiments/tick.test.ts` passes; `pnpm kpi:k1 --gate` exits 0
+  packages/server-admin/test/experiments/tick.test.ts packages/server-admin/test/tenant-access packages/server/test/share
+  packages/server/test/regions` passes; `pnpm kpi:k1 --gate` exits 0
 - `pnpm kpi:move --gate --log` at full size exited 0 when this step changed `packages/db/src/copy` (the gate
   checks it); else the reading of TS6DS13b stands and the report says so
 - `node tools/checks/frozen.mjs` and `node tools/checks/frozen.mjs --reviewed` exit 0 (the second is red in a shallow
   clone, which lacks old merge commits: `git fetch --unshallow origin` first)
+- a move from `eu` to a database of region `na` or `ca`, by a tenant without files, is refused `cross_region` at the schedule, at the
+  preflight and in the window, with nothing written to the target
 - the report has a line per point above: what was tried, what was found, the test
-- typecheck, lint and check pass, and the report has the line `Verify: exit 0`
+- typecheck, lint and check pass, and the report has the line `Verify: exit 0` (added by the coordinator)
 
 ## Out of scope
 
@@ -104,7 +130,7 @@ again every 30 s without an end (`packages/jobs/src/run.ts`, `waitOf`): settle i
 - Orders of 25 December 2026. (679) No `URL.canParse` in code you add or change: `new URL` in a try. (685) The repository is
   public: a fault of sign-in, permissions, isolation or money that is not yet repaired in `main` is written in reports,
   documents and commits only as number, area, severity and who repairs it, never with the steps to use it. (684) A new job
-  names what it does in an account that does not pay: `account: 'waits' | 'drops' | 'records'` of `defineJob` (check `job-account`).
+  names what it does in an account that does not pay: `account: 'waits' | 'drops' | 'records' | 'settles'` of `defineJob` (check `job-account`).
 - Known red in `main`, not this track's (run that file once more alone, name both results, weaken nothing):
   `records/test/rollup/store-answer`, `records/test/owner/stored-totals`,
   `server/test/billing-stage/states`, `intake/test/plan-size`, `server/test/isolation/resolved-cache` (set-up),
@@ -115,21 +141,17 @@ again every 30 s without an end (`packages/jobs/src/run.ts`, `waitOf`): settle i
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.
-- After your last change, one full verify, **in parts**: as one command it needs more than the 7,200 s a command may run here (29
-  December 2026). The parts are `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `--only test --shard
-  <n>/8` for n = 1 to 8, as on GitHub: the shards one after the other in the background, at most four in one command, each with its
-  own log and exit code; the three static parts at the same time as the first shards. All eleven exit 0 on the same tree, or the
-  verify has not passed; any change afterwards starts it over. Report each part with its exit code and time. It contains typecheck, lint, check and all tests: after it
-  passed, run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line,
-  and below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If
-  tests fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
-  twice is `STATUS: BLOCKED`.
+- **Builder**: after your last change run typecheck, lint, check and the step's own tests, each exit 0, and report each with its
+  exit code. The full verify is NOT run or awaited by you: the coordinator runs it once on your final tree (all parts of
+  `tools/verify.mjs` with the eight test shards here, or every job green on GitHub on the track's draft pull request) and adds the
+  line `Verify: exit 0` to your report. So write `STATUS: DONE` with your own results, and never the line `Verify: exit 0`. No
+  test, check, limit or timeout is loosened, skipped or retried to get there.
 - Run on their own, the independent checks go at the same time in one call (`pnpm typecheck`, `pnpm lint`, `pnpm
   check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
   each are one.
-- **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
-  checked. One who changed anything runs the step's checks and one full verify in parts, and writes `Verify: exit
-  0` alone on its line. The gate looks for one of the two.
+- **A reviewer** never runs or awaits a full verify. Who changed nothing outside `autobuild/` writes the line `No changes needed.`
+  alone on its line, then what was checked. Who changed something runs typecheck, lint, check and the tests of what changed, and
+  says that the coordinator runs the full verify and adds `Verify: exit 0`. The gate looks for one of the two lines.
 - Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
 - No new screen and no new browser test: this track's two screens were put off before 23 December 2026 and are built
   by part 59 (TUI20, TUI24), as configured pages made of blocks (`autobuild/RULES.md`, rule 17).
@@ -154,11 +176,12 @@ the time on what no Fable review has read, or what changed since one did:
   `replay.ts`, `snapshot.ts`, `archive-drop.ts`; **the resolution of the merge** in export, deletion and purge: `git
   show --remerge-diff d675b8be1 -- packages/db/src/purge.ts packages/db/src/index.ts packages/server-admin/src
   packages/server-admin/test` (needs the full clone), and the same for every later merge of main (`git log --merges
-  --grep '^TS6D: merge main'`; `autobuild/reports/TS6D-merge-main-5.md` names what to look at); **jobs**: `runJob` in `packages/jobs/src/run.ts`; `packages/db/src/online.ts` and the other
+  --grep '^TS6D: merge main'`; `autobuild/reports/TS6D-merge-main-5.md` and `-6.md` name what to look at); **jobs**: `runJob` in `packages/jobs/src/run.ts`; `packages/db/src/online.ts` and the other
   owner tools;
 - **who holds what**: `tools/db/setup.mjs` and `ensure.mjs` give `erp_migrator` two new rights, `SET` on
   `session_replication_role` and membership of `pg_read_all_stats` (it can read the text of every role's running
   statements): right for this role, for no other, and what the hosted databases get;
+- **the refusal of a move to another serving region**: no way into a window goes around it (`run --now`, `drain`, a resumed run);
 - the client functions, the notice, sign-in and the staff path only as far as they changed since their own Fable
   reviews: `git diff <commit "TS6DS01b: review", "TS6DS10b: review", "TS6DS10c: review", "TS6DS11a: review">..HEAD
   -- <their files>`, SSO and SCIM included; in full where that review ran on Opus.

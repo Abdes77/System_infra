@@ -14,7 +14,7 @@ records; TS6DS13b runs the full size.
 | KDB6 | the read-only window at most 300 s for 1,000,000 records on the build machine | with `--records n` below 1,000,000: at most `max(60, 300 × n / 1,000,000)` s |
 | KDB7 | at least 5,000 requests of the other tenants, 0 failed; 0 failed reads of the moving tenant; its writes refused only inside the window | the same |
 
-- **Data.** Target `multi`. The run drops and rebuilds its three databases before and after, so a big tenant
+- **Data.** Target `multi`, both tenant databases in region `eu`; `APP_REGION` stays unset, so the API process serves it. The run drops and rebuilds its three databases before and after, so a big tenant
   never stays in the databases `pnpm test` uses (as `tools/kpi/jobs.mjs` and `feed.mjs` do with theirs). Records
   and index entries come from the statements of `tools/perf/seed.ts` (do not copy them): `seedTenant`
   writes a tenant of `n` records straight into the split tables (`SeedLayout` `split`, state rows and `storage_state`
@@ -63,7 +63,7 @@ records; TS6DS13b runs the full size.
 - `pnpm kpi:move --gate --records 20000` exits 0
 - after the run the databases of `multi` are migrated and empty, no process is left, and `pnpm test
   packages/db/test/copy` passes
-- typecheck, lint and check pass, and the report has the line `Verify: exit 0`
+- typecheck, lint and check pass, and the report has the line `Verify: exit 0` (added by the coordinator)
 
 ## Out of scope
 
@@ -74,7 +74,7 @@ records; TS6DS13b runs the full size.
 - Orders of 25 December 2026. (679) No `URL.canParse` in code you add or change: `new URL` in a try. (685) The repository is
   public: a fault of sign-in, permissions, isolation or money that is not yet repaired in `main` is written in reports,
   documents and commits only as number, area, severity and who repairs it, never with the steps to use it. (684) A new job
-  names what it does in an account that does not pay: `account: 'waits' | 'drops' | 'records'` of `defineJob` (check `job-account`).
+  names what it does in an account that does not pay: `account: 'waits' | 'drops' | 'records' | 'settles'` of `defineJob` (check `job-account`).
 - Known red in `main`, not this track's (run that file once more alone, name both results, weaken nothing):
   `records/test/rollup/store-answer`, `records/test/owner/stored-totals`,
   `server/test/billing-stage/states`, `intake/test/plan-size`, `server/test/isolation/resolved-cache` (set-up),
@@ -85,21 +85,17 @@ records; TS6DS13b runs the full size.
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.
-- After your last change, one full verify, **in parts**: as one command it needs more than the 7,200 s a command may run here (29
-  December 2026). The parts are `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `--only test --shard
-  <n>/8` for n = 1 to 8, as on GitHub: the shards one after the other in the background, at most four in one command, each with its
-  own log and exit code; the three static parts at the same time as the first shards. All eleven exit 0 on the same tree, or the
-  verify has not passed; any change afterwards starts it over. Report each part with its exit code and time. It contains typecheck, lint, check and all tests: after it
-  passed, run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line,
-  and below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If
-  tests fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
-  twice is `STATUS: BLOCKED`.
+- **Builder**: after your last change run typecheck, lint, check and the step's own tests, each exit 0, and report each with its
+  exit code. The full verify is NOT run or awaited by you: the coordinator runs it once on your final tree (all parts of
+  `tools/verify.mjs` with the eight test shards here, or every job green on GitHub on the track's draft pull request) and adds the
+  line `Verify: exit 0` to your report. So write `STATUS: DONE` with your own results, and never the line `Verify: exit 0`. No
+  test, check, limit or timeout is loosened, skipped or retried to get there.
 - Run on their own, the independent checks go at the same time in one call (`pnpm typecheck`, `pnpm lint`, `pnpm
   check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
   each are one.
-- **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
-  checked. One who changed anything runs the step's checks and one full verify in parts, and writes `Verify: exit
-  0` alone on its line. The gate looks for one of the two.
+- **A reviewer** never runs or awaits a full verify. Who changed nothing outside `autobuild/` writes the line `No changes needed.`
+  alone on its line, then what was checked. Who changed something runs typecheck, lint, check and the tests of what changed, and
+  says that the coordinator runs the full verify and adds `Verify: exit 0`. The gate looks for one of the two lines.
 - Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
 - No new screen and no new browser test: this track's two screens were put off before 23 December 2026 and are built
   by part 59 (TUI20, TUI24), as configured pages made of blocks (`autobuild/RULES.md`, rule 17).

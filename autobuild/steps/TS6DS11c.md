@@ -26,7 +26,12 @@ deleted and that a person has to look.
 - **From TS6DS08b and its review** (autobuild/reports/TS6DS08b.md, .review.md). The closed list of codes also needs `window_missed` and `notice_missing`; their text says that the
   move needs a new time.
 - Main's `deletion_stuck` (`lifecycle/alert-rules.ts`) also fires for an automatic deletion that waits more than a day for
-  a move, but its text speaks of posted documents only: add a sentence on the move to the text; the rule stays.
+  a move (`progress.waiting` `move_open`), but its text speaks of posted documents only: add a sentence on the move to the text.
+- **Both waits at once** (review of the merge of 18e051dd6, finding 5): a deletion can hold `waiting: 'move_open'` and `waitingFor:
+  'refunds'` in its progress. `deletion_stuck` leaves out every one with `waitingFor`, so nobody would hear of the move. It leaves
+  out only one that waits for refunds alone; `deletion_refunds` stays as it is, so with both waits both alerts may be open, each
+  true. For a deletion that waits for refunds alone nothing changes.
+- `tenant_closed` (TS6DS11b) ends a move `aborted`: no alert.
 
 ## Read
 
@@ -42,8 +47,9 @@ deleted and that a person has to look.
 
 - `packages/server-admin/src/databases/alert-rules.ts`, the line in `fleet/tick.ts` (235: `rulesPart([...FLEET_RULES,
   ...LIFECYCLE_RULES])`), the texts, `packages/server-admin/test/databases/alert-rules.test.ts`;
-  `packages/server-admin/test/lifecycle/alert-rules.test.ts` line 410 only: it counts the rules of the default part, 23
-  become 25, with its comment
+  the condition of `deletion_stuck` in `packages/server-admin/src/lifecycle/alert-rules.ts`;
+  `packages/server-admin/test/lifecycle/alert-rules.test.ts`: line 424, which counts the rules of the default part, 24
+  become 26, with its comment, and the case of both waits
 
 ## Done when
 
@@ -52,7 +58,9 @@ deleted and that a person has to look.
   each condition at its threshold and just below or before it, its key and params, the filled text without a
   placeholder, one mail per address, and that it resolves when the move is rescheduled, cancelled or goes on;
   the test's own tenants and databases only
-- typecheck, lint and check pass, and the report has the line `Verify: exit 0`
+- a deletion more than a day late that waits for a move and for refunds raises `deletion_stuck`; one that waits for refunds alone
+  does not; `pnpm test packages/server-admin/test/lifecycle/refunds.test.ts` passes unchanged
+- typecheck, lint and check pass, and the report has the line `Verify: exit 0` (added by the coordinator)
 
 ## Out of scope
 
@@ -63,7 +71,7 @@ deleted and that a person has to look.
 - Orders of 25 December 2026. (679) No `URL.canParse` in code you add or change: `new URL` in a try. (685) The repository is
   public: a fault of sign-in, permissions, isolation or money that is not yet repaired in `main` is written in reports,
   documents and commits only as number, area, severity and who repairs it, never with the steps to use it. (684) A new job
-  names what it does in an account that does not pay: `account: 'waits' | 'drops' | 'records'` of `defineJob` (check `job-account`).
+  names what it does in an account that does not pay: `account: 'waits' | 'drops' | 'records' | 'settles'` of `defineJob` (check `job-account`).
 - Known red in `main`, not this track's (run that file once more alone, name both results, weaken nothing):
   `records/test/rollup/store-answer`, `records/test/owner/stored-totals`,
   `server/test/billing-stage/states`, `intake/test/plan-size`, `server/test/isolation/resolved-cache` (set-up),
@@ -74,21 +82,17 @@ deleted and that a person has to look.
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.
-- After your last change, one full verify, **in parts**: as one command it needs more than the 7,200 s a command may run here (29
-  December 2026). The parts are `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `--only test --shard
-  <n>/8` for n = 1 to 8, as on GitHub: the shards one after the other in the background, at most four in one command, each with its
-  own log and exit code; the three static parts at the same time as the first shards. All eleven exit 0 on the same tree, or the
-  verify has not passed; any change afterwards starts it over. Report each part with its exit code and time. It contains typecheck, lint, check and all tests: after it
-  passed, run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line,
-  and below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If
-  tests fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
-  twice is `STATUS: BLOCKED`.
+- **Builder**: after your last change run typecheck, lint, check and the step's own tests, each exit 0, and report each with its
+  exit code. The full verify is NOT run or awaited by you: the coordinator runs it once on your final tree (all parts of
+  `tools/verify.mjs` with the eight test shards here, or every job green on GitHub on the track's draft pull request) and adds the
+  line `Verify: exit 0` to your report. So write `STATUS: DONE` with your own results, and never the line `Verify: exit 0`. No
+  test, check, limit or timeout is loosened, skipped or retried to get there.
 - Run on their own, the independent checks go at the same time in one call (`pnpm typecheck`, `pnpm lint`, `pnpm
   check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
   each are one.
-- **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
-  checked. One who changed anything runs the step's checks and one full verify in parts, and writes `Verify: exit
-  0` alone on its line. The gate looks for one of the two.
+- **A reviewer** never runs or awaits a full verify. Who changed nothing outside `autobuild/` writes the line `No changes needed.`
+  alone on its line, then what was checked. Who changed something runs typecheck, lint, check and the tests of what changed, and
+  says that the coordinator runs the full verify and adds `Verify: exit 0`. The gate looks for one of the two lines.
 - Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
 - No new screen and no new browser test: this track's two screens were put off before 23 December 2026 and are built
   by part 59 (TUI20, TUI24), as configured pages made of blocks (`autobuild/RULES.md`, rule 17).
