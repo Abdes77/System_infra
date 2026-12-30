@@ -1,13 +1,13 @@
-# TADM: hand-over (last change 30 December 2026, 04:50 UTC)
+# TADM: hand-over (last change 30 December 2026, 05:05 UTC)
 
 Chain C builds on the copy `claude/final-build-tadm-e-c`. 32 steps are closed, the last TADMS26b; the plan has 77 since TADMS06b holds 23c and 24a. What follows can be built without TADS; everything else waits for TADS in `main`.
 
 | Step | State | Where |
 | --- | --- | --- |
-| TADMS11b | issued; built and reviewed, its full run is next | lane 5, `TADMS11b.patch` |
-| TADMS18e | built, money review under way | lane 1, `TADMS18e.patch` |
-| TADMS25a | built, money review under way | lane 3, `TADMS25a.patch` |
-| TADMS25b, 26c, 06c | not begun, in this order | |
+| TADMS11b | issued; built and reviewed, its full run goes | lane 5, `TADMS11b.patch` |
+| TADMS18e with TADMS25a | both built and reviewed on Fable; become one step TADMS25a (`tools/merge-18e.py` changes plan and briefs, while no step is issued) | lane 3, `TADMS25a.patch` holds both |
+| TADMS25b | being built on 25a | lane 2 |
+| TADMS26c, 06c | not begun, in this order | |
 
 - `tools/`: `join-rec.sh <n> <step>` joins with the record of a lane, `close.sh <n> <step>` makes both gates; `rebase-lane.sh <n> <step>` moves a lane's work to the current commit; `lane-save.sh <n> <step>` makes a step's one full run in its lane; `safe.sh` makes the patches here.
   Copy them to `.tmp/`. With the record of that run (`autobuild/reports/<step>.verify.json`) a join needs no second run.
