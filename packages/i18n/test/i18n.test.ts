@@ -55,6 +55,7 @@ describe('catalogs', () => {
       'meetings',
       'datasources',
       'imports',
+      'dataImports',
       'staffws',
       'sharing',
       'channels',

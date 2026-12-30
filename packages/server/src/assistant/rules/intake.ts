@@ -11,21 +11,23 @@ const PRIVATE =
 const DELETES = 'It ends or deletes work on an import that the person has to see to judge.';
 const LINK = 'It answers or completes a link that takes an export file by itself.';
 
+const PAGE = '/settings/data-imports';
+
 defineRules('intake', {
-  'projects.list': { class: 'never', why: PRIVATE },
-  'projects.get': { class: 'never', why: PRIVATE },
-  'projects.create': { class: 'never', why: WRITES },
-  'projects.update': { class: 'never', why: WRITES },
-  'projects.remove': { class: 'never', why: DELETES },
-  'runs.get': { class: 'never', why: PRIVATE },
-  'runs.cancel': { class: 'never', why: DELETES },
-  'files.start': { class: 'never', why: LINK },
-  'files.complete': { class: 'never', why: LINK },
-  'files.remove': { class: 'never', why: DELETES },
-  'collect.start': { class: 'never', why: WRITES },
-  'tables.get': { class: 'never', why: PRIVATE },
-  'plan.get': { class: 'never', why: PRIVATE },
-  'plan.propose': { class: 'never', why: WRITES },
-  'plan.save': { class: 'never', why: WRITES },
-  'plan.suggest': { class: 'never', why: PRIVATE },
+  'projects.list': { class: 'never', why: PRIVATE, page: PAGE },
+  'projects.get': { class: 'never', why: PRIVATE, page: PAGE },
+  'projects.create': { class: 'never', why: WRITES, page: PAGE },
+  'projects.update': { class: 'never', why: WRITES, page: PAGE },
+  'projects.remove': { class: 'never', why: DELETES, page: PAGE },
+  'runs.get': { class: 'never', why: PRIVATE, page: PAGE },
+  'runs.cancel': { class: 'never', why: DELETES, page: PAGE },
+  'files.start': { class: 'never', why: LINK, page: PAGE },
+  'files.complete': { class: 'never', why: LINK, page: PAGE },
+  'files.remove': { class: 'never', why: DELETES, page: PAGE },
+  'collect.start': { class: 'never', why: WRITES, page: PAGE },
+  'tables.get': { class: 'never', why: PRIVATE, page: PAGE },
+  'plan.get': { class: 'never', why: PRIVATE, page: PAGE },
+  'plan.propose': { class: 'never', why: WRITES, page: PAGE },
+  'plan.save': { class: 'never', why: WRITES, page: PAGE },
+  'plan.suggest': { class: 'never', why: PRIVATE, page: PAGE },
 });

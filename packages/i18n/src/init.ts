@@ -30,6 +30,7 @@ export const NAMESPACES = [
   'meetings',
   'datasources',
   'imports',
+  'dataImports',
   'assistant',
   'staffws',
   'sharing',

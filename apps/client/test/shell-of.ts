@@ -37,6 +37,7 @@ const SETTINGS = [
   ],
   ['channels', 'channels:menu.channels', '/settings/channels', 'inbox.core', 'customize'],
   ['imports', 'imports:menu', '/settings/imports', 'imports.scheduled', 'config.edit.workflows'],
+  ['data-imports', 'dataImports:menu', '/settings/data-imports', 'intake.core', null],
   ['ai-replies', 'channels:menu.ai', '/settings/ai-replies', 'inbox.ai.reply', 'customize'],
   ['scheduling', 'meetings:settings.title', '/settings/scheduling', 'schedule.core', 'customize'],
   ['knowledge', 'channels:menu.knowledge', '/settings/knowledge', 'knowledge.core', 'customize'],
