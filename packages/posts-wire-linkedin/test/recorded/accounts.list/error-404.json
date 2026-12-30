@@ -1,0 +1,19 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-access-control-by-role?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page names 404 and shows no body.",
+  "answer": {
+    "status": 404,
+    "headers": {},
+    "body": {
+      "message": "Not found",
+      "status": 404
+    }
+  },
+  "error": {
+    "class": "unclear",
+    "code": "maybe_there",
+    "retryAfterMs": null
+  }
+}

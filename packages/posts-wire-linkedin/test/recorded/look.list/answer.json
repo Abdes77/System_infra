@@ -1,0 +1,80 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": [
+        {
+          "id": "urn:li:share:7000000000000000001",
+          "author": "urn:li:organization:1000001",
+          "commentary": "",
+          "visibility": "PUBLIC",
+          "lifecycleState": "PUBLISHED",
+          "createdAt": 1800000000000,
+          "lastModifiedAt": 1800000000000,
+          "publishedAt": 1800000000000,
+          "distribution": {
+            "feedDistribution": "MAIN_FEED",
+            "thirdPartyDistributionChannels": []
+          },
+          "lifecycleStateInfo": {
+            "isEditedByAuthor": false
+          },
+          "isReshareDisabledByAuthor": false,
+          "content": {}
+        },
+        {
+          "id": "urn:li:share:7000000000000000002",
+          "author": "urn:li:organization:1000001",
+          "commentary": "",
+          "visibility": "PUBLIC",
+          "lifecycleState": "PUBLISHED",
+          "createdAt": 1799996400000,
+          "lastModifiedAt": 1799996400000,
+          "publishedAt": 1799996400000,
+          "distribution": {
+            "feedDistribution": "MAIN_FEED",
+            "thirdPartyDistributionChannels": []
+          },
+          "lifecycleStateInfo": {
+            "isEditedByAuthor": false
+          },
+          "isReshareDisabledByAuthor": false
+        }
+      ]
+    }
+  },
+  "value": {
+    "state": "candidates",
+    "posts": [
+      {
+        "externalId": "urn:li:share:7000000000000000001",
+        "state": "public",
+        "url": "https://www.linkedin.com/feed/update/urn:li:share:7000000000000000001/",
+        "text": "",
+        "link": null,
+        "at": "2027-01-15T08:00:00.000Z",
+        "ours": null
+      },
+      {
+        "externalId": "urn:li:share:7000000000000000002",
+        "state": "public",
+        "url": "https://www.linkedin.com/feed/update/urn:li:share:7000000000000000002/",
+        "text": "",
+        "link": null,
+        "at": "2027-01-15T07:00:00.000Z",
+        "ours": null
+      }
+    ],
+    "next": null
+  }
+}
