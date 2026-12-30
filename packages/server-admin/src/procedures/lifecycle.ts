@@ -16,8 +16,8 @@
 //                 once it failed or was cancelled, `NOT_FOUND` `export_expired` once its file was
 //                 removed (`exportExpiry`, 7 days), is missing or follows another rule
 //                 (`EXPORT_RULE`); `NOT_FOUND` for an id that is no export. Audited: the link opens
-//                 record data, so the tenant's own log gets its `staff_access.export` row first
-//                 (`logLink`), each time a link is made.
+//                 record data, so the tenant's own log gets its `staff_access.export` row first,
+//                 by a staff task (`logLink`), each time a link is made.
 //   retention     (`tenants.read`) the tenant's `closed_keep_days` and `audit_keep_years` (30 and
 //                 7 without a row), when a closed tenant is deleted, and its open deletion.
 //   setRetention  (`tenants.write`) staff lengthen them on the tenant's request: `closedKeepDays`
@@ -50,7 +50,7 @@ import {
   operationOf,
 } from '../lifecycle/operations.ts';
 import { isRetainedKeyOf, opsStore } from '../lifecycle/ops-store.ts';
-import { type StaffTenantAccess, staffTenantDb } from '../tenant-access.ts';
+import { runStaffTask } from '../staff-tasks/request.ts';
 import { lockTenant } from '../tenant-lock.ts';
 import type { AdminContext } from './base.ts';
 import { impl } from './base.ts';
@@ -236,23 +236,24 @@ export const lifecycleSetRetention = impl.lifecycle.setRetention.handler(
 );
 
 /**
- * Writes the tenant's own log row `staff_access.<access>` before a link to a file of its data is
- * made; it throws when the row cannot be written, so no link leaves without one. False for a
- * deleted tenant, whose log went with it (`platform.staff_audit` keeps the record). The live
- * platform row decides: a process knows a tenant's database a while after the tenant is gone, and
- * a row written there would stay behind.
+ * Has the staff task `kind` (T12H, `../staff-tasks/kinds/lifecycle.ts`) write the tenant's own log row
+ * `staff_access.*` before a link to a file of its data is made; it throws when the row was not written,
+ * so no link leaves without one. False for a deleted tenant, whose log went with it
+ * (`platform.staff_audit` keeps the record): no task is made. The live platform row decides, also for a
+ * repeated call.
  */
 async function logLink(
   context: AdminContext,
+  kind: 'lifecycle.exportLink' | 'lifecycle.archiveLink',
   tenantId: string,
-  access: StaffTenantAccess,
+  input: Record<string, string>,
 ): Promise<boolean> {
   const [tenant] = await authDb('admin').query(
     'select 1 as found from platform.tenants where id = $1::uuid',
     [tenantId],
   );
   if (!tenant) return false;
-  await staffTenantDb(context, tenantId, access, 'admin');
+  await runStaffTask<{ ok: true }>(context, kind, tenantId, input);
   return true;
 }
 
@@ -291,7 +292,10 @@ export const lifecycleExportLink = impl.lifecycle.exportLink.handler(
     const stat = await store.stat(key);
     if (!stat) throw expired();
     // The exports of a tenant are removed with it.
-    if (!(await logLink(context, operation.tenantId, 'export'))) throw expired();
+    const { id: operationId, tenantId } = operation;
+    if (!(await logLink(context, 'lifecycle.exportLink', tenantId, { operationId }))) {
+      throw expired();
+    }
     const link = await store.signGet(key, fileName);
     await context.audit.record(undefined, {
       target: `tenant:${operation.tenantId}`,
@@ -481,7 +485,7 @@ export const lifecycleArchiveLink = impl.lifecycle.archiveLink.handler(
     // `audit-2025-03.jsonl.gz`: the kind and the last part of the key.
     const fileName = `${row.kind}-${row.object_key.split('/').at(-1)}`;
     // The retained files of a deleted tenant outlive it and its log: they are linked all the same.
-    await logLink(context, row.tenant_id, 'audit_read');
+    await logLink(context, 'lifecycle.archiveLink', row.tenant_id, { archiveId: row.id });
     const link = await store.signGet(row.object_key, fileName);
     await context.audit.record(undefined, {
       target: `tenant:${row.tenant_id}`,

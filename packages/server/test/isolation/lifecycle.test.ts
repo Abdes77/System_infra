@@ -72,7 +72,6 @@ import {
   runLifecycleTick,
   runOperationInline,
 } from '../../../server-admin/src/lifecycle/tick.ts';
-import { adminTestApp } from '../../../server-admin/src/testing.ts';
 import {
   inTenant,
   newTenant,
@@ -90,6 +89,7 @@ import {
   readArchive,
   runExport,
 } from '../../../server-admin/test/lifecycle/export-support.ts';
+import { adminTestApp } from '../../../server-admin/test/staff-tasks/beside.ts';
 import { createS3Client, objectStore, signLinkToken } from '../../src/adapters/index.ts';
 
 // The database handles the lifecycle code opens, wrapped (not replaced): while `watch.on`, each
@@ -293,6 +293,8 @@ const platform = <T extends Record<string, unknown>>(text: string, params: unkno
   withConn('migrator', 'platform', (c) => c.query<T>(text, params));
 
 const written: StaffAuditEntry[] = [];
+// In the shared database of the run, whose every tenant database the cases go over (`DBS`). Its staff member
+// is written there, for the runner of the staff tasks behind the two links asks for the role.
 const staff = adminTestApp({
   session: { staffId: newId(), roleKey: 'owner', secondFactor: true },
   audit: async (entry) => void written.push(entry),

@@ -140,12 +140,12 @@ export async function makeTasks(stateOfB: 'A' | 'B') {
         headers: Record<string, string> = {},
       ): Promise<Answer> => {
         const app = adminTestApp({
-          session: { staffId, roleKey: 'owner', secondFactor: true },
+          session: { staffId, roleKey: 'owner', secondFactor: true, signedInAt: new Date() },
           router: ROUTER,
           ...deps,
         });
         const res = await app.fetch(
-          new Request(`https://${ADMIN_TEST_HOST}/api/rpc/${procedure.replace('.', '/')}`, {
+          new Request(`https://${ADMIN_TEST_HOST}/api/rpc/${procedure.replaceAll('.', '/')}`, {
             method: 'POST',
             headers: { 'content-type': 'application/json', ...headers },
             body: JSON.stringify({ json: input }),

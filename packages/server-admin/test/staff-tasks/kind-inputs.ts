@@ -4,18 +4,23 @@
 // something of that tenant and of no other; it runs with the tenant's own side at hand (role `client`
 // or `admin`, and the addresses of `erp_dispatch`). It is also the input of the procedure of that name.
 //
-// The kinds of `experiments.*` need the stand-in kinds of test (`useStandInKinds`) in the process.
+// The kinds of `experiments.*` need the stand-in kinds of test (`useStandInKinds`) in the process, and those
+// of the links a local ops store (`stubStores`). Those of `payments.refunds.*` leave the tenant closed.
 import { toSchemaView } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
-import { authDb, commitChange, failEvent, getTenantDb, writeEvent } from '@erp/db';
+import { authDb, commitChange, type DbTarget, failEvent, getTenantDb, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature } from '@erp/db/testing';
+import { grantTenantFeature, withConn } from '@erp/db/testing';
 import type { RecordTypeDef } from '@erp/records';
 import { ACTIVE, setRollupState, storedRollups } from '@erp/records/rollup-maintenance';
 import { publishedConfigOf } from '@erp/server';
 import { createTenantTest, startTenantTest } from '@erp/server/experiments';
+import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { definition, inChange, startRollup } from '../../../records/test/rollup/support.ts';
 import { standIns } from '../../../server/test/experiments/stand-in-kinds.ts';
+import { exportKeyOf } from '../../src/lifecycle/export.ts';
+import { EXPORT_RULE } from '../../src/lifecycle/export-columns.ts';
+import { opsStore, retainedKey } from '../../src/lifecycle/ops-store.ts';
 import { jobsQueueOf } from '../../src/procedures/jobs.ts';
 import { testInput } from '../experiments/stories/input.ts';
 
@@ -23,19 +28,26 @@ export interface KindInput {
   /** What the tenant's log says of it: `staff_access.<access>`. */
   access: string;
   /** The member that names something in the tenant, for an input that names the tenant beside it. */
-  names?: 'testId' | 'rollupId';
+  names?: 'testId' | 'rollupId' | 'refundId';
+  /** The table of the platform whose row, named by the input, says which tenant it is about. */
+  row?: 'tenant_operations' | 'retained_archives';
   input(tenantId: string): Promise<unknown>;
 }
 
 /** The tenant's own side writes; no person is behind it. */
 const actor = () => ({ userId: null, staffId: null, requestId: `req-${newId()}` });
 
-/** An open failure of an event of the tenant that failed for good. */
-async function failure(tenantId: string): Promise<{ id: string }> {
+/** The id of the tenant's database. */
+async function databaseOf(tenantId: string): Promise<string> {
   const [tenant] = await authDb('admin').query<{ database: string }>(
     'select database_id as database from platform.tenants where id = $1::uuid',
     [tenantId],
   );
+  return tenant?.database ?? 'main';
+}
+
+/** An open failure of an event of the tenant that failed for good. */
+async function failure(tenantId: string): Promise<{ id: string }> {
   const db = getTenantDb(tenantId);
   const outboxId = await commitChange(db, {
     actor: { userId: null, staffId: null, requestId: newId() },
@@ -49,7 +61,7 @@ async function failure(tenantId: string): Promise<{ id: string }> {
   });
   await failEvent(db, outboxId);
   const id = newId();
-  const queue = await jobsQueueOf(tenant?.database ?? 'main');
+  const queue = await jobsQueueOf(await databaseOf(tenantId));
   await queue.failures.add({
     id,
     queue: 'interactive',
@@ -114,6 +126,73 @@ async function running(tenantId: string): Promise<{ tenantId: string; testId: st
   return ref;
 }
 
+const platform = (text: string, params: unknown[]) =>
+  withConn('migrator', 'platform', (c) => c.query(text, params));
+const store = async (key: string): Promise<void> => {
+  const ops = opsStore();
+  if (!ops) throw new Error('no ops store');
+  await ops.put(key, new TextEncoder().encode('the file of a tenant'));
+};
+
+/** A finished export of the tenant, with its file. */
+export async function finishedExport(tenantId: string): Promise<{ operationId: string }> {
+  const operationId = newId();
+  const key = exportKeyOf({ id: operationId, tenantId });
+  await store(key);
+  await platform(
+    `insert into platform.tenant_operations (id, tenant_id, kind, state, finished_at, result)
+     values ($1::uuid, $2::uuid, 'export', 'done', now(), $3::text::jsonb)`,
+    [
+      operationId,
+      tenantId,
+      JSON.stringify({ key, rule: EXPORT_RULE, bytes: 20, fileName: 'tenant-x.tar.gz' }),
+    ],
+  );
+  return { operationId };
+}
+
+/** A retained file of the tenant's audit log. */
+export async function retainedFile(tenantId: string): Promise<{ archiveId: string }> {
+  const archiveId = newId();
+  const key = retainedKey(tenantId, 'audit', `2025-03-${archiveId}`);
+  await store(key);
+  await platform(
+    `insert into platform.retained_archives
+       (id, tenant_id, kind, source, object_key, period_from, period_to, rows, bytes, sha256, expires_at)
+     values ($1::uuid, $2::uuid, 'audit', 'archive', $3, '2025-03-01T00:00:00Z',
+             '2025-04-01T00:00:00Z', 1, 20, 'x', '2033-01-01T00:00:00Z')`,
+    [archiveId, tenantId, key],
+  );
+  return { archiveId };
+}
+
+/** A refund of the tenant that was asked for, of a payment without a session; the tenant is closed. */
+async function askedRefund(tenantId: string): Promise<{ tenantId: string; refundId: string }> {
+  const made = tenantRows.payment_refunds?.(tenantId);
+  const payment = made?.parents?.[0];
+  if (!made || !payment) throw new Error('no rows of a refund');
+  const database = await databaseOf(tenantId);
+  const target: DbTarget = database === 'main' ? 'tenant' : `tenant:${database}`;
+  await withConn('migrator', target, async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    for (const { table, row } of [payment, { table: 'payment_refunds', row: made.row }]) {
+      const columns = Object.keys(row).join(', ');
+      await c.query(
+        `insert into tenant.${table} (${columns})
+         select ${columns} from jsonb_populate_record(null::tenant.${table}, $1::text::jsonb)`,
+        [JSON.stringify(row)],
+      );
+    }
+    await c.query('commit');
+  });
+  await platform(
+    `update platform.tenants set status = 'closed', closed_at = now() where id = $1::uuid`,
+    [tenantId],
+  );
+  return { tenantId, refundId: String(made.row.id) };
+}
+
 const tests = { access: 'tests_read', names: 'testId', input: running } as const;
 const testMove = { access: 'tests_write', names: 'testId' } as const;
 const totalsMove = { access: 'totals_write', names: 'rollupId' } as const;
@@ -166,6 +245,22 @@ export const KIND_INPUTS: Readonly<Record<string, KindInput>> = {
       ...(await running(tenantId)),
       shares: { a: 8000, b: 2000 },
       rev: 2,
+    }),
+  },
+  'lifecycle.exportLink': { access: 'export', row: 'tenant_operations', input: finishedExport },
+  'lifecycle.archiveLink': { access: 'audit_read', row: 'retained_archives', input: retainedFile },
+  'payments.refunds.open': {
+    access: 'payments_read',
+    input: async (tenantId) => ({ tenantId: (await askedRefund(tenantId)).tenantId }),
+  },
+  // The provider is not asked: the payment has no session, so the order says to go on without it.
+  'payments.refunds.cancel': {
+    access: 'payments_write',
+    names: 'refundId',
+    input: async (tenantId) => ({
+      ...(await askedRefund(tenantId)),
+      reason: 'a staff task',
+      withoutProvider: true,
     }),
   },
   'experiments.stop': {

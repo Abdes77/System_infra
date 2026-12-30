@@ -4192,12 +4192,13 @@ that opens a tenant database. These write no such row, and why:
   monthly archive copies the log itself into the tenant's retained files.
 
 The two links open no tenant database, but the file behind them is the tenant's data, so the row is
-written before the link is made (`logLink` of `procedures/lifecycle.ts`) and there is no link
-without it. The retained file of a deleted tenant is linked without a row: its log is gone.
+written before the link is made (`logLink` of `procedures/lifecycle.ts`, by a staff task) and there is no
+link without it. The retained file of a deleted tenant is linked without a row: its log is gone.
 
 Track T12H takes the staff API's reach into tenant databases away. The runner of the staff tasks writes
-the same row, one per task (T12HS07b, T12HS08a): for `job_retry`, `job_discard`, `storage_read`,
-`totals_read`, `totals_write`, `tests_read` and `tests_write` no request opens the tenant any more.
+the same row, one per task (T12HS07b, T12HS08a, T12HS08b): for `job_retry`, `job_discard`, `storage_read`,
+`totals_read`, `totals_write`, `tests_read`, `tests_write`, `payments_read`, `payments_write` and the two
+links no request opens the tenant any more.
 
 **Background work opens a tenant by the reach of its database** (track T12H; `packages/db/src/reach.ts`).
 The fleet, rollout and lifecycle ticks, the staff jobs of the worker and of the cron route, and a
@@ -4290,6 +4291,18 @@ tenant's data does not open the database: it writes a row in `platform.staff_ten
   task without that. The kinds open the tenant, by the reach and never by a role. The work with the
   opened database of `totalsRollups.*` and `experiments.*` is in the file of the procedures, because
   `rollup-importers.json` and `experiments-imports` let that file and no kind use the two engines.
+- **Links to stored files** (T12HS08b): `lifecycle.exportLink` and `archiveLink` are tasks whose log row is
+  all they are for. The request looks for the file, has the task write the row and only then signs the link;
+  the link itself is in no task. The kind reads the tenant from the row of the operation or the file, again
+  when the work begins, and finds nothing when it names another by then. For a deleted tenant no task is
+  made, so its retained files are linked also when no host reaches its database. A repeated call signs again
+  for the row of its task, as long as that answers (10 minutes).
+- **Open refunds of a closed tenant** (T12HS08b): the request of `payments.refunds.cancel` checks reason,
+  sign-in and that the tenant is closed; a repeated call goes to its task without the last two. The task
+  looks once more whether the tenant is closed, and `cancelRefund` again right before its change. Stripe
+  may take 12 seconds, so `task_pending` is a normal answer. The process that runs the task needs
+  `STRIPE_CONNECT_SECRET_KEY`; without it the answer is `provider_unasked` with `payments_not_configured`.
+  After `task_interrupted` staff ask again: a refund that is no longer `asked` answers `settled`.
 - **A tenant's words** may stand in the input and the result of a task until they are cleared, and in no
   error: issues name places, and a share that is no version's is sent as `#<n>` and named again in the
   answer. `packages/server-admin/test/staff-tasks/words.test.ts` plants a word and reads every table of

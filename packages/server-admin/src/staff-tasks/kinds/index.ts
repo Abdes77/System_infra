@@ -2,5 +2,7 @@
 // Whoever asks for a task or runs one loads this through `../index.ts`.
 import './experiments.ts';
 import './jobs.ts';
+import './lifecycle.ts';
+import './payments.ts';
 import './record-storage.ts';
 import './totals-rollups.ts';

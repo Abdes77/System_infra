@@ -14,7 +14,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
 import { localOpsStore, OPS_LOCAL_PATH } from '../../src/lifecycle/ops-store.ts';
 import { clearStaffRoleCache, tableRolePermissions } from '../../src/staff-roles.ts';
-import { adminTestApp } from '../../src/testing.ts';
+import { adminTestApp, useOwnDatabase } from '../staff-tasks/beside.ts';
 import {
   giveBillingUser,
   setAutoDelete,
@@ -28,6 +28,7 @@ const envBefore = vi.hoisted(() => {
   vi.resetModules();
   return { ...process.env };
 });
+useOwnDatabase();
 afterAll(async () => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();

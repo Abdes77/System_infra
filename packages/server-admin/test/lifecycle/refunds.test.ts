@@ -44,7 +44,7 @@ import {
 import { CANCEL_SETTLES_MINUTES } from '../../src/lifecycle/open-refunds.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import type { RetainedTable } from '../../src/lifecycle/retained.ts';
-import { adminTestApp } from '../../src/testing.ts';
+import { adminTestApp, useOwnDatabase } from '../staff-tasks/beside.ts';
 import {
   giveBillingUser,
   inTenant,
@@ -64,6 +64,7 @@ const envBefore = vi.hoisted(() => {
   vi.resetModules();
   return { ...process.env };
 });
+useOwnDatabase();
 afterAll(async () => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();

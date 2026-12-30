@@ -35,14 +35,14 @@ function forget(): void {
 
 /**
  * From here to the end of the file the process works in a scratch database of its own, platform and
- * tenant side in one, in state A. Called before any other hook of the file, so that it goes last.
+ * tenant side in one, in `state`: in B the runner opens a tenant as `erp_ops`. Called before any other hook of the file, so that it goes last.
  */
-export function useOwnDatabase(): void {
+export function useOwnDatabase(state: 'A' | 'B' = 'A'): void {
   // The self-test of K1 (packages/server/test/isolation/faults.ts) has led the file to a scratch copy.
   if (process.env.K1_SCRATCH_DATABASE) return;
   let undo = async (): Promise<void> => {};
   beforeAll(async () => {
-    const own = await scratchInState('A');
+    const own = await scratchInState(state);
     const back = leadProcess(own.env);
     forget();
     undo = async () => {

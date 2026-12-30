@@ -26,20 +26,16 @@ import {
   toldOf,
 } from '../../server/test/tenant-payments/payments-rig.ts';
 import type { PayingTenant } from '../../server/test/tenant-payments/support.ts';
-import {
-  type AdminTestApp,
-  adminTestApp,
-  type StaffTestSession,
-  signInStaff,
-  staffApp,
-} from '../src/testing.ts';
+import { type AdminTestApp, type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
 import { inTenant, quietly, setStatus } from './lifecycle/delete-support.ts';
+import { adminTestApp, useOwnDatabase } from './staff-tasks/beside.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 const envBefore = vi.hoisted(() => {
   vi.resetModules();
   return { ...process.env };
 });
+useOwnDatabase();
 afterAll(async () => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();

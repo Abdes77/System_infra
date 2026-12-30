@@ -21,6 +21,7 @@ import { opsStore } from '../../../server-admin/src/lifecycle/ops-store.ts';
 import { runOperationInline } from '../../../server-admin/src/lifecycle/tick.ts';
 import { ADMIN_TEST_HOST, signInStaff, staffApp } from '../../../server-admin/src/testing.ts';
 import { exportedFile } from '../../../server-admin/test/lifecycle/export-support.ts';
+import { useOwnDatabase } from '../../../server-admin/test/staff-tasks/beside.ts';
 import { scrubError } from '../../src/adapters/scrub.ts';
 import { createApiKey, readApiKey } from '../../src/api-keys/store.ts';
 import { PREVIEW_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
@@ -57,6 +58,7 @@ import { tenantSql, v1Request } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
+useOwnDatabase();
 afterAll(async () => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();

@@ -1,9 +1,9 @@
-// The kinds of staff task of the product (T12HS07b, T12HS08a), each over its row in `kind-inputs.ts`: it
+// The kinds of staff task of the product (T12HS07b, T12HS08a, T12HS08b), each over its row in `kind-inputs.ts`: it
 // does its work by the reach of the database, after one row in the log of its tenant, and an id of
 // another tenant is not found; without that row it does nothing. Then `jobs.retry` and `jobs.discard` as
 // the staff API answers them: a runner that dies halfway, a repeated call, a deletion of the tenant. Then
 // the record of a look at a tenant's own tests.
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { adminContract, contractToJson } from '@erp/api-contract-admin';
 import { newId } from '@erp/db/id';
 import { openQueue, type Queue } from '@erp/db/queue';
@@ -19,6 +19,7 @@ import {
   type StaffTenantAccessEntry,
   setStaffTenantAccessForTests,
 } from '../../src/tenant-access.ts';
+import { stubStores } from '../lifecycle/delete-support.ts';
 import { KIND_INPUTS } from './kind-inputs.ts';
 import { type Answer, gate, lines, makeTasks, type Tasks, WORLD_MS } from './tasks.ts';
 
@@ -28,6 +29,10 @@ const BY_FAILURE = KINDS.filter(([name]) => name.startsWith('jobs.'));
 /** The kinds whose input names a tenant and something in it. */
 const NAMING = KINDS.flatMap(([name, { names, access }]) =>
   names ? [[name, { names, access }] as const] : [],
+);
+/** The kinds that find their tenant in a row of the platform. */
+const BY_ROW = KINDS.flatMap(([name, { row, access }]) =>
+  row ? [[name, { row, access }] as const] : [],
 );
 const LOOKS = KINDS.filter(([, { access }]) => access === 'tests_read').map(([name]) => name);
 /** The action of the record of a look. */
@@ -43,6 +48,7 @@ let ask: (procedure: string, input: unknown, headers?: Record<string, string>) =
 /** The touches of a tenant that began. */
 let opened: StaffTenantAccessEntry[] = [];
 let undoKinds = () => {};
+let stores: ReturnType<typeof stubStores>;
 
 /** Opens the queues as they are, but that of `b` with other calls for its failures. */
 const useQueues = (failures: Partial<Queue['failures']> = {}): void =>
@@ -54,6 +60,7 @@ const useQueues = (failures: Partial<Queue['failures']> = {}): void =>
 
 beforeAll(async () => {
   undoKinds = useStandInKinds();
+  stores = stubStores();
   t = await makeTasks('B');
   owner = await t.staff();
   a = await t.tenant();
@@ -69,6 +76,8 @@ beforeAll(async () => {
 beforeEach(async () => {
   lines();
   await t.clear();
+  // The inputs of `payments.refunds.*` close them.
+  await t.sql(`update platform.tenants set status = 'active', closed_at = null`);
   opened = [];
   setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
   useQueues();
@@ -82,6 +91,8 @@ afterAll(async () => {
   setJobsQueueOpener(null);
   for (const queue of Object.values(queues)) await queue.close({ timeoutMs: 1_000 });
   await t?.drop();
+  for (const dir of [stores.opsDir, stores.objectsDir])
+    rmSync(dir, { recursive: true, force: true });
 }, WORLD_MS);
 
 type Input = Record<string, unknown> & { id: string };
@@ -96,6 +107,9 @@ const queued = (kind: string, tenantId: string, input: unknown) =>
   queueTask({ kind, tenantId, staffId: owner, input: JSON.stringify(input) }, `req-${newId()}`);
 const accessRows = async (tenantId: string) =>
   (await t.log(tenantId)).filter((r) => String(r.action).startsWith('staff_access.'));
+
+/** What an answer says each time it is given: a link is signed anew. */
+const lasting = ({ url: _url, expiresAt: _expiresAt, ...rest }: Record<string, unknown>) => rest;
 
 /** The end of a deletion: the platform knows the tenant no more. */
 async function goes(tenantId: string): Promise<void> {
@@ -112,6 +126,7 @@ async function rowsOf(tenantId: string): Promise<unknown[]> {
   const tables = [
     ...['audit_log', 'audit_log_v2', 'outbox', 'outbox_v2', 'jobs_done', 'notifications'],
     ...['totals_rollups', 'experiments', 'experiment_events'],
+    ...['payments', 'payment_refunds'],
   ]
     .map((name) => `tenant.${name}`)
     .concat('jobs.failures', 'jobs.due');
@@ -182,10 +197,10 @@ describe.each(KINDS)('%s', (kind, { access }) => {
     const first = await ask(kind, input);
     expect(first.status, JSON.stringify(first.data)).toBe(200);
     const [task = ''] = await t.taskIds();
-    expect(await ask(kind, input, { 'x-staff-task': task })).toMatchObject({
-      status: 200,
-      data: first.data,
-    });
+    const again = await ask(kind, input, { 'x-staff-task': task });
+    expect(again.status, JSON.stringify(again.data)).toBe(200);
+    if (kind.endsWith('Link')) expect(lasting(again.data)).toEqual(lasting(first.data));
+    else expect(again.data).toMatchObject(first.data);
     expect(await t.taskIds()).toEqual([task]);
     expect(opened).toHaveLength(1);
   });
@@ -250,6 +265,28 @@ describe.each(BY_FAILURE)('%s', (kind, { access }) => {
     expect(opened).toMatchObject([{ tenantId: a, access }]);
     expect(await rowsOf(b)).toEqual(before);
     expect(await queues.b?.failures.get(own.id)).toMatchObject({ state: 'open' });
+  });
+});
+
+describe.each(BY_ROW)('%s', (kind, { row, access }) => {
+  it('a row that names tenant B once the work begins is not found: A’s log has the row, B stays as it was', async () => {
+    const input = await planted(kind, a);
+    const id = Object.values(input)[0];
+    const before = await rowsOf(b);
+    setStaffTenantAccessForTests({
+      // The runner read the tenant of the row for the log; now the work reads it again.
+      write: async () => {
+        await t.sql(`update platform.${row} set tenant_id = $2::uuid where id = $1::uuid`, [id, b]);
+      },
+      opened: (entry) => void opened.push(entry),
+    });
+    const logged = (await accessRows(a)).length;
+    const res = await ask(kind, input);
+    expect(res).toMatchObject({ status: 404, data: { code: 'NOT_FOUND' } });
+    expect(JSON.stringify(res.data)).not.toContain('/api/ops/');
+    expect(opened).toMatchObject([{ tenantId: a, access }]);
+    expect(await accessRows(a)).toHaveLength(logged + 1);
+    expect(await rowsOf(b)).toEqual(before);
   });
 });
 
