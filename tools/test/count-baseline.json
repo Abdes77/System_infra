@@ -484626,7 +484626,7 @@
    }
   },
   "packages/server/test/procedures/builder-portal-roles.test.ts": {
-   "tests": 15,
+   "tests": 16,
    "skipped": 0,
    "names": {
     "builder.draftApply > refuses a portal role with a grant, added or updated, and applies nothing": [
@@ -484673,7 +484673,11 @@
      1,
      0
     ],
-    "role variables and links of a portal role without access.rules > TUI02-F1: without the feature portal, the role variables and links of a portal role stay with its id too, known from the versions": [
+    "role variables and links of a portal role without access.rules > TUI02-F1: a portal role with them that only the versions of the workspace know > without the feature portal: they stay with its id too": [
+     1,
+     0
+    ],
+    "role variables and links of a portal role without access.rules > TUI02-F1: a portal role with them that only the versions of the workspace know > with it a portal role is free, as before, and to a member role nothing carries over": [
      1,
      0
     ],
@@ -594490,6 +594494,6 @@
    }
   }
  },
- "tests": 148057,
+ "tests": 148058,
  "skipped": 89
 }
