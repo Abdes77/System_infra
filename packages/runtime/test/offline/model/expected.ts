@@ -64,6 +64,9 @@ export class Model {
   /** Per record created on the device: where its create stands. */
   private readonly creates = new Map<string, 'queued' | 'landed' | 'dropped' | 'cancelled'>();
 
+  /** `defaults`: what the server gives a create for each field it does not name (§6.8). */
+  constructor(private readonly defaults: Values = {}) {}
+
   diverge(message: string): void {
     this.divergences.push(message);
   }
@@ -203,7 +206,7 @@ export class Model {
       );
       return;
     }
-    const expected = contentOf(carrier);
+    const expected = contentOf(carrier, this.defaults);
     if (app.recordId !== carrier.recordId || canonical(app.write) !== canonical(expected)) {
       this.diverge(
         `item ${seq} wrote ${canonical(app.write)} to ${app.recordId}; the changes it carries say ${canonical(expected)} to ${carrier.recordId}`,
@@ -366,15 +369,18 @@ export class Model {
   }
 }
 
-/** What an item carrying these changes must write. */
-function contentOf(carrier: Carrier): Write {
+/** What an item carrying these changes must write: a field the user cleared gets no default. */
+function contentOf(carrier: Carrier, defaults: Values): Write {
   if (carrier.kind === 'remove') return { kind: 'remove' };
   const fields = [...carrier.writes.values()].filter((w) => w.field !== EXISTS);
   if (carrier.kind === 'update') {
     return { kind: 'update', patch: Object.fromEntries(fields.map((w) => [w.field, w.value])) };
   }
-  const values: Values = {};
-  for (const w of fields) if (w.value !== null) values[w.field] = w.value;
+  const values: Values = { ...defaults };
+  for (const w of fields) {
+    if (w.value === null) delete values[w.field];
+    else values[w.field] = w.value;
+  }
   return { kind: 'create', values };
 }
 
