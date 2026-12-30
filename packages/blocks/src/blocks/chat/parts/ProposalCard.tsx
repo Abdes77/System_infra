@@ -18,7 +18,7 @@ import {
 import { Fragment, type ReactNode, type Ref, useEffect, useId, useRef, useState } from 'react';
 import { formatDateTime } from '../../../fields/format.ts';
 import { useLabels, useRecord, useRecordTypes } from '../../../hooks.ts';
-import { type Decision, type ProposalCardProps, standingOf } from '../decisions.ts';
+import { type Decision, type ProposalCardProps, standingOf, UNKNOWN_KEY } from '../decisions.ts';
 import {
   type CardLine,
   cardOf,
@@ -226,8 +226,11 @@ function Shown({
     instead ??
     (busy
       ? 'proposal.state.sent'
-      : open && !begun && barred && !decision?.unknown
-        ? 'proposal.state.notConfirmed'
+      : open && !begun && barred
+        ? // Of a press that got no answer nobody knows that.
+          decision?.unknown
+          ? UNKNOWN_KEY
+          : 'proposal.state.notConfirmed'
         : stateKeyOf(part, decisions !== null && confirmable && !reading));
   const says =
     part.state === 'failed' && instead === null
@@ -327,7 +330,7 @@ function Shown({
             line={focus.state}
             chip={chip}
           />
-          {note ? <p className="text-sm">{t(`chat.${note}`)}</p> : null}
+          {note && note !== stateKey ? <p className="text-sm">{t(`chat.${note}`)}</p> : null}
           {changed ? <p className="text-sm">{t('chat.proposal.changedSince')}</p> : null}
 
           {open && instead === null && !barred ? (
@@ -396,7 +399,7 @@ function Fields({
       return (
         <>
           <PlainValue field={line.field} value={line.now.value}>
-            {isFormatted(line.field.type, line.now.value) ? undefined : long(`now:${line.fieldId}`)}
+            {isFormatted(line.field, line.now.value) ? undefined : long(`now:${line.fieldId}`)}
           </PlainValue>
           {changed.includes(line.fieldId) ? (
             <span className="text-muted-foreground block text-xs font-normal">
@@ -415,7 +418,7 @@ function Fields({
   const proposed = (line: CardLine) => (
     <>
       <PlainValue field={line.field} value={line.proposed}>
-        {isFormatted(line.field.type, line.proposed) ? undefined : long(`proposed:${line.fieldId}`)}
+        {isFormatted(line.field, line.proposed) ? undefined : long(`proposed:${line.fieldId}`)}
       </PlainValue>
       {line.same ? (
         <span className="text-muted-foreground block text-xs font-normal">

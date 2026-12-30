@@ -1,6 +1,7 @@
 // Text of a proposed change as the person has to read it before confirming: a character that turns
 // the direction around or cannot be seen is named, and a long text says how long it is.
 import { useTranslation } from '@erp/i18n';
+import { normalizeValue } from '@erp/records/model';
 import { Button } from '@erp/ui';
 import { useRef } from 'react';
 import { formatNumber, type WidgetField } from '../../../fields/format.ts';
@@ -27,14 +28,15 @@ const FORMATTED: ReadonlySet<WidgetField['type']> = new Set([
 
 /**
  * Whether the words of a value are the platform's own (a number, an amount, a time): the marks in
- * them belong to the language, as in every date in Arabic, and are not named. Where the value holds
- * a character that cannot be seen itself, the words may be that value, so they are read as a text.
+ * them belong to the language, as in every date in Arabic, and are not named. Only a value the
+ * record store would take as it stands is one; any other may be its own words, so it is read as a
+ * text: hidden characters named, line ends kept, a long one with its length.
  */
-export function isFormatted(type: WidgetField['type'], value: unknown): boolean {
-  if (!FORMATTED.has(type)) return false;
-  const stored =
-    typeof value === 'object' && value !== null && 'currency' in value ? value.currency : value;
-  return typeof stored !== 'string' || visibleText(stored) === stored;
+export function isFormatted(field: WidgetField, value: unknown): boolean {
+  if (!FORMATTED.has(field.type) || value === null || value === undefined) return false;
+  // The store cuts what stands around a date, a byte order mark too: the words would hold it.
+  if (typeof value === 'string' && value.trim() !== value) return false;
+  return normalizeValue(field, value).ok;
 }
 
 /** The beginning of a text, cut between characters; the whole of a short one. */

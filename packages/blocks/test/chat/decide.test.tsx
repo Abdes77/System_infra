@@ -463,6 +463,20 @@ describe('what the server answers', () => {
     expect(line()?.textContent).toBe('Confirmed.');
   });
 
+  it('a card that can no longer be confirmed says nothing it does not know', async () => {
+    await start();
+    await click(button('Confirm'));
+    await last(fake.confirmed).fail();
+    w.rows = [];
+    await reads();
+    // Neither that it waits for a confirm it does not offer, nor that nothing was changed.
+    expect(line()?.textContent).toBe(UNKNOWN);
+    expect(cardText().split(UNKNOWN)).toHaveLength(2);
+    expect(cardText()).not.toMatch(/Waiting for you|Nothing was changed|Can be confirmed until/);
+    expect(button('Confirm')).toBeUndefined();
+    expect(said()).toBe(UNKNOWN);
+  });
+
   it('a conversation opened again shows how it was read, not that the last reading failed', async () => {
     await start();
     await click(button('Confirm'));

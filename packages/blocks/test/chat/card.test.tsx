@@ -2,6 +2,7 @@
 // no Confirm.
 import { FIELD_TYPES } from '@erp/records/model';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { isFormatted } from '../../src/blocks/chat/parts/visible-text.tsx';
 import { cardOf, type ProposalPart } from '../../src/blocks/chat/proposal.ts';
 import { formatDate, formatDateTime, formatMoney } from '../../src/fields/format.ts';
 import { i18n, type Mounted, mount } from '../contract/helpers.tsx';
@@ -121,6 +122,11 @@ describe('the card of a proposal', () => {
     const w = world();
     w.status = 'pending';
     await show(page, [part], w);
+    // The time has its own element, so that a mirrored page does not mix it with the sentence.
+    const until = [...page.host.querySelectorAll('p')].find((p) =>
+      p.textContent?.startsWith('Can be confirmed until'),
+    );
+    expect(until?.querySelector('bdi')?.textContent).toBe(formatDateTime(part.expiresAt, 'en'));
     expect(text()).toContain('Waiting for you to confirm.');
   });
 
@@ -338,6 +344,55 @@ describe('the card of a proposal', () => {
     } finally {
       await i18n.changeLanguage('en');
     }
+  });
+
+  it('reads a value that is no number, amount or time of the store as a text', async () => {
+    const field = {
+      date: extraField(1, 'date', 'Due'),
+      dateTime: extraField(2, 'dateTime', 'At'),
+      money: extraField(3, 'money', 'Price'),
+      number: extraField(4, 'number', 'Count'),
+    };
+    for (const [kind, value] of [
+      ['number', -5],
+      ['money', { amount: -5000, currency: 'EUR' }],
+      ['date', '2027-01-15'],
+      ['dateTime', '2027-01-15T10:00:00Z'],
+      ['dateTime', '2027-01-15T10:00:00.000Z'],
+      ['dateTime', '2027-01-15T10:00:00+02:00'],
+    ] as const) {
+      expect(isFormatted(field[kind], value), String(value)).toBe(true);
+    }
+    for (const [kind, value] of [
+      ['number', '5'],
+      ['money', { amount: 1, currency: 'EU\u200BR' }],
+      ['money', { amount: 1, currency: 'EUR and more' }],
+      ['date', '2027-01-15\uFEFF'],
+      ['date', '2027-01-15\n'],
+      ['date', 'tomorrow'],
+      ['dateTime', '\u200E2027-01-15T10:00:00Z'],
+      ['dateTime', '2027-01-15 (or later)'],
+    ] as const) {
+      expect(isFormatted(field[kind], value), String(value)).toBe(false);
+    }
+    for (const type of Object.keys(FIELD_TYPES) as FieldType[]) {
+      if (type in field) continue;
+      expect(isFormatted(extraField(5, type, 'Extra'), 'a'), type).toBe(false);
+    }
+
+    const w = world({ type: typeWith(field.date, field.money) });
+    const values = {
+      [field.date.id]: '2027-01-15\uFEFF',
+      [field.money.id]: { amount: 100, currency: 'EU\u202ER' },
+    };
+    await show(page, [proposal({ values })], w);
+    expect(cells(page)[0]?.[2]).toBe('2027-01-15[U+FEFF]');
+    expect(cells(page)[1]?.[2]).toContain('EU[U+202E]R');
+    // A long one says its length and keeps its lines, as every text does.
+    const long = `1 January\n${'x'.repeat(400)}`;
+    await show(page, [proposal({ values: { [field.date.id]: long } })], w);
+    expect(cells(page)[0]?.[2]).toContain('410 characters');
+    expect(button(page, 'Show all')).toBeDefined();
   });
 
   it('a link stays text', async () => {
