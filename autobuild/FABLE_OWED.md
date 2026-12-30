@@ -756,3 +756,4 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | TADS | TADSS02d | second look at the guard's own rule for what lowers (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS02d'` |
 | TADS | TADSS04b | second look at what a customer's export holds of the platforms' fees, and at the table's isolation (independent review done on Opus at high) | `git log --oneline --grep '^TADSS04b'` |
 | TADS | cap rule, ninth round | second look at contract section 12 (money): the floor of what counts as spent, the comparison that proves a new counter, the excuses S1, S8 and S10 of the models (independent review done on Opus at high) | `autobuild/reports/cap-rule/review-round-9.md` |
+| TADS | TADSS15b | second look at the entrance of the journal and `stopIn` (isolation, a change sent twice, the stop), who may use the basis `runner` (independent review done on Opus at high) | `git log --oneline --grep '^TADSS15b'` |

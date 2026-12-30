@@ -316,10 +316,22 @@ export async function stopIn(tx: TenantWriteTx, input: StopInput): Promise<Stopp
     cancelled.push(...(await cancelOpen(tx, { ...scope, exceptSafety: true, by })));
   }
 
+  // A start that has left, or is half done, can no longer be cancelled: its campaign still reads as paused here
+  // and may be active at the platform. Its pause must not wait for an answer that may never come.
   const active = await tx.query<{ id: string; accountId: string }>(
-    `select id, account_id as "accountId" from tenant.ads_objects
+    `with starts as materialized (
+       select account_id, plan_id, action->>'objectId' as object_id, action->>'planKey' as plan_key
+         from tenant.ads_changes
+        where tenant_id = $1::uuid and account_id = any($2::uuid[])
+          and (state in ('sending', 'unknown') or partial)
+          and action->>'kind' = 'set_status' and action->>'status' = 'active')
+     select id, account_id as "accountId" from tenant.ads_objects
       where tenant_id = $1::uuid and account_id = any($2::uuid[]) and kind = 'campaign' and ours
-        and (status = 'active' or unconfirmed_since is not null)
+        and (status = 'active' or unconfirmed_since is not null
+             or id::text = any(array(select object_id from starts where object_id is not null))
+             or concat_ws(' ', account_id, plan_id, plan_key) = any(array(
+                  select concat_ws(' ', account_id, plan_id, plan_key) from starts
+                   where plan_id is not null and plan_key is not null)))
       order by id`,
     [tx.tenantId, [...since.keys()]],
   );

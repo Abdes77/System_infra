@@ -2,7 +2,7 @@
 // The stop (Q41.1141, step TADSS15b) against the real tables: what it cancels and what it leaves, one pause
 // for each campaign of ours, which stop stands when two are asked for, and that the pause of one campaign
 // touches nothing else.
-import type { ChangeBasis } from '@erp/ads';
+import type { ChangeAction, ChangeBasis } from '@erp/ads';
 import type { TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -85,7 +85,6 @@ const accountStop = async (db: TenantDb, { id }: Account) => {
   );
   return [row?.cause, row?.at?.toISOString()];
 };
-
 describe('stopIn', () => {
   it('notes the stop, cancels what has not left and pauses every campaign of ours', async () => {
     const { db, a1, a2, x1, x3, q1 } = await firstTenant();
@@ -151,6 +150,42 @@ describe('stopIn', () => {
       cancelled: stopped.cancelled,
       pauses: pauses.map(({ id }) => id),
     });
+  });
+
+  it('pauses a campaign whose start has left, though it still reads as paused', async () => {
+    const { db, a1, a2, x1, q1 } = await firstTenant();
+    const paused = (account: Account, over = {}) =>
+      putObject(db, account, { status: 'paused', ...over });
+    const [sending, unknown, half, waiting, applied, elsewhere] = [
+      await paused(a1),
+      await paused(a1),
+      await paused(a1),
+      await paused(a1),
+      await paused(a1),
+      await paused(a2),
+    ];
+    const cases: [Account, string, ChangeState, Record<string, boolean>][] = [
+      [a1, sending, 'sending', {}],
+      [a1, unknown, 'unknown', {}],
+      [a1, half, 'ready', { partial: true }],
+      [a1, waiting, 'waiting', {}],
+      [a1, applied, 'applied', {}],
+      [a2, elsewhere, 'sending', {}],
+    ];
+    for (const [account, id, state, over] of cases) {
+      const [start] = await write(db, [changeOf(account, staffBasis(), setStatus(id, 'active'))]);
+      await bring(db, start?.id as string, state, over);
+    }
+    // A start that names its campaign by the plan, and the same name in another plan.
+    const named = await paused(a1, { plan_id: q1, plan_key: 'c1' });
+    await paused(a1, { plan_id: newId(), plan_key: 'c1' });
+    const action = { ...setStatus(named, 'active'), objectId: null, planKey: 'c1' } as ChangeAction;
+    const [start] = await write(db, [changeOf(a1, planBasis(q1), action)]);
+    await bring(db, start?.id as string, 'unknown');
+
+    await stop(db, { level: 'account', accountId: a1.id, cause: 'stopped' });
+    const objects = (await pausesOf(db)).map(({ action: a }) => 'objectId' in a && a.objectId);
+    expect(objects.sort()).toEqual([x1, sending, unknown, half, named].sort());
   });
 
   it('0, 1 and 40 campaigns; repeated it writes nothing', async () => {

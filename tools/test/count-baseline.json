@@ -452686,10 +452686,14 @@
    }
   },
   "packages/server/test/advertising/changes/stop-in.test.ts": {
-   "tests": 16,
+   "tests": 17,
    "skipped": 0,
    "names": {
     "stopIn > notes the stop, cancels what has not left and pauses every campaign of ours": [
+     1,
+     0
+    ],
+    "stopIn > pauses a campaign whose start has left, though it still reads as paused": [
      1,
      0
     ],
@@ -688070,6 +688074,6 @@
    }
   }
  },
- "tests": 170955,
+ "tests": 170956,
  "skipped": 89
 }
