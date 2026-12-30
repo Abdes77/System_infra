@@ -373,12 +373,18 @@ describe('phasesOfRestore', () => {
       'The way records are stored was changed after that moment. Choose a later one.',
     ],
     ['records_copying', "The customer's records are being moved. Try again when that is done."],
-    ['no_owner_after', 'The workspace would have no owner afterwards.'],
+    [
+      'no_owner_after',
+      'The workspace would have no owner afterwards. If this was a restore, start it again and tick "Give removed people their access back". If it was a preview, choose another moment.',
+    ],
     [
       'replay_missing:privacy.erasures',
       'An erased person could come back, so the restore was refused. (privacy.erasures)',
     ],
-    ['access_review_required', "People's access would change. Read who, and confirm it."],
+    [
+      'access_review_required',
+      'The restore would change access in a way that its preview did not show. Make a new preview, read it and start again.',
+    ],
     ['foreign_key_blocked', FAULT],
     ['stage_missing', FAULT],
     ['invalid_table', FAULT],

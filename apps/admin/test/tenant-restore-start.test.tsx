@@ -510,7 +510,7 @@ describe('what was deleted since', () => {
       'Deals: 3',
       tx('restore.report.deleted.comments', { count: 1 }),
       tx('restore.report.deleted.files', { count: 2 }),
-      'Who deleted them and why is not known here. Ask the customer which of them a person asked to have deleted: those must not come back.',
+      'Who deleted the records and comments, and why, is not known here. Ask the customer which of them a person asked to have deleted: those must not come back.',
       tx('restoreRun.start.stayHelp'),
       tx('restoreRun.start.backHelp'),
       tx('restoreRun.start.some'),
@@ -518,6 +518,17 @@ describe('what was deleted since', () => {
     ]) {
       expect(part).toContain(words);
     }
+  });
+
+  it('never says that files can stay deleted', async () => {
+    await open(preview(deleted(0, 0, 2)));
+    const report = one('[data-slot="report-deleted"]');
+    expect(report).toContain(tx('restore.report.filesAsk'));
+    expect(report).not.toContain(tx('restore.report.deletedAsk'));
+    await ask();
+    const part = one('[data-slot="start-deleted"]');
+    expect(part).toContain(tx('restoreRun.start.filesHelp'));
+    expect(part).not.toContain(tx('restore.report.deletedAsk'));
   });
 
   it('asks for what the preview does not know, as if there was some', async () => {
@@ -924,6 +935,7 @@ describe('the report', () => {
       report('deleted.comments', 2),
       report('deleted.files', 1),
       tx('restore.report.deletedAsk'),
+      tx('restore.report.filesAsk'),
       tx('restore.report.deletedChoice'),
       'rec-3',
       'com-2',
@@ -1004,6 +1016,16 @@ describe('the report', () => {
     expect(one('[data-slot="report-kept"]')).toBe(
       `${tx('restore.report.keptDeletedNone')}${tx('restore.report.keptCommentsNone')}`,
     );
+  });
+
+  it('asks nothing more about deleted things once the restore was started', async () => {
+    // Before the exchange nothing is kept yet, but the choice is made.
+    await draw(FULL, false);
+    const part = one('[data-slot="report-deleted"]');
+    expect(part).toContain(report('deleted.records', 3));
+    for (const key of ['deletedAsk', 'filesAsk', 'deletedChoice']) {
+      expect(part).not.toContain(tx(`restore.report.${key}`));
+    }
   });
 
   it('lists the first ids of very many and says how many are left out', async () => {

@@ -59,7 +59,6 @@ export function DeletedReport({
   const along = numberOf(report.keptAlong);
   const comments = numberOf(report.keptComments);
   if (deleted === null && kept === null && comments === null) return null;
-  const any = deleted !== null && (asksDeleted(deleted) || asksFiles(deleted));
   const over = kept !== null || comments !== null;
   return (
     <Section title={t('restore.report.deletedTitle')} slot="report-deleted">
@@ -85,10 +84,16 @@ export function DeletedReport({
           )}
         </div>
       ) : null}
+      {/* Before the start only: in a restore that was started the choice is made. */}
       {preview && deleted !== null && asksDeleted(deleted) ? (
-        <p className="m-0">{t('restore.report.deletedChoice')}</p>
+        <>
+          <p className="m-0">{t('restore.report.deletedChoice')}</p>
+          <p className="m-0">{t('restore.report.deletedAsk')}</p>
+        </>
       ) : null}
-      {any && !over ? <p className="m-0">{t('restore.report.deletedAsk')}</p> : null}
+      {preview && deleted !== null && asksFiles(deleted) ? (
+        <p className="m-0">{t('restore.report.filesAsk')}</p>
+      ) : null}
       {over && deleted !== null && asksFiles(deleted) ? (
         <p className="m-0">{t('restore.report.filesAgain')}</p>
       ) : null}

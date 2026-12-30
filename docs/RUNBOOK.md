@@ -2138,24 +2138,31 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
 `tenants.restore`; `support` does not.
 
 **On the screen** (track TUI19): the customer's tab "Restore" (`/tenants/<id>?tab=restore`) has "Allow
-restoring for this customer" (point 1), the moment and reason with "Show what would change" (point 3), a part
-of the report (point 4), the start with the typed subdomain and the two choices about access (point 5),
-progress by phase, cancel before the swap (point 6), past runs and their undo point (point 8). It does not
-offer to switch the feature off while the newest run has not ended. The customer's plan tab can still switch
-it off then: do not. A run in `needs_command` is still finished by the command of point 7; the screen shows it.
+restoring for this customer" (point 1), the moment and reason with "Show what would change" (point 3), the
+report (point 4), the start (point 5), progress by phase, cancel before the swap (point 6), past runs and their
+undo point (point 8). It does not offer to switch the feature off while the newest run has not ended. The
+customer's plan tab can still switch it off then: do not. A run in `needs_command` is still finished by the
+command of point 7; the screen shows it.
 
-**What the screen does not do yet: read the whole report by procedure before every start.**
+The start asks for the subdomain and for what the preview makes necessary. Nothing is chosen or ticked
+beforehand, and what was deleted has to be answered before anything is sent:
 
-- It does not show these parts of the report: `deleted`, `changedRecords`, `links`, and of `access` the parts
-  `roleDefinitionsChanged`, `orgUnitsChanged`, `configAccessChanged` and `giveBack`. It can say "The preview
-  found nobody whose access changes" although roles, org units or pages get wider rights back. Read them with
-  `tenantRestore.get` (`{ runId }`) before you tick "I have read who loses or gets access"; the command
-  `status` prints numbers only.
-- It cannot send `keepDeleted` or `confirmDeleted`. When `deleted` names a record, a comment or a file, the
-  start is refused there with "Nothing was saved. Look at the marked fields." and no field is marked
-  (`deleted_review_required`). Start from the same preview with `tenantRestore.start` or the command of
-  point 5; the screen then shows that run like every other.
-- A refused start that says "The change was not saved. Try again." can be `preview_used`: make a new preview.
+- Records or comments were deleted since: "They stay deleted" (`keepDeleted: "all"`) or "They come back"
+  (`confirmDeleted: true`), for all of them together. Ask the company first (point 4). To keep only some of
+  them deleted, start from the same preview with the command of point 5, with `--keep-deleted <id,id>` for
+  those and `--confirm-deleted` for the others, which come back (without it: `deleted_review_required`), and
+  `--confirm-access-changes` when access changes. The report on the screen lists the first 200 ids of each
+  kind, `tenantRestore.get` up to 10,000.
+- Files were taken off a record: they come back whatever is chosen, and that has a tick of its own
+  (`confirmDeleted: true`). Have those that must not return taken off again right after the restore.
+- Roles, groups or units of people, what a role may do, org units, pages and the like change back: the screen
+  lists them and has the tick "I have read whose access changes, and what" (`confirmAccessChanges: true`);
+  without the tick the server refuses. Org units, and people who are no members now, have no name there:
+  `tenantRestore.get` (`{ runId }`) gives their whole ids. Members who lose access, lowered roles and public
+  links that end are listed too, but the server asks no tick for them: read them.
+- "Give removed people their access back" (`restoreRemovedAccess: true`) is needed only when the workspace would
+  have no owner without it: the run then ends `no_owner_after`, nothing changed; start again from the same
+  preview with it. With it the screen names who gets what back (`access.giveBack`).
 
 1. **Switch the feature on for that tenant.** The feature `tenant_restore` is off for every
    tenant and every plan. In the admin app (or `overrides.setFeature` with

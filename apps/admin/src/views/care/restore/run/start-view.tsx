@@ -364,7 +364,7 @@ function DeletedPart({
     >
       <h3 className="m-0 text-sm font-bold">{t('restore.report.deletedTitle')}</h3>
       <DeletedCounts deleted={deleted} typeNames={typeNames} />
-      {asked.choice || asked.files ? <p className="m-0">{t('restore.report.deletedAsk')}</p> : null}
+      {asked.choice ? <p className="m-0">{t('restore.report.deletedAsk')}</p> : null}
       {asked.choice ? (
         <fieldset
           aria-describedby={said.choice ? 'restore-deleted-error' : undefined}
