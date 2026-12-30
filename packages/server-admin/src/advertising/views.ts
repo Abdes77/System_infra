@@ -6,12 +6,14 @@
 // what is another's: that throws. What a row holds in the wrong form is left out, never handed on,
 // and an error repeats no value, because it may be logged.
 import {
+  ALARM_KIND,
   PAUSE_CAUSES,
   PAUSE_ENDS,
   type REFUSALS,
   type SettingsView,
   settingsViewSchema,
   type TaskAbout,
+  type TaskList,
   type TaskRow,
 } from '@erp/api-contract-admin';
 import type { AdsTaskAnswer, AdsTaskFor, Json } from '@erp/db';
@@ -25,6 +27,7 @@ import {
   REQUIRED_MEMBERS,
   type SettingKey,
   settingOf,
+  TASKS,
   taskRule,
   taskText,
   trades,
@@ -104,6 +107,8 @@ export interface TaskFacts {
   tenant: Named | null;
   /** Who ended it; null: nobody, or it ended by itself. */
   doneBy: Named | null;
+  /** False: nobody looked for `request` and `about`, or the customer's data could not be read. */
+  requestRead: boolean;
   /** The customer's request at the task's platform; null: there is none. */
   request: {
     tenantId: string;
@@ -113,7 +118,7 @@ export interface TaskFacts {
     /** The name of the account with its marker; null: not known yet. */
     nameToType: string | null;
   } | null;
-  /** For a check: the trade or the Page as it stands now; null: none is named. */
+  /** For a check, and for the trade without a number: as it stands now; null: none is named. */
   about: (TaskAbout & { tenantId: string }) | null;
   /** The setting of that name, for the need of our own center. */
   centerCurrency: string | null;
@@ -127,11 +132,17 @@ const uuid = (value: unknown): string | null =>
 const whole = (value: unknown): number | null =>
   Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : null;
 
-/** What a check is about. */
-const CHECKS: Readonly<Record<string, TaskAbout['kind']>> = {
+/** What a task is about, where the customer's data says it. */
+const ABOUT: Readonly<Record<string, TaskAbout['kind']>> = {
   trade_check: 'trade',
+  trade_value: 'trade',
   page_check: 'page',
 };
+export const aboutKindOf = (code: string): TaskAbout['kind'] | null =>
+  Object.hasOwn(ABOUT, code) ? (ABOUT[code] ?? null) : null;
+/** Without what it is about there is nothing to say yes or no to. */
+const isCheck = (code: string): boolean => code === 'trade_check' || code === 'page_check';
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const ENDED_ELSEWHERE = {
   'deposits.settle': 'settle_deposit',
   'deposits.writeOff': 'write_off',
@@ -148,9 +159,9 @@ export function taskRowOf(facts: TaskFacts): TaskRow {
   }
 
   const rule = taskRule(task.code);
-  const kind = CHECKS[task.code];
+  const kind = aboutKindOf(task.code);
   const about =
-    kind !== undefined && facts.about?.kind === kind
+    kind !== null && facts.about?.kind === kind
       ? { kind, id: facts.about.id, label: facts.about.label }
       : null;
   const whyNot = ((): Refusal | null => {
@@ -159,13 +170,16 @@ export function taskRowOf(facts: TaskFacts): TaskRow {
     if (task.for === 'tenant') return 'for_customer';
     if (!rule.hand) return 'ends_by_itself';
     if (rule.endedBy !== null) return ENDED_ELSEWHERE[rule.endedBy];
-    if (kind !== undefined && about === null) return 'nothing_to_check';
+    if (isCheck(task.code) && about === null) {
+      return facts.requestRead ? 'nothing_to_check' : 'not_read';
+    }
     return facts.mayManage ? null : 'no_right';
   })();
 
   const param = (name: string): Json | undefined =>
     Object.hasOwn(task.params, name) ? task.params[name] : undefined;
   const missing = param('missing');
+  const month = task.code === 'invoice_mismatch' ? param('month') : null;
   const why = task.code === 'close_by_hand' ? listed(['spending', 'unread'], param('why')) : null;
   // The one figure of money in a task is in whole units, of the center's currency.
   const units = task.code === 'center_empty' ? whole(param('needUnits')) : null;
@@ -198,6 +212,7 @@ export function taskRowOf(facts: TaskFacts): TaskRow {
     ).map((member) => ({ member, label: managedText(`member.${member}`) })),
     why,
     whyText: why && managedText(`close_by_hand.${why}`),
+    month: typeof month === 'string' && MONTH.test(month) ? month : null,
     waiting: task.code === 'open_by_hand' ? whole(param('waiting')) : null,
     needMinor: need,
     ...currencyOf(need === null ? null : centerCurrency),
@@ -213,6 +228,16 @@ export function taskRowOf(facts: TaskFacts): TaskRow {
     note: task.note,
   };
 }
+
+/** Every kind of task by its short name; all alarms are one. */
+export const taskKindsOf = (): TaskList['kinds'] => [
+  ...Object.entries(TASKS).map(([code, rule]) => ({
+    code,
+    name: managedText(`task_name.${code}`),
+    for: rule.for,
+  })),
+  { code: ALARM_KIND, name: managedText('task_name.alarm'), for: 'staff' },
+];
 
 const answerText = (answer: AdsTaskAnswer | null) => managedText(`answer.${answer ?? 'done'}`);
 
@@ -278,7 +303,7 @@ export interface SettingsFacts {
 }
 
 /** A change of these wants `advertising.money` (Q41.1266): they let money move or accounts be made. */
-const MONEY_SETTINGS: readonly SettingKey[] = ['deposits', 'slots'];
+export const MONEY_SETTINGS: readonly SettingKey[] = ['deposits', 'slots'];
 
 /** TikTok's list as the job stored it, or null when it is not of its form. */
 function tradeListOf(stored: Json | undefined): SettingsView['tiktokTradeList'] {

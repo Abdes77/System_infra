@@ -1,0 +1,33 @@
+{
+ "step": "TADMS26b",
+ "at": "2026-12-30T03:31:27.070Z",
+ "exit": 0,
+ "seconds": 2793,
+ "files": 2567,
+ "tests": 113369,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "6ca99296025966332dd0a99390f7e24af6fa5fffad00c6a317f304ddfa85f2a4",
+ "code": {
+  "packages/api-contract-admin/src/advertising/managed.ts": "f2e246e89abff03f1cd75dc5116a6ba690462ed850268b771da822e140477950",
+  "packages/api-contract-admin/src/contract.ts": "b997d526526a7b165b31bf73cb5cdd0ae5db494a719a0f7dbb2055eb2c2cf166",
+  "packages/api-contract-admin/src/index.ts": "3f3be35b82295f206923c23b4a69585e6c63a09feed234c45424886261edd9dc",
+  "packages/api-contract-admin/test/advertising-managed.test.ts": "6179ff6e81372ffffb88589dab87fccd750cd56c1577471ea2e9493c85e82500",
+  "packages/api-contract-admin/test/contract.test.ts": "57bd63d08f4537835983139c9bc134b646de9c10069b7a57392332c70ace1c00",
+  "packages/server-admin/src/advertising/views.ts": "b27ac98485e20c251a71d7dfcdac4b7284b05e0cc508fdb325a5b5a2227b9723",
+  "packages/server-admin/src/audit.ts": "c714a2cfe3bd9e4a00e22a1fac1347604f80263586641635487558e8a2943204",
+  "packages/server-admin/src/procedures/advertising/managed.ts": "4088505b04bf9b6365798c462727e82779dc884aba860929f1165a742b2f137d",
+  "packages/server-admin/src/procedures/index.ts": "3caa3344c6ff6ef7841fdbf3dd15b80c076e3ab1078aa2e8c46ddbc6ce69b891",
+  "packages/server-admin/src/tenant-access.ts": "44224bcc2e29636df95bdea2966ab015ae0ba0d00e4bf45a5967adeb48b4565b",
+  "packages/server-admin/test/advertising/managed.test.ts": "c98f6d03b37aff00e1e257873e98d9070c327d26e9a9e16a53b1ecc1f02310c0",
+  "packages/server-admin/test/advertising/views.test.ts": "a18a86ba0faf247d509fe71b0626210e2649235a74a49840e5d42e935294449a",
+  "packages/server-admin/test/coverage.test.ts": "219ba936a089ffb2ab2dafe09ec1f39ac07e886dd49fca34f9fa559def5dbc89",
+  "packages/server-admin/test/gate/gate.test.ts": "7bc2efd10b5a0c146f44392a3413926a2b6c1c8c69e948eadbe14450847e6068",
+  "packages/server-admin/test/overrides/no-record-data.test.ts": "bbd863a9dfcdd31230ffbed6df8b3981541742a1a911e14e792be6b949ce1dea",
+  "packages/server-admin/test/tenant-access/logged.test.ts": "f597244bf2b9db1a915180a5088542cc249237fa1f0a65b1313ec5eb80aadf1a",
+  "packages/server/src/advertising/managed/account-name.ts": "0aba81218483e2f37da2017d026831d469ba50cf9bf707f93bd93b9a17fe0ba1",
+  "packages/server/src/advertising/managed/locales/en.json": "3ee48a27caf651f77df5c4c751e275b43cb91a536f619c567577fda29f19ce19",
+  "packages/server/src/index.ts": "e5196239ef61f65b6c0f50524ad0cc29c97374650a4b1504b5ffe3c6e68f6ef5",
+  "packages/server/test/advertising/managed/account-name.test.ts": "d7d5c149256ca1fea7b16e9ddc0adfbf45a39e0d21ec88265253414293b7452d"
+ }
+}

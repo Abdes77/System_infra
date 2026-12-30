@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T23:20:37Z",
   "runner": "01Mqro95ZhURtHqgm8rmfFqK",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADMS26b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "988f267b7764187d2f3c93eb79c0e3e480dbabf3",
+    "issued": false,
+    "issued_at": "2026-12-30T03:31:03Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADMS02b": {
       "status": "done",
@@ -429,7 +438,10 @@
     },
     "TADMS26b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/server-admin packages/api-contract-admin"
+      ]
     },
     "TADMS20d": {
       "status": "done",

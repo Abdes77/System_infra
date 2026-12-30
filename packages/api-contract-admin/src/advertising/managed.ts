@@ -1,6 +1,6 @@
 // What staff are told about managed advertising accounts (Q41.1266, Q41.1262; TADM contract section
-// 6, points 30, 31, 33 and 37): the shapes of the answers of `advertising.*` and
-// `managedSettings.*`, and no procedure. A member may be added, none renamed or removed.
+// 6, points 30, 31, 33 and 37): the shapes of the answers of `advertising.*`, and at the end the
+// procedures. A member may be added, none renamed or removed.
 //
 // Each answer is complete for a screen: names beside ids, `<member>Text` beside each code (null
 // together with it), the currency and its digits beside amounts, and for what can be done whether it
@@ -8,7 +8,9 @@
 // not known is null and never 0. Instants are ISO texts in UTC; a day and a month are of
 // `timeZone`, the account's. No member holds a credential, a lead or the words of a platform, and no
 // answer to a customer uses these shapes.
+import { ERRORS } from '@erp/api-contract';
 import { z } from 'zod';
+import { adminProcedure } from '../meta.ts';
 import { ADVERTISING_MANAGER_PLATFORMS, advertisingManagerPlatformSchema } from './managers.ts';
 
 // ---------- the codes ----------
@@ -87,6 +89,8 @@ export const REFUSALS = [
   'done',
   'not_found',
   'changed',
+  /** The customer's database did not answer, or is being deleted: nobody looked. */
+  'not_read',
   // of a task
   'ends_by_itself',
   'for_customer',
@@ -387,7 +391,10 @@ export type AccountEntry = z.infer<typeof accountEntrySchema>;
 
 // ---------- tasks ----------
 
-/** The trade or the Page that a check is about, as it stands now. An answer gives it back as it is. */
+/**
+ * The trade or the Page that a check is about, as it stands now. An answer gives it back as it is. For
+ * `trade_value` the trade that has no number.
+ */
 export const taskAboutSchema = z.strictObject({
   kind: z.enum(['trade', 'page']),
   id: text.max(200),
@@ -424,6 +431,8 @@ export const taskRowSchema = row({
   /** Why it must be closed by hand. */
   why: z.enum(['spending', 'unread']).nullable(),
   whyText: text.nullable(),
+  /** The month of the invoice that does not fit. */
+  month: month.nullable(),
   /** How many requests wait. */
   waiting: count.nullable(),
   /** What all customers' accounts together need for the next day at our own center. */
@@ -703,7 +712,7 @@ const setting = <S extends z.ZodType>(value: S) =>
     ...act,
   });
 
-/** The answer of `managedSettings.get`. */
+/** The answer of `advertising.managedSettings.get`. */
 export const settingsViewSchema = z.strictObject({
   /** Beside `opening` and `deposits`: both can be on while this refuses. */
   spendingRefused,
@@ -751,3 +760,93 @@ export const settingsViewSchema = z.strictObject({
     .nullable(),
 });
 export type SettingsView = z.infer<typeof settingsViewSchema>;
+
+// ---------- the procedures ----------
+
+/** What `code` of `tasks.list` takes for every alarm at once; one alarm is `alarm_<code>`. */
+export const ALARM_KIND = 'alarm';
+
+const taskListInputSchema = z.strictObject({
+  for: z.enum(['staff', 'tenant']).optional(),
+  code: z
+    .string()
+    .regex(/^[a-z][a-z0-9_]{0,63}$/)
+    .optional(),
+  platform: advertisingManagerPlatformSchema.optional(),
+  tenantId: id.optional(),
+  state: z.enum(['open', 'done']).default('open'),
+  /** The `nextCursor` of the page before, with the same filters. */
+  cursor: z.string().max(200).nullish(),
+});
+
+/** The answer of `advertising.tasks.list`. */
+export const taskListSchema = z.strictObject({
+  /** The oldest first, at most 100. */
+  tasks: z.array(taskRowSchema),
+  nextCursor: z.string().nullable(),
+  /** Every kind of task by a short name, for the filter: `code` is what the input takes. */
+  kinds: z.array(z.strictObject({ code: text, name: text, for: z.enum(['staff', 'tenant']) })),
+});
+export type TaskList = z.infer<typeof taskListSchema>;
+
+const tasks = {
+  /**
+   * The tasks of all customers. `about` and what the customer's request says (`accountId`,
+   * `externalId`, `nameToType`) are read for open tasks of staff; one that could not be read says
+   * `not_read` where the answer hangs on it, and the list is answered all the same. Each customer
+   * whose data is read gets the row `staff_access.advertising_read` in its own log.
+   */
+  list: adminProcedure('advertising.read').input(taskListInputSchema).output(taskListSchema),
+  /**
+   * Asks the customer for one of two things. One that is asked for already is only counted again.
+   * `VALIDATION` `not_at_platform` (path `platform`): the platform wants no consent for a page, or
+   * asks for it in another way.
+   */
+  add: adminProcedure('advertising.manage')
+    .input(
+      z.strictObject({
+        tenantId: id,
+        platform: advertisingManagerPlatformSchema,
+        code: z.enum(['verification', 'page_access']),
+      }),
+    )
+    .output(z.object({ ok: z.literal(true) })),
+};
+
+const settingKeySchema = settingsViewSchema.shape.settings.keyof();
+
+/** The data of the `CONFLICT` of `managedSettings.set`: what holds now, and the version to give back. */
+export const settingConflictSchema = z.strictObject({
+  reason: z.literal('changed_since'),
+  value: z.unknown(),
+  version: count,
+});
+
+const managedSettings = {
+  get: adminProcedure('advertising.read').output(settingsViewSchema),
+  /**
+   * Replaces one setting whole. `deposits` and `slots` want `advertising.money` too, which the
+   * handler asks for: `FORBIDDEN`. `version` is the one of `get`, 0 while nothing is stored.
+   * `VALIDATION` names the member of `value` by its path (`value` for the whole).
+   */
+  set: adminProcedure('advertising.manage')
+    .errors({ CONFLICT: { ...ERRORS.CONFLICT, data: settingConflictSchema } })
+    .input(
+      z.strictObject({
+        key: settingKeySchema,
+        value: z.unknown(),
+        version: count.max(2_147_483_647),
+      }),
+    )
+    .output(
+      z.strictObject({
+        key: settingKeySchema,
+        version: count,
+        /** Trades that staff no longer look at first, after a new list `heldTrades`. */
+        freedTrades: z.array(z.strictObject({ key: text, label: text })),
+      }),
+    ),
+};
+
+/** Of the router `advertising`; other tracks add their own members beside these. */
+export const managedAdvertising = { tasks, managedSettings };

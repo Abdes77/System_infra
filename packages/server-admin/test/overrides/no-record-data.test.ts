@@ -313,6 +313,12 @@ describe('no record data in a staff answer', () => {
         refreshToken: 'x',
       },
       'advertisingManagers.check': { platform: 'nr-no-such-platform' },
+      // The tasks of this tenant alone, and two refused writes: Google has no page to give access to,
+      // and a setting of the wrong form, because every file shares the settings.
+      'advertising.tasks.list': { tenantId },
+      'advertising.tasks.add': { tenantId, platform: 'google', code: 'page_access' },
+      'advertising.managedSettings.get': undefined,
+      'advertising.managedSettings.set': { key: 'opening', value: SENTINEL, version: 0 },
       'limits.report': { days: 7 },
       // Presets of module settings hold no record data; `set` names no declared module and is
       // refused, `remove` of a value that is not there and `assign` succeed.

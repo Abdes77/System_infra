@@ -4,6 +4,12 @@ import { adminContract } from '@erp/api-contract-admin';
 import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
 import {
+  advertisingManagedSettingsGet,
+  advertisingManagedSettingsSet,
+  advertisingTasksAdd,
+  advertisingTasksList,
+} from './advertising/managed.ts';
+import {
   advertisingManagersCheck,
   advertisingManagersList,
   advertisingManagersSetCredential,
@@ -321,6 +327,10 @@ export const implemented: Tree = {
     list: advertisingManagersList,
     setCredential: advertisingManagersSetCredential,
     check: advertisingManagersCheck,
+  },
+  advertising: {
+    tasks: { list: advertisingTasksList, add: advertisingTasksAdd },
+    managedSettings: { get: advertisingManagedSettingsGet, set: advertisingManagedSettingsSet },
   },
 };
 

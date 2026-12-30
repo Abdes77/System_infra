@@ -38,6 +38,7 @@ import {
   scratchQueue,
   withConn,
 } from '@erp/db/testing';
+import { putAdsTask } from '@erp/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { staffAuditScope } from '../../src/audit.ts';
 import { ensureStaffUser } from '../../src/auth/index.ts';
@@ -362,6 +363,7 @@ const MOVED = [
   'procedures/record-storage.ts',
   'procedures/totals-rollups.ts',
   'procedures/experiments.ts',
+  'procedures/advertising/managed.ts',
 ];
 
 /**
@@ -589,7 +591,7 @@ describe('the source guard', () => {
     expect(OPENER.test(store)).toBe(false);
   });
 
-  it('the seven moved files name no tenant opener at all, comments and imports included', () => {
+  it('the moved files name no tenant opener at all, comments and imports included', () => {
     for (const rel of MOVED) {
       const file = files.find((f) => f.rel === rel);
       expect(file, rel).toBeDefined();
@@ -1081,6 +1083,30 @@ const CASES: Case[] = [
     role: 'client',
     input: () => ({ tenantId: a.tenantId, testId: newId(), reason: 'a logged stop' }),
   },
+  // Two tasks of staff at tenant A, each of which needs the request: it is opened once.
+  {
+    procedure: 'advertising.tasks.list',
+    access: 'advertising_read',
+    role: 'admin',
+    input: async () => {
+      for (const code of ['trade_check', 'page_check'] as const) {
+        await putAdsTask({
+          tenantId: a.tenantId,
+          platform: 'google',
+          code,
+          params: null,
+          now: new Date().toISOString(),
+        });
+      }
+      return { tenantId: a.tenantId };
+    },
+  },
+  {
+    procedure: 'advertising.tasks.add',
+    access: 'advertising_write',
+    role: 'admin',
+    input: () => ({ tenantId: a.tenantId, platform: 'google', code: 'verification' }),
+  },
 ];
 
 describe('each moved procedure logs in its tenant first', () => {
@@ -1173,6 +1199,12 @@ describe('while the deletion of the tenant runs', () => {
         expect(results.find((o) => o.tenantId === a.tenantId)?.code).toBe('CONFLICT');
       } else if (procedure === 'rollouts.rollback') {
         expect(res.data).toMatchObject({ rolledBack: 0, refused: [{ tenantId: a.tenantId }] });
+      } else if (procedure === 'advertising.tasks.list') {
+        // The list is of every customer: this one's rows say that nobody could look.
+        expect(res.status, JSON.stringify(res.data)).toBe(200);
+        const { tasks } = res.data as { tasks: { for: string; whyNot: string | null }[] };
+        const ofStaff = tasks.filter((task) => task.for === 'staff');
+        expect(ofStaff.map((task) => task.whyNot)).toEqual(['not_read', 'not_read']);
       } else {
         expect(res.status, JSON.stringify(res.data)).toBe(409);
         expect(res.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'deletion_running' } });

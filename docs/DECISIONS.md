@@ -12270,3 +12270,12 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TADMS24a (review): LinkedIn is closed from day 35 also when it is not usable, until a closing was accepted, because nobody closes it before and its look would have no end; at TikTok "not usable" still means that leaving closed it. This replaces the first half of the builder's line on `closeAccount`.
 - TADMS24a (review): a closing is sent again when the look still goes on 4 days after an accepted one and the figures show any spending, because `ads_watch_note` then waits for another accepted closing.
 - TADMS24a (review): a first day more than one ahead of today makes the reading not whole, and a cursor more than 24 hours ahead is forgotten: both come from a wrong clock.
+- TADMS26b: a change of `deposits` or `slots` wants `advertising.manage` at the gate and `advertising.money` in the handler, because a contract names one permission; money without manage changes nothing, and the view says so.
+- TADMS26b: a customer's database is opened for the list only for open tasks of staff that need its request, once for each customer on the page; one that cannot be read leaves the list whole and its checks say `not_read`.
+- TADMS26b: `tasks.add` refuses `page_access` for Google, Microsoft and TikTok: the first two have no page to give access to, TikTok's account is linked by an invitation.
+- TADMS26b: `setAt` of a setting is the instant of the staff audit row of the same version and person, else null, because the table keeps no instant.
+- TADMS26b: the staff audit row of a setting holds the new value, except for `ourAddress` and `ourLegalName`, where it says only that they were set.
+- TADMS26b: `trade_value` names its trade in `about` as the checks do, because staff cannot look up a number without it; its answer does not hang on it.
+- TADMS26b: the name of an account is the legal name without brackets and control characters, then the marker, 90 characters at most and never cut inside the marker.
+- TADMS26b (review): attack case M7-12 gives way: the name to type stands in `accounts.get` and in `tasks.list`, because the spec's list of staff screens names it for the tasks and Q41.1226 says nowhere "only".
+- TADMS26b (review): `nameToType` in the list of tasks is null when only Stripe knows the legal name, because a list asks no outside service.

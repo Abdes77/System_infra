@@ -7,6 +7,7 @@ export {
   type AccountDetail,
   type AccountEntry,
   type AccountRow,
+  ALARM_KIND,
   accountDetailSchema,
   accountEntrySchema,
   accountRowSchema,
@@ -31,11 +32,14 @@ export {
   PROTECTIONS,
   REFUSALS,
   type SettingsView,
+  settingConflictSchema,
   settingsViewSchema,
   TASK_ANSWERS,
   type TaskAbout,
+  type TaskList,
   type TaskRow,
   taskAboutSchema,
+  taskListSchema,
   taskRowSchema,
 } from './advertising/managed.ts';
 export {

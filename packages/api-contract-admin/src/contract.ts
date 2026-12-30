@@ -6,6 +6,7 @@
 import { AI_BUILDER_DESCRIPTION_MAX, aiBuilderProposalSchema, schemas } from '@erp/api-contract';
 import { BUILDER_FOCUSES } from '@erp/config';
 import { z } from 'zod';
+import { managedAdvertising } from './advertising/managed.ts';
 import { advertisingManagers } from './advertising/managers.ts';
 import { finder } from './finder.ts';
 import { adminProcedure } from './meta.ts';
@@ -2245,5 +2246,7 @@ export const adminContract = {
   experiments,
   finder,
   advertisingManagers,
+  /** Each track that has staff procedures of advertising spreads its own members here. */
+  advertising: { ...managedAdvertising },
 };
 export type AdminContract = typeof adminContract;

@@ -3680,6 +3680,8 @@ The runners open the tenant themselves (`getTenantDb`).
 | `totals_write` | `totalsRollups.create`, `rebuild`, `setEnabled` |
 | `tests_read` | `experiments.list`, `get`, `events` with a tenant |
 | `tests_write` | `experiments.create`, `start`, `setShares`, `stop` with a tenant |
+| `advertising_read` | `advertising.tasks.list`, in each tenant of the page whose request a task of staff needs |
+| `advertising_write` | `advertising.tasks.add` |
 
 `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
 that opens a tenant database. These write no such row, and why:

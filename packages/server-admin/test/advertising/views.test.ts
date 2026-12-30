@@ -77,6 +77,7 @@ const factsOf = (code: string, { task, ...over }: Over = {}): TaskFacts => ({
   },
   tenant: { id: T1, name: 'Bakery GmbH' },
   doneBy: null,
+  requestRead: true,
   request: {
     tenantId: T1,
     platform: 'tiktok',
@@ -149,6 +150,22 @@ describe('taskRowOf', () => {
     expect(of('deposit_unclear').depositId).toBe(OTHER);
   });
 
+  it('the month of an invoice that does not fit, and of no other task', () => {
+    const month = (code: string, value: Json) =>
+      view(factsOf(code, { task: { params: { month: value } } })).month;
+    expect(month('invoice_mismatch', '2027-02')).toBe('2027-02');
+    expect(month('compare_invoices', '2027-02')).toBeNull();
+    for (const bad of ['2027-13', 'February', 202702, null, ['2027-02'], '2027-02\n']) {
+      expect(month('invoice_mismatch', bad)).toBeNull();
+    }
+  });
+
+  it('the trade without a number is named, and the answer does not hang on it', () => {
+    const about = CHECKS.trade_check ?? null;
+    expect(view(factsOf('trade_value', { about })).about?.id).toBe('locksmith');
+    expect(view(factsOf('trade_value', { requestRead: false })).mayAct).toBe(true);
+  });
+
   it.each([
     ['EUR', 1200, 120_000, 2],
     ['JPY', 1200, 1200, 0],
@@ -180,6 +197,9 @@ describe('taskRowOf', () => {
   it('a check without a trade or a Page is not answered', () => {
     for (const code of ['trade_check', 'page_check']) {
       expect(view(factsOf(code)).whyNot).toBe('nothing_to_check');
+      // Nobody looked: that is another answer.
+      const unread = view(factsOf(code, { requestRead: false, request: null }));
+      expect(unread).toMatchObject({ mayAct: false, whyNot: 'not_read' });
     }
     // A Page is no answer to the question about a trade.
     const about = CHECKS.page_check ?? null;
@@ -265,7 +285,16 @@ describe('a column of text comes out in its own member only', () => {
     const only = (over: Over, member: string) =>
       expect(new Set(at({ request: null, ...over }))).toEqual(new Set([member]));
 
-    const names = ['accountId', 'depositId', 'changeId', 'chargeId', 'missing', 'why', 'waiting'];
+    const names = [
+      'accountId',
+      'depositId',
+      'changeId',
+      'chargeId',
+      'missing',
+      'why',
+      'waiting',
+      'month',
+    ];
     const params = Object.fromEntries([...names, 'needUnits', 'x'].map((name) => [name, evil]));
     expect(at({ request: null, task: { params } })).toEqual([]);
     expect(at({ request: null, task: { params: { missing: [evil] } } })).toEqual([]);
@@ -405,6 +434,7 @@ describe('settingsViewOf', () => {
 describe('the texts', () => {
   it.each<[string, readonly string[]]>([
     ['platform', MANAGED_PLATFORMS],
+    ['task_name', [...Object.keys(TASKS), 'alarm']],
     ['member', DETAIL_MEMBERS],
     ['source', ['tenant', 'staff', 'entity', 'stripe', 'knowledge']],
     ['account_state', ACCOUNT_STATES],

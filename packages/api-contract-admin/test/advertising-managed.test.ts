@@ -33,6 +33,7 @@ import {
   settingsViewSchema,
   type TaskRow,
   taskAboutSchema,
+  taskListSchema,
   taskRowSchema,
 } from '../src/index.ts';
 
@@ -112,6 +113,7 @@ const taskRow: TaskRow = {
   missing: [],
   why: null,
   whyText: null,
+  month: null,
   waiting: null,
   needMinor: null,
   currency: null,
@@ -283,6 +285,12 @@ describe('a screen needs no second call', () => {
     ['the account', taskRowSchema, 'accountId externalId'],
     ['what to do, and since when', taskRowSchema, 'codeText openedAt lastAt count'],
     ['what is missing, and why it is to be done', taskRowSchema, 'missing.label whyText waiting'],
+    ['the month of an invoice', taskRowSchema, 'month'],
+    [
+      'a short name for each kind, for the filter',
+      taskListSchema,
+      'kinds.code kinds.name kinds.for',
+    ],
     ['the figure of our center', taskRowSchema, 'needMinor currency currencyDigits'],
     ['the link and the name to type', taskRowSchema, 'link nameToType'],
     ['how it may be ended', taskRowSchema, 'answers.answer answers.text mayAct whyNotText'],

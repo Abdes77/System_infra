@@ -12,6 +12,7 @@ import {
   STAFF_PERMISSIONS,
   STAFF_ROLES,
 } from '@erp/api-contract-admin';
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { READ_ONLY_PROCEDURES, type StaffAuditEntry } from '../src/audit.ts';
@@ -44,10 +45,18 @@ function sample(schema: Schema | null): unknown {
   }
 }
 
+/**
+ * The list of tasks opens the workspaces of the customers on its page, and the database is shared with
+ * the files that run beside this one: it is asked for a customer that nobody has.
+ */
+const INPUTS: Readonly<Record<string, unknown>> = {
+  'advertising.tasks.list': { tenantId: newId() },
+};
+
 const procedures = contractToJson(adminContract).procedures.map((p) => ({
   path: p.path,
   meta: p.meta as unknown as AdminMeta,
-  input: sample(p.input as Schema | null),
+  input: INPUTS[p.path] ?? sample(p.input as Schema | null),
 }));
 
 /** The dotted paths of the procedures that have a handler. */
