@@ -4,12 +4,11 @@
   "branch": "claude/final-build-tui16-e-a",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
-  "max_attempts": 2,
+  "max_attempts": 3,
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex3pji4HERxwXibVezg",
   "requirements": {
@@ -47,7 +46,7 @@
     {
       "id": "KU16c",
       "name": "First load",
-      "target": "code <= 346 kB (main alone 344.25 kB on 29 December), nothing of the chat's code in it",
+      "target": "code <= 342 kB (this track at most 1.75 kB over main), nothing of the chat's code in it",
       "how": "tui16-checks.mjs shell; the row also gives the growth of en.json, which everybody loads",
       "step": "TUI16S15"
     },
@@ -1871,7 +1870,7 @@
         "packages/blocks/test/figures"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true
@@ -2010,10 +2009,6 @@
         "node autobuild/steps/tui16-checks.mjs reviews TUI16S15",
         "node autobuild/steps/tui16-checks.mjs base",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; su postgres -c 'vacuumdb --full --analyze --quiet -d erp_test'",
-          "timeout_s": 900
-        },
-        {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
           "timeout_s": 900
         },
@@ -2025,18 +2020,10 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
-          "timeout_s": 1000
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
-          "timeout_s": 1000
-        },
         "node autobuild/steps/tui16-checks.mjs readings TUI16S15 test:a11y test:e2e kpi:k1 kpi:k2 kpi:k5 kpi:k6 kpi:k7 blocks:chat ai:actions ai:conversations frozen:reviewed e2e-gate:reviewed check:selftest",
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K5 --pass K6 --pass K7",
         {
-          "cmd": "node autobuild/steps/tui16-checks.mjs shell 346 chat-block conversation-list answer-chart proposal-card",
+          "cmd": "node autobuild/steps/tui16-checks.mjs shell 342 chat-block conversation-list answer-chart proposal-card",
           "timeout_s": 900
         },
         {

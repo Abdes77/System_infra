@@ -23,7 +23,7 @@
 //   readings <step> <id>...    recorded suites passed and are newer than the last product code
 //   selftest                   the cases `awaited` and `titles` must tell apart
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 
@@ -290,6 +290,10 @@ function seconds() {
   const out = at(`.tmp/${step}-browser.json`);
   writeFileSync(out, '');
   const r = run('pnpm', ['test:e2e', ...specs, '--reporter=list,json'], { PLAYWRIGHT_JSON_OUTPUT_NAME: out });
+  if (r.status !== 0 && existsSync(at('.tmp/test-results'))) {
+    // The gate runs a red check a second time, and that run empties the folder: what the page showed is kept.
+    cpSync(at('.tmp/test-results'), at(`.tmp/${step}-red-${Date.now()}`), { recursive: true });
+  }
   if (r.status !== 0) stop(`${specs.join(', ')}: exit ${r.status}\n${`${r.stdout}${r.stderr}`.slice(-4000)}`);
   const { suites, stats, config } = JSON.parse(readFileSync(out, 'utf8'));
   const all = (s) => [...(s.specs ?? []), ...(s.suites ?? []).flatMap(all)];
