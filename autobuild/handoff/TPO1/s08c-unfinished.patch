@@ -1,7 +1,7 @@
 From 17a4855138c8c72ad4149a310a0cfd70b84bb860 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 10:55:03 +0000
-Subject: [PATCH] TPO1S08c: build
+Subject: [PATCH 1/2] TPO1S08c: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -2019,6 +2019,787 @@ index 0000000000..5a36328381
 +      );
 +      expect(row?.warned_at).toBeNull();
 +    });
++  });
++});
+-- 
+2.43.0
+
+
+From 0e73d801aa15ae7915ea0eeb079a17274f356bec Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 11:06:43 +0000
+Subject: [PATCH 2/2] TPO1S08c: review
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S08c.review.md          | 53 ++++++++++++
+ docs/DECISIONS.md                             |  3 +
+ docs/HOWTO.md                                 |  3 +-
+ .../server/src/jobs/notifications-deliver.ts  |  1 +
+ packages/server/src/notifications/kinds.ts    | 16 +++-
+ packages/server/src/notifications/render.ts   | 21 +++--
+ packages/server/src/posts/channels/answer.ts  |  4 +-
+ packages/server/src/posts/channels/names.ts   | 14 ++-
+ packages/server/src/posts/channels/tell.ts    |  4 +-
+ .../server/src/procedures/notifications.ts    |  2 +-
+ .../server/test/notifications/deliver.test.ts | 34 +++++++-
+ .../server/test/notifications/render.test.ts  | 25 ++++--
+ packages/server/test/posts/channels.test.ts   |  9 +-
+ packages/server/test/posts/down.test.ts       | 10 ++-
+ packages/server/test/posts/names.test.ts      | 85 +++++++++++++++++++
+ packages/server/test/posts/tell.test.ts       | 59 ++++++++++++-
+ .../test/procedures/notifications.test.ts     | 37 ++++++++
+ 17 files changed, 351 insertions(+), 29 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S08c.review.md
+ create mode 100644 packages/server/test/posts/names.test.ts
+
+diff --git a/autobuild/reports/TPO1S08c.review.md b/autobuild/reports/TPO1S08c.review.md
+new file mode 100644
+index 0000000000..7768937e94
+--- /dev/null
++++ b/autobuild/reports/TPO1S08c.review.md
+@@ -0,0 +1,53 @@
++# TPO1S08c, review
++
++Waiting for the database
++
++Verify: not run, `names.test.ts`, `render.test.ts`, `kinds.test.ts`, `connectors/send/importers.test.ts`, `posts/expiry-writers.test.ts` and `tools/test/vitest-projects.test.ts` (508 passed), the parts without a database of `tell.test.ts` (13), `down.test.ts` (5), `channels.test.ts` (33) and `connection-down.test.ts` (7), `tsc --noEmit` in `packages/server`, `biome check` on the changed files, and of `tools/checks`: `no-crm-code`, `imports`, `literal-text`, `notify-only`, `db-access`, `frozen`, `neutral-words`, `no-eval`, `record-tables`, `feature-keys`, `markers`, `claude-md`, `json-types`, `layout`, `owner-docs`
++
++First half: read, and attacked without a database. No SQL of this step, and none of mine, has met PostgreSQL. What is said of rows and locks is from reading alone.
++
++## Found and changed
++
++1. **Serious: a channel's name reached people without the right.** The names were read for everybody who opened the notice or got its e-mail: who only manages members, who pays, a later author, and somebody whose right had been taken away since. The list of the channels refuses all of them. The render functions now take the rights of who reads, from the request and from the e-mail job. `posts/channels/names.ts` reads names only for who holds `customize` at that moment, else it reads nothing. Left out, no name is shown. Everybody else still gets the notice with the number of channels.
++   Files: `notifications/{kinds,render}.ts`, `procedures/notifications.ts`, `jobs/notifications-deliver.ts`, `posts/channels/names.ts`, a sentence in docs/HOWTO.md. Tests: new `posts/names.test.ts` (10 passed; with the check taken out 4 fail) and a case in `render.test.ts` have run. Cases in `tell.test.ts` (a right taken away after the notice), `procedures/notifications.test.ts` (the list) and `notifications/deliver.test.ts` (the e-mail) are owed.
++2. **Medium: an end of a sign-in could go untold.** The first word of a connection had the key `...:first`. When the channel that was told of is removed, its `warned_at` is no longer among the rows. A new channel on the same connection begins at `first` again, and at the next sign-in that key was used already: `notify` made nothing, at every look. The word is now `first:<connected_at>`. Case in `tell.test.ts`, owed.
++3. **Small: the same by a change of connection.** A channel that moved to another connection kept `warned_at`, so a word about the old sign-in could count as the 30 or the 7 of the new one. `put` in `posts/channels/answer.ts` clears it when the connection changes. Two cases in `channels.test.ts` extended, owed.
++4. **Small: a test of S08 had stopped proving something.** `down.test.ts` counts how often members are read, by `tenantAdmins` alone; posting now reads them by `readMembers`, so "no member is read for it" would have passed whatever posting read. It counts both now. Owed.
++5. Added, owed: a look (`tellEndsSoon`) and a refused renewal at once.
++
++## Read and attacked
++
++- **Who**: holders of `customize` first, then those of `manageMembers`, each once, cut at 200 after the two lists and the listeners are joined; `notify` cannot get one more. Listeners count only as members, and only for the channels that were turned.
++- **Told twice, or not at all**: our own connector sends `connections.oauth.failed` only where no `posts.channel.lost` was made in that very change; so also where this process never registered posting, where posting is off, and where no channel was active. A connector of another module always sends its own. No other module answers `told`. A restart rolls the first notice back with its change.
++- **Lock order**: connection, `integration_oauth`, channels by id. `tellEndsSoon` locks more channels than the answer before it, which would be a circle against somebody who locks all channels of the connection without its first two rows. Nobody does: a refusal and an answer take both, a removal and a disabling take the connection `for update`, which waits for the `for key share` of an answer, and `pause` and `set` take one channel.
++- **SQL**: columns and types against the migrations; `order by id` sorts the text of the id, which for ids in lower case is the order of the ids; `now()` of a change that waited can be older than the `warned_at` it then reads, which counts as told.
++- **Members**: read before the change, once, all roles in one read. An id that is no member, a role nobody published and a role of the portal give nothing, as one by one.
++
++## The builder's deviations
++
++- `tenantAdmins` with an optional third value: right. All other callers pass one or two, and none hands the function on as a callback. With two, the same reads in the same order: members, configuration, each one's roles, then who pays; the answer keeps the order of the members. The protected test of the store does need the store to ask this function.
++- Two functions in `tenant-admins.ts`: right, or the store and the hook would read the members twice.
++- Files outside "Owns": `connectors/down.ts` right (one optional member). `render.ts` and `subjectDetail` needed, but not as they were (finding 1).
++- `channelAudience` answers pairs: right. One read serves a whole run, and with people alone an author would hear of channels he has no post for.
++- `told` only where a notice was made: right, stricter than the brief, and it leaves fewer losses unheard.
++- `tellEndsSoon` with `network`, and no mark passed where nobody was told: right.
++
++Deviations: the key of `posts.channel.ends_soon` is `first:<connected_at>` and not `first` (finding 2, DECISIONS).
++Deviations: `posts/channels/answer.ts`, one column, outside "Owns" (finding 3, DECISIONS).
++
++Frozen files changed: none. Files of the `protect` list changed: none. Copied files: none. Unchanged tests loosened: none.
++
++## Owed (the second half)
++
++- The commands of the gate, the full verify left out. First whole: `packages/server/test/posts/tell.test.ts`, `down.test.ts`, `channels.test.ts`, `names.test.ts`, `packages/server/test/connectors/connection-down.test.ts`, `oauth-store.test.ts`, `packages/server/test/notifications/deliver.test.ts`, `packages/server/test/procedures/notifications.test.ts` (not in the gate's list; this review touches it). Then `packages/server/test/staff-access/many-members.test.ts`, `outbox-email.test.ts`, `packages/server/test/procedures/members-portal-roles.test.ts`.
++- The builder's planted faults, and four more: the rights not handed on by the list, and by the e-mail job; `first` without the sign-in; `warned_at` kept at another connection.
++- A throw-away run of an answer with `tellEndsSoon`, a refusal, a disabling and a pause at once, many times: no 40P01.
++
++Open points: everything under "Owed".
++Open points: `posts/names.test.ts` is a new test file; the count baseline is the session's.
++Open points: who only manages members is led to `/settings/post-channels`, which needs `customize`; the page (not built yet) has to say so in its state without the right.
++Open points: the notice counts all channels turned on the connection, so a later author learns how many there are, never which.
++Open points: the builder's own open points were looked at and stand as he describes them.
++For Fable: the builder's question about 5 seconds with thousands of administrators; a notice with an e-mail is one statement more for each person inside the change that marks the sign-in.
++Plan changes needed: TPO2: an author without `customize` gets the notice without names. When `mayReadPosts` answers, `namesInNotice` (`posts/channels/names.ts`) opens them to who may read a post, for the channels of his branch (`isYours`); `NotificationReader` then needs the reader's id beside `grants`.
++Plan changes needed: TPO1S09d: the key of the first word about an end is `posts.channel.ends_soon:<connection>:<30|7>:first:<connected_at>`.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 1742a000c7..f1829594b2 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -17977,6 +17977,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S08c: the end of a sign-in is taken from the channels of the network whose answer was just written: those of the other network on the same sign-in may still hold the end of the sign-in before, and would warn of an end that is over.
+ - TPO1S08c: a mark at which nobody was told (posting off, the notice switched off by all) counts as not passed and is told at a later look.
+ - TPO1S08c: a kind of notice about no record can add what its subject names when it is read (`subjectDetail`): the channels' names, a network's text, stand in no notice.
++- TPO1S08c: a channel's name in a notice is for who holds `customize` when he looks, as in the list of the channels; every other person who was told reads how many channels there are. Why: a loss is told to who only manages members and to who pays too, and a right can be gone since. TPO2 opens it for who may read a post, within his branch.
++- TPO1S08c: the first word about an end (`first` in its key) names the sign-in too: where the channel that was told of has gone, its `warned_at` is gone with it, and the next sign-in's first word would have had the key of the last one's, so nobody would have heard it.
++- TPO1S08c: a channel that gets another connection loses `warned_at`: that word was about the end of another sign-in, and would hide the end of this one.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
+diff --git a/docs/HOWTO.md b/docs/HOWTO.md
+index cbaff6795b..e0b16eba1c 100644
+--- a/docs/HOWTO.md
++++ b/docs/HOWTO.md
+@@ -1315,7 +1315,8 @@ and so on.
+    (lower case, dots allowed), the feature key it needs (a new key starts off, see "Add a feature
+    key"), the default channels, and optionally `authorText` (text a person writes, for example a
+    comment) and `link` (where the notification leads when it is about no record). `subjectDetail` adds
+-   a sentence about what the subject of such a kind names, read when somebody looks (a channel's name).
++   a sentence about what the subject of such a kind names, read when somebody looks (a channel's name),
++   and only as far as the rights of that reader go at that moment (`grants`).
+ 2. Add its texts to the server catalog `packages/server/src/notifications/locales/en.json`:
+    `<key>.title` (may hold `{record}`, `{actor}`, `{count}`), `<key>.title.noRecord` (shown when the
+    reader cannot see the record), `<key>.body` and `<key>.label` (the name in the settings page).
+diff --git a/packages/server/src/jobs/notifications-deliver.ts b/packages/server/src/jobs/notifications-deliver.ts
+index ebca4a10d3..ebe7690115 100644
+--- a/packages/server/src/jobs/notifications-deliver.ts
++++ b/packages/server/src/jobs/notifications-deliver.ts
+@@ -172,6 +172,7 @@ async function sendTo(ctx: JobContext, row: ClaimedRow): Promise<EmailResult> {
+     recipient.locale,
+     names,
+     ctx.tenantId,
++    recipient.access.grants,
+   );
+   try {
+     const link = await tenantLink(ctx.tenantId, `/inbox?n=${encodeURIComponent(row.id)}`);
+diff --git a/packages/server/src/notifications/kinds.ts b/packages/server/src/notifications/kinds.ts
+index 844cbccd79..7c16a15f1b 100644
+--- a/packages/server/src/notifications/kinds.ts
++++ b/packages/server/src/notifications/kinds.ts
+@@ -3,6 +3,7 @@
+ // of its texts (`notifications/locales/<lang>.json`). Preferences are rows (`prefs.ts`). A kind
+ // is defined once, when its module loads; a key defined twice throws there.
+ import type { FeatureKey } from '@erp/config';
++import type { Grants } from '@erp/permissions';
+ import type { RecordStore } from '@erp/records';
+ import { meetingForMember } from '../inbox/ai/reply/meeting.ts';
+ import { namesInNotice } from '../posts/channels/names.ts';
+@@ -27,6 +28,14 @@ export interface NotificationLinkInput {
+   subject: unknown;
+ }
+ 
++/** Who looks at a notification, as `subjectDetail` has to know them. */
++export interface NotificationReader {
++  tenantId: string;
++  locale: string;
++  /** What the reader may do now: a right can have gone since the notification was made. */
++  grants: Grants;
++}
++
+ export interface NotificationKindDef {
+   /** Lower case, digits, `.` and `_`; at most 60 characters (the column's limit). */
+   key: string;
+@@ -44,10 +53,11 @@ export interface NotificationKindDef {
+    */
+   bodyDetail?: (subject: unknown, tenantId: string, store: RecordStore) => Promise<string | null>;
+   /**
+-   * The same for a kind about no record: what the subject names, which every recipient may see; null for
+-   * none. It must not throw, or the reader gets no notification at all.
++   * The same for a kind about no record: what the subject names, as far as this reader may see it now;
++   * null for none. It must not throw, or the reader gets no notification at all. Asked only where the
++   * caller of `render.ts` says who reads.
+    */
+-  subjectDetail?: (subject: unknown, tenantId: string, locale: string) => Promise<string | null>;
++  subjectDetail?: (subject: unknown, reader: NotificationReader) => Promise<string | null>;
+   /** True when a caller may store author text (`text`) with the notification (part 8). */
+   authorText?: boolean;
+   /** The kind's own link, or null; the client builds a record link itself. */
+diff --git a/packages/server/src/notifications/render.ts b/packages/server/src/notifications/render.ts
+index 4d35538e82..935f0034b1 100644
+--- a/packages/server/src/notifications/render.ts
++++ b/packages/server/src/notifications/render.ts
+@@ -9,6 +9,7 @@
+ // reader, the title is the kind's `titleKey` + `.noRecord`, so no label ever reaches a reader
+ // who may not see it.
+ import type { LocalizedText } from '@erp/config';
++import type { Grants } from '@erp/permissions';
+ import { GET_MANY_IDS_MAX, LABEL_IDS_MAX, NotFoundError, type RecordStore } from '@erp/records';
+ import { getKind } from './kinds.ts';
+ import { listPeople } from './people.ts';
+@@ -177,7 +178,7 @@ export function renderWithAccess(
+ 
+ /**
+  * `rendered` with the kind's `bodyDetail`, for a reader who may read the notification's record, or with
+- * its `subjectDetail` where the notification is about none.
++ * its `subjectDetail` where the notification is about none and the reader's `grants` are given.
+  */
+ async function withDetail(
+   row: RenderRow,
+@@ -185,12 +186,13 @@ async function withDetail(
+   tenantId: string,
+   store: RecordStore,
+   locale: string,
++  grants: Grants | undefined,
+ ): Promise<RenderedNotification> {
+   const kind = getKind(row.kind);
+   const detail = rendered.hasRecord
+     ? await kind?.bodyDetail?.(row.subject, tenantId, store)
+-    : row.recordId === null
+-      ? await kind?.subjectDetail?.(row.subject, tenantId, locale)
++    : row.recordId === null && grants !== undefined
++      ? await kind?.subjectDetail?.(row.subject, { tenantId, locale, grants })
+       : null;
+   if (!detail) return rendered;
+   return { ...rendered, body: rendered.body === null ? detail : `${rendered.body} ${detail}` };
+@@ -228,7 +230,7 @@ async function accessOf(
+ /**
+  * The text of one notification for the reader whose record store is `store`, in `locale`, with
+  * actor names from `names` (user id to name, the people lookup). With `tenantId`, a kind's
+- * `bodyDetail` or `subjectDetail` is added.
++ * `bodyDetail` is added, and with the reader's `grants` its `subjectDetail`.
+  */
+ export async function renderNotification(
+   row: RenderRow,
+@@ -236,6 +238,7 @@ export async function renderNotification(
+   locale: string,
+   names: ReadonlyMap<string, string>,
+   tenantId?: string,
++  grants?: Grants,
+ ): Promise<RenderedNotification> {
+   let access: RecordAccess | undefined;
+   if (row.typeId !== null && row.recordId !== null) {
+@@ -243,7 +246,9 @@ export async function renderNotification(
+     access = found.get(row.recordId) ?? { readable: false, label: '' };
+   }
+   const rendered = renderWithAccess(row, access, locale, names);
+-  return tenantId === undefined ? rendered : withDetail(row, rendered, tenantId, store, locale);
++  return tenantId === undefined
++    ? rendered
++    : withDetail(row, rendered, tenantId, store, locale, grants);
+ }
+ 
+ export interface RenderedItem extends RenderedNotification {
+@@ -254,13 +259,15 @@ export interface RenderedItem extends RenderedNotification {
+ /**
+  * The text of many notifications for one reader: the records are read once per type through
+  * the reader's store, and the actors' names once through `listPeople` of `tenantId`. The result
+- * is in the order of `rows`.
++ * is in the order of `rows`. `grants`: the reader's, for a kind's `subjectDetail`; left out where only
++ * the titles are used.
+  */
+ export async function renderMany(
+   rows: readonly RenderRow[],
+   store: RecordStore,
+   locale: string,
+   tenantId: string,
++  grants?: Grants,
+ ): Promise<RenderedItem[]> {
+   const byType = new Map<string, string[]>();
+   for (const row of rows) {
+@@ -291,7 +298,7 @@ export async function renderMany(
+   });
+   const out: RenderedItem[] = [];
+   for (const { row, actor, rendered } of items) {
+-    out.push({ ...(await withDetail(row, rendered, tenantId, store, locale)), actor });
++    out.push({ ...(await withDetail(row, rendered, tenantId, store, locale, grants)), actor });
+   }
+   return out;
+ }
+diff --git a/packages/server/src/posts/channels/answer.ts b/packages/server/src/posts/channels/answer.ts
+index aff0b0965d..831345aea8 100644
+--- a/packages/server/src/posts/channels/answer.ts
++++ b/packages/server/src/posts/channels/answer.ts
+@@ -319,7 +319,8 @@ const CHANNEL = `id::text, external_id, parent_external_id, name, facts, connect
+ 
+ /**
+  * Writes an answer into a locked row. What stands beside the status never raises `version`: a look in
+- * between moves nobody. `account` null: it is not in the list, so its name and facts stay.
++ * between moves nobody. `account` null: it is not in the list, so its name and facts stay. `warned_at` is
++ * about the sign-in of a connection, so another connection begins without a word.
+  */
+ async function put(
+   tx: TenantWriteTx,
+@@ -340,6 +341,7 @@ async function put(
+   await tx.query(
+     `update tenant.post_channels
+         set name = $2, parent_external_id = $3, facts = $4::jsonb, connection_id = $5::uuid,
++            warned_at = case when connection_id is not distinct from $5::uuid then warned_at end,
+             checked_at = $6::timestamptz, check_due_at = $6::timestamptz + ${CHECK_AGAIN},
+             sign_in_ends_at = $7::timestamptz, status = $8, ${reset}
+             error_code = case when $9::boolean then null else error_code end,
+diff --git a/packages/server/src/posts/channels/names.ts b/packages/server/src/posts/channels/names.ts
+index 71c486e56a..405d1c0d6c 100644
+--- a/packages/server/src/posts/channels/names.ts
++++ b/packages/server/src/posts/channels/names.ts
+@@ -1,15 +1,23 @@
+ // The channels a notice is about, by name (design part 58, 7.3). A notice keeps ids alone; the names are
+ // read when somebody looks at it, so one that was taken over from a network since shows as it is now.
++//
++// Not everybody who is told may know them: a loss is told to who only manages members too, to who pays, and
++// to who has lost the right since. So the rule is that of the list of the channels (`list.ts`): the names are
++// for who holds `customize` at this moment, whatever the branch.
+ import { getTenantDb } from '@erp/db';
++import type { NotificationReader } from '../../notifications/kinds.ts';
+ import { notificationText } from '../../notifications/text.ts';
+ import { isUuid } from './read.ts';
+ 
+-/** One line: "Channels: Bakery, Shop and 40 more."; null when none can be named. It never throws. */
++/**
++ * One line: "Channels: Bakery, Shop and 40 more."; null when none can be named to this reader. It never
++ * throws.
++ */
+ export async function namesInNotice(
+   subject: unknown,
+-  tenantId: string,
+-  locale: string,
++  { tenantId, locale, grants }: NotificationReader,
+ ): Promise<string | null> {
++  if (grants.customize !== true) return null;
+   const { channelIds, count } = (subject ?? {}) as { channelIds?: unknown; count?: unknown };
+   const ids = Array.isArray(channelIds) ? channelIds.filter(isUuid) : [];
+   if (ids.length === 0) return null;
+diff --git a/packages/server/src/posts/channels/tell.ts b/packages/server/src/posts/channels/tell.ts
+index f275a1019d..c7bc099b40 100644
+--- a/packages/server/src/posts/channels/tell.ts
++++ b/packages/server/src/posts/channels/tell.ts
+@@ -182,8 +182,10 @@ export async function tellEndsSoon(
+         day: endsAt.toISOString().slice(0, 10),
+         ...channelsIn(channelIds),
+       },
++      // The first word names its sign-in: where the channel that was told of has gone, the next sign-in
++      // begins without a word again.
+       dedupeKey: `${POSTS_CHANNEL_ENDS_SOON.key}:${connectionId.toLowerCase()}:${mark}:${
+-        warnedAt?.toISOString() ?? 'first'
++        warnedAt?.toISOString() ?? `first:${signIn.connected_at?.toISOString()}`
+       }`,
+     },
+     { features: tell.features },
+diff --git a/packages/server/src/procedures/notifications.ts b/packages/server/src/procedures/notifications.ts
+index ccd4ac04cd..266b4f1911 100644
+--- a/packages/server/src/procedures/notifications.ts
++++ b/packages/server/src/procedures/notifications.ts
+@@ -274,7 +274,7 @@ export const notifications = {
+         text: r.text,
+       }));
+       const lang = locale ?? headerLocale(t.headers) ?? 'en';
+-      const rendered = await renderMany(renderRows, t.store, lang, t.tenant.id);
++      const rendered = await renderMany(renderRows, t.store, lang, t.tenant.id, t.grants);
+       const items = page.map((r, i) => {
+         const text = rendered[i] as (typeof rendered)[number];
+         const aboutRecord = r.type_id !== null && r.record_id !== null;
+diff --git a/packages/server/test/notifications/deliver.test.ts b/packages/server/test/notifications/deliver.test.ts
+index ada5be0cf1..1fc20d42f2 100644
+--- a/packages/server/test/notifications/deliver.test.ts
++++ b/packages/server/test/notifications/deliver.test.ts
+@@ -31,7 +31,7 @@ import { addressHash } from '../../src/email/hash.ts';
+ import { registerServerJobs } from '../../src/index.ts';
+ import { deliverHooks } from '../../src/jobs/notifications-deliver.ts';
+ import { defineNotificationKind } from '../../src/notifications/kinds.ts';
+-import { commitNotify, NOTIFICATIONS_DELIVER_JOB } from '../../src/notifications/notify.ts';
++import { commitNotify, NOTIFICATIONS_DELIVER_JOB, notify } from '../../src/notifications/notify.ts';
+ import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
+ import { recipientAccess } from '../../src/notifications/recipient.ts';
+ import { testApp } from '../../src/testing.ts';
+@@ -447,6 +447,38 @@ describe('notifications.deliver: the instant email', () => {
+     expect(await mailOf(mover.email, id)).toEqual([]);
+   }, 60_000);
+ 
++  it('a notice about channels of posting names them to who holds `customize` alone', async () => {
++    const { admin, sales } = ws.members;
++    const channelId = newId();
++    const name = `Bakery ${channelId.slice(-12)}`;
++    await inChange(ws.tenantId, (tx) =>
++      tx.query(
++        `insert into tenant.post_channels (tenant_id, id, network, external_id, name, status)
++         values ($1::uuid, $2::uuid, 'facebook', $2::text, $3, 'sign_in_again')`,
++        [tx.tenantId, channelId, name],
++      ),
++    );
++    const { ids } = await inChange(ws.tenantId, (tx) =>
++      notify(
++        tx,
++        {
++          kind: 'posts.channel.lost',
++          userIds: [admin.userId, sales.userId],
++          subject: { connectionId: newId(), reason: 'x', count: 1, channelIds: [channelId] },
++        },
++        { features: [...ALL_FEATURES, 'posts.core'] },
++      ),
++    );
++    expect(deliverRuns(await run())).toEqual(['done', 'done']);
++    const [[toAdmin], [toSales]] = [
++      await mailOf(admin.email, ids[0] as string),
++      await mailOf(sales.email, ids[1] as string),
++    ];
++    expect(toAdmin?.text.replace(/\s+/g, ' ')).toContain(`Channels: ${name}.`);
++    expect(toSales?.text).toContain('How many channels: 1.');
++    expect(JSON.stringify(toSales)).not.toContain(name);
++  }, 60_000);
++
+   it('a tenant without notifications.email: skipped, no mail', async () => {
+     const viewer = ws.members.viewer;
+     const id = await mailed(viewer.userId, { title: { en: 'Email is off' } });
+diff --git a/packages/server/test/notifications/render.test.ts b/packages/server/test/notifications/render.test.ts
+index a61dc740f9..b378713a77 100644
+--- a/packages/server/test/notifications/render.test.ts
++++ b/packages/server/test/notifications/render.test.ts
+@@ -4,6 +4,7 @@
+ // label is hidden (ids kept), and the language fallback. The reader's record store is a stand-in
+ // here: what it returns is what the reader may read; the real store is used by the procedure
+ // and isolation suites.
++import type { Grants } from '@erp/permissions';
+ import { NotFoundError, type RecordRow, type RecordStore } from '@erp/records';
+ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { defineNotificationKind } from '../../src/notifications/kinds.ts';
+@@ -94,8 +95,8 @@ defineNotificationKind({
+   defaults: { inbox: true, email: 'off', push: false },
+   titleKey: 'rendertest.plain.title',
+   bodyKey: 'rendertest.day.body',
+-  subjectDetail: async (subject, tenantId, locale) =>
+-    (subject as { quiet?: true }).quiet ? null : `${tenantId} in ${locale}.`,
++  subjectDetail: async (subject, { tenantId, locale, grants }) =>
++    (subject as { quiet?: true }).quiet || !grants.customize ? null : `${tenantId} in ${locale}.`,
+ });
+ 
+ const TYPE = '0190f300-0000-7000-8000-00000000a001';
+@@ -375,12 +376,26 @@ describe('renderNotification', () => {
+ describe('a kind that says what its subject names', () => {
+   const none = { kind: 'rendertest.named', typeId: null, recordId: null, actorUserId: null };
+   const { store } = readerStore();
++  const may = { customize: true } as Grants;
+ 
+   it('adds it after the body of a notification about no record', async () => {
+     const one = row({ ...none, subject: { day: '2027-01-08' } });
+     const body = 'The last day is 2027-01-08. tenant-x in nl.';
+-    expect((await renderNotification(one, store, 'nl', names, 'tenant-x')).body).toBe(body);
+-    expect((await renderMany([one], store, 'nl', 'tenant-x')).map((n) => n.body)).toEqual([body]);
++    expect((await renderNotification(one, store, 'nl', names, 'tenant-x', may)).body).toBe(body);
++    expect((await renderMany([one], store, 'nl', 'tenant-x', may)).map((n) => n.body)).toEqual([
++      body,
++    ]);
++  });
++
++  it('adds nothing for a reader without the right, or where nobody says who reads', async () => {
++    const one = row({ ...none, subject: { day: '2027-01-08' } });
++    const plain = 'The last day is 2027-01-08.';
++    for (const grants of [{ manageMembers: true } as Grants, undefined]) {
++      const shown = await renderNotification(one, store, 'nl', names, 'tenant-x', grants);
++      expect(shown.body).toBe(plain);
++      const many = await renderMany([one], store, 'nl', 'tenant-x', grants);
++      expect(many.map((n) => n.body)).toEqual([plain]);
++    }
+   });
+ 
+   it('adds nothing where there is nothing to say, no tenant, or a record', async () => {
+@@ -388,7 +403,7 @@ describe('a kind that says what its subject names', () => {
+     const bodyOf = async (over: Partial<RenderRow>, tenantId?: string) => {
+       const subject = { day: '2027-01-08' };
+       const one = row({ ...none, subject, ...over });
+-      return (await renderNotification(one, store, 'en', names, tenantId)).body;
++      return (await renderNotification(one, store, 'en', names, tenantId, may)).body;
+     };
+     expect(await bodyOf({ subject: { day: '2027-01-08', quiet: true } }, 'tenant-x')).toBe(plain);
+     expect(await bodyOf({})).toBe(plain);
+diff --git a/packages/server/test/posts/channels.test.ts b/packages/server/test/posts/channels.test.ts
+index 1cd2e16659..fb999b6c35 100644
+--- a/packages/server/test/posts/channels.test.ts
++++ b/packages/server/test/posts/channels.test.ts
+@@ -764,10 +764,13 @@ describe('with the database', () => {
+       expect(await nameNow(id)).toContain(TITLE);
+     });
+ 
++    const WARNED = `warned_at = '2027-01-08T00:00:00Z'`;
+     it('brings a new connection to the old channel; a pause stays', async () => {
+       const lost = await lostPage(a);
+       const paused = await lostPage(a, 'paused');
+       net.pages = [page(lost.externalId), page(paused.externalId)];
++      // Somebody was told that the old sign-in ends soon.
++      for (const { channelId } of [lost, paused]) await changeChannel(a, channelId, WARNED);
+       await removeConnection(a.db, a.actor, paused.connectionId);
+       const { connectionId } = await signInTo(a, 'meta_social', null);
+       expect(await adding(a, connectionId, 'facebook', lost.externalId)).toMatchObject({
+@@ -782,11 +785,13 @@ describe('with the database', () => {
+         connection_id: connectionId,
+         status: 'active',
+         version: 2,
++        warned_at: null,
+       });
+       expect(await channelRow(a, paused.channelId)).toMatchObject({
+         connection_id: connectionId,
+         status: 'paused',
+         version: 1,
++        warned_at: null,
+       });
+     });
+ 
+@@ -856,10 +861,12 @@ describe('with the database', () => {
+ 
+     it('leaves the promises of a channel that was only lost', async () => {
+       const { connectionId, channelId, externalId } = await lostPage(a);
+-      await changeChannel(a, channelId, 'automatic = true, comments_wanted = true');
++      await changeChannel(a, channelId, `automatic = true, comments_wanted = true, ${WARNED}`);
+       await adding(a, connectionId, 'facebook', externalId);
+       expect(await channelRow(a, channelId)).toMatchObject({
+         status: 'active',
++        // The same connection: the word about its end still counts.
++        warned_at: new Date('2027-01-08T00:00:00Z'),
+         automatic: true,
+         comments_wanted: true,
+       });
+diff --git a/packages/server/test/posts/down.test.ts b/packages/server/test/posts/down.test.ts
+index 3c9ee87219..ff21699201 100644
+--- a/packages/server/test/posts/down.test.ts
++++ b/packages/server/test/posts/down.test.ts
+@@ -53,15 +53,19 @@ import {
+   stubPosts,
+ } from './support.ts';
+ 
+-/** How often the members of a company were read. */
++/** How often the members of a company were read, by whom ever: who has a read already reads none. */
+ const members = vi.hoisted(() => ({ read: 0 }));
+ vi.mock('../../src/tenant-admins.ts', async (importOriginal) => {
+   const real = await importOriginal<typeof import('../../src/tenant-admins.ts')>();
+   const tenantAdmins: typeof real.tenantAdmins = (...given) => {
+-    members.read += 1;
++    if (given[2] === undefined) members.read += 1;
+     return real.tenantAdmins(...given);
+   };
+-  return { ...real, tenantAdmins };
++  const readMembers: typeof real.readMembers = (...given) => {
++    members.read += 1;
++    return real.readMembers(...given);
++  };
++  return { ...real, tenantAdmins, readMembers };
+ });
+ 
+ // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+diff --git a/packages/server/test/posts/names.test.ts b/packages/server/test/posts/names.test.ts
+new file mode 100644
+index 0000000000..9df36e1228
+--- /dev/null
++++ b/packages/server/test/posts/names.test.ts
+@@ -0,0 +1,85 @@
++// Who reads a channel's name in a notice (TPO1S08c, design part 58, 7.3): what decides is the right of who
++// looks, at that moment, not that somebody was told. The database is a stand-in here that says which reads
++// were made; with real rows, roles and requests it is `tell.test.ts` and the suites of the notifications.
++import type * as Db from '@erp/db';
++import { newId } from '@erp/db/id';
++import type { Grants } from '@erp/permissions';
++import type { RecordStore } from '@erp/records';
++import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { POSTS_CHANNEL_ENDS_SOON, POSTS_CHANNEL_LOST } from '../../src/notifications/kinds.ts';
++import { renderMany, renderNotification } from '../../src/notifications/render.ts';
++
++/** The reads that were made, and the names that the next ones find; null: the database fails. */
++const db = vi.hoisted(() => ({ reads: [] as unknown[][], names: [] as string[] | null }));
++vi.mock('@erp/db', async (importOriginal) => {
++  const real = await importOriginal<typeof Db>();
++  const query = async (_sql: string, params: unknown[]) => {
++    db.reads.push(params);
++    if (db.names === null) throw new Error('no database');
++    return db.names.map((name) => ({ name }));
++  };
++  const getTenantDb = () => ({ read: (run: (tx: unknown) => unknown) => run({ query }) });
++  return { ...real, getTenantDb };
++});
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(() => {
++  vi.resetModules();
++});
++
++const TENANT = newId();
++const IDS = [newId(), newId()];
++const NAME = 'Bakery at the corner';
++const MAY = { customize: true } as Grants;
++
++beforeEach(() => {
++  db.reads = [];
++  db.names = [NAME, 'Shop'];
++});
++
++describe.each([POSTS_CHANNEL_LOST.key, POSTS_CHANNEL_ENDS_SOON.key])('%s', (kind) => {
++  const store = null as unknown as RecordStore;
++  async function bodyFor(
++    grants: Grants | undefined,
++    subject: unknown = { count: 5, channelIds: IDS },
++  ): Promise<string> {
++    const none = { actorUserId: null, typeId: null, recordId: null, text: null };
++    const row = { id: newId(), kind, subject, ...none };
++    const one = await renderNotification(row, store, 'en', new Map(), TENANT, grants);
++    const [listed] = await renderMany([row], store, 'en', TENANT, grants);
++    expect(listed?.body).toBe(one.body);
++    expect(`${one.title} ${listed?.title}`).not.toContain(NAME);
++    return one.body ?? '';
++  }
++
++  it('names the channels to who holds `customize`, as many as it knows', async () => {
++    expect(await bodyFor(MAY)).toMatch(/ Channels: Bakery at the corner, Shop and 3 more\.$/);
++    expect(await bodyFor(MAY, { count: 2, channelIds: IDS })).toMatch(
++      / Channels: Bakery at the corner, Shop\.$/,
++    );
++    expect(db.reads[0]).toEqual([TENANT, IDS]);
++  });
++
++  it.each<[who: string, grants: Grants | undefined]>([
++    ['who only manages members', { customize: false, manageMembers: true } as Grants],
++    ['who holds no right any more', {} as Grants],
++    ['nobody who was named', undefined],
++  ])('names none to %s, and reads none for him', async (_, grants) => {
++    const body = await bodyFor(grants);
++    expect(body).not.toContain(NAME);
++    expect(body).toMatch(/How many channels: 5\.$/);
++    expect(db.reads).toEqual([]);
++  });
++
++  it('stands without names where there are none, and where the database fails', async () => {
++    for (const subject of [{ count: 1 }, { count: 1, channelIds: ['x', 7] }]) {
++      expect(await bodyFor(MAY, subject)).toMatch(/How many channels: 1\.$/);
++    }
++    expect(db.reads).toEqual([]);
++    for (const names of [[], [''], null]) {
++      db.names = names;
++      expect(await bodyFor(MAY)).toMatch(/How many channels: 5\.$/);
++    }
++  });
++});
+diff --git a/packages/server/test/posts/tell.test.ts b/packages/server/test/posts/tell.test.ts
+index 5a36328381..fe90bd62e1 100644
+--- a/packages/server/test/posts/tell.test.ts
++++ b/packages/server/test/posts/tell.test.ts
+@@ -9,7 +9,7 @@ import type { Actor } from '@erp/db';
+ import { commitChange } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { closeConnections, withConn } from '@erp/db/testing';
+-import type { RoleGrants } from '@erp/permissions';
++import type { Grants, RoleGrants } from '@erp/permissions';
+ import type { RecordStore } from '@erp/records';
+ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { setEgressForTests } from '../../src/adapters/egress.ts';
+@@ -21,6 +21,7 @@ import {
+   updateConnection,
+ } from '../../src/connectors/index.ts';
+ import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
++import { recipientAccess } from '../../src/notifications/recipient.ts';
+ import { renderNotification } from '../../src/notifications/render.ts';
+ import { channelsDown } from '../../src/posts/channels/down.ts';
+ import { test } from '../../src/posts/channels/store.ts';
+@@ -760,7 +761,8 @@ describe('with the database', () => {
+       const row = { id: newId(), kind: LOST, actorUserId: null, typeId: null, recordId: null };
+       const store = null as unknown as RecordStore;
+       const whole = { ...row, subject, text: null };
+-      return (await renderNotification(whole, store, 'en', new Map(), tenantId)).body;
++      const may = { customize: true } as Grants;
++      return (await renderNotification(whole, store, 'en', new Map(), tenantId, may)).body;
+     };
+     expect(await shown(t.tenantId)).toContain(`Channels: ${TEXT}, Zoo {count}.`);
+     expect(await shown(t.tenantId)).toContain('How many channels: 2.');
+@@ -773,6 +775,39 @@ describe('with the database', () => {
+     expect(await shown(other.tenantId)).toMatch(/How many channels: 2\.$/);
+   });
+ 
++  it('the names are for who holds `customize` when he looks, not for everybody who was told', async () => {
++    const t = await company({ admin: 1, designer: 2, manager: 1 });
++    const { connectionId } = await signInTo(t, 'meta_social');
++    const [channelId = ''] = await channels(t, connectionId);
++    // A channel of a branch: who may change it reads its name in the list too, wherever he stands.
++    await changeChannel(t, channelId, `name = '${TEXT}', org_unit_ids = '{${newId()}}'`);
++    await renew(t, connectionId);
++    const [admin = ''] = t.people.admin;
++    const [stays = '', demoted = ''] = t.people.designer;
++    const [manager = ''] = t.people.manager;
++    expect(await toldOf(t, LOST)).toEqual([admin, stays, demoted, manager].sort());
++    await inTenant(
++      t,
++      'delete from tenant.user_roles where tenant_id = $1::uuid and user_id = $2::uuid',
++      [t.tenantId, demoted],
++    );
++    const [notice] = await notices(t, LOST);
++    const shown = async (userId: string) => {
++      const reader = await recipientAccess(t.db, t.tenantId, userId, 'tell-reads');
++      if (reader === null) throw new Error('no member');
++      const none = { actorUserId: null, typeId: null, recordId: null, text: null };
++      const row = { id: newId(), kind: LOST, subject: notice?.subject, ...none };
++      const { store, locale, access } = reader;
++      return renderNotification(row, store, locale, new Map(), t.tenantId, access.grants);
++    };
++    for (const userId of [admin, stays]) expect((await shown(userId)).body).toContain(TEXT);
++    for (const userId of [demoted, manager]) {
++      const text = JSON.stringify(await shown(userId));
++      expect(text).not.toContain(TEXT);
++      expect(text).toContain('How many channels: 1.');
++    }
++  });
++
+   // ---------- a sign-in that ends ----------
+ 
+   describe('a sign-in that ends soon', () => {
+@@ -879,6 +914,16 @@ describe('with the database', () => {
+       expect(await notices(t, SOON)).toHaveLength(1);
+     });
+ 
++    it('a look while the renewal is refused: both end, each with its own notice', async () => {
++      const { t, connectionId, look } = await ending(6, 300, ['active', 'paused', 'active']);
++      const [mark] = await Promise.all([look(), renew(t, connectionId)]);
++      // Whichever comes first: the paused channel is one to be told of.
++      expect(mark).toBe(7);
++      expect(await isMarked(t, connectionId)).toBe(true);
++      expect((await notices(t, LOST)).map((n) => n.subject.count)).toEqual([2]);
++      expect(await notices(t, SOON)).toHaveLength(1);
++    });
++
+     it('a paused channel is told of, a lost and a removed one are not', async () => {
+       const { t, ids, look } = await ending(6, 300, ['paused', 'sign_in_again', 'removed']);
+       expect(await look()).toBe(7);
+@@ -906,6 +951,16 @@ describe('with the database', () => {
+       expect(await notices(t, SOON)).toEqual([]);
+     });
+ 
++    it('the channel that was told of has gone: a new sign-in is told of again', async () => {
++      const { t, connectionId, ids, look } = await ending(29, 330);
++      expect(await look()).toBe(30);
++      await changeChannel(t, ids[0] ?? '', `status = 'removed', connection_id = null`);
++      const [added = ''] = await channels(t, connectionId);
++      await signedIn(t, connectionId, 29, 40);
++      expect([await look(), await look()]).toEqual([30, null]);
++      expect((await notices(t, SOON)).map((n) => n.subject.channelIds)).toEqual([ids, [added]]);
++    });
++
+     it('nobody was told: the mark is not passed', async () => {
+       const { t, ids, look } = await ending(6, 300, ['active'], { 'posts.core': false });
+       expect(await look()).toBeNull();
+diff --git a/packages/server/test/procedures/notifications.test.ts b/packages/server/test/procedures/notifications.test.ts
+index 751987abb3..a1086bb28a 100644
+--- a/packages/server/test/procedures/notifications.test.ts
++++ b/packages/server/test/procedures/notifications.test.ts
+@@ -9,6 +9,7 @@
+ // validation of the digest hour and the time zone.
+ // Hardening (T07AS14): `notifications.test` is capped per user and hour, refused before anything
+ // is written; `markRead` with `all` puts a count, never the list of ids, into its event.
++import { newId } from '@erp/db/id';
+ import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
+ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { defineNotificationKind } from '../../src/notifications/kinds.ts';
+@@ -847,3 +848,39 @@ describe('T07AS14 hardening', () => {
+     expect((await list(m)).data.unread).toBe(2);
+   });
+ });
++
++describe('a notice about channels of posting (TPO1S08c)', () => {
++  it('is for each who was told, and names them to who holds `customize` alone', async () => {
++    const { admin, sales } = ws.members;
++    const channelId = newId();
++    const name = `Bakery ${token}`;
++    await inChange(ws.tenantId, (tx) =>
++      tx.query(
++        `insert into tenant.post_channels (tenant_id, id, network, external_id, name, status)
++         values ($1::uuid, $2::uuid, 'facebook', $2::text, $3, 'sign_in_again')`,
++        [tx.tenantId, channelId, name],
++      ),
++    );
++    const { created } = await inChange(ws.tenantId, (tx) =>
++      notify(
++        tx,
++        {
++          kind: 'posts.channel.lost',
++          userIds: [admin.userId, sales.userId],
++          subject: { connectionId: newId(), reason: 'x', count: 1, channelIds: [channelId] },
++        },
++        { features: ['notifications.inbox', 'posts.core'] },
++      ),
++    );
++    expect(created).toBe(2);
++    const newest = async (m: Member) => (await list(m, { limit: 1 })).data.items[0];
++    expect(await newest(admin)).toMatchObject({
++      kind: 'posts.channel.lost',
++      body: expect.stringContaining(`Channels: ${name}.`),
++      link: '/settings/post-channels',
++    });
++    const other = await newest(sales);
++    expect(other?.kind).toBe('posts.channel.lost');
++    expect(JSON.stringify(other)).not.toMatch(new RegExp(`${name}|${channelId}`));
 +  });
 +});
 -- 
