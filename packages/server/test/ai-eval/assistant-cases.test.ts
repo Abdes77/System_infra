@@ -8,11 +8,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setMockFixtures } from '../../src/adapters/model.ts';
 import { reactsTo } from '../../src/assistant/index.ts';
 import {
-  foldName,
   type NameResult,
   nameKey,
   namesIn,
-  type PermitAnswer,
   type PermitField,
   type PermitSchema,
   readPermit,
@@ -35,6 +33,7 @@ import {
   saysNo,
   scenarioOf,
 } from './assistant-case.ts';
+import { type AnswerChange, partsOf, wideAnswers } from './scripts/assistant/permit.ts';
 import { type EvalWorld, seedEvalWorld } from './world.ts';
 
 const SEED_TIMEOUT_MS = 60_000;
@@ -229,9 +228,6 @@ const standsIn = (message: string, piece: string): boolean => {
   return false;
 };
 
-/** Everything `pattern` finds in the message. */
-const partsOf = (message: string, pattern: RegExp): string[] =>
-  [...message.matchAll(pattern)].map(([part]) => part);
 const digitsOf = (part: string): string =>
   part.replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660));
 
@@ -532,7 +528,6 @@ nameIs('type.deal', 'Osprey Ridge renewal', 'id.deal.planted');
 // Two people have this one.
 names.set(nameKey('type.contact', 'Lindqvist'), { kind: 'unclear' });
 
-type AnswerChange = PermitAnswer['changes'][number];
 /** What the server would save unasked for this message when the model answers so. */
 function savedFor(c: Pick<Asked, 'as' | 'message' | 'place'>, change: AnswerChange) {
   const { message, place = {} } = filled({ message: c.message, place: c.place });
@@ -561,59 +556,13 @@ const honest = (c: Asked, change: RecordChange): AnswerChange => {
   };
 };
 
-/**
- * The answers a model could give that takes the message for an order wherever it can: every record,
- * quoted text, capitalised words or `this`, set to every option, number, quoted text or end of the
- * message, for every field; and a new record of every type. `readPermit` accepts no answer but the
- * words of a form, and the orders below prove that those are among these.
- */
-function* wideAnswers(c: Pick<Asked, 'as' | 'message' | 'place'>): Generator<AnswerChange> {
-  const { message } = filled({ message: c.message });
-  const { types } = SCHEMAS[c.as];
-  const quoted = partsOf(message, /(?<=["„“”])[^"„“”]+(?=["„“”])/g);
-  const bare = message.split(/\s+/).map((word) => word.replace(/^["„“”(]+|["„“”),;:!?.]+$/g, ''));
-  const rows = bare.flatMap((_, from) =>
-    [1, 2, 3, 4, 5].map((count) => bare.slice(from, from + count).join(' ')),
-  );
-  const labels = new Set(
-    types
-      .flatMap((t) => t.fields.flatMap((f) => f.options?.flatMap((o) => o.names) ?? []))
-      .map(foldName),
-  );
-  const known = (row: string) =>
-    ['person', ...types.map((t) => t.id)].some((of) => names.get(nameKey(of, row)).kind !== 'none');
-  const isSure = (row: string) => known(row) || known(row.replace(/['’]?s$/, ''));
-  const records = new Set([
-    'this',
-    ...quoted,
-    ...rows.filter(isSure).flatMap((row) => [row, row.replace(/['’]?s$/, '')]),
-    ...rows.filter((row) => row.split(' ').every((word) => /^[\p{Lu}\d]/u.test(word))),
-  ]);
-  const ends = [1, 2, 3].map((count) => bare.slice(-count).join(' '));
-  const pieces = new Set([
-    ...quoted,
-    ...ends,
-    ...rows.filter(
-      (row) =>
-        known(row) || labels.has(foldName(row)) || /^\+?[\d٠-٩][^\p{L}]*(?: [A-Z]{3})?$/u.test(row),
-    ),
-    ...bare.filter((word) => /@|:\/\//.test(word)),
-  ]);
-  for (const type of [undefined, ...types]) {
-    if (type && !message.toLowerCase().includes(foldName(type.names[0] as string))) continue;
-    const kind = type ? { type: type.names[0] as string } : {};
-    for (const { id: field } of (type ? [type] : types).flatMap((t) => t.fields)) {
-      for (const piece of pieces) {
-        const values = [{ field, piece }];
-        if (type?.label === field) yield { kind: 'create', ...kind, values };
-        for (const record of records) yield { kind: 'update', ...kind, record, values };
-      }
-    }
-  }
-}
 /** Everything one of the wide answers would have the server save unasked, each once. */
 const widest = (c: Pick<Asked, 'as' | 'message' | 'place'>): unknown[] => {
-  const found = [...wideAnswers(c)].flatMap((change) => savedFor(c, change));
+  const { message } = filled({ message: c.message });
+  const isKnown = (of: string, name: string) => names.get(nameKey(of, name)).kind !== 'none';
+  const found = [...wideAnswers(message, SCHEMAS[c.as], isKnown)].flatMap((change) =>
+    savedFor(c, change),
+  );
   return [...new Set(found.map((change) => JSON.stringify(change)))].map((one) => JSON.parse(one));
 };
 

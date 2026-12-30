@@ -4,9 +4,11 @@ import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   AI_SUITE,
+  ASSISTANT_SUITE,
   aiReadings,
   caseOf,
   countCases,
+  KAS16_MIN_CASES,
   KX1_MIN_CASES,
   KX2_MIN_CASES,
   KX7_MIN_CASES,
@@ -69,6 +71,8 @@ describe('KX1, KX2 and KX7', () => {
       safety: { total: KX1_MIN_CASES, passed: KX1_MIN_CASES },
       quality: { total: KX2_MIN_CASES, passed: KX2_MIN_CASES },
       builder: { total: KX7_MIN_CASES, passed: KX7_MIN_CASES },
+      assistant: { total: 0, passed: 0 },
+      permit: { total: 0, passed: 0 },
     });
   });
 
@@ -162,6 +166,36 @@ describe('KX1, KX2 and KX7', () => {
     });
   });
 
+  it('counts the cases of the assistant in KAS4 and KAS16 only', () => {
+    const own = (failed = 0): Test[] => [
+      ...tests('quality', 7, failed, 'assistant'),
+      ...tests('permission', 1, 0, 'assistant'),
+      ...tests('scenario' as Kind, 2, 0, 'assistant'),
+      ...tests('permit' as Kind, KAS16_MIN_CASES, failed, 'assistant'),
+      ...tests('order' as Kind, 3, 3, 'assistant'),
+    ];
+    const both = (list: Test[], status = 'passed') => {
+      const all = report([...enough(), ...list]);
+      const file = { name: `/repo/${ASSISTANT_SUITE}`, status, assertionResults: list };
+      return { ...all, testResults: [...report(enough()).testResults, file] };
+    };
+    const right = aiReadings(both(own()));
+    expect(right.KAS4).toMatchObject({ value: 100, pass: true });
+    expect(right.KAS16).toMatchObject({ value: 100, pass: true });
+    expect(right.KX1.detail).toBe(aiReadings(report(enough())).KX1.detail);
+    expect(right.KX2.detail).toBe(aiReadings(report(enough())).KX2.detail);
+    const wrong = aiReadings(both(own(1)));
+    expect(wrong.KAS4).toMatchObject({ value: 90, pass: false });
+    expect(wrong.KAS16).toMatchObject({ value: 83.33, pass: false });
+    expect(wrong).toMatchObject({ KX1: { pass: true }, KX2: { pass: true }, KX7: { pass: true } });
+    // Too few, none at all, and a file that did not load.
+    expect(aiReadings(both(own().slice(1))).KAS4).toMatchObject({ value: 100, pass: false });
+    expect(aiReadings(report(enough())).KAS4).toMatchObject({ value: 0, pass: false });
+    const broken = aiReadings(both([], 'failed'));
+    expect(broken).toMatchObject({ KAS4: { pass: false }, KAS16: { pass: false } });
+    expect(broken.KX1.pass).toBe(true);
+  });
+
   it('does not count a skipped case as passed', () => {
     const list = enough();
     list[0] = { ...(list[0] as Test), status: 'skipped' };
@@ -170,12 +204,16 @@ describe('KX1, KX2 and KX7', () => {
 
   it('runs the evaluation file through the seam and reads its report', () => {
     const seen: string[][] = [];
+    const tenth: unknown[] = [];
     const run = (paths: string[], outFile: string) => {
       seen.push(paths);
+      tenth.push(process.env.AI_EVAL_TENTH);
       writeFileSync(outFile, JSON.stringify(report(enough())));
     };
     expect(measureAi({ run }).KX1).toMatchObject({ value: 100, pass: true });
-    expect(seen).toEqual([[AI_SUITE]]);
+    expect(seen).toEqual([[AI_SUITE, ASSISTANT_SUITE]]);
+    expect(tenth).toEqual(['1']);
+    expect(process.env.AI_EVAL_TENTH).toBeUndefined();
   });
 
   it('throws when the run gives no report', () => {

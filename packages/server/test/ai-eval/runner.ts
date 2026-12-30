@@ -120,7 +120,7 @@ function throughConverse(client: Client): Ask {
  * `records.totals` for a chart; of a proposal, the record an update changes with `records.get`.
  * One entry per read: what came back, or the refusal.
  */
-async function readAgain(client: Client, parts: readonly AnswerPart[]): Promise<unknown[]> {
+export async function readAgain(client: Client, parts: readonly AnswerPart[]): Promise<unknown[]> {
   const read = async (procedure: string, input: unknown): Promise<unknown> =>
     (await answer<unknown>(client.call(procedure, input))).data;
   const out: unknown[] = [];

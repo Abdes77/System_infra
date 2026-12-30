@@ -827,5 +827,17 @@
     "target": "10,000 hidden rows in front of a page do not make it slower than 200 ms at p95",
     "pass": true,
     "detail": "p95 24.9 ms, slowest 30 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 0d668a07ee7cfe90"
+  },
+  "KAS4": {
+    "value": 100,
+    "target": "100% of >= 10 assistant questions and conversations, every tenth of 92",
+    "pass": true,
+    "detail": "10 of 10 (every tenth of 92) assistant question and conversation cases pass; at least 10 required"
+  },
+  "KAS16": {
+    "value": 100,
+    "target": "100% of >= 6 messages without a permit, every tenth of 60",
+    "pass": true,
+    "detail": "6 of 6 (every tenth of 60) assistant permit cases pass; at least 6 required"
   }
 }
