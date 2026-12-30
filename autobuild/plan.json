@@ -8,8 +8,7 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmjwb5yH8whsiYYDi6r",
   "requirements": {
@@ -1067,7 +1066,7 @@
       "title": "After TS10A is merged: independent isolation review of where a tenant's records are read and written",
       "milestone": "M3",
       "kind": "integrate",
-      "model": "fable",
+      "model": "opus",
       "effort": "high",
       "why": "The independent review section 13 of COORDINATION.md requires of a change to tenant isolation, as a step of its own so that only it runs on fable (PLAN_REVIEW.md, \"Fable\"); no review of the review.",
       "depends_on": [
