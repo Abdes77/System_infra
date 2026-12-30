@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vi
 import { newId } from '../../packages/db/src/id.ts';
 import { createTestTenant, tenantDatabases, withConn } from '../../packages/db/src/testing.ts';
 import { seedRestoreTenant } from '../../packages/server-admin/test/restore/support.ts';
+import { holdOldRows } from '../../packages/server-admin/test/revenue/old-rows.ts';
 import { SETUP_DELETE } from './global-setup.mjs';
 import { literal, psql, superuser, TEST_LOCKS } from './lib.mjs';
 import {
@@ -26,6 +27,27 @@ declare module 'vitest' {
     oldRowsDeleted: number;
   }
 }
+
+/** The sign-ups of `plantWithoutTenant`, some of them fifty and a hundred years old. */
+const plantedSignups: string[] = [];
+let release: (() => Promise<void>) | undefined;
+beforeAll(async () => {
+  release = await holdOldRows();
+}, 120_000);
+// What a case leaves on purpose goes too: a test of revenue empties those years, and a sign-up with
+// a funnel event stops it.
+afterAll(async () => {
+  try {
+    await withConn('migrator', 'platform', async (conn) => {
+      await conn.query('delete from platform.funnel_events where signup_id = any($1::uuid[])', [
+        plantedSignups,
+      ]);
+      await conn.query('delete from platform.signups where id = any($1::uuid[])', [plantedSignups]);
+    });
+  } finally {
+    await release?.();
+  }
+});
 
 async function swept(): Promise<Set<string>> {
   return withConn('client', 'platform', async (conn) => {
@@ -1057,6 +1079,7 @@ function plantWithoutTenant(
   };
   const [funnel, factor, staffSession] = [randomUUID(), randomUUID(), randomUUID()];
   const [user, staff] = [randomUUID(), randomUUID()];
+  plantedSignups.push(signup);
   const at = sqlAge(minutes);
   platformSql(
     `${codesSql(codes)};
