@@ -34,6 +34,12 @@ const PROCESSES: readonly SeamProcess[] = [
     app: 'client',
     loads: `await import('./apps/client/server/hosted.ts');`,
   },
+  // The staff workspace runs the client API at an address of its own (TUI19).
+  {
+    name: 'apps/workspace',
+    app: 'workspace',
+    loads: `await import('./apps/workspace/server/hosted.ts');`,
+  },
   {
     name: 'the job runner',
     app: 'worker',
