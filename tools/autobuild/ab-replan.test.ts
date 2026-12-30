@@ -821,8 +821,11 @@ describe('ab.mjs and a merge of the default branch during a step', () => {
   // ---------- 3: the branch itself is in the default branch ----------
 
   /** A step in progress on a branch with a commit of its own, `ahead`, on top of the default branch. */
-  const track = (ahead?: (r: ReturnType<typeof protectedStep>) => void) => {
-    const r = protectedStep(['frozen']);
+  const track = (
+    ahead?: (r: ReturnType<typeof protectedStep>) => void,
+    protect: string[] = ['frozen'],
+  ) => {
+    const r = protectedStep(protect);
     const bare = mkdtempSync(join(tmpdir(), 'ab-selftest-remote-'));
     dirs.push(bare);
     r.git('init', '-q', '--bare', '-b', 'trunk', bare);
@@ -1104,6 +1107,78 @@ describe('ab.mjs and a merge of the default branch during a step', () => {
     },
     120_000,
   );
+
+  // An edit that takes away the conflict the second merge would have had.
+  it('an edit between two merges that hides the conflict of the second one is caught', () => {
+    const a = 'frozen/a.txt';
+    const r = track((x) => writeFileSync(x.file(a), lines('ours', '5')));
+    const merge = (first: string) => {
+      r.git('stash', '-q', '-u');
+      r.git('fetch', '-q', r.bare, 'trunk');
+      r.git('checkout', '-q', '--detach', 'FETCH_HEAD');
+      writeFileSync(r.file(a), lines(first, '5'));
+      r.git('commit', '-q', '-a', '-m', 'main moved');
+      const id = r.git('rev-parse', 'HEAD').stdout.trim();
+      r.git('push', '-q', r.bare, 'HEAD:trunk');
+      r.git('checkout', '-q', 'main');
+      const { status } = r.git('merge', '-q', '--no-ff', '--no-commit', id);
+      if (status !== 0) writeFileSync(r.file(a), lines(`ours and ${first}`, '5'));
+      expect(r.git('commit', '-q', '-a', '-m', 'merge').status).toBe(0);
+      expect(r.git('stash', 'pop', '-q').status).toBe(0);
+      return status;
+    };
+    expect(merge('theirs 1')).toBe(1);
+    writeFileSync(r.file(a), lines('theirs 1', 'AGENT'));
+    expect(r.git('commit', '-q', '-m', 'mine', '--', a).status).toBe(0);
+    expect(merge('theirs 2')).toBe(0);
+    expect(readFileSync(r.file(a), 'utf8')).toBe(lines('theirs 2', 'AGENT'));
+    const g = r.gate();
+    expect(g).toMatchObject(RED);
+    expect(String(g.summary)).toContain(a);
+    expect(readFileSync(r.file(a), 'utf8')).not.toContain('AGENT');
+  }, 120_000);
+
+  // Only the files of the run stay; what a plan protects beside them under autobuild/ is main's to move.
+  it.each(['autobuild/steps/verify.sh', 'autobuild/designs/x.md'])(
+    'a protected file under autobuild/ that main took away is not the work of the agent: %s',
+    (f) => {
+      const r = track(
+        (x) => {
+          mkdirSync(x.file('autobuild/designs'), { recursive: true });
+          writeFileSync(x.file(f), 'kept\n');
+        },
+        ['frozen', 'autobuild/steps', 'autobuild/designs'],
+      );
+      expect(r.git('push', '-q', r.bare, `${r.ahead}:trunk`).status).toBe(0);
+      throughMain(r, (file) => {
+        mkdirSync(file('autobuild/archive/OLD'), { recursive: true });
+        renameSync(file(f), file(`autobuild/archive/OLD/${f.split('/').at(-1)}`));
+      });
+      expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1' });
+      expect(existsSync(r.file(f))).toBe(false);
+    },
+    120_000,
+  );
+
+  it('what stands in the place of a file that main took away is saved, not lost', () => {
+    const { r, mine } = archived();
+    r.git('checkout', '-q', 'HEAD^1', '--', MOVED[0] as string, MOVED[1] as string);
+    const brief = MOVED[2] as string;
+    mkdirSync(r.file(brief), { recursive: true });
+    writeFileSync(r.file(`${brief}/x.txt`), 'work\n');
+    const g = r.gate();
+    expect(g).toMatchObject(RED);
+    expect(readFileSync(r.file(brief), 'utf8')).toBe(mine[2]);
+    expect(replaced(r, g.summary, `${brief}/x.txt`)).toBe('work\n');
+  }, 120_000);
+
+  it('says that git wrote a file of this run over the archive of another one', () => {
+    const { r, mine } = archived();
+    const old = 'autobuild/archive/OLD/state.json';
+    expect(readFileSync(r.file(old), 'utf8')).toBe(mine[1]);
+    expect(r.gate()).toMatchObject({ result: 'pass', archive_overwritten: [old] });
+    expect(String(r.ab('status').json.raw)).toContain(`over the archive of another run: ${old}`);
+  }, 120_000);
 
   it('a conflict settled twice stays as the second merge left it', () => {
     const a = 'frozen/a.txt';
