@@ -111,59 +111,20 @@ describe('the bytes of the chat’s script', () => {
       const { bundleChat } = await import('${builder}');
       const marked = Object.values(process.env).filter((v) => v.startsWith('${mark}')).length;
       process.stdout.write(JSON.stringify({ marked, code: (await bundleChat()).code }));`;
-    // DIAGNOSIS, taken out again: which variable makes the build crash on GitHub's runner.
-    type End = { end: string; out: string; err: string };
-    const plant = process.env.TUI18_PLANT ?? 'none';
-    const staged = `process.stderr.write('start;');
-      if ((process.env['${plant}'] ?? '').startsWith('${mark}')) process.kill(process.pid, 'SIGSEGV');
-      const esbuild = await import('${pathToFileURL(join(repoRoot, 'node_modules/esbuild/lib/main.js')).href}');
-      process.stderr.write('esbuild;');
-      ${source.replace("const marked", "process.stderr.write('widget;');const marked")}
-      process.stderr.write('done;');`;
-    const child = (set: string[], values = env) =>
-      new Promise<End>((done) => {
-        const own = Object.fromEntries(set.map((name) => [name, values[name] ?? '']));
-        execFile(
-          process.execPath,
-          ['--input-type=module', '-e', staged],
-          { cwd: dir, env: { ...own, ...(PATH && { PATH }), ...(HOME && { HOME }) } },
-          (error, out, err) => done({ end: String(error ? (error.code ?? error.signal) : 0), out, err }),
-        );
-      });
-    const full = await child(names);
-    if (full.end !== '0') {
-      const lines = [`full: ${full.end} ${full.err}`];
-      const again = await Promise.all([1, 2, 3].map(() => child(names)));
-      lines.push(`again: ${again.map((e) => e.end)}`);
-      const real = Object.fromEntries(names.map((name) => [name, process.env[name] ?? 'x']));
-      lines.push(`own values: ${(await child(names, real)).end}; none: ${(await child([])).end}`);
-      const queue = [...names];
-      const alone: string[] = [];
-      await Promise.all(
-        [1, 2, 3, 4].map(async () => {
-          for (let name = queue.pop(); name; name = queue.pop()) {
-            const { end, err } = await child([name]);
-            if (end !== '0') alone.push(`${name} (${end} ${err.slice(0, 60)})`);
-          }
-        }),
+    const printed = await new Promise<string>((done, failed) => {
+      execFile(
+        process.execPath,
+        ['--input-type=module', '-e', source],
+        { cwd: dir, env: { ...env, ...(PATH && { PATH }), ...(HOME && { HOME }) } },
+        (error, stdout, stderr) => {
+          if (!error) return done(stdout);
+          // A process that crashes says nothing on stderr: how it ended is all there is to read.
+          const { code, signal } = error;
+          const wrote = `${stdout.length} characters written`;
+          failed(new Error(`the build ended with ${code ?? signal}, ${wrote}: ${stderr}`));
+        },
       );
-      lines.push(`alone: ${alone.join(', ')}`);
-      if (alone.length === 0) {
-        let left = [...names];
-        for (let size = left.length >> 1; size > 0; size >>= 1) {
-          for (let at = 0; at < left.length; ) {
-            const less = [...left.slice(0, at), ...left.slice(at + size)];
-            if ((await child(less)).end !== '0') left = less;
-            else at += size;
-          }
-        }
-        lines.push(`needed together: ${left.join(', ')}`);
-      }
-      const known = new Set(named);
-      lines.push(`names of the machine: ${names.filter((n) => !known.has(n)).join(' ')}`);
-      throw new Error(lines.join('\n'));
-    }
-    const printed = full.out;
+    });
     const built = JSON.parse(printed) as { marked: number; code: string };
     expect(built.marked).toBe(names.length);
     expect(built.code).not.toContain(mark);
@@ -172,7 +133,7 @@ describe('the bytes of the chat’s script', () => {
     for (const own of [repoRoot, dir, homedir()]) {
       expect(chat.code).not.toContain(own);
     }
-  }, 600_000);
+  }, 30_000);
 
   it('bytes: equal on the hosts of two workspaces, and neither’s name in them', async () => {
     writeFileSync(join(dir, 'index.html'), '<!doctype html><p>the app</p>');
