@@ -13,6 +13,84 @@ index 25c73af1e2..5de729e23f 100644
  # none: pnpm test:live inbox-email only: a test mailbox (IMAP on port 993, SMTP on port 587) the
  # check logs in to, sends one message to itself and polls; its address is the user. Leave empty here.
  INBOX_LIVE_IMAP_HOST=
+diff --git a/autobuild/reports/T16CS11.md b/autobuild/reports/T16CS11.md
+new file mode 100644
+index 0000000000..ef2f65d90a
+--- /dev/null
++++ b/autobuild/reports/T16CS11.md
+@@ -0,0 +1,72 @@
++STATUS: BLOCKED
++
++Unfinished: one reading of time is still missing (see "Not done yet"). All else below has run.
++
++T16CS11: the three measurements of posting. No product code was changed: no measurement missed its target and no fault was found in `packages/server/src/inventory/`.
++
++## The readings
++
++- `T16C-KS1:` **no reading that counts yet.** 100 postings of 50 lines by a person, receipts and issues in turn, 10 before them not counted: p50 133.1 ms, p95 149.3 ms, max 172.1 ms against a target of p95 800 ms. The load was
++  4.2 before it and another build's tests ran beside it, so by the run rule this is no reading of the target, and it has no row in `docs/KPI_LOG.md`.
++- `T16C-KS2:` 0 differences after each of 640 steps. 454 moves posted (receipt 81, issue 87, transfer 90, adjustment 100, count 96), 77 reversed, 13 revaluations. Steps that were refused: insufficient_stock 47, not_posted 17, no_cost 12, quantity_required 12,
++  is_reversal 11, already_reversed 10, counted_required 1, cost_required 1. Not a reading of time, so the load does not matter.
++- `T16C-KS3:` 200 postings at once, 20 refused `insufficient_stock` (10 in each warehouse), 0 errors (no `40P01`), entries, balances and cost rates equal to a replay one after another, numbers 1 to 182 without a gap. Not a reading of time either.
++  "At once" is started together; the pool of the tenant database lets 10 of them hold a transaction at the same time.
++
++**200, 500 and 1,000 lines**, one reading each, in ms, the whole call by a person, with the limit of a transaction set to the 5 s of production; load 0.90 before it, `fsync=off` (a production disk adds the time of the commit):
++
++| lines | first receipt (makes the balances) | transfer into new balances | second receipt | issue |
++|---|---|---|---|---|
++| 200 | 524 | 668 | 328 | 326 |
++| 500 | 995 | 1,583 | 843 | 799 |
++| 1,000 | 2,000 | 3,218 | 1,724 | 1,768 |
++
++**1,000 lines fit the 5 s transaction** here; the largest, a transfer into new balances, with about 1.8 s to spare. The risk T16CS07a named stays: events are written one statement at a time (`packages/db/src/write-path.ts`), so a
++network between server and database adds a round trip for each. The measuring file is not in the tree.
++
++## Done when
++
++1. - `pnpm test --maxWorkers=1 packages/server/test/inventory`: exit 0, 11 files, 337 passed.
++   - `INVENTORY_KPI=1 pnpm test --maxWorkers=1 packages/server/test/inventory`: exit 0, 11 files, 337 passed. It passes, but the time in it does not count (above).
++2. The three lines are above; the one of KS1 is open.
++3. `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each. The typecheck of the repository does not cover test files of `packages/server`; the three new test files and what they import from this folder were checked once with a
++   configuration of their own and have no error (two errors it showed are in `packages/server/test/procedures/support.ts`, a missing declaration under that configuration).
++
++## How the tests work
++
++- `shadow.ts` (new) plans every move a second time with the slow reference of `packages/stock/test/reference.ts`, not with the planner the posting uses. KS2 compares entries, balances, cost rates and refusals with it after every step, beside `expectConsistent`; KS3
++  replays the accepted moves with it in the order of their entries.
++- KS3: in each warehouse the goods are enough for all small moves and for exactly half of the large issues, and a large issue takes more than everything that can come in. So half of the large ones are refused in any order; which ones is up to the race.
++- The work runs in the hook of each file; no case took more than 30 ms in the short form.
++- `support.ts`: `consistentAfterEach`, used by all posting test files of the folder (a case of `consistency.test.ts` looks); `expectConsistent` also holds each entry's `quantity_after` and `value_after` against the running sum of its balance.
++
++## Planted faults
++
++In `post.ts`, one at a time, each taken out again (checksum equal to before):
++
++| fault | caught by |
++|---|---|
++| balances read without a lock | KS3: 0 refused in place of 4, different from the replay |
++| balances locked in the order of the lines, one call each | KS3: `40P01 deadlock detected`, 15 errors |
++| an entry left out | KS2, at step 1 |
++| a wrong `value_after` on a revaluation | **not caught at first**: the short sequence held no revaluation. It now does, a case asks for one, and the fault is caught |
++| the last digit of the cost rate | KS2 and KS3 |
++
++## Deviations
++
++- A new helper file, `packages/server/test/inventory/shadow.ts`, which the brief does not name.
++- KS1 warms up with 10 postings and then counts 100, not 100 with the warm-up among them; in short 1 and 5.
++- The short KS2 has 60 steps, refusals and reversals among them.
++- No existing test title was changed. Rule 14: nothing generic was written; the random numbers come from `packages/ledger/test/helpers/random.ts`.
++- **A breach of the run rule.** The first full form (17:54 to 17:56 UTC) ran although `verify-over` had gone while my script waited for a low load, so it may have disturbed what was measured then. Its three rows were taken out of `docs/KPI_LOG.md`, nothing here rests on it, and
++  every command since goes through a script that looks at the file directly before it starts.
++
++## Not done yet
++
++- A reading of KS1 that counts: with `verify-over` there, nothing else running and a load below 1, from the worktree:
++  `INVENTORY_KPI=1 /tmp/claude-0/s/560334225526/scratchpad/ns.sh pnpm exec vitest run --maxWorkers=1 packages/server/test/inventory/post-latency.test.ts`
++  It appends its row to `docs/KPI_LOG.md`.
++
++Not started, as ordered: a full `pnpm verify`.
++
++Skipped: none.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
 index ed7cb2b2cd..9c526ffc77 100644
 --- a/docs/DECISIONS.md
