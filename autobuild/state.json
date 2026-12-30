@@ -3,9 +3,55 @@
   "status": "running",
   "started_at": "2026-12-29T22:10:19Z",
   "runner": "01Mqro96TAbErEy1Fmwaqvmn",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TIMPS2S01",
+    "phase": "review",
+    "attempt": 4,
+    "base": "f58c796bfc67412570f5c452f527208734768669",
+    "issued": false,
+    "issued_at": "2026-12-30T02:29:27Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TIMPS2S01": {
+      "status": "todo",
+      "attempts": 4
+    },
+    "TIMPS2S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPS2S02b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPS2S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPS2S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPS2S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPS2S05b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPS2S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPS2S07": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TIMPS2S01",
     "TIMPS2S02",
@@ -18,5 +64,13 @@
     "TIMPS2S07"
   ],
   "watchdog": "trig_01GMFfmBWTwWhUqjSZ4iufKo",
-  "runner_started_at": "2026-12-29T22:10:24Z"
+  "runner_started_at": "2026-12-29T22:10:24Z",
+  "last_failure": {
+    "id": "TIMPS2S01",
+    "phase": "build",
+    "attempt": 3,
+    "summary": "The agent changed files it must not touch: autobuild/steps/TIMPS2S01.md. They were restored. What they held is saved in commit 821dc22a832c5af8b9953bee386c03fc6aa83d2a (git show 821dc22a832c5af8b9953bee386c03fc6aa83d2a:<file>). Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-30T02:29:27Z"
+  }
 }

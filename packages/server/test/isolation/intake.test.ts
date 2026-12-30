@@ -12,11 +12,18 @@
 //   staging.ts           11, what is never read into staging; 1 at a staged table
 //   plan.ts              3, a plan that names something hidden
 //   answers.ts           15, who has an account here
+//   undo-mark.ts         8 after an undo: which of the writes with its command id is quiet
+//   undo.ts              1, 5, 12 and 13 at the undo of a load
+//
+// The last two are titled `TIMPS2 …` (docs/design/part-40-core.md 5.6; autobuild/SPEC.md Q40.167).
+// They were written before their code too: a file named in `WAITING` runs with `INTAKE_CASES=all` only,
+// until the step that builds what it asks takes its name out.
 //
 // Every test makes the owner's own valid call (or the import's own quiet write) first, since a
 // procedure that does not work refuses a colleague just as well.
 import './faults.ts';
 import { createHash } from 'node:crypto';
+import { readdirSync } from 'node:fs';
 import { newId } from '@erp/db/id';
 import { setUserRoles } from '@erp/permissions/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -41,6 +48,8 @@ import {
   sqlOf,
   storeOf,
 } from './intake-cases/support.ts';
+import { cases as undo } from './intake-cases/undo.ts';
+import { cases as undoMark } from './intake-cases/undo-mark.ts';
 import { cases as uploads } from './intake-cases/uploads.ts';
 import { changed, createWorld, intakeCsv, leaksOf, PLAN, seedIntake } from './world.ts';
 
@@ -92,7 +101,14 @@ const CASES: Record<string, Cases> = {
   staging,
   plan,
   answers,
+  'undo-mark': undoMark,
+  undo,
 };
+/** The files whose code is not built yet; nothing else may be left out. */
+const WAITING: readonly string[] = ['undo-mark', 'undo'];
+const MOUNTED = Object.entries(CASES).filter(
+  ([name]) => process.env.INTAKE_CASES === 'all' || !WAITING.includes(name),
+);
 
 let world: IntakeWorld;
 const at = () => world;
@@ -265,6 +281,16 @@ describe("the world's intake rows", () => {
   });
 });
 
-for (const [name, cases] of Object.entries(CASES)) {
+it('runs every file of `intake-cases/` but those that are named as waiting', () => {
+  const files = readdirSync(new URL('./intake-cases/', import.meta.url))
+    .map((file) => file.replace(/\.ts$/, ''))
+    .filter((name) => name !== 'support');
+  const mounted = MOUNTED.map(([name]) => name);
+  expect([...new Set([...mounted, ...WAITING])].sort()).toEqual(files.sort());
+  // One that waits is imported all the same, so the switch finds it.
+  expect(Object.keys(CASES).sort()).toEqual(files.sort());
+});
+
+for (const [name, cases] of MOUNTED) {
   describe(`attack cases: ${name}`, () => cases(at));
 }
