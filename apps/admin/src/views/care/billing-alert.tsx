@@ -50,15 +50,59 @@ export function customerOf(alert: AlertEntry): string | null {
 export const closedByStaff = (alert: AlertEntry): boolean =>
   alert.resolvedAt !== null && alert.params.resolvedBy === 'staff';
 
-export function BillingAlert({ alert }: { alert: AlertEntry }) {
-  const rule = billingRule(alert);
-  if (rule === null) return null;
-  return <Payment alert={alert} rule={rule} />;
+/** The reason of an alert as this page knows it; `other` for one that it does not know. */
+function reasonOf(alert: AlertEntry, rule: Exclude<BillingRule, 'billing_duplicate'>): string {
+  const cause = param(alert, 'reason');
+  const reason = (REASONS[rule] as readonly string[]).find((known) => known === cause);
+  // A payment for a workspace that staff deleted meanwhile comes as another reference without signup.
+  return reason === 'other_reference' && param(alert, 'signupId') === null
+    ? 'workspace_deleted'
+    : (reason ?? 'other');
 }
 
-function Payment({ alert, rule }: { alert: AlertEntry; rule: BillingRule }) {
+/**
+ * What the question before closing names: the subscription that has to be cancelled by then, null
+ * when it is not known, and whether the payment may have been properly for something else, so that
+ * nothing is cancelled. null for an alert that is about no payment.
+ */
+export function paymentToSettle(
+  alert: AlertEntry,
+): { subscription: string | null; mayStay: boolean } | null {
+  const rule = billingRule(alert);
+  if (rule === null) return null;
+  if (rule === 'billing_duplicate') {
+    return { subscription: param(alert, 'duplicateSubscriptionId'), mayStay: false };
+  }
+  return {
+    subscription: param(alert, 'subscriptionId'),
+    mayStay: ['other_reference', 'other'].includes(reasonOf(alert, rule)),
+  };
+}
+
+/** `elsewhere`: drawn on a page that has no button for the alert, only the way to it. */
+export function BillingAlert({
+  alert,
+  elsewhere = false,
+}: {
+  alert: AlertEntry;
+  elsewhere?: boolean;
+}) {
+  const rule = billingRule(alert);
+  if (rule === null) return null;
+  return <Payment alert={alert} rule={rule} elsewhere={elsewhere} />;
+}
+
+function Payment({
+  alert,
+  rule,
+  elsewhere,
+}: {
+  alert: AlertEntry;
+  rule: BillingRule;
+  elsewhere: boolean;
+}) {
   const { t } = useTranslation('admin');
-  const told = useTold(alert, rule);
+  const told = useTold(alert, rule, elsewhere);
   return (
     <div data-slot="billing-alert" className="flex w-full min-w-0 flex-col gap-3 text-sm">
       <p data-slot="billing-what" className="m-0 max-w-prose wrap-anywhere">
@@ -103,7 +147,7 @@ function Payment({ alert, rule }: { alert: AlertEntry; rule: BillingRule }) {
 /** What happened, what to do, and why nobody can close it by hand where that is so. */
 type Told = { what: string[]; next: string[]; stays?: string | undefined };
 
-function useTold(alert: AlertEntry, rule: BillingRule): Told {
+function useTold(alert: AlertEntry, rule: BillingRule, elsewhere: boolean): Told {
   const { t } = useTranslation('admin');
   const settled = alert.resolvedAt !== null;
   const invoice = param(alert, 'invoiceId');
@@ -116,8 +160,17 @@ function useTold(alert: AlertEntry, rule: BillingRule): Told {
   const closed = [
     t(closedByStaff(alert) ? 'alerts.billing.closedByStaff' : 'alerts.billing.nothingToDo'),
   ];
-  // Somebody has done that already: the page offers no button for it any more.
-  const acknowledge = alert.acknowledgedAt === null ? [t('alerts.billing.thenAcknowledge')] : [];
+  // Closed with a note where the server says so, and `noteSays` what must not be missing in it. Else
+  // only acknowledged, and not again once somebody has: the page offers no button for it any more.
+  const last = (noteSays?: 'late' | 'other_reference') =>
+    alert.resolvable === true
+      ? [
+          ...(noteSays ? [t(`alerts.billing.noteSays.${noteSays}`)] : []),
+          t(elsewhere ? 'alerts.billing.thenCloseThere' : 'alerts.billing.thenClose'),
+        ]
+      : alert.acknowledgedAt === null
+        ? [t('alerts.billing.thenAcknowledge')]
+        : [];
 
   if (rule === 'billing_duplicate') {
     const cause =
@@ -150,25 +203,20 @@ function useTold(alert: AlertEntry, rule: BillingRule): Told {
                     ? 'late'
                     : 'second',
               ),
-              ...acknowledge,
+              ...last(knownState !== undefined && kind === 'late_payment' ? 'late' : undefined),
             ],
       stays: pending ? t('alerts.billing.stays.not_cancelled_yet') : undefined,
     };
   }
 
   const cause = param(alert, 'reason');
-  const reason = (REASONS[rule] as readonly string[]).find((known) => known === cause);
-  // A payment for a workspace that staff deleted meanwhile comes as another reference without signup.
-  const told =
-    reason === 'other_reference' && param(alert, 'signupId') === null
-      ? 'workspace_deleted'
-      : (reason ?? 'other');
+  const told = reasonOf(alert, rule);
   const whole = WHOLE.includes(told);
   const subscription = param(alert, 'subscriptionId');
   return {
     what: [
       t(`alerts.billing.${rule}.cause.${told}`),
-      ...unknown(cause, reason),
+      ...unknown(cause, told === 'other' ? undefined : told),
       ...(settled || subscription === null || told === 'failed' || told === 'other'
         ? []
         : [t('alerts.billing.goesOn', { subscription })]),
@@ -178,7 +226,7 @@ function useTold(alert: AlertEntry, rule: BillingRule): Told {
       : [
           t(`alerts.billing.${rule}.next.${told}`),
           ...(whole ? [] : [refund('every')]),
-          ...acknowledge,
+          ...last(told === 'other_reference' ? told : undefined),
         ],
     stays: !settled && told === 'failed' ? t('alerts.billing.stays.failed') : undefined,
   };

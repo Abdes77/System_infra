@@ -140,6 +140,38 @@ describe('ConfirmCare', () => {
     expect(confirmed.mock.calls).toEqual([['x'.repeat(200)]]);
   });
 
+  it('says beside the field what to write, tied to it, together with the bounds', async () => {
+    await ask({ reason: { ...why, hint: 'No names, please.' } });
+    const ids = field(dialog(), 'Why?').getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(ids)?.textContent).toBe(
+      `No names, please. ${tx('care.reasonHelp', { min: 5, max: 200 })}`,
+    );
+  });
+
+  it('shows the refusal of the server at the field, for the text that was sent alone', async () => {
+    await ask({ reason: why });
+    const reason = field(dialog(), 'Why?');
+    await type(reason, 'Too many failures');
+    await click(yes());
+    await change({ busy: true });
+    await change({ busy: false, reason: { ...why, problem: 'The server says no' } });
+    expect(refusalAt(reason)).toBe('The server says no');
+    expect(reason.getAttribute('aria-invalid')).toBe('true');
+    expect(reason.value).toBe('Too many failures');
+    await type(reason, 'Too many failures here');
+    expect(refusalAt(reason)).toBeUndefined();
+    await type(reason, 'four');
+    expect(refusalAt(reason)).toBe(tx('care.tooShort', { count: 5 }));
+    await type(reason, 'Too many failures');
+    expect(refusalAt(reason)).toBe('The server says no');
+    await click(yes());
+    expect(confirmed).toHaveBeenCalledTimes(2);
+    // Another question starts without it.
+    await change({ open: false });
+    await change({ open: true });
+    expect(refusalAt(field(dialog(), 'Why?'))).toBeUndefined();
+  });
+
   it('asks without a reason: no field, and the answer carries none', async () => {
     await ask();
     expect(dialog().querySelector('textarea')).toBeNull();

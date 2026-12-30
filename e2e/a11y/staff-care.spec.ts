@@ -31,6 +31,7 @@ import {
   seedAlert,
   seedCatalogue,
   seedHealth,
+  seedPaymentAlert,
   seedRestores,
   seedRunningRestore,
   setFeatureOverride,
@@ -46,8 +47,11 @@ test('staff look after customers', async ({ page }) => {
   // One "today" for what is written and what is looked for: the run may cross midnight (UTC).
   const now = Date.now();
   try {
-    const alert = await seedAlert(await tenantIdOf('acme'));
+    const acme = await tenantIdOf('acme');
+    const alert = await seedAlert(acme);
     undo.push(() => removeAlert(alert));
+    const payment = await seedPaymentAlert(acme);
+    undo.push(() => removeAlert(payment));
     await test.step('sign in', () => signInStaff(page, 'owner'));
 
     const alerts = async () => {
@@ -69,6 +73,25 @@ test('staff look after customers', async ({ page }) => {
       undo.push(() => removeIsolationCheck(check.id));
       await expect(page.getByRole('dialog')).toBeHidden();
       await expect(page.locator(`[data-check="${check.id}"]`)).toContainText('No defect');
+
+      // A payment that only a person can settle is closed with a note.
+      const paid = page.locator(`[data-alert="${payment}"]`);
+      const opens = paid.getByRole('button', { name: 'A workspace pays for a subscription' });
+      await opens.click();
+      await paid.getByRole('button', { name: 'Close with a note' }).click();
+      const ask = page.getByRole('dialog', { name: 'Close this alert?' });
+      await expect(ask).toContainText('the subscription sub_e2e must say “Canceled”');
+      const note = 'Cancelled, and refunded in_e2e in full.';
+      await ask.getByLabel('What was done').fill(note);
+      if (fullRun) await scanned(page, 'alerts-close');
+      await picture(page, 'alerts-close');
+      await ask.getByRole('button', { name: 'Close the alert' }).click();
+      await expect(ask).toBeHidden();
+      await expect(paid.locator('[data-slot="closed-by"]')).toHaveText('By you');
+      await expect(paid.locator('[data-slot="close-note"]')).toContainText(note);
+      await expect(opens).toBeFocused();
+      await row.getByRole('button', { name: 'A tenant is in bad health' }).click();
+      await expect(row.getByText('Acknowledged by you')).toBeVisible();
 
       await scanned(page, 'alerts');
       await picture(page, 'alerts');

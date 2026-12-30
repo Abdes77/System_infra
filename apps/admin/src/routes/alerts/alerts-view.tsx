@@ -6,7 +6,12 @@ import type { AlertEntry, IsolationCheckEntry } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { Badge, Button, cn, inAppHref, Tabs, TabsContent, TabsList, TabsTrigger } from '@erp/ui';
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
-import { BillingAlert, billingRule, closedByStaff } from '../../views/care/billing-alert';
+import {
+  BillingAlert,
+  billingRule,
+  closedByStaff,
+  paymentToSettle,
+} from '../../views/care/billing-alert';
 import { ConfirmCare } from '../../views/care/confirm';
 import { LoadMore, useKeepFocus } from '../../views/care/keep-focus';
 import { EmptyBox, PageState } from '../../views/page-parts';
@@ -29,6 +34,8 @@ export interface AlertItem {
   customer: string | null;
   /** Who acknowledged it, in words; null when nobody has. */
   acknowledgedBy: string | null;
+  /** Who closed it by hand, in words, and the note; null when that is not known. */
+  closedBy: { who: string; note: string } | null;
   place: AlertPlace | null;
 }
 
@@ -56,6 +63,25 @@ export interface AlertsViewProps {
   mayManage: boolean;
   acknowledging: boolean;
   onAcknowledge: (id: string) => void;
+  closing: {
+    /** What the question is about, as it was when it was asked; stays while the question fades out. */
+    item: Pick<AlertItem, 'alert' | 'customer'> | null;
+    asking: boolean;
+    /** It was closed here just now: until the list is read again the row still draws it open. */
+    done: boolean;
+    busy: boolean;
+    /** The refusal of the note, and of the whole question. */
+    noteProblem: string | undefined;
+    problem: string | undefined;
+    /** The refusal is final: the question can only be left. */
+    over: boolean;
+    /** The least and the most characters of the note. */
+    min: number;
+    max: number;
+    onAsk: (item: AlertItem) => void;
+    onClose: () => void;
+    onSend: (note: string) => void;
+  };
   checks: Read<readonly IsolationCheckEntry[]>;
   run: {
     asking: boolean;
@@ -90,6 +116,8 @@ const KNOWN_RULES: ReadonlySet<string> = new Set([
   'partitions_short',
   'default_rows',
   'deletion_due',
+  'signup_plan_unavailable',
+  'billing_event_open',
 ]);
 
 /** Which staff permission a place needs; its name stands in the sentence for those without it. */
@@ -103,7 +131,7 @@ const NEEDS = {
 
 export function AlertsView(props: AlertsViewProps) {
   const { t } = useTranslation('admin');
-  const { filter, onFilter, list, more, openId, linked, mayManage } = props;
+  const { filter, onFilter, list, more, openId, linked, mayManage, closing } = props;
   const filtered = filter.state !== 'open' || filter.severity !== null;
   // An alert that was opened by a click has the focus already; one of the address gets it. All that
   // were clicked count, not the last one: until the address has changed, the alert before is still
@@ -200,9 +228,13 @@ export function AlertsView(props: AlertsViewProps) {
                           setClicked((before) => new Set(before).add(item.alert.id));
                           props.onOpen(open ? item.alert.id : null);
                         }}
-                        mayManage={mayManage}
+                        mayManage={
+                          mayManage && !(closing.done && closing.item?.alert.id === item.alert.id)
+                        }
                         acknowledging={props.acknowledging}
                         onAcknowledge={() => props.onAcknowledge(item.alert.id)}
+                        asked={closing.asking && closing.item?.alert.id === item.alert.id}
+                        onAskClose={() => closing.onAsk(item)}
                         onNavigate={props.onNavigate}
                       />
                     ))}
@@ -220,7 +252,73 @@ export function AlertsView(props: AlertsViewProps) {
         </TabsContent>
       </Tabs>
       <Checks checks={props.checks} run={props.run} mayManage={mayManage} />
+      {/* Outside the list: reading that again, or failing to, takes no typed note away. */}
+      {closing.item ? <CloseQuestion {...closing} item={closing.item} /> : null}
     </div>
+  );
+}
+
+/** The question before an alert is closed by hand: what must be true by then, and the note. */
+function CloseQuestion({
+  item: { alert, customer },
+  asking,
+  busy,
+  noteProblem,
+  problem,
+  over,
+  min,
+  max,
+  onClose,
+  onSend,
+}: AlertsViewProps['closing'] & { item: Pick<AlertItem, 'alert' | 'customer'> }) {
+  const { t } = useTranslation('admin');
+  const about = useRef<HTMLSpanElement>(null);
+  const payment = paymentToSettle(alert);
+  useEffect(() => {
+    // The button that was clicked can no longer be: the focus stays in the question.
+    if (over) about.current?.closest<HTMLElement>('[role="dialog"]')?.focus();
+  }, [over]);
+  return (
+    <ConfirmCare
+      open={asking}
+      onClose={onClose}
+      title={t('alerts.close.title')}
+      subject={
+        <>
+          <span ref={about} className="block font-semibold text-foreground wrap-anywhere">
+            {customer === null ? alert.title : `${alert.title} (${customer})`}
+          </span>
+          {payment === null ? (
+            <span className="block">{t('alerts.close.settled')}</span>
+          ) : (
+            <>
+              <span data-slot="close-look" className="block text-foreground wrap-anywhere">
+                {payment.subscription === null
+                  ? t('alerts.close.lookUnknown')
+                  : t('alerts.close.look', { subscription: payment.subscription })}
+                {payment.mayStay ? ` ${t('alerts.close.mayStay')}` : ''}
+              </span>
+              <span data-slot="close-later" className="block">
+                {t('alerts.close.later')}
+              </span>
+            </>
+          )}
+        </>
+      }
+      reason={{
+        label: t('alerts.close.note'),
+        min,
+        max,
+        hint: t('alerts.close.hint'),
+        problem: noteProblem,
+      }}
+      confirm={t('alerts.close.confirm')}
+      cancel={over ? t('common:close') : t('alerts.close.keep')}
+      confirmDisabled={over}
+      busy={busy}
+      problem={problem}
+      onConfirm={onSend}
+    />
   );
 }
 
@@ -332,13 +430,15 @@ function Cell({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function AlertRow({
-  item: { alert, customer, acknowledgedBy, place },
+  item: { alert, customer, acknowledgedBy, closedBy, place },
   open,
   takeFocus,
   onToggle,
   mayManage,
   acknowledging,
   onAcknowledge,
+  asked,
+  onAskClose,
   onNavigate,
 }: {
   item: AlertItem;
@@ -348,6 +448,9 @@ function AlertRow({
   mayManage: boolean;
   acknowledging: boolean;
   onAcknowledge: () => void;
+  /** The question whether to close this alert is open. */
+  asked: boolean;
+  onAskClose: () => void;
   onNavigate: (href: string) => void;
 }) {
   const { t } = useTranslation('admin');
@@ -359,9 +462,18 @@ function AlertRow({
     if (takeFocus) toggle.current?.focus();
   }, [takeFocus]);
 
-  // The button goes away once the alert is acknowledged or resolved; the focus stays at the alert.
-  const offered = open && mayManage && alert.acknowledgedAt === null && alert.resolvedAt === null;
+  // A button goes away once the alert is acknowledged or resolved; the focus stays at the alert.
+  const offered = open && mayManage && alert.resolvedAt === null;
+  const toAcknowledge = offered && alert.acknowledgedAt === null;
+  // The server alone says whether a person closes it.
+  const toClose = offered && alert.resolvable === true;
   const keepFocus = useKeepFocus(() => toggle.current);
+  const wasAsked = useRef(false);
+  useEffect(() => {
+    // The question gives the focus back to its button. When that is gone the alert itself has it.
+    if (wasAsked.current && !asked && !toClose) toggle.current?.focus();
+    wasAsked.current = asked;
+  }, [asked, toClose]);
 
   return (
     <li
@@ -408,7 +520,9 @@ function AlertRow({
           </span>
           {alert.resolvedAt === null ? null : (
             <span data-slot="closed-by">
-              {t(closedByStaff(alert) ? 'alerts.closedBy.staff' : 'alerts.closedBy.system')}
+              {closedBy
+                ? t('alerts.closedBy.person', { who: closedBy.who })
+                : t(closedByStaff(alert) ? 'alerts.closedBy.staff' : 'alerts.closedBy.system')}
             </span>
           )}
           <span data-slot="acknowledged" className="text-muted-foreground">
@@ -429,26 +543,66 @@ function AlertRow({
             <p className="m-0 max-w-prose text-sm break-words whitespace-pre-line">{alert.body}</p>
           )}
           {billing || KNOWN_RULES.has(alert.rule) ? null : <Details alert={alert} />}
-          {closedByStaff(alert) ? (
+          {closedBy ? (
+            <div data-slot="close-note" className="flex w-full min-w-0 flex-col gap-1 text-sm">
+              <p className="m-0">{t('alerts.closedNote', { who: closedBy.who })}</p>
+              <p
+                dir="auto"
+                className="m-0 max-w-prose rounded-md border bg-background p-3 whitespace-pre-wrap wrap-anywhere"
+              >
+                {closedBy.note}
+              </p>
+            </div>
+          ) : null}
+          {closedBy || closedByStaff(alert) ? (
             <p data-slot="closed-by-staff" className="m-0 max-w-prose text-sm wrap-anywhere">
-              {t('alerts.closedByStaff', { entry: `alert:${alert.id}` })}
+              {t(closedBy ? 'alerts.closedInLog' : 'alerts.closedByStaff', {
+                entry: `alert:${alert.id}`,
+              })}
             </p>
           ) : null}
           {place ? <Place place={place} customer={customer} onNavigate={onNavigate} /> : null}
-          {offered ? (
+          {toAcknowledge || toClose ? (
             <>
-              <Button
-                type="button"
-                aria-disabled={acknowledging || undefined}
-                aria-busy={acknowledging}
-                aria-describedby={`${panel}-means`}
-                onClick={onAcknowledge}
-              >
-                {t('alerts.acknowledge')}
-              </Button>
-              <p id={`${panel}-means`} className="m-0 text-[13px] text-muted-foreground">
-                {t(billing ? 'alerts.billing.acknowledgeMeans' : 'alerts.acknowledgeMeans')}
-              </p>
+              <div className="flex flex-wrap gap-2">
+                {toAcknowledge ? (
+                  <Button
+                    type="button"
+                    aria-disabled={acknowledging || undefined}
+                    aria-busy={acknowledging}
+                    aria-describedby={`${panel}-means`}
+                    onClick={onAcknowledge}
+                  >
+                    {t('alerts.acknowledge')}
+                  </Button>
+                ) : null}
+                {toClose ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    aria-describedby={`${panel}-closes`}
+                    onClick={onAskClose}
+                  >
+                    {t('alerts.close.button')}
+                  </Button>
+                ) : null}
+              </div>
+              {toAcknowledge ? (
+                <p id={`${panel}-means`} className="m-0 text-[13px] text-muted-foreground">
+                  {t(
+                    toClose
+                      ? 'alerts.close.acknowledgeMeans'
+                      : billing
+                        ? 'alerts.billing.acknowledgeMeans'
+                        : 'alerts.acknowledgeMeans',
+                  )}
+                </p>
+              ) : null}
+              {toClose ? (
+                <p id={`${panel}-closes`} className="m-0 text-[13px] text-muted-foreground">
+                  {t('alerts.close.means')}
+                </p>
+              ) : null}
             </>
           ) : null}
         </div>

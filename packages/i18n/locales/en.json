@@ -3663,7 +3663,7 @@
       "navOpen_other": "Alerts, {{count}} open",
       "title": "Alerts",
       "intro": "What on the platform needs attention, and where it is settled. Times are in UTC.",
-      "readOnly": "You can read this page. Acknowledging an alert and running the isolation check take the permission “{{permission}}”.",
+      "readOnly": "You can read this page. Acknowledging or closing an alert and running the isolation check take the permission “{{permission}}”.",
       "filter": {
         "state": "State",
         "severity": "Severity"
@@ -3684,7 +3684,7 @@
       "stale": "The newest state could not be read. This is the answer of {{time}}.",
       "empty": {
         "open": "Nothing needs attention",
-        "openText": "When something goes wrong on the platform or at a customer, its alert stands here until the cause is gone.",
+        "openText": "When something goes wrong on the platform or at a customer, its alert stands here until the cause is gone or, for some alerts about payments, until staff close it.",
         "filtered": "No alert fits this choice",
         "filteredText": "Choose another state or severity.",
         "showOpen": "Show all open alerts"
@@ -3711,9 +3711,12 @@
       "resolvedAt": "Closed {{time}}",
       "closedBy": {
         "staff": "By staff",
-        "system": "By the system: its cause is gone"
+        "system": "By the system: its cause is gone",
+        "person": "By {{who}}"
       },
       "closedByStaff": "Staff closed this alert by hand. Who it was, and their note, stand in the staff audit log under {{entry}}. This console has no page for that log.",
+      "closedNote": "Closed by hand by {{who}}, with this note:",
+      "closedInLog": "The same stands in the staff audit log under {{entry}}. This console has no page for that log.",
       "details": {
         "intro": "This page has no words of its own for this kind of alert. This is what came with it:",
         "code": "Code"
@@ -3722,11 +3725,43 @@
       "acknowledgedBy": "Acknowledged by {{who}}, {{time}}",
       "who": {
         "you": "you",
-        "colleague": "a colleague"
+        "colleague": "a colleague",
+        "gone": "a staff member who no longer exists"
       },
       "acknowledge": "Acknowledge",
       "acknowledgeMeans": "Tells the others that you look after it. The alert stays open until its cause is gone.",
       "acknowledged": "Acknowledged. The alert stays open until its cause is gone.",
+      "close": {
+        "button": "Close with a note",
+        "means": "Close it only when all of the above is done. A closed alert is not opened again.",
+        "acknowledgeMeans": "Tells the others that you look after it. The alert stays open until somebody closes it with a note.",
+        "acknowledged": "Acknowledged. The alert stays open until somebody closes it with a note.",
+        "title": "Close this alert?",
+        "look": "Look in Stripe first: the subscription {{subscription}} must say “Canceled” there.",
+        "lookUnknown": "Look in Stripe first: the subscription of this payment is not known here. Find it there; it must say “Canceled”.",
+        "mayStay": "Only a payment that was properly for something else may go on; then say so in the note.",
+        "later": "Nothing tells you later: a customer who is charged again next month raises no new alert.",
+        "settled": "Close it only when what it is about is settled. Nothing tells you later.",
+        "note": "What was done",
+        "hint": "Write what was done, when, and the invoice number of Stripe. No name, e-mail address or card number: the note can never be changed or erased.",
+        "confirm": "Close the alert",
+        "keep": "Keep it open",
+        "done": "The alert is closed. Your note is kept with it.",
+        "unsure": "No clear answer came, so it is not known whether the alert was closed. The list is read again. Your note is still here and you can send it once more: an alert is never closed twice.",
+        "issue": {
+          "unknown": "The alert was not closed. Try again.",
+          "forbidden": "The alert was not closed: your role may not close alerts.",
+          "not_found": "This alert no longer exists. Nothing was closed.",
+          "already_resolved": "This alert is closed already, by a colleague or by your own try before this one. This note was not added. The list shows the newest state.",
+          "not_allowed": "The alert was not closed: as it stands now, nobody can close it by hand. The list shows the newest state.",
+          "invalid_id": "The alert was not closed: the server does not know its number. Load the page again.",
+          "note": {
+            "required": "The alert was not closed: write a note.",
+            "too_short": "The alert was not closed: the note needs at least {{min}} characters.",
+            "too_long": "The alert was not closed: the note can have at most {{max}} characters."
+          }
+        }
+      },
       "more": "Load more",
       "moreFailed": "More alerts could not be loaded.",
       "linked": {
@@ -3808,10 +3843,10 @@
             "other": "Somebody pays and has nothing for their money."
           },
           "next": {
-            "workspace_closed": "Cancel the subscription in Stripe.",
-            "other_customer": "See in Stripe who paid, then cancel the subscription there.",
-            "customer_of_another_workspace": "See in Stripe who paid and which workspace they meant, then cancel the subscription there.",
-            "other": "See in Stripe who paid and for what. Decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand."
+            "workspace_closed": "Cancel the subscription in Stripe at once, not at the end of the period.",
+            "other_customer": "See in Stripe who paid, then cancel the subscription there at once, not at the end of the period.",
+            "customer_of_another_workspace": "See in Stripe who paid and which workspace they meant, then cancel the subscription there at once, not at the end of the period.",
+            "other": "See in Stripe who paid and for what. Decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand. Cancel at once, not at the end of the period."
           }
         },
         "billing_unprovisioned": {
@@ -3821,9 +3856,9 @@
             "other": "A signup was paid, but it has no workspace."
           },
           "next": {
-            "address_taken": "Cancel the subscription in Stripe. The payer can sign up again with another address.",
-            "failed": "Wait a day and refund nothing before that. If the workspace is still not made then, have the cause found in the server's log. If it cannot be made, cancel the subscription in Stripe, refund every paid invoice there by hand and write to the payer.",
-            "other": "See in Stripe who paid, and look whether their workspace exists. If it does not: decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand."
+            "address_taken": "See in Stripe who paid, and look first whether they already have a workspace at that address, for example because they signed up twice. Cancel the subscription of this payment there at once, not at the end of the period. Whoever has that workspace paid twice: tell them so, not to sign up again. Anybody else can sign up again with another address.",
+            "failed": "Wait a day and refund nothing before that. If the workspace is still not made then, have the cause found in the server's log. If it cannot be made, cancel the subscription in Stripe at once, not at the end of the period, refund every paid invoice there by hand and write to the payer.",
+            "other": "See in Stripe who paid, and look whether their workspace exists. If it does not: decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand. Cancel at once, not at the end of the period."
           }
         },
         "billing_unmatched": {
@@ -3832,16 +3867,16 @@
             "workspace_deleted": "Somebody paid, but no signup belongs to the payment. Most likely staff deleted the workspace while its payment page was open. Nothing was made for the payment.",
             "unknown_signup": "Somebody paid for a signup that does not exist. Nothing was made for the payment.",
             "other_subscription": "Somebody paid, but the subscription names another signup than the payment page. Nothing was made for the payment.",
-            "other_purchase": "Somebody paid for another price or another number of seats than their signup chose. Nothing was made for the payment.",
+            "other_purchase": "Somebody paid for another price or another number of seats than their signup chose. It can be an honest customer, on a page that was opened before its price was replaced. Nothing was made for the payment.",
             "other": "Somebody paid, but the payment does not fit a signup. Nothing was made for it."
           },
           "next": {
-            "other_reference": "See in Stripe who paid and for what. If they properly bought something else from us, cancel nothing and refund nothing. If not, cancel the subscription there, refund every paid invoice by hand and write to the payer: they can sign up again.",
-            "workspace_deleted": "See in Stripe who paid, then cancel the subscription there.",
-            "unknown_signup": "See in Stripe who paid and look whether they have signed up again. Cancel the subscription of this payment there.",
-            "other_subscription": "See in Stripe who paid and look whether they have their workspace. Cancel the subscription of this payment there.",
-            "other_purchase": "See in Stripe who paid and look whether they have signed up again. Cancel the subscription of this payment there. The payer can sign up again.",
-            "other": "See in Stripe who paid and for what. Decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand."
+            "other_reference": "See in Stripe who paid and for what. If they properly bought something else from us, cancel nothing and refund nothing. If not, look whether they have signed up again and have their workspace, cancel the subscription there at once, not at the end of the period, refund every paid invoice by hand and write to the payer: without a workspace they can sign up again. A payment link that is sold to anybody who puts the number of a signup into its address is switched off in Stripe.",
+            "workspace_deleted": "See in Stripe who paid, then cancel the subscription there at once, not at the end of the period.",
+            "unknown_signup": "See in Stripe who paid, and look first whether they have signed up again and have their workspace. Cancel the subscription of this payment there at once, not at the end of the period. Without a workspace they can sign up again.",
+            "other_subscription": "See in Stripe who paid, and look first whether they have signed up again and have their workspace. Cancel the subscription of this payment there at once, not at the end of the period. Without a workspace they can sign up again.",
+            "other_purchase": "See in Stripe who paid, and look first whether they have signed up again and have their workspace. Cancel the subscription of this payment there at once, not at the end of the period. Without a workspace they can sign up again.",
+            "other": "See in Stripe who paid and for what. Decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand. Cancel at once, not at the end of the period."
           }
         },
         "unknownCause": "Reason: {{cause}}.",
@@ -3852,7 +3887,7 @@
           "kept": "The other subscription had ended, so the extra one is now the customer's subscription.",
           "other": "State: {{state}}. Look at both subscriptions in Stripe first."
         },
-        "cancelFirst": "If it is still not cancelled after a day, cancel the extra subscription in Stripe, never the one that stays.",
+        "cancelFirst": "If it is still not cancelled after a day, cancel the extra subscription in Stripe at once, not at the end of the period, and never the one that stays.",
         "refund": {
           "second": "Refund invoice {{invoice}} at Stripe by hand and write to the payer: nobody has told them.",
           "late": "See in Stripe which period invoice {{invoice}} is for. Refund it at Stripe by hand only if nothing was owed for that period, and write to the payer: nobody has told them.",
@@ -3865,7 +3900,13 @@
           "every": "No invoice of this payment is known. Look in Stripe what was paid, refund every paid invoice at Stripe by hand and write to the payer.",
           "decide": "No invoice of this payment is known. Look in Stripe what was paid, and decide there whether to refund it: a refund is made at Stripe by hand."
         },
+        "noteSays": {
+          "late": "If it was owed, refund nothing and say so in the note.",
+          "other_reference": "If nothing was cancelled or refunded, say so in the note."
+        },
         "thenAcknowledge": "Then acknowledge this alert.",
+        "thenClose": "Then close this alert with a note.",
+        "thenCloseThere": "Then open this alert and close it there with a note.",
         "nothingToDo": "There is nothing left to do at this alert.",
         "closedUnsettled": "This alert is closed, but it does not say that the extra subscription was cancelled. Look in Stripe whether it still runs: if it does, it goes on charging.",
         "closedByStaff": "Staff closed this alert. What was returned to the payer stands in Stripe.",
@@ -3874,6 +3915,7 @@
           "failed": "Nobody can close this alert by hand: it closes by itself once the workspace is made. Until then, also after a refund, it stays open and can only be acknowledged."
         },
         "acknowledgeMeans": "Tells the others that you look after it. The alert stays open, also after a refund.",
+        "acknowledged": "Acknowledged. The alert stays open, also after a refund.",
         "id": {
           "workspace": "Workspace",
           "keptSubscriptionId": "Subscription that stays",

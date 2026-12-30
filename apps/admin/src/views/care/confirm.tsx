@@ -12,6 +12,7 @@ const NAMED = 10;
 /**
  * `names` are the customers (the first ten are drawn), `more` how many there are beyond the names
  * handed in. With `reason`, `onConfirm` gets what was typed without the spaces around it, else ''.
+ * `reason.problem` is the server's refusal of what was sent; it goes when something else is typed.
  * `onConfirm` is called once per question, as `ConfirmDialog` says: again when `busy` ends, a
  * `problem` comes or something in the question is changed.
  */
@@ -38,13 +39,15 @@ export function ConfirmCare({
   subject: ReactNode;
   names?: readonly string[] | undefined;
   more?: number | undefined;
-  /** `refuse` says why a text within the bounds may not be given, or nothing. */
+  /** `refuse` says why a text within the bounds may not be given, or nothing; `hint` what to write. */
   reason?:
     | {
         label: string;
         min: number;
         max: number;
         refuse?: (why: string) => string | undefined;
+        hint?: string;
+        problem?: string | undefined;
       }
     | undefined;
   children?: ReactNode;
@@ -58,17 +61,22 @@ export function ConfirmCare({
 }) {
   const { t } = useTranslation('admin');
   const [typed, setTyped] = useState('');
+  const [sent, setSent] = useState<string | null>(null);
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
     // Emptied at the opening, not at the closing: the closing dialog is still on screen.
-    if (open) setTyped('');
+    if (open) {
+      setTyped('');
+      setSent(null);
+    }
   }
 
   const why = typed.trim();
   const tooShort = reason !== undefined && why.length < reason.min;
   const tooLong = reason !== undefined && why.length > reason.max;
   const refused = reason?.refuse?.(why);
+  const bounds = reason && t('care.reasonHelp', { min: reason.min, max: reason.max });
   const others = more + Math.max(0, names.length - NAMED);
   return (
     <ConfirmDialog
@@ -82,7 +90,10 @@ export function ConfirmCare({
       destructive={destructive}
       confirmDisabled={confirmDisabled || tooShort || tooLong || refused !== undefined}
       onClose={onClose}
-      onConfirm={() => onConfirm(reason === undefined ? '' : why)}
+      onConfirm={() => {
+        setSent(why);
+        return onConfirm(reason === undefined ? '' : why);
+      }}
     >
       {names.length > 0 || others > 0 ? (
         <div data-slot="care-names" className="flex min-w-0 flex-col gap-1 text-sm">
@@ -106,13 +117,13 @@ export function ConfirmCare({
           id="care-reason"
           label={reason.label}
           required={reason.min > 0}
-          help={t('care.reasonHelp', { min: reason.min, max: reason.max })}
+          help={reason.hint ? `${reason.hint} ${bounds}` : bounds}
           error={
             tooLong
               ? t('pageParts.issue.too_long')
               : tooShort && why !== ''
                 ? t('care.tooShort', { count: reason.min })
-                : refused
+                : (refused ?? (why === sent ? reason.problem : undefined))
           }
         >
           {(control) => (

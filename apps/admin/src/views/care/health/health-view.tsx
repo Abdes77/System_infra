@@ -37,7 +37,7 @@ export interface HealthViewProps {
   changing: boolean;
   /** The open alerts about payments of this customer. */
   payments: Read<readonly AlertEntry[]>;
-  /** Where such an alert is acknowledged. */
+  /** Where such an alert is acknowledged or closed. */
   alertHref: (id: string) => string;
   /** null for a reader who may not see background jobs. */
   failures: Read<{ rows: readonly JobFailureEntry[]; nextCursor: string | null }> | null;
@@ -302,7 +302,7 @@ function Payments({
                   className="flex min-w-0 flex-col items-start gap-3 rounded-[14px] border bg-card p-4"
                 >
                   <span className="text-sm font-semibold break-words">{alert.title}</span>
-                  <BillingAlert alert={alert} />
+                  <BillingAlert alert={alert} elsewhere />
                   <Button asChild variant="outline">
                     <a
                       href={hrefOf(alert.id)}

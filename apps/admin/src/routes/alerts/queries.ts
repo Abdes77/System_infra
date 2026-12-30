@@ -10,7 +10,7 @@ import {
 } from '@tanstack/react-query';
 import { api, meQuery, staffUsersQuery, tenantQuery } from '../../api';
 import { useMay } from '../../views/page-parts';
-import type { AlertsFilter } from './alerts-view';
+import type { AlertItem, AlertsFilter } from './alerts-view';
 
 /** Both lists are read again this often, not while the window is hidden. */
 export const ALERTS_REFRESH_MS = 60_000;
@@ -117,4 +117,21 @@ export function useStaffName(ids: readonly (string | null)[]) {
     id === me
       ? t('alerts.who.you')
       : (users.data?.users.find((user) => user.staffId === id)?.name ?? t('alerts.who.colleague'));
+}
+
+/**
+ * Who closed an alert by hand, and the note, as far as `alerts.list` brought it; null for an open
+ * alert and without `closedBy`. Nothing is asked for it: the name comes with the alert.
+ */
+export function useClosedBy() {
+  const { t } = useTranslation('admin');
+  const me = useQuery(meQuery()).data?.staffId;
+  return ({ resolvedAt, closedBy }: AlertEntry): AlertItem['closedBy'] =>
+    resolvedAt === null || closedBy === undefined
+      ? null
+      : {
+          who:
+            closedBy.staffId === me ? t('alerts.who.you') : (closedBy.name ?? t('alerts.who.gone')),
+          note: closedBy.note,
+        };
 }

@@ -1,27 +1,29 @@
 // `/alerts?state=&severity=&id=`: what on the platform needs attention, and the isolation check
-// (QU19.1). Needs `fleet.read`; acknowledging and running the check need `alerts.manage`. This file
-// holds the queries, the changes and the address; `alerts-view.tsx` draws what it is handed. The
-// pattern of the pages of this track: `StaffPage` asks for the permission, and the part that asks
-// the staff API stands under it, so a role without the permission causes no call.
-import type { AlertEntry } from '@erp/api-contract-admin';
+// (QU19.1). Needs `fleet.read`; acknowledging, closing with a note (QU19.22) and running the check
+// need `alerts.manage`. This file holds the queries, the changes and the address; `alerts-view.tsx`
+// draws what it is handed. The pattern of the pages of this track: `StaffPage` asks for the
+// permission, and the part that asks the staff API stands under it, so a role without the permission
+// causes no call.
+import { ALERT_NOTE_MAX, ALERT_NOTE_MIN, type AlertEntry } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../../api';
-import { customerOf } from '../../views/care/billing-alert';
+import { api, errorCode } from '../../api';
+import { billingRule, customerOf } from '../../views/care/billing-alert';
 import { overviewQuery } from '../../views/care/nav';
 import { type AlertsSearch, validateAlertsSearch } from '../../views/care/routes';
-import { conflictReason, issueText, StaffPage, useMay } from '../../views/page-parts';
+import { conflictReason, issueText, REFUSALS, StaffPage, useMay } from '../../views/page-parts';
 import { useSameStaff } from '../../views/same-staff';
 import { Toast, type ToastMessage } from '../operations/toast';
-import { type AlertPlace, AlertsView, useCheckText } from './alerts-view';
+import { type AlertItem, type AlertPlace, AlertsView, useCheckText } from './alerts-view';
 import {
   ALERTS_KEY,
   alertByIdQuery,
   alertsQuery,
   CHECKS_KEY,
   checksQuery,
+  useClosedBy,
   useCustomerNames,
   useStaffName,
 } from './queries';
@@ -53,6 +55,25 @@ function placeOf(alert: AlertEntry): { kind: AlertPlace['kind']; href: string } 
   if (subjectKind === 'tenant') return { kind: 'customer', href: `/tenants/${id}?tab=health` };
   if (subjectKind === 'rollout') return { kind: 'waves', href: `/upgrades/waves/${id}` };
   return null;
+}
+
+/**
+ * The words for an alert that was not closed: at the note, for the whole question, and whether
+ * asking again is of no use (every 404 and 409, but not when only the check who is signed in failed).
+ * Without an answer it is not known whether it was closed.
+ */
+function closeRefused(error: unknown): { note?: string[]; whole?: string[]; over: boolean } {
+  if (error === null) return { over: false };
+  const code = errorCode(error) ?? '';
+  if (!REFUSALS.has(code)) return { whole: ['alerts.close.unsure'], over: false };
+  const { fields, problem } = issueText('alerts.close', error, ['note']);
+  // The field says it itself; "look at the marked fields" beside it would be a second alert.
+  const whole = problem?.[0] === 'pageParts.issue.check' ? null : problem;
+  return {
+    ...(fields.note ? { note: fields.note } : {}),
+    ...(whole ? { whole } : {}),
+    over: code === 'NOT_FOUND' || (code === 'CONFLICT' && conflictReason(error) !== 'who_unread'),
+  };
 }
 
 function Alerts() {
@@ -110,6 +131,7 @@ function Alerts() {
     customerOfOpen,
   );
   const staffName = useStaffName(alerts.map((alert) => alert.acknowledgedBy));
+  const closedBy = useClosedBy();
 
   const checks = useQuery(checksQuery());
 
@@ -118,14 +140,29 @@ function Alerts() {
     void client.invalidateQueries({ queryKey: overviewQuery().queryKey, exact: true });
 
   const [asking, setAsking] = useState(false);
-  const sameStaff = useSameStaff(asking);
+  const [closing, setClosing] = useState<{
+    item: AlertItem | null;
+    asking: boolean;
+    done: boolean;
+  }>({ item: null, asking: false, done: false });
+  const sameStaff = useSameStaff(asking || closing.asking);
   const acknowledging = useRef(false);
   const acknowledge = useMutation({
     mutationFn: async (id: string) => {
       await sameStaff();
       return api.alerts.acknowledge({ id });
     },
-    onSuccess: () => say('ok', t('alerts.acknowledged')),
+    onSuccess: (alert) =>
+      say(
+        'ok',
+        t(
+          alert.resolvable === true
+            ? 'alerts.close.acknowledged'
+            : billingRule(alert)
+              ? 'alerts.billing.acknowledged'
+              : 'alerts.acknowledged',
+        ),
+      ),
     onError: (error) => say('error', t(issueText('alerts', error).problem ?? [])),
     // Until the list is read again the row still offers its button: a click there sends nothing.
     onSettled: () => {
@@ -135,6 +172,24 @@ function Alerts() {
       });
     },
   });
+
+  const resolve = useMutation({
+    mutationFn: async (input: { id: string; note: string }) => {
+      await sameStaff();
+      return api.alerts.resolve(input);
+    },
+    onSuccess: () => {
+      setClosing((now) => ({ ...now, asking: false, done: true }));
+      say('ok', t('alerts.close.done'));
+    },
+    // Also after a refusal, and when no answer came. Not waited for: the refusal is said at once.
+    onSettled: () => {
+      recount();
+      void client.invalidateQueries({ queryKey: ALERTS_KEY });
+    },
+  });
+  const refused = closeRefused(resolve.error);
+  const limits = { min: ALERT_NOTE_MIN, max: ALERT_NOTE_MAX };
 
   const found = useCheckText();
   const run = useMutation({
@@ -190,6 +245,7 @@ function Alerts() {
                   customer: customer === null ? null : nameOf(customer),
                   acknowledgedBy:
                     alert.acknowledgedBy === null ? null : staffName(alert.acknowledgedBy),
+                  closedBy: closedBy(alert),
                   place: place && { kind: place.kind, href: may[place.kind] ? place.href : null },
                 };
               })
@@ -231,6 +287,22 @@ function Alerts() {
           if (acknowledging.current) return;
           acknowledging.current = true;
           acknowledge.mutate(id);
+        }}
+        closing={{
+          ...closing,
+          ...limits,
+          busy: resolve.isPending,
+          noteProblem: refused.note && t(refused.note, limits),
+          problem: refused.whole && t(refused.whole),
+          over: refused.over,
+          onAsk: (item) => {
+            resolve.reset();
+            setClosing({ item, asking: true, done: false });
+          },
+          onClose: () => setClosing((now) => ({ ...now, asking: false })),
+          onSend: (note) => {
+            if (closing.item) resolve.mutate({ id: closing.item.alert.id, note });
+          },
         }}
         checks={{
           data: checks.data?.items,

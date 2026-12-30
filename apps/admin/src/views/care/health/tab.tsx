@@ -40,7 +40,7 @@ export default function HealthTab({
     enabled: mayJobs,
   });
 
-  // The key of the alerts page, so that an alert acknowledged there is read again here.
+  // The key of the alerts page, so that an alert acknowledged or closed there is read again here.
   const alerts = useQuery({
     queryKey: ['alerts', 'tenant', tenantId],
     queryFn: () => api.alerts.list({ tenantId, state: 'open', limit: ALERTS_READ }),

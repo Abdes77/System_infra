@@ -281,7 +281,25 @@ export async function seedAlert(tenantId: string): Promise<string> {
   return id;
 }
 
-/** Takes an alert of `seedAlert` away again. */
+/** An open alert that somebody pays for the closed workspace `tenantId`: one that staff close by hand. */
+export async function seedPaymentAlert(tenantId: string): Promise<string> {
+  const id = randomUUID();
+  await asMigrator(async (sql) => {
+    const params = {
+      tenantId,
+      subscriptionId: 'sub_e2e',
+      invoiceId: 'in_e2e',
+      reason: 'workspace_closed',
+    };
+    await sql`
+      insert into platform.alerts (id, key, rule, severity, code, subject_kind, subject_id, params)
+      values (${id}::uuid, ${`billing_unattached:e2e-${id}`}, 'billing_unattached', 'critical',
+              'billing_unattached', 'tenant', ${tenantId}, ${sql.json(params)})`;
+  });
+  return id;
+}
+
+/** Takes an alert of `seedAlert` or `seedPaymentAlert` away again. */
 export async function removeAlert(id: string): Promise<void> {
   await asMigrator((sql) => sql`delete from platform.alerts where id = ${id}::uuid`);
 }

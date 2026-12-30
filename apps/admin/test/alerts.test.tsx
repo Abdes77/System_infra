@@ -1,28 +1,38 @@
 // `/alerts` (track TUI19, QU19.1): the page by its address, against the faked staff API: the list
 // with its filters, the alert of a mail's link, who acknowledged, the isolation check, the states
-// of QU19.13 and what each permission allows.
+// of QU19.13 and what each permission allows; and an alert about a payment, closed with a note (QU19.22).
 import { readFileSync } from 'node:fs';
-import type { AlertEntry, FleetOverview, IsolationCheckEntry } from '@erp/api-contract-admin';
+import {
+  ALERT_NOTE_MAX,
+  ALERT_NOTE_MIN,
+  type AlertEntry,
+  type FleetOverview,
+  type IsolationCheckEntry,
+} from '@erp/api-contract-admin';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { careNav } from '../src/views/care/nav';
 import {
   type Answers,
+  accessProblems,
   after,
   button,
   buttonsIn,
   click,
   dialog,
   dialogs,
+  field,
   gate,
   i18n,
   press,
   refusal,
+  refusalAt,
   renderStaff,
   settle,
   staffApi,
   tabTo,
   tx,
+  type,
   until,
 } from './care-support';
 
@@ -735,6 +745,505 @@ describe('acknowledging', () => {
   });
 });
 
+describe('closing with a note', () => {
+  const paid = (id = 'p1', more: Partial<AlertEntry> = {}) =>
+    aboutCustomer(id, 't1', {
+      rule: 'billing_unattached',
+      code: 'billing_unattached',
+      severity: 'critical',
+      params: {
+        tenantId: 't1',
+        subscriptionId: `sub_${id}`,
+        invoiceId: 'in_7',
+        reason: 'workspace_closed',
+      },
+      resolvable: true,
+      ...more,
+    });
+  const DONE = '2026-12-23T12:00:00.000Z';
+  /** As `alerts.resolve` answers it: closed, without who and the note. */
+  const closed = (alert: AlertEntry): AlertEntry => ({
+    ...alert,
+    resolvedAt: DONE,
+    resolvable: false,
+    params: { ...alert.params, resolvedBy: 'staff' },
+  });
+  const by = (staffId: string, name: string | null, note: string) => ({
+    closedBy: { staffId, name, note },
+  });
+  const figures = (critical: number): FleetOverview => ({
+    states: { ok: 1, watch: 0, bad: 0, unknown: 0 },
+    oldestRefresh: null,
+    openAlerts: { critical, warning: 0, info: 0 },
+    lastIsolationCheck: null,
+  });
+  const GLOBEX = {
+    tenants: [{ id: 't1', name: 'Globex Holdings' }],
+    total: 1,
+    nextCursor: null,
+  };
+  const visitPaid = (answers: Answers = {}, alerts = [paid()], permissions = OWNER) =>
+    open(
+      '/alerts?id=p1',
+      alerts,
+      { 'fleet.overview': figures(1), 'tenants.list': GLOBEX, ...answers },
+      permissions,
+    );
+  const ask = (id = 'p1') => click(button(row(id), tx('alerts.close.button')));
+  const note = () => field(dialog(), tx('alerts.close.note'));
+  const send = () => button(dialog(), tx('alerts.close.confirm'));
+  const problem = () => dialog().querySelector('p.text-sm[role="alert"]')?.textContent;
+  const slot = (root: ParentNode, name: string) =>
+    root.querySelector(`[data-slot="${name}"]`)?.textContent;
+  const label = () =>
+    document.querySelector('[data-slot="sidebar"] a[href="/alerts"]')?.textContent;
+  /** The next answer of `alerts.resolve`; the list and the count are the new ones from then on. */
+  const answers = (
+    staff: ReturnType<typeof staffApi>,
+    answer: unknown,
+    list: AlertEntry[],
+    count = 0,
+  ) => {
+    staff.answers['alerts.resolve'] = () => {
+      staff.answers['alerts.list'] = listOf(list);
+      staff.answers['fleet.overview'] = figures(count);
+      return answer;
+    };
+  };
+
+  it('asks first: what must be true in Stripe, that nothing tells you later, what to write', async () => {
+    const { staff } = await visitPaid();
+    await ask();
+    expect(dialog().textContent).toContain('Title p1 (Globex Holdings)');
+    expect(slot(dialog(), 'close-look')).toBe(tx('alerts.close.look', { subscription: 'sub_p1' }));
+    expect(slot(dialog(), 'close-look')).toMatch(/sub_p1 must say “Canceled”/);
+    expect(slot(dialog(), 'close-later')).toMatch(/charged again next month raises no new alert/);
+    // Read out with the opening, because the focus goes to the field below it.
+    const described = document.getElementById(dialog().getAttribute('aria-describedby') ?? '');
+    expect(described?.querySelector('[data-slot="close-look"]')).not.toBeNull();
+    expect(document.activeElement).toBe(note());
+    const hint = (note().getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent)
+      .join(' ');
+    expect(hint).toContain(tx('alerts.close.hint'));
+    expect(hint).toMatch(/invoice number of Stripe.*No name, e-mail address or card number/);
+    expect(hint).toContain(tx('care.reasonHelp', { min: ALERT_NOTE_MIN, max: ALERT_NOTE_MAX }));
+    expect(accessProblems(dialog())).toEqual([]);
+
+    // Sent without touching anything: nothing is sent, and "Keep it open" changes nothing either.
+    expect(send().disabled).toBe(true);
+    await click(send());
+    await click(button(dialog(), tx('alerts.close.keep')));
+    expect(dialogs()).toBe(0);
+    expect(staff.count('alerts.resolve')).toBe(0);
+    expect(document.activeElement).toBe(button(row('p1'), tx('alerts.close.button')));
+  });
+
+  it.each([
+    [
+      'a second subscription names the extra one',
+      {
+        rule: 'billing_duplicate',
+        params: { duplicateSubscriptionId: 'sub_x', state: 'cancelled' },
+      },
+      () => tx('alerts.close.look', { subscription: 'sub_x' }),
+    ],
+    [
+      'a payment that may be for something else may go on',
+      {
+        rule: 'billing_unmatched',
+        params: { subscriptionId: 'sub_y', signupId: 's1', reason: 'other_reference' },
+      },
+      () => `${tx('alerts.close.look', { subscription: 'sub_y' })} ${tx('alerts.close.mayStay')}`,
+    ],
+    [
+      'a payment of a deleted workspace may not',
+      {
+        rule: 'billing_unmatched',
+        params: { subscriptionId: 'sub_y', signupId: 'none', reason: 'other_reference' },
+      },
+      () => tx('alerts.close.look', { subscription: 'sub_y' }),
+    ],
+    [
+      'an unknown subscription is not called "none"',
+      { rule: 'billing_unattached', params: { subscriptionId: 'none', reason: 'other_customer' } },
+      () => tx('alerts.close.lookUnknown'),
+    ],
+    ['no payment names no subscription', { rule: 'later_rule', params: {} }, () => undefined],
+  ])('the question of %s', async (_, more, words) => {
+    await visitPaid({}, [paid('p1', { ...more, code: more.rule })]);
+    await ask();
+    expect(slot(dialog(), 'close-look')).toBe(words());
+    expect(dialog().textContent).not.toMatch(/\bnone\b/);
+    expect(dialog().textContent?.includes(tx('alerts.close.settled'))).toBe(words() === undefined);
+  });
+
+  it('sends the note, says it, and shows from a new read who closed it and why', async () => {
+    const { staff } = await visitPaid({}, [paid(), alertOf('a2')]);
+    expect(label()).toBe('Alerts, 1 open');
+    const text = 'Refunded in_7 on 23 December.\nPayer told.';
+    answers(staff, closed(paid()), [
+      { ...closed(paid()), ...by('staff-1', 'Ada Staff', text) },
+      alertOf('a2'),
+    ]);
+    await ask();
+    await type(note(), `  ${text} \n`);
+    await click(send());
+    await until(() => expect(slot(row('p1'), 'closed-by')).toBe('By you'));
+    expect(staff.inputs('alerts.resolve')).toEqual([{ id: 'p1', note: text }]);
+    expect(dialogs()).toBe(0);
+    expect(toastText()).toBe(tx('alerts.close.done'));
+    // Still drawn, still open, in its new state; the focus is at the alert.
+    expect(drawn()).toEqual(['p1', 'a2']);
+    expect(isOpen('p1')).toBe(true);
+    expect(slot(row('p1'), 'close-note')).toBe(`${tx('alerts.closedNote', { who: 'you' })}${text}`);
+    expect(slot(row('p1'), 'closed-by-staff')).toBe(
+      tx('alerts.closedInLog', { entry: 'alert:p1' }),
+    );
+    expect(buttonsIn(row('p1'), tx('alerts.close.button'))).toHaveLength(0);
+    expect(buttonsIn(row('p1'), tx('alerts.acknowledge'))).toHaveLength(0);
+    expect(document.activeElement).toBe(toggle('p1'));
+    expect(label()).toBe('Alerts');
+    expect(staff.count('fleet.overview')).toBe(2);
+    // Nothing else is read for the name.
+    expect(staff.count('staffUsers.list') + staff.count('audit.list')).toBe(0);
+  });
+
+  it('offers nothing at the old row until the list is read again, also when that fails', async () => {
+    const { staff } = await visitPaid();
+    const held = gate();
+    staff.answers['alerts.resolve'] = () => {
+      staff.answers['alerts.list'] = after(held, refusal('INTERNAL_SERVER_ERROR'));
+      return closed(paid());
+    };
+    await ask();
+    await type(note(), 'Refunded');
+    await click(send());
+    await until(() => expect(dialogs()).toBe(0));
+    const buttons = () =>
+      [tx('alerts.close.button'), tx('alerts.acknowledge')].flatMap((n) => buttonsIn(row('p1'), n));
+    expect(buttons()).toEqual([]);
+    await held.open();
+    expect(buttons()).toEqual([]);
+    expect(document.activeElement).toBe(toggle('p1'));
+  });
+
+  it('reads the payment alerts of the customer again on the health tab', async () => {
+    const { staff } = await visitPaid();
+    const key = ['alerts', 'tenant', 't1'];
+    page?.client.setQueryData(key, { items: [paid()], nextCursor: null });
+    answers(staff, closed(paid()), []);
+    await ask();
+    await type(note(), 'Refunded');
+    await click(send());
+    await until(() => expect(page?.client.getQueryState(key)?.isInvalidated).toBe(true));
+  });
+
+  it('takes a note within the bounds of the server alone, counted as it counts', async () => {
+    const { staff } = await visitPaid();
+    await ask();
+    const short = tx('care.tooShort', { count: ALERT_NOTE_MIN });
+    const long = tx('pageParts.issue.too_long');
+    const x = (length: number) => 'x'.repeat(length);
+    const cases: [string, string | undefined, boolean][] = [
+      ['', undefined, false],
+      [' \n\t ', undefined, false],
+      [x(ALERT_NOTE_MIN - 1), short, false],
+      [`   ${x(ALERT_NOTE_MIN - 1)}   `, short, false],
+      [x(ALERT_NOTE_MIN), undefined, true],
+      [x(ALERT_NOTE_MAX), undefined, true],
+      [`  ${x(ALERT_NOTE_MAX)}\n`, undefined, true],
+      [x(ALERT_NOTE_MAX + 1), long, false],
+      // An emoji counts as two, as `length` does.
+      [`${x(ALERT_NOTE_MAX - 2)}\u{1F600}`, undefined, true],
+      [`${x(ALERT_NOTE_MAX - 1)}\u{1F600}`, long, false],
+      ['one\ntwo', undefined, true],
+    ];
+    for (const [typed, said, taken] of cases) {
+      await type(note(), typed);
+      const what = `${JSON.stringify(typed.slice(0, 8))} (${typed.length})`;
+      expect(refusalAt(note()), what).toBe(said);
+      expect(send().disabled, what).toBe(!taken);
+    }
+    await type(note(), `\n ${x(ALERT_NOTE_MAX - 2)}\u{1F600} `);
+    answers(staff, closed(paid()), []);
+    await click(send());
+    const [sent] = staff.inputs('alerts.resolve') as { note: string }[];
+    expect(sent?.note).toBe(`${x(ALERT_NOTE_MAX - 2)}\u{1F600}`);
+    expect(sent?.note).toHaveLength(ALERT_NOTE_MAX);
+  });
+
+  it('sends one call for two clicks in one turn', async () => {
+    const { staff } = await visitPaid({ 'alerts.resolve': closed(paid()) });
+    await ask();
+    await type(note(), 'Refunded');
+    const yes = send();
+    await act(async () => {
+      yes.click();
+      yes.click();
+    });
+    await settle(20);
+    expect(staff.count('alerts.resolve')).toBe(1);
+  });
+
+  it('keeps the question and the note while the list is read again, whatever that says', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const { staff } = await visitPaid();
+    const pass = async () => {
+      const before = staff.count('alerts.list');
+      await act(async () => vi.advanceTimersByTime(60_000));
+      await settle(20);
+      expect(staff.count('alerts.list')).toBeGreaterThan(before);
+    };
+    await ask();
+    await type(note(), 'Refunded in_7');
+    const area = note();
+    await pass();
+    // A colleague closed it, then the list cannot be read, then it may not be.
+    staff.answers['alerts.list'] = listOf([{ ...closed(paid()), ...by('staff-2', 'Bob', 'Mine') }]);
+    await pass();
+    staff.answers['alerts.list'] = refusal('INTERNAL_SERVER_ERROR');
+    await pass();
+    expect(dialogs()).toBe(1);
+    expect(note()).toBe(area);
+    expect(note().value).toBe('Refunded in_7');
+    expect(document.activeElement).toBe(area);
+    expect(staff.count('alerts.resolve')).toBe(0);
+    // Its button is gone meanwhile: the focus goes to the alert.
+    await click(button(dialog(), tx('alerts.close.keep')));
+    expect(document.activeElement).toBe(toggle('p1'));
+  });
+
+  it('starts each question empty, also the one of another alert', async () => {
+    const { staff } = await visitPaid({}, [paid(), paid('p2')]);
+    await ask();
+    await type(note(), 'About the first one');
+    await click(button(dialog(), tx('alerts.close.keep')));
+    await ask();
+    expect(note().value).toBe('');
+    await type(note(), 'About the first one');
+    await click(button(dialog(), tx('alerts.close.keep')));
+    await click(toggle('p2'));
+    await ask('p2');
+    expect(note().value).toBe('');
+    expect(slot(dialog(), 'close-look')).toContain('sub_p2');
+    answers(staff, closed(paid('p2')), [paid()]);
+    await type(note(), 'About the second one');
+    await click(send());
+    expect(staff.inputs('alerts.resolve')).toEqual([{ id: 'p2', note: 'About the second one' }]);
+    // The next question starts anew, without anything of the last one.
+    await until(() => expect(dialogs()).toBe(0));
+    await click(toggle('p1'));
+    await ask();
+    expect(note().value).toBe('');
+    expect(window.localStorage.length + window.sessionStorage.length).toBe(0);
+  });
+
+  const invalid = (...issues: [string, string][]) =>
+    refusal('VALIDATION', { issues: issues.map(([path, code]) => ({ path, code })) });
+  const limits = { min: ALERT_NOTE_MIN, max: ALERT_NOTE_MAX };
+
+  it.each(['required', 'too_short', 'too_long'])(
+    'says a note that the server refuses at the field, and can be sent again: %s',
+    async (code) => {
+      const { staff } = await visitPaid({ 'alerts.resolve': invalid(['note', code]) });
+      await ask();
+      await type(note(), 'Refunded');
+      await click(send());
+      const words = tx(`alerts.close.issue.note.${code}`, limits);
+      expect(words).not.toMatch(/acknowledg|\{\{/);
+      await until(() => expect(refusalAt(note())).toBe(words));
+      expect(problem()).toBeUndefined();
+      expect(note().value).toBe('Refunded');
+      await type(note(), 'Refunded in_7');
+      expect(refusalAt(note())).toBeUndefined();
+      answers(staff, closed(paid()), []);
+      await click(send());
+      expect(staff.count('alerts.resolve')).toBe(2);
+      await until(() => expect(dialogs()).toBe(0));
+    },
+  );
+
+  it.each([
+    ['no such number', invalid(['id', 'invalid_id']), 'invalid_id', false],
+    ['no permission', refusal('FORBIDDEN'), 'forbidden', false],
+    ['no such alert', refusal('NOT_FOUND'), 'not_found', true],
+    ['closed', refusal('CONFLICT', { reason: 'already_resolved' }), 'already_resolved', true],
+    ['not one to close', refusal('CONFLICT', { reason: 'not_allowed' }), 'not_allowed', true],
+  ])('says for the whole question, and reads the list again: %s', async (_, answer, key, over) => {
+    const { staff } = await visitPaid({ 'alerts.resolve': answer });
+    await ask();
+    await type(note(), 'Refunded');
+    const before = [staff.count('alerts.list'), staff.count('fleet.overview')] as const;
+    await click(send());
+    const words = tx(`alerts.close.issue.${key}`);
+    expect(words).not.toMatch(/acknowledg/);
+    await until(() => expect(problem()).toBe(words));
+    expect(refusalAt(note())).toBeUndefined();
+    expect(note().value).toBe('Refunded');
+    expect(staff.count('alerts.list')).toBeGreaterThan(before[0]);
+    expect(staff.count('fleet.overview')).toBe(before[1] + 1);
+    expect(toastText()).toBe('');
+    expect(send().disabled).toBe(over);
+    // Final: nothing more is sent, also after typing, and the focus is still in the question.
+    await type(note(), 'Refunded again');
+    expect(send().disabled).toBe(over);
+    if (over) expect(document.activeElement).toBe(dialog());
+    await click(button(dialog(), over ? i18n.t('common:close') : tx('alerts.close.keep')));
+    expect(dialogs()).toBe(0);
+    expect(staff.count('alerts.resolve')).toBe(1);
+    // The next question starts without the old refusal.
+    await ask();
+    expect(problem()).toBeUndefined();
+    await type(note(), 'Refunded');
+    expect(send().disabled).toBe(false);
+  });
+
+  it('says both when the number and the note are refused', async () => {
+    await visitPaid({ 'alerts.resolve': invalid(['id', 'invalid_id'], ['note', 'too_short']) });
+    await ask();
+    await type(note(), 'Refunded');
+    await click(send());
+    await until(() => expect(problem()).toBe(tx('alerts.close.issue.invalid_id')));
+    expect(refusalAt(note())).toBe(tx('alerts.close.issue.note.too_short', limits));
+  });
+
+  it('shows the state that made the refusal once the question is left, with the focus there', async () => {
+    const { staff } = await visitPaid();
+    const theirs = { ...closed(paid()), ...by('staff-2', 'Bob Helper', 'Done by me') };
+    answers(staff, refusal('CONFLICT', { reason: 'already_resolved' }), [theirs]);
+    await ask();
+    await type(note(), 'Refunded');
+    await click(send());
+    await until(() => expect(slot(row('p1'), 'closed-by')).toBe('By Bob Helper'));
+    expect(label()).toBe('Alerts');
+    await click(button(dialog(), i18n.t('common:close')));
+    expect(document.activeElement).toBe(toggle('p1'));
+  });
+
+  it.each([
+    ['a lost connection', new TypeError('Failed to fetch')],
+    ['an error of the server', refusal('INTERNAL_SERVER_ERROR')],
+  ])('does not know after %s whether it was closed: says so, and can send again', async (_, no) => {
+    const { staff } = await visitPaid({ 'alerts.resolve': no });
+    await ask();
+    await type(note(), 'Refunded');
+    await click(send());
+    await until(() => expect(problem()).toBe(tx('alerts.close.unsure')));
+    expect(problem()).toMatch(/not known whether the alert was closed/);
+    await until(() => expect(staff.count('alerts.list')).toBe(2));
+    expect(staff.count('fleet.overview')).toBe(2);
+    expect(note().value).toBe('Refunded');
+    answers(staff, closed(paid()), []);
+    await click(send());
+    expect(staff.inputs('alerts.resolve')).toEqual([
+      { id: 'p1', note: 'Refunded' },
+      { id: 'p1', note: 'Refunded' },
+    ]);
+    await until(() => expect(dialogs()).toBe(0));
+  });
+
+  it('is not closed as somebody else who signed in since, and keeps no note for them', async () => {
+    const { staff } = await visitPaid({ 'alerts.resolve': closed(paid()) });
+    await ask();
+    await type(note(), 'Refunded');
+    staff.somebodyElse();
+    await click(send());
+    await settle(20);
+    expect(staff.count('alerts.resolve')).toBe(0);
+    expect(document.querySelector('textarea')?.value ?? '').toBe('');
+  });
+
+  it('sends nothing while it cannot be read who is signed in, and can be tried again', async () => {
+    const { staff } = await visitPaid();
+    const me = staff.answers['staff.me'];
+    await ask();
+    await type(note(), 'Refunded');
+    staff.answers['staff.me'] = refusal('INTERNAL_SERVER_ERROR');
+    await click(send());
+    await until(() => expect(problem()).toBe(tx('pageParts.issue.who_unread')));
+    expect(staff.count('alerts.resolve')).toBe(0);
+    staff.answers['staff.me'] = me;
+    answers(staff, closed(paid()), []);
+    await click(send());
+    expect(staff.count('alerts.resolve')).toBe(1);
+  });
+
+  it('is offered to nobody without alerts.manage, and the one line names closing too', async () => {
+    const { host } = await visitPaid({}, [paid()], ['tenants.read', 'fleet.read']);
+    expect(isOpen('p1')).toBe(true);
+    expect(buttonsIn(host, tx('alerts.close.button'))).toHaveLength(0);
+    expect(slot(host, 'read-only')).toMatch(/Acknowledging or closing an alert/);
+  });
+
+  it.each([
+    ['one that a person closes', paid(), 'alerts.close.acknowledged'],
+    [
+      'a payment that nobody can close',
+      paid('p1', { resolvable: false }),
+      'alerts.billing.acknowledged',
+    ],
+    ['any other alert', alertOf('p1', { resolvable: false }), 'alerts.acknowledged'],
+  ])('says after "Acknowledge" how long it stays open: %s', async (_, alert, key) => {
+    await visitPaid({ 'alerts.acknowledge': alert }, [alert]);
+    await click(button(row('p1'), tx('alerts.acknowledge')));
+    await until(() => expect(toastText()).toBe(tx(key)));
+  });
+
+  it.each([
+    ['a colleague by name', by('staff-2', 'Bob Helper', 'Refunded'), 'Bob Helper'],
+    ['the reader as "you"', by('staff-1', 'Ada Staff', 'Refunded'), 'you'],
+    ['one who is gone', by('staff-3', null, 'Refunded'), 'a staff member who no longer exists'],
+  ])('names who closed it: %s, and asks nobody for it', async (_, more, who) => {
+    const { staff } = await visitPaid({}, [{ ...closed(paid()), ...more }]);
+    expect(slot(row('p1'), 'closed-by')).toBe(`By ${who}`);
+    expect(slot(row('p1'), 'close-note')).toBe(`${tx('alerts.closedNote', { who })}Refunded`);
+    expect(slot(row('p1'), 'closed-by-staff')).toContain('alert:p1');
+    expect(staff.count('staffUsers.list') + staff.count('audit.list')).toBe(0);
+  });
+
+  it('says "By staff" without the note for a reader who may not read the log, else the system', async () => {
+    await visitPaid({}, [closed(paid())]);
+    expect(slot(row('p1'), 'closed-by')).toBe(tx('alerts.closedBy.staff'));
+    expect(slot(row('p1'), 'close-note')).toBeUndefined();
+    expect(slot(row('p1'), 'closed-by-staff')).toBe(
+      tx('alerts.closedByStaff', { entry: 'alert:p1' }),
+    );
+    await page?.unmount();
+    await visitPaid({}, [paid('p1', { resolvedAt: DONE, resolvable: false })]);
+    expect(slot(row('p1'), 'closed-by')).toBe(tx('alerts.closedBy.system'));
+    expect(slot(row('p1'), 'closed-by-staff')).toBeUndefined();
+  });
+
+  it('shows markup in a note as the text it is, with its line breaks', async () => {
+    const text = '<img src=x onerror=alert(1)>\n<b>bold</b> {{who}} $t(alerts.title)';
+    await visitPaid({}, [{ ...closed(paid()), ...by('staff-2', '<i>Bob</i>', text) }]);
+    const part = row('p1').querySelector('[data-slot="close-note"]') as HTMLElement;
+    expect(part.querySelectorAll('img, b, i')).toHaveLength(0);
+    const shown = part.querySelector('[dir="auto"]') as HTMLElement;
+    expect(shown.textContent).toBe(text);
+    expect(shown.classList).toContain('whitespace-pre-wrap');
+    expect(shown.classList).toContain('wrap-anywhere');
+    expect(slot(row('p1'), 'closed-by')).toBe('By <i>Bob</i>');
+  });
+});
+
+describe('an alert of a rule whose server text names all it holds', () => {
+  it.each([
+    ['signup_plan_unavailable', { state: 'retired' }],
+    ['billing_event_open', { open: 4 }],
+  ])('%s is shown in the words of the server alone', async (rule, params) => {
+    const words = JSON.parse(
+      readFileSync('packages/server-admin/src/fleet/locales/en.json', 'utf8'),
+    ).alerts[rule] as { title: string; body: string };
+    for (const name of Object.keys(params)) expect(words.body).toContain(`{{${name}}}`);
+    await open('/alerts?id=k1', [alertOf('k1', { rule, code: rule, params, ...words })]);
+    expect(row('k1').textContent).toContain(words.body);
+    expect(row('k1').querySelector('[data-slot="alert-details"]')).toBeNull();
+  });
+});
+
 describe('the isolation check', () => {
   const RUN = () => button(document, tx('alerts.check.run'));
   const YES = () => button(dialog(), tx('alerts.check.askConfirm'));
@@ -892,6 +1401,7 @@ describe('the states of the page', () => {
       'fleet.health',
       'alerts.list',
       'alerts.acknowledge',
+      'alerts.resolve',
       'isolation.checks',
       'isolation.run',
       'tenants.list',
