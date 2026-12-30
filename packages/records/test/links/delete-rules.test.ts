@@ -16,6 +16,7 @@ import {
   createRecordStore,
   DELETE_RULES_LIMIT_MAX,
   isLinkTarget,
+  type ListQuery,
   type RecordStore,
   type SchemaView,
   type TypePolicy,
@@ -397,6 +398,35 @@ describe.each(STORAGES)('delete rules for a pointing record on %s storage', (sto
       expect(await entriesOf(cascaded)).toEqual([]);
       expect(await searchRowsOf(cascaded)).toEqual([]);
     }));
+
+  it('the system writes keep the search index and a filter, wherever the type lives', async () => {
+    const t = await newTarget();
+    const cleared = await point({ text: 'clearsearch', reference: t });
+    const cascaded = await point({ text: 'cascadesearch', owner: t });
+    const searched = async () =>
+      (
+        await asOwner<{ id: string }>(
+          tenant,
+          `select record_id::text as id from tenant.search_index
+            where type_id = $1::uuid and record_id = any($2::uuid[])`,
+          [type.id, [cleared, cascaded]],
+        )
+      ).map((r) => r.id);
+    const pointing = async () => {
+      const filter: ListQuery['filter'] = {
+        v: 1,
+        root: { op: 'eq', left: { field: f('reference') }, right: { value: t } },
+      };
+      return (await store().list({ typeId: type.id, filter })).rows.map((r) => r.id);
+    };
+    expect((await searched()).sort()).toEqual([cleared, cascaded].sort());
+    expect(await pointing()).toEqual([cleared]);
+    await removeTarget(t);
+    await drain(t);
+    // The cleared record is still found by its text, the deleted one is not.
+    expect(await searched()).toEqual([cleared]);
+    expect(await pointing()).toEqual([]);
+  });
 
   it('changes nothing for a record that is not deleted, an unknown record or type, or a type nothing targets', async () => {
     const t = await newTarget();

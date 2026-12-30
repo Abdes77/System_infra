@@ -563,6 +563,32 @@ describe.each(STORAGES)('what setRecordOwner writes on %s storage', (storage) =>
       expect(await found()).toEqual({ kept: [false, false], handed: [true, true] });
     }));
 
+  it('leaves lists and search with the new value only, wherever the type lives', async () => {
+    const record = await mine({ price: eur(100) }, formulas);
+    const found = async (stage: string) => {
+      const { rows } = await storeOf(formulas).list({
+        typeId: type.id,
+        filter: eq(id('stage'), stage),
+      });
+      const hits = await asOwner<{ id: string }>(
+        tenant,
+        `select record_id::text as id from tenant.search_index
+          where type_id = $1::uuid and tsv @@ to_tsquery('simple', $2)`,
+        [type.id, tsQueryText([stage])],
+      );
+      return [rows, hits].map((list) => list.some((r) => r.id === record.id));
+    };
+    expect([await found('keptstage'), await found('handedstage')]).toEqual([
+      [true, true],
+      [false, false],
+    ]);
+    await give(depsOf(formulas), record);
+    expect([await found('keptstage'), await found('handedstage')]).toEqual([
+      [false, false],
+      [true, true],
+    ]);
+  });
+
   it('lets a job value of a linked record that reads the owner follow once the job has run', async () => {
     const record = await mine({}, formulas);
     const whose = f(note, 'whose');

@@ -4,7 +4,7 @@
 // totals settings. The results are those of records.md §6.7, on both storage settings.
 import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { createTestTenant, purgeTenant, testRecordPlacement } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   createRecordStore,
@@ -60,12 +60,13 @@ describe.each(STORAGES)('totals of the K3 repair on %s storage', (storage) => {
   const type = sampleType(storage);
 
   beforeAll(async () => {
-    // An amount of null beside a currency stands only in `data` of the shared record table.
-    tenant = await createTestTenant({ placement: 'shared' });
+    tenant = await createTestTenant();
+    // In a run of `pnpm test:moved` the json type has a table with typed columns too.
+    const typed = storage === 'table' || testRecordPlacement() === 'moved';
     const db = getTenantDb(tenant.tenantId);
     for (const values of ROWS) {
       const { money, ...rest } = values as { money?: { amount: number | null } };
-      const row = storage === 'table' && money?.amount === null ? rest : values;
+      const row = typed && money?.amount === null ? rest : values;
       await insertRawRecord(db, type.id, byId(type, row));
     }
     store = createRecordStore({ db, schema: sampleSchema(), policy: systemPolicy(), actor });
