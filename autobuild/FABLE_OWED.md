@@ -751,3 +751,4 @@ The spec gives these reviews to Fable; the plan runs them on Opus at high by an 
 | T17O | T17OS14 (review) | independent review of the isolation cases of part 17 (K1 cases 1 to 7) | not built yet |
 | T17O | T17OS15 (review) | independent review of the permission matrix of part 17 (K2 cases 1 to 4) | not built yet |
 | T17O | merge of main 4117a9995 | independent review of the correction of `1700` at the merge (tenant move refused with 42501, comparison as text, only the owner passes) and of the new case in `not-compared.test.ts` | not reviewed yet; the merge commit |
+| T17O | T17Ohidden (review) | independent review of the change that no refusal of a purchase order or receipt tells its state to who may not see it (permissions contract 6.2; commits f819e8f3ec, e832208b60) | a first review runs on 30 December 2026; owed again because the weekly usage was above 70 percent |
