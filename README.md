@@ -1252,7 +1252,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - a: last heard from 2026-12-30T12:33Z, orders read 1163 of 1163; 25 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1163; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-30T12:30Z, orders read 1162 of 1163; 12 places
-- d: last heard from 2026-12-30T12:20Z, orders read 1161 of 1163; 14 places
+- d: last heard from 2026-12-30T12:34Z, orders read 1163 of 1163; 14 places
 - e: last heard from 2026-12-25T16:42Z, orders read 944 of 1163; marked away until 2026-12-31T21:00Z; 26 places
 - f: last heard from 2026-12-26T21:11Z, orders read 992 of 1163; 27 places
 
