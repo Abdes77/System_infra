@@ -42,6 +42,18 @@ function lock(user: string, owner: string): { key: Buffer; dict: string } {
   return { key, dict: `<< /Filter /Standard /V 1 /R 2 /P -4 /O ${hex(o)} /U ${u} >>` };
 }
 
+/** What locks the parts of a Type 1 font (Adobe Type 1 Font Format, 7.1), behind four bytes of no
+ * meaning. */
+function locked(data: Uint8Array, key: number): Buffer {
+  let r = key;
+  return Buffer.concat([Buffer.alloc(4), data]).map((byte) => {
+    const out = byte ^ (r >> 8);
+    r = ((out + r) * 52_845 + 22_719) & 65_535;
+    return out;
+  }) as Buffer;
+}
+const [LINE_TO, CLOSE, BEGIN, END, MOVE_TO] = [5, 9, 13, 14, 21];
+
 export interface PageOptions {
   /** Default: 400 wide and 300 high, from 0. */
   box?: number[];
@@ -110,6 +122,66 @@ export class PdfWriter {
         `[${codes.map((code, i) => `${code} /g${i}`).join(' ')}] >> /FirstChar 0 /LastChar 65 ` +
         `/Widths [${Array(66).fill(width).join(' ')}] /Resources << >> ` +
         `/ToUnicode ${this.toUnicode({ A: 'A' })} >>`,
+    );
+  }
+
+  /** A font in the file. Of each letter the outlines, each by its corners in units of `unit`; every
+   * letter is `width` wide. `letters` gives characters another text. */
+  outlines(
+    glyphs: Record<string, [number, number][][]>,
+    { unit = 0.001, width = 600, letters = {} as Record<string, string>, name = 'Own' } = {},
+  ): string {
+    const number = (value: number) => {
+      const out = Buffer.alloc(5, 255);
+      out.writeInt32BE(value, 1);
+      return out;
+    };
+    const drawn = (outlines: [number, number][][]) => {
+      const out = [number(0), number(width), Buffer.of(BEGIN)];
+      let [x, y] = [0, 0];
+      for (const corners of outlines) {
+        for (const [i, [toX, toY]] of corners.entries()) {
+          out.push(number(toX - x), number(toY - y), Buffer.of(i === 0 ? MOVE_TO : LINE_TO));
+          [x, y] = [toX, toY];
+        }
+        out.push(Buffer.of(CLOSE));
+      }
+      return locked(Buffer.concat([...out, Buffer.of(END)]), 4_330);
+    };
+    const chars = Object.entries({ '.notdef': [], ...glyphs }).flatMap(([letter, outlines]) => {
+      const data = drawn(outlines);
+      return [latin1(`/${letter} ${data.length} RD `), data, latin1(' ND\n')];
+    });
+    const head = latin1(
+      `%!PS-AdobeFont-1.0: ${name} 1\n11 dict begin /FontName /${name} def /PaintType 0 def ` +
+        `/FontType 1 def /FontMatrix [${unit} 0 0 ${unit} 0 0] readonly def /Encoding ` +
+        'StandardEncoding def /FontBBox {0 0 1000 1000} readonly def currentdict end\n' +
+        'currentfile eexec\n',
+    );
+    const own = locked(
+      Buffer.concat([
+        latin1(
+          'dup /Private 8 dict dup begin /RD {string currentfile exch readstring pop} def ' +
+            '/ND {def} def /NP {put} def /lenIV 4 def /Subrs 0 array\n2 index /CharStrings ' +
+            `${chars.length / 3} dict dup begin\n`,
+        ),
+        ...chars,
+        latin1('end end readonly put mark currentfile closefile\n'),
+      ]),
+      55_665,
+    );
+    const tail = latin1(`\n${`${'0'.repeat(64)}\n`.repeat(8)}cleartomark\n`);
+    const lengths = [head, own, tail].map(({ length }, i) => `/Length${i + 1} ${length}`);
+    const file = this.stream(lengths.join(' '), Buffer.concat([head, own, tail]));
+    const about = this.add(
+      `<< /Type /FontDescriptor /FontName /${name} /Flags 32 /FontBBox [0 0 1000 1000] ` +
+        `/ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 /FontFile ${file} >>`,
+    );
+    const widths = Array(95).fill(Math.round(1_000 * width * unit));
+    const other = Object.keys(letters).length > 0 ? ` /ToUnicode ${this.toUnicode(letters)}` : '';
+    return this.add(
+      `<< /Type /Font /Subtype /Type1 /BaseFont /${name} /FirstChar 32 /LastChar 126 ` +
+        `/Widths [${widths.join(' ')}] /Encoding /WinAnsiEncoding /FontDescriptor ${about}${other} >>`,
     );
   }
 

@@ -791,21 +791,22 @@ describe('what a PDF can answer', () => {
 describe('the made-up PDFs', () => {
   const plain = (text: string) => text.replace(/\s/g, '');
 
-  it('have every value in one line, or wrapped in two neighbours, whose box holds it', async () => {
+  // A case for each: read in one they took more than its 5 s.
+  describe('have every value in one line, or wrapped in two neighbours, whose box holds it', () => {
     const pdfs = [...madeUpDocuments(), ...borderDocuments()].filter(
       ({ format, group }) => format === 'pdf' && (group === 'clean' || group === 'text'),
     );
-    let [values, pages, ms] = [0, 0, 0];
-    const faults: string[] = [];
-    for (const document of pdfs) {
+    let [values, pages, ms, read] = [0, 0, 0, 0];
+    it.each(pdfs.map((document) => [document.id, document] as const))('%s', async (_, document) => {
+      const faults: string[] = [];
       const pdf = (await openPdf(documentBytes(document), DOC_LIMITS)) as OpenPdf;
       const byPage: ReturnType<typeof pageLines>[] = [];
       const numbers = document.tables.flatMap((one) => one.places.flat()).map((one) => one?.page);
       for (const page of new Set(numbers)) {
         if (page === undefined) continue;
-        const read = await readPage(pdf, page);
+        const found = await readPage(pdf, page);
         const start = performance.now();
-        byPage[page - 1] = pageLines(read);
+        byPage[page - 1] = pageLines(found);
         ms += performance.now() - start;
         pages++;
       }
@@ -841,9 +842,15 @@ describe('the made-up PDFs', () => {
           });
         });
       }
-    }
-    console.log(`Speed lines: ${(ms / pages).toFixed(2)} ms a page`);
-    expect(faults).toEqual([]);
-    expect(values).toBeGreaterThan(1_500);
+      expect(faults).toEqual([]);
+      read++;
+    });
+
+    it('and none is left out', () => {
+      console.log(`Speed lines: ${(ms / pages).toFixed(2)} ms a page`);
+      expect(pdfs.length).toBeGreaterThan(0);
+      expect(read).toBe(pdfs.length);
+      expect(values).toBeGreaterThan(1_500);
+    });
   });
 });

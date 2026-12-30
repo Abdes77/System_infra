@@ -4,6 +4,7 @@ import type { Box } from '../types.ts';
 import {
   type FontGlyph,
   IDENTITY,
+  isUpright,
   type Matrix,
   matrixOf,
   multiply,
@@ -16,16 +17,29 @@ export interface Outline {
   box: Box | null;
   /** How much of it has ink. */
   area: number;
+  /** How much of that is not spread too thin to be seen; the same when it is not said. */
+  dense?: number;
+  /** It has an outline although no ink was found: a line, which paints when it is outlined, or one in
+   * a box so large that its ink is lost in it. */
+  faint?: 'line' | 'box';
 }
 /** Undefined when it is not known, or not in time. A glyph of a Type 3 font has operators of its own,
  * and what they paint lies in `box`; its area is known when they only fill paths. */
 export type InkOf = (font: PageFont, glyph: FontGlyph, box?: Box | null) => Outline | undefined;
 
 /** How many numbers follow each step of a path: to a point, a line, two kinds of curves, and its end. */
-const STEPS = [2, 2, 6, 4, 0];
+export const STEPS = [2, 2, 6, 4, 0];
+/** In no font these have ink; of other blanks one can be a line. */
+const BLANKS = /^[ \u00a0\u2000-\u200a\u3000]*$/;
 const NOTHING: Outline = { box: null, area: 0 };
 /** How finely an outline is looked at, in pixels each way. */
 const FINE = 32;
+/** A small letter is drawn with about so many pixels each way, and one with less ink than this part of
+ * it nobody sees (`LEAST` in shown.ts). Where not one has the half of it, the colour of a letter does
+ * not say how the letter looks. */
+const COARSE = 8;
+const LEAST_INK = 40 / 255;
+const HALF = 0.5;
 
 const known = new WeakMap<PageFont, Map<string, Outline | undefined>>();
 
@@ -40,7 +54,8 @@ export const joined = (one: Box | null, two: Box | null): Box | null =>
       }
     : (one ?? two);
 
-const movedBy = ({ box, area }: Outline, x: number, y: number): Outline => ({
+const movedBy = ({ box, area, ...rest }: Outline, x: number, y: number): Outline => ({
+  ...rest,
   box: box && { x0: box.x0 + x, y0: box.y0 + y, x1: box.x1 + x, y1: box.y1 + y },
   area,
 });
@@ -57,17 +72,26 @@ export async function inkReader(
   /** Of a box how much `fill` paints. */
   function measured({ x0, y0, x1, y1 }: Box, fill: () => void): Outline {
     const [width, height] = [x1 - x0, y1 - y0];
-    if (!(width > 0 && height > 0)) return NOTHING;
+    if (!(width > 0 && height > 0))
+      return width > 0 || height > 0 ? { ...NOTHING, faint: 'line' } : NOTHING;
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, FINE, FINE);
     context.setTransform(FINE / width, 0, 0, FINE / height, 0, 0);
     context.translate(-x0, -y0);
     fill();
     const { data } = context.getImageData(0, 0, FINE, FINE);
-    let ink = 0;
-    for (let i = 3; i < data.length; i += 4) ink += data[i] ?? 0;
-    const area = (ink / (255 * FINE * FINE)) * width * height;
-    return area > 0 ? { box: { x0, y0, x1, y1 }, area } : NOTHING;
+    const parts = Array<number>(COARSE * COARSE).fill(0);
+    const wide = FINE / COARSE;
+    for (let p = 0; p < FINE * FINE; p++) {
+      const part = Math.floor(p / FINE / wide) * COARSE + Math.floor((p % FINE) / wide);
+      parts[part] = (parts[part] ?? 0) + (data[4 * p + 3] ?? 0) / (255 * wide * wide);
+    }
+    const areaOf = (some: number[]) =>
+      (some.reduce((sum, ink) => sum + ink, 0) / parts.length) * width * height;
+    const area = areaOf(parts);
+    if (area <= 0) return { ...NOTHING, faint: 'box' };
+    const dense = parts.some((ink) => ink >= HALF) ? parts.filter((ink) => ink >= LEAST_INK) : [];
+    return { box: { x0, y0, x1, y1 }, area, dense: areaOf(dense) };
   }
 
   /** Undefined when the operators of the glyph do more than fill paths. */
@@ -88,7 +112,10 @@ export async function inkReader(
         const [path] = args[1] as [ArrayLike<number> | null];
         const how = args[0] === OPS.fill ? 'nonzero' : 'evenodd';
         if (path) fills.push({ path, matrix, how });
-      } else if (fn !== OPS.setCharWidth && fn !== OPS.setCharWidthAndBounds) return undefined;
+      } else if (fn === OPS.setCharWidthAndBounds) {
+        // The box it names cuts it: of one that is turned only the box around that is known.
+        if (!isUpright(matrix)) return undefined;
+      } else if (fn !== OPS.setCharWidth) return undefined;
     }
     const outline = measured(box, () => {
       for (const { path, matrix: own, how } of fills) {
@@ -99,7 +126,7 @@ export async function inkReader(
         context.restore();
       }
     });
-    return { box, area: outline.area };
+    return { box, area: outline.area, dense: outline.dense ?? outline.area };
   }
 
   /** Follows a path as pdf.js keeps it: each step is a number, and its points follow. */
@@ -157,8 +184,9 @@ export async function inkReader(
     const unit = Number(font.fontMatrix?.[0] ?? 0.001);
     let outline: Outline | undefined;
     if (font.missingFile) {
-      if (!fontChar?.trim()) return NOTHING;
-      const box = { x0: 0, y0: -0.2, x1: Math.max(width * unit, 0.1), y1: 0.75 };
+      if (BLANKS.test(fontChar ?? '')) return NOTHING;
+      // A guess, with room for the accents of capitals.
+      const box = { x0: 0, y0: -0.3, x1: Math.max(width * unit, 0.1), y1: 1.1 };
       outline = { box, area: 0.2 * box.x1 };
     } else {
       // pdf.js paints nothing for it.
@@ -166,13 +194,22 @@ export async function inkReader(
       outline = outlineOf(font, fontChar);
       const mark = accent && outlineOf(font, accent.fontChar);
       if (mark) {
-        const { box, area } = movedBy(mark, accent.offset?.x ?? 0, accent.offset?.y ?? 0);
-        outline = outline && { box: joined(outline.box, box), area: outline.area + area };
+        const {
+          box,
+          area,
+          dense = area,
+        } = movedBy(mark, accent.offset?.x ?? 0, accent.offset?.y ?? 0);
+        const faint = outline?.faint ?? mark.faint;
+        outline = outline && {
+          ...{ box: joined(outline.box, box), area: outline.area + area },
+          dense: (outline.dense ?? outline.area) + dense,
+          ...(faint && { faint }),
+        };
       } else if (accent) return undefined;
     }
     if (!outline?.box || !font.vertical) return outline;
     // Its origin is above it and in its middle; a turned one stands around the same place.
-    if (isRotated) return { box: { x0: -1.5, y0: -2, x1: 1.5, y1: 1 }, area: outline.area };
+    if (isRotated) return { ...outline, box: { x0: -1.5, y0: -2, x1: 1.5, y1: 1 } };
     return movedBy(outline, -Number(vmetric?.[1] ?? 0) * unit, -Number(vmetric?.[2] ?? 0) * unit);
   };
 }
