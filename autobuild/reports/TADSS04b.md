@@ -2,7 +2,7 @@ STATUS: DONE
 
 # TADSS04b: tables for the platforms' fees and for the country of a place
 
-Full run: left to the session
+Verify: exit 0 in 1507 s (GitHub, 731a4984f1824e99d9387f47630474922bc8c1c0, 15 jobs)
 
 ## Done when
 
