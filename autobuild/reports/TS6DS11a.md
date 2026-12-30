@@ -1,10 +1,32 @@
 STATUS: DONE
 
-The eight test shards are run by the coordinator, who adds their results and the line of the verify.
-The status above therefore stands under that condition: when this report was written, no shard had ended.
+Verify: exit 0
+
+Verify time: 8277 s
+
+The full verify ran in parts on commit 315e9cbbc (the last code of this step), 29 December 22:15 UTC to 30 December 00:34 UTC, run by
+the coordinator; the time above is the first pass (7,452 s) and the repeat of shard 1 (825 s).
+
+| Part | Exit | Time | Tests |
+| --- | --- | --- | --- |
+| typecheck, lint, check | 0, 0, 0 | 1 s (cache), 34 s, 112 s | |
+| shard 1/8, first run | **1** | 878 s | 26,516 passed, 1 failed |
+| shard 1/8, second run, same tree | 0 | 825 s | 26,517 passed |
+| shard 2/8 | 0 | 981 s | 16,778 passed |
+| shard 3/8 | 0 | 966 s | 16,355 passed |
+| shard 4/8 | 0 | 636 s | 17,790 passed |
+| shard 5/8 | 0 | 817 s | 15,116 passed |
+| shard 6/8 | 0 | 882 s | 16,227 passed |
+| shard 7/8 | 0 | 1,038 s | 20,137 passed |
+| shard 8/8 | 0 | 1,254 s | 14,579 passed |
+
+Red in the first run: `packages/jobs/test/sleep.test.ts`, "sleep-product-schedules: every schedule that may wait runs once ...", 5,036 ms
+against its limit of 5,000 ms. The test is main's and runs no code of this step; it took 4,204 and 4,312 ms in earlier runs here and 3,672 ms
+in the second. The brief allows one repeat for such a test. Written into `autobuild/FINDINGS.md` (TS6D-F1). An earlier full run of this step
+(20:15 UTC) was red on `purge.test.ts`; its repair is the last section.
 
 Attempt 2. The code is that of attempt 1 (commit `a964020c6`), read again against the brief; nothing in it had to be
-changed. This attempt changed no file but this report.
+changed. Attempt 2 itself changed no file but this report; the repair described in the last section came after it.
 
 ## Built
 
