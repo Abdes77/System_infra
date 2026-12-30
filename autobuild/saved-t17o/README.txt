@@ -1,6 +1,6 @@
-Saved 2026-12-30 17:24 UTC
+Saved 2026-12-30 17:33 UTC
 closing line 20d45393b04bd70cebbe14ea8152512656281643 T17OS06b: review
-prepared line 489fe09a51bea02f1e39aa14d02c09202bfb7f7d T17OS03: the system writes of an order line are tested as reviewed, a stale removal is told of its version
+prepared line f531dcdd836ae8bf814d09d5397b07f95b3aca35 T17OS04: the list of tagged amounts names product.purchase_price
 
 The closed steps T17OS02, T17OS03 and later live in a local clone only (see autobuild/HANDOVER_T17O.md). To bring them back:
   git fetch origin main claude/final-build-t17o claude/final-build-t15i-f-a
