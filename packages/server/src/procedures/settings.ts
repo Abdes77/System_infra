@@ -20,16 +20,29 @@ import { registerShellEntries } from '../shell/registry.ts';
 import { ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS } from '../voice/settings.ts';
 import { impl } from './base.ts';
 
-registerShellEntries({
-  key: 'navigation',
-  place: 'settings',
-  labelKey: 'shell:navigation.menu',
-  icon: 'panel-left',
-  opens: { route: '/settings/navigation' },
-  feature: 'settings.module',
-  right: 'customize',
-  order: 50,
-});
+registerShellEntries(
+  {
+    key: 'navigation',
+    place: 'settings',
+    labelKey: 'shell:navigation.menu',
+    icon: 'panel-left',
+    opens: { route: '/settings/navigation' },
+    feature: 'settings.module',
+    right: 'customize',
+    order: 50,
+  },
+  {
+    key: 'modules',
+    place: 'settings',
+    labelKey: 'billing:links.modules',
+    icon: 'boxes',
+    opens: { route: '/settings/modules' },
+    feature: 'settings.module',
+    right: 'customize',
+    order: 55,
+    soldApart: { aboutKey: 'shell:moduleSettings.locked.what' },
+  },
+);
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
@@ -112,6 +125,23 @@ async function viewOf(t: TenantContext, module: string) {
 
 export const settings = {
   module: {
+    // Every registered module: a declaration names no feature key and no right of its own, so the
+    // feature and the grant checked on the request path are the whole rule here, as they are for
+    // `get`. Declarations only; no tenant row is read.
+    list: impl.settings.module.list.handler(async ({ context }) => {
+      // Refuses a context without a workspace and a member, as `get`, `set` and `reset` do.
+      tenantContext(context);
+      return {
+        modules: moduleSettingsRegistry()
+          .modules()
+          .map(({ module, settings }) => ({
+            module,
+            settings: settings.length,
+            editable: settings.filter((setting) => setting.tenantEditable).length,
+          })),
+      };
+    }),
+
     get: impl.settings.module.get.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
       return guarded(errors, () => viewOf(t, input.module));
