@@ -3,13 +3,13 @@
   "status": "running",
   "started_at": "2026-12-23T21:02:25Z",
   "runner": "016VpDmnWH9V2jx8GB2vMHzy",
-  "lean": true,
+  "lean": false,
   "current": {
     "id": "TUI09S14",
     "phase": "build",
     "attempt": 1,
     "base": "4f2be79f6db199db2f717c754596ae9defbfd086",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-30T05:48:45Z"
   },
   "steps": {
@@ -221,7 +221,7 @@
     "TUI09S18",
     "TUI09S19"
   ],
-  "watchdog": "trig_016dDFkB6pq9AeGUAYis8Frh",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:02:29Z",
-  "taken_over_at": "2026-12-29T12:17:15Z"
+  "taken_over_at": "2026-12-30T10:06:34Z"
 }
