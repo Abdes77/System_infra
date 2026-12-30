@@ -78,6 +78,8 @@ const OWN_MESSAGES = role('x_unconfirmed_own', {
     },
   },
 });
+/** Reads the leads and the messages, and no conversation. */
+const NO_CONVERSATION = role('x_unconfirmed_no_conversation', { [LEAD]: read, [MESSAGE]: read });
 /** Reads the messages, and a lead without its budget. */
 const NO_BUDGET = role('x_unconfirmed_no_budget', {
   [LEAD]: { ...read, fields: { [BUDGET]: 'hidden' } },
@@ -97,7 +99,9 @@ const LEADS = ['marked', 'unmarked', 'without a message'] as const;
 const leadIds = {} as Record<(typeof LEADS)[number], string>;
 
 beforeAll(async () => {
-  ws = await crmWorkspace('standard', [NO_MESSAGE, LEAD_ONLY, NO_TEXT, OWN_MESSAGES, NO_BUDGET]);
+  ws = await crmWorkspace('standard', [
+    ...[NO_MESSAGE, LEAD_ONLY, NO_TEXT, OWN_MESSAGES, NO_CONVERSATION, NO_BUDGET],
+  ]);
   const { tenantId, db } = ws;
   await grantFeatures(tenantId, ['inbox.core', 'inbox.ai.leads']);
   const schema = await publishedSchema(tenantId);
@@ -213,6 +217,17 @@ describe('unconfirmed of an assessment', () => {
       app.as(ws.mover.session, ws.host).call('inbox.leads.timeline', { leadId: leadIds.marked }),
     );
     expect(timeline).toMatchObject({ status: 200, data: { items: [] } });
+  });
+
+  it('is the list for who reads the messages and no conversation: the text is theirs to read', async () => {
+    const { told } = await asked(NO_CONVERSATION);
+    expect(told).toEqual({ marked: ['budget', 'name'], unmarked: [], 'without a message': [] });
+    const { status, data } = await answer<{ rows: { values: Record<string, unknown> }[] }>(
+      app.as(ws.mover.session, ws.host).call('records.list', { typeId: MESSAGE }),
+    );
+    expect(status).toBe(200);
+    expect(data.rows.length).toBeGreaterThan(0);
+    for (const row of data.rows) expect(row.values[BODY]).toEqual(expect.any(String));
   });
 
   it('does not name a fact whose field is hidden', async () => {

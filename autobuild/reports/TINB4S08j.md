@@ -21,6 +21,7 @@ TINB4S08j: `unconfirmed` of `inbox.leads.assessment.get` is null for a caller wh
    | the lead alone | the same |
    | the messages without their text | the same |
    | only messages that are their own | `[budget, name]`, `[]`, `[]` |
+   | the leads and the messages, no conversation (added by the review) | `[budget, name]`, `[]`, `[]` |
    | everything but the lead's budget | `[name]`, `[]`, `[]`; the word budget is nowhere |
 
    Messages under a condition: the store refuses the question to nobody who has a read right on the type, so the list is given, also of a lead with none of the caller's messages. That is right: the condition says which messages they read, not that a text is hidden from them, and a null there would tell of a message they may not read.
@@ -36,7 +37,7 @@ TINB4S08j: `unconfirmed` of `inbox.leads.assessment.get` is null for a caller wh
    `screen` is null once no part is left. A heading without a text is a part and stays, empty, so a screen of such a heading and a list that goes is answered as an empty heading with `removed: 1`; with a typed heading, which goes for a colleague, it is null. That is main's rule (`docs/contracts/permissions.md` 5.8; `sharedGet` in `packages/api-contract/src/contract/screens-shared.ts`), and both forms are asserted.
 6. **Checks of `autobuild/plan.json`**, one after the other, and `pnpm kpi:k2 --gate`:
 
-   - The new file: `1 of 1 new test files, 8 passed, 0 failed, 0 skipped`; `success true, 1 of 1 files, 1.4 s (at most 20)`.
+   - The new file: `1 of 1 new test files, 8 passed, 0 failed, 0 skipped`; `success true, 1 of 1 files, 1.4 s (at most 20)`. The review added a case: 9 now.
    - The existing suites of the step: `Test Files 139 passed (139)`, `Tests 2646 passed (2646)`, exit 0.
    - `pnpm kpi:k1 --gate`: exit 0, `K1: 0 leaks (4698 cases, 0 failed; tenant tables covered 160 of 160; tenant procedures covered 363 of 363; tenant jobs covered 81 of 81)`.
    - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: `verify: ok` in 53.2, 19.2 and 101.5 s.
@@ -54,7 +55,7 @@ The change of `unconfirmed-facts.test.ts`, its setup only:
 Deviations:
 - `packages/server/test/procedures/inbox-leads.test.ts` is not named by the brief and had to change: its role `x_inbox_leads_test` has a rule on the lead alone, and a case expects `unconfirmed: []` of its member. It got the same read right on messages; no expectation changed.
 - `packages/server/src/inbox/leads/contract.ts`: one comment.
-- A role that reads messages and no conversation gets the list, because it reads the text of the messages ("every other caller").
+- A role that reads messages and no conversation gets the list, because it reads the text of the messages ("every other caller"); the review added its case.
 
 Incident: while the full verify of TINB4S08g ran on the same databases, a vitest run of this step on two files without a database started the global setup of vitest, which migrated the shared test databases to this tree and closed old test tenants. That verify was stopped and discarded and `erp_test` was built anew; every result above is from after that.
 
@@ -63,5 +64,7 @@ SHARED WITH TEVL2: `unconfirmed` of `inbox.leads.assessment.get` can be null ("n
 UI_DEFERRED: the assessment panel needs a word for `unconfirmed: null` ("not told"), which is not "everything is confirmed".
 
 Searched and used: nothing generic in this step (rule 14).
+
+Old texts (named by the review, now in `docs/DECISIONS.md` too): a lead that is won, lost or merged is not assessed any more, and reasons a member edited are theirs; both keep the text they have, and every lead keeps it in its history.
 
 Skipped: none.
