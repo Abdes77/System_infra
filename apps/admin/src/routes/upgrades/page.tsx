@@ -75,7 +75,25 @@ export function UpgradesPage() {
   const apply = useMutation({
     mutationFn: async (ids: string[]) => {
       setProgress({ done: 0, total: ids.length });
+      const who = me.data?.staffId;
       for (const [index, tenantId] of ids.entries()) {
+        // The loop outlives the page and a sign-out: it goes on only for the one who confirmed.
+        const now = await api.staff.me().catch(() => undefined);
+        if (!now || now.staffId !== who) {
+          for (const left of ids.slice(index)) {
+            setResults((all) => ({
+              ...all,
+              [left]: {
+                tenantId: left,
+                ok: false,
+                code: 'ERROR',
+                message: t('upgradesPage.failed'),
+              },
+            }));
+          }
+          setProgress({ done: ids.length, total: ids.length });
+          return;
+        }
         try {
           const answer = await api.upgrades.apply({
             tenantIds: [tenantId],

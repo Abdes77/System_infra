@@ -2,7 +2,7 @@ STATUS: DONE
 
 # TAS1S06b: confirming any action
 
-Verify: open, GitHub's run (order 1031)
+Verify: exit 0 in 1,400 s on GitHub, not on this machine: job `verify` of run 52676827709 on head 9a6a6cd31 (order 1031: GitHub's run stands for the local full run). All jobs green: static, tests 1 to 8, browser 1 to 3, second-factor, e2e. The head holds TAS1S05 and TAS1S06b together, one run for both.
 
 No full `pnpm verify` was run here. On the final code: `node tools/verify.mjs --only typecheck` (ok in 69.3 s), `--only lint` (ok in 25.7 s), `--only check` (ok in 140.2 s).
 

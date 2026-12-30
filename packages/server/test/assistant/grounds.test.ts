@@ -507,7 +507,8 @@ describe('every read row against a network that lets nothing out', () => {
   it('asks nobody; only the two of `billing`, which take no input, ask the payment provider', async () => {
     const databases = new Set(
       Object.values(process.env)
-        .filter((value) => value?.startsWith('postgres'))
+        // Connection URLs only: `PGUSER=postgres` and the like are none.
+        .filter((value) => /^postgres(ql)?:\/\//.test(value ?? ''))
         .map((value) => new URL(value as string).port || '5432'),
     );
     let at = '';

@@ -22,6 +22,12 @@ export {
   API_KEYS_LIST_MAX,
   type ApiKeyItem,
 } from './contract/api-keys.ts';
+export {
+  BILLING_CHANGE_REFUSALS,
+  BILLING_CHECKOUT_REFUSALS,
+  type BillingChangeRefusal,
+  type BillingCheckoutRefusal,
+} from './contract/billing.ts';
 export { FEED_CURSOR_MAX } from './contract/changes.ts';
 export {
   COMMENT_BODY_MAX,
@@ -56,6 +62,7 @@ export {
 } from './contract/portal-users.ts';
 export { shellModuleSchema } from './contract/shell.ts';
 export type { SigninPolicyPart } from './contract/signin.ts';
+export { SIGNUP_PAYMENTS, type SignupPayment } from './contract/signup.ts';
 export * from './errors.ts';
 export {
   type ContractJson,
