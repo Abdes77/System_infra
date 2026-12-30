@@ -1,5 +1,6 @@
 // The handlers of the tenant API. A later step adds its procedures here, next to these.
 import { access } from './access.ts';
+import { advertisingManaged } from './advertising/managed.ts';
 import { ai } from './ai.ts';
 import { aiBuilder } from './ai-builder.ts';
 import { apiKeys } from './api-keys.ts';
@@ -58,6 +59,7 @@ import { workflows } from './workflows.ts';
 export { impl } from './base.ts';
 export const procedures = {
   access,
+  advertising: { ...advertisingManaged },
   ai,
   aiBuilder,
   apiKeys,

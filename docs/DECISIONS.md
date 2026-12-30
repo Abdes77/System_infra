@@ -12279,3 +12279,9 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TADMS26b: the name of an account is the legal name without brackets and control characters, then the marker, 90 characters at most and never cut inside the marker.
 - TADMS26b (review): attack case M7-12 gives way: the name to type stands in `accounts.get` and in `tasks.list`, because the spec's list of staff screens names it for the tasks and Q41.1226 says nowhere "only".
 - TADMS26b (review): `nameToType` in the list of tasks is null when only Stripe knows the legal name, because a list asks no outside service.
+- TADMS11b: `advertising.details.get` says since when a need waits from the columns of the request, null where they do not tell, because `ads_tasks_of` does not answer when a task was opened and our migrations are closed.
+- TADMS11b: `missing` is the union over the platforms that are wanted, in one task without a platform; while none is wanted `get` names what any platform would ask for, and no task is put.
+- TADMS11b: `set` answers `{ ok, laterOnly }` without `missing` once an account exists, as Q41.1265 says; `get` has both.
+- TADMS11b: `details_changed` is one task for each account that exists and names the members that changed now and those that are no longer as they were sent, because the params of an open task are replaced.
+- TADMS11b review: this takes the place of the builder's fifth line. Whoever may read but not change is given the admins by name alone, `''` for one without a name, as `people.list` does; an email address is shown only with `manageMembers`.
+- TADMS11b review: what our staff save through `advertising.details.set` while signed in as an admin has the source `staff`, not `tenant`.

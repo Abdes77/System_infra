@@ -483,6 +483,19 @@ describe('what is missing', () => {
     }
   });
 
+  it('a website whose host has an umlaut is taken, also after 10,000 calls in one process', () => {
+    const missing = (website_url: string) =>
+      missingFor(madeOf({ ...HELD.tenant, website_url }), 'google');
+    const good = ['https://müller-bäckerei.example/über-uns', 'https://xn--mller-kva.example'];
+    for (let call = 0; call < 10_000; call += 1) {
+      if (missing(good[call % 2] as string).length > 0) throw new Error(`refused at ${call}`);
+    }
+    for (const website_url of good) expect(missing(website_url)).toEqual([]);
+    for (const website_url of ['https://', 'https://exa%mple.example', 'https://a.example:99999']) {
+      expect(missing(website_url), website_url).toEqual(['website_url']);
+    }
+  });
+
   const good = [
     'Europe/Berlin',
     'America/Argentina/Buenos_Aires',

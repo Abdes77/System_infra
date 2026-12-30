@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T23:20:37Z",
   "runner": "01Mqro95ZhURtHqgm8rmfFqK",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADMS11b",
+    "phase": "review",
+    "attempt": 2,
+    "base": "c595d59016d09096cbd9ee2bd982e0d0e6dee808",
+    "issued": false,
+    "issued_at": "2026-12-30T06:58:26Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADMS02b": {
       "status": "done",
@@ -165,7 +174,7 @@
     },
     "TADMS11b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TADMS06b": {
       "status": "done",
@@ -556,5 +565,13 @@
   ],
   "watchdog": "trig_01B3eEbrRLiTQeMrdndBxEuE",
   "runner_started_at": "2026-12-22T23:20:40Z",
-  "taken_over_at": "2026-12-29T21:25:16Z"
+  "taken_over_at": "2026-12-29T21:25:16Z",
+  "last_failure": {
+    "id": "TADMS11b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pnpm kpi:k1 --gate\" exited with code 1 (twice in a row). Last output:\n… hold them\nTestTimeoutError: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\n    at task (file:///home/user/System_infra/node_modules/.pnpm/vitest@5.1.2_@opentelemetry+api@1.10.0_@types+node@22.20.7_happy-dom@21.0.4_vite@8.4.1__18c8ccd17df90a40677ae1fa3fc9027d/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2763:43)\n    at Object.<anonymous> (file:///home/user/System_infra/node_modules/.pnpm/vitest@5.1.2_@opentelemetry+api@1.10.0_@types+node@22.20.7_happy-dom@21.0.4_vite@8.4.1__18c8ccd17df90a40677ae1fa3fc9027d/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2780:16)\n    at Object.<anonymous> (file:///home/user/System_infra/node_modules/.pnpm/vitest@5.1.2_@opentelemetry+api@1.10.0_@types+node@22.20.7_happy-dom@21.0.4_vite@8.4.1__18c8ccd17df90a40677ae1fa3fc9027d/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2549:28)\n    at chain (file:///home/user/System_infra/node_modules/.pnpm/vitest@5.1.2_@opentelemetry+api@1.10.0_@types+node@22.20.7_happy-dom@21.0.4_vite@8.4.1__18c8ccd17df90a40677ae1fa3fc9027d/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:1933:14)\n    at /home/user/System_infra/packages/serv\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 1 leaks (3924 cases, 1 failed; tenant tables covered 134 of 134; tenant procedures covered 308 of 308; tenant jobs covered 69 of 69)\nK1 IS RED (exit code 1).\n ELIFECYCLE  Command failed with exit code 1.",
+    "log": "autobuild/logs/TADMS11b.build.1.log",
+    "at": "2026-12-30T06:58:26Z"
+  }
 }

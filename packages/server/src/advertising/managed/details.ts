@@ -23,8 +23,10 @@ import type { BillingDeps } from '../../billing/types.ts';
 import { listSources } from '../../knowledge/sources.ts';
 import { instant } from './look-times.ts';
 import { DETAIL_MEMBERS, type DetailMember, REQUIRED_MEMBERS } from './members.ts';
-import type { ManagedPlatform } from './rules.ts';
+import { type RequestRow, readRequests } from './request.ts';
+import { MANAGED_PLATFORMS, type ManagedPlatform } from './rules.ts';
 import type { ManagedSettings } from './settings.ts';
+import { type AdsTaskCode, endAdsTask, putAdsTask, tenantTasks } from './tasks.ts';
 import { tradeOf } from './trades.ts';
 
 export { DETAIL_MEMBERS, type DetailMember } from './members.ts';
@@ -72,8 +74,14 @@ function zone(value: string): string | null {
 function website(value: string): string | null {
   const text = value.trim();
   if (!/^https?:\/\/[^\s\\\p{Cc}\p{Cs}]+$/iu.test(text) || [...text].length > 2048) return null;
-  if (!URL.canParse(text)) return null;
-  const { hostname, username, password } = new URL(text);
+  let url: URL;
+  try {
+    // Not `URL.canParse`: after some thousand calls it answers wrongly for good (order 679).
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  const { hostname, username, password } = url;
   // A name with a dot: no `localhost`, no number of a machine, no password in an address.
   return /\.[a-z][a-z0-9-]*\.?$/.test(hostname) && username === '' && password === '' ? text : null;
 }
@@ -258,6 +266,28 @@ export function missingFor({ members }: Details, platform: ManagedPlatform): Det
   );
 }
 
+type RequestState = Pick<RequestRow, 'state'>;
+/** An account is wanted there, or is there already. */
+const isWanted = ({ state }: RequestState): boolean => state !== 'refused' && state !== 'left';
+/** An account exists, so that no change of the data reaches it by itself. */
+export const hasAccount = ({ state }: RequestState): boolean =>
+  state === 'made' || state === 'open' || state === 'leaving';
+
+/**
+ * What is missing for the platforms that are wanted, each member once. While none is wanted, what
+ * any platform would ask for, so that the data can be complete before the first request.
+ */
+export function missingNow(
+  details: Details,
+  requests: readonly Pick<RequestRow, 'state' | 'platform'>[],
+): DetailMember[] {
+  const wanted = requests.filter(isWanted).map(({ platform }) => platform);
+  const missing = new Set(
+    (wanted.length > 0 ? wanted : MANAGED_PLATFORMS).flatMap((p) => missingFor(details, p)),
+  );
+  return DETAIL_MEMBERS.filter((member) => missing.has(member));
+}
+
 export interface SentAdvertiser {
   legalName: string;
   websiteUrl: string;
@@ -393,4 +423,84 @@ export async function saveDetails(
     if (error instanceof NothingToSave) return { version, changed: [] };
     throw error;
   }
+}
+
+// ---------- what follows from a change ----------
+
+/** Where a member stands in what was sent (`SentAdvertiser`). The zone is not in it. */
+const SENT_AS: Readonly<Partial<Record<DetailMember, keyof SentAdvertiser>>> = {
+  legal_name: 'legalName',
+  website_url: 'websiteUrl',
+  trade: 'trade',
+  phone: 'phone',
+  street: 'street',
+  city: 'city',
+  region: 'region',
+  postal_code: 'postalCode',
+  country: 'country',
+};
+
+/**
+ * What staff compare at the platform: what changed now, and what is no longer as it was sent, because
+ * the names of an open task are replaced and those of an earlier change would be lost.
+ */
+function notAsSent(
+  { members }: Details,
+  sent: RequestRow['advertiser'],
+  changed: readonly DetailMember[],
+): DetailMember[] {
+  return DETAIL_MEMBERS.filter((member) => {
+    if (changed.includes(member)) return true;
+    const key = SENT_AS[member];
+    if (key === undefined || !sent || !Object.hasOwn(sent, key)) return false;
+    const was = String(sent[key] ?? '');
+    // Our own address, and a platform's word for a trade, tell nothing about the customer's data.
+    if (isAddress(member) && sent.ours === true) return false;
+    if (member === 'trade' && tradeOf(was) === null) return false;
+    return was !== (members[member].value ?? '');
+  });
+}
+
+/**
+ * Puts, changes or ends the tasks that follow from the data: call it after every change of it, by
+ * whomever, and with no transaction open. `changed` are the members that somebody saved now; empty
+ * when only another source may have changed. Staff are told of every account that exists; the tenant
+ * is asked once for everything that is missing for the platforms it wants.
+ *
+ * When the process ends after the data was saved and before this, nobody is told, and the same save
+ * again changes nothing. The event `DETAILS_CHANGED` is written with the data: the job that takes it
+ * (Q41.1221, "saved details") calls this with the names in it.
+ *
+ * Two at the same moment may leave the older answer in the tenant's task. The next call corrects it,
+ * and what a tenant is shown is read anew (`missingNow`).
+ */
+export async function followDetails(
+  db: TenantDb,
+  { changed, now }: { changed: readonly DetailMember[]; now: string },
+  deps: DetailsDeps = {},
+): Promise<{ missing: DetailMember[]; laterOnly: boolean }> {
+  const requests = await readRequests(db);
+  const details = await readDetails(db, deps);
+  const { tenantId } = db;
+  const accounts = requests.filter(hasAccount);
+  if (changed.length > 0) {
+    for (const { platform, accountId, advertiser } of accounts) {
+      const params = { accountId, changed: notAsSent(details, advertiser, changed) };
+      await putAdsTask({ tenantId, platform, code: 'details_changed', params, now });
+    }
+  }
+  const missing = missingNow(details, requests);
+  const task = { tenantId, platform: null, code: 'advertiser_data' as AdsTaskCode, now };
+  if (missing.length === 0 || !requests.some(isWanted)) {
+    await endAdsTask({ ...task, how: null });
+  } else {
+    const open = (await tenantTasks(tenantId)).find(
+      ({ code, platform }) => code === task.code && platform === null,
+    );
+    // The same question again is no news.
+    if (JSON.stringify(open?.params.missing) !== JSON.stringify(missing)) {
+      await putAdsTask({ ...task, params: { missing } });
+    }
+  }
+  return { missing, laterOnly: accounts.length > 0 };
 }

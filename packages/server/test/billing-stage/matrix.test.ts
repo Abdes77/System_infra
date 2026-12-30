@@ -126,7 +126,7 @@ describe('the classification of the contract', () => {
   it('classifies the procedures the design names', () => {
     const effectOf = Object.fromEntries(all.map((p) => [p.name, p.meta.effect]));
     const reads = `records.list records.get records.totals records.labels records.exportCsv
-      records.search config.resolved builder.draftGet builder.versions members.list domains.list
+      records.search advertising.details.get config.resolved builder.draftGet builder.versions members.list domains.list
       branding.get signup.status tenants.mine me.get billing.status staffAccess.list
       org.unitsList org.groupsList org.membershipGet connections.types connections.list
       connections.calls connections.oauth.status dataSources.rows importSchedules.list emailDomains.list emailSenders.list emailSettings.get emailLog.list

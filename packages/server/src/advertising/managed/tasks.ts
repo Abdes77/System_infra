@@ -10,7 +10,7 @@
 // database, which that transaction could not take back (TADM contract section 4).
 import { type AdsTask, type AdsTaskAnswer, type AdsTaskFor, type Json, platformApi } from '@erp/db';
 import { instant } from './look-times.ts';
-import { REQUIRED_MEMBERS } from './members.ts';
+import { DETAIL_MEMBERS, REQUIRED_MEMBERS } from './members.ts';
 import { type ManagedPlatform, PLATFORM_RULES } from './rules.ts';
 import { managedText } from './text.ts';
 
@@ -91,7 +91,8 @@ const RULES = {
   account_twice: hand(DONE, EXTERNAL),
   account_unknown: hand(DONE, EXTERNAL),
   close_by_hand: hand(DONE, { ...EXTERNAL, params: { why: { codes: ['spending', 'unread'] } } }),
-  details_changed: hand(DONE),
+  // The names of what is not as it was sent, never a value.
+  details_changed: hand(DONE, { params: { changed: { members: DETAIL_MEMBERS } } }),
   compare_invoices: hand(DONE),
   invoice_mismatch: hand(DONE),
   paid_without_money: hand(DONE),

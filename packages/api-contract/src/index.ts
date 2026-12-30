@@ -10,6 +10,17 @@ export {
 } from '@erp/config';
 export { ORG_UNIT_KINDS } from '@erp/permissions';
 export {
+  ADVERTISING_DETAIL_MEMBERS,
+  ADVERTISING_DETAIL_SOURCES,
+  ADVERTISING_NEEDS,
+  ADVERTISING_PLATFORMS,
+  type AdvertisingDetails,
+  type AdvertisingNeed,
+  advertisingDetailsInputSchema,
+  advertisingDetailsSchema,
+  advertisingNeedSchema,
+} from './contract/advertising/managed.ts';
+export {
   AI_BUILDER_DESCRIPTION_MAX,
   AI_BUILDER_OPS_MAX,
   type AiBuilderProposal,

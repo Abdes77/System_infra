@@ -1,0 +1,25 @@
+{
+ "step": "TADMS11b",
+ "at": "2026-12-30T05:46:42.786Z",
+ "exit": 0,
+ "seconds": 2746,
+ "files": 2569,
+ "tests": 113436,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "cc4ae4a599fd162d27889ec09a5b0d3c0cb3d6f148854e62a9152dfce2bd3125",
+ "code": {
+  "packages/api-contract/src/contract/advertising/managed.ts": "83ea86772e7b098497fc21e4d2ac5076050b84b2de3931d11f35d6b714dc6247",
+  "packages/api-contract/src/contract/index.ts": "b14ee62687e6d584186d862ca89a61e08ef9a951ae731159c97d671269a0bdb9",
+  "packages/api-contract/src/index.ts": "3cee162f07efe6973af1ba6cd24aaa7687840ed74ef4bef8f88921787791e943",
+  "packages/permissions/test/matrix/part-41.test.ts": "2c50ea6afb7c1c0421043bed8aa9e34d648665927e80ea5430ddc8484ed9ec3f",
+  "packages/server/src/advertising/managed/details.ts": "ea0faee4a8112359255572e7ef0e8261673ab14c1f00b6fbb36e97fa21af1e1d",
+  "packages/server/src/advertising/managed/tasks.ts": "047a775fd0d747b60c4184e9e8ec42b211e09142c82445046a176c4280698aa9",
+  "packages/server/src/procedures/advertising/managed.ts": "3484f99910a6da64806eae724048b3bb5359ca0833e25d9b76517a32a0f1efb3",
+  "packages/server/src/procedures/index.ts": "6ac1b72a275e198cf6ca4be3d579e9c38bcac301fc75d63c3e1a0cb34da67a23",
+  "packages/server/test/advertising/managed/details-procedures.test.ts": "0a227481404a7be432581429bb08beea1cabd60b0b01729042e4a7e4459f6be8",
+  "packages/server/test/advertising/managed/details.test.ts": "2798417eb5a50ec2c7147378d05f1cd2f89b9a69bbbeff5dbfa8d13b6a5cddca",
+  "packages/server/test/billing-stage/matrix.test.ts": "f3e6c44f7582806d75892be036a67301d64c3344465995ad576beda4fb516a42",
+  "packages/server/test/isolation-inputs/advertising-tadm.ts": "59476735da225deb867aa9b746ff0d5ba5568dad29f1ba27d08a30b2387ac782"
+ }
+}
