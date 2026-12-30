@@ -193,6 +193,14 @@ describe('no statement reads a table once per row', () => {
     );
     await fill(
       db,
+      'ads_platform_fee_days',
+      'account_id, day, country, spend_minor, known, rate_ppm, fee_minor, currency, read_at',
+      ROWS,
+      `$2::uuid, '2023-01-01'::date + n, 'AT', n, true, 0, 0, 'USD', now()`,
+      [id],
+    );
+    await fill(
+      db,
       'ads_objects',
       'id, account_id, kind, external_id, plan_id, plan_key, ours, status, first_seen_at',
       ROWS,
@@ -243,12 +251,21 @@ describe('no statement reads a table once per row', () => {
       while (more) ({ more } = await clearOld(db, NOBODY, { now: NOW }));
     });
     expect(found).toEqual([]);
-    for (const table of ['figures', 'changes', 'reads', 'plan_versions', 'plans']) {
+    for (const table of [
+      'figures',
+      'platform_fee_days',
+      'changes',
+      'reads',
+      'plan_versions',
+      'plans',
+    ]) {
       expect(watchedStatements(`delete from tenant.ads_${table}`), table).toBeGreaterThan(0);
     }
     const left = await db.read((tx) =>
       tx.query(
         `select (select count(*)::int from tenant.ads_figures where tenant_id = $1::uuid) as figures,
+                (select count(*)::int from tenant.ads_platform_fee_days where tenant_id = $1::uuid)
+                  as fees,
                 (select count(*)::int from tenant.ads_changes where tenant_id = $1::uuid) as changes,
                 (select count(*)::int from tenant.ads_reads where tenant_id = $1::uuid) as reads,
                 (select count(*)::int from tenant.ads_plans where tenant_id = $1::uuid) as plans,
@@ -257,7 +274,9 @@ describe('no statement reads a table once per row', () => {
         [tx.tenantId],
       ),
     );
-    expect(left).toEqual([{ figures: 0, changes: 0, reads: 0, plans: ROWS / 2, versions: ROWS }]);
+    expect(left).toEqual([
+      { figures: 0, fees: 0, changes: 0, reads: 0, plans: ROWS / 2, versions: ROWS },
+    ]);
   });
 
   it('in a reading and in what an account spent', async () => {

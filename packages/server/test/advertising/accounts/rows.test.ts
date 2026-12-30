@@ -25,7 +25,7 @@ describe('readAccount', () => {
         `update tenant.ads_accounts
             set cap_minor = 9007199254740991, spent_archived_minor = 12, payable = false,
                 figures_through = '2027-02-09', booked_through = '2027-01-31',
-                resume_plan = '{"a":[1]}', access_error_at = '2027-02-10T12:00:00.5+01:00',
+                resume_plan = '{"a":[1]}', cap_reading = '{"baseMinor":-5}', access_error_at = '2027-02-10T12:00:00.5+01:00',
                 needs = 'sign_in', needs_who = 'tenant', needs_from = 'getAccount'
           where tenant_id = $1::uuid and id = $2::uuid`,
         [tx.tenantId, id],
@@ -44,6 +44,7 @@ describe('readAccount', () => {
       figuresThrough: '2027-02-09',
       bookedThrough: '2027-01-31',
       resumePlan: { a: [1] },
+      capReading: { baseMinor: -5 },
       accessErrorAt: '2027-02-10T11:00:00.500Z',
       closedAt: null,
       stoppedAt: null,

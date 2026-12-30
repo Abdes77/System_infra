@@ -786,7 +786,8 @@ describe('the kind of an id', () => {
 const assets = (db: TenantDb, platformId: string) =>
   db.read((tx) =>
     tx.query(
-      `select account_id as "accountId", kind, asset_key as key, label, state, found_at as "foundAt"
+      `select account_id as "accountId", kind, asset_key as key, label, country, state,
+              found_at as "foundAt"
          from tenant.ads_assets where tenant_id = $1::uuid and platform_id = $2`,
       [tx.tenantId, platformId],
     ),
@@ -804,6 +805,7 @@ describe('noteAsset', () => {
         kind: 'dataset',
         key,
         label: 'Leads',
+        country: null,
         state: 'ready',
         foundAt: new Date(LATER),
       },
@@ -827,6 +829,48 @@ describe('noteAsset', () => {
   it('drops from a label what the database cannot hold', async () => {
     await putAsset(t1, a1, { platformId: 'd-5', label: 'a\0b\ud800c' });
     expect((await assets(t1, 'd-5'))[0]?.label).toBe('abc');
+  });
+
+  it('keeps the label of a place word for word', async () => {
+    // 500 characters, of which some are two units long, with what a cleaning would touch.
+    const answer = `  Springfield,\tIllinois \u{1F600}\u00a0${'é'.repeat(474)}`;
+    expect([...answer]).toHaveLength(500);
+    await putAsset(t1, a1, { kind: 'place', platformId: 'p-1', label: answer });
+    expect((await assets(t1, 'p-1'))[0]?.label).toBe(answer);
+  });
+
+  it.each([
+    ['501 characters', '\u{1F600}'.repeat(501)],
+    ['a lone surrogate', 'Springfield\ud800, Illinois'],
+    ['a NUL', 'Springfield\0'],
+  ])('refuses a place whose label has %s, and writes no row', async (_what, label) => {
+    const key = assetKey('place', { label: _what });
+    const place = { kind: 'place', key, platformId: `p-2 ${_what}` } as const;
+    expect(await refusal(putAsset(t1, a1, { ...place, label }))).toEqual(['place_unclear label']);
+    expect(await assets(t1, place.platformId)).toEqual([]);
+    // Nor does it touch the row that stands there.
+    await putAsset(t1, a1, { ...place, label: 'Springfield', country: 'US' });
+    expect(await refusal(putAsset(t1, a1, { ...place, label, now: LATER }))).toHaveLength(1);
+    expect(await assets(t1, place.platformId)).toMatchObject([
+      { label: 'Springfield', country: 'US', foundAt: new Date(NOW) },
+    ]);
+  });
+
+  it("keeps the platform's country of a place, and forgets it with the answer it came with", async () => {
+    const place = { kind: 'place', key: assetKey('place', { city: 'Paris' }) } as const;
+    const countryOf = async (platformId: string) =>
+      (await assets(t1, platformId)).map(({ country }) => country);
+    await putAsset(t1, a1, { ...place, platformId: 'p-3', country: 'FR' });
+    expect(await countryOf('p-3')).toEqual(['FR']);
+    // Another place under the same key, of which the platform says no country.
+    await putAsset(t1, a1, { ...place, platformId: 'p-4' });
+    expect([await countryOf('p-3'), await countryOf('p-4')]).toEqual([[], [null]]);
+    await putAsset(t1, a1, { ...place, platformId: 'p-4', country: 'US' });
+    await putAsset(t1, a1, { ...place, platformId: 'p-4', country: null });
+    expect(await countryOf('p-4')).toEqual([null]);
+    await expect(putAsset(t1, a1, { ...place, country: 'France' })).rejects.toThrow(
+      /ads_assets_country_check/,
+    );
   });
 
   it('makes one key of one description, whatever the order of its parts', () => {

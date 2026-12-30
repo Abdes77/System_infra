@@ -4328,6 +4328,10 @@ export const adsSettings = tenantSchema.table(
     version: integer('version').notNull().default(1),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
+    // Migration 4116.
+    portOwed: jsonb('port_owed'),
+    countryFeesAt: at('country_fees_at'),
+    percentOnAllAt: at('percent_on_all_at'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId] }),
@@ -4367,6 +4371,18 @@ export const adsSettings = tenantSchema.table(
       sql`jsonb_typeof(${t.bindings}) = 'object' and octet_length(${t.bindings}::text) <= 65536`,
     ),
     check('ads_settings_version_min', sql`${t.version} >= 1`),
+    check(
+      'ads_settings_port_owed_check',
+      sql`${t.portOwed} is null or (jsonb_typeof(${t.portOwed}) = 'object' and octet_length(${t.portOwed}::text) <= 2048 and coalesce(${t.portOwed} ->> 'what', '') in ('lower', 'stop'))`,
+    ),
+    check(
+      'ads_settings_country_fees_terms',
+      sql`${t.countryFeesAt} is null or ${t.termsVersion} is not null`,
+    ),
+    check(
+      'ads_settings_percent_country_fees',
+      sql`${t.percentOnAllAt} is null or ${t.countryFeesAt} is not null`,
+    ),
   ],
 );
 
@@ -4408,6 +4424,8 @@ export const adsAccounts = tenantSchema.table(
     nextWatchAt: at('next_watch_at'),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
+    // Migration 4116.
+    capReading: jsonb('cap_reading'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
@@ -4449,6 +4467,10 @@ export const adsAccounts = tenantSchema.table(
     check('ads_accounts_resume_plan_size', sql`octet_length(${t.resumePlan}::text) <= 65536`),
     check('ads_accounts_cap_min', sql`${t.capMinor} >= 0`),
     check('ads_accounts_spent_archived_min', sql`${t.spentArchivedMinor} >= 0`),
+    check(
+      'ads_accounts_cap_reading_check',
+      sql`jsonb_typeof(${t.capReading}) = 'object' and octet_length(${t.capReading}::text) <= 2048`,
+    ),
     uniqueIndex('ads_accounts_managed_idx')
       .on(t.tenantId, t.platform, t.origin)
       .where(sql`${t.origin} = 'managed' and ${t.status} <> 'closed'`),
@@ -4812,6 +4834,8 @@ export const adsAssets = tenantSchema.table(
     foundAt: at('found_at').notNull(),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
+    // Migration 4116.
+    country: text('country'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.accountId, t.kind, t.assetKey] }),
@@ -4827,6 +4851,7 @@ export const adsAssets = tenantSchema.table(
       'ads_assets_platform_id_state',
       sql`case ${t.state} when 'ready' then ${t.platformId} is not null when 'none' then ${t.platformId} is null else true end`,
     ),
+    check('ads_assets_country_check', sql`${t.country} ~ '^[A-Z]{2}$'`),
   ],
 );
 
@@ -4893,7 +4918,7 @@ export const adsReads = tenantSchema.table(
     primaryKey({ columns: [t.tenantId, t.accountId, t.kind] }),
     check(
       'ads_reads_kind_check',
-      sql`${t.kind} in ('structure', 'watch', 'daily', 'corrections', 'terms')`,
+      sql`${t.kind} in ('structure', 'watch', 'daily', 'corrections', 'terms', 'country')`,
     ),
     check(
       'ads_reads_cursor_check',
@@ -4902,5 +4927,54 @@ export const adsReads = tenantSchema.table(
     check('ads_reads_failures_min', sql`${t.failures} >= 0`),
     check('ads_reads_last_error_length', sql`char_length(${t.lastError}) between 1 and 200`),
     check('ads_reads_report_id_length', sql`char_length(${t.reportId}) between 1 and 500`),
+  ],
+);
+
+// Advertising: what a platform bills on top, per day and country (part 41, migration
+// 4116_ads_platform_fees).
+export const adsPlatformFeeDays = tenantSchema.table(
+  'ads_platform_fee_days',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    accountId: uuid('account_id').notNull(),
+    day: date('day').notNull(),
+    country: text('country').notNull(),
+    spendMinor: bigint('spend_minor', { mode: 'number' }).notNull(),
+    known: boolean('known').notNull(),
+    ratePpm: integer('rate_ppm').notNull(),
+    feeMinor: bigint('fee_minor', { mode: 'number' }).notNull(),
+    currency: text('currency').notNull(),
+    customerMinor: bigint('customer_minor', { mode: 'number' }),
+    customerRatePpm: integer('customer_rate_ppm'),
+    readAt: at('read_at').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.accountId, t.day, t.country] }),
+    check(
+      'ads_platform_fee_days_country_check',
+      sql`${t.country} ~ '^[A-Z]{2}$' or ${t.country} = 'unassigned'`,
+    ),
+    check('ads_platform_fee_days_spend_min', sql`${t.spendMinor} >= 0`),
+    check('ads_platform_fee_days_rate_check', sql`${t.ratePpm} between 0 and 1000000`),
+    check('ads_platform_fee_days_fee_min', sql`${t.feeMinor} >= 0`),
+    check('ads_platform_fee_days_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check(
+      'ads_platform_fee_days_customer_together',
+      sql`num_nulls(${t.customerMinor}, ${t.customerRatePpm}) in (0, 2)`,
+    ),
+    check(
+      'ads_platform_fee_days_customer_minor_check',
+      sql`${t.customerMinor} between 0 and ${t.feeMinor}`,
+    ),
+    check(
+      'ads_platform_fee_days_customer_rate_check',
+      sql`${t.customerRatePpm} between 1 and 1000000`,
+    ),
+    check(
+      'ads_platform_fee_days_customer_known',
+      sql`${t.customerMinor} is null or (${t.known} and ${t.country} <> 'unassigned')`,
+    ),
   ],
 );

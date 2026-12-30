@@ -634,12 +634,17 @@ describe('a table or a column nobody has named', () => {
         ({ table, column }) => `${table}.${column}`,
       ),
     ).toEqual([
+      'ads_accounts.cap_reading', // a mark of our app, as the page marks below
       // The words and raw answers of an advertising platform, for staff and for our app.
       'ads_changes.error_message',
       'ads_changes.noted',
       'ads_changes.steps', // an answer may hold an address that works by itself
+      // What a platform's fee cost us, and its rate; the customer's own part is in the archive.
+      'ads_platform_fee_days.fee_minor',
+      'ads_platform_fee_days.rate_ppm',
       'ads_reads.cursor',
       'ads_reads.report_id',
+      'ads_settings.port_owed', // a mark of our app, too
       'files.bytes', // the bytes are entries of their own
       'payments.session_url', // the address of an open payment page: who knows it can open it
     ]);

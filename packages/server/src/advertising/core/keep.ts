@@ -1,6 +1,7 @@
-// What advertising keeps, and for how long (Q41.1119): figures and changes 25 months, readings 90
-// days, a plan with its versions 25 months after its end. This is the only file that deletes from a
-// `tenant.ads_*` table, and `erp_client` the only app role that may.
+// What advertising keeps, and for how long (Q41.1119): figures, changes and the days of the
+// platforms' fees 25 months, readings 90 days, a plan with its versions 25 months after its end. This
+// is the only file that deletes from a `tenant.ads_*` table, and `erp_client` the only app role that
+// may.
 //
 // - The spending of a day goes into `spent_archived_minor` in the transaction that deletes it, so
 //   "everything ever spent" never shrinks.
@@ -24,7 +25,7 @@ const KEEP_READS_DAYS = 90;
 /** The most rows of one transaction. A single plan with more versions than this goes whole. */
 const SLICE = 1_000;
 
-type Cleared = Record<'figures' | 'changes' | 'reads' | 'plans' | 'versions', number>;
+type Cleared = Record<'figures' | 'feeDays' | 'changes' | 'reads' | 'plans' | 'versions', number>;
 
 /**
  * Deletes one slice of what is too old, in one transaction. `more`: there may be more, call it again;
@@ -49,12 +50,21 @@ export async function clearOld(
       let left = SLICE;
       const figures = await clearFigures(tx, today, left);
       left -= figures;
+      const feeDays = await clearFeeDays(tx, today, left);
+      left -= feeDays;
       const changes = await clearChanges(tx, today, left);
       left -= changes;
       const reads = await clearReads(tx, today, left);
       left -= reads;
       const plans = await clearPlans(tx, today, left);
-      const cleared = { figures, changes, reads, plans: plans.plans, versions: plans.versions };
+      const cleared = {
+        figures,
+        feeDays,
+        changes,
+        reads,
+        plans: plans.plans,
+        versions: plans.versions,
+      };
       if (Object.values(cleared).every((n) => n === 0) && !plans.more) {
         throw new NoChange({ more: false });
       }
@@ -69,6 +79,9 @@ export async function clearOld(
 /** The first moment that is kept, in UTC; `day` and `months` are the placeholders. */
 const keptFrom = (day: string, months: string) =>
   `(${day}::date - make_interval(months => ${months}::integer)) at time zone 'UTC'`;
+
+/** The first day that is kept, as a date: with the timestamp of the subtraction no index is searched. */
+const FIRST_KEPT_DAY = '($2::date - make_interval(months => $3::integer))::date';
 
 /**
  * The oldest days first and in a day the level `account` last. So whichever rows a slice ends with,
@@ -91,7 +104,7 @@ async function clearFigures(tx: TenantWriteTx, today: string, limit: number): Pr
     `select max(day)::text as last from (
        select f.day from tenant.ads_figures f
         where f.tenant_id = $1::uuid
-          and f.day < ($2::date - make_interval(months => $3::integer))::date
+          and f.day < ${FIRST_KEPT_DAY}
           and (f.account_id in (
                 select a.id from tenant.ads_accounts a where a.tenant_id = $1::uuid)) is true
         order by f.day limit $4::integer) slice`,
@@ -130,6 +143,30 @@ async function clearFigures(tx: TenantWriteTx, today: string, limit: number): Pr
     [tx.tenantId, last, all, limit],
   );
   return row?.n ?? 0;
+}
+
+/**
+ * The days of the platforms' fees, of accounts that exist, as the figures. What they cost us stands in no
+ * archive. By place in the table, too: who writes a day holds the lock on its account.
+ */
+async function clearFeeDays(tx: TenantWriteTx, today: string, limit: number): Promise<number> {
+  const all = (await accountsIn(tx)).map(({ id }) => id);
+  const old = `f.tenant_id = $1::uuid and f.account_id = any($4::uuid[]) and f.day < ${FIRST_KEPT_DAY}`;
+  const params = [tx.tenantId, today, KEEP_MONTHS, all];
+  const [found] = await tx.query<{ any: boolean }>(
+    `select exists (select 1 from tenant.ads_platform_fee_days f where ${old}) as any`,
+    params,
+  );
+  if (found?.any !== true) return 0;
+  await lockAccounts(tx, all);
+  const rows = await tx.query(
+    `delete from tenant.ads_platform_fee_days where tenant_id = $1::uuid and ctid = any(array(
+       select f.ctid from tenant.ads_platform_fee_days f where ${old}
+        order by f.day, f.account_id, f.country limit $5::integer))
+      returning 1`,
+    [...params, limit],
+  );
+  return rows.length;
 }
 
 /**

@@ -142708,7 +142708,7 @@
    }
   },
   "packages/db/test/ads-accounts-tables.test.ts": {
-   "tests": 85,
+   "tests": 96,
    "skipped": 0,
    "names": {
     "the checks of the advertising tables > ads_settings: ads_settings_state_check refuses an unknown state": [
@@ -142788,6 +142788,38 @@
      0
     ],
     "the checks of the advertising tables > ads_settings: ads_settings_version_min refuses version 0": [
+     1,
+     0
+    ],
+    "the checks of the advertising tables > ads_settings: ads_settings_port_owed_check refuses a list as what is owed": [
+     1,
+     0
+    ],
+    "the checks of the advertising tables > ads_settings: ads_settings_port_owed_check refuses a text as what is owed": [
+     1,
+     0
+    ],
+    "the checks of the advertising tables > ads_settings: ads_settings_port_owed_check refuses no what as what is owed": [
+     1,
+     0
+    ],
+    "the checks of the advertising tables > ads_settings: ads_settings_port_owed_check refuses a what of null as what is owed": [
+     1,
+     0
+    ],
+    "the checks of the advertising tables > ads_settings: ads_settings_port_owed_check refuses an unknown what as what is owed": [
+     1,
+     0
+    ],
+    "the checks of the advertising tables > ads_settings: ads_settings_port_owed_check refuses over 2 KiB as what is owed": [
+     1,
+     0
+    ],
+    "the checks of the advertising tables > ads_settings: ads_settings_country_fees_terms refuses country fees without a version of the terms": [
+     1,
+     0
+    ],
+    "the checks of the advertising tables > ads_settings: ads_settings_percent_country_fees refuses our percentage on all without the country fees": [
      1,
      0
     ],
@@ -142904,6 +142936,18 @@
      0
     ],
     "the checks of the advertising tables > ads_accounts: ads_accounts_spent_archived_min refuses below 0": [
+     1,
+     0
+    ],
+    "the checks of the advertising tables > ads_accounts: ads_accounts_cap_reading_check refuses a list as a reading": [
+     1,
+     0
+    ],
+    "the checks of the advertising tables > ads_accounts: ads_accounts_cap_reading_check refuses a number as a reading": [
+     1,
+     0
+    ],
+    "the checks of the advertising tables > ads_accounts: ads_accounts_cap_reading_check refuses over 2 KiB as a reading": [
      1,
      0
     ],
@@ -143848,7 +143892,7 @@
    }
   },
   "packages/db/test/ads-objects-tables.test.ts": {
-   "tests": 77,
+   "tests": 82,
    "skipped": 0,
    "names": {
     "the checks of the mirror, the assets, the figures and the readings > ads_objects: ads_objects_kind_check refuses an unknown kind": [
@@ -144032,6 +144076,26 @@
      0
     ],
     "the checks of the mirror, the assets, the figures and the readings > ads_assets: ads_assets_platform_id_state refuses forgotten with its id": [
+     1,
+     0
+    ],
+    "the checks of the mirror, the assets, the figures and the readings > ads_assets: ads_assets_country_check refuses the country \"us\"": [
+     1,
+     0
+    ],
+    "the checks of the mirror, the assets, the figures and the readings > ads_assets: ads_assets_country_check refuses the country \"USA\"": [
+     1,
+     0
+    ],
+    "the checks of the mirror, the assets, the figures and the readings > ads_assets: ads_assets_country_check refuses the country \"\"": [
+     1,
+     0
+    ],
+    "the checks of the mirror, the assets, the figures and the readings > ads_assets: ads_assets_country_check refuses the country \"US\\n\"": [
+     1,
+     0
+    ],
+    "the checks of the mirror, the assets, the figures and the readings > ads_assets: ads_assets_country_check refuses the country \"unassigned\"": [
      1,
      0
     ],
@@ -144346,6 +144410,132 @@
      0
     ],
     "ads_alarm_note > does not read the other tenants to lock its own, also when the index looks dearer than the table": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/db/test/ads-platform-fees.test.ts": {
+   "tests": 30,
+   "skipped": 0,
+   "names": {
+    "the checks of the days of a platform's fee > country_check refuses the country \"at\"": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > country_check refuses the country \"AUT\"": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > country_check refuses the country \"\"": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > country_check refuses the country \"AT\\n\"": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > country_check refuses the country \"UNASSIGNED\"": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > country_check refuses the country \"other\"": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > spend_min refuses a spend below 0": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > rate_check refuses a rate below 0": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > rate_check refuses a rate above the whole": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > fee_min refuses a fee below 0": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > currency_check refuses a currency in small letters": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > customer_together refuses the customer's part without its rate": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > customer_together refuses the customer's rate without its part": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > customer_minor_check refuses a part above the fee": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > customer_minor_check refuses a part below 0": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > customer_rate_check refuses a rate of 0 for the customer": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > customer_rate_check refuses a rate above the whole for the customer": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > customer_known refuses a part of what no country explains": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > customer_known refuses a part where the platform names no country": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > no check of the catalog is without a case above": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > accept every value at its limit": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > refuse an update that leaves a customer's part where none may be": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > fill nothing in: a row needs each amount and rate, and what is left out is null": [
+     1,
+     0
+    ],
+    "the checks of the days of a platform's fee > are all validated, those of the older tables too": [
+     1,
+     0
+    ],
+    "isolation, key and rights of the days of a platform's fee > one row per account, day and country; the key starts with the tenant, no foreign key": [
+     1,
+     0
+    ],
+    "isolation, key and rights of the days of a platform's fee > erp_client holds exactly the rights named for it": [
+     1,
+     0
+    ],
+    "isolation, key and rights of the days of a platform's fee > erp_admin holds exactly the rights named for it": [
+     1,
+     0
+    ],
+    "isolation, key and rights of the days of a platform's fee > erp_client: tenant B sees, writes and deletes nothing of tenant A": [
+     1,
+     0
+    ],
+    "isolation, key and rights of the days of a platform's fee > erp_admin: tenant B sees, writes and deletes nothing of tenant A": [
+     1,
+     0
+    ],
+    "isolation, key and rights of the days of a platform's fee > row security is on and forced, with the one policy of protect": [
      1,
      0
     ]
@@ -164219,11 +164409,11 @@
      1,
      0
     ],
-    "the kinds of design part 38, 2.4 > keeps the change log and the feed epoch, 88 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TADS)": [
+    "the kinds of design part 38, 2.4 > keeps the change log and the feed epoch, 89 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TADS)": [
      1,
      0
     ],
-    "the kinds of design part 38, 2.4 > has 65 restore, 83 keep, two counters, nine transient and seven guard": [
+    "the kinds of design part 38, 2.4 > has 65 restore, 84 keep, two counters, nine transient and seven guard": [
      1,
      0
     ]
@@ -371332,10 +371522,18 @@
    }
   },
   "packages/server-admin/test/lifecycle/export-ads.test.ts": {
-   "tests": 2,
+   "tests": 4,
    "skipped": 0,
    "names": {
     "the advertising of a workspace in its export > holds the rows, and no staff id, no word of staff, no manager of ours and no raw answer": [
+     1,
+     0
+    ],
+    "the advertising of a workspace in its export > holds a day's spending by country and the customer's part, neither our rate nor our fee": [
+     1,
+     0
+    ],
+    "the advertising of a workspace in its export > says since when the country fees are accepted, and which columns it leaves out": [
      1,
      0
     ],
@@ -384064,7 +384262,7 @@
    }
   },
   "packages/server/test/advertising/keep.test.ts": {
-   "tests": 15,
+   "tests": 19,
    "skipped": 0,
    "names": {
     "clearing old figures > keeps the sum of archive and rows at every slice, also when it is stopped between two": [
@@ -384080,6 +384278,22 @@
      0
     ],
     "clearing old figures > touches no other tenant": [
+     1,
+     0
+    ],
+    "clearing old days of the platforms' fees > takes a day 25 months old, and counts it nowhere in the money spent": [
+     1,
+     0
+    ],
+    "clearing old days of the platforms' fees > shares a slice with the figures, the oldest days first": [
+     1,
+     0
+    ],
+    "clearing old days of the platforms' fees > waits for the lock of the account that who writes a day holds": [
+     1,
+     0
+    ],
+    "clearing old days of the platforms' fees > runs as erp_client: the staff role may not delete": [
      1,
      0
     ],
@@ -384796,7 +385010,7 @@
    }
   },
   "packages/server/test/advertising/limits/split.test.ts": {
-   "tests": 41,
+   "tests": 42,
    "skipped": 0,
    "names": {
     "setAccountLimits > fills the budget to the last unit and not one more": [
@@ -384962,6 +385176,10 @@
     "the tenant's lock > is one row for twenty first callers, one after the other": [
      1,
      0
+    ],
+    "the tenant's lock > answers since when the country fees and our percentage on them are accepted": [
+     1,
+     0
     ]
    }
   },
@@ -385019,7 +385237,7 @@
      1,
      0
     ],
-    "the order of the locks > of the cleaning: the settings, the accounts and their figures, changes, plans": [
+    "the order of the locks > of the cleaning: the settings, the accounts, their figures and fee days, changes, plans": [
      1,
      0
     ],
@@ -385574,7 +385792,7 @@
    }
   },
   "packages/server/test/advertising/owned.test.ts": {
-   "tests": 100,
+   "tests": 105,
    "skipped": 0,
    "names": {
     "the source of an id > a campaign: yes here; no at another account, at another tenant and as one of ten": [
@@ -385914,6 +386132,26 @@
      0
     ],
     "noteAsset > drops from a label what the database cannot hold": [
+     1,
+     0
+    ],
+    "noteAsset > keeps the label of a place word for word": [
+     1,
+     0
+    ],
+    "noteAsset > refuses a place whose label has 501 characters, and writes no row": [
+     1,
+     0
+    ],
+    "noteAsset > refuses a place whose label has a lone surrogate, and writes no row": [
+     1,
+     0
+    ],
+    "noteAsset > refuses a place whose label has a NUL, and writes no row": [
+     1,
+     0
+    ],
+    "noteAsset > keeps the platform's country of a place, and forgets it with the answer it came with": [
      1,
      0
     ],
@@ -484554,7 +484792,7 @@
    }
   },
   "packages/server/test/isolation/tables.test.ts": {
-   "tests": 676,
+   "tests": 688,
    "skipped": 0,
    "names": {
     "the tenant tables, as erp_client > tenant table activity: with A's tenant set, B's rows are not read, changed, deleted or added to": [
@@ -484733,6 +484971,22 @@
      1,
      0
     ],
+    "the tenant tables, as erp_client > tenant table ads_platform_fee_days: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_platform_fee_days: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_platform_fee_days: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_platform_fee_days: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
     "the tenant tables, as erp_client > tenant table ads_reads: with A's tenant set, B's rows are not read, changed, deleted or added to": [
      1,
      0
@@ -484890,6 +485144,22 @@
      0
     ],
     "the tenant tables, as erp_client > tenant table audit_log_v2: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table automation_units: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table automation_units: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table automation_units: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table automation_units: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
      1,
      0
     ],
@@ -486202,6 +486472,22 @@
      0
     ],
     "the tenant tables, as erp_client > tenant table portal_codes: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table portal_links: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table portal_links: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table portal_links: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table portal_links: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
      1,
      0
     ],
@@ -610228,6 +610514,6 @@
    }
   }
  },
- "tests": 151850,
+ "tests": 151920,
  "skipped": 89
 }

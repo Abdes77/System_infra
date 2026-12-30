@@ -76,14 +76,15 @@ describe('the database role erp_admin in a tenant database', () => {
   const readOnlyForAdmin = (privilege: string) =>
     ADMIN_READ_ONLY.some((t) => privilege.endsWith(` on tenant.${t}`)) &&
     !privilege.startsWith('SELECT ');
-  // Advertising (migrations 4112 and 4114): only the daily cleaning of erp_client deletes a plan, a
-  // version, a change of the journal, a figure or a reading; staff never do.
+  // Advertising (migrations 4112, 4114 and 4116): only erp_client deletes a plan, a version, a change
+  // of the journal, a figure, a reading or a day of a platform's fee; staff never do.
   const ADMIN_NO_DELETE = [
     'ads_plans',
     'ads_plan_versions',
     'ads_changes',
     'ads_figures',
     'ads_reads',
+    'ads_platform_fee_days',
   ].map((t) => `DELETE on tenant.${t}`);
 
   it('holds on tenant tables what erp_client holds, minus writes to the record index and deletes of the advertising journal and figures (§1.7)', async () => {

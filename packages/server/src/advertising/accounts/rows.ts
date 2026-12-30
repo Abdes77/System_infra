@@ -40,6 +40,8 @@ export interface AdsAccountRow {
   pausedUntilFixed: boolean;
   resumePlan: unknown;
   capMinor: number | null;
+  /** As it is stored: only `limits/cap.ts` reads and makes what is in it. Never for a customer. */
+  capReading: unknown;
   spentArchivedMinor: number;
   openedAt: string | null;
   firstActiveAt: string | null;
@@ -73,8 +75,8 @@ export const ACCOUNT_COLUMNS = `tenant_id as "tenantId", id, origin, connection_
   closed_at as "closedAt", mode, usable, payable, needs, needs_who as "needsWho",
   needs_from as "needsFrom", stopped_at as "stoppedAt", stop_cause as "stopCause",
   paused_until_fixed as "pausedUntilFixed", resume_plan as "resumePlan",
-  cap_minor::text as "capMinor", spent_archived_minor::text as "spentArchivedMinor",
-  opened_at as "openedAt", first_active_at as "firstActiveAt",
+  cap_minor::text as "capMinor", cap_reading as "capReading",
+  spent_archived_minor::text as "spentArchivedMinor", opened_at as "openedAt", first_active_at as "firstActiveAt",
   structure_read_at as "structureReadAt", figures_read_at as "figuresReadAt",
   figures_through::text as "figuresThrough", booked_through::text as "bookedThrough",
   access_error_at as "accessErrorAt", next_watch_at as "nextWatchAt",

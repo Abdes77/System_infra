@@ -1438,4 +1438,19 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   ads_reads: (tenantId) => ({
     row: { tenant_id: tenantId, account_id: newId(), kind: 'structure' },
   }),
+  // Migration 4116: 5 % on a day's spending in a country the platform names, all of it our cost.
+  ads_platform_fee_days: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      account_id: newId(),
+      day: '2030-01-01',
+      country: 'AT',
+      spend_minor: 10_000,
+      known: true,
+      rate_ppm: 50_000,
+      fee_minor: 500,
+      currency: 'EUR',
+      read_at: '2030-01-02T00:00:00Z',
+    },
+  }),
 };

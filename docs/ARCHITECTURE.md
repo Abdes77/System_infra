@@ -16261,6 +16261,13 @@ no procedure and no job exists yet: nothing but tests calls `clearOld`, `tidyRou
 | `ads_objects`, `ads_budget_days` (4113) | what exists at the platform; the highest budget of each day | `noteConversion` (kind `conversion`); the rest by the record and the sync (TADSS15c, 20a) |
 | `ads_assets` (4113) | what was found or uploaded there | `noteAsset` |
 | `ads_figures`, `ads_reads` (4114) | figures per day and object; how far a reading got | `sync/figures-store.ts`; `clearOld` deletes |
+| `ads_platform_fee_days` (4116) | what a platform bills on top of the ads, per account, day and country, `unassigned` for what no country explains: the whole fee (`rate_ppm`, `fee_minor`: our cost, for staff alone, in no export) and what of it the customer paid (`customer_minor`, `customer_rate_ppm`; null: our cost, 0: rounded to nothing) | nobody yet: TADSS22d the fee, 22e the customer's part; `clearOld` deletes after 25 months |
+
+Columns that 4116 adds, all null until somebody writes them: `ads_assets.country` (the platform's own word for a place,
+through `noteAsset`, which refuses a place whose label it cannot keep word for word: `place_unclear`);
+`ads_accounts.cap_reading` (the last complete reading of the account's counter; only `limits/cap.ts` reads and makes its
+inside, TADSS13b and 22b) and `ads_settings.port_owed` (what the money's port still has to hear, TADSS12b), both marks of our app
+and in no export; `ads_settings.country_fees_at` and `percent_on_all_at` (TADSS19d), which `lockSettings` answers.
 
 Platform schema, reached by the app only through `platform_api` functions: `ads_due` and `ads_test_clock` (4115: which
 tenant is due for which run), `ads_platforms`, `ads_exposure` and `ads_failures` (4117: stop, seal, breaker, ceiling on
@@ -16279,9 +16286,11 @@ transaction of its `commitChange`, and then takes only what comes later in this 
 8. `ads_objects`: `noteConversion`
 9. `ads_assets`, `ads_plans` and their versions: nothing is asked for after them
 
-- The rows of `ads_reads` and `ads_figures` are locked only under the lock of their account, the reading before its
-  figures. The three steps of a reading take no lock of the tenant, so a long reading holds nobody else back.
-- `clearOld` takes 1, all accounts when figures are old, then figures, changes, old readings, plans. The readings stand
+- The rows of `ads_reads`, `ads_figures` and `ads_platform_fee_days` are locked only under the lock of their account, the
+  reading before its figures and those before the fee days. The three steps of a reading take no lock of the tenant,
+  so a long reading holds nobody else back.
+- `clearOld` takes 1, all accounts when figures or fee days are old, then figures, fee days, changes, old readings,
+  plans. The readings stand
   out of the order there: it asks for no account after them, and the changes it holds have ended, while who stores
   figures wakes at most waiting ones (`wakeWaiting`).
 - `tenants.delete` empties the tenant's tables in batches first (phase `purge`, `purge_tenant_batch` table by table in the

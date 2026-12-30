@@ -300,14 +300,26 @@ export type AssetKind = 'place' | 'target' | 'image' | 'video' | 'dataset' | 'le
 export const assetKey = (kind: AssetKind, description: unknown): string =>
   `${kind}:${createHash('sha256').update(canonicalJson(description)).digest('hex')}`;
 
+const MAX_LABEL_LENGTH = 500;
+
 /** A label is only shown, so one of a platform is cut and cleaned and never fails the write. */
 const shortLabel = (label: string): string =>
-  [...label.replace(UNSTORABLE, '')].slice(0, 500).join('');
+  [...label.replace(UNSTORABLE, '')].slice(0, MAX_LABEL_LENGTH).join('');
+
+/** The label of a place is the platform's own answer, and a binding reads the country out of it: it is
+ *  kept word for word, or the place is refused. */
+function placeLabel(label: string): string {
+  if (label.search(UNSTORABLE) !== -1 || [...label].length > MAX_LABEL_LENGTH) {
+    throw new ValidationError([{ path: 'label', code: 'place_unclear' }]);
+  }
+  return label;
+}
 
 /**
- * Writes what was found or uploaded at an account; the same key again replaces it, id and state
- * together. `not_found` when the account is not this tenant's. The database refuses `ready` without an
- * id and `none` with one: a row that holds an id vouches for it.
+ * Writes what was found or uploaded at an account; the same key again replaces it, id, label, country
+ * and state together. `not_found` when the account is not this tenant's, `place_unclear` for a place
+ * whose label cannot be kept word for word. The database refuses `ready` without an id and `none` with
+ * one (a row that holds an id vouches for it), and a country that is not two capital letters.
  */
 export async function noteAsset(
   tx: TenantWriteTx,
@@ -318,24 +330,28 @@ export async function noteAsset(
     key: string;
     platformId: string | null;
     label: string;
+    /** The platform's own word for a place, `US`; null or left out: it says none. */
+    country?: string | null;
     state: 'ready' | 'running' | 'none';
     now: string;
   },
 ): Promise<void> {
-  const { accountId, kind, key, platformId, label, state, now } = input;
+  const { accountId, kind, key, platformId, country = null, state, now } = input;
+  const label = kind === 'place' ? placeLabel(input.label) : shortLabel(input.label);
   // Without a lock on the account: the caller may hold a change already, and accounts come before those.
   const rows = isAccountId(accountId)
     ? await tx.query(
         `insert into tenant.ads_assets (tenant_id, account_id, kind, asset_key, platform_id, label,
-                                        state, found_at, updated_at)
+                                        state, found_at, updated_at, country)
          select a.tenant_id, a.id, $3::text, $4::text, $5::text, $6::text, $7::text,
-                $8::timestamptz, $8::timestamptz
+                $8::timestamptz, $8::timestamptz, $9::text
            from tenant.ads_accounts a where a.tenant_id = $1::uuid and a.id = $2::uuid
          on conflict (tenant_id, account_id, kind, asset_key) do update
             set platform_id = excluded.platform_id, label = excluded.label, state = excluded.state,
-                found_at = excluded.found_at, updated_at = excluded.updated_at
+                found_at = excluded.found_at, updated_at = excluded.updated_at,
+                country = excluded.country
          returning asset_key`,
-        [tx.tenantId, accountId, kind, key, platformId, shortLabel(label), state, now],
+        [tx.tenantId, accountId, kind, key, platformId, label, state, now, country],
       )
     : [];
   if (rows.length === 0) throw new ValidationError([{ path: 'accountId', code: 'not_found' }]);

@@ -1,4 +1,4 @@
-// The five advertising tables of TADSS04 (migrations 4113 and 4114, docs/design/part-41.md
+// The five advertising tables of TADSS04 (migrations 4113 and 4114, widened by 4116, docs/design/part-41.md
 // section 7, Q41.1111, Q41.1115 and Q41.1116): the mirror `ads_objects`, `ads_budget_days`,
 // `ads_assets`, `ads_figures` and `ads_reads`, written as the app roles inside a tenant context.
 // Every check of the catalog refuses its wrong value and accepts the values at its limits; one
@@ -149,6 +149,14 @@ const BAD: Case[] = [
   ['ads_assets', 'ads_assets_state_check', 'an unknown state', { state: 'failed' }],
   ['ads_assets', 'ads_assets_platform_id_state', 'ready without an id', { platform_id: null }],
   ['ads_assets', 'ads_assets_platform_id_state', 'forgotten with its id', { state: 'none' }],
+  ...['us', 'USA', '', 'US\n', 'unassigned'].map(
+    (country): Case => [
+      'ads_assets',
+      'ads_assets_country_check',
+      `the country ${JSON.stringify(country)}`,
+      { country },
+    ],
+  ),
 
   ['ads_figures', 'ads_figures_level_check', 'an unknown level', { level: 'lead_form' }],
   ...lengths('ads_figures', 'external_id', 200),
@@ -228,6 +236,7 @@ const GOOD: [Table, JsonObject][] = [
   // TADC's key (part A): free text, not only a hash.
   ['ads_assets', { kind: 'dataset', asset_key: 'results:x' }],
   ['ads_assets', { asset_key: ID_200, platform_id: ID_200, label: 'l'.repeat(500) }],
+  ['ads_assets', { country: 'US' }],
   ['ads_assets', { state: 'running' }],
   ['ads_assets', { state: 'running', platform_id: null }],
   ['ads_assets', { state: 'none', platform_id: null }],
@@ -250,10 +259,9 @@ const GOOD: [Table, JsonObject][] = [
     },
   ],
 
-  ...['structure', 'watch', 'daily', 'corrections', 'terms'].map((kind): [Table, JsonObject] => [
-    'ads_reads',
-    { kind },
-  ]),
+  ...['structure', 'watch', 'daily', 'corrections', 'terms', 'country'].map(
+    (kind): [Table, JsonObject] => ['ads_reads', { kind }],
+  ),
   [
     'ads_reads',
     {

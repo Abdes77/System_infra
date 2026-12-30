@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { getTenantDb, type Json, type TenantDb } from '@erp/db';
 import { closeConnections } from '@erp/db/testing';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { lockAccounts } from '../../src/advertising/accounts/rows.ts';
 import { clearOld } from '../../src/advertising/core/keep.ts';
 import { lockSettings } from '../../src/advertising/core/settings.ts';
 import { accountSpent } from '../../src/advertising/sync/figures-store.ts';
@@ -161,6 +162,103 @@ describe('clearing old figures', () => {
     await put(other, 'ads_reads', { updated_at: OLD });
     expect(await clear(db)).toEqual({ more: false });
     expect([await count(other, 'ads_figures'), await count(other, 'ads_reads')]).toEqual([1, 1]);
+  });
+});
+
+describe("clearing old days of the platforms' fees", () => {
+  const days = async (db: TenantDb) =>
+    (
+      await db.read((tx) =>
+        tx.query<{ day: string }>(
+          `select day::text as day from tenant.ads_platform_fee_days where tenant_id = $1::uuid
+            order by day`,
+          [tx.tenantId],
+        ),
+      )
+    ).map(({ day }) => day);
+
+  it('takes a day 25 months old, and counts it nowhere in the money spent', async () => {
+    const [db, other] = [await tenant(), await tenant()];
+    const { id: account_id } = await putAccount(db, { spent_archived_minor: 77 });
+    const { id: foreign } = await putAccount(other);
+    // 26 months, a day too old, the first day that is kept, 24 months.
+    for (const day of ['2024-12-10', '2025-01-09', '2025-01-10', '2025-02-10']) {
+      await put(db, 'ads_platform_fee_days', { account_id, day });
+    }
+    await put(db, 'ads_platform_fee_days', { account_id, day: '2024-12-10', country: 'TR' });
+    await put(other, 'ads_platform_fee_days', { account_id: foreign, day: '2024-12-10' });
+    expect(await clear(db)).toEqual({ more: false });
+    expect(await days(db)).toEqual(['2025-01-10', '2025-02-10']);
+    expect(await days(other)).toEqual(['2024-12-10']);
+    expect(await everSpent(db)).toEqual({ [account_id]: 77 });
+    const [audit] = await audits<Record<string, number>>(db, 'advertising.keep');
+    expect(audit?.detail).toEqual({
+      figures: 0,
+      feeDays: 3,
+      changes: 0,
+      reads: 0,
+      plans: 0,
+      versions: 0,
+    });
+    // Nothing left to do: nothing is written.
+    expect(await clear(db)).toEqual({ more: false });
+    expect(await audits(db, 'advertising.keep')).toHaveLength(1);
+  });
+
+  it('shares a slice with the figures, the oldest days first', async () => {
+    const db = await tenant();
+    const { id: account } = await putAccount(db);
+    await putFigures(
+      db,
+      Array.from({ length: 600 }, (_, n) => ({
+        account,
+        day: '2024-01-01',
+        level: 'ad',
+        id: `a${n}`,
+        spend: 1,
+      })),
+    );
+    await inTx(db, (tx) =>
+      tx.query(
+        `insert into tenant.ads_platform_fee_days (tenant_id, account_id, day, country, spend_minor,
+                                                   known, rate_ppm, fee_minor, currency, read_at)
+         select $1::uuid, $2::uuid, '2022-12-31'::date + n, 'AT', 1, true, 0, 0, 'USD', now()
+           from generate_series(1, 700) n`,
+        [tx.tenantId, account],
+      ),
+    );
+    expect(await clear(db)).toEqual({ more: true });
+    expect([await count(db, 'ads_figures'), (await days(db)).length]).toEqual([0, 300]);
+    expect((await days(db))[0]).toBe('2024-02-05');
+    expect(await clear(db)).toEqual({ more: false });
+    expect(await days(db)).toEqual([]);
+  });
+
+  it('waits for the lock of the account that who writes a day holds', async () => {
+    const db = await tenant();
+    const { id: account_id } = await putAccount(db);
+    await put(db, 'ads_platform_fee_days', { account_id, day: '2024-12-10' });
+    let clearing: Promise<{ more: boolean }> | undefined;
+    await inTx(db, async (tx) => {
+      await lockAccounts(tx, [account_id]);
+      clearing = clear(db);
+      // Long enough for a cleaning that does not wait to be done.
+      await tx.query('select pg_sleep(0.3)');
+      await tx.query(
+        `update tenant.ads_platform_fee_days set day = '2027-01-01' where tenant_id = $1::uuid`,
+        [tx.tenantId],
+      );
+    });
+    expect(await clearing).toEqual({ more: false });
+    expect(await days(db)).toEqual(['2027-01-01']);
+  });
+
+  it('runs as erp_client: the staff role may not delete', async () => {
+    const db = await tenant();
+    const { id: account_id } = await putAccount(db);
+    await put(db, 'ads_platform_fee_days', { account_id, day: '2024-12-10' });
+    await expect(clear(getTenantDb(db.tenantId, 'admin'))).rejects.toThrow(/permission denied/);
+    expect(await days(db)).toHaveLength(1);
   });
 });
 

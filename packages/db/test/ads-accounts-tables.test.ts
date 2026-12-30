@@ -1,4 +1,4 @@
-// The four advertising tables of TADSS03a (migrations 4110 and 4111, docs/design/part-41.md
+// The four advertising tables of TADSS03a (migrations 4110 and 4111, columns of 4116, docs/design/part-41.md
 // section 7, Q41.1111 to Q41.1113): `ads_settings`, `ads_accounts`, `ads_limits` and `ads_months`,
 // written as the app roles inside a tenant context. Every check of the catalog refuses its wrong
 // value and accepts the values at its limits; the two unique indexes hold per tenant and only for
@@ -51,11 +51,19 @@ async function put(c: SqlRunner, table: Table, row: JsonObject): Promise<string>
 
 // `{"text": "..."}` is 12 bytes and `["..."]` 4 bytes besides the text.
 const LIMIT = 65_536;
+/** The size of the marks of our app that 4116 adds. */
+const MARK_LIMIT = 2_048;
+const owed = (bytes: number): JsonObject => ({
+  what: 'stop',
+  text: 'x'.repeat(bytes - '{"what": "stop", "text": ""}'.length),
+});
+const TERMS = { terms_version: '2.1500', terms_by: newId(), terms_at: AT };
 const big = (bytes: number): JsonObject => ({ text: 'x'.repeat(bytes - 12) });
 const bigList = (bytes: number): string[] => ['x'.repeat(bytes - 4)];
 
 // [table, constraint, what is wrong, the wrong values]
-const BAD: [Table, string, string, JsonObject][] = [
+type Case = [Table, string, string, JsonObject];
+const BAD: Case[] = [
   ['ads_settings', 'ads_settings_state_check', 'an unknown state', { state: 'paused' }],
   ['ads_settings', 'ads_settings_only_platform_check', 'a platform', { only_platform: 'bing' }],
   ['ads_settings', 'ads_settings_terms_together', 'a version alone', { terms_version: '1.1500' }],
@@ -111,6 +119,35 @@ const BAD: [Table, string, string, JsonObject][] = [
   ['ads_settings', 'ads_settings_bindings_check', 'a list', { bindings: [] }],
   ['ads_settings', 'ads_settings_bindings_check', 'over 64 KiB', { bindings: big(LIMIT + 1) }],
   ['ads_settings', 'ads_settings_version_min', 'version 0', { version: 0 }],
+  ...(
+    [
+      ['a list', ['stop']],
+      ['a text', 'stop'],
+      ['no what', { budgetMinor: 100 }],
+      ['a what of null', { what: null }],
+      ['an unknown what', { what: 'raise' }],
+      ['over 2 KiB', owed(MARK_LIMIT + 1)],
+    ] as const
+  ).map(
+    ([what, port_owed]): Case => [
+      'ads_settings',
+      'ads_settings_port_owed_check',
+      `${what} as what is owed`,
+      { port_owed } as JsonObject,
+    ],
+  ),
+  [
+    'ads_settings',
+    'ads_settings_country_fees_terms',
+    'country fees without a version of the terms',
+    { country_fees_at: AT },
+  ],
+  [
+    'ads_settings',
+    'ads_settings_percent_country_fees',
+    'our percentage on all without the country fees',
+    { ...TERMS, percent_on_all_at: AT },
+  ],
 
   ['ads_accounts', 'ads_accounts_origin_check', 'an unknown origin', { origin: 'bought' }],
   [
@@ -196,6 +233,20 @@ const BAD: [Table, string, string, JsonObject][] = [
   ['ads_accounts', 'ads_accounts_resume_plan_size', 'over 64 KiB', { resume_plan: big(LIMIT + 1) }],
   ['ads_accounts', 'ads_accounts_cap_min', 'a cap below 0', { cap_minor: -1 }],
   ['ads_accounts', 'ads_accounts_spent_archived_min', 'below 0', { spent_archived_minor: -1 }],
+  ...(
+    [
+      ['a list', []],
+      ['a number', 1],
+      ['over 2 KiB', big(MARK_LIMIT + 1)],
+    ] as const
+  ).map(
+    ([what, cap_reading]): Case => [
+      'ads_accounts',
+      'ads_accounts_cap_reading_check',
+      `${what} as a reading`,
+      { cap_reading } as unknown as JsonObject,
+    ],
+  ),
 
   ['ads_limits', 'ads_limits_amount_min', 'an amount below 0', { amount_minor: -1 }],
   ['ads_limits', 'ads_limits_currency_check', 'a currency in lower case', { currency: 'eur' }],
@@ -267,6 +318,10 @@ describe('the checks of the advertising tables', () => {
       ...['automatic', 'approve', 'suggest'].map((mode) => ({ mode })),
       { terms_version: 'v'.repeat(60), terms_by: newId(), terms_at: AT },
       { budget_minor: 0, budget_currency: 'EUR', ceiling_minor: 0, ceiling_currency: 'USD' },
+      ...['lower', 'stop'].map((what) => ({ port_owed: { what } })),
+      { port_owed: owed(MARK_LIMIT) },
+      { ...TERMS, country_fees_at: AT },
+      { ...TERMS, country_fees_at: AT, percent_on_all_at: AT },
       { stop_reason: 'r'.repeat(500), domains: bigList(LIMIT), bindings: big(LIMIT) },
     ];
     const accounts: JsonObject[] = [
@@ -292,6 +347,7 @@ describe('the checks of the advertising tables', () => {
         stop_cause: 's'.repeat(60),
         resume_plan: big(LIMIT),
         cap_minor: 0,
+        cap_reading: big(MARK_LIMIT),
         // The largest whole number the code can hold.
         spent_archived_minor: Number.MAX_SAFE_INTEGER,
       },

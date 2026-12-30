@@ -268,6 +268,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   ads_assets: { restore: 'keep' },
   ads_figures: { restore: 'keep' },
   ads_reads: { restore: 'keep' },
+  // What a platform's fee cost us and what of it the customer paid: money that moved outside.
+  ads_platform_fee_days: { restore: 'keep' },
   // counter: sequences of issued numbers.
   record_counters: { restore: 'counter', columns: ['next_value'] },
   // T07D: the counters of number patterns, one per field and scope (period, `perFieldId` value).

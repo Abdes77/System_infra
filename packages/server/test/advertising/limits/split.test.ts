@@ -645,6 +645,8 @@ describe("the tenant's lock", () => {
       mode: 'automatic',
       onlyPlatform: null,
       termsVersion: null,
+      countryFeesAt: null,
+      percentOnAllAt: null,
       wanted: null,
       ceiling: null,
     });
@@ -652,5 +654,34 @@ describe("the tenant's lock", () => {
       tx.query('select 1 from tenant.ads_settings where tenant_id = $1::uuid', [tx.tenantId]),
     );
     expect(rows).toHaveLength(1);
+  });
+
+  it('answers since when the country fees and our percentage on them are accepted', async () => {
+    const db = await tenant();
+    const accepted = '2027-02-01T09:30:00.123Z';
+    const later = '2027-02-05T00:00:00.000Z';
+    await inTx(db, async (tx) => {
+      await lockSettings(tx);
+      await tx.query(
+        `update tenant.ads_settings
+            set terms_version = '2.1500', terms_by = $2::uuid, terms_at = $3::timestamptz,
+                country_fees_at = $4::timestamptz
+          where tenant_id = $1::uuid`,
+        [tx.tenantId, newId(), later, accepted],
+      );
+      expect(await lockSettings(tx)).toMatchObject({
+        termsVersion: '2.1500',
+        countryFeesAt: accepted,
+        percentOnAllAt: null,
+      });
+      await tx.query(
+        'update tenant.ads_settings set percent_on_all_at = $2::timestamptz where tenant_id = $1::uuid',
+        [tx.tenantId, later],
+      );
+      expect(await lockSettings(tx)).toMatchObject({
+        countryFeesAt: accepted,
+        percentOnAllAt: later,
+      });
+    });
   });
 });

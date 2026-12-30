@@ -42,7 +42,7 @@ const ORDER = [
   ['ads_funding'],
   ['finder_shares'],
   ['ads_limits'],
-  ['ads_accounts', 'ads_reads', 'ads_figures'],
+  ['ads_accounts', 'ads_reads', 'ads_figures', 'ads_platform_fee_days'],
   ['ads_changes'],
   ['ads_objects'],
   ['ads_assets', 'ads_plans', 'ads_plan_versions'],
@@ -196,14 +196,23 @@ describe('the order of the locks', () => {
     expect(locks).toEqual(['ads_accounts ads_reads', 'ads_accounts ads_reads ads_figures']);
   });
 
-  it('of the cleaning: the settings, the accounts and their figures, changes, plans', async () => {
+  it('of the cleaning: the settings, the accounts, their figures and fee days, changes, plans', async () => {
     const db = await tenant();
     const { id: account_id } = await putAccount(db);
     await put(db, 'ads_figures', { account_id, day: '2024-01-01' });
+    await put(db, 'ads_platform_fee_days', { account_id, day: '2024-01-01' });
     // The old readings come after the changes, out of the order: a cleaning of readings asks for no
     // account after them, and who stores figures asks for no change.
     const [taken] = await locksOf(() => clearOld(db, NOBODY, { now: NOW }), 'ads_reads');
-    expect(taken).toBe('ads_settings ads_accounts ads_figures ads_changes ads_reads ads_plans');
+    expect(taken).toBe(
+      'ads_settings ads_accounts ads_figures ads_platform_fee_days ads_changes ads_reads ads_plans',
+    );
+    // Without an old figure the fee days ask for the accounts themselves.
+    await put(db, 'ads_platform_fee_days', { account_id, day: '2024-01-01' });
+    const [again] = await locksOf(() => clearOld(db, NOBODY, { now: NOW }), 'ads_reads');
+    expect(again).toBe(
+      'ads_settings ads_accounts ads_platform_fee_days ads_changes ads_reads ads_plans',
+    );
   });
 
   it('of changes, then what is below an account', async () => {

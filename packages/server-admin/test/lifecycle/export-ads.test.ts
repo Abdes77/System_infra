@@ -1,6 +1,7 @@
-// What an export of a workspace holds of its advertising (tenant migrations 4110 to 4114): the rows
-// are the customer's own; the id of a staff member, what staff wrote about their stop, our manager
-// account at a platform and what a platform answered our app are in no entry (`export-columns.ts`).
+// What an export of a workspace holds of its advertising (tenant migrations 4110 to 4116): the rows
+// are the customer's own, its part of a platform's fee among them; the id of a staff member, what staff
+// wrote about their stop, our manager account at a platform, what a platform's fee cost us, what a
+// platform answered our app and our app's own marks are in no entry (`export-columns.ts`).
 import type { Json } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
@@ -31,6 +32,8 @@ const STAFF = newId();
 const MANAGER = 'zq-our-manager-7';
 const HIDDEN = 'zq-for-staff-only';
 const RAW = 'https://upload.example.test/zq-raw-answer';
+// Our fee of a day: too long to stand in an id by chance.
+const OUR_FEE = 9_151_357_246_813;
 const managed = newId();
 const connected = newId();
 const change = newId();
@@ -80,8 +83,15 @@ beforeAll(async () => {
     stopped_by: STAFF,
     stopped_by_staff: true,
     stop_reason: HIDDEN,
+    terms_version: '2.1500',
+    terms_by: connected,
+    terms_at: AT,
+    country_fees_at: AT,
+    percent_on_all_at: AT,
+    port_owed: { what: 'stop', userId: HIDDEN },
   });
   await plant(tenantId, 'ads_accounts', {
+    cap_reading: { counterId: HIDDEN },
     id: managed,
     origin: 'managed',
     connection_id: null,
@@ -104,6 +114,20 @@ beforeAll(async () => {
   });
   await plant(tenantId, 'ads_changes', { id: undecided });
   await plant(tenantId, 'ads_reads', { cursor: { page: RAW }, report_id: HIDDEN });
+  await plant(tenantId, 'ads_assets', { label: 'Vienna, Austria', country: 'AT' });
+  const fee = { account_id: managed, spend_minor: 124_476_081, rate_ppm: 73_519 };
+  await plant(tenantId, 'ads_platform_fee_days', {
+    ...fee,
+    fee_minor: OUR_FEE,
+    customer_minor: 8_142_317,
+    customer_rate_ppm: 65_413,
+  });
+  await plant(tenantId, 'ads_platform_fee_days', {
+    ...fee,
+    fee_minor: OUR_FEE,
+    country: 'unassigned',
+    known: false,
+  });
   staffStop = await exported(tenantId);
 
   own = await newTenant('xads', 'active');
@@ -144,10 +168,73 @@ describe('the advertising of a workspace in its export', () => {
       decided_by_staff: null,
     });
     expect(rowsOf(staffStop, 'ads_reads')).toHaveLength(1);
-    const found = [STAFF, HIDDEN, MANAGER, RAW].flatMap((value) =>
+    const found = [STAFF, HIDDEN, MANAGER, RAW, `${OUR_FEE}`].flatMap((value) =>
       [...staffStop.entries].filter(([, data]) => data.includes(value)).map(([name]) => name),
     );
     expect(found).toEqual([]);
+  });
+
+  it("holds a day's spending by country and the customer's part, neither our rate nor our fee", () => {
+    const rows = rowsOf(staffStop, 'ads_platform_fee_days');
+    const columns = [
+      'tenant_id',
+      'account_id',
+      'day',
+      'country',
+      'spend_minor',
+      'known',
+      'currency',
+      'customer_minor',
+      'customer_rate_ppm',
+      'read_at',
+      'created_at',
+      'updated_at',
+    ];
+    expect(rows.map((row) => Object.keys(row).sort())).toEqual(rows.map(() => [...columns].sort()));
+    const day = { account_id: managed, day: '2030-01-01', currency: 'EUR' };
+    const amounts = rows.map(({ spend_minor, customer_minor, ...row }) => ({
+      ...row,
+      spend: Number(spend_minor),
+      day: String(row.day).slice(0, 10),
+      customer: customer_minor === null ? null : Number(customer_minor),
+    }));
+    expect(amounts).toEqual([
+      expect.objectContaining({
+        ...day,
+        country: 'AT',
+        known: true,
+        spend: 124_476_081,
+        customer: 8_142_317,
+        customer_rate_ppm: 65_413,
+      }),
+      expect.objectContaining({
+        ...day,
+        country: 'unassigned',
+        known: false,
+        spend: 124_476_081,
+        customer: null,
+        customer_rate_ppm: null,
+      }),
+    ]);
+  });
+
+  it('says since when the country fees are accepted, and which columns it leaves out', () => {
+    const [settings] = rowsOf(staffStop, 'ads_settings');
+    for (const column of ['terms_at', 'country_fees_at', 'percent_on_all_at']) {
+      expect(new Date(String(settings?.[column])).toISOString(), column).toBe(AT);
+    }
+    expect(rowsOf(staffStop, 'ads_assets')).toEqual([
+      expect.objectContaining({ label: 'Vienna, Austria', country: 'AT' }),
+    ]);
+    const { leftOut } = staffStop.manifest;
+    for (const [table, column] of [
+      ['ads_platform_fee_days', 'rate_ppm'],
+      ['ads_platform_fee_days', 'fee_minor'],
+      ['ads_accounts', 'cap_reading'],
+      ['ads_settings', 'port_owed'],
+    ]) {
+      expect(leftOut).toContainEqual({ table: `tenant.${table}`, column });
+    }
   });
 
   it('keeps who of the workspace stopped it and why', () => {

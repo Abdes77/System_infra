@@ -12,6 +12,10 @@ export interface AdsSettings {
   /** The one platform the tenant wants, or null: all. */
   onlyPlatform: string | null;
   termsVersion: string | null;
+  /** When it first accepted terms that hold the sentence on country fees (ISO, UTC); null: never. */
+  countryFeesAt: string | null;
+  /** When it accepted that our percentage is taken on them too; null: on the ads alone. */
+  percentOnAllAt: string | null;
   /** What the tenant asked for; what is in force is the budget's row of `ads_limits`. */
   wanted: Amount | null;
   /** The tenant's own ceiling, or null: the one every tenant has (`ceilingOf`). */
@@ -23,6 +27,8 @@ type Row = Pick<AdsSettings, 'state' | 'mode' | 'onlyPlatform' | 'termsVersion'>
   budgetCurrency: string | null;
   ceilingMinor: string | null;
   ceilingCurrency: string | null;
+  countryFeesAt: Date | null;
+  percentOnAllAt: Date | null;
 };
 
 /**
@@ -38,6 +44,7 @@ export async function lockSettings(tx: TenantWriteTx): Promise<AdsSettings> {
   );
   const [row] = await tx.query<Row>(
     `select state, mode, only_platform as "onlyPlatform", terms_version as "termsVersion",
+            country_fees_at as "countryFeesAt", percent_on_all_at as "percentOnAllAt",
             budget_minor::text as "budgetMinor", budget_currency as "budgetCurrency",
             ceiling_minor::text as "ceilingMinor", ceiling_currency as "ceilingCurrency"
        from tenant.ads_settings where tenant_id = $1::uuid for update`,
@@ -49,6 +56,8 @@ export async function lockSettings(tx: TenantWriteTx): Promise<AdsSettings> {
     mode: row.mode,
     onlyPlatform: row.onlyPlatform,
     termsVersion: row.termsVersion,
+    countryFeesAt: row.countryFeesAt?.toISOString() ?? null,
+    percentOnAllAt: row.percentOnAllAt?.toISOString() ?? null,
     wanted: amountOf(row.budgetMinor, row.budgetCurrency),
     ceiling: amountOf(row.ceilingMinor, row.ceilingCurrency),
   };
