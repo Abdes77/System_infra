@@ -297,6 +297,9 @@
         "request": "Add a portal domain",
         "verify": "Verify a portal domain"
       },
+      "portalLinks": {
+        "list": "List public links"
+      },
       "portalSettings": {
         "get": "Show the portal settings",
         "set": "Change the portal settings"

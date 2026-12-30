@@ -1,0 +1,27 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/user/permissions",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Path and answer are shown apart (/{user-id}/permissions and /me); no page shows /me/permissions whole.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "permission": "pages_show_list",
+          "status": "granted"
+        },
+        {
+          "permission": "pages_manage_posts",
+          "status": "declined"
+        },
+        {
+          "permission": "instagram_basic",
+          "status": "expired"
+        }
+      ]
+    }
+  },
+  "value": ["pages_show_list"]
+}

@@ -1094,6 +1094,8 @@ describe('the schedule across tenants (design part 37, 5; Q37.39)', () => {
     const tenants = [a.ids.tenantId, b.ids.tenantId, c.tenantId];
     // A stray `held` hold of an hour ago without a record in each tenant: the row the sweep
     // deletes, so a run that read or wrote another tenant's holds would change B or C.
+    // Years ahead: two days from now it covered, at some hours of a Saturday, the first time the
+    // cases after this one are offered.
     const stray: Record<string, string> = {};
     for (const t of tenants) {
       stray[t] = newId();
@@ -1102,8 +1104,8 @@ describe('the schedule across tenants (design part 37, 5; Q37.39)', () => {
         `insert into tenant.schedule_holds
            (tenant_id, booking_id, type_id, starts_at, ends_at, state, source, created_at,
             updated_at)
-         values ($1::uuid, $2::uuid, $3::uuid, now() + interval '2 days',
-                 now() + interval '2 days 30 minutes', 'held', 'manual',
+         values ($1::uuid, $2::uuid, $3::uuid, '2032-01-05T09:00:00Z',
+                 '2032-01-05T09:30:00Z', 'held', 'manual',
                  now() - interval '1 hour', now() - interval '1 hour')`,
         [stray[t], BOOKING],
       );
