@@ -454,9 +454,7 @@ for (const [mode, width] of [
       await scan('sign-in-rules-question');
     });
 
-    test(`somebody else's rules, kept rules and "Loosen", and signing a member out (${mode})`, async ({
-      page,
-    }) => {
+    test(`somebody else's rules, kept rules and "Loosen" (${mode})`, async ({ page }) => {
       const scan = await asAdmin(page);
       await page.goto(RULES);
       await page.getByRole('switch', { name: 'Google' }).click();
@@ -481,8 +479,11 @@ for (const [mode, width] of [
       await scan('sign-in-rules-kept');
       await page.getByRole('button', { name: 'Loosen: Sign-in through the company' }).click();
       await scan('sign-in-rules-loosen');
-      await page.keyboard.press('Escape');
+    });
 
+    // A test of its own: together with the one above it took 22.0 s of its 30 s.
+    test(`signing a member out of the workspace (${mode})`, async ({ page }) => {
+      const scan = await asAdmin(page);
       const member = newMember('acme');
       await page.goto(`http://${ACME}/settings/members`);
       await page.getByRole('button', { name: `More for ${member}` }).click();

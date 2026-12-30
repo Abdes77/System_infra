@@ -199,7 +199,12 @@ export function RulesForm({ me, read }: { me: PageMe; read: Read }) {
       try {
         const done = await work.api.signin.policySet({ policy, version: held.read.version });
         const { sessionsEnded: count } = done;
-        adopt({ ...held.read, policy, version: done.version, isDefault: false }, form);
+        const stored = { ...held.read, policy, version: done.version, isDefault: false };
+        // What may be chosen follows what is stored: a way the plan does not have is offered only
+        // while the rules name it. Without an answer, or with rules that somebody changed since,
+        // what was sent stands, and the next save meets the rest.
+        const now = await work.api.signin.policyGet().catch(() => undefined);
+        adopt(now?.version === done.version ? now : stored, form);
         if (!done.applied) setNotice({ kind: 'said', key: 'saved.later' });
         else if (count === 0) setNotice({ kind: 'said', key: 'saved.nobody' });
         else setNotice({ kind: 'said', key: 'saved.ended', count });

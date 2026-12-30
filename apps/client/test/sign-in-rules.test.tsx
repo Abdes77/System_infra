@@ -354,6 +354,40 @@ describe('the form', () => {
     expect(text()).toContain(texts.ssoRequired);
   });
 
+  it('reads anew after a save what may be chosen: a way the plan lacks goes with the rules', async () => {
+    stub.me = { ...stub.me, features: ['signin.policy'] };
+    // Offered only because the rules name it.
+    read.available.methods = ['email-code', 'password'];
+    await render();
+    await click(way('password'));
+    await press(texts.save);
+    stub.set.mockImplementationOnce(async ({ policy, version }: Input) => {
+      const available = { ...read.available, methods: ['email-code'] };
+      read = { ...read, policy, version: version + 1, available };
+      return { version: read.version, applied: true, sessionsEnded: 0 };
+    });
+    await press(texts.save, dialog() as HTMLElement);
+    expect(says()).toBe(texts.saved.nobody);
+    expect(way('password').disabled).toBe(true);
+    expect(byId<HTMLElement>('methods-password-help').textContent).toBe(texts.methods.plan);
+  });
+
+  it('keeps what was saved when the rules cannot be read afterwards', async () => {
+    await render();
+    await click(way('passkey'));
+    await press(texts.save);
+    stub.get.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await press(texts.save, dialog() as HTMLElement);
+    expect(says()).toBe('Saved. 3 sign-ins were ended.');
+    expect(way('passkey').getAttribute('aria-checked')).toBe('true');
+    // The next save has the version of this one, and nothing is left to be saved.
+    await press(texts.save);
+    expect(says()).toBe(texts.saved.same);
+    await click(way('google'));
+    await press(texts.save);
+    expect(sent().at(-1)?.version).toBe(4);
+  });
+
   it('asks before the page is left with changes, and not without', async () => {
     await render();
     await click(way('passkey'));
@@ -580,6 +614,17 @@ describe('what the server refuses', () => {
     expect(way('passkey').getAttribute('aria-checked')).toBe('true');
   });
 
+  it('refused only when it is written: the keyboard is at the field, not back at "Save"', async () => {
+    await render();
+    await click(way('passkey'));
+    await press(texts.save);
+    stub.set.mockRejectedValueOnce(issue('policy.methods', 'own_session'));
+    await press(texts.save, dialog() as HTMLElement);
+    expect(dialog()).toBeNull();
+    expect(problemAt('methods')).toBe(texts.problem.own_session);
+    expect(document.activeElement).toBe(byId('methods'));
+  });
+
   it('says of a support session that its own sign-in is too old', async () => {
     stub.me = { ...stub.me, support: { staffId: 's1', expiresAt: '2027-01-01T00:00:00Z' } };
     await render();
@@ -674,6 +719,19 @@ describe('somebody else changed the rules', () => {
     await press(texts.save);
     expect(sent()).toHaveLength(before);
     expect(byId('idleMinutes').value).toBe('45');
+  });
+
+  it('changed between the question and the answer: the keyboard is at what is said', async () => {
+    await render();
+    await click(way('passkey'));
+    await press(texts.save);
+    read = { ...read, policy: policyOf({ secondFactor: 'required' }), version: 4 };
+    await press(texts.save, dialog() as HTMLElement);
+    expect(dialog()).toBeNull();
+    expect(text()).toContain(texts.conflict.text);
+    expect(document.activeElement).toBe(document.getElementById('sign-in-notice'));
+    expect(written()).toHaveLength(1);
+    expect(read.policy.methods).toEqual(['email-code', 'password']);
   });
 
   it('goes on with one’s own choice, on the rules of now', async () => {

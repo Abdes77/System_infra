@@ -43,6 +43,10 @@ export function Question(props: QuestionProps) {
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
+          // The answer put the keyboard somewhere already (a problem at its field, another window):
+          // it stays there.
+          const now = document.activeElement;
+          if (now instanceof HTMLElement && now !== document.body && now.isConnected) return;
           const to = opener ? opener() : before.current;
           if (to instanceof HTMLElement && to.isConnected) return to.focus();
           // The change took the button away that asked: go on in the page.

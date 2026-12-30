@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T18:25:42Z",
   "runner": "016VpDmnFsUEMx5GCniGwUhX",
   "lean": true,
-  "current": {
-    "id": "TUI01S17",
-    "phase": "review",
-    "attempt": 1,
-    "base": "5bbbcf1eed371ccc37359ae59404ce7b030e065b",
-    "issued": false,
-    "issued_at": "2026-12-30T08:41:00Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI01S10": {
       "status": "done",
@@ -80,8 +71,12 @@
       "review": "applied"
     },
     "TUI01S17": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T10:07:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI01S18": {
       "status": "todo",
@@ -137,5 +132,6 @@
   "watchdog": "trig_016UauMjikffgSsYmzWJvVLb",
   "runner_started_at": "2026-12-25T19:30:23Z",
   "push_failures": 0,
-  "taken_over_at": "2026-12-30T08:40:56Z"
+  "taken_over_at": "2026-12-30T08:40:56Z",
+  "reason": "a step for the time of the sign-in suite goes in before S18"
 }
