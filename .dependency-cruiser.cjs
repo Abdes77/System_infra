@@ -580,7 +580,8 @@ forbidden.push({
   from: { path: '^apps/portal/' },
   to: {
     path: `^${inFolder('packages/config')}`,
-    pathNot: `^${subpaths('packages/config', ['design'])}`,
+    // The entry itself, not `@erp/config/design/schema`, which would bring zod into the page.
+    pathNot: `^(@erp/config/design$|${esc('packages/config')}/src/design/index[.]ts$)`,
     dependencyTypesNot: ['type-only'],
   },
 });
