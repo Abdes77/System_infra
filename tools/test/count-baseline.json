@@ -1,6 +1,6 @@
 {
- "taken": "2026-12-30T15:23:36.164Z",
- "commit": "5a52953d37",
+ "taken": "2026-12-30T19:03:11.252Z",
+ "commit": "cf9313811b",
  "sources": [
   "main's baseline (9a262aa7a4) and the reports of the test files of TWS1 and the folders they lie in"
  ],
@@ -282,7 +282,7 @@
    }
   },
   "apps/admin/src/views/shell.test.tsx": {
-   "tests": 17,
+   "tests": 18,
    "skipped": 0,
    "names": {
     "the sidebar of the admin app > offers neither Operations, Service credits nor Staff to a role that holds none of the three": [
@@ -317,7 +317,19 @@
      1,
      0
     ],
+    "the sidebar of the admin app > offers our catalogue of businesses, then Money, both and nothing else, to a role that holds advertising.read": [
+     1,
+     0
+    ],
     "the sidebar of the admin app > does not take the manage names for the read names": [
+     1,
+     0
+    ],
+    "the sidebar of the admin app > offers Personal changes to a role that holds jobs.manage, after Design and before Operations": [
+     1,
+     0
+    ],
+    "the sidebar of the admin app > does not offer Personal changes to a role that holds every permission but jobs.manage": [
      1,
      0
     ],
@@ -342,14 +354,6 @@
      0
     ],
     "the sidebar of the admin app > labels the three entries from the catalog": [
-     1,
-     0
-    ],
-    "the sidebar of the admin app > offers the entry of advertising.read, and only that one, to a role that holds it": [
-     1,
-     0
-    ],
-    "the sidebar of the admin app > offers Personal changes to a role that holds jobs.manage, after Design and before Operations": [
      1,
      0
     ]
@@ -384,6 +388,450 @@
      0
     ],
     "the deletion dialog > keeps the text for restore_open": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/admin/test/alerts-real-client.test.tsx": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "the actions of /alerts on the real client > sends the acknowledgement of the alert and says that it was taken on": [
+     1,
+     0
+    ],
+    "the actions of /alerts on the real client > sends the closing with the trimmed note, says it, and reads list and count again": [
+     1,
+     0
+    ],
+    "the actions of /alerts on the real client > says a 409 of the closing in the question, and reads list and count again": [
+     1,
+     0
+    ],
+    "the actions of /alerts on the real client > sends the isolation check and says what it found": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/admin/test/alerts.test.tsx": {
+   "tests": 104,
+   "skipped": 0,
+   "names": {
+    "the list of alerts > shows the open alerts first, each with its severity in words, its subject and its times": [
+     1,
+     0
+    ],
+    "the list of alerts > filters by state and severity, and keeps the choice in the address": [
+     1,
+     0
+    ],
+    "the list of alerts > opens the tab of the address, and changes it from the keyboard with the focus on the tab": [
+     1,
+     0
+    ],
+    "the list of alerts > reads the filters from the address, and takes an unknown value for none": [
+     1,
+     0
+    ],
+    "the list of alerts > adds the next page with \"Load more\", and says when that fails": [
+     1,
+     0
+    ],
+    "the list of alerts > opens an alert to the text of the server and closes it again, from the keyboard": [
+     1,
+     0
+    ],
+    "the list of alerts > leaves the focus at the alert that is opened while another one is open": [
+     1,
+     0
+    ],
+    "the list of alerts > is read again every 60 s, but not while the window is hidden": [
+     1,
+     0
+    ],
+    "the list of alerts > keeps the last answer when it cannot be read again, and says so": [
+     1,
+     0
+    ],
+    "the alert of a link > opens an alert of the open list and gives it the focus, without another search": [
+     1,
+     0
+    ],
+    "the alert of a link > finds an open alert on a later page and draws it first": [
+     1,
+     0
+    ],
+    "the alert of a link > finds a resolved alert among all, also when no alert is open": [
+     1,
+     0
+    ],
+    "the alert of a link > says that it was not found after five pages of 100": [
+     1,
+     0
+    ],
+    "the alert of a link > counts the pages of both searches together": [
+     1,
+     0
+    ],
+    "the alert of a link > says that it looks, and offers to look again when that failed": [
+     1,
+     0
+    ],
+    "the alert of a link > keeps an open alert on screen that leaves the list because it was resolved": [
+     1,
+     0
+    ],
+    "an alert of a rule this page does not know > is shown with the text of the server, its code and what came with it: open": [
+     1,
+     0
+    ],
+    "an alert of a rule this page does not know > is shown with the text of the server, its code and what came with it: closed": [
+     1,
+     0
+    ],
+    "an alert of a rule this page does not know > leads to its customer, but nowhere when the server knew none": [
+     1,
+     0
+    ],
+    "an alert of a rule this page does not know > is not said of a rule the page knows": [
+     1,
+     0
+    ],
+    "the name of a customer > is known from the one list of customers in trouble": [
+     1,
+     0
+    ],
+    "the name of a customer > is asked for when the alert of a customer who is no longer in trouble is opened": [
+     1,
+     0
+    ],
+    "the name of a customer > is never a bare id: without a name the link says \"Open the customer\"": [
+     1,
+     0
+    ],
+    "the name of a customer > is not asked for without an alert about a customer": [
+     1,
+     0
+    ],
+    "the name of a customer > is not asked for without tenants.read, and a sentence stands for the link": [
+     1,
+     0
+    ],
+    "the place that settles an alert > of a worker that stopped is one link": [
+     1,
+     0
+    ],
+    "the place that settles an alert > of failing jobs is one link": [
+     1,
+     0
+    ],
+    "the place that settles an alert > of credits that wait is one link": [
+     1,
+     0
+    ],
+    "the place that settles an alert > of a stopped upgrade in waves is one link": [
+     1,
+     0
+    ],
+    "the place that settles an alert > of a worker that stopped is a sentence for a reader who may not go there": [
+     1,
+     0
+    ],
+    "the place that settles an alert > of failing jobs is a sentence for a reader who may not go there": [
+     1,
+     0
+    ],
+    "the place that settles an alert > of credits that wait is a sentence for a reader who may not go there": [
+     1,
+     0
+    ],
+    "the place that settles an alert > of a stopped upgrade in waves is a sentence for a reader who may not go there": [
+     1,
+     0
+    ],
+    "the place that settles an alert > gives support no link to the waves": [
+     1,
+     0
+    ],
+    "the place that settles an alert > of an isolation defect is the list of checks on this page": [
+     1,
+     0
+    ],
+    "the place that settles an alert > is left out for a rule this page does not know": [
+     1,
+     0
+    ],
+    "the place that settles an alert > opens in the app, without a new load of the page": [
+     1,
+     0
+    ],
+    "acknowledging > takes the alert on without a second question, and shows \"you\"": [
+     1,
+     0
+    ],
+    "acknowledging > sends one call for two clicks in one turn": [
+     1,
+     0
+    ],
+    "acknowledging > is not acknowledged, and no check is run, as somebody else who signed in since": [
+     1,
+     0
+    ],
+    "acknowledging > sends no second call while the list is read again after the first": [
+     1,
+     0
+    ],
+    "acknowledging > names a colleague for a reader with staff.manage": [
+     1,
+     0
+    ],
+    "acknowledging > says \"a colleague\" to everybody else": [
+     1,
+     0
+    ],
+    "acknowledging > says that the alert was resolved in the meantime and reads the list again": [
+     1,
+     0
+    ],
+    "acknowledging > says so when the call fails, and can be tried again": [
+     1,
+     0
+    ],
+    "closing with a note > asks first: what must be true in Stripe, that nothing tells you later, what to write": [
+     1,
+     0
+    ],
+    "closing with a note > the question of a second subscription names the extra one": [
+     1,
+     0
+    ],
+    "closing with a note > the question of a payment that may be for something else may go on": [
+     1,
+     0
+    ],
+    "closing with a note > the question of a payment of a deleted workspace may not": [
+     1,
+     0
+    ],
+    "closing with a note > the question of an unknown subscription is not called \"none\"": [
+     1,
+     0
+    ],
+    "closing with a note > the question of no payment names no subscription": [
+     1,
+     0
+    ],
+    "closing with a note > sends the note, says it, and shows from a new read who closed it and why": [
+     1,
+     0
+    ],
+    "closing with a note > offers nothing at the old row until the list is read again, also when that fails": [
+     1,
+     0
+    ],
+    "closing with a note > reads the payment alerts of the customer again on the health tab": [
+     1,
+     0
+    ],
+    "closing with a note > takes a note within the bounds of the server alone, counted as it counts": [
+     1,
+     0
+    ],
+    "closing with a note > sends one call for two clicks in one turn": [
+     1,
+     0
+    ],
+    "closing with a note > keeps the question and the note while the list is read again, whatever that says": [
+     1,
+     0
+    ],
+    "closing with a note > starts each question empty, also the one of another alert": [
+     1,
+     0
+    ],
+    "closing with a note > says a note that the server refuses at the field, and can be sent again: required": [
+     1,
+     0
+    ],
+    "closing with a note > says a note that the server refuses at the field, and can be sent again: too_short": [
+     1,
+     0
+    ],
+    "closing with a note > says a note that the server refuses at the field, and can be sent again: too_long": [
+     1,
+     0
+    ],
+    "closing with a note > says for the whole question, and reads the list again: no such number": [
+     1,
+     0
+    ],
+    "closing with a note > says for the whole question, and reads the list again: no permission": [
+     1,
+     0
+    ],
+    "closing with a note > says for the whole question, and reads the list again: no such alert": [
+     1,
+     0
+    ],
+    "closing with a note > says for the whole question, and reads the list again: closed": [
+     1,
+     0
+    ],
+    "closing with a note > says for the whole question, and reads the list again: not one to close": [
+     1,
+     0
+    ],
+    "closing with a note > says both when the number and the note are refused": [
+     1,
+     0
+    ],
+    "closing with a note > shows the state that made the refusal once the question is left, with the focus there": [
+     1,
+     0
+    ],
+    "closing with a note > does not know after a lost connection whether it was closed: says so, and can send again": [
+     1,
+     0
+    ],
+    "closing with a note > does not know after an error of the server whether it was closed: says so, and can send again": [
+     1,
+     0
+    ],
+    "closing with a note > is not closed as somebody else who signed in since, and keeps no note for them": [
+     1,
+     0
+    ],
+    "closing with a note > sends nothing while it cannot be read who is signed in, and can be tried again": [
+     1,
+     0
+    ],
+    "closing with a note > is offered to nobody without alerts.manage, and the one line names closing too": [
+     1,
+     0
+    ],
+    "closing with a note > says after \"Acknowledge\" how long it stays open: one that a person closes": [
+     1,
+     0
+    ],
+    "closing with a note > says after \"Acknowledge\" how long it stays open: a payment that nobody can close": [
+     1,
+     0
+    ],
+    "closing with a note > says after \"Acknowledge\" how long it stays open: any other alert": [
+     1,
+     0
+    ],
+    "closing with a note > names who closed it: a colleague by name, and asks nobody for it": [
+     1,
+     0
+    ],
+    "closing with a note > names who closed it: the reader as \"you\", and asks nobody for it": [
+     1,
+     0
+    ],
+    "closing with a note > names who closed it: one who is gone, and asks nobody for it": [
+     1,
+     0
+    ],
+    "closing with a note > says \"By staff\" without the note for a reader who may not read the log, else the system": [
+     1,
+     0
+    ],
+    "closing with a note > shows markup in a note as the text it is, with its line breaks": [
+     1,
+     0
+    ],
+    "an alert of a rule whose server text names all it holds > signup_plan_unavailable is shown in the words of the server alone": [
+     1,
+     0
+    ],
+    "an alert of a rule whose server text names all it holds > billing_event_open is shown in the words of the server alone": [
+     1,
+     0
+    ],
+    "the isolation check > asks first, then shows time, databases and defects, and lists the check": [
+     1,
+     0
+    ],
+    "the isolation check > sends one call for two clicks in one turn": [
+     1,
+     0
+    ],
+    "the isolation check > sends nothing when the question is answered with Cancel": [
+     1,
+     0
+    ],
+    "the isolation check > says while it runs that it runs": [
+     1,
+     0
+    ],
+    "the isolation check > shows defects and databases it could not check, and reads the alerts again": [
+     1,
+     0
+    ],
+    "the isolation check > says in words that a check is already running": [
+     1,
+     0
+    ],
+    "the isolation check > lists the last ten checks": [
+     1,
+     0
+    ],
+    "the states of the page > names what it loads": [
+     1,
+     0
+    ],
+    "the states of the page > leads back from an empty choice to the open alerts": [
+     1,
+     0
+    ],
+    "the states of the page > says that a list could not be loaded, and tries again": [
+     1,
+     0
+    ],
+    "the states of the page > is not shown without fleet.read, and asks for nothing of the fleet": [
+     1,
+     0
+    ],
+    "the states of the page > is read only without alerts.manage: no button, and one line says who may": [
+     1,
+     0
+    ],
+    "an alert of the rule finder_canary_missing > shows the title and text of the server, and no link: no page settles it": [
+     1,
+     0
+    ],
+    "the menu entry > is offered to a role with fleet.read, and only to that one": [
+     1,
+     0
+    ],
+    "the menu entry > holds no word by which browser tests find another entry": [
+     1,
+     0
+    ],
+    "the number beside the menu entry > counts the open alerts of every severity, on every page, and is read out with its name": [
+     1,
+     0
+    ],
+    "the number beside the menu entry > is not there for 0 and after a failed reading": [
+     1,
+     0
+    ],
+    "the number beside the menu entry > is waited for by nothing: the menu and the page stand before it": [
+     1,
+     0
+    ],
+    "the number beside the menu entry > asks nothing for a role without fleet.read": [
+     1,
+     0
+    ],
+    "the number beside the menu entry > is read again every 60 s, not in a hidden window, and goes with a failed reading": [
+     1,
+     0
+    ],
+    "the number beside the menu entry > is counted anew when a colleague turns out to have closed the alert": [
      1,
      0
     ]
@@ -584,6 +1032,220 @@
      0
     ],
     "putting a version back > closes by keyboard with nothing sent and gives the focus back": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/admin/test/billing-alert.test.tsx": {
+   "tests": 52,
+   "skipped": 0,
+   "names": {
+    "a second subscription > that is cancelled: the money is not returned by itself, staff refund by hand": [
+     1,
+     0
+    ],
+    "a second subscription > that was paid late: first the period of the invoice, then perhaps a refund by hand": [
+     1,
+     0
+    ],
+    "a second subscription > that is not cancelled yet (second_checkout): cancel the right one, and nobody can close the alert": [
+     1,
+     0
+    ],
+    "a second subscription > that is not cancelled yet (late_payment): cancel the right one, and nobody can close the alert": [
+     1,
+     0
+    ],
+    "a second subscription > that became the subscription of the customer needs nothing": [
+     1,
+     0
+    ],
+    "a second subscription > that is cancelled and closed (second_checkout) orders no second refund": [
+     1,
+     0
+    ],
+    "a second subscription > that is cancelled and closed (late_payment) orders no second refund": [
+     1,
+     0
+    ],
+    "a second subscription > that is closed as not_cancelled_yet is not called settled: look in Stripe whether it still charges": [
+     1,
+     0
+    ],
+    "a second subscription > that is closed as brand_new is not called settled: look in Stripe whether it still charges": [
+     1,
+     0
+    ],
+    "a second subscription > says \"refund by hand\" whenever it is cancelled (second_checkout), open or closed, with an invoice or not": [
+     1,
+     0
+    ],
+    "a second subscription > says \"refund by hand\" whenever it is cancelled (late_payment), open or closed, with an invoice or not": [
+     1,
+     0
+    ],
+    "a payment without its workspace > says what happened and what to do: billing_unattached.workspace_closed": [
+     1,
+     0
+    ],
+    "a payment without its workspace > says what happened and what to do: billing_unattached.other_customer": [
+     1,
+     0
+    ],
+    "a payment without its workspace > says what happened and what to do: billing_unattached.customer_of_another_workspace": [
+     1,
+     0
+    ],
+    "a payment without its workspace > says what happened and what to do: billing_unprovisioned.address_taken": [
+     1,
+     0
+    ],
+    "a payment without its workspace > says what happened and what to do: billing_unmatched.unknown_signup": [
+     1,
+     0
+    ],
+    "a payment without its workspace > says what happened and what to do: billing_unmatched.other_subscription": [
+     1,
+     0
+    ],
+    "a payment without its workspace > says what happened and what to do: billing_unmatched.other_purchase": [
+     1,
+     0
+    ],
+    "a payment without its workspace > that a payment link brought is not refunded before somebody looked what it was for": [
+     1,
+     0
+    ],
+    "a payment without its workspace > whose workspace staff deleted comes without a signup, and says so in words": [
+     1,
+     0
+    ],
+    "a payment without its workspace > that is still being tried: no refund yet, and nobody can close the alert": [
+     1,
+     0
+    ],
+    "a payment without its workspace > does not claim that a subscription goes on that nobody knows": [
+     1,
+     0
+    ],
+    "an alert about a payment > shows an unknown state and an unknown reason as they came, and orders no refund": [
+     1,
+     0
+    ],
+    "an alert about a payment > of a second subscription never calls \"none\" an invoice": [
+     1,
+     0
+    ],
+    "an alert about a payment > of a late payment never calls \"none\" an invoice": [
+     1,
+     0
+    ],
+    "an alert about a payment > of a payment without a workspace never calls \"none\" an invoice": [
+     1,
+     0
+    ],
+    "an alert about a payment > of a paid signup never calls \"none\" an invoice": [
+     1,
+     0
+    ],
+    "an alert about a payment > of a payment that fits nothing never calls \"none\" an invoice": [
+     1,
+     0
+    ],
+    "an alert about a payment > of an unknown state never calls \"none\" an invoice": [
+     1,
+     0
+    ],
+    "an alert about a payment > says that the workspace is not known, and is silent about one that has its link": [
+     1,
+     0
+    ],
+    "an alert about a payment > does not ask to acknowledge what somebody has acknowledged, but still to close it": [
+     1,
+     0
+    ],
+    "an alert about a payment > says what the runbook says of each reason": [
+     1,
+     0
+    ],
+    "an alert about a payment > copies each id by mouse and by keyboard, and says so to a screen reader": [
+     1,
+     0
+    ],
+    "on the alerts page > leads to the customer, and offers to acknowledge and to close, each with what it means": [
+     1,
+     0
+    ],
+    "on the alerts page > that nobody can close is only acknowledged, and nothing promises more": [
+     1,
+     0
+    ],
+    "on the alerts page > has no link for a paid signup: no page shows a signup, its id can be copied": [
+     1,
+     0
+    ],
+    "on the alerts page > has no link for a payment that fits no signup: no page shows a signup, its id can be copied": [
+     1,
+     0
+    ],
+    "on the alerts page > makes no link of a workspace that is called \"none\", and asks nobody for its name": [
+     1,
+     0
+    ],
+    "on the alerts page > says of a second subscription who closed it: staff, with the way to the log, or the system": [
+     1,
+     0
+    ],
+    "on the alerts page > says of a payment without a workspace who closed it: staff, with the way to the log, or the system": [
+     1,
+     0
+    ],
+    "on the alerts page > says of a paid signup who closed it: staff, with the way to the log, or the system": [
+     1,
+     0
+    ],
+    "on the alerts page > says of a payment that fits no signup who closed it: staff, with the way to the log, or the system": [
+     1,
+     0
+    ],
+    "on the alerts page > says what to do also to a reader who may not acknowledge": [
+     1,
+     0
+    ],
+    "the button \"Close with a note\" > follows the server alone: resolvable true, with alerts.manage true, for every rule, state and reason": [
+     1,
+     0
+    ],
+    "the button \"Close with a note\" > follows the server alone: resolvable true, with alerts.manage false, for every rule, state and reason": [
+     1,
+     0
+    ],
+    "the button \"Close with a note\" > follows the server alone: resolvable false, with alerts.manage true, for every rule, state and reason": [
+     1,
+     0
+    ],
+    "the button \"Close with a note\" > follows the server alone: resolvable false, with alerts.manage false, for every rule, state and reason": [
+     1,
+     0
+    ],
+    "the button \"Close with a note\" > follows the server alone: resolvable undefined, with alerts.manage true, for every rule, state and reason": [
+     1,
+     0
+    ],
+    "the button \"Close with a note\" > follows the server alone: resolvable undefined, with alerts.manage false, for every rule, state and reason": [
+     1,
+     0
+    ],
+    "on the health tab of the customer > says what to do about each payment, and leads to the alert": [
+     1,
+     0
+    ],
+    "on the health tab of the customer > shows nothing without one": [
+     1,
+     0
+    ],
+    "on the health tab of the customer > says that they could not be read, and keeps the focus at \"Try again\"": [
      1,
      0
     ]
@@ -801,6 +1463,652 @@
     ]
    }
   },
+  "apps/admin/test/care-confirm.test.tsx": {
+   "tests": 26,
+   "skipped": 0,
+   "names": {
+    "ConfirmCare > keeps the subject and the names of the customers on screen": [
+     1,
+     0
+    ],
+    "ConfirmCare > of 0 customers names 0 and counts 0": [
+     1,
+     0
+    ],
+    "ConfirmCare > of 10 customers names 10 and counts 0": [
+     1,
+     0
+    ],
+    "ConfirmCare > of 250 customers names 10 and counts 240": [
+     1,
+     0
+    ],
+    "ConfirmCare > adds what the page counted beyond the names it hands in": [
+     1,
+     0
+    ],
+    "ConfirmCare > refuses a reason that the page does not take, at its field": [
+     1,
+     0
+    ],
+    "ConfirmCare > takes a reason within its own bounds, without the spaces around it": [
+     1,
+     0
+    ],
+    "ConfirmCare > says beside the field what to write, tied to it, together with the bounds": [
+     1,
+     0
+    ],
+    "ConfirmCare > shows the refusal of the server at the field, for the text that was sent alone": [
+     1,
+     0
+    ],
+    "ConfirmCare > asks without a reason: no field, and the answer carries none": [
+     1,
+     0
+    ],
+    "ConfirmCare > is empty at a second opening": [
+     1,
+     0
+    ],
+    "ConfirmCare > calls once for two clicks in one turn, and once more at the next question": [
+     1,
+     0
+    ],
+    "ConfirmCare > takes no answer while an answered question fades out": [
+     1,
+     0
+    ],
+    "ConfirmCare > holds still while busy, and can be asked again when that ends": [
+     1,
+     0
+    ],
+    "ConfirmCare > says a problem, and can be asked again after it": [
+     1,
+     0
+    ],
+    "ConfirmCare > hands on its own words, what the page asks for, and that it destroys": [
+     1,
+     0
+    ],
+    "the additions to the page parts > draws children between the text and the reason": [
+     1,
+     0
+    ],
+    "the additions to the page parts > holds the answer back with confirmDisabled, also with a reason typed": [
+     1,
+     0
+    ],
+    "the additions to the page parts > draws the answer as destructive, else as the main one": [
+     1,
+     0
+    ],
+    "the additions to the page parts > scrolls in itself when it is taller than the window": [
+     1,
+     0
+    ],
+    "the additions to the page parts > gives the pages that are no StaffPage the same 44 px": [
+     1,
+     0
+    ],
+    "care-support > draws a page of the console by its address and counts its calls": [
+     1,
+     0
+    ],
+    "care-support > keeps the inputs, and starts the next page with an empty cache": [
+     1,
+     0
+    ],
+    "care-support > lets a call fail": [
+     1,
+     0
+    ],
+    "care-support > ends the session as the API link does when a call answers UNAUTHENTICATED": [
+     1,
+     0
+    ],
+    "care-support > holds an answer behind a gate until it is opened": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/admin/test/catalogue.test.tsx": {
+   "tests": 94,
+   "skipped": 0,
+   "names": {
+    "the parts of the page > reads the part and the kind from the address, and takes what it does not know for the releases": [
+     1,
+     0
+    ],
+    "the parts of the page > reads each part only when it is open, and goes there by its link": [
+     1,
+     0
+    ],
+    "the parts of the page > says that a part loads, that it could not be loaded, and what an empty one is for": [
+     1,
+     0
+    ],
+    "the parts of the page > keeps the old answer when the newest could not be read, and says of when it is": [
+     1,
+     0
+    ],
+    "who may do what > lets advertising.read alone read all three parts, without a button that writes": [
+     1,
+     0
+    ],
+    "who may do what > asks for nothing without advertising.read, and says which permission is missing": [
+     1,
+     0
+    ],
+    "who may do what > has its menu entry after \"Alerts\" for advertising.read": [
+     1,
+     0
+    ],
+    "the releases > shows each state in words, and offers only those that can be put into use": [
+     1,
+     0
+    ],
+    "the releases > shows a figure that nobody counted as \"Not counted\", and a counted 0 as 0": [
+     1,
+     0
+    ],
+    "the releases > says when no release is in use, and that at most the newest 60 are shown": [
+     1,
+     0
+    ],
+    "putting a release into use > asks with both releases and their places, for every customer, and wants a reason": [
+     1,
+     0
+    ],
+    "putting a release into use > sends the content of the row that was shown, says so, and reads the list again": [
+     1,
+     0
+    ],
+    "putting a release into use > sends the content the question opened with, although the list changed behind it": [
+     1,
+     0
+    ],
+    "putting a release into use > says that nothing changed when it was in use already, and what was before the first one": [
+     1,
+     0
+    ],
+    "putting a release into use > refused with changed_since: nothing was changed, the list is read again, nothing is sent twice": [
+     1,
+     0
+    ],
+    "putting a release into use > refused with files_changed: nothing was changed, the list is read again, nothing is sent twice": [
+     1,
+     0
+    ],
+    "putting a release into use > refused with not_ready: nothing was changed, the list is read again, nothing is sent twice": [
+     1,
+     0
+    ],
+    "putting a release into use > refused with invalid_release: nothing was changed, the list is read again, nothing is sent twice": [
+     1,
+     0
+    ],
+    "putting a release into use > refused with not_found: nothing was changed, the list is read again, nothing is sent twice": [
+     1,
+     0
+    ],
+    "putting a release into use > refused with forbidden: nothing was changed, the list is read again, nothing is sent twice": [
+     1,
+     0
+    ],
+    "putting a release into use > shows an unknown refusal with its code, and does not claim to know without an answer": [
+     1,
+     0
+    ],
+    "putting a release into use > keeps the question open for a refused reason, which can be corrected and sent": [
+     1,
+     0
+    ],
+    "putting a release into use > sends once for two fast clicks, also while the question fades out": [
+     1,
+     0
+    ],
+    "the changes > shows both kinds in words: the value before and after, the reason, who, when and the undos": [
+     1,
+     0
+    ],
+    "the changes > shows an unknown kind and a value of another form as they came, as text": [
+     1,
+     0
+    ],
+    "the changes > has a button only where the server says canUndo, whatever the permissions say": [
+     1,
+     0
+    ],
+    "the changes > filters by kind, keeps the choice in the address, and shows every kind again": [
+     1,
+     0
+    ],
+    "the changes > loads more with the focus kept at the first new change, and says when that fails": [
+     1,
+     0
+    ],
+    "undoing a change > asks with what will be true afterwards: another release": [
+     1,
+     0
+    ],
+    "undoing a change > asks with what will be true afterwards: the first release": [
+     1,
+     0
+    ],
+    "undoing a change > asks with what will be true afterwards: a removal": [
+     1,
+     0
+    ],
+    "undoing a change > asks with what will be true afterwards: putting back by the place id": [
+     1,
+     0
+    ],
+    "undoing a change > asks with what will be true afterwards: putting back by the record alone": [
+     1,
+     0
+    ],
+    "undoing a change > asks with what will be true afterwards: a completion that added the place id": [
+     1,
+     0
+    ],
+    "undoing a change > asks with what will be true afterwards: a kind of a later track": [
+     1,
+     0
+    ],
+    "undoing a change > sends the id and the reason once, says so, and reads the list again": [
+     1,
+     0
+    ],
+    "undoing a change > refused with already_undone: in words, and the list is read again": [
+     1,
+     0
+    ],
+    "undoing a change > refused with changed_since: in words, and the list is read again": [
+     1,
+     0
+    ],
+    "undoing a change > refused with not_undoable: in words, and the list is read again": [
+     1,
+     0
+    ],
+    "undoing a change > refused with forbidden: in words, and the list is read again": [
+     1,
+     0
+    ],
+    "undoing a change > refused with not_found: in words, and the list is read again": [
+     1,
+     0
+    ],
+    "undoing a change > does not claim to know what came of it when no clear answer came": [
+     1,
+     0
+    ],
+    "the removed businesses > shows the ids, the reason, who and when, and puts back only where a change is named": [
+     1,
+     0
+    ],
+    "the removed businesses > loads the next page with the cursor of the server": [
+     1,
+     0
+    ],
+    "the removed businesses > puts back with the change of the row, and says what holds for a completed one": [
+     1,
+     0
+    ],
+    "the removed businesses > says a refusal of putting back in words": [
+     1,
+     0
+    ],
+    "taking a business out > says what each id does and that no name belongs in the reason, and sends nothing untouched": [
+     1,
+     0
+    ],
+    "taking a business out > asks once more and sends the place id with its position, and leaves out what was not typed": [
+     1,
+     0
+    ],
+    "taking a business out > asks once more and sends the place id alone, and leaves out what was not typed": [
+     1,
+     0
+    ],
+    "taking a business out > asks once more and sends the record alone, and leaves out what was not typed": [
+     1,
+     0
+    ],
+    "taking a business out > asks once more and sends all of it, and leaves out what was not typed": [
+     1,
+     0
+    ],
+    "taking a business out > asks again after the question was left with Escape, with nothing typed in between": [
+     1,
+     0
+    ],
+    "taking a business out > follows inUse alone in what it says afterwards, word for word": [
+     1,
+     0
+    ],
+    "taking a business out > never says \"hidden now\" for false and null, whatever was given": [
+     1,
+     0
+    ],
+    "taking a business out > puts the refusal of the server at its field, with the focus, and keeps what was typed": [
+     1,
+     0
+    ],
+    "taking a business out > says already_removed in words in the form, and sends nothing again": [
+     1,
+     0
+    ],
+    "taking a business out > says cannot_join in words in the form, and sends nothing again": [
+     1,
+     0
+    ],
+    "taking a business out > says forbidden in words in the form, and sends nothing again": [
+     1,
+     0
+    ],
+    "taking a business out > does not claim to know whether it is on the list when no clear answer came": [
+     1,
+     0
+    ],
+    "taking a business out > opens empty again, and asks before it throws away what was typed": [
+     1,
+     0
+    ],
+    "taking a business out > leaves the focus on the page when the button of the empty list, which asked, is gone": [
+     1,
+     0
+    ],
+    "taking a business out > sends once for two fast clicks, also while the question and the drawer fade out": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > no id at all": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > capitals in the place id": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > a place id that is no UUID": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > a source alone": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > a record id alone": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > a space in the record id": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > a hidden character": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > a long source": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > a long record id": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > a country alone": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > no country": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > a small country": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > a latitude over 90": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > a longitude under -180": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > a decimal comma": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > another notation": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > no reason": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > a short reason": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > a long reason": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > takes the edges of the position, and a source with a space": [
+     1,
+     0
+    ],
+    "what the form refuses before anything is sent > shows a half-typed position at the fields that are missing, and sends nothing": [
+     1,
+     0
+    ],
+    "the value of a change in words > takes a removal whose record is only half there for a value it does not know": [
+     1,
+     0
+    ],
+    "somebody else signed in since, in another tab > use is not sent as theirs": [
+     1,
+     0
+    ],
+    "somebody else signed in since, in another tab > undo is not sent as theirs": [
+     1,
+     0
+    ],
+    "somebody else signed in since, in another tab > add is not sent as theirs": [
+     1,
+     0
+    ],
+    "somebody else signed in since, in another tab > use says that it could not be checked who is": [
+     1,
+     0
+    ],
+    "somebody else signed in since, in another tab > undo says that it could not be checked who is": [
+     1,
+     0
+    ],
+    "somebody else signed in since, in another tab > add says that it could not be checked who is": [
+     1,
+     0
+    ],
+    "on the real client > sends the release that is put into use": [
+     1,
+     0
+    ],
+    "on the real client > sends the undo of a change": [
+     1,
+     0
+    ],
+    "on the real client > sends the business that is taken out": [
+     1,
+     0
+    ],
+    "on the real client > sends the putting back of a business": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/admin/test/change-sets.test.tsx": {
+   "tests": 37,
+   "skipped": 0,
+   "names": {
+    "making a change set > sends nothing for a form that was saved untouched": [
+     1,
+     0
+    ],
+    "making a change set > takes pasted operations and sends them as they were written": [
+     1,
+     0
+    ],
+    "making a change set > refuses broken JSON and a wrong shape, naming the place, and adds nothing": [
+     1,
+     0
+    ],
+    "making a change set > refuses a pasted \"restore\" at its operation, and says what to do instead": [
+     1,
+     0
+    ],
+    "making a change set > refuses what stands in the builder at a field that is drawn, and nothing hidden": [
+     1,
+     0
+    ],
+    "making a change set > holds at most 200 operations": [
+     1,
+     0
+    ],
+    "making a change set > builds each of the three operations, reorders and removes them": [
+     1,
+     0
+    ],
+    "making a change set > shows the issues of the server at their operation, which they stay with": [
+     1,
+     0
+    ],
+    "making a change set > says that nothing was saved when the call fails": [
+     1,
+     0
+    ],
+    "making a change set > sends once for two clicks, and nothing after Cancel while the drawer fades": [
+     1,
+     0
+    ],
+    "making a change set > sends nothing more once it was made, while the form is still drawn": [
+     1,
+     0
+    ],
+    "making a change set > is not made in the name of somebody else who signed in since": [
+     1,
+     0
+    ],
+    "making a change set > gives the focus to the title when the address opened the form": [
+     1,
+     0
+    ],
+    "the list of change sets > names each with its operations and maker, and reads further pages": [
+     1,
+     0
+    ],
+    "the list of change sets > says that more could not be loaded, and goes on at the first new one": [
+     1,
+     0
+    ],
+    "the list of change sets > has its loading, error and empty states": [
+     1,
+     0
+    ],
+    "the list of change sets > asks nothing without templates.read, and says why": [
+     1,
+     0
+    ],
+    "the preview > shows one template: fits, base version and counts, and writes nothing": [
+     1,
+     0
+    ],
+    "the preview > shows several: an open draft, issues in words, one without a version": [
+     1,
+     0
+    ],
+    "the preview > names the operation of an issue by the number that the list gives it": [
+     1,
+     0
+    ],
+    "the preview > offers no apply for a template without a published version alone": [
+     1,
+     0
+    ],
+    "the preview > refuses none and more than 50 templates in the form": [
+     1,
+     0
+    ],
+    "the preview > is gone when the choice changes, also while its answer is on the way": [
+     1,
+     0
+    ],
+    "applying > asks with the names and the sentence, and applies to the preview alone": [
+     1,
+     0
+    ],
+    "applying > is not applied as somebody else, nor while it cannot be read who is signed in": [
+     1,
+     0
+    ],
+    "applying > calls once for two clicks on the answer, also while the dialog fades": [
+     1,
+     0
+    ],
+    "applying > says each of the four results and links the waves of a new version": [
+     1,
+     0
+    ],
+    "applying > offers no link to the waves without upgrades.run": [
+     1,
+     0
+    ],
+    "applying > says what it does not know when no answer comes, and can be asked again": [
+     1,
+     0
+    ],
+    "applying > says that nothing was published after a refusal": [
+     1,
+     0
+    ],
+    "reading one change set > lets support read and preview everything and offers no button that writes": [
+     1,
+     0
+    ],
+    "reading one change set > keeps the link of a version that an earlier run published": [
+     1,
+     0
+    ],
+    "reading one change set > keeps it also after a second apply that was skipped as already applied": [
+     1,
+     0
+    ],
+    "reading one change set > says that what it shows may be old when it cannot be read again": [
+     1,
+     0
+    ],
+    "reading one change set > has its loading, not-found and error states": [
+     1,
+     0
+    ],
+    "on the real client > sends the new change set and says that it was made": [
+     1,
+     0
+    ],
+    "on the real client > sends the preview and the apply, and says what they did": [
+     1,
+     0
+    ]
+   }
+  },
   "apps/admin/test/design-switch.test.tsx": {
    "tests": 6,
    "skipped": 0,
@@ -826,6 +2134,72 @@
      0
     ],
     "the admin app applies the platform default design pack > keeps default without an error when the answer is fail": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/admin/test/keep-focus.test.tsx": {
+   "tests": 15,
+   "skipped": 0,
+   "names": {
+    "\"Try again\" of an old answer > of the alerts leaves the focus at the list": [
+     1,
+     0
+    ],
+    "\"Try again\" of an old answer > of an upgrade leaves it at the title, of its customers at their part": [
+     1,
+     0
+    ],
+    "\"Load more\" on the last page > of the alerts goes on at the first new one": [
+     1,
+     0
+    ],
+    "\"Load more\" on the last page > of the upgrades in waves goes on at the first new one": [
+     1,
+     0
+    ],
+    "\"Load more\" on the last page > of the customers of an upgrade goes on at the first new one": [
+     1,
+     0
+    ],
+    "\"Load more\" on the last page > of the customers to take back from goes on at the first new one": [
+     1,
+     0
+    ],
+    "the way out of an empty choice > \"Show every customer\" leaves the focus at the list": [
+     1,
+     0
+    ],
+    "the way out of an empty choice > of /alerts?state=resolved does so too": [
+     1,
+     0
+    ],
+    "the way out of an empty choice > of /upgrades/waves?state=paused does so too": [
+     1,
+     0
+    ],
+    "\"Acknowledge\" leaves the focus at its alert": [
+     1,
+     0
+    ],
+    "useKeepFocus and LoadMore > gives the focus to the title when nothing around the button takes it": [
+     1,
+     0
+    ],
+    "useKeepFocus and LoadMore > counts a button that stays and is disabled as gone, and one that has the focus still as not": [
+     1,
+     0
+    ],
+    "useKeepFocus and LoadMore > leaves alone what had the focus in a dialog, which gives it back itself": [
+     1,
+     0
+    ],
+    "useKeepFocus and LoadMore > stays at the end of the list when a refresh takes \"Load more\" away": [
+     1,
+     0
+    ],
+    "useKeepFocus and LoadMore > counts from the last click, and does not move a focus that is elsewhere": [
      1,
      0
     ]
@@ -1352,7 +2726,7 @@
    }
   },
   "apps/admin/test/page-parts.test.tsx": {
-   "tests": 71,
+   "tests": 72,
    "skipped": 0,
    "names": {
     "StaffPage > draws the title, what the page is for, and the main button as the only primary one": [
@@ -1392,6 +2766,10 @@
      0
     ],
     "PageState > takes the old data away when the server now refuses the reading": [
+     1,
+     0
+    ],
+    "PageState > leaves the words to children that say it themselves, not to an empty state": [
      1,
      0
     ],
@@ -1741,7 +3119,7 @@
      1,
      0
     ],
-    "the staff page that stops the personal layer > personal switch page: its menu label holds no other entry’s label, and none holds it": [
+    "the staff page that stops the personal layer > personal switch page: its menu label holds no other entry’s label, none holds it, and so for every entry of the menu": [
      1,
      0
     ]
@@ -2686,7 +4064,7 @@
    }
   },
   "apps/admin/test/style-sources.test.ts": {
-   "tests": 7,
+   "tests": 8,
    "skipped": 0,
    "names": {
     "the style build of the admin app > knows the packages the app draws with": [
@@ -2694,6 +4072,10 @@
      0
     ],
     "the style build of the admin app > has every class of @erp/blocks": [
+     1,
+     0
+    ],
+    "the style build of the admin app > has every class of @erp/blocks-staff": [
      1,
      0
     ],
@@ -3271,6 +4653,104 @@
     ]
    }
   },
+  "apps/admin/test/tenant-health.test.tsx": {
+   "tests": 23,
+   "skipped": 0,
+   "names": {
+    "the open tab in the address > opens the tab the address names, again after a reload": [
+     1,
+     0
+    ],
+    "the open tab in the address > keeps the seven tabs and adds health and restore at the end": [
+     1,
+     0
+    ],
+    "the open tab in the address > replaces the address at a click, without a new history entry and without asking again": [
+     1,
+     0
+    ],
+    "the open tab in the address > draws the clicked tab at once, before the address follows; a new address wins": [
+     1,
+     0
+    ],
+    "the open tab in the address > drops what the address said for the tab before": [
+     1,
+     0
+    ],
+    "the open tab in the address > opens the overview for an unknown key": [
+     1,
+     0
+    ],
+    "the open tab in the address > opens the overview for a tab the reader may not open": [
+     1,
+     0
+    ],
+    "the open tab in the address > has no health tab without fleet.read, and ?tab=health opens the overview": [
+     1,
+     0
+    ],
+    "the health of a customer > says the state and every reason in words, with value and limit": [
+     1,
+     0
+    ],
+    "the health of a customer > writes a number of a million or more short, with the exact one below it": [
+     1,
+     0
+    ],
+    "the health of a customer > says that the data could not be read, and counts no failed job then": [
+     1,
+     0
+    ],
+    "the health of a customer > says that no configuration is published, not that it was not measured": [
+     1,
+     0
+    ],
+    "the health of a customer > says \"Not measured yet\" without a snapshot, and no zero": [
+     1,
+     0
+    ],
+    "the health of a customer > draws one chart per metric, with a table of the same numbers": [
+     1,
+     0
+    ],
+    "the health of a customer > takes 30 or 90 days from the address and writes the choice there": [
+     1,
+     0
+    ],
+    "the health of a customer > shows the last measurement of a closed customer and says so": [
+     1,
+     0
+    ],
+    "the health of a customer > promises a closed customer without a measurement none, and speaks of no last one": [
+     1,
+     0
+    ],
+    "the open failed jobs > are asked for with jobs.read and link to the operations page": [
+     1,
+     0
+    ],
+    "the open failed jobs > are not asked for without jobs.read, and who may see them is said": [
+     1,
+     0
+    ],
+    "the open failed jobs > say that there are none, and that only the newest are shown": [
+     1,
+     0
+    ],
+    "the states of the health tab > names what is loading": [
+     1,
+     0
+    ],
+    "the states of the health tab > says a failure and asks again with \"Try again\"": [
+     1,
+     0
+    ],
+    "the states of the health tab > says that the role may not see it when the server refuses": [
+     1,
+     0
+    ]
+   }
+  },
   "apps/admin/test/tenant-overview-billing.test.tsx": {
    "tests": 8,
    "skipped": 0,
@@ -3314,6 +4794,10 @@
    "skipped": 0,
    "names": {
     "the limits > shows the three that are always listed by name, with the plan's value or the default": [
+     1,
+     0
+    ],
+    "the limits > lists the number of websites the same way": [
      1,
      0
     ],
@@ -3660,10 +5144,6 @@
     "somebody else signed in since, in another tab > a feature is not switched as theirs from a page drawn for the first one": [
      1,
      0
-    ],
-    "the limits > lists the number of websites the same way": [
-     1,
-     0
     ]
    }
   },
@@ -3720,6 +5200,1186 @@
      0
     ],
     "a closed tenant > an open tenant shows nothing of it": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/admin/test/tenant-restore-run.test.tsx": {
+   "tests": 131,
+   "skipped": 0,
+   "names": {
+    "phasesOfRestore > of a restore that is requested": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a restore that is snapshot": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a restore that is checking": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a restore that is counting": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a restore that is staging": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a restore that is swapping": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a restore that is auth": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a restore that is finishing": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a restore that is done": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a preview that is requested, without the phases of the swap": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a preview that is snapshot, without the phases of the swap": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a preview that is checking, without the phases of the swap": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a preview that is counting, without the phases of the swap": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a preview that is finishing, without the phases of the swap": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a preview that is done, without the phases of the swap": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a restore that waits for the operator: the exchange was undone": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a run that ended failed (preview: false)": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a run that ended cancelled (preview: false)": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a run that ended failed (preview: true)": [
+     1,
+     0
+    ],
+    "phasesOfRestore > of a run that ended cancelled (preview: true)": [
+     1,
+     0
+    ],
+    "phasesOfRestore > gives the times of the server and no others": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: source_unavailable": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: source_failed": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: snapshot_no_database": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: snapshot_invalid_override": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: snapshot_host_refused": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: phase_unavailable": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: tenant_absent": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: tenant_absent_at": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: online_step_since:0250_records_split": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: changed_since:invoices": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: changed_since:storage_state": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: records_copying": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: no_owner_after": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: replay_missing:privacy.erasures": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: access_review_required": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: foreign_key_blocked": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: stage_missing": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: invalid_table": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: invalid_column": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: invalid_argument": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: wrong_tenant": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: internal": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: feature_off": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: deleted_review_required": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: delete_rules_waiting": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: lifecycle_operation_open": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: deletion_begun": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: brand_new:x": [
+     1,
+     0
+    ],
+    "phasesOfRestore > says why it failed: constructor": [
+     1,
+     0
+    ],
+    "the start > is offered from a preview of an hour ago": [
+     1,
+     0
+    ],
+    "the start > is offered from a preview of 25 hours ago": [
+     1,
+     0
+    ],
+    "the start > is offered from an open preview": [
+     1,
+     0
+    ],
+    "the start > is offered from a failed preview": [
+     1,
+     0
+    ],
+    "the start > is offered from a cancelled preview": [
+     1,
+     0
+    ],
+    "the start > is offered from a finished restore": [
+     1,
+     0
+    ],
+    "the start > is offered from a preview, to a reader": [
+     1,
+     0
+    ],
+    "the start > is offered from a preview without the deleted things": [
+     1,
+     0
+    ],
+    "the start > names the customer and the moment, waits for the subdomain, and sends one call": [
+     1,
+     0
+    ],
+    "the start > sends the boxes that were ticked, and forgets them when the question closes": [
+     1,
+     0
+    ],
+    "the start > says access_review_required at the box and shows the people": [
+     1,
+     0
+    ],
+    "the start > promises no access to people who are gone: the preview does not say who has an account": [
+     1,
+     0
+    ],
+    "the start > says of one person who is gone that an erased one does not come back": [
+     1,
+     0
+    ],
+    "the start > says of a finished restore exactly who got their access back": [
+     1,
+     0
+    ],
+    "the start > says preview_required at the preview": [
+     1,
+     0
+    ],
+    "the start > says preview_expired at the preview": [
+     1,
+     0
+    ],
+    "the start > says at_too_old at the preview": [
+     1,
+     0
+    ],
+    "the start > says source_unavailable at the preview": [
+     1,
+     0
+    ],
+    "the start > says subdomain_mismatch at its field and reads the customer again": [
+     1,
+     0
+    ],
+    "the start > links the run that is not finished": [
+     1,
+     0
+    ],
+    "the start > after a lost answer says that it is not known, and reads the past runs again": [
+     1,
+     0
+    ],
+    "the start > leaves who went to another tab in the meantime where they are": [
+     1,
+     0
+    ],
+    "the start > turns the tab to \"switched off\" when restoring was switched off since": [
+     1,
+     0
+    ],
+    "the progress > is the same after a reload, and shows no share of the work": [
+     1,
+     0
+    ],
+    "the progress > is read every 3 s, not in a hidden window, until the run ends": [
+     1,
+     0
+    ],
+    "the progress > is read once when the run is done": [
+     1,
+     0
+    ],
+    "the progress > is read once when the run is failed": [
+     1,
+     0
+    ],
+    "the progress > is read once when the run is cancelled": [
+     1,
+     0
+    ],
+    "the progress > is read once when the run is needs_command": [
+     1,
+     0
+    ],
+    "the progress > keeps the last answer when a read fails, says so, and goes on reading": [
+     1,
+     0
+    ],
+    "the progress > names the command that the operator runs, and can be read again": [
+     1,
+     0
+    ],
+    "the progress > says why a run failed, and what else the check found": [
+     1,
+     0
+    ],
+    "restoring switched off while the run is watched > a read that is refused so leaves the last phase, and all reading stops": [
+     1,
+     0
+    ],
+    "restoring switched off while the run is watched > a cancel that is refused so does the same": [
+     1,
+     0
+    ],
+    "restoring switched off while the run is watched > a refused cancel stops the reading also while the customer cannot be read": [
+     1,
+     0
+    ],
+    "restoring switched off while the run is watched > goes on once restoring is allowed again": [
+     1,
+     0
+    ],
+    "restoring switched off while the run is watched > does not ask an open question again by itself once it can be read": [
+     1,
+     0
+    ],
+    "restoring switched off while the run is watched > can be read again when the customer is allowed after all": [
+     1,
+     0
+    ],
+    "the cancel > of a run that is requested is offered 1 time(s)": [
+     1,
+     0
+    ],
+    "the cancel > of a run that is snapshot is offered 1 time(s)": [
+     1,
+     0
+    ],
+    "the cancel > of a run that is checking is offered 1 time(s)": [
+     1,
+     0
+    ],
+    "the cancel > of a run that is counting is offered 1 time(s)": [
+     1,
+     0
+    ],
+    "the cancel > of a run that is staging is offered 1 time(s)": [
+     1,
+     0
+    ],
+    "the cancel > of a run that is swapping is offered 0 time(s)": [
+     1,
+     0
+    ],
+    "the cancel > of a run that is auth is offered 0 time(s)": [
+     1,
+     0
+    ],
+    "the cancel > of a run that is finishing is offered 0 time(s)": [
+     1,
+     0
+    ],
+    "the cancel > of a run that is needs_command is offered 0 time(s)": [
+     1,
+     0
+    ],
+    "the cancel > of a run that is done is offered 0 time(s)": [
+     1,
+     0
+    ],
+    "the cancel > of a run that is failed is offered 0 time(s)": [
+     1,
+     0
+    ],
+    "the cancel > of a run that is cancelled is offered 0 time(s)": [
+     1,
+     0
+    ],
+    "the cancel > is not offered to a reader": [
+     1,
+     0
+    ],
+    "the cancel > asks with the name, sends one call and shows the answer of the server": [
+     1,
+     0
+    ],
+    "the cancel > is not overwritten by a read that began before it": [
+     1,
+     0
+    ],
+    "the cancel > shows another state when the server answers one": [
+     1,
+     0
+    ],
+    "the cancel > that comes too late says so (exchanging) and reads the state": [
+     1,
+     0
+    ],
+    "the cancel > that comes too late says so (tooLate) and reads the state": [
+     2,
+     0
+    ],
+    "the cancel > no longer says that the data is being exchanged once it is": [
+     1,
+     0
+    ],
+    "the cancel > without an answer keeps the question, unless the run has ended": [
+     1,
+     0
+    ],
+    "the cancel > leaves the focus on the run when the button goes away by itself": [
+     1,
+     0
+    ],
+    "the past runs > stand with moment, kind and state, without a name, and load more": [
+     1,
+     0
+    ],
+    "the past runs > says that there are none, that they cannot be read, and that the answer is old": [
+     1,
+     0
+    ],
+    "the past runs > opens one, which takes the focus and is marked": [
+     1,
+     0
+    ],
+    "the past runs > are read again when the watched run moves on": [
+     1,
+     0
+    ],
+    "the past runs > the opened run says who asked: you": [
+     1,
+     0
+    ],
+    "the past runs > the opened run says who asked: a name": [
+     1,
+     0
+    ],
+    "the past runs > the opened run says who asked: a colleague": [
+     1,
+     0
+    ],
+    "the undo point > fills the form to the second and sends nothing; then a preview is asked as always": [
+     1,
+     0
+    ],
+    "the undo point > takes away what was refused about the moment before": [
+     1,
+     0
+    ],
+    "the undo point > keeps a filled moment of the second doubled hour, and what is typed counts after it": [
+     1,
+     0
+    ],
+    "the undo point > is not there for a preview": [
+     1,
+     0
+    ],
+    "the undo point > is not there for a run without the point": [
+     1,
+     0
+    ],
+    "the undo point > is not there for a run that is not finished": [
+     1,
+     0
+    ],
+    "the undo point > is shown without the button to a reader": [
+     1,
+     0
+    ],
+    "the undo point > knows seconds in the fields and in both zones": [
+     1,
+     0
+    ],
+    "the undo point > says a moment once in a zone that is UTC, and twice in another one": [
+     1,
+     0
+    ],
+    "somebody else signed in since, in another tab > no restore is started as theirs": [
+     1,
+     0
+    ],
+    "somebody else signed in since, in another tab > no run is cancelled as theirs": [
+     1,
+     0
+    ],
+    "on the real client > starts a restore": [
+     1,
+     0
+    ],
+    "on the real client > cancels a run": [
+     1,
+     0
+    ],
+    "on the real client > asks for the preview that undoes a restore": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/admin/test/tenant-restore-start.test.tsx": {
+   "tests": 83,
+   "skipped": 0,
+   "names": {
+    "what the server does, as its files stand > it refuses a preview and a start with these codes and no others": [
+     1,
+     0
+    ],
+    "what the server does, as its files stand > it names these fields": [
+     1,
+     0
+    ],
+    "what the server does, as its files stand > its report has these parts, each shown or left out for a reason": [
+     1,
+     0
+    ],
+    "what the server does, as its files stand > asks for a confirmation of access by the rule of this page": [
+     1,
+     0
+    ],
+    "what the server does, as its files stand > asks for a choice about deleted things by the rule of this page": [
+     1,
+     0
+    ],
+    "what was deleted since > nothing: what is sent": [
+     1,
+     0
+    ],
+    "what was deleted since > records, they stay: what is sent": [
+     1,
+     0
+    ],
+    "what was deleted since > records, they come back: what is sent": [
+     1,
+     0
+    ],
+    "what was deleted since > a comment, it stays: what is sent": [
+     1,
+     0
+    ],
+    "what was deleted since > a comment, it comes back: what is sent": [
+     1,
+     0
+    ],
+    "what was deleted since > files alone: what is sent": [
+     1,
+     0
+    ],
+    "what was deleted since > records and a file, the records stay: what is sent": [
+     1,
+     0
+    ],
+    "what was deleted since > records and a file, all come back: what is sent": [
+     1,
+     0
+    ],
+    "what was deleted since > more than the list holds, they stay: what is sent": [
+     1,
+     0
+    ],
+    "what was deleted since > sends nothing without the choice, marks it, and then without the tick for the files": [
+     1,
+     0
+    ],
+    "what was deleted since > forgets the choice when the question closes": [
+     1,
+     0
+    ],
+    "what was deleted since > says how much of what, that nobody knows who deleted it, and what each choice does": [
+     1,
+     0
+    ],
+    "what was deleted since > never says that files can stay deleted": [
+     1,
+     0
+    ],
+    "what was deleted since > asks for what the preview does not know, as if there was some": [
+     1,
+     0
+    ],
+    "what was deleted since > is not started from a preview that the server refuses whatever is chosen": [
+     1,
+     0
+    ],
+    "whose access changes > says \"nobody\" only when the server says nobody and nothing": [
+     1,
+     0
+    ],
+    "whose access changes > membersRemoved is not nobody, and is confirmed only where the server asks": [
+     1,
+     0
+    ],
+    "whose access changes > membersNotRestored is not nobody, and is confirmed only where the server asks": [
+     1,
+     0
+    ],
+    "whose access changes > rolesLowered is not nobody, and is confirmed only where the server asks": [
+     1,
+     0
+    ],
+    "whose access changes > rolesKeptLive is not nobody, and is confirmed only where the server asks": [
+     1,
+     0
+    ],
+    "whose access changes > invitationsRemoved is not nobody, and is confirmed only where the server asks": [
+     1,
+     0
+    ],
+    "whose access changes > tenantRolesChanged is not nobody, and is confirmed only where the server asks": [
+     1,
+     0
+    ],
+    "whose access changes > roleDefinitionsChanged is not nobody, and is confirmed only where the server asks": [
+     1,
+     0
+    ],
+    "whose access changes > orgUnitsChanged is not nobody, and is confirmed only where the server asks": [
+     1,
+     0
+    ],
+    "whose access changes > configAccessChanged is not nobody, and is confirmed only where the server asks": [
+     1,
+     0
+    ],
+    "whose access changes > counts the public links that end": [
+     1,
+     0
+    ],
+    "whose access changes > says what a preview leaves out": [
+     1,
+     0
+    ],
+    "whose access changes > names them, and sends the confirmation only when it was ticked": [
+     1,
+     0
+    ],
+    "whose access changes > shows ids to who may not read the configuration": [
+     1,
+     0
+    ],
+    "whose access changes > names exactly who gets access back, once that is ticked": [
+     1,
+     0
+    ],
+    "a refused start > says invalid_id (VALIDATION at previewRunId) in words of its own": [
+     1,
+     0
+    ],
+    "a refused start > says preview_required (VALIDATION at previewRunId) in words of its own": [
+     1,
+     0
+    ],
+    "a refused start > says preview_expired (VALIDATION at previewRunId) in words of its own": [
+     1,
+     0
+    ],
+    "a refused start > says preview_used (VALIDATION at previewRunId) in words of its own": [
+     1,
+     0
+    ],
+    "a refused start > says subdomain_mismatch (VALIDATION at confirmSubdomain) in words of its own": [
+     1,
+     0
+    ],
+    "a refused start > says access_review_required (VALIDATION at confirmAccessChanges) in words of its own": [
+     1,
+     0
+    ],
+    "a refused start > says deleted_review_required (VALIDATION at confirmDeleted) in words of its own": [
+     1,
+     0
+    ],
+    "a refused start > says keep_deleted_unknown (VALIDATION at keepDeleted) in words of its own": [
+     1,
+     0
+    ],
+    "a refused start > says at_too_old (VALIDATION at at) in words of its own": [
+     1,
+     0
+    ],
+    "a refused start > says source_unavailable (VALIDATION at at) in words of its own": [
+     1,
+     0
+    ],
+    "a refused start > says tenant_not_found (NOT_FOUND at null) in words of its own": [
+     1,
+     0
+    ],
+    "a refused start > says other_region (CONFLICT at null) in words of its own": [
+     1,
+     0
+    ],
+    "a refused start > says lifecycle_operation_open (CONFLICT at null) in words of its own": [
+     1,
+     0
+    ],
+    "a refused start > says run_open (CONFLICT at null) in words of its own": [
+     1,
+     0
+    ],
+    "a refused start > says deletion_begun (CONFLICT at null) in words of its own": [
+     1,
+     0
+    ],
+    "a refused start > never points at the field confirmDeleted that is not there": [
+     1,
+     0
+    ],
+    "a refused start > never points at the field confirmAccessChanges that is not there": [
+     1,
+     0
+    ],
+    "a refused start > never points at the field brandNew that is not there": [
+     1,
+     0
+    ],
+    "a refused start > marks the tick for the files where nothing else is asked": [
+     1,
+     0
+    ],
+    "a refused start > says a new reason": [
+     1,
+     0
+    ],
+    "a refused start > says a new issue of the preview": [
+     1,
+     0
+    ],
+    "a refused start > says a moving customer": [
+     1,
+     0
+    ],
+    "a refused start > says too many requests": [
+     1,
+     0
+    ],
+    "a refused start > says no permission": [
+     1,
+     0
+    ],
+    "a refused start > says a fault of the server": [
+     1,
+     0
+    ],
+    "a refused start > is sent once for two clicks, with the choice": [
+     1,
+     0
+    ],
+    "a refused start > is not sent as somebody else, whose choice it was not": [
+     1,
+     0
+    ],
+    "a refused preview > says invalid_id (VALIDATION at tenantId) in words of its own": [
+     1,
+     0
+    ],
+    "a refused preview > says invalid_time (VALIDATION at at) in words of its own": [
+     1,
+     0
+    ],
+    "a refused preview > says reason_length (VALIDATION at reason) in words of its own": [
+     1,
+     0
+    ],
+    "a refused preview > says at_in_future (VALIDATION at at) in words of its own": [
+     1,
+     0
+    ],
+    "a refused preview > says at_too_old (VALIDATION at at) in words of its own": [
+     1,
+     0
+    ],
+    "a refused preview > says source_unavailable (VALIDATION at at) in words of its own": [
+     1,
+     0
+    ],
+    "a refused preview > says tenant_not_found (NOT_FOUND at null) in words of its own": [
+     1,
+     0
+    ],
+    "a refused preview > says other_region (CONFLICT at null) in words of its own": [
+     1,
+     0
+    ],
+    "a refused preview > says run_open (CONFLICT at null) in words of its own": [
+     1,
+     0
+    ],
+    "a refused preview > says deletion_begun (CONFLICT at null) in words of its own": [
+     1,
+     0
+    ],
+    "a refused preview > names a code without words": [
+     1,
+     0
+    ],
+    "a refused preview > names a fault": [
+     1,
+     0
+    ],
+    "the report > shows every member of a preview, what is deleted and whose access first": [
+     1,
+     0
+    ],
+    "the report > says \"none\" of a report that found nothing": [
+     1,
+     0
+    ],
+    "the report > says nothing of what an old run did not count": [
+     1,
+     0
+    ],
+    "the report > says after the exchange what stayed deleted, what was done, and what is left to do": [
+     1,
+     0
+    ],
+    "the report > asks nothing more about deleted things once the restore was started": [
+     1,
+     0
+    ],
+    "the report > lists the first ids of very many and says how many are left out": [
+     1,
+     0
+    ],
+    "the report > reads nothing into parts of another form": [
+     1,
+     0
+    ],
+    "a restore that failed > names what the preview had not shown": [
+     1,
+     0
+    ],
+    "a restore that failed > has words for every code that a run can end with": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/admin/test/tenant-restore.test.tsx": {
+   "tests": 60,
+   "skipped": 0,
+   "names": {
+    "the switch > is allowed and stopped again, each asked with the customer’s name": [
+     1,
+     0
+    ],
+    "the switch > is absent without plans.write, and one line says who may": [
+     1,
+     0
+    ],
+    "the switch > offers no stop when the plan gives the feature": [
+     1,
+     0
+    ],
+    "the switch > one call for two clicks on the answer": [
+     1,
+     0
+    ],
+    "somebody else signed in since, in another tab > allow is not sent as theirs": [
+     1,
+     0
+    ],
+    "somebody else signed in since, in another tab > stop is not sent as theirs": [
+     1,
+     0
+    ],
+    "somebody else signed in since, in another tab > the preview is not asked for as theirs, with the reason that the first one typed": [
+     1,
+     0
+    ],
+    "the guard of \"Stop allowing\" > does not offer it while the newest run is requested": [
+     1,
+     0
+    ],
+    "the guard of \"Stop allowing\" > does not offer it while the newest run is counting": [
+     1,
+     0
+    ],
+    "the guard of \"Stop allowing\" > does not offer it while the newest run is swapping": [
+     1,
+     0
+    ],
+    "the guard of \"Stop allowing\" > does not offer it while the newest run is needs_command": [
+     1,
+     0
+    ],
+    "the guard of \"Stop allowing\" > offers it after a done run": [
+     1,
+     0
+    ],
+    "the guard of \"Stop allowing\" > offers it after a failed run": [
+     1,
+     0
+    ],
+    "the guard of \"Stop allowing\" > offers it after a cancelled run": [
+     1,
+     0
+    ],
+    "the guard of \"Stop allowing\" > does not offer it when the runs cannot be read": [
+     1,
+     0
+    ],
+    "the guard of \"Stop allowing\" > turns the tab to \"switched off\" when the runs answer so": [
+     1,
+     0
+    ],
+    "the guard of \"Stop allowing\" > sends nothing when a run began since it was offered": [
+     1,
+     0
+    ],
+    "the guard of \"Stop allowing\" > sends nothing when the read fails since it was offered": [
+     1,
+     0
+    ],
+    "restoring switched off > after a reload with ?run= calls no tenantRestore and shows the audit log": [
+     1,
+     0
+    ],
+    "restoring switched off > says that the log names none": [
+     1,
+     0
+    ],
+    "restoring switched off > links the audit tab when there are more than 50 entries": [
+     1,
+     0
+    ],
+    "restoring switched off > says that the log could not be read, and tries again": [
+     1,
+     0
+    ],
+    "restoring switched off > does not trust an older answer that says allowed": [
+     1,
+     0
+    ],
+    "restoring switched off > does not trust an older answer that says switched off": [
+     1,
+     0
+    ],
+    "restoring switched off > without audit.read reads nothing and says who can": [
+     1,
+     0
+    ],
+    "restoring switched off > reads the audit log not at all while restoring is allowed": [
+     1,
+     0
+    ],
+    "restoring switched off > keeps one line per run, the newest entry, the opened one first": [
+     1,
+     0
+    ],
+    "restoring switched off > shows an action it has no words for as it is": [
+     1,
+     0
+    ],
+    "the moment > knows both changes of summer time": [
+     1,
+     0
+    ],
+    "the moment > reckons in UTC when the browser does not know its zone": [
+     1,
+     0
+    ],
+    "the moment > shows the UTC time beside a doubled hour and refuses a skipped one": [
+     1,
+     0
+    ],
+    "the moment > sends nothing for a form left untouched or a reason out of bounds": [
+     1,
+     0
+    ],
+    "the moment > says the refusal of at: at_in_future at its field": [
+     1,
+     0
+    ],
+    "the moment > says the refusal of at: at_too_old at its field": [
+     1,
+     0
+    ],
+    "the moment > says the refusal of at: invalid_time at its field": [
+     1,
+     0
+    ],
+    "the moment > says the refusal of at: source_unavailable at its field": [
+     1,
+     0
+    ],
+    "the moment > says the refusal of reason: reason_length at its field": [
+     1,
+     0
+    ],
+    "the moment > links the run that is not finished": [
+     1,
+     0
+    ],
+    "the moment > says that restoring is not allowed, and shows the tab switched off": [
+     1,
+     0
+    ],
+    "the preview > is asked with the name, says that nothing changes, and sends the reason": [
+     1,
+     0
+    ],
+    "the preview > is not offered with tenants.read alone, past runs can be read": [
+     1,
+     0
+    ],
+    "the run of the address > reads an open run again and shows its report once it is done": [
+     1,
+     0
+    ],
+    "the run of the address > says why a run failed and shows no report": [
+     1,
+     0
+    ],
+    "the run of the address > does not show the run of another customer": [
+     1,
+     0
+    ],
+    "the run of the address > turns the tab to \"switched off\" when the run answers so": [
+     1,
+     0
+    ],
+    "the run of the address > says that a run cannot be read": [
+     1,
+     0
+    ],
+    "the run of the address > after NOT_FOUND reads the run 1 time(s)": [
+     1,
+     0
+    ],
+    "the run of the address > after VALIDATION reads the run 1 time(s)": [
+     1,
+     0
+    ],
+    "the run of the address > after INTERNAL_SERVER_ERROR reads the run 2 time(s)": [
+     1,
+     0
+    ],
+    "the run of the address > names a record type with config.edit by name": [
+     1,
+     0
+    ],
+    "the run of the address > names a record type without it by the short id": [
+     1,
+     0
+    ],
+    "the report > says every sentence with the numbers of the server": [
+     1,
+     0
+    ],
+    "the report > says \"None\" for every part that is zero, and that files were not checked": [
+     1,
+     0
+    ],
+    "the report > leaves out what the server did not send": [
+     1,
+     0
+    ],
+    "the report > puts the tables whose rows go or come back before the unchanged ones": [
+     1,
+     0
+    ],
+    "the report > says of the counters in a preview that they keep the larger number": [
+     1,
+     0
+    ],
+    "the report > says of the counters in a finished restore that they keep the larger number": [
+     1,
+     0
+    ],
+    "the report > folds long lists with their number": [
+     1,
+     0
+    ],
+    "on the real client > allows and stops restoring": [
+     1,
+     0
+    ],
+    "on the real client > asks for a preview": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/admin/test/tenants-health.test.tsx": {
+   "tests": 16,
+   "skipped": 0,
+   "names": {
+    "the figures above the list > shows the counts, the alerts, the oldest measurement and the last check, with their links": [
+     1,
+     0
+    ],
+    "the figures above the list > sets the filter at a click on a figure, and asks the figures only once": [
+     1,
+     0
+    ],
+    "the figures above the list > asks nothing of the fleet without fleet.read": [
+     1,
+     0
+    ],
+    "the figures above the list > leaves the list alone while the figures load and when they fail": [
+     1,
+     0
+    ],
+    "the figures above the list > leaves the list alone when the code of the figures cannot be loaded": [
+     1,
+     0
+    ],
+    "the figures above the list > says it when there is no customer yet": [
+     1,
+     0
+    ],
+    "the figures above the list > marks a failed isolation check with a word": [
+     1,
+     0
+    ],
+    "health in the list > says the health of each row in words, also beside the name for a phone": [
+     1,
+     0
+    ],
+    "health in the list > sends the health filter to the server, keeps it in the address and on the next page, and clears it": [
+     1,
+     0
+    ],
+    "health in the list > keeps the focus at the list when the last or the first page disables the button": [
+     1,
+     0
+    ],
+    "health in the list > has the title that takes the focus when nothing else on the page can": [
+     1,
+     0
+    ],
+    "health in the list > leaves the focus at \"Next page\" while there is one": [
+     1,
+     0
+    ],
+    "health in the list > reads the filter from the address and counts any other value as none": [
+     1,
+     0
+    ],
+    "the states of the list > says that it loads, and counts nothing before the answer": [
+     1,
+     0
+    ],
+    "the states of the list > never tells a failed read as no customer in trouble, and asks again": [
+     1,
+     0
+    ],
+    "the states of the list > says that the role may not see the list, without a way to ask again": [
      1,
      0
     ]
@@ -4072,6 +6732,568 @@
      0
     ],
     "the plan the review shows > is not replaced while the screen is open, and is asked again on a later visit": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/admin/test/wave.test.tsx": {
+   "tests": 20,
+   "skipped": 0,
+   "names": {
+    "the report of one upgrade in waves > while planning counts who was looked at, shows no total, and reads again every 5 s": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > reads the customers again when the state has changed, also without its clock": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > says of a ready upgrade who gets what, with the waves and the counts per state": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > says of an empty upgrade that nobody needs the version, or that nobody can have it": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > gives each code its words, shows an unknown one as it is, and every issue at its place": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > has words for every kind of issue of a configuration": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > shows a failed customer with its message and says it is not tried again": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > keeps the filter by state and wave in the address and asks the server with it": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > reads only a state and a wave the server knows from the address": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > loads more customers after those shown, each once": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > says that more customers could not be loaded, keeps those shown and asks again": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > asks for no state or wave the server refuses, and keeps a wave that the upgrade lacks": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > says while planning that nobody has been looked at yet": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > says that a later read failed while the old answer stays": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > takes the old answer away when a later read is refused, and says so": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > says that the customers or the upgrade could not be loaded, and loads them again": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > says of NOT_FOUND that there is no such upgrade": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > says of VALIDATION that there is no such upgrade": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > asks nothing of the upgrade without upgrades.run": [
+     1,
+     0
+    ],
+    "the report of one upgrade in waves > shows the template by its id without templates.read, and says why": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/admin/test/waves-control.test.tsx": {
+   "tests": 82,
+   "skipped": 0,
+   "names": {
+    "phasesOfRollout > planning": [
+     1,
+     0
+    ],
+    "phasesOfRollout > ready": [
+     1,
+     0
+    ],
+    "phasesOfRollout > empty": [
+     1,
+     0
+    ],
+    "phasesOfRollout > running": [
+     1,
+     0
+    ],
+    "phasesOfRollout > paused by staff": [
+     1,
+     0
+    ],
+    "phasesOfRollout > done": [
+     1,
+     0
+    ],
+    "phasesOfRollout > cancelled in a wave": [
+     1,
+     0
+    ],
+    "phasesOfRollout > cancelled before the start": [
+     1,
+     0
+    ],
+    "phasesOfRollout > cancelled while planning": [
+     1,
+     0
+    ],
+    "phasesOfRollout > watching a wave": [
+     1,
+     0
+    ],
+    "phasesOfRollout > gives a wave the numbers and the time of the server, and until when it is watched": [
+     1,
+     0
+    ],
+    "phasesOfRollout > says of a check that stopped the waves what it found: wave_failures": [
+     1,
+     0
+    ],
+    "phasesOfRollout > says of a check that stopped the waves what it found: job_failures": [
+     1,
+     0
+    ],
+    "phasesOfRollout > says of a check that stopped the waves what it found: errors": [
+     1,
+     0
+    ],
+    "phasesOfRollout > names every reason, and says that the waves went on, once they are past the check": [
+     1,
+     0
+    ],
+    "phasesOfRollout > does not say that anybody went on when the upgrade was cancelled at the failed check": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > are offered in the state planning as the server takes them": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > are offered in the state ready as the server takes them": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > are offered in the state running as the server takes them": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > are offered in the state paused as the server takes them": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > are offered in the state empty as the server takes them": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > are offered in the state done as the server takes them": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > are offered in the state cancelled as the server takes them": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > start asks with template, version, customers and ten names, then calls once": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > pause asks with template, version, customers and ten names, then calls once": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > resume asks with template, version, customers and ten names, then calls once": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > cancel asks with template, version, customers and ten names, then calls once": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > start calls nothing when the question is left": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > pause calls nothing when the question is left": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > resume calls nothing when the question is left": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > cancel calls nothing when the question is left": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > start says not_ready, reads the state again and shows it": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > pause says not_running, reads the state again and shows it": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > resume says not_paused, reads the state again and shows it": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > cancel says not_open, reads the state again and shows it": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > start is not sent as somebody else": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > pause is not sent as somebody else": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > resume is not sent as somebody else": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > cancel is not sent as somebody else": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > keeps the question with what went wrong, and can be asked again": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > refuses the words of the server and too long a text as reason of a pause": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > says before going on what the check found and that going on accepts it": [
+     1,
+     0
+    ],
+    "start, pause, resume and cancel > can stop but not start while the customers cannot be read": [
+     1,
+     0
+    ],
+    "the progress on the page > is read again every 5 s while ready, not in a hidden window, until it ends": [
+     1,
+     0
+    ],
+    "the progress on the page > is read again every 5 s while running, not in a hidden window, until it ends": [
+     1,
+     0
+    ],
+    "the progress on the page > is read again every 5 s while paused, not in a hidden window, until it ends": [
+     1,
+     0
+    ],
+    "the progress on the page > is read once when done": [
+     1,
+     0
+    ],
+    "the progress on the page > is read once when cancelled": [
+     1,
+     0
+    ],
+    "the progress on the page > is read once when empty": [
+     1,
+     0
+    ],
+    "the progress on the page > reads the customers again when their counts have changed": [
+     1,
+     0
+    ],
+    "the progress on the page > keeps the last answer when a read fails, and says so": [
+     1,
+     0
+    ],
+    "the progress on the page > says how the server works, and shows no percentage, estimate or moving bar": [
+     1,
+     0
+    ],
+    "the progress on the page > offers to read again after a cancel that left customers being upgraded": [
+     1,
+     0
+    ],
+    "taking back > is offered when the server would do it: ready": [
+     1,
+     0
+    ],
+    "taking back > is offered when the server would do it: running": [
+     1,
+     0
+    ],
+    "taking back > is offered when the server would do it: paused": [
+     1,
+     0
+    ],
+    "taking back > is offered when the server would do it: cancelled": [
+     1,
+     0
+    ],
+    "taking back > is offered when the server would do it: done": [
+     1,
+     0
+    ],
+    "taking back > is offered when the server would do it: done with nobody left": [
+     1,
+     0
+    ],
+    "taking back > takes back all 50 good ones behind 100 refused, in two calls, each refusal said once": [
+     1,
+     0
+    ],
+    "taking back > has nothing chosen beforehand, and does not turn a choice into everybody afterwards": [
+     1,
+     0
+    ],
+    "taking back > takes wave 0 back by the ids of its customers and never names the wave": [
+     1,
+     0
+    ],
+    "taking back > keeps the customers to choose among when a later read fails, and takes them away when it is refused": [
+     1,
+     0
+    ],
+    "taking back > takes back only the chosen customers": [
+     1,
+     0
+    ],
+    "taking back > repeats a busy call three times 10 s apart, then says what is left": [
+     1,
+     0
+    ],
+    "taking back > stops at rollout_running, says so and reads the state again": [
+     1,
+     0
+    ],
+    "taking back > stops at a lost answer, says so and reads the state again": [
+     1,
+     0
+    ],
+    "taking back > stops after the call under way when the page is closed; a new visit finds the rest": [
+     1,
+     0
+    ],
+    "taking back > says further customers that could not be loaded at the button alone": [
+     1,
+     0
+    ],
+    "taking back > takes nobody back as somebody else who signs in during it": [
+     1,
+     0
+    ],
+    "taking back > stops when it cannot be read who is signed in, and says what is left": [
+     1,
+     0
+    ],
+    "taking back > can be stopped after the call under way, and offers no other action meanwhile": [
+     1,
+     0
+    ],
+    "takeBack > names 250 customers in three calls, one after another, none twice": [
+     1,
+     0
+    ],
+    "takeBack > calls nothing when the customers cannot be read, or there is none": [
+     1,
+     0
+    ],
+    "takeBack > goes on after a busy call that then goes through, and stops while it waits": [
+     1,
+     0
+    ],
+    "takeBack > asks before each call who is signed in, and sends none after a stop during that": [
+     1,
+     0
+    ],
+    "the actions on the real client > start sends its request and says so": [
+     1,
+     0
+    ],
+    "the actions on the real client > pause sends its request and says so": [
+     1,
+     0
+    ],
+    "the actions on the real client > resume sends its request and says so": [
+     1,
+     0
+    ],
+    "the actions on the real client > cancel sends its request and says so": [
+     1,
+     0
+    ],
+    "the actions on the real client > take back sends the ids and says how many": [
+     1,
+     0
+    ],
+    "the actions on the real client > says a conflict that came over the wire": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/admin/test/waves.test.tsx": {
+   "tests": 34,
+   "skipped": 0,
+   "names": {
+    "the list of upgrades in waves > says each state in words, for whom, the wave, and who made it": [
+     1,
+     0
+    ],
+    "the list of upgrades in waves > names a colleague for a reader without staff.manage and asks for no staff list": [
+     1,
+     0
+    ],
+    "the list of upgrades in waves > keeps the filter by state in the address": [
+     1,
+     0
+    ],
+    "the list of upgrades in waves > loads more": [
+     1,
+     0
+    ],
+    "the list of upgrades in waves > says a further page that failed at its button alone": [
+     1,
+     0
+    ],
+    "the list of upgrades in waves > says that it loads, and that it failed with a way to try again": [
+     1,
+     0
+    ],
+    "the list of upgrades in waves > has the tabs of \"Upgrades\" at 44 px on a phone": [
+     1,
+     0
+    ],
+    "the list of upgrades in waves > stands as tabs over \"Upgrades\", also over its refusal": [
+     1,
+     0
+    ],
+    "the list of upgrades in waves > offers \"In waves\" on \"Upgrades\" with upgrades.run": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > starts with the defaults and sends them": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > holds each limit at its field and sends nothing": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > takes the limits themselves": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > adds and removes sizes, 1 to 10, and sends the note without its spaces": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > takes some plans, and asks for them only then": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > counts a region, takes one with customers and refuses one without": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > takes chosen customers found by search": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > leaves customers out, and takes one back": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > names the upgrade that is already open and links it": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > shows the refusals of the server at their fields": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > says that nothing was saved for a refusal of no field": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > is filled in by the address and creates nothing by that": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > does not put another version for one of the address that is not published": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > sends once on two clicks in one turn": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > sends nothing more once it was created, while the form is still drawn": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > is not made in the name of somebody else who signed in since": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > sends nothing after Cancel, while the form fades out": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > leaves a person alone who went to another page before the answer came": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > keeps the focus in the form when the button that was pressed goes away": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > gives the focus back to the button, or to the title when the address opened it": [
+     1,
+     0
+    ],
+    "a new upgrade in waves > asks before it throws away what was typed, and opens empty again": [
+     1,
+     0
+    ],
+    "the permissions > asks nothing of rollouts without upgrades.run, and says why": [
+     1,
+     0
+    ],
+    "the permissions > shows the template by its id and offers no form without templates.read": [
+     1,
+     0
+    ],
+    "the permissions > has a form for everybody only without tenants.read": [
+     1,
+     0
+    ],
+    "creating on the real client > sends the request and opens the new upgrade": [
      1,
      0
     ]
@@ -11675,6 +14897,10 @@
      1,
      0
     ],
+    "the list of modules > a module with a page of its own is not listed, also when it is the only one": [
+     1,
+     0
+    ],
     "the list of modules > loading: says so while the list is on its way": [
      1,
      0
@@ -11975,23 +15201,19 @@
      1,
      0
     ],
-    "without the feature > the list is not found and calls no module setting, from the page and its loader": [
-     1,
-     0
-    ],
-    "without the feature > a module is not found and calls no module setting, from the page and its loader": [
-     1,
-     0
-    ],
-    "the list of modules > a module with a page of its own is not listed, also when it is the only one": [
-     1,
-     0
-    ],
     "a module with a page of its own > its address leads to that page: nothing is drawn or asked, from the page and its loader": [
      1,
      0
     ],
     "a module with a page of its own > a name that every object has is a module like any other": [
+     1,
+     0
+    ],
+    "without the feature > the list is not found and calls no module setting, from the page and its loader": [
+     1,
+     0
+    ],
+    "without the feature > a module is not found and calls no module setting, from the page and its loader": [
      1,
      0
     ]
@@ -16878,6 +20100,136 @@
      0
     ],
     "the catalogs > draw the page in the test language": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/workspace/test/app-files.test.ts": {
+   "tests": 6,
+   "skipped": 0,
+   "names": {
+    "the Vite configuration > serves the catalogs with the client’s own plugin, which writes en.json into the build": [
+     1,
+     0
+    ],
+    "the Vite configuration > has the constants the client app reads, no service worker, and no plugin that makes one": [
+     1,
+     0
+    ],
+    "the Vite configuration > fails with a clear message when the client has no such plugin": [
+     1,
+     0
+    ],
+    "the files > src holds no code of its own beside the start, the entry and the mark": [
+     1,
+     0
+    ],
+    "the files > index.html links no manifest": [
+     1,
+     0
+    ],
+    "the files > vercel.json sends the client’s headers without camera, microphone, media, service worker and website chat": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/workspace/test/server.test.ts": {
+   "tests": 13,
+   "skipped": 0,
+   "names": {
+    "without its names > neither: every path answers 503 workspace-not-configured, at every host": [
+     1,
+     0
+    ],
+    "without its names > WORKSPACE_HOST missing: every path answers 503 workspace-not-configured, at every host": [
+     1,
+     0
+    ],
+    "without its names > WORKSPACE_TENANT_HOST missing: every path answers 503 workspace-not-configured, at every host": [
+     1,
+     0
+    ],
+    "without its names > WORKSPACE_HOST blank: every path answers 503 workspace-not-configured, at every host": [
+     1,
+     0
+    ],
+    "without its names > WORKSPACE_TENANT_HOST blank: every path answers 503 workspace-not-configured, at every host": [
+     1,
+     0
+    ],
+    "with its names > every other hostname answers 404 on every path, and no answer names a host": [
+     1,
+     0
+    ],
+    "with its names > its own hostname is not refused": [
+     1,
+     0
+    ],
+    "with its names > https://work.example.test for one.ws.example.test is refused at the start": [
+     1,
+     0
+    ],
+    "with its names > work.example.test for one ws is refused at the start": [
+     1,
+     0
+    ],
+    "with its names > work.example.test for work.example.test is refused at the start": [
+     1,
+     0
+    ],
+    "with its names > app.erp.test for one.ws.example.test is refused at the start": [
+     1,
+     0
+    ],
+    "server/hosted.ts > a wrong sign-in configuration is refused when it loads, as in the client": [
+     1,
+     0
+    ],
+    "server/hosted.ts > is a listener that answers 503 without the names": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/workspace/test/style-sources.test.ts": {
+   "tests": 9,
+   "skipped": 0,
+   "names": {
+    "the style build of the staff workspace app > knows the packages the app draws with": [
+     1,
+     0
+    ],
+    "the style build of the staff workspace app > has every class of @erp/blocks": [
+     1,
+     0
+    ],
+    "the style build of the staff workspace app > has every class of @erp/blocks-staff": [
+     1,
+     0
+    ],
+    "the style build of the staff workspace app > has every class of @erp/builder": [
+     1,
+     0
+    ],
+    "the style build of the staff workspace app > has every class of @erp/client": [
+     1,
+     0
+    ],
+    "the style build of the staff workspace app > has every class of @erp/runtime": [
+     1,
+     0
+    ],
+    "the style build of the staff workspace app > has every class of @erp/ui": [
+     1,
+     0
+    ],
+    "the style build of the staff workspace app > misses classes when the client app is left out": [
+     1,
+     0
+    ],
+    "the style build of the staff workspace app > does not read a server package": [
      1,
      0
     ]
@@ -119222,10 +122574,10 @@
    }
   },
   "packages/api-contract-admin/test/contract.test.ts": {
-   "tests": 45,
+   "tests": 44,
    "skipped": 0,
    "names": {
-    "staff contract > has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, assistantSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers, payments and automations": [
+    "staff contract > has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, advertisingFunds, assistantSwitch, personalSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers, payments and automations": [
      1,
      0
     ],
@@ -119398,10 +122750,6 @@
      0
     ],
     "the automations group (TSI1S10) > write takes an object, and switch one of three scopes with the `rev` of its row": [
-     1,
-     0
-    ],
-    "staff contract > has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, advertisingFunds, assistantSwitch, personalSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers, payments and automations": [
      1,
      0
     ]
@@ -120180,7 +123528,7 @@
    }
   },
   "packages/api-contract/test/contract.test.ts": {
-   "tests": 20,
+   "tests": 19,
    "skipped": 0,
    "names": {
     "tenant contract > reads the table of ARCHITECTURE section 10": [
@@ -120215,7 +123563,7 @@
      1,
      0
     ],
-    "feature keys > has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal, portal.links and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the intake key intake.core, then the tenant payments key payments.tenant, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable, intake.airtable_token, intake.notion and intake.jobber, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, then the staff-only key lifecycle.auto_delete, then the period lock key finance.periods, then the voice key assistant.voice, then the import key intake.monday, then the document intake key intake.documents, then the share key assistant.share, then the import keys intake.google_sheets and intake.google_contacts, then the import key intake.microsoft_contacts, then the automation keys automations.trials and automations.replay, re-exported unchanged from @erp/config": [
+    "feature keys > has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal, portal.links and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the intake key intake.core, then the tenant payments key payments.tenant, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable, intake.airtable_token, intake.notion and intake.jobber, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, then the staff-only key lifecycle.auto_delete, then the period lock key finance.periods, then the voice key assistant.voice, then the import key intake.monday, then the document intake key intake.documents, then the share key assistant.share, then the import keys intake.google_sheets and intake.google_contacts, then the import key intake.microsoft_contacts, then the automation keys automations.trials and automations.replay, then the keys of the personal layer personal.layout, personal.fields, personal.pages and personal.share, then the website keys sites.core, sites.domains and sites.edit, re-exported unchanged from @erp/config": [
      1,
      0
     ],
@@ -120256,10 +123604,6 @@
      0
     ],
     "schemas > accepts each draft operation form": [
-     1,
-     0
-    ],
-    "feature keys > has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal, portal.links and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the intake key intake.core, then the tenant payments key payments.tenant, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable, intake.airtable_token, intake.notion and intake.jobber, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, then the staff-only key lifecycle.auto_delete, then the period lock key finance.periods, then the voice key assistant.voice, then the import key intake.monday, then the document intake key intake.documents, then the share key assistant.share, then the import keys intake.google_sheets and intake.google_contacts, then the import key intake.microsoft_contacts, then the automation keys automations.trials and automations.replay, then the keys of the personal layer personal.layout, personal.fields, personal.pages and personal.share, then the website keys sites.core, sites.domains and sites.edit, re-exported unchanged from @erp/config": [
      1,
      0
     ]
@@ -124444,6 +127788,256 @@
    "skipped": 0,
    "names": {
     "packages/automations/src > holds no body that is not built": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/blocks-staff/test/chart/metric-chart.test.tsx": {
+   "tests": 6,
+   "skipped": 0,
+   "names": {
+    "draws one bar per day, hidden from screen readers, in a figure named by its label": [
+     1,
+     0
+    ],
+    "shows a table equal to the points behind its button, and hides it again": [
+     1,
+     0
+    ],
+    "writes the values with the format given": [
+     1,
+     0
+    ],
+    "measures small, zero and negative values against the highest one": [
+     1,
+     0
+    ],
+    "says so when there is no point at all": [
+     1,
+     0
+    ],
+    "every built-in word comes from the catalog": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/blocks-staff/test/parts/parts.test.tsx": {
+   "tests": 12,
+   "skipped": 0,
+   "names": {
+    "the main entry, loaded at the start of the console, exports none of the parts": [
+     1,
+     0
+    ],
+    "HealthBadge > ok is told by \"Well\" and an icon": [
+     1,
+     0
+    ],
+    "HealthBadge > watch is told by \"To watch\" and an icon": [
+     1,
+     0
+    ],
+    "HealthBadge > bad is told by \"In trouble\" and an icon": [
+     1,
+     0
+    ],
+    "HealthBadge > unknown is told by \"Not measured yet\" and an icon": [
+     1,
+     0
+    ],
+    "HealthBadge > null is told by \"Not measured yet\" and an icon": [
+     1,
+     0
+    ],
+    "FigureStrip > is a named list with label, value and note": [
+     1,
+     0
+    ],
+    "FigureStrip > tells a tone by a word and an icon, and none where there is none": [
+     1,
+     0
+    ],
+    "FigureStrip > a figure with an address is one link with a full name": [
+     1,
+     0
+    ],
+    "FigureStrip > a plain click goes to onNavigate, also on the value inside the link": [
+     1,
+     0
+    ],
+    "FigureStrip > every other click is left to the browser": [
+     1,
+     0
+    ],
+    "FigureStrip > every built-in word comes from the catalog": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/blocks-staff/test/progress/phase-progress.test.tsx": {
+   "tests": 23,
+   "skipped": 0,
+   "names": {
+    "the phases > are an ordered list named by the title, in the order given": [
+     1,
+     0
+    ],
+    "the phases > planning tells its state by the word \"Done\" and a hidden icon": [
+     1,
+     0
+    ],
+    "the phases > wave_1 tells its state by the word \"Failed\" and a hidden icon": [
+     1,
+     0
+    ],
+    "the phases > wave_2 tells its state by the word \"In progress\" and a hidden icon": [
+     1,
+     0
+    ],
+    "the phases > wave_3 tells its state by the word \"Stopped\" and a hidden icon": [
+     1,
+     0
+    ],
+    "the phases > wave_4 tells its state by the word \"Skipped\" and a hidden icon": [
+     1,
+     0
+    ],
+    "the phases > finish tells its state by the word \"Waiting\" and a hidden icon": [
+     1,
+     0
+    ],
+    "the phases > have an icon of their own for each state": [
+     1,
+     0
+    ],
+    "the phases > mark the current one, once": [
+     1,
+     0
+    ],
+    "the phases > show counts only when given": [
+     1,
+     0
+    ],
+    "the phases > show the detail and the time in UTC, and no time when there is none": [
+     1,
+     0
+    ],
+    "the phases > may be none: that is said, and there is no empty list": [
+     1,
+     0
+    ],
+    "the state now > running is told by a word and an icon": [
+     1,
+     0
+    ],
+    "the state now > waiting is told by a word and an icon": [
+     1,
+     0
+    ],
+    "the state now > done is told by a word and an icon": [
+     1,
+     0
+    ],
+    "the state now > failed is told by a word and an icon": [
+     1,
+     0
+    ],
+    "the state now > cancelled is told by a word and an icon": [
+     1,
+     0
+    ],
+    "the state now > is announced when its text changes, and only then": [
+     1,
+     0
+    ],
+    "the reading > is told with its time in UTC, whatever offset the server wrote": [
+     1,
+     0
+    ],
+    "the reading > that failed is said beside the old answer": [
+     1,
+     0
+    ],
+    "in en > there is no percentage and no progress bar": [
+     1,
+     0
+    ],
+    "in ar-XB > there is no percentage and no progress bar": [
+     1,
+     0
+    ],
+    "every built-in word comes from the catalog": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/blocks-staff/test/workspace/imports.test.ts": {
+   "tests": 2,
+   "skipped": 0,
+   "names": {
+    "the imports of the workspace blocks > reach neither the marker, the index nor another entry of the console": [
+     1,
+     0
+    ],
+    "the imports of the workspace blocks > would refuse each of them": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/blocks-staff/test/workspace/note.test.tsx": {
+   "tests": 12,
+   "skipped": 0,
+   "names": {
+    "staffws.note > says the tone info in words": [
+     1,
+     0
+    ],
+    "staffws.note > says the tone warning in words": [
+     1,
+     0
+    ],
+    "staffws.note > a new note without text \"\" can still be seen": [
+     1,
+     0
+    ],
+    "staffws.note > a new note without text \"  \\n \" can still be seen": [
+     1,
+     0
+    ],
+    "staffws.note > keeps lines apart: headings and lists are drawn": [
+     1,
+     0
+    ],
+    "staffws.note > follows safe links only and never builds HTML from the text": [
+     1,
+     0
+    ],
+    "staffws.note > holds no word of its own outside the catalog": [
+     1,
+     0
+    ],
+    "staffws.note > takes 5,000 characters and refuses 5,001, and any other tone": [
+     1,
+     0
+    ],
+    "staffws.note > asks for both settings, so the form offers no empty tone": [
+     1,
+     0
+    ],
+    "staffws.note > is a block of the staff feature that reads nothing": [
+     1,
+     0
+    ],
+    "staffws.note > prints its tone as a word and then its text": [
+     1,
+     0
+    ],
+    "staffws.note > is registered once, and only where the staff blocks are": [
      1,
      0
     ]
@@ -180082,7 +183676,7 @@
    }
   },
   "packages/db/test/regions/role-safety.test.ts": {
-   "tests": 14,
+   "tests": 25,
    "skipped": 0,
    "names": {
     "a regional deployment > checks the sealed credential of the databases it serves, and none of another region": [
@@ -180094,6 +183688,10 @@
      0
     ],
     "a regional deployment > an unsafe role on one database is found although another one cannot be reached": [
+     1,
+     0
+    ],
+    "a regional deployment > an unsafe sealed credential is found although the platform cannot be reached": [
      1,
      0
     ],
@@ -180122,6 +183720,46 @@
      0
     ],
     "the control plane's deployment > refuses an unsafe role on main, on an id of region eu and on an id without a row": [
+     1,
+     0
+    ],
+    "the control plane's deployment > client: an unsafe role is found although the one before it cannot be reached": [
+     1,
+     0
+    ],
+    "the control plane's deployment > client: an unsafe role is found although the one after it cannot be reached": [
+     1,
+     0
+    ],
+    "the control plane's deployment > admin: an unsafe role is found although the one before it cannot be reached": [
+     1,
+     0
+    ],
+    "the control plane's deployment > admin: an unsafe role is found although the one after it cannot be reached": [
+     1,
+     0
+    ],
+    "the control plane's deployment > client: an unsafe role is told although a database takes the connection and says nothing": [
+     1,
+     0
+    ],
+    "the control plane's deployment > client: an unsafe role is told although a database lets the client in and answers no statement": [
+     1,
+     0
+    ],
+    "the control plane's deployment > admin: an unsafe role is told although a database takes the connection and says nothing": [
+     1,
+     0
+    ],
+    "the control plane's deployment > admin: an unsafe role is told although a database lets the client in and answers no statement": [
+     1,
+     0
+    ],
+    "the control plane's deployment > a database that refuses is said at once although another one hangs": [
+     1,
+     0
+    ],
+    "the control plane's deployment > when several cannot be reached, the first of them is said": [
      1,
      0
     ],
@@ -183556,7 +187194,7 @@
    }
   },
   "packages/db/test/tenant-tables.test.ts": {
-   "tests": 11,
+   "tests": 9,
    "skipped": 0,
    "names": {
     "TENANT_TABLES matches the catalog > every table of schema tenant in database main has an entry, every entry a table": [
@@ -183584,14 +187222,6 @@
      0
     ],
     "the kinds of design part 38, 2.4 > keeps the three payment tables (TWS9)": [
-     1,
-     0
-    ],
-    "the kinds of design part 38, 2.4 > keeps the change log and the feed epoch, 76 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1)": [
-     1,
-     0
-    ],
-    "the kinds of design part 38, 2.4 > has 65 restore, 71 keep, two counters, nine transient and seven guard": [
      1,
      0
     ],
@@ -436745,6 +440375,10 @@
      1,
      0
     ],
+    "tenant export and deletion > exports and deletes the website names of the tenant (TWS1S01) and keeps those of B": [
+     1,
+     0
+    ],
     "tenant export and deletion > deletes the advertising pacing and alarm rows of the tenant (TADHS06) and keeps those of B": [
      1,
      0
@@ -436790,10 +440424,6 @@
      0
     ],
     "tenant export and deletion > leaves no automation totals that were being written while the tenant was deleted (TSI1S03)": [
-     1,
-     0
-    ],
-    "tenant export and deletion > exports and deletes the website names of the tenant (TWS1S01) and keeps those of B": [
      1,
      0
     ]
@@ -443997,6 +447627,14 @@
      1,
      0
     ],
+    "the websites' choice for a company that does not pay (TWS1S08d) > staff set each of the three for a plan and for one company, and no other value": [
+     1,
+     0
+    ],
+    "the websites' choice for a company that does not pay (TWS1S08d) > the staff audit names the preset and the setting, and not the value": [
+     1,
+     0
+    ],
     "permissions and audit > support may list but not write": [
      1,
      0
@@ -444014,14 +447652,6 @@
      0
     ],
     "assign, and what a tenant resolves > the plan preset applies, an assigned preset wins, clearing returns to the plan": [
-     1,
-     0
-    ],
-    "the websites' choice for a company that does not pay (TWS1S08d) > staff set each of the three for a plan and for one company, and no other value": [
-     1,
-     0
-    ],
-    "the websites' choice for a company that does not pay (TWS1S08d) > the staff audit names the preset and the setting, and not the value": [
      1,
      0
     ]
@@ -536575,6 +540205,14 @@
      1,
      0
     ],
+    "tenant jobs > tenant job advertising.funds: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
+     1,
+     0
+    ],
+    "tenant jobs > tenant job advertising.funds-closeout: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
+     1,
+     0
+    ],
     "tenant jobs > tenant job ai.conversations.expire: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
      1,
      0
@@ -536755,6 +540393,10 @@
      1,
      0
     ],
+    "tenant jobs > tenant job personal.sweep: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
+     1,
+     0
+    ],
     "tenant jobs > tenant job print.outputs.cleanup: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
      1,
      0
@@ -536827,6 +540469,14 @@
      1,
      0
     ],
+    "tenant jobs > tenant job sites.clean: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
+     1,
+     0
+    ],
+    "tenant jobs > tenant job sites.forget: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
+     1,
+     0
+    ],
     "tenant jobs > tenant job sso.domains.recheck: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
      1,
      0
@@ -536896,26 +540546,6 @@
      0
     ],
     "the generated job case finds a leak > T02A attack 6: a job that reads B into what it produces and writes into B fails its generated case; the same job kept in A passes it": [
-     1,
-     0
-    ],
-    "tenant jobs > tenant job advertising.funds: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
-     1,
-     0
-    ],
-    "tenant jobs > tenant job advertising.funds-closeout: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
-     1,
-     0
-    ],
-    "tenant jobs > tenant job personal.sweep: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
-     1,
-     0
-    ],
-    "tenant jobs > tenant job sites.clean: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
-     1,
-     0
-    ],
-    "tenant jobs > tenant job sites.forget: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
      1,
      0
     ]
@@ -538854,6 +542484,22 @@
      0
     ],
     "the platform functions, as erp_client > platform function ads_alarm_note: argument 2 is B's subscriptionId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function ads_fee_of: argument 1 is B's tenantId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function ads_fee_of: argument 1 is B's memberRowId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function ads_fee_of: argument 1 is B's invitationId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function ads_fee_of: argument 1 is B's subscriptionId in place of A's tenantId": [
      1,
      0
     ],
@@ -541561,6 +545207,10 @@
      1,
      0
     ],
+    "the platform functions, as erp_client > platform function personal_switch: takes no argument, answers nothing of B and changes nothing of B": [
+     1,
+     0
+    ],
     "the platform functions, as erp_client > platform function plan_by_offer: argument 3 is B's ownerEmail in place of A's ownerEmail": [
      1,
      0
@@ -542301,6 +545951,222 @@
      1,
      0
     ],
+    "the platform functions, as erp_client > platform function site_domain_activate: argument 1 is B's tenantId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_activate: argument 1 is B's memberRowId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_activate: argument 1 is B's invitationId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_activate: argument 1 is B's subscriptionId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_activate: argument 2 is B's siteHost in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_activate: argument 2 is B's host in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_activate: argument 2 is B's memberRowId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_activate: argument 2 is B's invitationId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_activate: argument 2 is B's subscriptionId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_check_record: argument 1 is B's tenantId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_check_record: argument 1 is B's memberRowId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_check_record: argument 1 is B's invitationId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_check_record: argument 1 is B's subscriptionId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_check_record: argument 2 is B's siteHost in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_check_record: argument 2 is B's host in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_check_record: argument 2 is B's memberRowId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_check_record: argument 2 is B's invitationId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_check_record: argument 2 is B's subscriptionId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 1 is B's tenantId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 1 is B's memberRowId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 1 is B's invitationId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 1 is B's subscriptionId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 2 is B's siteHost in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 2 is B's host in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 2 is B's memberRowId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 2 is B's invitationId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 2 is B's subscriptionId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_due: argument 1 is B's tenantId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_due: argument 1 is B's memberRowId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_due: argument 1 is B's invitationId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_due: argument 1 is B's subscriptionId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_list: argument 1 is B's tenantId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_list: argument 1 is B's memberRowId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_list: argument 1 is B's invitationId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_list: argument 1 is B's subscriptionId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 1 is B's tenantId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 1 is B's memberRowId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 1 is B's invitationId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 1 is B's subscriptionId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 2 is B's recordId in place of A's recordId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 2 is B's memberRowId in place of A's recordId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 2 is B's invitationId in place of A's recordId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 2 is B's subscriptionId in place of A's recordId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 3 is B's siteHost in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 3 is B's host in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 3 is B's memberRowId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 3 is B's invitationId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 3 is B's subscriptionId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_host: argument 1 is B's siteHost in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_host: argument 1 is B's host in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_host: argument 1 is B's memberRowId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_host: argument 1 is B's invitationId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_host: argument 1 is B's subscriptionId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_switch: takes no argument, answers nothing of B and changes nothing of B": [
+     1,
+     0
+    ],
     "the platform functions, as erp_client > platform function sweep_region_tenants: argument 2 is B's memberRowId in place of A's tenantId": [
      1,
      0
@@ -542530,242 +546396,6 @@
      0
     ],
     "the platform functions, as erp_client > platform function branding_set: erp_client with B's tenantId is refused with 42501, B's branding stays": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function ads_fee_of: argument 1 is B's tenantId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function ads_fee_of: argument 1 is B's memberRowId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function ads_fee_of: argument 1 is B's invitationId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function ads_fee_of: argument 1 is B's subscriptionId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function personal_switch: takes no argument, answers nothing of B and changes nothing of B": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_activate: argument 1 is B's tenantId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_activate: argument 1 is B's memberRowId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_activate: argument 1 is B's invitationId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_activate: argument 1 is B's subscriptionId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_activate: argument 2 is B's siteHost in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_activate: argument 2 is B's host in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_activate: argument 2 is B's memberRowId in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_activate: argument 2 is B's invitationId in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_activate: argument 2 is B's subscriptionId in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_check_record: argument 1 is B's tenantId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_check_record: argument 1 is B's memberRowId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_check_record: argument 1 is B's invitationId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_check_record: argument 1 is B's subscriptionId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_check_record: argument 2 is B's siteHost in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_check_record: argument 2 is B's host in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_check_record: argument 2 is B's memberRowId in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_check_record: argument 2 is B's invitationId in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_check_record: argument 2 is B's subscriptionId in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 1 is B's tenantId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 1 is B's memberRowId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 1 is B's invitationId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 1 is B's subscriptionId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 2 is B's siteHost in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 2 is B's host in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 2 is B's memberRowId in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 2 is B's invitationId in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 2 is B's subscriptionId in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_due: argument 1 is B's tenantId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_due: argument 1 is B's memberRowId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_due: argument 1 is B's invitationId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_due: argument 1 is B's subscriptionId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_list: argument 1 is B's tenantId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_list: argument 1 is B's memberRowId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_list: argument 1 is B's invitationId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_list: argument 1 is B's subscriptionId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_request: argument 1 is B's tenantId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_request: argument 1 is B's memberRowId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_request: argument 1 is B's invitationId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_request: argument 1 is B's subscriptionId in place of A's tenantId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_request: argument 2 is B's recordId in place of A's recordId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_request: argument 2 is B's memberRowId in place of A's recordId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_request: argument 2 is B's invitationId in place of A's recordId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_request: argument 2 is B's subscriptionId in place of A's recordId": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_request: argument 3 is B's siteHost in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_request: argument 3 is B's host in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_request: argument 3 is B's memberRowId in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_request: argument 3 is B's invitationId in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_domain_request: argument 3 is B's subscriptionId in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_host: argument 1 is B's siteHost in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_host: argument 1 is B's host in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_host: argument 1 is B's memberRowId in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_host: argument 1 is B's invitationId in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_host: argument 1 is B's subscriptionId in place of A's siteHost": [
-     1,
-     0
-    ],
-    "the platform functions, as erp_client > platform function site_switch: takes no argument, answers nothing of B and changes nothing of B": [
      1,
      0
     ]
@@ -549477,6 +553107,10 @@
      1,
      0
     ],
+    "the platform database, as erp_client > platform table platform.ads_fees: erp_client is refused every verb": [
+     1,
+     0
+    ],
     "the platform database, as erp_client > platform table platform.ads_holds: erp_client is refused every verb": [
      1,
      0
@@ -549705,6 +553339,10 @@
      1,
      0
     ],
+    "the platform database, as erp_client > platform table platform.personal_switch: erp_client is refused every verb": [
+     1,
+     0
+    ],
     "the platform database, as erp_client > platform table platform.plan_features: erp_client is refused every verb": [
      1,
      0
@@ -549786,6 +553424,14 @@
      0
     ],
     "the platform database, as erp_client > platform table platform.signups: erp_client is refused every verb": [
+     1,
+     0
+    ],
+    "the platform database, as erp_client > platform table platform.site_domains: erp_client is refused every verb": [
+     1,
+     0
+    ],
+    "the platform database, as erp_client > platform table platform.site_switch: erp_client is refused every verb": [
      1,
      0
     ],
@@ -549914,22 +553560,6 @@
      0
     ],
     "F-01 residual: the chain the contract admits > F-01 residual: the chain the contract admits": [
-     1,
-     0
-    ],
-    "the platform database, as erp_client > platform table platform.ads_fees: erp_client is refused every verb": [
-     1,
-     0
-    ],
-    "the platform database, as erp_client > platform table platform.personal_switch: erp_client is refused every verb": [
-     1,
-     0
-    ],
-    "the platform database, as erp_client > platform table platform.site_domains: erp_client is refused every verb": [
-     1,
-     0
-    ],
-    "the platform database, as erp_client > platform table platform.site_switch: erp_client is refused every verb": [
      1,
      0
     ]
@@ -550136,6 +553766,38 @@
    "skipped": 0,
    "names": {
     "the staff boundary > reads the staff contract": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.fees.list: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.fees.setPlan: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.fees.setTenant: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.funds.adjust: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.funds.compare: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.funds.get: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.funds.list: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.funds.refund: a session of the client app is refused (401)": [
      1,
      0
     ],
@@ -550468,6 +554130,14 @@
      0
     ],
     "the staff boundary > staff procedure payments.refunds.open: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure personalSwitch.get: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure personalSwitch.set: a session of the client app is refused (401)": [
      1,
      0
     ],
@@ -550831,6 +554501,22 @@
      1,
      0
     ],
+    "the staff boundary > staff procedure advertisingFunds.fees.setPlan: the role support is refused (403), with no audit row": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.fees.setTenant: the role support is refused (403), with no audit row": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.funds.adjust: the role support is refused (403), with no audit row": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.funds.refund: the role support is refused (403), with no audit row": [
+     1,
+     0
+    ],
     "the staff boundary > staff procedure advertisingManagers.check: the role support is refused (403), with no audit row": [
      1,
      0
@@ -551000,6 +554686,14 @@
      0
     ],
     "the staff boundary > staff procedure payments.refunds.open: the role support is refused (403), with no audit row": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure personalSwitch.get: the role support is refused (403), with no audit row": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure personalSwitch.set: the role support is refused (403), with no audit row": [
      1,
      0
     ],
@@ -551274,70 +554968,6 @@
     "the staff procedures that read one tenant > staff procedure recordStorage.tenant: answers with the named tenant's layout, counts and fields being indexed, never another tenant's": [
      1,
      0
-    ],
-    "the staff boundary > staff procedure advertisingFunds.fees.list: a session of the client app is refused (401)": [
-     1,
-     0
-    ],
-    "the staff boundary > staff procedure advertisingFunds.fees.setPlan: a session of the client app is refused (401)": [
-     1,
-     0
-    ],
-    "the staff boundary > staff procedure advertisingFunds.fees.setTenant: a session of the client app is refused (401)": [
-     1,
-     0
-    ],
-    "the staff boundary > staff procedure advertisingFunds.funds.adjust: a session of the client app is refused (401)": [
-     1,
-     0
-    ],
-    "the staff boundary > staff procedure advertisingFunds.funds.compare: a session of the client app is refused (401)": [
-     1,
-     0
-    ],
-    "the staff boundary > staff procedure advertisingFunds.funds.get: a session of the client app is refused (401)": [
-     1,
-     0
-    ],
-    "the staff boundary > staff procedure advertisingFunds.funds.list: a session of the client app is refused (401)": [
-     1,
-     0
-    ],
-    "the staff boundary > staff procedure advertisingFunds.funds.refund: a session of the client app is refused (401)": [
-     1,
-     0
-    ],
-    "the staff boundary > staff procedure personalSwitch.get: a session of the client app is refused (401)": [
-     1,
-     0
-    ],
-    "the staff boundary > staff procedure personalSwitch.set: a session of the client app is refused (401)": [
-     1,
-     0
-    ],
-    "the staff boundary > staff procedure advertisingFunds.fees.setPlan: the role support is refused (403), with no audit row": [
-     1,
-     0
-    ],
-    "the staff boundary > staff procedure advertisingFunds.fees.setTenant: the role support is refused (403), with no audit row": [
-     1,
-     0
-    ],
-    "the staff boundary > staff procedure advertisingFunds.funds.adjust: the role support is refused (403), with no audit row": [
-     1,
-     0
-    ],
-    "the staff boundary > staff procedure advertisingFunds.funds.refund: the role support is refused (403), with no audit row": [
-     1,
-     0
-    ],
-    "the staff boundary > staff procedure personalSwitch.get: the role support is refused (403), with no audit row": [
-     1,
-     0
-    ],
-    "the staff boundary > staff procedure personalSwitch.set: the role support is refused (403), with no audit row": [
-     1,
-     0
     ]
    }
   },
@@ -551358,6 +554988,70 @@
      0
     ],
     "the tenant tables, as erp_client > tenant table activity: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_charges: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_charges: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_charges: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_charges: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_funding: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_funding: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_funding: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_funding: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_funds: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_funds: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_funds: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_funds: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_refunds: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_refunds: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_refunds: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_refunds: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
      1,
      0
     ],
@@ -552801,6 +556495,22 @@
      1,
      0
     ],
+    "the tenant tables, as erp_client > tenant table personal_users: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table personal_users: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table personal_users: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table personal_users: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
     "the tenant tables, as erp_client > tenant table portal_codes: with A's tenant set, B's rows are not read, changed, deleted or added to": [
      1,
      0
@@ -553425,6 +557135,118 @@
      1,
      0
     ],
+    "the tenant tables, as erp_client > tenant table site_approvals: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_approvals: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_approvals: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_approvals: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_flags: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_flags: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_flags: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_flags: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_images: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_images: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_images: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_images: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_outcomes: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_outcomes: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_outcomes: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_outcomes: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_previews: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_previews: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_previews: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_previews: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_versions: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_versions: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_versions: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_versions: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table sites: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table sites: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table sites: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table sites: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
     "the tenant tables, as erp_client > tenant table sso_connections: with A's tenant set, B's rows are not read, changed, deleted or added to": [
      1,
      0
@@ -553886,198 +557708,6 @@
      0
     ],
     "the tenant tables, as erp_client > tenant table workflow_usage: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table ads_charges: with A's tenant set, B's rows are not read, changed, deleted or added to": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table ads_charges: with no tenant set, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table ads_charges: with the empty setting an earlier transaction left, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table ads_charges: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table ads_funding: with A's tenant set, B's rows are not read, changed, deleted or added to": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table ads_funding: with no tenant set, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table ads_funding: with the empty setting an earlier transaction left, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table ads_funding: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table ads_funds: with A's tenant set, B's rows are not read, changed, deleted or added to": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table ads_funds: with no tenant set, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table ads_funds: with the empty setting an earlier transaction left, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table ads_funds: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table ads_refunds: with A's tenant set, B's rows are not read, changed, deleted or added to": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table ads_refunds: with no tenant set, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table ads_refunds: with the empty setting an earlier transaction left, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table ads_refunds: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table personal_users: with A's tenant set, B's rows are not read, changed, deleted or added to": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table personal_users: with no tenant set, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table personal_users: with the empty setting an earlier transaction left, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table personal_users: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_approvals: with A's tenant set, B's rows are not read, changed, deleted or added to": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_approvals: with no tenant set, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_approvals: with the empty setting an earlier transaction left, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_approvals: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_flags: with A's tenant set, B's rows are not read, changed, deleted or added to": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_flags: with no tenant set, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_flags: with the empty setting an earlier transaction left, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_flags: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_images: with A's tenant set, B's rows are not read, changed, deleted or added to": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_images: with no tenant set, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_images: with the empty setting an earlier transaction left, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_images: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_outcomes: with A's tenant set, B's rows are not read, changed, deleted or added to": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_outcomes: with no tenant set, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_outcomes: with the empty setting an earlier transaction left, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_outcomes: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_previews: with A's tenant set, B's rows are not read, changed, deleted or added to": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_previews: with no tenant set, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_previews: with the empty setting an earlier transaction left, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_previews: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_versions: with A's tenant set, B's rows are not read, changed, deleted or added to": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_versions: with no tenant set, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_versions: with the empty setting an earlier transaction left, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table site_versions: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table sites: with A's tenant set, B's rows are not read, changed, deleted or added to": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table sites: with no tenant set, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table sites: with the empty setting an earlier transaction left, no row is reached": [
-     1,
-     0
-    ],
-    "the tenant tables, as erp_client > tenant table sites: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
      1,
      0
     ]
@@ -573295,10 +576925,6 @@
      1,
      0
     ],
-    "the bounds of the contract and of the registry > accept the same module names, keys and value sizes": [
-     1,
-     0
-    ],
     "a setting only staff know of > is in no view: not the key, the value, an issue, a word of it or another hash, whatever staff chose": [
      1,
      0
@@ -573312,6 +576938,10 @@
      0
     ],
     "a setting only staff know of > every other module answers what it did: all its settings, and the hash of all of them": [
+     1,
+     0
+    ],
+    "the bounds of the contract and of the registry > accept the same module names, keys and value sizes": [
      1,
      0
     ]
@@ -662104,7 +665734,7 @@
    }
   },
   "tools/autobuild/ab-replan.test.ts": {
-   "tests": 56,
+   "tests": 73,
    "skipped": 0,
    "names": {
     "ab.mjs replan and the plan guard > replan corrects an issued rescue child that has not passed (adds skip_verify) and re-issues it": [
@@ -662304,6 +665934,74 @@
      0
     ],
     "ab.mjs and a merge of the default branch during a step > a guard of an older version knows how the protected files were at its issue, not only at the start of the step": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > the files of this run stay when the default branch moved those of another run away: missing": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > the files of this run stay when the default branch moved those of another run away: put back": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > the files of this run stay when the default branch moved those of another run away: put back and committed": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > an edit of such a file is caught, and it is put back as it was at the issue": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a file settled in one merge and changed again by the next stays; an edit of the agent is caught: nothing": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a file settled in one merge and changed again by the next stays; an edit of the agent is caught: between": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a file settled in one merge and changed again by the next stays; an edit of the agent is caught: in the second": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a file settled in one merge and changed again by the next stays; an edit of the agent is caught: after": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a file settled in one merge and changed again by the next stays; an edit of the agent is caught: committed": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a file settled in one merge and changed again by the next stays; an edit of the agent is caught: beside": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > an edit between two merges that hides the conflict of the second one is caught, with an edit beside it": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > an edit between two merges that hides the conflict of the second one is caught, exactly as main's own version": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a protected file under autobuild/ that main took away is not the work of the agent: autobuild/steps/verify.sh": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a protected file under autobuild/ that main took away is not the work of the agent: autobuild/designs/x.md": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > what stands in the place of a file that main took away is saved, not lost": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > says that git wrote a file of this run over the archive of another one": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a conflict settled twice stays as the second merge left it": [
      1,
      0
     ],
@@ -668286,6 +671984,28 @@
      0
     ],
     "the development server of the local stack > keeps the address, the port and the proxy the stack relies on": [
+     1,
+     0
+    ]
+   }
+  },
+  "tools/dev/workspace.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "the environment of the staff workspace’s local API > sets what the stack sets for its client API, to the same values": [
+     1,
+     0
+    ],
+    "the environment of the staff workspace’s local API > target dev: a real key of the calling shell never gets in": [
+     1,
+     0
+    ],
+    "the environment of the staff workspace’s local API > target e2e: a real key of the calling shell never gets in": [
+     1,
+     0
+    ],
+    "the environment of the staff workspace’s local API > has the local address and acme’s workspace, or the two names of the shell": [
      1,
      0
     ]
@@ -683835,6 +687555,28 @@
     ]
    }
   },
+  "tools/test/rollout-tick.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "the upgrade tick of the browser tests > takes the environment of the browser tests": [
+     1,
+     0
+    ],
+    "the upgrade tick of the browser tests > refuses every other database at each of its connections, and never says a URL": [
+     1,
+     0
+    ],
+    "the upgrade tick of the browser tests > refuses without connections, and without the id of one upgrade": [
+     1,
+     0
+    ],
+    "the upgrade tick of the browser tests > that waits for its id refuses another database before it asks for the id": [
+     1,
+     0
+    ]
+   }
+  },
   "tools/test/sample.test.ts": {
    "tests": 3,
    "skipped": 0,
@@ -684257,6 +687999,14 @@
      1,
      0
     ],
+    "vitest projects > runs packages/linkedin-restli tests in one project": [
+     1,
+     0
+    ],
+    "vitest projects > runs packages/market tests in one project": [
+     1,
+     0
+    ],
     "vitest projects > runs packages/money tests in one project": [
      1,
      0
@@ -684270,6 +688020,10 @@
      0
     ],
     "vitest projects > runs packages/posts-wire-google tests in one project": [
+     1,
+     0
+    ],
+    "vitest projects > runs packages/posts-wire-linkedin tests in one project": [
      1,
      0
     ],
@@ -684480,18 +688234,6 @@
     "the order of the files > is the sequencer of the configuration; a command line asking for a shuffle gets Vitest’s own": [
      1,
      0
-    ],
-    "vitest projects > runs packages/linkedin-restli tests in one project": [
-     1,
-     0
-    ],
-    "vitest projects > runs packages/market tests in one project": [
-     1,
-     0
-    ],
-    "vitest projects > runs packages/posts-wire-linkedin tests in one project": [
-     1,
-     0
     ]
    }
   },
@@ -684648,6 +688390,6 @@
    }
   }
  },
- "tests": 170082,
+ "tests": 170981,
  "skipped": 89
 }
