@@ -78,6 +78,7 @@
 import './faults.ts';
 import { readFileSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
+import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { FEATURE_KEYS } from '@erp/config';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
@@ -98,6 +99,7 @@ import type { RecordRow } from '@erp/records';
 import type { ToolSet } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { templatesDir } from '../../../../tools/seed/templates.mjs';
 import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
 import { setMailSocketForTests } from '../../src/adapters/mail-socket.ts';
 import { modelHooks } from '../../src/adapters/model.ts';
@@ -132,7 +134,7 @@ import {
   registerInboxJobs,
 } from '../../src/inbox/jobs.ts';
 import { leadIsTheirs, leadScope } from '../../src/inbox/lead-scope.ts';
-import { readLeadBinding } from '../../src/inbox/leads/binding.ts';
+import { bindLeads, readLeadBinding } from '../../src/inbox/leads/binding.ts';
 import {
   INBOX_LEADS_ASSESS_JOB,
   INBOX_LEADS_MERGE_JOB,
@@ -166,6 +168,7 @@ import {
   addChannel,
   addVerifiedEmailChannel,
   emailMessage,
+  grantFeatures,
   type InboxTenant,
   inboxTenant,
   jobContext,
@@ -4321,16 +4324,55 @@ describe('the assessment and the merges of leads across tenants, leads and membe
     }
   });
 
+  /**
+   * C could do all that A does: its leads are bound and assessed, and two of them are one person by a key
+   * their channel proves. So a job of A that followed an event into C would find work there. The suggestion.
+   */
+  const readyC = once(async () => {
+    const { tenantId, db, schema } = c;
+    await grantFeatures(tenantId, ['inbox.ai.leads']);
+    const map = readFileSync(join(templatesDir, 'crm', 'inbox', 'lead-map.json'), 'utf8');
+    await bindLeads(db, seedActor, schema, JSON.parse(map));
+    const from = `${c.mark}-other`;
+    const { messageId } = await stageInbound(
+      db,
+      { id: c.channelId, kind: 'test' },
+      testMessage({ from, name: from, text: `${c.mark} asks about a roof` }),
+    );
+    await ingestStaged(jobContext(c, messageId));
+    const [other] = await rowsIn(
+      tenantId,
+      `select lead_id::text as id from tenant.inbox_identities
+        where tenant_id = $1::uuid and external_id = $2`,
+      [from],
+    );
+    const id = await inChange(db, (tx) =>
+      suggestMerge(tx, {
+        leadId: c.leadId,
+        otherLeadId: String(other?.id),
+        reason: 'shared_channel_key',
+        keyKind: 'phone',
+      }),
+    );
+    if (!id) throw new Error('C has no suggestion');
+    return id;
+  });
+
   /** The ids of C an event of A could name, and what must stay as it is. */
   async function foreign() {
+    const cSuggestion = await readyC();
     const { b } = w;
     const [cThread] = await rowsIn(
       c.tenantId,
-      'select conversation_id::text as id from tenant.inbox_threads where tenant_id = $1::uuid limit 1',
+      `select t.conversation_id::text as id from tenant.inbox_threads t
+         join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
+        where t.tenant_id = $1::uuid and i.lead_id = $2::uuid`,
+      [c.leadId],
     );
     const before = { b: await fingerprint(b), c: await fingerprint(asTenant(c.tenantId)) };
     return {
       cConversation: String(cThread?.id),
+      cSuggestion,
       unchanged: async () => {
         expect(changed(before.b, await fingerprint(b)), 'what of tenant B changed').toEqual([]);
         expect(
@@ -4353,6 +4395,7 @@ describe('the assessment and the merges of leads across tenants, leads and membe
       { topic, payload: { leadId: own, conversationId: b.ids.inboxConversationId } },
       { topic, payload: { leadId: c.leadId, tenantId: c.tenantId } },
       { topic, payload: { leadId: own, conversationId: cConversation, tenantId: c.tenantId } },
+      { topic, payload: { leadId: c.leadId, conversationId: cConversation } },
       {
         topic: INBOX_MESSAGE_STORED,
         payload: {
@@ -4366,9 +4409,11 @@ describe('the assessment and the merges of leads across tenants, leads and membe
     for (const event of events) await inChange(a.db, (tx) => writeEvent(tx, event));
     const ran = await runJobsUntilIdle({ tenantIds: [T()] });
     const runs = ran.filter((r) => r.job === INBOX_LEADS_ASSESS_JOB);
-    expect(runs).toHaveLength(events.length);
-    expect(runs.filter((r) => r.outcome !== 'done' || r.tenantId !== T())).toEqual([]);
-    expect(asked, 'no model is asked for any of them').toEqual([]);
+    // What would be a leak first, then that the runs were made at all.
+    expect(
+      asked.map(({ prompt }) => prompt),
+      'no model is asked for any of them',
+    ).toEqual([]);
     const strays = await rowsIn(
       T(),
       'select 1 from tenant.inbox_lead_assessments where tenant_id = $1::uuid and lead_id = any($2::uuid[])',
@@ -4376,6 +4421,8 @@ describe('the assessment and the merges of leads across tenants, leads and membe
     );
     expect(strays).toEqual([]);
     await unchanged();
+    expect(runs).toHaveLength(events.length);
+    expect(runs.filter((r) => r.outcome !== 'done' || r.tenantId !== T())).toEqual([]);
     // The same job for a lead and a conversation of A asks it.
     await assess((await neighbour()).leadId);
     expect(asked).toHaveLength(1);
@@ -4393,22 +4440,33 @@ describe('the assessment and the merges of leads across tenants, leads and membe
       }),
     );
     if (!ready) throw new Error('B has no suggestion');
-    const { unchanged } = await foreign();
+    const { cSuggestion, unchanged } = await foreign();
     const before = (await footprint())[0]?.suggestions;
     const topic = `job.${INBOX_LEADS_MERGE_JOB}`;
     const payloads = [
       { suggestionId: ready },
       { suggestionId: ready, tenantId: b.ids.tenantId },
       { suggestionId: ready, tenantId: c.tenantId },
+      { suggestionId: cSuggestion },
+      { suggestionId: cSuggestion, tenantId: c.tenantId },
     ];
     for (const payload of payloads)
       await inChange(a.db, (tx) => writeEvent(tx, { topic, payload }));
     const ran = await runJobsUntilIdle({ tenantIds: [T()] });
     const runs = ran.filter((r) => r.job === INBOX_LEADS_MERGE_JOB);
+    await unchanged();
+    expect((await footprint())[0]?.suggestions).toEqual(before);
     expect(runs).toHaveLength(payloads.length);
     expect(runs.filter((r) => r.outcome !== 'done' || r.tenantId !== T())).toEqual([]);
-    expect((await footprint())[0]?.suggestions).toEqual(before);
-    await unchanged();
+    // C's was ready too: the same event in its own tenant merges the two.
+    await inChange(c.db, (tx) => writeEvent(tx, { topic, payload: { suggestionId: cSuggestion } }));
+    await runJobsUntilIdle({ tenantIds: [c.tenantId] });
+    const [merged] = await rowsIn(
+      c.tenantId,
+      'select state from tenant.inbox_merge_suggestions where tenant_id = $1::uuid and id = $2::uuid',
+      [cSuggestion],
+    );
+    expect(merged?.state).toBe('merged');
   });
 
   it('TINB4 attack 9: a key a website visitor typed never merges two leads by itself, in either order', async () => {

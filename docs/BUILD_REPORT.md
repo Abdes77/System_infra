@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 122 findings, 112 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 124 findings, 114 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -492,6 +492,8 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-TAS5-15 | low | A repeated press answered with a link that was already taken back | closed by TAS5S14r (`packages/server/test/share/store.test.ts`) |
 | F-TAS5-16 | low | The card of a share showed two addresses where one mail goes out | closed by TAS5S14r (`packages/server/test/assistant/card.test.ts`) |
 | F-TINB4-1 | medium | A customer's message left unanswered without a notice when the last reply run died | closed by TINB4S09 (`packages/server/test/inbox/dead-run.test.ts`) |
+| F-TINB4-12 | medium | The cursor of the unread leads named the time of the last message to a member from whom it is hidden | closed by TINB4S09 (`packages/server/test/procedures/inbox-unread-cursor.test.ts`) |
+| F-TINB4-13 | medium | A customer's message left unanswered without a notice when the last reply run could not write its failure | closed by TINB4S09 (`packages/server/test/inbox/given-up.test.ts`) |
 
 ## Skipped live checks
 

@@ -283,10 +283,14 @@ export async function conversationItems(
  * messages only is refused nothing.
  */
 export async function hidesText(store: RecordStore, b: InboxBindings): Promise<boolean> {
-  const { typeId, fields } = b.inbox_message;
+  return hidesField(store, b.inbox_message.typeId, b.inbox_message.fields.body);
+}
+
+/** `hidesText` for the field `fieldId` of `typeId`. */
+async function hidesField(store: RecordStore, typeId: string, fieldId: string): Promise<boolean> {
   const filter = expr({
     op: 'and',
-    args: [eq('id', newId()), { op: 'empty', arg: { field: fields.body } }],
+    args: [eq('id', newId()), { op: 'empty', arg: { field: fieldId } }],
   });
   try {
     await store.list({ typeId, filter, limit: 1 });
@@ -749,11 +753,14 @@ const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 const invalidCursor = () => new ValidationError([{ path: 'cursor', code: 'invalid_cursor' }]);
 
-function encodeScan(list: ScanList, { at, id }: ScanPosition): string {
+/** The cursor of `list` that names `position`; without its time when that is hidden from the caller. */
+function encodeScan(list: ScanList, position: Omit<ScanPosition, 'at'> & { at?: string }): string {
+  const { at, id } = position;
   return Buffer.from(JSON.stringify({ v: 1, [list]: 1, at, id })).toString('base64url');
 }
 
-function decodeScan(list: ScanList, cursor: string): ScanPosition {
+/** What the cursor names. `timed`: with its time; else a cursor that names a time is refused. */
+function decodeScan(list: ScanList, cursor: string, timed: boolean): ScanPosition {
   if (!BASE64URL.test(cursor) || cursor.length > 400) throw invalidCursor();
   let data: unknown;
   try {
@@ -767,15 +774,14 @@ function decodeScan(list: ScanList, cursor: string): ScanPosition {
     c === null ||
     c.v !== 1 ||
     c[list] !== 1 ||
-    typeof c.at !== 'string' ||
-    !AT.test(c.at) ||
+    (timed && (typeof c.at !== 'string' || !AT.test(c.at))) ||
     typeof c.id !== 'string' ||
     !UUID.test(c.id) ||
-    Object.keys(c).length !== 4
+    Object.keys(c).length !== (timed ? 4 : 3)
   ) {
     throw invalidCursor();
   }
-  return { at: c.at, id: c.id };
+  return { at: timed ? String(c.at) : '', id: c.id };
 }
 
 /**
@@ -789,6 +795,10 @@ function decodeScan(list: ScanList, cursor: string): ScanPosition {
  * A full page has a cursor as soon as any row follows it. With `quiet` only when a row that is
  * returned follows (looked for up to the same `UNREAD_SCAN_MAX`), so that a cursor to an empty page
  * does not tell of rows the caller may not read.
+ *
+ * `timeOf`: the time of the rows is hidden from the caller. Then the cursor names the row alone, its
+ * time is read here (null: there is no such row for them), and no cursor with a time of the caller's own choice is
+ * taken, which would find the hidden time out by asking.
  */
 export async function scanReturned<P extends ScanPosition, T>(scan: {
   list: ScanList;
@@ -800,11 +810,18 @@ export async function scanReturned<P extends ScanPosition, T>(scan: {
   returned(rows: P[]): Promise<ReadonlyMap<string, T>>;
   keep?(item: T): boolean;
   quiet?: boolean;
+  timeOf?(id: string): Promise<string | null>;
 }): Promise<Page<T>> {
   const { list, limit } = scan;
   const kept: T[] = [];
   /** Where the next chunk starts: the last row read, shown or not. */
-  let position = scan.cursor === undefined ? null : decodeScan(list, scan.cursor);
+  let position =
+    scan.cursor === undefined ? null : decodeScan(list, scan.cursor, scan.timeOf === undefined);
+  if (position && scan.timeOf) {
+    const at = await scan.timeOf(position.id);
+    if (at === null) throw invalidCursor();
+    position = { ...position, at };
+  }
   /** The last row that was returned: the only position a cursor may name. */
   let anchor: ScanPosition | null = null;
   /** Whether rows may follow `anchor` (unknown until a chunk ends short). */
@@ -848,7 +865,8 @@ export async function scanReturned<P extends ScanPosition, T>(scan: {
       break;
     }
   }
-  return { items: kept, nextCursor: more && anchor ? encodeScan(list, anchor) : null };
+  if (!more || !anchor) return { items: kept, nextCursor: null };
+  return { items: kept, nextCursor: encodeScan(list, scan.timeOf ? { id: anchor.id } : anchor) };
 }
 
 type MergedStatus = Awaited<ReturnType<typeof mergedStatusOf>>;
@@ -976,9 +994,24 @@ async function unreadStates(
   return rows.map((row) => ({ at: row.at, id: row.lead_id }));
 }
 
+/** The time `unreadStates` gives the lead of a cursor, also when it was read since; null without one. */
+async function unreadTime(db: TenantDb, typeId: string, leadId: string): Promise<string | null> {
+  const [row] = await db.read((tx) =>
+    tx.query<{ at: string }>(
+      `select to_char(last_message_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
+         from tenant.inbox_lead_state
+        where tenant_id = $1::uuid and type_id = $2::uuid and lead_id = $3::uuid
+          and last_message_at is not null`,
+      [tx.tenantId, typeId, leadId],
+    ),
+  );
+  return row?.at ?? null;
+}
+
 /**
  * The `unreadOnly` page (`scanReturned`): the lead ids of the state rows are re-checked by
- * `store.getMany`, which drops the leads the caller may not read and removes hidden fields.
+ * `store.getMany`, which drops the leads the caller may not read and removes hidden fields. The time it
+ * is sorted by is the record's `last_message_at`: a caller from whom that is hidden gets no cursor with it.
  */
 async function unreadLeads(
   db: TenantDb,
@@ -989,10 +1022,18 @@ async function unreadLeads(
   merged: MergedStatus,
 ): Promise<Page<LeadItem>> {
   const typeId = b.lead.typeId;
+  const untold = await hidesField(store, typeId, b.lead.fields.last_message_at);
   const page = await scanReturned({
     list: 'u',
     cursor: input.cursor,
     limit,
+    // Of a lead the caller may not read, as of none, nothing is said.
+    ...(untold
+      ? {
+          timeOf: async (id: string) =>
+            (await readable(store, typeId, id)) ? unreadTime(db, typeId, id) : null,
+        }
+      : {}),
     read: (after, count) => unreadStates(db, typeId, after, count),
     returned: async (states) => {
       const rows = await store.getMany(

@@ -245,7 +245,9 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
     }
     if (strangers.ids.size > 0) await toldOfStranger(ctx, await ownRecords(ctx), claim, false);
   } catch (error) {
-    await releaseLease(ctx, claim);
+    // The last attempt leaves its lease where staff heard of nothing: the sweep finds it (`deadTurns`).
+    const told = () => ctx.db.read((tx) => staffTold(tx, conversationId, 'other_sender'));
+    if (!ctx.lastAttempt || (await told())) await releaseLease(ctx, claim);
     throw error;
   }
 
@@ -703,18 +705,19 @@ async function giveUp(
   try {
     await recordGivenUp(ctx, records, claim, cause, features, turnId);
   } catch {
-    // The lease runs out by itself; the queue's failure is what the caller sees.
+    // The lease runs out by itself, and the sweep finds what the last attempt could not write
+    // (`deadTurns`); the queue's failure is what the caller sees.
   }
   if (!ctx.lastAttempt || !records) return;
   try {
     // No later attempt sees to a meeting whose notice was not due, or held back.
-    await settleMeetings(ctx, records, conversationId, features);
+    await settleMeetings(ctx, records, conversationId, features, { lease: claim.lease });
   } catch {
     // Neither the schedule nor the notices can be written: the queue's failure is what is left.
   }
 }
 
-/** `giveUp`'s own writes. */
+/** `giveUp`'s own writes. The last attempt's lease goes last: until staff are told, it says that nobody is. */
 async function recordGivenUp(
   ctx: JobContext,
   records: InboxRecords | null,
@@ -724,11 +727,10 @@ async function recordGivenUp(
   turnId: string | null,
 ): Promise<void> {
   const { conversationId } = claim;
-  await releaseLease(ctx, claim);
-  if (!ctx.lastAttempt) return;
+  if (!ctx.lastAttempt) return releaseLease(ctx, claim);
   if (cause !== null && turnId !== null) {
     const outcome = await turnOutcome(ctx.db, turnId);
-    if (outcome !== null && outcome !== 'failed') return;
+    if (outcome !== null && outcome !== 'failed') return releaseLease(ctx, claim);
   }
   let notice: HandoffNotice | null = null;
   if (records) {
@@ -743,6 +745,7 @@ async function recordGivenUp(
         : await unansweredNotice(ctx, records, conversationId, cause, features);
   }
   await recordFailure(ctx, records, claim, notice, cause);
+  await releaseLease(ctx, claim);
 }
 
 /**
