@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016VpDmjwb5yH8whsiYYDi6r",
   "lean": true,
-  "current": {
-    "id": "TS10BS22",
-    "phase": "review",
-    "attempt": 1,
-    "base": "bd002bfe6904db2550710cc12755975452c9777e",
-    "issued": false,
-    "issued_at": "2026-12-30T12:31:24Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS10BS01": {
       "status": "done",
@@ -177,8 +168,12 @@
       "review": "applied"
     },
     "TS10BS22": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T13:14:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS10BS23": {
       "status": "todo",
@@ -373,5 +368,6 @@
   ],
   "watchdog": "trig_01EPMYqr8wErAmThHeipVgPJ",
   "runner_started_at": "2026-12-23T00:09:32Z",
-  "taken_over_at": "2026-12-29T16:07:44Z"
+  "taken_over_at": "2026-12-29T16:07:44Z",
+  "reason": "stop after TS10BS22: merge main with the keeper's repairs, then the full verify owed"
 }

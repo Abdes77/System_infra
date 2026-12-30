@@ -17709,6 +17709,7 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TS10BS22: a value that a column refuses while it is copied in the window abandons it as any error does, and the log line has the SQLSTATE alone. The type is not failed at once: `keepReady` meets the same value in `ready` and names record and field.
 - TS10BS22: the comparisons of the window write no audit row and no event; the switch, each copy, the end and the way back do. `noted` in the row of `moved` is how many records the window looked at; `rows` in the log line `typemove.moved` is how many the type had when it was checked, for no window counts them. `windowMs` in the answer and the log line includes the last commit; the one kept in `progress` is written by that very change and is some milliseconds less.
 - TS10BS22: the change to `moved` clears `last_error` `window_waiting`, which TS10BS27 will write, and no other code.
+- TS10BS22 (review): a statement of the window that the transaction or statement limit of the database ends counts as time (`time`, `window_timeout`), like the window's own six seconds; `check_failed` would tell staff that records differ.
 
 ## TUI05: merge of main 5067f0a71 (29 December 2026)
 

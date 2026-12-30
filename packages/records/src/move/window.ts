@@ -7,7 +7,13 @@
 // A window is known by its `switch_started_at`. Every change after the first asks for it under the
 // lock of the placement, so a run whose window was put back meanwhile can end nothing. Copying forward
 // reads the shared table by the type as configured, which holds only until the type is `moved`.
-import { needsVacuum, type OutboxEvent, type TenantReadTx, type TenantWriteTx } from '@erp/db';
+import {
+  needsVacuum,
+  type OutboxEvent,
+  type TenantReadTx,
+  type TenantWriteTx,
+  TransactionTimeoutError,
+} from '@erp/db';
 import { CHECK_ROUNDS, countsAreFresh, tooManyNoted } from './check.ts';
 import {
   TYPE_MOVE_BATCH,
@@ -275,8 +281,14 @@ function abandoned(at: MovePlacement, error: MoveError): MoveWrite {
   };
 }
 
+/** The time was used up between two statements, or a limit of the database ended one of them. */
+const isOutOfTime = (error: unknown): boolean =>
+  error instanceof WindowTimeUp ||
+  error instanceof TransactionTimeoutError ||
+  (error as { code?: unknown } | null | undefined)?.code === '57014';
+
 function reasonOf(error: unknown): { reason: WindowReason; lastError: MoveError } {
-  if (error instanceof WindowTimeUp) {
+  if (isOutOfTime(error)) {
     return { reason: 'time', lastError: { code: 'window_timeout' } };
   }
   if (error instanceof WindowDifference) {

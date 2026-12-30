@@ -2,7 +2,7 @@
 // readers notice nothing, and whatever goes wrong leaves the type `ready`. On the target `moved`
 // (support.ts). The writers are the store's own calls beside the window; a stop is a commit that
 // throws, and every later one of that run with it.
-import { commitChange, type OutboxEvent, type TenantDb } from '@erp/db';
+import { commitChange, type OutboxEvent, type TenantDb, TransactionTimeoutError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -459,6 +459,44 @@ describe('an abandoned window', () => {
       last_error: { code: 'window_timeout' },
     });
   }, 120_000);
+
+  it('a statement that the limits of the database end is a matter of time, not of a difference', async () => {
+    const limits = { TENANT_STATEMENT_TIMEOUT_MS: '57014', TENANT_TX_LIMIT_MS: null };
+    for (const [limit, sqlState] of Object.entries(limits)) {
+      const at = await ready(3);
+      await save(at, 1);
+      await asMigrator(at.db, (c) =>
+        c.query(
+          'update tenant.record_type_placements set failed_windows = 2 where type_id = $1::uuid',
+          [at.type.id],
+        ),
+      );
+      let ended: unknown;
+      const commit: MoveContext['commit'] = async (change) => {
+        if (change.action !== 'recordTypeMoves.windowCheck') return commitChange(at.db, change);
+        vi.stubEnv(limit, '300');
+        try {
+          return await commitChange(at.db, {
+            ...change,
+            apply: async (tx) => {
+              await tx.query('select pg_sleep(2)');
+              return change.apply(tx);
+            },
+          });
+        } catch (error) {
+          ended = error;
+          throw error;
+        } finally {
+          vi.unstubAllEnvs();
+        }
+      };
+      const result = await untilOpened(at, { ...at.ctx, commit });
+      if (sqlState) expect(ended, limit).toMatchObject({ code: sqlState });
+      else expect(ended, limit).toBeInstanceOf(TransactionTimeoutError);
+      expect(result, limit).toMatchObject({ outcome: 'failed', reason: 'time' });
+      expect((await placementOf(at.db, at.type)).last_error).toEqual({ code: 'window_timeout' });
+    }
+  }, 60_000);
 });
 
 // ---------- a run that dies, and two runs ----------
