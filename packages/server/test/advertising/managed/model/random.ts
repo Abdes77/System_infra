@@ -148,8 +148,6 @@ const DAILY = 4 * HOUR;
 const EVENING = 23 * HOUR;
 /** Quiet days at the end, so that what must happen within 8 days can be seen missing. */
 const AFTER = 10 * DAY;
-/** Nothing moves later than this after it was sent. */
-const SETTLED = 5 * DAY + HOUR;
 
 export function runHistory(given: History, rules: Rules): Played {
   const run = new Run(given, rules);
@@ -246,7 +244,7 @@ class Run implements Played {
         books.read();
         if (account.leaves()) this.wrong.add('left');
         this.list();
-        books.staff(SETTLED, given.staffDays * DAY);
+        books.staff(given.staffDays * DAY);
         if (account.loses(() => books.writeOffByJob()) > 0) this.happened('written_off_by_job');
         this.job();
       }

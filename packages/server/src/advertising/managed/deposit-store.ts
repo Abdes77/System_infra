@@ -655,7 +655,7 @@ export function entryColumns(
 }
 
 /** The account that a deposit of this tenant belongs to; it never changes. */
-async function accountOf(tx: Tx, depositId: string): Promise<string | null> {
+export async function accountOf(tx: Tx, depositId: string): Promise<string | null> {
   const [row] = await tx.query<{ account_id: string }>(
     `select account_id from tenant.ads_deposits where tenant_id = $1::uuid and id = $2::uuid`,
     [tx.tenantId, depositId],

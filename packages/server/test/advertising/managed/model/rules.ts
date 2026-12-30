@@ -1,6 +1,6 @@
 // The rules the model runs, as one value, and the planted faults: wrong variants that live only here
-// (Q41.1282; three were added by the review of TADMS20b, those about tax and late figures by TADMS20e). A run
-// takes the value it is given, so a fault is one switch.
+// (Q41.1282; three were added by the review of TADMS20b, those about tax and late figures by TADMS20e, the one
+// about the word of staff by TADMS20d). A run takes the value it is given, so a fault is one switch.
 import type {
   AccountMoney,
   DepositFact,
@@ -9,6 +9,7 @@ import * as amount from '../../../../src/advertising/managed/deposit-amount.ts';
 import * as gap from '../../../../src/advertising/managed/deposit-gap.ts';
 import * as loss from '../../../../src/advertising/managed/deposit-loss.ts';
 import * as match from '../../../../src/advertising/managed/deposit-match.ts';
+import * as settle from '../../../../src/advertising/managed/deposit-settle.ts';
 import { DAY_MS, nextLookAt } from '../../../../src/advertising/managed/look-times.ts';
 
 export const rules = {
@@ -32,6 +33,8 @@ export const rules = {
   matchTransfers: match.matchTransfers,
   judgeDoubt: match.judgeDoubt,
   readListFrom: match.readListFrom,
+  listedFrom: settle.listedFrom,
+  maySettle: settle.maySettle,
   nextLookAt,
 };
 export type Rules = typeof rules;
@@ -181,6 +184,17 @@ export const faults = {
       };
       const astray = matched.filter((pair) => !fits(pair)).map((pair) => pair.entry);
       return { matched: matched.filter(fits), outside: [...outside, ...astray] };
+    },
+  },
+  /** Staff may call a deposit failed once those that asked for the same amount are listed, whoever took its entry. */
+  failed_by_amount: {
+    ...rules,
+    maySettle(account, word) {
+      const row = account.rows.find((one) => one.id === word.depositId);
+      const alike = account.rows.filter(
+        (one) => one.deltaMinor === row?.deltaMinor || one.id === word.entryOf,
+      );
+      return rules.maySettle({ ...account, rows: alike }, word);
     },
   },
   /** A write-off follows from the reading of yesterday, with the figures there are. */

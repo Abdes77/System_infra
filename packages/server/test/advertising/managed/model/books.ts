@@ -1,11 +1,13 @@
 // What we know in the model, and what the jobs of TADMS19 to TADMS23 will do with it, in memory: the rows,
 // the last reading of the balance, the figures, the list. It learns of the platform only by `Answers`, and
 // every decision about money is one of the injected rules. `now` is minutes since the start.
-import type {
-  AccountMoney,
-  DepositFact,
+import {
+  type AccountMoney,
+  type DepositFact,
+  sizeOf,
 } from '../../../../src/advertising/managed/deposit-amount.ts';
 import type { DatedReading } from '../../../../src/advertising/managed/deposit-gap.ts';
+import type { TransferEntry } from '../../../../src/advertising/managed/deposit-match.ts';
 import { type Answers, DAY, HOUR } from './platform.ts';
 import type { Rules } from './rules.ts';
 
@@ -206,6 +208,7 @@ export class Books {
     if (entries === null) return false;
     const { matched, outside } = this.rules.matchTransfers(this.answers.id, this.rows, entries);
     let backFound = false;
+    const before = this.rows.filter((row) => row.state === 'done');
     for (const { depositId, entry, netMinor } of matched) {
       const row = this.rows.find((one) => one.id === depositId);
       if (!row) throw new Error(`no row ${depositId}`);
@@ -229,7 +232,10 @@ export class Books {
     this.lastCompleteAt = now;
     // From the first day of the account is as long as it can be.
     const longBack = Math.max(now - 35 * DAY, this.openedAt - HOUR);
-    if (from <= instant(longBack)) this.lastLongAt = now;
+    if (from <= instant(longBack)) {
+      this.lastLongAt = now;
+      this.proveLess(entries, before);
+    }
     for (const row of this.rows.filter(isOpen)) {
       row.reads += 1;
       row.lastCompleteAt = now;
@@ -237,6 +243,25 @@ export class Books {
     // The limit of the losses holds for every deposit back that is found, with a balance read after it.
     if (backFound) this.read();
     return true;
+  }
+
+  /**
+   * After a list from 35 days back that has every entry which could be meant: less than was asked for is what
+   * arrived, whoever's entry it is. `before`: the rows that were done, and counted whole, before this list.
+   */
+  private proveLess(entries: readonly TransferEntry[], before: readonly Row[]): void {
+    const now = this.tenant.instant(this.tenant.now());
+    const proven = this.rows.flatMap((row) => {
+      const entry = entries.find((one) => one.id === row.transactionId);
+      if (!entry || !isOwn(row) || row.netMinor !== null) return [];
+      const less = entry.deltaMinor > 0 && entry.deltaMinor < row.deltaMinor;
+      if (!less || entry.outOfCenterMinor !== row.deltaMinor) return [];
+      return this.rules.listedFrom(this.rows, row.id) <= now ? [{ row, entry }] : [];
+    });
+    for (const { row, entry } of proven) {
+      row.netMinor = entry.deltaMinor;
+      if (before.includes(row)) this.lowerBase(row.deltaMinor - entry.deltaMinor);
+    }
   }
 
   /** Whether a transfer without an answer is called failed. */
@@ -401,33 +426,56 @@ export class Books {
   }
 
   /**
-   * Staff look at TikTok's page, `takes` after they were asked: at an entry of an unclear type, and at a row in
-   * doubt or silent once nothing can move any more, for it or for another row of the same amount: TikTok's
-   * page does not say which of the two an entry is. They answer right: it arrived when the page has an entry
-   * more than our list, its own or, when another row took that, the one of that row.
+   * Staff look at TikTok's page from `takes` after a row was sent: at an entry of an unclear type, and at each
+   * deposit of ours without an entry. They go by the row's own entry there, though another row may have taken
+   * it, and say what the rule of settling lets them say (`maySettle`); refused, they come again the next day.
    */
-  staff(settledAfter: number, takes: number): void {
+  staff(takes: number): void {
     const now = this.tenant.now();
     const page = this.answers.page();
-    const arrived = (row: Row): boolean => {
-      const own = page.find((entry) => entry.request === row.id);
-      const holder = this.rows.find((one) => own && one.transactionId === own.id);
-      if (!own || !holder) return own !== undefined;
-      return holder !== row && isOwn(holder) && arrived(holder);
+    const may = (row: Row, was: 'done' | 'failed', entryOf: string | null = null): boolean => {
+      const at = this.lastLongAt;
+      const balance = { transfersLongReadAt: at === null ? null : this.tenant.instant(at) };
+      const word = { depositId: row.id, was, entryOf, now: this.tenant.instant(now) };
+      return this.rules.maySettle({ rows: this.rows, balance }, word).ok;
     };
     for (const row of this.rows) {
-      const alike = this.rows.filter((one) => isOwn(one) && one.deltaMinor === row.deltaMinor);
-      const lastSent = Math.max(...alike.map((one) => one.sentMinute));
-      const asked = isOpen(row) || isSilent(row) ? lastSent + settledAfter : row.sentMinute;
-      if (now < asked + takes) continue;
+      if (now < row.sentMinute + takes) continue;
       if (row.cause === 'outside' && !row.transfer && row.state === 'done') {
-        if (page.find((entry) => entry.id === row.transactionId)?.ours) row.transfer = true;
+        const transfer = page.find((entry) => entry.id === row.transactionId)?.ours === true;
+        if (!may(row, transfer ? 'done' : 'failed')) continue;
+        if (transfer) row.transfer = true;
         else this.end(row, 'failed', 'staff');
       }
+      if (!isOwn(row) || row.transactionId !== null) continue;
+      const given = this.rows.find((one) => may(row, 'done', one.id));
+      if (given) this.give(given, row);
       if (!isOpen(row) && !isSilent(row)) continue;
-      const there = arrived(row);
-      this.end(row, there ? 'done' : 'failed', there ? null : 'staff');
+      const own = page.find((entry) => entry.request === row.id);
+      if (own && may(row, 'done')) this.end(row, 'done');
+      else {
+        // Of money back whose entry another row holds they can only say that it does not count.
+        const taken = this.rows.some((one) => own && one.transactionId === own.id && isOwn(one));
+        const lost = !own || (taken && row.deltaMinor < 0);
+        if (lost && may(row, 'failed')) this.end(row, 'failed', 'staff');
+      }
     }
+  }
+
+  /** The entry of an `outside` row goes to a deposit of ours, and the two count as one. */
+  private give(from: Row, to: Row): void {
+    const both = sizeOf(from) + sizeOf(to);
+    const { transactionId, movedMinor, netMinor } = from;
+    const less = to.deltaMinor > 0 && netMinor !== null && netMinor < to.deltaMinor;
+    this.end(from, 'failed', 'staff');
+    Object.assign(from, {
+      transactionId: `given:${transactionId}`,
+      movedMinor: null,
+      netMinor: null,
+    });
+    Object.assign(to, { transactionId, movedMinor, netMinor: less ? null : netMinor });
+    if (to.state !== 'done') this.end(to, 'done');
+    else if (to.deltaMinor > 0) this.lowerBase(Math.max(0, Number(both - sizeOf(to))));
   }
 
   /** What may still lie there when nobody looks any more (Q41.1202). */

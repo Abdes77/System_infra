@@ -44,7 +44,7 @@ function unclearSpending(played: Rules): number {
   // Before the figures, after them, and after staff said that it was no transfer.
   for (const hour of [6, 12, 30, 80]) {
     world.moveTo(hour * HOUR);
-    if (hour === 80) books.staff(5 * DAY, 2 * DAY);
+    if (hour === 80) books.staff(2 * DAY);
     books.list();
     books.run(MUCH, MUCH, null);
   }
@@ -192,6 +192,40 @@ const twoAlikeInDoubt: History = {
 };
 
 /**
+ * Paid 30. In 14 on day 1, silent; in 16 on day 5, done. The 14 move an hour later with 2 of tax on top, so their
+ * entry says 14 and 16 and goes to the second one. The 16 move on day 10 and are listed on day 15. On day 11 all
+ * is spent and no figure shows it. Staff take the entry of day 5 for that of the second deposit, as our rows do,
+ * so they find none for the first and call it failed as soon as they may. What was asked to go in, in all.
+ */
+function entryOfAnotherAmount(played: Rules): number {
+  const world = new World(played, Date.UTC(2027, 2, 1));
+  world.receivedMinor = 30;
+  const { books, platform } = world.account('first');
+  world.moveTo(DAY);
+  const tax = { how: 'top', percent: 15 } as const;
+  platform.plans = [plan({ answer: 'none', movesAt: 5 * DAY + HOUR, tax })];
+  let asked = books.run(14, MUCH, null);
+  for (const hour of [1, 6, 24]) {
+    world.moveTo(DAY + hour * HOUR);
+    books.look();
+  }
+  world.moveTo(5 * DAY);
+  platform.plans = [plan({ movesAt: 10 * DAY, listedAfter: 5 * DAY })];
+  asked += books.run(MUCH, MUCH, null);
+  expect(asked).toBe(30);
+  for (let day = 6; day <= 20; day += 1) {
+    world.moveTo(day * DAY);
+    if (day === 11) platform.spend(30, 40 * DAY);
+    books.read();
+    books.list(true);
+    for (const entry of platform.entries) if (entry.outMinor === 16) entry.request = null;
+    books.staff(DAY);
+    asked += Math.max(0, books.run(MUCH, MUCH, null));
+  }
+  return asked;
+}
+
+/**
  * A customer that starts and stops: every 4 days it pays 50 more, spends most of what lies there one evening and stops,
  * and TikTok takes 10 % tax for it days later, between two readings, once after the month has turned and once
  * after it stopped for good. 60 days, all by the daily job.
@@ -308,6 +342,10 @@ describe('what must come out', () => {
     const { wrong, kinds } = runHistory(twoAlikeInDoubt, rules);
     expect(kinds.get('answer_late')).toBe(2);
     expect([...wrong]).toEqual([]);
+  });
+
+  it('a silent deposit whose entry went to one of another amount: no third one goes', () => {
+    expect(entryOfAnotherAmount(rules)).toBe(30);
   });
 
   it('starts and stops, with all three kinds of tax: no unit more than was paid, and in the end all of it', () => {
@@ -460,6 +498,11 @@ describe('planted faults', () => {
     expect(secondEntryFirst(faults.entry_astray)).toBe(22);
   });
 
+  it('failed_by_amount is found by the entry that went to a deposit of another amount', () => {
+    // On day 11 the 14 are called failed, 14 count where 30 went, and 16 more go.
+    expect(entryOfAnotherAmount(faults.failed_by_amount)).toBe(46);
+  });
+
   it('back_counts_early is found by a second account while the money back is in doubt', () => {
     expect(backInDoubt(faults.back_counts_early)).toBe(50);
   });
@@ -486,8 +529,14 @@ describe('planted faults', () => {
   // Only in a long run: each fault by the random histories alone, batch after batch until it is found.
   if (asked) {
     // One history in 10,000 or fewer shows the first two, and none of the 5,000 the third, for staff seldom
-    // write off what a suspended account keeps just before it is lifted: the tests by name find them.
-    const rare = new Set<string>(['entry_astray', 'loss_behind_doubt', 'blind_loss_stands']);
+    // write off what a suspended account keeps just before it is lifted; the fourth needs two deposits whose
+    // amounts differ by just the tax of the first. The tests by name find them.
+    const rare = new Set<string>([
+      'entry_astray',
+      'loss_behind_doubt',
+      'blind_loss_stands',
+      'failed_by_amount',
+    ]);
     const drawn = (Object.keys(faults) as Fault[]).filter((fault) => !rare.has(fault));
     describe.each(drawn)('%s by random histories', (fault) => {
       let number = 0;

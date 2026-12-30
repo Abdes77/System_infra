@@ -1,0 +1,20 @@
+{
+ "step": "TADMS20d",
+ "at": "2026-12-30T02:32:05.989Z",
+ "exit": 0,
+ "seconds": 2751,
+ "files": 2562,
+ "tests": 113022,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "d1f303ec19b356fed3648a4f6e0672f21d1be24c2d7981c11a9f68395ffc7eee",
+ "code": {
+  "packages/server/src/advertising/managed/deposit-settle.ts": "47fd0351cd93e6b79f11fb2f8773746a289a82d0e0f4f7ec488fa3e37eef4332",
+  "packages/server/src/advertising/managed/deposit-store.ts": "91f61eabd0b70c1c29675a49cddf0e4f55b017303652524223899f6cefd745e9",
+  "packages/server/test/advertising/managed/deposit-settle.test.ts": "b419a7acafc7f177feee29bc0819265408fef9bb7b50b7c1a528c259bf0b5234",
+  "packages/server/test/advertising/managed/model/books.ts": "82804628f7948be93fea57605a998922c569670005b004a9dc687c25afc80a78",
+  "packages/server/test/advertising/managed/model/model.test.ts": "00b583c78d0cc2bc03873423edf5a88da83b67b17e5003dbbaf5735807e7d655",
+  "packages/server/test/advertising/managed/model/random.ts": "c6ad66d0e6010ee85c9792eae0a93238b15e44b3e1d334c1d099cd757447cea3",
+  "packages/server/test/advertising/managed/model/rules.ts": "1c625dfac2ed1b67a45d8d7b1ed367a87e7d6479b8ffd3dabcca7992ea26289d"
+ }
+}
