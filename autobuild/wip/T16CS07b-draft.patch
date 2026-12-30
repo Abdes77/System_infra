@@ -91,10 +91,10 @@ index 0000000000..19ff80a6f1
 +Existing code searched (rule 14): none; the step is platform-specific.
 +NOT FROM BLOCKS: no screen in this step.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index bb856447ea..5daeb8652a 100644
+index 761ce80c34..d28dd0834c 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -16836,3 +16836,16 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18410,3 +18410,16 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS07a: `available` is told only when the poster may also read the product and the quantity of the line, the warehouse of the move and every line of it: the figure would name a hidden product, or tell what a hidden line before it took.
  - T16CS07a: the line of `inventory/events.ts` in `NEVER_REACTS` stays: docs/HOWTO.md ("Tell the assistant that something reacts to a save", 1 and 3) asks any code that names `record.created` or `record.updated` to register, and gives "it takes no event of a save" as a good reason for a constant no.
  - T16CS07a: the isolation case of `records.index.fill` (`isolation-jobs/records.ts`) looks for the record of an index entry in every record table of the tenant, not only in that of the `json` types: the world now holds a posted stock move, whose rows have tables of their own. What it asks of each entry is the same.

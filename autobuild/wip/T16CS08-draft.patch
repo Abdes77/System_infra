@@ -1,0 +1,2403 @@
+diff --git a/autobuild/reports/T16CS08.md b/autobuild/reports/T16CS08.md
+new file mode 100644
+index 0000000000..5c14ee6b5c
+--- /dev/null
++++ b/autobuild/reports/T16CS08.md
+@@ -0,0 +1,77 @@
++STATUS: DONE
++
++T16CS08: reversing a posted stock move. `reverseStockMove` and `reverseInChange` in `packages/server/src/inventory/reverse.ts`, `postGivenInChange` in `post.ts` (the posting of T16CS07a with a
++plan that is given), the procedure `inventory.moves.reverse`. It was built ahead of its turn on the finished T16CS07b. Every command with a database ran against the PostgreSQL of the orchestrator's
++namespace, vitest with `--maxWorkers=2`, on a busy machine.
++
++## Done when
++
++1. - `pnpm test packages/server/test/inventory` (run with `procedures/inventory.test.ts`): exit 0, 7 files, 287 passed; `reverse.test.ts` holds 47 cases. After the last edit, the wording of one error in `post.ts`,
++     `reverse.test.ts` with `post.test.ts` (122 passed) and `reverse.test.ts` alone (47 passed) ran again.
++   - `ERP_CONTRACT=1 pnpm test packages/permissions/test/contract`: exit 0, 6 files, 831 passed.
++2. - The named suites (isolation/procedures, billing-stage, api-contract, assistant, i18n): exit 0, 51 files, 2,571 passed.
++   - Not asked by the brief, but by the orchestrator: all of `packages/server/test/isolation`: exit 0, 90 files, 4,705 passed. That covers T16CS07b too, which had not run it.
++     `packages/server/test/permissions` with `packages/permissions/test/matrix`: exit 0, 41 files, 17,194 passed.
++   - After these runs two names and one error text in `givenHeader` of `post.ts` changed (`pnpm check` takes the word "company" for CRM code). Of the suites under 2 all named ones ran again after the names; the isolation folder and
++     the permissions did not.
++3. `node tools/checks/frozen.mjs`: exit 0, `54 frozen files match the manifest`. **Three** CONTRACT lines, not two (Deviations 1); their sha256 were compared with the files.
++4. `node tools/verify.mjs --only typecheck` (57 of 57), `--only lint`, `--only check`: exit 0 each, on the final content. One run of the typecheck before it was killed by the system for lack of memory (exit 137, no type error); alone it passed.
++
++No test failed on time. No full `pnpm verify` was started; it is the orchestrator's.
++
++**Measured times** of `reverseStockMove` for a posted transfer, in milliseconds, the whole call; five runs each, sorted; beside it the posting of the same transfer. Every line has a product of its own. Load average 4 to 5,
++`fsync=off` (a production disk adds the time of the commit). The measuring file is removed; the code of `reverse.ts` was only split into two functions since.
++
++| Lines | reversal | posting |
++|---|---|---|
++| 200 | 537 / 572 / 590 / 647 / 665 | 578 / 584 / 656 / 703 / 937 |
++| 500 | 1,024 / 1,372 / 1,527 / 1,720 / 1,914 | 1,061 / 1,092 / 1,394 / 1,602 / 1,776 |
++| 1,000 | 2,309 / 2,444 / 2,575 / 2,616 / 2,643 | 2,068 / 2,308 / 2,367 / 2,451 / 2,570 |
++
++This fits the 5 s of a transaction here, and no limit was raised. The risk T16CS07a named holds here too: a reversal of 1,000 lines sends about 6,000 events, and `packages/db/src/write-path.ts` writes them one statement at a time. With a
++network between server and database that alone could pass 5 s (an estimate). Everything else sends a number of statements that does not grow with the lines, but for pages (a test counts them).
++
++## What a refusal tells a person
++
++- **A warehouse they cannot read.** A transfer is taken back out of its *second* warehouse, whose balances they may not see. They are told `insufficient_stock` at their own line and no quantity. `available` needs the right to read that
++  balance and, new here, the field `to_warehouse`; before, only `warehouse` was asked. That goods are missing there cannot be kept from them.
++- **A line they cannot read** is `not_shown` at `lines`. The issue stands once for a product and warehouse, at the first line that booked it: when that line is hidden, no line is named. When any line of the move is hidden, `available` is not told.
++- **The state of the move.** `not_posted` and `already_reversed` are `not_shown` at `''` when `status` is hidden, `is_reversal` when `reverses` is.
++- **`out_of_range` of the whole move** (at `lines`) is a sum of values: `not_shown` when a cost is hidden. This is in `refusalFor`, so it holds for postings too; `planMove` never gives it.
++- The answer is the id of the new move and nothing else. The events hold ids, versions and the kind. The audit row has `reversalId` beside `changes`, an id.
++- Before anything about the move is told, the rights are asked: `post` on the original, then `create` on moves and lines.
++
++## Planted faults
++
++40, one at a time, each taken out again. 36 were caught at once. Three led to new or stricter cases, which catch them: the settings without the share lock; the right to create moves, and the one to create lines, asked only at the
++insert (a person was told `not_posted` before `FORBIDDEN`). The fourth, a refusal at a line of the new move that is not named by the line of the original, had no case at first and has one now. Among those caught:
++- Books: the value and the quantity not turned; revaluation entries left out; only the first page of entries; entries on the original's lines; the rate, the unit, the source, the reference and the given value lost.
++- State and locks: the original not locked; a second reversal, a reversal of a reversal and a draft let through; the settings.
++- Skipped checks that still refuse: an archived warehouse, an archived legal entity. Kept checks left out: the period, another legal entity, stock below zero, a cost rate too long, an issue of no line dropped.
++- Hidden: the refusal not cut; `available` by the wrong warehouse; the state told; the total told.
++- Commands, events, audit: the replay after the read; the event of the original; the events of the creation; the reversal's id.
++
++Deviations:
++1. Three CONTRACT lines, not two: `system-importers.test.ts` is frozen and spells the list out, as in T16CS07a.
++2. `reverseInChange` is exported beside `reverseStockMove`: a test counts its statements, and part 17 can reverse in a change of its own.
++3. The rule `post` is asked of the original only, as the brief says; the design would ask it of the new move too, through `postMoveInChange`.
++4. The copy keeps the unit of the original, not the product's of today. The brief does not say.
++5. `entity_mismatch` at a warehouse that belongs to another legal entity since: only a restore can lead there. The brief names no code.
++6. `is_reversal` and the others can be `not_shown`, see above.
++7. The matrix list of `billing-stage` and `openapi/v1.json` needed no edit: `change` is the default, and `/v1` has no stock move.
++
++Outside "Owns": `packages/server/test/isolation/world.ts` (`addPostedReceipt`; the shared role may now create moves and lines, or it could not reverse) and `isolation-inputs/types.ts` (a comment), four existing tests
++(`assistant/{card,rules,run}.test.ts`, `procedures/inventory.test.ts`), `packages/permissions/test/contract/system-importers.test.ts`, `tools/contract-frozen.json`, one row in `docs/ARCHITECTURE.md`. The catalogs also gained the label `date`
++of the assistant's card. No test title was changed.
++
++For the reviewer:
++- `refusalFor` and `withAvailable` in `post.ts` changed for postings too (`at` of a shortage, `out_of_range` at `lines`), and `workOf` was cut into parts (`issueList`, `refusePlan`, `askPost`, `askSeries`): the same behaviour is meant.
++- Deviation 3: a tenant whose rule `post` names the date or the owner. Is asking `create` on the new move enough?
++- `postGivenInChange` asks no right. Its comment says so; `reverse.ts` is its only caller.
++- The marked place for part 54 (`registerStockHolds`) stands in `postGivenInChange` too, as a comment: a reversed receipt takes goods out.
++- `autobuild/reports/T16CS08.review.md`, which the CONTRACT lines name, does not exist yet.
++
++Skipped: none.
++
++Existing code searched (rule 14): none; the step is platform-specific.
++NOT FROM BLOCKS: no screen in this step.
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 384bf3c39b..0fc9bfab14 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -3135,6 +3135,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `inventory` (feature `inventory.core`, grant `customize`) | `warehouses.set` (change: sets a warehouse up, or changes its legal entity, `allowNegative` and address with `expectedVersion`; `VALIDATION` `not_warehouse`, `archived_unit`, `unknown_entity`, `archived_entity`, `warehouse_in_use`, `too_long`, `invalid_value`; `CONFLICT` reason `version`; design part 16, 4.3; once set up, `org.unitSave` refuses another kind for the unit: `kind`, `warehouse_in_use`) |
+ | `inventory` (feature `inventory.core`) | `moves.preview` (any member, read: what posting a stock move they may read would do to stock and value, line by line, and what stands in its way; of a posted move, what was stored; a figure they may not see is null and gives no issue; `NOT_FOUND`, with reason `inventory_not_installed` without the stock types; design part 16, 4.3 and 4.4) |
+ | `inventory` (feature `inventory.core`) | `moves.post` (change: posts a draft stock move in one `commitChange`, `packages/server/src/inventory/post.ts`; `id`, `expectedVersion`, `commandId`, `exchangeRate?`; answers the posted move as `records.get` does, and the same for the same command again; needs the action `post` on the move, else `FORBIDDEN`; `NOT_FOUND` as `moves.preview`; `CONFLICT` reason `version`; `VALIDATION` with every issue at once, `insufficient_stock` with `available` for who may read the quantity on hand, and `not_shown` without a field for an issue at what is hidden from the caller; a refusal writes nothing, and no number is lost; code that posts inside a change of its own calls `postMoveInChange` and turns a refusal into an answer with `refusalFor`; design part 16, 4.5) |
++| `inventory` (feature `inventory.core`) | `moves.reverse` (change: takes a posted stock move back in one `commitChange`, `packages/server/src/inventory/reverse.ts`: a new posted move of the same kind, whose lines are copies and whose entries are the original's with both signs turned, and the original becomes `reversed`; `id`, `commandId`, `date?`, today in the time zone of the legal entity without one; answers `{ id }` of the new move, and the same for the same command again; needs the action `post` on the original and `create` on moves and lines, else `FORBIDDEN`; `NOT_FOUND` as `moves.preview`; `VALIDATION` `not_posted`, `is_reversal`, `already_reversed` at `id`, `period_locked` at `date`, `insufficient_stock` and `out_of_range` at the line of the original, `not_shown` as `moves.post`; products, costs and archived warehouses are not judged again; code that reverses inside a change of its own calls `reverseInChange`; design part 16, D14) |
+ | `signin` (grant `manageMembers`, lock-exempt; J-3) | `policyGet`, `policyLoosen` (what stays open while the plan does not hold `signin.policy`, for a stored policy holds without it: `policyGet` gives the stored row or the default, `isDefault`, `version` 0 without a row, `editable` (the key is held) and `available`; `policyLoosen` takes the `version` read and `drop`, any of `secondFactor` (optional), `ssoRequired` (nobody), `methods` (the emailed code too) and `limits` (each the longer of the stored and the default one), never makes a value stricter and ends no session, except that company sign-on which served only because the rule relied on it (no `signin.sso`) ends with the part dropped, its sessions too (refused, not deleted), and the emailed code is accepted instead, beside a second factor of their own where it stays required; both `NOT_FOUND` with nothing to read or loosen; it needs a sign-in no older than 15 minutes, a stale version is `CONFLICT`, and a support session must give a `reason` of at most 500 characters, else `VALIDATION` `required` or `too_long` on `reason`; one `commitChange`, audit `signin.policy_set` with `loosened` and the reason, event `signin.policy_loosened`, which has no handler) |
+ | `signin` (feature `signin.policy`, grant `manageMembers`) | `policySet` (saves the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: it needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again. T12ES09: `policyGet` and `policySet` also carry `ssoRequired` and `breakGlassUserId` (docs/design/part-12.md 2.20, docs/contracts/tenancy.md §6.5; absent in `policySet`: false and null), `policyGet` `available.ssoRequired`, and `policySet` refuses with `VALIDATION` `sso_unavailable` (no `signin.sso`, active connection or verified domain), `unknown_member`, or `no_method` on `policy.breakGlassUserId` (a break-glass member while `sso` is the only method). While it holds, `mustUseSso` (`packages/server/src/auth/signin-policy.ts`) says of whom: the people of the verified domains, the break-glass member excepted. The session hook refuses them any session without `sso` (`sso_required`), a hand-off is refused with `policy`, and `signin_sessions_sso_required` ends their other sessions, after `policySet` and on the events `sso.domain.verify` and `sso.connection.activated` (`applySsoRequired`)) |
+ | `signin` (grant `manageMembers`; T12ES05) | `domainAdd`, `domainCheck`, `domainRemove` (the verified email domains of company sign-on and SCIM, `tenant.sso_domains`, docs/design/part-12.md 2.17: `meta.feature` is `core` and the handler answers `NOT_FOUND` unless the tenant holds `signin.sso` or `signin.scim`; a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`; `domainAdd` gives the TXT record `_vanyre-verify.<domain>` to create, else `VALIDATION` `invalid_domain`, `platform_domain`, `tenant_domain`, `too_many_domains` or `duplicate`; `domainCheck` looks the record up and sets `verifiedAt`; the job `sso.domains.recheck` looks again daily and unverifies a domain whose record was not found for 7 days, with an email to the tenant's admins) |
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index d28dd0834c..560b9c5e6d 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18423,3 +18423,18 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - T16CS07b: a value or unit cost that is no whole number of minor units is refused at the creation with `invalid_format`, the store's code for a money value; `too_precise` stays for a stored line. Currency, sign and size are judged by preview and posting.
+ - T16CS07b: `source` takes two UUIDs and stores them in lower case, or the unique index would take one record for two. What the table alone knows, the list of reasons, is refused by the table at the id of the field.
+ - T16CS07b: `createStockMove` audits as `inventory.move.create` on the new move with all its values, as the store audits a create; the command is claimed for the record type, as the store claims one for a create.
++- CONTRACT 2026-12-30 | file: `docs/contracts/permissions.md` | sha256: b74c8ab2a842ae9c02ed15c4d073e3a48bf3af620a619f67332fb49dfc1f2990 | clause: permissions.md §6.1, §6.2 | reason: reversing a stock move locks and reads the original and marks it reversed with the system's functions and asks the caller's rights itself: `packages/server/src/inventory/reverse.ts` becomes the eleventh importer of `@erp/records/system` | review: autobuild/reports/T16CS08.review.md
++- CONTRACT 2026-12-30 | file: `packages/permissions/test/contract/system-importers.allow.json` | sha256: 9e6bffb8046af6721a6610a63b626e09d74342fd1f8e3155cbb99039642e80db | clause: permissions.md §6.1, §6.2 | reason: reversing a stock move locks and reads the original and marks it reversed with the system's functions and asks the caller's rights itself: `packages/server/src/inventory/reverse.ts` becomes the eleventh importer of `@erp/records/system` | review: autobuild/reports/T16CS08.review.md
++- CONTRACT 2026-12-30 | file: `packages/permissions/test/contract/system-importers.test.ts` | sha256: 66cd8781f71bf91c4c946fa4b0065e197f6ae5f185fbdf4b8c861931e94e130a | clause: permissions.md §6.1, §6.2 | reason: reversing a stock move locks and reads the original and marks it reversed with the system's functions and asks the caller's rights itself: `packages/server/src/inventory/reverse.ts` becomes the eleventh importer of `@erp/records/system` | review: autobuild/reports/T16CS08.review.md
++- T16CS08: the frozen `system-importers.test.ts` changed too, a third CONTRACT line, as in T16CS07a: it spells the list out.
++- T16CS08: the reversal is `reverseInChange` (inside a change of the caller, for part 17) and `reverseStockMove` (a change of its own). It posts through the new `postGivenInChange` of `post.ts`: the locks, their order and the writes are those of every other posting, the plan is `planReversal` over the entries of the original.
++- T16CS08: a person needs the action `post` on the original as it is stored, and `create` on the new move and its lines as they are stored. The rule `post` is not asked of the new move: it has the same kind and the same warehouses. So who may post out of a warehouse may also take a transfer back that brought goods to a warehouse they may not post for, as they could post it.
++- T16CS08: everything but a malformed id is judged inside the change, after the command was claimed: a repeated command gets its answer also when the caller's rule shows them posted moves only, and the original is `reversed` by then.
++- T16CS08: `is_reversal` is `not_shown` at `''` for a person whose field `reverses` is hidden, `not_posted` and `already_reversed` for one whose `status` is hidden: the code says what the field holds. (`moves.post` still tells `not_draft`, T16CS07a.)
++- T16CS08: goods are missing in the second warehouse when a transfer is taken back, so `available` is told only to a person who may read the field that names it (`to_warehouse`), beside what T16CS07a asks. Without the right to read that balance they are told `insufficient_stock` and no quantity.
++- T16CS08: `insufficient_stock` of a reversal stands once for each product and warehouse, at the first line of the original that booked it (`planReversal`), with what is on hand before the reversal. `out_of_range` of the whole move stands at `lines`, and is `not_shown` when a cost is hidden: it is a sum of values.
++- T16CS08: the day is refused at `date` with every code the date of a move can have (`invalid_format`, `move_date_required` for an empty text, `period_locked`). A day before that of the original is allowed when its period is open, as a receipt may be dated before an earlier one. The period of the original may be closed.
++- T16CS08: a warehouse without settings, as a restore of the workspace can leave it, is `not_warehouse`; one that belongs to another company since is `entity_mismatch`. Archived ones are taken.
++- T16CS08: the copy of a line keeps the unit the original was posted with, not the product's of today: the quantity was counted in it. The given value is copied on receipts only, and then without the unit cost, because the posting books the given value; on another kind it books nothing and the creation refuses it. The note of the header is not copied; the reference is the original's number.
++- T16CS08: a count that found nothing changed can be reversed: the new move is posted and numbered, with no entry.
++- T16CS08: the audit row of a reversal is one, at the original: `{ typeId, version, changes, reversalId }`. `reversalId` is an id and no value, so it stays for every reader of the original, as every other member beside `changes` does.
+diff --git a/docs/contracts/permissions.md b/docs/contracts/permissions.md
+index 44968a9100..7500f0e84c 100644
+--- a/docs/contracts/permissions.md
++++ b/docs/contracts/permissions.md
+@@ -111,8 +111,8 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
+ 
+ ## 6. `systemPolicy()` and who may use it
+ 
+-- **6.1** `systemPolicy()` (`@erp/records/system`, records.md §3.5) switches every rule of this document off. Only these files may import that module, by its package name or by a relative path: `packages/server/src/inbox/records.ts`, `packages/server/src/inventory/post.ts`, `packages/server/src/provision.ts`, `packages/server/src/schedule/records.ts`, `packages/server/src/usage-sweep.ts`, `packages/server-admin/src/procedures/export.ts`, `packages/server-admin/src/config/upgrade.ts`, `tools/perf/**`, `tools/seed/**`, `packages/records/src/store/computed.ts`.
+-- **6.2** `system-importers.allow.json` holds exactly these ten entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader. Since T16CS07a the list also holds `packages/server/src/inventory/post.ts`: posting a stock move writes the entries, the balances, the lines and the move with the system's writes, which ask no policy (docs/design/part-16.md 4.5). That the caller may post the move (the action `post`) and may read each product is asked by it, with `allowsInChange` and the caller's own store. What it reads as the system it computes with; a refusal says nothing of it but codes, the paths of fields and, only when the caller's own store shows that balance's quantity, what is on hand (`refusalFor`), and the procedure answers the move through the caller's store.
++- **6.1** `systemPolicy()` (`@erp/records/system`, records.md §3.5) switches every rule of this document off. Only these files may import that module, by its package name or by a relative path: `packages/server/src/inbox/records.ts`, `packages/server/src/inventory/post.ts`, `packages/server/src/inventory/reverse.ts`, `packages/server/src/provision.ts`, `packages/server/src/schedule/records.ts`, `packages/server/src/usage-sweep.ts`, `packages/server-admin/src/procedures/export.ts`, `packages/server-admin/src/config/upgrade.ts`, `tools/perf/**`, `tools/seed/**`, `packages/records/src/store/computed.ts`.
++- **6.2** `system-importers.allow.json` holds exactly these eleven entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader. Since T16CS07a the list also holds `packages/server/src/inventory/post.ts`: posting a stock move writes the entries, the balances, the lines and the move with the system's writes, which ask no policy (docs/design/part-16.md 4.5). That the caller may post the move (the action `post`) and may read each product is asked by it, with `allowsInChange` and the caller's own store. What it reads as the system it computes with; a refusal says nothing of it but codes, the paths of fields and, only when the caller's own store shows that balance's quantity, what is on hand (`refusalFor`), and the procedure answers the move through the caller's store.
+ - **6.3** `@erp/records/rollup-maintenance` (`packages/records/src/store/rollup/index.ts`, the upkeep of the stored totals of §5.2) also reads records without a policy, and does not import `systemPolicy()`. It gives ids, states, positions and counts of its own work only, never a record value or a total. The check `rollup-importers` (`tools/checks/rollup-importers.json`) names who may import it.
+ 
+ ## 7. Role assignments and their cache (`@erp/permissions/server`)
+diff --git a/packages/api-contract/src/contract/inventory.ts b/packages/api-contract/src/contract/inventory.ts
+index 80c06767f4..9c78b51cc9 100644
+--- a/packages/api-contract/src/contract/inventory.ts
++++ b/packages/api-contract/src/contract/inventory.ts
+@@ -6,6 +6,8 @@ import {
+   movePostInputSchema,
+   movePreviewInputSchema,
+   movePreviewSchema,
++  moveReversedSchema,
++  moveReverseInputSchema,
+   warehouseListSchema,
+   warehouseSchema,
+   warehouseSetInputSchema,
+@@ -46,5 +48,18 @@ export const inventory = {
+     post: procedure({ ...member, effect: 'change' })
+       .input(movePostInputSchema)
+       .output(recordRowSchema),
++    /**
++     * Takes a posted move back: a new posted move of the same kind, whose entries are the original's
++     * with both signs turned, and the original is `reversed`, in one transaction or not at all.
++     * Answers the id of the new move, also for a repeated `commandId`. Needs the action `post` on the
++     * original and `create` on moves and lines (else FORBIDDEN). `VALIDATION`: `not_posted`,
++     * `is_reversal` or `already_reversed` at `id`; `period_locked` at `date`; `insufficient_stock`
++     * (with `available` as in `post`) or `out_of_range` at `lines.<line id>.<field>` of the original.
++     * `not_shown` as in `post`, and at `''` for the three codes at `id` when the field they rest on is
++     * hidden from the caller.
++     */
++    reverse: procedure({ ...member, effect: 'change' })
++      .input(moveReverseInputSchema)
++      .output(moveReversedSchema),
+   },
+ };
+diff --git a/packages/api-contract/src/schemas/inventory.ts b/packages/api-contract/src/schemas/inventory.ts
+index dd1f4d08cb..ced0a5176a 100644
+--- a/packages/api-contract/src/schemas/inventory.ts
++++ b/packages/api-contract/src/schemas/inventory.ts
+@@ -51,6 +51,21 @@ export const movePostInputSchema = z.strictObject({
+   exchangeRate: z.string().optional(),
+ });
+ 
++export const moveReverseInputSchema = z.strictObject({
++  /** A posted move that is no reversal itself. */
++  id: z.string(),
++  /** A UUID the client makes per user action (records.md §6.14). */
++  commandId: z.string().uuid(),
++  /**
++   * The day of the reversal, `YYYY-MM-DD`, in an open period. Absent: today in the time zone of the
++   * move's legal entity.
++   */
++  date: z.string().optional(),
++});
++
++/** The posted move that takes the other one back. */
++export const moveReversedSchema = z.object({ id: z.string() });
++
+ /**
+  * What posting a move would do, as far as the caller may see it. A null says "not told" (or, for
+  * `issue`, none); `delta` is '0' for a line that does nothing or whose effect is not told.
+@@ -78,4 +93,5 @@ export const movePreviewSchema = z.object({
+ export type Warehouse = z.infer<typeof warehouseSchema>;
+ export type WarehouseSetInput = z.infer<typeof warehouseSetInputSchema>;
+ export type MovePostInput = z.infer<typeof movePostInputSchema>;
++export type MoveReverseInput = z.infer<typeof moveReverseInputSchema>;
+ export type MovePreview = z.infer<typeof movePreviewSchema>;
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 71519cd809..affe5f4a1f 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -6357,7 +6357,8 @@
+       "inventory": {
+         "moves": {
+           "post": "⟦Þöšţ á šţöçķ ɱöṽé⟧",
+-          "preview": "⟦Çĥéçķ ŵĥáţ á šţöçķ ɱöṽé ŵöüļð ðö⟧"
++          "preview": "⟦Çĥéçķ ŵĥáţ á šţöçķ ɱöṽé ŵöüļð ðö⟧",
++          "reverse": "⟦Ţáķé á þöšţéð šţöçķ ɱöṽé ƀáçķ⟧"
+         },
+         "warehouses": {
+           "list": "⟦Ļíšţ ţĥé ŵáŕéĥöüšéš⟧",
+@@ -6775,7 +6776,8 @@
+       "emails": "⟦Éɱáíļ áððŕéššéš⟧",
+       "createdAt": "⟦Çŕéáţéð⟧",
+       "stockMove": "⟦Šţöçķ ɱöṽé⟧",
+-      "exchangeRate": "⟦Éẋçĥáñĝé ŕáţé⟧"
++      "exchangeRate": "⟦Éẋçĥáñĝé ŕáţé⟧",
++      "date": "⟦Ðáţé⟧"
+     },
+     "statement": {
+       "create": "⟦Ţö ƀé çŕéáţéð: {{what}}.⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 7628b76151..6e93b45665 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -6357,7 +6357,8 @@
+       "inventory": {
+         "moves": {
+           "post": "Post a stock move",
+-          "preview": "Check what a stock move would do"
++          "preview": "Check what a stock move would do",
++          "reverse": "Take a posted stock move back"
+         },
+         "warehouses": {
+           "list": "List the warehouses",
+@@ -6775,7 +6776,8 @@
+       "emails": "Email addresses",
+       "createdAt": "Created",
+       "stockMove": "Stock move",
+-      "exchangeRate": "Exchange rate"
++      "exchangeRate": "Exchange rate",
++      "date": "Date"
+     },
+     "statement": {
+       "create": "To be created: {{what}}.",
+diff --git a/packages/permissions/test/contract/system-importers.allow.json b/packages/permissions/test/contract/system-importers.allow.json
+index 8f5b4c3921..68c585b984 100644
+--- a/packages/permissions/test/contract/system-importers.allow.json
++++ b/packages/permissions/test/contract/system-importers.allow.json
+@@ -1,6 +1,7 @@
+ [
+   "packages/server/src/inbox/records.ts",
+   "packages/server/src/inventory/post.ts",
++  "packages/server/src/inventory/reverse.ts",
+   "packages/server/src/provision.ts",
+   "packages/server/src/schedule/records.ts",
+   "packages/server/src/usage-sweep.ts",
+diff --git a/packages/permissions/test/contract/system-importers.test.ts b/packages/permissions/test/contract/system-importers.test.ts
+index a524a52f01..0ad70453d3 100644
+--- a/packages/permissions/test/contract/system-importers.test.ts
++++ b/packages/permissions/test/contract/system-importers.test.ts
+@@ -53,10 +53,11 @@ const allowed = (file: string): boolean =>
+   );
+ 
+ describe('importers of @erp/records/system', () => {
+-  it('the allow-list holds exactly the ten entries of the contract (§6.1)', () => {
++  it('the allow-list holds exactly the eleven entries of the contract (§6.1)', () => {
+     expect(allow).toEqual([
+       'packages/server/src/inbox/records.ts',
+       'packages/server/src/inventory/post.ts',
++      'packages/server/src/inventory/reverse.ts',
+       'packages/server/src/provision.ts',
+       'packages/server/src/schedule/records.ts',
+       'packages/server/src/usage-sweep.ts',
+diff --git a/packages/server/src/assistant/locales/en.json b/packages/server/src/assistant/locales/en.json
+index 401a4b1e12..7146143df0 100644
+--- a/packages/server/src/assistant/locales/en.json
++++ b/packages/server/src/assistant/locales/en.json
+@@ -249,7 +249,8 @@
+       "inventory": {
+         "moves": {
+           "post": "Post a stock move",
+-          "preview": "Check what a stock move would do"
++          "preview": "Check what a stock move would do",
++          "reverse": "Take a posted stock move back"
+         },
+         "warehouses": {
+           "list": "List the warehouses",
+@@ -667,7 +668,8 @@
+       "emails": "Email addresses",
+       "createdAt": "Created",
+       "stockMove": "Stock move",
+-      "exchangeRate": "Exchange rate"
++      "exchangeRate": "Exchange rate",
++      "date": "Date"
+     },
+     "statement": {
+       "create": "To be created: {{what}}.",
+diff --git a/packages/server/src/assistant/rules/inventory.ts b/packages/server/src/assistant/rules/inventory.ts
+index cee575fac5..a5f723fc2e 100644
+--- a/packages/server/src/assistant/rules/inventory.ts
++++ b/packages/server/src/assistant/rules/inventory.ts
+@@ -46,4 +46,13 @@ defineRules('inventory', {
+     repeat: 'command',
+     ids: { id: 'stockMove' },
+   },
++  // It changes stock and its value too, and a reversal cannot be reversed.
++  'moves.reverse': {
++    class: 'always',
++    about:
++      'Takes a posted stock move back with an opposite move, today or on `date`; it cannot be undone. `not_shown`: something the user may not see stops it.',
++    words: ['reverse', 'undo', 'stock move', 'correct', 'inventory', 'återför', 'makulera'],
++    repeat: 'command',
++    ids: { id: 'stockMove' },
++  },
+ });
+diff --git a/packages/server/src/inventory/post.ts b/packages/server/src/inventory/post.ts
+index 4a79b6c40e..b98deddfab 100644
+--- a/packages/server/src/inventory/post.ts
++++ b/packages/server/src/inventory/post.ts
+@@ -135,8 +135,8 @@ const COST_RATE_LIMIT = 10n ** 32n;
+ 
+ const refused = (...issues: ValidationIssue[]) => new ValidationError(issues);
+ 
+-/** The transaction stops: the command was carried out before. Never leaves this file. */
+-class Replayed extends Error {
++/** The transaction stops: the command was carried out before. No caller of a function sees it. */
++export class Replayed extends Error {
+   constructor(readonly id?: string) {
+     super('inventory: the command was carried out before');
+   }
+@@ -153,6 +153,8 @@ function policyOf(c: InventoryCtx): AccessPolicy {
+ /** What was on hand when a line asked for more. */
+ interface Shortage {
+   path: string;
++  /** The field of the move that names `warehouse`. */
++  at: 'warehouse_id' | 'to_warehouse_id';
+   warehouse: string;
+   product: string;
+   entity: string;
+@@ -263,7 +265,11 @@ async function withoutHidden(
+     const header = HEADER_PATHS.get(path);
+     if (header)
+       return sight.sees(types.move, f.move[header]) ? issue : { path: '', code: NOT_SHOWN };
+-    if (path === 'lines') return linesRead ? issue : { path, code: NOT_SHOWN };
++    if (path === 'lines') {
++      // `out_of_range` of all lines together is about the value of the move.
++      const shown = linesRead && (code !== 'out_of_range' || costsSeen);
++      return shown ? issue : { path, code: NOT_SHOWN };
++    }
+     const line = lineOf(path);
+     if (line === undefined) return issue;
+     const isNew = NEW_LINE.test(line);
+@@ -309,10 +315,10 @@ async function withAvailable(ctx: InventoryCtx, error: PlanRefused): Promise<Val
+   // The figure would tell which balance the line is about.
+   const { line, move } = fields(types);
+   const about = [
+-    [types.line, line.product_id],
+-    [types.line, line.quantity],
+-    [types.move, move.warehouse_id],
+-  ] as const;
++    [types.line, line.product_id] as const,
++    [types.line, line.quantity] as const,
++    ...error.shortages.map(({ at }) => [types.move, move[at]] as const),
++  ];
+   if (!about.every(([type, id]) => sight.sees(type, id))) return error;
+   if (error.shortages.length === 0) return error;
+   const readable = await readableLines(ctx, types, error.lines);
+@@ -553,7 +559,7 @@ export async function insertDraftLines(
+ }
+ 
+ /** Refuses a person who may create no record of the type, whatever it holds. */
+-async function askCreate(c: StockChangeCtx, type: RecordTypeDef): Promise<void> {
++export async function askCreate(c: StockChangeCtx, type: RecordTypeDef): Promise<void> {
+   if (c.person && !(await c.store.allows(type.id, 'create'))) throw new ForbiddenError();
+ }
+ 
+@@ -768,7 +774,7 @@ export async function postStockMove(
+ 
+ /** The audit detail of a record write: `[old, new]` by field id, so that a reader's hidden fields
+  * are cut from it as from every other one. */
+-function auditOf(before: RecordRow, after: RecordRow): Json {
++export function auditOf(before: RecordRow, after: RecordRow): Json {
+   const changes: Record<string, Json> = {};
+   for (const id of new Set([...Object.keys(before.values), ...Object.keys(after.values)])) {
+     const pair = [before.values[id] ?? null, after.values[id] ?? null] as [Json, Json];
+@@ -981,24 +987,33 @@ async function lockedDraft(
+ ): Promise<RecordRow> {
+   const move = await lockDocument(c, types.move.id, id);
+   if (move === null) throw new InventoryNotFound();
+-  if (c.person) {
+-    const policy = policyOf(c);
+-    if (!(await allowsInChange(c, policy, types.move.id, 'post', [move.id]))) {
+-      const reads = await allowsInChange(c, policy, types.move.id, 'read', [move.id]);
+-      throw reads ? new ForbiddenError() : new InventoryNotFound();
+-    }
+-  }
++  await askPost(c, types.move, move.id);
+   const { status, ...row } = move;
+   if (status !== 'draft') throw refused({ path: 'id', code: 'not_draft' });
+   if (expectedVersion !== undefined && row.version !== expectedVersion) throw new StockConflict();
+-  // A workspace may change the field; without a series the posting could not number the move.
+-  const number = fieldOfColumn(types.move, 'number');
+-  if (number?.autoNumber?.at !== 'post') {
+-    throw refused({ path: number?.id ?? 'number', code: 'no_number_series' });
+-  }
++  askSeries(types.move);
+   return row;
+ }
+ 
++/**
++ * Refuses a person who may not post the stored move `id`, which is locked: `ForbiddenError`, or
++ * `InventoryNotFound` when they cannot read it.
++ */
++export async function askPost(c: StockChangeCtx, type: RecordTypeDef, id: string): Promise<void> {
++  if (!c.person) return;
++  const policy = policyOf(c);
++  if (await allowsInChange(c, policy, type.id, 'post', [id])) return;
++  const reads = await allowsInChange(c, policy, type.id, 'read', [id]);
++  throw reads ? new ForbiddenError() : new InventoryNotFound();
++}
++
++/** A workspace may change the field; without a series the posting could not number the move. */
++function askSeries(type: RecordTypeDef): void {
++  const number = fieldOfColumn(type, 'number');
++  if (number?.autoNumber?.at === 'post') return;
++  throw refused({ path: number?.id ?? 'number', code: 'no_number_series' });
++}
++
+ /**
+  * The lines, locked, in the order they are planned in. `readChildren` cannot answer a list that is
+  * too long, so its length is asked first; no line can be added since the move is locked.
+@@ -1124,12 +1139,27 @@ interface Balance {
+ }
+ 
+ interface Work {
+-  products: ReadonlyMap<string, RecordRow>;
+   /** By `stockKey`. */
+   balances: ReadonlyMap<string, Balance>;
++  /** What each line's quantity counts, by the id of the line. */
++  units: ReadonlyMap<string, string | null>;
+   plan: PlanResult;
+ }
+ 
++/** The issues of a move, told in the order of its lines and then those of no line. */
++function issueList(lines: readonly { id: string }[]) {
++  const whole: ValidationIssue[] = [];
++  const of = new Map<string, ValidationIssue[]>(lines.map((line) => [line.id, []]));
++  return {
++    refuse: (path: string, code: string, line = path.split('.')[1] ?? '') => {
++      (of.get(line) ?? whole).push({ path, code });
++    },
++    isSound: (line: { id: string }): boolean => of.get(line.id)?.length === 0,
++    all: (): ValidationIssue[] => [...[...of.values()].flat(), ...whole],
++  };
++}
++type IssueList = ReturnType<typeof issueList>;
++
+ /** Locks the balances and plans the lines; every issue of every line is refused at once. */
+ async function workOf(
+   call: Call,
+@@ -1140,20 +1170,18 @@ async function workOf(
+   const { types, f } = call;
+   const { kind, base, currency, rate } = header;
+   const lines = rows.map((row) => moveLineOf(f, row));
+-  const issues = new Map<string, ValidationIssue[]>(lines.map((line) => [line.id, []]));
+-  const refuse = (path: string, code: string, line = path.split('.')[1] ?? '') =>
+-    issues.get(line)?.push({ path, code });
++  const issues = issueList(lines);
+ 
+   const ids = new Set(lines.map((line) => line.productId));
+   ids.delete('');
+   const products = await productsOf(call, ids, known);
+   for (const line of lines) {
+     const code = productIssue(types, products.get(line.productId));
+-    if (code !== null) refuse(`lines.${line.id}.product`, code, line.id);
++    if (code !== null) issues.refuse(`lines.${line.id}.product`, code, line.id);
+   }
+-  const sound = lines.filter((line) => issues.get(line.id)?.length === 0);
++  const sound = lines.filter(issues.isSound);
+   const read = toPlanLines(sound, { kind, currency, base, rate });
+-  for (const { path, code } of read.issues) refuse(path, code);
++  for (const { path, code } of read.issues) issues.refuse(path, code);
+ 
+   const stocked = [...new Set(read.lines.map((line) => line.product))];
+   const balances = await lockedBalances(call, header, stocked);
+@@ -1167,33 +1195,57 @@ async function workOf(
+   const plan = planMove({
+     ...{ kind, warehouse, lines: read.lines, allowNegative: header.allowNegative },
+     ...(toWarehouse === undefined ? {} : { toWarehouse }),
+-    balances: Object.fromEntries([...balances].map(([key, { row }]) => [key, stateOf(f, row)])),
++    balances: statesOf(f, balances),
+     fallbackRate: Object.fromEntries(
+       stocked.map((id) => [id, fallbackRateOf(types, products.get(id) as RecordRow, base)]),
+     ),
+   });
++  refusePlan(header, lines, plan, 'warehouse_id', issues);
++  const units = new Map(
++    lines.map((line) => {
++      const product = products.get(line.productId);
++      const unit = types.productUnit && product?.values[types.productUnit.id];
++      return [line.id, typeof unit === 'string' ? unit : null];
++    }),
++  );
++  return { balances, units, plan };
++}
++
++const statesOf = (f: StockFields, balances: Work['balances']): Record<string, StockState> =>
++  Object.fromEntries([...balances].map(([key, { row }]) => [key, stateOf(f, row)]));
++
++/**
++ * Refuses a plan that has issues or cannot be stored, together with what is in `issues` already.
++ * Goods can be missing in one warehouse of a move only, the one it takes them from: `short` is the
++ * field that names it.
++ */
++function refusePlan(
++  { kind, entity, warehouses }: Header,
++  lines: readonly { id: string; productId: string }[],
++  plan: PlanResult,
++  short: Shortage['at'],
++  issues: IssueList,
++): void {
+   const productOf = new Map(lines.map((line) => [line.id, line.productId]));
++  const warehouse = (short === 'to_warehouse_id' ? warehouses[1] : undefined) ?? warehouses[0];
+   const shortages: Shortage[] = [];
+   for (const issue of plan.issues) {
+     const path = planIssuePath(kind, issue);
+-    refuse(path, issue.code, issue.line);
++    issues.refuse(path, issue.code, issue.line);
+     if (issue.available === undefined) continue;
+     const product = productOf.get(issue.line) ?? '';
+-    const { entity } = header;
+-    shortages.push({ path, warehouse, product, entity, available: issue.available });
++    shortages.push({ path, at: short, warehouse, product, entity, available: issue.available });
+   }
+   for (const line of unstorable(plan)) {
+-    refuse(planIssuePath(kind, { line, code: 'out_of_range' }), 'out_of_range', line);
++    issues.refuse(planIssuePath(kind, { line, code: 'out_of_range' }), 'out_of_range', line);
+   }
+-  const found = lines.flatMap((line) => issues.get(line.id) ?? []);
+-  if (found.length > 0) {
+-    throw new PlanRefused(
+-      found,
+-      shortages,
+-      lines.map((line) => line.id),
+-    );
+-  }
+-  return { products, balances, plan };
++  const found = issues.all();
++  if (found.length === 0) return;
++  throw new PlanRefused(
++    found,
++    shortages,
++    lines.map((line) => line.id),
++  );
+ }
+ 
+ /**
+@@ -1284,6 +1336,121 @@ function unstorable(plan: PlanResult): Set<string> {
+   return lines;
+ }
+ 
++// ---------- a posting whose plan is given ----------
++
++/** What a move is posted with that takes back another one, the original. */
++export interface GivenPosting {
++  /** The company the original was booked in, and the rate it was booked at. */
++  entity: string;
++  rate: string | null;
++  /** The lines of the original. The new move has a copy of each, in the same order. */
++  lines: readonly RecordRow[];
++  /** The products whose balances the plan reads. */
++  products: readonly string[];
++  /** The plan, whose entries, lines and issues name the lines of the original. */
++  plan: (locked: {
++    balances: Record<string, StockState>;
++    allowNegative: Record<string, boolean>;
++  }) => PlanResult;
++}
++
++/**
++ * Posts the draft `id`, which the caller has just made in this change, with the plan of `given` in
++ * place of `planMove`: the locks, their order and the writes are those of every other posting. What
++ * is booked was judged when the original was posted, so neither the products nor the costs are
++ * looked at, and the warehouses and the company may be archived since. What must still hold: the
++ * warehouses are set up, for the same company; the day is open (`period_locked` at `date`); and the
++ * plan has no issue. Whether the caller may post is the caller's to ask.
++ *
++ * A refusal names the lines of the original, the only ones a person knows. Pass it through
++ * `refusalFor` once the change is over.
++ */
++export async function postGivenInChange(
++  c: StockChangeCtx,
++  id: string,
++  given: GivenPosting,
++): Promise<PostedMove> {
++  const types = installedTypes(c.schema);
++  const f = fields(types);
++  const call: Call = { c, types, f };
++  const move = await lockDocument(c, types.move.id, id);
++  if (move === null) throw new Error('inventory: the new move is not there');
++  askSeries(types.move);
++  const copies = await lockedLines(call, id);
++  const header = await givenHeader(call, move, given);
++  const balances = await lockedBalances(call, header, given.products);
++
++  // T54 (TWRK4S04, need A16-54-1): `registerStockHolds` is asked here too, as in `workOf`: taking a
++  // receipt back takes goods out.
++
++  const planned = given.plan({
++    balances: statesOf(f, balances),
++    allowNegative: header.allowNegative,
++  });
++  // The goods of a transfer go back out of the warehouse they were brought to.
++  const short = header.kind === 'transfer' ? 'to_warehouse_id' : 'warehouse_id';
++  const lines = given.lines.map((line) => moveLineOf(f, line));
++  refusePlan(header, lines, planned, short, issueList(lines));
++
++  const copyOf = new Map<string, string>();
++  const units = new Map<string, string | null>();
++  const effects: PlanResult['lines'] = {};
++  given.lines.forEach((line, i) => {
++    const copy = copies[i]?.id;
++    if (copy === undefined) throw new Error('inventory: a line of the original has no copy');
++    copyOf.set(line.id, copy);
++    units.set(copy, (line.values[f.line.unit] ?? null) as string | null);
++    // A line that booked nothing has nothing to take back.
++    effects[copy] = planned.lines[line.id] ?? { delta: 0n, value: 0n };
++  });
++  const entries = planned.entries.map((entry) => {
++    if (entry.line === null) return entry;
++    const line = copyOf.get(entry.line);
++    if (line === undefined) throw new Error('inventory: an entry of a line that is not there');
++    return { ...entry, line };
++  });
++  const plan = { ...planned, entries, lines: effects };
++  return writePosting(call, move, header, copies, { balances, units, plan });
++}
++
++/** Locks the settings and the company of a move whose plan is given. */
++async function givenHeader(
++  { c, f }: Call,
++  move: RecordRow,
++  { entity: entityId, rate }: GivenPosting,
++): Promise<Header> {
++  const text = (column: keyof StockFields['move']) => (move.values[f.move[column]] ?? '') as string;
++  const kind = text('kind') as MoveKind;
++  const source = text('warehouse_id');
++  const named: [path: string, id: string][] = [['warehouse', source]];
++  if (kind === 'transfer') named.push(['to_warehouse', text('to_warehouse_id')]);
++  const settings = await warehouseSettings(
++    c.tx,
++    named.map(([, id]) => id),
++    { lock: 'share' },
++  );
++  const issues = named.flatMap(([path, id]) => {
++    const own = settings.get(id);
++    if (own === undefined) return [{ path, code: 'not_warehouse' }];
++    return own.legalEntityId === entityId ? [] : [{ path, code: 'entity_mismatch' }];
++  });
++  if (issues.length > 0) throw refused(...issues);
++
++  const day = text('move_date');
++  await lockEntityCurrency(c.tx, entityId);
++  await assertPeriodOpen(c.tx, entityId, 'inventory', day, 'date');
++  const entity = (await entitiesIn(c.tx, [entityId])).get(entityId);
++  if (!entity) throw new Error('inventory: the legal entity of a posted move is not there');
++  const base = entity.baseCurrency;
++  return {
++    ...{ kind, entity: entityId, base, currency: text('currency') || base, rate, day },
++    warehouses: kind === 'transfer' ? [source, text('to_warehouse_id')] : [source],
++    allowNegative: Object.fromEntries(
++      named.map(([, id]) => [id, settings.get(id)?.allowNegative === true]),
++    ),
++  };
++}
++
+ // ---------- the writes ----------
+ 
+ async function writePosting(
+@@ -1291,7 +1458,7 @@ async function writePosting(
+   move: RecordRow,
+   header: Header,
+   lines: readonly RecordRow[],
+-  { products, balances, plan }: Work,
++  { balances, units, plan }: Work,
+ ): Promise<PostedMove> {
+   const { kind, base, entity, rate, day } = header;
+   const at = (c.now?.() ?? new Date()).toISOString();
+@@ -1355,11 +1522,6 @@ async function writePosting(
+     changed.push(...(await writeSystemRows(c, types.balance.id, page)));
+   }
+ 
+-  const unitOf = (line: RecordRow): string | null => {
+-    const product = products.get(moveLineOf(f, line).productId);
+-    const unit = types.productUnit && product?.values[types.productUnit.id];
+-    return typeof unit === 'string' ? unit : null;
+-  };
+   const written = await writeSystemRows(
+     c,
+     types.line.id,
+@@ -1370,7 +1532,7 @@ async function writePosting(
+       return {
+         id: line.id,
+         values: {
+-          [f.line.unit]: unitOf(line),
++          [f.line.unit]: units.get(line.id) ?? null,
+           [f.line.expected_quantity]: expected === undefined ? null : qtyToNumber(expected),
+           [f.line.quantity_delta]: qtyToNumber(effect.delta),
+           [f.line.value]: money(effect.value),
+diff --git a/packages/server/src/inventory/reverse.ts b/packages/server/src/inventory/reverse.ts
+new file mode 100644
+index 0000000000..5259bfab79
+--- /dev/null
++++ b/packages/server/src/inventory/reverse.ts
+@@ -0,0 +1,308 @@
++// `inventory.moves.reverse` (design part 16, D14 and 4.5): a posted move is never edited; it is taken
++// back by a new move of the same kind, whose lines are copies and whose entries are the original's
++// with both signs turned. So what is undone is what was booked, to the minor unit, whatever a piece
++// costs today. One change creates the reversal, posts it and marks the original `reversed`.
++//
++// LOCK ORDER (the head of `post.ts`): the original first, before anything is inserted; then the new
++// move, which nobody else knows yet, and the locks of its posting. Of two reversals at once the
++// second waits for the original and finds it reversed.
++//
++// NOT ASKED AGAIN, because it was asked when the original was posted and is a fact since: whether the
++// caller can read the products and the products are goods, the costs, the currencies and the
++// quantities. The caller must be allowed to post the original, as they see it now, and to create
++// moves and lines like the new ones. The rule `post` is not asked of the new move: it is of the same
++// kind and the same warehouses.
++import {
++  claimCommand,
++  commitChange,
++  completeCommand,
++  type OutboxEvent,
++  ValidationError,
++  type ValidationIssue,
++} from '@erp/db';
++import { localDay } from '@erp/money';
++import type { Money, RecordRow } from '@erp/records';
++import { entitiesIn } from '@erp/records/entities';
++import { lockDocument, readSystemRows, writeSystemColumns } from '@erp/records/system';
++import { formatQty, type MoveKind, type PlanEntry, parseQty, planReversal } from '@erp/stock';
++import {
++  fields,
++  type InventoryCtx,
++  InventoryNotFound,
++  type InventoryTypes,
++  inLineOrder,
++  installedTypes,
++  type StockFields,
++  sightOf,
++} from './context.ts';
++import { rowsUpdated } from './events.ts';
++import {
++  askCreate,
++  askPost,
++  auditOf,
++  createMoveInChange,
++  type NewMove,
++  type NewMoveLine,
++  postGivenInChange,
++  Replayed,
++  refusalFor,
++  type StockChangeCtx,
++} from './post.ts';
++
++export interface ReverseInput {
++  /** The posted move to take back. */
++  id: string;
++  commandId: string;
++  /** The day of the reversal, `YYYY-MM-DD`; today where the company is when absent. */
++  date?: string;
++}
++
++/** An entry as `planReversal` takes it. */
++type BookedEntry = Omit<PlanEntry, 'qtyAfter' | 'valueAfter'>;
++
++const ACTION = 'inventory.move.reverse';
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
++/** The most rows one call of `readSystemRows` answers. */
++const PAGE = 1_000;
++
++/** What the change wrote. */
++export interface Reversed {
++  /** The reversal, and its version. */
++  id: string;
++  version: number;
++  /** The original, before and after. */
++  before: RecordRow;
++  after: RecordRow;
++  events: OutboxEvent[];
++}
++
++/**
++ * Takes the posted move `id` back and answers the id of the move that does. A `commandId` that was
++ * carried out before answers the id of then and writes nothing.
++ *
++ * Refusals, all of them before anything is kept: `InventoryNotFound` for a move the caller cannot
++ * read; `ForbiddenError` without the action `post` on it or without the right to create the new move
++ * and its lines; `ValidationError` with `not_posted`, `is_reversal` or `already_reversed` at `id`,
++ * `period_locked` or a wrong day at `date`, `insufficient_stock` or `out_of_range` at a line of the
++ * original, `not_warehouse` or `entity_mismatch` at a warehouse whose settings were taken away by a
++ * restore. What rests on something hidden from the caller is `not_shown` (`refusalFor`).
++ */
++export async function reverseStockMove(
++  ctx: InventoryCtx & { now?: () => Date },
++  input: ReverseInput,
++): Promise<{ id: string }> {
++  const types = installedTypes(ctx.schema);
++  const typeId = types.move.id;
++  const { commandId, date } = input;
++  const id = input.id.toLowerCase();
++  if (!UUID.test(id)) throw new InventoryNotFound();
++  const object = { kind: 'record', id };
++  try {
++    const reversal = await commitChange<Reversed>(ctx.db, {
++      actor: ctx.actor,
++      action: ACTION,
++      object,
++      // Before the move is looked at: a repeated command gets its answer also when the caller's rule
++      // shows them posted moves only.
++      authorize: async (tx) => {
++        const claim = await claimCommand(tx, {
++          commandId,
++          actor: ctx.actor,
++          action: ACTION,
++          object,
++        });
++        if (claim.replay) throw new Replayed((claim.result as { id?: string } | null)?.id);
++      },
++      validate: async () => {},
++      apply: async (tx) => {
++        const reversed = await reverseInChange({ ...ctx, tx }, id, date);
++        await completeCommand(tx, commandId, {
++          typeId,
++          id: reversed.id,
++          version: reversed.version,
++        });
++        return reversed;
++      },
++      audit: ({ id: reversalId, before, after }) => ({
++        ...(auditOf(before, after) as object),
++        reversalId,
++      }),
++      events: ({ events }) => events,
++    });
++    return { id: reversal.id };
++  } catch (error) {
++    if (error instanceof ValidationError) throw await refusalFor(ctx, error);
++    if (error instanceof Replayed && error.id !== undefined) return { id: error.id };
++    throw error;
++  }
++}
++
++/**
++ * Takes the posted move `id` (as stored, in lower case) back inside the caller's change, which claims
++ * the command, writes the audit row and sends the events answered here. The refusals are those of
++ * `reverseStockMove`; pass them through `refusalFor` once the change is over.
++ */
++export async function reverseInChange(
++  c: StockChangeCtx,
++  id: string,
++  date?: string,
++): Promise<Reversed> {
++  const types = installedTypes(c.schema);
++  const f = fields(types);
++  const original = await lockDocument(c, types.move.id, id);
++  if (original === null) throw new InventoryNotFound();
++  await askPost(c, types.move, id);
++  await askCreate(c, types.move);
++  await askCreate(c, types.line);
++  askReversible(c, types, f, original);
++
++  const own = <T>(column: keyof StockFields['move']): T | null =>
++    (original.values[f.move[column]] ?? null) as T | null;
++  const entity = own<string>('legal_entity_id') ?? '';
++  // Nobody writes the lines of a posted move, and the move is locked.
++  const lines = inLineOrder(
++    f,
++    await readSystemRows(c, types.line.id, { [f.line.move_id]: id }, { limit: PAGE }),
++  );
++  const entries = await entriesOf(c, types, f, id);
++
++  const created = await createMoveInChange(
++    c,
++    copyOf(f, original, lines, date ?? (await today(c, entity))),
++    { reverses: id },
++  ).catch((error: unknown) => {
++    throw error instanceof ValidationError ? asOfOriginal(error, lines) : error;
++  });
++  const rate = own<number>('exchange_rate');
++  const posted = await postGivenInChange(c, created.id, {
++    ...{ entity, lines, rate: rate === null ? null : String(rate) },
++    products: [...new Set(entries.map((entry) => entry.product))],
++    plan: (locked) => planReversal({ entries, ...locked }),
++  });
++  const after = await writeSystemColumns(c, types.move.id, id, { [f.move.status]: 'reversed' });
++  return {
++    ...{ id: created.id, version: posted.row.version, before: original, after },
++    events: [...created.events, ...posted.events, ...rowsUpdated([original], [after])],
++  };
++}
++
++/**
++ * Refuses a move that cannot be taken back. Why is told to those who may see the field it stands in:
++ * a person whose `status` or `reverses` is hidden is told `not_shown`, as for every hidden field.
++ */
++function askReversible(
++  c: StockChangeCtx,
++  types: InventoryTypes,
++  f: StockFields,
++  { status, values }: RecordRow & { status: string },
++): void {
++  const refuse = (code: string, column: 'status' | 'reverses_id'): never => {
++    const shown = sightOf(c).sees(types.move, f.move[column]);
++    const issue: ValidationIssue = shown ? { path: 'id', code } : { path: '', code: 'not_shown' };
++    throw new ValidationError([issue]);
++  };
++  if (status === 'draft') refuse('not_posted', 'status');
++  if (values[f.move.reverses_id]) refuse('is_reversal', 'reverses_id');
++  if (status !== 'posted') refuse('already_reversed', 'status');
++}
++
++/** Today where the company of the move is. */
++async function today(c: StockChangeCtx, entityId: string): Promise<string> {
++  const entity = (await entitiesIn(c.tx, [entityId])).get(entityId);
++  return localDay(c.now?.() ?? new Date(), entity?.timeZone ?? 'UTC');
++}
++
++/** Every entry of the move, in the order they were written. */
++async function entriesOf(
++  c: StockChangeCtx,
++  types: InventoryTypes,
++  f: StockFields,
++  moveId: string,
++): Promise<BookedEntry[]> {
++  const rows: RecordRow[] = [];
++  for (let page: RecordRow[]; ; ) {
++    const after = rows.at(-1)?.id;
++    page = await readSystemRows(
++      c,
++      types.entry.id,
++      { [f.entry.move_id]: moveId },
++      { limit: PAGE, ...(after === undefined ? {} : { after }) },
++    );
++    rows.push(...page);
++    if (page.length < PAGE) break;
++  }
++  return rows.map(({ values }) => ({
++    line: (values[f.entry.line_id] ?? null) as string | null,
++    warehouse: values[f.entry.warehouse_id] as string,
++    product: values[f.entry.product_id] as string,
++    qty: parseQty(values[f.entry.quantity] as number),
++    value: BigInt((values[f.entry.value] as Money).amount),
++    type: values[f.entry.entry_type] as BookedEntry['type'],
++  }));
++}
++
++type Given<T> = { [K in keyof T]?: T[K] | null | undefined };
++/** `values` without the members that are empty. */
++const given = <T extends object>(values: Given<T>): Partial<T> =>
++  Object.fromEntries(Object.entries(values).filter(([, value]) => value != null)) as Partial<T>;
++
++/** The new move: the original's header and lines, on `day`, known by the original's number. */
++function copyOf(
++  f: StockFields,
++  original: RecordRow,
++  lines: readonly RecordRow[],
++  day: string,
++): NewMove {
++  const own = <T>(column: keyof StockFields['move']): T | null =>
++    (original.values[f.move[column]] ?? null) as T | null;
++  const kind = own<MoveKind>('kind') as MoveKind;
++  const [typeId, sourceId] = [own<string>('source_type_id'), own<string>('source_id')];
++  return {
++    ...{ kind, warehouseId: own<string>('warehouse_id') ?? '', moveDate: day },
++    ...given<NewMove>({
++      // Another kind may hold one that means nothing.
++      toWarehouseId: kind === 'transfer' ? own<string>('to_warehouse_id') : null,
++      currency: own<string>('currency'),
++      reason: own<string>('reason'),
++      reference: own<string>('number'),
++      source: typeId !== null && sourceId !== null ? { typeId, id: sourceId } : null,
++    }),
++    lines: lines.map(({ values }) => {
++      const of = <T>(column: keyof StockFields['line']): T | null =>
++        (values[f.line[column]] ?? null) as T | null;
++      const quantity = (column: 'quantity' | 'counted_quantity'): string | null => {
++        const stored = of<number>(column);
++        return stored === null ? null : formatQty(parseQty(stored));
++      };
++      // A posting books the given value of a receipt, never that of another kind.
++      const value = kind === 'receipt' ? of<Money>('given_value') : null;
++      return {
++        productId: of<string>('product_id') ?? '',
++        ...given<NewMoveLine>({
++          quantity: quantity('quantity'),
++          countedQuantity: quantity('counted_quantity'),
++          unitCost: value === null ? of<Money>('unit_cost') : null,
++          value,
++          sourceLineId: of<string>('source_line_id'),
++          note: of<string>('note'),
++        }),
++      };
++    }),
++  };
++}
++
++/** A refusal of the new move at what the caller knows: the day they gave, the original's lines. */
++function asOfOriginal(error: ValidationError, lines: readonly RecordRow[]): ValidationError {
++  return new ValidationError(
++    error.issues.map((issue) => ({
++      ...issue,
++      path:
++        issue.path === 'move_date'
++          ? 'date'
++          : issue.path.replace(/^lines\.(\d+)/, (all, i) => {
++              const id = lines[Number(i)]?.id;
++              return id === undefined ? all : `lines.${id}`;
++            }),
++    })),
++  );
++}
+diff --git a/packages/server/src/procedures/inventory.ts b/packages/server/src/procedures/inventory.ts
+index 22b3774c34..8b96a69afb 100644
+--- a/packages/server/src/procedures/inventory.ts
++++ b/packages/server/src/procedures/inventory.ts
+@@ -8,6 +8,7 @@ import type { schemas } from '@erp/api-contract';
+ import { type InventoryCtx, InventoryNotFound, StockConflict } from '../inventory/context.ts';
+ import { postStockMove } from '../inventory/post.ts';
+ import { type MovePreview, previewMove } from '../inventory/preview.ts';
++import { reverseStockMove } from '../inventory/reverse.ts';
+ import {
+   listWarehouses,
+   saveWarehouse,
+@@ -72,5 +73,9 @@ export const inventory = {
+     post: impl.inventory.moves.post.handler(({ input, context, errors }) =>
+       mapped(errors, () => postStockMove(moveContext(context), input)),
+     ),
++
++    reverse: impl.inventory.moves.reverse.handler(({ input, context, errors }) =>
++      mapped(errors, () => reverseStockMove(moveContext(context), input)),
++    ),
+   },
+ };
+diff --git a/packages/server/test/assistant/card.test.ts b/packages/server/test/assistant/card.test.ts
+index c3e3412934..51d34b71bb 100644
+--- a/packages/server/test/assistant/card.test.ts
++++ b/packages/server/test/assistant/card.test.ts
+@@ -780,6 +780,13 @@ describe('what a card never leaves out', () => {
+     }
+     // The role `limited` reads no stock move.
+     expect(await cardOf(limited, 'inventory.moves.post', input)).toEqual(HIDDEN);
++    const back = { id: w.a.ids.movePostedId, commandId: newId(), date: '2026-01-16' };
++    const reversal = await cardOf(owner, 'inventory.moves.reverse', back);
++    expect(shownAt(reversal, 'stockMove')).toMatch(/^STK-2026-\d{6}$/);
++    expect(shownAt(reversal, 'date')).toBe('2026-01-16');
++    for (const id of [w.b.ids.movePostedId, newId()]) {
++      expect(await cardOf(owner, 'inventory.moves.reverse', { ...back, id })).toEqual(HIDDEN);
++    }
+   });
+ 
+   it('the company, the area and the day of a period that is locked or reopened, and the reason', async () => {
+diff --git a/packages/server/test/assistant/rules.test.ts b/packages/server/test/assistant/rules.test.ts
+index ee674ce251..2177f31b94 100644
+--- a/packages/server/test/assistant/rules.test.ts
++++ b/packages/server/test/assistant/rules.test.ts
+@@ -512,8 +512,12 @@ describe('the rows whose second call does more than the first', () => {
+   });
+ 
+   it('says what `not_shown` means where a posting can answer it', () => {
+-    const rule = ruleOf('inventory.moves.post');
+-    expect(rule !== undefined && 'about' in rule && rule.about).toMatch(/`not_shown`.*may not see/);
++    for (const path of ['inventory.moves.post', 'inventory.moves.reverse']) {
++      const rule = ruleOf(path);
++      expect(rule !== undefined && 'about' in rule && rule.about, path).toMatch(
++        /`not_shown`.*may not see/,
++      );
++    }
+   });
+ 
+   it('say that reading the website costs money, also when it is added', () => {
+diff --git a/packages/server/test/assistant/run.test.ts b/packages/server/test/assistant/run.test.ts
+index 1518a505dc..5ed0cf5291 100644
+--- a/packages/server/test/assistant/run.test.ts
++++ b/packages/server/test/assistant/run.test.ts
+@@ -415,6 +415,7 @@ describe('point 4: the approval', () => {
+     'invoicing.settings.set',
+     'inventory.warehouses.set',
+     'inventory.moves.post',
++    'inventory.moves.reverse',
+   ])('%s never runs without the card, whatever the switches and a permit say', async (path) => {
+     const rule = ruleOf(path);
+     expect(rule?.class).toBe('always');
+@@ -453,7 +454,11 @@ describe('point 4: the approval', () => {
+         ...procedures.inventory.warehouses,
+         set: impl.inventory.warehouses.set.handler(count),
+       },
+-      moves: { ...procedures.inventory.moves, post: impl.inventory.moves.post.handler(count) },
++      moves: {
++        ...procedures.inventory.moves,
++        post: impl.inventory.moves.post.handler(count),
++        reverse: impl.inventory.moves.reverse.handler(count),
++      },
+     };
+     const router = {
+       ...procedures,
+@@ -469,6 +474,7 @@ describe('point 4: the approval', () => {
+       'invoicing.settings.set': { legalEntityId, patch: { paymentTermsDays: 20 } },
+       'inventory.warehouses.set': { orgUnitId: newId(), legalEntityId, allowNegative: false },
+       'inventory.moves.post': { id: newId(), expectedVersion: 1, commandId: newId() },
++      'inventory.moves.reverse': { id: newId(), commandId: newId() },
+     }[path];
+     const holdsGrant = vi.fn(async () => true);
+     const { runtime } = contexts.admin;
+diff --git a/packages/server/test/inventory/reverse.test.ts b/packages/server/test/inventory/reverse.test.ts
+new file mode 100644
+index 0000000000..973f71cf39
+--- /dev/null
++++ b/packages/server/test/inventory/reverse.test.ts
+@@ -0,0 +1,1079 @@
++// Reversing a posted stock move (`src/inventory/reverse.ts`, docs/design/part-16.md D14 and 4.5): each
++// kind returns every balance to what it was, alone and with later moves in between; what the new move
++// holds; what a reversal does not ask again and what it still does; every refusal, and that it writes
++// nothing; what a person who may not see everything is told; the same command again; and reversals at
++// the same time as others.
++//
++// One workspace for the file. A case has products of its own, and an entity of its own where it locks
++// a period or counts numbers. Stock comes in through posted moves: `expectConsistent` holds after
++// every case.
++import {
++  commitChange,
++  ForbiddenError,
++  type JsonObject,
++  type OutboxEvent,
++  ValidationError,
++} from '@erp/db';
++import { newId } from '@erp/db/id';
++import { listOrgUnits, saveOrgUnit } from '@erp/permissions/server';
++import { type AccessRule, auditDetailsFor, createRecordStore, type FieldValue } from '@erp/records';
++import { afterEach, beforeAll, describe, expect, it } from 'vitest';
++import { inTenant } from '../../../db/test/contract/support.ts';
++import { untilBlockedBy } from '../../../records/test/documents/support.ts';
++import { lockPeriod } from '../../src/finance/periods.ts';
++import { type InventoryCtx, InventoryNotFound } from '../../src/inventory/context.ts';
++import {
++  createStockMove,
++  type NewMoveLine,
++  refusalFor,
++  type StockChangeCtx,
++} from '../../src/inventory/post.ts';
++import { reverseInChange, reverseStockMove } from '../../src/inventory/reverse.ts';
++import { saveWarehouse } from '../../src/inventory/warehouses.ts';
++import { setEntityArchived } from '../../src/money/entities.ts';
++import { setRate } from '../../src/money/manual-rates.ts';
++import {
++  addDraft,
++  addEntity,
++  addProduct,
++  addProducts,
++  addStock,
++  addWarehouse,
++  DAY,
++  type Draft,
++  expectConsistent,
++  type InventoryWorkspace,
++  inventoryWorkspace,
++  postDraft,
++  posterCtx,
++  type ReaderLimits,
++  readerCtx,
++  systemCtx,
++  systemStore,
++} from './support.ts';
++
++let w: InventoryWorkspace;
++beforeAll(async () => {
++  w = await inventoryWorkspace();
++}, 180_000);
++afterEach(() => expectConsistent(w.ws.tenantId));
++
++// ---------- what is stored ----------
++
++type Row = Record<string, unknown>;
++const sql = <T extends Row = Row>(text: string, params: unknown[] = []): Promise<T[]> =>
++  inTenant('admin', 'tenant', w.ws.tenantId, (c) => c.query<T>(text, params));
++
++/** Everything a reversal writes, counted: the same before and after a refusal. */
++const footprint = async (): Promise<Row | undefined> =>
++  (
++    await sql(
++      `select (select count(*)::int from tenant.rt_stock_entry) as entries,
++              (select array[count(*), coalesce(sum(version), 0)]::int[]
++                 from tenant.rt_stock_balance) as balances,
++              (select array[count(*), coalesce(sum(version), 0)]::int[]
++                 from tenant.rt_stock_move) as moves,
++              (select array[count(*), coalesce(sum(version), 0)]::int[]
++                 from tenant.rt_stock_move_line) as lines,
++              (select count(*)::int from tenant.record_versions) as history,
++              (select count(*)::int from tenant.audit_log) as audit,
++              (select count(*)::int from tenant.outbox) as events,
++              (select count(*)::int from tenant.command_log) as commands,
++              (select array[count(*), coalesce(sum(next_value), 0)]::int[]
++                 from tenant.record_counter_scopes) as numbers`,
++    )
++  )[0];
++
++interface Entry extends Row {
++  line: string | null;
++  warehouse: string;
++  product: string;
++  type: string;
++  quantity: number;
++  value: number;
++}
++const entriesOf = (moveId: string) =>
++  sql<Entry>(
++    `select line_id::text as line, warehouse_id::text as warehouse, product_id::text as product,
++            entry_type as type, quantity::float8 as quantity, value::float8 as value
++       from tenant.rt_stock_entry where move_id = $1::uuid order by id`,
++    [moveId],
++  );
++/** The balances of the products in every warehouse, empty ones left out: none is as good as empty. */
++const balancesOf = (...products: string[]) =>
++  sql(
++    `select warehouse_id::text as warehouse, product_id::text as product,
++            on_hand::float8 as "onHand", value::float8 as value, average_cost::float8 as average
++       from tenant.rt_stock_balance
++      where product_id = any($1::uuid[]) and (on_hand <> 0 or value <> 0)
++      order by warehouse_id, product_id`,
++    [products],
++  );
++const balanceOf = async (product: string, warehouse = w.north) =>
++  (await balancesOf(product)).find((row) => row.warehouse === warehouse);
++const linesOf = (moveId: string) =>
++  sql<{ id: string }>(
++    `select id::text as id, product_id::text as product, quantity::float8 as quantity,
++            counted_quantity::float8 as counted, unit_cost::float8 as cost,
++            given_value::float8 as given, given_value_currency as "givenIn",
++            source_line_id as source, note, unit, expected_quantity::float8 as expected,
++            quantity_delta::float8 as delta, value::float8 as value
++       from tenant.rt_stock_move_line where move_id = $1::uuid order by position, id`,
++    [moveId],
++  );
++const moveOf = async (id: string) =>
++  (
++    await sql(
++      `select kind, status, number, legal_entity_id::text as entity, warehouse_id::text as warehouse,
++              to_warehouse_id::text as "to", move_date::text as day, reason, reference, currency,
++              exchange_rate::float8 as rate, total_value::float8 as total,
++              reverses_id::text as reverses, source_type_id as "sourceType", source_id as source,
++              version
++         from tenant.rt_stock_move where id = $1::uuid`,
++      [id],
++    )
++  )[0];
++
++// ---------- moves, callers and refusals ----------
++
++/** The day of the reversals here, in the same open year as `DAY`. */
++const LATER = '2026-04-02';
++/** The last day of the period `DAY` is in. */
++const PERIOD_END = '2026-03-31';
++const cost = (amount: number, currency = 'EUR'): JsonObject => ({
++  unit_cost: amount,
++  unit_cost_currency: currency,
++});
++const eur = (amount: number) => ({ amount, currency: 'EUR' });
++
++/** Posts a draft with these lines, by default into or out of `north`. */
++async function posted(header: JsonObject, lines: readonly JsonObject[]): Promise<Draft> {
++  const draft = await addDraft(w, header, lines);
++  await postDraft(w, draft);
++  return draft;
++}
++const receipt = (product: string, quantity = '2', over: JsonObject = {}): Promise<Draft> =>
++  posted(over, [{ product_id: product, quantity, ...cost(100) }]);
++/** A new product with 10 pieces worth 125.00 in `warehouse`. */
++async function stocked(warehouse = w.north): Promise<string> {
++  const product = await addProduct(w);
++  await addStock(w, { product, quantity: '10', cost: 1250, warehouse });
++  return product;
++}
++/** Runs `fn` as the `apply` of a change of a caller and sends the events it answers. */
++const inChange = <T extends { events: OutboxEvent[] }>(
++  fn: (c: StockChangeCtx) => Promise<T>,
++): Promise<T> => {
++  const ctx = systemCtx(w);
++  return commitChange<T>(ctx.db, {
++    actor: ctx.actor,
++    action: 'test.stock',
++    object: { kind: 'test', id: newId() },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: (tx) => fn({ ...ctx, tx }),
++    audit: () => ({}),
++    events: ({ events }) => events,
++  });
++};
++type Input = Parameters<typeof reverseStockMove>[1];
++const reverse = (
++  move: { id: string },
++  ctx: Parameters<typeof reverseStockMove>[0] = systemCtx(w),
++  over: Partial<Input> = {},
++) => reverseStockMove(ctx, { id: move.id, commandId: newId(), date: LATER, ...over });
++
++const YES: AccessRule = { allow: true };
++const only = (field: string, value: FieldValue): AccessRule => ({
++  allow: true,
++  when: { v: 1, root: { op: 'eq', left: { field }, right: { value: value as string } } },
++});
++/** A person who may read, post and create, but for `limits` and the rules `create`. */
++function reverserCtx(
++  limits: ReaderLimits = {},
++  { move = YES, line = YES }: { move?: AccessRule; line?: AccessRule } = {},
++): InventoryCtx {
++  const ctx = posterCtx(w, limits);
++  const { db, schema, actor } = ctx;
++  const types = { ...ctx.policy?.types };
++  for (const [type, create] of [
++    [w.types.move, move],
++    [w.types.line, line],
++  ] as const) {
++    const own = types[type.id];
++    if (own) types[type.id] = { ...own, create };
++  }
++  const policy = { types };
++  return { ...ctx, policy, store: createRecordStore({ db, schema, actor, policy }) };
++}
++
++/** What `fn` was refused with: the issues, else the error itself. */
++const refusalOf = (fn: Promise<unknown>): Promise<unknown> =>
++  fn.then(
++    () => 'no error was thrown',
++    (e: unknown) => (e instanceof ValidationError ? e.issues : e),
++  );
++/** What a reversal is refused with, when it wrote nothing at all. */
++async function refused(...of: Parameters<typeof reverse>): Promise<unknown> {
++  const before = await footprint();
++  const answer = await refusalOf(reverse(...of));
++  expect(await footprint(), 'a refusal writes nothing').toEqual(before);
++  return answer;
++}
++
++describe('what a reversal books', () => {
++  it('a new posted move with the original turned round, on its own lines', async () => {
++    const [a, b] = [await stocked(), await addProduct(w, { unit: 'KGM' })];
++    const before = await balancesOf(a, b);
++    const original = await posted({ reason: 'return', reference: 'Their paper' }, [
++      { product_id: a, quantity: '1.5', ...cost(400), note: 'Red' },
++      { product_id: b, quantity: '2', ...cost(99) },
++    ]);
++    const was = await moveOf(original.id);
++    const stored = await linesOf(original.id);
++    const { id } = await reverse(original);
++
++    expect(await moveOf(id)).toEqual({
++      ...{ kind: 'receipt', status: 'posted', number: expect.stringMatching(/^STK-2026-\d{6}$/) },
++      ...{ entity: w.main.id, warehouse: w.north, to: null, day: LATER, reason: 'return' },
++      ...{ reference: was?.number, currency: null, rate: null, total: -798 },
++      ...{ reverses: original.id, sourceType: null, source: null, version: expect.any(Number) },
++    });
++    expect((await moveOf(id))?.number).not.toBe(was?.number);
++    // The original says the same as before, but that it was reversed.
++    expect(await moveOf(original.id)).toEqual({
++      ...{ ...was, status: 'reversed', version: Number(was?.version) + 1 },
++    });
++    expect(await linesOf(original.id)).toEqual(stored);
++    const copies = await linesOf(id);
++    expect(copies).toEqual(
++      stored.map((line, i) => ({
++        ...line,
++        ...{ id: copies[i]?.id, delta: i === 0 ? -1.5 : -2, value: i === 0 ? -600 : -198 },
++      })),
++    );
++    expect(new Set([...copies, ...stored].map((line) => line.id)).size).toBe(4);
++    // Last first, and at the lines of the new move.
++    const at = { warehouse: w.north, type: 'move' };
++    expect(await entriesOf(id)).toEqual([
++      { ...at, line: copies[1]?.id, product: b, quantity: -2, value: -198 },
++      { ...at, line: copies[0]?.id, product: a, quantity: -1.5, value: -600 },
++    ]);
++    expect(await balancesOf(a, b)).toEqual(before);
++    expect(
++      await sql(
++        `select distinct entry_date::text as day, kind, reason, legal_entity_id::text as entity
++           from tenant.rt_stock_entry where move_id = $1::uuid`,
++        [id],
++      ),
++    ).toEqual([{ day: LATER, kind: 'receipt', reason: 'return', entity: w.main.id }]);
++  });
++
++  type Case = [title: string, header: JsonObject, lines: (a: string, b: string) => JsonObject[]];
++  const cases: Case[] = [
++    ['a receipt', {}, (a, b) => [a, b].map((p) => ({ product_id: p, quantity: '3', ...cost(7) }))],
++    [
++      'an issue',
++      { kind: 'issue' },
++      (a, b) => [a, b, a].map((p) => ({ product_id: p, quantity: '3' })),
++    ],
++    ['an issue of everything', { kind: 'issue' }, (a) => [{ product_id: a, quantity: '10' }]],
++    [
++      'a transfer',
++      { kind: 'transfer' },
++      (a, b) => [a, b].map((p) => ({ product_id: p, quantity: '4' })),
++    ],
++    [
++      'an adjustment up and down',
++      { kind: 'adjustment' },
++      (a, b) => [
++        { product_id: a, quantity: '-2' },
++        { product_id: b, quantity: '5', ...cost(33) },
++      ],
++    ],
++    [
++      'a count that found less, more and the same',
++      { kind: 'count' },
++      (a, b) => [
++        { product_id: a, counted_quantity: '7' },
++        { product_id: b, counted_quantity: '12' },
++        { product_id: a, counted_quantity: '7' },
++      ],
++    ],
++  ];
++  describe.each(cases)('%s', (_title, header, lines) => {
++    const of = async () => {
++      const products: [string, string] = [await stocked(), await stocked()];
++      const before = await balancesOf(...products);
++      const to = header.kind === 'transfer' ? { to_warehouse_id: w.south } : {};
++      const move = await posted({ ...header, ...to }, lines(...products));
++      return { products, before, move };
++    };
++
++    it('returns every balance to what it was', async () => {
++      const { products, before, move } = await of();
++      expect(await balancesOf(...products)).not.toEqual(before);
++      const { id } = await reverse(move);
++      expect(await balancesOf(...products)).toEqual(before);
++      const [there, back] = [await linesOf(move.id), await linesOf(id)];
++      const turned = there.map(({ delta, value }) => [0 - Number(delta), 0 - Number(value)]);
++      expect(back.map(({ delta, value }) => [delta, value])).toEqual(turned);
++    });
++
++    it('takes back what it booked, whatever was booked since', async () => {
++      const { products, move } = await of();
++      for (const product of products) {
++        for (const warehouse of [w.north, w.south]) {
++          await addStock(w, { product, quantity: '6', cost: 2000, warehouse });
++        }
++        await posted({ kind: 'issue' }, [{ product_id: product, quantity: '1' }]);
++      }
++      const sums = async () =>
++        Object.fromEntries(
++          (await balancesOf(...products)).map((b) => [
++            `${b.warehouse} ${b.product}`,
++            [Number(b.onHand), Number(b.value)],
++          ]),
++        );
++      const [now, booked] = [await sums(), await entriesOf(move.id)];
++      for (const { warehouse, product, quantity, value } of booked) {
++        const sum = now[`${warehouse} ${product}`];
++        if (!sum) throw new Error('an entry without a balance');
++        sum[0] = Number(sum[0]) - quantity;
++        sum[1] = Number(sum[1]) - value;
++      }
++      await reverse(move);
++      expect(await sums()).toEqual(now);
++    });
++  });
++
++  it('a count that found nothing changed is reversed too, with no entry', async () => {
++    const product = await stocked();
++    const count = await posted({ kind: 'count' }, [
++      { product_id: product, counted_quantity: '10' },
++    ]);
++    const { id } = await reverse(count);
++    expect(await entriesOf(id)).toEqual([]);
++    expect(await linesOf(id)).toMatchObject([{ counted: 10, expected: null, delta: 0, value: 0 }]);
++    expect(await moveOf(id)).toMatchObject({ status: 'posted', total: 0 });
++    expect(await moveOf(count.id)).toMatchObject({ status: 'reversed' });
++  });
++
++  it('a revaluation is turned round with the rest, and belongs to no line', async () => {
++    const warehouse_id = await addWarehouse(w, w.main.id, true);
++    const product = await addProduct(w, { standardCost: 1000 });
++    await posted({ kind: 'issue', warehouse_id }, [{ product_id: product, quantity: '2' }]);
++    const owed = await balancesOf(product);
++    expect(owed).toMatchObject([{ onHand: -2, value: -2000 }]);
++    const paid = await posted({ warehouse_id }, [
++      { product_id: product, quantity: '2', ...cost(1500) },
++    ]);
++    expect(await entriesOf(paid.id)).toMatchObject([
++      { type: 'move', value: 3000 },
++      { type: 'revaluation', value: -1000 },
++    ]);
++    const { id } = await reverse(paid);
++    const [copy] = await linesOf(id);
++    const at = { warehouse: warehouse_id, product };
++    expect(await entriesOf(id)).toEqual([
++      { ...at, line: null, type: 'revaluation', quantity: 0, value: 1000 },
++      { ...at, line: copy?.id, type: 'move', quantity: -2, value: -3000 },
++    ]);
++    expect(copy).toMatchObject({ delta: -2, value: -3000 });
++    expect(await moveOf(id)).toMatchObject({ total: -2000 });
++    expect(await balancesOf(product)).toEqual(owed);
++  });
++
++  it('a value that is left without goods gets a revaluation of its own', async () => {
++    const product = await addProduct(w);
++    await addStock(w, { product, quantity: '2', cost: 1000 });
++    const dear = await posted({}, [{ product_id: product, quantity: '2', ...cost(2000) }]);
++    await posted({ kind: 'issue' }, [{ product_id: product, quantity: '2' }]);
++    const { id } = await reverse(dear);
++    expect(await entriesOf(id)).toMatchObject([
++      { type: 'move', quantity: -2, value: -4000 },
++      { type: 'revaluation', quantity: 0, value: 1000 },
++    ]);
++    expect(await moveOf(id)).toMatchObject({ total: -3000 });
++    expect(await balancesOf(product)).toEqual([]);
++  });
++
++  it('carries the source of the original, also when it was reversed and made again', async () => {
++    const product = await addProduct(w);
++    const source = { typeId: w.types.product.id, id: newId() };
++    const line: NewMoveLine = {
++      ...{ productId: product, quantity: '3', value: eur(667), sourceLineId: 'row 7' },
++    };
++    const make = async () => {
++      const { id } = await createStockMove(systemCtx(w), {
++        ...{ kind: 'receipt', warehouseId: w.north, moveDate: DAY, source, commandId: newId() },
++        lines: [line],
++      });
++      await postDraft(w, { id });
++      return { id };
++    };
++    const { id } = await reverse(await make());
++    const from = { sourceType: source.typeId, source: source.id };
++    expect(await moveOf(id)).toMatchObject(from);
++    expect(
++      await sql(
++        `select source_type_id as "sourceType", source_id as source
++           from tenant.rt_stock_entry where move_id = $1::uuid`,
++        [id],
++      ),
++    ).toEqual([from]);
++    // The value it was given is given again, where 3 pieces of 2.22 would be another one.
++    expect(await linesOf(id)).toMatchObject([
++      { given: 667, givenIn: 'EUR', cost: null, source: 'row 7', quantity: 3, value: -667 },
++    ]);
++    expect(await balancesOf(product)).toEqual([]);
++  });
++
++  it('a line with a given value and a cost, and one whose value means nothing, are copied', async () => {
++    const product = await stocked();
++    const both = { given_value: 501, given_value_currency: 'EUR', ...cost(100) };
++    const move = await posted({}, [{ product_id: product, quantity: '4', ...both }]);
++    expect(await linesOf((await reverse(move)).id)).toMatchObject([{ given: 501, value: -501 }]);
++    // A receipt that a person made an adjustment of keeps the value, which books nothing.
++    const up = await posted({ kind: 'adjustment' }, [
++      { product_id: product, quantity: '4', ...both },
++    ]);
++    expect(await linesOf((await reverse(up)).id)).toMatchObject([
++      { given: null, cost: 100, value: -400 },
++    ]);
++  });
++
++  it('in another currency keeps the rate of the original, not that of today', async () => {
++    const product = await addProduct(w);
++    await setRate(w.money, { base: 'USD', quote: 'EUR', day: DAY, rate: '0.8' });
++    const move = await posted({ currency: 'USD' }, [
++      { product_id: product, quantity: '1', ...cost(1000, 'USD') },
++    ]);
++    await setRate(w.money, { base: 'USD', quote: 'EUR', day: LATER, rate: '0.5' });
++    const { id } = await reverse(move);
++    expect(await moveOf(id)).toMatchObject({ currency: 'USD', rate: 0.8, total: -800 });
++    expect(await balancesOf(product)).toEqual([]);
++  });
++
++  it('is dated today where the company is when no day is given', async () => {
++    const entity = await addEntity(w, { timeZone: 'Pacific/Auckland' });
++    const warehouse_id = await addWarehouse(w, entity.id);
++    const move = await receipt(await addProduct(w), '1', { warehouse_id });
++    // One in the afternoon in Greenwich is past midnight there.
++    const now = () => new Date('2026-06-10T13:00:00Z');
++    const { id } = await reverseStockMove(
++      { ...systemCtx(w), now },
++      { id: move.id, commandId: newId() },
++    );
++    expect(await moveOf(id)).toMatchObject({ day: '2026-06-11' });
++  });
++
++  it('many lines of a transfer in as many statements as 2, also 600, with one lock of all balances', async () => {
++    const statementsOf = async (count: number) => {
++      const products = await addProducts(w, count);
++      const to_warehouse_id = await addWarehouse(w, w.main.id);
++      const lines = products.map((product_id) => ({ product_id, quantity: '2' }));
++      await posted(
++        {},
++        lines.map((line) => ({ ...line, ...cost(100) })),
++      );
++      const before = await balancesOf(...products);
++      const move = await posted({ kind: 'transfer', to_warehouse_id }, lines);
++      const texts: string[] = [];
++      const { id } = await inChange((c) => {
++        const { tenantId, storage } = c.tx;
++        const query = ((text: string, params?: unknown[]) => {
++          texts.push(text);
++          return c.tx.query(text, params as never);
++        }) as typeof c.tx.query;
++        return reverseInChange({ ...c, tx: { tenantId, storage, query } }, move.id, LATER);
++      });
++      expect(await entriesOf(id)).toHaveLength(2 * count);
++      expect(await balancesOf(...products)).toEqual(before);
++      const of = (...words: string[]) =>
++        texts.filter((text) => words.every((word) => text.includes(word))).length;
++      return {
++        locks: of('rt_stock_balance', 'key_place'),
++        all: texts.length,
++      };
++    };
++    const few = await statementsOf(2);
++    expect(few.locks).toBe(1);
++    expect(few.all).toBeGreaterThan(20);
++    expect(await statementsOf(60)).toEqual(few);
++    // Lists go in pages, so a large move takes a few more; its balances are still locked at once.
++    const many = await statementsOf(600);
++    expect(many.locks).toBe(1);
++    expect(many.all).toBeLessThan(1.5 * few.all);
++  }, 60_000);
++});
++
++describe('what is not asked again', () => {
++  const archive = async (unitId: string) => {
++    const unit = (await listOrgUnits(w.ws.db)).find((x) => x.id === unitId);
++    if (!unit) throw new Error(`no unit ${unitId}`);
++    await saveOrgUnit(w.ws.db, w.actor, { ...unit, archived: true });
++  };
++  const change = async (id: string, key: string, value: FieldValue | null) => {
++    const { product } = w.types;
++    const field = product.fields.find((x) => x.key === key)?.id ?? '';
++    const store = systemStore(w);
++    const { version = 0 } = (await store.get(product.id, id)) ?? {};
++    await store.update(product.id, id, { values: { [field]: value }, expectedVersion: version });
++  };
++
++  it('a product the caller cannot read', async () => {
++    const product = await addProduct(w);
++    const move = await receipt(product);
++    await reverse(move, reverserCtx({ product: { read: false } }));
++    expect(await balancesOf(product)).toEqual([]);
++  });
++
++  it('a product that became a service, lost its cost and counts in another unit', async () => {
++    const product = await addProduct(w, { standardCost: 500, unit: 'KGM' });
++    const move = await posted({ kind: 'adjustment' }, [{ product_id: product, quantity: '2' }]);
++    expect(await balancesOf(product)).toMatchObject([{ onHand: 2, value: 1000 }]);
++    await change(product, 'kind', 'service');
++    await change(product, 'standard_cost', null);
++    await change(product, 'unit', 'C62');
++    const { id } = await reverse(move);
++    expect(await linesOf(id)).toMatchObject([{ unit: 'KGM', delta: -2, value: -1000 }]);
++    expect(await balancesOf(product)).toEqual([]);
++  });
++
++  it('a warehouse and a company that were archived since', async () => {
++    const entity = await addEntity(w);
++    const [from, to] = [await addWarehouse(w, entity.id), await addWarehouse(w, entity.id)];
++    const product = await addProduct(w);
++    await addStock(w, { product, quantity: '5', cost: 100, warehouse: from });
++    const before = await balancesOf(product);
++    const move = await posted({ kind: 'transfer', warehouse_id: from, to_warehouse_id: to }, [
++      { product_id: product, quantity: '5' },
++    ]);
++    await archive(from);
++    await archive(to);
++    await setEntityArchived(w.money, { id: entity.id, archived: true });
++    await reverse(move);
++    expect(await balancesOf(product)).toEqual(before);
++  });
++
++  it('the period of the original, which may be closed', async () => {
++    const entity = await addEntity(w);
++    const warehouse_id = await addWarehouse(w, entity.id);
++    const product = await addProduct(w);
++    const move = await receipt(product, '1', { warehouse_id });
++    await lockPeriod(
++      { db: w.ws.db, actor: w.actor },
++      { legalEntityId: entity.id, area: 'inventory', through: PERIOD_END },
++    );
++    for (const date of [DAY, PERIOD_END]) {
++      expect(await refused(move, systemCtx(w), { date })).toEqual([
++        { path: 'date', code: 'period_locked' },
++      ]);
++    }
++    await reverse(move, systemCtx(w), { date: '2026-04-01' });
++    expect(await balancesOf(product)).toEqual([]);
++  });
++});
++
++describe('what is refused, and writes nothing', () => {
++  const atId = (code: string) => [{ path: 'id', code }];
++
++  it('a draft, a reversal, and a move that was reversed', async () => {
++    const product = await stocked();
++    const draft = await addDraft(w, {}, [{ product_id: product, quantity: '1', ...cost(1) }]);
++    expect(await refused(draft)).toEqual(atId('not_posted'));
++    const move = await receipt(product);
++    const reversal = await reverse(move);
++    expect(await refused(move)).toEqual(atId('already_reversed'));
++    expect(await refused(reversal)).toEqual(atId('is_reversal'));
++  });
++
++  it('a move that is not there, a day that is none and a command id that is none', async () => {
++    for (const id of [newId(), 'x', '']) {
++      expect(await refused({ id })).toBeInstanceOf(InventoryNotFound);
++    }
++    const move = await receipt(await addProduct(w));
++    for (const [date, code] of [
++      ['2026-02-30', 'invalid_format'],
++      ['yesterday', 'invalid_format'],
++      ['', 'move_date_required'],
++    ] as const) {
++      expect(await refused(move, systemCtx(w), { date })).toEqual([{ path: 'date', code }]);
++    }
++    expect(await refused(move, systemCtx(w), { commandId: 'x' })).toEqual([
++      { path: 'commandId', code: 'invalid_format' },
++    ]);
++    // An id in capitals is the same id.
++    await reverse({ id: move.id.toUpperCase() });
++  });
++
++  it('a value the new line may not hold, at the line of the original', async () => {
++    const product = await addProduct(w);
++    const line = { product_id: product, quantity: '1', ...cost(1) };
++    const move = await posted({}, [line, { ...line, note: 'x'.repeat(501) }]);
++    // The workspace made a short text of the note since.
++    const types = w.schema.types.map((type) => ({
++      ...type,
++      fields: type.fields.map((x) =>
++        x.id === w.f.line.note ? { ...x, type: 'text' as const } : x,
++      ),
++    }));
++    const ctx = { ...systemCtx(w), schema: { ...w.schema, types } };
++    expect(await refused(move, ctx)).toEqual([
++      { path: `lines.${move.lines[1]}.note`, code: 'too_long' },
++    ]);
++  });
++
++  it('goods that are gone, at the line of the original, unless they may be owed', async () => {
++    const [gone, there] = [await addProduct(w), await stocked()];
++    const lines = [there, gone].map((product_id) => ({ product_id, quantity: '3', ...cost(100) }));
++    const move = await posted({}, lines);
++    await posted({ kind: 'issue' }, [{ product_id: gone, quantity: '2' }]);
++    expect(await refused(move)).toEqual([
++      { path: `lines.${move.lines[1]}.quantity`, code: 'insufficient_stock', available: '1' },
++    ]);
++    const unit = { orgUnitId: await addWarehouse(w, w.main.id), legalEntityId: w.main.id };
++    const [at, product] = [{ warehouse_id: unit.orgUnitId }, await addProduct(w)];
++    const owed = await receipt(product, '3', at);
++    await posted({ kind: 'issue', ...at }, [{ product_id: product, quantity: '2' }]);
++    expect(await refused(owed)).toMatchObject([{ code: 'insufficient_stock' }]);
++    await saveWarehouse(
++      { db: w.ws.db, actor: w.actor },
++      { ...unit, allowNegative: true, expectedVersion: 1 },
++    );
++    await reverse(owed);
++    expect(await balancesOf(product)).toMatchObject([{ onHand: -2, value: -200 }]);
++  });
++
++  it('a transfer whose goods left the warehouse they went to, and a count at what was counted', async () => {
++    const product = await stocked();
++    const transfer = await posted({ kind: 'transfer', to_warehouse_id: w.south }, [
++      { product_id: product, quantity: '4' },
++    ]);
++    await posted({ kind: 'issue', warehouse_id: w.south }, [
++      { product_id: product, quantity: '3' },
++    ]);
++    expect(await refused(transfer)).toEqual([
++      { path: `lines.${transfer.lines[0]}.quantity`, code: 'insufficient_stock', available: '1' },
++    ]);
++    const other = await stocked();
++    const count = await posted({ kind: 'count' }, [{ product_id: other, counted_quantity: '15' }]);
++    await posted({ kind: 'issue' }, [{ product_id: other, quantity: '12' }]);
++    expect(await refused(count)).toEqual([
++      {
++        path: `lines.${count.lines[0]}.counted_quantity`,
++        code: 'insufficient_stock',
++        available: '3',
++      },
++    ]);
++  });
++
++  it('an average cost too long for its column, and a move worth more than fits', async () => {
++    const at = { warehouse_id: await addWarehouse(w, w.main.id, true) };
++    const [tiny, huge] = [await addProduct(w, { standardCost: 0 }), await addProduct(w)];
++    // Taking it back leaves a millionth of a piece, worth all of what came later.
++    const free = await posted(at, [{ product_id: tiny, quantity: '1', ...cost(0) }]);
++    await posted(at, [
++      {
++        product_id: tiny,
++        quantity: '0.000001',
++        given_value: Number.MAX_SAFE_INTEGER,
++        given_value_currency: 'EUR',
++      },
++    ]);
++    expect(await refused(free)).toEqual([
++      { path: `lines.${free.lines[0]}.quantity`, code: 'out_of_range' },
++    ]);
++    // The value that is left without goods comes on top of what the move itself was worth.
++    const left = await addProduct(w);
++    await posted(at, [{ product_id: left, quantity: '1', ...cost(1e15) }]);
++    const move = await posted(at, [
++      { product_id: left, quantity: '1', ...cost(1) },
++      { product_id: huge, quantity: '1', ...cost(9e15) },
++    ]);
++    await posted({ kind: 'issue', ...at }, [{ product_id: left, quantity: '1' }]);
++    expect(await refused(move)).toEqual([{ path: 'lines', code: 'out_of_range' }]);
++    const blind = reverserCtx({ line: { hidden: [w.f.line.value] } });
++    expect(await refused(move, blind)).toEqual([{ path: 'lines', code: 'not_shown' }]);
++  });
++
++  it('a warehouse whose settings were taken away, or given to another company', async () => {
++    const from = await addWarehouse(w, w.main.id);
++    const to = await addWarehouse(w, w.main.id);
++    const product = await stocked(from);
++    const move = await posted({ kind: 'transfer', warehouse_id: from, to_warehouse_id: to }, [
++      { product_id: product, quantity: '1' },
++    ]);
++    // As a restore of the workspace leaves them (raw: the product refuses it while there is stock).
++    const plant = (unit: string, entity: string) =>
++      inTenant(
++        'migrator',
++        'tenant',
++        w.ws.tenantId,
++        (c) =>
++          c.query(
++            `update tenant.inventory_warehouses set legal_entity_id = $2::uuid
++              where tenant_id = $3::uuid and org_unit_id = $1::uuid`,
++            [unit, entity, w.ws.tenantId],
++          ),
++        true,
++      );
++    await plant(to, '00000000-0000-0000-0000-000000000000');
++    expect(await refused(move)).toEqual([{ path: 'to_warehouse', code: 'not_warehouse' }]);
++    await plant(to, w.main.id);
++    await plant(from, w.other.id);
++    expect(await refused(move)).toEqual([{ path: 'warehouse', code: 'entity_mismatch' }]);
++    const blind = reverserCtx({ move: { post: YES, hidden: [w.f.move.warehouse_id] } });
++    expect(await refused(move, blind)).toEqual([{ path: '', code: 'not_shown' }]);
++    await plant(from, w.main.id);
++    await reverse(move);
++  });
++});
++
++describe('a person', () => {
++  it('must read the move, may post it, and may create moves and lines like the new ones', async () => {
++    const product = await addProduct(w);
++    const move = await receipt(product);
++    expect(await refused(move, readerCtx(w))).toBeInstanceOf(ForbiddenError);
++    // Who may post it but create nothing.
++    expect(await refused(move, posterCtx(w))).toBeInstanceOf(ForbiddenError);
++    const NO: AccessRule = { allow: false };
++    const { f } = w;
++    for (const rules of [
++      { move: NO },
++      { line: NO },
++      { move: only(f.move.kind, 'issue') },
++      { line: only(f.line.quantity, 3) },
++    ]) {
++      expect(await refused(move, reverserCtx({}, rules))).toBeInstanceOf(ForbiddenError);
++    }
++    expect(await refused(move, reverserCtx({ move: { read: false } }))).toBeInstanceOf(
++      InventoryNotFound,
++    );
++    // Who may not is told so before anything about the move.
++    const draft = await addDraft(w, {}, [{ product_id: product, quantity: '1', ...cost(1) }]);
++    for (const rules of [{ move: NO }, { line: NO }]) {
++      expect(await refused(draft, reverserCtx({}, rules))).toBeInstanceOf(ForbiddenError);
++    }
++    const elsewhere: ReaderLimits = {
++      move: { post: YES, read: only(f.move.warehouse_id, w.south) },
++    };
++    expect(await refused(move, reverserCtx(elsewhere))).toBeInstanceOf(InventoryNotFound);
++    await reverse(move, reverserCtx());
++    expect(await balancesOf(product)).toEqual([]);
++  });
++
++  it('may reverse a transfer out of a warehouse they may post for, as they posted it', async () => {
++    const product = await stocked();
++    const { move, balance } = w.f;
++    const mine = only(move.warehouse_id, w.north);
++    // The balances of the other warehouse are not theirs to read.
++    const ctx = reverserCtx({
++      move: { post: mine },
++      balance: { read: only(balance.warehouse_id, w.north) },
++    });
++    const lines = [{ product_id: product, quantity: '4' }];
++    const out = await addDraft(w, { kind: 'transfer', to_warehouse_id: w.south }, lines);
++    await postDraft(w, out, { ctx });
++    const sold = await posted({ kind: 'issue', warehouse_id: w.south }, [
++      { product_id: product, quantity: '1' },
++    ]);
++    // That goods are missing there is told, not how many are left.
++    expect(await refused(out, ctx)).toEqual([
++      { path: `lines.${out.lines[0]}.quantity`, code: 'insufficient_stock' },
++    ]);
++    expect(await refused(sold, ctx)).toBeInstanceOf(ForbiddenError);
++    await reverse(sold);
++    await reverse(out, ctx);
++    expect(await balanceOf(product)).toMatchObject({ onHand: 10, value: 12_500 });
++    // One that came from the other warehouse is not theirs, though it came to theirs.
++    await addStock(w, { product, quantity: '4', cost: 1250, warehouse: w.south });
++    const into = await posted(
++      { kind: 'transfer', warehouse_id: w.south, to_warehouse_id: w.north },
++      lines,
++    );
++    expect(await refused(into, ctx)).toBeInstanceOf(ForbiddenError);
++  });
++
++  it('is told neither what is hidden from them nor that it is the reason', async () => {
++    const product = await addProduct(w);
++    const { move, line, balance } = w.f;
++    const receipts = await posted({}, [
++      { product_id: product, quantity: '3', ...cost(100) },
++      { product_id: product, quantity: '2', ...cost(100) },
++    ]);
++    await posted({ kind: 'issue' }, [{ product_id: product, quantity: '4' }]);
++    // One issue for the product, at the first line that brought it.
++    const at = `lines.${receipts.lines[0]}`;
++    const short = { path: `${at}.quantity`, code: 'insufficient_stock' };
++    const to = (limits: ReaderLimits) => refused(receipts, reverserCtx(limits));
++    expect(await to({})).toEqual([{ ...short, available: '1' }]);
++    for (const limits of [
++      { balance: { hidden: [balance.on_hand] } },
++      { balance: { read: false as const } },
++      { line: { hidden: [line.product_id] } },
++      { line: { read: only(line.position, 1) } },
++      { move: { post: YES, hidden: [move.warehouse_id] } },
++    ]) {
++      expect(await to(limits), JSON.stringify(limits)).toEqual([short]);
++    }
++    expect(await to({ line: { hidden: [line.quantity] } })).toEqual([
++      { path: at, code: 'not_shown' },
++    ]);
++    for (const read of [false as const, only(line.position, 2)]) {
++      expect(await to({ line: { read } })).toEqual([{ path: 'lines', code: 'not_shown' }]);
++    }
++  });
++
++  it('is not told what is available when it would name a hidden second warehouse', async () => {
++    const product = await stocked();
++    const out = await posted({ kind: 'transfer', to_warehouse_id: w.south }, [
++      { product_id: product, quantity: '4' },
++    ]);
++    await posted({ kind: 'issue', warehouse_id: w.south }, [
++      { product_id: product, quantity: '1' },
++    ]);
++    const short = { path: `lines.${out.lines[0]}.quantity`, code: 'insufficient_stock' };
++    const { move } = w.f;
++    const hiding = (hidden: string[]) => reverserCtx({ move: { post: YES, hidden } });
++    // It is of the second warehouse, so the first one does not matter.
++    expect(await refused(out, hiding([move.warehouse_id]))).toEqual([{ ...short, available: '3' }]);
++    expect(await refused(out, hiding([move.to_warehouse_id]))).toEqual([short]);
++  });
++
++  it('is not told the state of a move whose state is hidden from them', async () => {
++    const { move } = w.f;
++    const product = await stocked();
++    const draft = await addDraft(w, {}, [{ product_id: product, quantity: '1', ...cost(1) }]);
++    const original = await receipt(product);
++    const reversal = await reverse(original);
++    const hiding = (hidden: string[]) => reverserCtx({ move: { post: YES, hidden } });
++    const unsaid = [{ path: '', code: 'not_shown' }];
++    expect(await refused(draft, hiding([move.status]))).toEqual(unsaid);
++    expect(await refused(original, hiding([move.status]))).toEqual(unsaid);
++    expect(await refused(reversal, hiding([move.reverses_id]))).toEqual(unsaid);
++    expect(await refused(reversal, hiding([move.status]))).toEqual([
++      { path: 'id', code: 'is_reversal' },
++    ]);
++  });
++
++  it('may reverse what is hidden from them, and is told only the id', async () => {
++    const product = await addProduct(w);
++    const { line, move, entry } = w.f;
++    const original = await receipt(product);
++    const ctx = reverserCtx({
++      move: { post: YES, hidden: [move.total_value, move.exchange_rate] },
++      line: { hidden: [line.unit_cost, line.given_value, line.value, line.product_id] },
++      balance: { read: false },
++      entry: { hidden: [entry.value] },
++    });
++    const answer = await reverse(original, ctx);
++    expect(Object.keys(answer)).toEqual(['id']);
++    expect(await balancesOf(product)).toEqual([]);
++    const blind = await receipt(product);
++    await reverse(blind, reverserCtx({ line: { read: false }, entry: { read: false } }));
++    expect(await balancesOf(product)).toEqual([]);
++  });
++
++  it('a refusal of all lines together is cut by the costs', async () => {
++    const whole = new ValidationError([{ path: 'lines', code: 'out_of_range' }]);
++    const { line, balance } = w.f;
++    expect((await refusalFor(reverserCtx(), whole)).issues).toEqual(whole.issues);
++    for (const limits of [
++      { line: { hidden: [line.given_value] } },
++      { balance: { hidden: [balance.cost_rate] } },
++    ]) {
++      expect((await refusalFor(reverserCtx(limits), whole)).issues).toEqual([
++        { path: 'lines', code: 'not_shown' },
++      ]);
++    }
++  });
++});
++
++describe('what a reversal leaves behind', () => {
++  it('one event for each version of each row it wrote, and one for the new move', async () => {
++    const product = await stocked();
++    const original = await posted({ kind: 'issue' }, [
++      { product_id: product, quantity: '1' },
++      { product_id: product, quantity: '2' },
++    ]);
++    const { id, events: sent } = await inChange((c) => reverseInChange(c, original.id, LATER));
++    const events = sent as { topic: string; payload: Row }[];
++    const { types } = w;
++    const of = (topic: string, typeId: string) =>
++      events
++        .filter((e) => e.topic === topic && e.payload.typeId === typeId)
++        .map(({ payload }) => [payload.id, payload.version]);
++    expect(events.filter((e) => !e.topic.startsWith('record.'))).toEqual([
++      {
++        topic: 'inventory.move.posted',
++        payload: {
++          ...{ typeId: types.move.id, id, kind: 'issue', legalEntityId: w.main.id },
++          reversesId: original.id,
++        },
++      },
++    ]);
++    const [copy, was] = [await moveOf(id), await moveOf(original.id)];
++    const lines = (await linesOf(id)).map((line) => line.id);
++    expect(of('record.created', types.move.id)).toEqual([[id, 1]]);
++    expect(of('record.updated', types.move.id)).toEqual([
++      [id, copy?.version],
++      [original.id, was?.version],
++    ]);
++    expect(of('record.created', types.line.id)).toEqual(lines.map((line) => [line, 1]));
++    expect(of('record.updated', types.line.id)).toEqual(lines.map((line) => [line, 2]));
++    expect(of('record.created', types.entry.id)).toHaveLength(2);
++    expect(of('record.created', types.balance.id)).toEqual([]);
++    expect(of('record.updated', types.balance.id)).toHaveLength(1);
++    // 1 for the posting, 1 + 2 moves, 2 + 2 lines, 2 entries and 1 balance.
++    expect(events).toHaveLength(11);
++  });
++
++  it('an audit row at the original that names the reversal and is cut to its reader', async () => {
++    const original = await receipt(await addProduct(w));
++    const by = { ...w.actor, userId: w.ws.members.viewer.userId };
++    const { id } = await reverse(original, { ...reverserCtx(), actor: by });
++    const rows = await sql<{ detail: JsonObject; by: string; action: string }>(
++      `select detail, actor_user_id::text as by, action from tenant.audit_log
++        where object_kind = 'record' and object_id = any($1::text[])
++          and action <> 'inventory.move.post'`,
++      [[original.id, id]],
++    );
++    const { move } = w.f;
++    expect(rows).toEqual([
++      {
++        ...{ by: by.userId, action: 'inventory.move.reverse' },
++        detail: {
++          ...{ typeId: w.types.move.id, version: (await moveOf(original.id))?.version },
++          ...{ changes: { [move.status]: ['posted', 'reversed'] }, reversalId: id },
++        },
++      },
++    ]);
++    const { db, schema, actor, policy } = readerCtx(w, { move: { hidden: [move.status] } });
++    if (!policy || !rows[0]) throw new Error('a reader has a policy');
++    const [seen] = await auditDetailsFor({ db, schema, actor, policy }, [
++      { objectKind: 'record', objectId: original.id, detail: rows[0].detail },
++    ]);
++    expect((seen as JsonObject).changes).toEqual({});
++  });
++});
++
++describe('the same command again', () => {
++  it('answers the reversal of then and writes nothing, also when nothing would be allowed', async () => {
++    const entity = await addEntity(w);
++    const warehouse_id = await addWarehouse(w, entity.id);
++    const move = await receipt(await addProduct(w), '1', { warehouse_id });
++    const commandId = newId();
++    // Their rule shows them posted moves only: afterwards the original is none.
++    const ctx = reverserCtx({ move: { post: YES, read: only(w.f.move.status, 'posted') } });
++    const first = await reverse(move, ctx, { commandId });
++    await lockPeriod(
++      { db: w.ws.db, actor: w.actor },
++      { legalEntityId: entity.id, area: 'inventory', through: '2026-04-30' },
++    );
++    const before = await footprint();
++    expect(await reverse(move, ctx, { commandId })).toEqual(first);
++    expect(await footprint()).toEqual(before);
++    // For another move it is another command.
++    const other = await receipt(await addProduct(w));
++    expect(await refused(other, ctx, { commandId })).toEqual([
++      { path: 'commandId', code: 'key_reused' },
++    ]);
++  });
++
++  it('sent twice at once reverses once', async () => {
++    const product = await addProduct(w);
++    const move = await receipt(product);
++    const over = { commandId: newId() };
++    const [a, b] = await Promise.all([1, 2].map(() => reverse(move, systemCtx(w), over)));
++    expect(a).toEqual(b);
++    expect(await balancesOf(product)).toEqual([]);
++  });
++});
++
++describe('reversals at the same time', () => {
++  /** Holds the original as a change of somebody else does, and lets go once `blocked` wait for it. */
++  const holding = async (id: string, start: () => Promise<unknown>): Promise<unknown> => {
++    let waiting: Promise<unknown> = Promise.resolve();
++    await inTenant(
++      'admin',
++      'tenant',
++      w.ws.tenantId,
++      async (c) => {
++        await c.query('select 1 from tenant.rt_stock_move where id = $1::uuid for update', [id]);
++        const [me] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
++        waiting = start();
++        await untilBlockedBy({ tenant: { target: 'tenant' } } as never, Number(me?.pid));
++      },
++      true,
++    );
++    return waiting;
++  };
++
++  it('two of one move: the second waits and finds it reversed, never an error of the database', async () => {
++    const product = await stocked();
++    const move = await receipt(product);
++    const before = await footprint();
++    const answers = (await holding(move.id, () =>
++      Promise.all([1, 2, 3].map(() => refusalOf(reverse(move)))),
++    )) as unknown[];
++    expect(answers.filter((answer) => answer === 'no error was thrown')).toHaveLength(1);
++    expect(answers.filter((answer) => answer !== 'no error was thrown')).toEqual(
++      [1, 2].map(() => [{ path: 'id', code: 'already_reversed' }]),
++    );
++    expect(await footprint()).toMatchObject({ commands: Number(before?.commands) + 1 });
++    expect(await balanceOf(product)).toMatchObject({ onHand: 10, value: 12_500 });
++  });
++
++  it('beside postings over the same balances in the other order all go through', async () => {
++    const products = [await stocked(), await stocked(), await stocked()];
++    const lines = products.map((product_id) => ({ product_id, quantity: '1' }));
++    const there = { kind: 'transfer', to_warehouse_id: w.south };
++    for (const product of products) {
++      await addStock(w, { product, quantity: '10', cost: 1250, warehouse: w.south });
++    }
++    const moves = [await posted(there, lines), await posted(there, [...lines].reverse())];
++    const back = { kind: 'transfer', warehouse_id: w.south, to_warehouse_id: w.north };
++    const drafts = [await addDraft(w, back, lines), await addDraft(w, there, [...lines].reverse())];
++    const answers = await Promise.all([
++      ...moves.map((move) => refusalOf(reverse(move))),
++      ...drafts.map((draft) => refusalOf(postDraft(w, draft))),
++    ]);
++    expect(answers).toEqual([1, 2, 3, 4].map(() => 'no error was thrown'));
++    for (const product of products) {
++      expect(await balanceOf(product)).toMatchObject({ onHand: 10, value: 12_500 });
++    }
++  });
++
++  it('the last goods go to one of a reversal and an issue', async () => {
++    const product = await addProduct(w);
++    const move = await receipt(product, '2');
++    const issue = await addDraft(w, { kind: 'issue' }, [{ product_id: product, quantity: '1' }]);
++    const answers = await Promise.all([refusalOf(reverse(move)), refusalOf(postDraft(w, issue))]);
++    expect(answers).toContain('no error was thrown');
++    expect(answers).toContainEqual([expect.objectContaining({ code: 'insufficient_stock' })]);
++  });
++
++  it('the settings of its warehouse stay as they are until it ends', async () => {
++    const entity = await addEntity(w);
++    const unit = await addWarehouse(w, entity.id);
++    const product = await addProduct(w);
++    const move = await receipt(product, '1', { warehouse_id: unit });
++    let saving: Promise<unknown> = Promise.resolve();
++    await inChange(async (c) => {
++      const [me] = await c.tx.query<{ pid: number }>('select pg_backend_pid() as pid');
++      const reversed = await reverseInChange(c, move.id, LATER);
++      const input = {
++        ...{ orgUnitId: unit, legalEntityId: w.main.id },
++        ...{ allowNegative: false, expectedVersion: 1 },
++      };
++      saving = refusalOf(saveWarehouse({ db: w.ws.db, actor: w.actor }, input));
++      await untilBlockedBy({ tenant: { target: 'tenant' } } as never, Number(me?.pid));
++      return reversed;
++    });
++    // It waited, and then found that the warehouse has had stock.
++    expect(await saving).toEqual([{ path: 'legalEntityId', code: 'warehouse_in_use' }]);
++    expect(await balancesOf(product)).toEqual([]);
++  });
++});
+diff --git a/packages/server/test/isolation-inputs/inventory.ts b/packages/server/test/isolation-inputs/inventory.ts
+index 4b8d65a360..497aaf83bc 100644
+--- a/packages/server/test/isolation-inputs/inventory.ts
++++ b/packages/server/test/isolation-inputs/inventory.ts
+@@ -3,7 +3,7 @@
+ // warehouse, legal entity and draft of a stock move in place of A's. The cases of their own are in
+ // isolation/part-16.test.ts. Later steps of part 16 add their procedures here.
+ import { newId } from '@erp/db/id';
+-import { addDraftReceipt } from '../isolation/world.ts';
++import { addDraftReceipt, addPostedReceipt } from '../isolation/world.ts';
+ import type { ProcedureInputs } from './types.ts';
+ 
+ export const procedures: ProcedureInputs = {
+@@ -31,4 +31,10 @@ export const procedures: ProcedureInputs = {
+     // The call uses its draft up.
+     prepare: (_call, t) => addDraftReceipt(t),
+   },
++  'inventory.moves.reverse': {
++    input: (t) => ({ id: t.movePostedId, commandId: newId(), date: '2026-01-16' }),
++    swap: { movePostedId: 'movePostedId' },
++    // The call uses its move up: a move is reversed once.
++    prepare: (_call, t) => addPostedReceipt(t),
++  },
+ };
+diff --git a/packages/server/test/isolation-inputs/types.ts b/packages/server/test/isolation-inputs/types.ts
+index 2c062da06a..0ed651cbf5 100644
+--- a/packages/server/test/isolation-inputs/types.ts
++++ b/packages/server/test/isolation-inputs/types.ts
+@@ -349,7 +349,7 @@ export interface TenantIds {
+   moveDraftId: string;
+   /** Read again before every call: the record `version` of `moveDraftId`. */
+   moveDraftVersion: number;
+-  /** A receipt as `moveDraftId` was, posted when the world was built, and its `version` then. */
++  /** A posted receipt as `moveDraftId` was, one per `inventory.moves.reverse`, and its `version` then. */
+   movePostedId: string;
+   movePostedVersion: number;
+ }
+diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
+index bb111b54b1..71025550ee 100644
+--- a/packages/server/test/isolation/world.ts
++++ b/packages/server/test/isolation/world.ts
+@@ -412,6 +412,17 @@ export async function addDraftReceipt(ids: TenantIds): Promise<void> {
+   await draftReceipt(db, ids.subdomain, ids.warehouseUnitId, entity);
+ }
+ 
++/** Puts another posted receipt in the place of `movePostedId`, for a call that uses one up. */
++export async function addPostedReceipt(ids: TenantIds): Promise<void> {
++  const db = getTenantDb(ids.tenantId);
++  const entity = await getEntity(db, ids.entityId);
++  if (!entity) throw new Error('world: the tenant has no entity');
++  const id = await draftReceipt(db, ids.subdomain, ids.warehouseUnitId, entity);
++  const actor = { userId: null, staffId: null, requestId: 'isolation.prepare' };
++  ids.movePostedVersion = await postReceipt(db, actor, id);
++  ids.movePostedId = id;
++}
++
+ /** Posts the draft as the system does; answers its version then. */
+ async function postReceipt(db: TenantDb, actor: Actor, id: string): Promise<number> {
+   const schema = await defaultSchemaOf(db.tenantId);
+@@ -539,7 +550,9 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
+             ...Object.fromEntries(INBOX_TYPE_IDS.map((id) => [id, rule])),
+             [SCHEDULE_BOOKING_TYPE_ID]: rule,
+             ...Object.fromEntries(STOCK_READ_TYPE_IDS.map((id) => [id, { read: all }])),
+-            [STOCK_MOVE_TYPE_ID]: { read: all, actions: { post: all } },
++            // Posting one, and taking one back, which creates a move and its lines.
++            [STOCK_MOVE_TYPE_ID]: { read: all, create: all, actions: { post: all } },
++            [STOCK_LINE_TYPE_ID]: { read: all, create: all },
+           },
+         },
+       },
+diff --git a/packages/server/test/procedures/inventory.test.ts b/packages/server/test/procedures/inventory.test.ts
+index b99b900f69..3f4da2a078 100644
+--- a/packages/server/test/procedures/inventory.test.ts
++++ b/packages/server/test/procedures/inventory.test.ts
+@@ -1,8 +1,9 @@
+ // `inventory.warehouses.*` (step T16CS04b, docs/design/part-16.md 4.3), `inventory.moves.preview`
+-// (T16CS06b) and `inventory.moves.post` (T16CS07a) end to end through `testApp`: the answer of each procedure, a `VALIDATION` with its
+-// issues and a `CONFLICT` or `NOT_FOUND` with its reason, as the client sees them. The rules
+-// themselves are tested with the server module (test/inventory), the grant and the feature key of
+-// the warehouses with the permission matrix (packages/permissions/test/matrix/part-16.test.ts).
++// (T16CS06b), `inventory.moves.post` (T16CS07a) and `inventory.moves.reverse` (T16CS08) end to end
++// through `testApp`: the answer of each procedure, a `VALIDATION` with its issues and a `CONFLICT` or
++// `NOT_FOUND` with its reason, as the client sees them. The rules themselves are tested with the
++// server module (test/inventory), the grant and the feature key of the warehouses with the permission
++// matrix (packages/permissions/test/matrix/part-16.test.ts).
+ import { newId } from '@erp/db/id';
+ import { saveOrgUnit } from '@erp/permissions/server';
+ import type { RecordRow } from '@erp/records';
+@@ -19,6 +20,7 @@ import {
+   addStock,
+   expectConsistent,
+   inventoryWorkspace,
++  postDraft,
+ } from '../inventory/support.ts';
+ import { overrideFeatures } from '../permissions/support.ts';
+ import { answer, crmWorkspace, type Member, type Workspace } from './support.ts';
+@@ -309,3 +311,81 @@ describe('inventory.moves.post', () => {
+     }
+   });
+ });
++
++describe('inventory.moves.reverse', () => {
++  let stock: Awaited<ReturnType<typeof inventoryWorkspace>>;
++  beforeAll(async () => {
++    stock = await inventoryWorkspace();
++  }, 180_000);
++
++  const reverse = <T = { id: string }>(m: Member, input: Record<string, unknown>) =>
++    answer<T>(
++      app
++        .as(m.session, stock.ws.host)
++        .call('inventory.moves.reverse', { commandId: newId(), ...input }),
++    );
++  const receipt = async (product: string) => {
++    const draft = await addDraft(stock, {}, [
++      { product_id: product, quantity: '2', unit_cost: 1250, unit_cost_currency: 'EUR' },
++    ]);
++    await postDraft(stock, draft);
++    return draft;
++  };
++
++  it('answers the id of the posted reversal, and the same for the same command', async () => {
++    const { id } = await receipt(await addProduct(stock));
++    const { admin } = stock.ws.members;
++    const commandId = newId();
++    const first = await reverse(admin, { id, commandId, date: '2026-04-02' });
++    expect(first.status, JSON.stringify(first.data)).toBe(200);
++    expect(Object.keys(first.data)).toEqual(['id']);
++    const got = await answer<RecordRow>(
++      app
++        .as(admin.session, stock.ws.host)
++        .call('records.get', { typeId: stock.types.move.id, id: first.data.id }),
++    );
++    const { move } = stock.f;
++    expect(got.data.values).toMatchObject({
++      ...{ [move.status]: 'posted', [move.reverses_id]: id, [move.move_date]: '2026-04-02' },
++      [move.total_value]: { amount: -2500, currency: 'EUR' },
++    });
++    expect(await reverse(admin, { id, commandId })).toEqual(first);
++    await expectConsistent(stock.ws.tenantId);
++  });
++
++  it('refuses with VALIDATION at the line of the move, and says what is available', async () => {
++    const product = await addProduct(stock);
++    const { id, lines } = await receipt(product);
++    const issue = await addDraft(stock, { kind: 'issue' }, [
++      { product_id: product, quantity: '0.5' },
++    ]);
++    await postDraft(stock, issue);
++    const res = await reverse<Refusal>(stock.ws.members.admin, { id });
++    expect(res.status, JSON.stringify(res.data)).toBe(422);
++    expect(res.data.code).toBe('VALIDATION');
++    const path = `lines.${lines[0]}.quantity`;
++    expect(res.data.data).toEqual({
++      issues: [{ path, code: 'insufficient_stock', available: '1.5' }],
++    });
++  });
++
++  it('is FORBIDDEN without the action, and NOT_FOUND for a move the member cannot read', async () => {
++    const { id } = await receipt(await addProduct(stock));
++    const { admin, viewer, limited } = stock.ws.members;
++    const forbidden = await reverse<Refusal>(viewer, { id });
++    expect(forbidden.status, JSON.stringify(forbidden.data)).toBe(403);
++    expect(forbidden.data.code).toBe('FORBIDDEN');
++    const none = await reverse<Refusal>(admin, { id: newId() });
++    expect(none.status, JSON.stringify(none.data)).toBe(404);
++    expect(await reverse<Refusal>(limited, { id })).toEqual(none);
++  });
++
++  it('refuses a member it does not know, and a command id that is no UUID', async () => {
++    const { id } = await receipt(await addProduct(stock));
++    for (const wrong of [{ day: '2026-04-02' }, { commandId: 'x' }]) {
++      const res = await reverse<Refusal>(stock.ws.members.admin, { id, ...wrong });
++      expect(res.status, JSON.stringify(res.data)).toBe(400);
++      expect(res.data.code).toBe('BAD_REQUEST');
++    }
++  });
++});
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index bae38c9d75..3ecb3f7755 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -3,7 +3,7 @@
+   "hash": "sha256",
+   "files": {
+     "docs/contracts/configuration.md": "dcee9f62ca066aec821cb803a50791297245c813748f75a534642d99ede6cca0",
+-    "docs/contracts/permissions.md": "fb0f995b528afb2d4639ffa0c52dc32466915319d222890f391e7c0e5f7e50f0",
++    "docs/contracts/permissions.md": "b74c8ab2a842ae9c02ed15c4d073e3a48bf3af620a619f67332fb49dfc1f2990",
+     "docs/contracts/records.md": "fc1b4edd74001a07f67f75c77a552f50f2ac12fec027a36b94f4ffc979f552c2",
+     "docs/contracts/tenancy.md": "f5e389aa23d2188349049d112f3c5525bbbcae8d6939185aa7a12af1620e3998",
+     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
+@@ -35,8 +35,8 @@
+     "packages/permissions/test/contract/policy.test.ts": "1462fd08807d9268a1c40e998a016944c105679d256fe289a73e91d5768f6bf6",
+     "packages/permissions/test/contract/role-cache.test.ts": "98ce16ff10e5b28ac5d3529723093264dbf6f557894c36e87981ab2c6b2b80c0",
+     "packages/permissions/test/contract/support.ts": "a062f492ac3ba1c6d68f69185eb7f2f3c2bcf1d09e926aba64f552b7e20917a0",
+-    "packages/permissions/test/contract/system-importers.allow.json": "63deeded2885620e0998660aa6f95be4bfff69ba724669067eed04e302678ffa",
+-    "packages/permissions/test/contract/system-importers.test.ts": "bfab3785e7e4186c21fba0447880e2c0a59ac705ce6321977e6f8ab4169dec6c",
++    "packages/permissions/test/contract/system-importers.allow.json": "9e6bffb8046af6721a6610a63b626e09d74342fd1f8e3155cbb99039642e80db",
++    "packages/permissions/test/contract/system-importers.test.ts": "66cd8781f71bf91c4c946fa4b0065e197f6ae5f185fbdf4b8c861931e94e130a",
+     "packages/records/test/contract/expr-browser.test.ts": "c8acec1ab9fe2ecf0aa8108e2866e21fe67a56cd1519bf2248f27ce7779befac",
+     "packages/records/test/contract/expr-cases.json": "62606ce2d61e16bd32e9e87b8a26c1388d80fb5fdeeedbe3b69cba3419160515",
+     "packages/records/test/contract/expr-sql.test.ts": "a223bd18161a0f9ba463bc56b00c464d888531e34a08a4c26d048a6778940462",
