@@ -226,6 +226,23 @@ describe('parseChecklistDoc', () => {
     }
   });
 
+  it('names the language map, never a member of it, when a text is no text', () => {
+    const wrong = { en: 'a', 'Secret Person': 5 } as never;
+    const number = { min: null, max: null, decimals: 0 as const, measure: wrong };
+    const option = { key: 'a', label: wrong };
+    const input = doc(
+      item('check', { label: wrong, help: wrong }, 'a'),
+      item('number', { number }, 'b'),
+      item('choice', { options: [option, { key: 'b', label: en('B') }] }, 'c'),
+    );
+    expect(issues(input)).toEqual(
+      ['0.label', '0.help', '1.number.measure', '2.options.0.label'].map((path) => ({
+        path: `sections.0.items.${path}`,
+        code: 'invalid_type',
+      })),
+    );
+  });
+
   it('judges a label as the configuration does', () => {
     const cases = [
       en('a'),

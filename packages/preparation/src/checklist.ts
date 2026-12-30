@@ -224,13 +224,21 @@ export class ChecklistDocError extends Error {
   }
 }
 
+const LANGUAGE_MAPS: readonly PropertyKey[] = ['label', 'help', 'measure'];
+
+/** The place of an issue, at most down to a language map: the members of a map are typed by a person. */
+function placeOf(path: readonly PropertyKey[]): string {
+  const map = path.findIndex((part) => LANGUAGE_MAPS.includes(part));
+  return (map === -1 ? path : path.slice(0, map + 1)).map(String).join('.');
+}
+
 /** The document that `input` holds, or `ChecklistDocError`. */
 export function parseChecklistDoc(input: unknown): ChecklistDoc {
   const result = checklistDocSchema.safeParse(input);
   if (result.success) return result.data;
   throw new ChecklistDocError(
     result.error.issues.map((issue) => ({
-      path: issue.path.map(String).join('.'),
+      path: placeOf(issue.path),
       code: (issue.code === 'custom' && (issue.params?.code as string)) || issue.code,
     })),
   );

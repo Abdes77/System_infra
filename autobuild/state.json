@@ -1,24 +1,19 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T22:06:08Z",
   "runner": "01Mqro95wTv83u2RCH5zTywY",
   "lean": true,
-  "current": {
-    "id": "TPREP1S01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "2a996677247f37b769558b62edf55fc5866cf924",
-    "issued": false,
-    "issued_at": "2026-12-30T00:53:20Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPREP1S01": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-30T02:37:22Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TPREP1S02": {
       "status": "todo",
@@ -131,12 +126,5 @@
   ],
   "watchdog": "trig_01C2rX9gfjY9kabjuxYyrVnr",
   "runner_started_at": "2026-12-29T22:06:12Z",
-  "last_failure": {
-    "id": "TPREP1S01",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TPREP1S01.md) says:\nTPREP1S01 \"The document of a checklist, pure\". The code of the step is built. No full `pnpm verify` at exit 0 exists, so the proof the brief and `TPREP1-common.md` ask for is missing.\n\nWhy blocked: one unbroken `pnpm verify` needs about two hours on this machine, and the environment ends every process tree after 7,200 s. The run was stopped by the environment at 7,195 s. According to the orchestrator, the step will be corrected and issued again with a verify that runs in parts, and the code put back from the patch.\n\n## What is built\n\n- New package `packages/preparation`: `package.json`, `tsconfig.json`, `src/checklist.ts`, `src/defaults.ts`, `src/index.ts`.\n  - The types of design 4.1, `checklistDocSchema`, `parseChecklistDoc` (throws `ChecklistDocError` with issues of path and code), `checklistSha256Input`, `CHECKLIST_LIMITS`.\n  - `checkAnswer`, `incomplete`, `sameKeys`.\n  - `NEUTRAL_CHECKLISTS` (`neutral.arrival`, `neutral.before_handover`), English and Swedish.\n- Tests in `packages/preparation/test/`: `document.test.ts`, `answers.test.ts`, `keys.test.ts` (with the property tests), `defaults.test.ts`, `browser-bundle.test.ts`, helper `docs.ts`.\n- Wiring: one line in `tools/checks",
-    "log": null,
-    "at": "2026-12-30T00:53:10Z"
-  }
+  "reason": "merge of main 79c123d8e2 between two steps"
 }
