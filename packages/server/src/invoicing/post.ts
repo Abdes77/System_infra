@@ -7,9 +7,10 @@
 //
 // WHAT THE POSTER MAY SEE. The right `post` decides, so the document is read as the system and a
 // field hidden from the poster never stops a posting. The customer and the products are read with
-// the poster's own store: nothing is copied from them that the poster may not see. The invoice a
-// credit note credits must be one the poster may read, though not every value of it. A refusal that
-// rests on values of the document tells nothing about a hidden one: it is `hidden_field` alone.
+// the poster's own store: nothing is copied from them that the poster may not see but the place of a
+// service, which its line shows anyway (`place.ts`). The invoice a credit note credits must be one the
+// poster may read, though not every value of it. A refusal that rests on values of the document tells
+// nothing about a hidden one: it is `hidden_field` alone.
 //
 // A CREDIT NOTE (Q15.66) is posted by the same two functions. It repeats the tax of the invoice it
 // credits, so no pack, engine or VIES decides anything; the invoice is locked with it, its rows are
@@ -27,13 +28,23 @@ import {
   completeCommand,
   ForbiddenError,
   type OutboxEvent,
+  type TenantDb,
   type TenantReadTx,
   type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
 import { CURRENCY_CODES, localDay } from '@erp/money';
-import type { AccessPolicy, FieldValue, RecordRow, RecordTypeDef } from '@erp/records';
+import {
+  type AccessPolicy,
+  ConflictError,
+  createRecordStore,
+  type FieldValue,
+  NotFoundError,
+  type RecordRow,
+  type RecordTypeDef,
+} from '@erp/records';
 import { getEntity, type LegalEntity, lockEntityCurrency } from '@erp/records/entities';
+import { plansOf } from '@erp/records/formula/server';
 import { effectivePolicy } from '@erp/records/model';
 import {
   forCaller,
@@ -64,6 +75,7 @@ import {
 } from './compute.ts';
 import {
   columns,
+  type InvoiceReader,
   type InvoicingContext,
   type InvoicingTypes,
   invoicingTypes,
@@ -72,6 +84,7 @@ import {
 import { InvoicingConflict, InvoicingNotFound } from './errors.ts';
 import { recordDetail, rowEvents } from './events.ts';
 import { cellsOf, hiddenOf, type LoadedInvoice, loadInvoiceContext } from './load.ts';
+import { type Keeper, placeCommand, placeField, SUPPLIER } from './place.ts';
 import {
   basesOf,
   countLines,
@@ -97,6 +110,8 @@ import { dueDate, paymentReference, TermsError } from './terms.ts';
 import { unstoredIssues } from './unstored.ts';
 
 export const POST_ACTION = 'invoicing.document.post';
+/** The system's own write of the places lines take from their products. */
+const PLACE_ACTION = 'invoicing.line.place';
 
 export interface PostInput {
   id: string;
@@ -155,6 +170,7 @@ const READ = {
     'discount_percent',
     'tax_code',
     'supply',
+    'service_place',
   ],
 } as const;
 
@@ -433,7 +449,8 @@ export async function computeDocument(
     input,
     computed: {
       ...computed,
-      lines: computed.lines.map((line) => ({ ...line, ...none })),
+      // A word about a tax that is not given would be one about nothing.
+      lines: computed.lines.map(({ warnings: _warnings, ...line }) => ({ ...line, ...none })),
       breakdown: [],
       netTotal: null,
       taxTotal: null,
@@ -502,6 +519,12 @@ const readerAs = (ctx: InvoicingContext): ReadAs => ({
   actor: ctx.actor,
 });
 
+/** `LoadInput.placeReader` of a caller: for the place of a service on a product, and nothing else. */
+export const placeReaderOf = (ctx: InvoicingContext): InvoiceReader => {
+  const as = readerAs(ctx);
+  return { store: createRecordStore({ ...as, db: ctx.db }), policy: as.policy };
+};
+
 /** The rate the document is posted with, as it will be read back. */
 async function rateOf(
   ctx: InvoicingContext,
@@ -546,8 +569,12 @@ function creditedRate(types: InvoicingTypes, source: CreditSource, sent: string 
 
 /**
  * Reads everything a posting needs that takes a connection of its own, and refuses what can be
- * refused now; it claims and writes nothing. Null for a document that is no draft: the change then
- * answers a repeated command, or `not_draft`.
+ * refused now; it claims nothing. Null for a document that is no draft: the change then answers a
+ * repeated command, or `not_draft`.
+ *
+ * One thing it writes, as the job `invoicing.recalc` does and mostly did before: on a line that takes
+ * the place of its service from the product, that place, so that the posted line holds what it was
+ * taxed by. The draft is the same document with it; it is then read again (`kept`).
  */
 export async function preparePosting(
   ctx: InvoicingContext,
@@ -555,6 +582,7 @@ export async function preparePosting(
   input: PostInput,
   sentRate: string | null,
   deps: VatDeps = {},
+  kept = false,
 ): Promise<PreparedPosting | null> {
   const as = readerAs(ctx);
   const read = await readDocument(ctx.db, types, as, input.id, async (tx, header) =>
@@ -599,7 +627,15 @@ export async function preparePosting(
   }
   const loaded = await loadInvoiceContext(
     ctx,
-    { header, lines, schema: ctx.schema, types, reader: ctx, vat: 'posting' },
+    {
+      header,
+      lines,
+      schema: ctx.schema,
+      types,
+      reader: ctx,
+      placeReader: placeReaderOf(ctx),
+      vat: 'posting',
+    },
     deps,
   );
   const { entity } = loaded;
@@ -618,6 +654,20 @@ export async function preparePosting(
   const issues = judged === null ? [] : issuesOf(types, header, loaded, judged.computed);
   if (issues.length > 0) throw new ValidationError(issues);
   if (judged !== null) assertExpected(expectedTotal, judged.computed);
+  const exchangeRate =
+    source === null
+      ? await rateOf(ctx, sentRate, {
+          from: cells.text('currency') ?? entity.baseCurrency,
+          entity,
+          day: cells.text('issue_date') as string,
+        })
+      : creditedRate(types, source, sentRate);
+  if (loaded.places.length > 0) {
+    // Another product or another word meanwhile: the poster looks again.
+    if (kept) throw stale();
+    await keepPlaces(ctx.db, as, types, header.id, loaded.places, 'posting');
+    return preparePosting(ctx, types, input, sentRate, deps, true);
+  }
   return {
     document,
     customer,
@@ -625,15 +675,106 @@ export async function preparePosting(
     expectedTotal,
     loaded,
     settings: await invoicingSettingsOf(ctx.db, entity.id),
-    exchangeRate:
-      source === null
-        ? await rateOf(ctx, sentRate, {
-            from: cells.text('currency') ?? entity.baseCurrency,
-            entity,
-            day: cells.text('issue_date') as string,
-          })
-        : creditedRate(types, source, sentRate),
+    exchangeRate,
   };
+}
+
+/**
+ * Writes the places on lines of the draft `id` as the system. `InvoicingConflict` when a line or the
+ * draft is not what it was read as; a `ValidationError` at the line that does not take its place.
+ * Never inside another change.
+ *
+ * The lines that hold the place every line starts with are written in one change, all or none: line
+ * by line the 1,000 lines of a long invoice took longer than a change may. The system writes go no
+ * further than that (`overDefault`) and ask no rule of the tenant, so two kinds of lines are saved
+ * one by one by the store, and those before a refused one stay: a line whose place the system took
+ * from its product before and that takes another one now, and every line of a type with rules.
+ */
+export async function keepPlaces(
+  db: TenantDb,
+  as: ReadAs,
+  types: InvoicingTypes,
+  id: string,
+  taken: LoadedInvoice['places'],
+  by: Keeper,
+): Promise<void> {
+  const { line } = types;
+  const field = placeField(line);
+  if (field === undefined || taken.length === 0) return;
+  const actor = { userId: null, staffId: null, requestId: as.actor.requestId };
+  const ruled = (plansOf(as.schema).types.get(line.id)?.rules ?? []).length > 0;
+  const rowsOfPlaces = (some: LoadedInvoice['places']) =>
+    some.map(({ id: row, version, place }) => ({
+      id: row,
+      expectedVersion: version,
+      values: { [field]: place },
+      commandId: placeCommand(by, row, version),
+    }));
+  const together = (one: LoadedInvoice['places'][number]) => !ruled && one.held === SUPPLIER;
+  const rows = rowsOfPlaces(taken.filter(together));
+  const apart = rowsOfPlaces(taken.filter((one) => !together(one)));
+  const kept = async (write: () => Promise<unknown>, at?: string): Promise<void> => {
+    try {
+      await write();
+    } catch (error) {
+      if (error instanceof ConflictError || error instanceof NotFoundError) throw stale();
+      if (!(error instanceof ValidationError)) throw error;
+      // The poster can correct the line as it stands.
+      const { rowId = at } = error as { rowId?: string };
+      throw refused(`lines.${rowId}`, 'service_place_not_kept');
+    }
+  };
+  if (rows.length > 0) await kept(() => keepTogether(db, { ...as, actor }, types, id, rows));
+  const store = createRecordStore({ ...as, db, actor });
+  for (const { id: row, ...input } of apart) {
+    await kept(() => store.update(line.id, row, input), row);
+  }
+}
+
+/** The one change of `keepPlaces`: `rows` as `writeSystemRows` takes them. */
+async function keepTogether(
+  db: TenantDb,
+  as: ReadAs,
+  types: InvoicingTypes,
+  id: string,
+  rows: (Parameters<typeof writeSystemRows>[2][number] & { expectedVersion: number })[],
+): Promise<void> {
+  const { invoice, line } = types;
+  const { actor } = as;
+  await commitChange<{ header: RecordRow; before: RecordRow[]; after: RecordRow[] }>(db, {
+    actor,
+    action: PLACE_ACTION,
+    object: { kind: 'record', id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const schema = await publishedSchemaIn(tx);
+      if (!isDeepStrictEqual(invoicingTypes(schema), types)) throw stale();
+      const system: SystemCtx = { tx, schema, actor };
+      const header = await lockDocument(system, invoice.id, id);
+      if (header?.status !== 'draft') throw stale();
+      if ((await countLines(tx, types, { ...as, schema }, id)) > MAX_LINES) throw stale();
+      const before = await readChildren(system, line.id, columns(line).invoice_id as string, id);
+      const versions = new Map(before.map((row) => [row.id, row.version]));
+      if (rows.some((row) => versions.get(row.id) !== row.expectedVersion)) throw stale();
+      const after = await writeSystemRows(system, line.id, rows, { overDefault: true });
+      return { header, before, after };
+    },
+    // The values are in the history of the lines, as those of the figures.
+    audit: ({ header, after }) => ({
+      typeId: invoice.id,
+      version: header.version,
+      changes: {},
+      lines: after.length,
+    }),
+    events: ({ before, after }) => {
+      const written = new Set(after.map((row) => row.id));
+      return rowEvents(
+        before.filter((row) => written.has(row.id)),
+        after,
+      );
+    },
+  });
 }
 
 // ---------- the change ----------
@@ -645,6 +786,7 @@ interface Posted {
   before: RecordRow;
   after: RecordRow;
   events: OutboxEvent[];
+  warnings: LineWarning[];
 }
 
 /**
@@ -968,6 +1110,9 @@ async function post(
   return {
     before,
     after,
+    warnings: computed.lines.flatMap((line) =>
+      (line.warnings ?? []).map((code) => ({ path: `lines.${line.id}`, code })),
+    ),
     events: [
       ...rowEvents(lines, written),
       ...rowEvents(taxesBefore, taxesAfter),
@@ -981,14 +1126,17 @@ async function post(
   };
 }
 
-/** The one change of a posting. A command carried out before ends it with nothing written. */
+/**
+ * The one change of a posting; answers the warnings it was made with. A command carried out before
+ * ends it with nothing written and none to tell: they are kept nowhere.
+ */
 export async function writePosting(
   ctx: InvoicingContext,
   types: InvoicingTypes,
   input: PostInput,
   prepared: PreparedPosting | null,
   now: Date,
-): Promise<void> {
+): Promise<LineWarning[]> {
   const { commandId } = input;
   const object = { kind: 'record', id: input.id };
   const change: Change<Posted> = {
@@ -1027,13 +1175,43 @@ export async function writePosting(
     events: ({ events }) => events,
   };
   try {
-    await commitChange(ctx.db, change);
+    return (await commitChange(ctx.db, change)).warnings;
   } catch (error) {
-    if (!(error instanceof Replay)) throw error;
+    if (error instanceof Replay) return [];
+    throw error;
   }
 }
 
 // ---------- the call ----------
+
+/** What a person should confirm of a line, in the form of an issue; it stopped nothing. */
+export interface LineWarning {
+  path: string;
+  code: string;
+}
+/** The posted record as the poster may see it, with the warnings of its lines when there are any. */
+export type PostedInvoice = RecordRow & { warnings?: LineWarning[] };
+
+/** The columns of a line that say its tax: a warning tells of it. */
+const TAX_OF_LINE = ['tax_category', 'tax_rate', 'posted_tax_code'] as const;
+
+/**
+ * Whether the caller may be told the warnings: no column the computation reads, none that says the
+ * tax of a line, and no line of the document is hidden from them.
+ */
+async function seesWarnings(
+  ctx: InvoicingContext,
+  types: InvoicingTypes,
+  id: string,
+  lines: readonly { id: string }[],
+): Promise<boolean> {
+  // As the store applies it: a computed field over a hidden one is hidden too.
+  const policy = effectivePolicy(ctx.policy, ctx.schema);
+  const ofLine = [...READ.line, ...TAX_OF_LINE];
+  if (hides(policy, types.invoice, READ.invoice) || hides(policy, types.line, ofLine)) return false;
+  const seen = new Set((await rowsOf(ctx.store, types.line, id)).map((row) => row.id));
+  return lines.every((row) => seen.has(row.id));
+}
 
 /** What the caller sent, and the configuration: what is said there says nothing about the document. */
 const isBeside = ({ path, code }: Issue): boolean =>
@@ -1106,13 +1284,14 @@ async function forPoster(
  * Posts the draft `id` for a member, or refuses and changes nothing; answers the record as the
  * poster may see it. `InvoicingNotFound` for a record they may not read, `ForbiddenError` without
  * the right `post` on it, `InvoicingConflict` when it is not the version they saw or something it
- * rests on changed meanwhile, `ValidationError` for everything that stands against the document.
+ * rests on changed meanwhile, `ValidationError` for everything that stands against the document. A
+ * poster from whom something the tax rests on is hidden is told no warning.
  */
 export async function postInvoice(
   ctx: InvoicingContext,
   input: PostInput,
   deps: VatDeps = {},
-): Promise<RecordRow> {
+): Promise<PostedInvoice> {
   const types = requireInvoicingTypes(ctx.schema);
   const invoice = types.invoice.id;
   const shown = async (): Promise<RecordRow> => {
@@ -1129,6 +1308,8 @@ export async function postInvoice(
     throw refused('exchangeRate', 'invalid_rate');
   }
   const call = { ...input, id };
+  let warnings: LineWarning[] = [];
+  let lines: readonly RecordRow[] = [];
   try {
     let prepared: PreparedPosting | null = null;
     try {
@@ -1141,11 +1322,14 @@ export async function postInvoice(
         throw error;
       }
     }
-    await writePosting(ctx, types, call, prepared, deps.now?.() ?? new Date());
+    lines = prepared?.document.lines ?? [];
+    warnings = await writePosting(ctx, types, call, prepared, deps.now?.() ?? new Date());
   } catch (error) {
     throw await forPoster(ctx, types, id, error);
   }
-  return shown();
+  const posted = await shown();
+  const told = warnings.length > 0 && (await seesWarnings(ctx, types, id, lines));
+  return told ? { ...posted, warnings } : posted;
 }
 
 // ---------- the draft of a credit note ----------
@@ -1162,7 +1346,8 @@ const COPIED = {
     'unit_price',
     'discount_percent',
     'supply',
-    // Only a template that has the field on the lines: without it nothing is copied.
+    // Only a template that has the field on the lines: without it nothing is copied. It is the place
+    // the line was taxed by, never what the product says today.
     'service_place',
   ],
 } as const;

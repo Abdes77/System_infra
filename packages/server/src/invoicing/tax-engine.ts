@@ -18,9 +18,11 @@ import {
   type LanguageMap,
   lineNet,
   type SaleTaxInput,
+  type ServicePlace,
   TaxCalcError,
   type TaxCategory,
   type TaxCodeInfo,
+  type TaxWarning,
 } from '@erp/tax';
 
 export interface TaxDocLine {
@@ -31,6 +33,8 @@ export interface TaxDocLine {
   unitPrice: number;
   discountPercent: number | null;
   supply: 'goods' | 'services';
+  /** Whose country taxes a service; of goods it is never read. */
+  servicePlace: ServicePlace;
   taxClass: string | null;
 }
 
@@ -60,6 +64,8 @@ export interface TaxLine {
   rate: string;
   net: number;
   reason: string;
+  /** What a person should confirm before posting; absent when there is nothing. */
+  warnings?: TaxWarning[];
 }
 
 /**
@@ -114,6 +120,7 @@ interface Judged {
   line: TaxDocLine;
   code: TaxCodeInfo;
   reason: string;
+  warnings: TaxWarning[] | undefined;
 }
 
 /** True for a code of a provider's pack: its rate `'0'` stands for "not known here", not for 0 %. */
@@ -146,7 +153,11 @@ function judge(ctx: TaxContext, doc: TaxDoc): { judged: Judged[]; issues: TaxIss
         registrations: doc.seller.registrations,
       },
       buyer: doc.buyer,
-      item: { supply: line.supply, taxClass: line.taxClass },
+      item: {
+        supply: line.supply,
+        taxClass: line.taxClass,
+        ...(line.supply === 'services' ? { servicePlace: line.servicePlace } : {}),
+      },
       chosen,
       find: ctx.find,
     });
@@ -165,7 +176,8 @@ function judge(ctx: TaxContext, doc: TaxDoc): { judged: Judged[]; issues: TaxIss
       refuse(error.code);
       continue;
     }
-    judged.push({ line, code: answer.code, reason: answer.reason });
+    const { code, reason, warnings } = answer;
+    judged.push({ line, code, reason, warnings });
   }
   return { judged, issues };
 }
@@ -204,13 +216,14 @@ export const packEngine: TaxEngine = {
       code.category === row.category && Number(code.rate) === Number(row.rate);
     return {
       ok: true,
-      lines: judged.map(({ line, code, reason }, i) => ({
+      lines: judged.map(({ line, code, reason, warnings }, i) => ({
         lineId: line.lineId,
         taxCode: code.code,
         category: code.category,
         rate: (calc.breakdown.find((row) => inRow(code, row)) as { rate: string }).rate,
         net: (calc.lines[i] as { net: number }).net,
         reason,
+        ...(warnings === undefined ? {} : { warnings }),
       })),
       rows: calc.breakdown.map((row) => {
         const codes = judged.map((j) => j.code).filter((code) => inRow(code, row));

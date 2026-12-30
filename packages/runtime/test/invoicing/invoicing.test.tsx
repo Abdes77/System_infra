@@ -574,8 +574,6 @@ const NO_CODES = new Set([
   'rt_invoice',
   'rt_invoice_line',
   'rt_invoice_tax',
-  // A column of the line table that the template has no field on: copied where a tenant has one.
-  'service_place',
   // The configuration of a tenant without one: read as no pages.
   'not_provisioned',
   // Of a VAT number without its prefix, which is then read with the buyer's country.
@@ -649,6 +647,15 @@ describe('the catalog', () => {
     const has = [...Object.keys(texts.issue ?? {}), ...Object.keys(texts.reason ?? {})];
     expect(has.sort()).toEqual(answered.sort());
     expect(Object.keys(texts.reason ?? {}).sort()).toEqual([...REASONS].sort());
+  });
+
+  it('has a text for every warning of a line, and for no other', () => {
+    const [, union] = /export type TaxWarning =([^;]+);/.exec(
+      source('packages/tax/src/determine.ts'),
+    ) as RegExpExecArray;
+    const warnings = allOf(union as string, /'([a-z_]+)'/g);
+    expect(warnings).toHaveLength(3);
+    expect(Object.keys(texts.warning ?? {}).sort()).toEqual(warnings.sort());
   });
 
   it('leaves the codes of the record store to the record store', () => {

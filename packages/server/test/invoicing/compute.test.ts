@@ -40,6 +40,7 @@ const line = (id: string, over: Partial<InvoiceLine> = {}): InvoiceLine => ({
   currency: 'SEK',
   discountPercent: null,
   supply: 'goods',
+  place: 'supplier',
   taxCode: null,
   product: null,
   ...over,

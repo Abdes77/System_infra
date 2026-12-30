@@ -348,7 +348,15 @@ describe('a VAT number without its prefix', () => {
     if (!header) throw new Error('the draft is gone');
     const { input } = await loadInvoiceContext(
       admin,
-      { header, lines: [], schema: admin.schema, types, reader: admin, vat: 'draft' },
+      {
+        header,
+        lines: [],
+        schema: admin.schema,
+        types,
+        reader: admin,
+        placeReader: admin,
+        vat: 'draft',
+      },
       { adapter: null },
     );
     expect(input.buyer).toEqual({
@@ -382,7 +390,15 @@ describe('a VAT number without its prefix', () => {
     const load = (adapter: ViesAdapter) =>
       loadInvoiceContext(
         admin,
-        { header, lines, schema: admin.schema, types, reader: admin, vat: 'posting' },
+        {
+          header,
+          lines,
+          schema: admin.schema,
+          types,
+          reader: admin,
+          placeReader: admin,
+          vat: 'posting',
+        },
         { adapter },
       );
     const down = await load(vies('unavailable'));
@@ -556,21 +572,28 @@ describe('more products than one read of the store takes', () => {
       id: newId(),
       values: { ...line.values, [fieldId('line', 'product')]: product },
     }));
-    const asked: string[][] = [];
-    const getMany: InvoicingContext['store']['getMany'] = async (_type, some) => {
-      asked.push(some);
-      return some.map((one) => ({ ...thing, id: one }));
+    const reader = (asked: string[][]) => {
+      const getMany: InvoicingContext['store']['getMany'] = async (_type, some) => {
+        asked.push(some);
+        return some.map((one) => ({ ...thing, id: one }));
+      };
+      return { store: { getMany }, policy: admin.policy };
     };
+    // Once by the caller, and once by the system for the place of a service.
+    const asked: string[][] = [];
+    const places: string[][] = [];
     const { input } = await loadInvoiceContext(admin, {
       header,
       lines: many,
       schema: admin.schema,
       types: requireInvoicingTypes(admin.schema),
-      reader: { store: { getMany }, policy: admin.policy },
+      reader: reader(asked),
+      placeReader: reader(places),
       vat: 'draft',
     });
     expect(asked.map((some) => some.length)).toEqual([GET_MANY_IDS_MAX, 1]);
     expect(asked.flat()).toEqual(ids);
+    expect(places).toEqual(asked);
     expect(input.lines).toHaveLength(many.length);
     expect(input.lines.every((one) => one.product?.taxCode === 'S12')).toBe(true);
   });

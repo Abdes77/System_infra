@@ -1,7 +1,9 @@
 // `invoicing.documents.calculate` (design part 15, 4.6; Q15.63): what an invoice amounts to and
 // what stands against its figures, for one caller. Every record is read through the caller's own
-// store but what a credit note credits, which is read whole as the posting reads it and used only
-// for a caller who may see all of it. Nothing is written and VIES is never asked. Server only.
+// store but two things: what a credit note credits, which is read whole as the posting reads it and
+// used only for a caller who may see all of it, and the place of a service that a line takes from its
+// product, which the line shows to everybody who may read it. Nothing is written and VIES is never
+// asked. Server only.
 //
 // A posting refuses more than the issues answered here, among it a missing issue date or buyer's
 // name, a currency nobody knows, an archived company, a VAT number nobody could check, a missing
@@ -21,7 +23,7 @@ import {
 } from './context.ts';
 import { InvoicingNotFound } from './errors.ts';
 import { cellsOf, hiddenOf, loadInvoiceContext } from './load.ts';
-import { computeDocument, creditedInvoice, sightOfCredited } from './post.ts';
+import { computeDocument, creditedInvoice, placeReaderOf, sightOfCredited } from './post.ts';
 import { rateText, rowsOf } from './rows.ts';
 import type { TaxRow } from './tax-engine.ts';
 import { unstoredIssues } from './unstored.ts';
@@ -62,6 +64,7 @@ const NEEDED: Record<'invoice' | 'line' | 'tax', readonly string[]> = {
     'discount_percent',
     'tax_code',
     'supply',
+    'service_place',
     'net_amount',
     'tax_category',
     'tax_rate',
@@ -171,7 +174,15 @@ export async function calculateInvoice(
   const source = sight === 'absent' ? null : read;
   const loaded = await loadInvoiceContext(
     ctx,
-    { header, lines, schema: ctx.schema, types, reader: ctx, vat: 'draft' },
+    {
+      header,
+      lines,
+      schema: ctx.schema,
+      types,
+      reader: ctx,
+      placeReader: placeReaderOf(ctx),
+      vat: 'draft',
+    },
     deps,
   );
   const answer = await computeDocument(types, header, source, loaded, (credited) => ({

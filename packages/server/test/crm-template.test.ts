@@ -594,6 +594,7 @@ describe('product', () => {
     [fieldId(PRODUCT, 'tax_code')]: 'S',
     [fieldId(PRODUCT, 'kind')]: 'service',
     [fieldId(PRODUCT, 'active')]: true,
+    [fieldId(PRODUCT, 'service_place')]: 'customer',
   });
 
   beforeAll(async () => {
@@ -637,6 +638,7 @@ describe('product', () => {
       ['tax_code', 'text', false, false],
       ['kind', 'choice', false, false],
       ['active', 'boolean', false, false],
+      ['service_place', 'choice', false, false],
     ]);
     expect(shape(COMPANY).slice(8)).toEqual([
       ['vat_number', 'text', false, false],
@@ -666,6 +668,10 @@ describe('product', () => {
     expect(options('kind')).toEqual([
       ['goods', 'Goods'],
       ['service', 'Service'],
+    ]);
+    expect(options('service_place')).toEqual([
+      ['supplier', 'In your country (advice, repairs, consulting)'],
+      ['customer', "In the customer's country (online services, apps, streaming)"],
     ]);
   });
 
@@ -835,15 +841,7 @@ describe('invoice types', () => {
   it.each(KEYS)('%s maps every column of its table by one field of a fitting kind', (key) => {
     const table = typedTable(TABLES[key]);
     const type = typeOf(idOf(key));
-    const all = Object.entries(table?.columns ?? {});
-    // Columns of T15DS08b no field maps yet (T15IS16b maps `service_place`), each optional.
-    const unmapped = key === 'invoice_line' ? ['service_place'] : [];
-    for (const column of unmapped) {
-      expect(table?.columns[column]?.optional, column).toBe(true);
-      expect(fieldOfColumn(type, column), column).toBeNull();
-    }
-    const columns = all.filter(([column]) => !unmapped.includes(column));
-    expect(columns).toHaveLength(all.length - unmapped.length);
+    const columns = Object.entries(table?.columns ?? {});
     expect(columns.length).toBeGreaterThan(0);
     for (const [column, declared] of columns) {
       const fields = type.fields.filter((f) => f.column === column);
@@ -862,6 +860,10 @@ describe('invoice types', () => {
       expect(fieldOfColumn(type, 'posted_tax_code')).toMatchObject({
         key: 'posted_tax_code',
         type: 'text',
+      });
+      expect(fieldOfColumn(type, 'service_place')).toMatchObject({
+        key: 'service_place',
+        type: 'choice',
       });
     }
   });
@@ -942,6 +944,7 @@ describe('invoice types', () => {
       'tax_category text',
       'tax_rate number',
       'posted_tax_code text',
+      'service_place choice',
     ]);
     expect(shape('invoice_tax')).toEqual([
       'invoice reference invoice_id indexed invoice cascade',
@@ -965,9 +968,9 @@ describe('invoice types', () => {
         objectById(idOf(key)),
         ...bodiesOf(key).map((f) => objectById(fieldId(idOf(key), f.key))),
       ].map((o) => {
-        expect(o.id.startsWith(PREFIX), o.key).toBe(true);
         const name = (o.body as { name: { en: string } }).name.en;
-        return `${o.id.slice(PREFIX.length)} ${o.kind === 'field' ? o.key : 'type'}: ${name}`;
+        // One added by a later step has an id of another day, which is then written out whole.
+        return `${o.id.startsWith(PREFIX) ? o.id.slice(PREFIX.length) : o.id} ${o.kind === 'field' ? o.key : 'type'}: ${name}`;
       });
     expect(fixed('invoice')).toEqual([
       '4-74a2-b780-eafb8b022a24 type: Invoice',
@@ -1032,6 +1035,7 @@ describe('invoice types', () => {
       '5-77af-8f7a-3c5cb2bd45e9 tax_category: Tax category',
       '5-77b0-b832-89f59a9fbc07 tax_rate: Tax rate (%)',
       '5-77b1-9208-56f477e2f9dd posted_tax_code: Tax code used',
+      '01a2ae61-bfda-702c-95d8-7c556497bc61 service_place: Where the service is taxed',
     ]);
     expect(fixed('invoice_tax')).toEqual([
       '4-74a4-8390-8472b4460e50 type: Invoice tax row',
@@ -1061,6 +1065,10 @@ describe('invoice types', () => {
       ['render_state', 'Pending, Done, Failed'],
       ['delivery_state', 'Sending, Sent, Delivered, Failed'],
       ['supply', 'Goods, Services'],
+      [
+        'service_place',
+        "In your country (advice, repairs, consulting), In the customer's country (online services, apps, streaming)",
+      ],
     ]);
   });
 
@@ -1105,7 +1113,7 @@ describe('invoice types', () => {
         seen += 1;
       }
     }
-    expect(seen).toBe(7);
+    expect(seen).toBe(8);
     expect(options(fieldId(idOf('invoice_line'), 'unit'))).toEqual(
       options(fieldId(idOf('product'), 'unit')),
     );

@@ -54,6 +54,8 @@ export interface InvoiceLine {
   discountPercent: number | null;
   /** `null`: it would come from the product's kind and the caller may not see that. */
   supply: 'goods' | 'services' | null;
+  /** Whose country taxes it when it is a service: `supplier` or `customer`; any text as stored. */
+  place: string;
   taxCode: string | null;
   /** `hidden`: the caller may not see that value of the product; what it holds is not used. */
   product: {
@@ -112,6 +114,8 @@ export interface ComputedLine {
   /** why the code was decided; `null` on a credit note, which repeats the invoice's tax */
   reason: string | null;
   issue?: string;
+  /** What a person should confirm before posting; it stops nothing. Absent when there is nothing. */
+  warnings?: string[];
 }
 
 /** The base amounts are set only on a row that a credit note uses up (`creditAmounts`). */
@@ -200,6 +204,21 @@ function judgeBuyer(input: InvoiceInput): { buyer: TaxDoc['buyer'] } | { issue: 
 /** A line with the code it asks for, or the issue of its own values. */
 type Read = { id: string } & ({ line: TaxDocLine } | { issue: string });
 
+const PLACES = ['supplier', 'customer'] as const;
+
+/**
+ * Whose country taxes the line; undefined for a word nobody knows (a tenant may add an option to the
+ * product's field). Goods are taxed as goods whatever stands there, and a credit note repeats the tax
+ * of its invoice.
+ */
+const placeOf = (
+  line: InvoiceLine,
+  kind: InvoiceInput['kind'],
+): TaxDocLine['servicePlace'] | undefined =>
+  kind === 'credit_note' || line.supply !== 'services'
+    ? 'supplier'
+    : PLACES.find((one) => one === line.place);
+
 function readLine(line: InvoiceLine, currency: string, kind: InvoiceInput['kind']): Read {
   const { id, quantity, unitPrice, product } = line;
   const refuse = (issue: string) => ({ id, issue });
@@ -216,6 +235,8 @@ function readLine(line: InvoiceLine, currency: string, kind: InvoiceInput['kind'
   if (line.taxCode === null && product?.hidden.taxCode === true) return refuse('tax_code_required');
   // Goods and services are taxed differently, so a hidden kind is not read as either.
   if (kind === 'invoice' && line.supply === null) return refuse('supply_required');
+  const servicePlace = placeOf(line, kind);
+  if (servicePlace === undefined) return refuse('service_place_invalid');
   const sound: TaxDocLine = {
     lineId: id,
     taxCode: line.taxCode ?? product?.taxCode ?? null,
@@ -224,6 +245,7 @@ function readLine(line: InvoiceLine, currency: string, kind: InvoiceInput['kind'
     discountPercent: line.discountPercent,
     // Only a credit note comes here without one, and its tax is that of the invoice.
     supply: line.supply ?? 'services',
+    servicePlace,
     taxClass: null,
   };
   const unfit = netIssue(sound);
@@ -262,7 +284,7 @@ function taxDoc(input: InvoiceInput, buyer: TaxDoc['buyer'], lines: TaxDocLine[]
 
 /** What was decided for the lines without an issue, and the document's amounts. */
 interface Decided {
-  lines: Map<string, Pick<ComputedLine, 'category' | 'rate' | 'taxCode' | 'reason'>>;
+  lines: Map<string, Pick<ComputedLine, 'category' | 'rate' | 'taxCode' | 'reason' | 'warnings'>>;
   /** issues by line id */
   refused: Map<string, string>;
   /** issues of the header, and of a credit as a whole: always said */
@@ -318,14 +340,15 @@ async function decideInvoice(input: InvoiceInput, lines: TaxDocLine[]): Promise<
     }
     return answer;
   }
-  for (const { lineId, category, rate, taxCode, reason } of result.lines) {
+  for (const { lineId, category, rate, taxCode, reason, warnings } of result.lines) {
     // An engine other than ours may answer any rate, and the table would refuse the whole write
     // without a word a person can use.
     if (!STORABLE_RATE.test(rate)) {
       answer.refused.set(lineId, 'out_of_range');
       continue;
     }
-    answer.lines.set(lineId, { category, rate, taxCode, reason });
+    const warned = warnings === undefined ? {} : { warnings: [...warnings] };
+    answer.lines.set(lineId, { category, rate, taxCode, reason, ...warned });
   }
   const { rows, netTotal, taxTotal, total } = result;
   answer.amounts = { breakdown: rows, netTotal, taxTotal, total };
@@ -464,6 +487,7 @@ export async function computeInvoice(input: InvoiceInput): Promise<ComputedInvoi
       rate: tax?.rate ?? null,
       taxCode: tax?.taxCode ?? null,
       reason: tax?.reason ?? null,
+      ...(tax?.warnings === undefined ? {} : { warnings: tax.warnings }),
     };
   });
 

@@ -193,6 +193,37 @@
         },
         "order": 80
       }
+    },
+    {
+      "id": "01a2ae61-bfda-702b-b349-982fb7b54525",
+      "kind": "field",
+      "key": "service_place",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+        "type": "choice",
+        "name": {
+          "en": "Where the service is taxed"
+        },
+        "order": 90,
+        "options": [
+          {
+            "id": "supplier",
+            "label": {
+              "en": "In your country (advice, repairs, consulting)"
+            }
+          },
+          {
+            "id": "customer",
+            "label": {
+              "en": "In the customer's country (online services, apps, streaming)"
+            }
+          }
+        ],
+        "defaultValue": {
+          "formula": "\"supplier\""
+        }
+      }
     }
   ]
 }

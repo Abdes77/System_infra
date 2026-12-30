@@ -162,8 +162,8 @@ describe('the CRM upgrade that brings products and the invoicing fields of a com
     expect(added.filter((i) => i.kind === 'field').map((i) => i.key)).toEqual(
       expect.arrayContaining(COMPANY_FIELDS),
     );
-    // Eight fields of `product` and seven of `company`.
-    expect(added).toHaveLength(1 + 8 + 7);
+    // Nine fields of `product` and seven of `company`.
+    expect(added).toHaveLength(1 + 9 + 7);
     expect(
       plan.items
         .filter((i) => i.change !== 'added')
@@ -182,7 +182,7 @@ describe('the CRM upgrade that brings products and the invoicing fields of a com
     expect(company.rules).toEqual(
       (find('record_type', 'company').body as { rules?: unknown[] }).rules,
     );
-    expect(live.filter((o) => o.kind === 'field' && typeIdOf(o) === PRODUCT)).toHaveLength(8);
+    expect(live.filter((o) => o.kind === 'field' && typeIdOf(o) === PRODUCT)).toHaveLength(9);
     expect(live.find((o) => o.id === source)?.key).toBe('x_source');
     const { rules } = (live.find((o) => o.id === VIEWER) as ConfigObject).body as Rules;
     expect(rules[COMPANY]?.fields).toEqual({ [PHONE]: 'hidden' });

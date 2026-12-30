@@ -58,6 +58,7 @@ const line = (lineId: string, taxCode: string | null = null): TaxDocLine => ({
   unitPrice: 10_000,
   discountPercent: null,
   supply: 'goods',
+  servicePlace: 'supplier',
   taxClass: null,
 });
 const consumer = (country: string): TaxDoc['buyer'] => ({

@@ -316,6 +316,35 @@
         "order": 150,
         "column": "posted_tax_code"
       }
+    },
+    {
+      "id": "01a2ae61-bfda-702c-95d8-7c556497bc61",
+      "kind": "field",
+      "key": "service_place",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "type": "choice",
+        "name": {
+          "en": "Where the service is taxed"
+        },
+        "order": 160,
+        "options": [
+          {
+            "id": "supplier",
+            "label": {
+              "en": "In your country (advice, repairs, consulting)"
+            }
+          },
+          {
+            "id": "customer",
+            "label": {
+              "en": "In the customer's country (online services, apps, streaming)"
+            }
+          }
+        ],
+        "column": "service_place"
+      }
     }
   ]
 }

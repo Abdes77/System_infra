@@ -4,6 +4,7 @@
 // footer, check digits, pages of the published configuration), so what a person can get wrong is
 // refused by the server with its path and code (`packages/server/src/invoicing/settings.ts`).
 import { z } from 'zod';
+import { recordRowSchema } from './records.ts';
 
 /** An id as sent. Its form is the server's check: a malformed one is `NOT_FOUND`. */
 const idSchema = z.string().max(100);
@@ -27,6 +28,11 @@ export const invoicingCalculationSchema = z.object({
       /** Why; null on a posted document and on a credit note. */
       reason: z.string().nullable(),
       issue: z.string().optional(),
+      /**
+       * What a person should confirm before posting, texts `invoicing:warning.<code>`; it stops
+       * nothing. Absent when there is nothing, and on a posted document and a credit note.
+       */
+      warnings: z.array(z.string()).optional(),
     }),
   ),
   /** One row per tax category and rate. */
@@ -123,6 +129,15 @@ export const invoicingPostInputSchema = z.strictObject({
   commandId: z.string().uuid(),
   exchangeRate: z.string().max(30).optional(),
   expectedTotal: z.strictObject({ amount: z.number(), currency: z.string().max(10) }).optional(),
+});
+
+/**
+ * The posted record. `warnings`: those of its lines, as `calculate` gave them before; the path of a
+ * line is `lines.<id>`. Absent when there is none, when something the tax rests on is hidden from the
+ * caller, and in the answer of a repeated command.
+ */
+export const invoicingPostOutputSchema = recordRowSchema.extend({
+  warnings: z.array(z.object({ path: z.string(), code: z.string() })).optional(),
 });
 
 export const invoicingCreditInputSchema = z.strictObject({

@@ -48,6 +48,7 @@ const line = (lineId: string, over: Partial<TaxDocLine> = {}): TaxDocLine => ({
   unitPrice: 10_000,
   discountPercent: null,
   supply: 'goods',
+  servicePlace: 'supplier',
   taxClass: null,
   ...over,
 });
@@ -139,7 +140,10 @@ describe('tax engine reasons', () => {
     'tax engine reason %s',
     async (reason, over, lineOver, taxCode, rate, category) => {
       const result = await good(doc([line('a', lineOver)], over));
-      expect(result.lines).toEqual([{ lineId: 'a', taxCode, category, rate, net: 20_000, reason }]);
+      const want = { lineId: 'a', taxCode, category, rate, net: 20_000, reason };
+      // Another country may put the thing in another class of rates: a person confirms it.
+      const warned = reason === 'oss' ? { warnings: ['rate_class_from_other_country'] } : {};
+      expect(result.lines).toEqual([{ ...want, ...warned }]);
       const direct = calculateDocument([
         { quantity: 2, unitPrice: 10_000, category: result.lines[0]?.category ?? 'S', rate },
       ]);

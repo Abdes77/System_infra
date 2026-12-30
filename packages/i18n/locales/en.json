@@ -6076,6 +6076,8 @@
       "refund_exceeds": "More would be paid back than is owed to the buyer. If a payment is to be voided, void the refund first.",
       "regime_not_supported": "The tax of this sale cannot be worked out here yet.",
       "required": "This value is missing. Enter it here. If it should come from the customer or the product, that record may be deleted, or you may not see it.",
+      "service_place_invalid": "The product or this line says a place of the service that is neither your country nor the customer's. Choose one of the two.",
+      "service_place_not_kept": "The place of this service could not be saved on the line, because a rule of your workspace refuses the line as it stands. Correct the line first.",
       "supply_mismatch": "The line says goods and the product is a service, or the other way round. Make them the same.",
       "supply_required": "Whether this is goods or a service cannot be taken from the product: it was deleted, or you may not see its kind. Choose it on this line.",
       "tax_code_required": "The tax code cannot be taken from the product: it was deleted, or you may not see its tax code. Choose one on this line.",
@@ -6125,6 +6127,11 @@
       "open": "Open",
       "partial": "Partly paid",
       "paid": "Paid"
+    },
+    "warning": {
+      "local_registration_not_used": "Your company is registered for tax in the customer's country, but this line has no tax code of that country, so that registration is not used. Check whether it should be.",
+      "no_oss_registration": "This service is taxed in the customer's country, but your company is not registered for the EU one-stop shop. The line has the tax of your own country. Check whether that is right.",
+      "rate_class_from_other_country": "The rate is that of the customer's country for the same class of goods or services. Countries put things in different classes, so check the rate."
     }
   },
   "views": {

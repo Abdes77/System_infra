@@ -30,6 +30,7 @@ import {
   vatQuestion,
 } from './compute.ts';
 import { columns, type InvoiceReader, type InvoicingTypes } from './context.ts';
+import { PLACE, placeField, SUPPLIER, saidPlaces, type TakenPlace } from './place.ts';
 import {
   type BuyerVatAnswer,
   buyerVatValid,
@@ -52,6 +53,12 @@ export interface LoadInput extends InvoiceRows {
   types: InvoicingTypes;
   /** Reads the customer and the products, and nothing else. */
   reader: InvoiceReader;
+  /**
+   * Reads, as the system, one value of a product: whose country taxes the service. The line it is on
+   * shows that value to everybody who may read the line (`place.ts`), so it is no secret of the
+   * product, and a line taxed in the wrong country would be worse than a refusal.
+   */
+  placeReader: InvoiceReader;
   /** `posting` may ask VIES; `draft` goes by the stored checks. */
   vat: 'draft' | 'posting';
 }
@@ -82,10 +89,13 @@ export interface LoadedInvoice {
   /** The check a posting goes by, when the tax rests on one. */
   vatCheck?: VatEvidence;
   customer: CustomerDetails;
+  /** The places lines of an invoice took from their products and do not hold themselves yet. */
+  places: readonly TakenPlace[];
   /**
    * The input for rows of the same document read again, from what is loaded: pure, so it may run
    * inside a change. Null when they need something that was not loaded: another entity, customer,
-   * product or tax point, another buyer, or an answer about the VAT number nobody asked for.
+   * product or tax point, another buyer, an answer about the VAT number nobody asked for, or
+   * whether somebody said the place of a service on a line that says another one now.
    */
   inputFor(rows: InvoiceRows): InvoiceInput | null;
 }
@@ -122,6 +132,7 @@ const BESIDE = {
   vat_number: 'text',
   tax_code: 'text',
   kind: 'choice',
+  service_place: 'choice',
   name: 'text',
   registration_number: 'text',
   peppol_id: 'text',
@@ -218,10 +229,28 @@ function buyerOf(
   };
 }
 
+type OfProduct = (id: string, key: BesideKey) => Seen;
+
+/** The place a line holds; `supplier` where the workspace has no such field yet. */
+const heldPlace = (type: RecordTypeDef, row: RecordRow): string =>
+  cellsOf(type, row).text(PLACE) ?? SUPPLIER;
+
+/**
+ * The place a line goes by when nobody said one on it: its product's; of one that is gone, its own.
+ * A line that cannot hold one goes by none: nobody could see why it is taxed abroad.
+ */
+function productPlace(type: RecordTypeDef, row: RecordRow, placed: OfProduct): string {
+  if (placeField(type) === undefined) return SUPPLIER;
+  const productId = cellsOf(type, row).text('product_id');
+  const place = productId === null ? EMPTY : placed(productId, 'service_place');
+  return place.hidden ? heldPlace(type, row) : (place.value ?? SUPPLIER);
+}
+
 function lineOf(
   type: RecordTypeDef,
   row: RecordRow,
-  product: (id: string, key: BesideKey) => Seen,
+  product: OfProduct,
+  place: string,
 ): InvoiceLine {
   const cells = cellsOf(type, row);
   const price = cells.money('unit_price');
@@ -239,6 +268,7 @@ function lineOf(
     currency: price?.currency ?? null,
     discountPercent: cells.number('discount_percent'),
     supply: supply === 'goods' || supply === 'services' ? supply : unset,
+    place,
     taxCode: cells.text('tax_code'),
     product:
       productId === null
@@ -272,7 +302,7 @@ async function sellerOf(
  */
 export async function loadInvoiceContext(
   ctx: MoneyCallContext,
-  { header: row, lines: lineRows, credited, schema, types, reader, vat }: LoadInput,
+  { header: row, lines: lineRows, credited, schema, types, reader, placeReader, vat }: LoadInput,
   deps: VatDeps = {},
 ): Promise<LoadedInvoice> {
   const headerOf = (cells: ReturnType<typeof cellsOf>): InvoiceInput['header'] => ({
@@ -291,11 +321,31 @@ export async function loadInvoiceContext(
   const productIds = productsOf(lineRows);
   // As the store applies it: a computed field over a hidden one is hidden too.
   const policy = effectivePolicy(reader.policy, schema);
-  const [seller, customer, product] = await Promise.all([
+  const [seller, customer, product, placed] = await Promise.all([
     sellerOf(ctx, legalEntityId, headerOf(cells), deps.now?.() ?? new Date()),
     readBeside(reader, policy, types.customer, customerId === null ? [] : [customerId]),
     readBeside(reader, policy, types.product, productIds),
+    readBeside(placeReader, placeReader.policy, types.product, productIds),
   ]);
+  // The lines that say another place than their product: only of those it is asked whose word it is.
+  const other = (rows: Pick<InvoiceRows, 'header' | 'lines'>) => {
+    const invoice = cellsOf(types.invoice, rows.header).text('kind') !== 'credit_note';
+    if (!invoice || placeField(types.line) === undefined) return [];
+    return rows.lines.flatMap((line) => {
+      const held = heldPlace(types.line, line);
+      const place = productPlace(types.line, line, placed);
+      const { supply } = lineOf(types.line, line, product, held);
+      return supply === 'goods' || place === held
+        ? []
+        : [{ id: line.id, version: line.version, held, place }];
+    });
+  };
+  const apart = other({ header: row, lines: lineRows });
+  const said = await saidPlaces(
+    ctx.db,
+    types.line,
+    apart.map(({ id, held }) => ({ id, place: held })),
+  );
   const { entity, pack, context: taxContext, registrations, today } = seller;
   const ofCustomer = (key: BesideKey): Seen =>
     customerId === null ? EMPTY : customer(customerId, key);
@@ -316,7 +366,12 @@ export async function loadInvoiceContext(
       // A person is invoiced by name, with no customer: a buyer without a VAT number.
       buyer: buyerOf(at, ofCustomer),
       vatValid,
-      lines: rows.lines.map((line) => lineOf(types.line, line, product)),
+      lines: rows.lines.map((line) => {
+        const place = said.has(line.id)
+          ? heldPlace(types.line, line)
+          : productPlace(types.line, line, placed);
+        return lineOf(types.line, line, product, place);
+      }),
       ...(rows.credited === undefined ? {} : { credited: rows.credited }),
     };
   };
@@ -328,6 +383,7 @@ export async function loadInvoiceContext(
       : await buyerVatValid(ctx, { vatNumber, legalEntityId, ask: vat }, deps);
   const vatValid = answer?.valid ?? null;
   const loaded = new Set(productIds);
+  const judged = new Map(apart.map(({ id, held }) => [id, held]));
   return {
     input: { ...first, vatValid },
     entity,
@@ -342,6 +398,9 @@ export async function loadInvoiceContext(
       email: ofCustomer('billing_email').value,
       termsDays: ofCustomer('payment_terms_days').number,
     },
+    places: apart.filter(
+      ({ id, place }) => !said.has(id) && (place === SUPPLIER || place === 'customer'),
+    ),
     inputFor: (rows) => {
       const at = cellsOf(types.invoice, rows.header);
       const input = inputOf(rows, vatValid);
@@ -350,7 +409,8 @@ export async function loadInvoiceContext(
         at.text('customer_id') === customerId &&
         taxPointOf(input.header, today) === taxPointOf(first.header, today) &&
         isDeepStrictEqual(input.buyer, first.buyer) &&
-        productsOf(rows.lines).every((id) => loaded.has(id));
+        productsOf(rows.lines).every((id) => loaded.has(id)) &&
+        other(rows).every(({ id, held }) => judged.get(id) === held);
       return same && (answer !== null || !vatQuestion(input)) ? input : null;
     },
   };

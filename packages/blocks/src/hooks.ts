@@ -690,6 +690,8 @@ export interface InvoicingCalculation {
     /** Why the line has its tax, `invoicing:taxReason.<reason>`; null on a posted one and a credit note. */
     reason: string | null;
     issue?: string | undefined;
+    /** What a person should confirm before posting; texts `invoicing:warning.<code>`. */
+    warnings?: string[] | undefined;
   }[];
   /** One row per tax category and rate. */
   breakdown: {
@@ -709,6 +711,10 @@ export interface InvoicingCalculation {
   issues: { path: string; code: string }[];
 }
 export type InvoicingPaymentMethod = 'bank' | 'card' | 'cash' | 'other';
+/** The posted record, with what a person should confirm of its lines (`lines.<id>`), if anything. */
+export type PostedInvoice = RecordRow & {
+  warnings?: { path: string; code: string }[] | undefined;
+};
 /** Money paid on an invoice or, with a negative amount, paid back. A voided one does not count. */
 export interface InvoicingPayment {
   id: string;
@@ -820,7 +826,7 @@ export interface InvoicingRuntime {
     expectedVersion: number;
     exchangeRate?: string;
     expectedTotal?: { amount: number; currency: string };
-  }): Promise<RecordRow>;
+  }): Promise<PostedInvoice>;
   /** Makes the draft of a credit note of a posted invoice and answers its id. */
   credit(input: { id: string }): Promise<{ id: string }>;
   recordPayment(input: {

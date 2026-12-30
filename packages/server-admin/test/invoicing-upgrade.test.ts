@@ -7,7 +7,7 @@
 // `admin`, which it therefore holds as a whole: it gets the types, and not the new rules of those
 // two until an admin adds them. The third is a tenant whose stored document holds the bare keys
 // `product`, `country` and `vat_number`, which no builder writes: nothing is applied until they are
-// renamed.
+// renamed. The fourth is a tenant that has invoices and not yet the place of a service (T15IS16b).
 // "The version before" is the template as it is without the objects of this file's own list. The
 // template is the test's own, so the shared `crm` template other files seed is untouched.
 import { join } from 'node:path';
@@ -136,10 +136,14 @@ const staffCall = <T>(name: string, input: unknown): Promise<T> =>
   ok<T>(staff.call(name, input, owner.cookie), name);
 
 /** `upgrades.plan` or `upgrades.apply` of one tenant to version 2. */
-async function upgrade(name: 'plan' | 'apply', tenantId: string): Promise<Outcome> {
+async function upgrade(
+  name: 'plan' | 'apply',
+  tenantId: string,
+  from = templateId,
+): Promise<Outcome> {
   const { results } = await staffCall<{ results: Outcome[] }>(`upgrades.${name}`, {
     tenantIds: [tenantId],
-    target: { templateId, version: 2 },
+    target: { templateId: from, version: 2 },
   });
   expect(results.map((r) => r.tenantId)).toEqual([tenantId]);
   resetLoaderCaches();
@@ -175,6 +179,7 @@ async function customer(
   storage: 1 | 2,
   doc: ConfigDoc['objects'],
   roles: Record<string, string>,
+  from = templateId,
 ): Promise<Customer> {
   const mark = crypto.randomUUID().replaceAll('-', '').slice(0, 10);
   const email = (name: string) => `${name}.${mark}@example.test`;
@@ -188,7 +193,7 @@ async function customer(
   await commitVersion(db, actor, {
     source: 'provision',
     expectedVersion: null,
-    pins: [{ templateId, version: 1 }],
+    pins: [{ templateId: from, version: 1 }],
     doc: { schemaVersion: after.schemaVersion, objects: doc },
     storage,
   });
@@ -284,26 +289,31 @@ const ownField = (id: string, typeId: string, key: string, name: string, order =
   body: { typeId, type: 'text' as const, name: en(name), order },
 });
 
-beforeAll(async () => {
-  // No file may count on another having put these rows there first (T15US06).
-  await ensureFeatures('invoicing.core', 'money.entities', 'money.packs');
-  owner = await signInStaff('owner');
+/** A template of the test's own whose versions 1, 2 and so on are `docs`; answers its id. */
+async function published(...docs: ConfigDoc[]): Promise<string> {
   const key = `invup_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
-  templateId = (await staffCall<{ id: string }>('templates.create', { key, name: key })).id;
+  const { id } = await staffCall<{ id: string }>('templates.create', { key, name: key });
   let draftRev = 0;
-  const empty = { schemaVersion: after.schemaVersion, objects: [] };
-  for (const [n, [from, to]] of [
-    [empty, before],
-    [before, after],
-  ].entries()) {
-    const ops = opsBetween(from as ConfigDoc, to as ConfigDoc);
+  let from: ConfigDoc = { schemaVersion: after.schemaVersion, objects: [] };
+  for (const [n, to] of docs.entries()) {
+    const ops = opsBetween(from, to);
     for (let at = 0; at < ops.length; at += DRAFT_OPS_MAX) {
       const some = ops.slice(at, at + DRAFT_OPS_MAX);
-      await staffCall('templates.draftApply', { templateId, draftRev, ops: some });
+      await staffCall('templates.draftApply', { templateId: id, draftRev, ops: some });
       draftRev += 1;
     }
-    expect(await staffCall('templates.publish', { templateId })).toMatchObject({ version: n + 1 });
+    const answer = await staffCall('templates.publish', { templateId: id });
+    expect(answer).toMatchObject({ version: n + 1 });
+    from = to;
   }
+  return id;
+}
+
+beforeAll(async () => {
+  // No file may count on another having put these rows there first (T15US06).
+  await ensureFeatures('invoicing.core', 'finance.tax', 'money.entities', 'money.packs');
+  owner = await signInStaff('owner');
+  templateId = await published(before, after);
 }, 60_000);
 
 afterAll(async () => {
@@ -912,5 +922,107 @@ describe('a tenant whose stored document holds the bare keys of the new objects'
       [VAT]: 'SE556677889901',
     });
     expect((await get(keeper, TYPE, own))?.values).toMatchObject({ [NAME]: 'Shelf' });
+  });
+});
+
+// The place of a service came to the template after invoices did (step T15IS16b).
+describe('a tenant on the CRM version with invoices and without the place of a service', () => {
+  const PLACES = [PRODUCT, LINE].map((typeId) => idOf(after, 'field', 'service_place', typeId));
+  const between: ConfigDoc = {
+    ...after,
+    objects: after.objects.filter((o) => !PLACES.includes(o.id)),
+  };
+  let from = '';
+  let c: Customer;
+  let admin: Member;
+  const id = { entity: '', app: '', posted: '', draft: '' };
+  /** An invoice to a German consumer with an hour of the service, 100.00 SEK; answers its id. */
+  const draft = async () => {
+    const buyer = { buyer_name: 'Erika Mustermann', buyer_country: 'DE' };
+    const header = { legal_entity: id.entity, issue_date: '2026-06-15', ...buyer };
+    const made = await create(admin, INVOICE, valuesOf(INVOICE, header));
+    const line = {
+      invoice: made,
+      product: id.app,
+      description: 'App',
+      quantity: 1,
+      unit_price: { amount: 10_000, currency: 'SEK' },
+    };
+    await create(admin, LINE, valuesOf(LINE, line));
+    return made;
+  };
+  const post = async (documentId: string) => {
+    const { version } = (await get(admin, INVOICE, documentId)) as Row;
+    const input = { id: documentId, expectedVersion: version, commandId: newId() };
+    const row = await ok<Row>(admin.call('invoicing.documents.post', input), 'post');
+    return row.values[idOf(after, 'field', 'total', INVOICE)];
+  };
+  const placeOf = async (documentId: string) =>
+    (
+      await asOwner<{ service_place: string; posted_tax_code: string | null }>(
+        c.tenantId,
+        `select service_place, posted_tax_code from tenant.rt_invoice_line
+          where invoice_id = $1::uuid`,
+        [documentId],
+      )
+    )[0];
+
+  beforeAll(async () => {
+    from = await published(between, after);
+    c = await customer(2, [], { admin: ROLE.admin }, from);
+    admin = c.member.admin as Member;
+    for (const key of ['invoicing.core', 'finance.tax', 'money.entities', 'money.packs']) {
+      await staffCall('overrides.setFeature', { tenantId: c.tenantId, key, enabled: true });
+    }
+    const seller = { code: 'MAIN', name: 'Seller AB', baseCurrency: 'SEK', country: 'SE' };
+    const made = admin.call('money.entities.create', { ...seller, vatNumber: 'SE556677889901' });
+    id.entity = (await ok<{ id: string }>(made, 'money.entities.create')).id;
+    await ok(admin.call('money.packs.apply', { legalEntityId: id.entity }), 'money.packs.apply');
+    const shop = { country: 'SE', scheme: 'oss', validFrom: '2026-01-01' };
+    await ok(
+      admin.call('finance.tax.registrations.create', { legalEntityId: id.entity, ...shop }),
+      'finance.tax.registrations.create',
+    );
+    id.app = await create(admin, PRODUCT, valuesOf(PRODUCT, { name: 'App', kind: 'service' }));
+  }, 60_000);
+
+  it('is sound, posts as before, every service in the seller`s country, and is refused nothing', async () => {
+    const layer = { templateId: newId(), version: 1, doc: between };
+    expect(stackIssues({ layers: [layer], doc: { schemaVersion: 1, objects: [] } })).toEqual([]);
+    id.posted = await draft();
+    // 25 % of 100.00, though the company has a one-stop shop registration.
+    expect(await post(id.posted)).toEqual({ amount: 12_500, currency: 'SEK' });
+    expect(await placeOf(id.posted)).toEqual({ service_place: 'supplier', posted_tax_code: 'S25' });
+    id.draft = await draft();
+  });
+
+  it('gets both fields by the upgrade; what is posted stays, and a draft follows its product', async () => {
+    const plan = await upgrade('plan', c.tenantId, from);
+    expect(plan).toMatchObject({ ok: true, issues: [] });
+    expect((plan.items ?? []).map((i) => [i.id, i.change]).sort()).toEqual(
+      PLACES.map((field) => [field, 'added']).sort(),
+    );
+    const documents = await storedDocuments(c.tenantId);
+    expect(await upgrade('apply', c.tenantId, from)).toMatchObject({ ok: true });
+    expect(await issuesOf(c.tenantId)).toEqual([]);
+    expect(await storedDocuments(c.tenantId)).toEqual(documents);
+
+    const calculated = () =>
+      ok<{ total: number }>(
+        admin.call('invoicing.documents.calculate', { id: id.draft }),
+        'invoicing.documents.calculate',
+      );
+    // Nobody has said anything yet: as before.
+    expect((await calculated()).total).toBe(12_500);
+    const said = valuesOf(PRODUCT, { service_place: 'customer' });
+    expect((await change(admin, PRODUCT, id.app, said)).status).toBe(200);
+    // 19 %, the German rate.
+    expect((await calculated()).total).toBe(11_900);
+    expect(await post(id.draft)).toEqual({ amount: 11_900, currency: 'SEK' });
+    expect(await placeOf(id.draft)).toEqual({
+      service_place: 'customer',
+      posted_tax_code: 'OSS_DE_STD',
+    });
+    expect(await placeOf(id.posted)).toEqual({ service_place: 'supplier', posted_tax_code: 'S25' });
   });
 });

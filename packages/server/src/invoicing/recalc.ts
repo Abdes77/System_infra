@@ -5,8 +5,10 @@
 // change no field of a person, which starts no computation, so its events end the loop. A posted
 // document is never touched, and a posting never reads what stands here.
 //
-// The customer and the products are read as the system too. Nothing of them is stored or answered,
-// only the category and the rate they lead to.
+// The customer and the products are read as the system too. Nothing of them is stored or answered but
+// the category and the rate they lead to, and the place of a service, which is written on a line that
+// takes it from its product, where people see it and can say otherwise (`place.ts`). That write is a
+// change of its own, before the change of the figures.
 //
 // A `ValidationError` of `loadInvoiceContext` (no pack, no entity, no engine for the pack) is an
 // answer about the draft: its amounts are emptied and the job is done. So is a value the amounts rest
@@ -36,9 +38,11 @@ import { publishedSchemaIn } from '../packs/index.ts';
 import { defaultSchemaOf } from '../usage-sweep.ts';
 import { type ComputedInvoice, exemptionTextOf, MAX_LINES } from './compute.ts';
 import { columns, type InvoicingTypes, invoicingTypes } from './context.ts';
+import { InvoicingConflict } from './errors.ts';
 import { recordDetail, rowEvents } from './events.ts';
 import { cellsOf, type LoadedInvoice, loadInvoiceContext } from './load.ts';
-import { computeDocument, creditedInvoice } from './post.ts';
+import { isKeptPlace } from './place.ts';
+import { computeDocument, creditedInvoice, keepPlaces } from './post.ts';
 import {
   countLines,
   holds,
@@ -92,7 +96,9 @@ function writtenOf(event: JobContext['event']): Written | null {
  * of the system, this job's included: it changed a system field and beside it only formulas over the
  * row, which follow in the same write. A formula a figure rests on may read the figure (a discount
  * from `net_amount`): counted as a change, the job would start itself without end. No person
- * writes a system field, so no save of theirs is taken for one of the system.
+ * writes a system field, so no save of theirs is taken for one of the system. A place the job kept on
+ * a line is such a write too: the run that kept it goes on to the figures. One a posting kept is
+ * not, because the posting may be refused after it and the draft then needs its figures.
  */
 async function invoicesOf(
   db: TenantDb,
@@ -102,8 +108,15 @@ async function invoicesOf(
 ): Promise<string[]> {
   if (version === null) return parentField === null ? [id] : [];
   const rows = await db.read((tx) =>
-    tx.query<{ version: number; fields: string[]; moved: [string | null, string | null] | null }>(
-      `select v.version, array(select jsonb_object_keys(v.changes)) as fields,
+    tx.query<{
+      version: number;
+      base: number | null;
+      command: string | null;
+      fields: string[];
+      moved: [string | null, string | null] | null;
+    }>(
+      `select v.version, v.base_version as base, v.command_id::text as command,
+              array(select jsonb_object_keys(v.changes)) as fields,
               v.changes -> $5::text as moved
          from tenant.record_versions v
         where v.tenant_id = $1::uuid and v.type_id = $2::uuid and v.record_id = $3::uuid
@@ -114,6 +127,7 @@ async function invoicesOf(
     ),
   );
   const own = rows.find((row) => Number(row.version) === version);
+  if (own !== undefined && isKeptPlace({ ...own, id }, 'job')) return [];
   const system = new Set(type.fields.filter((f) => isSystemField(type, f)).map((f) => f.id));
   const computed = new Set(type.fields.filter((f) => f.computed !== undefined).map((f) => f.id));
   if (
@@ -152,7 +166,7 @@ async function readBasis(
     const unstored = await unstoredIssues(as.schema, types, document, reader.store);
     if (unstored.length > 0) return { refusedAt: document.header.version };
     const given = { ...document, schema: as.schema, types, reader, vat: 'draft' as const };
-    return { loaded: await loadInvoiceContext(call, given, deps) };
+    return { loaded: await loadInvoiceContext(call, { ...given, placeReader: reader }, deps) };
   } catch (error) {
     if (!(error instanceof ValidationError)) throw error;
     return { refusedAt: document.header.version };
@@ -303,6 +317,8 @@ async function recalcInvoice(
   then: OutboxEvent[],
 ): Promise<boolean> {
   const actor = { userId: null, staffId: null, requestId: ctx.idempotencyKey };
+  /** A rule of the tenant refused a place on a line: the figures are right without it. */
+  let unkept = false;
   for (let turn = 0; turn < TURNS; turn += 1) {
     const schema = await schemaOf();
     const types = invoicingTypes(schema);
@@ -312,6 +328,17 @@ async function recalcInvoice(
     if (document === null) return false;
     if (cellsOf(types.invoice, document.header).text('status') !== 'draft') return false;
     const read: Read = { types, basis: await readBasis(ctx, as, types, document, deps) };
+    const places = read.basis !== null && 'loaded' in read.basis ? read.basis.loaded.places : [];
+    if (places.length > 0 && !unkept) {
+      try {
+        await keepPlaces(ctx.db, as, types, id, places, 'job');
+      } catch (error) {
+        if (error instanceof ValidationError) unkept = true;
+        else if (!(error instanceof InvoicingConflict)) throw error;
+      }
+      // The lines are other rows now, or somebody else changed one.
+      continue;
+    }
     try {
       await ctx.commit<Outcome>({
         actor,

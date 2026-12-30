@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T02:54:13Z",
   "runner": "016VpDmkZGRnev3nM9EGQeC9",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15IS16b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "63a707ab836d47df629b151e223c9a1f8c9c4084",
+    "issued": false,
+    "issued_at": "2026-12-30T09:25:28Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T15IS05a": {
       "status": "done",
@@ -217,7 +226,7 @@
     },
     "T15IS16b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T15IS17b": {
       "status": "todo",
@@ -257,6 +266,5 @@
   ],
   "watchdog": "trig_01S5yfpTDxTsPCtm1A34QzPb",
   "runner_started_at": "2026-12-23T02:54:16Z",
-  "taken_over_at": "2026-12-30T08:41:04Z",
-  "reason": "merge point 3: K6 start reading"
+  "taken_over_at": "2026-12-30T08:41:04Z"
 }

@@ -14,11 +14,11 @@ import {
   invoicingPaymentsListOutputSchema,
   invoicingPaymentVoidInputSchema,
   invoicingPostInputSchema,
+  invoicingPostOutputSchema,
   invoicingSettingsGetInputSchema,
   invoicingSettingsSchema,
   invoicingSettingsSetInputSchema,
 } from '../schemas/invoicing.ts';
-import { recordRowSchema } from '../schemas/records.ts';
 
 const core = { feature: 'invoicing.core', scope: 'tenant' } as const;
 
@@ -41,11 +41,11 @@ export const invoicing = {
      * caller; `CONFLICT` (reason `stale_version`) when it, or what it rests on, changed, and when
      * `expectedTotal` is given and is not what the document comes to now: a line changed by
      * somebody else shows only there. The same `commandId` sent again posts nothing and answers the
-     * record.
+     * record. `warnings` name what of a line's tax a person should confirm; they stop nothing.
      */
     post: procedure({ ...core, effect: 'change' })
       .input(invoicingPostInputSchema)
-      .output(recordRowSchema),
+      .output(invoicingPostOutputSchema),
     /**
      * Makes the draft of a credit note of a posted invoice, with all its lines, and answers its id;
      * it is posted with `documents.post`. Needs the actions `post` and `create` of the invoice's

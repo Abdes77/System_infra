@@ -426,37 +426,13 @@ describe('the draft of a credit note', () => {
     });
   });
 
-  it('takes over the place of a service, where the workspace has the field', async () => {
-    const supply = objectOf('field', 'supply', TYPES.line);
-    const place = {
-      ...supply,
-      id: newId(),
-      key: 'x_service_place',
-      body: {
-        ...supply.body,
-        name: { en: 'Place of service' },
-        order: 990,
-        options: ['supplier', 'customer'].map((id) => ({ id, label: { en: id } })),
-        defaultValue: { formula: '"supplier"' },
-        column: 'service_place',
-      },
-    };
-    const own = await invoicingWorkspace([place]);
-    const member = await memberOf(own, templateRole('admin'));
-    const make = documentMaker(own, member);
-    const { id } = await make.draft({ legal_entity: await make.sweden(), buyer_name: 'Kim' }, [
-      { description: 'here', position: 1 },
-      { description: 'there', position: 2 },
+  it('takes over the place of a service', async () => {
+    const { id } = await to.draft({ legal_entity: seller, buyer_name: 'Kim' }, [
+      { description: 'here' },
+      { description: 'there', service_place: 'customer' },
     ]);
-    await sql(
-      own.ws.tenantId,
-      `update tenant.rt_invoice_line set service_place = 'customer'
-        where invoice_id = $1::uuid and description = 'there'`,
-      [id],
-      true,
-    );
-    expect((await post(member, { id })).refused).toBeNull();
-    const rows = await storedRows(own.ws.tenantId, 'rt_invoice_line', await credit(id, member));
+    expect((await post(admin, { id })).refused).toBeNull();
+    const rows = await storedRows(tenantId, 'rt_invoice_line', await credit(id));
     expect(rows.map((l) => [l.description, l.service_place])).toEqual([
       ['here', 'supplier'],
       ['there', 'customer'],

@@ -180,6 +180,7 @@ function lineOf(
     currency: price.currency,
     discountPercent: over.discountPercent ?? null,
     supply: supplyOf(kind) as 'goods' | 'services',
+    place: 'supplier',
     taxCode: over.taxCode === undefined ? textOf(row, P.taxCode) : over.taxCode,
     product: {
       taxCode: textOf(row, P.taxCode),
