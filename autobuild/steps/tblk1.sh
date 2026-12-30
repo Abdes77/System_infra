@@ -27,7 +27,23 @@
 #       it at once). In its review: fails unless the last run was whole, ended with exit 0 and its
 #       code is the step's built code, or the code as the reviewer repaired it. Red, cut off,
 #       unfinished and missing all fail.
-#   While that run goes, nothing else may use a test database, a browser, a port or many CPUs: the
+#   Order 1031 (docs/DECISIONS.md): a GitHub run of the same code counts as that full verify. The
+#   commits of ab.mjs carry `[skip ci]`, so only `publish` starts a run, one per step:
+#   bash autobuild/steps/tblk1.sh may-push
+#       Exit 0 when a run may be started: no pull request of the lane waits for a machine and this
+#       track has no run going. Says what it found; exit 2 when it could not be read.
+#   bash autobuild/steps/tblk1.sh publish <step>
+#       After the review (TBLK1S09: after the build): asks may-push, commits the reviewed tree with
+#       its report, pushes it. That starts the run. GitHub starts none on a conflict with main, so
+#       main is merged then (docs/DECISIONS.md keeps both sides). Exit 4: not now, take the local
+#       way; 6: the merge needs a hand (it says what), then the same command again.
+#   bash autobuild/steps/tblk1.sh github <step>
+#       One look at the run of the code as it is now: 0 green, 3 unfinished, 1 red or none, 2 not read.
+#   bash autobuild/steps/tblk1.sh await <step>
+#       Waits for the end of the step's run, here or on GitHub, at most 7,000 s, with a look every
+#       90 s: as github; 5: it has waited 20 minutes for a machine (then `cancel`, and the local way).
+#   bash autobuild/steps/tblk1.sh cancel     cancels the unfinished runs of this track's branch
+#   While a local run goes, nothing else may use a test database, a browser, a port or many CPUs: the
 #   worktrees share erp_test and the machine. `lanes` and `run` wait for its end by themselves.
 #   bash autobuild/steps/tblk1.sh accepted
 #       Reads the records of the acceptance (TBLK1S09): every suite a pass on this code. A suite the
@@ -38,17 +54,19 @@ dir=.tmp/tblk1; mkdir -p "$dir"
 
 # The content of all code, tracked or new, not its times: a deleted file changes it, `touch` does not.
 # Without an argument that of this tree, with a commit that of the commit; the two compare.
-fp() {
-  local index list
+fp() { listing "$1" | awk -F '\t' '$2 == "autobuild/coord.mjs" || $2 !~ /^(docs|autobuild)\//' | sum; }
+# The same with docs/: what a run on GitHub must have had (order 1031).
+fpd() { listing "$1" | awk -F '\t' '$2 == "autobuild/coord.mjs" || $2 !~ /^autobuild\//' | sum; }
+sum() { local all; all=$(cat); [ -n "$all" ] || return 1; printf '%s\n' "$all" | sha256sum; }
+listing() {
+  local index
   if [ -n "$1" ]; then
-    list=$(git -c core.quotepath=off ls-tree -r "$1" | sed -E 's/^([0-9]+) [a-z]+ /\1 /')
+    git -c core.quotepath=off ls-tree -r "$1" | sed -E 's/^([0-9]+) [a-z]+ /\1 /'
   else
     index=$(tree_index) || return 1
-    list=$(GIT_INDEX_FILE=$index git -c core.quotepath=off ls-files -s | sed -E 's/^([0-9]+ [0-9a-f]+) 0\t/\1\t/')
+    GIT_INDEX_FILE=$index git -c core.quotepath=off ls-files -s | sed -E 's/^([0-9]+ [0-9a-f]+) 0\t/\1\t/'
     rm -f "$index"
   fi
-  [ -n "$list" ] || return 1
-  printf '%s\n' "$list" | awk -F '\t' '$2 == "autobuild/coord.mjs" || $2 !~ /^(docs|autobuild)\//' | sha256sum
 }
 tree_index() { # an index of this tree as it is now, beside git's own, which stays as it is
   local index; index=$(mktemp) || return 1
@@ -139,6 +157,9 @@ start() { # <step> [--new]
     echo "the last full verify of $step was cut off: starting another"
     # It ran on the repaired code: the next one does too.
     if [ -n "$last" ] && [ "$last" != "$want" ]; then want=$(fp) || return 1; commit=; fi
+  elif [ -f "autobuild/reports/$step.review.md" ] && [ "$want" != "$(fp)" ]; then
+    # The first run begins after the review: it takes the code as reviewed.
+    want=$(fp) || return 1; commit=
   fi
   if [ "$step" = TBLK1S09 ] && [ "$(fp)" != "$(fp HEAD)" ]; then echo 'TBLK1S09 changes no code, but the code of this tree differs from the last commit'; return 1; fi
   idle || return 1
@@ -183,6 +204,203 @@ ran() { # <name>
   return $bad
 }
 
+# ---------- the full verify on GitHub (order 1031) ----------
+
+REPO=Abdes77/System_infra
+BRANCH=claude/final-build-tblk1
+JOBS='static tests_(1) tests_(2) tests_(3) tests_(4) tests_(5) tests_(6) tests_(7) tests_(8) verify browser_(1) browser_(2) browser_(3) second-factor e2e'
+
+# The runs of `ci` for pull requests from a branch, newest first: id, commit, status, result, begin.
+ci_runs() { # <branch>
+  gh api "repos/$REPO/actions/runs?branch=$1&event=pull_request&per_page=100" --jq '.workflow_runs[]
+    | select(.path == ".github/workflows/ci.yml" and .head_repository.full_name == "'"$REPO"'")
+    | [.id, .head_sha, .status, (.conclusion // "-"), .created_at] | @tsv'
+}
+ci_jobs() { # <run id>: name, status, result, job id
+  gh api "repos/$REPO/actions/runs/$1/jobs?filter=latest&per_page=100" \
+    --jq '.jobs[] | [(.name | gsub(" "; "_")), .status, (.conclusion // "-"), .id] | @tsv'
+}
+
+# One look at a run. 0: every job ended in success; 3: unfinished; 5: unfinished and no job has a
+# machine after 20 minutes; 1: a job red, cancelled, skipped or missing; 2: not read.
+judge() { # <run id> <status> <begin>
+  local jobs name status result id bad=0 seen=' ' started=0 age
+  jobs=$(ci_jobs "$1") || { echo "run $1: its jobs could not be read"; return 2; }
+  while IFS=$'\t' read -r name status result id; do
+    [ -n "$name" ] || continue
+    seen="$seen$name "
+    # These two are main's alone; in a pull request they are skipped.
+    case "$name" in migrate | deploy) [ "$result" = failure ] || continue ;; esac
+    [ "$status" = queued ] || [ "$status" = waiting ] || [ "$status" = pending ] || started=1
+    if [ "$status" = completed ]; then
+      [ "$result" = success ] || { bad=1; echo "run $1: ${name//_/ } $result, job $id"; }
+    fi
+  done <<< "$jobs"
+  if [ "$2" != completed ]; then
+    age=$(( ($(date +%s) - $(date -d "$3" +%s)) / 60 ))
+    echo "run $1: $2, begun $age minutes ago, $(printf '%s\n' "$jobs" | awk -F '\t' '$2 == "completed"' | wc -l) jobs ended"
+    # A red job decides at once, but its log is whole only when the run has ended.
+    [ $started = 0 ] && [ "$age" -ge 20 ] && { echo "run $1 has waited $age minutes for a machine"; return 5; }
+    return 3
+  fi
+  for name in $JOBS; do
+    case "$seen" in *" $name "*) ;; *) echo "run $1: the job ${name//_/ } is missing"; bad=1 ;; esac
+  done
+  [ $bad = 0 ] && echo "run $1: every job ended in success"
+  return $bad
+}
+red_logs() { # <run id>: the end of the log of each job that failed by itself
+  local name status result id
+  while IFS=$'\t' read -r name status result id; do
+    [ "$result" = failure ] && [ "$name" != verify ] && [ "$name" != e2e ] || continue
+    printf '\n===== %s, job %s\n' "${name//_/ }" "$id"
+    gh api "repos/$REPO/actions/jobs/$id/logs" 2> /dev/null | sed -E 's/^[0-9T:.-]+Z //; s/\x1b\[[0-9;]*m//g' > "$dir/job-$id.log"
+    # GitHub prints the server's log after the tests: what failed is looked up, then the end of the step.
+    { grep -aE '^ *×|verify: FAILED|##\[error\]|^ *[0-9]+\) \[' "$dir/job-$id.log" | awk '!seen[$0]++' | head -n 25
+      grep -aE -A 9 '^ *FAIL ' "$dir/job-$id.log" | head -n 50; }
+    echo "whole log: $dir/job-$id.log"
+  done <<< "$(ci_jobs "$1")"
+}
+
+# The newest run of the code (docs/ included) of this tree, or of a commit; a cancelled one is none.
+github() { # [commit]
+  local want runs id sha status result begin
+  want=$(fpd "$1") || return 2
+  runs=$(ci_runs "$BRANCH") || { echo 'the runs of GitHub could not be read'; return 2; }
+  while IFS=$'\t' read -r id sha status result begin; do
+    [ -n "$id" ] && [ "$result" != cancelled ] || continue
+    git cat-file -e "$sha^{commit}" 2> /dev/null || continue
+    [ "$(fpd "$sha")" = "$want" ] || continue
+    RUN=$id; echo "GitHub's run $id on $sha"
+    judge "$id" "$status" "$begin"; return
+  done <<< "$runs"
+  RUN=
+  echo "no run of GitHub on this code (docs/ included) that was not cancelled"
+  gh api "repos/$REPO/pulls?state=open&head=${REPO%%/*}:$BRANCH" --jq '.[].number' 2> /dev/null | while read -r id; do
+    echo "pull request $id: $(gh api "repos/$REPO/pulls/$id" --jq .mergeable_state) (dirty: a conflict with main, and GitHub starts no run)"
+  done
+  return 1
+}
+
+may_push() {
+  local lane pr branch id sha status result begin waits bad=0 runs jobs
+  git fetch -q origin claude/coord || { echo 'the board could not be read'; return 2; }
+  lane=$(git show FETCH_HEAD:state.json | node -e '
+    let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+      const lane = JSON.parse(s).lane; if (!Array.isArray(lane)) process.exit(1);
+      for (const l of lane) console.log(`${l.pr}\t${l.branch || "-"}`); });') || { echo 'the lane could not be read'; return 2; }
+  while IFS=$'\t' read -r pr branch; do
+    [ -n "$pr" ] || continue
+    [ "$branch" != - ] || branch=$(gh api "repos/$REPO/pulls/$pr" --jq .head.ref) || return 2
+    [ "$branch" = "$BRANCH" ] && continue
+    runs=$(ci_runs "$branch") || { echo "the runs of $branch could not be read"; return 2; }
+    # The newest run of the pull request: an older one is superseded and holds nobody back.
+    IFS=$'\t' read -r id sha status result begin <<< "$runs"
+    if [ -z "$id" ] || [ "$status" = completed ]; then echo "lane: $pr waits for no machine"; continue; fi
+    jobs=$(ci_jobs "$id") || { echo "the jobs of run $id could not be read"; return 2; }
+    waits=$(printf '%s\n' "$jobs" | awk -F '\t' '$2 == "queued" || $2 == "waiting" || $2 == "pending"' | wc -l)
+    if [ "$waits" -gt 0 ] || [ "$status" != in_progress ]; then
+      echo "lane: $pr waits for a machine (run $id, $waits jobs)"; bad=1
+    else echo "lane: $pr runs and waits for no machine"; fi
+  done <<< "$lane"
+  runs=$(ci_runs "$BRANCH") || { echo "the runs of $BRANCH could not be read"; return 2; }
+  while IFS=$'\t' read -r id sha status result begin; do
+    [ -n "$id" ] && [ "$status" != completed ] && { echo "this track's run $id on $sha is $status"; bad=1; }
+  done <<< "$runs"
+  [ $bad = 0 ] && echo 'a run may be started'
+  return $bad
+}
+
+with_main() { # <trailer>: merges main when the branch conflicts with it, and looks at what that brought
+  local attributes had
+  git fetch -q origin main:refs/remotes/origin/main || { echo 'main could not be read'; return 1; }
+  git merge-tree --write-tree origin/main HEAD > /dev/null 2>&1 && return 0
+  echo 'the branch conflicts with main: merging main'
+  # Both sides of the list of decisions are kept (autobuild/CHAIN.md, rule 4); a local setting, for this merge only.
+  attributes=$(git rev-parse --git-path info/attributes); mkdir -p "$(dirname "$attributes")"
+  had=$(cat "$attributes" 2> /dev/null); printf '%s\ndocs/DECISIONS.md merge=union\n' "$had" > "$attributes"
+  git merge -q --no-ff -m "Merge main into $BRANCH" -m "$1" origin/main > /dev/null 2>&1; local code=$?
+  if [ -n "$had" ]; then printf '%s\n' "$had" > "$attributes"; else rm -f "$attributes"; fi
+  if [ $code != 0 ]; then
+    echo 'these files need a hand (autobuild/CHAIN.md, "Rules that keep parallel tracks from colliding"):'; git diff --name-only --diff-filter=U
+    git merge --abort; echo 'the merge was taken back; nothing was pushed'; return 1
+  fi
+  pnpm install --frozen-lockfile > "$dir/install.log" 2>&1 || { echo "pnpm install failed after the merge: $dir/install.log; nothing was pushed"; return 1; }
+  # What main brings most often: a coded screen without its line, a frozen file recorded by both.
+  node tools/checks/blocks-first.mjs && node tools/checks/frozen.mjs || { echo 'the merge is committed here and not pushed: repair this, then publish again'; return 1; }
+}
+
+publish() { # <step>
+  local step=$1 phase report subject trailer code
+  subject="$step reviewed: the code for its full verify on GitHub"
+  phase=$(current "$step" phase)
+  if [ "$step" = TBLK1S09 ] && [ "$phase" = build ]; then report=$step.md; subject="$step measured: the code and its readings for the full verify on GitHub"
+  elif [ "$phase" = review ]; then report=$step.review.md
+  else echo "$step is not in review"; return 1; fi
+  [ -s "autobuild/reports/$report" ] || { echo "autobuild/reports/$report is missing: publish comes after it"; return 1; }
+  [ "$(git branch --show-current)" = "$BRANCH" ] || { echo "not on $BRANCH"; return 1; }
+  alive "verify-$step" && { echo "the full verify of $step runs here: one is enough"; return 1; }
+  [ -n "$(gh api "repos/$REPO/pulls?state=open&base=main&head=${REPO%%/*}:$BRANCH" --jq '.[].number')" ] \
+    || { echo 'the pull request of this branch into main is not open'; return 1; }
+  github; code=$?
+  case $code in 0 | 3 | 5) echo 'this code has its run already: nothing is started'; return $code ;; 2) return 2 ;; esac
+  [ -z "$RUN" ] || { echo 'this code was red there: repair it, or re-run the failed jobs once; the same code gets no second run'; return 1; }
+  may_push; code=$?
+  [ $code = 0 ] || { echo 'no run is started now: take the local way, or ask again later'; [ $code = 2 ] && return 2; return 4; }
+  if [ "$step" = TBLK1S09 ]; then
+    # Main brings other code, and the readings of the acceptance hold for this code only.
+    git fetch -q origin main:refs/remotes/origin/main && git merge-tree --write-tree origin/main HEAD > /dev/null 2>&1 \
+      || { echo 'the branch conflicts with main, so GitHub starts no run, and main is not merged after the measuring: take the local way'; return 4; }
+  fi
+  trailer=$(node -e 'const t=JSON.parse(require("fs").readFileSync("autobuild/plan.json","utf8")).commit_trailer||"";process.stdout.write(t.split("\n").filter((l)=>!l.includes("[skip ci]")).join("\n").trim())')
+  [ ! -e "$(git rev-parse --git-path MERGE_HEAD)" ] || { echo 'a merge is open: end it first'; return 6; }
+  git add -A
+  if git diff --cached --quiet; then
+    # Never an empty commit to start a run. Only what was committed here and not yet pushed goes out.
+    git log --format=%s "origin/$BRANCH..HEAD" | grep -qF "$subject" \
+      || { echo 'nothing new to commit: a red run is repaired, or its failed jobs are re-run once'; return 1; }
+  else
+    git commit -q -m "$subject" -m "$trailer" || { git reset -q; return 1; }
+  fi
+  with_main "$trailer" || return 6
+  case "$(git log -1 --format=%B)" in *'[skip ci]'*) echo 'the last commit says [skip ci], so its push starts no run'; return 1 ;; esac
+  git push -q origin "HEAD:refs/heads/$BRANCH" || { echo 'the push failed: give the same command again'; return 1; }
+  echo "pushed $(git rev-parse HEAD): GitHub's run begins; next: tblk1.sh await $step"
+}
+
+await() { # <step>
+  local name=verify-$1 log=$dir/verify-$1.log until=$(( $(date +%s) + 7000 )) code out misses=0 at built
+  # A run here that goes, or that has ended on this code, is the one meant.
+  at=$(cat "$dir/$name.start" 2> /dev/null); built=$(current "$1" built)
+  if alive "$name" || { [ -n "$at" ] && { [ "$at" = "$(fp)" ] || [ "$at" = "$(fp "${built:-HEAD}")" ]; }; }; then
+    while ! ended "$name" && alive "$name" && [ "$(date +%s)" -lt "$until" ]; do sleep 15; done
+    sleep 1
+    grep -aE '^(verify: FAILED|VERIFY-END| *FAIL )' "$log" | awk '!seen[$0]++' | head -n 30
+    if ended "$name"; then green "$1"; return; fi
+    alive "$name" && { echo 'still running here: give the same command again'; return 3; }
+    echo 'the run here was cut off'; return 1
+  fi
+  while :; do
+    out=$(github); code=$?
+    # A run appears some seconds after the push, and GitHub may not answer now and then.
+    if [ $code = 2 ] || { [ $code = 1 ] && [[ $out == *'no run of GitHub'* ]]; }; then misses=$((misses + 1)); [ $misses -lt 4 ] && code=3; else misses=0; fi
+    [ $code = 3 ] && [ "$(date +%s)" -lt "$until" ] || break
+    sleep 90
+  done
+  printf '%s\n' "$out"
+  [ $code = 1 ] && red_logs "$(printf '%s\n' "$out" | sed -nE "s/^GitHub's run ([0-9]+) .*/\1/p" | head -n 1)" 2> /dev/null
+  return $code
+}
+
+cancel() {
+  local id sha status result begin runs
+  runs=$(ci_runs "$BRANCH") || return 2
+  while IFS=$'\t' read -r id sha status result begin; do
+    [ -n "$id" ] && [ "$status" != completed ] || continue
+    gh api -X POST "repos/$REPO/actions/runs/$id/cancel" > /dev/null && echo "cancelled this track's run $id on $sha"
+  done <<< "$runs"
+}
+
 case "$what" in
   lanes)
     idle || exit 75
@@ -213,26 +431,48 @@ case "$what" in
     [ -n "$1" ] || { echo "$what: which step?"; exit 2; }
     "$what" "$1" "$2"
     ;;
+  may-push) may_push ;;
+  publish | await)
+    [ -n "$1" ] || { echo "$what: which step?"; exit 2; }
+    "$what" "$1"
+    ;;
+  github)
+    [ -n "$1" ] || { echo 'github: which step?'; exit 2; }
+    [ -n "$(current "$1" phase)" ] || { echo "$1 is not the step in progress"; exit 2; }
+    github; code=$?
+    [ $code = 5 ] && code=3
+    [ $code = 1 ] && [ -n "$RUN" ] && red_logs "$RUN"
+    exit $code
+    ;;
+  cancel) cancel ;;
   verified)
     [ -n "$1" ] || { echo 'verified: which step?'; exit 2; }
     if [ "$(current "$1" phase)" = build ] && [ "$1" != TBLK1S09 ]; then
       # ab.mjs keeps a build whose review failed three times and goes on: without its green run, not here.
       kept=$(node -e 'const s=JSON.parse(require("fs").readFileSync("autobuild/state.json","utf8")).steps;process.stdout.write(Object.keys(s).filter((k)=>s[k].review==="dropped"&&k!=="TBLK1S01").join(" "))') || exit 1
       for k in $kept; do
-        green "$k" && ! alive "verify-$k" || { echo "$k was kept without a passed review and has no green full verify: nothing is built on it"; exit 1; }
+        green "$k" && ! alive "verify-$k" && continue
+        at=$(git log -1 --format=%H --grep="^$k: review")
+        [ -n "$at" ] && github "$at" || { echo "$k was kept without a passed review and has no green full verify: nothing is built on it"; exit 1; }
       done
-      echo "The full verify of $1 begins when this gate has committed it: tblk1.sh start $1. The gate of the review asks for its end."
+      echo "The full verify of $1 comes after this gate, on GitHub or here. The gate of the review asks for its end."
       exit 0
     fi
     bad=0; name=verify-$1; at=$(cat "$dir/$name.start" 2> /dev/null)
-    alive "$name" && { echo "the full verify of $1 has not finished"; bad=1; }
-    green "$1" || { echo "no whole full verify of $1 with exit 0: $dir/$name.log"; grep -aE '^(verify: FAILED|VERIFY-END| *FAIL )' "$dir/$name.log" 2> /dev/null | head -n 40; bad=1; }
     built=$(current "$1" built); [ "$1" = TBLK1S09 ] && built=HEAD
-    if [ -z "$at" ] || { [ "$at" != "$(fp "${built:-HEAD}")" ] && [ "$at" != "$(fp)" ]; }; then
-      echo "the last full verify is not one of the code of $1"; bad=1
-    fi
-    [ $bad = 0 ] && echo "full verify of $1 green on $(cat "$dir/$name.commit"): $(grep -a '^VERIFY-END' "$dir/$name.log")"
-    exit $bad
+    if alive "$name"; then echo "the full verify of $1 runs here and has not finished"; bad=1
+    elif [ -z "$at" ] || { [ "$at" != "$(fp "${built:-HEAD}")" ] && [ "$at" != "$(fp)" ]; }; then echo "no full verify of the code of $1 was run here"; bad=1
+    elif ! green "$1"; then
+      echo "the full verify here did not end with exit 0: $dir/$name.log"; bad=1
+      grep -aE '^(verify: FAILED|VERIFY-END| *FAIL )' "$dir/$name.log" 2> /dev/null | head -n 40
+      # Red here on this very code is not passed over because GitHub was green; one cut off is no result.
+      ended "$name" && exit 1
+    else echo "full verify of $1 green on $(cat "$dir/$name.commit"): $(grep -a '^VERIFY-END' "$dir/$name.log")"; exit 0; fi
+    github; code=$?
+    [ $code = 0 ] && exit 0
+    [ $code = 1 ] && [ -n "$RUN" ] && red_logs "$RUN"
+    echo "$1 has no green full verify of its code, neither here nor on GitHub"
+    exit 1
     ;;
   accepted)
     node - "$dir" <<'JS'

@@ -13,7 +13,7 @@ Whoever builds the next screen or names the first view finds how to do it, and t
 ## Owns
 
 - docs/HOWTO.md: two new sections after "Blocks first: …", titled exactly `## Hand-coded screens: the list and its check` and `## Name a module's view or operation`; in "Add a settings page with a form drawer" the paths that moved; in the list "Commands" the line of `pnpm modules:catalogue`
-- docs/ARCHITECTURE.md (only the track's section, where it no longer matches), docs/BUILD_REPORT.md (new section `## Final build, track TBLK1`), docs/DECISIONS.md (lines at the end if you decide something). What other tracks wrote is not rewritten.
+- docs/ARCHITECTURE.md (the track's section, where it no longer matches; and the line "**Shared parts** (`views/settings/parts/`)", which names `return-focus.ts`, `controls.ts` and `problem.ts` at their old place: they are in `@erp/ui/page-parts` and `@erp/ui/problem` now, and `FormDrawer` and `PageFrame` there only pass in the texts), docs/BUILD_REPORT.md (new section `## Final build, track TBLK1`), docs/DECISIONS.md (lines at the end if you decide something). What other tracks wrote is not rewritten.
 
 ## What stands in them
 
@@ -28,8 +28,8 @@ Short sentences, plain words, no history of how it was built. Every command and 
 
 - the three titles stand exactly once in their files and every path and command named in the new text exists
 - the report has `For the chain session:` with: TBLK2S11 (Fable) must also read apps/client/src/module-call.ts, apps/admin/src/module-call.ts and their wiring in apps/client/src/api.ts, because design section 5 has that review examine that no string of the configuration becomes a procedure except through the catalogue; and with what the other running tracks must do when they merge main (a line for each coded screen) and what design section 11 or docs/HOWTO.md says that no longer fits
-- only lines were added to docs/DECISIONS.md, and no line of another track is changed in the other files
-- `node tools/verify.mjs --only check` exits 0 (nothing else runs here: no code changes, so no full verify; TBLK1S09 ran it on this code)
+- only lines were added to docs/DECISIONS.md, and no line of another track is changed in the other files but the "Shared parts" line of docs/ARCHITECTURE.md
+- `node tools/verify.mjs --only check` exits 0 (nothing else runs here: no code changes; the full verify of TBLK1S09 is of this code, and the closing's run on GitHub has the documents too)
 
 ## For the reviewer
 

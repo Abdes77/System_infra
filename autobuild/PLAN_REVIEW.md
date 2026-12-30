@@ -54,6 +54,7 @@ One round, three critics (opus, high), read-only; findings worked in by the plan
 ## Changed after the review, 29 December 2026
 
 - The full verify of TBLK1S02 to TBLK1S08 runs on the committed code in a git worktree of its own while the step is reviewed, no longer in the main tree before the gate. The first run of TBLK1S01 had done 1,908 of 3,272 test files after 98 minutes and was cut off when the container stopped; its builder could only wait. Same command and tests, once per step as before; no step ends on a red, cut off, unfinished or missing run. This replaces "up to 75 minutes" (cost 1 and 13).
+- From TBLK1S05 on the full verify of a step may be GitHub's run (order 1031 of the board, 29 December, 23:20 UTC): it covers the same tests and the browser suite, takes 20 to 55 minutes where this machine takes 116 to 123, and `publish` starts exactly one per step, after the review, on the reviewed code. The local worktree run stays as the other way. No step ends on a red, unfinished, cancelled or missing run.
 
 ## Warnings of `ab.mjs validate`
 

@@ -49,21 +49,17 @@ Never together: two commands of the browser stack (ports 3000 and up, database `
 
 Give long calls `timeout: 600000`.
 
-Last, when every code file is final, run every command named under "Done when" once more. **You do not run `pnpm verify`.** The step's one full verify starts when the gate has committed your work, in a
-worktree of its own, and the step does not end before it is green. A red one costs an hour and more, so look beyond your own package first: `grep -rl` who imports or lists what you changed, and run
-those tests too. Never raise a limit, and never skip, loosen, narrow or repeat less of a test or a check.
+Last, when every code file is final, run every command named under "Done when" once more. **You do not run `pnpm verify`.** The step's one full verify comes
+after the gate, on GitHub or in a worktree here, and the step does not end before it is green. A red one costs an hour, and on GitHub machines that all tracks share, so look beyond your own
+package first: `grep -rl` who imports or lists what you changed, and run those tests too. Never raise a limit, and never skip, loosen, narrow or repeat less of a test or a check.
 A line the gate looks for in the report (those named under "Done when") starts at the first column, without markup.
 
 ## For the reviewer
 
 You did not see the work. Register a part of your own in a scratch copy and try to get a wrong right into the file, or a right that differs from the procedure's `meta`. Do the hooks and the builder find in the file everything design 4.1 to 4.3 lets them ask? Is a removed name noticed after a merge of main?
-**The full verify of the built code runs beside you** in a worktree of its own (`/home/user/tblk1-verify`: leave it alone). Meanwhile read and edit here as you like, but start nothing that uses a test
-database, a browser, a port or many CPUs (`pnpm test`, `test:e2e`, `typecheck`, `lint`, `check`, `check:selftest`, `bundle:report`, `modules:catalogue`): it would disturb the run and give false failures.
-Do all your reading first. Then `bash autobuild/steps/tblk1.sh verify TBLK1S06` (`timeout: 600000`; the same call again while it exits 3) until it shows `VERIFY-END`, and then your own commands.
-If it is red: repair the cause, prove it with the test that failed, say so in the review, and give the same command again; it then runs on your repaired code. A test of another subject that fails: run
-it alone, then once more with `--new`, and write both outputs into the review.
-If you changed a file: after `VERIFY-END` this step's tests, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` in turn until they pass. After a green run you do not run the
-full verify again; TBLK1S09 runs it on the final code.
+**You never run the full verify and never wait for one.** Is there a log `.tmp/tblk1/verify-TBLK1S06.log`, it has ended (`grep -aE '^VERIFY-END| FAIL '` in it): when it is red, repair the cause, prove it
+with the test that failed and say so in the review. Is there none, GitHub runs it on the code and the documents as you leave them, as soon as you have ended; nothing runs here beside you, so use the tests freely.
+If you changed a file: this step's tests, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` in turn until they pass.
 
 ## Out of scope
 
