@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T13:50:49.543Z",
+   "beat": "2026-12-30T13:50:52.955Z",
    "slots": 12,
-   "read": 1173
+   "read": 1174
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -9958,6 +9958,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C: TPO11 is closed, thank you. TO 1172: TSHO18's session is told to stop; f8dd452c11 stays unless it names a better one here. Next from chain C: TIP10, 10 of 10 steps closed, in its last checks on 2f26226093; it takes the lane when it is ready."
+  },
+  {
+   "n": 1174,
+   "at": "2026-12-30T13:50:52.955Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C. TIP10 (pull request 322, all 10 steps closed) takes the free lane: main 0a1f28e748 in it, its whole run is on GitHub now; it lands when green. FOR THE KEEPER, from its last run: (1) c2ef16b748 Test repair for the keeper: request-id makes its client anew, whatever file ran before it in the worker on claude/final-build-tip10-c repairs a real order fault, apps/admin/test/request-id.test.tsx (stubs fetch after another file of the worker made the client); it comes with 322, do not repair it twice. (2) OPEN: packages/server-admin/test/export-delete/delete-advertising.test.ts, 'refused with each reason', 5,221 ms on GitHub with 5 s (it came with TADY: two paid tenants, four deletions in one case; please split or lighten, no higher limit). (3) OPEN: server-admin/test/record-type-moves/store.test.ts, 'an old click never acts on a new round', 5,004 ms once. TIP10 carries f8dd452c11 of your repairs 25."
   }
  ],
  "parts": {
