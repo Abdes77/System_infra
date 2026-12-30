@@ -45,7 +45,7 @@ docs/HUMAN_TODO.md 1.TUI08-1 to 1.TUI08-8 and 9.TUI08-1. Questions, each with it
 - Money, on 5283e669c8 and again in part on 00823a1270: the billing tests pass, with the slow table of the clock's model; each repair taken out turns its test red.
 - The server's tests over all four node projects, on the older e87bde4a4f: 37,768 passed, 5 failed, 75 skipped. Three were this track's (`export-delete`, `fixed-dates` twice), repaired and passing alone on 83e9e7ec08; `lifecycle/writer.test.ts` s3 (its 5 s limit) and `voice/harden-bill.test.ts` "the month" (three calls at once) pass alone, in files this track does not touch. No whole run on the present code yet.
 - What companies paid (KTB10), on ae60a0398d: 0 of 1,000 histories differ, 200 deliveries cut off among them.
-- Pictures of ten screens at two widths and in the test language, one sentence each: `autobuild/reports/TUI08S16c.md`. What they showed was repaired, but for the two things under "Known, owed".
+- Pictures of ten screens at two widths and in the test language, one sentence each: `autobuild/archive/TUI08/reports/TUI08S16c.md`. What they showed was repaired, but for the two things under "Known, owed".
 
 ## Not verified on the merged code
 - Run on 33c48b7f0's code on 25 December: `test:a11y` passes (30 of 30, 473 s). The browser journeys of this track's pages and of signup pass (7 of 7, the longest 18.1 s). K6 passes twice: p95 135.9 and 99.9 ms against 150 (main's last readings were 56 to 69 ms, perhaps on another machine: compare the two on one machine). First load 322.24 kB, main f4948a84c 320.82: 1.42 more, 2 allowed. `kpi:billing` meets every target (586 of 586 cases; 176 notices, none twice, none lost).
@@ -67,7 +67,7 @@ docs/HUMAN_TODO.md 1.TUI08-1 to 1.TUI08-8 and 9.TUI08-1. Questions, each with it
 - The customer's pages stand in the shell's registry (S16b).
 
 ## Reviews
-Every step S06 to S16 and every later repair was read by an agent that did not build it: `autobuild/reports/TUI08*.review.md`. The sign-in parts have an independent security review (`TUI08-signin-repairs.review.md`), the merge with main one of its own (`TUI08-merge.review.md`) and two more, of the money and of sign-in, permissions and isolation, whose findings are repaired (docs/DECISIONS.md, "Track TUI08: the merge of main 4117a99956"). The repairs of the screens (6266d89d95) were read by the session that ordered them, not by a separate review.
+Every step S06 to S16 and every later repair was read by an agent that did not build it: `autobuild/archive/TUI08/reports/TUI08*.review.md`. The sign-in parts have an independent security review (`TUI08-signin-repairs.review.md`), the merge with main one of its own (`TUI08-merge.review.md`) and two more, of the money and of sign-in, permissions and isolation, whose findings are repaired (docs/DECISIONS.md, "Track TUI08: the merge of main 4117a99956"). The repairs of the screens (6266d89d95) were read by the session that ordered them, not by a separate review.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-29T22:30:46Z",
+  "runner": "01Mqro98c7eiTciyfvSs1cYu",
+  "lean": true,
+  "current": {
+    "id": "TAS12S01b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "6680e00d3e053a3275172961441da478746aeb28",
+    "issued": true,
+    "issued_at": "2026-12-30T03:12:39Z",
+    "idle": 0,
+    "review_try": 1,
+    "built": "6c176caf3b646f4fd2482a9cc44d87b374f440f6"
+  },
+  "steps": {
+    "TAS12S01a": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T02:17:31Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/checks/verify-apart.sh",
+        "autobuild/checks/whole-runs.mjs"
+      ]
+    },
+    "TAS12S01b": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TAS12S01c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS12S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS12S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS12S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS12S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS12S06": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
+  "known": [
+    "TAS12S01a",
+    "TAS12S01b",
+    "TAS12S01c",
+    "TAS12S02",
+    "TAS12S03",
+    "TAS12S04",
+    "TAS12S05",
+    "TAS12S06"
+  ],
+  "watchdog": "trig_01Xefbarg6sMKNuAtpdMJfbb",
+  "runner_started_at": "2026-12-29T22:30:48Z"
+}

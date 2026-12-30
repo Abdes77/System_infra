@@ -1,0 +1,67 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/insights.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page shows the shape with other numbers; it says that a figure Meta does not have is left out, not that a 0 comes.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "name": "views",
+          "period": "lifetime",
+          "values": [
+            {
+              "value": 0
+            }
+          ],
+          "title": "Title",
+          "description": "Text",
+          "id": "17920238422000001/insights/views/lifetime"
+        },
+        {
+          "name": "viewers",
+          "period": "lifetime",
+          "values": [
+            {
+              "value": 0
+            }
+          ],
+          "title": "Title",
+          "description": "Text",
+          "id": "17920238422000001/insights/viewers/lifetime"
+        },
+        {
+          "name": "total_interactions",
+          "period": "lifetime",
+          "values": [
+            {
+              "value": 0
+            }
+          ],
+          "title": "Title",
+          "description": "Text",
+          "id": "17920238422000001/insights/total_interactions/lifetime"
+        }
+      ]
+    }
+  },
+  "value": [
+    {
+      "externalId": "17920238422000001",
+      "figure": "shown",
+      "value": 0
+    },
+    {
+      "externalId": "17920238422000001",
+      "figure": "reached",
+      "value": 0
+    },
+    {
+      "externalId": "17920238422000001",
+      "figure": "interactions",
+      "value": 0
+    }
+  ]
+}

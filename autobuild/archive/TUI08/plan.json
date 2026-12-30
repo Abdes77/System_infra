@@ -1,0 +1,691 @@
+{
+  "version": 1,
+  "project": "erp-final-TAS12",
+  "branch": "claude/final-build-tas12",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro98c7eiTciyfvSs1cYu",
+  "requirements": {
+    "Q46.210": "PDF, DOCX, EML and HTML read through a registered reader outside the server; without it or without intake.documents: other, reading_off, no byte read",
+    "Q46.211": "A page without text gives its picture, at most 4 pages of a file to the model; the rest is said",
+    "Q46.212": "XLSX and ODS as numbered lines per sheet with header, the first 500 rows, the count of all",
+    "Q46.213": "Hidden text never reaches a line; the notice does",
+    "Q46.214": "E-mail and HTML files can be uploaded by members and are only ever downloaded; ODS is proven; no existing case of detect.ts changes",
+    "Q46.215": "Attack cases 4, 5 and 14 and a read as the sender's agent; the named files of TIMPU1 and TIMPR through fileForModel; documents say what is built"
+  },
+  "kpis": [
+    {
+      "id": "KTAS12A",
+      "name": "Named files of TIMPU1 and TIMPR through fileForModel",
+      "target": "100 % of at least 85 give the outcome and code the table names; 0 with hidden text; none over 8 s",
+      "how": "pnpm test packages/server/test/assistant-files/named-files.test.ts",
+      "step": "TAS12S05"
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation",
+      "target": "0 leaks, every table, procedure and job covered",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TAS12S05"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TAS12S05"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Spreadsheets and documents"
+    },
+    {
+      "id": "M2",
+      "title": "Uploads and independent review"
+    },
+    {
+      "id": "M3",
+      "title": "Acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TAS12S01a",
+      "title": "What a person sees of an Excel workbook, and the count of all rows",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package with a written interface, limits and named tests; the review on Opus at high tries the hidden places and the hostile files.",
+      "depends_on": [],
+      "covers": [
+        "Q46.212",
+        "Q46.213"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/checks/verify-apart.sh evidence TAS12S01a",
+          "timeout_s": 120
+        },
+        "node autobuild/checks/old-tests.mjs",
+        "grep -q readShownSheets packages/intake-files/src/index.ts || { echo 'readShownSheets is not exported'; exit 1; }",
+        {
+          "cmd": "node autobuild/checks/named-tests.mjs TAS12S01a",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/checks/side-by-side.sh 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check'",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations",
+        "docs/acceptance",
+        "tools/accept",
+        "tools/test",
+        "packages/records",
+        "packages/permissions",
+        "packages/intake-docs",
+        "packages/intake",
+        "packages/config",
+        "apps",
+        "templates",
+        "packages/server/src/intake",
+        "packages/server",
+        "packages/runtime",
+        "packages/api-contract"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS12S01b",
+      "title": "The same for OpenDocument spreadsheets",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, a second format behind the same function, with its attack tests named; the review on Opus at high tries the repeats and the hidden places.",
+      "depends_on": [
+        "TAS12S01a"
+      ],
+      "covers": [
+        "Q46.212",
+        "Q46.213"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/checks/verify-apart.sh evidence TAS12S01b",
+          "timeout_s": 120
+        },
+        "node autobuild/checks/old-tests.mjs",
+        {
+          "cmd": "node autobuild/checks/named-tests.mjs TAS12S01b",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/checks/side-by-side.sh 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check'",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations",
+        "docs/acceptance",
+        "tools/accept",
+        "tools/test",
+        "packages/records",
+        "packages/permissions",
+        "packages/intake-docs",
+        "packages/intake",
+        "packages/config",
+        "apps",
+        "templates",
+        "packages/server/src/intake",
+        "packages/server",
+        "packages/runtime",
+        "packages/api-contract"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS12S01c",
+      "title": "Spreadsheets for the assistant",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package with its tests named, on a reader that exists; the review on Opus at high checks the hidden parts and the notices.",
+      "depends_on": [
+        "TAS12S01b"
+      ],
+      "covers": [
+        "Q46.212",
+        "Q46.213"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/checks/verify-apart.sh evidence TAS12S01c",
+          "timeout_s": 120
+        },
+        "node autobuild/checks/old-tests.mjs",
+        {
+          "cmd": "node autobuild/checks/named-tests.mjs TAS12S01c",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/checks/side-by-side.sh 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check'",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations",
+        "docs/acceptance",
+        "tools/accept",
+        "tools/test",
+        "packages/records",
+        "packages/permissions",
+        "packages/intake-docs",
+        "packages/intake",
+        "packages/config",
+        "apps",
+        "templates",
+        "packages/server/src/intake",
+        "packages/intake-files",
+        "packages/runtime",
+        "packages/server/src/files",
+        "packages/server/src/procedures"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS12S02",
+      "title": "Documents behind a reader that is registered, off in production",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A seam between two packages, a switch asked at each call, a time limit over several calls and pictures drawn on demand; it keeps strangers' documents out of the server's process. One step and not two: the pictures need the same reader, switch and clock, and one more full verify is saved. Who gets a file does not change, so no Fable.",
+      "depends_on": [],
+      "covers": [
+        "Q46.210",
+        "Q46.211",
+        "Q46.213"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/checks/verify-apart.sh evidence TAS12S02",
+          "timeout_s": 120
+        },
+        "node autobuild/checks/old-tests.mjs",
+        "node autobuild/checks/reader-off.mjs",
+        {
+          "cmd": "node autobuild/checks/named-tests.mjs TAS12S02",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/checks/side-by-side.sh 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check'",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations",
+        "docs/acceptance",
+        "tools/accept",
+        "tools/test",
+        "packages/records",
+        "packages/permissions",
+        "packages/intake-docs",
+        "packages/intake",
+        "packages/config",
+        "apps",
+        "templates",
+        "packages/server/src/intake",
+        "packages/intake-files",
+        "packages/runtime",
+        "packages/server/src/files",
+        "packages/server/src/procedures"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS12S03",
+      "title": "E-mail and HTML uploads, download only; the named files",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two packages (server and runtime), and it decides which files enter a workspace and how they leave it on every way; the table of the named files needs the same reader set up. It gives nobody a new right.",
+      "depends_on": [
+        "TAS12S01c",
+        "TAS12S02"
+      ],
+      "covers": [
+        "Q46.214",
+        "Q46.215"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/checks/verify-apart.sh evidence TAS12S03",
+          "timeout_s": 120
+        },
+        "node autobuild/checks/old-tests.mjs",
+        "node autobuild/checks/reader-off.mjs",
+        "grep -q '^KTAS12A:' autobuild/reports/TAS12S03.md || { echo 'the report lacks KTAS12A:'; exit 1; }",
+        {
+          "cmd": "node autobuild/checks/named-tests.mjs TAS12S03",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/checks/side-by-side.sh 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check'",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations",
+        "docs/acceptance",
+        "tools/accept",
+        "tools/test",
+        "packages/records",
+        "packages/permissions",
+        "packages/intake-docs",
+        "packages/intake",
+        "packages/config",
+        "apps",
+        "templates",
+        "packages/server/src/intake",
+        "packages/intake-files"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS12S04",
+      "title": "Independent review: hidden orders, hostile files, who gets a file",
+      "milestone": "M2",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The independent review of the track by an agent that did not see the work (section 12 of the requirements); a second Opus at high looks at its repairs. The access checks stay as they are, so no Fable.",
+      "depends_on": [
+        "TAS12S03"
+      ],
+      "covers": [
+        "Q46.210",
+        "Q46.213",
+        "Q46.215"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/checks/verify-apart.sh evidence TAS12S04",
+          "timeout_s": 120
+        },
+        "node autobuild/checks/old-tests.mjs",
+        "node autobuild/checks/reader-off.mjs",
+        "node tools/checks/findings.mjs --closed TAS12S04 && node tools/checks/findings.mjs --schema && node tools/checks/findings.mjs --report",
+        "grep -q '^Findings:' autobuild/reports/TAS12S04.md || { echo 'the report lacks Findings:'; exit 1; }",
+        {
+          "cmd": "node autobuild/checks/named-tests.mjs TAS12S04",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/checks/side-by-side.sh 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; su postgres -c 'dropdb --if-exists erp_test' && pnpm db:setup && pnpm db:migrate --target test",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations",
+        "docs/acceptance",
+        "tools/accept",
+        "tools/test",
+        "packages/records",
+        "packages/permissions",
+        "packages/intake-docs",
+        "packages/intake",
+        "apps",
+        "templates",
+        "packages/server/src/intake",
+        "packages/config"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS12S05",
+      "title": "Acceptance (before it the orchestrator runs accept-apart.sh start and wait, see HANDOVER.md)",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Reads the record of a run the orchestrator started and writes readings, repairs nothing; the gate wants each suite run to its end without a failure on the code as it is, so no review.",
+      "depends_on": [
+        "TAS12S04"
+      ],
+      "covers": [
+        "Q46.210",
+        "Q46.211",
+        "Q46.212",
+        "Q46.213",
+        "Q46.214",
+        "Q46.215"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/checks/accept-apart.sh evidence && node tools/kpi/validate.mjs --pass K1 --pass K2",
+          "timeout_s": 120
+        },
+        "REPORTS=$(bash autobuild/checks/accept-apart.sh reports) && git show HEAD:tools/test/count-baseline.json > .tmp/tas12/baseline-before.json && node tools/test/count.mjs --compare .tmp/tas12/baseline-before.json $REPORTS && node tools/test/count.mjs --compare tools/test/count-baseline.json $REPORTS",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant-files/named-files.test.ts",
+          "timeout_s": 600
+        },
+        "bash autobuild/checks/readings.sh",
+        {
+          "cmd": "bash autobuild/checks/side-by-side.sh 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check'",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations",
+        "docs/acceptance",
+        "tools/accept",
+        "tools/test/count.mjs",
+        "tools/test/shard-durations.json",
+        "packages",
+        "apps",
+        "templates"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS12S06",
+      "title": "Documents",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Sections about code that exists; checks prove names and form, an Opus review at high checks the statements, above all those on question D12.",
+      "depends_on": [
+        "TAS12S05"
+      ],
+      "covers": [
+        "Q46.215"
+      ],
+      "checks": [
+        "grep -q '^## Documents, spreadsheets and e-mail for the assistant (track TAS12)' docs/ARCHITECTURE.md && grep -q 'registerDocumentReading' docs/HOWTO.md && grep -q '^## Final build, track TAS12' docs/BUILD_REPORT.md && grep -q '^`\\{0,1\\}Deploy: no migration' docs/BUILD_REPORT.md || { echo 'a section is missing in ARCHITECTURE, HOWTO or BUILD_REPORT'; exit 1; }",
+        "test $(grep -c '^- TAS12: ' docs/DECISIONS.md) -ge 8 && grep -q 'documents-attacks.test.ts' docs/THREAT_MODEL.md && grep -q 'TAS12' docs/HUMAN_TODO.md || { echo 'lines are missing in DECISIONS, THREAT_MODEL or HUMAN_TODO'; exit 1; }",
+        "node tools/checks/findings.mjs --schema && node tools/checks/findings.mjs --report",
+        "bad=$(git diff HEAD -U0 -- docs | grep -E '^\\+.*TIMPU3'); [ -z \"$bad\" ] || { echo \"no track has the reader outside the server: $bad\"; exit 1; }",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/api-contract/test/contract.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations",
+        "docs/acceptance",
+        "packages",
+        "apps",
+        "templates",
+        "tools"
+      ],
+      "skip_verify": true
+    }
+  ]
+}
