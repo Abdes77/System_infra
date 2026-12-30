@@ -1,6 +1,25 @@
 STATUS: DONE
 
-The code, the tests and the decisions are finished, and main (b7b7de539b) is merged.
+The code, the tests and the decisions are finished. The step was reworked on 30 December 2026 after main (44b7b2e62c, with pull
+request 324) was merged; where a section below says otherwise, this one holds.
+
+## The rework
+
+- **One judgement.** `pictures/hidden.ts` asks `hiddenGlyphs` of `pdf/visible.ts` (`ofDrawing`), as reading does. The step's own
+  judgement is gone, `pictures/shown.ts` of the first review with it. `walkPage`, `fontOf` and `brokenWords` of `pdf/runs.ts` are shared.
+  With `ofDrawing` unset nothing of reading changed.
+- **Answers.** One pixel that differs without the texts with a hidden or doubtful letter: `some`. A page in doubt as a whole, a
+  picture too large to be looked at, a letter without a place, and a word of which only a part is seen: `unknown`.
+- **The ten tests** that waited for main are in; `hidden-drawn.test.ts` has 142 tests, all pass.
+- **Every PDF of the package, first page, upright and at 90:** `none`, before and after. A call takes (warm, middle of 5, before and
+  after): text-01 191 and 178 ms, text-06 240 and 161, clean-02 238 and 191, scan-07 196 and 209, scans without a layer 80 to 94 and
+  83 to 105. A first call with the start of its process: clean-02 640 and 591 ms; twelve at once: 3.5 and 3.4 s.
+- **Memory:** the largest scan without a layer 446 to 450 MB; with one the process is ended and the answer is `unknown`.
+- **Bands overlap by 150 rows**, a commit of its own (0561ce59a9); design D5 says so. The new test fails at 84.
+- **A test starts fewer processes at once** (`cuts.test.ts`, `compare`): with six heavy files side by side the look of two honest pages
+  ran out of its time while fifteen processes started. Every check is as before; three such runs passed after it.
+- **Outside "Owns":** `src/pdf/glyphs.ts` (`unplaced`) and `src/pdf/shown.ts` (`isByColor`), because main's judgement stands there now,
+  and design D5 for the overlap.
 
 ## Done when
 
