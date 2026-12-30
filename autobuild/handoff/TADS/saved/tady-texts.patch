@@ -1,0 +1,602 @@
+From c19904e3b6524f0381c5ab7558efdde3ff68d1a3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 11:35:45 +0000
+Subject: [PATCH 1/2] TADS: contract section 17, briefs and hand-over after
+ TADY came with main
+
+22d writes a fee day by an upsert with 0 for a country that is gone, 09b brings the
+platform's country into the column's form before the write, 05d starts from 4173.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro96hoeoyKAAsdkKqPfW
+---
+ autobuild/handoff/TADS/HANDOVER.md |  6 +++---
+ autobuild/steps/TADS-contract.md   | 29 ++++++++++++++++-------------
+ autobuild/steps/TADSS04b.md        |  2 +-
+ autobuild/steps/TADSS05d.md        |  6 +++---
+ autobuild/steps/TADSS09b.md        |  3 +++
+ autobuild/steps/TADSS12b.md        |  6 +++---
+ autobuild/steps/TADSS13.md         |  2 +-
+ autobuild/steps/TADSS19d.md        |  2 +-
+ autobuild/steps/TADSS22c.md        |  9 +++++----
+ autobuild/steps/TADSS22d.md        | 12 +++++++++++-
+ autobuild/steps/TADSS22e.md        |  4 ++--
+ autobuild/steps/TADSS22f.md        |  2 +-
+ autobuild/steps/TADSS24b.md        |  2 +-
+ autobuild/steps/TADSS25c.md        |  2 +-
+ autobuild/steps/TADSS26a.md        |  4 ++--
+ docs/ARCHITECTURE.md               |  4 ++--
+ docs/DECISIONS.md                  |  4 ++++
+ 17 files changed, 60 insertions(+), 39 deletions(-)
+
+diff --git a/autobuild/handoff/TADS/HANDOVER.md b/autobuild/handoff/TADS/HANDOVER.md
+index e46896f137..c1053e317f 100644
+--- a/autobuild/handoff/TADS/HANDOVER.md
++++ b/autobuild/handoff/TADS/HANDOVER.md
+@@ -8,8 +8,8 @@ The copy was made from 44d8f0c1b8. Nothing is pushed to chain E's branch. What t
+ 
+ **To go on, in this order:**
+ 1. `node autobuild/ab.mjs status`; a new session: `takeover --lean`, then `watchdog <id of its own check-in>`.
+-2. Closed: up to TADSS07e (25 of 80 steps). Next is 04b, then 05d, 15b, 02b, 13, 12b, 07c, 08a, 08c, 09a, 09c, 09b, 10b, 10c, 11b, 11c, 14, 14b, 15d, 18a. None of them needs the cap rule. 22c, 22e, 22f and 24b need TADY in `main`.
+-3. `main` is merged up to 5656e4d24a (30 December 2026). **At every next merge**: another track's run files may come or go at the paths of ours (`autobuild/plan.json`, `state.json`, `SPEC.md`,
++2. Closed: up to TADSS07e (25 of 80 steps). Next is 04b, then 05d, 15b, 02b, 13, 12b, 07c, 08a, 08c, 09a, 09c, 09b, 10b, 10c, 11b, 11c, 14, 14b, 15d, 18a. None of them needs the cap rule. 22c, 22e, 22f and 24b needed TADY in `main`: it is there.
++3. `main` is merged up to 37dc321c4c (30 December 2026), **with TADY** (prepaid advertising money; what it changed for us: contract section 17, point 6). Owed after that merge: the databases made anew (TADY's migrations 4105 to 4109, 4172 and 4173 stand below ours) and one full run; the merge itself ran no test. **At every next merge**: another track's run files may come or go at the paths of ours (`autobuild/plan.json`, `state.json`, `SPEC.md`,
+    `PLAN_REVIEW.md`, `FABLE_OWED.md`, `steps`, `reports`). Ours stay byte for byte. When `main` archives such a run, git carries ours into that archive without a conflict (its rename detection): compare both places afterwards.
+ 4. The replan of 29 and 30 December is applied (`autobuild/PLAN_REVIEW.md`). A builder no longer runs the full run; the session does: the databases made anew (contract section 5), then `tads-checks.mjs save <step>` (about
+    90 minutes), or GitHub's run with `tads-checks.mjs github <step> <sha>` (contract section 1) on the track's one DRAFT pull request (none is open yet), only while no pull request of the
+@@ -43,7 +43,7 @@ The copy was made from 44d8f0c1b8. Nothing is pushed to chain E's branch. What t
+ - **Reviews on Fable:** none on this account until the reset (31 December, 21:00 UTC); they run on Opus, high, with the line in `autobuild/FABLE_OWED.md`.
+ - **Never beside a full `pnpm verify`:** any other test run, model or agent that computes. It takes about 61 minutes here (3,644 s).
+ - **A step is committed by the gate only.** A stop hook asks for commits while a step is open: do not.
+-- **Waiting on others:** TADY (the three functions and the six cases of "Ask of TADY"; until then `no_money_port` keeps managed
++- **Waiting on others:** chain E (TADY is in `main`, but did not build `FundsViewPort` and the call of `chargeRefusal` before each try: the three functions and the cases of "Ask of TADY"; until then `no_money_port` keeps managed
+   charging closed), TADR (`registerCapUnits`: until its live check is true no cap leaves, so no managed start at a platform with a
+   cap), TADM (`registerBalance` for TikTok), chain F (`defineJob({ account })`; our eight jobs say `records`).
+ - **Early landing: done** (pull request 244, in `main` since 25 December 2026): 25a's ten files and nine of packages/ads (02d, 02c), the same there as here. `main` is merged at closing; the review of step 01 names the files that will conflict.
+diff --git a/autobuild/steps/TADS-contract.md b/autobuild/steps/TADS-contract.md
+index 1780a5183a..170b3eecf9 100644
+--- a/autobuild/steps/TADS-contract.md
++++ b/autobuild/steps/TADS-contract.md
+@@ -79,7 +79,8 @@ Both are merged (TADK `fccd63fb6`, 25 December 2026; TADH `60cd040ec`), and so a
+ done. The gate still runs `needs`. What `main` has under another name than the specs stands in docs/DECISIONS.md ("TADS: names that differ
+ from the specs", TADSS01) and in autobuild/PLAN_REVIEW.md, "Replan of 25 December 2026"; the merged code wins over a brief.
+ `main` 4117a9995 was merged on 29 December 2026 (autobuild/reports/TADS-merge-main-2.md and its review).
+-Not in `main`: `advertising/funds/` (TADY; closed, it lands soon: section 17 has its real names and what the merge must do), TADM, TADI, TADR, TINT, every binding (of TADL2's the pure rules alone are there, `platforms/linkedin/`).
++`main` 37dc321c4c was merged on 30 December 2026 and **brought TADY**: `advertising/funds/` is here, with its port registered at the start of both apps and the worker (section 17).
++Not in `main`: what TADY did not build (`FundsViewPort` and `chargeRefusal`, chain E's; section 17, 4), TADM, TADI, TADR, TINT, every binding (of TADL2's the pure rules alone are there, `platforms/linkedin/`).
+ - Never edited by any step: `packages/ads*/**` (except the files TADSS02c and TADSS02d name; `tads-checks.mjs only <step>` holds each to its own), `advertising/transport/**` (except `wire-types.ts` in TADSS07b, and the files TADSS07e names),
+   `advertising/funds/**` (except the files TADSS22e and 22f name), `packages/server/src/advertising/platforms/**` and `packages/server/test/advertising/platforms/**` (TADL2's, in `main`), `connectors/registry.ts`, `connectors/call.ts`, `inbox/**`, `routes/inbox-*.ts`,
+   `templates/crm/**`, `tools/checks/**`, `docs/design/**`, `docs/plan/**`, `autobuild/specs/**`, an applied migration of
+@@ -289,7 +290,7 @@ There is no stage "closing": the stages are `ok`, `past_due`, `restricted`, `shu
+ | `advertising.sweep` | `advertising.core` | `records` | **must run** | no: the watch does its part | makes due what got lost; the lines of `registerSweep` |
+ | `advertising.month` | `advertising.core` | `waits` | need not | no | the notice of the month |
+ 
+-Two jobs `advertising.*` are **TADY's, not ours**, once it is in `main`: `advertising.funds` (feature `advertising.funds`, `records`) and `advertising.funds-closeout` (feature `core`, `settles`). `jobs-account.test.ts` (TADSS24b) knows them by these names and values and asks nothing more of them.
++Two jobs `advertising.*` are **TADY's, not ours** (in `main` since 30 December 2026): `advertising.funds` (feature `advertising.funds`, `records`) and `advertising.funds-closeout` (feature `core`, `settles`). `jobs-account.test.ts` (TADSS24b) knows them by these names and values and asks nothing more of them.
+ 
+ **`account` is in `main`** (`packages/jobs/src/account.ts`, four values: `waits`, `drops`, `records`, `settles`). Each step that defines one of our jobs writes the value of this table at its `defineJob`; the check `job-account` refuses a job without it, and one that waits would let no pause leave. `packages/server/test/jobs/accounts.test.ts` holds the exact lists
+ of the jobs that wait, drop and settle: `advertising.month` gets its name in the first, the two that settle get a line with their reason in `SETTLES`. `test/advertising/jobs-account.test.ts` (TADSS24b) reads the registry: every job `advertising.*` must be in this table and have its value, else the test is red.
+@@ -602,7 +603,7 @@ the exit codes. TADSS25a takes the two schema files of TADSS25b along.
+ 
+ ## 17. The money of TADY as it was really built (30 December 2026)
+ 
+-Read on `claude/final-build-tady-c`, `fbbadb9285`: `packages/server/src/advertising/{funds-port,share-port}.ts`, `funds/`, its docs/ARCHITECTURE.md ("The port, and what TADS and TADM must do with it"). Nothing below `funds/` is changed by us. The barrel is `advertising/funds/index.ts`; what it does not export is imported from its own file, never copied.
++Read on `claude/final-build-tady-c`, `fbbadb9285`; **in `main` since 37dc321c4c and here since the merge of 30 December 2026**. `packages/server/src/advertising/{funds-port,share-port}.ts`, `funds/`, its docs/ARCHITECTURE.md ("The port, and what TADS and TADM must do with it") and its migrations are the same in both states, byte for byte; nothing below had to change because of what came between. Nothing below `funds/` is changed by us. The barrel is `advertising/funds/index.ts`; what it does not export is imported from its own file, never copied.
+ 
+ **1. Booking to the last day.** Every managed account is booked every day, 0 included, in order, up to and including `lastDayOfStop(stoppedAt)`; else a refund waits up to 35 days.
+ - `lastDayOfStop` (`funds/spend.ts`) is the UTC day 14 hours after the stop: it can be a day after the stop, and so later than the last day an account spent anything. `stoppedAt` is `tenant.ads_funding`'s, read with `readFunding(tx)` (`funds/book.ts`): **the moment the port heard of a stop, or ended collection by itself, not the moment of ours**.
+@@ -612,8 +613,8 @@ Read on `claude/final-build-tady-c`, `fbbadb9285`: `packages/server/src/advertis
+ - 0 is booked only for a day that is settled and was read whole, or for a day after `lastDayToRead`; never because a reading failed.
+ - The proof that it is right is TADY's own `isSpendOpen(db, now)`: false from 7 days after the stop on, once the last day of every account is booked.
+ 
+-**2. The two port files.** `funds-port.ts`: the interface is the same, word for word; TADY's file stays. `share-port.ts`: **TADY's file stays, ours goes, and there is no second one.** Ours has one member more, `look?(db: TenantDb, months)`, "No lock. For display only: nothing may decide on it", which design part 39 (9.6), TLFM and TADO (Q41.1907) count on. So the merge adds that one optional member, its comment and the import of `TenantDb` to TADY's file, and the same
+-lines to `BLOCK` in `test/advertising/funds/share-port.test.ts`; in the head comment "`funds/share.ts` is its only caller" becomes "`funds/share.ts` and `limits/share.ts` are its callers". Of ours nothing else changes: `limits/share.ts` and `limits/share.test.ts` hold as they are. TADY asks `view` with the present UTC month alone, we with `shareMonths`: both are right, `openMinor` does not depend on it.
++**2. The two port files.** `funds-port.ts`: the interface is the same, word for word; TADY's file stays. `share-port.ts`: **TADY's file stays, ours goes, and there is no second one.** Ours has one member more, `look?(db: TenantDb, months)`, "No lock. For display only: nothing may decide on it", which design part 39 (9.6), TLFM and TADO (Q41.1907) count on. So the merge added that one optional member, its comment and the import of `TenantDb` to TADY's file, and the same
++lines to `BLOCK` in `test/advertising/funds/share-port.test.ts`; the head comment says "`funds/share.ts` and `limits/share.ts` are its callers". Of ours nothing else changes: `limits/share.ts` and `limits/share.test.ts` hold as they are. TADY asks `view` with the present UTC month alone, we with `shareMonths`: both are right, `openMinor` does not depend on it.
+ 
+ **3. The fee a person was shown.** `setBudget` of `FundsPort` takes no expected fee, reads the fee itself and writes it down as agreed at **every** call, for a lower budget too and when nothing is charged. We do not call it (section 14), but whoever fills `setBudgetUpTo` builds on it. The order is section 14, "The fee is compared before the port is called".
+ 
+@@ -636,16 +637,18 @@ lines to `BLOCK` in `test/advertising/funds/share-port.test.ts`; in the head com
+ | `stop` | can be repeated; a second one only brings the refund day forward; works without the key | 19d |
+ | deletion | `settleFundsForDeletion` ends collection, then throws `FundsNotSettledError` with `reason` `advertising_not_settled` or `advertising_refund_open`; `fundsUnsettled(tx, now)` asks in the closing transaction; `waitingFor: 'advertising'` stands in the progress | 24b |
+ | alarms | six codes under the platform `stripe` in `platform.ads_alarms`, migration 4173 | 05d |
+-| `FundsViewPort`, and `chargeRefusal` before each try | **not built by TADY**; chain E builds both once TADY is in `main` (orders 609, 618, 648, 677, 688). `no_money_port` stays until then | 12b |
++| `FundsViewPort`, and `chargeRefusal` before each try | **not built by TADY**; chain E builds both now that TADY is in `main` (orders 609, 618, 648, 677, 688). `no_money_port` stays until then | 12b |
+ | registering | `startFundsPort()` in both apps and `registerFundsJobs()` for the worker, before anything of ours asks | 12b |
+ 
+ **5. Collection can end without us**: a dispute, a first charge nobody paid, the key away for 7 days, a deletion. Then `.lowered` comes with `ended`, `budgetInForce` is null, and what is left goes back after 30 days. An advertisement that goes on after `lastDayOfStop` spends money that is no longer the customer's to spend, and that is our loss. So in `on` with a managed part above 0 and nothing in force at the port,
+ all managed accounts are paused at once: by the event (19d) and by every run of the watch (23), with the basis `safety`, cause `funds`, `reason.code` `collection_ended`. Connected accounts go on. It ends only with a budget in force again (23b), never because money is still there.
+ 
+-**6. When `main` brings TADY** (`git merge-tree` of 30 December 2026: ten files in conflict; whoever merges reads this):
+-- `funds-port.ts`, `share-port.ts`: point 2.
+-- `packages/db/src/{contract,platform-api}.ts`: both sides; TADY's second form of `ads_alarm_note` (`stripe`, tenant or null, `AdsFundsAlarmCode`) stands beside ours.
+-- `packages/db/test/tenant-tables.test.ts`: four tables `keep` more, `ads_funds`, `ads_charges`, `ads_funding`, `ads_refunds`: 90 and 85 where we have 86 and 81 (before 04b). `lifecycle/export-columns.ts`, `test/export/export-secrets.test.ts`: both sides, in the order of the alphabet. `tools/test/count-baseline.json` gets the new titles.
+-- `docs/{ARCHITECTURE,DECISIONS}.md`, `autobuild/kpi.json`: both sides.
+-- No conflict, but to be looked at: `advertising.funds` is a ninth key `advertising.*`; the exact lists of `jobs/accounts.test.ts`; `locks.test.ts` with TADY's locks (`ads_funding` after `ads_settings` and `ads_months`, before `finder_shares`: our order).
+-- TADY's migrations 4105 to 4109, 4172 and 4173 come into databases that have ours: rebuild the local ones (section 5). The merge runs TADY's tests and ours of `limits/`, `funds-port`, `funds-view-port` and `locks` together.
++**6. The merge that brought TADY** (30 December 2026, `main` 37dc321c4c; nine files were in conflict):
++- `funds-port.ts`, `share-port.ts`: point 2. `packages/db/src/{contract,platform-api}.ts`: both sides; TADY's second form of `ads_alarm_note` (`stripe`, tenant or null, `AdsFundsAlarmCode`) stands beside ours, and `AdsPlatformKey` keeps its one definition in `ads-lists.ts`.
++- **176 tenant tables, 93 of them `keep`** (88 without the change log's two and the three of the payments): ours 172 and 89, and TADY's `ads_funds`, `ads_charges`, `ads_funding`, `ads_refunds`. A step that adds a table counts from these.
++- `lifecycle/export-columns.ts` and `test/export/export-secrets.test.ts` are in the order of the alphabet, TADY's lines between ours. `advertising.funds` is the ninth key `advertising.*`.
++- `locks.test.ts` holds without a change: TADY takes `ads_funding` after our `ads_settings` and `ads_months` and before `finder_shares`, and the list of the folder leaves `funds/` out. Its `ORDER` does not know `ads_funds`, `ads_charges` and `ads_refunds`, which TADY writes under the lock of `ads_funding`: the first step of ours whose recorded path runs the real port to a booking (22c) adds them, with a case.
++- `keep.test.ts` leaves `funds/` out as well. Of our tables `core/keep.ts` alone deletes.
++- **`count-baseline.json` has no entries for TADY's own test files**: `main` has none either. The first full run after the merge gives them.
++- **From now on the port is registered wherever an app or the worker was made** (`createApp`, `createAdminApp`, `registerFundsJobs`). A test of ours that needs "no port" says so itself: `registerFundsPort(null as never)`.
++- TADY's migrations are tenant 4105, 4107, 4108 and 4109 and platform 4106, 4172 and 4173. A local database that has ours already is made anew (section 5).
+diff --git a/autobuild/steps/TADSS04b.md b/autobuild/steps/TADSS04b.md
+index f81e4b8ffb..71f5b5520d 100644
+--- a/autobuild/steps/TADSS04b.md
++++ b/autobuild/steps/TADSS04b.md
+@@ -43,7 +43,7 @@ There is a place for what a platform's fee cost us per day and country, and for
+   `ads_settings.port_owed` are marks of our app, as `ads_reads.cursor` is: left out. Each of the four columns left out is added to the second list of `export-secrets.test.ts`. `EXPORT_RULE` stays: nothing that was in an archive goes. One DECISIONS line for the fee.
+ - The new columns are one on each of three tables: `ads_assets.country`, `ads_accounts.cap_reading`, `ads_settings.port_owed`.
+ - The table is `keep` in `tenant-tables.ts`, so it needs no entry in `restore/versions.ts`. The two titles of `tenant-tables.test.ts` become "87 keep in all" and "65 restore, 82 keep" (the baseline gets the new names). `ADMIN_NO_DELETE` of `packages/db/test/tenant/base-tables.test.ts` gets the table. `packages/server/test/isolation/world.ts` gets its rows: K1
+-  counts 170 tables then. **When TADY is in `main`** (contract section 17, 6) four more tables are `keep`: 91 keep in all, 86 keep, and K1 counts four more. The number is always that of the code in front of you plus one; a title that does not fit is corrected, never the list.
++  counts 170 tables then. **When TADY is in `main`** (contract section 17, 6) four more tables are `keep`; since that merge (30 December 2026) the titles say 93 keep in all and 88 keep, and K1 counts 176 tables. The number is always that of the code in front of you plus one; a title that does not fit is corrected, never the list.
+ 
+ **The customer pays the country fees (30 December 2026)** (it wins over the lines above; contract section 11, rules CF1 to CF12):
+ 
+diff --git a/autobuild/steps/TADSS05d.md b/autobuild/steps/TADSS05d.md
+index b0a5ee87ae..2a00722898 100644
+--- a/autobuild/steps/TADSS05d.md
++++ b/autobuild/steps/TADSS05d.md
+@@ -27,7 +27,7 @@ listener TADM will set.
+ 
+ ## Do not change
+ 
+-- 4100, 4101, 4173 (TADY). The function `ads_alarm_note` keeps its signature **and its body**: 4173 replaces it, and an older text of it would undo that.
++- 4100, 4101, 4173 (TADY). The function `ads_alarm_note` keeps its signature **and its body**: 4173 replaced it (under `stripe` alone the tenant may be null and is counted under the nil id), and an older text of it would undo that.
+ - What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+ 
+ ## Interfaces and what is settled
+@@ -74,13 +74,13 @@ listener TADM will set.
+ **From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):
+ 
+ - **The number is 4177.** TADY's `4173_ads_funds_alarms.sql` drops and writes anew both checks of `platform.ads_alarms`, with `wrong_account` alone for the advertising platforms. In a new database it runs after 4118, and every code of ours would be refused; in one that has it already, 4118 would come last and take away TADY's. 4177 is last in both.
+-- Its two checks hold **both** lists, whether TADY is in `main` yet or not. Platforms: the six, `all`, and `stripe`. Codes: under `stripe` exactly `invoice_mismatch`, `paid_without_money`, `refund_failed`, `dispute`, `fee_missing`, `share_open`; under every other platform exactly ours; the form of 4173 (`case when platform = 'stripe' then … else … end`).
++- 4177 starts from the two checks as 4173 left them (TADY is in `main` since 30 December 2026; compared with its text, nothing differs) and holds **both** lists. Platforms: the six, `all`, and `stripe`. Codes: under `stripe` exactly `invoice_mismatch`, `paid_without_money`, `refund_failed`, `dispute`, `fee_missing`, `share_open`; under every other platform exactly ours; the form of 4173 (`case when platform = 'stripe' then … else … end`).
+ - `ADS_ALARM_CODES` holds our list alone. TADY's type `AdsFundsAlarmCode` and the second form of `ads_alarm_note` in `contract.ts` and `platform-api.ts` stay as they are. A tenant is null only under `stripe`: `adsAlarm` without a tenant is refused as before.
+ - `adsAlarm` never writes under `stripe`: the money's alarms are `fundsAlarm`'s and are counted there. TADY's listener (`setFundsAlarm`) is not touched.
+ 
+ ## Done when
+ 
+-- **both lists live together**: `ads-alarm-codes.test.ts` accepts each code under its own platforms and refuses it under the other (`refund_failed` under `meta`, `pause_failed` under `stripe`), and reads the last definition of both checks from the files in the order of their numbers: planted, a file after ours that names `wrong_account` alone turns it red. With TADY in `main`: its own test of the alarms passes unchanged
++- **both lists live together**: `ads-alarm-codes.test.ts` accepts each code under its own platforms and refuses it under the other (`refund_failed` under `meta`, `pause_failed` under `stripe`), and reads the last definition of both checks from the files in the order of their numbers: planted, a file after ours that names `wrong_account` alone turns it red. TADY's own tests of the alarms (`packages/db/test/ads-pace.test.ts`, `packages/server/test/advertising/funds/alarms.test.ts`) pass unchanged
+ - `account_malformed`, `booking_late`, `refund_left` and `fees_unread` are accepted; `ads_wrong_account` still opens and closes as in TADH's test
+ - `ads-alarm-codes.test.ts`: every code of the spec and `all` accepted, another refused, twice in a day counts 2; both `db:migrate`
+   commands twice
+diff --git a/autobuild/steps/TADSS09b.md b/autobuild/steps/TADSS09b.md
+index caed1e0320..bc4bf9e23c 100644
+--- a/autobuild/steps/TADSS09b.md
++++ b/autobuild/steps/TADSS09b.md
+@@ -68,12 +68,15 @@ widening it.
+   `refuse(code)`. **A country that is named and is not the plan's: `place_unclear`, at every platform and for both origins.** None
+   named: null, and for a **managed** account a place of kind `platform`
+   without a country fails closed: `place_unclear`; for a connected one it is the binding's to say.
++- **The country is brought into the column's form before the write** (merge of 30 December 2026). `ads_assets.country` takes two capital letters or null (`ads_assets_country_check`); anything else is refused by the database as a failed check, **not** as `place_unclear`, and would undo the whole transaction. One pure function in `core/assets.ts`, asked for every answer of `placeFound` and of `findPlace` (`country`): white space at the ends off, exactly two letters A to Z in either case become capitals, everything else (a name, three letters, an empty text) becomes null. No table of names and no guess.
++  The comparison with the plan's country, the row and `FactPlace.country` all take the result of that function, never the raw word. After it the rules above hold as they are: another country, or null for a managed place of kind `platform`: `place_unclear`, before anything is sent.
+ - A place found before this column was filled is looked for again.
+ - **The label is the platform's answer** (contract section 15): `findTargets`' or `findPlace`' own text goes into `ads_assets.label` and from there into `facts.foundPlaces`, `FactPlace.label` and `targeting.places[].label` of a create's input; the plan's text goes into none of them. One rule for all platforms.
+ - `campaign.targeting.places` (the plan's), `account.origin`, `places` and `foundPlaces` are there before the first `nextStep` of every kind of change that TADR asks about: creates, a start, a budget, an end day, keywords.
+ 
+ ## Done when
+ 
++- the platform's word for the country as `us`, ` US `, `USA`, `United States`, an empty text and null: `US`, `US`, null, null, null, null in the row, no failed check of the database in any case, and `place_unclear` for the managed one of kind `platform` in the last four
+ - a managed place whose country nobody can read: nothing is sent; a picture of 4,700,001 bytes at Google: `media_too_large`; and: at every simulated platform: a place whose stored answer differs from the plan's word is handed over with the platform's; two ids with one name stay two; an id without a stored answer is not in `foundPlaces`; and: a start of a campaign with three ad groups, one made by an older version, one by a person, one still to be made: all three stand in
+   `places`, the person's with null; a found place whose label says another country; a binding that refuses the place; `account` in the
+   facts of every kind of action (a table over `ChangeAction`)
+diff --git a/autobuild/steps/TADSS12b.md b/autobuild/steps/TADSS12b.md
+index 29c90a0907..6ecc438518 100644
+--- a/autobuild/steps/TADSS12b.md
++++ b/autobuild/steps/TADSS12b.md
+@@ -1,7 +1,7 @@
+ # TADSS12b · The budget
+ 
+ - Mark: needs TADK and TADH. Exactly: `CAPABILITIES[…].minDailyUsdCents` of `@erp/ads`; `adsAlarm` (TADSS05d); `budgetInForce` of
+-  `advertising/funds/` only when TADY is in `main`. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the
++  `advertising/funds/` (TADY, in `main` since 30 December 2026). Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the
+   specs") first; the merged code wins over this brief.
+ - Requirements: Q41.1130, Q41.1134. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1130 Q41.1134`
+ 
+@@ -89,7 +89,7 @@ a lower one is in force at once.
+ **The customer pays the country fees (30 December 2026)** (it wins over the lines above; contract section 11, rules CF1 to CF12):
+ 
+ - **`termsFit` and `TERMS_GOES_ON_FROM` are made here** (contract section 14, "Which terms are enough"), and `chargeRefusal` asks them in place of "the accepted version is the current one". This corrects one line more: a renewal is not held back because our fee was raised, for the agreed one is charged (A22). **It is held back when the fee of the charge itself is above that of the accepted version**: `chargeRefusal(db, { person: false, budgetMinor, feeBp })`, where `feeBp` is the fee that charge is made with; left out: `terms_changed`.
+-- **This step stands before TADY is in `main`**, so nothing of it needs a file below `advertising/funds/`: the fee is read with the port's own `summary(db)` (contract section 14, step 3), a `FundsError` is known by its `name` and `code`, not by `instanceof`, and the answers `currency` and `kind` `none` come from the port's quote. Only when TADY is there are `FUNDS_CURRENCIES` and `floorOf` imported (never a list of ours); else `Open points:` names it for 22c, which adds the two.
++- **TADY is in `main` since 30 December 2026**, so `budgetInForce` comes from `advertising/funds/index.ts`, `FUNDS_CURRENCIES` and `floorOf` from `advertising/funds/currencies.ts` (never a list of ours). The fee is still read with the port's own `summary(db)` (contract section 14, step 3), and a `FundsError` is known by its `name` and `code`, not by `instanceof`. The quote (`FundsViewPort`) is **not** there: chain E builds it, and `no_money_port` stays until then.
+ - A quote changes no amount because of country fees: they come out of the prepaid money and are no part of what is paid now. What a person is shown of them is 25d's.
+ 
+ ## Done when
+@@ -97,7 +97,7 @@ a lower one is in force at once.
+ - **older terms go on**: `TERMS_NUMBER` higher by one (a seam of the test) and the workspace still with the one before: a renewal, a later try and a changed budget are not refused; a first start and a start after a stop are `terms_changed`; `TERMS_GOES_ON_FROM` raised to the new number: all are refused; nothing accepted: always refused; a raised fee: a changed budget refused, a renewal at the agreed fee not. **The fee of the charge above the accepted one**: accepted at 10 %, newer terms accepted at 8 % while running, the fee back at 10 %: a renewal at 10 % is refused, at 8 % not; a fee written down as agreed that nobody accepted (point 5 of section 14): refused; `feeBp` left out: refused. In "terms of an older version" of the next item this table counts
+ - **the fee of the person**: raised, lowered and taken away (a) between the quote and `budget.set`, (b) between our lock and the port (a fault seam), each for a first budget, a raise, a lower one, the same amount again, `maxTotalMinor` null, and told by `port_owed`: the port is not called (but for a lower budget with a lower fee), nothing is charged, the agreed fee stands as before, the answer has the new fee, and after accepting it the same call goes through once. Planted: the reading right before the port taken out turns a case red
+ - a lower budget with a raised fee: in force on our side at once, `port_owed` stands, a renewal is refused `above_wanted`, and after the new terms the port hears it once
+-- each `FundsError` and a port that throws something else: the code named above, nothing in force that was not before; a managed part that becomes 0: `stop`, never a budget of 0; `paid: true` while `budgetInForce` still has the lower one: the lower one holds; with TADY in `main` these run against its real port too, as far as `FundsPort` has them, else `Open points:` says so
++- each `FundsError` and a port that throws something else: the code named above, nothing in force that was not before; a managed part that becomes 0: `stop`, never a budget of 0; `paid: true` while `budgetInForce` still has the lower one: the lower one holds; these run against TADY's real port too, as far as `FundsPort` has them; the rest, which needs `FundsViewPort`, stands under `Open points:`
+ - **no charge while a start would be refused**: one case for each answer of `chargeRefusal` (terms of an older version, terms not ready, staff stop, everything stopped, every platform of the tenant stopped, `restricted`, `shut`, no admin, `off`, `stopping`), each also for a
+   customer who accepted once before: the port is not called, the amount is stored, the answer names the code; a stop between storing and the port: not called
+ - a **lower** budget (below what is in force, state `on`) with old terms, under a staff stop and in `restricted`: in force at once, the port told with `maxTotalMinor` 0, nothing charged; **killed before the port is told**: `port_owed` stands, the next run tells it, and an event of the old budget never puts more in force than the wanted one; below a mere wish in `starting`:
+diff --git a/autobuild/steps/TADSS13.md b/autobuild/steps/TADSS13.md
+index efd97f50a1..fcc4ab1271 100644
+--- a/autobuild/steps/TADSS13.md
++++ b/autobuild/steps/TADSS13.md
+@@ -89,7 +89,7 @@ One function builds the guard's input from the rows of one transaction, and clai
+ 
+ ## Done when
+ 
+-- the funds with rows of each kind of TADY's ledger (`received`, `shared`, `refunded`, `disputed`, `absorbed`, `adjusted`; as a fake, and with the real one once TADY is in `main`): 1,000 received, 100 used by lead finding, 300 open: the guard gets 600, not 500 and not 700; below 0: 0
++- the funds with rows of each kind of TADY's ledger (`received`, `shared`, `refunded`, `disputed`, `absorbed`, `adjusted`; as a fake, and with the real one, which is in `main`): 1,000 received, 100 used by lead finding, 300 open: the guard gets 600, not 500 and not 700; below 0: 0
+ - each way an account can be malformed, planted in the rows: the input is still built, `malformed` names the account and what, the
+   kernel refuses every raise and allows a pause
+ - the share with a fake port: 1,000 less 300 is a limit of 700 in every caller; more claimed than the budget, more open than
+diff --git a/autobuild/steps/TADSS19d.md b/autobuild/steps/TADSS19d.md
+index d9e1833dcf..c892b68a00 100644
+--- a/autobuild/steps/TADSS19d.md
++++ b/autobuild/steps/TADSS19d.md
+@@ -1,6 +1,6 @@
+ # TADSS19d · The tenant's switch
+ 
+-- Mark: needs TADK and TADH. Exactly: the feature key `advertising.core`; `fundsPort()` filled by TADY only when merged. Read what
++- Mark: needs TADK and TADH. Exactly: the feature key `advertising.core`; `fundsPort()`, filled by TADY (in `main` since 30 December 2026). Read what
+   TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
+ - Requirements: Q41.1140, Q41.1181. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1140 Q41.1181`
+ 
+diff --git a/autobuild/steps/TADSS22c.md b/autobuild/steps/TADSS22c.md
+index 58c8ddfd3d..55c363267c 100644
+--- a/autobuild/steps/TADSS22c.md
++++ b/autobuild/steps/TADSS22c.md
+@@ -1,6 +1,6 @@
+ # TADSS22c · Booking the spending
+ 
+-- Mark: needs TADK and TADH. Exactly: `CAPABILITIES[…].settleHours`; `fundsPort()` (a fake one unless TADY is in `main`). Read what
++- Mark: needs TADK and TADH. Exactly: `CAPABILITIES[…].settleHours`; `fundsPort()`, TADY's real one (in `main` since 30 December 2026). Read what
+   TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
+ - Requirements: Q41.1173. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1173`
+ 
+@@ -53,12 +53,13 @@ Every settled day of a managed account is booked once, in order, and a later cor
+ 
+ **From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):
+ 
+-- **TADY is in `main` before this step is issued** (the orchestrator waits for it): the real ledger proves this step, not a fake alone.
++- **TADY is in `main`** (since 30 December 2026): the real ledger proves this step, not a fake alone.
+ - **Every managed account, open or closed, is booked every day, 0 included, up to and including the last day; the rule is contract section 17, 1.** `lastDayToBook(tx, account, now): Promise<string | null>` here is its one place (null: no last day yet, every settled day is booked); it uses `lastDayOfStop` of `funds/spend.ts` and `readFunding` of `funds/book.ts`, no second formula. This replaces "a closed account is booked until its last figures are settled".
+ - The money's stop can be days later than ours. Every day is booked in order; none is skipped, none is guessed: up to `lastDayToRead` (22b) a day whose figures are not settled or were not read whole waits; after it, open or closed account, 0 for each further day, without a request.
+ - `bookSpend` throws `LedgerError` (contract section 17, 4): `currency` or `bad_entry` is a mistake of ours; the day stays unbooked, `our_mistake` once a day, the other accounts go on. It locks `ads_funding` for update, and our order is the one TADY names: settings, months, funding.
+ - **Money that comes back after the refund was made** (a lowered figure while collection has ended, `refund_after` is null and the ledger has a row `refunded` with money going out): no job of TADY pays it back by itself. After the commit, when `refundableMinor(db)` is above 0: alarm `refund_left` (05d), once for each such booking. One function here, which 22e uses too.
+-- When 12b left `FUNDS_CURRENCIES` and `floorOf` open because TADY was not in `main`: `judgeBudget` gets them here.
++- `judgeBudget` has `FUNDS_CURRENCIES` and `floorOf` from 12b; when they are missing there, they are added here.
++- `ORDER` of `test/advertising/locks.test.ts` gets `ads_funds`, `ads_charges` and `ads_refunds`, which are written under the lock of `ads_funding`, and a case that records a booking through the real port (contract section 17, 6).
+ - **`spendMinor` stays without the platform's fee** (contract section 11, CF1), also for a customer who pays the country fees: they are a line of their own, booked by 22e, never here.
+ 
+ ## Done when
+@@ -72,7 +73,7 @@ Every settled day of a managed account is booked once, in order, and a later cor
+ - a fake port that records calls: each day once over 60 days with stops between any two statements (a fault seam)
+ - corrections up and down; a day read half; two workers
+ - an account at TikTok with unlisted spending books the account's figure
+-- with TADY in `main`: the real ledger agrees with the figures to the last minor unit
++- the real ledger agrees with the figures to the last minor unit
+ - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/booking.test.ts` passes, and so do the other
+   commands of the plan for this step
+ - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+diff --git a/autobuild/steps/TADSS22d.md b/autobuild/steps/TADSS22d.md
+index 106d3595b1..ac5403bc05 100644
+--- a/autobuild/steps/TADSS22d.md
++++ b/autobuild/steps/TADSS22d.md
+@@ -31,7 +31,7 @@ For every settled day of a managed account staff can see what the platform's own
+   28-day corrections. A read that fails or lags stops nothing: the day stays without a row and is asked again.
+ - **Where a half-read day stays**: `storePage` checks a `WireFigure` and `completeRead` moves `figures_read_at`, so neither ever takes the kind `country`. Rows of an unfinished day stand in `ads_reads.cursor` (64 KiB); a day that does not fit, or whose lease was lost, begins again.
+   `recordFeeDay` runs only when the day is whole.
+-- `recordFeeDay(tx, { accountId, day, split, now })`: `splitByCountry` of TADSS07c with the account's own settled figure; one row per country and one `unassigned`; the whole day is replaced; rate of
++- `recordFeeDay(tx, { accountId, day, split, now })`: `splitByCountry` of TADSS07c with the account's own settled figure; one row per country and one `unassigned`; the whole day is written anew, by an upsert that deletes nothing ("How a day is written anew" below); rate of
+   **that day**; each fee rounded up. A corrected figure writes the day again.
+ - A binding without `countrySpend` (LinkedIn; any before it has one): no request, the whole day is `unassigned`. `known: false` rows count as unassigned (Meta, TikTok and Google say false until
+   a live check). A fee by address (`kind: 'address'`) is worked out on the account's figure with `ourPlace()`. A platform whose only rows are `reserveOnly`: fee 0, `known` false.
+@@ -55,11 +55,21 @@ money of the customer. A case.
+ - The attack case of this step is written so that it stays true after 22e: a fee inside `bookSpend`, and a fee booked for a workspace that never accepted.
+ - `platformFees` gets `customerMinor` and `ownMinor` with 22e: `feeMinor` stays the whole.
+ 
++**How a day is written anew (decided at the merge of TADY, 30 December 2026)** (it wins over the lines above):
++
++- **An upsert, and 0 for what is gone; never a delete.** `keep.test.ts` lets `core/keep.ts` alone delete from `tenant.ads_*`, and that stays so. `recordFeeDay` locks the account, reads the day's rows once, and writes one `insert … on conflict (tenant_id, account_id, day, country) do update` with a row for each country of the split **and one for each country that stands in the day and is not in the split any more**: `spend_minor` 0, `fee_minor` 0, its `known` and `rate_ppm` as they were.
++- **Why this and not a delete in `core/keep.ts`:** TADY books in the same way (the same day again writes the difference, 0 is a booked figure, nothing is deleted), and `bookCountryFees` (22e) takes a country that is not named any more to 0 (CF6). The row of 0 keeps the day whole beside the ledger's rows of that country, and its `created_at`.
++- **Every row written has `customer_minor` and `customer_rate_ppm` null**, in the same statement: what stood there may be more than the new `fee_minor`, which the database refuses. The rates that stood there are read before and answered to the caller, those of a country that goes to 0 too; 22e writes both columns again.
++- **Changed** means that a value of a row differs, `read_at` and `updated_at` aside. A row of 0 whose country the split does not name either is no change, so a day read twice writes nothing new.
++- A row with spending 0 counts in no sum and no `unknownMinor`, and is no country to show. A day whose rows are all 0 is a day that was read, never a missing one.
++- The delete right on the table and the comment of 4116 stay: the daily cleaning needs the right.
++
+ ## Done when
+ 
+ - a month with an invoice of ads plus fee: the ledger and `platformFees` together give the invoice to the last minor unit, where every country is known
+ - a fake funds port over 60 days with fees at every platform: the calls and amounts are the same with and without this step; `shareLeft`, `notBookedMinor` and the ceiling too
+ - Austria 5 %, a country without a fee, an unknown one, rows that add up to less than the account's figure: the rows and sums to the last minor unit; 31 December 2026 and 1 January 2027 in Turkey
++- **a country that is gone**: a day in Austria and France, read again with Austria alone: France stands with 0 and 0, both sums are Austria's, and `keep.test.ts` passes unchanged; France comes back: one row for it, not two; the same with `customer_minor` above the new fee: accepted, both customer columns null, the old rate in the answer
+ - a correction down and up; a day read twice; a stop between any two pages; a day of more than 64 KiB; `figures_read_at` and `figures_through` the same before and after; a binding without the member
+ - another tenant's account id: nothing read, nothing written; one attack case of your own (contract section 4) in group `others-money`: a fee that would be booked against prepaid money
+ - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/country-spend.test.ts packages/server/test/advertising/platform-fees` passes, and `pnpm kpi:k1 --gate`
+diff --git a/autobuild/steps/TADSS22e.md b/autobuild/steps/TADSS22e.md
+index a6f85379df..e47c95689b 100644
+--- a/autobuild/steps/TADSS22e.md
++++ b/autobuild/steps/TADSS22e.md
+@@ -1,6 +1,6 @@
+ # TADSS22e · The country fees, charged to the customer as a line of their own
+ 
+-- Mark: needs **TADY in `main`** (the orchestrator waits for it), and TADSS04b, 07c, 19d, 22d, 24b. Contract section 11, rules CF1 to CF12, is the specification of this step: read it first.
++- Mark: needs **TADY**, in `main` since 30 December 2026, and TADSS04b, 07c, 19d, 22d, 24b. Contract section 11, rules CF1 to CF12, is the specification of this step: read it first.
+ - Requirements: Q41.1173. Print it in full: `node autobuild/steps/tads-checks.mjs req Q41.1173`
+ 
+ ## Outcome
+@@ -37,7 +37,7 @@ A customer who accepted the sentence pays the country fees of the days after it,
+ - `LedgerEntry` gets `country?: string | null`. A row `country_fee`: only media, below 0 when charged, above 0 when it goes back, key `country_fee:<account>:<day>:<country>:<n>`. Its `absorbed` row follows by `planBooking` and carries the same account, day and country.
+ - **A loss of its own for each line** (CF8): `stateFor` and the one statement of `book.ts` that reads the same (`STATE`) give as `absorbedMinor` for an entry `country_fee` the `absorbed` rows with its account, day and country whose key begins `absorbed:country_fee:`, and for every other entry those whose key names neither `country_fee` nor `fee_back`. For a ledger without country fees that is the same number as today. `ledgerView` and `VIEW` keep the sum of all.
+ - **Nothing else of the ledger learns of the kind.** `SPENDING`, `BOOKED`, `lastDays`, the renewal's `need` and `ledgerSpendOf` name `spent` and `corrected` alone, so a country fee is no spending, no booked day of an account and no part of a comparison with an invoice; `ledgerView` counts it, like `shared`, against `receivedMinor`. A test holds this down.
+-- `bookCountryFees(tx, { accountId, day, currency, fees: { country: string; feeMinor: number }[], mayRaise: boolean }): Promise<{ bookedMinor: number; absorbedMinor: number }>` in `funds/country-fee.ts`: `lockFunding` first, then what is booked of this account and day by country (the rows `country_fee` alone, not what was `absorbed`: so a call made again after a new payment finds nothing to add), then the differences: **all that go back before the first that is charged**. With `mayRaise` false nothing rises: the lower of the booked and the new amount. Throws `LedgerError` `bad_entry` (a negative or no whole amount, no real day, no country of two letters, a
++- `bookCountryFees(tx, { accountId, day, currency, fees: { country: string; feeMinor: number }[], mayRaise: boolean }): Promise<{ bookedMinor: number; absorbedMinor: number }>` in `funds/country-fee.ts`: `lockFunding` first, then what is booked of this account and day by country (a country that `fees` does not name goes to 0; the rows `country_fee` alone, not what was `absorbed`: so a call made again after a new payment finds nothing to add), then the differences: **all that go back before the first that is charged**. With `mayRaise` false nothing rises: the lower of the booked and the new amount. Throws `LedgerError` `bad_entry` (a negative or no whole amount, no real day, no country of two letters, a
+   country twice), `currency`.
+   An empty list for a day that has nothing booked writes nothing and makes no row of `ads_funding`.
+ 
+diff --git a/autobuild/steps/TADSS22f.md b/autobuild/steps/TADSS22f.md
+index 7846ffccbb..11a68a8510 100644
+--- a/autobuild/steps/TADSS22f.md
++++ b/autobuild/steps/TADSS22f.md
+@@ -1,6 +1,6 @@
+ # TADSS22f · Our percentage is on the ads only: what lies on a country fee comes back
+ 
+-- Mark: needs **TADY in `main`** and TADSS22e. Contract section 11, rules CF13 to CF15, is the specification; read all of CF1 to CF15 first.
++- Mark: needs **TADY**, in `main` since 30 December 2026, and TADSS22e. Contract section 11, rules CF13 to CF15, is the specification; read all of CF1 to CF15 first.
+ - Requirements: Q41.1173. Print it in full: `node autobuild/steps/tads-checks.mjs req Q41.1173`
+ 
+ ## Outcome
+diff --git a/autobuild/steps/TADSS24b.md b/autobuild/steps/TADSS24b.md
+index fc8a852f41..13f87b23b7 100644
+--- a/autobuild/steps/TADSS24b.md
++++ b/autobuild/steps/TADSS24b.md
+@@ -1,6 +1,6 @@
+ # TADSS24b · Unpaid, closed, switched off
+ 
+-- Mark: needs TADK and TADH. Exactly: the feature keys; `advertisingSettled` meets TADY's hook in `delete.ts` when merged. Read what
++- Mark: needs TADK and TADH. Exactly: the feature keys; `advertisingSettled` meets TADY's hook in `delete.ts` (in `main` since 30 December 2026). Read what
+   TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
+ - Requirements: Q41.1143. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1143`
+ 
+diff --git a/autobuild/steps/TADSS25c.md b/autobuild/steps/TADSS25c.md
+index 5e63218109..f3b15b10bc 100644
+--- a/autobuild/steps/TADSS25c.md
++++ b/autobuild/steps/TADSS25c.md
+@@ -79,7 +79,7 @@ right it needs, and nothing by an API key.
+   an event or a need. After a reload it is read anew each time, never kept here.
+ - `accounts` of `status` lists the tenant's accounts that are not closed, connected and managed, each with the `accountId` that
+   `accounts.disconnect` takes; `only` comes from `chosenPlatform`, `terms` from `termsParagraphs` and `acceptedTermsOf` (TADSS19d).
+-- With TADY in `main` its real port is asked too: quote, then set, for a first budget and a raise: the same amounts before tax. While it
++- The real port of TADY (in `main`) is asked too; quote, then set, for a first budget and a raise: the same amounts before tax. The quote needs `FundsViewPort`, which chain E builds: while it
+   is not there, the report says so under `Open points:`.
+ - `advertising/index.ts` also exports what the waiting tracks need since the replan: `registerLeadTasks`, `platformFees`, `registerOurPlace`, `chargeRefusal` (TADY's monthly charge), and for the
+   bindings `dearestRatePpm`, `mostWithFee` and the types of binding.ts. `runnerBasis` is not exported: the basis `runner` stays ours.
+diff --git a/autobuild/steps/TADSS26a.md b/autobuild/steps/TADSS26a.md
+index 396c156dae..cfeac14f5b 100644
+--- a/autobuild/steps/TADSS26a.md
++++ b/autobuild/steps/TADSS26a.md
+@@ -59,7 +59,7 @@ start it, each with its own permission and two audit rows, and never wait for a
+ - Every member of TADSS25a's form of `tenant.get` is filled whole, `funds` from the port's `summary`, so that the screen "One tenant"
+   needs no second call.
+ - **Names beside staff ids** (TADSS25a): `staffNames` answers the **email address** when a name is blank, so it is not used. New in packages/server-admin/src/auth/names.ts: `staffDisplayNames(ids: readonly string[]): Promise<Map<string, string | null>>`, the rule of `staffDisplayName` (trimmed; null when blank or holding an address, by the file's own `EMAIL`; null for an unknown id), one query, read once per answer. The two functions there stay word for word. Only for ids the answer holds anyway.
+-- **The money is mounted as `funds`**, `{ ...advertisingFunds.funds, fees: advertisingFunds.fees }`, the old name stays (TADSS25a). Without TADY in `main`: a line under `Open points:` with this very text.
++- **The money is mounted as `funds`**, `{ ...advertisingFunds.funds, fees: advertisingFunds.fees }`, the old name stays (TADSS25a). TADY is in `main` since 30 December 2026, so the mount is made here.
+ - **From 25a:** the forms and contracts are exported already (`advertisingTenant`, `advertisingLimits`, `advertisingForms`). The table holds only the kind of who set a limit (`ads_limits.set_by`) and nobody for a mode: `setBy` and `modeSetBy` come from the audit rows, else null. Mount: `admin.advertising = { tenant, limits, plans, changes, managers, funds: { ...advertisingFunds.funds, fees: advertisingFunds.fees } }`.
+ 
+ **From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):
+@@ -69,7 +69,7 @@ start it, each with its own permission and two audit rows, and never wait for a
+ 
+ ## Done when
+ 
+-- with TADY in `main`: each procedure of `advertisingFunds` answers under both names, with the same permission and the same audit rows; `tenant.get` of a workspace without a fee, and of one that never paid
++- each procedure of `advertisingFunds` answers under both names, with the same permission and the same audit rows; `tenant.get` of a workspace without a fee, and of one that never paid
+ - `tenant.get` shows staff the protection of each managed account, from `protectionOf`
+ - a stop, a limit and a mode set by two staff members: each name beside its id for the role `support`, which may not list staff; a blank name, a name that is an address, one that contains one, an unknown id: null, and no address anywhere in the answer; and: `tenant.get` with fees of two platforms, with a month without a reading (null), without the funds port
+ - a change of mode of the tenant and of an account: one event each in the same commit; the same mode again: none
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 31bb5326ed..c905c09e5d 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -16302,7 +16302,7 @@ transaction of its `commitChange`, and then takes only what comes later in this
+ 
+ 1. `ads_settings`: `lockSettings`
+ 2. `ads_months`: `monthRates`, through `limitRates`, by month
+-3. `ads_funding`: `FundsPort.view` (`readFunds`)
++3. `ads_funding`: `FundsPort.view` (`readFunds`), for share; the money's own changes lock it for update (`lockFunding`)
+ 4. `finder_shares`: `BudgetSharePort.view` (`budgetTotal`)
+ 5. `ads_limits`: `lockedAccounts` in `limits/split.ts`, the whole tenant
+ 6. `ads_accounts`: `lockAccounts`, `lockAccount`; `beginRead` and `completeRead` lock the one account of the reading
+@@ -16515,7 +16515,7 @@ TADM:
+ **Lead finding's share** (part 39). Part 39 books the kind `shared` and no other, through `bookEntry`, and calls
+ `lockFunding` before it locks its own tables. It registers a `BudgetSharePort` (`share-port.ts`:
+ `registerBudgetShare`, `view`, `settle`) in every process that runs code of the advertising money: the client app, the
+-staff app and the worker. `share.ts` is the only caller: the renewal asks `view` (`claimedMinor`, `openMinor`), every
++staff app and the worker. `funds/share.ts` is the caller here (`limits/share.ts` of the server core asks `view` too, for the budget): the renewal asks `view` (`claimedMinor`, `openMinor`), every
+ refund and the deletion ask `settle` first. `view` and `settle` lock nothing but `finder_shares` and finder tables
+ after it. Without a port, a `shared` row or the key `finder.core` keeps refunds back (`open`), so a process that forgot
+ to register pays nothing back for work already done. An answer that stays `open` raises `share_open` 2 days after the
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index bb31f7e1da..224ed6b9c5 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18743,6 +18743,10 @@ Choices of the step:
+ - TADS plan (review of 30 December 2026), chosen: `OUR_PERCENT_ON` is a constant beside the terms and not in the settings registry, because its value is a clause the customer accepts: whoever changed it by itself would charge something else than was accepted. A country fee counts for the charge whose money still pays it: when the charge that paid it was paid back, for the others in the order in which their money was used, so our percentage on it does not return to us.
+ - TADSS04b: of `tenant.ads_platform_fee_days` a customer's export holds the spending by country and the customer's own part (`customer_minor`, `customer_rate_ppm`), and leaves out `rate_ppm` and `fee_minor`: what a platform's fee cost us is our figure, not the customer's.
+ - TADSS04b: a place whose label is refused (`place_unclear`) leaves the row under its key as it was; the same key noted again without a country sets the country to null, because it came with the answer that is replaced.
++- TADS, merge of main 37dc321c4c (TADY): `advertising/share-port.ts` is TADY's file with one optional member more, `look?`, for display only; ours is gone, and `test/advertising/funds/share-port.test.ts` (not frozen) holds the same lines, so it asks for more than before and for nothing less. `funds-port.ts` is TADY's; the interface was the same word for word.
++- TADS, merge of main 37dc321c4c (TADY): 176 tenant tables, 93 of them `keep`, counted from `TENANT_TABLES`; the two titles of `tenant-tables.test.ts` say so. Four titles in the count baseline are renamed (those two, the nine feature keys, the groups of the staff contract); no entry was lost.
++- TADS, merge of main 37dc321c4c (TADY): a day of a platform's fee (`ads_platform_fee_days`, TADSS22d) is written anew by an upsert, with 0 for a country that is gone, and never by a delete: `core/keep.ts` stays the only file that deletes from our tables, and TADY's ledger books a day anew in the same way.
++
+ ## TADY-F8: the Stripe webhook leaves the sign-in limits (30 December 2026)
+ 
+ - The fault, shown by `packages/server/test/billing/webhook-limits.test.ts` on the code before: of 150 signed events of one address in a minute 100 got 200 and 50 got 429. The default limit of the sign-in library (100 requests in 60 s per client address and path) covered `POST /api/auth/stripe/webhook` too, and Stripe sends the events of all tenants from few addresses.
+-- 
+2.43.0
+
+
+From 97797575c857d5414054ac72d3b473e36223c2bf Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 11:39:49 +0000
+Subject: [PATCH 2/2] TADS: review of the merge of main 37dc321c4c; a country
+ fee keeps the rate it was first charged at
+
+A country that goes and comes back is charged at most at its first rate: the rate stays in
+the row of 0 (22d, 22e, contract section 11), which the checks of 4116 allow.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro96hoeoyKAAsdkKqPfW
+---
+ autobuild/reports/TADS-merge-main-4.review.md | 30 +++++++++++++++++++
+ autobuild/steps/TADS-contract.md              |  4 +--
+ autobuild/steps/TADSS22d.md                   |  9 +++---
+ autobuild/steps/TADSS22e.md                   |  5 ++--
+ autobuild/steps/TADSS25d.md                   |  2 +-
+ docs/DECISIONS.md                             |  1 +
+ 6 files changed, 42 insertions(+), 9 deletions(-)
+ create mode 100644 autobuild/reports/TADS-merge-main-4.review.md
+
+diff --git a/autobuild/reports/TADS-merge-main-4.review.md b/autobuild/reports/TADS-merge-main-4.review.md
+new file mode 100644
+index 0000000000..fe8d56c112
+--- /dev/null
++++ b/autobuild/reports/TADS-merge-main-4.review.md
+@@ -0,0 +1,30 @@
++# Review of the fourth merge of `main` into TADS (the one that brought TADY)
++
++Reviewed: d2b9e38db8 (parents d9de7c4f86 and 37dc321c4c) and c19904e3b6 on `local/tads-main-tady`, by an agent that did not make them.
++
++**Verdict: the merge is right; no code had to change. One gap in the briefs (money, CF7) is closed in the commit of this report.**
++
++## What was checked, and how
++
++- **Nothing lost.** The merge made again with `git merge-tree`: nine files in conflict; beyond them the committed tree differs in two files, the test of the share port and the count baseline. All 25 files that both sides changed were compared line by line with both parents and their base: what is gone are the counted titles, the head comments of our two port files, `main`'s reading of K1 in `kpi.json` and "is its only caller".
++  A file that one side alone changed equals that side, but for those same two. Our plan, state, SPEC, PLAN_REVIEW, steps, reports and `archive/TADS` are unchanged by the merge.
++- **The port files.** `funds-port.ts` equals `main`'s. `share-port.ts` has `look?`, its comment, one import and one sentence more; the block in TADY's test has the same two lines more. Each interface and each function to register or read is defined once. No source of ours calls `look`, and `limits/share.test.ts` forbids it in `limits`, `changes` and `watch`.
++- **Lists.** `TENANT_TABLES` loaded and counted: 176 (65 restore, 93 keep, 2 counters, 9 transient, 7 guard), 88 keep without the five named apart. Client role, isolation inputs, the clauses of the client functions and the deletion hold both sides. In an export are left out: `ads_charges.payment_url`, `ads_funds.note`, `ads_platform_fee_days.rate_ppm` and `fee_minor`, our marks and the platform's words.
++  The staff contract has the groups of both sides. Nine keys `advertising.*`: each is "off unless granted" or tested as absent from the standard plan. The count baseline adds up (3,465 files, 151,920 tests) and lost no file.
++- **Alarms.** The six codes under `stripe` and `wrong_account` under the platforms stand apart in the check of 4173, in the two forms of `ads_alarm_note` and in the staff rules, each of which reads its own.
++- **Locks.** TADY's code locks `ads_funding` alone: `view` for share, every change for update. That fits `ORDER`; our sources with row locks are those listed.
++- **The port is registered now** by `createApp`, `createAdminApp` and `registerFundsJobs`, always the same object, so twice is harmless. No test file of ours makes an app or a worker; the seven that use the ports start with fresh modules, and those that register one take it away again.
++- **`advertising.funds` off stays closed.** `setBudget` throws `feature_off`, `view` is null while the ledger is empty, and nothing fills `fundsView`. Nothing of ours charges or starts yet; the briefs of 12b and 19d refuse with `no_money_port`. `view` does not ask for the key: money received before the key went is still answered, until TADY ends collection after 7 days. That is as contract section 17, 5 and 24b have it.
++- **Migrations.** `main` brings tenant 4105, 4107, 4108, 4109 and platform 4106, 4172, 4173; no number twice. No function, table or check is written by both sides. The runner applies by name what is missing and ours name no object of TADY's, so both orders give the same schema.
++- **The texts**, against TADY's code: the nil id under `stripe`; the checks of 4173 and their codes; the two jobs with feature and account; where `budgetInForce`, `FUNDS_CURRENCIES` and `floorOf` stand; for share and for update; `summary` null only without a fee; `FundsViewPort` and `chargeRefusal` not built; `funds` and `fees` of the staff router; `funds/` and its migrations unchanged since `fbbadb9285`. All right.
++
++## Findings
++
++1. **SHOULD (money), closed.** 22d set both customer columns to null whenever it wrote a day anew, so a country that went and came back had lost the rate it was charged at, and a rate raised in our table meanwhile would have been taken. The same through `known: false`, `differs` and a fee wholly absorbed, for 22e had "null where nothing of it is the customer's".
++   Now the rate stays in the row: `customer_minor` 0 with the old `customer_rate_ppm`, never null again and never higher. **The checks of 4116 allow it** (0 between 0 and `fee_minor` 0, both columns set, `known` still true, since only known countries are ever charged), so there is no new column, no migration and no further step. Contract section 11 (CF7 and the table), 22d, 22e, 25d (a row of spending 0 is no line) and docs/DECISIONS.md say it; 22d and 22e have a case each with a planted fault.
++   The comment of 4116 ("0: rounded to nothing") is narrower than that; an applied file is not changed for a comment.
++2. No fault of `main` was found.
++
++## Not checked
++
++No test, no typecheck, no lint, no check of `tools/verify.mjs` and no migration was run here: the order forbade it. That both orders of the migrations give the same schema was read, not tried. The figures of TADY's own tests are not in the baseline, in `main` neither. The first full run on new databases covers the merge.
+diff --git a/autobuild/steps/TADS-contract.md b/autobuild/steps/TADS-contract.md
+index 170b3eecf9..add8a92792 100644
+--- a/autobuild/steps/TADS-contract.md
++++ b/autobuild/steps/TADS-contract.md
+@@ -358,7 +358,7 @@ the **advertiser's address**, which for a managed account is ours. **Do not conf
+   that country **and** that the figure does not hold the fee already (Meta: TADF2-9), else it would be paid twice.
+ - **CF5 Rounded down for the customer, up for us.** Per account, day and country `floor(spend × ratePpm ÷ 1,000,000)`, `BigInt` inside; the parts are never added before rounding. Our own cost (`fee_minor`) stays rounded up. So the customer never pays more than rate times what was served.
+ - **CF6 Once** (c). `bookCountryFees(tx, { accountId, day, currency, fees: { country, feeMinor }[], mayRaise })` names the whole day; the ledger's own rows of that account and day say what is booked, and only the difference is written, under the lock of `ads_funding`. A country that is not named any more goes to 0. The same call twice writes nothing.
+-- **CF7 A figure that changes later** (e). The day is worked out anew from the new figures, with the rate and the acceptance of its own day. Lower: the difference goes back into the prepaid money, in full, however late, and never fills a loss of ours from elsewhere (CF8). Higher: charged up to 35 days after the day (`COUNTRY_FEE_DAYS`, as long as TADY waits for spending), later it is our cost. **A rate that is corrected in our table afterwards** can lower a day that is booked, never raise it: where a day and country has a `customer_rate_ppm`, the lower of that and the table's holds. A country that became another one: the money back first, then the new line, in one transaction.
++- **CF7 A figure that changes later** (e). The day is worked out anew from the new figures, with the rate and the acceptance of its own day. Lower: the difference goes back into the prepaid money, in full, however late, and never fills a loss of ours from elsewhere (CF8). Higher: charged up to 35 days after the day (`COUNTRY_FEE_DAYS`, as long as TADY waits for spending), later it is our cost. **A rate that is corrected in our table afterwards** can lower a day that is booked, never raise it: where a day and country has a `customer_rate_ppm`, the lower of that and the table's holds. **A day never costs the customer more than the rate it was first charged at, whatever happened in between**: once set, `customer_rate_ppm` never becomes null and never rises; a country that is gone, `known: false`, `differs` or given back in full leaves the row with `customer_minor` 0 and its rate, so a country that comes back is charged at that rate at most. A country that became another one: the money back first, then the new line, in one transaction.
+ - **CF8 Never below zero** (f). The ledger never goes below 0: what is not there is `absorbed`, our loss, and a later payment never pays it. **Each line has a loss of its own**: the `absorbed` row of a country fee carries its account, day and country; a fee that falls undoes that loss first and the rest goes to the customer. It never fills the loss of ads or of another line, and money that comes back for ads never fills the loss of a country fee. The rows `fee_back` of a charge have a loss of their own in the same way. What a customer paid for a line is its rows `country_fee` less their own `absorbed`. **The reserve in `shareLeft` stays for every tenant, whoever pays**: `mostWithFee(left, dearest rate of the platform's table)`, whatever places a plan names. What it does not cover is our cost.
+ - **CF9 Renewal, refund, closing.** A booked country fee lowers `leftMinor` and `receivedMinor` of the port, as a `shared` row does. So a renewal fills up to the wanted budget and never above it; no code of the renewal changes, and nobody is charged a separate payment. A refund pays back what is left after it. It **never waits** for a reading by country: what is not booked when the money goes back is our cost, also when the customer starts and pays again: no day is charged, or charged higher, after a refund that was made later than that day. After a stop, in a closed workspace and in a deletion the same holds, and `advertisingSettled` does not ask for it. Money that
+   comes back after the refund (CF7) is in the ledger and goes the way of a lowered spending there: staff pay it back (`funds.refund`). No job of TADY does it by itself, so staff are told: alarm `refund_left` (05d), raised by 22c for a lowered spending and by 22e for a country fee.
+@@ -382,7 +382,7 @@ the **advertiser's address**, which for a managed account is ours. **Do not conf
+ | **`shareLeft`** (TADSS13b) | **the reserve, and only here**: `mostWithFee(left, dearest rate of the platform's table)`, rounded down: 100.00 left at 5 % is 95.23 |
+ | `set_account_cap.moreMinor` | it **is** `shareLeft`. Nobody, a binding neither, takes the rate off a second time |
+ | the exposure over all tenants (`ads_exposure_put`) | **yes**: what may still be spent plus the dearest rate on it, rounded up, because the platforms bill us |
+-| `tenant.ads_platform_fee_days` (TADSS04b, 22d) | the whole fee by country served (`fee_minor`, staff only) and, filled by 22e, the customer's part (`customer_minor`, `customer_rate_ppm`; both null: ours) |
++| `tenant.ads_platform_fee_days` (TADSS04b, 22d) | the whole fee by country served (`fee_minor`, staff only) and, filled by 22e, the customer's part (`customer_minor`, `customer_rate_ppm`; both null: never charged, ours; 0 with a rate: charged once, and nothing of it is taken now: rounded to nothing, given back or `absorbed`) |
+ | `tenant.ads_funds`, kind `country_fee` (22e) | the customer's part; less the `absorbed` rows with the same account, day and country it is what was really taken, and that is `customer_minor` |
+ | `tenant.ads_funds`, kind `fee_back` (22f) | our percentage on that part, back in the prepaid money: raises `leftMinor` and `receivedMinor`, lowers `feeMinor` of the ledger; no country fee and no spending |
+ 
+diff --git a/autobuild/steps/TADSS22d.md b/autobuild/steps/TADSS22d.md
+index ac5403bc05..d2b31af371 100644
+--- a/autobuild/steps/TADSS22d.md
++++ b/autobuild/steps/TADSS22d.md
+@@ -49,7 +49,7 @@ money of the customer. A case.
+ 
+ **The customer pays the country fees (30 December 2026)** (it wins over the lines above; contract section 11, rules CF1 to CF12):
+ 
+-- This step records the whole fee and stays without a call of the money's port; "it is our cost" above is what holds until 22e, and for ever where a customer has not accepted. `customer_minor` and `customer_rate_ppm` stay null here.
++- This step records the whole fee and stays without a call of the money's port; "it is our cost" above is what holds until 22e, and for ever where a customer has not accepted. This step charges nobody: where `customer_minor` and `customer_rate_ppm` are null they stay null.
+ - **What `known: true` says is written where the author of a binding reads it**: the comment of `CountrySpendRow.known` in `binding.ts` (a comment alone) gets the second half of CF4: true only after the live check showed that the platform's fee goes by that country **and** that `spendMinor` does not hold the fee already; else a customer would pay it twice.
+ - `recordFeeDay` answers the split it stored, the `customer_rate_ppm` that stood there by country before it wrote the day anew, and whether the day changed, so that 22e can go on in the same transaction; it takes no lock before `ads_accounts` by itself, so that a caller can hold settings, months and funding first.
+ - The attack case of this step is written so that it stays true after 22e: a fee inside `bookSpend`, and a fee booked for a workspace that never accepted.
+@@ -59,8 +59,9 @@ money of the customer. A case.
+ 
+ - **An upsert, and 0 for what is gone; never a delete.** `keep.test.ts` lets `core/keep.ts` alone delete from `tenant.ads_*`, and that stays so. `recordFeeDay` locks the account, reads the day's rows once, and writes one `insert … on conflict (tenant_id, account_id, day, country) do update` with a row for each country of the split **and one for each country that stands in the day and is not in the split any more**: `spend_minor` 0, `fee_minor` 0, its `known` and `rate_ppm` as they were.
+ - **Why this and not a delete in `core/keep.ts`:** TADY books in the same way (the same day again writes the difference, 0 is a booked figure, nothing is deleted), and `bookCountryFees` (22e) takes a country that is not named any more to 0 (CF6). The row of 0 keeps the day whole beside the ledger's rows of that country, and its `created_at`.
+-- **Every row written has `customer_minor` and `customer_rate_ppm` null**, in the same statement: what stood there may be more than the new `fee_minor`, which the database refuses. The rates that stood there are read before and answered to the caller, those of a country that goes to 0 too; 22e writes both columns again.
+-- **Changed** means that a value of a row differs, `read_at` and `updated_at` aside. A row of 0 whose country the split does not name either is no change, so a day read twice writes nothing new.
++- **A rate that was charged once stays in its row** (CF7). In the same statement a row without `customer_rate_ppm` keeps both customer columns null; a row with one keeps the rate and gets `customer_minor` 0, because what stood there may be more than the new `fee_minor`, which the database refuses. That holds for a country that goes to 0 too. The checks of 4116 allow it: 0 lies between 0 and `fee_minor` 0, both columns are set, and `known` is still true, for only a known country was ever charged and only known countries are named in a split (`known: false` counts as unassigned). No migration is needed.
++  The rates are answered to the caller as well; 22e writes `customer_minor` again in the same transaction.
++- **Changed** means that a value of a row differs, `read_at`, `updated_at` and the two customer columns aside; a day that did not change is not written, so its customer columns stay as they are. A row of 0 whose country the split does not name either is no change, so a day read twice writes nothing new.
+ - A row with spending 0 counts in no sum and no `unknownMinor`, and is no country to show. A day whose rows are all 0 is a day that was read, never a missing one.
+ - The delete right on the table and the comment of 4116 stay: the daily cleaning needs the right.
+ 
+@@ -69,7 +70,7 @@ money of the customer. A case.
+ - a month with an invoice of ads plus fee: the ledger and `platformFees` together give the invoice to the last minor unit, where every country is known
+ - a fake funds port over 60 days with fees at every platform: the calls and amounts are the same with and without this step; `shareLeft`, `notBookedMinor` and the ceiling too
+ - Austria 5 %, a country without a fee, an unknown one, rows that add up to less than the account's figure: the rows and sums to the last minor unit; 31 December 2026 and 1 January 2027 in Turkey
+-- **a country that is gone**: a day in Austria and France, read again with Austria alone: France stands with 0 and 0, both sums are Austria's, and `keep.test.ts` passes unchanged; France comes back: one row for it, not two; the same with `customer_minor` above the new fee: accepted, both customer columns null, the old rate in the answer
++- **a country that is gone**: a day in Austria and France, read again with Austria alone: France stands with 0 and 0, both sums are Austria's, and `keep.test.ts` passes unchanged; France comes back: one row for it, not two; the same with France at `customer_minor` 200 and `customer_rate_ppm` 20,000: accepted, `customer_minor` 0, the rate 20,000 in the row and in the answer, and still there when France is back, also when it went because it was `known: false`; a row that never had a rate: both stay null. Planted: the upsert that sets the rate to null turns it red
+ - a correction down and up; a day read twice; a stop between any two pages; a day of more than 64 KiB; `figures_read_at` and `figures_through` the same before and after; a binding without the member
+ - another tenant's account id: nothing read, nothing written; one attack case of your own (contract section 4) in group `others-money`: a fee that would be booked against prepaid money
+ - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/country-spend.test.ts packages/server/test/advertising/platform-fees` passes, and `pnpm kpi:k1 --gate`
+diff --git a/autobuild/steps/TADSS22e.md b/autobuild/steps/TADSS22e.md
+index e47c95689b..7d84210fca 100644
+--- a/autobuild/steps/TADSS22e.md
++++ b/autobuild/steps/TADSS22e.md
+@@ -44,10 +44,10 @@ A customer who accepted the sentence pays the country fees of the days after it,
+ **Who is charged what:** `platform-fees/customer.ts`:
+ 
+ - `countryFeeDay(acceptedAt, timeZone, day): boolean` (CF3), pure, with `localDayOf`. `COUNTRY_FEE_DAYS` = 35.
+-- `chargeCountryFees(tx, { account, day, split, now })`, called by the one place that records a day (22d), **in the same transaction**, which begins with the locks in the order settings, months, funding, account, figures, fee days. It reads `countryFeesAt` from `lockSettings`; asks CF3; `customerFees` (07c) with the spending **that is booked** for that day; no funds port registered, a connected account, a day after `booked_through`: nothing. Then `bookCountryFees`, then `customer_minor` and `customer_rate_ppm` of the day's rows: what was really taken for this line (its rows `country_fee` less their own `absorbed`), null where nothing of it is the customer's.
++- `chargeCountryFees(tx, { account, day, split, now })`, called by the one place that records a day (22d), **in the same transaction**, which begins with the locks in the order settings, months, funding, account, figures, fee days. It reads `countryFeesAt` from `lockSettings`; asks CF3; `customerFees` (07c) with the spending **that is booked** for that day; no funds port registered, a connected account, a day after `booked_through`: nothing. Then `bookCountryFees`, then `customer_minor` and `customer_rate_ppm` of the day's rows: what was really taken for this line (its rows `country_fee` less their own `absorbed`), and the rate it was reckoned at. **Both are set as soon as a country was charged once, also when the fee was rounded to 0 or wholly `absorbed`, and from then on the rate never becomes null and never rises** (CF7): a country that `customerFees` does not name any more (gone, `known: false`, `differs`, no rate in the table) has `customer_minor` 0 and keeps its rate. Null: never charged.
+ - `mayRaise` is true when `TERMS_COUNTRY_FEES` is not null, `day` is at most 35 days before today (in the account's zone), and the ledger has no row `refunded` with money going out that was made after that day ended (CF9). A day that CF3 excludes is never charged, and one that was charged stays so: `country_fees_at` never changes, so the answer for a day is always the same.
+ - **A day is worked out anew** when its split, its figure or its booking changed, in the correction run of 28 days too. `sync/booking.ts` is not touched for it: the run of `sync/country-spend.ts`, which comes after every booking, goes over the recorded days of the last 35 days and over each older day whose figure this run corrected, from the stored rows; where nothing changed nothing is written. When the ads booked fall below the stored rows before the new split is read, CF4 gives the day back until it is. A split that can no longer be read changes nothing: a failed reading is no 0 and gives nothing back.
+-- **A rate corrected in the table afterwards never raises a day** (CF7): the `customer_rate_ppm` that `recordFeeDay` found goes to `customerFees` as `atMostPpm`.
++- **A rate corrected in the table afterwards never raises a day** (CF7): the `customer_rate_ppm` that `recordFeeDay` found goes to `customerFees` as `atMostPpm`, that of a row at 0 too: a country that comes back is charged at most at the rate it was first charged at.
+ - **After the commit of a transaction that charged**: `ads_due_put` for `end_days` at `now`, as after `.lowered` (19d), because the money received fell; so a cap that is too high now is lowered, and no campaign is paused for a few cents. One that gave money back after a refund: alarm `refund_left` by the function of 22c.
+ - `platformFees` answers per month and platform also `customerMinor`, the rows `country_fee` of the ledger less their own `absorbed`, and `ownMinor`, `feeMinor` less `customerMinor`. Both null where `feeMinor` is.
+ - One audit row in the tenant's log per transaction that charges or gives back: account, day, countries, no amount of ours. No notification.
+@@ -61,6 +61,7 @@ A customer who accepted the sentence pays the country fees of the days after it,
+ - **never more than the rate**: over 5,000 generated days with corrections, countries that change and rates that end at New Year: for each account, day and country the sum of its ledger rows is `floor(spend × rate)` of the last figures (or lower, after 35 days or a refund), and what was taken is never more; the sum of all rows of the ledger is what is left and never below 0; compared with an oracle written anew from CF1 to CF9, not from the code
+ - on TADY's real ledger: 100.00 paid, 95.23 of ads in Austria, 4.76 as country fee: 0.01 is left, `spentMinor` is 95.23; a renewal then fills up to the wanted budget and not above; a stop: what is left goes back on the seventh day although three days have no reading by country, and those stay our cost; a fee that comes back after the refund: in the ledger, one alarm `refund_left`, `funds.refund` pays it; a deletion ends; a workspace that lost its keys: unassigned, nothing charged
+ - a rate of the table raised from 2 % to 3 % ten days late: the days booked at 2 % stay at 2 %, those not booked yet have 3 %; lowered: the difference comes back
++- **a country that goes and comes back**: 100.00 in France charged at 2 %; France is gone from the next split: 2.00 back, the row at 0 with its 2 %; the table is corrected to 3 %; France is back: 2.00 is taken, not 3.00. The same with `known: false`, with a day that `differs`, and with a fee that was wholly `absorbed` in between; a country that was never charged and comes later: 3 %. Planted: the rate forgotten (null) while the country is away turns it red. The generated days above hold the rule too: no line is above `floor(spend × the rate it was first charged at)`
+ - a fee booked after a cap was raised: `end_days` is due in the same minute; where the lowering cap gets through, no campaign is paused
+ - **a loss of its own**: ads take 10.00 that is not there, then a country fee of 4.76 paid before falls to 0: 4.76 is left for the customer and the loss of the ads stays 10.00; the other way round: ads that come back leave the loss of a country fee as it is; refunded, started and paid again, then a late split of a day before the refund: nothing taken from the new payment
+ - a customer that never accepted: over 60 days every row of `ads_funds` and `ads_charges` is the same as before this step; with `TERMS_COUNTRY_FEES` as it is in the code: no row `country_fee` for anybody
+diff --git a/autobuild/steps/TADSS25d.md b/autobuild/steps/TADSS25d.md
+index 37a3a8f3d1..9de87f346f 100644
+--- a/autobuild/steps/TADSS25d.md
++++ b/autobuild/steps/TADSS25d.md
+@@ -31,7 +31,7 @@ A customer reads which country fees it would pay before it says yes, and afterwa
+   - `rates`: `countryRates` (07c) of today for the platforms the workspace may use with a managed account, sorted by platform and country; a rate that ends has its last day, and the one that follows is a row of its own when it begins within 35 days.
+   - `atMostMinor`: the most that can go of the managed part of the budget, at the dearest of these rates: `ceil(budget × ppm × (10,000 + bp) ÷ (1,000,000 × (10,000 + bp) + ppm × 10,000))`, `bp` our percentage with `ads` (what comes back is used again) and 0 with `all`. 0 without rates. **No amount of the quote changes**: the text for the screen is "out of your budget, not on top".
+   - One member more, `ourPercentOn: 'ads' | 'all'` (CF13): what this workspace accepted (`percent_on_all_at` null is `ads`); while it has not accepted, the value of today. The text for `ads`: "our fee is not taken on it".
+-- **`results`** gets `countryFees: { rows: { platform, country, percent, spendMinor, feeMinor, currency }[] } | null`, for the days asked: from `ads_platform_fee_days` where `customer_minor` is set, `feeMinor` is what was really taken; added up per platform, country, rate and currency; two rates of one country are two rows. `null` when nothing of these days was the customer's. `adsReport` fills it, so that the public report (TADV) and `results` show the same. It is in no row, no `total` and no cost per lead.
++- **`results`** gets `countryFees: { rows: { platform, country, percent, spendMinor, feeMinor, currency }[] } | null`, for the days asked: from `ads_platform_fee_days` where `customer_minor` is set and `spend_minor` is above 0 (a country that is gone keeps its rate in a row of 0, CF7, and is no line), `feeMinor` is what was really taken; added up per platform, country, rate and currency; two rates of one country are two rows. `null` when nothing of these days was the customer's. `adsReport` fills it, so that the public report (TADV) and `results` show the same. It is in no row, no `total` and no cost per lead.
+   - Beside `rows` stands `ourFeeBack: { amountMinor, currency } | null`: the rows `fee_back` of these days (by their `day`), less their own `absorbed`: "our percentage on country fees, back in your advertising money". It may be below 0 when a country fee fell; null with `all` and without rows. `feeMinor` of the report is our percentage of the ads and does not change; with `all` it is not all we took, and `ourPercentOn`, which stands here too, says so.
+ - **Staff**, `tenant.get`, each month: `platformFeeCustomerMinor` and `platformFeeOwnMinor`, null as `platformFeeMinor` is; together they are `platformFeeMinor`. Staff also get `countryFees` with `acceptedAt`: null says that the switch is off. Each month also has `ourFeeBackMinor`, the sum of the rows `fee_back` less their own `absorbed`, by `day`, and by the time of booking where a row has none (a refund, a dispute): what we gave up of our percentage. The money page of TADY shows each row by its name, with charge, country and day.
+ - A country is its code of two letters; its name is the screen's. No tenant gets `platformFee…`, the reserve, the part that is ours or a country with `known` false.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 224ed6b9c5..3a11df1e93 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18746,6 +18746,7 @@ Choices of the step:
+ - TADS, merge of main 37dc321c4c (TADY): `advertising/share-port.ts` is TADY's file with one optional member more, `look?`, for display only; ours is gone, and `test/advertising/funds/share-port.test.ts` (not frozen) holds the same lines, so it asks for more than before and for nothing less. `funds-port.ts` is TADY's; the interface was the same word for word.
+ - TADS, merge of main 37dc321c4c (TADY): 176 tenant tables, 93 of them `keep`, counted from `TENANT_TABLES`; the two titles of `tenant-tables.test.ts` say so. Four titles in the count baseline are renamed (those two, the nine feature keys, the groups of the staff contract); no entry was lost.
+ - TADS, merge of main 37dc321c4c (TADY): a day of a platform's fee (`ads_platform_fee_days`, TADSS22d) is written anew by an upsert, with 0 for a country that is gone, and never by a delete: `core/keep.ts` stays the only file that deletes from our tables, and TADY's ledger books a day anew in the same way.
++- TADS, review of the merge of main 37dc321c4c: a day never costs the customer more than the rate it was first charged at. So the rate (`customer_rate_ppm`) stays in the row of a country that is gone, with `customer_minor` 0, and is never set back to null (TADSS22d, 22e); the checks of 4116 allow it, so there is no new column. Null means never charged; 0 with a rate means that nothing is taken now.
+ 
+ ## TADY-F8: the Stripe webhook leaves the sign-in limits (30 December 2026)
+ 
+-- 
+2.43.0
+

@@ -9420,6 +9420,29 @@ them. No migration, no online step, no new feature key, no new variable.
 The three features stay off and are in no plan. At the release: `MIN_CLIENT_BUILD`
 (`docs/HUMAN_TODO.md` 5.TUI05-1). Not solved: the hosted function's time limit of 30 seconds can cut a
 long question to the AI; a view or a block over an unpublished record type has no preview.
+
+## Final build, track TIP10
+
+**What was built:** the code reader of `@erp/ui`, imported as `@erp/ui/code-reader` (`docs/ARCHITECTURE.md`, "The code
+reader"; `docs/HOWTO.md`, "Read a code with the camera"): a field that a hand scanner uses too, the camera and a picture
+from the files, for seven formats; the browser's own reader first, else `@zxing/library` in a worker; the client app may
+use its camera (`camera=(self)`); a pretended camera for browser tests (`e2e/camera.ts`) and a browser test under all the
+headers of the hosted client (`e2e/code-reader.spec.ts`). People using the app notice nothing: no screen uses it yet.
+
+| Figure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIP10: pictures read | at least 95 % | 98.3 % (59 of 60; `data_matrix-08`, blurred, is not read) | target met |
+| KIP10: read wrongly | at most 0 | 0 (also none in the 40 pictures without a code) | target met |
+| KIP10: bytes added to the start | exactly 0 | 0 (stylesheet 0) | target met |
+
+The texts add 507 bytes gzip to `en.json`; that is its own number and not part of the bytes above. Without a target: one
+camera frame reads 50 of the 60 pictures. The browser test takes about 10.6 s.
+
+**Not verified:** a real phone, camera light or hand scanner; Safari and Firefox; the header as a hosted answer
+(`docs/HUMAN_TODO.md`, 12.TIP-4). What is not read or can be wrong is listed in `docs/ARCHITECTURE.md`.
+
+**Deploy:** one header value of `apps/client` changes (`camera=(self)`); no variable, no start-up check, no migration.
+
 ## Final build, track TVSP2
 
 The track set out to bring a whole `pnpm verify` back to 850 s. **It did not.** On 29 and 30 December 2026 one whole local run took 5,691 s and one 5,912 s, over the unchanged 1,000 s limit, and neither was green. The suite had grown from 34,822 tests to about 145,000 meanwhile. What the track did reach: fewer test files need a process of their own, GitHub's shards carry equal work, causes of tests that failed now and then are repaired, and the time of a whole run is measured. The last steps were adapted to that (`docs/DECISIONS.md`, TVSP2S08): GitHub's run takes the place of the whole local run.
@@ -9813,5 +9836,56 @@ before the release; no new variable, no online step, no start-up check. The work
 `advertising.funds` (only tenants with the key) and `advertising.funds-closeout` (every tenant, once a day; one read
 for a tenant without advertising money). Before `advertising.funds` is switched on: the fee (TADY-1), the webhook
 events (TADY-2) and the run in Stripe's test mode (TADY-6) of `docs/HUMAN_TODO.md`.
+
+## Final build, track TPO11
+
+Posting on a company's channels, part 58: the wire for LinkedIn. `packages/posts-wire-linkedin` turns a post of an
+organisation (words, pictures, a link, a video) into requests to LinkedIn's API and reads the answers, with look,
+change, removal, comments, names, figures and accounts; `packages/linkedin-restli` hands it LinkedIn's way of writing
+addresses (`docs/ARCHITECTURE.md`, "Posts on channels: the wire for LinkedIn"; `docs/HOWTO.md` for a new API version;
+the facts in `docs/research/posting-linkedin.md`; the live tool `tools/posts/live-linkedin.mjs`, written and not run).
+Nothing changes for people using the app: the package is used by nothing yet. No migration, no feature key, no
+procedure, no job, no screen. No file was copied and no outside package added.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TPO11S01a, TPO11S01b | The facts of LinkedIn's pages, the errors, the questions for the live check | done | not run, documents only |
+| TPO11S02a | The packages, requests and reading | done | exit 0, 4204 s (the builder) |
+| TPO11S02b | The run over recorded answers | done | exit 0, 4074 s |
+| TPO11S03 | Errors | done | exit 0, 3173 s |
+| TPO11S14 | Accounts, figures, whose account a request names | done | exit 0, 3142 s |
+| TPO11S05 | Words, a link with our own picture, pictures | done | exit 0, 3230 s |
+| TPO11S06 | Video in parts | done | exit 0, 3569 s |
+| TPO11S07 | Look, change, delete; the wire exists | done | exit 0, 3294 s |
+| TPO11S15 | Comments, notices, answers, names | done | exit 0, 3859 s |
+| TPO11S10 | The whole wire | done | exit 0, 3219 s |
+| TPO11S12a | A small LinkedIn before the pretended network, the shared cases | done | exit 0, 3186 s |
+| TPO11S12b | Histories: faults, kills, unreadable refusals | done | exit 0, 5518 s |
+| TPO11S11b | The live tool (the briefs S11a and S11b as one step) | done | exit 0, 6193 s |
+| TPO11S13 | These documents and the acceptance | done | exit 0, 4792 s (168,000 tests, on main 5656e4d24a); again after the archive, 4884 s (168,064 tests, on main c504fa1d67); browser suites 262 of 262 |
+
+The commits of the runs are in `autobuild/handoff/TPO11/runs.md`.
+
+| Command (TPO11S13) | Result |
+| --- | --- |
+| `pnpm test packages/posts-wire-linkedin` | exit 0: 25 files, 5,794 tests |
+| `pnpm test packages/ads-wire-linkedin` | exit 0: 33 files, 2,137 tests |
+| `node autobuild/archive/TPO11/steps/tpo11-checks.mjs kpi --record` | exit 0: 30 of 30 |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| TPO11-K1: every request and the notice against a recorded answer | 100 % | 30 of 30 (100 %) | target met; LinkedIn was not called |
+
+Not verified:
+
+- **LinkedIn's interface was never called.** The answers are made from its pages. Of the 29 requests 19 have their shape
+  shown by a page, and the notice too; 10 wait for the live check (`accounts.facts`, `image.upload`, `notices.list`,
+  `figures.ugc`, `figures.both`, `comments.list`, `comments.under`, `comments.one`, `comments.answer`, `names.people`).
+  Open are 43 questions of the live tool and 16 by hand (`docs/research/posting-linkedin.md`, "For the live check";
+  `docs/HUMAN_TODO.md`, 12.TPO-8).
+- LinkedIn's approval of our application (12.TPO-2) and its answers in writing (12.TPO-3) are not there.
+- The wire sends nothing by itself; the gate that fills the token and keeps upload addresses sealed is track TPO1's.
+
+Deploy: nothing.
 
 Frozen clauses changed: none.
