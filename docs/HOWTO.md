@@ -774,7 +774,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm test:e2e` | Playwright suite of `e2e/` except pwa and perf, accessibility scans included |
 | `pnpm test:a11y` | only the accessibility scans |
 | `pnpm test:pwa`, `pnpm test:perf` | installable-app tests and navigation timing on a production build |
-| `pnpm test:second-factor` | signing in, on a stack with every method deployed (`e2e/second-factor`); two files run side by side: each test makes its own person (`newMember`), names who signs in at Google or Microsoft with `atProvider`, and changes the rules of no workspace that another file uses |
+| `pnpm test:second-factor` | signing in, on a stack with every method deployed (`e2e/second-factor`); three files run side by side: each test makes its own person (`newMember`), names who signs in at Google or Microsoft with `atProvider`, and changes the rules of no workspace that another file uses |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
 | `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference exchange rates older than the hourly job takes, or repairs one stored day, as the migrator (`docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm billing:revenue --from <YYYY-MM-DD> [--target <t>]` | stores what companies paid from that day on, read from Stripe's lists of invoices, refunds and disputes; may be run again; prints one JSON line and exits 1 when something could not be stored (`docs/RUNBOOK.md`, "Revenue from Stripe") |

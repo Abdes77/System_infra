@@ -10,7 +10,7 @@ import { type CDPSession, expect, type Page, type Response, test } from '@playwr
 import { literal, psql } from '../../tools/db/lib.mjs';
 import { PORTS } from '../../tools/dev/lib.mjs';
 import { totpCode } from '../admin/helpers';
-import { apiSignIn, browserFetch, tenantHost, unique } from '../helpers';
+import { apiSignIn, browserFetch, signIn, tenantHost, unique } from '../helpers';
 import { emailedCode, messagesTo, signInOnPage } from '../ui';
 
 export const ACME = tenantHost('acme');
@@ -184,10 +184,35 @@ export interface Enrolled {
   codes: string[];
 }
 
+/** The second step of a person with an authenticator: its key, or one of the backup codes. */
+export type SecondStep = { secret: string } | { backupCode: string | undefined };
+
+/**
+ * Signs in without the pages, by the calls they make: the emailed code, then the second step. For
+ * what a test needs before it begins; that the pages do this is proven by `signin.spec.ts`,
+ * `flow.spec.ts` and `arrival.spec.ts`. The browser has the session of `host` and no other, and its
+ * page stands on an address of `host` that is no page of the app.
+ */
+export async function signInThroughApi(
+  page: Page,
+  host: string,
+  email: string,
+  second?: SecondStep,
+): Promise<void> {
+  await page.context().clearCookies();
+  await signIn(page, email, host);
+  if (second === undefined) return;
+  const [route, code] =
+    'secret' in second
+      ? ['verify-totp', totpCode(second.secret)]
+      : ['verify-backup-code', second.backupCode];
+  const verified = await browserFetch(page, host, `/api/auth/two-factor/${route}`, { code });
+  expect(verified.status).toBe(200);
+}
+
 /** Sets an authenticator up through the API, signed in on `host`; signed out afterwards. */
 export async function enrolThroughApi(page: Page, host: string, email: string): Promise<Enrolled> {
-  await signInOnPage(page, host, email);
-  await inside(page, host);
+  await signInThroughApi(page, host, email);
   const made = await browserFetch(page, host, '/api/auth/two-factor/enable', { issuer: 'E2E' });
   expect(made.status).toBe(200);
   const { totpURI, backupCodes } = made.body as { totpURI: string; backupCodes: string[] };
@@ -352,8 +377,7 @@ export async function authenticator(page: Page): Promise<Authenticator> {
 
 /** Adds a passkey to the person, signed in on the platform address; signed out afterwards. */
 export async function addPasskey(page: Page, email: string): Promise<void> {
-  await signInOnPage(page, APP, email);
-  await expect(page).toHaveURL(`http://${APP}/`);
+  await signInThroughApi(page, APP, email);
   const asked = await browserFetch(page, APP, '/api/auth/passkey/generate-register-options');
   expect(asked.status).toBe(200);
   const response = await page.evaluate(async (options) => {

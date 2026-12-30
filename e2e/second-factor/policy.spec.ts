@@ -5,7 +5,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { literal, psql } from '../../tools/db/lib.mjs';
 import { totpCode } from '../admin/helpers';
 import { apiSignIn, browserFetch, unique } from '../helpers';
-import { emailedCode, messagesTo, signInOnPage } from '../ui';
+import { emailedCode, messagesTo } from '../ui';
 import {
   ageSignIns,
   enrolThroughApi,
@@ -15,6 +15,7 @@ import {
   type OwnWorkspace,
   ownWorkspaces,
   signInHere,
+  signInThroughApi,
   view,
 } from './people';
 
@@ -59,7 +60,8 @@ const said = (page: Page) => page.getByRole('main').getByRole('status');
 /** Another browser with the person signed in, their page open. */
 async function browserOf(browser: Browser, host: string, email: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
-  await signInOnPage(page, host, email);
+  await signInThroughApi(page, host, email);
+  await page.goto(`http://${host}/`);
   await inside(page, host);
   return page;
 }
@@ -95,9 +97,7 @@ test('a second step is required: the count is right, and the others set one up',
   test.setTimeout(60_000);
   const { host, admin, mia } = places.requires;
   const { secret } = await enrolThroughApi(page, host, admin);
-  await signInOnPage(page, host, admin);
-  await enter(page, totpCode(secret));
-  await inside(page, host);
+  await signInThroughApi(page, host, admin, { secret });
   // One person with two devices: two sign-ins.
   const laptop = await browserOf(browser, host, mia);
   const phone = await browserOf(browser, host, mia);
@@ -138,8 +138,7 @@ test('a sign-in older than 15 minutes: signed in again over the form, every valu
 }) => {
   test.setTimeout(60_000);
   const { host, admin } = places.methods;
-  await signInOnPage(page, host, admin);
-  await inside(page, host);
+  await signInThroughApi(page, host, admin);
   await page.goto(`http://${host}${RULES}`);
   for (const name of ['Passkey', 'Google', 'Microsoft']) {
     await page.getByRole('switch', { name }).click();
@@ -181,8 +180,7 @@ test('rules kept without the feature: the members page leads to them, and they a
   page,
 }) => {
   const { host, admin } = places.kept;
-  await signInOnPage(page, host, admin);
-  await inside(page, host);
+  await signInThroughApi(page, host, admin);
   await page.goto(`http://${host}/settings`);
   await expect(page.getByRole('main').getByRole('link', { name: 'Members' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Sign-in rules' })).toHaveCount(0);
@@ -209,8 +207,7 @@ test('another administrator changes the rules in between: both are shown, and on
   page,
 }) => {
   const { host, admin, mia } = places.shared;
-  await signInOnPage(page, host, admin);
-  await inside(page, host);
+  await signInThroughApi(page, host, admin);
   await page.goto(`http://${host}${RULES}`);
   await idle(page).fill('3');
   const other = await apiSignIn(mia, host);
@@ -242,8 +239,7 @@ test('a member is signed out of the workspace, and may sign in again', async ({
   browser,
 }) => {
   const { host, admin, mia } = places.kept;
-  await signInOnPage(page, host, admin);
-  await inside(page, host);
+  await signInThroughApi(page, host, admin);
   const laptop = await browserOf(browser, host, mia);
   await page.goto(`http://${host}/settings/members`);
   const row = (email: string) => page.locator(`[data-member="${email}"]`);

@@ -6,17 +6,16 @@
 import { expect, type Page, test } from '@playwright/test';
 import { totpCode } from '../admin/helpers';
 import { browserFetch, unique } from '../helpers';
-import { emailedCode, messagesTo, signInOnPage } from '../ui';
+import { emailedCode, messagesTo } from '../ui';
 import {
   ACME,
   APP,
   addPasskey,
   authenticator,
   enrolThroughApi,
-  enter,
-  inside,
   makeAdmin,
   newMember,
+  signInThroughApi,
 } from './people';
 
 const FORM = `http://${ACME}/settings/members`;
@@ -80,8 +79,7 @@ test('typed, saved, signed in again with the code from the email, saved: the tex
 }) => {
   const email = newMember('acme');
   makeAdmin(email);
-  await signInOnPage(page, ACME, email);
-  await inside(page, ACME);
+  await signInThroughApi(page, ACME, email);
   const typed = await fillIn(page);
   await refuseNext(page);
   await send(page).click();
@@ -101,9 +99,7 @@ test('while the authenticator is asked for, this tab and another keep what was t
   makeAdmin(email);
   const { secret } = await enrolThroughApi(page, ACME, email);
   await context.clock.install();
-  await signInOnPage(page, ACME, email);
-  await enter(page, totpCode(secret));
-  await inside(page, ACME);
+  await signInThroughApi(page, ACME, email, { secret });
   const typed = await fillIn(page);
   const second = await context.newPage();
   const typedThere = await fillIn(second);
@@ -166,8 +162,7 @@ test("with a passkey in a tab of the platform's; the page before has not moved",
   makeAdmin(email);
   const device = await authenticator(page);
   await addPasskey(page, email);
-  await signInOnPage(page, ACME, email);
-  await inside(page, ACME);
+  await signInThroughApi(page, ACME, email);
   const typed = await fillIn(page);
   await refuseNext(page);
   await send(page).click();

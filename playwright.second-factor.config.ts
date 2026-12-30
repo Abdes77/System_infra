@@ -49,9 +49,9 @@ export default defineConfig({
   testMatch: '**/*.spec.ts',
   globalSetup: './tools/e2e/reset.mjs',
   outputDir: '.tmp/test-results',
-  // The files run side by side, the tests of a file one after the other. The stack needs the rest of
-  // the four CPUs.
-  workers: 2,
+  // The files run side by side, the tests of a file one after the other. Three keep the four CPUs
+  // about 82 % busy, the stack included; with two they were a third idle (TUI01S17b).
+  workers: 3,
   fullyParallel: false,
   retries: 0,
   reporter: [['list']],

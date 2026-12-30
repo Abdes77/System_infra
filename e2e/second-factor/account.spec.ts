@@ -24,6 +24,7 @@ import {
   problem,
   setPassword,
   signInHere,
+  signInThroughApi,
   view,
 } from './people';
 
@@ -88,8 +89,7 @@ for (const withPassword of [true, false]) {
     const email = newMember('acme');
     const { codes }: Enrolled = await enrolThroughApi(page, ACME, email);
     if (withPassword) await setPassword(page, email, PASSWORD);
-    await signInWithBackup(page, email, codes[0] as string);
-    await expect(page).toHaveURL(`http://${APP}/`);
+    await signInThroughApi(page, APP, email, { backupCode: codes[0] });
     await account(page, email);
 
     await authApp(page).getByRole('button', { name: 'New backup codes' }).click();
@@ -219,8 +219,7 @@ const lookAway = (page: Page) =>
 async function tooOld(page: Page): Promise<{ email: string; enrolled: Enrolled }> {
   const email = newMember('acme');
   const enrolled = await enrolThroughApi(page, ACME, email);
-  await signInWithBackup(page, email, enrolled.codes[0] as string);
-  await expect(page).toHaveURL(`http://${APP}/`);
+  await signInThroughApi(page, APP, email, { backupCode: enrolled.codes[0] });
   ageSignIns(email, 1);
   await account(page, email);
   await addHere(page, 'Work phone');

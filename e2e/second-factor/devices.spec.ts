@@ -3,7 +3,7 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { browserFetch } from '../helpers';
 import { signInOnPage } from '../ui';
-import { ACME, APP, inside, newMember } from './people';
+import { ACME, APP, inside, newMember, signInThroughApi } from './people';
 
 const ACCOUNT = `http://${APP}/account`;
 const rows = (page: Page) => page.locator('li[data-current]');
@@ -17,8 +17,7 @@ const AGENTS = {
 
 async function browserOf(browser: Browser, userAgent: string, email: string): Promise<Page> {
   const page = await (await browser.newContext({ userAgent })).newPage();
-  await signInOnPage(page, APP, email);
-  await expect(page).toHaveURL(`http://${APP}/`);
+  await signInThroughApi(page, APP, email);
   return page;
 }
 const signedIn = async (page: Page, host: string) =>

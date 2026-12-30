@@ -10,11 +10,11 @@ import {
   enrolThroughApi,
   enter,
   GLOBEX,
-  inside,
   keyOf,
   newMember,
   PATH,
   problem,
+  signInThroughApi,
   view,
   wrongCode,
 } from './people';
@@ -26,8 +26,7 @@ for (const mode of ['light', 'dark'] as const) {
 
     test(`an authenticator of one's own free will (${mode})`, async ({ page }) => {
       const email = newMember('acme');
-      await signInOnPage(page, ACME, email);
-      await inside(page, ACME);
+      await signInThroughApi(page, ACME, email);
       if (mode === 'dark') await darken(page);
       await page.goto(`http://${ACME}${PATH}?setup=1`);
       await expect(view(page, 'intro')).toContainText(email);
@@ -35,9 +34,7 @@ for (const mode of ['light', 'dark'] as const) {
       await expectNoSideways(page);
       await page.context().clearCookies();
       const { secret } = await enrolThroughApi(page, ACME, email);
-      await signInOnPage(page, ACME, email);
-      await enter(page, totpCode(secret));
-      await inside(page, ACME);
+      await signInThroughApi(page, ACME, email, { secret });
       await page.goto(`http://${ACME}${PATH}?setup=1`);
       await expect(view(page, 'already')).toBeVisible();
       await scanBoth(page, `set up already, ${mode}`);
