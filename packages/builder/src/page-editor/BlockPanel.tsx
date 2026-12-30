@@ -73,7 +73,7 @@ export function BlockPanel({
         onChange={onRoles}
       />
       {(def.events ?? []).length > 0 ? (
-        <section key={node.id} data-slot="block-events" className="flex flex-col gap-2">
+        <section key={`events-${node.id}`} data-slot="block-events" className="flex flex-col gap-2">
           <h3 className="m-0 text-base font-medium">{t('pages.events')}</h3>
           <FormLookupsProvider lookups={lookups}>
             {(def.events ?? []).map((event) => {
@@ -104,7 +104,6 @@ export function BlockPanel({
                       type="button"
                       size="sm"
                       variant="outline"
-                      aria-label={`${t('pages.addAction')} (${t('pages.event', { name: event })})`}
                       onClick={() => onAction(event, addedAction(lookups))}
                     >
                       {t('pages.addAction')}: {t('pages.event', { name: event })}

@@ -1,9 +1,10 @@
 // The builder's section "Workflows", as `sections.ts` knows it: the rest is loaded when the
 // section is first opened.
 import { Skeleton } from '@erp/ui';
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
+import { lazySection } from '../lazy-section.tsx';
 
-const Workflows = lazy(() => import('./Workflows.tsx').then((m) => ({ default: m.Workflows })));
+const Workflows = lazySection(() => import('./Workflows.tsx').then((m) => m.Workflows));
 
 export function WorkflowsSection() {
   return (

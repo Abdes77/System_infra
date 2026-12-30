@@ -28,6 +28,7 @@ export {
   customerOfTenant,
   EVENT_STRIPE_MS,
   idOf as stripeIdOf,
+  PLAN_KEY,
   putChargeRefunds,
   putDisputeRevenue,
   putInvoiceRevenue,

@@ -29,8 +29,8 @@ function reasonOf(code: string, issues: readonly DraftIssue[]): string {
 
 export function RefusedNote() {
   const { t } = useTranslation('workflowEditor');
-  const { store } = useBuilder();
-  if (store.refusedCode === null && store.error === null) return null;
+  const { store, errorSaid = false } = useBuilder();
+  if (store.refusedCode === null && (store.error === null || errorSaid)) return null;
   // A refused publish is said by its cards and the builder's own line.
   if (isPublishRefusal(store.refused, store.objects)) return null;
   // An error without a refusal: the draft could not be loaded again, after a publish for example.

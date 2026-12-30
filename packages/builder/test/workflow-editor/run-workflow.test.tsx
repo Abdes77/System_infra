@@ -469,7 +469,10 @@ async function openBuilder(more: string[] = ['workflows.core']) {
 }
 
 async function addAction(host: HTMLElement) {
-  await click(button(host, 'Add an action (On click)'));
+  // Its name is its visible text (QU05.38).
+  await click(
+    [...host.querySelectorAll('button')].find((b) => b.textContent === 'Add an action: On click'),
+  );
   await settle();
 }
 

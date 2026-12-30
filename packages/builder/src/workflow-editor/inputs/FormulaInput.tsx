@@ -98,18 +98,11 @@ export function FormulaInput(props: FormulaInputProps) {
       if (area.required !== required) area.required = required;
     };
     tie();
-    const observer = new MutationObserver((changes) => {
-      tie();
-      // The list may reach under the edge of the drawer: the option the keys are on stays in sight.
-      if (!changes.some((c) => c.attributeName === 'aria-activedescendant')) return;
-      host.querySelector('[role="option"][aria-selected="true"]')?.scrollIntoView({
-        block: 'nearest',
-      });
-    });
+    const observer = new MutationObserver(tie);
     observer.observe(host, {
       subtree: true,
       childList: true,
-      attributeFilter: ['aria-describedby', 'aria-invalid', 'aria-activedescendant'],
+      attributeFilter: ['aria-describedby', 'aria-invalid'],
     });
     return () => observer.disconnect();
   }, [errorId, extra, invalid, required]);

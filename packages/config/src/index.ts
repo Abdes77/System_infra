@@ -13,6 +13,9 @@
 // pointers are read with is in `./data-source`, who is given one is `dataSourceKept`. Who may hold a
 // role, a member or somebody of the customer portal (T20BS01), is in `./portal`.
 
+// The role variables and the check of a role condition, for the browser code that may not import
+// `@erp/permissions` itself (the condition editor of the builder, TUI02).
+export { parseRoleCondition, ROLE_VARIABLES, type RoleVariable } from '@erp/permissions';
 export { type AccessRuleUnits, accessRuleUnits } from './access-rules.ts';
 export * from './contract.ts';
 export { isJsonPointer, PARAM_PLACEHOLDER, paramNames } from './data-source.ts';
@@ -86,8 +89,10 @@ export {
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
 export {
   dataSourceKept,
+  type ProposedInput,
   previewsDraftSources,
   resolveConfig,
+  resolveProposed,
   resolveRecordTypes,
 } from './resolve.ts';
 export { type RoleAppUnits, roleAppUnits } from './role-apps.ts';
@@ -98,6 +103,7 @@ export {
   type RoleSource,
   roleDefChanged,
 } from './role-compare.ts';
+export { TRIAL_DEFAULTS, withTrialGuards } from './trial-defaults.ts';
 export { VOICE_USER_DAY_SECONDS, voiceDaySecondsOf } from './voice-limits.ts';
 export {
   checkerFor,

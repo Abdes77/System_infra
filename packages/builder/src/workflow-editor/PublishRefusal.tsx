@@ -75,7 +75,7 @@ export function PublishRefusal({ refused }: { refused: readonly DraftIssue[] }) 
 /** The way to a workflow's page, for who may edit workflows. */
 export function OpenWorkflowButton({ id, name }: { id: string; name: string }) {
   const { t } = useTranslation('workflowEditor');
-  const { store, features, openWorkflowId, openWorkflow } = useBuilder();
+  const { store, features, openWorkflowId, openWorkflow, locked = false } = useBuilder();
   const may =
     store.state?.grants['config.edit.workflows'] === true && features.includes('workflows.core');
   if (!may) return null;
@@ -85,6 +85,7 @@ export function OpenWorkflowButton({ id, name }: { id: string; name: string }) {
       variant="outline"
       size="sm"
       className="mt-2"
+      disabled={locked}
       onClick={() => {
         // A page that is open already is not drawn again, so it takes the focus here.
         if (openWorkflowId === id) {

@@ -16,7 +16,6 @@ import { useTranslation } from '@erp/i18n';
 import { Button, InlineActions } from '@erp/ui';
 import { type Config, createUsePuck } from '@puckeditor/core';
 import { type ReactNode, useMemo } from 'react';
-import { useBuilder } from '../context.tsx';
 import { EventScopeProvider } from '../forms/context.tsx';
 import { ActionEditor, emptySettings, FormLookupsProvider, SettingsForm } from '../forms/index.ts';
 import { addedAction } from '../page-editor/BlockPanel.tsx';
@@ -130,12 +129,21 @@ function SettingsField({
   );
 }
 
-function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlockDefinition }) {
-  const { t } = useTranslation('builder');
-  const { lookups, page } = useVisualEnv();
-  const { features } = useBuilder();
+/** What an event of the block chosen in Puck can hand on; another block starts its editors anew. */
+function ChosenBlockScope({ event, children }: { event: string; children: ReactNode }) {
+  const { page, features = [] } = useVisualEnv();
   const item = usePuckSelector((s) => s.selectedItem);
   const node = (item?.props ?? {}) as Props;
+  return (
+    <EventScopeProvider key={node.id} value={eventScopeOf(page, node, event, features)}>
+      {children}
+    </EventScopeProvider>
+  );
+}
+
+function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlockDefinition }) {
+  const { t } = useTranslation('builder');
+  const { lookups } = useVisualEnv();
   const on = (value ?? {}) as Record<string, Action>;
   const set = (event: string, action: Action | undefined) => {
     const next = { ...on };
@@ -144,7 +152,7 @@ function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlo
     onChange(Object.keys(next).length > 0 ? next : undefined);
   };
   return (
-    <section key={node.id} data-slot="block-events" className="flex flex-col gap-2">
+    <section data-slot="block-events" className="flex flex-col gap-2">
       <h3 className="m-0 text-base font-medium">{t('pages.events')}</h3>
       <FormLookupsProvider lookups={lookups}>
         {(def.events ?? []).map((event) => {
@@ -153,13 +161,13 @@ function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlo
             <div key={event} className="flex flex-col gap-2">
               {action ? (
                 <>
-                  <EventScopeProvider value={eventScopeOf(page, node, event, features)}>
+                  <ChosenBlockScope event={event}>
                     <ActionEditor
                       label={t('pages.event', { name: event })}
                       value={action}
                       onChange={(next) => set(event, next)}
                     />
-                  </EventScopeProvider>
+                  </ChosenBlockScope>
                   <Button
                     type="button"
                     size="sm"
@@ -175,7 +183,6 @@ function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlo
                   type="button"
                   size="sm"
                   variant="outline"
-                  aria-label={`${t('pages.addAction')} (${t('pages.event', { name: event })})`}
                   onClick={() => set(event, addedAction(lookups))}
                 >
                   {t('pages.addAction')}: {t('pages.event', { name: event })}
