@@ -1,0 +1,421 @@
+diff --git a/autobuild/reports/T15US16.md b/autobuild/reports/T15US16.md
+new file mode 100644
+index 0000000000..80e43e2eeb
+--- /dev/null
++++ b/autobuild/reports/T15US16.md
+@@ -0,0 +1,59 @@
++STATUS: DRAFT
++
++# T15US16 · Documents
++
++Added in the worktree, nothing committed, no product file touched:
++
++- `docs/ARCHITECTURE.md`: new `## US sales tax on invoices (track T15U)` at the end. Two sentences that T15U made untrue were
++  rewritten: the callers of `@erp/tax` (T15J's section) and "T15U, the next track" (adapter section).
++- `docs/RUNBOOK.md`: new `## Sales tax of US invoices (track T15U)` at the end; "What you see" of the T15P section corrected.
++- `docs/HUMAN_TODO.md`: new `## US sales tax on invoices (track T15U)`, items T15U-1 to T15U-3.
++- `docs/BUILD_REPORT.md`: new `## Final build, track T15U`, last.
++- `docs/DECISIONS.md`: one `- T15US16:` line at the end of the file.
++- `docs/HOWTO.md`: unchanged (T15US12 added its own sentences). `docs/THREAT_MODEL.md`: unchanged.
++
++## TO FILL (all in the BUILD_REPORT section)
++
++`T15US15 status`, `KU1-T15U`, `KI2-T15U`, `verify`, `K1`, `K2`, `K4`, `K6`, `a11y and e2e`, any suite stopped on time only,
++and the `Deploy` line. `grep -n "TO FILL: T15US15" docs/BUILD_REPORT.md`.
++
++## Sentences that are T15I's (not written or repaired)
++
++- `docs/ARCHITECTURE.md`, "Posted documents (track T15D)": "No procedure posts a document yet and no template uses the tables
++  (track T15I)". Untrue since T15IS06. The brief's section on merge 5067f0a71 asks T15US16 to correct it; the order to leave
++  T15I's alone was followed instead. Whoever issues the step decides.
++- `docs/BUILD_REPORT.md`, "Final build, track T15D": "no procedure posts a document" (true of T15D's own time; history).
++- The links to "Invoices (track T15I)" in my sections (ARCHITECTURE and RUNBOOK) point at headings that do not exist in this tree yet.
++  Check the exact heading names once T15IS20 is in.
++- The sentence of the T15J section now names T15I as a caller of `@erp/tax`; if T15I's section says it differently, its wording wins.
++
++## Not provable from the code (check in review)
++
++- Stripe's dashboard menus ("Tax, Registrations", a transaction looked up by reference): from memory, said so only for the first.
++- Stripe's price for Stripe Tax and who is billed under `Stripe-Account`: not stated as fact.
++- "Stripe forgets an Idempotency-Key after about a day": the T15P documents' own statement, never tried.
++- The RUNBOOK queries with `set_config` as `erp_admin` / `erp_migrator` and the counter query on `auth.verification` were not run
++  (no database used). The two restore queries are those of T15US10 with `$1` replaced by a literal.
++- "No worker runs the schedule" and the 30-second delay of a switched feature: read from other runbook sections.
++- "Every row of requirements met" rests on the step reports and reviews; no test was run here.
++- That no work track is planned for binding the account: from the reports and `docs/design/part-15.md`; the board was not read.
++  The closest existing code is the connected account of tenant payments (`platform.payment_accounts`), which T15U does not read.
++- "A workspace's own field rules can hide" the tax facts: the CRM roles hide none of `tax_exempt`, `tax_class`, ship-to.
++
++## Seen while writing (not repaired, outside this step)
++
++- `us-tax/plan.ts` answers `too_many_lines` for more than 100 lines for the provider, but the text `invoicing.issue.too_many_lines`
++  says "at most 1,000 lines". A user with 101 taxed lines reads a wrong number. For FINDINGS.
++- `node tools/checks/report.mjs` fails on `HEAD` of this worktree already (`test:e2e`, `kpi:k1`, `kpi:k2` rows against
++  `docs/acceptance/suites.json`); my changes add no failure. If `--only check` runs it, the gate is red for that reason.
++
++## For autobuild/UI_DEFERRED.md (the two T15U rows, as built)
++
++| T15U | (new) | Invoice page: the "waiting for sales tax" state (`tax_state`) with the next attempt; the jurisdiction breakdown of a posted US invoice; ship-to fields on invoice and company forms; tax class on the product form. A refused posting's `too_many_person` uses `invoicing:issue.too_many_person` | records procedures, `invoicing.documents.calculate`, `invoicing.documents.quote` `{ id }`, `invoicing.documents.post` `{ id, expectedVersion, commandId, expectedTotal }` (answers the record, or `{ status: 'waiting_tax_provider', version, nextAttemptAt }`) |
++| T15U | (new) | Settings, Tax: the company's Stripe account id and its status (Connect onboarding later) | `finance.taxProvider.get` `{ legalEntityId }`, `finance.taxProvider.set` `{ legalEntityId, accountRef, expectedVersion }` |
++
++## Done when
++
++- Each new heading exists once (checked); the names in backticks were searched for in the tree (loose text search, no miss).
++- `node tools/checks/findings.mjs --report`: exit 0. `node tools/checks/runbook.mjs`: exit 0.
++- `node tools/verify.mjs --only check` and `--only lint`: not run (a full test run had the machine).
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 3addee4b48..4deb643626 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -1463,9 +1463,9 @@ Track T15J adds three values and six types to that list: the values are `determi
+ `NexusPeriodKind`, `NexusRange` and `NexusTotal`. That makes eighteen values in all. The package
+ holds no tax rates: the country packs are their one source (`packages/country-packs`, track T15K).
+ The repair of 24 December 2026 adds the types `ServicePlace` and `TaxWarning`.
+-In track T15J `determine.ts` and `calculate.ts` were unchanged. The callers will be T15I
+-(invoices), T15U (the US pack and its provider) and T15N (the nexus reading); none of them is built
+-yet, so the app does not use the new code.
++In track T15J `determine.ts` and `calculate.ts` were unchanged. The callers are T15I (invoices) and
++T15U (the US pack and its provider: `planUsTax` calls `determineSaleTax`, see "US sales tax on invoices
++(track T15U)"); T15N (the nexus reading) is not built yet.
+ 
+ - `types.ts`: `TaxCategory` (`S Z E AE K G O L M`), `RateClass` (`standard`, `reduced`, `reduced2`,
+   `super_reduced`, `parking`, `zero`, `none`) and `LanguageMap` (language tag to text, `en` always
+@@ -11666,7 +11666,7 @@ and `procedures/webhooks.test.ts`).
+ 
+ ## Tax-provider adapter (track T15P)
+ 
+-Track T15P (design `docs/design/part-15.md`, R4; Q15.120 to Q15.125) built the one place that knows where US sales tax comes from. It is an adapter in `packages/server/src/adapters/`, with no tenant data, no table and no screen. T15U, the next track, calls it from invoicing. The adapter never sees a tenant id: it receives the tenant's connected Stripe account id (`acct_...`) and figures, and it logs nothing.
++Track T15P (design `docs/design/part-15.md`, R4; Q15.120 to Q15.125) built the one place that knows where US sales tax comes from. It is an adapter in `packages/server/src/adapters/`, with no tenant data, no table and no screen. Track T15U calls it from invoicing ("US sales tax on invoices (track T15U)"). The adapter never sees a tenant id: it receives the tenant's connected Stripe account id (`acct_...`) and figures, and it logs nothing.
+ 
+ **Files** (`packages/server/src/adapters/`, all exported from `index.ts`).
+ 
+@@ -16441,3 +16441,105 @@ that was paid makes its replacement cheaper; the end of collection is one functi
+ tried again with `refunds.create`; lead finding's share; `funds.compare` and the cause `adjusted` of
+ `advertising.funds.lowered`. Not built here (board orders 609, 618, 648, 688): the price with tax before paying, a
+ budget with an agreed total, the open charge after a reload, and the question to TADS before each charge.
++
++## US sales tax on invoices (track T15U)
++
++A company whose applied country pack says `tax.engine: 'provider'` (the `us` pack) gets the sales tax of its invoices from a tax provider through the adapter of "Tax-provider adapter (track T15P)". Nobody types a rate. Posting, numbers, payments and credit notes are those of "Invoices (track T15I)"; this section is only what differs. Our own rules (`planUsTax`) decide which lines are asked about at all, and nothing is ever posted with a guessed rate.
++
++**Switches.** The feature `finance.tax_provider` (off, in no plan; the procedures and the audit action are spelled `finance.taxProvider.*` because a feature key holds no capitals). A US workspace also needs `invoicing.core`, `money.packs`, `money.entities` and `finance.tax`. **The feature is not given to a live workspace until an onboarding ties the provider account to that workspace** (see "The account" below).
++
++### From draft to posted invoice
++
++1. A draft is computed without a question. With lines for the provider, `invoicing.documents.calculate` answers the net, no tax, `taxPending: true`; the job `invoicing.recalc` writes the nets and never calls the provider.
++2. `invoicing.documents.quote` `{ id }` asks the provider once and stores nothing of the draft. It is a procedure of its own (effect `spend`, never repeated by itself); who may `update` or `post` the invoice and sees all its lines may call it.
++3. `invoicing.documents.post` reads the draft, asks the provider once **before** any transaction (no lock is held during the question), then takes the lock and judges everything again: the rows are hashed as they were asked (`documentHash`), the answer must be of those lines and not past its end, and the customer, the products and the company's registrations must be as they were read. Any difference is `stale_version` and nothing is written. The number is taken last, so a rollback gives it back.
++4. The posting writes `invoicing.document.posted` and, when the provider was asked about a line, `invoicing.tax.posted` in the same change.
++
++### The engine and its rules (`packages/server/src/invoicing/us-tax/`, `tax-provider-engine.ts`)
++
++- `planUsTax` (`plan.ts`) sends each line to the provider or gives it no tax with a reason: `us_export` (ship-to outside the US), `us_no_sales_tax` (the state has none), `us_not_registered` (the company has no `us_sales_tax` registration in the state on the tax date). Those lines carry the code `US_NT`. The tax date is the delivery date, else the issue date, else today.
++- The ship-to is the invoice's own `buyer_*` address fields when any of them is filled, else the customer's address, taken as one group. An empty country counts as `US`. Puerto Rico is entered as country `US`, state `PR`.
++- The ship-to a US line needs is what the pack asks for (state, postal code, and street and city where its conditions hold).
++- A request has at most 100 lines for the provider; a document 1,000 lines in all.
++- `applyAnswer` (`answer.ts`) refuses an answer that is not of the lines asked, does not add up, has a tax above the amount it is taken of or rates above 100 per cent, or has a name with a line break or control character (`answer_mismatch`). Marks of text direction are taken out of names. A flat-amount tax (tax above 0 at rate 0) is refused too.
++- A line with tax is `US_ST` (category `S`), one the provider does not tax is `US_EX` (category `E`).
++- A VAT number is checked (VIES) only for a buyer outside the US; a digital class sold from a US company to an EU consumer is `regime_not_supported`.
++
++### Waiting drafts and the retry
++
++When the provider answers `unavailable`, `post` answers `{ status: 'waiting_tax_provider', version, nextAttemptAt }`: the record is a draft still, has no number, its `tax_state` is `waiting`, and one row is open in `tenant.invoicing_tax_waits` (one open wait per draft). Only a user or a role can wait: staff and API keys are refused `provider_unavailable`. The same command sent again renews the same wait.
++
++The job `invoicing.tax_retry` (schedule every 300 s, feature `finance.tax_provider`, account class `waits`, so an unpaid workspace is passed by) posts the due waits through `retryPosting`:
++
++- **Whose rights.** The rights of who asked, read anew past the 30-second caches: before the question, and once more after the answer. The job lends none of its own. A lost right ends the wait `failed`, `not_allowed`.
++- **What is posted.** Only the draft as it was asked for (hash), at the total the poster was shown (`expectedTotal`), with the same command id.
++- **Delays.** 5 minutes, doubled up to 6 hours. After 48 attempts or 14 days the wait ends `failed`, `exhausted`.
++- **Limits of a run** (per workspace): 100 attempts and none started after 15 s; a provider that does not answer skips, for that run, the other waits of the companies with the same account.
++- A wait ends `done` (posted; or `changed`, `deleted`) or `failed` with a code in `last_issue`; a failure sets `tax_state` `failed` and emits `invoicing.tax.failed`. No notification is sent for it.
++
++### The transaction record
++
++`invoicing.tax_record` runs on `invoicing.tax.posted` (feature `core`, account class `settles`: a posting is reported also after the feature was switched off or the workspace stopped paying). For an invoice it calls `recordTransaction` with the document id as the reference and stores the answer in `tax_transaction_ref`; for a credit note it calls `reverseTransaction` on the invoice's transaction, at the account the invoice was posted with (`tax_account_ref`), whole when nothing was credited before and every line is taken whole, else per line. The recording names the day of the posting in the company's time zone; a day the provider refuses is left out. A reversal takes no day. No answer (the job waits 15 s) means the event comes again, for up to 10 days; a refusal, 10 days, or a document that lacks what is needed makes a failed job with a code.
++
++### Credit notes
++
++A credit note asks nobody. `computeProviderCredit` takes the tax of the invoice's stored rows back (`creditProviderInvoice`): per line and jurisdiction, never more than is left, with the invoice's exchange rate, ship-to and codes. It works while the provider is down and after the feature was switched off. Nets are rounded per line, so equal parts of a discounted line can leave or exceed a cent: more is refused (`credit_exceeds_line`), less is credited later with a price of its own.
++
++### Rows and totals
++
++A provider invoice stores one row in `tenant.rt_invoice_tax` per line and jurisdiction (`line_id`, `jurisdiction_level`, `jurisdiction_region`, `jurisdiction_name`, `jurisdiction_code`, `taxability_reason`); a line without tax has a row with no level. `jurisdictionTotals` (`us-tax/totals.ts`) sums them per jurisdiction, tax code and rate. A credit note's rows are positive amounts of their own, so a report subtracts them.
++
++### Tables, columns and who writes them
++
++| Where | What | Written by |
++| --- | --- | --- |
++| `rt_invoice` `buyer_line1`, `buyer_city`, `buyer_region`, `buyer_postal_code` (1540) | the ship-to | a person; posting fills the empty ones from the customer |
++| `rt_invoice.tax_state` (`none`, `waiting`, `failed`), `tax_calculation_ref`, `tax_account_ref` | state and references | posting, the wait and its end (system) |
++| `rt_invoice.tax_transaction_ref` | the provider's transaction | `invoicing.tax_record` (system) |
++| `rt_invoice_line.credits_line_id` | the line a credit note line takes back | the draft of a credit note, posting |
++| `rt_invoice_tax` six columns above | tax per jurisdiction | posting |
++| `tenant.invoicing_tax_waits` (1541, 1544) | waiting drafts; no `DELETE` | `tax-waits.ts` only |
++| `tenant.tax_provider_accounts` (1542, 1543) | one account per company; an empty one is what a restore leaves | `finance.taxProvider.set` |
++
++The guard triggers of 1540 keep the new columns of a posted row unchanged, except `tax_state` and `tax_transaction_ref`.
++
++**What the portal and a public link never show:** `tax_state`, `tax_calculation_ref`, `tax_account_ref`, `tax_transaction_ref`. Their columns are marked `internal` in `typed-tables.ts` and `portalPolicy` hides them, also for filters, sorts, groups and formulas that read them.
++
++### The account
++
++`finance.taxProvider.get` and `finance.taxProvider.set` `{ legalEntityId, accountRef, expectedVersion }` (grant `customize`; only for a company whose pack is a provider's, else `not_provider_pack`). `set` takes any well-formed `acct_...`: the platform's key then asks that account. **An admin who knew another company's account could have tax calculated and recorded there.** This is accepted only while the feature is off for live workspaces (`docs/THREAT_MODEL.md`, UT-2). Before that, the account must come from the platform's own connection of that company, not from a typed id; no command or track does that today.
++
++### Quotes and their limits
++
++`finance.taxQuotesPerDay` (2,000 per workspace) and `finance.taxQuotesPerPersonPerDay` (200 per person), per UTC day, counted right before the call: `too_many`, `too_many_person` at `quote`. Each counted quote writes an audit row `invoicing.document.tax_quote`; Settings, Usage shows the number and who asked. A posting is never counted as a quote. A person's postings that asked the provider and posted nothing end at their daily number too (at least 20), counted apart, without an audit row (`docs/RUNBOOK.md`, "Sales tax of US invoices (track T15U)").
++
++### Refusal codes
++
++| Code | Field | Means |
++| --- | --- | --- |
++| `tax_provider_off` | `legalEntityId` | the feature is off |
++| `invoicing_not_upgraded` | `legalEntityId` | the CRM template is older than the US fields |
++| `provider_account_missing` | `legalEntityId` | no account stored for the company |
++| `provider_unavailable` | `legalEntityId` | no answer and nobody a draft can wait for (staff, API key); on a quote: no answer |
++| `tax_facts_hidden` | `id` | a value the tax rests on is hidden from the caller |
++| `required`, `buyer_region_required`, `invalid_region`, `unknown_region`, `invalid_postal_code`, `invalid_country`, `puerto_rico_is_state`, `too_long` | the `buyer_*` field | the ship-to |
++| `invalid_address` | `buyer_postal_code` | the provider cannot place the address |
++| `provider_not_registered` | `lines.<id>` | the account does not collect tax there |
++| `tax_date_out_of_range` | `issue_date` | a tax date more than 31 days from today |
++| `provider_rejected` | `lines` | any other refusal of the provider |
++| `answer_mismatch` | `lines` | the answer does not fit the document |
++| `unknown_tax_class`, `regime_not_supported` | the line | the product's tax class, or a sale we cannot tax |
++| `negative_line`, `amount_not_supported`, `quantity_not_supported` | the line | a line the provider cannot take |
++| `too_many_lines` | `lines` | more than 100 lines for the provider, or more than 1,000 lines |
++| `credit_line_unknown`, `credit_exceeds_line`, `credit_exceeds`, `credit_mismatch` | the line or `total` | a credit note that takes back what is not there |
++| `too_many`, `too_many_person` | `quote` | the day's cap |
++
++A `stale_version` conflict means the draft, its customer, a product or a registration changed while the provider was asked, or the total is not the one sent.
++
++### For later tracks
++
++- **T15R (report of tax due):** read `rt_invoice_tax` through the caller's store (never SQL of its own) and sum with `jurisdictionTotals`; subtract the rows of credit notes; group by the invoice's issue date.
++- **T15N (nexus):** not every sale has a jurisdiction: read the invoice's state from `buyer_region` of the posted invoice, not from the tax rows.
++- **T15S (printing and sending):** print the stored rows of a posted document and their `jurisdictionTotals`; never ask the provider.
++- **T15W (workflow step):** call `postInvoice(ctx, input, { principal })` with the role the run acts as, or the user; `{ status: 'waiting_tax_provider' }` is a success whose output says so, not a failure. There is no step `invoicing.post` in the code yet.
++- **The invoice page (TUI11):** quote first and send that total as `expectedTotal`; show a waiting draft as waiting, never as posted. A refused posting can be `too_many_person` too: show it with `invoicing:issue.too_many_person`, not with the text of the quote, which says the invoice can still be posted.
+diff --git a/docs/BUILD_REPORT.md b/docs/BUILD_REPORT.md
+index 1b4600bb70..e80680a25b 100644
+--- a/docs/BUILD_REPORT.md
++++ b/docs/BUILD_REPORT.md
+@@ -9741,3 +9741,68 @@ for a tenant without advertising money). Before `advertising.funds` is switched
+ events (TADY-2) and the run in Stripe's test mode (TADY-6) of `docs/HUMAN_TODO.md`.
+ 
+ Frozen clauses changed: none.
++
++## Final build, track T15U
++
++Track T15U built US sales tax on invoices: a US company's invoice gets its tax from a tax provider (Stripe Tax behind the adapter of track T15P), line by line and jurisdiction by jurisdiction; while the provider does not answer the invoice waits as a draft and is posted by itself; credit notes take the invoice's own tax back; each posted document is reported to the provider. No screen. The feature `finance.tax_provider` is off and in no plan, and must stay off for live workspaces until an onboarding ties the account to the workspace (`docs/HUMAN_TODO.md`, T15U-1). Design: `docs/ARCHITECTURE.md`, "US sales tax on invoices (track T15U)".
++
++| Step | Title | Status |
++| --- | --- | --- |
++| T15US01 | Tables for waiting drafts and provider accounts | done |
++| T15US02 | The pure rules of US tax | done |
++| T15US03 | The store of waiting drafts | done |
++| T15US04 | The company's tax-provider account | done |
++| T15US04a, T15US04b, T15US04c | Amounts and keys; the run over due waits; recording and reversal as pure logic | done |
++| T15US05, T15US05a | Columns and template fields; the dispatcher leaves out a job a workspace has off | done |
++| T15US06 | The engine that asks the provider | done |
++| T15US07 | Posting, waiting drafts, the hook | done |
++| T15US08 | The retry job | done |
++| T15US09 | Credit notes | done |
++| T15US10 | The transaction record | done |
++| T15US11 | Drafts, quotes and their cap | done |
++| T15US12 | Isolation and permission cases; the portal hides the provider's fields | done |
++| T15US13 | Attack pass | done |
++| T15US14 | The whole walk through the API | done |
++| T15US15 | Acceptance | TO FILL: T15US15 status |
++| T15US16 | Documents | done |
++
++Each step from T15US01 to T15US14 has an independent review (`autobuild/reports/T15US*.review.md`), and the whole track a required review (`autobuild/reports/T15U-required-review.md`), which found one MUST (a posting that posted nothing could ask the paid provider without end) and repaired it.
++
++Requirements of `autobuild/specs/T15U/SPEC.md`, "proof" being tests under `packages/server/test/invoicing/us-tax/` unless a path is given:
++
++| Requirement | Status | Proof |
++| --- | --- | --- |
++| Q15.130 Tables and columns | met | `packages/db/test/tenant/us-tax-tables.test.ts`, the guard cases of the client role |
++| Q15.131 Template fields | met | `packages/server/test/crm-template.test.ts`, `packages/config/test/templates/crm-us-tax-upgrade.test.ts` |
++| Q15.132 Provider engine | met against the fake | `engine.test.ts`, `rules/`, `harden.test.ts` |
++| Q15.133 Posting | met | `post.test.ts`, `waits.test.ts` |
++| Q15.134 Retry job | met, as `invoicing.tax_retry` | `retry.test.ts`, `tax-wait-run.test.ts` |
++| Q15.135 Transactions | met against the fake, as `invoicing.tax_record` | `record.test.ts`, `tax-transaction.test.ts` |
++| Q15.136 Provider account | met | `packages/server/test/finance/tax-provider.test.ts` |
++| Q15.137 Drafts and quotes | met, with a procedure `quote` | `calculate.test.ts` |
++| Q15.138 Workflows | left to T15W | no step `invoicing.post` exists |
++| Q15.139 Isolation and permissions | met | `packages/server/test/isolation/part-15-us-tax.test.ts`, `packages/permissions/test/matrix/part-15-us-tax.test.ts` |
++| Q15.140 Documents | met | this section, `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md` |
++
++Differences from the spec: the feature key is `finance.tax_provider` and the jobs are `invoicing.tax_retry` and `invoicing.tax_record` (capitals are not allowed); quoting is its own procedure, not an input of `calculate`; the transaction record starts on an event of its own, `invoicing.tax.posted`; a cap per person and one for postings that posted nothing were added.
++
++KPI readings, to come from the acceptance run:
++
++| Reading | Command | Result |
++| --- | --- | --- |
++| KU1-T15U | `node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing --reporter=json --outputFile=.tmp/t15u-invoicing.json`, then `node autobuild/steps/t15u-checks.mjs ku1 .tmp/t15u-invoicing.json 60` | TO FILL: T15US15 KU1-T15U |
++| KI2-T15U | the same run | TO FILL: T15US15 KI2-T15U |
++| Full verify | `pnpm verify` | TO FILL: T15US15 verify |
++| Isolation | `pnpm accept:run --only kpi:k1 --strict` | TO FILL: T15US15 K1 |
++| Permission matrix | `pnpm accept:run --only kpi:k2 --strict` | TO FILL: T15US15 K2 |
++| Upgrade under load, migrations 1540 to 1544 | `pnpm accept:run --only kpi:k4 --strict` | TO FILL: T15US15 K4 |
++| Navigation and shell | `pnpm accept:run --only kpi:k6 --strict` | TO FILL: T15US15 K6 |
++| Browser suites | `pnpm accept:run --only test:a11y --strict`, `node autobuild/steps/t15u-checks.mjs e2e` | TO FILL: T15US15 a11y and e2e |
++
++Not verified:
++
++- No call to Stripe was made. Everything runs against the fake and recorded answers (items 9.T15P-2 and 9.T15P-3).
++- TO FILL: T15US15 any suite stopped on time only (K1 took 250 to 290 s on this container against 240 s inside `accept:run`).
++- No restored workspace was tried with the two restore queries of the runbook.
++
++Deploy: TO FILL: T15US15 the Deploy line (feature off; T15P's variables; migrations 1540 to 1544 before the app, on the tenant databases of both deployments).
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 662b1696cd..efe0c867c1 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18995,3 +18995,4 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - T15US14: finance makes the products and posts, sales makes the customers and the drafts, as the template's roles allow; sales may not make a product, finance not a customer. The second requester is a member with the role `finance` whose role the admin takes away. That the API stops answering them is not asked: it follows within 30 seconds (permissions.md §7.5), while the retry reads the roles afresh.
+ - T15US14: the later runs of `invoicing.tax_retry` and `invoicing.tax_record` are given to the real runner as the queue would, with the clock of the jobs moved on. The row of a schedule in `jobs.schedules` is shared by all test files, so a second file that claims it could take the turn of `retry.test.ts`, which proves the schedule itself.
+ - T15U: T15US08 to T15US14, each built and independently reviewed, go onto the branch together and share one whole run on the commit that holds them all (board orders 159 and 1123, and chain A on 30 December, 12:04 UTC: no run of a track on GitHub before bundle 15 is in main). Each step then closes through its own gates on exactly that code; `verified` of `autobuild/steps/t15u-checks.mjs` compares the tree. No check, case or review is left out.
++- T15US16: documents only. The sentences of the documents that track T15I made untrue are left to its documents step (the T15D sentence "No procedure posts a document yet"); those that say T15U is not built were corrected. Names are those of the code (`invoicing.tax_retry`, `invoicing.tax_record`, `finance.tax_provider`), and the readings of T15US15 are left as `TO FILL` lines.
+diff --git a/docs/HUMAN_TODO.md b/docs/HUMAN_TODO.md
+index 7f1a8e7e10..1d0a14dd14 100644
+--- a/docs/HUMAN_TODO.md
++++ b/docs/HUMAN_TODO.md
+@@ -2192,3 +2192,15 @@ TAS5-2 (Claude, after TAS5-1) **A worker stopped during the send.** Repeat TAS5-
+ 
+ TAS5-3 (Claude, before `assistant.share` is switched on for a customer) **A link on real telephones.** On the test tenant open the link of a real mail on an iPhone and on an Android telephone, signed out, as a colleague with fewer rights than the sender. Then take it back. Look also whether TAS7 has put the form beside the assistant's screens: without it nobody can begin a share in the app, and the feature stays in no plan.
+    - Confirm: the sign-in appears, then the screen without what the colleague may not see; after it is taken back it does not open; TAS7's form is there.
++
++## US sales tax on invoices (track T15U)
++
++Nothing here is needed to merge or deploy: the feature `finance.tax_provider` is off for every workspace. The order is: 9.T15P-1, then 9.T15P-2 (Claude's live check), then the variable under section 5.1, then T15U-1, then T15U-2.
++
++T15U-1 (**owner: a condition, before `finance.tax_provider` is given to any live workspace**) **Do not let a customer use US sales tax yet.** Today a workspace's admin types the number of a Stripe account (`acct_...`) and the software believes it. Somebody who knew another company's number could have tax calculated and recorded in that company's account. What must exist first: the account number comes from a connection the platform makes itself for that company, so that nobody can type another one. That is not built and no work track is planned for it; when you want US customers, tell Claude Code to plan it. Cost: build time only. If the feature is given without it, one customer's figures can land in another customer's Stripe account.
++   - Confirm: the onboarding is in `main`, and Claude Code says the typed number is gone.
++
++T15U-2 (**owner, for each US customer, after T15U-1**) **The customer prepares their Stripe account for tax.** Tell each US customer: in their own Stripe account, switch on Stripe Tax and add a registration for every state where their company holds a `us_sales_tax` registration in the software (the same states, no fewer). In Stripe's dashboard that is under Tax, Registrations (from memory; the menu may have moved). Then connect that account to the workspace (the way built today is the typed number of T15U-1; the real connection comes with it). Cost: Stripe charges for Stripe Tax; the build did not check the price or who is billed, so read stripe.com/tax before you promise anything. If it is not done: invoices to that state are refused ("The account at the tax service has no registration for the state of the buyer"), and without an account nothing with tax can be posted.
++   - Confirm: one test invoice of the customer posts with tax.
++
++T15U-3 (**owner**, order only) **Which steps of track T15P come first.** Item 9.T15P-1 (the Connect platform profile in your Stripe account) is yours; 12.TWS9-1 uses the same profile, so fill it in once. Items 9.T15P-2 and 9.T15P-3 and the variable under section 5.1 are Claude's, with the key already stored (`docs/ACCOUNTS.md`); you give no key again. Cost: none. If 9.T15P-1 is not done, the live check cannot run and no US customer can be set up.
+diff --git a/docs/RUNBOOK.md b/docs/RUNBOOK.md
+index 64c95afc39..35e51dfde2 100644
+--- a/docs/RUNBOOK.md
++++ b/docs/RUNBOOK.md
+@@ -4290,7 +4290,7 @@ after it was due, and is then sent again with `webhooks.redeliver`.
+ 
+ The tax-provider adapter (`docs/ARCHITECTURE.md`, "Tax-provider adapter (track T15P)") asks Stripe Tax for the tax of a US invoice. When it cannot answer, it answers `unavailable`, and the invoice stays a draft: nothing is posted with a guessed rate (owner decision). T15U's job retries the invoice later.
+ 
+-**What you see.** Once T15U is built, posting an invoice answers `waiting_tax_provider` and the invoice stays a draft; it posts by itself on a later retry once the provider answers. Until T15U is built nothing calls the adapter.
++**What you see.** Posting an invoice answers `waiting_tax_provider` and the invoice stays a draft; it posts by itself on a later retry once the provider answers ("Sales tax of US invoices (track T15U)").
+ 
+ **What to check.**
+ 
+@@ -5585,3 +5585,108 @@ no link opens: `overrides.setFeature` opens again those that neither ended nor h
+ 
+ A shut workspace answers `TENANT_LOCKED`, a moving one `TENANT_MOVING` and a limit `RATE_LIMITED`; none of
+ these means the link ended.
++
++## Sales tax of US invoices (track T15U)
++
++How it works: `docs/ARCHITECTURE.md`, "US sales tax on invoices (track T15U)". Posting itself: "Invoices (track T15I)".
++
++**Do not switch `finance.tax_provider` on for a live workspace** before an onboarding exists that proves the Stripe account belongs to that workspace. Until then an admin could name somebody else's account (`docs/HUMAN_TODO.md`, T15U-1).
++
++The tenant queries below are run with the address of `erp_admin`, in the workspace's tenant database, after `select set_config('app.tenant_id', '<tenant id>', false);` (the tables force row security). Every one only reads.
++
++### Many drafts are waiting
++
++1. Look at the waits:
++
++```sql
++select document_id, legal_entity_id, state, last_issue, attempts, requested_at, next_attempt_at
++  from tenant.invoicing_tax_waits
++ where tenant_id = '<tenant id>' and state <> 'done'
++ order by state, next_attempt_at;
++```
++
++2. `waiting` with `last_issue` `provider_unavailable`: the provider does not answer. Follow "Tax provider down: US invoices wait as drafts (track T15P)". Nothing else is needed: the job `invoicing.tax_retry` posts each draft once the provider answers, at most 100 per workspace and run, every 5 minutes.
++3. A wait that is not tried: the workspace is not `active` or not paid, or `finance.tax_provider` or `invoicing.core` is off (the 14 days run on all the same), or no worker runs the schedule ("When the scheduled job stops").
++4. A person can stop a wait by editing or deleting the draft: the next attempt ends it (`changed`, `deleted`) and posts nothing. There is no command that cancels one.
++
++### A wait that failed
++
++The invoice shows `tax_state` `failed` and stays a draft; nobody is told by a message. `last_issue` of its wait names why. In every case the person looks at the draft, corrects what is wrong and posts again (a new command; the earlier wait does not stand in the way).
++
++| `last_issue` | What happened | What to do |
++| --- | --- | --- |
++| `not_allowed` | who asked left, or may no longer post this invoice | somebody who may posts it |
++| `total_changed` | the tax or the total is not the one the poster saw | quote again, then post |
++| `exhausted` | 48 attempts or 14 days without an answer | first find out why the provider did not answer |
++| `command_used` | a restore brought a draft back whose posting had run | check what the provider holds (below), then post |
++| `period_locked` | the period was closed meanwhile | change the date, or reopen the period ("Reopen a locked period (track T15D)") |
++| `tax_date_out_of_range` | the date is more than 31 days from today | change the issue or delivery date |
++| `tax_facts_hidden`, `hidden_field` | the poster cannot see something the tax rests on | see below |
++| `provider_account_missing` | no account for the company | see below |
++| `internal_error` | an attempt threw twice and the document could not be written | Claude Code reads the log line of `invoicing.tax_retry` |
++| any other code | the refusal a posting would give (`docs/ARCHITECTURE.md`, "Refusal codes") | correct what it names |
++
++### `tax_facts_hidden`: who can post instead
++
++A member whose rules hide the ship-to fields of the invoice or the customer's address, the customer's tax exemption, a product's tax class or (where it decides) the VAT number. No role of the CRM template hides them; a workspace's own field rules can. Somebody who sees all of them and has the action `post` posts it, for example an admin.
++
++### The account of a company is missing or wrong
++
++1. `finance.taxProvider.get { legalEntityId }` shows the stored account and `version`; `finance.taxProvider.set { legalEntityId, accountRef, expectedVersion }` writes it (grant `customize`, feature on). There is no screen yet.
++2. `provider_account_missing`: none is stored (also after a restore that left the row empty).
++3. `provider_rejected` on every invoice of a company: check the account id at Stripe (the account exists, the platform may use it, Stripe Tax is on). `provider_not_registered`: the account has no registration for the buyer's state.
++4. A change of the account does not move posted invoices: their credit notes are reversed at the account they were posted with.
++
++### A failed `invoicing.tax_record`
++
++The invoice or credit note **is posted**; only the report to the provider is missing.
++
++1. Find it: staff app, Operations, "Failed jobs", job `invoicing.tax_record`, with the workspace and a code.
++2. Codes: `provider_unavailable` (10 days without an answer); `invoice_not_recorded` (a credit note whose invoice was never recorded: repair the invoice's job first); `reference_reused` or `already_reversed` (the provider has it already, see 3); `account_missing`, `document_incomplete` (the document lacks a reference or a field was taken away); any other code is the provider's refusal.
++3. **Do not simply press Retry more than a day after the first try.** Stripe forgets an `Idempotency-Key` after about a day and a reference must be unique, so if the lost first call did create the transaction, the repeat is refused `reference_reused` and nothing is created twice, but nothing is stored either. First look in the company's Stripe account for a transaction whose reference is the document's id. If there is none, Retry. If there is one, the books and the provider agree; the invoice keeps an empty reference and there is no command that types it in, so give it to Claude Code (a later credit note of it would fail `invoice_not_recorded`).
++4. A failed job can be retried until its event is removed, 14 days after the posting; after that Retry answers that the event no longer exists.
++5. A credit note told late counts at Stripe in the month it is told (a reversal names no day). After an outage over the end of a month, compare the month's posted US credit notes with Stripe's report. Per-line rounding can differ by the smallest unit of the currency between Stripe and the books for partial reversals.
++
++### The day's limits on questions
++
++"You have asked the tax service as often as one person may today" is `finance.taxQuotesPerPersonPerDay` (200); for the whole workspace `finance.taxQuotesPerDay` (2,000). Staff raise either in the plan, or for one workspace with `overrides.setLimit` (permission `plans.write`). Days are UTC. Settings, Usage names who asked how often today.
++
++A person's **postings** that asked the provider and posted nothing (another total, a closed period, a draft changed meanwhile) also end at that person's daily number (at least 20). These are not in Settings, Usage and leave no audit row. On the platform database, as `erp_migrator`:
++
++```sql
++select asked.identifier, asked.value::int - coalesce(back.value::int, 0) as posted_nothing
++  from auth.verification asked
++  left join auth.verification back
++    on back.identifier = replace(asked.identifier, 'tax-post-asked-of:', 'tax-post-given-back-of:')
++ where asked.identifier like 'rate-limit:tax-post-asked-of:<tenant id>:%' and asked.expires_at > now();
++```
++
++The part after the tenant id is the member's (or staff member's) id and the day. Raising `finance.taxQuotesPerPersonPerDay` raises this cap too.
++
++### Switching the feature off and on
++
++1. `overrides.setFeature { tenantId, key: "finance.tax_provider", enabled: false }` (permission `plans.write`; the change shows within 30 seconds).
++2. Off: a US draft cannot be posted, quoted or computed with tax (`tax_provider_off`); nothing is retried. Credit notes of posted US invoices still post, and `invoicing.tax_record` still reports what was posted.
++3. Waiting drafts stay, and their 14 days run on. Switching on again tries each due wait at least once: **a draft that waited long can post then**, if the provider answers and nothing on it changed. Edit a draft beforehand if it should not.
++
++### After a tenant restore
++
++Two things do not show by themselves (staff only). Both queries were run on a test workspace, neither on a restored one.
++
++1. An invoice posted before the restore point and recorded after it keeps an empty reference, and its event stays done. A later credit note of it fails after 10 days. (Young ones may simply be on their way; a credit note that takes back nothing the provider taxed is listed too.)
++
++```sql
++select d.id, d.kind, d.number, d.posted_at from tenant.rt_invoice d
++  left join tenant.rt_invoice i on i.tenant_id = d.tenant_id and i.id = d.credits_id
++ where d.tenant_id = '<tenant id>' and d.status <> 'draft' and d.tax_transaction_ref is null
++   and coalesce(d.tax_calculation_ref, i.tax_calculation_ref) is not null;
++```
++
++2. What the provider holds of documents the restore took back is told by the audit log only:
++
++```sql
++select a.object_id, a.request_id from tenant.audit_log_v2 a
++  left join tenant.rt_invoice d on d.tenant_id = a.tenant_id and d.id::text = a.object_id
++ where a.tenant_id = '<tenant id>' and a.action = 'invoicing.document.tax_transaction'
++   and (d.id is null or d.status = 'draft' or d.deleted_at is not null);
++```
