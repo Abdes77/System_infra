@@ -25320,7 +25320,7 @@
    }
   },
   "packages/ads-text/test/hardening.test.ts": {
-   "tests": 323,
+   "tests": 418,
    "skipped": 0,
    "names": {
     "letters that only look right > \"Frее estimates\" is price_unproven": [
@@ -26614,6 +26614,386 @@
     "100,000 characters within 200 ms > is more than any platform takes": [
      1,
      0
+    ],
+    "100,000 characters within 200 ms > the work of letters of another script is within the limit": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > the work of fractions is within the limit": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > the count finds a check that does all twice": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > the count finds an expression that goes back": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a man and a joiner, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a man and a joiner, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > letters of another script, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > letters of another script, in a primary…": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > full-width letters, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > full-width letters, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > small capitals, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > small capitals, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a letter with 29 marks, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a letter with 29 marks, in a primary te…": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > marks alone, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > marks alone, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > zero-width characters, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > zero-width characters, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > direction characters, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > direction characters, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > soft hyphens, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > soft hyphens, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > halves of a pair, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > halves of a pair, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > spaced words, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > spaced words, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > dotted words, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > dotted words, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > words between capitals, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > words between capitals, in a primary te…": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a letter drawn out, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a letter drawn out, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > capitals, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > capitals, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > signs for letters, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > signs for letters, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > currency signs, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > currency signs, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > prices, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > prices, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > prices with a unit, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > prices with a unit, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > digits, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > digits, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > digits with spaces, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > digits with spaces, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > fractions, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > fractions, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > written fractions, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > written fractions, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > digits of another script, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > digits of another script, in a primary …": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a letter of eighteen, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a letter of eighteen, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > Roman numerals, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > Roman numerals, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > phone numbers, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > phone numbers, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > letters in phone numbers, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > letters in phone numbers, in a primary …": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > spoken digits, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > spoken digits, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > domains, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > domains, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > full stops, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > full stops, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > one letter and a full stop, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > one letter and a full stop, in a primar…": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > spoken domains, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > spoken domains, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > handles, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > handles, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > exclamation marks, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > exclamation marks, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > asterisks, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > asterisks, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > emoji, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > emoji, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > pictures for words, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > pictures for words, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a sign that is four letters, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a sign that is four letters, in a prima…": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > flags, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > flags, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > keycaps, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > keycaps, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > line breaks, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > line breaks, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > chat words, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > chat words, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > words of a claim, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > words of a claim, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > the beginning of many phrases, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > the beginning of many phrases, in a pri…": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > the count finds typed arrays that grow by little and are copied": [
+     1,
+     0
     ]
    }
   },
@@ -27202,7 +27582,7 @@
    }
   },
   "packages/ads-text/test/speed-growth.test.ts": {
-   "tests": 14,
+   "tests": 16,
    "skipped": 0,
    "names": {
     "signs for letters: a description of twice the length takes twice the time": [
@@ -27258,6 +27638,14 @@
      0
     ],
     "every sign read as a letter is one unit, and so is every letter it stands for": [
+     1,
+     0
+    ],
+    "the work for twice the length is twice the work": [
+     1,
+     0
+    ],
+    "the count finds work that grows faster": [
      1,
      0
     ]
@@ -29488,7 +29876,7 @@
    }
   },
   "packages/ads-wire-google/test/attacks.test.ts": {
-   "tests": 41,
+   "tests": 49,
    "skipped": 0,
    "names": {
     "attacks: another account > attack: hostile values at every place of every input and of the context": [
@@ -29652,6 +30040,38 @@
      0
     ],
     "attacks: determinism > attack: a campaign has only what its own input says, after others were built": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: each member of every answer fixture replaced in turn, other lists": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: each member of every answer fixture replaced in turn, all others": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: a huge answer holds the server up: errors without a place": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: a huge answer holds the server up: errors of one keyword": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: a huge answer holds the server up: errors of a link": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: a huge answer holds the server up: a long message": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: a huge answer holds the server up: 10,000 leads": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: a huge answer holds the server up: 10,000 days of figures": [
      1,
      0
     ]
@@ -47290,7 +47710,7 @@
    }
   },
   "packages/ads-wire-linkedin/test/results-generated.test.ts": {
-   "tests": 4,
+   "tests": 5,
    "skipped": 0,
    "names": {
     "the search finds a plain value in each form": [
@@ -47306,6 +47726,10 @@
      0
     ],
     "no exception holds one": [
+     1,
+     0
+    ],
+    "no answer read holds one, whatever LinkedIn repeats: 408, 422 and 500": [
      1,
      0
     ]
@@ -193148,7 +193572,7 @@
    }
   },
   "packages/intake-docs/test/hostile.test.ts": {
-   "tests": 50,
+   "tests": 51,
    "skipped": 0,
    "names": {
     "an attack > PDF: 10 million text operators on a page": [
@@ -193348,6 +193772,10 @@
      0
     ],
     "a document of the kind an attack is made of > a text longer than one piece comes whole, whatever stands where it is cut": [
+     1,
+     0
+    ],
+    "an attack > PDF: 2 million lines, drawn without a clock": [
      1,
      0
     ]
@@ -589707,6 +590135,136 @@
     ]
    }
   },
+  "tools/test/work.test.ts": {
+   "tests": 31,
+   "skipped": 0,
+   "names": {
+    "the matcher of the work counter > /a$/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /['’]?s$/u finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /\\p{Ps}$/u finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /ab?$/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /a(?:$|c)/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /a\\b/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /a(?=b)/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /a(?!b)/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /(?<=xa)b/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /(?<!\\d[-.]?)\\d+%/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /(?=(ab))\\1/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /(?=(a+))\\1b/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /(?<=(a|b))\\1/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /([.-])x(?:\\1x)*/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /([ab])\\1+/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /😀+x/u finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /😀+x/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /\\ud83d\\ude00+x/u finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /[^a]b/u finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /^(?:\\p{RGI_Emoji}|a)+$/v finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > counts a way back over pairs as one over single characters": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /(?:(a)|b)*\\1/": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /(?:(?=(a))a|b)*\\1/": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /(?<=\\1(a))b/": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /(a)\\1/i": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /(?<one>a)/": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /a.c/s": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /[[a-c]--[b]]/v": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /[\\p{RGI_Emoji}]/v": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /[a\\q{bc}]/v": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /\\p{Basic_Emoji}/v": [
+     1,
+     0
+    ]
+   }
+  },
   "tools/uptime/monitors.test.ts": {
    "tests": 4,
    "skipped": 0,
@@ -589730,6 +590288,6 @@
    }
   }
  },
- "tests": 146909,
+ "tests": 147047,
  "skipped": 89
 }

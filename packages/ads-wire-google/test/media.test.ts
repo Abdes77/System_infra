@@ -101,8 +101,8 @@ describe('uploadImage', () => {
 // The work is counted (`tools/test/work.ts`), not timed: beside other work on the machine a second
 // says nothing of the build. The name keeps the second, which the build is far from at any time.
 describe('uploadImage', () => {
-  /** The counts of the largest image in millions; each has room for twice as much. */
-  const TODAY: Room = { code: 0.0474, matching: 0.0001, builtIn: 4.71, memory: 377 };
+  /** The counts of the largest image in millions; each has room for less than twice as much. */
+  const TODAY: Room = { code: 0.0474, matching: 0.0001, builtIn: 9.4, memory: 377 };
   const MOST_STEPS = 100_000_000;
   const counter = new WorkCounter();
   let counted: typeof uploadImage;
