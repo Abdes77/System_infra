@@ -4,7 +4,7 @@
 // `process.env` or another `env` object is seen by the next call.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type Env, loadDbEnv, platformUrlOf, tenantUrlOf } from '../src/env.ts';
+import { type Env, foreignDbUrls, loadDbEnv, platformUrlOf, tenantUrlOf } from '../src/env.ts';
 import { tenantPool } from '../src/tenant-db.ts';
 
 afterEach(() => {
@@ -137,5 +137,36 @@ describe('database URLs read by name', () => {
     expect(tenantUrlOf('admin', 'b', env)).toBe(u('atb'));
     env.PLATFORM_DATABASE_URL = u('p2');
     expect(platformUrlOf('admin', env)).toBe(u('p2'));
+  });
+});
+
+describe('foreignDbUrls', () => {
+  it('names the addresses of stronger roles and of the import, and none of the client', () => {
+    const foreign = [
+      'ADMIN_PLATFORM_DATABASE_URL',
+      'ADMIN_TENANT_DATABASE_URL',
+      'ADMIN_TENANT_DATABASE_URL_B',
+      'BACKUP_DATABASE_URL_NA1',
+      'DISPATCH_TENANT_DATABASE_URL',
+      'FINDER_IMPORT_DATABASE_URL',
+      'FINDER_KPI_DATABASE_URL',
+      'MIGRATOR_PLATFORM_DATABASE_URL',
+      'MIGRATOR_TENANT_DATABASE_URL_NA1',
+      'SWITCH_ADMIN_TENANT_DATABASE_URL_B',
+      'SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL',
+    ];
+    const own = [
+      'PLATFORM_DATABASE_URL',
+      'TENANT_DATABASE_URL',
+      'TENANT_DATABASE_URL_B',
+      'CLIENT_PLATFORM_DATABASE_URL',
+      'CLIENT_TENANT_DATABASE_URL_B',
+      'REPORTING_TENANT_DATABASE_URL',
+    ];
+    const env = Object.fromEntries([...own, ...foreign].map((name) => [name, u('x')]));
+    expect(foreignDbUrls(env)).toEqual(foreign);
+    expect(foreignDbUrls({ ...env, ...Object.fromEntries(foreign.map((n) => [n, ' '])) })).toEqual(
+      [],
+    );
   });
 });

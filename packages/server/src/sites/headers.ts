@@ -47,6 +47,9 @@ export function contentPolicy(
   }).join('; ');
 }
 
+/** What no page of a website may ask the browser for; the portal's `vercel.json` says the same. */
+const NO_DEVICES = 'camera=(), microphone=(), geolocation=()';
+
 /** The one header the network reads for itself; browsers never see it. */
 export const NETWORK_CACHE = 'Vercel-CDN-Cache-Control';
 
@@ -132,6 +135,7 @@ export function sealAnswer(
     headers.set('Content-Security-Policy', contentPolicy());
   }
   headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Permissions-Policy', NO_DEVICES);
   headers.set('Referrer-Policy', secretAddress ? 'no-referrer' : 'strict-origin-when-cross-origin');
   const sites = sitesDomain();
   const ours = sites !== '' && domainOf(hostname).endsWith(`.${sites}`);

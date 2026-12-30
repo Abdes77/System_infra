@@ -14,6 +14,7 @@ import {
   hostingRefusal,
   logDatabaseMismatch,
   TENANT_MOVING_RETRY_SECONDS,
+  wrongRegionRefusal,
 } from '../middleware/hosting.ts';
 import { reportError as defaultReporter, type ErrorReporter } from '../middleware/report.ts';
 import { NO_SCRIPT } from './addresses.ts';
@@ -115,7 +116,7 @@ export function createSiteApp(deps: SiteAppDeps): SiteApp {
     return requestId;
   };
 
-  /** The answer to an error of ours: always a 5xx, for the network then shows the page it has. */
+  /** The answer to an error of ours: a 5xx, for the network then shows the page it has. */
   function failed(error: unknown, c: Context): Response {
     if (error instanceof TenantBusyError) {
       return plainAnswer(503, { 'Retry-After': String(error.retryAfterSeconds) });
@@ -124,6 +125,8 @@ export function createSiteApp(deps: SiteAppDeps): SiteApp {
     if (hostingRefusal(error) !== null) {
       return plainAnswer(503, { 'Retry-After': String(TENANT_MOVING_RETRY_SECONDS) });
     }
+    // A tenant of another region is unknown here, also when only its database says so.
+    if (wrongRegionRefusal(error)) return notFound();
     logDatabaseMismatch(error);
     const requestId = report(error, c);
     return plainAnswer(isDbUnavailable(error) ? 503 : 500, { 'X-Request-Id': requestId });

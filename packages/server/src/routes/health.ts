@@ -12,15 +12,8 @@
 // or `503 {"status":"not_ready"}`; the holder of `CRON_SECRET` also gets the codes of the
 // verdict (`{"status":…,"codes":[…]}`). One evaluation of the facts (`health/facts.ts`) serves
 // the app for 15 s. Never cached by anyone else, never a tenant row, a secret or a variable name.
-import {
-  appRegion,
-  assertSafeDbRole,
-  isRegionalDeployment,
-  loadSecretKeys,
-  pingDb,
-  UnsafeDbRoleError,
-} from '@erp/db';
-import { settingsRefusal } from '../domain.ts';
+import { appRegion, assertSafeDbRole, pingDb, UnsafeDbRoleError } from '@erp/db';
+import { databaseKeysMissing, settingsRefusal } from '../domain.ts';
 import { gatherReadinessFacts } from '../health/facts.ts';
 import {
   createReadinessCache,
@@ -42,17 +35,6 @@ const connectionKey = (): string =>
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([name, value]) => `${name}=${value}`)
     .join('\n');
-
-/** Whether this regional deployment has no key that could open a credential of its databases. */
-function databaseKeysMissing(): boolean {
-  if (!isRegionalDeployment()) return false;
-  try {
-    return loadSecretKeys().length === 0;
-  } catch {
-    // Malformed: it opens nothing either. The error would name the entry; the reason is enough.
-    return true;
-  }
-}
 
 /** The health route with its own `ping` (default: `select 1` as the client role). */
 export function healthRouteWith(ping: () => Promise<void> = () => pingDb('client')): RouteModule {

@@ -175,6 +175,7 @@ async function isPlain404(answer: Response, name: string): Promise<void> {
     'cache-control',
     'content-security-policy',
     'content-type',
+    'permissions-policy',
     'referrer-policy',
     'strict-transport-security',
     ...(secret ? [] : ['vercel-cdn-cache-control']),

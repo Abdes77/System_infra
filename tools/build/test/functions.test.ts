@@ -5,18 +5,22 @@
 // (vercel.json merged with config.json the way `vercel build` merges them, with Vercel's own
 // @vercel/routing-utils) carries every header entry and the region exactly once, and the cron once
 // in the default build and not at all with CRON_MODE=external. The real client is not bundled here.
+// The websites (apps/site) have a case of their own: everything goes to the function, which sends
+// its headers itself, and a function that serves websites has their script and fonts beside it.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { getTransformedRoutes, mergeRoutes } from '@vercel/routing-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SITE_ASSET_FILES } from '../../../packages/server/src/sites/assets.ts';
 import {
   appCrons,
   buildFunctions,
   CRONS_FILE,
   FUNCTION_DIR,
   FUNCTION_EXTERNALS,
+  FUNCTION_FILES,
   HOSTED_ENTRY,
   hostedApps,
   isApiOnly,
@@ -25,6 +29,7 @@ import {
   resolveCronMode,
   VC_CONFIG,
 } from '../functions.mjs';
+import { buildSiteScripts } from '../site-script.mjs';
 
 type Route = {
   src?: string;
@@ -228,6 +233,48 @@ describe('buildFunctions on a temporary app', () => {
   });
 });
 
+describe('the files of the websites', () => {
+  const FILES = ['fonts/alexandria-arabic-wght.woff2', 'fonts/manrope-wght.woff2', 'site.js'];
+
+  it('are beside the bundle of an app that serves them: the script built, the fonts copied', async () => {
+    demoApp({ vite: false, cron: false });
+    const assets = JSON.stringify(join(repoRoot, 'packages/server/src/sites/assets.ts'));
+    put(
+      `apps/demo/${HOSTED_ENTRY}`,
+      [
+        `import { siteAssets } from ${assets};`,
+        'export default (_req: unknown, res: { end(text: string): void }): void => {',
+        '  const { script, fonts, missing } = siteAssets();',
+        '  res.end(JSON.stringify({ script: script?.hash, fonts: [...fonts.keys()], missing }));',
+        '};',
+        '',
+      ].join('\n'),
+    );
+    const out = await buildFunctions({ app: 'demo', root, functionsOnly: true, cronMode: '' });
+    const site = join(out.outDir, FUNCTION_DIR, 'site');
+    expect(Object.keys(out.files).sort()).toEqual(['function', 'site', 'vcConfig']);
+    expect([...(out.files.site ?? [])].sort()).toEqual(FILES.map((file) => join(site, file)));
+    expect(existsSync(join(out.outDir, FUNCTION_DIR, 'wasm'))).toBe(false);
+    const [script] = await buildSiteScripts({ root: repoRoot, write: false });
+    expect(readFileSync(join(site, 'site.js'))).toEqual(script?.contents);
+    for (const { file, source } of SITE_ASSET_FILES.filter((one) => one.file !== 'site.js')) {
+      expect(readFileSync(join(site, file)), file).toEqual(readFileSync(join(repoRoot, source)));
+    }
+  });
+
+  it('are the ones the server asks for, and an app without websites gets none', async () => {
+    const listed = FUNCTION_FILES.flatMap((entry) => ('site' in entry ? (entry.site ?? []) : []));
+    expect(listed.map(({ file }) => file).sort()).toEqual(FILES);
+    expect(SITE_ASSET_FILES.map(({ file }) => file).sort()).toEqual(FILES);
+    for (const { file, source } of listed.filter((one) => one.source !== undefined)) {
+      expect(SITE_ASSET_FILES).toContainEqual({ file, source });
+    }
+    demoApp({ vite: false, cron: false });
+    const out = await buildFunctions({ app: 'demo', root, functionsOnly: true, cronMode: '' });
+    expect(out.files.site).toBeUndefined();
+  });
+});
+
 /** What a deploy of `apps/<app>` applies: vercel.json and config.json, merged as `vercel build` does. */
 function effective(app: string, cronMode: string) {
   const vercel = JSON.parse(
@@ -261,7 +308,36 @@ describe('the real hosting projects', () => {
     expect(apps).toEqual(expect.arrayContaining(['client', 'admin', 'portal']));
   });
 
-  for (const app of hostedApps(repoRoot)) {
+  describe('apps/site', () => {
+    it('sends every address as it is to the function, after the filesystem', () => {
+      const { vercel, routes } = effective('site', '');
+      expect(vercel.rewrites).toEqual([{ source: '/(.*)', destination: '/api/index' }]);
+      const [filesystem, all, ...rest] = routes;
+      expect(filesystem).toEqual({ handle: 'filesystem' });
+      expect(rest).toEqual([]);
+      // Without a query: one that is added here would make every file of a page a 404.
+      expect(all?.dest).toBe('/api/index');
+      expect(`functions${all?.dest}.func`).toBe(FUNCTION_DIR);
+      for (const path of ['/', '/sv/legal', '/robots.txt', '/_s/i/x/480.webp', '/api/health']) {
+        expect(path, path).toMatch(new RegExp(all?.src ?? '-'));
+      }
+      expect(vercel.functions).toBeUndefined();
+      expect(vercel.buildCommand).toBe('node ../../tools/build/functions.mjs site');
+      expect(apps).toContain('site');
+      expect(isApiOnly(repoRoot, 'site')).toBe(true);
+      expect(existsSync(join(repoRoot, 'apps/site/api'))).toBe(false);
+    });
+
+    it('has the region fra1 once, no header rule, and no cron in either mode', () => {
+      const { vercel, routes, regions } = effective('site', '');
+      expect(regions).toEqual(['fra1']);
+      expect(vercel.headers).toBeUndefined();
+      expect(routes.filter(({ headers }) => headers !== undefined)).toEqual([]);
+      for (const mode of ['', 'external']) expect(effective('site', mode).crons).toEqual([]);
+    });
+  });
+
+  for (const app of hostedApps(repoRoot).filter((name) => name !== 'site')) {
     describe(`apps/${app}`, () => {
       it('applies every headers entry and the region fra1 exactly once', () => {
         const { vercel, routes, regions } = effective(app, '');

@@ -108,6 +108,9 @@ const ENTRY_FUNCTIONS = [
   'failEvent',
   // TS10AS04 (part 33): pure derivations of names and a hash from ids and a plan; no database.
   'fieldColumn',
+  // TWS1S08b: the names, never the values, of the database addresses in the environment that a
+  // process of the client's role has no use for; no database.
+  'foreignDbUrls',
   'generatedTableName',
   'getTenantDb',
   // TUP5S09 (Q47.14): a constant condition as text, for the readers of the log that leave out what

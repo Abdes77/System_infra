@@ -1,6 +1,7 @@
 // @erp/server/sites: the tenants' websites (track TWS1, docs/design/part-45.md). Which site a
 // hostname means, whether it may be shown, the server of its pages (`app.ts`) and of the addresses
-// under `/_s/` every site has (`routes.ts`, with the files of `assets.ts`), its names
+// under `/_s/` every site has (`routes.ts`, with the files of `assets.ts`), what its process
+// answers before them (`health.ts`), its names
 // (`domains.ts`), its pictures (`images.ts`), the one way to change it (`store.ts`), private links
 // to a version (`preview.ts`), and the seams other tracks use (`outcomes.ts`, `visitor.ts`,
 // `pick.ts`, `loaders.ts`, `erase.ts`), all set in `register.ts`. It loads nothing of the member
@@ -17,6 +18,17 @@ export {
   siteDomainsOn,
 } from './domains.ts';
 export { type ErasePerson, eraseSitePerson, onSitePersonErased } from './erase.ts';
+export {
+  FOREIGN_SECRETS,
+  foreignSecrets,
+  type SentMessage,
+  SITE_HEALTH_PATH,
+  SITE_SECRETS,
+  type SiteDatabase,
+  type SiteHealth,
+  siteEntry,
+  unreadable,
+} from './health.ts';
 export {
   dropSiteHost,
   isActiveSiteAddress,

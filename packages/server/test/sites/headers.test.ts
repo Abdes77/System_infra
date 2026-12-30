@@ -53,6 +53,7 @@ const CSP =
 /** On every answer of a site under `SITES_DOMAIN`. */
 const ALWAYS = {
   'content-security-policy': CSP,
+  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
   'referrer-policy': 'strict-origin-when-cross-origin',
   'strict-transport-security': 'max-age=31536000; includeSubDomains',
   'x-content-type-options': 'nosniff',

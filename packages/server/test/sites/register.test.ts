@@ -27,7 +27,7 @@ interface SeamProcess {
   loads: string;
 }
 
-/** The processes that need the seams. S08b adds apps/site. */
+/** The processes that need the seams. */
 const PROCESSES: readonly SeamProcess[] = [
   {
     name: 'apps/client',
@@ -45,6 +45,7 @@ const PROCESSES: readonly SeamProcess[] = [
     app: 'worker',
     loads: `(await import('./packages/server/src/jobs/index.ts')).registerServerJobs();`,
   },
+  { name: 'apps/site', app: 'site', loads: "await import('./apps/site/server/hosted.ts');" },
 ];
 
 /** The apps that touch no website: a new folder under apps/ is in this list or in the one above. */

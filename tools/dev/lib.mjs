@@ -9,7 +9,7 @@ import { parseEnv } from 'node:util';
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /**
- * client app, admin app, client API, admin API, the Stripe stand-in (tools/stripe-mock), the PDF
+ * client app, admin app, client API, admin API, portal API, the websites (apps/site), the Stripe stand-in (tools/stripe-mock), the PDF
  * renderer stand-in (tools/print/renderer.mjs), the identity provider stand-in (tools/idp-mock), the
  * router by region (tools/dev/region-router.mjs) and the North American client API behind it;
  * the staff workspace's app and API are started by tools/dev/workspace.mjs, not by the stack
@@ -20,6 +20,7 @@ export const PORTS = {
   clientApi: 3100,
   adminApi: 3101,
   portalApi: 3102,
+  siteApp: 3103,
   stripeMock: 12111,
   pdfRenderer: 3120,
   idpMock: 12112,
@@ -81,6 +82,32 @@ export function secretsEnv(name, env = process.env) {
  * for the client side: the admin API refuses to start with either (`adminKeysProblem`).
  */
 export const NO_CLIENT_KEYS = { TENANT_SECRETS_KEYS: '', ADS_MANAGER_PRIVATE_KEY: '' };
+
+/** The domain of the websites of a local stack; its names are `<name>.sites.localhost`. */
+export const LOCAL_SITES_DOMAIN = `sites.localhost:${PORTS.siteApp}`;
+
+/** What a local stack signs the tickets of public forms with when it is unset. Not a secret. */
+export const LOCAL_SITES_SIGNING_KEY = 'local-only-sites-signing-key-0123456789abcdef';
+
+const siteSecrets = join(root, 'packages', 'server', 'src', 'sites', 'secrets.json');
+/**
+ * What apps/site gets of `env`: no secret that does not belong there, for its health answer is a 503
+ * for each (packages/server/src/sites/health.ts) and a stack waits for a good one; of the database
+ * addresses only the client's, under their plain names as on the hosted project. Without a plain
+ * one and the migrator's a process takes the database of the target `dev` (`commandEnv` of @erp/db).
+ */
+export function siteEnv(env) {
+  const { refused } = JSON.parse(readFileSync(siteSecrets, 'utf8'));
+  const none = [
+    ...Object.values(refused).flat(),
+    ...Object.keys(env).filter((name) => /_DATABASE_URL(_|$)/.test(name)),
+  ];
+  return {
+    ...Object.fromEntries(none.map((name) => [name, ''])),
+    PLATFORM_DATABASE_URL: env.CLIENT_PLATFORM_DATABASE_URL,
+    TENANT_DATABASE_URL: env.CLIENT_TENANT_DATABASE_URL,
+  };
+}
 
 /** The variables of `.env.e2e` (the e2e target) or none (dev uses the local database defaults). */
 export function envFile(target) {

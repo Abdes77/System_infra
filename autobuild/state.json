@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T16:48:25Z",
   "runner": "01Mqro98ShsW5JcpgVULimLH",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS1S08b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "ef19f18a193896d5a8a8f353cac02b3b3acc3a53",
+    "issued": false,
+    "issued_at": "2026-12-30T06:37:33Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS1S01": {
       "status": "done",
@@ -90,7 +99,7 @@
     },
     "TWS1S08b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TWS1S09": {
       "status": "todo",
@@ -169,6 +178,5 @@
     "TWS1S13b"
   ],
   "watchdog": "trig_01J1i1Dav3FfqHP6aX54D4ZC",
-  "runner_started_at": "2026-12-23T16:48:29Z",
-  "reason": "main has to be merged before S08b (TUI08: settings.module.list)"
+  "runner_started_at": "2026-12-23T16:48:29Z"
 }

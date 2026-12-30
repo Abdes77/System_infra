@@ -6,6 +6,7 @@ const folders = [
   'apps/client',
   'apps/admin',
   'apps/portal',
+  'apps/site',
   'apps/worker',
   'apps/workspace',
   'packages/ads',
@@ -69,7 +70,8 @@ const folders = [
   'packages/workflow',
 ];
 
-const short = (f) => f.split('/')[1];
+// `@erp/site` is the package of the pages, so the app that serves them is `@erp/site-app`.
+const short = (f) => (f === 'apps/site' ? 'site-app' : f.split('/')[1]);
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Matches a module of folder `f`, whether unresolved (`@erp/db/id`) or resolved to a file.
@@ -310,6 +312,8 @@ const allowed = {
   'apps/client': [], // filled below
   'apps/admin': [], // filled below
   'apps/portal': [], // filled below
+  // The server of the tenants' websites (track TWS1): never the member API's contract or a screen.
+  'apps/site': [T('db'), T('server'), T('site')],
 };
 const staff = [
   'packages/blocks-staff',
@@ -323,6 +327,7 @@ const staff = [
 // folder is open to both until it is named.
 const serverOnly = [
   'apps/worker',
+  'apps/site',
   'apps/workspace',
   'packages/egress',
   'packages/einvoice',
@@ -392,6 +397,16 @@ for (const f of folders) {
 
 const fromPattern = (f) => (f.startsWith('apps/') ? `^${esc(f)}/` : `^${esc(f)}/(?!test/)`);
 
+/**
+ * Every module of the folders `closed`. The folder of `apps/site` has the name of another one's
+ * package, so it is named by itself.
+ */
+function closedTo(closed) {
+  const names = closed.map((t) => esc(short(t))).join('|');
+  const site = closed.includes('apps/site') ? '|^apps/site(/|$)' : '';
+  return `^(@erp|apps|packages)/(${names})(/|$)${site}`;
+}
+
 const forbidden = [];
 for (const f of folders) {
   const rules = new Map((allowed[f] ?? []).map(([t, o]) => [t, o]));
@@ -405,7 +420,7 @@ for (const f of folders) {
       comment: `${f} may not import these folders (ARCHITECTURE section 2)`,
       severity: 'error',
       from: { path: fromPattern(f) },
-      to: { path: `^(@erp|apps|packages)/(${closed.map((t) => esc(short(t))).join('|')})(/|$)` },
+      to: { path: closedTo(closed) },
     });
   }
   for (const t of folders) {
@@ -654,6 +669,16 @@ forbidden.push({
     'apps/portal may not import blocks-staff, api-contract-admin, server-admin, apps/admin or packages/builder',
   severity: 'error',
   from: { path: '^apps/portal/' },
+  to: { path: `^(${[...staff, 'packages/builder'].map(inFolder).join('|')})` },
+});
+
+// The website server answers strangers for every tenant at once: the same holds for it.
+forbidden.push({
+  name: 'site-reaches-staff',
+  comment:
+    'apps/site may not import blocks-staff, api-contract-admin, server-admin, apps/admin or packages/builder',
+  severity: 'error',
+  from: { path: '^apps/site/' },
   to: { path: `^(${[...staff, 'packages/builder'].map(inFolder).join('|')})` },
 });
 
