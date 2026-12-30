@@ -32,7 +32,11 @@ vi.mock('@erp/db', async (importOriginal) => {
     },
   };
 });
-/** Runs `fn` in one transaction of the admin role that leaves nothing behind. */
+/**
+ * Runs `fn` in one transaction of the admin role that leaves nothing behind. Who turns several
+ * switches in it turns `all` first, as packages/db/test/post-platform.test.ts does: in another order
+ * the two files can wait for each other in a ring.
+ */
 const rolledBack = (begin: string, fn: (tx: SqlRunner) => Promise<void>) =>
   withConn('admin', 'platform', async (c) => {
     await c.query(begin);
@@ -103,12 +107,12 @@ describe('posts.switch', () => {
         );
         return [row?.x, row?.every];
       };
+      await turn('all', true, quiet);
       expect(await turn('network:x', true, quiet)).toMatchObject({
         scope: 'network:x',
         tenantId: null,
         off: true,
       });
-      await turn('all', true, quiet);
       expect(await answers()).toEqual([true, true]);
       await turn('network:x', false, quiet);
       await turn('all', false, quiet);
@@ -181,7 +185,8 @@ describe('posts.status', () => {
 
   it('shows the switches in force with their names, and what is known of each network', async () => {
     await rolledBack('begin', async (tx) => {
-      await tx.query('delete from platform.post_switches');
+      await turn('all', true, quiet);
+      await tx.query(`delete from platform.post_switches where scope <> 'all'`);
       await tx.query('delete from platform.post_networks');
       await tx.query(
         `insert into platform.post_networks (network, configured, at)
@@ -191,7 +196,6 @@ describe('posts.status', () => {
       await turn(`tenant:${other}`, true, quiet);
       await turn('network:x', true, quiet);
       await turn('network:tiktok', false, quiet);
-      await turn('all', true, quiet);
       const { switches, networks } = await status();
       expect(switches.map((s) => s.scope)).toEqual([
         'all',
@@ -224,11 +228,14 @@ describe('posts.status', () => {
   });
 
   it('names who switched', async () => {
-    const [who] = await sql<{ id: string; name: string }>(
-      `select id::text as id, coalesce(nullif(name, ''), email) as name from staff."user" limit 1`,
-    );
-    if (!who) throw new Error('no staff member in the test database');
+    // Of its own, in the transaction: a fresh database has no staff member, and other files delete theirs.
+    const who = { id: newId(), name: 'Ada Example' };
     await rolledBack('begin', async (tx) => {
+      await tx.query(
+        `insert into staff."user" (id, name, email, created_at, updated_at)
+         values ($1::uuid, $2, $1::text || '@staff.test', now(), now())`,
+        [who.id, who.name],
+      );
       await tx.query(
         `insert into platform.post_switches (scope, tenant_id, off, reason, set_by)
          values ('tenant:' || $1::text, $1::uuid, true, 'off for a test', $2::uuid)
