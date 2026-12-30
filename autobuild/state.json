@@ -4,7 +4,14 @@
   "started_at": "2026-12-23T02:45:09Z",
   "runner": "016VpDmo9WGWiaf1V2PbLP4o",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15US08",
+    "phase": "build",
+    "attempt": 1,
+    "base": "40aa504c5e1229b38d0b3ebc1bc9a1a4ffb90d23",
+    "issued": true,
+    "issued_at": "2026-12-30T10:13:14Z"
+  },
   "steps": {
     "T15US01": {
       "status": "done",
@@ -74,7 +81,7 @@
     },
     "T15US08": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T15US09": {
       "status": "todo",

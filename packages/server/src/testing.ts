@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { FEATURE_KEYS } from '@erp/config';
 import { type DbTarget, getTenantDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, grantTenantFeature, withConn } from '@erp/db/testing';
+import { createTestTenant, grantTenantFeature, waitForLock, withConn } from '@erp/db/testing';
 import { readFakeInboxSince } from './adapters/email.ts';
 import { type ProviderEventStatus, signFakeEvent } from './adapters/email-provider.ts';
 import { type AppDeps, createApp } from './app.ts';
@@ -324,7 +324,7 @@ function clientOn(
 }
 
 /**
- * The key of the session advisory lock `withPlatformDesignPack` holds (`pg_advisory_lock`, int8):
+ * The key of the session advisory lock `withPlatformDesignPack` holds (`waitForLock`, int8):
  * every test that writes or asserts the platform's default design pack takes it, so two test
  * files running at once never see each other's row.
  */
@@ -348,7 +348,7 @@ export async function withPlatformDesignPack<T>(
   const held = designLockHeld.getStore();
   if (held) return swapPlatformDesignRow(held, pack, fn);
   return withConn('migrator', 'platform', async (c) => {
-    await c.query('select pg_advisory_lock($1::int8)', [PLATFORM_DESIGN_LOCK_KEY]);
+    await waitForLock(c, PLATFORM_DESIGN_LOCK_KEY);
     try {
       return await designLockHeld.run(c, () => swapPlatformDesignRow(c, pack, fn));
     } finally {
