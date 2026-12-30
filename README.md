@@ -1207,7 +1207,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-1. Pull request 324, TIMPUR, chain d. Deploy: nothing
+Empty.
 
 ## Who builds what
 
