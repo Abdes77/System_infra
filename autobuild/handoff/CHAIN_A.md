@@ -1,92 +1,46 @@
-# Chain A: hand-over before its pause (written 05:34 UTC, 24 December 2026)
+# Chain A, hand-over of 30 December 2026, 18:00 UTC
 
-The owner's 80 % rule is due at about 08:30 UTC; chain A is then away until Tuesday 29 December 16:00 UTC. Every track pushes, writes its hand-over and parks. The table was written again at 10:36 UTC; the details per track are in the last section and in the hand-over on each branch.
+Chain A rests until Tuesday 5 January 2027, 16:00 UTC (the owner's 80 percent rule, orders 995 and 1206). Every track below is pushed, stopped and released; its own hand-over is `autobuild/handoff/<TRACK>/HANDOVER.md` **on its branch**. Whoever takes one works on a copy (`<branch>-<chain letter>`), reads that file first and claims it.
 
-A track is continued on a copy of its branch by its own session's rules: `node autobuild/ab.mjs takeover`, then carry on. Order for whoever takes over: the screens first (TUI01 part A before all others: TUI02, TUI04, TUI10 wait for it), then tracks nearly finished, then the rest.
+## First: the lane
 
-| Track | Branch | Head | Steps done | Next step |
-| --- | --- | --- | --- | --- |
-| TUI01 | claude/final-build-tui01 | 7c5d249eb | 4 of 9 | TUI01S05 (todo) The buttons of a page, the main one above the bottom bar on the phone, |
-| TUI02 | claude/final-build-tui02 | c60056b79 | 5 of 26 | TUI02S04a (todo)  |
-| TUI04 | claude/final-build-tui04 | 39e22cfb6 | 4 of 23 | TUI04S04 (todo) Trigger forms, and whose rights a workflow runs with |
-| TUI10 | claude/final-build-tui10 | 6efd06208 | 6 of 21 | TUI10S07 (todo) E-mail block, and the inner print blocks for the builder |
-| TUI16 | claude/final-build-tui16 | 40166ccaa | 3 of 17 | TUI16S01 (todo)  |
-| TPO9 | claude/final-build-tpo9 | 15099cef5 | 12 of 14 | TPO9S09 (todo) Measuring |
-| TPO10 | claude/final-build-tpo10 | d343c16fc | 3 of 15 | TPO10S03 (todo) Errors |
-| TSI1-A | claude/final-build-tsi1-a | e55695406 | 4 of 16 | TSI1S06 (todo) Picking a version, and the record of what it did |
-| TAB2 | claude/final-build-tab2 | a1d5588d9 | 26 of 27 | TAB2S12 (todo) Acceptance and documents |
-| TAB3 | claude/final-build-tab3 | 3a404fee0 | 15 of 23 | TAB3S10a (todo) Staff procedures: modes, limits, start with confirmation, decide, undo |
-| TWS5 | claude/final-build-tws5 | d5c240799 | 15 of 17 | TWS5S15 (todo) Acceptance of the track |
-| TWS9 | claude/final-build-tws9 | 729bacfda | 19 of 22 | TWS9S10 (todo) Acceptance: the full runs and the readings |
-| TWS18 | claude/final-build-tws18 | 18d94bb5c | 16 of 25 | TWS18S07 (todo)  |
-| T20B | claude/final-build-t20b | fb4b23306 | see log | - |
-| TINB4 | claude/final-build-tinb4 | bdc306594 | 14 of 18 | TINB4S09 (todo) Hardening: attack cases, permission matrix, independent whole-track re |
-| TAS3 | claude/final-build-tas3 | d315e048d | 9 of 12 | TAS3S08 (todo) Harden, and the independent review of the track (before its gate: SPEC |
-| TAS5 | claude/final-build-tas5 | 752ef0414 | 11 of 29 | TAS5S02 (blocked)  |
-| TAS8 | claude/final-build-tas8 | 5904eda86 | 15 of 29 | TAS8S02 (blocked)  |
-| TS6B | claude/final-build-ts6b | 27a9b7a0b | 16 of 20 | TS6BS14 (todo) Repairs of the independent security review |
-| TS6C | claude/final-build-ts6c | dd8ffdab6 | see log | - |
-| TS6D | claude/final-build-ts6d | c674e675f | 17 of 35 | TS6DS09 (todo) Hooks, and moves to another region |
-| TS7B | claude/final-build-ts7b | b0c04a8bf | see log | - |
-| TS9B | claude/final-build-ts9b | 6cd198a34 | see log | - |
-| TS10B | claude/final-build-ts10b | b09468ae8 | 15 of 43 | TS10BS06 (todo)  |
-| TVSP2-B-A | claude/final-build-tvsp2-b-a | 486ce89d9 | see log | - |
-| TS7C | claude/final-build-ts7c | 997e97f15 | 9 of 21 | TS7CS02 (todo)  |
-| TEVL2 | claude/final-build-tevl2 | 435fd94de | 7 of 11 | TEVL2S06 (todo) Needs TINB4 in main: the lead assessment in the bot port |
-| TS9C | claude/final-build-ts9c | 16d96f87a | 2 of 14 | TS9CS02 (todo) TS9B merged: the later briefs against the merged code |
-| TS6E | claude/final-build-ts6e | 29b213dee | 2 of 15 | TS6ES03 (todo) After the merge: the contract of a record written back, and its histor |
-| TS10S | claude/final-build-ts10s | e26b078ff | 3 of 8 | TS10SS04 (todo) After TS10A is in main: the store on the two platform tables |
+1. **329, repair: the merge guard of `autobuild/ab.mjs`** (1162, 1199) and `webhooks.test.ts`; branch `claude/final-build-bundle-18-a`, head `5a5a9a9750`, on main 4695771d6c, deploy nothing. Land it when green: every track waits for it (TWS1 stands still). A track can take the file alone from commit `8e16c6c9d0` (`claude/keeper-ab-merge-a`). Three readings by a reviewer; the last small repair is the one they described and was not read again. One low point stays (2b in `autobuild/reports/KEEPERAB.review.md`).
+2. **291, TUI16** (the AI chat screens): finished, all 18 steps, no review owed, deploy nothing; head `f2e9848e3e` holds main 44b7b2e62c. GitHub's run 52801338475 was still going. Main 4695771d6c conflicts in seven files, lists and documents only; the pull request text says how to join each.
 
-"see log": the run is archived (its track is finished or closing).
+## Tracks, in the order of 372
 
-Ready, finished tracks that only chain A lands, after 29 December 16:00 UTC (order 278): 192 (TS7B; settle the time of `kpi:k1` first, it asks for 360 s; main in, `auth/instance.ts` read by a reviewer) and 196 (TVSP2; one merge of main, every new test file with its undo block). In main since the morning of 24 December: 182, 186, 188, 193, 199 (TS9B, T20B) and 202 (TAB1, T13B, T11F; main ad16bedf9). So these can go on: TS9C (TS9B), TAB2 and TAB3 (TAB1), TAS1 (T13B, with TAS8), T12H (T11F).
+| Track | Branch, head | Closed | What is next |
+| --- | --- | --- | --- |
+| TBLK1 | `claude/final-build-tblk1` 5dcae2d03d | 6 of 10, S07 complete and green on GitHub | review of S08 (its gate is green), S08 and S09 in one whole run, S10. TBLK2 to TBLK6 wait for it; TBLK2 can plan on this branch |
+| TUI01 | `claude/final-build-tui01-f-a` 0e435d06fc | 14 of 17 | GitHub's run 52800768187 on this head, then the closing |
+| TUI02 | `claude/final-build-tui02-e-a` 65863a67a2 | 12 of 25 | S09 is wip, S10 a reviewed patch |
+| TUI04 | `claude/final-build-tui04-d-e-f-a` efd880b1c1 | 23 of 28 | S16 as two patches, review unfinished |
+| TUI09 | `claude/final-build-tui09-e-a` d4f92199a8 | 17 of 21 | S16 built, run 52800527717; its gate uses GitHub's run only when main is in the head and it is green at the first try |
+| TUI10 | `claude/final-build-tui10-d-e-a` e9efcdc7fe | 21 of 24 | S18: whole verify and review; the rights review is owed |
+| TUI23 | `claude/final-build-tui23-a` 8b566f2c58 | 16 of 21 | review of S17; the Fable review is owed |
+| T15I | `claude/final-build-t15i-f-a` 7ae09d6857 | 26 of 30 | whole verify of T15IS17b (platform 4175), S18 to S20. **First landing in money**: T15U, T15N, T15R, TSAL2 and TWRK2 wait. The kinds of kept data: 1190 and 1205 |
+| T15U | `claude/final-build-t15u-f-a` 2c11317b26 | 18 of 20 | only after T15I is in main; nothing wakes it by itself |
+| T15N | `claude/final-build-t15n-f-a` | 5 of 13 | after T15U and T15I |
+| TS6B | `claude/final-build-ts6b-f-a` d38361562e | 24 of 26 | gate of the acceptance step, documents, closing: a short way to a landing |
+| TINB4 | `claude/final-build-tinb4-e-f-a` 972a86bf9c | 22 of 24 | S10, readings into S11, closing: a short way too. TEVL2 waits for it |
+| TS6D | `claude/final-build-ts6d-e-a` 99004c01e | 28 of 32 | S13c, S14 (the refusal cross_region must be in); a Fable review of a merge is owed |
+| T12H | `claude/final-build-t12h-a` c8d9ad8fb6 | 15 of 33 | whole run of S06 to S08a, S08b is wip |
+| TS10B | `claude/final-build-ts10b-e-a` ff02a1afa2 | 27 of 44 | review of S24, then S25 |
+| TAB3 | `claude/final-build-tab3-e-f-a` 7c90be6f7e | 23 of 26 | the required review of S14b, S15, S16. TAB4 (`claude/final-build-tab4-a`, step 14 of 24) waits for it. Two low points for the reviewer of S14b are with the coordinator, not in this public repository |
+| TAS1 | `claude/final-build-tas1-a` 47960ab4a | 25 of 31 | repair of `kas-speed.test.ts` first; KAS8 stays recorded as missed (82 of 50 ms) |
+| TADF2 | `claude/final-build-tadf2-a` 273d3a9932 | 15 of 36 | sleeps until TADS says that the spending cap rule is proven (1130, 1131) |
+| TS7E | parked | | a question for the owner (order 1000): may `state.json` go back one step. TS7F and TS7G wait |
 
-Waiting for something: TS7C (TS6B), TEVL2 (TINB4), TS9C (TS9B), TS6E (TS6B, TS6D), TS10S (TS10B). TINB4's three screens wait for TUI17 and TUI01.
+TUI19 and TUP5 are in main and closed.
 
-## The keeper's list while chain A is away (chain C keeps main and CI, order 262)
+## For the keeper
 
-Next in this order; every line has its details in `autobuild/FINDINGS.md`:
+Open and nobody's yet: 1144 (`writeOutbox`, a statement per event), 1178 (`export-moved.test.ts`, cause not known), 1185 (typecheck does not read `tools/`), 1201 (a role check whose database goes silent after sign-in never ends: a limit in `lookAt`), `portal-links.test.ts` "T20D attack 3" and TUI16-F3 near their five seconds, TS6B-F28 (`not-compared.test.ts` in split mode). In `autobuild/FINDINGS.md`: KEEPER-PLANS-1 (statements planned anew, a step of its own), KEEPER-PWA-1 (`test:pwa` over its 60 s), KEEPER-ROLE-1, KEEPER-STORE-1, T20D-F11.
 
-0. **The time of `kpi:k1` first of all**: the acceptance suite stops it at 240 s; on 24 December it took 184 to 354 s depending on the container (TWS9: stopped twice, then 229.7 s alone; TS9B 308 s; T13B 285 s). It keeps finished tracks from closing. By cause, no limit raised: split it over more processes, share the world between files, measure per file.
-1. **Connector sign-in** (orders 229, 230, TADH-F8; after 184 is in main; Fable review; before any customer signs in with a real vendor): an expired secret of ours must not fail every customer's connection for good; granted scopes compared with the asked ones; `google_calendar` without `revokeUrl`.
-2. **Stripe decimals in the staff's service credits** (order 224 point 2; the shared table `stripe-decimals.ts` once it is in main).
-3. **K1**: a reading in which every table is empty on both sides still passes; five isolation files compare with readers of their own (Fable review of batch 5).
-4. **KINB1** red on main alone ("still busy after 200 passes"), `kpi:k1:selftest` over its 300 s (a file list for the leak `policy`), the acceptance budget exactly full (12,600 s).
-5. **The isolation world books the next half hour** (red when a run crosses :00 or :30); `staff-roles` over 30 s; no type check reads the server's tests.
+Rules that saved time: never run the database tests of two worktrees with different migrations at once (each drops the other's template); after switching branches in one worktree look for left-over folders under `apps/` before `pnpm check`; a bundle of two tracks needs the tests that count entries (menu, tables, contract) before its run, not after.
 
-In main or named as open: the guard of protected files (`ab.mjs`) and the guard of `fingerprint` are in pull request 188 with the repair of main's red sign-in test. Conditions that hold until their repair is in main: `sites.core` off (tenant migrations 3811 to 3814 together), `experiments.core` off (until TAB2), `intake.documents` off, **no hosted release before `OPS_S3_BUCKET` exists (T11F is in main now)**.
+No deploy was made. Deploy lines since the last list: TADY (tenant 4105, 4107 to 4109, platform 4106, 4172, 4173), TUP5 (tenant 4700, platform 4701), TIP10 (a header value of the client app); 314, 319, 322 hold them.
 
-## Parked sessions of chain A and their check-ins (off; chain A wakes them)
+---
 
-- TS6B: 16 of 20, head 27a9b7a0b, `autobuild/PAUSED.md` on its branch; next: merge TS7B's final head, J1, J2, security review. Check-in trig_01DHzjKz47Lsx5ZoVEHij217.
-- From before: TS6E trig_01AozvSjZANirf5wDkNirsFF, TEVL2 trig_01X7Pcrq8NYyPg3vNEz6fmCG, TS9C trig_01NnR5sMWMT3sFvqNJuQWqG4, TS10S trig_01NqEhyzXe5FXzjEgiPLaBp1.
-- TAS5: 11 of 20, head 752ef0414, `autobuild/RUN.md`; next: merge main, then TAS5S11r. Check-in trig_01WNx1yjAFd5Son71rAPSeqK.
-- TPO9: 12 of 14, head 273a4355e, `autobuild/handoff/TPO9.md`; next: S09, S10, closing (main not merged). TPO11 and TPO12 can start from 273a4355e (merge it into a branch from main, remove TPO9's run files).
-- TAS3: 9 of 12, S08 built but NOT reviewed (Fable), head d315e048d, `autobuild/RUN.md`; then S09, S10, main (about 23 conflicts). Check-in trig_016aN2F9ndvW7GfLZcbcxY1W.
-- TVSP2: pull request 196, 13 of 15; the run lies in `autobuild/archive/TVSP2/`; chain A lands it itself on 29 December (only when its planted leak was shown red); then steps 08 and 09.
-- TWS18: 16 of 22, head 18d94bb5c, `autobuild/HANDOVER.md`; next TWS18S13c (cost of the door's statements, one longer reading of KWS9 (e)); lands only after TWS7.
-- TPO10: 3 of 15, `autobuild/reports/TPO10.handover.md`; next TPO10S03. Check-in trig_01KaNWyasLKPdh3Pwvo9nxcx.
-- TUI04: 4 of 23 closed, head 39e22cfb6, `autobuild/handoff/TUI04.md`; next S01b, half built as the wip commit 08c69182c (rights on the template-upgrade path, packages/server-admin/src/config/upgrade-check.ts): no `workflows.*` key goes on before it is closed.
-- TAB2: 26 of 27, head a1d5588d9 (TAB1's head merged, no full verify on it yet), `autobuild/HANDOVER_TAB2.md`; next TAB2S12, closing.
-- T13B: in main (202); `ai.actions` off.
-- T20B: in main (199); before a tenant opens a portal to real customers the two editor warnings T20B-F19 and F20 must exist.
-- TS7B: 21 of 21, READY, pull request 192, head b0c04a8bf (main cc4631227); condition: GitHub green on it; at its next merge of main `packages/server/src/auth/instance.ts` is read by an independent reviewer (git joined both sides there). TS6B joins on this head. Before the release: the query of HUMAN_TODO 9.TS7B-4. Before North America: TS7B-F2 and F4.
-- TS9B: 19 of 19, in pull request 199. `totals.rollups` stays off until the online step 0250_records_split is finished. TS9C: its spec's KT1 and KT2 are TS9B-KT1 and TS9B-KT2.
-- T20B: in pull request 199 with its last commit fb4b23306.
-- TVSP2: the planted leak was shown red with its undo blocks (187, 2 and 12 cases); K1 0 of 3,384, K2 100 % on 486ce89d9.
-- TUI10: 6 of 21 closed, head 6efd06208, `autobuild/handoff/TUI10.md`; next S06a (order 306), its draft is the last commit, marked wip.
-- TS10B: 15 of 41, `autobuild/RUN.md`; before TS10BS14 merge main and correct the plan of TS10BS15 (an index on left(f, 200) or a numeric column is never used under row security; md5(f) is). Check-in trig_01XGAMALkeciT2pgLJJo4RUY.
-- TUI01: part A 4 of 9, head 7c5d249eb, main f1fd90d20 merged (84,218 passed) but that merge is NOT reviewed (its permissions code first); `autobuild/handoff/TUI01/HANDOVER.md`; next: that review, order 311 into S05, S05. TUI02, TUI04, TUI10 wait for part A.
-- TWS9: 19 of 22, head 729bacfda, `autobuild/handoff/TWS9.md`; S18 reviewed, its repairs are in a commit marked wip, the review's gate did not pass (`kpi:k1` stopped at 240 s, no case failed); next: that gate, S10, S10b, closing.
-- TS6C: 17 of 17 built and reviewed, head dd8ffdab6 (main 3dc414200), `autobuild/PAUSED.md`; left: merge main, verify, `test:e2e` (never run on this branch), touched KPIs, pull request. Deploy: platform 3020 to 3023, additive.
-- TAB3: 15 of 23, head 3a404fee0, `autobuild/steps/TAB3-handover.md`; first a repair step: the platform tick 2,457 ms of 2,000 with its watch, one round of the watch 6 minutes of 5. Its red full verify (prune-test-tenants, 120 s) is main's fault repaired in 188: merge main, do not search.
-- TUI02: 5 of 25 closed, S04b built and its review half done (`autobuild/handover/TUI02S04b-review-wip.patch`), head 092424c30, `autobuild/handover/README.md`; next: finish that review, merge main, S05.
-- TSI1: 4 of 16 closed, S06 built, gated and NOT reviewed, branch claude/final-build-tsi1-a, head e55695406, `autobuild/handoff/TSI1.md`; next: that review, then S08. Check-in trig_019QS6XVwMWvhkh9p3WTEVso.
-- TS6D: 17 of 35, all reviewed, head c674e675f, `autobuild/handoff/TS6D.md`; next TS6DS07d; main not merged.
-- TUI16: 3 of 16 closed, S04 half built (2 tests red) as `autobuild/wip/TUI16S04.patch`, head 40166ccaa, `autobuild/HANDOVER.md`; the reviewer of S04 judges the added import in packages/blocks/test/standard.test.ts.
-- TAS8: 15 of 17 closed; TAS8S11r (review of the whole track, eight repairs) is only a patch, `autobuild/failed/TAS8S11r.wip.patch`, neither gated nor reviewed; `autobuild/failed/TAS8-HANDOVER.md`. Its findings F-38 to F-45 collide with main (F-38 is TAS9's): renumber. TAS5 also names clause 5.7 of permissions.md: it takes the next free number.
-- TWS5: 15 of 17, head f172136d3, `autobuild/wip/TWS5S15.md`; next S15 (acceptance: only the full verify is missing; `kpi:k1` and `kpi:k2` are stopped on time in `accept:run`, 337 and 100 s when run directly), S16, closing. For TWS11 (chain D): row TWS5-TWS5S14a-2 in its FINDINGS.
-- TINB4: 14 of 18 closed, S08d built and NOT proven as `autobuild/wip/TINB4S08d.patch`, head bdc306594, `autobuild/PAUSED.md`.
-- TAB1: in main (202) with main's time limits for `kpi:k1`; `experiments.core` stays off until TAB2 is in main.
-- TS7B: GitHub green on b0c04a8bf (08:15 UTC); check-in trig_01T88bUZ62KCQbLyocXMRxro off; hand-over `autobuild/archive/TS7B/HANDOVER.md`.
-- TUI10 also takes order 306 (rows for calendar, list, detail and form in setting-ties.ts), TUI01 order 311 (a wide block beside the open sidebar at 768 px scrolls the page sideways: app-shell.tsx near line 568).
+Older hand-overs of chain A: the history of this file.
