@@ -1,0 +1,179 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-24T08:20:16Z",
+  "runner": "016VpDmmUF5iWgtTYHNWcpMu",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TUP5S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T09:13:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP5S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T12:29:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP5S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T14:00:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP5S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T16:29:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP5S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T17:48:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP5S05a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T19:00:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP5S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T21:04:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP5S07": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/server/test/background packages/jobs/test/schedules.test.ts"
+      ],
+      "done_at": "2026-12-24T23:25:08Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP5S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T01:18:23Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUP5S08a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T06:42:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP5S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T18:24:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP5S09a": {
+      "status": "done",
+      "attempts": 2,
+      "merge_settled_protected": [
+        "docs/DECISIONS.md",
+        "docs/THREAT_MODEL.md",
+        "packages/api-contract/test/contract.test.ts",
+        "packages/config/src/feature-keys.ts",
+        "packages/config/src/features.ts",
+        "apps/client/src/router.tsx",
+        "docs/contracts/permissions.md",
+        "packages/db/src/schema/tenant.ts",
+        "packages/db/test/client-role.extras.json",
+        "packages/db/test/tenant-tables.test.ts",
+        "packages/records/test/owner/callers.test.ts",
+        "packages/server/test/billing/support.ts",
+        "packages/server/test/shell/entries.test.ts",
+        "tools/contract-frozen.json"
+      ],
+      "done_at": "2026-12-30T05:55:56Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    },
+    "TUP5S09b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T06:17:58Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUP5S10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T17:54:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP5S10a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T20:29:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP5S09c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T20:15:20Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TUP5S01",
+    "TUP5S02",
+    "TUP5S03",
+    "TUP5S04",
+    "TUP5S05",
+    "TUP5S05a",
+    "TUP5S06",
+    "TUP5S07",
+    "TUP5S08",
+    "TUP5S08a",
+    "TUP5S10",
+    "TUP5S10a",
+    "TUP5S09",
+    "TUP5S09c",
+    "TUP5S09a",
+    "TUP5S09b"
+  ],
+  "watchdog": null,
+  "runner_started_at": "2026-12-24T08:20:25Z",
+  "taken_over_at": "2026-12-29T12:16:57Z",
+  "finished_at": "2026-12-30T06:18:10Z"
+}
