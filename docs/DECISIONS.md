@@ -18719,3 +18719,5 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TADYS17: (spec) lead finding's share was a step of its own (TADYS09c, then TADYS09d, both before TADYS09b), because it changes the ledger and the port builds on it.
 - TADYS17: the spec's "Screens for later" no longer holds: the page "Money" is built (TADYS13c), so `autobuild/UI_DEFERRED.md` gets no row for this track.
 - TADYS17: where the merge had already written a paragraph into `docs/ARCHITECTURE.md` (closed workspace, deletion, alarms), the new section points to it instead of saying it again.
+- TUI16S15: K3 and K4 are judged by the commits of the track, not by the diff against 4dc8235d3 (that diff now holds what main merged since; no TUI16S commit and nothing of origin/main...HEAD touches packages/records or packages/db, and the track adds no migration or online step).
+- TUI16S15: KU16c states the growth of en.json against main's merge base beside the reading at e3bdd5f62 (main's own texts arrived since and would otherwise be counted as the track's).
