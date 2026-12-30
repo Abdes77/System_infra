@@ -2427,7 +2427,6 @@
         "playwright.config.ts",
         "playwright.perf.config.ts",
         "playwright.pwa.config.ts",
-        ".env.example",
         ".env.test",
         ".env.test.split",
         ".env.e2e",

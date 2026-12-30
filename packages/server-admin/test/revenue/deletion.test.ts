@@ -466,9 +466,12 @@ describe('the baseline of a revenue goal', () => {
   }, 120_000);
   beforeEach(emptyYear);
   afterAll(async () => {
-    removeTestKindForTests(KIND.key);
-    await emptyYear();
-    await release?.();
+    try {
+      removeTestKindForTests(KIND.key);
+      await emptyYear();
+    } finally {
+      await release?.();
+    }
   });
 
   /** A closed company whose person signed up `day` days after the first. */
