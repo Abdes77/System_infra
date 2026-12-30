@@ -61,3 +61,10 @@ No new baseline was written (order 1097).
 Joined with main 5656e4d24a and checked as above; pushed only to save it, without a run. Next: bundle 14 lands in main,
 merge that main (webhook limit, billing sweep), repeat the webhook and funds tests, K1 `--gate`, KAD15 and KAD16
 (never the last two at once), then one push whose last commit does not carry the skip mark.
+
+## Joined with main c504fa1d67 (bundle 14), 30 December 2026
+
+Measured on c418000f04, the same content as the merge 2b1e5958f0: K1 0 leaks in 4,896 cases; KAD15 0 of 10,000 tenant
+months; KAD16 0 minor units, 1,000 tenants. Typecheck, lint, check and both `--reviewed` checks exit 0. Tests of the
+webhook, the money, restore, lifecycle and the fleet: 7,290 passed, 1 failed (`fleet/alert-rules.test.ts`: rows left by
+earlier runs, finding TADY-F10; green after they were removed).
