@@ -1,4 +1,4 @@
-From eca23de8300d0ae8de04a51cf52a2098ed8f3af9 Mon Sep 17 00:00:00 2001
+From bb7f0192d764ad7b7ff132b6f3e3335729f72d31 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 18:45:07 +0000
 Subject: [PATCH 1/4] TPO1S09b: build
@@ -6,8 +6,10 @@ Subject: [PATCH 1/4] TPO1S09b: build
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
+ autobuild/kpi.json                   |  12 +
  autobuild/reports/TPO1S09b.md        |  88 +++
  docs/DECISIONS.md                    |   7 +
+ docs/KPI_LOG.md                      |   2 +
  tools/kpi/posts.mjs                  |  41 +-
  tools/kpi/posts/child.ts             | 305 ++++++++++
  tools/kpi/posts/kpo11-child.ts       | 189 ++++++
@@ -21,7 +23,7 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  tools/kpi/test/posts-signin-model.ts | 499 ++++++++++++++++
  tools/kpi/test/posts-signin.test.ts  | 310 ++++++++++
  tools/kpi/test/posts.test.ts         |   2 +-
- 15 files changed, 4994 insertions(+), 13 deletions(-)
+ 17 files changed, 5008 insertions(+), 13 deletions(-)
  create mode 100644 autobuild/reports/TPO1S09b.md
  create mode 100644 tools/kpi/posts/child.ts
  create mode 100644 tools/kpi/posts/kpo11-child.ts
@@ -35,6 +37,28 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  create mode 100644 tools/kpi/test/posts-signin-model.ts
  create mode 100644 tools/kpi/test/posts-signin.test.ts
 
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 84302d0a7f..d0d1e278a7 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -786,5 +786,17 @@
+     "target": "10,000 hidden rows in front of a page do not make it slower than 200 ms at p95",
+     "pass": true,
+     "detail": "p95 24.9 ms, slowest 30 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 0d668a07ee7cfe90"
++  },
++  "KPO15": {
++    "value": 0,
++    "target": "US$ 0 billed over the ceiling in >= 1,000 histories of two or more processes at once",
++    "pass": true,
++    "detail": "1,000 histories, seed 5815; US$ 605.825 billed, 4,021 requests refused under the ceiling; 0 errors in the ledger; 295 kills, 192 changes of month, 2,998 reservations at once; 327.7 s"
++  },
++  "KPO11": {
++    "value": 0,
++    "target": "0 not told within 24 h, 0 told for nothing, 0 calls after the first signal, in >= 1,000 histories",
++    "pass": true,
++    "detail": "0 not told within 24 h, 0 told for nothing, 0 calls after the first signal; the longest 21.2 h; 1,000 histories, seed 5811, 875 deaths; 57 lost pages of which nothing can be known (0 told), 66 channels that lived again within a day; 21 signals whose process died before it read them; 489.6 s"
+   }
+ }
 diff --git a/autobuild/reports/TPO1S09b.md b/autobuild/reports/TPO1S09b.md
 new file mode 100644
 index 0000000000..391cfec092
@@ -147,6 +171,16 @@ index b2e4e9284c..786f557766 100644
  
  ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
  
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 567b09b47b..c5e96fc961 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -3450,3 +3450,5 @@ fails unless this table has a row for that KPI.
+ | 2026-12-30 | TIP10S08 | K6 | navigation p95 95.6 ms; shell 340.62 kB gzip | target met; visited p95 82.5 ms, hovered p95 95.6 ms; browser test e2e/perf/navigation.spec.ts |
+ | 2026-12-30 | TIP10 | K6 | navigation p95 88.7 ms; shell 340.77 kB gzip | target met; visited p95 86.7 ms, hovered p95 88.7 ms; browser test e2e/perf/navigation.spec.ts |
+ | 2026-12-30 | TIP10 | K6 | navigation p95 93.4 ms; shell 341.16 kB gzip | target met; visited p95 81.7 ms, hovered p95 93.4 ms; browser test e2e/perf/navigation.spec.ts |
++| 2026-12-30 | TPO1S09b | KPO15 | 0 millionths of a US dollar over the ceiling | target met; 1,000 histories, seed 5815; US$ 605.825 billed, 4,021 requests refused under the ceiling; 0 errors in the ledger; 295 kills, 192 changes of month, 2,998 reservations at once; 327.7 s |
++| 2026-12-30 | TPO1S09b | KPO11 | 0 channels not told, told for nothing or called | target met; 0 not told within 24 h, 0 told for nothing, 0 calls after the first signal; the longest 21.2 h; 1,000 histories, seed 5811, 875 deaths; 57 lost pages of which nothing can be known (0 told), 66 channels that lived again within a day; 21 signals whose process died before it read them; 489.6 s |
 diff --git a/tools/kpi/posts.mjs b/tools/kpi/posts.mjs
 index b2c7876531..66625cef7e 100644
 --- a/tools/kpi/posts.mjs
@@ -5172,7 +5206,7 @@ base-commit: 3e3773364b9d77b8aceea56053cc7c0bf2854856
 2.43.0
 
 
-From e22a211586a23d6935f079599ca6de492c4b5167 Mon Sep 17 00:00:00 2001
+From be0be495dcae2e02bd447c1452a273a2183cbbe8 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 18:45:07 +0000
 Subject: [PATCH 2/4] TPO1S09b: review
@@ -6537,7 +6571,7 @@ index 0a7f1c57db..7bcf4ada20 100644
 2.43.0
 
 
-From 86944a057286372bb954488c1fae1b6ef7547325 Mon Sep 17 00:00:00 2001
+From ced7298aac74577837e1cf5ff9d54af08c58dd02 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 18:35:39 +0000
 Subject: [PATCH 3/4] TPO1S15: build
@@ -12339,7 +12373,7 @@ index 2a0475824a..7c5f1e0d3d 100644
 2.43.0
 
 
-From 7711d70157dbd3b7fc67d6325e0893695bf1dcc0 Mon Sep 17 00:00:00 2001
+From 02698b75e3c0e53b6fd6a753372c2a793cfac0e4 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 18:35:39 +0000
 Subject: [PATCH 4/4] TPO1S15: review
