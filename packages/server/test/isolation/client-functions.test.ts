@@ -579,7 +579,8 @@ describe('the client role’s function surface (CF-1)', () => {
     // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3), the
     // writers of the place catalogue (track TLFC, migrations 3900 and 3902), the two readers of
     // what companies paid (migration 4312), the function the triggers of 0670 run, which nobody
-    // may call, and the note of which role worked on which database (track T12H, migration 1202).
+    // may call, the note of which role worked on which database and the clean-up of the staff tasks
+    // (track T12H, migrations 1202 and 1207).
     const notClient = catalog
       .filter((f) => f.schema === 'platform_api' && !f.client)
       .map((f) => f.name);
@@ -596,6 +597,7 @@ describe('the client role’s function surface (CF-1)', () => {
       'revenue_workspaces_of',
       'signup_create_staff',
       'staff_reach_seen',
+      'staff_tasks_clean',
     ]);
   });
 

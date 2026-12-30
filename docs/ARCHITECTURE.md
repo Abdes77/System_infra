@@ -4231,6 +4231,32 @@ behind `tenants.get` (`config: null` without a row or with version 0), `template
 `upgrades.candidates` (active tenants with a row only). The client role can report for any tenant id
 (`docs/THREAT_MODEL.md`, CF-8), so they take pins as unchecked text and leave out what is no pin.
 
+**Staff tasks** (T12HS07a; `packages/server-admin/src/staff-tasks/`). A staff request that needs a
+tenant's data does not open the database: it writes a row in `platform.staff_tenant_tasks` (migration
+`1207`) and waits up to 8 seconds, and a runner does the work through the reach of the database.
+
+- **The kinds are a closed list** (`kinds.ts`): name (the procedure path), permission, the access of the
+  tenant's log row, `read` or `write`, `tenantOf(input)`, how long it takes at most, `run`. A row holds a
+  name and an input, never SQL. A process takes only the kinds it knows.
+- **The request** (`runStaffTask` in `request.ts`) writes the task and its row `staff_task.queued` in
+  `platform.staff_audit` in one transaction, starts a pass itself and answers what the kind answered or
+  threw. The row of the request itself stays as for every procedure; the kind may say more for it
+  (`audit`). `CONFLICT` with `deletion_running`, `background_off` (no host reaches the database:
+  `backgroundRuns`), `task_pending` (`fields`: the task), `task_expired`, `task_interrupted`. The same
+  call with the header `x-staff-task` answers from that task only, for the same staff member and input.
+  Equal requests of one staff member join one open task.
+- **The runner** (`runner.ts`) claims by a lease of 60 seconds and only what this host reaches. Before the
+  work: the row against its audit row (staff member, kind, tenant, hash of the input), the tenant of the
+  input, the staff member's permission now, no running deletion, the tenant's log row
+  (`access-log.ts`). A `write` whose runner died is `failed`, `interrupted`, and never runs again; a
+  `read` may. A failure is reported by the runner, once; a hosting refusal by nobody.
+- **Who runs passes:** the staff worker about once a second, the cron route after its drain, and every
+  request for itself: in the process, or for the hosted function by a call of its own cron route with
+  `?only=staff-tasks` at the configured https address, else in the process too (`start.ts`).
+- **Rights and clearing.** `erp_admin` inserts, reads and updates state, lease, result, error and times.
+  `platform_api.staff_tasks_clean()` alone clears and deletes, in every pass: tasks that waited 10 minutes
+  are `expired`; the input goes when a task ends, the result 10 minutes later, the row after 24 hours.
+
 ### The tenant's own audit log (track T12G)
 
 - Migration `tenant/1220_audit_client_read` grants the client role `SELECT` on `tenant.audit_log`

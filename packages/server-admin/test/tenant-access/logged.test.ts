@@ -1,5 +1,6 @@
 // T12GS02 (autobuild/SPEC.md Q12.119): every staff request that opens a tenant database leaves one
-// row in that tenant's own audit log first, through `staffTenantDb` (`src/tenant-access.ts`).
+// row in that tenant's own audit log first, through `staffTenantDb` (`src/tenant-access.ts`; the row
+// itself is written by `src/staff-tasks/access-log.ts`, which the staff tasks share).
 // - The source guard: no `.ts` file of `src/` names a tenant opener (`getTenantDb`,
 //   `snapshotTenantDb`, `purgeTenantData`), nor a function of another package that opens a tenant
 //   database itself (`loadConfigInput`, `openQueue`), outside `tenant-access.ts` and the entries
@@ -410,6 +411,13 @@ const ENTRIES: readonly Entry[] = [
     kind: 'logged',
     reason:
       'noteStaffRead of experiments.list, get, events, report and forecast (the daily record of a look and its notification), called by lookInto after staffTenantDb committed the log row (tests_read) of the same tenant: on a later look of the day it writes nothing, and it reads the configuration and the roles of the tenant for its notification',
+  },
+  {
+    file: 'staff-tasks/runner.ts',
+    expression: 'await writeAccessRow(getTenantDb(tenantId), entry);',
+    kind: 'logged',
+    reason:
+      'the runner of the staff tasks (T12HS07a): it writes the log row of a task itself, before the work begins (test/staff-tasks/runner.test.ts)',
   },
   {
     file: 'experiments/close.ts',

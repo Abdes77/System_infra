@@ -56,6 +56,9 @@ export const definers: DefinerInputs = {
   // Which role worked on which database (T12HS01b, migration 1202), erp_admin only: it writes the
   // caller's own row in the case's rolled-back transaction.
   'platform_api.staff_reach_seen': { args: [{ type: 'text', value: () => 'isolation' }] },
+  // The clean-up of the staff tasks (T12HS07a, migration 1207), erp_admin only: no argument; what it
+  // ends and deletes comes back with the case's rolled-back transaction.
+  'platform_api.staff_tasks_clean': { args: [] },
   // The restore functions of part 38, erp_admin only, in every tenant database: a tenant with no
   // row anywhere and a run of nothing. The page is of that tenant, so the put stores it; the swap
   // names no table, so it changes nothing; every session of the case is rolled back.

@@ -289,6 +289,13 @@ export {
   staffCovers,
 } from './staff-rules.ts';
 export {
+  passByCall,
+  runStaffTasks,
+  type StaffTasksSummary,
+  startPassesBy,
+  startStaffTaskLoop,
+} from './staff-tasks/index.ts';
+export {
   STAFF_ACCESS_TOPIC,
   STAFF_TENANT_ACCESS,
   type StaffTenantAccess,

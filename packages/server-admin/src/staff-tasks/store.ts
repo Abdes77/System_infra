@@ -1,0 +1,265 @@
+// The rows of `platform.staff_tenant_tasks` (migration 1207; track T12H): the statements of the
+// request (`request.ts`) and of the runner (`runner.ts`). Every time is the platform database's, so the
+// clocks of the hosts do not matter.
+//
+// A claim is a lease under a name of its own. Every later write of its holder names it and asks that
+// it still runs, so a holder whose lease ran out changes nothing, taken over or not.
+import { createHash } from 'node:crypto';
+import { authDb, type SqlRunner } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { staffAudit, storableJson } from '../audit.ts';
+import type { StoredError } from './errors.ts';
+
+/** How long a claim lasts: far longer than any kind may take (`STAFF_TASK_TAKES_MAX_MS`). */
+export const STAFF_TASK_LEASE_SECONDS = 60;
+
+export type StaffTaskState = 'queued' | 'running' | 'done' | 'failed' | 'expired';
+
+/** Who asks for what: two requests that agree in all of it are the same question. */
+export interface TaskQuestion {
+  kind: string;
+  tenantId: string | null;
+  staffId: string;
+  /** The JSON text of the input. */
+  input: string;
+}
+
+export interface ClaimedTask {
+  id: string;
+  kind: string;
+  tenantId: string | null;
+  staffId: string;
+  requestId: string;
+  auditId: string;
+  input: string;
+  /** The name of this claim. */
+  lease: string;
+}
+
+export interface EndedTask {
+  state: StaffTaskState;
+  /** The JSON text `{ output, audit }`; null when there is none (any more). */
+  result: string | null;
+  error: StoredError | null;
+}
+
+const admin = () => authDb('admin');
+export const taskTarget = (id: string): string => `task:${id}`;
+/** The hash by which a task is bound to its audit row: over the very text the row keeps. */
+export const inputHash = (input: string): string =>
+  createHash('sha256').update(input, 'utf8').digest('hex');
+
+/** Leaves the row `staff_task.ended` of a task; `staffId` only of one that proved who asked. */
+const endedAudit = (
+  tx: SqlRunner,
+  task: { id: string; state: string; staffId?: string | null; requestId?: string },
+) =>
+  staffAudit(
+    {
+      id: newId(),
+      staffId: task.staffId ?? null,
+      procedure: 'staff_task.ended',
+      target: taskTarget(task.id),
+      input: null,
+      requestId: task.requestId ?? 'staff-tasks',
+      detail: { state: task.state },
+    },
+    tx,
+  );
+
+/** Expires, interrupts, clears and deletes what is due; the tasks it ended. In the caller's transaction. */
+async function cleanOn(tx: SqlRunner): Promise<{ id: string; state: string }[]> {
+  const ended = await tx.query<{ id: string; state: string }>(
+    'select task_id::text as id, ended_as as state from platform_api.staff_tasks_clean()',
+  );
+  for (const task of ended) await endedAudit(tx, task);
+  return ended;
+}
+
+/**
+ * Ends what is overdue, whatever database it is about, and clears what ended. `once`: the kinds that
+ * run at most once; one of them that began and whose lease is over is `interrupted`, for a person to
+ * decide. Answers the states of the tasks it ended.
+ */
+export function tidyTasks(once: readonly string[]): Promise<string[]> {
+  return admin().transaction(async (tx) => {
+    const interrupted = await tx.query<{ id: string }>(
+      `update platform.staff_tenant_tasks
+          set state = 'failed', error = '{"type": "interrupted"}', finished_at = now(),
+              lease_owner = null, lease_until = null
+        where id in (select id from platform.staff_tenant_tasks
+                      where state = 'running' and lease_until < now() and kind = any($1::text[])
+                        for update skip locked)
+        returning id::text as id`,
+      [once],
+    );
+    for (const { id } of interrupted) await endedAudit(tx, { id, state: 'failed' });
+    const cleaned = await cleanOn(tx);
+    return [...interrupted.map(() => 'interrupted'), ...cleaned.map((task) => task.state)];
+  });
+}
+
+const SAME = `kind = $1 and tenant_id is not distinct from $2::uuid and staff_id = $3::uuid
+              and input_hash = $4`;
+const sameParams = (q: TaskQuestion) => [q.kind, q.tenantId, q.staffId, inputHash(q.input)];
+
+/**
+ * Makes the task of a question with its row in `platform.staff_audit`, in one transaction, or joins
+ * the open one of the same question. Answers its id.
+ */
+export async function queueTask(question: TaskQuestion, requestId: string): Promise<string> {
+  const { kind, tenantId, staffId, input } = question;
+  for (let i = 0; i < 5; i += 1) {
+    const id = newId();
+    const auditId = newId();
+    const made = await admin().transaction(async (tx) => {
+      const rows = await tx.query(
+        `insert into platform.staff_tenant_tasks
+           (kind, tenant_id, staff_id, input_hash, id, request_id, audit_id, input)
+         values ($1, $2::uuid, $3::uuid, $4, $5::uuid, $6, $7::uuid, $8::text::json)
+         on conflict do nothing returning id`,
+        [...sameParams(question), id, requestId, auditId, input],
+      );
+      if (rows.length === 0) return false;
+      await staffAudit(
+        {
+          id: auditId,
+          staffId,
+          procedure: 'staff_task.queued',
+          target: taskTarget(id),
+          input: null,
+          requestId,
+          detail: { kind, tenantId, inputHash: inputHash(input) },
+        },
+        tx,
+      );
+      return true;
+    });
+    if (made) return id;
+    // One that is overdue is no task to join: it ends here, and the next turn makes a new one.
+    await tidyTasks([]);
+    const [open] = await admin().query<{ id: string }>(
+      `select id::text as id from platform.staff_tenant_tasks
+        where ${SAME} and state in ('queued', 'running')`,
+      sameParams(question),
+    );
+    if (open) return open.id;
+  }
+  throw new Error('a staff task could be neither made nor joined');
+}
+
+/** The task `id` when it is that of the same question; null otherwise. */
+export async function taskOf(id: string, question: TaskQuestion): Promise<EndedTask | null> {
+  const [row] = await admin().query<{
+    state: StaffTaskState;
+    result: string | null;
+    error: unknown;
+  }>(
+    `select state, result::text as result, error from platform.staff_tenant_tasks
+      where ${SAME} and id = $5::uuid`,
+    [...sameParams(question), id],
+  );
+  return row
+    ? { state: row.state, result: row.result, error: row.error as StoredError | null }
+    : null;
+}
+
+/** What a runner may take now: a task that waits, or a read whose runner died. */
+const DUE = `(t.created_at >= now() - interval '10 minutes'
+              and (t.state = 'queued'
+                   or (t.state = 'running' and t.lease_until < now() and t.kind = any($1::text[]))))`;
+
+export interface DueTask {
+  id: string;
+  kind: string;
+  input: string | null;
+  /** The database of its tenant; null without a tenant, or when that is gone. */
+  databaseId: string | null;
+}
+
+/** The tasks of `kinds` that are due, the oldest first. `again`: the kinds that may run again. */
+export async function dueTasks(
+  kinds: readonly string[],
+  again: readonly string[],
+): Promise<DueTask[]> {
+  return admin().query<DueTask & Record<string, unknown>>(
+    `select t.id::text as id, t.kind, t.input::text as input, lower(p.database_id) as "databaseId"
+       from platform.staff_tenant_tasks t left join platform.tenants p on p.id = t.tenant_id
+      where ${DUE} and t.kind = any($2::text[])
+      order by t.created_at, t.id`,
+    [again, kinds],
+  );
+}
+
+/** Claims the task `id` when it is still due; null when another was faster. */
+export async function claimTask(id: string, again: readonly string[]): Promise<ClaimedTask | null> {
+  const lease = newId();
+  const [row] = await admin().query<Omit<ClaimedTask, 'lease'> & Record<string, unknown>>(
+    `update platform.staff_tenant_tasks t
+        set state = 'running', lease_owner = $3::uuid, started_at = now(),
+            lease_until = now() + make_interval(secs => ${STAFF_TASK_LEASE_SECONDS})
+      where t.id = $2::uuid and ${DUE}
+      returning t.id::text as id, t.kind, t.tenant_id::text as "tenantId",
+                t.staff_id::text as "staffId", t.request_id as "requestId",
+                t.audit_id::text as "auditId", coalesce(t.input::text, '') as input`,
+    [again, id, lease],
+  );
+  return row ? { ...row, lease } : null;
+}
+
+const HELD = `id = $1::uuid and lease_owner = $2::uuid and state = 'running' and lease_until >= now()`;
+
+async function held(
+  db: SqlRunner,
+  task: ClaimedTask,
+  set: string,
+  params: unknown[] = [],
+): Promise<boolean> {
+  const rows = await db.query(
+    `update platform.staff_tenant_tasks set ${set} where ${HELD} returning id`,
+    [task.id, task.lease, ...params],
+  );
+  return rows.length === 1;
+}
+
+/** Begins the lease anew; false when it is lost. */
+export const holdTask = (task: ClaimedTask): Promise<boolean> =>
+  held(admin(), task, `lease_until = now() + make_interval(secs => ${STAFF_TASK_LEASE_SECONDS})`);
+
+/** Leaves the task to a host that reaches its database; its time goes on. */
+export const releaseTask = (task: ClaimedTask): Promise<boolean> =>
+  held(
+    admin(),
+    task,
+    `state = 'queued', lease_owner = null, lease_until = null, started_at = null`,
+  );
+
+/**
+ * Ends the task: its state, its audit row and the clearing of its input commit together. `proven`:
+ * the staff member of its row is the one who asked. False when the lease is lost: nothing is written.
+ */
+export function endTask(
+  task: ClaimedTask,
+  end: { result: string } | { error: StoredError },
+  proven: boolean,
+): Promise<boolean> {
+  const state = 'result' in end ? 'done' : 'failed';
+  return admin().transaction(async (tx) => {
+    const ok = await held(
+      tx,
+      task,
+      `state = $3, result = $4::text::json, error = $5::text::jsonb, finished_at = now(),
+       lease_owner = null, lease_until = null`,
+      [
+        state,
+        'result' in end ? end.result : null,
+        'error' in end ? storableJson(JSON.stringify(end.error)) : null,
+      ],
+    );
+    if (!ok) return false;
+    const { id, requestId, staffId } = task;
+    await endedAudit(tx, { id, requestId, state, staffId: proven ? staffId : null });
+    await cleanOn(tx);
+    return true;
+  });
+}

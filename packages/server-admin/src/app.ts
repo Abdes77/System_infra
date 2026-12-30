@@ -7,15 +7,17 @@
 //   2a the platform's default design pack at /api/design/default, no session (the sign-in page)
 //   2b the scheduled call /api/internal/cron: opened by CRON_SECRET only, never by a session; it
 //      drains queue `staff` while no staff worker is alive (design 2.7; the platform as `erp_admin`,
-//      each tenant by the reach of its database, T12H, as the ticks after it do), then,
-//      within the drain's time, looks at the dated parts once per hour per database (part 11 4.1,
-//      lifecycle/parts-tick.ts) and measures the tenant databases once per hour
-//      (databases/capacity.ts; the drain leaves TICKS_RESERVE_MS for the two), then runs the fleet tick (part 11, 2.9) with what is left of the
-//      cron budget, at most FLEET_CRON_BUDGET_MS, then the rollout tick (part 11, 2.23) with what
-//      is left then, at most ROLLOUT_CRON_BUDGET_MS, then the lifecycle tick (part 11, 2.9,
+//      each tenant by the reach of its database, T12H, as the ticks after it do), then takes the
+//      staff tasks that wait (staff-tasks/runner.ts, T12H), then, within the drain's time, looks at
+//      the dated parts once per hour per database (part 11 4.1, lifecycle/parts-tick.ts) and measures
+//      the tenant databases once per hour (databases/capacity.ts; the drain leaves TICKS_RESERVE_MS
+//      for the two), then runs the fleet tick (part 11, 2.9) with what is left of the cron budget, at
+//      most FLEET_CRON_BUDGET_MS, then the rollout tick (part 11, 2.23) with what is left then, at
+//      most ROLLOUT_CRON_BUDGET_MS, then the lifecycle tick (part 11, 2.9,
 //      lifecycle/tick.ts) with what is left of the cron budget. Beside all of it, from its start, it
 //      looks at every tenant database (ops/look.ts, T12HS04b); the looks take none of the ticks' time
-//      and are awaited last, within what is left
+//      and are awaited last, within what is left. `?only=staff-tasks` runs the staff tasks and the
+//      looks alone: the hosted staff API calls itself so for a request that waits (staff-tasks/start.ts)
 //   2c the ops store's local download links at /api/ops/local/<token> (part 11 2.15,
 //      lifecycle/ops-local-route.ts): only while the local stand-in is the ops store, never in
 //      production; the signed token is the whole permission, no session is read
@@ -99,6 +101,14 @@ import type { AdminContext } from './procedures/base.ts';
 import { storedPlatformPack } from './procedures/design.ts';
 import { procedures } from './procedures/index.ts';
 import { tableRolePermissions } from './staff-roles.ts';
+import {
+  ONLY_STAFF_TASKS,
+  reportedByRunner,
+  runStaffTasks,
+  STAFF_TASK_HEADER,
+  type StaffTasksSummary,
+  staffTasksDidWork,
+} from './staff-tasks/index.ts';
 
 export interface AdminDeps {
   /** The staff session of a request; default: `getStaffSession` of the staff instance. */
@@ -161,6 +171,11 @@ export interface AdminDeps {
    * null).
    */
   lifecycleTick?: false | ((budgetMs: number) => Promise<LifecycleTickSummary>);
+  /**
+   * The pass of the staff tasks (T12H) the cron route runs after its drain, with what is left of the
+   * cron budget; default `runStaffTasks`. `false` runs none.
+   */
+  staffTasks?: false | ((budgetMs: number) => Promise<StaffTasksSummary>);
   /**
    * The look at every tenant database that the cron route runs beside its ticks; default
    * `lookAtDatabases` as the host `cron`. `false` runs none (no `reach` in the answer).
@@ -294,6 +309,7 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
       ? (budgetMs: number) => runLifecycleTick({ budgetMs })
       : deps.lifecycleTick;
   const reachLook = deps.reachLook ?? (() => lookAtDatabases({ host: 'cron' }));
+  const staffTasks = deps.staffTasks ?? ((budgetMs: number) => runStaffTasks({ budgetMs }));
   const report: (error: unknown, info: { requestId: string }) => unknown =
     deps.reportError ??
     ((error, info) => {
@@ -430,6 +446,38 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     }
     // Begun first, so that the rules of the fleet tick have what this pass finds.
     const looking = reachLook ? reachLook().catch((): DatabaseLook[] => []) : null;
+    /** What the looks found by the end of the route; null when none ran. */
+    const found = async (): Promise<DatabaseLook[] | null> => {
+      if (!looking) return null;
+      try {
+        return await answersWithin(lifecycleCronBudgetMs(startedAt), looking);
+      } catch {
+        // No time is left: what is known by now, the others `unknown`.
+        return looksSoFar();
+      }
+    };
+    /** One pass of the staff tasks; the default never throws, the catch is for an injected one. */
+    const takeTasks = async (): Promise<StaffTasksSummary | null> => {
+      if (!staffTasks) return null;
+      try {
+        return await staffTasks(lifecycleCronBudgetMs(startedAt));
+      } catch (error) {
+        console.error('admin cron: staff tasks failed', scrubError(error));
+        throttledReport(
+          (e, info) => Promise.resolve(report(e, info)).then(() => undefined),
+          'admin-cron:staff-tasks',
+          reportableError(error, 'admin cron: staff tasks failed'),
+          { requestId },
+        );
+        return null;
+      }
+    };
+    if (c.req.query('only') === ONLY_STAFF_TASKS) {
+      const tasks = await takeTasks();
+      const looks = await found();
+      await settleReports();
+      return c.json({ staffTasks: tasks, ...(looks ? { reach: reachAnswer(looks) } : {}) });
+    }
     const clock = partsSeams.now ?? (() => new Date());
     const deadline = clock().getTime() + DRAIN_BUDGET_MS;
     let drain: CronDrainSummary & { unreached?: string[] } = { ran: false, jobs: 0, failed: 0 };
@@ -461,6 +509,8 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         );
       }
     }
+    // Somebody may be waiting for these: before the ticks.
+    const tasks = await takeTasks();
     // After the drain, within what is left of the drain's time; it never throws.
     await partsTick({ seams: partsSeams, deadline, report, requestId });
     if (capacityTick) await capacityTick({ deadline, now: clock, report, requestId });
@@ -510,22 +560,15 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         );
       }
     }
-    let looks: DatabaseLook[] | null = null;
-    if (looking) {
-      try {
-        looks = await answersWithin(lifecycleCronBudgetMs(startedAt), looking);
-      } catch {
-        // No time is left: what is known by now, the others `unknown`.
-        looks = looksSoFar();
-      }
-    }
+    const looks = await found();
     await settleReports();
-    // `lifecycle` is in the answer only when the tick did something: an idle tick, a tick turned
-    // off and a failed one add no key (the answer of the earlier tracks stays as it was).
+    // `staffTasks` and `lifecycle` are in the answer only when they did something: an idle tick, a
+    // tick turned off and a failed one add no key (the answer of the earlier tracks stays as it was).
     return c.json({
       drain,
       fleet,
       rollouts,
+      ...(tasks && staffTasksDidWork(tasks) ? { staffTasks: tasks } : {}),
       ...(lifecycle && lifecycleDidWork(lifecycle) ? { lifecycle } : {}),
       ...(looks ? { reach: reachAnswer(looks) } : {}),
     });
@@ -559,7 +602,8 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
           const busy = busySeconds(error);
           if (busy !== null) throw tenantBusyError(busy);
           logDatabaseMismatch(error);
-          if (!(error instanceof ORPCError) || error.status >= 500) {
+          // What failed in a staff task was reported by its runner, where the error itself is.
+          if ((!(error instanceof ORPCError) || error.status >= 500) && !reportedByRunner(error)) {
             try {
               const { requestId } = options.context as AdminContext;
               void Promise.resolve(report(error, { requestId })).catch(() => {});
@@ -587,12 +631,14 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
       const staff = c.get('staff');
       const procedure = procedurePath(c.req.raw).replaceAll('/', '.');
       const input = changesSomething(procedure) ? await inputOf(c.req.raw) : undefined;
+      const staffTask = c.req.header(STAFF_TASK_HEADER);
       const audit = staffAuditScope({ staffId: staff.staffId, procedure, input, requestId }, write);
       const context: AdminContext = {
         requestId,
         staff,
         permissions: c.get('permissions'),
         audit,
+        ...(staffTask === undefined ? {} : { staffTask }),
       };
       const { matched, response } = await handler.handle(c.req.raw, {
         prefix: RPC_PREFIX,
