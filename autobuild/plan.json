@@ -3169,7 +3169,7 @@
         },
         {
           "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server-admin/test/lifecycle/stack.slow.test.ts packages/server-admin/test/fleet/stack.slow.test.ts packages/server-admin/test/rollouts/stack.slow.test.ts",
-          "timeout_s": 1800
+          "timeout_s": 900
         },
         {
           "cmd": "pnpm test:e2e",
