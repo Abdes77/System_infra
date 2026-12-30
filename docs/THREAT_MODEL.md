@@ -2085,8 +2085,12 @@ Residual risks of public links, accepted:
   the snapshot. A restore of the tenant by staff
   gives roles back with the snapshot, and so ends every link of the tenant in the same transaction
   (T20D-F5, closed 30 December 2026; `server-admin/test/restore/portal-links.test.ts`).
-- **A restore of a whole database brings links back.** It puts `portal_links` itself back, so a link
-  revoked since opens again until its end, as every other row of that time does (T20D-F10).
+- **A restore of a whole database brings links back, until staff end them.** It puts `portal_links`
+  itself back, and so do a nightly copy and a standby that was behind: a link revoked since would open
+  again. `pnpm portal:end-links` ends every open link of a tenant database, with an audit row per
+  workspace; the runbook has it before the portal gets the database's address (T20D-F10,
+  `tools/portal/test/end-links.test.ts`). It is a step by hand: nothing stops a portal that is pointed
+  at such a database without it. Other credentials revoked since come back too (T20D-F11).
 - **Words that people wrote are shown.** The name or the id of a member that somebody typed, a workflow
   wrote or an earlier default left in an ordinary field is shown like any value. So is what the author
   of a page wrote in its texts and conditions as plain words, and an id that somebody typed into the
