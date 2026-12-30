@@ -620,7 +620,7 @@ describe('the staff page that stops the personal layer', () => {
     expect(gets()).toBe(read + 1);
   });
 
-  it('personal switch page: its menu label holds no other entry’s label, and none holds it', async () => {
+  it('personal switch page: its menu label holds no other entry’s label, none holds it, and so for every entry of the menu', async () => {
     // Every permission of the staff contract, so that the menu draws every entry it has.
     server.me.permissions = [
       ...new Set(
@@ -637,18 +637,20 @@ describe('the staff page that stops the personal layer', () => {
     expect(links).toHaveLength((shell.match(/href: '\//g)?.length ?? 0) + careNav.length);
     const mine = links.filter((a) => a.getAttribute('href') === '/personal-switch');
     expect(mine.map((a) => a.textContent)).toEqual([i18n.t('admin:personalSwitch.nav')]);
-    const own = i18n.t('admin:personalSwitch.nav').toLowerCase();
-    const others = [
-      ...links.filter((a) => a !== mine[0]).map((a) => a.textContent ?? ''),
-      // The other words an entry can carry: with the number of open alerts.
-      ...careNav.flatMap(({ countKey }) =>
-        countKey ? [1, 3].map((count) => i18n.t(`admin:${countKey}`, { count })) : [],
+    // The words each entry can carry; an entry of `care/nav.ts` also with its number.
+    const words = links.map((a) => {
+      const countKey = careNav.find(({ to }) => to === a.getAttribute('href'))?.countKey;
+      const counted = countKey ? [1, 3].map((count) => i18n.t(`admin:${countKey}`, { count })) : [];
+      return [a.textContent ?? '', ...counted].map((label) => label.toLowerCase());
+    });
+    expect(words.flat()).not.toContain('');
+    const clashes = words.flatMap((own, i) =>
+      words.flatMap((others, j) =>
+        i === j
+          ? []
+          : own.flatMap((a) => others.filter((b) => a.includes(b)).map((b) => `${a} holds ${b}`)),
       ),
-    ];
-    for (const other of others) {
-      expect(other).not.toBe('');
-      expect(own).not.toContain(other.toLowerCase());
-      expect(other.toLowerCase()).not.toContain(own);
-    }
+    );
+    expect(clashes).toEqual([]);
   });
 });
