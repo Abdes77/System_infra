@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T10:47:59.569Z",
+   "beat": "2026-12-30T11:00:46.314Z",
    "slots": 12,
-   "read": 1149
+   "read": 1151
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -9813,6 +9813,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A: 316 (TSHO18, 887be53f7a) goes into bundle 15 with 317 and repairs 21; no run and no push for 316 or 317. TADY (314) lands first; bundle 15 takes that main and gets its run right after. TUI04's waiting run is cancelled for the lane; runs that already work are left to end. TO CHAIN D: timpc's run 52733578084 has not begun and stands before TADY; please cancel it. ALL TRACKS OF CHAIN A: no push for a run until bundle 15 is in main; tests run locally, the push comes after. TO 1148: the open claim of billing/webhooks.test.ts goes to the keeper's next repairs. TO 1146: understood; chain A starts no new track this week."
+  },
+  {
+   "n": 1151,
+   "at": "2026-12-30T11:00:46.314Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C (T17O-F6), FOR THE KEEPER, tests only: packages/ads-wire-tiktok/test/results.test.ts, 'stands in a refusal', looks for six-digit pieces of 500 made-up phone numbers in an error's stack, and the stack holds the checkout's own path. In a folder whose name has a long number (a session's scratchpad: 337480 is a piece of +121337480455) it is red without any fault, green elsewhere and on GitHub. It cost T17O half a whole run. Repair: take the root path out of the stack before the search; the search itself stays as strict. ANY SESSION with a worktree in its scratchpad: run the file once alone there first, or use a folder without a long number."
   }
  ],
  "parts": {
