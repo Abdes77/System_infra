@@ -134,6 +134,8 @@ export interface ToolRun {
   grounds: GroundsCollector;
   /** The turn has a proposal that is no workflow start, rows of earlier calls included. */
   holdsValues: boolean;
+  /** How many such proposals are being stored now: a read beside them counts them already. */
+  storing?: number;
 }
 
 export interface AssistantTool {
@@ -301,11 +303,16 @@ async function proposeInTurn(
     return { ...proposalAnswer(first, NOTE), grounds };
   }
   // Confirm checks the grounds again, as in the chat (`runProposal` of `ai/loop.ts`).
-  if ((run.holdsValues || needsGrounds(draft)) && !run.grounds.fits(grounds)) {
+  if ((run.holdsValues || run.storing || needsGrounds(draft)) && !run.grounds.fits(grounds)) {
     return refused(readTooMuch());
   }
   run.grounds.add(grounds);
-  const { row, created } = await storeInTurn(ctx, run, call, draft, { dependsOn });
+  // A read beside this call that ends before the write does must fit too, or nobody could confirm.
+  const held = needsGrounds(draft) ? 1 : 0;
+  run.storing = (run.storing ?? 0) + held;
+  const { row, created } = await storeInTurn(ctx, run, call, draft, { dependsOn }).finally(() => {
+    run.storing = (run.storing ?? 0) - held;
+  });
   const answer = { ...proposalAnswer(row, NOTE), grounds };
   return created ? { ...answer, stored: true } : answer;
 }
@@ -385,8 +392,8 @@ const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
  * Adds a tool behind the fixed ones, called when a module loads. It throws for a name that is taken
  * and for a tool that the model's provider runs itself (its results would pass no check here). One of
  * the kind `proposal` saves nothing itself: it answers `Proposing`, which goes the way of every
- * proposal. A tool that hands out what an action or somebody's data holds puts it below a name of its
- * own: a `note` at the top level of a result reads as one of the system (`CUT_RULE`).
+ * proposal. What it hands out stands below `output`, for a `note` at the top level of a result reads
+ * as one of the system (`CUT_RULE`).
  */
 export function registerAssistantTools(def: AssistantTool): void {
   const { name } = def;
@@ -427,8 +434,20 @@ interface Step {
 export const countedCalls = ({ waiting }: Pick<ToolRun, 'waiting'>): number =>
   waiting.filter(({ call }) => call.outcome !== 'limit_calls').length;
 
+/**
+ * A read that ran again (`readAgain`) ended its run without an error to throw: `runAction` told only a
+ * code. What is a failure of ours was reported there.
+ */
+export class ReadEndedError extends Error {
+  constructor(readonly reason: EndReason) {
+    super(`the assistant's read ended: ${reason}`);
+    this.name = 'ReadEndedError';
+  }
+}
+
 /** Why an error that is no refusal ends the run. */
 export function reasonOf(error: unknown): EndReason {
+  if (error instanceof ReadEndedError) return error.reason;
   if (error instanceof TurnLostError) return error.why === 'cancelled' ? 'cancelled' : 'lost';
   if (error instanceof TurnFullError) return 'calls_full';
   const busy =
@@ -470,7 +489,10 @@ async function perform(
         return await proposeInTurn(ctx, run, { name, input: parsed.data }, made);
       }
       const { stored: _, ...answer } = made;
-      return answer;
+      // Below a name of ours, as the output of `use_action`: a `note` in somebody's data is no word of
+      // the system (`CUT_RULE`). A refusal is made of our own words.
+      if (!registered.has(name) || answer.isError) return answer;
+      return { ...answer, output: { output: answer.output } };
     }
     const issues = parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message }));
     return refusal('invalid_input', 'the input does not match the tool', issues);
@@ -489,10 +511,10 @@ type ReadGrounds = NonNullable<ToolAnswer['grounds']>;
  * (`pastBound` of `ai/loop.ts`).
  */
 export function mayGive(
-  run: Pick<ToolRun, 'grounds' | 'holdsValues'>,
+  run: Pick<ToolRun, 'grounds' | 'holdsValues' | 'storing'>,
   grounds: ReadGrounds,
 ): boolean {
-  if (!run.holdsValues) return true;
+  if (!run.holdsValues && !run.storing) return true;
   return grounds !== 'overflow' && (grounds.length === 0 || run.grounds.fits(grounds));
 }
 
@@ -587,24 +609,30 @@ export function assistantTools(ctx: TenantContext, run: ToolRun): ToolSet {
  * A `read` entry once more, with the rights of now, in a `ToolRun` of its own of which nothing is
  * written; what would end that run is thrown. The caller notes the grounds (`mayGive`, `noteGiven`).
  * To a tool that asks for the mode the assistant is `read_only`: nothing is saved by a read.
+ * `actions`: what `runAction` asks of its surroundings (tests).
  */
 export async function readAgain(
   ctx: TenantContext,
   at: Pick<ToolRun, 'held' | 'clock'>,
   call: TurnCall,
+  actions?: TurnDeps['actions'],
 ): Promise<ToolAnswer> {
   if (call.outcome !== 'read') throw new TypeError('readAgain: only a read may run again');
   let thrown: unknown;
   const run: ToolRun = {
     held: at.held,
     clock: at.clock,
-    deps: { state: async () => ({ mode: 'read_only', featuresOn: true }), text: async () => '' },
+    deps: {
+      state: async () => ({ mode: 'read_only', featuresOn: true }),
+      text: async () => '',
+      ...(actions && { actions }),
+    },
     signal: new AbortController().signal,
     ended: null,
     end(reason, error) {
       if (run.ended) return;
       run.ended = reason;
-      thrown = error ?? new Error(`the assistant's read ended: ${reason}`);
+      thrown = error ?? new ReadEndedError(reason);
     },
     waiting: [],
     shown: [],

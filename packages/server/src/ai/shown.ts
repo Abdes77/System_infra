@@ -311,6 +311,11 @@ export async function showParts(
   for (const row of rows) {
     if (row.turnId !== null) cards.set(row.id, await cardOfProposal(ctx, row, all));
   }
+  for (const { id, kind, state, recordId } of rows) {
+    // The card of a create reads no record, so it would tell what one out of reach was given.
+    const isGone = kind === 'create' && state === 'confirmed' && !readableIds.has(recordId ?? '');
+    if (isGone && cards.has(id)) cards.set(id, { kind: 'hidden' });
+  }
   const hidden = rows.filter(({ id }) => cards.get(id)?.kind === 'hidden');
   const types = await readableTypes(
     ctx,

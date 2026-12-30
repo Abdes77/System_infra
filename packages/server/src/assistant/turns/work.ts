@@ -44,7 +44,7 @@ import {
   releaseTurn,
   type TurnRow,
 } from './store.ts';
-import { reasonOf } from './tools.ts';
+import { ReadEndedError, reasonOf } from './tools.ts';
 
 type AssistantTurn = schemas.AssistantTurn;
 
@@ -225,7 +225,8 @@ export async function workOn(
       await giveBackUnused(ctx, { row, lease });
       return now(error);
     }
-    reportRunError(ctx, error);
+    // The failure behind this one was reported where it was.
+    if (!(error instanceof ReadEndedError)) reportRunError(ctx, error);
     return finish(without('failed', 'internal'));
   }
   if ('ended' in resumed) return finish(without('stopped', resumed.ended), true);

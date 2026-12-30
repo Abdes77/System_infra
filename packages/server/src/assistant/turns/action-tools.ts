@@ -11,6 +11,7 @@
 // `tools.ts` and this file import each other, so nothing here runs when the module loads.
 import { z } from 'zod';
 import { noAction } from '../../ai/actions.ts';
+import { modelText } from '../../ai/clip.ts';
 import { failure } from '../../ai/parts.ts';
 import type { TenantContext } from '../../middleware/context.ts';
 import { findActions, inputText } from '../find.ts';
@@ -41,15 +42,15 @@ export function outputBelow(output: unknown): { output: unknown; note?: string }
 /** Of each issue `path` and `code`, and only words: what else it holds may be a value. */
 function toldIssues(issues: unknown): { path?: string; code: string }[] | undefined {
   if (!Array.isArray(issues)) return undefined;
-  const told = issues.slice(0, ISSUES_MAX).map((issue) => {
+  return issues.slice(0, ISSUES_MAX).map((issue) => {
     const { path, code } = (issue ?? {}) as { path?: unknown; code?: unknown };
     const at = Array.isArray(path) ? path.join('.') : path;
     return {
-      ...(typeof at === 'string' ? { path: at } : {}),
+      // Each cut for itself: the whole of many long ones, cut as one text, would be no JSON.
+      ...(typeof at === 'string' ? { path: modelText(at) } : {}),
       code: typeof code === 'string' && /^[\w.-]{1,64}$/.test(code) ? code : 'invalid',
     };
   });
-  return JSON.parse(forModel(told));
 }
 
 /** Runs an action of the class `read`. */

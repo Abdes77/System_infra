@@ -174,7 +174,10 @@ beforeAll(async () => {
     feature: PAD,
     kind: 'read',
     execute: async (_ctx, input) => ({
-      output: 'x'.repeat((input as { bytes: number }).bytes - 2),
+      // It stands below a name of ours, with two quotes.
+      output: 'x'.repeat(
+        (input as { bytes: number }).bytes - JSON.stringify({ output: '' }).length,
+      ),
       outcome: 'read',
       grounds: [],
     }),

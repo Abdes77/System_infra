@@ -26,6 +26,9 @@ import { resumeTurn } from '../../src/assistant/turns/resume.ts';
 import { readTurn, type TurnRow } from '../../src/assistant/turns/store.ts';
 import {
   type AssistantTool,
+  ReadEndedError,
+  readAgain,
+  reasonOf,
   registerAssistantTools,
   STOPPED_TEXT,
   type ToolRun,
@@ -441,6 +444,38 @@ describe('after reads that cannot all be checked again', () => {
   });
 });
 
+describe('beside each other in one step', () => {
+  it('a read that ends while a comment is being stored cannot take its confirm away', async () => {
+    const turn = await start();
+    let read: unknown;
+    const { state } = turn.run.deps;
+    turn.run.deps = {
+      ...turn.run.deps,
+      state: async () => {
+        read ??= await turn.use('records.totals', { typeId: DEAL, measures: [{ fn: 'count' }] });
+        return state();
+      },
+    };
+    expect(await turn.use('comments.create', comment())).toMatchObject({ proposed: true });
+    expect(read).toMatchObject({ error: 'too_many_records' });
+    expect(turn.run.grounds.result().overflow).toBe(false);
+  });
+
+  it('a comment that was not stored after all holds no later read back', async () => {
+    const turn = await start();
+    turn.run.deps = {
+      ...turn.run.deps,
+      state: async () => ({ mode: 'read_only', featuresOn: true }),
+    };
+    expect(await turn.use('comments.create', comment())).toMatchObject({
+      error: 'assistant_read_only',
+    });
+    expect(
+      await turn.use('records.totals', { typeId: DEAL, measures: [{ fn: 'count' }] }),
+    ).toHaveProperty('output');
+  });
+});
+
 describe('an input that is refused', () => {
   it('has a member the action does not know, or leaves out what says it: nothing is stored', async () => {
     const turn = await start();
@@ -614,6 +649,33 @@ describe('the card of a proposal', () => {
     }
   });
 
+  it('of a saved create is given only while its record is in reach', async () => {
+    const turn = await start(limited);
+    const values = { [NAME]: 'SECRET-2', [STAGE]: 'lead' };
+    const { proposalId } = await turn.use('records.create', { typeId: DEAL, values });
+    const row = await only(turn);
+    const { version } = await owner.store.create(DEAL, { id: row.recordId as string, values });
+    await asOwner(
+      limitedUser.tenantId,
+      `update tenant.ai_proposals set state = 'confirmed', decided_at = now(), decided_by = 'user',
+              result = $3::jsonb
+        where tenant_id = $1 and id = $2`,
+      [proposalId, JSON.stringify({ recordId: row.recordId, version })],
+    );
+    const part = await partOf(limited, row);
+    expect(part).toMatchObject({ state: 'confirmed', recordId: row.recordId });
+    expect(texts(part.card)).toContain('SECRET-2');
+    await owner.store.remove(DEAL, row.recordId as string, { expectedVersion: version });
+    expect(await partOf(limited, row)).toEqual({
+      kind: 'proposal',
+      proposalId,
+      action: 'create',
+      state: 'confirmed',
+      expiresAt: row.expiresAt,
+      typeId: DEAL,
+    });
+  });
+
   it('is hidden for a field the user may not see any more', async () => {
     const turn = await start();
     const values = { [AMOUNT]: { amount: 1_234_500, currency: 'SEK' } };
@@ -767,6 +829,35 @@ describe('a read that could not run', () => {
   });
 });
 
+describe('a read of an earlier call that could not run again', () => {
+  const again = async (error: unknown, report: () => void) => {
+    const { run } = await start();
+    const actions = {
+      ...readingWith(() => {
+        throw error;
+      }),
+      report,
+    };
+    const input = { action: 'records.get', input: { typeId: DEAL, id: dealId } };
+    const call = { n: 1, name: 'use_action', input, outcome: 'read' };
+    return readAgain(owner, run, call, actions).then(
+      () => new Error('it ran'),
+      (thrown: unknown) => thrown,
+    );
+  };
+
+  it('keeps its reason: busy is no failure of the turn, and a failure is reported once', async () => {
+    const report = vi.fn();
+    expect(reasonOf(await again(new TenantBusyError(3), report))).toBe('busy');
+    expect(report).not.toHaveBeenCalled();
+    const broken = await again(new Error('broken SECRET-1'), report);
+    expect(reasonOf(broken)).toBe('error');
+    expect(broken).toBeInstanceOf(ReadEndedError);
+    expect(String(broken)).not.toContain('SECRET-1');
+    expect(report).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('a refused action tells its code only', () => {
   const SECRET = `SECRET-${newId()}`;
 
@@ -807,6 +898,21 @@ describe('a refused action tells its code only', () => {
     expect(kept.row.calls.map(({ outcome }) => outcome).slice(0, -1)).toEqual(codes);
     expect(JSON.stringify(kept)).not.toContain(SECRET);
     for (const log of logs) expect(JSON.stringify(log.mock.calls)).not.toContain(SECRET);
+  });
+
+  it('many issues at long paths are a refusal like any other', async () => {
+    const path = '\u200b'.repeat(400);
+    const issues = Array.from({ length: 30 }, () => ({ path, code: 'bad_value' }));
+    const turn = await start(
+      owner,
+      readingWith(() => {
+        throw new ORPCError('VALIDATION', { status: 422, data: { issues } });
+      }),
+    );
+    const answer = await turn.use('records.get', { ...readOne, id: dealId });
+    expect(answer).toMatchObject({ error: 'VALIDATION' });
+    expect(answer.issues).toHaveLength(20);
+    expect(turn.run.ended).toBeNull();
   });
 
   it('a version that is not the one of now: nothing of the stored record', async () => {

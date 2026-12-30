@@ -15967,6 +15967,8 @@ The corrections of the payment events after their required review (R14c), decide
 - TAS1S05: for an action nobody can say which stored text an input was copied from, so a text with the sign "…" at or behind the place where the tools cut (`mayHoldCut` of `ai/clip.ts`) is refused as `cut_value`, also when the model wrote it. The message says to leave the sign out. An update of a record is still compared with the stored text, now for both ways to cut.
 - TAS1S05: `find_actions` gives at most 5 actions, not the 10 of `findActions`: each brings the schema of its input, up to 4,000 characters, and one that was not found can still be used by its path.
 - TAS1S05: the parts of an answer and the cards are in `ai/shown.ts`, apart from the rows in `ai/proposals.ts`; and `runAction` takes the handlers of the client API from `procedures/served.ts`, which `procedures/index.ts` fills when it has loaded. A card reads through the procedures and the procedures show cards: with an import of `procedures/index.ts` in `assistant/run.ts` whichever file was loaded first found a part of the router missing. What `runAction` does is the same.
+- TAS1S05 (review): what a registered tool hands out is put below `output` by the wrapper itself, as the output of `use_action`, and not left to each tool: a `note` in somebody's data must never stand at the top level, where the model follows it. A refusal stays as it is, for it is made of our own words.
+- TAS1S05 (review): the card of a saved create is given only while the user's own store returns the record, as its values are. The card of a create reads no record, so it would have shown them after the record was deleted or taken out of reach.
 
 ## Final build, track TIMPVA
 
