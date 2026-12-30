@@ -281,6 +281,11 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
    the tenants that have an internal fact or a setting other than `public` (the old extraction runs under
    `knowledge.crawl` alone), or archive the internal facts: the old code treats every fact as public. Archiving
    does not help a tenant whose setting is not `public`: the old code does not know the setting.
+11. Track TUI05 (formulas, saved views, AI help): the blocks `list`, `board`, `chart` and `figure`
+   are at version 2, and a page of an older build shows its placeholder for one stored in that
+   version. Its release sets `MIN_CLIENT_BUILD` to its own build id once (`docs/HUMAN_TODO.md` item
+   5.TUI05-1). Before a rollback to an older build set `MIN_CLIENT_BUILD` back to `0`, else that build
+   is refused with "refresh required" for everyone. The track has no migration and no new variable.
 
 ## Roll a release back
 
