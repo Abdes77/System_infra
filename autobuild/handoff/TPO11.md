@@ -4,7 +4,7 @@
 
 - All 15 steps are closed (S11a and S11b as one). The acceptance run of S13 ended with exit 0 on main 5656e4d24a: 168,000 tests passed, 4,792 s; its story stands in `autobuild/archive/TPO11/reports/TPO11S13.md`.
 - The run is archived in `autobuild/archive/TPO11/`; paths `autobuild/steps/` and `autobuild/reports/` below are there now.
-- Left: `pnpm test:e2e`, the one message to the parent, then wait. When "main moved" comes: merge, then typecheck, lint, check, the tests of the changed packages, `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`. On "done": delete the check-in.
+- Closing: `pnpm verify` exit 0 (168,064 tests, 4,884 s) and `pnpm test:e2e` 262 of 262, both on main c504fa1d67; then main 37dc321c4c (TADY) merged with typecheck, lint, check, the tests of the packages concerned and the two `--reviewed` checks. "ready" goes to the parent; then wait. When "main moved" comes: the same short set. On "done": delete the check-in.
 
 ## The note of chain F, 25 December 2026, 20:45 UTC
 

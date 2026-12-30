@@ -18,6 +18,7 @@ import {
   localObjectStore,
   MAX_ATTACHMENT_BYTES,
 } from './adapters/object-store.ts';
+import { startFundsPort } from './advertising/funds/index.ts';
 import { plainAnswerStage, publicApiStage } from './api-keys/stage.ts';
 import { bindAnswer } from './auth/after-answer.ts';
 import { authRouter, authWorkspaceOf, type ClientAuth, createAuth } from './auth/index.ts';
@@ -338,6 +339,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // The public API. `GET /api/v1/openapi.json` is an open route, answered above.
   app.all('/api/v1/*', publicApiStage({ router, runtime, report }));
   app.all('/api/*', (c) => fail(c, 'NOT_FOUND'));
+  startFundsPort();
   return app;
 }
 

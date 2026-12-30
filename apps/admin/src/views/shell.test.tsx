@@ -123,6 +123,7 @@ describe('the sidebar of the admin app', () => {
     ['usage.read', '/limits'],
     ['jobs.read', '/operations'],
     ['credits.read', '/credits'],
+    ['advertising.read', '/money'],
     ['automations.read', '/automations'],
     ['staff.manage', '/staff'],
   ])('offers the entry of %s, and only that one, to a role that holds it', async (name, href) => {
