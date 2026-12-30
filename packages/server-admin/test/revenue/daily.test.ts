@@ -70,11 +70,14 @@ afterEach(async () => {
   await rig.stop();
 });
 afterAll(async () => {
-  await rig.cleanUp();
-  await withConn('migrator', 'platform', async (c) => {
-    await c.query('delete from platform.job_cursors where name like $1', [`tab2\\_${rig.run}n%`]);
-  });
-  await release?.();
+  try {
+    await rig.cleanUp();
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('delete from platform.job_cursors where name like $1', [`tab2\\_${rig.run}n%`]);
+    });
+  } finally {
+    await release?.();
+  }
 });
 
 /** Puts a refund of the charge at Stripe, or changes the one of that id. */

@@ -2,7 +2,7 @@ STATUS: DONE
 
 # TAS1S10a: killed and repeated (KAS7)
 
-Verify: open, GitHub's run (order 1031)
+Verify: exit 0 in 4,086 s on GitHub, not on this machine: job `verify` of run 52726698918 on head c758a900f (order 1031: GitHub's run stands for the local full run). All jobs green: static, tests 1 to 8, browser 1 to 3, second-factor, e2e. The head holds TAS1S08, TAS1S09b and TAS1S10a together, one run for all. Job `tests (3)` was red in the first attempt and green when it ran once more on the same head: `packages/inbox-widget-client/test/attacks.test.ts`, "attack-storage", ended at its 5 s limit; not of this track, and green 3 of 3 alone.
 
 `pnpm kpi:assistant --only KAS7 --gate` on the final code, nothing else of mine running: **0 lost, 0 double**, 200 turns, 60 of 60 saves (28 unasked), exit 0. The whole command took **349 s** (5 min 49 s) on this machine; the KPI's own time is 348 s. The target was at most 12 minutes, so the limit of the gate can go down.
 
@@ -78,3 +78,7 @@ Rule 14: no search; the step is special to the product (turns, leases, saves). T
 Reuse: the frame of `tools/kpi/jobs.mjs` and `limits.mjs` (own database, SIGKILL on the process itself), the recording of `tools/kpi/assistant.mjs`, `psql` of `tools/db/lib.mjs`, `createFromScratchTemplate`, `permitWorld`, `asOwner`, `grant`, `testApp`, the model's fixtures (`setMockFixtures`).
 
 NOT FROM BLOCKS: no screen in this step.
+
+## The gate of this step (written by the track's session)
+
+Checked by hand beforehand: the build commit of this step touches none of its protected paths, nor the plan, the state, the briefs or the build tooling. The first gate, at 11:46 UTC, was red in `pnpm test tools/kpi/test ...`: one 5 s limit in each of two tries, in two files of other tracks (`experiment-rules.test.ts`, `industry-packs.test.ts`), while a reviewer worked on the same machine; none of this step's tests. It is run again on a quiet machine.

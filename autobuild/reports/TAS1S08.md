@@ -2,7 +2,7 @@ STATUS: DONE
 
 # TAS1S08: saving without asking
 
-Verify: open, GitHub's run (order 1031)
+Verify: exit 0 in 4,086 s on GitHub, not on this machine: job `verify` of run 52726698918 on head c758a900f (order 1031: GitHub's run stands for the local full run). All jobs green: static, tests 1 to 8, browser 1 to 3, second-factor, e2e. The head holds TAS1S08, TAS1S09b and TAS1S10a together, one run for all. Job `tests (3)` was red in the first attempt and green when it ran once more on the same head: `packages/inbox-widget-client/test/attacks.test.ts`, "attack-storage", ended at its 5 s limit; not of this track, and green 3 of 3 alone. The run before it (52710828782, on 1800b874b, TAS1S08 and TAS1S09b) was red twice in one case of `apps/client/test/read-only-banner.test.tsx`, a chance red of main (finding TAS1-V4), repaired there by pull request 315.
 
 No full `pnpm verify` was run here. On the final code: `node tools/verify.mjs --only typecheck` (ok in 115.6 s), `--only lint` (ok in 47.0 s), `--only check` (ok in 196.1 s), each exit 0.
 
@@ -62,3 +62,7 @@ Skipped: none.
 Rule 14: no package search, the step is special to the product (limits, rights, asking, audit); the loop is the AI SDK's. `@swc/core`, installed already, parses the source in `one-path.test.ts`. Nothing was copied.
 
 Reuse: `decide`, `takeCovered`, `reactsTo`, `resolveName`, `resolvePerson`, `lookOf`, `savesKey`, `countDailyKey`, `permitOf`, `storeInTurn`, `confirmProposal`, `reopenProposal`, `publishedConfig`; no second copy of any. `decide`, `takeCovered`, `permitCovers`, `reactsTo` and the reader are unchanged. NOT FROM BLOCKS: no screen in this step.
+
+## The gate of this step (written by the track's session)
+
+The gate at 11:12 UTC on 30 December 2026 was refused before any check ran: its guard still compared with 07:21 UTC, when this step was issued, and since then the branch had got TAS1S10a's scripts in `tools/kpi` and main's archiving of TUI08's run files, which bear the names of ours. The step was issued again with `ab.mjs takeover` and `next`, so that the guard compares with the tree of now. Checked by hand beforehand: the build commit of this step touches none of its protected paths, nor the plan, the state, the briefs or the build tooling.
