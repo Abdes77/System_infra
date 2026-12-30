@@ -1,5 +1,5 @@
 // The nine tables of the intake core (TIMPS1S02, docs/design/part-40-core.md section 3 with
-// autobuild/CORRECTIONS.md, migrations 4000 to 4006). From the catalog: every column with type,
+// autobuild/CORRECTIONS.md, migrations 4000 to 4006) and the set-up of a project (TIMPCS02, 4010). From the catalog: every column with type,
 // null and default, the key, each index and each check, exactly as the design names them. As
 // erp_client: every allowed value of each check and one refused, the bounds, the unique indexes,
 // and one tenant's rows unreachable from another. Every transaction is rolled back.
@@ -261,6 +261,30 @@ const TABLES: Record<string, Expected> = {
     restore: 'restore',
     personal: ['source_key', 'source_object'],
   },
+  intake_setup: {
+    columns: [
+      'tenant_id uuid',
+      'project_id uuid',
+      'revision uuid',
+      'state text',
+      'wishes jsonb',
+      'items jsonb',
+      `chosen ${LIST}`,
+      `counts ${OBJECT}`,
+      'plan_version integer',
+      'plan_before jsonb null',
+      `made ${LIST}`,
+      'base_version integer null',
+      'published_version integer null',
+      `created_at ${NOW}`,
+      `updated_at ${NOW}`,
+    ],
+    key: 'tenant_id, project_id',
+    indexes: {},
+    checks: ['chosen', 'counts', 'items', 'made', 'state', 'wishes'],
+    restore: 'restore',
+    personal: ['items', 'made', 'plan_before', 'wishes'],
+  },
 };
 const NAMES = Object.keys(TABLES);
 
@@ -375,6 +399,25 @@ describe('the catalog holds the tables of the design', () => {
   });
 });
 
+describe('the versions a restore raises', () => {
+  it('intake_projects has the only one: intake_setup has no column `version`', async () => {
+    for (const { id, target } of tenantDatabases()) {
+      const rows = await withConn('migrator', target, (c) =>
+        c.query(
+          `select c.relname::text as name
+             from pg_class c join pg_attribute a on a.attrelid = c.oid
+            where c.relnamespace = 'tenant'::regnamespace and c.relname like 'intake\\_%'
+              and c.relkind in ('r', 'p') and a.attname = 'version' and not a.attisdropped`,
+        ),
+      );
+      expect(
+        rows.map((r) => r.name),
+        id,
+      ).toEqual(['intake_projects']);
+    }
+  });
+});
+
 describe('the lists of allowed values', () => {
   // The refused one of each list last; `document` is no kind of run and no source kind.
   const lists: [string, string, unknown[], unknown][] = [
@@ -424,6 +467,7 @@ describe('the lists of allowed values', () => {
     ],
     ['intake_writes', 'action', [null, 'create', 'update'], 'delete'],
     ['intake_writes', 'pass', [1, 2, 3, 4], 5],
+    ['intake_setup', 'state', ['proposed', 'settled'], 'open'],
   ];
   it.each(lists)(
     '%s.%s takes each allowed value and refuses another',
@@ -460,6 +504,11 @@ describe('the bounds and shapes', () => {
     ['intake_rows', 'issues', [[], list(20)], [list(21), {}]],
     ['intake_links', 'source_owner', [null, 'o'.repeat(254)], ['o'.repeat(255)]],
     ['intake_writes', 'pass', [1], [0]],
+    ['intake_setup', 'wishes', [{}], [[], 'x']],
+    ['intake_setup', 'items', [[], list(500)], [list(501), {}, 'x']],
+    ['intake_setup', 'chosen', [[], ['t']], [{}, 'x']],
+    ['intake_setup', 'counts', [{}, { more: 1, passedOver: 2 }], [[], 'x']],
+    ['intake_setup', 'made', [[], list(501)], [{}, 'x']],
   ];
   it.each(bounds)('%s.%s', async (table, column, taken, refused) => {
     const tenant = newTenantId();
@@ -499,6 +548,49 @@ describe('the bounds and shapes', () => {
       }
     },
   );
+
+  // jsonb prints `{"v": "…"}` with nine bytes around the value, `["…"]` with four. Two bytes a
+  // character in the last value: the bound counts bytes, not characters.
+  const sizes: [string, number, (text: string) => unknown, number][] = [
+    ['wishes', 1_048_576, (v) => ({ v }), 9],
+    ['items', 2_097_152, (v) => [v], 4],
+    ['made', 2_097_152, (v) => [v], 4],
+  ];
+  it.each(sizes)('intake_setup.%s: at most %i bytes', async (...[column, most, shaped, around]) => {
+    const tenant = newTenantId();
+    const rows = [
+      'x'.repeat(most - around),
+      'x'.repeat(most - around + 1),
+      'é'.repeat(Math.ceil((most - around + 1) / 2)),
+    ].map((v) =>
+      rowOf('intake_setup', tenant, { project_id: newId(), [column]: shaped(v) } as JsonObject),
+    );
+    const refused = `${CHECK} intake_setup_${column}_check`;
+    expect(await answers('intake_setup', tenant, rows)).toEqual(
+      everywhere(['accepted', refused, refused]),
+    );
+  });
+
+  it('a project has one row, and another tenant may have one under the same id', async () => {
+    const [a, b] = [newTenantId(), newTenantId()];
+    const row = (tenant: string) => rowOf('intake_setup', tenant, { project_id: a });
+    expect(await answers('intake_setup', a, [row(a), row(a)])).toEqual(
+      everywhere(['accepted', `${UNIQUE} intake_setup_pkey`]),
+    );
+    for (const { id, target } of tenantDatabases()) {
+      const got = await withConn('client', target, async (c) => {
+        await c.query('begin');
+        const out: string[] = [];
+        for (const tenant of [a, b]) {
+          await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant]);
+          out.push(await tryInsert(c, 'intake_setup', row(tenant)));
+        }
+        await c.query('rollback');
+        return out;
+      });
+      expect(got, id).toEqual(['accepted', 'accepted']);
+    }
+  });
 
   it('a write of owners or of files needs no import, line or staged row', async () => {
     const tenant = newTenantId();

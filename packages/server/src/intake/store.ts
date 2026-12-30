@@ -750,6 +750,7 @@ const ORDER = {
   intake_objects: ['object_no'],
   intake_links: ['source_object', 'source_key'],
   intake_writes: ['seq', 'command_id'],
+  intake_setup: ['project_id'],
   intake_runs: ['id'],
   intake_projects: ['id'],
 } as const;

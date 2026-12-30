@@ -72,6 +72,7 @@ const TABLES = [
   'keys',
   'links',
   'writes',
+  'setup',
 ] as const;
 type Table = (typeof TABLES)[number];
 
@@ -225,6 +226,16 @@ async function stage(projectId: string, rows = 2, no = 1, state = 'ready'): Prom
     [...at, newId()],
   );
 }
+
+/** What the workspace lacks for the project, as proposed. */
+const setUp = (projectId: string) =>
+  sql(
+    ws,
+    `insert into tenant.intake_setup
+       (tenant_id, project_id, revision, state, wishes, items, plan_version)
+     values ($1::uuid, $2::uuid, $3::uuid, 'proposed', '{}', '[]', 1)`,
+    [projectId, newId()],
+  );
 
 /** How many rows of the project stand in each table; tables without any are left out. */
 async function rowsOf(projectId: string): Promise<Partial<Record<Table, number>>> {
@@ -674,8 +685,9 @@ describe('uploads and files', () => {
 });
 
 describe('staging', () => {
-  it('goes 30 days after the last activity; the project, its runs and links stay', async () => {
+  it('goes 30 days after the last activity; the project, its runs, links and set-up stay', async () => {
     const projectId = await project();
+    await setUp(projectId);
     const file = await upload(projectId);
     await stage(projectId);
     const id = await run(projectId, 'done', 'load');
@@ -692,7 +704,7 @@ describe('staging', () => {
     await set('runs', id, 'progress = $3::jsonb', [JSON.stringify(progress)]);
     await idle(29);
     await sweep(30.01);
-    expect(await rowsOf(projectId)).toEqual({ projects: 1, runs: 1, links: 1 });
+    expect(await rowsOf(projectId)).toEqual({ projects: 1, runs: 1, links: 1, setup: 1 });
     expect(await fileOf(file)).toEqual(GONE);
     const [left] = await sql(
       ws,
@@ -718,8 +730,10 @@ describe('staging', () => {
     const file = await upload(projectId);
     await stage(projectId);
     await run(projectId, 'done');
+    await setUp(projectId);
     const kept = await project();
     await stage(kept);
+    await setUp(kept);
     const { session } = ws.members.admin;
     expect(await call(ws, session, 'intake.projects.remove', { projectId })).toMatchObject({
       status: 200,
@@ -728,7 +742,7 @@ describe('staging', () => {
     expect(ran.filter((r) => r.job === 'intake.sweep').map((r) => r.outcome)).toEqual(['done']);
     expect(await rowsOf(projectId)).toEqual({});
     expect(await fileOf(file)).toEqual(['failed', false, false]);
-    expect(await rowsOf(kept)).toMatchObject({ projects: 1, objects: 1, rows: 2 });
+    expect(await rowsOf(kept)).toMatchObject({ projects: 1, objects: 1, rows: 2, setup: 1 });
   }, 30_000);
 
   it('is left while a run is active', async () => {
@@ -866,15 +880,16 @@ describe('the ledger', () => {
     for (const projectId of [kept, removed]) {
       await stage(projectId);
       await hand(projectId, await run(projectId, 'done', 'load'));
+      await setUp(projectId);
     }
     await remove(removed);
-    const full = { projects: 1, runs: 1, links: 1, writes: 1 };
+    const full = { projects: 1, runs: 1, links: 1, writes: 1, setup: 1 };
     await sweep(29);
     expect(await rowsOf(removed)).toEqual(full);
     expect(await rowsOf(kept)).toMatchObject(full);
     await sweep(31);
     expect(await rowsOf(removed)).toEqual({});
-    expect(await rowsOf(kept)).toEqual({ projects: 1, runs: 1, links: 1 });
+    expect(await rowsOf(kept)).toEqual({ projects: 1, runs: 1, links: 1, setup: 1 });
   });
 
   it('stays while an undo reads it, and 30 days after that ended', async () => {
@@ -893,9 +908,12 @@ describe('the ledger', () => {
   it('more rows and links than one commit holds go in slices', async () => {
     const projectId = await project();
     await hand(projectId, await run(projectId, 'done', 'load'), 'written', null, SWEEP_ROWS + 1);
+    await setUp(projectId);
     await remove(projectId);
-    // Two commits for the ledger, two for the project.
-    expect((await sweep(31, 0)).runs).toBe(4);
+    // Two commits for the ledger, two for the project; the set-up goes with the last, not before.
+    for (let i = 0; i < 3; i++) await once(31, 0);
+    expect(await rowsOf(projectId)).toEqual({ projects: 1, runs: 1, links: 1, setup: 1 });
+    expect((await sweep(31, 0)).runs).toBe(1);
     expect(await rowsOf(projectId)).toEqual({});
   }, 30_000);
 });

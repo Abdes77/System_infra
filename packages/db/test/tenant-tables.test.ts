@@ -136,6 +136,8 @@ describe('the kinds of design part 38, 2.4', () => {
   // must not come back, one made after the snapshot must stay listed for the sweep.
   // TAS8S02 adds the users' `assistant_settings` as `keep` (a restore must never switch a user's
   // "ask before saving" off again).
+  // TIMPCS02 adds the set-up of an import project, `intake_setup`, as `restore`: it never says that
+  // something was made which the restore took back.
   // TAS5S01 adds the two `keep` tables of shared screens: a share that was taken back, or a mail that
   // was sent, must not come back with a restore.
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
@@ -157,8 +159,8 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(74);
   });
 
-  it('has 65 restore, 69 keep, two counters, nine transient and seven guard', () => {
-    expect(of('restore')).toHaveLength(65);
+  it('has 66 restore, 69 keep, two counters, nine transient and seven guard', () => {
+    expect(of('restore')).toHaveLength(66);
     // T06A's two tables and TWS9's three are counted by the cases before this one.
     const others = [...FEED_KEEP, ...PAYMENTS_KEEP];
     expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(69);
@@ -209,6 +211,7 @@ describe('the kinds of design part 38, 2.4', () => {
         (t) => TENANT_TABLES[t]?.restore,
       ),
     ).toEqual(['restore', 'restore', 'restore', 'restore', 'restore']);
+    expect(TENANT_TABLES.intake_setup).toEqual({ restore: 'restore', pageRows: 3 });
     // TS10A: where a type's records live is guarded like the record layout (design part-33 3.2).
     expect(of('guard')).toEqual([
       'storage_state',

@@ -76,6 +76,7 @@ const INTAKE_TABLES = [
   'intake_links',
   'intake_writes',
   'intake_sources',
+  'intake_setup',
 ];
 
 /** Tenant A's imports as the world was built: the one project, whatever the test before left. */
