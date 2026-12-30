@@ -1,0 +1,29 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/content_publishing_limit.md",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "quota_usage": 0,
+          "config": {
+            "quota_total": 100,
+            "quota_duration": 86400
+          }
+        }
+      ]
+    }
+  },
+  "value": {
+    "textMax": null,
+    "paying": null,
+    "perDay": 50,
+    "postedToday": 0,
+    "videoSecondsTo": null,
+    "options": {}
+  }
+}

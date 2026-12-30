@@ -258,24 +258,32 @@ let resolvedRuns = 0;
 let resolvedHits = 0;
 
 /**
- * The key of a resolved configuration: tenant id, published version, the audience (a member and a
- * portal user, both without roles, are shown different things), the feature keys sorted (each
+ * Who a published configuration is resolved for: an audience, or a public link. A link is drawn as
+ * the portal is, and an answer made for one is never that of a portal user or a member.
+ */
+type ResolvedReader = RoleAudience | 'link';
+
+/**
+ * The key of a resolved configuration: tenant id, published version, the reader (a member and a
+ * portal user, both without roles, are shown different things; `link` marks a public link, whatever
+ * its shape: no id of a link, no record id and no token is in a key), the feature keys sorted (each
  * once: `resolveConfig` reads them as a set) and the ids of the held roles sorted. It is the
  * JSON text of that list, so no two different inputs give one string: JSON writes
  * every string in quotes with its own quotes and backslashes escaped, so no id or feature key,
  * whatever characters it holds, can run into its neighbour or into the next part. `shape` is that
- * of a user whose policy opens less than their roles do (`ownShape`): the sixth of the list.
+ * of a user whose policy opens less than their roles do (`ownShape`), and of every link: the sixth
+ * of the list.
  */
 function resolvedKey(
   tenantId: string,
   version: number,
-  audience: RoleAudience,
+  reader: ResolvedReader,
   features: readonly string[],
   heldRoleIds: readonly string[],
   shape: string | undefined,
 ): string {
   const sorted = (list: readonly string[]) => [...new Set(list)].sort();
-  const parts = [tenantId, version, audience, sorted(features), sorted(heldRoleIds)];
+  const parts = [tenantId, version, reader, sorted(features), sorted(heldRoleIds)];
   return JSON.stringify(shape === undefined ? parts : [...parts, shape]);
 }
 
@@ -583,7 +591,8 @@ function ownShape(
 /**
  * The published configuration resolved for the held roles of an audience, within `policy` when it
  * was built with the user's attributes or, for the portal, their linked record: from the cache, or
- * computed and kept. Never called for a preview.
+ * computed and kept. Never called for a preview. A link always gives its policy, and its result is
+ * always resolved within it.
  */
 export function resolvedFor(
   tenantId: string,
@@ -591,12 +600,15 @@ export function resolvedFor(
   held: readonly RoleDef[],
   user: PolicyUser,
   features: readonly string[],
-  audience: RoleAudience,
-  policy?: AccessPolicy,
+  ...[reader, policy]: [reader: RoleAudience, policy?: AccessPolicy] | ['link', AccessPolicy]
 ): ResolvedConfig {
   const ids = held.map((r) => r.id);
-  const shape = policy === undefined ? undefined : ownShape(loaded, held, policy, audience);
-  const key = resolvedKey(tenantId, loaded.version, audience, features, ids, shape);
+  const audience = reader === 'link' ? 'portal' : reader;
+  let shape: string | undefined;
+  if (policy !== undefined) {
+    shape = reader === 'link' ? policyShape(policy) : ownShape(loaded, held, policy, audience);
+  }
+  const key = resolvedKey(tenantId, loaded.version, reader, features, ids, shape);
   const hit = resolvedCache.get(key);
   if (hit) {
     resolvedCache.delete(key);
