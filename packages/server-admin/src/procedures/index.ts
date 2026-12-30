@@ -4,6 +4,16 @@ import { adminContract } from '@erp/api-contract-admin';
 import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
 import {
+  feesList,
+  feesSetPlan,
+  feesSetTenant,
+  fundsAdjust,
+  fundsCompare,
+  fundsGet,
+  fundsList,
+  fundsRefund,
+} from './advertising/funds.ts';
+import {
   advertisingManagersCheck,
   advertisingManagersList,
   advertisingManagersSetCredential,
@@ -335,6 +345,16 @@ export const implemented: Tree = {
   isolation: { checks: isolationChecks, run: isolationRun },
   databases: { list: databasesList, update: databasesUpdate },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
+  advertisingFunds: {
+    fees: { list: feesList, setPlan: feesSetPlan, setTenant: feesSetTenant },
+    funds: {
+      get: fundsGet,
+      list: fundsList,
+      adjust: fundsAdjust,
+      refund: fundsRefund,
+      compare: fundsCompare,
+    },
+  },
   assistantSwitch: { get: assistantSwitchGet, set: assistantSwitchSet },
   lifecycle: {
     retention: lifecycleRetention,
