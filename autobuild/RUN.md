@@ -39,7 +39,7 @@ A full verify takes 111 minutes. By the coordinator's order 159, steps that own 
 | 5 | S06, S06c, S06b | one |
 | 6 | S08, S12b | one |
 | 7 | S08c, S08b | one |
-| 8 | S09, S17 | one |
+| 8 | S07g, S09, S17 | one |
 | 9 | S09d, S11, S13 | one |
 | 10 | S09b, S15, S18b | one |
 | 11 | S18 | one |

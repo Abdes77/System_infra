@@ -17,7 +17,7 @@ The door sends to Facebook and Instagram with the real wires of `packages/posts-
 
 - packages/server/src/posts/{wires,accounts,requests,answers,transport,uploads,upload-box}.ts, posts/channels/networks.ts: the parts of Meta; packages/server/package.json, pnpm-lock.yaml and `.dependency-cruiser.cjs`: one line each
 - packages/server/src/connectors/send/page.ts: one more argument of `pageRefused`
-- packages/posts-wire-meta/src/accounts.ts, of track TPO10: the name of an account that has none, and nothing else (point 16 says why it cannot be solved here); the cases on it in that package's tests
+- packages/posts-wire-meta/src/accounts.ts, of track TPO10: the name of an account that has none, and nothing else (point 16 says why it cannot be solved here); the cases on it in that package's tests, and in its test/recorded/requests.ts the entry `data.0.name` of `accounts.needs`, which demands a name
 - packages/server/test/posts/meta.test.ts (new); cases in the tests of posting and in test/connectors/send/repairs.test.ts
 
 ## Do not change
