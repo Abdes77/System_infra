@@ -3,7 +3,13 @@
 // drafts to post.
 import { join } from 'node:path';
 import { commitVersion } from '@erp/config/server';
-import { commitChange, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
+import {
+  commitChange,
+  getTenantDb,
+  type TenantDb,
+  type TestTenant,
+  ValidationError,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
 import {
@@ -16,7 +22,7 @@ import {
   type TypePolicy,
   type Values,
 } from '@erp/records';
-import { insertSystemRows } from '@erp/records/system';
+import { insertSystemRows, type SystemCtx } from '@erp/records/system';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
@@ -270,3 +276,72 @@ export const post = (
   commandId = newId(),
   expectedVersion = 1,
 ) => postManualEntry(ctx, { id, expectedVersion, commandId });
+
+/** Numbers from a fixed start, so a failure comes again. */
+export function randomFrom(seed: number): (below: number) => number {
+  let state = seed;
+  return (below) => {
+    state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+    return Math.floor((state / 2 ** 32) * below);
+  };
+}
+
+// ---------- what a test asks of a refusal ----------
+
+export const errorOf = (run: Promise<unknown>): Promise<unknown> =>
+  run.then(
+    () => 'not refused',
+    (e: unknown) => e,
+  );
+/** The issues `run` is refused with; any other error is thrown on. */
+export async function issuesOf(run: Promise<unknown>): Promise<{ path: string; code: string }[]> {
+  const e = await errorOf(run);
+  if (!(e instanceof ValidationError)) throw e;
+  return e.issues.map(({ path, code }) => ({ path, code }));
+}
+export const issue = (path: string, code: string) => [{ path, code }];
+
+/** Everything a posting may write in the tenant. */
+export const traceOf = async (world: LedgerWorld) =>
+  (
+    await sql<Record<string, unknown>>(
+      world,
+      `select (select json_agg(e order by e.id) from tenant.rt_ledger_entry e) as entries,
+              (select json_agg(l order by l.id) from tenant.rt_ledger_line l) as lines,
+              (select json_agg(b order by b.legal_entity_id, b.account_id, b.month)
+                 from tenant.ledger_balances b) as balances,
+              (select json_agg(s order by s.field_id, s.scope)
+                 from tenant.record_counter_scopes s) as counters,
+              (select json_agg(m order by m.id) from tenant.legal_entities m) as entities,
+              (select count(*) from tenant.record_versions)::int as history,
+              (select count(*) from tenant.command_log)::int as commands,
+              (select count(*) from tenant.change_log)::int as feed,
+              ((select count(*) from tenant.audit_log)
+                + (select count(*) from tenant.audit_log_v2))::int as audit,
+              ((select count(*) from tenant.outbox)
+                + (select count(*) from tenant.outbox_v2))::int as outbox`,
+    )
+  )[0];
+
+/** Switches the account `id` on or off, as a person with every right does. */
+export const setAccountActive = async (w: LedgerWorld, id: string, active: boolean) => {
+  const { type, f } = w.types.account;
+  const row = await w.ctx.store.get(type.id, id);
+  return w.ctx.store.update(type.id, id, {
+    expectedVersion: row?.version ?? 0,
+    values: { [f.active]: active },
+  });
+};
+
+/** Runs `apply` in a change of the system, as the automatic posting will. */
+export const systemChange = <T>(w: LedgerWorld, apply: (c: SystemCtx) => Promise<T>): Promise<T> =>
+  commitChange(w.db, {
+    actor: w.ctx.actor,
+    action: 'test.ledger.system',
+    object: { kind: 'test', id: w.t.tenantId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: (tx) => apply({ tx, schema: w.ctx.schema, actor: w.ctx.actor }),
+    audit: () => ({}),
+    events: () => [{ topic: 'test.ledger.done', payload: {} }],
+  });

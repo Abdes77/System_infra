@@ -242,8 +242,10 @@ describe('admin and finance', () => {
     }
   });
 
-  it('create, change and remove a draft, its lines, a cost centre and a project', async () => {
-    for (const [role, who] of holders()) {
+  it.each(['admin', 'finance'] as const)(
+    'create, change and remove a draft, its lines, a cost centre and a project: %s',
+    async (role) => {
+      const who = role === 'admin' ? ws.members.admin : finance;
       const made = await entryWithLines(who, `Made by ${role}`);
       const removals: [LedgerKey, string][] = [
         ['ledger_line', made.lines[1] as string],
@@ -283,8 +285,8 @@ describe('admin and finance', () => {
       // The account is in use, so only the right to remove one is asked for.
       const store = await storeOf(who);
       expect(await store.allows(typeId('ledger_account'), 'delete', bank), role).toBe(true);
-    }
-  });
+    },
+  );
 
   it('may post an entry, and change or remove only what is not posted', async () => {
     for (const [role, who] of holders()) {
@@ -319,46 +321,55 @@ describe('admin and finance', () => {
 });
 
 describe('sales and viewer', () => {
-  it('are refused on each of the five types, for every read and write', async () => {
-    for (const [role, who] of others()) {
-      const store = await storeOf(who);
+  it.each(['sales', 'viewer'] as const)(
+    'are refused on each of the five types, for every read and write: %s, post on entries',
+    async (role) => {
+      const store = await storeOf(ws.members[role]);
       expect(await store.allows(typeId('ledger_entry'), 'post', draft.entry), role).toBe(false);
       expect(await store.allows(typeId('ledger_entry'), 'post', posted.entry), role).toBe(false);
-      for (const key of LEDGER) {
-        const t = typeId(key);
-        const id = recordOf(key);
-        for (const action of ['read', 'create', 'update', 'delete', 'export', 'post']) {
-          expect(await store.allows(t, action), `${role} ${key} ${action}`).toBe(false);
-        }
-        const attempts: [string, unknown][] = [
-          ['records.list', { typeId: t }],
-          ['records.get', { typeId: t, id }],
-          ['records.totals', { typeId: t, measures: [] }],
-          ['records.create', { typeId: t, values: {} }],
-          ['records.exportCsv', { typeId: t }],
-        ];
-        for (const [path, input] of attempts) {
-          expect(await refusal(who, path, input), `${role} ${key} ${path}`).toEqual([
-            403,
-            'FORBIDDEN',
-          ]);
-        }
-        // A record the caller may not read is not there to change or remove.
-        for (const path of ['records.update', 'records.remove']) {
-          const input = { typeId: t, id, expectedVersion: 1, values: {} };
-          expect(await refusal(who, path, input), `${role} ${key} ${path}`).toEqual([
-            404,
-            'NOT_FOUND',
-          ]);
-        }
-        // Labels answer for the ids the caller may read, so here for none.
-        const labels = await ok(who, 'records.labels', { typeId: t, ids: [id] });
-        expect(labels, `${role} ${key} labels`).toEqual({});
-        const history = await call(who, 'records.history', { typeId: t, id });
-        expect([403, 404], `${role} ${key} history`).toContain(history.status);
+    },
+  );
+
+  it.each(
+    (['sales', 'viewer'] as const).flatMap((role) => LEDGER.map((key) => [role, key] as const)),
+  )(
+    'are refused on each of the five types, for every read and write: %s, %s',
+    async (role, key) => {
+      const who = ws.members[role];
+      const store = await storeOf(who);
+      const t = typeId(key);
+      const id = recordOf(key);
+      for (const action of ['read', 'create', 'update', 'delete', 'export', 'post']) {
+        expect(await store.allows(t, action), `${role} ${key} ${action}`).toBe(false);
       }
-    }
-  });
+      const attempts: [string, unknown][] = [
+        ['records.list', { typeId: t }],
+        ['records.get', { typeId: t, id }],
+        ['records.totals', { typeId: t, measures: [] }],
+        ['records.create', { typeId: t, values: {} }],
+        ['records.exportCsv', { typeId: t }],
+      ];
+      for (const [path, input] of attempts) {
+        expect(await refusal(who, path, input), `${role} ${key} ${path}`).toEqual([
+          403,
+          'FORBIDDEN',
+        ]);
+      }
+      // A record the caller may not read is not there to change or remove.
+      for (const path of ['records.update', 'records.remove']) {
+        const input = { typeId: t, id, expectedVersion: 1, values: {} };
+        expect(await refusal(who, path, input), `${role} ${key} ${path}`).toEqual([
+          404,
+          'NOT_FOUND',
+        ]);
+      }
+      // Labels answer for the ids the caller may read, so here for none.
+      const labels = await ok(who, 'records.labels', { typeId: t, ids: [id] });
+      expect(labels, `${role} ${key} labels`).toEqual({});
+      const history = await call(who, 'records.history', { typeId: t, id });
+      expect([403, 404], `${role} ${key} history`).toContain(history.status);
+    },
+  );
 
   it('see the types in no list of readable types and find nothing of the ledger', async () => {
     const ids = LEDGER.map(typeId);

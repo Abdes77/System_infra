@@ -70,8 +70,8 @@ import {
 /** The most lines of an entry: `readChildren` reads no more, and the trigger of 1802 takes no more. */
 export const ENTRY_LINES_MAX = 1_000;
 
-/** The kinds a person posts; every other kind is made and posted from its source. */
-const MANUAL_KINDS: readonly unknown[] = ['manual', 'opening'];
+/** The kinds a person posts and reverses; every other kind is made and corrected from its source. */
+export const MANUAL_KINDS: readonly unknown[] = ['manual', 'opening'];
 
 // ---------- what a posting leaves to its caller ----------
 
@@ -118,7 +118,8 @@ function changesOf(before: RecordRow['values'], after: ValuesPatch): Record<stri
   );
 }
 
-const updated = (before: RecordRow, after: RecordRow): RowAudit => ({
+/** The audit of one row the system changed. */
+export const updated = (before: RecordRow, after: RecordRow): RowAudit => ({
   action: 'record.update',
   id: after.id,
   detail: {
@@ -136,7 +137,7 @@ const created = (typeId: string, id: string, values: ValuesPatch): RowAudit => (
 
 // ---------- refusals ----------
 
-const refused = (path: string, code: string) => new ValidationError([{ path, code }]);
+export const refused = (path: string, code: string) => new ValidationError([{ path, code }]);
 
 /** One entry per source and kind (1802): the store's map does not name this index. */
 const isSecondOfSource = (error: unknown): boolean => {
@@ -168,7 +169,7 @@ function postingRefusal(error: unknown, types: LedgerTypes, lineIds: readonly st
 
 // ---------- the posting ----------
 
-const textOf = (value: FieldValue | undefined): string | undefined =>
+export const textOf = (value: FieldValue | undefined): string | undefined =>
   typeof value === 'string' && value !== '' ? value : undefined;
 
 const linesOf = (types: LedgerTypes, entryId: string): Expr => ({
@@ -453,12 +454,12 @@ function readsAll(person: ReturnType<typeof personOf>, typeId: string): boolean 
 const LINE_PATH = /^lines\.\d+(?:\.(\w+))?$/;
 
 /**
- * The refusal of a posting as the caller may see it. A posting judges as the system, so an issue can
+ * The refusal of a posting, or of a reversal, as the caller may see it. A posting judges as the system, so an issue can
  * be about a value the caller may not read: a field hidden from them, or a line or an account their
  * rules may leave out. Such an issue keeps its code and has the path `''`, as the record store answers
  * (records.md §6.8), once however often it occurs: neither the line nor their number is told.
  */
-function refusalFor(
+export function refusalFor(
   ctx: LedgerCallContext,
   types: LedgerTypes,
   refusal: ValidationError,

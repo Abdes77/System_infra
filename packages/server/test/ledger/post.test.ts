@@ -8,7 +8,6 @@
 // a posting, and hold a change open before it commits.
 import {
   type Change,
-  commitChange,
   ForbiddenError,
   type TenantDb,
   type TenantWriteTx,
@@ -46,13 +45,19 @@ import {
   type DraftLine,
   draft,
   ENTRY_DAY,
+  errorOf,
+  issue,
+  issuesOf,
   keyed,
   type LedgerWorld,
   ledgerWorld,
   money,
   openBooks,
   post,
+  setAccountActive,
   sql,
+  systemChange,
+  traceOf,
   twoLines,
 } from './support.ts';
 
@@ -131,41 +136,9 @@ afterAll(async () => {
 
 // ---------- helpers ----------
 
-const errorOf = (run: Promise<unknown>): Promise<unknown> =>
-  run.then(
-    () => 'not refused',
-    (e: unknown) => e,
-  );
-/** The issues `run` is refused with; any other error is thrown on. */
-async function issuesOf(run: Promise<unknown>): Promise<{ path: string; code: string }[]> {
-  const e = await errorOf(run);
-  if (!(e instanceof ValidationError)) throw e;
-  return e.issues.map(({ path, code }) => ({ path, code }));
-}
-const issue = (path: string, code: string) => [{ path, code }];
-
-/** Everything a posting may write in the tenant. */
-const trace = async (world = w) =>
-  (
-    await sql<Record<string, unknown>>(
-      world,
-      `select (select json_agg(e order by e.id) from tenant.rt_ledger_entry e) as entries,
-              (select json_agg(l order by l.id) from tenant.rt_ledger_line l) as lines,
-              (select json_agg(b order by b.legal_entity_id, b.account_id, b.month)
-                 from tenant.ledger_balances b) as balances,
-              (select json_agg(s order by s.field_id, s.scope)
-                 from tenant.record_counter_scopes s) as counters,
-              (select json_agg(m order by m.id) from tenant.legal_entities m) as entities,
-              (select count(*) from tenant.record_versions)::int as history,
-              (select count(*) from tenant.command_log)::int as commands,
-              (select count(*) from tenant.change_log)::int as feed,
-              ((select count(*) from tenant.audit_log)
-                + (select count(*) from tenant.audit_log_v2))::int as audit,
-              ((select count(*) from tenant.outbox)
-                + (select count(*) from tenant.outbox_v2))::int as outbox`,
-    )
-  )[0];
-
+const trace = (world = w) => traceOf(world);
+const setActive = (id: string, active: boolean) => setAccountActive(w, id, active);
+const inChange = <T>(apply: (c: SystemCtx) => Promise<T>) => systemChange(w, apply);
 const numberOf = async (books: Books, header: Record<string, unknown> = {}) => {
   const { id } = await draft(w, books, twoLines(books), header);
   return keyed(w.types.entry, await post(w.ctx, id)).number;
@@ -173,15 +146,6 @@ const numberOf = async (books: Books, header: Record<string, unknown> = {}) => {
 /** The next posting of the entity takes the first number: none was used up. */
 const firstNumberIsFree = async (books: Books) =>
   expect(await numberOf(books)).toBe('JE-2026-000001');
-
-const setActive = async (id: string, active: boolean) => {
-  const { type, f } = w.types.account;
-  const row = await w.ctx.store.get(type.id, id);
-  return w.ctx.store.update(type.id, id, {
-    expectedVersion: row?.version ?? 0,
-    values: { [f.active]: active },
-  });
-};
 
 /** Starts `first`, holds its change open, starts `second`, and lets go once `second` waits for it. */
 async function inOrder(
@@ -228,19 +192,6 @@ async function inOrder(
   }
   return [await one, await two];
 }
-
-/** Runs `apply` in a change of the system, as the reversal and the automatic posting will. */
-const inChange = <T>(apply: (c: SystemCtx) => Promise<T>): Promise<T> =>
-  commitChange(w.db, {
-    actor: w.ctx.actor,
-    action: 'test.ledger.system',
-    object: { kind: 'test', id: w.t.tenantId },
-    authorize: async () => {},
-    validate: async () => {},
-    apply: (tx) => apply({ tx, schema: w.ctx.schema, actor: w.ctx.actor }),
-    audit: () => ({}),
-    events: () => [{ topic: 'test.ledger.done', payload: {} }],
-  });
 
 interface StoredLine {
   id: string;

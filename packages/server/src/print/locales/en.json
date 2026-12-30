@@ -9,6 +9,9 @@
     "filesOther": "{{count}} files",
     "unknownEntity": "Unknown company"
   },
+  "ledger": {
+    "reversalOf": "Reversal of {number}"
+  },
   "reports": {
     "screen": {
       "notPart": "A part of the screen is not in this copy: {type}",

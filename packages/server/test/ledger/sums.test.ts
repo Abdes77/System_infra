@@ -29,7 +29,7 @@ import {
 } from '../../src/ledger/balances.ts';
 import { type LedgerCallContext, LedgerNotInstalled } from '../../src/ledger/context.ts';
 import { MoneyEntityNotFound } from '../../src/money/entities.ts';
-import { type Books, type LedgerWorld, ledgerWorld, openBooks } from './support.ts';
+import { type Books, type LedgerWorld, ledgerWorld, openBooks, randomFrom } from './support.ts';
 
 vi.hoisted(() => vi.resetModules());
 afterAll(async () => {
@@ -124,14 +124,6 @@ const issuesOf = async (run: Promise<unknown>) => {
   return e.issues.map(({ path, code }) => ({ path, code }));
 };
 
-/** Numbers from a fixed start, so a failure comes again. */
-function randomFrom(seed: number): (below: number) => number {
-  let state = seed;
-  return (below) => {
-    state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
-    return Math.floor((state / 2 ** 32) * below);
-  };
-}
 const dayAt = (offset: number) =>
   new Date(Date.UTC(2025, 0, 1) + offset * 86_400_000).toISOString().slice(0, 10);
 
