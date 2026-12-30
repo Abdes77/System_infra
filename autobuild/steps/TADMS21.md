@@ -21,6 +21,7 @@ its money appears, and staff learn before our Business Center runs dry.
 - `packages/server/src/advertising/managed/deposit-back.ts`,
   `packages/server/src/advertising/managed/{deposit-job,deposit-find,deposit-store}.ts`
 - `packages/server/test/advertising/managed/deposit-back.test.ts`
+- `packages/server/src/advertising/managed/tasks.ts`, `packages/server/test/advertising/managed/tasks.test.ts` (the row `deposit_stuck`)
 
 ## Do not change
 
@@ -41,6 +42,9 @@ its money appears, and staff learn before our Business Center runs dry.
   larger than tax can be is not written off and the same task asks staff to look.
 - **Tax on top of a deposit asks nothing back**: `net_minor` is written with the match, so `free` does not fall by it. Before the
   list shows the entry nothing says so either: a deposit counts with what was asked for.
+- **`deposit_stuck` has our `account_id` as its subject** (contract section 6, point 16), beside `accountId` in its params: else a second account
+  of the tenant takes over the open task of the first, whose leaving then waits for its money.
+- When money back is found, the balance is read again in the same run, as in TADMS20c.
 - Money back works while the tenant is stopped, `deposits.on` is false and the platform is stopped for new spending; only the seal
   and a switched-off key hold it.
 - After closing: read daily for 7 days, weekly until 90 days; written off by itself only under the condition of the spec.
@@ -56,7 +60,7 @@ its money appears, and staff learn before our Business Center runs dry.
   staff; reversed when it appears
 - `an unpaid account gives its money back` (contract section 6, point 39; through the runner): in `restricted` and `shut`: paused,
   3 hours, everything back, the last days booked, tax written off; in the same run no deposit in, though campaigns would need it
-- `deposit-back.test.ts`: each of the four reasons; 3 hours and 3 days; `deposit_stuck` after 7 days; the timelines 4 and 5; a
+- `deposit-back.test.ts`: each of the four reasons; 3 hours and 3 days; `deposit_stuck` after 7 days, two accounts of one tenant: two tasks, and the end of one leaves the other; the timelines 4 and 5; a
   closed account that cannot be read; a loss written off and reversed twice; a refund that makes `free` negative ends with I2
 - `attacks --step TADMS21` passes; `T` passes
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
@@ -80,3 +84,4 @@ counted twice or not at all. A reviewer does not run the full `pnpm verify` (con
 
 - TADMS12a (review): put and end `center_empty` with `tenantId` null and no id in `params`; anything else throws.
 - TADMS05b (review): `ads_need_put` refuses a negative need; round and cap before the call.
+- TADMS20d: a deposit in that TikTok's answer calls `done` counts as arrived at once. Should its money really move later, a gap could be written off while it is under way; the last balance guards that, but not when the money arrived and was spent within the last day and no figure shows it yet.

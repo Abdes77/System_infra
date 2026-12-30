@@ -1,5 +1,6 @@
 # TADMS23c · Leaving: the order, as rules
 
+- Part of the step TADMS06b, not a step of the plan: checks, `scope`, `save` and the report carry that id.
 - Mark: second free half (contract section 6, point 29). It uses TADH, which is in `main`, and nothing of TADS or TADY: no name,
   table, function, port, job or simulator of theirs is used, copied, stubbed or guessed. A step that finds it needs one:
   `STATUS: BLOCKED` with the name.

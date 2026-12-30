@@ -23,6 +23,7 @@ answer, the request says truthfully whether something may exist.
 - `packages/server/src/advertising/managed/create.ts`, `packages/server/src/advertising/managed/job.ts`
 - `packages/server/test/advertising/managed/{create,create-kill,lock-order}.test.ts`
 - `packages/server/src/advertising/managed/answers.ts`, `packages/server/test/advertising/managed/answers.test.ts` (one line, below)
+- `packages/server/src/advertising/managed/details.ts`, `packages/server/test/advertising/managed/details.test.ts` (one function, below)
 
 ## Do not change
 
@@ -45,7 +46,11 @@ answer, the request says truthfully whether something may exist.
   `docs/DECISIONS.md`, because it departs from the letter of Q41.1223.
 - **The billing ids of `createAccount`** come from our own configuration alone (the row of our manager), never from a value of the
   tenant (TADF2-door-3, low, isolation).
-- The name: legal name without control characters and brackets, at most 90 characters with ` [<marker>]`, cut at a whole character.
+- The name is `accountName(legalName, marker)` of `account-name.ts` (TADMS26b), the same that staff are told to type; null: nothing is sent.
+  The legal name it was made from is stored as `advertiser.legalName`, which the staff's list reads.
+- **Data that changed while the request was `sending` or `unknown`:** when it becomes `made`, what was sent (`advertiser`) is compared with the
+  data of that moment; when they differ, the task `details_changed` with the account and the names of the members, after the commit. One
+  function in `details.ts`, beside `followDetails`; TADMS15b uses it too.
 - Between claim and record throws at a seam stand for a killed process (the real kills are TADMS29a).
 
 ## Done when
@@ -54,7 +59,8 @@ answer, the request says truthfully whether something may exist.
   the look and the claim: nothing is sent, the request waits
 - `create.test.ts`: every result of `afterCreate`; a build refused for the country and one for our manager's id: only the first
   bars the platform; a tenant whose every member holds a billing id: none of them is in the request; one hit is adopted instead
-  of created; Microsoft's id read back; a budget currency changed meanwhile; an id that another slot has
+  of created; Microsoft's id read back; a budget currency changed meanwhile; an id that another slot has; the name
+  at the simulator is the one `tasks.list` gives; the data changed between claim and record: `details_changed`, and none when they did not
 - `create-kill.test.ts`: a stop at each point and two workers at once: the simulator holds one account with the marker
 - `lock-order.test.ts`: two claims and a claim of TADS at once never deadlock, 50 rounds; the order is read from the statements
 - `attacks --step TADMS14` passes

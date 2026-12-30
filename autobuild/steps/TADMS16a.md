@@ -54,7 +54,9 @@ not used without a person, and withdrawn access stops the account.
     first `none` the next read is due in 60 minutes, after staff's `allow` at once.
   - `identity_state` `asked` does not say that we sent a request; `identity_asked_at` does.
   - **The same Page named again after its route had gone**: `clearIdentity`, then `setIdentity`.
-- `identity_wanted` holds a Page whose route was refused; the job tries it once more after 2 minutes, and once after a new round.
+- `identity_wanted` holds a Page whose route was refused; the job tries it once more after 2 minutes, and once after a new round. **It stays,
+  with the Page's name, when the route is claimed and the Page taken**, also at the first try: the customer's and the staff's screens read the
+  name there while its `id` is `identity_id`. Such a one is not tried again.
 - `registerPageHolders(provider)` in TADS's `routes.ts`: `tidyRoutes` counts the Pages of our requests that are not `refused` or
   `left` as in use (contract section 6, point 4). The provider is `pageHolders(db)`, made here with the shape of Q41.1234; TADMS16b
   hands the same function to TADI.
@@ -81,7 +83,8 @@ not used without a person, and withdrawn access stops the account.
 ## Done when
 
 - `identity.test.ts`: both ways in; two tenants name one Page at once; the holder has only `staff`; a Page changed gives the
-  old route back, also at TikTok and LinkedIn; two spellings of one TikTok account are one route; `tidyRoutes` leaves a claimed Page
+  old route back, also at TikTok and LinkedIn; two spellings of one TikTok account are one route; the Page's name is still
+  known after it was taken, and nothing is claimed twice for it; `tidyRoutes` leaves a claimed Page
   of a waiting request alone
 - `an unpaid account asks nobody for access` and `loses withdrawn access all the same` (contract section 6, point 39; through the
   runner), in `restricted` and `shut`

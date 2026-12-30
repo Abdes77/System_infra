@@ -113,3 +113,7 @@ locks, and every answer leaves a row that says what may have happened.
 
 By an agent that did not see the work, on Fable at high effort (contract section 1). Make I1 fail by any order of two claims, a refund, a late answer and
 a new month. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS20d: a deposit in that TikTok's answer calls `done` counts as arrived at once. Whether such money can still move for up to 5 days is not known (TADT2's live check); until then a reading in between may show a gap that is none.

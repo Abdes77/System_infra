@@ -67,3 +67,4 @@ something else? A reviewer does not run the full `pnpm verify` (contract section
 
 - TADMS00: judge 4121, 4122 and 4123 in their new forms.
 - TADMS00 (review): judge 4123 in its new form.
+- TADMS11b: `platform_api.ads_tasks_of` does not answer `opened_at`, so `since` of `advertising.details.get` comes from the columns of the request and is null where they do not tell. When a function of ours is written anew here anyway, let it answer `opened_at`, and let `since` take it.

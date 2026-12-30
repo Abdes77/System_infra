@@ -40,6 +40,7 @@ said to be unknown.
   day up to it is not settled or TADS no longer keeps it; and **`lastSettledDay(tx, accountId)`**, whose day a write-off of an
   account that cannot be read takes (`blind`, TADMS20d). A test over a month's turn.
 - The guard's input comes from TADS's builder and is not built a second time. One missing figure is null, never 0.
+- The kernel's `hardLimit: 'cap'` for Google is no limit of ours without invoicing (contract section 6, point 23): no figure here counts on it.
 
 ## Done when
 

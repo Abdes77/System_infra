@@ -25,6 +25,7 @@ invoice, and what is not known is said to be unknown.
 - `packages/server-admin/src/advertising/{account-views,money-views,invoice-views}.ts`
 - `packages/server-admin/test/advertising/{account-views,money-views,invoice-views}.test.ts`
 - `packages/server/src/index.ts` (exports)
+- `packages/server/test/advertising/managed/attacks/leaks.json` (the case M7-12)
 
 ## Do not change
 
@@ -45,6 +46,10 @@ invoice, and what is not known is said to be unknown.
 - Texts beside codes: `waitsForText` of a deposit from `deposit_waits`, of an account from `who`; `madeHowText` from `made_how`.
 - **The schema does not see whose a nested row is**: each function throws when a deposit, request, stop, slot or line among its facts
   names another customer than the answer, and the error repeats no value.
+- **The attack case M7-12 is wrong by the spec's words and is corrected here**; its step stays TADMS26. The third line of `expect` becomes
+  "the exact name to type is in accounts.get and tasks.list, and in no other answer of staff". Reason, for the report: Q41.1226 says that
+  `accounts.get` shows the name and nowhere "only"; the spec's list of staff screens names it for `admin.advertising.tasks.*`; and contract
+  section 6, point 33 wants each procedure complete in one call.
 - `pause` from the facts of a stop: the closed list of contract section 7; two at once: the one that must end first.
 
 ## Done when
@@ -58,7 +63,8 @@ invoice, and what is not known is said to be unknown.
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tadh`, `node
   autobuild/steps/tadm-checks.mjs apart`, `node autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs
   tests packages/server-admin/test/advertising/account-views.test.ts packages/server-admin/test/advertising/money-views.test.ts
-  packages/server-admin/test/advertising/invoice-views.test.ts`
+  packages/server-admin/test/advertising/invoice-views.test.ts
+  packages/server/test/advertising/managed/attacks/cases.test.ts`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope
   TADMS26c` exit 0; the report has the lines `Rule 14:`, `Provides:`. **In a lane (contract section 3) you do not run `save`**:
   the orchestrator runs `node autobuild/steps/tadm-checks.mjs save TADMS26c --report` when your work is joined. Only when you

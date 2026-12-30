@@ -15,7 +15,8 @@ leaving run through the real tables and rules, and what the later steps must kno
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 5 6 7 8`
-- the lines `Provides:`, `Deviations:` and `Also changed:` of the reports of the steps it depends on (one `grep`)
+- the lines `Provides:`, `Deviations:` and `Also changed:` of the reports of the steps it depends on (one `grep`); the report of
+  TADMS06b has a heading for each of its parts, TADMS23c and TADMS24a among them
 - `packages/server/test/advertising/managed/free-half.test.ts` (TADMS00): the form
 - every file of `packages/server/src/advertising/managed/` that is newer than TADMS00
 
@@ -24,6 +25,7 @@ leaving run through the real tables and rules, and what the later steps must kno
 - `packages/server/test/advertising/managed/second-half.test.ts`
 - to mend a seam at its cause: `packages/server/src/advertising/managed/`, `packages/server/test/advertising/managed/`,
   `packages/api-contract-admin/src/advertising/managed.ts`, `packages/server-admin/src/procedures/advertising/managed.ts`
+- `packages/server/test/isolation/{world,platform-api.test}.ts` (only the point on K1 below)
 - `docs/ARCHITECTURE.md` (the section of this track)
 
 ## Do not change
@@ -37,6 +39,8 @@ leaving run through the real tables and rules, and what the later steps must kno
 - What a platform would answer is invented in the test, as in TADMS00; no simulator is begun here (TADMS08a).
 - Look for: two names for one thing, two readings of one instant, a type that repeats a column, a rule asked in two places, a
   shape of TADMS26a that a view cannot fill.
+- **K1 can be run again and again on one database:** each run leaves slots `k1-slot-<tenant>` whose tenants the next run closes, so
+  the case `ads_watch_next` grows until it passes its 5 s. The test's world removes its own slots; no limit is raised, no case dropped.
 - Look for what will not survive TADS: every place that takes the clock of a handler, the router `advertising`, the first line
   of `packages/permissions/test/matrix/part-41.test.ts`. List them under `For TADMS01:`.
 - `Plan changes needed:` names each later brief that no longer fits, with the corrected sentence.

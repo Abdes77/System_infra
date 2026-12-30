@@ -44,6 +44,9 @@ nothing is asked twice or opened by a loop.
   does no harm. It raises and ends the tasks of the reasons; `slot` and `quota` put **one** task `open_by_hand` for the platform,
   with params null (Q41.1270; contract section 6, points 16 and 20: its number and its end are TADMS24's). Creating is a call that
   TADMS14 fills: until then a request rests in `ready`. `no_answer_since` is set and cleared where the provider is asked.
+- **The customer's data** (`followDetails(db, { changed, now })` of `details.ts`, TADMS11b): on the event `advertising.details.changed` the job
+  calls it with `changed: payload.members`, because a process that ends between the save and its tasks leaves nothing else that puts them;
+  and with an empty `changed` when a legal entity, a domain or a knowledge source may have changed. Twice does no harm.
 - **`stage.ts`**: `stageOf(tenantId)` and `mayOpen(stage)` (contract section 6, point 39). The job runs in every stage; each
   action that opens asks, here for beginning a request and for `ready`. When chain F's form is in `main`, its
   `defineJob` names `account: 'records'`.
@@ -59,6 +62,7 @@ nothing is asked twice or opened by a loop.
 - `an unpaid account opens nothing` (contract section 6, point 39; through the runner): `restricted` and `shut`, wanted platforms,
   money, no reason left: no request begun, none `ready`, reason `stopped`; the stage changes between the start of the run and the
   write: held; the stage cannot be read: held; `ok` again: it goes on
+- `a task that was lost after the save comes back`: the data saved, its tasks not written, the event alone: `details_changed` names the members
 - `job.test.ts`: `advertising.started` writes requests and questions at once and creates nothing without money; each reason comes
   and goes with its task; killed at a seam and run again; two runs at once; tenant A's job with B's id does nothing
 - `attacks --step TADMS13c` and `pnpm kpi:k1 --gate` pass

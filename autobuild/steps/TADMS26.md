@@ -29,6 +29,7 @@ rows (the text of a note in neither of them), and later tracks reach exactly the
   `packages/api-contract-admin/test/`
 - `packages/server/src/advertising/managed/index.ts`, `packages/server/test/advertising/managed/exports.test.ts`,
   `packages/server/src/index.ts`
+- `packages/server-admin/src/advertising/views.ts`, `packages/server-admin/test/advertising/views.test.ts` (the member `changed`)
 
 ## Do not change
 
@@ -38,8 +39,12 @@ rows (the text of a note in neither of them), and later tracks reach exactly the
 ## Interfaces and what is settled
 
 - **Built already (TADMS26b):** `tasks.list`, `tasks.add`, `managedSettings.*`, and the files of the pair; the shapes are
-  TADMS26a's and their views TADMS26a's and 26c's; they stay as they are. Here: `accounts.*`, `identities.enter`, `details.set`,
-  `tasks.done`.
+  TADMS26a's and their views TADMS26a's and 26c's; they stay as they are, but for the member
+  `changed` below. Here: `accounts.*`, `identities.enter`, `details.set`,
+  `tasks.done`. They join `managedAdvertising` in `packages/api-contract-admin/src/advertising/managed.ts`, which the router spreads.
+- `details.set` calls `followDetails` (TADMS11b) after its commit, with the members that changed.
+- **`details_changed` says what to compare:** `taskRow` gets the member `changed`, built like `missing`, from the task's `params.changed`.
+- The name to type (`accountName`, TADMS26b) stands in `accounts.get` and `tasks.list` and in no other answer (attack case M7-12).
 - **Complete for the staff's screens in one call** (TADMS35, now TADU2): `accounts.list` and `accounts.get` fill `accountRow` and
   `accountDetail` with no member left out: names, the name to type, currency and zone, the Page and its proof, what waits for
   whom, which keys are missing, what may be done and why not.

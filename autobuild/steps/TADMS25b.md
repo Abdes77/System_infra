@@ -30,6 +30,7 @@ is tested here on a stand-in; and until a real comparison is registered, no mana
 - `packages/server/test/advertising/managed/attacks/{foreign-ids,people,lying-platform}.json`,
   `packages/server/test/advertising/managed/attacks/cases.test.ts` (M1-15, M8-6)
 - `packages/server/src/index.ts` (exports)
+- `packages/server-admin/src/procedures/advertising/managed.ts`, `packages/server-admin/test/advertising/managed.test.ts` (the constant below)
 
 ## Do not change
 
@@ -43,7 +44,9 @@ is tested here on a stand-in; and until a real comparison is registered, no mana
   one throws; `managedSpendingRefusal()` answers `'no_invoice_comparison'` until then, else null. It fails closed: no default,
   no setting, no environment variable and no row can open it. A name that is not `platform-invoices` is accepted only under
   `APP_ENV=test`, and a reset exists only there.
-- It is **asked** by TADMS19b (each deposit in) and TADMS19c (each change that raises at a managed account); nothing else.
+- **What staff are told follows the gate:** the constant `SPENDING_REFUSED` of TADMS26b in `procedures/advertising/managed.ts` goes, and
+  `spendingRefused` of `managedSettings.get` is `managedSpendingRefusal()`, asked at each call; else staff read "refused" for good.
+- It is **asked** by TADMS19b (each deposit in) and TADMS19c (each change that raises at a managed account); nothing else is held by it.
   Pausing, removing, money back, checks and leaving never ask it.
 - `compareInvoices(deps, { platform, month, lines, setBy, now })` in `packages/server-admin`, because only the staff side
   reaches `ads_invoice_lines`. `deps` are functions: `countedOf`, `ledgerOf`, `expectedOf`, for tenant, account and month; TADM2
@@ -54,10 +57,12 @@ is tested here on a stand-in; and until a real comparison is registered, no mana
   `why`.
 - In one transaction: the line (replaced, `version` + 1, an old version is a conflict; `accepted_by`, `accepted_at` and
   `accepted_note` null again), its verdict, `counted_minor`, `ledger_minor`, `surcharge_minor`, `unexplained_minor`, `why`.
-  **After it** the task `invoice_mismatch` with the external id as subject, put or ended. A line that fits ends the task; a kill
-  between the two is put right by comparing again.
+  **After it** the task `invoice_mismatch` with the external id as subject, put or ended. The task is one for each account and
+  names a month: it ends only when no compared line of that account is still wrong, never because another month fits; a kill between the two is put
+  right by comparing again.
 - `acceptTax(…)`: staff accept a line's tax rate with a note (`accepted_note`, 1 to 500 characters, in no audit row); the next
-  lines of the account are measured against it.
+  lines of the account are measured against it: `knownTaxBp` comes from the last line staff accepted, never from the last `ok` line, else the rate
+  creeps a little each month and nobody is asked.
 - The stand-in ledger is a test file with accounts, months, bookings and a currency; every case of the comparison runs on it,
   and TADM2 runs the same cases on the real one (exported as a function of `deps`).
 - M1-15 is run here (`step` `TADMS25b`). M8-6 needs the procedure: it stands word for word in autobuild/specs/TADM2/SPEC.md and
@@ -68,6 +73,7 @@ is tested here on a stand-in; and until a real comparison is registered, no mana
 - `spending-gate.test.ts`: refused before any registration and after a reset; a second registration throws; `production code
   registers no comparison`: a test reads every source file of `packages/` and `apps/` outside tests and finds no call (TADM2
   changes this one test); a wrong name outside `test` throws
+- `managed.test.ts`: `spendingRefused` is `no_invoice_comparison` before a registration and null with the stand-in
 - `invoice-compare.test.ts`, on the stand-in: fits, differs, fee named, expected, unsure, tax, ledger, currency; a fee one unit
   above the invoice; accepted, then put again: not accepted; put twice; 500 and 501 lines; two staff at once; killed between
   line and task; the task per account and its end; `fee and tax never reach a booking`
@@ -78,7 +84,7 @@ is tested here on a stand-in; and until a real comparison is registered, no mana
   autobuild/steps/tadm-checks.mjs apart`, `node autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs
   tests packages/server/test/advertising/managed/spending-gate.test.ts
   packages/server-admin/test/advertising/invoice-compare.test.ts
-  packages/server/test/advertising/managed/attacks/cases.test.ts`, `node autobuild/steps/tadm-checks.mjs attacks --step
+  packages/server/test/advertising/managed/attacks/cases.test.ts packages/server-admin/test/advertising/managed.test.ts`, `node autobuild/steps/tadm-checks.mjs attacks --step
   TADMS25b`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope
   TADMS25b` exit 0; the report has the lines `Rule 14:`, `Provides:`. **In a lane (contract section 3) you do not run `save`**:

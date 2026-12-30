@@ -35,7 +35,8 @@ what is left is written where staff see it.
 ## Interfaces and what is settled
 
 - `managedIdle(db)`: rows only, usable in the staff app, the codes of Q41.1253.
-- The codes and their order are `idleCode` of `leave-rules.ts` (TADMS23c).
+- The codes and their order are `idleCode` of `leave-rules.ts` (TADMS06b, part TADMS23c). For a tenant that billing closed, and after `force`, its
+  accounts are given to it as `closed: true`.
 - `left_minor` and `money_left`: the balance that was read when a reading proves it, else "at most" (contract section 6, point
   31). It is nobody's money until staff have looked.
 - **The deletion that runs by itself is the usual way** (`packages/server-admin/src/lifecycle/delete.ts`, phases `check`,
@@ -134,3 +135,4 @@ afterwards. A reviewer does not run the full `pnpm verify` (contract section 1).
 - Merge of main (review): an operation that throws five times in a row ends as `failed`: a refusal is an answer of the runner, never a throw.
 - TADMS05e: the hold stands at two places of `lifecycle/delete.ts`, `adsMoney` and `stoppedByMoney` in the phases `check` and `objects`: replace both, and keep that `objects` waits for a running export. The runbook's text on `ads_money` goes with it.
 - TADMS05e (review): a deposit that a job writes after the last look and before `purge` is lost with the rows. `rememberMoney` in `check` must not be the last word: a closed tenant runs no job, so show that nothing can write one by then.
+- TADMS18d: `blindSince` counts staff's word (`closed_by_hand_at`) only with `closed_at` set: whoever closes an account writes `closed_at` of its balance row, by a function in `deposit-store.ts`.

@@ -31,14 +31,24 @@ customer that comes back gets a new one.
 ## Interfaces and what is settled
 
 - `leaveManaged(db, actor, { platform | null, cause })`; the order, the conditions, the times and `mayCancel` are `leave-rules.ts`
-  (TADMS23c), used unchanged; here the facts are read and the step is done; the job goes on where it was.
+  (TADMS06b, part TADMS23c), used unchanged; here the facts are read and the step is done; the job goes on where it was.
+- **What the facts must say:**
+  - `paused.at` is when the last pause was confirmed, never the time of a later read; `lastChange` is a change of a campaign, no closing.
+  - `account.usable` is null from the moment a closing is sent until its result is known. After a certain refusal for an account that is not
+    usable it stays null until the next day's try: not usable alone would count as closed.
+  - A `task` in an answer is put, and `byHandTask` is then true for the rest of this leaving, also after staff ended it. It is one fact for two
+    reasons: a task put for a campaign does not count for the closing, so that ten days of refused closings put it again.
+  - `leadsAskedAt` has no column; the job keeps it in its own payload.
+  - The structure is read anew right before `end`: up to 13 days may lie between the removal and the end.
+- **At TikTok leaving goes on** after ten days of closings that failed, with `close_by_hand` put, though the account is still usable; the look at
+  closed accounts closes it on day 30 (contract section 6, point 24). `by_hand` of `afterClose`: the task at once, and it is not sent again.
 - Closing the row follows contract section 6, point 3: `routeClaims` before the closing commit, `releaseRoutes` after it; the
   account's own route stays. When TADI is in `main`, its `beforeClose` is asked first, for at most an hour.
 - **Step (4) begins with the removal** (contract section 6, point 23): `proposeChanges` with `set_status` `removed`, basis `runner`,
   for each campaign of the account that is not removed, whoever made it. TADS's claim lets lowering changes pass while the tenant is
   stopped; when `main` does not take this basis there, the smallest addition in TADS's file, named under `Also changed:`. Done when
-  a complete structure read after the last change shows none that is not `removed`. `close_sent_at` is set before the first removal:
-  from then on nothing is cancelled. A campaign that cannot be removed for 10 days: the task `close_by_hand`, and leaving goes on,
+  a complete structure read after the last change shows none that is not `removed`. `close_sent_at` is set before the first removal,
+  also when there is nothing to remove: from then on nothing is cancelled. A campaign that cannot be removed for 10 days: the task `close_by_hand`, and leaving goes on,
   because the daily look tries again.
 - Then the platform's own way by `closes`: TikTok `api`; LinkedIn `later` (TADMS24b); Meta's cap is set by TADMS24b too, right after
   closing, because TADS takes no cap for a stopped account. `ads_slot_free` sets `closed_at`, and from there the platform's job
@@ -55,7 +65,8 @@ customer that comes back gets a new one.
   before step (1): paused, settled, emptied, removed, closed, the Page back
 - `leave.test.ts`: each platform's way; at every platform no row says `closed` while a campaign is only paused; a campaign made at
   the platform during leaving is removed too; each step held up by its condition; a leaving cancelled before and after step 4;
-  TikTok refuses with each of its five reasons; the Page goes back in every end; a stop between the row and the slot is put right
+  TikTok refuses with each of its five reasons, for ten days, and for certain while the account
+  is only suspended; a campaign made in the last minute before `end`; the Page goes back in every end; a stop between the row and the slot is put right
   by the next run; `removed twice on one day`: a removal that failed, or a campaign that came back, is sent again the same day
   (contract section 6, point 32); a round after the leaving
 - `attacks --step TADMS23a` passes

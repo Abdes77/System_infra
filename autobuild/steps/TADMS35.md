@@ -72,3 +72,7 @@ customer every managed account with its state, reason, money and Page.
 By an agent that did not see the work, on Opus at high effort. Act as staff with read, manage and money rights. Try to do to customer A what the screen shows for customer B: two tabs, an old list, the back
 button. A reviewer runs the browser test and the scan, not the full
 `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS26b: `managedSettings.set` of `slots` replaces the whole value, and a platform that is left out goes back to its default numbers, which can be higher: always send all five.

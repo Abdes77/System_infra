@@ -19,6 +19,9 @@ that the builder made** (`autobuild/CHAIN_C.md` difference 8, `autobuild/CHAIN_E
   run that file alone; when it passes alone, add a line at the end of `autobuild/FINDINGS.md` (id `TADM-F<n>`, file, test, how many
   runs, that it passes alone), say it in the report, and run `save` again. **A step never closes on a red run.**
 - **A full run has the container to itself**: no second test run, builder, reviewer, server or browser beside it.
+- **Small steps of one package may be one step** (order 1031, point 2): one entry in the plan, named after the first, with the union of
+  `covers`, `checks`, `depends_on` and "Owns". Each part is built and reviewed by its own brief; the report and the review have a heading
+  for each part, and there is one full run and one gate for all.
 - Never raise a limit, loosen, skip or remove a test, or add a retry or a timeout. A test ends in under 5 s.
 - The long proofs (KAD17, KAD22, KAD23, KAD24, KAD25, KAD2) run through `node autobuild/steps/tadm-checks.mjs proof <name>`,
   which records a run with a hash of all code; on exactly the same code the gate takes the record.
@@ -68,7 +71,7 @@ share no file are built side by side, also with a database: `autobuild/steps/lan
 
 - **A builder in lane n** works in that folder and runs every command that starts Node, a test or the database as
   `/home/user/System_infra/autobuild/steps/lane.sh run <n> <command>...` (it stands in the lane's folder; for a pipe or several
-  commands: `run <n> sh -c '...'`). Without it the command would reach the main database. A lane never runs `save` or a full verify; its report has no line
+  commands: `run <n> sh -c '...'`). Without it the command would reach the main database. A builder or reviewer in a lane never runs `save` or a full verify; its report has no line
   `Verify:`; it does not touch `docs/DECISIONS.md` or `autobuild/FINDINGS.md`: its lines stand in its report under
   `Lines for docs/DECISIONS.md:` and `Lines for autobuild/FINDINGS.md:`, ready to be copied. It leaves its work uncommitted.
 - **In the main checkout** a reviewer or builder runs such commands as `autobuild/steps/lane.sh main <command>...`.
@@ -78,6 +81,9 @@ share no file are built side by side, also with a database: `autobuild/steps/lan
 - **Slow commands side by side.** Every test and check still runs, as often as before; only the waiting gets shorter. Commands that do
   not depend on each other go into one call, each with its own log and exit code, for example
   `lane.sh run <n> autobuild/steps/phases.sh` runs typecheck, lint and check at once; the gate uses it too.
+  **These three run in one lane at a time**, or the memory runs out (exit 137 is no result): `flock /var/tmp/tadm-lanes/lock/phases
+  /home/user/System_infra/autobuild/steps/lane.sh run <n> autobuild/steps/phases.sh`, also where a brief names the phases one by one.
+  Scripts and copies of your own lie in a scratch folder of your lane, never in one that lanes share.
   Look at every exit code. Long test folders are split into two runs that share no file, never more than two at once in a lane. A script you write
   to check or measure ends in about a minute, unless a reliable answer needs longer. A run that fails under load on a time limit: run that file
   alone before you call it a failure or a pass.
@@ -92,6 +98,10 @@ share no file are built side by side, also with a database: `autobuild/steps/lan
 - **Report labels:** each answer begins on the line of its label (`Provides: a.ts (x), ...`); run the plan's `report` command yourself.
 - **Joining, by the orchestrator:** when `ab.mjs` has issued the step, points 5 to 7 below, with `git apply --3way`; both sides of a shared list stay. `autobuild/steps/join.sh <n> <step id>` does it and makes the full run, the gate, the review and the commit, one full run and one
   independent review for every step as planned.
+- **The one full run may be made in the lane instead**, by the orchestrator, after the review, when the lane stands on the current commit:
+  `autobuild/handoff/TADM/tools/lane-save.sh <n> <step id>`. The record `autobuild/reports/<step id>.verify.json` is copied at the join with the
+  report, and no second run is made; the gate takes it only while the step's code is the same. So it is also where a brief says "when your
+  work is joined".
 
 A brief with `Beside: <id>` is one of a pair; the pairs stand as neighbours in the plan. The first of the two is built in the main
 checkout as always. The second one (it touches no database table, migration or shared list) may be built at the same time. This is the
@@ -229,7 +239,7 @@ committed by hand, or never applied, does not pass.
     | requests | `reason_since` | how long it waits for its present reason (Q41.1217, 24 hours and 7 days; `waitingSince`) |
     | requests | `last_complete_at`, `looked_at`, `paused_seconds` | `judgeSearch`, `nextLookAt`: the last complete read; the last look, so that a look that was not allowed adds the time since it |
     | requests | `identity_asked_at` | asked in this round (Q41.1231), the reading times after it |
-    | requests | `identity_wanted jsonb` | the Page named while its route was refused: id, name, proof, instant; tried again after 2 minutes (Q41.1230), and after a new round |
+    | requests | `identity_wanted jsonb` | the Page named while its route was refused: id, name, proof, instant; tried again after 2 minutes (Q41.1230), and after a new round. **It stays when the Page is taken**, because no other column has the Page's name: one whose id is `identity_id` is not wanted any more (TADMS16a) |
     | requests | `identity_none_at` | the first of two reads that said `none` (Q41.1232), and the 30 days after it |
     | requests | `identity_signed_by`, `identity_lease_until` | which connection listed the Page last; two callers share one list (Q41.1234) |
     | requests | `look_asked_at`, `identity_looked_at` | when the customer last asked for a fresh look, and when our access was last read whole (TADMS16d, 16e) |
@@ -264,14 +274,15 @@ committed by hand, or never applied, does not pass.
     settles it: `was: 'done'`, it was a transfer: `is_transfer` true; `was: 'failed'`, it was none: `failed`, `failed_how` `staff`, and
     it counts for nothing. Both end the task. An `outside` **transfer** that is really the entry of a row of ours is given to that row (`entryOf`, TADMS20d): the row
     then holds the entry and the `outside` row is `failed` by `staff` with the id `given:<id>`. `tasks.done` ends only the task; the row stays counted as before. Such a row has its
-    `transaction_id`, so reading its entry again (rule 1) changes nothing in it, whatever its state.
+    `transaction_id`, so reading its entry again (rule 1) changes nothing in it, whatever its state. An entry of money back whose amount with
+    tax is not below 0 is taken as such an unclear one too.
 15. **`force` on a request in doubt** (`unknown`, Q41.1253): its slot becomes `used` with a null `external_id` and a null `tenant_id`.
     The table allows it, it counts under the limit for good, and the daily look never calls it gone.
 16. **`ads_task_put` on an open task raises `count` and also replaces `params`**: the names of missing members and the numbers in a
     task change while it is open. Q41.1260 says "raises `count` only". **`p_params` null keeps the params that stand** (an empty object for
     a new task), so that whoever only puts a task does not wipe the number another job wrote. **`subject`** is also set for `smart_plus`: our
     `account_id`, although Q41.1202 says "empty for every other code", because a tenant can have several connected accounts (TADT2 puts the
-    task for these). No table, function or check ties a code to a subject, to a managed account or to a request.
+    task for these); and for `deposit_stuck` (TADMS21), else a second account of the tenant takes over the one open task of the first. No table, function or check ties a code to a subject, to a managed account or to a request.
     **Whoever puts `deposit_unclear`, `deposit_loss`, `deposit_small`, `deposit_stuck` or `portfolio` gives `accountId` in `params`**: else
     staff see no account, because the present request may be of a later one (TADMS26a).
 17. **A new round** (`beginAgain`): `round` + 1; new `marker` and `account_id`; `state` `waiting`. **Kept:** `platform`, `created_at`, `look_asked_at`,
@@ -329,7 +340,8 @@ committed by hand, or never applied, does not pass.
       | Google | none in the interface, by hand | **none**: `setAccountCap` always refuses; only with invoicing, by TADG2's `accountCapFor` | the daily look alone |
       | Microsoft | none in the wire, by hand | **none** | the daily look alone |
 
-      Nobody writes "capped" or "cannot spend" of an account at Google or Microsoft.
+      Nobody writes "capped" or "cannot spend" of an account at Google or Microsoft. The kernel's `hardLimit: 'cap'` for Google
+      (`CAPABILITIES`) is true only with invoicing (TADG2): no step of this track reads it as "capped".
     - **Looked at every day** until it is gone (point 24).
     `tenants.close` waits until leaving is over (new code `campaigns_left` of `managedIdle`); `force` waits for nothing, and point 24 removes
     afterwards. The figures of past days stay after a removal at Google, Meta (archived, never deleted) and TikTok by their wires' notes; for
@@ -350,8 +362,10 @@ committed by hand, or never applied, does not pass.
        `ads_watch_next` sets the slot's `closed_at` to that same instant, and from then on the account is treated like every closed one.
     3. Meta: a cap that is missing or above what is spent is set with `moreMinor` 0 and the `spentMinor` just read (none read: 0, which Meta may
        refuse; then it is tried the next day and the account counts as without a cap). It is read back.
-    4. `closeAccount`: LinkedIn 35 days after `closed_at`; TikTok 30 days after it when leaving did not do it (`force`), so that money back has had
-       its time.
+    4. `closeAccount`: LinkedIn 35 days after `closed_at`, also when the account is not usable; TikTok 30 days after it when leaving did not do it
+       (`force`, or ten days of refused closings, after which leaving goes on with the task `close_by_hand`), so that money back has had its time.
+       Sent again when the look still goes on 4 days after an accepted one and the figures show spending. The door sends it only for a platform
+       that registered `targetOf`: TikTok's by TADT2, LinkedIn's by TADMS09.
     5. **Spending on a day after closing** is new spending: staff task `close_by_hand` with the external id as subject and `params` `{ why: 'spending' }`,
        `count` + 1 each time the sum grows; an ended task is put again. **Not read for 48 hours**: the same task, `why: 'unread'`. No new code.
     6. The look ends when the account is missing from the manager's complete lists for 2 days **and** `getAccount` says `notFound`, or when our
@@ -399,11 +413,11 @@ committed by hand, or never applied, does not pass.
     | Wave | Steps | Starts after |
     | --- | --- | --- |
     | 0 | 07c, 05d, 05e | 07b; then every lane is reset |
-    | 1 | **20e**, 26a, 16c, 16d, 06b | 05d |
-    | 2 | **18d**; 14a, 23c, 24a; 11b, 26b | 20e; 05d; 26a |
+    | 1 | **20e**, 26a, 16c, 16d, 06b (with the parts 23c and 24a) | 05d |
+    | 2 | **18d**; 14a; 26b, 11b | 20e; 05d; 26a |
     | 3 | **20d** | 18d |
     | 4 | 18e, 25a | 20d |
-    | 5 | 25b | 25a |
+    | 5 | 25b | 25a, 26b |
     | 6 | 26c | 25b |
     | 7 | 06c, alone | all |
 
@@ -452,8 +466,8 @@ committed by hand, or never applied, does not pass.
     doubts counted as arrived) and what its other managed accounts can cost is not above the money received. Said over a history: what we
     asked to be put in, less what came back, is never above *received + losses written off by the gap + tax inside our deposits that an
     entry proved*. Tax on top never raises it. **Ours:** what left our Business Center, less what came back to it, is never above
-    *received + our cost*, where our cost is exactly the sum of `moved_minor` less `net_minor` over matched transfers and of the losses
-    that stand; plus the tax on top of deposits that no list has shown yet. Our cost is shown to staff as `ourCostMinor`. The job
+    *received + our cost*, where our cost is exactly the sum of `moved_minor` less `net_minor` over matched transfers (their sizes; for
+    money back `net_minor` is the amount nearer to 0) and of the losses that stand; plus the tax on top of deposits that no list has shown yet. Our cost is shown to staff as `ourCostMinor`. The job
     knowingly bears by itself at most 12 % of what the account has spent (`autoWriteOff`); more needs a person with `advertising.money`.
     **Open** (chain session; the strict side stands): what TikTok keeps of money back is no customer's cost by point 30, but stays put in,
     and no rule frees it (review of TADMS20e, (e) 1). Nobody knows whether TikTok ever does it.
@@ -556,6 +570,8 @@ export function accountsToOpen(input: ChoiceInput): Choice;
 export function mayStillSend(input: ChoiceInput, platform: ManagedPlatform): boolean;
 
 // extras.ts (TADMS06b); the same members in TADMS07's own type
+// ManagedName: eleven names, because `closeAccount` is one of WireManager's seven and of these five. mayUse(platform, name) speaks for the
+// registration alone: `moveBalance` and `closeAccount` need `targetOf`; whether the wire has the operation is not said.
 export interface ManagedExtras {
   /* the members of Q41.1206, and (section 6, point 22): */
   /** Only identities of the kind BC_AUTH_TT of our Business Center, asked for one advertising account. */
@@ -734,7 +750,8 @@ export function claimRow(tx: TenantWriteTx, input: {
   accountId: string; deltaMinor: number; currency: string; cause: DepositFact['cause']; requestId: string; balanceMinor: number; now: string;
 }): Promise<DepositFact | null>;
 /** What an entry writes, so that none can break the table's checks and with them every read of the list. `rowDeltaMinor`: of the row it is
- *  given to; null: a new `outside` row. Null: the entry moved nothing. Done when of TADMS18d has the table. */
+ *  given to; null: a new `outside` row. Null: the entry moved nothing. Done when of TADMS18d has the table. For money back whose two amounts
+ *  differ, `net_minor` is the one nearer to 0, whatever `netMinor` says: that is what came back to us. */
 export function entryColumns(entry: TransferEntry, netMinor: number | null, rowDeltaMinor: number | null):
   { deltaMinor: number; movedMinor: number | null; netMinor: number | null; transfer: boolean } | null;
 /** Null: it was no longer as the caller read it (`from`, `sentAt`). `done` to `done` writes the entry's columns or `isTransfer` and leaves
@@ -767,16 +784,20 @@ export function applyTransfers(tx: TenantWriteTx, input: {
   accountId: string; externalId: string; currency: string; timeZone: string; entries: readonly TransferEntry[]; spentMinor: number; askedAt: string;
   long: boolean; now: string;
 }): Promise<{ done: string[]; outside: string[]; ourCostMinor: number; reversedMinor: number }>;
+/** Pure: what a complete list writes. */
+export function planTransfers(externalId: string, rows: readonly DepositFact[], list: { entries: readonly TransferEntry[]; askedAt: string; long: boolean }):
+  { pairs: { row: DepositFact; entry: TransferEntry; netMinor: number | null }[]; outside: TransferEntry[] };
 /** Pure. From when on a read of the list 35 days back has shown the entry of this deposit in, if there is one, also when entries went round
  *  between deposits: 10 days (5 to move, 5 to be listed) after the last deposit tied to it was sent. */
 export function listedFrom(rows: readonly DepositFact[], depositId: string): string;
 export type SettleRefusal = 'not_found' | 'not_open' | 'twin_open' | 'no_entry';
 type Word = { depositId: string; was: 'done' | 'failed'; /** The `outside` row whose entry is this deposit's. */ entryOf: string | null };
 type Settled<T> = T | { ok: false; why: SettleRefusal; /** When `twin_open` can end; else null. */ from: string | null };
-/** Pure: the whole rule of `settleDeposit`, for the staff's list and the model too. */
+/** Pure: the whole rule of `settleDeposit`, for the staff's list and the model too. Money in is `done` from 5 days after it was sent, and after
+ *  each tied deposit was sent that an entry ended later than the answer of its call. */
 export function maySettle(account: StoredAccount, word: Word & { now: string }): Settled<{ ok: true }>;
 export function settleDeposit(tx: TenantWriteTx, input: {
-  word: Word; spentMinor: number; note: string; now: string;
+  word: Word; spentMinor: number; timeZone: string; note: string; now: string;
 }): Promise<Settled<{ ok: true; reversedMinor: number }>>;
 /** Pure: `gapReading` with its inputs from the stored row; the job never gets the blind one. Who writes off or shows it asks this first. */
 export function writeOffReading(account: StoredAccount, how: { by: 'staff' | 'job'; timeZone: string; now: string }): (DatedReading & { blind: boolean }) | null;
@@ -861,14 +882,17 @@ export function afterCreate(platform: ManagedPlatform, answer: Failed): {
 export function afterTransfer(answer: Failed): { to: 'ready' | 'failed' | 'unknown'; task: ListedTaskCode | null; waitMs: number | null };
 export function afterClose(answer: Failed): { to: 'again' | 'read' | 'by_hand'; waitMs: number | null };
 
-// leave-rules.ts (TADMS23c). Every fact may be null: not known, so it waits.
+// leave-rules.ts (TADMS06b, part TADMS23c). Every fact may be null: not known, so it waits.
 export type LeaveStep = 'pause' | 'await_figures' | 'money_back' | 'remove' | 'close' | 'last_leads' | 'end';
 export function nextLeaveStep(facts: LeaveFacts, now: string): { do: LeaveStep; task: ListedTaskCode | null } | { waitFor: LeaveStep; until: string | null };
 export function mayCancel(facts: LeaveFacts): boolean;
 export type IdleCode = 'opening' | 'money_out' | 'keys_missing' | 'campaigns_left' | 'account_open';
 export function idleCode(facts: IdleFacts): IdleCode | null;
 
-// watch-rules.ts (TADMS24a). AdsWatch and AdsWatchSeen are those of @erp/db.
+// watch-rules.ts (TADMS06b, part TADMS24a). AdsWatch and AdsWatchSeen are those of @erp/db. Begin with `nothingSeen`; `nextStep`, send, `seenAfter`,
+// until the step is `note`; then `judge`.
+export function nothingSeen(now: string): WatchSeen;
+export function seenAfter<S extends SentStep>(platform: ManagedPlatform, slot: AdsWatch, before: WatchSeen, step: S, reply: WatchReply<WatchAnswers[S['do']]>, now: string): WatchSeen;
 export function nextStep(platform: ManagedPlatform, slot: AdsWatch, seen: WatchSeen, now: string): WatchStep;
 export function judge(platform: ManagedPlatform, slot: AdsWatch, seen: WatchSeen, now: string): AdsWatchSeen;
 

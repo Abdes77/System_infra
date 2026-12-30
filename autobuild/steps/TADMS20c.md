@@ -20,8 +20,8 @@ silence is never taken for proof.
 ## Owns
 
 - `packages/server/src/advertising/managed/deposit-find.ts`,
-  `packages/server/src/advertising/managed/{deposit-job,deposit-store}.ts`
-- `packages/server/test/advertising/managed/deposit-find.test.ts`
+  `packages/server/src/advertising/managed/{deposit-job,deposit-store,deposit-match}.ts`
+- `packages/server/test/advertising/managed/{deposit-find,deposit-match}.test.ts`
 
 ## Do not change
 
@@ -35,8 +35,14 @@ silence is never taken for proof.
   `ForeignEntry`: nothing of the list is used, alarm `wrong_account`.
 - `applyReading`, `applyTransfers`, `listedFrom` and `settleDeposit` are built (TADMS20d, `deposit-settle.ts`) and used unchanged;
   `applyTransfers` corrects the losses itself. `long` says truly whether the read began 35 days back.
+- **`readListFrom` is mended here** (TADMS20a, red test first): after more than about 30 days without a complete read, an entry that TikTok listed only after the
+  last complete read, but whose time lies before the new start, is never read. After such a gap the read starts at the last long read less 5 days, or it does not
+  count as long: `maySettle` and `planTransfers` rest on `transfers_long_read_at`.
+- Money back that is found: the balance is read again in the same run, before anything else judges the losses by the old one.
 - **The long read that staff wait for:** while a deposit in waits for their word (`deposit_unclear`), the list is read from 35
   days back as soon as `listedFrom` has passed, not only by the week. The task has `accountId` and is put after the transaction.
+- **Money back that the list finds** (`applyTransfers`): the balance is read again in the same run, before `deposit_outside` is judged by it;
+  until then `seen_minor` may still hold what came back, and it would look like money put in by hand.
 - An entry without a row: `outside`, `done`, the task with the external id as subject. The time without a permitted read goes to
   `paused_seconds`.
 
@@ -49,6 +55,7 @@ silence is never taken for proof.
   concludes nothing; an entry of another account in the list is not used and raises the alarm; the same list read twice inserts
   nothing; an entry of an unclear type becomes `outside` with `is_transfer` false, and -60 of it frees nothing; two readers at
   once; a deposit that waits for staff gets its long read on the day `listedFrom` names, once
+- `money back that is found is no money by hand`: a reading during the doubt, then the entry: one more reading, no task `deposit_outside`
 - `attacks --step TADMS20c` passes
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests

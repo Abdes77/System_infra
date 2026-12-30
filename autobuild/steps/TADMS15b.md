@@ -33,6 +33,8 @@ used, paid and shown under a name.
 - `find.ts` reads all pages with `readPages`, counts complete reads only, adds the time in which reading was not allowed to
   `paused_seconds`, and lets `judgeSearch` decide. A second account: `ads_slot_extra`, the alarm, the task with its id. When it
   answers false, the id is another tenant's or was: nothing is written, alarm `wrong_account` (M2-15, M5-4).
+- A request that becomes `made` by the read-back is compared with the customer's data of that moment, as TADMS14 does it (its function in
+  `details.ts`): what changed during the doubt gives the task `details_changed`.
 - `open.ts`: the times of Q41.1225; all conditions at once; the identity condition asks one function that TADMS16a fills (until then
   platforms that need one stay in `made`).
 - **TikTok:** `readBalance` through `askManager` before `open`. A portfolio keeps the request `made`, with the task `portfolio`; an
@@ -44,7 +46,7 @@ used, paid and shown under a name.
 ## Done when
 
 - `find.test.ts`: every bullet of Q41.1224 on the simulator, a list that shows the account after 20 hours, one that never completes,
-  a seal of 48 hours
+  a seal of 48 hours, data that changed during the doubt
 - `an unpaid account is still looked for` (contract section 6, point 39; through the runner): in `shut` a creation in doubt is
   read back and its account recorded; `and is not opened`: usable, paid, proven, and it stays `made` until the stage is `ok`
 - `open.test.ts`: each condition missing alone; `payable` null with and without the task; not usable after 5 days, `again` and

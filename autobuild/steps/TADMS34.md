@@ -71,3 +71,7 @@ after; when nothing is needed, the screen says so and shows how far each platfor
 
 By an agent that did not see the work, on Opus at high effort. Use it as an admin, as a member without the right and as an admin of another tenant, on a phone width, with the keyboard only. A reviewer runs the browser test and the scan, not the full
 `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS11b: an entry of `admins` is a name and never an address; `''` is an admin without a name, and the screen says so. `currency` in `fixedForever` comes as its code alone: its label is a text of this screen.

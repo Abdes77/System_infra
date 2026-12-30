@@ -1,5 +1,6 @@
 # TADMS24a · The look at closed accounts: the rules
 
+- Part of the step TADMS06b, not a step of the plan: checks, `scope`, `save` and the report carry that id.
 - Mark: second free half (contract section 6, point 29). It uses TADH, which is in `main`, and nothing of TADS or TADY: no name,
   table, function, port, job or simulator of theirs is used, copied, stubbed or guessed. A step that finds it needs one:
   `STATUS: BLOCKED` with the name.
@@ -44,7 +45,7 @@ what is written of it, and nothing that failed is ever called "no spending".
   Only then is a day without a row 0. `ok` false still passes on the days that were seen; `running` null when the list did not
   come whole; `newDays` null without figures.
 - Remove when `closed`, else pause (30 days of grace). A cap only at Meta, with `moreMinor` 0; never where point 23 has none.
-  `closeAccount`: LinkedIn on day 35, TikTok on day 30 after `force`, again when spending was seen after an accepted closing.
+  `closeAccount`: LinkedIn on day 35, usable or not; TikTok on day 30 while usable; again when spending was seen after an accepted closing.
 - An action without a certain answer is not repeated in the same look. An answer about another account ends the look as failed
   and names `wrong_account`.
 - A slot without a zone counts days in UTC until the zone is known, then `watchFrom` again **before** figures are read. Without
@@ -59,7 +60,8 @@ what is written of it, and nothing that failed is ever called "no spending".
 - Microsoft's report over four runs; a cursor older than 24 hours; a campaign switched on between list and figures
 - attack cases: a slot of an open account cannot be made from the types; an id of another account in each answer; a list that
   never ends stops at a bound that is written down
-- the requests of one quiet account are counted: at most 3, at Microsoft at most 6
+- the requests of one quiet account are counted: Google and Meta 3; Microsoft 5, and one for each further poll; TikTok 4, from day 31 5;
+  LinkedIn 3, from day 32 4
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tadh`, `node
   autobuild/steps/tadm-checks.mjs apart`, `node autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs
   tests packages/server/test/advertising/managed/watch-rules.test.ts`

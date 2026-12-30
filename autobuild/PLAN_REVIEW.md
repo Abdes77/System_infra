@@ -369,3 +369,43 @@ otherwise than ours cannot be told apart (residual, in the review of 20e).
 - Plan: `branch` is the copy; TADMS18d, then TADMS20d, stand before TADMS06b.
 - 18d and contract section 7 get `noteTransfersRead` and `balanceWithRows`; 20d uses both; 01 looks at TADS's binding.
 - A money step has one review, on Fable at high, in its lane before the join, while the account's week is under 70 %; no second reading.
+
+## 30 December 2026, what the steps built since then ask of the later briefs (planning agent)
+
+Sources: `autobuild/handoff/TADM/pending-brief-edits.md`; the reports and reviews of 06b with 23c and 24a, 11b, 26b, 18d; the report of 20d,
+whose review is not there yet. "s" is a section of the contract. The code as built wins.
+
+| Point | Where it went |
+| --- | --- |
+| Small steps of one package are one step (order 1031, point 2): 06b takes in 23c and 24a | plan (77 steps), s1, s6 point 29, s7; 06b, 23c, 24a, 06c |
+| Order of the free steps: 20d, 06b, 26b, 11b, 18e, 25a, 25b, 26c, 06c | plan; 25b now depends on 26b, whose constant it replaces |
+| Typecheck, lint and check in one lane at a time; the one full run in the lane; a scratch folder for each lane | s3 |
+| Eleven names, `mayUse` first, no target no request, a manager must be there | 09, s7 |
+| Nobody registered a `targetOf` for LinkedIn, so its closing on day 35 could not be sent | 09 registers it by `connectAdsTasks()` and depends on 12b for that; 24b tests it; s6 point 24 |
+| Google's closing "without a target" (09): the built port refuses it, and people close there anyway | 09 |
+| Google's `hardLimit: 'cap'` in the kernel holds only with invoicing | s6 point 23; 09, 18c |
+| `SPENDING_REFUSED` becomes `managedSpendingRefusal()` | 25b (brief, plan) |
+| M7-12: the name to type is in `accounts.get` and `tasks.list` | 26c corrects `leaks.json` (its check runs `cases.test.ts`); 26 |
+| `accountName`; `advertiser.legalName` | 14 |
+| New procedures join `managedAdvertising` | 26 and 27, not 26c, which builds no procedure |
+| `followDetails` on `advertising.details.changed` and after every change of the data; `changed` in the staff's list | 13c, 26 |
+| Data changed while a request was `sending` or `unknown` | 14, 15b |
+| The Page's name stays in `identity_wanted` | 16a, s6 point 10 |
+| `opened_at` of a task; an admin without a name, the label of `currency`; `slots` is replaced whole | 10r; 34 (TADU1); 35 (TADU2) |
+| The four notes of the review of 23c; leaving goes on at TikTok after ten days of refused closings (accepted) | 23a, s6 point 24; `closed: true` for `idleCode`: 23b |
+| `deposit_stuck` gets the subject `account_id` | 21, which puts it first; s6 point 16 |
+| Requests a day of a quiet account; `seenAfter`; when an account is due again; `alarm_wrong_account` | 24b, 24a, s7 |
+| `timeZone` of `settleDeposit`, `planTransfers`, when `done` may be said, money back with 0 | 27, s7, s6 point 14 |
+| `net_minor` of money back is the nearer amount | s7 (`entryColumns`), s6 point 36 |
+| The balance is read again when money back is found | 20c, 21; 27 queues it |
+| `closed_by_hand_at` counts only with `closed_at` | 23b |
+| K1 leaves slots behind and gets slower on one database | 06c |
+
+**Open:**
+
+- The review of 20d can still change s7 (`deposit-settle`), 27, 20c and 21: read these four again when it is there.
+- Whether money of a deposit that TikTok calls `done` can still move days later: TADT2's live check; a note in 19b and 21.
+- TADL2: the `start` of its LinkedIn binding must not call `registerManagedExtras` a second time, which throws (its spec does not name it).
+- `packages/server-admin/test/cron/parts.test.ts`: `main` has the same mistake until 06b lands there: to be told to the chain session.
+- No requirement of `autobuild/SPEC.md` is changed. Two of its sentences are narrower than what is built: Q41.1202 on the subject of a task
+  (s6 point 16) and Q41.1210 on the number of names (s6 point 22).

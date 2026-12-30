@@ -32,12 +32,14 @@ rules set, and nobody else can.
 
 ## Interfaces and what is settled
 
+- The procedures join `managedAdvertising` in `packages/api-contract-admin/src/advertising/managed.ts`.
 - **`deposits.list` is complete for the staff's screen in one call**: `depositAccount` and `depositRow` of TADMS26a: for each
   TikTok account of the customer what was put in, spent, read as balance and when, `leftAtMostMinor`, our cost so far,
   `writeOffMinor` with the day of its reading (the number of `writeOffRoom`, by the views of TADMS26c), whether money may be asked
   back and why not; for the customer what was received and what is free, null when a figure is unknown; each row with its state,
   what it waits for and who may settle it.
-- **`.settle` passes on the word of `settleDeposit`** (TADMS20d) and decides nothing itself. Its input has one member more than
+- **`.settle` passes on the word of `settleDeposit`** (TADMS20d; it takes the account's `timeZone` too) and decides nothing itself. When it settled
+  money back, `advertising.deposits` is queued to read the balance again: until then `seen_minor` may still hold what came back. Its input has one member more than
   Q41.1266, `entryOf: uuid | null`: the `outside` row whose entry is this deposit's (a line for `docs/DECISIONS.md`); a row that can
   take one names those that fit (`mayTake`, a new member of `depositRow`). `too_much`, `too_early`, `twin_open` with `mayFrom`, and
   the new code `no_entry` are answers with their text; `too_much` has the amount that would be allowed. The text of `twin_open`

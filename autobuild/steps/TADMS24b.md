@@ -37,8 +37,13 @@ every platform, and a reading that fails is never taken for "nothing spent".
 - `ads-closed-accounts`, an entry of `cron.ts`: the tenant id it is called with reaches no query, request or log line. From memory
   at once when nothing is due; `ads_watch_next`, the look, `ads_watch_note`, the next one while the budget lasts. Two processes
   never have one slot.
-- `watch-rules.ts` is built (TADMS24a) and used unchanged: `nextStep` says what to ask or send next, `judge` what `ads_watch_note`
-  gets. All of point 24 stands there; this step sends, keeps `WatchSeen` in the cursor and calls.
+- `watch-rules.ts` is built (TADMS06b, part TADMS24a) and used unchanged: `nothingSeen`, then `nextStep`, send, `seenAfter` with the answer, until
+  the step is `note`; `judge` says what `ads_watch_note` gets. All of point 24 stands there; this step sends, keeps `WatchSeen` in the
+  cursor and calls. What was not sent, was lost or has no wire goes in as `{ ok: false, error: null }`. `wait`: Microsoft's report, at least
+  2 minutes between two polls.
+- **`alarm_wrong_account`** is put for `note.wrongAccount`, and by this step itself when `sendForSlot` answers `not_sent` with
+  `wrong_account`: `seenAfter` does not hear of that.
+- The address of Microsoft's report lies in `WatchSeen`, so in the cursor: in no log line. At Microsoft `sendForSlot` needs the slot's parent.
 - It reads and writes slots by the functions of TADMS05c only: no tenant row, no `getTenantDb`, no `commitChange`. A test reads the
   imports.
 - What was read of one account over several runs (a page, Microsoft's report) is kept in the platform's cursor by slot id and
@@ -46,8 +51,8 @@ every platform, and a reading that fails is never taken for "nothing spent".
 - `ads_watch_note` gets parent, currency and zone as `getAccount` answered them (at Microsoft the parent from the daily list): a
   slot can lack them. Without a currency no amount can be read: the reading is not whole.
 - A removal, pause, cap or closing without a certain answer is not repeated in this run; the next look reads first.
-- An account at which anything was removed, paused or capped is due again after an hour, until a whole reading shows nothing left to
-  do.
+- `ads_watch_note` says when an account is due again: after an hour while something still runs or the reading was not whole, else after 20
+  hours, also when it was only capped.
 - No wire, or a wire without one of the operations: "not read". Never a cap where contract point 23 has none.
 - The text of `close_by_hand` says for each platform what a person does there, and for `spending` and `unread` why it is asked
   again. At Google: the account may go to the customer with its figures; end the link to our manager last.
@@ -63,10 +68,12 @@ every platform, and a reading that fails is never taken for "nothing spent".
   closed accounts are looked at and stopped
 - `watch.test.ts`: figures that break off, a list that ends early, a refused token, a sealed platform, a report that is never ready:
   `failed_since`, no whole reading, the task after 48 hours; killed between a removal and its note; an account that leaves the list
-  for a day; LinkedIn on day 34 and 35; TikTok after `force` on day 29 and 30; a tenant that billing closed: paused until day 30,
+  for a day; LinkedIn on day 34 and 35, by the registration of the start (TADMS09)
+  and not one of the test; TikTok after `force` on day 29 and 30; a tenant that billing closed: paused until day 30,
   removed then; the closed account of a tenant that is open, while its account on another platform goes on
-- `watch-rules.test.ts` (TADMS24a) passes unchanged
-- requests a day for one quiet account are counted: at most 3, at Microsoft at most 6
+- `watch-rules.test.ts` passes unchanged
+- requests a day for one quiet account are counted: Google and Meta 3; Microsoft 5, and one for each further poll; TikTok 4, from day 31 5;
+  LinkedIn 3, from day 32 4
 - `attacks --step TADMS24b` passes
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
@@ -97,3 +104,4 @@ failing read, a lying list, a day's border, a late figure, a tenant that comes b
 - TADMS05c (review): `watch_from` is counted in UTC until the slot has a zone. When the look learns the zone, count the day again before reading: east of UTC the closing day itself could otherwise be booked as spending after closing, and `new_minor` never goes down.
 - TADMS05c (review): pass null for a currency, zone, parent or cap that a slot cannot have; the whole note is refused otherwise.
 - TADMS05c: a currency, zone, parent, cap or number that a slot cannot have refuses the whole note, also where the slot has a value already: pass null for what the platform answered in another form.
+- TADMS24a: a TikTok account that leaving closed has no `close_ok_at` in its slot and, being not usable, is not closed again: its look ends only when the platform no longer knows it.
