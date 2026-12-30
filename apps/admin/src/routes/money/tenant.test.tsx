@@ -113,6 +113,7 @@ const overview = (over: Record<string, unknown> = {}) => ({
     },
   ],
   refunds: [refund('r1', 'waiting'), refund('r2', 'failed')],
+  alarms: [],
   ...over,
 });
 
@@ -280,6 +281,31 @@ describe('money of a workspace', () => {
     expect(failed.textContent).toContain('Code: card_expired');
     expect(failed.textContent).toContain('To the card: €13.10');
     expect(button('Try again', failed).getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('shows first which alarms of invoices stand, and no such part without one', async () => {
+    await render();
+    expect(host.querySelector('[data-slot="money-alarms"]')).toBeNull();
+
+    act(() => root.unmount());
+    client.clear();
+    root = createRoot(host);
+    fake.get.mockResolvedValue(
+      overview({
+        alarms: [
+          { code: 'invoice_mismatch', invoiceId: 'in_7' },
+          { code: 'paid_without_money', invoiceId: 'in_8' },
+        ],
+      }),
+    );
+    await render();
+    const part = one('[data-slot="money-alarms"]');
+    expect(part.querySelector('h2')?.textContent).toBe('Needs a person');
+    const shown = [...part.querySelectorAll('[data-alarm]')].map((li) => li.textContent);
+    expect(shown).toHaveLength(2);
+    expect(shown[0]).toMatch(/does not fit the charge.*in_7$/);
+    expect(shown[1]).toMatch(/no money for it is there.*in_8$/);
+    expect(host.querySelector('section')).toBe(part);
   });
 
   it('labels every kind, "shared" as Lead finding and a marker not as a correction', async () => {

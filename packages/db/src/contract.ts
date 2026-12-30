@@ -1036,9 +1036,15 @@ export interface PlatformApi {
   ads_hold_clear(platform: AdsPlatformKey, account: string): Promise<void>;
   /**
    * Adds one to the tenant's count of the code on today (UTC), for the staff alarm, and removes the
-   * tenant's counts older than 30 days. Writes nothing for an id that names no tenant.
+   * tenant's counts older than 30 days. Writes nothing for an id that names no tenant. Under
+   * `stripe` (prepaid advertising money) the tenant may be null: counted under the nil id.
    */
   ads_alarm_note(platform: AdsPlatformKey, tenantId: string, code: AdsAlarmCode): Promise<void>;
+  ads_alarm_note(
+    platform: 'stripe',
+    tenantId: string | null,
+    code: AdsFundsAlarmCode,
+  ): Promise<void>;
   /**
    * Notes that the vendor of a connector type refused the platform's own OAuth client now, for the
    * staff alert `oauth_client_refused`; one row per connector type, naming no tenant.
@@ -1123,8 +1129,16 @@ export interface DoorCount {
 
 /** The advertising platforms the checks of migrations 4100 and 4101 know. */
 export type AdsPlatformKey = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin' | 'amazon';
-/** What `platform.ads_alarms` counts. */
+/** What `platform.ads_alarms` counts for an advertising platform. */
 export type AdsAlarmCode = 'wrong_account';
+/** What it counts under `stripe`: the alarms of prepaid advertising money (migration 4173). */
+export type AdsFundsAlarmCode =
+  | 'invoice_mismatch'
+  | 'paid_without_money'
+  | 'refund_failed'
+  | 'dispute'
+  | 'fee_missing'
+  | 'share_open';
 /** The input of `ads_pace_take`; `tenant: null` skips the tenant's share. */
 export interface AdsPaceTake {
   platform: AdsPlatformKey;

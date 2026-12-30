@@ -202,6 +202,7 @@ export function fundsAlarm(a: FundsAlarm): Promise<void>;   // no listener: cons
 ```
 
 An alarm never throws into its caller and holds no amount and no name.
+Since the merge review the listener is `tellStaff` (`tell-staff.ts`), registered by `startFundsPort` unless one listens already: log line, count in `platform.ads_alarms` under `stripe` (migration 4173), error report. The fleet alerts `ads_funds_alarm` and `ads_funds_stranger` come from the count; `funds.get` answers what stands as `alarms`.
 Since TADYS14b `invoice_mismatch` and `paid_without_money` are raised once for one invoice and one cause: `ads_funding.alarms text[]` (migration 4109, `alarmed.ts`) keeps those that stand, as `<code>:<invoice>`; an entry goes when a sync finds the invoice right.
 
 ## 6. Charges (S06a), the invoice (S06b), attempts (S08)

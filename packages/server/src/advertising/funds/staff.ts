@@ -5,6 +5,7 @@
  * feature key; only a renewal is made for nobody without it.
  */
 import { type Actor, ForbiddenError, type TenantDb, type TenantWriteTx } from '@erp/db';
+import { type StandingAlarm, standingAlarms } from './alarmed.ts';
 import { dayOf, inForce, monthOf } from './amounts.ts';
 import { bookEntry, ledgerOf, lockFunding, readFunding, readMinor } from './book.ts';
 import { type ChargeRow, unpaidCharges } from './charges.ts';
@@ -107,6 +108,8 @@ export interface FundsOverview {
   charges: UnpaidCharge[];
   /** Oldest first; a failed one stays in the list when it was tried again. */
   refunds: UnfinishedRefund[];
+  /** The alarms of invoices that stand. */
+  alarms: StandingAlarm[];
 }
 
 // Member by member, so that a new column (the address of the payment page is one) stays inside.
@@ -150,11 +153,12 @@ const refundOut = (row: RefundRow): UnfinishedRefund => ({
 export async function fundsOverview(db: TenantDb, deps: FundsDeps = {}): Promise<FundsOverview> {
   const now = nowOf(deps);
   const fee = await feeOfTenant(db, deps);
-  const { funding, ledger, charges, refunds } = await db.read(async (tx) => ({
+  const { funding, ledger, charges, refunds, alarms } = await db.read(async (tx) => ({
     funding: await readFunding(tx),
     ledger: await ledgerOf(tx),
     charges: await unpaidCharges(tx),
     refunds: await openRefunds(tx, { withFailed: true }),
+    alarms: await standingAlarms(tx),
   }));
   // A next budget whose month has begun holds already, also before the job wrote it over.
   const next = funding?.nextFrom && funding.nextFrom > monthOf(now) ? funding : null;
@@ -174,6 +178,7 @@ export async function fundsOverview(db: TenantDb, deps: FundsDeps = {}): Promise
     ledger,
     charges: charges.map(chargeOut),
     refunds: refunds.map(refundOut),
+    alarms,
   };
 }
 

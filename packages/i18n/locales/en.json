@@ -2803,6 +2803,14 @@
         "fee": "Our fee",
         "tax": "Tax"
       },
+      "alarms": {
+        "title": "Needs a person",
+        "invoice": "Stripe invoice: {{invoice}}",
+        "code": {
+          "invoice_mismatch": "This invoice does not fit the charge it belongs to: its amount, currency, customer or details were changed at Stripe. Nothing of it was booked.",
+          "paid_without_money": "This invoice counts as paid at Stripe, but no money for it is there. It was not booked as received."
+        }
+      },
       "charges": {
         "title": "Charges not finished",
         "empty": "No charge is open.",

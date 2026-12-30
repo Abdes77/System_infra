@@ -5,6 +5,7 @@
 import type { TenantDb, TenantWriteTx } from '@erp/db';
 import { type FundsPort, registerFundsPort } from '../funds-port.ts';
 import { chargeableFee } from './agreement.ts';
+import { listenIfNobodyDoes } from './alarm.ts';
 import { inForce, monthOf, nextMonth, RENEWAL_DAYS_BEFORE } from './amounts.ts';
 import { ledgerOf, type Reader, readFunding } from './book.ts';
 import { type FundsDeps, nowOf } from './deps.ts';
@@ -12,6 +13,7 @@ import { feeOf, feeOfTenant } from './fee.ts';
 import { setBudget } from './set-budget.ts';
 import { bookSpend } from './spend.ts';
 import { stopFunds } from './stop.ts';
+import { tellStaff } from './tell-staff.ts';
 
 /**
  * The monthly budget that holds now, null when none does. This alone says what holds: `paid` of
@@ -110,9 +112,10 @@ export function createFundsPort(deps: FundsDeps = {}): FundsPort {
 const port = createFundsPort();
 
 /**
- * Registers the port of this process; safe to repeat. Called when an app or the worker starts: it
+ * Registers the port of this process and who hears its alarms; safe to repeat. Called when an app or the worker starts: it
  * makes no client, reads no variable and never throws, so no start can fail because of it.
  */
 export function startFundsPort(): void {
   registerFundsPort(port);
+  listenIfNobodyDoes(tellStaff);
 }

@@ -21,6 +21,22 @@ async function standing(db: Reader): Promise<string[]> {
   return row?.alarms ?? [];
 }
 
+/** An alarm of an invoice that stands: staff were told of it, and nothing has put it right. */
+export interface StandingAlarm {
+  code: 'invoice_mismatch' | 'paid_without_money';
+  invoiceId: string;
+}
+
+/** What stands now, by invoice. */
+export async function standingAlarms(db: Reader): Promise<StandingAlarm[]> {
+  return (await standing(db))
+    .map((key) => {
+      const [code, invoiceId = ''] = key.split(':');
+      return { code: code as StandingAlarm['code'], invoiceId };
+    })
+    .sort((a, b) => a.invoiceId.localeCompare(b.invoiceId));
+}
+
 /**
  * Remembers what is wrong with the invoice now (null: nothing) in place of what was. True when staff
  * have not been told of it: raise it after the commit. Call it under the lock on `ads_funding`.

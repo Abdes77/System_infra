@@ -4,7 +4,10 @@
 import postgres from 'postgres';
 import { markInTransaction } from './connection-failure.ts';
 import type {
+  AdsAlarmCode,
+  AdsFundsAlarmCode,
   AdsManager,
+  AdsPlatformKey,
   BillingAdvance,
   BillingEventClaim,
   BillingNotice,
@@ -1480,7 +1483,11 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async ads_hold_clear(platform, account) {
       await rows('select platform_api.ads_hold_clear($1::text, $2::text)', [platform, account]);
     },
-    async ads_alarm_note(platform, tenantId, code) {
+    async ads_alarm_note(
+      platform: AdsPlatformKey | 'stripe',
+      tenantId: string | null,
+      code: AdsAlarmCode | AdsFundsAlarmCode,
+    ) {
       await rows('select platform_api.ads_alarm_note($1::text, $2::uuid, $3::text)', [
         platform,
         tenantId,

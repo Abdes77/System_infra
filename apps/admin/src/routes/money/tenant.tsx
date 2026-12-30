@@ -93,6 +93,7 @@ function Workspace({
         </p>
       ) : (
         <>
+          <Alarms funds={funds.data} />
           <Budget
             tenantId={tenantId}
             workspace={workspace}
@@ -171,6 +172,26 @@ function Section({ id, title, children }: { id: string; title: string; children:
       </h2>
       {children}
     </section>
+  );
+}
+
+/** What the money code told staff of an invoice, while it stands; nothing when all is right. */
+function Alarms({ funds }: { funds: Funds }) {
+  const { t } = useTranslation('admin');
+  if (funds.alarms.length === 0) return null;
+  return (
+    <Section id="money-alarms" title={t('moneyPage.alarms.title')}>
+      <ul className="m-0 flex list-none flex-col gap-3 p-0 text-sm">
+        {funds.alarms.map(({ code, invoiceId }) => (
+          <li key={`${code}:${invoiceId}`} data-alarm={code} className="flex flex-col gap-0.5">
+            <span className="text-destructive">{t(`moneyPage.alarms.code.${code}`)}</span>
+            <span className="break-all text-muted-foreground">
+              {t('moneyPage.alarms.invoice', { invoice: invoiceId })}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }
 

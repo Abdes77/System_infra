@@ -4,14 +4,15 @@
 // reached, what each log keeps, and how a refusal is answered. The process runs as the role of the
 // hosted staff app (`apps/admin/server/hosted.ts`), and Stripe is the stand-in.
 import { STAFF_PERMISSIONS } from '@erp/api-contract-admin';
-import { setDbRole, type TenantDb } from '@erp/db';
+import { commitChange, setDbRole, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
+import type { JobContext } from '@erp/jobs';
 import { createStripeClient, type StripeClient } from '@erp/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
+import { noteAlarm } from '../../../server/src/advertising/funds/alarmed.ts';
 import { runCloseout } from '../../../server/src/advertising/funds/job.ts';
-import { jobContext } from '../../../server/test/advertising/funds/support.ts';
 import {
   ADMIN_TEST_HOST,
   adminTestApp,
@@ -22,6 +23,7 @@ import {
 import { issuesOf } from '../plans/support.ts';
 import {
   book,
+  change,
   closeTenant,
   eurTenant,
   fund,
@@ -39,6 +41,19 @@ afterAll(async () => {
   vi.unstubAllEnvs();
   await closeConnections();
   vi.resetModules();
+});
+
+/** The context the runner gives a run of the closeout job for this tenant. */
+const closeoutContext = (db: TenantDb): JobContext => ({
+  job: 'advertising.funds-closeout',
+  tenantId: db.tenantId,
+  attempt: 1,
+  lastAttempt: false,
+  signal: new AbortController().signal,
+  db,
+  actor: { userId: null, staffId: null, requestId: newId() },
+  idempotencyKey: `advertising.funds-closeout:${newId()}`,
+  commit: (one) => commitChange(db, one),
 });
 
 const staff = staffApp();
@@ -105,6 +120,7 @@ describe('advertisingFunds.funds', () => {
     await book(db, 'adjust:a', 700, { note: 'Goodwill' });
     await book(db, 'key_off:2026-12-01T00:00:00.000Z', 0, { note: 'key_off' });
     await book(db, 'finder:1', -200, { kind: 'shared' });
+    await change(db, (tx) => noteAlarm(tx, 'in_1', 'invoice_mismatch'));
     const overview = await ok('get', { tenantId }, support);
     expect(overview).toMatchObject({
       budgetMinor: tenant.budgetMinor,
@@ -118,6 +134,7 @@ describe('advertisingFunds.funds', () => {
       ledger: { receivedMinor: 500, leftMinor: 500, currency: 'EUR' },
       charges: [{ purpose: 'renewal', state: 'draft', mediaMinor: tenant.budgetMinor }],
       refunds: [],
+      alarms: [{ code: 'invoice_mismatch', invoiceId: 'in_1' }],
     });
     const list = await ok('list', { tenantId }, support);
     expect(list).toMatchObject({
@@ -276,7 +293,7 @@ describe('advertisingFunds.funds', () => {
       data: { reason: 'spend_open' },
     });
     const from = new Date();
-    await runCloseout(jobContext(db), { stripe });
+    await runCloseout(closeoutContext(db), { stripe });
     const { stoppedAt } = (await ok('get', { tenantId })) as { stoppedAt: string };
     expect(new Date(stoppedAt).getTime()).toBeGreaterThanOrEqual(from.getTime());
     // The week in which spending may still be booked is over.

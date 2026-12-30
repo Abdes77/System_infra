@@ -181,6 +181,7 @@ describe('funds staff: overview and rows', () => {
       },
       charges: [],
       refunds: [],
+      alarms: [],
     });
     expect(await fundsRows(db)).toEqual({ rows: [], nextCursor: null });
   });

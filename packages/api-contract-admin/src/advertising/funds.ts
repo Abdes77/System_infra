@@ -109,6 +109,12 @@ const unfinishedRefund = z.object({
   createdAt: z.string(),
 });
 
+const standingAlarm = z.object({
+  /** The invoice does not fit its charge, or counts as paid without money for it. */
+  code: z.enum(['invoice_mismatch', 'paid_without_money']),
+  invoiceId: z.string(),
+});
+
 /**
  * One tenant's advertising money, also a closed one's and without the feature key. A malformed id,
  * number or text answers `VALIDATION` with its path, an unknown tenant `NOT_FOUND`.
@@ -150,6 +156,8 @@ const funds = {
         charges: z.array(unpaidCharge),
         /** On their way or failed, oldest first. A failed one stays when it was tried again. */
         refunds: z.array(unfinishedRefund),
+        /** What staff were told of an invoice and nothing has put right yet, by invoice. */
+        alarms: z.array(standingAlarm),
       }),
     ),
   /** The ledger, newest row first; at most 100 rows, 50 when `limit` is left out. */
