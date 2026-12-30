@@ -6,6 +6,8 @@
 // `erp_dispatch` through the dispatch URL, the only role that may read them.
 import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
+import { baseSha256, contentSha256 } from '../packages/server/src/automations/hash';
+import { KNOWLEDGE_EXTRACT } from '../packages/server/src/knowledge/automation';
 
 type Sql = ReturnType<typeof postgres>;
 
@@ -397,4 +399,40 @@ export async function removeRecordsStarting(
       return removed;
     }),
   );
+}
+
+/**
+ * Registers `knowledge.extract` as the fleet tick would (the browser stack runs no fleet work):
+ * the row, and version 1 with the text of the code in use. Beside it version 2, a text that was in
+ * use before (state `kept`), for staff to put back. What is there already stays as it is.
+ */
+export async function registerKnowledgeExtract(): Promise<void> {
+  const { key, format, base } = KNOWLEDGE_EXTRACT;
+  const earlier = { ...base, wording: 'give a title and the fact in one short sentence' };
+  await asMigrator(async (sql) => {
+    await sql.begin(async (tx) => {
+      const made = await tx`
+        insert into platform.automations (key, in_use, base, replaced_at, base_seen, base_seen_since)
+        values (${key}, 1, 1, now(), ${baseSha256({ format, content: base })}, now())
+        on conflict do nothing
+        returning key`;
+      if (made.length > 0) {
+        await tx`
+          insert into platform.automation_events (id, key, number, event)
+          values (${randomUUID()}::uuid, ${key}, 1, 'registered')`;
+      }
+      const versions = [
+        { number: 1, parent: null, origin: 'code', content: base, state: 'in_use' },
+        { number: 2, parent: 1, origin: 'improver', content: earlier, state: 'kept' },
+      ];
+      for (const v of versions) {
+        await tx`
+          insert into platform.automation_versions
+            (key, number, parent, origin, format, content, sha256, state, last_in_use_at)
+          values (${key}, ${v.number}, ${v.parent}, ${v.origin}, ${format}, ${tx.json(v.content)},
+                  ${contentSha256(v.content)}, ${v.state}, now())
+          on conflict do nothing`;
+      }
+    });
+  });
 }
