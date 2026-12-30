@@ -215,8 +215,7 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'lifecycle/delete.ts',
-    expression:
-      "return place !== undefined && (await getTenantDb(tenantId, 'admin').read(adsMoney));",
+    expression: "return getTenantDb(tenantId, 'admin').read(adsMoney);",
     kind: 'exempt',
     reason: `whether money lies at an advertising platform, yes or no: ${DELETION}; for one that stops there, and so leaves the tenant, platform.tenant_operations keeps who asked, when and the code`,
   },
