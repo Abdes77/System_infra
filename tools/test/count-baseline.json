@@ -25316,7 +25316,7 @@
    }
   },
   "packages/ads-text/test/hardening.test.ts": {
-   "tests": 323,
+   "tests": 327,
    "skipped": 0,
    "names": {
     "letters that only look right > \"Frее estimates\" is price_unproven": [
@@ -26608,6 +26608,22 @@
      0
     ],
     "100,000 characters within 200 ms > is more than any platform takes": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > the work of letters of another script is within the limit": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > the work of fractions is within the limit": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > the count finds a check that does all twice": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > the count finds an expression that goes back": [
      1,
      0
     ]
@@ -35445,6 +35461,44 @@
     ]
    }
   },
+  "packages/ads-wire-google/test/json-body.test.ts": {
+   "tests": 8,
+   "skipped": 0,
+   "names": {
+    "jsonBody > reads a string of 30 MB of plain text": [
+     1,
+     0
+    ],
+    "jsonBody > reads a string of 15 million escapes": [
+     1,
+     0
+    ],
+    "jsonBody > leaves whitespace between the parts out and whitespace in a string in": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a member twice": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a member twice, with whitespace": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a number in another form": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a number too long to keep": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a text in another form": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/ads-wire-google/test/keywords.test.ts": {
    "tests": 53,
    "skipped": 0,
@@ -36674,7 +36728,7 @@
    }
   },
   "packages/ads-wire-google/test/media.test.ts": {
-   "tests": 24,
+   "tests": 25,
    "skipped": 0,
    "names": {
     "uploadImage > changes, and has fixtures of each sort": [
@@ -36770,6 +36824,10 @@
      0
     ],
     "uploadImage > is unknown when the answer has a link": [
+     1,
+     0
+    ],
+    "uploadImage > the count finds a build that goes byte by byte, or again over what it has": [
      1,
      0
     ]
@@ -359402,7 +359460,7 @@
    }
   },
   "packages/server-admin/test/lifecycle/writer.test.ts": {
-   "tests": 15,
+   "tests": 16,
    "skipped": 0,
    "names": {
     "writer > local: ten slices by ten writers read back as one gzip stream": [
@@ -359462,6 +359520,10 @@
      0
     ],
     "writer on S3, after a failure > a stray upload of the key from a lost checkpoint is aborted at finish, others are kept": [
+     1,
+     0
+    ],
+    "writer on S3 > a resumed writer sends a part while appending, and the file reads back as one": [
      1,
      0
     ]
@@ -589420,6 +589482,6 @@
    }
   }
  },
- "tests": 146839,
+ "tests": 146853,
  "skipped": 86
 }
