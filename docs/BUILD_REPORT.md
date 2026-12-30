@@ -9350,6 +9350,8 @@ screen or start-up check, and nothing to deploy.
 | KIP1 broken packs accepted / good refused / other answer | 0 / 0 / 0 | 0 of 200 / 0 of 3 / 0 | met |
 | KIP2 industry words outside packs | 0 | 0 (3226 files, 19 exceptions) | met |
 
+At the closing, with main 79c123d8e merged: KIP1 0 / 0 / 0, KIP2 0 (3341 files, 19 exceptions), both met.
+
 Not confirmed (`docs/HUMAN_TODO.md`, TIP1-2): parts left out of the facts VEH-1, VEH-2, VEH-3, VEH-5, BT-1 and
 BT-2; the pack's steps did not read the standards ISO 3779 and ISO 10087. For BT-1 and BT-2, `docs/DECISIONS.md`
 (TIP9S03) and `packages/units/src/check-digit.ts` name clause 4 of ISO 10087:2006 (14 characters, 2 + 3 + 5 + 4, no

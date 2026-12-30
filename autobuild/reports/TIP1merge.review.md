@@ -17,3 +17,10 @@ Findings:
 
 Run in a clean export: the package's 897 tests twice (once shuffled), six tool test files (206 tests), 15 checks among them selftest (267 fixtures), KIP1 and KIP2, type check, lint, a frozen offline install: all passed.
 Not run: database tests, browser tests, full `pnpm verify` (they ran in a worktree of the merged commit, see `TIP1S14.md`).
+
+## Second merge of main (79c123d8e, pull requests 285, 286, 287, 234 and 292), by the orchestrator
+
+No file of the track conflicted. Four documents keep both sides; `rules.test.ts` and `deletion.test.ts` are main's version.
+`git diff --numstat origin/main HEAD` removes one line of main: the regular expression of
+`packages/ads-wire-google/test/fields.ts`, the keeper's own repair d2c1137d32. No file of main is gone. Not read again by a
+second agent, because no code of the track was touched. SHOULD 1 and SHOULD 2 above are done.

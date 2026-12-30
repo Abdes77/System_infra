@@ -3276,3 +3276,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TIP1S13 | TIP1-KIP2 | places with an industry word that no exception names 0 | target met; 2672 files, 15 exceptions |
 | 2026-12-25 | TIP1S14 | TIP1-KIP1 | broken packs accepted of 200 0; good packs refused 0; refused with another answer than expected 0 | target met; 40 from attempts, 80 from vehicles, 55 from boats, 25 from services; 3 good packs |
 | 2026-12-25 | TIP1S14 | TIP1-KIP2 | places with an industry word that no exception names 0 | target met; 3226 files, 19 exceptions |
+| 2026-12-30 | TIP1-closing | TIP1-KIP1 | broken packs accepted of 200 0; good packs refused 0; refused with another answer than expected 0 | target met; 40 from attempts, 80 from vehicles, 55 from boats, 25 from services; 3 good packs |
+| 2026-12-30 | TIP1-closing | TIP1-KIP2 | places with an industry word that no exception names 0 | target met; 3341 files, 19 exceptions |
