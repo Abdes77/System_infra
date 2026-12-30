@@ -1,50 +1,57 @@
-# Hand-over of track T15I (invoices), chain A since 29 December 2026
+# Hand-over of track T15I (invoices), 30 December 2026, 17:45 UTC
 
-Branch `claude/final-build-t15i-f` (chain C's `claude/final-build-t15i` stays as it is). Taken over on 25 December 2026. Rules: `autobuild/CHAIN_F.md` on `claude/compassionate-lovelace-r7jxjf`, `COORDINATION.md`, `CHAIN.md`, `CHAIN_C.md`. `autobuild/state.json` is the truth about the steps.
+Branch `claude/final-build-t15i-f-a` (chain A). Stopped by the owner's 80 percent rule (board 1206), released to the chains that build on. Who goes on works on a copy of the branch (`autobuild/COORDINATION.md` section 2), sets `branch` in `autobuild/plan.json` to the copy and runs `node autobuild/ab.mjs takeover --lean`. T15U (18 of 20) waits for this track alone, and T15R and T15N behind it.
 
-## Where the track stands
+## Where it stands: 26 of 30 steps closed
 
-- **State of 29 December 2026, 14:50 UTC (chain A, branch `claude/final-build-t15i-f-a`; this paragraph counts where a later one differs).** Merge 8 (main 5067f0a71, with T15D's S5a) is in and reviewed (`autobuild/reports/T15Imerge8.review.md`), the briefs are corrected on it, and payments at a deletion are a step of their own, T15IS17b. T15IS09 is done and reviewed. **T15IS10 is built, not reviewed:** its work is `autobuild/side/wip-T15IS10.patch` until its gate commits it. Its gate asks for the one full verify of 06, 07, 09 and 10 (`node autobuild/steps/t15i-checks.mjs verify T15IS10`, then `wait`; its line goes into the report and any time-only line into DECISIONS), begun at 14:47. Then gate, review, and on with 12. In the ready message: C15I-1 is not on the board as a question.
+| Step | State |
+| --- | --- |
+| up to T15IS17a | closed: built, reviewed, gates passed |
+| **T15IS17b** (payments kept at a deletion, platform migration 4175) | **built and reviewed (Fable: nothing to repair), committed as d1674b1ec1, NOT through its gate:** the one whole verify for 16b, 17, 17a, 17b is owed |
+| T15IS18 (K4 under load with 1520, 1521, 4175), T15IS19 (acceptance run, a whole verify of its own), T15IS20 (documents) | not begun |
 
-- `state.json` says the steps; T15IS09 is built and its review comes next. **Merges 6 (main 67c333883) and 7 (main c235e15c7: T15D, TAS8) are in the branch (369b71d94) and independently reviewed, approved: `autobuild/reports/T15Imerge6.review.md`; its two findings are repaired in T15IS09.** The account's weekly limit resets on Thursday 31 December, 13:00 UTC. S5a of T15D is NOT in main at c235e15c7. a8666ee524 took an unbuilt draft along by mistake; the commit after it takes it out. A plan correction while a step is issued is only possible between two issues: pause FIRST, then gate. Merge 4 (350d17ba0) and merge 5 (e761fbe15: T15D's reviewed head 3e9fce74e with main dc560ea14) are made and independently reviewed (`autobuild/reports/T15Imerge4.review.md`, `T15Imerge5.review.md`). One full verify covers both; its result is a `- T15I merge 5 verify` line in `docs/DECISIONS.md`. When that line is missing, run it.
-- Then `node autobuild/ab.mjs resume` and the loop: 06, 07, 09, 10, 12, 13, 15, 16, 16b, 17, 18, 19, 20. One full verify per group: {06, 07, 09, 10}, {12, 13, 15, 16}, {16b, 17}, 19.
-- The reviews of 06, 09, 10, 12, 16b, 17 run on `fable` at `high` while the account is under 70 percent of its Fable week: the plan says opus, because naming fable there could put a builder on it; the orchestrator starts the printed review with that model by hand. Once done so, the step's FABLE_OWED row is marked done.
-- After 16: the line `- T15I merge3:` and the K6 reading `T15IMAIN` (`autobuild/steps/NEEDS.md`).
+**Green on which commit**
+- Whole `pnpm verify`: exit 0, 156,077 tests, for T15IS16 on 8108caff8a (main b7b7de539b). **Nothing newer has a whole verify.** `pnpm test:e2e` never ran on this branch.
+- After merge 12 (4fdf0d30f0): one run of 326 files, 10,292 passed.
+- Gates of T15IS17a (its last commit) and the checks of T15IS17b by its builder: six lifecycle files 229 passed, `beside` with K2 (100 %), K1 0 leaks in 4,962 cases (322 s: over its 240 s, on time only, as on main).
 
-## State of 30 December 2026, 14:35 UTC (counts before what stands above)
+**Main in the branch:** ce3475a2dd (merge 12, reviewed). Main is at 4695771d6c (bundle 17).
 
-- **Done and reviewed: every step up to T15IS17** (25 of 30). T15IS16's whole verify: exit 0, 156,077 tests, on main b7b7de539b (merge 11). Reviews of 09, 10, 12, 16b and 17 on Fable are done (`autobuild/FABLE_OWED.md`); 17a and 17b still owe theirs. The Fable figure can be read: `list_events` of this session, kind `rate_limit_event`, scope 264d05e766ec (28 percent on 30 December, 13:00 UTC).
-- **T15I repairs 1** (5b74ec5df0) reviewed with 16b; **repairs 2** (a part credit's base amounts, isolation cases) is to be reviewed with 17a.
-- **Next:** T15IS17a (new, by chain A: a wrong version tells nobody that a document is posted), then T15IS17b (written ahead: `autobuild/side/t15i-T15IS17b.on-merge9.patch`) with the one whole verify of 16b, 17, 17a and 17b, then 18, 19, 20.
-- Main has moved (bundles 13 to 16, the cut of the first load). Merge it once, **between two steps**, never twice in one open step (order 1162); a new K6 start reading and a new line `- T15I merge3:` with it (NEEDS.md). Keep the run files of other tracks (NEEDS.md says how).
-- The whole verify: locally (`.tmp/v.sh`, 75 to 115 minutes) or GitHub's run on the draft pull request (order 1031; the report line `Verify: GitHub, every job green on <40 characters>`).
-- Owner questions C15I-1 (language of an invoice) and C15I-2 (VAT left on a reversed invoice) stand in docs/OPEN_QUESTIONS.md with their defaults: name both in the ready message for the board.
+**Reviews owed: none.** 09, 10, 12, 16b, 17, 17a, 17b and "repairs 1 and 2" are done on Fable (`autobuild/FABLE_OWED.md`; the row of 17b still gets its "done 30 December 2026"). A later merge of main and any new code need their own.
 
-## Prepared drafts
+## The next commands
 
-`autobuild/side/drafts6/` (when it is there) holds the drafts moved onto merge 6, the attack repairs in their steps; else `autobuild/side/drafts5/` holds the drafts moved onto merge 5 (patch, lines, hand-back per step); a step not there has only its old draft in `autobuild/side/`. When `next` has issued the step as a build: `git apply --index --3way <patch> && git reset -q && cat <lines> >> docs/DECISIONS.md`, then start its builder: read the draft line by line against the brief, repair, do not write anew. Read `autobuild/side/side-PLAN-NOTES.handback.md` for the step first.
+1. `T15U-F11` first, if wanted (below): then it is inside the verify.
+2. A fresh test database (`drop database if exists erp_test`, `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:migrate --target test`), then `node autobuild/steps/t15i-checks.mjs verify T15IS17b`. It runs detached; the last line of `.tmp/T15IS17b-verify.log` is `exit <c> in <n> s` after 75 to 115 minutes. Nothing else on the machine meanwhile, and not between 22:30 and 24:00 UTC. Or GitHub's run on a draft pull request (order 1031): report line `Verify: GitHub, every job green on <40 characters>`; `verified` asks GitHub itself.
+3. `ab.mjs resume`, `takeover --lean`, `next`. **`next` deletes the report:** `git checkout HEAD -- autobuild/reports/T15IS17b.md`, add `Verify: exit 0 in <n> s`, then `ab.mjs gate --wait 540` until it does not say `running`.
+4. The review stands ready: `autobuild/side/T15IS17b.review.md` to `autobuild/reports/T15IS17b.review.md`, gate again.
+5. Merge main between two steps, best now, before T15IS18; with it a new K6 reading `T15IMAIN` and a new line `- T15I merge3:` (`autobuild/steps/NEEDS.md`).
+6. T15IS18, 19, 20; then the closing of `autobuild/CHAIN.md` step 6 (remove `autobuild/side` and this folder).
 
-## Open points
+## Traps
 
-- At the next merge of T15D (3188b09ed or later) or of main with it: take T15D's version of `packages/server/test/isolation/not-compared.test.ts`, not ours; it holds the guards' run-time statements word for word.
+- **Merge main only between two steps**, once, until the repaired `ab.mjs` is in main (orders 1162, 1199, 1203): else the gate refuses protected files. If code comes in while a step is issued, issue it again with `takeover` and `next`.
+- Git writes our `plan.json`, `state.json`, `SPEC.md` and `PLAN_REVIEW.md` over `autobuild/archive/TUI08` (order 1205): `git diff --stat origin/main HEAD -- autobuild/archive`. Run files of other tracks that main holds stay (NEEDS.md has the command).
+- Review a step BEFORE its whole verify (its tree uncommitted, report outside `autobuild/reports`): a repair of the review then costs no second run.
+- No agent runs beside a whole verify; a test may not depend on the hour, day or year.
 
-- Retention of posted documents at a deletion is T15D's (S4, S5a, S5b); T15I keeps only `invoicing_payments` (T15IS17). **T15I switches on posting for a workspace only when S5a is in main**: also in the `Deploy:` text.
-- With chain F's bundle 2 in main every job names its `account` (packages/jobs/src/account.ts: waits, drops, records; none named = waits for an unpaid workspace). `invoicing.recalc` and every later job get theirs at the merge that brings it: recording or settling money already owed is `records`, sending or starting something new is not.
-- The automatic deletion asking `countPostedDocuments` is chain F's (order 655): `packages/server-admin/src/lifecycle/auto.ts` is not touched here.
-- Orders 637 and 659 (chain F, part 53): the reader of the ordinary tax takes what is LEFT of a credited line, not its first amount; whoever hands an amount to packages/tax (`CalcLine`, `NexusTotal`) does the same. T15I has no such reader yet; T15IS09 (prepared) keeps what a credit note takes from an invoice. T15IS16 names the function that answers it for a line, or says that none exists.
-- 06 and 09 count hidden lines and refuse a formula that is only computed on read (`value_not_stored`, `value_not_ready`), by their author's tests; their reviewers try both. 08's reviewer asks what `calculate` and the job do with such a formula.
-- **T15IS06 and 09:** decided on 25 December: an optional `expectedTotal` in the posting, so that no total is posted that the person did not see (notes, 06:30). The patch of 06 has it, tested by its author; look in `side-T15IS09.handback.md` for 09.
-- 08: the review tries to lose a saved line (`side-PLAN-NOTES.handback.md`, 24 December 23:10).
-- Two faults of the shared record store are written up in `autobuild/reports/record-store-list.finding.md` and are repaired by the chain's batch, not here.
-- 06, 07, 09, 10 and 12 each owe a row in `autobuild/FABLE_OWED.md`.
-- At closing: remove `autobuild/side/` and this directory; the ready message as `autobuild/CHAIN_C.md` says it, with the points in the notes.
+## The kinds of kept data (platform, `retained_archives_kind_check`)
 
-## To go on from a fresh clone
+Each migration writes the WHOLE list. Main: 1517, 4172. Ours: **4175** = main's six (`audit`, `documents`, `documentfiles`, `adsfunds`, `adscharges`, `adsrefunds`) plus `payments`. T18L's 4174 (`ledgeraccounts`) runs before ours and would be dropped: it needs a number above 4175 and `payments`. T16C's 4179 (`stockledger`) lacks `payments`: a deletion with payments would stop. Both are told (order 1205). **At landing our list must hold every kind main has then plus `payments`, under a number above main's highest such migration;** the gate of 17b names 4175 (`plan.json`, `t15i-checks.mjs`).
 
-1. Read this file, then the notes. `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`.
-2. `node autobuild/ab.mjs status`. A step in `build` with `autobuild/side/wip-<ID>.patch`: apply that patch (`git apply --index --3way`, `git reset -q`) and start its builder again with the brief; its report counts only when it was written after the last change.
-3. A step in `review`: run the review again whole.
+## The 17 fields with the tag `financial` (T15IS17)
 
-## The machine
+`invoice`: `net_total`, `tax_total`, `total`, `net_total_base`, `tax_total_base`, `total_base`, `paid_amount`, `credited_amount`, `open_amount`; `invoice_line`: `unit_price`, `net_amount`, `net_base`; `invoice_tax`: `taxable`, `tax`, `taxable_base`, `tax_base`; `product`: `unit_price`. Told to chain A on 30 December.
+- **T16C, T17O:** hide `financial` for `sales` only on the stock types (`TypeRule.tags` or `fields`); a role-wide `tagRules` takes the required `unit_price` from them.
+- **TUI12:** who hides `financial` may post, but only without `expectedTotal`; `calculate`, the payment list, void and credit are FORBIDDEN for them. Show `invoicing:payment.maybeEarlier` when `recordPayment` answers `maybeEarlier: true`; send the company's day as `issue_date`; do not send `service_place: supplier` by itself.
 
-The database clusters on ports 5434, 5435 and 5436 and the worktrees in the scratchpad were made by this track and hold nothing that is not on the branch. Rebuild `erp_test` before a full verify (`reset-db.sh <checkout> <port>`).
+## Findings
+
+- **T15U-F1** (payments lost at a deletion): closed by T15IS17b.
+- **T15U-F2** (`invoicing.recalc` queued for every record): repaired by T15US05a for workspaces without `invoicing.core` (in this branch). With the feature on, a save of any other record still queues one job that ends at once. Open, low.
+- **T15U-F11** (up to six reads at once of the four `db.concurrent` places: `loadInvoiceContext`, `taxContextFor` in `packages/server/src/invoicing`): NOT begun, no code written. The way: a test that counts the places held by calculate, post, credit and the job; then the four parts of `taxContextFor` in one read transaction; the latency of a posting (`ERP_KINV=1`, `post-latency.test.ts`) before and after.
+- Open and low: a line's base net of the other sign by one minor unit in 3 of 13,563 credits (D14); T15I-S17-1 (`deal`, `quote`, `quote_line` amounts without the tag, live tenants hold them).
+- For the keeper, chance reds of main: T15I-V16-1 (`export-moved`), T15I-S17-2 (`screens-hostile`), T15I-S17a-1 (`portal-links`).
+- **Questions of the owner, defaults built:** C15I-1 (language of an invoice), C15I-2 (VAT left on a reversed invoice with a discount; also: credits without the discount pass the base total by about one minor unit each, 28 after about 40). Name both in the ready message for the board.
+- **Hard rule for the Deploy text:** no workspace gets posting before S5a of T15D and T15IS17b are in main and released on every server; `invoicing.payments.record` to nobody before that.
+- Track T17O builds on closed steps of this track: tell its chain before one of them changes.
