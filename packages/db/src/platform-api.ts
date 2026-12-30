@@ -5,6 +5,7 @@ import postgres from 'postgres';
 import { markInTransaction } from './connection-failure.ts';
 import type {
   AdsManager,
+  AutomationStateRow,
   BillingAdvance,
   BillingEventClaim,
   BillingNotice,
@@ -108,6 +109,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'TOO_MANY_OFFERS',
   'INVALID_OFFER',
   'SHELF_BUSY',
+  'INVALID_TOTALS',
 ]);
 
 /**
@@ -1369,6 +1371,34 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         [tenantId, accountId, state, askedAt],
       );
       return (r as Row).stored as boolean;
+    },
+    async automation_state(key, tenantId) {
+      const r = await first('select platform_api.automation_state($1::text, $2::uuid) as state', [
+        key,
+        tenantId,
+      ]);
+      return ((r as Row).state as AutomationStateRow | null) ?? null;
+    },
+    async automation_content(key, number) {
+      const r = await first(
+        'select format, content, sha256 from platform_api.automation_content($1::text, $2::int)',
+        [key, number],
+      );
+      if (!r) return null;
+      return {
+        format: r.format as number,
+        content: r.content as JsonObject,
+        sha256: r.sha256 as string,
+      };
+    },
+    async automation_totals_put(tenantId, key, number, trialId, stage, day, seq, totals) {
+      const r = await first(
+        `select platform_api.automation_totals_put($1::uuid, $2::text, $3::int, $4::uuid, $5::int,
+                                                   $6::text::date, $7::bigint, $8::text::jsonb)
+             as written`,
+        [tenantId, key, number, trialId, stage, day, seq, jsonText(totals)],
+      );
+      return (r as Row).written as boolean;
     },
     async databases_list() {
       const result = await rows('select * from platform_api.databases_list()');

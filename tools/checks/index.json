@@ -45,5 +45,6 @@
   "assistant-actions",
   "experiments-imports",
   "site-script",
+  "automations-registered",
   "selftest"
 ]

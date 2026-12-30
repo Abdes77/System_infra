@@ -4234,3 +4234,66 @@ of modules on a record's page"). Adding one changes no page.
 **Shards.** They are balanced by `tools/test/shard-durations.json`. A new file needs no entry; it counts as the median. Refresh when the slowest shard takes over a quarter longer than the mean in several runs in a row, or when many files moved between projects: save the log of every job `tests (<n>)` of one to three whole runs of main (`gh api repos/<owner>/<repo>/actions/jobs/<job id>/logs`), then `node tools/test/shard-durations.mjs <logs>`. `--missing` adds only the files that have no entry. A log of one shard alone is refused.
 
 **Where the time goes, and what would help.** A worker computes 47 % of its time and waits for PostgreSQL 26 %; no single cause is left that is worth a repair. The number of workers was the largest lever: since 30 December 2026 `workersFor` in `vitest.config.ts` gives all but one CPU on a session's machine (4,243 s against 5,675 s with half of them). After that comes the start of a process: every file that leaves `node-isolated` saves one.
+
+## Make an automation improvable
+
+An automation is something the platform does by itself. Its version is a set of named parts that code puts into a fixed frame. The example is
+`knowledge.extract`: `packages/server/src/knowledge/automation.ts`, `automation-run.ts`, and `withVersion` in `extract.ts`.
+
+**1. Before you change anything**, record what the code sends or decides today for many made-up inputs (for a model: the whole request) and write a test that
+holds it byte for byte: `packages/server/test/automations/knowledge-extract-requests.test.ts`, `request-text.ts`. It passes before and after your change.
+
+**2. Cut it.** A part is what may be worded or tuned: a text, a list of texts, a number, a choice, a switch (1 to 24, 64 KB in all). Never a part: the tenant, which
+records and fields are read, who gets something, permissions, feature keys, limits and their values, the model, route, token and time bounds, tool names and
+schemas, and the fixed sentences that say what is data and not an order. `checkContent` refuses a link, e-mail address, phone number, amount of money or markup in a
+text; code adds them. A text names only its declared `{placeholders}`; a word with `_` must be in `toolNames` (`service_area`).
+
+**3. The definition**, `automation.ts`, data only (it imports nothing that runs): `defineAutomation` with `key` (`knowledge.extract`: letters, `_` and dots), `format: 1`,
+`unit` (`case` or `tenant`), `parts`, `base` (today's words, exactly), `acts`, `limits`, `figures`, and if it needs them
+`quietEnds` (at most two) and `failureCodes` (small letters and `_`). The unit id names one case, at most 120 characters, no personal data (`unitOfPage`: source id and a hash of the address).
+
+**4. Limits**: what code asks before an act. Code computes each `fact`; `value` is `{ fixed }` or `{ staff: true }`.
+A limit states what must hold (`op`: `is`, `in`, `below`, `at_most`), its `code` names the breach. What can change during a run (a stop word, a take-over) is **no** limit: your code checks it, ends quietly.
+- `never`: must not happen whatever the version says; a fixed value and a `why` (code computes the fact without the model's words). A refusal is a touch of the unit.
+  `other_page`: a fact is written only to the page it was read from. To a customer: "the recipient is who wrote".
+- `output`: this answer holds something wrong (`fact_not_on_page`). The act is left out. It counts nothing by itself: your run reports the failure.
+- `most`: a cap on how often or how many. `{ code: 'reminders_per_offer', kind: 'most', act: 'send_reminder', fact: 'sent_before', op: 'below', value: { fixed: 2 } }`.
+- **A `{ staff: true }` limit refuses nothing today**: no staff value is handed in until TSI2. What must hold now, above all before a customer, is `fixed`.
+- A fact that is missing or cannot be compared, and an act not in `acts`, are refused and count the unit as failed.
+
+**5. Figures**: at most four (`share` 0 to 1; `ratio` against the tenant's own mean; `grade`, no value before TSI3), `after` in hours. Exactly one has `names: 'winner'`;
+at least one has `early: true` (`after` at most 72, for tenants as units 720). A figure claims only what this version itself did or stored, and only where nothing else
+could have done it; else its value is `null`. Figure and reason names: small letters and `_`, else the totals leave them out.
+Each figure says what is `better`: `more` or `less`.
+
+**6. The server side**, `automation-run.ts`: `registerAutomation(def, { results })`, called where the jobs are registered and at the start of the handler.
+`results(db, units)` answers `{ unit, figure, value, raw? }` for every figure in `unit.due`; one left out is stored as "no value" for good.
+It runs only for tenants with `automations.trials`. Records only through the record store. For a `ratio`, take `mean = await meanBefore(db, unit.key, figure, unit.beganAt)` (a mean of 0 is `null` too) and
+return `raw` and `value: raw / mean`; `value` is `null` when the mean is (under 5 units), `raw` is returned also then. The job cuts a ratio at 10.
+
+**7. The run.** Refusals that are not the version's (feature, allowance, setting) come first. Then, with no tenant transaction open:
+`withVersion({ tenantId: ctx.tenantId, key, unit, signal: ctx.signal }, async (v) => { ... })`.
+- Read every part from `v.content`; store `v.label` with what you write. A slow database can add up to 7 seconds to a run that has 20.
+- `await v.mayAct({ name, facts })` before **each** act; it answers `{ ok }`, and a refused act is not done. A message is judged before it is queued.
+- Commit with `ctx.commit(noted(change, v, outcome))`: `noted` calls `v.noteRun` inside your own change. Once per run, so on one change only.
+  `{ ok: true }`; `{ ok: false, code }` when the version failed but something is written (the code is not stored); `{ quiet: true }` when it is not its fault.
+  A quiet run counts only its touches. Add `tokens` when a model was asked. On number 0, the process's own base, nothing is recorded.
+- Throw `new VersionFailure(key, code)` only when the version failed and **nothing** was written; `code` is in `failureCodes`, never a value, else `error` is recorded.
+  It is thrown on, so a job is tried again: catch it outside `withVersion` if a retry cannot help. A silent model, a database away or a cut-off run is no failure.
+- A run with no `noteRun`, no `VersionFailure` and no refusal that counts (`never`, `most`, a missing fact, an unknown act) leaves no row.
+- A stop or take-over that counts against a version is in `quietEnds`; call `noteQuiet(tx, key, unit, reason)` in the transaction that stores it, also between runs.
+  It counts once per unit and reason, until the early figure's hours are over.
+  **Register the automation in that process first**: one that serves a person's request has not, and then `noteQuiet` throws and the stop itself is undone.
+
+**8. Wire it.** Add the definition to `packages/server/src/automations/definitions.ts`; the staff texts `admin.automations.names.<key, dots as _>.{name,purpose}` and `.parts.<the same>.<part>.{name,purpose}` to `packages/i18n/locales/en.json`, then `pnpm i18n:test-language`.
+In `packages/server/src/automations/exceptions.json`: a model-asking automation goes under `registered` (key, the files that ask, its schedules; `registerAutomation` is called in the folder of one of these files); its old lines go. One that asks no model
+cannot (the check wants a model file there): its schedule goes under `schedules`, with a reason that names the key.
+
+**9. Changing parts later.** A new base text needs nothing: the pointer follows the code. A part added, removed, renamed or checked more strictly raises `format`,
+with `upgrade(content, fromFormat)` for versions staff wrote (`null`: the code's version is used). Without the raise those versions are refused at every run.
+
+**10. No model** (reminders, sharing out, showroom alerts): the parts are numbers, choices and switches (days, minutes, how many in a letter), the run is the same
+`withVersion`, one per case, and the figure says what became of that case. Letters as tested texts are part 43's, not a part here.
+
+**Prove it**: your request test of step 1, `pnpm exec vitest run packages/server/test/automations`, `pnpm check:automations`, `pnpm verify`. Tests use a made-up key;
+the real one only in a platform database of their own (`autobuild/archive/TSI1/steps/TSI1-common.md`).

@@ -51,7 +51,7 @@ Quoted from `CLAUDE.md`, `autobuild/COORDINATION.md` and `docs/HOWTO.md`, so tha
   `packages/db/test/contract/platform-api.test.ts` (a frozen list that grows: clause and reason to
   `docs/DECISIONS.md`, `pnpm contract:record`).
 - Staff-only code stays in the four staff packages. New feature keys start off. Built-in text comes
-  from a catalog. No screen is built.
+  from a catalog. Screens: Q44.212.
 - A job lasts at most 20 seconds in every queue (`RUN_LIMIT_MS`, `packages/jobs/src/run.ts`).
 - Nothing this track adds may stop a hosted app from starting.
 - Copy nothing from the projects `CLAUDE.md` lists. Fix the code, never weaken a test.
@@ -121,6 +121,16 @@ limits, figures, the byte-for-byte test, the files; at most 60 lines. TWS4, TCH 
 owes it, the track. The list begins with: housekeeping jobs (one reason for all of them, each named), AI chat, builder help (both apps), AI step of workflows (design 9.1); `inbox/ai/**` (TSI5). TWS4, the tracks of TLFR, TCH and the
 advertising tracks add their line or register; TSI5 and TSI6 remove theirs.
 
+**Q44.212 Screens** (added 23 December 2026: the owner's order 79 ends the rule of 9 December, `docs/REQUIREMENTS.md`
+section 23, rule 16 of `autobuild/RULES.md`; it replaces "no screen is built" here and in design section 11). In
+`apps/admin`: *Automations* (every automation, its version in use, the one before, frozen or on the base, the last events; the
+switches for all, one automation and one tenant) and *One version* (parts, differences to the version in use, origin, state,
+write a version, put back with a reason). Permission `automations.read` to see, `automations.manage` to change. In the design of
+`autobuild/designs/vanyre/`, from the parts of `@erp/ui` and the tokens; loading, empty, error and no-permission states, phone
+width, keyboard, screen reader, catalog texts. Browser proof: one journey over both pages, at most 60 s added to the suite
+(orders 109, 112 and 132), its seconds measured and reported, and `pnpm test:a11y`. The shared shell belongs to TUI01. The trial's
+figures (TSI3) and the improver (TSI4) are not in this track. Nothing is written to `autobuild/UI_DEFERRED.md`.
+
 **Q44.210 Deletion, retention.** Units and totals older than 180 days are deleted by the daily cleanup; a deleted
 tenant leaves nothing in the platform tables that name one (here: totals and switches).
 
@@ -139,7 +149,7 @@ tenant leaves nothing in the platform tables that name one (here: totals and swi
 ## Out of scope
 
 Trials and returning by itself (TSI3), staff limits (TSI2), cases (TSI2), inbox and advertising (TSI5, TSI6), `packages/server/src/inbox/**`
-(three tracks work there), screens. The lines for `autobuild/UI_DEFERRED.md` are in design section 11.
+(three tracks work there), the screens of trials (TSI3) and of the improver (TSI4).
 
 ## Step outline
 
@@ -158,8 +168,4 @@ Trials and returning by itself (TSI3), staff limits (TSI2), cases (TSI2), inbox 
 | TSI1S11 | Isolation | harden | Inputs and job inputs of K1, K2, by an agent that did not see the work | Opus high | Opus high | K1, K2 |
 | TSI1S12 | Measurements | test | `tools/kpi/automations-server.mjs` with the measurements above | Opus high | Opus high | KPIs |
 | TSI1S13 | Licences and acceptance | accept | `pnpm accept:run --only verify,check:selftest --strict`, KPIs, `docs/KPI_LOG.md` | Sonnet medium | none | all |
-| TSI1S14 | Documents | docs | The recipe, ARCHITECTURE, DECISIONS, `UI_DEFERRED.md`; "Deploy: migrations 4400 to 4402 run; nothing behaves differently" | Sonnet medium | none | Q44.209 |
-
-## Note from the design of part 52 (25 December 2026, A44-52-1)
-
-The reminders of an offer (days, way, three letters) are made with `defineAutomation` and registered with `registerAutomation`, so that they have versions; so is the time limit of a new enquiry (TSAL18, `enquiries.limit`), as far as the company has set nothing. The later of TSAL17 and this track connects it (TSAL17, Q52.1728).
+| TSI1S14 | Documents | docs | The recipe, ARCHITECTURE, DECISIONS; "Deploy: migrations 4400 to 4402 run; nothing behaves differently" | Sonnet medium | none | Q44.209 |
