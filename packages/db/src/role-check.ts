@@ -58,15 +58,18 @@ export async function unsafeReason(
   url: string,
   kind: 'client' | 'admin',
   limitMs?: number,
+  signal?: AbortSignal,
 ): Promise<UnsafeDbRoleReason | null> {
   const sql = postgres(url, { max: 1, onnotice: () => {}, types: JSON_TYPES });
   // Drops the connection whatever it waits for: to open, to sign in or for the answer.
-  const timer =
-    limitMs === undefined ? undefined : setTimeout(() => void sql.end({ timeout: 0 }), limitMs);
+  const drop = () => void sql.end({ timeout: 0 });
+  const timer = limitMs === undefined ? undefined : setTimeout(drop, limitMs);
+  signal?.addEventListener('abort', drop, { once: true });
   try {
     return await reasonOver(sql, null, kind);
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', drop);
     await sql.end({ timeout: 5 });
   }
 }
