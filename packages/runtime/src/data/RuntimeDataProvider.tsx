@@ -1292,22 +1292,36 @@ function isOthers(offline: OfflineRuntime | undefined, client: QueryClient): boo
  * `useSyncExternalStore` for who is signed in. React attaches its listener one task after the
  * drawing, and draws a change in between a task late: a browser may paint the user of before in the
  * meantime. A listener of our own covers that gap, from the drawing itself (a layout effect) until
- * React's is there.
+ * React's is there; never both, also when a Suspense hides the tree and shows it again, which runs
+ * only the layout effect anew.
  */
 function useStoreAtOnce<T>(subscribe: (listener: () => void) => () => void, read: () => T): T {
   const [, drawAgain] = useReducer((n: number) => n + 1, 0);
-  const drawn = useSyncExternalStore(subscribe, read);
-  const gap = useRef<(() => void) | undefined>(undefined);
+  const own = useRef<(() => void) | undefined>(undefined);
+  /** The `subscribe` React's listener is attached with, while it is. */
+  const attached = useRef<typeof subscribe | undefined>(undefined);
+  const attach = useCallback(
+    (listener: () => void) => {
+      own.current?.();
+      attached.current = subscribe;
+      const stop = subscribe(listener);
+      return () => {
+        attached.current = undefined;
+        stop();
+      };
+    },
+    [subscribe],
+  );
+  const drawn = useSyncExternalStore(attach, read);
   useLayoutEffect(() => {
+    if (attached.current === subscribe) return;
     // Not in the tick itself, which may be one of React's own: right behind it, in the same task.
     const stop = subscribe(() => queueMicrotask(() => flushSync(drawAgain)));
-    gap.current = stop;
+    own.current = stop;
     // Changed since it was read, by an effect of a component below for one.
     if (!Object.is(read(), drawn)) drawAgain();
     return stop;
   }, [subscribe]);
-  // Behind the effect of `useSyncExternalStore`, which has attached React's listener by now.
-  useEffect(() => gap.current?.(), [subscribe]);
   return drawn;
 }
 
@@ -1334,7 +1348,7 @@ function useTenure(
     [client],
   );
   const tenure = useStoreAtOnce(subscribe, () => tenureOf(client));
-  const others = useSyncExternalStore(subscribe, () => isOthers(given, client));
+  const others = useStoreAtOnce(subscribe, () => isOthers(given, client));
   return { tenure, offline: others ? undefined : given };
 }
 

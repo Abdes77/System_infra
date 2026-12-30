@@ -226,25 +226,28 @@ describe('another user in the very moment the page of the first was drawn', () =
     expect(ofTheFirst.isConnected).toBe(false);
   });
 
-  it.each(['the shell', 'the runtime'])('%s learns it, and names nobody of before', async (who) => {
-    // A guard: this drawing is one of React's synchronous ones, whose effects follow at once.
-    // Known before the shell is there, as from the device's copy: its first drawing shows the menu.
-    const { configQuery, queryClient } = await import('../src/api.ts');
-    queryClient.setQueryData(configQuery().queryKey, configOf('first') as never);
-    const { heldRuntimeClient, runtimeClient } = await import('../src/page-data.ts');
-    runtimeClient(meOf('first')).setQueryData(['me'], meOf('first'));
-    const drawing = behindTheDrawing(() => document.body.textContent?.includes('Menu of first'));
-    const mounting = mountApp();
-    await drawing;
-    fake.api.me.get.mockResolvedValue(meOf('second'));
-    fake.api.config.resolved.mockResolvedValue(configOf('second'));
-    const client = who === 'the shell' ? app.queryClient : heldRuntimeClient(meOf('first'));
-    client?.setQueryData(['me'], meOf('second'));
-    await endOfTask();
-    const host = await mounting;
-    expect(host.textContent).not.toContain('first');
-    await vi.waitFor(() => expect(menu(host)).toContain('Name of second'));
-  });
+  it.each(['the shell', 'the runtime'])(
+    'guard, no gap here: %s learns it, and names nobody of before',
+    async (who) => {
+      // A guard: this drawing is one of React's synchronous ones, whose effects follow at once.
+      // Known before the shell is there, as from the device's copy: its first drawing shows the menu.
+      const { configQuery, queryClient } = await import('../src/api.ts');
+      queryClient.setQueryData(configQuery().queryKey, configOf('first') as never);
+      const { heldRuntimeClient, runtimeClient } = await import('../src/page-data.ts');
+      runtimeClient(meOf('first')).setQueryData(['me'], meOf('first'));
+      const drawing = behindTheDrawing(() => document.body.textContent?.includes('Menu of first'));
+      const mounting = mountApp();
+      await drawing;
+      fake.api.me.get.mockResolvedValue(meOf('second'));
+      fake.api.config.resolved.mockResolvedValue(configOf('second'));
+      const client = who === 'the shell' ? app.queryClient : heldRuntimeClient(meOf('first'));
+      client?.setQueryData(['me'], meOf('second'));
+      await endOfTask();
+      const host = await mounting;
+      expect(host.textContent).not.toContain('first');
+      await vi.waitFor(() => expect(menu(host)).toContain('Name of second'));
+    },
+  );
 });
 
 describe('the shell learns first', () => {
