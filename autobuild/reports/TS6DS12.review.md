@@ -72,3 +72,24 @@ tenant with the clean-up of the setup, and its move went too.
   `packages/api-contract-admin/test/contract.test.ts`, `tools/checks`, `tools/test`.
 - Not run again: `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` and `jobs.test.ts` (the builder's report has them); the full verify is the coordinator's.
 - Nothing was copied from elsewhere, so `THIRD_PARTY.md` needs no row. No vitest process runs and no database `erp_ts6d_*` is left.
+
+## The full verify, run by the coordinator
+
+Verify: exit 0
+
+Verify time: 8424 s
+
+In parts, once on the reviewed code (the review of this step ran first, `docs/DECISIONS.md`, line "TS6D, 30 December 2026"), commit
+a652ee095a, 30 December 14:21 to 16:41 UTC:
+
+- typecheck exit 0 0 s
+- lint exit 0 43 s
+- check exit 0 134 s
+- shard1 exit 0 1009 s Test Files 435 passed | 6 skipped (441) Tests 18569 passed | 9 skipped (18578)
+- shard2 exit 0 1508 s Test Files 436 passed | 5 skipped (441) Tests 24172 passed | 9 skipped (24181)
+- shard3 exit 0 990 s Test Files 437 passed | 4 skipped (441) Tests 19319 passed | 8 skipped (19327)
+- shard4 exit 0 958 s Test Files 437 passed | 5 skipped (442) Tests 18364 passed | 8 skipped (18372)
+- shard5 exit 0 1113 s Test Files 437 passed | 5 skipped (442) Tests 15881 passed | 9 skipped (15890)
+- shard6 exit 0 922 s Test Files 438 passed | 5 skipped (443) Tests 16344 passed | 20 skipped (16364)
+- shard7 exit 0 872 s Test Files 437 passed | 5 skipped (442) Tests 18506 passed | 18 skipped (18524)
+- shard8 exit 0 1052 s Test Files 436 passed | 6 skipped (442) Tests 22194 passed | 8 skipped (22202)

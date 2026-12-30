@@ -113,3 +113,24 @@ Deviations:
 Findings, not changed: one case of `jobs.test.ts` took 5.7 s in the last run beside the others; that file has its own limits of 120 s.
 
 Skipped: none.
+
+## The full verify, run by the coordinator
+
+Verify: exit 0
+
+Verify time: 8424 s
+
+In parts, once on the reviewed code (the review of this step ran first, `docs/DECISIONS.md`, line "TS6D, 30 December 2026"), commit
+a652ee095a, 30 December 14:21 to 16:41 UTC:
+
+- typecheck exit 0 0 s
+- lint exit 0 43 s
+- check exit 0 134 s
+- shard1 exit 0 1009 s Test Files 435 passed | 6 skipped (441) Tests 18569 passed | 9 skipped (18578)
+- shard2 exit 0 1508 s Test Files 436 passed | 5 skipped (441) Tests 24172 passed | 9 skipped (24181)
+- shard3 exit 0 990 s Test Files 437 passed | 4 skipped (441) Tests 19319 passed | 8 skipped (19327)
+- shard4 exit 0 958 s Test Files 437 passed | 5 skipped (442) Tests 18364 passed | 8 skipped (18372)
+- shard5 exit 0 1113 s Test Files 437 passed | 5 skipped (442) Tests 15881 passed | 9 skipped (15890)
+- shard6 exit 0 922 s Test Files 438 passed | 5 skipped (443) Tests 16344 passed | 20 skipped (16364)
+- shard7 exit 0 872 s Test Files 437 passed | 5 skipped (442) Tests 18506 passed | 18 skipped (18524)
+- shard8 exit 0 1052 s Test Files 436 passed | 6 skipped (442) Tests 22194 passed | 8 skipped (22202)
