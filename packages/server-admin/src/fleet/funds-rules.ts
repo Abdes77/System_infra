@@ -1,4 +1,4 @@
-// The staff alarms of prepaid advertising money (track TADY, autobuild/reports/MERGE29.review.md,
+// The staff alarms of prepaid advertising money (track TADY, autobuild/archive/TADY/reports/MERGE29.review.md,
 // finding 3):
 //
 //   ads_funds_alarm     critical, tenant    300 s  the money of a tenant needs a person: the code

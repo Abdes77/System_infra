@@ -9377,7 +9377,7 @@ the app until staff set a fee, switch on `advertising.funds` (off, in no plan) a
 | TADYS17 | Documents | this step; its gate runs the document checks |
 
 After TADYS16 main was merged in twice (29 December: `4117a99956`; 30 December: `79c123d8e2`). An independent money
-review of the first merge and an independent review of its repairs followed (`autobuild/reports/MERGE29.md`,
+review of the first merge and an independent review of its repairs followed (`autobuild/archive/TADY/reports/MERGE29.md`,
 `MERGE29.review.md`, `MERGE29R.md`, `MERGE29R.review.md`): no case of charging twice, booking twice or reaching
 another tenant was found; the money of a closed workspace now goes back by itself, every alarm reaches a person, a
 workspace that is not open is never charged, the day of a stop holds in every time zone, and a correction pressed again

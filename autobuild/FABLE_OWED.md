@@ -531,6 +531,7 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADY | TADYS13d | second look at the five staff procedures on one tenant's money (independent review done on Opus at high) | git log --oneline --grep '^TADYS13d' |
 | TADY | TADYS13b | second look at the order of settling, cancelling and removing (independent review done on Opus at high) | git log --oneline --grep '^TADYS13b' |
 | TADY | TADYS15 | second look at the hardening pass of the money track (independent review done on Opus at high) | git log --oneline --grep '^TADYS15' |
+| TADY | all TADY lines of this list | **done**, 30 December 2026: one independent review of the whole money code on the merged head, on the model this list asks for (`autobuild/archive/TADY/reports/MERGE29.review.md`); its repairs had an ordinary independent review (`MERGE29R.review.md`). Nothing of TADY is owed | git log --oneline --grep '^TADY merge' |
 | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
 | TIMPP | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TIMPP/PLAN_REVIEW.md` |
 | T11F | plan review | completeness and architecture critic of the plan: done on Opus, sufficient by the rule of 22 December 2026 | `autobuild/archive/T11F/PLAN_REVIEW.md` |

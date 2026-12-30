@@ -1,5 +1,5 @@
 -- The alarms of prepaid advertising money reach staff through `platform.ads_alarms` too (track TADY,
--- autobuild/reports/MERGE29.review.md, finding 3): a daily count for each tenant and code under the
+-- autobuild/archive/TADY/reports/MERGE29.review.md, finding 3): a daily count for each tenant and code under the
 -- platform `stripe`, behind the fleet alerts `ads_funds_alarm` and `ads_funds_stranger`. Never an
 -- amount, a name or an id of Stripe. Every row there is stays valid.
 alter table platform.ads_alarms drop constraint ads_alarms_platform_check;

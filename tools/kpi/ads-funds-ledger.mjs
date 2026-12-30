@@ -18,7 +18,7 @@
 // - Three of four tenants have amounts whose parts are whole at every step, so what is left of an
 //   invoice is the same share of each part, whatever happened in which order.
 // - The amounts of the others are rounded. For them the losses are taken off one after the other as they
-//   happened, by contract sections 11 and 12 (autobuild/steps/TADY-contract.md), written here anew
+//   happened, by contract sections 11 and 12 (autobuild/archive/TADY/steps/TADY-contract.md), written here anew
 //   (`partsLeft`); nothing of the product is imported.
 //
 // Also compared: the customer's balance at Stripe, what was used, and that `left` never was below 0 and

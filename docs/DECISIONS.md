@@ -6010,7 +6010,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 
 ## Final build, track TADY
 
-Existing code the track uses, one row per need (`autobuild/steps/TADY-contract.md` section 1; the branch scan is its section 16, Stripe's pages its section 15):
+Existing code the track uses, one row per need (`autobuild/archive/TADY/steps/TADY-contract.md` section 1; the branch scan is its section 16, Stripe's pages its section 15):
 
 | Need | Used |
 | --- | --- |
@@ -6053,7 +6053,7 @@ Choices of the steps:
 - TADYS01: length limits the spec leaves open: `source_key` 500, `account_id` 200, `note` 500 (the longest `reason` of `funds.adjust`), Stripe ids 255, `payment_url` 5,000, `ads_refunds.error_code` 100. `ads_charges.error_code` is checked against the five codes of contract section 6; a new code needs a migration.
 - TADYS01: added to the checks the brief names: no negative amount in `ads_charges`, `ads_funding` and `ads_refunds` (only the ledger is signed), `tries` at least 0, and a real month (01 to 12) in `through_month` and `next_from`; `period` has the pattern of the brief as it stands.
 - TADYS01: `4106_ads_fees.sql` can run twice as a whole (`create table if not exists`, `create or replace function`), so its test runs the file itself, as the cases of 1200, 1201 and 1205 do.
-- TADYS01: "insert only" holds for the grants of both app roles. Two owner functions that only `erp_admin` may execute still reach the ledger: `tenant_fn.purge_tenant`, as intended, and `tenant_fn.restore_swap`, which refuses the tables named in `docs/contracts/tenancy.md` 2.5 and no other `keep` table. The restore engine never passes it a `keep` table; refusing `ads_funds` in the database too would change that frozen clause, so it is left to the chain session (autobuild/reports/TADYS01.md, `Contract:`).
+- TADYS01: "insert only" holds for the grants of both app roles. Two owner functions that only `erp_admin` may execute still reach the ledger: `tenant_fn.purge_tenant`, as intended, and `tenant_fn.restore_swap`, which refuses the tables named in `docs/contracts/tenancy.md` 2.5 and no other `keep` table. The restore engine never passes it a `keep` table; refusing `ads_funds` in the database too would change that frozen clause, so it is left to the chain session (autobuild/archive/TADY/reports/TADYS01.md, `Contract:`).
 - TADYS02: the signs of contract section 3 are part of `bad_entry`: a payment below 0, spending above 0, a fee or tax on `spent`, `corrected` or `adjusted`, and a refund or dispute with parts of both signs are refused, because a wrong sign would make money out of a loss.
 - TADYS02: a refund or dispute that names no charge is `bad_entry`: rule 5 cannot be checked for it.
 - TADYS02: a day's settled total below 0 is `bad_entry`, first or corrected: it would leave more than was received, and that would be paid back.
@@ -6103,7 +6103,7 @@ Choices of the steps:
 - TADYS06a: reading and writing a row by a list of its columns (`selectOf`, `readRow`, `givenOf`) is taken out of the funding functions of `book.ts` and used for `ads_charges` too, instead of a second copy; what `book.ts` does is unchanged.
 - TADYS06a: the catalog has the words of the invoice already (two lines, footer); `fundsText` throws for a value that is missing, so that no customer reads a placeholder.
 - TADYS06b: a line whose call failed with an error Stripe saves (4xx other than 401, 403, 409, 429, or 5xx) is looked for on the invoice; only when it is not there is the draft deleted and the answer `again`. No answer, 401, 403, 409 and 429 are thrown on and keep the draft, since the same key may succeed later.
-- TADYS06b: refusals are told apart by reading the invoice again, never by Stripe's message: no page settles the messages or codes for an invoice that is paid, void or finalised already (`autobuild/reports/TADYS05a.md`, "Not confirmed").
+- TADYS06b: refusals are told apart by reading the invoice again, never by Stripe's message: no page settles the messages or codes for an invoice that is paid, void or finalised already (`autobuild/archive/TADY/reports/TADYS05a.md`, "Not confirmed").
 - TADYS06b: before finalising, the draft must also belong to the tenant's present customer and hold no discount; else it is deleted. Stripe lets an invoice inherit the customer's coupon (`api/invoices/create`, `discounts`), and an advertising budget with a discount would be paid too low and never booked. Sending `discounts: ''` would avoid it, but the stand-in does not know the parameter.
 - TADYS06b: `payInvoice` reads the row once more just before the payment and does not pay a void charge; it throws when the invoice is not of the tenant's present customer. `not_open` also stands for a payment Stripe took without having the money yet.
 - TADYS06b: an invoice that is gone at Stripe is forgotten (`stripe_invoice_id` and `payment_url` null) only on an unpaid charge; a void or paid one keeps the id.
@@ -6237,7 +6237,7 @@ Choices of the steps:
 - TADYS13b: a tenant the platform does not know passes: a deletion may be run again after the tenant is gone.
 - TADYS13b: the row factories of `packages/db/test/tenant-rows.ts` give a tenant whose advertising money is settled (stopped in 2020, the refund arrived). The suites that delete a tenant with a row in every table expect one call to do it, and unsettled money now holds a deletion.
 - TADYS13b: `funds.adjust` with a `currency` checks it also when the tenant has one: an unknown one or another than the tenant's is refused, never ignored. The currency of a funding row without any booking counts as the tenant's.
-- TADYS16: acceptance does not run `accept:run --only verify`; its limit of 1,000 s cannot be met in this container and stays. The proof is one own full `pnpm verify` on a rebuilt test database (`autobuild/steps/verify-proof.mjs run TADYS16`), by autobuild/CHAIN_C.md differences 5 and 8; `pnpm test:e2e` is run by the orchestrator at closing.
+- TADYS16: acceptance does not run `accept:run --only verify`; its limit of 1,000 s cannot be met in this container and stays. The proof is one own full `pnpm verify` on a rebuilt test database (`autobuild/archive/TADY/steps/verify-proof.mjs run TADYS16`), by autobuild/CHAIN_C.md differences 5 and 8; `pnpm test:e2e` is run by the orchestrator at closing.
 - TADYS16: reported BLOCKED on the second attempt, although every "Done when" item of the brief holds: the K6 check of the step in `autobuild/plan.json` asks for a number in `K6.value`, and `tools/kpi/k6.mjs` writes `{ navP95Ms, shellKb }`, so it can never pass. The step does not change the shape of the reading or the file of the plan; the correction is in the step report.
 - TADY plan, a wrong check corrected (rescue of TADYS16): the gate asked that the reading of K6 be one number, while `kpi.json` has always held two for it, so it could never pass, with no reading. It now asks for both (`navP95Ms`, `shellKb`), which is no weaker. The target was met in every run (66.2 to 86.5 ms, 321.54 kB).
 
