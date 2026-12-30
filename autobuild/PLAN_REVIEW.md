@@ -463,6 +463,20 @@ is `moved` already in such a run. `S26`, `S27`: the account stays `records`, not
 (columns beside `extra`; generated queries against the scan), from "Left as it is" of the review. `S32`, `S32a`: the measured times. `S33a`: the merges since this one. All: each step needs one green full verify (board order 1031);
 GitHub's green run on the draft pull request counts, so no step makes one itself.
 
+## Round fourteen (30 December 2026, chain A, after `S23` and the merge of `main` 44b7b2e62c)
+
+"Plan changes needed" of `reports/TS10BS23.review.md` (those of `S21` and `S22` name none), and the open briefs against `packages/records/src/move` as built. Nothing required is
+dropped, no check is looser; 44 steps as before.
+
+1. **A field that took another type before its type moves** (`docs/DECISIONS.md`, "TS10B plan, round fourteen"). `S24`: the copy keeps it in `extra` and empties its column, four titles more; one case
+   of `copy.test.ts` that held the old behaviour is replaced. The design (part-33 2.10: no value is dropped or changed, one that does not fit its column fails the move) holds: such a field
+   has no column any more that is its own. `S25`: one title, it comes back. `S26`: planning again keeps kind and `text` of a made column and asks for no index there, two titles. `S36`: the
+   documents say so and how staff notice it; one check more.
+2. **Names and signatures.** `S24`: `cancelMove` takes a code (`S27` gives `unknown_type`); what `MoveWrite`, `MoveStage` and `MoveError` lack; the stand-in for a type that left the configuration, with
+   one title in `S27`. `S24` to `S27`: the exports of `@erp/records`, which gives out the stages alone. `S25`: `differingIds` takes the `last` of `digestRange`. `S26`: `requestFields` throws for
+   a type the schema lacks. `S27`: the window is preceded by `tooManyNoted`, not by a count of ids, or a type with many notes of few records would never get one; the reason `state`.
+   `S28b`: a value of a moved type is in its column or in `extra`, never in `data`. `S28`: read, nothing to change.
+
 ## Warnings `ab.mjs validate` still gives
 
 - "the last step should be kind accept": the documents (S36) come last, because they quote the readings of the acceptance run (S35); S36 changes no code and its gate proves it.

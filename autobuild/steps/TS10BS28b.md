@@ -62,6 +62,9 @@ table's name comes from the tenant's own placement alone. No package search.
   and its like) stay out as today.
 - The preview goes on in pages with a cursor that a stop can resume; which table a page belongs to is in the cursor. The
   snapshot has the same tables: a placement that differs has refused the run before (TS10BS28).
+- A generated table has no `data`: `detailsOf` reads the links of a deleted record from `r.data`. There a value is in the live column of
+  its field, else in `extra` (a field without a column, one that is `filling`, one that took a type of another kind since its column
+  was made: TS10BS23, TS10BS24). Read it as the store does, never from one of the two places alone.
 - `mark` (`xmin`) is compared only within one table.
 - `keepDeleted` writes `deleted_at` in the table where the record lives, never on a row left behind, and tells the types of the
   records so that links, unique keys, search rows, files and history go as today. It runs before
