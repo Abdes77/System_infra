@@ -7,6 +7,8 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 
 **Changed on 22 December 2026** (the owner: "Fable should be used when it is required"): the reviews no longer wait for the end. `autobuild/COORDINATION.md` section 13 names the four kinds of review that are required on Fable; a line below of one of those kinds is still owed and is done now, as each account's Fable usage allows; every other line is closed as done on Opus. The keeper of main sorts the list once.
 
+Done on 30 December 2026 and taken off the list: the nineteen rows of track TADY, by one review of its whole money code on the merged head (`autobuild/archive/TADY/reports/MERGE29.review.md`; its repairs, reviewed as usual, in `MERGE29R.review.md`).
+
 Done on Fable on 29 December 2026 and taken off the list: the two rows of track TSI1, S11 with the two merges of main (`autobuild/archive/TSI1/reports/TSI1S11.fable.review.md`) and S12a (`autobuild/archive/TSI1/reports/TSI1S12a.fable.review.md`). No must finding; what they led to is in `autobuild/archive/TSI1/reports/TSI1.repairs2.md`.
 
 Done on 25 December 2026 and taken off the list: the five rows of track TS9C (its reports `autobuild/archive/TS9C/reports/*.fable.review.md`, no must finding).
@@ -732,3 +734,5 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
 | TIMPVM | TIMPVMS03 (review) | independent review of the connector `microsoft_contacts`: the sign-in to Microsoft (addresses, scopes, refresh and rotation), only GET, only the fixed host, links cut to their token (runs on Opus at high) | 3e3fb9aa2, 9cfa0ae61 |
+| TIMPUR | TIMPURS01B (review) | the last part of the required review of a guard of part 44: limits of time and memory, damaged files, deliberate breaks against the tests (the Fable review ended early after the main part; these run on Opus at high). The review of the next step on the same guard, S01C, covers them again | the commit is named when it is in main |
+| TIMPUR | TIMPURS01C (review) | the required review of a guard of part 44, the step after S01B (runs on Opus at high: the Fable review of S01B ended early on this kind of work) | the commit is named when it is in main |

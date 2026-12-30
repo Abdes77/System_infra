@@ -5,7 +5,8 @@
 //   `snapshotTenantDb`, `purgeTenantData`), nor a function of another package that opens a tenant
 //   database itself (`loadConfigInput`, `openQueue`), outside `tenant-access.ts` and the entries
 //   below, each a file and the exact expression with its reason; the moved files name none of
-//   the tenant openers at all.
+//   the tenant openers at all. Of `@erp/server` these are the look at the advertising money and its
+//   settling, and the erasure of a member's own layer, which open the tenant by its id.
 // - Each moved procedure, called through the staff app, leaves its `staff_access.<access>` row in
 //   its tenant's log (read through `AUDIT_LOG_SOURCE`) and none in a second tenant's, opened with
 //   the role the site had before (the helper's test seam records it).
@@ -75,7 +76,7 @@ const DIRECT =
   /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless|tenantIsOpen)\b/;
 /** Those, and the functions of other packages the staff packages import that open one themselves. */
 const OPENER =
-  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless|tenantIsOpen|loadConfigInput|openQueue)\b/;
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless|tenantIsOpen|loadConfigInput|openQueue|hasFunds|settleFundsForDeletion|forgetPersonal)\b/;
 
 // ---------- the source guard ----------
 
@@ -194,6 +195,30 @@ const ENTRIES: readonly Entry[] = [
     expression: "await getTenantDb(tenantId).read((tx) => tx.query('select 1 as one'));",
     kind: 'exempt',
     reason: `whether the database is still reached right before the first removal, no row read: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression: 'await settleFundsForDeletion(tenantId, { stripe });',
+    kind: 'exempt',
+    reason: `deleteTenant without the runner, its advertising money before anything is removed: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/open-funds.ts',
+    expression: 'return await hasFunds(tenantId);',
+    kind: 'exempt',
+    reason: `whether the tenant ever paid for advertising in advance: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/open-funds.ts',
+    expression: 'await settleFundsForDeletion(tenantId, {}, { sliceMs });',
+    kind: 'exempt',
+    reason: `the settling of the advertising money; every change logs itself: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/open-funds.ts',
+    expression: '// engine settles it (`settleFundsForDeletion` of `@erp/server`)',
+    kind: 'comment',
+    reason: 'a comment of the wait of a deletion; opens nothing',
   },
   {
     file: 'lifecycle/retained.ts',
@@ -625,6 +650,9 @@ describe('the source guard', () => {
       'getTenantDb(input.tenantId)',
       'snapshotTenantDb(input.tenantId, at)',
       'purgeTenantData(input.tenantId)',
+      'hasFunds(input.tenantId)',
+      'settleFundsForDeletion(input.tenantId)',
+      'forgetPersonal(input.tenantId, input.userId)',
     ];
     for (const call of calls) {
       const rel = 'procedures/new.ts';

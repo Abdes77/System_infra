@@ -1,0 +1,22 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/vector-asset-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The sample of this PUT uses an address of the older registerUpload of the Assets API.",
+  "answer": {
+    "status": 201,
+    "headers": {}
+  },
+  "value": {
+    "kind": "prepared",
+    "values": {
+      "image.0": "urn:li:image:EXAMPLE1",
+      "sent.0": "1"
+    },
+    "draftId": null,
+    "addresses": {
+      "image.0": "https://www.linkedin.com/dms-uploads/EXAMPLE1/uploaded-image/0?ut=EXAMPLE"
+    },
+    "keptUntil": "2027-01-15T08:00:00.000Z"
+  }
+}

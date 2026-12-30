@@ -3,7 +3,7 @@
 // at the parts goes on behind it, the check of the isolation finds a defect in state B, a deletion that loses its database after the claim keeps its attempts and
 // is not past its line, the question about posted documents is asked once for all of its tenants, the
 // sign-in rule says nothing about workspaces that nobody looked at, a deletion that has to ask for open
-// refunds goes to the host that can ask, and a restore run waits. Beside
+// refunds or for advertising money goes to the host that can ask, and a restore run waits. Beside
 // them: a run whose "copy" is a live database ends with the code that says so.
 //
 // Two scratch databases (`packages/db/test/ops-role/world.ts`): `main`, always reached here, and `b`,
@@ -203,6 +203,38 @@ describe('a deletion whose database turns off after the claim', () => {
     },
     60_000,
   );
+});
+
+describe('a deletion that asks for prepaid advertising money', () => {
+  it('that this process cannot ask is left to another host at once, its attempts kept; there it ends', async () => {
+    world.prepare();
+    const { tenantId } = await createTestTenant({ database: 'b', status: 'closed' });
+    const { id } = await createOperation(tenantId, 'delete', { requestedBy: newId() });
+    const tick = (reaches = false) =>
+      runLifecycleTick({
+        budgetMs: 60_000,
+        seams: {
+          cursorPrefix: newId(),
+          tenantIds: [tenantId],
+          runners: { delete: createDeleteRunner() },
+          hourly: {},
+          perTick: [],
+          // The claim is told that the database is reached.
+          ...(reaches ? { reachOf: async () => ({ role: 'ops' as const }) } : {}),
+        },
+      });
+    world.host(false);
+    const p = await tick(true);
+    expect(p.operation).toEqual({ kind: 'delete', outcome: 'unreached' });
+    expect([p.unreached, p.errors]).toEqual([['b'], {}]);
+    // Not `queued` for an hour, as one whose money is not settled.
+    const left = { state: 'running', attempts: 0, lease_until: null, error_code: null };
+    expect(await operation(id)).toMatchObject({ ...left, phase: null, mark: null });
+    expect(logged.filter((l) => l.includes('lifecycle: funds.'))).toEqual([]);
+
+    world.host(true);
+    expect((await tick()).operation).toEqual({ kind: 'delete', outcome: 'done' });
+  }, 60_000);
 });
 
 describe('a deletion that asks for refunds nobody knows the end of', () => {

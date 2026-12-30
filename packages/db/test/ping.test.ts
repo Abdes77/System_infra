@@ -135,6 +135,41 @@ describe('assistant_mode', () => {
   }, 20_000);
 });
 
+// Every request of the personal layer asks for the switch, on the pool every request uses (TUP5S03).
+describe('personal_switch', () => {
+  it('a read that takes longer than 4 s is cancelled and gives its connection back', async () => {
+    const proxy = await relay();
+    const api = platformApi('client', envFor(proxy.url));
+    const value = await api.personal_switch();
+    proxy.hold(true);
+    const started = Date.now();
+    await expect(api.personal_switch()).rejects.toThrow(/did not answer within 4000 ms/);
+    expect(Date.now() - started).toBeLessThan(6000);
+    // The server was asked to stop, so the connection can be used again.
+    await proxy.cancelServed();
+    proxy.hold(false);
+    const slow = proxy.lastQueryConn();
+    await expect(api.personal_switch()).resolves.toEqual(value);
+    expect(proxy.lastQueryConn()).toBe(slow);
+  }, 20_000);
+});
+
+// The touch after a write shares the reader of the two others, with a limit of its own (part 30, 3.4).
+// That a call the server is working on is cancelled is held by registry/touch.test.ts.
+describe('database_touch', () => {
+  it('a call that takes longer than 5 s, not the 4 s of personal_switch, is given up and the next one answers', async () => {
+    const proxy = await relay();
+    const api = platformApi('client', envFor(proxy.url));
+    await expect(api.database_touch('no such database')).resolves.toBeUndefined();
+    proxy.hold(true);
+    await expect(api.database_touch('no such database')).rejects.toThrow(
+      /did not answer within 5000 ms/,
+    );
+    proxy.hold(false);
+    await expect(api.database_touch('no such database')).resolves.toBeUndefined();
+  }, 20_000);
+});
+
 describe('pingDb', () => {
   it('resolves for the client role and the admin role', async () => {
     await expect(pingDb('client')).resolves.toBeUndefined();

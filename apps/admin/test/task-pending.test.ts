@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 interface Sent {
   url: string;
   task: string | null;
+  requestId: string | null;
   body: string;
   at: number;
 }
@@ -36,6 +37,7 @@ beforeEach(async () => {
     sent.push({
       url: request.url,
       task: request.headers.get('x-staff-task'),
+      requestId: request.headers.get('x-request-id'),
       body: await request.text(),
       at: performance.now(),
     });
@@ -82,6 +84,26 @@ it('task_pending twice, then the answer: one answer to the page, each repeat nam
   ask();
   await after(0);
   expect(sent.at(-1)?.task).toBeNull();
+});
+
+it('each repeat keeps the request id the page gave, and one without an id sends none', async () => {
+  const requestId = '0190a000-0000-7000-8000-000000000009';
+  answer = (n) => (n <= 2 ? pending() : json(200, { ok: true }));
+  void client.api.jobs.retry({ id: 'f1' }, { context: { requestId } });
+  await after(5_000);
+  expect(sent.map((s) => [s.task, s.requestId])).toEqual([
+    [null, requestId],
+    [TASK, requestId],
+    [TASK, requestId],
+  ]);
+  sent.length = 0;
+  answer = (n) => (n === 1 ? pending() : json(200, { ok: true }));
+  ask();
+  await after(5_000);
+  expect(sent.map((s) => [s.task, s.requestId])).toEqual([
+    [null, null],
+    [TASK, null],
+  ]);
 });
 
 it('a call that stays pending ends after 2 minutes with the CONFLICT', async () => {

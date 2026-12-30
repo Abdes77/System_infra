@@ -3,6 +3,7 @@
 // arrive; in state A the file changes nothing. The database of state B is first migrated without the
 // files of payments and invoicing and changes its state then, so that they arrive in state B. It
 // cannot stop before them alone: the change needs `hosting.settings`, which a later file makes.
+// tenant/4580_ads_funds_narrowed.sql does the same for 4105, which came with main later.
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -120,6 +121,64 @@ describe('4535: the rights the six files took by name', () => {
       expect(onTables(before.ops)).toEqual(kept);
       expect(await applyTenant(db.env, withFile)).toEqual([FILE]);
       expect(await rights()).toEqual(before);
+      await on(url, async (sql) => expect(await cleanState(sql)).toBe('A'));
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+});
+
+describe('4580: the rights 4105 took by name', () => {
+  const NARROWED = '4580_ads_funds_narrowed.sql';
+  /** 4105, and those that change what it made. */
+  const FUNDS = /^410[5-9]_/;
+  const before = (name: string) => name < NARROWED;
+  const withIt = (name: string) => name <= NARROWED;
+  const onLedger = (rights: string[]) =>
+    rights.filter((r) => r.endsWith(' on tenant.ads_funds')).sort();
+  const INSERT_ONLY = ['INSERT on tenant.ads_funds', 'SELECT on tenant.ads_funds'];
+
+  it(
+    'are taken from erp_ops in state B, and the record stays right',
+    async () => {
+      const db = await scratch.create();
+      await applyTenant(db.env, (name) => before(name) && !FUNDS.test(name));
+      const url = tenantUrl(db.env);
+      await on(url, (sql) => flipToOps(sql, 'main'));
+      expect((await applyTenant(db.env, before)).every((name) => FUNDS.test(name))).toBe(true);
+      await on(url, async (sql) => {
+        // The gap: the ledger could be changed and emptied.
+        expect(onLedger(await tenantRights(sql, 'erp_ops'))).toEqual(
+          [...INSERT_ONLY, 'DELETE on tenant.ads_funds', 'UPDATE on tenant.ads_funds'].sort(),
+        );
+      });
+      expect(await applyTenant(db.env, withIt)).toEqual([NARROWED]);
+      await on(url, async (sql) => {
+        expect(onLedger(await tenantRights(sql, 'erp_ops'))).toEqual(INSERT_ONLY);
+        expect(onLedger(await tenantRights(sql, 'erp_admin'))).toEqual([]);
+        expect(await cleanState(sql)).toBe('B');
+        expect(await sql.begin((tx) => lostRights(tx))).toEqual({ rights: [], policies: [] });
+      });
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+
+  it(
+    'changes no right in state A',
+    async () => {
+      const db = await scratch.create();
+      await applyTenant(db.env, before);
+      const url = tenantUrl(db.env);
+      const rights = () =>
+        on(url, async (sql) => ({
+          state: await reachState(sql),
+          admin: await reachOf(sql, 'erp_admin'),
+          ops: await reachOf(sql, 'erp_ops'),
+        }));
+      const was = await rights();
+      expect(was.state).toBe('A');
+      expect(onLedger(was.ops)).toEqual(INSERT_ONLY);
+      expect(await applyTenant(db.env, withIt)).toEqual([NARROWED]);
+      expect(await rights()).toEqual(was);
       await on(url, async (sql) => expect(await cleanState(sql)).toBe('A'));
     },
     SCRATCH_TIMEOUT_MS,
