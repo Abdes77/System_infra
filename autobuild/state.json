@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "01Mqro99hSRPHaixRZornZFd",
   "lean": true,
@@ -9,8 +9,8 @@
     "phase": "build",
     "attempt": 2,
     "base": "2bfb8c2362d4d7cbb977207e254fb2b4045cf577",
-    "issued": false,
-    "issued_at": "2026-12-30T08:51:37Z",
+    "issued": true,
+    "issued_at": "2026-12-30T08:52:02Z",
     "idle": 0
   },
   "steps": {
@@ -226,7 +226,7 @@
     "TWS11S11a",
     "TWS11S11b"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01S4T34iqwUC896pmya7MYak",
   "runner_started_at": "2026-12-23T16:59:53Z",
   "taken_over_at": "2026-12-30T08:52:00Z",
   "last_failure": {
@@ -236,6 +236,5 @@
     "summary": "The agent changed files it must not touch: packages/server/src/knowledge/profile.ts (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit dbf0b32397bb40c9bcf8436b7af076fbe7034bea (git show dbf0b32397bb40c9bcf8436b7af076fbe7034bea:<file>). Do the work without editing them.",
     "log": null,
     "at": "2026-12-30T08:51:37Z"
-  },
-  "reason": "S07: profile.ts by the chain session's ruling of 30 December 2026"
+  }
 }
