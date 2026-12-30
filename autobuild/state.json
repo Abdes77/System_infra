@@ -4,17 +4,7 @@
   "started_at": "2026-12-23T02:45:09Z",
   "runner": "016VpDmo9WGWiaf1V2PbLP4o",
   "lean": true,
-  "current": {
-    "id": "T15US08",
-    "phase": "review",
-    "attempt": 2,
-    "base": "40aa504c5e1229b38d0b3ebc1bc9a1a4ffb90d23",
-    "issued": false,
-    "issued_at": "2026-12-30T10:58:50Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "1d8da558c0e922dbab46ea9bacf5b29a27ccdda7"
-  },
+  "current": null,
   "steps": {
     "T15US01": {
       "status": "done",
@@ -83,8 +73,34 @@
       ]
     },
     "T15US08": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T15:58:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "apps/admin/src/routes/plans/limit-names.ts",
+        "apps/admin/src/views/tenants/plan.tsx",
+        "apps/admin/test/plans.test.tsx",
+        "apps/admin/test/tenant-plan.test.tsx",
+        "apps/client/src/views/settings/usage.tsx",
+        "apps/client/test/usage-page.test.tsx",
+        "autobuild/steps/t15u-checks.mjs",
+        "docs/contracts/configuration.md",
+        "packages/db/src/tenant-tables.ts",
+        "packages/db/test/client-role.extras.json",
+        "packages/db/test/tenant-tables.test.ts",
+        "packages/permissions/test/matrix/part-15-us-tax.test.ts",
+        "packages/records/src/model/index.ts",
+        "packages/records/src/model/typed-tables.ts",
+        "packages/records/src/model/typed-tables/invoicing.ts",
+        "packages/server/src/adapters/index.ts",
+        "packages/server/src/adapters/tax-provider-fake.ts",
+        "packages/server/src/adapters/tax-provider-stripe.ts",
+        "packages/server/src/adapters/tax-provider.ts",
+        "tools/test/count-baseline.json"
+      ]
     },
     "T15US09": {
       "status": "todo",
@@ -174,15 +190,7 @@
     "T15US15",
     "T15US16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01ScCHFgwMJkfN3RfVWLBpCZ",
   "runner_started_at": "2026-12-23T02:45:14Z",
-  "taken_over_at": "2026-12-30T15:51:59Z",
-  "last_failure": {
-    "id": "T15US08",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"pnpm kpi:k1 --gate && node autobuild/steps/t15u-checks.mjs k1\" exited with code 1 (twice in a row). Last output:\n…of nothing\nTestTimeoutError: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\n    at task (file:///home/user/System_infra/node_modules/.pnpm/vitest@5.1.2_@opentelemetry+api@1.10.0_@types+node@22.20.7_happy-dom@21.0.4_vite@8.4.1__18c8ccd17df90a40677ae1fa3fc9027d/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2763:43)\n    at Object.<anonymous> (file:///home/user/System_infra/node_modules/.pnpm/vitest@5.1.2_@opentelemetry+api@1.10.0_@types+node@22.20.7_happy-dom@21.0.4_vite@8.4.1__18c8ccd17df90a40677ae1fa3fc9027d/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2780:16)\n    at Object.<anonymous> (file:///home/user/System_infra/node_modules/.pnpm/vitest@5.1.2_@opentelemetry+api@1.10.0_@types+node@22.20.7_happy-dom@21.0.4_vite@8.4.1__18c8ccd17df90a40677ae1fa3fc9027d/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2549:28)\n    at chain (file:///home/user/System_infra/node_modules/.pnpm/vitest@5.1.2_@opentelemetry+api@1.10.0_@types+node@22.20.7_happy-dom@21.0.4_vite@8.4.1__18c8ccd17df90a40677ae1fa3fc9027d/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:1933:14)\n    at /home/user/System_infra/packages/serv\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 2 leaks (4917 cases, 2 failed; tenant tables covered 163 of 163; tenant procedures covered 370 of 370; tenant jobs covered 82 of 82)\nK1 IS RED (exit code 1).\n ELIFECYCLE  Command failed with exit code 1.",
-    "log": "autobuild/logs/T15US08.build.1.log",
-    "at": "2026-12-30T10:30:30Z"
-  }
+  "taken_over_at": "2026-12-30T15:51:59Z"
 }
