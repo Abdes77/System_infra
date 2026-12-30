@@ -1,7 +1,7 @@
 From f147f0a0ec65344264d367ea6332a3d8d7092ca1 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 10:55:03 +0000
-Subject: [PATCH 1/3] TPO1S08c: build
+Subject: [PATCH 1/4] TPO1S08c: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -2028,7 +2028,7 @@ index 0000000000..5a36328381
 From bc2f02a90b332947a10385bd86aeb4fe6c6b02a6 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 11:06:43 +0000
-Subject: [PATCH 2/3] TPO1S08c: review
+Subject: [PATCH 2/4] TPO1S08c: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -2809,7 +2809,7 @@ index 751987abb3..a1086bb28a 100644
 From b62f3cf098b0a1fe5013087cfc13b3931922cddc Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 11:25:59 +0000
-Subject: [PATCH 3/3] TPO1S08b: build
+Subject: [PATCH 3/4] TPO1S08b: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -5448,6 +5448,406 @@ index 0000000000..af6b715d41
 +    expect(await box()).toBe(before);
 +  });
 +});
+-- 
+2.43.0
+
+
+From 8e8ad4a89f95cd913cb3fa3e350ee0704b24ba53 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 11:37:07 +0000
+Subject: [PATCH 4/4] TPO1S08b: review
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S08b.review.md         |  52 ++++++++++
+ docs/DECISIONS.md                            |   2 +
+ packages/server/src/posts/channels/answer.ts |  12 ++-
+ packages/server/src/posts/channels/store.ts  |  46 +++++----
+ packages/server/src/posts/locales/en.json    |   2 +-
+ packages/server/test/posts/channels.test.ts  |  31 +++++-
+ packages/server/test/posts/remove.test.ts    | 103 +++++++++++++++++++
+ 7 files changed, 222 insertions(+), 26 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S08b.review.md
+
+diff --git a/autobuild/reports/TPO1S08b.review.md b/autobuild/reports/TPO1S08b.review.md
+new file mode 100644
+index 0000000000..186228d1a8
+--- /dev/null
++++ b/autobuild/reports/TPO1S08b.review.md
+@@ -0,0 +1,52 @@
++# TPO1S08b, review
++
++Waiting for the database
++
++Verify: not run, the parts without a database of `channels.test.ts`, `remove.test.ts` and `reuse.test.ts` in `packages/server/test/posts` (72 passed, 105 left out), `tools/test/vitest-projects.test.ts`, `posts/requests.test.ts` and `connectors/send/importers.test.ts` (526 passed, whole), `tsc --noEmit` in `packages/server` (exit 0; the three test files with a private tsconfig: only the two known errors in `test/procedures/support.ts`), `biome check` on the changed files, and of `tools/checks`: `no-crm-code`, `imports`, `literal-text`, `db-access`, `neutral-words`, `markers`, `frozen`, `layout`, `connector-call-sources`
++
++First half: read, and attacked without a database. No SQL of this step, and none of my cases "with the database", has met PostgreSQL. What is said here of rows, locks and races is from reading alone.
++
++## Found and changed
++
++1. **Medium: a press on `add` was refused although nothing was wrong.** This is what the changed case "one account by two sign-ins at once is one channel" hid. `add` gave up with `moved` whenever the channel named another connection than the one it had locked, and `moved` is taken once only. So with three presses at once: the first makes the channel on C1, the second and the third (both on C2) meet that as their first `moved`, one of them takes the channel to C2, and the other, whose own sign-in the channel now stands on, meets a second `moved` and answers `not_answered`: "the network did not answer", which is untrue. Now a changed connection alone is a word of its own, `elsewhere`. Then only the change begins anew, at most 20 times as in `remove`, and the network is not asked again, because its answer still holds. A channel that was turned meanwhile is `moved` as before.
++   Files: `posts/channels/answer.ts`, `posts/channels/store.ts`. Tests: a case in `channels.test.ts` without a database has run (with the word taken out it fails); "a channel that goes from hand to hand ..." in `remove.test.ts` is owed.
++2. **The changed case itself**: that a press can be refused is what the brief demands: C1 goes with its last channel, so a press on C1 that comes later has no sign-in. But the case allowed the refusal for every press, and `not_answered` too. It now allows only `sign_in_again`, and only on the sign-in that is gone; every press on the one that stays must be `added`. Owed.
++3. **Small: Meta's warning could be untrue.** With a second sign-in for posts and no advertising it said that advertising stops, and nothing of the other sign-in. It now says that everything the company connected there with the app stops, advertising too (`posts/locales/en.json`).
++4. Added, owed: the vendor is asked when everything is committed and the channel's row can be locked by somebody else; the last two channels of a sign-in removed at once, 50 times (gone with one of them, one revoke); two sign-ins of one vendor removed at once, 50 times (no revoke while the other one is there).
++
++## Read and attacked
++
++- **Something in use is deleted**: whoever writes `post_channels.connection_id` holds the connection's row `for key share` first (`lockSignIn`), which waits for `for update`; `register.ts` and `down.ts` only take it out. The count is a statement of its own after the lock, at read committed, so it sees what was committed while it waited. `meta_ads` is kept by its connector, never by a count. Connectors of posting have no operation, so no workflow, import or calendar can hang on one.
++- **Lock order**: connections by id, `integration_oauth`, the company's lock, the channel, then the old sign-in's `integration_oauth`. Nobody else can hold that last row, since everyone who takes it locks its connection first. No circle found with a refused renewal, a removal, a disabling, `connect`, `pause`, `set` or `tellEndsSoon`.
++- **A revoke that hits another one**: other connections of the vendor are looked for under the lock and right before the request, whatever their status. Two removed at once: the revoke only leaves from the one that saw the other gone.
++- **A request under a lock**: none; `endSignIn` and `endGrant` run after `commitChange` has answered.
++- **Killed between commit and revoke**: rows are gone, the audit row says `after_commit`; a second press on a removed channel names the place from it.
++- **SQL**: columns, casts, `returning`, the three checks of 5808 and the check on active channels compared with 5802 and 5808; the audit is read through its one source with the tenant.
++- **`usableConnections`**: judges with the function `add` judges with; a refused, empty, unreadable or missing answer offers nothing, and nothing is written.
++
++## The builder's deviations
++
++- `connections.remove` on a connection of posting revokes after the commit: right. It settles the open point of S08, and its audit row says less, not something untrue.
++- Two audit rows, one about the channel and one about the sign-in: right, the second is about another object.
++- `before` in the answer of `add`: right, else a grant would live on unnoticed.
++- Files outside "Owns": each needed.
++
++The report claims neither TPO1-F1 nor TPO1-F2 as repaired. Frozen files changed: none. Files of the `protect` list changed: none. Copied files: none.
++
++Deviations: `posts/channels/answer.ts` is outside "Owns"; the word `elsewhere` can only be told there (DECISIONS).
++
++## Owed (the second half)
++
++- The gate's commands. First `packages/server/test/posts/remove.test.ts`, `reuse.test.ts` and `channels.test.ts`, whole; then the rest of the list in `autobuild/plan.json`, with typecheck, lint and check.
++- How long the five races of 50 rounds take, and that both orders occur in them.
++- The builder's list of planted faults, and three more: `elsewhere` taken once only; the vendor asked inside the change; no look for others under the lock.
++
++Open points: everything under "Owed".
++Open points: a second press on `remove({ connectionId })` is "not found", so when the process died between commit and revoke, or the answer was lost, nobody hears of the place there; the audit row has it. A removed channel does answer it.
++Open points: somebody is signing in on a connection while it is taken away: his finish ends in `connection_missing`, the new token is thrown away and its grant lives on; the removal can even have said `ok`. Only the finish (`connectors/oauth/callback.ts`) can know it, which is not this step's. So it was before, but `add` now takes sign-ins away that nobody chose to remove.
++Open points: the builder's other open points were looked at and stand as he describes them.
++For Fable: the finish of a sign-in whose connection is gone (the open point above): should it revoke the token it holds, by the same rule, or name the place in its message?
++For Fable: `add` begins anew up to 20 times on one answer of the network. Its age has no limit of its own; it is held only against the sign-in, and the channel's status and version.
++For the live check: none beyond the builder's.
++Plan changes needed: TPO1S15: the page names the place before a sign-in without a channel is taken away, since a second press answers "not found" (first open point).
++Plan changes needed: TPO1S13: after `sign_in_again` from `add` the sign-in can be gone, not only expired, so the page reads the list anew.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index a8d53a3a43..2d223cc7bd 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18004,6 +18004,8 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S08b: when a renewal is on its way at the removal, Google is still asked, and a yes is answered as `renewing` with the place, never as `ok`: a new token may exist that nobody stored.
+ - TPO1S08b: `remove({ connectionId })` takes a sign-in away at once when no channel names it, on a person's word. Design 7.3 names no time after which that happens by itself; the seven days of Q58.108 are TPO1S09d's, by the same function (`removeSignIn`).
+ - TPO1S08b: `usableConnections` offers only active, signed-in connections without a refused renewal, and asks with the function `add` asks with (`askRights`), so the offer and the answer cannot differ in what they judge.
++- TPO1S08b: (review) when only the connection of a channel changed between the look and the locks of `add` (`elsewhere`), the change begins anew up to 20 times, as a removal does, without asking the network again: its answer still holds, and version and status are those it was asked for. Before, the second time was answered `not_answered`, so with three presses at once a person could be refused although the channel stood on his own sign-in.
++- TPO1S08b: (review) a press on a sign-in that was taken away meanwhile, because the channel went from it to another one, is refused with `sign_in_again`; one on the sign-in that stays never is.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
+diff --git a/packages/server/src/posts/channels/answer.ts b/packages/server/src/posts/channels/answer.ts
+index ed5e754633..2d703ca65e 100644
+--- a/packages/server/src/posts/channels/answer.ts
++++ b/packages/server/src/posts/channels/answer.ts
+@@ -20,6 +20,8 @@
+ // clears `refresh_failed_at` does. A renewal that is only paused leaves that column null.
+ // `moved`: the channel is no longer what it was before the first question, so this answer makes nothing
+ // active.
++// `elsewhere`: only the connection of the channel is another one than its caller locked (`putChannel`). The
++// answer still holds, so nobody has to be asked again.
+ import { type Actor, type Change, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
+ import type { AccountFacts, Network } from '@erp/posts';
+ import { countChannels, lockPostLimit } from '../limits.ts';
+@@ -212,7 +214,7 @@ export async function askNetwork(
+ // ---------------------------------------------------------------------------------------------
+ 
+ /** Why an answer was not written; thrown inside the change, so that nothing of it stays. */
+-export type Unwritten = 'stale' | 'moved' | 'sign_in_again' | 'channels_limit';
++export type Unwritten = 'stale' | 'moved' | 'elsewhere' | 'sign_in_again' | 'channels_limit';
+ 
+ class NotWritten extends Error {
+   constructor(readonly why: Unwritten) {
+@@ -420,7 +422,7 @@ function isAsBefore({ before }: Asked, row: ChannelRow | undefined): boolean {
+  * `asked` was asked with the `externalId` of the account. A paused channel stays `paused`; every other one
+  * becomes `active`. `newId` is the id of a new row, and `limit` how many channels the company may have.
+  * `from`: the connection the caller has locked to take the channel off it, null for none; when the channel
+- * names another one under its lock, the answer is `moved`.
++ * names another one under its lock, and nothing else happened to it, the answer is `elsewhere`.
+  */
+ export async function putChannel(
+   tx: TenantWriteTx,
+@@ -443,9 +445,11 @@ export async function putChannel(
+       where network = $1 and external_id = $2 for update`,
+     [asked.network, account.externalId],
+   );
++  if (!isAsBefore(asked, row)) throw new NotWritten('moved');
+   // Another connection raises no `version`, so it is compared by itself.
+-  const isElsewhere = from !== undefined && (row?.connection_id ?? null) !== from;
+-  if (isElsewhere || !isAsBefore(asked, row)) throw new NotWritten('moved');
++  if (from !== undefined && (row?.connection_id ?? null) !== from) {
++    throw new NotWritten('elsewhere');
++  }
+   const isCounted = row !== undefined && row.status !== 'removed';
+   if (!isCounted && (await countChannels(tx)) >= limit) throw new NotWritten('channels_limit');
+   if (row !== undefined) {
+diff --git a/packages/server/src/posts/channels/store.ts b/packages/server/src/posts/channels/store.ts
+index 91d443202d..66dc70467c 100644
+--- a/packages/server/src/posts/channels/store.ts
++++ b/packages/server/src/posts/channels/store.ts
+@@ -4,7 +4,7 @@
+ // procedures (TPO1S13) ask for the right; the door asks for the features and the staff switch.
+ //
+ // After `stale` or `moved` (see `answer.ts`) both ask once more, with everything read anew. A second time
+-// counts as not answered, and a person presses again.
++// counts as not answered, and a person presses again. After `elsewhere` only the change begins anew.
+ import type { Actor, TenantDb } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { NETWORKS, type Network } from '@erp/posts';
+@@ -71,6 +71,9 @@ const ADD_MEMBERS: ReadonlySet<string> = new Set([
+   'externalId',
+ ]);
+ 
++/** How often a change begins anew because another press gave the channel its connection first. */
++const LOOKS = 20;
++
+ /** The connection an account's channel names now; null: none, or there is no channel. */
+ async function connectionOf(
+   db: TenantDb,
+@@ -113,23 +116,30 @@ export async function add(db: TenantDb, input: AddChannel): Promise<AddAnswer> {
+     const { account } = verdict;
+     const limit = await postLimit(db.tenantId, 'posts.channels');
+     const id = asked.before[0]?.id ?? newId();
+-    const from = await connectionOf(db, network, externalId);
+-    const isMoving = from !== null && from !== connection.id;
+-    const result = await commitAnswer<Put>(db, {
+-      actor,
+-      action: 'posts.channel.add',
+-      object: { kind: 'post_channel', id },
+-      apply: async (tx) => {
+-        const locked = await lockConnections(tx, isMoving ? [from, connection.id] : []);
+-        const put = await putChannel(tx, asked, account, { newId: id, limit, actor, from });
+-        if (!isMoving) return put;
+-        const taken: TakenSignIn = await takeUnused(tx, locked.get(from));
+-        await noteTaken(tx, actor, taken);
+-        return { ...put, taken };
+-      },
+-      audit: ({ status, isNew }) => ({ network, connectionId: connection.id, status, isNew }),
+-      events: () => [{ topic: 'posts.channel.added', payload: { channelId: id } }],
+-    });
++    const write = async () => {
++      const from = await connectionOf(db, network, externalId);
++      const isMoving = from !== null && from !== connection.id;
++      return commitAnswer<Put>(db, {
++        actor,
++        action: 'posts.channel.add',
++        object: { kind: 'post_channel', id },
++        apply: async (tx) => {
++          const locked = await lockConnections(tx, isMoving ? [from, connection.id] : []);
++          const put = await putChannel(tx, asked, account, { newId: id, limit, actor, from });
++          if (!isMoving) return put;
++          const taken: TakenSignIn = await takeUnused(tx, locked.get(from));
++          await noteTaken(tx, actor, taken);
++          return { ...put, taken };
++        },
++        audit: ({ status, isNew }) => ({ network, connectionId: connection.id, status, isNew }),
++        events: () => [{ topic: 'posts.channel.added', payload: { channelId: id } }],
++      });
++    };
++    let result = await write();
++    // Another press gave the channel its connection meanwhile: that is no fault of this one.
++    for (let left = LOOKS; left > 1 && 'why' in result && result.why === 'elsewhere'; left -= 1) {
++      result = await write();
++    }
+     if ('done' in result) {
+       const { channelId, status: now, isNew, taken = null } = result.done;
+       const status = now === 'paused' ? 'paused' : 'active';
+diff --git a/packages/server/src/posts/locales/en.json b/packages/server/src/posts/locales/en.json
+index a8de56be72..905697fc60 100644
+--- a/packages/server/src/posts/locales/en.json
++++ b/packages/server/src/posts/locales/en.json
+@@ -11,7 +11,7 @@
+     },
+     "meta": {
+       "where": "In the Business settings at Meta, open Integrations, then Connected apps, and remove this app.",
+-      "also": "Posts and advertising use the same app at Meta, so advertising on Facebook and Instagram stops too."
++      "also": "Posts and advertising use the same app at Meta, so everything your company connected there with it stops, advertising on Facebook and Instagram too."
+     },
+     "linkedin": {
+       "where": "In the privacy settings of the LinkedIn account that signed in, remove the access of this app.",
+diff --git a/packages/server/test/posts/channels.test.ts b/packages/server/test/posts/channels.test.ts
+index d4afc73532..11001c27b9 100644
+--- a/packages/server/test/posts/channels.test.ts
++++ b/packages/server/test/posts/channels.test.ts
+@@ -375,6 +375,29 @@ describe('whose answer it is', () => {
+     else await expect(written).rejects.toMatchObject({ why });
+   });
+ 
++  it('another connection alone is `elsewhere`, and a channel that was turned as well is `moved`', async () => {
++    const [id, first, second] = [newId(), newId(), newId()];
++    const { query } = signedInAt(at(10));
++    const change = { before: [{ id, externalId: '1', status: 'active' as const, version: 3 }] };
++    const said = async (from: string | null | undefined, version: number) => {
++      const row = { id, external_id: '1', name: 'A', facts: {}, connection_id: second };
++      const rows = [{ ...row, parent_external_id: null, status: 'active', version }];
++      const tx = {
++        tenantId: newId(),
++        query: async (sql: string) => (sql.includes('external_id = $2') ? rows : query(sql)),
++      } as unknown as TenantWriteTx;
++      const account = asked().accounts.get('1') as never;
++      const more = { newId: newId(), limit: 10, actor: { userId: null }, from };
++      return putChannel(tx, asked(change), account, more as never).then(
++        ({ status }) => status,
++        ({ why }) => why,
++      );
++    };
++    for (const from of [second, undefined]) expect(await said(from, 3)).toBe('active');
++    for (const from of [first, null]) expect(await said(from, 3)).toBe('elsewhere');
++    for (const from of [first, second]) expect(await said(from, 4)).toBe('moved');
++  });
++
+   it('nothing is written of a list that is not whole, nor of an account it does not allow', async () => {
+     const query = vi.fn();
+     const tx = { tenantId: newId(), query } as unknown as TenantWriteTx;
+@@ -805,10 +828,12 @@ describe('with the database', () => {
+       const rows = (await channels(a, 'facebook')).filter((one) => one.external_id === id);
+       expect(rows).toHaveLength(1);
+       expect(rows[0]).toMatchObject({ status: 'active', version: 1 });
+-      // The sign-in the channel was taken off is gone, so a press on that one can come too late.
+-      for (const answer of answers) {
++      // The sign-in the channel was taken off is gone, so a press on that one can come too late. No press
++      // on the one that stays is refused, however often the channel changed hands meanwhile.
++      for (const [index, answer] of answers.entries()) {
++        const isOnTheOneLeft = two[index % 2]?.connectionId === rows[0]?.connection_id;
+         if (answer.kind === 'added') expect(answer.channelId).toBe(rows[0]?.id);
+-        else expect(['sign_in_again', 'not_answered']).toContain(answer.reason);
++        else expect([isOnTheOneLeft, answer.reason]).toEqual([false, 'sign_in_again']);
+       }
+       expect(answers.filter((one) => one.kind === 'added' && one.isNew)).toHaveLength(1);
+       const signIn = await readOAuthStatus(a.db, String(rows[0]?.connection_id));
+diff --git a/packages/server/test/posts/remove.test.ts b/packages/server/test/posts/remove.test.ts
+index d55d98d805..bb30abfc7e 100644
+--- a/packages/server/test/posts/remove.test.ts
++++ b/packages/server/test/posts/remove.test.ts
+@@ -799,6 +799,29 @@ describe('with the database', () => {
+     expect(await connectionIds()).toEqual([first, third].sort());
+   });
+ 
++  it('a channel that goes from hand to hand: the press is not refused, and Google is asked once', async () => {
++    const { channelId, externalId } = await placeOn();
++    const others = [await signedIn('google_social'), await signedIn('google_social')];
++    const mine = await signedIn('google_social');
++    places = [externalId];
++    let turns = 0;
++    setPostSeamsForTests({
++      beforeAnswer: async () => {
++        turns += 1;
++        if (turns > 5) return;
++        // The last time it is on this very sign-in already, as after a second press of the same person.
++        const next = turns === 5 ? mine : others[turns % 2];
++        await changeChannel(t, channelId, `connection_id = '${next}'`);
++      },
++    });
++    expect(await adding(mine, externalId)).toMatchObject({ kind: 'added', channelId });
++    expect(turns).toBe(6);
++    expect((await channelRow(channelId)).connection_id).toBe(mine);
++    expect(world.api.filter((req) => req.path.endsWith('/locations'))).toHaveLength(1);
++    // Nothing was taken by this change, so nothing of the others is gone.
++    expect(await connectionIds()).toEqual(expect.arrayContaining([...others, mine]));
++  });
++
+   // ---------- a sign-in without a channel ----------
+ 
+   it('a sign-in without a channel, finished or not: gone', async () => {
+@@ -981,6 +1004,35 @@ describe('with the database', () => {
+     });
+   });
+ 
++  it('the vendor is asked when everything is committed, and nothing is locked', async () => {
++    const seen: unknown[] = [];
++    let about = { connectionId: '', channelId: '' };
++    const gate = world.gate();
++    setEgressForTests({
++      check: (url, policy) => gate.check(url, policy),
++      request: async (req, policy) => {
++        if (req.url.endsWith('/revoke')) {
++          const [row] = await inTenant(
++            t,
++            'select status, connection_id from tenant.post_channels where id = $1::uuid for update nowait',
++            [about.channelId],
++          );
++          seen.push([await isThere(about.connectionId), row?.status, row?.connection_id]);
++        }
++        return gate.request(req, policy);
++      },
++    });
++    about = await placeOn();
++    await removing(about.channelId);
++    about = await placeOn();
++    await removeAndRevoke(t.db, t.actor, about.connectionId);
++    expect(seen).toEqual([
++      [false, 'removed', null],
++      [false, 'sign_in_again', null],
++    ]);
++    expect(revokes).toEqual(['anna', 'anna']);
++  });
++
+   it('a renewal is on its way: asked for all the same, and never `ok`', async () => {
+     const { connectionId, channelId } = await placeOn();
+     expect(await claimRefreshLease(t.db, t.actor, connectionId, googleSocial)).not.toBeNull();
+@@ -1106,6 +1158,57 @@ describe('with the database', () => {
+       2 * LONG,
+     );
+ 
++    it(
++      'the last two channels of a sign-in removed: it goes with one of them, and is revoked once',
++      async () => {
++        for (let round = 0; round < ROUNDS; round += 1) {
++          await forgetAll();
++          const { connectionId, channelId } = await placeOn();
++          const second = await plantChannel(t, newPlace(), connectionId, 'paused');
++          const answers = await atOnce(removing(channelId, 1), removing(second, 1));
++          const ends = answers.map((answer) => (answer as { signIn: string }).signIn);
++          expect(ends.sort()).toEqual(['gone', 'kept']);
++          expect(await connectionIds()).toEqual([]);
++          expect(revokes).toEqual(['anna']);
++        }
++      },
++      2 * LONG,
++    );
++
++    it(
++      'two sign-ins of one person removed: neither is revoked while the other is there',
++      async () => {
++        for (let round = 0; round < ROUNDS; round += 1) {
++          await forgetAll();
++          const one = await signedIn('google_social', { person: 'one' });
++          const two = await signedIn('google_ads', { person: 'two' });
++          /** Whose grant was ended, and which connections there were right before. */
++          const ended: [person: string | null | undefined, there: string[]][] = [];
++          const gate = world.gate();
++          setEgressForTests({
++            check: (url, policy) => gate.check(url, policy),
++            request: async (req, policy) => {
++              const isRevoke = req.url.endsWith('/revoke');
++              const there = isRevoke
++                ? [...(await connectionIds()), ...(await connectionIds('google_ads'))]
++                : [];
++              const answer = await gate.request(req, policy);
++              if (isRevoke) ended.push([revokes.at(-1), there]);
++              return answer;
++            },
++          });
++          await atOnce(takingAway(one), removeAndRevoke(t.db, t.actor, two));
++          expect([await isThere(one), await isThere(two)]).toEqual([false, false]);
++          // `google_ads` is asked about before its own row goes, posting's after.
++          expect(ended.length).toBeLessThan(2);
++          for (const [person, there] of ended) {
++            expect([person, there]).toEqual(person === 'one' ? ['one', []] : ['two', [two]]);
++          }
++        }
++      },
++      2 * LONG,
++    );
++
+     it(
+       'a channel goes to two others at once: one of the two is left, and nothing else',
+       async () => {
 -- 
 2.43.0
 
