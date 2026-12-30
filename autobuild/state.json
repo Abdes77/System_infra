@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-30T11:05:59Z",
   "runner": "01Mqro985C4dLXpKpVfBjo52",
   "lean": true,
@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "d6c4fd49ea9ba38b5caa14545ef5f9aea023e991",
-    "issued": false,
-    "issued_at": "2026-12-30T17:55:09Z",
+    "issued": true,
+    "issued_at": "2026-12-30T18:35:00Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "dbef78ca3e2adccb1148ed1ce50ad3b8e5988f0e"
   },
   "steps": {
     "TIMPVWS01": {
@@ -106,5 +107,6 @@
     "TIMPVWS08"
   ],
   "watchdog": "trig_01LW1pg1qJXqeQMwAccKWZBY",
-  "runner_started_at": "2026-12-30T11:06:13Z"
+  "runner_started_at": "2026-12-30T11:06:13Z",
+  "reason": "rest until Tuesday 5 January 21:03 UTC; the chain session wakes this track"
 }
