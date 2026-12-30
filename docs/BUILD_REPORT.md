@@ -84,7 +84,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
-| kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06") |
+| kpi:k1 | `pnpm kpi:k1` | pass | 221 | 30 December 2026, closing of track T20D on main 13d894911: 0 leaks of 4,678 cases, the reading of `docs/acceptance/suites.json` of 2026-12-30T00:44:50.539Z. Before it: main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06"). 29 December 2026 (T20DS07), the reading of the acceptance run of track T20D of 2026-12-29T22:12:44Z: pass, 227.3 s; `suites.json` keeps main's entry |
 | kpi:k1 | `pnpm kpi:k1` | pass | 257.4 | K1: 0 leaks of 3384 cases; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b); the older rows of this id below stay |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | fail | 570 | main's own record of 23 December 2026 in `docs/acceptance/suites.json`, not run by track TS6C (finding TS6C-14-1); the older row of this id below stays |
 | signin:takeover | `pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts` | pass | 17.6 | account takeover and passkeys; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b) |
@@ -116,7 +116,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | rehearse:restore | `pnpm rehearse:restore` | pass | 48.5 | dump, restore as a copy, compare row counts, export and delete one tenant (R52); 29 December 2026 |
 | rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240 | the closing of TWS5, 2026-12-25T03:04:37Z, on main fccd63fb6: stopped on the runner's 240 s limit, not passed; run directly with `--gate` right after, 0 leaks of 3,858 cases in 260 s. Before it: pass, 191.2 s, the reading of `docs/acceptance/suites.json` of 2026-12-23T23:22:43Z. The reading before it, of 2026-12-23T12:41:19Z at the closing of TKNW2, was ended by the runner's 240 s limit without a result; run directly afterwards it passed, 0 leaks of 2,548 cases (TKNW2-09-5) |
-| kpi:k2 | `pnpm kpi:k2` | fail | 100.1 | main's entry of `docs/acceptance/suites.json` (2026-12-29T16:31:55Z, bundle 10), kept at the merge of 217c2c8a into track TS7B: stopped at its limit of 100 s, no result; not measured again at this merge. The older rows of this id below stay |
+| kpi:k2 | `pnpm kpi:k2` | pass | 66.4 | 30 December 2026, closing of track T20D on main 13d894911: 26,275 of 26,275 matrix cases, the reading of `docs/acceptance/suites.json` of 2026-12-30T00:45:56.917Z. Before it: main's entry of `docs/acceptance/suites.json` (2026-12-29T16:31:55Z, bundle 10), kept at the merge of 217c2c8a into track TS7B: stopped at its limit of 100 s, no result; not measured again at this merge. The older rows of this id below stay |
 | kpi:k2 | `pnpm kpi:k2` | pass | 90.8 | the closing of TWS5, 2026-12-25T03:06:08Z, on main fccd63fb6: 23,830 of 23,830. In the acceptance of TWS5 (2026-12-24T21:52:10Z) it was stopped on the runner's 100 s limit and not passed; run directly right after, 19,584 of 19,584 in 138 s |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240 | track TS9C (TS9CS11, 25 December 2026): ended on its limit of 240 s with no failing test; `pnpm kpi:k1 --gate` run to its end took 250 s with 0 leaks (finding TS9C-11-1) |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1 and KX2 (track T13C), the stand-in: reading of `docs/acceptance/suites.json` of 2026-12-22T06:30:20Z (main's entry, which had no row; added by TKNW2S10) |
@@ -9488,3 +9488,54 @@ AI texts (TIP11), the unit's screens, which must ask the pack whether a field is
 (a step of its own). Known limits: what `looksLikeAddress` does not see (`docs/DECISIONS.md`, `TIP1S03` and
 `TIP1S11`), and what the format cannot say: equipment and options per class, words per class, names of headings,
 the Swedish mil.
+
+## Final build, track T20D
+
+Public links: a member shares one record through a portal role and a page, and gets an address that opens it
+read-only, without a sign-in, until a date. Built: the table `tenant.portal_links`; `portalLinks.options`,
+`create`, `list`, `revoke`; `portal.linkOpen` and the link path of the portal API; the narrowing of a role's
+policy to one record; the configuration a link is told; three rate limits, two ceilings and the end of links with
+their creator. No screen (track TUI23). "Public links (track T20D)" in `docs/ARCHITECTURE.md` describes the code,
+`docs/RUNBOOK.md` the operation, `docs/THREAT_MODEL.md` the attacks and residual risks. Readings are of 29
+December 2026 (T20DS06, `autobuild/kpi.json`, `docs/acceptance/`). Start is main 5067f0a7: K3 measured in turn on
+this machine, K5 to K7 read on it, K1, K2, K4 and the browser suites as main had them recorded.
+Since 30 December 2026 those two hold this track's readings on the merged tree (below the table); the readings of 29
+December stay in `docs/KPI_LOG.md`, the two browser runs of that day in the git history (3854c6588).
+
+| KPI or suite | Target | Start | Reading | Verdict |
+| --- | --- | --- | --- | --- |
+| KP4 end of a link | 0 requests answered after expiry or revocation, 0 writes | not measured (new) | 0 and 0, 3 cases of `links.test.ts` | pass |
+| K1 isolation leaks | 0 leaks over >= 40 cases | 0 of 4,280 | 0 of 4,561; tenant tables 156 of 156, procedures 354 of 354, jobs 77 of 77; suite 227.3 s | pass |
+| K2 permission matrix | 100 % of >= 500 | 23,904 of 23,904 | 26,113 of 26,113 | pass |
+| K3 list p95 / grouped total | 300 / 1000 ms | medians of 3: 38.3 / 672.4 ms | medians of 3: 37.1 / 671.7 ms (ratio 0.999); single reading 39.6 / 689.4 ms | pass, not worse |
+| K4 upgrade under load | 0 failed of >= 5000; 0 jobs lost or twice | 0 of 5,591 | 0 of 5,104; 0 lost, 0 twice; `2001_portal_links.sql` applied under load | pass |
+| K5 signup / provisioning | 60 s / 5 s; not worse | 6.03 / 2.81 s | 7.62 / 1.36 s, inside the gate's allowance of x1.5 + 1 s | pass |
+| K6 navigation p95 / shell | 150 ms / 350 kB; shell not worse by more than 0.5 kB | 72 ms / 344.24 kB | 88.8 ms / 344.23 kB | pass |
+| K7 fixtures | 100 %; not worse | 70 of 70 | 70 of 70 | pass |
+| test:e2e | all pass, none skipped | main's record: stopped at 2,400 s | 234 passed, 0 failed, 0 skipped, 2,076.8 s | pass |
+| test:a11y | all pass, none skipped | 37 passed | 45 passed, 0 failed, 0 skipped, 379.5 s | pass |
+
+**After the closing merge of main 13d894911** (30 December 2026, `pnpm accept:run --strict`, all pass): K1 0 of
+4,678; K2 26,275 of 26,275; K3 25.7 / 488 ms; K4 0 failed of 5,107; K5 5.38 / 0.98 s; K6 84.3 ms / 344.86 kB; K7 70
+of 70; `test:a11y` in 373.8 s.
+
+**Suite missed on time:** `kpi:k1:selftest` was stopped at its limit of 300 s; its complete run alone passed in
+529 s (missed on time, complete run passed). No limit was raised.
+
+**Verify.** The acceptance step did not run the unsharded `pnpm verify`; its gate ran the parts, and the step is
+recorded done: typecheck, lint, check and the test phase in the eight shards GitHub uses. The last unsharded runs
+were in T20DS05: exit 0 in 5,406 s (build) and in 5,949 s (review, on the tree one test case before the final
+one). The unsharded run on the final tree is made at the closing of the track. No suite `portal:links` was added
+to `tools/accept/suites.json` (the core time budget is full); `links.test.ts` runs in every `pnpm verify`.
+
+**Deviations from the design** (`docs/DECISIONS.md`, "Final build, track T20D"): another type than the linked one
+stays readable only where it is tied to the record, so labels of untied types disappear; `portalLinks.options`
+and the `suspended` state were added; `revoke` is `core` and lock-exempt; the token stands behind `#`; the
+contract clause is `permissions.md` §5.9; a rule at the very bound of the store opens no link. The screens of
+design 4.7 and 4.8 are track TUI23's.
+
+**Not verified:** the limits and links against a deployed portal (no hosting account here); a browser (there is no
+screen); a second process's 30 s delay of features and limits; links of 5,000 real tenants (measured on one table
+of 1,000,000 rows). Open findings: `autobuild/FINDINGS.md`, T20D-F2 to F6, F8 and F9.
+
+Deploy: migration tenant 2001 (additive); no variable, no start-up check, no online step.
