@@ -12,6 +12,8 @@ export interface PickerField {
   type: FieldTypeKey;
   name: LocalizedText;
   options?: ReadonlyArray<{ id: string; label?: LocalizedText }> | undefined;
+  /** `reference`: the record type the value points to. */
+  targetTypeId?: string | undefined;
 }
 /** A record type with its fields (a `ResolvedRecordType` fits). */
 export interface PickerRecordType {

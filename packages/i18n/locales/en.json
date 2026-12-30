@@ -1720,6 +1720,15 @@
         "title": "{{name}} (e-mail)",
         "titleNone": "E-mail",
         "body": "Write your message here."
+      },
+      "report": {
+        "menu": "Report page",
+        "about": "A page that counts records by one field over a period.",
+        "title": "{{name}} (report)",
+        "titleNone": "Report",
+        "body": "Choose a period to see the figures.",
+        "addToMenu": "Add to the menu",
+        "notInMenu": "You can add it to the menu later, under the tab Navigation."
       }
     }
   },

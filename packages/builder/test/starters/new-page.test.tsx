@@ -104,6 +104,49 @@ describe('the menu "New page"', () => {
     });
   });
 
+  it('offers the report page only with the feature `reports.pages`', async () => {
+    const { host } = await open(['print.emails', 'reports.export']);
+    await key(trigger(host), 'Enter');
+    expect(items().map((i) => i.textContent)).toEqual(['E-mail template']);
+  });
+
+  it.each([
+    ['on', true, 1],
+    ['off', false, 0],
+  ])('adds a report page with "Add to the menu" %s', async (_, ticked, inMenu) => {
+    const { host, source } = await open(['reports.pages', 'reports.export']);
+    await choose(host, 'report');
+    const tick = () => dialog()?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    expect(tick()?.checked).toBe(true);
+    expect(tick()?.labels?.[0]?.textContent).toBe('Add to the menu');
+    const later = 'You can add it to the menu later, under the tab Navigation.';
+    expect(dialog()?.textContent).not.toContain(later);
+    if (!ticked) {
+      await click(tick());
+      expect(dialog()?.textContent).toContain(later);
+      const said = tick()?.getAttribute('aria-describedby') ?? '';
+      expect(document.getElementById(said)?.textContent).toBe(later);
+    }
+    await setValue(typeSelect(), DEAL);
+    await create();
+    await waitFor(() => dialog() === null);
+    // One change to the draft: the page and its item together, or neither.
+    expect(source.calls).toHaveLength(1);
+    expect(current(host)).toBe('Deal (report)');
+    expect(source.live().filter((o) => o.kind === 'nav_item')).toHaveLength(inMenu);
+    const tree = [...host.querySelectorAll('[data-slot="block-row"]')].map((r) =>
+      r.getAttribute('data-block-type'),
+    );
+    expect(tree).toEqual(['text', 'report.params', 'report.table', 'report.export']);
+    expect(host.textContent).not.toContain('cannot be shown');
+  });
+
+  it('asks a template nothing about the menu', async () => {
+    const { host } = await open(['print.emails']);
+    await choose(host, 'email');
+    expect(dialog()?.querySelector('input[type="checkbox"]')).toBeNull();
+  });
+
   it('says so when there is no record type for a print template', async () => {
     const source = memorySource();
     const load = source.load;

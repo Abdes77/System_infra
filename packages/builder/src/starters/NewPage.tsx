@@ -105,10 +105,12 @@ interface StarterFormProps {
 
 function StarterForm({ starter, sending, onDone }: StarterFormProps) {
   const { t, i18n } = useTranslation('builder');
-  const { store, registry, setPageId } = useBuilder();
+  const { store, registry, setPageId, features } = useBuilder();
   const prefix = useKeyPrefix();
   const typeFieldId = useId();
   const messageId = useId();
+  const menuId = useId();
+  const [toMenu, setToMenu] = useState(true);
   const [typeId, setTypeId] = useState<string | undefined>();
   const [missing, setMissing] = useState(false);
   const [refused, setRefused] = useState(false);
@@ -140,6 +142,8 @@ function StarterForm({ starter, sending, onDone }: StarterFormProps) {
       prefix,
       registry,
       objects: store.objects,
+      features,
+      toMenu,
     });
     sending.current = true;
     setBusy(true);
@@ -182,6 +186,25 @@ function StarterForm({ starter, sending, onDone }: StarterFormProps) {
               }}
             />
           </FormLookupsProvider>
+        </div>
+      ) : null}
+      {starter.menu && !impossible ? (
+        <div className="flex flex-col gap-1">
+          <label className="flex min-h-9 items-center gap-2 text-sm max-sm:min-h-11">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              checked={toMenu}
+              aria-describedby={toMenu ? undefined : menuId}
+              onChange={(e) => setToMenu(e.target.checked)}
+            />
+            {t(`starters.${starter.key}.addToMenu`)}
+          </label>
+          {toMenu ? null : (
+            <p id={menuId} role="status" className="text-sm text-muted-foreground">
+              {t(`starters.${starter.key}.notInMenu`)}
+            </p>
+          )}
         </div>
       ) : null}
       {refused && store.error ? (

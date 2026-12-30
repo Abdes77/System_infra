@@ -19,6 +19,7 @@ export function lookupsOf(objects: readonly LiveObject[]): FormLookups {
                   type: f.body.type,
                   name: f.body.name,
                   options: f.body.options,
+                  targetTypeId: f.body.targetTypeId,
                 })),
             },
           ]

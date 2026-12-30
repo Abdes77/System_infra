@@ -20,6 +20,7 @@ import {
   TypeScopeProvider,
   useErrors,
   useFieldTypes,
+  useLookups,
   usePlaceScope,
   useTypeScope,
 } from './context.tsx';
@@ -35,6 +36,8 @@ import {
   PagePicker,
   RecordPanelListPicker,
   RecordTypePicker,
+  reachedType,
+  ViaPicker,
 } from './pickers.tsx';
 import {
   defaultValueOf,
@@ -60,6 +63,8 @@ export const STANDARD_FIELD_TYPES: Readonly<Record<string, readonly FieldTypeKey
   columnFieldId: ['choice'],
   sumFieldId: ['money'],
   measureField: ['number', 'money'],
+  // The parameter bar leaves out a choice whose field has no options.
+  'records:report.params.settings.items.fieldId': ['choice', 'multiChoice'],
 };
 
 export interface SettingsFormProps {
@@ -311,6 +316,19 @@ function Node(props: NodeProps) {
       break;
     case 'fieldList': {
       composite = true;
+      if (labelTail(schema) === 'via') {
+        control = (
+          <ViaPicker
+            label={label}
+            errors={errors}
+            value={Array.isArray(value) ? (value as string[]) : []}
+            // No step is no member, as the settings are stored.
+            onChange={(v) => onChange(v.length === 0 && !required ? undefined : v)}
+            {...(typeof schema.maxItems === 'number' ? { max: schema.maxItems } : {})}
+          />
+        );
+        break;
+      }
       const items =
         widgetOf(schema) === 'fieldList' && typeOf(schema) === 'array'
           ? itemsOf(schema)
@@ -398,7 +416,7 @@ function Node(props: NodeProps) {
           items={Array.isArray(value) ? value : []}
           onChange={onChange}
           makeItem={() => defaultValueOf(items)}
-          wrap={widgetOf(items) === 'union'}
+          wrap={widgetOf(items) === 'union' || widgetOf(items) === 'object'}
           {...(typeof schema.minItems === 'number' ? { min: schema.minItems } : {})}
           {...(typeof schema.maxItems === 'number' ? { max: schema.maxItems } : {})}
           renderItem={(item, i, onItem) => (
@@ -432,6 +450,28 @@ function Node(props: NodeProps) {
   );
 }
 
+/**
+ * The field of an object that goes through references (`via` beside `fieldId`) is one of the type
+ * those reach, not of the type around the form.
+ */
+function ThroughScope({
+  name,
+  of,
+  via,
+  children,
+}: {
+  name: string;
+  of: ReturnType<typeof propertiesOf>;
+  via: unknown;
+  children: ReactNode;
+}) {
+  const scope = useTypeScope();
+  const { recordTypes } = useLookups();
+  if (name !== 'fieldId' || !of.some((p) => p.name === 'via')) return children;
+  const reached = reachedType(recordTypes, scope, Array.isArray(via) ? (via as string[]) : []);
+  return <TypeScopeProvider value={reached}>{children}</TypeScopeProvider>;
+}
+
 /** The editors of an object's properties; the type and the place it names hold for those inside. */
 function Members({
   of,
@@ -446,20 +486,21 @@ function Members({
     <PlaceScopeProvider value={typeof own.on === 'string' ? own.on : placeScope}>
       <TypeScopeProvider value={typeof own.typeId === 'string' ? own.typeId : typeScope}>
         {of.map((p) => (
-          <Node
-            key={p.name}
-            schema={p.schema}
-            name={p.name}
-            path={[...path, p.name]}
-            value={own[p.name]}
-            required={p.required}
-            onChange={(v) => {
-              const next = { ...own };
-              if (v === undefined) delete next[p.name];
-              else next[p.name] = v;
-              onChange(next);
-            }}
-          />
+          <ThroughScope key={p.name} name={p.name} of={of} via={own.via}>
+            <Node
+              schema={p.schema}
+              name={p.name}
+              path={[...path, p.name]}
+              value={own[p.name]}
+              required={p.required}
+              onChange={(v) => {
+                const next = { ...own };
+                if (v === undefined) delete next[p.name];
+                else next[p.name] = v;
+                onChange(next);
+              }}
+            />
+          </ThroughScope>
         ))}
       </TypeScopeProvider>
     </PlaceScopeProvider>
@@ -583,20 +624,21 @@ export function SettingsForm({
   const fields = (
     <TypeScopeProvider value={typeof value.typeId === 'string' ? value.typeId : outer}>
       {propertiesOf(schema).map((p) => (
-        <Node
-          key={p.name}
-          schema={p.schema}
-          name={p.name}
-          path={[p.name]}
-          value={value[p.name]}
-          required={p.required}
-          onChange={(v) => {
-            const next = { ...value };
-            if (v === undefined) delete next[p.name];
-            else next[p.name] = v;
-            onChange(next, { valid: def.settings.safeParse(next).success });
-          }}
-        />
+        <ThroughScope key={p.name} name={p.name} of={propertiesOf(schema)} via={value.via}>
+          <Node
+            schema={p.schema}
+            name={p.name}
+            path={[p.name]}
+            value={value[p.name]}
+            required={p.required}
+            onChange={(v) => {
+              const next = { ...value };
+              if (v === undefined) delete next[p.name];
+              else next[p.name] = v;
+              onChange(next, { valid: def.settings.safeParse(next).success });
+            }}
+          />
+        </ThroughScope>
       ))}
     </TypeScopeProvider>
   );

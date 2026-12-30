@@ -36,6 +36,7 @@ function run(
     prefix: more.prefix ?? 'x_',
     registry: blocks,
     objects,
+    features: ['reports.pages', 'reports.export'],
   });
   return { ...made, source };
 }
@@ -68,10 +69,11 @@ function validates(body: PageBody): void {
 }
 
 describe('the starters', () => {
-  it('are the print template and the e-mail template, each with its feature', () => {
+  it('are the two templates and the report page, each with its feature', () => {
     expect(starters.map((s) => [s.key, s.feature, s.needsType])).toEqual([
       ['print', 'print.templates', 'yes'],
       ['email', 'print.emails', 'optional'],
+      ['report', 'reports.pages', 'yes'],
     ]);
   });
 
@@ -149,11 +151,13 @@ describe('the starters', () => {
         prefix: 'x_',
         registry: blocks,
         objects: source.live(),
+        features: ['reports.pages'],
+        toMenu: true,
       });
       await source.apply(await source.load(), ops);
     }
     const pages = source.live().filter((o) => o.kind === 'page' && o.key !== 'home');
-    expect(pages).toHaveLength(2);
+    expect(pages).toHaveLength(3);
     for (const page of pages) {
       expect(page.key).toMatch(KEY_PATTERN);
       expect((page.body as PageBody).title.en).toHaveLength(TEXT_MAX);

@@ -1,6 +1,7 @@
 export {
   emailTemplate,
   printTemplate,
+  reportPage,
   type Starter,
   type StarterInput,
   starters,

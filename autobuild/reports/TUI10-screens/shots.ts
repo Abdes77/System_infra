@@ -260,4 +260,16 @@ export const shots: Record<string, Shot> = {
       await panel.evaluate((el) => el.scrollIntoView());
     },
   },
+  // The starter "Report page": its dialog with the record type chosen; nothing is added.
+  'builder-report': {
+    user: 'admin@gallery.test',
+    open: async (page, host) => {
+      await page.goto(`http://${host}/builder`);
+      await page.getByRole('button', { name: 'New page', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Report page' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('combobox', { name: 'Record type' }).selectOption({ label: 'Item' });
+      await expect(dialog.getByRole('checkbox', { name: 'Add to the menu' })).toBeChecked();
+    },
+  },
 };
