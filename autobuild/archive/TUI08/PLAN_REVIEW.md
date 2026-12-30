@@ -1,82 +1,86 @@
-# Review of the plan of TUI16
+# TUI08 · Plan review: what became of each finding
 
-Planned on 24 December 2026 by one agent (Opus, high) against the branch at `4dc8235d3`. Three critics (Opus, high, read-only) read the
-spec, the plan, the briefs and `steps/tui16-checks.mjs`; the planning agent applied their findings the same day. One round.
-The findings below are in the critics' order; the step numbers are those of the plan as it is now (16 steps; the first version had 13).
+Three critics read the plan on 23 December 2026: completeness (C), cost (K), step design (S); their texts are in `autobuild/specs/TUI08/review/`. Each finding was checked against the code first. Where findings met, the chain session's decisions hold.
+**Applied: all 44, five of them in another form than the critic proposed** (K1, K3, K13, S9, S14; marked "applied, differently"). No finding was found to be wrong. No test, suite or server was run for this review; every gate command was parsed, and the new checks were tried on made-up reports.
 
-## The validator
+"SPEC" is `autobuild/SPEC.md` (the same file as `autobuild/specs/TUI08/SPEC.md`); S01 and so on are the briefs `autobuild/steps/TUI08S01.md` and so on, with their checks in `autobuild/plan.json`.
 
-`node autobuild/ab.mjs validate`: 16 steps, 0 errors, 1 warning:
-"the last step should be kind accept (final KPI readings, end-to-end run, build report)". Answer: the documents come after the
-acceptance, because they state its readings; `autobuild/CHAIN.md`, "A track session, step by step", step 3, orders it so.
+## Completeness
 
-## Rules for the session
+| Id | Result | Where, and what the code says |
+| --- | --- | --- |
+| C1 | applied | SPEC QU08.3; S06 (`signupLink(code, planKey, location)`), S14 (`planKey` is sent; test on a plan that is not the default), S16 (the offer stands on a fixture plan). `trial_offer_resolve` needs `plan_key = p_plan_key` (0642) |
+| C2 | applied | SPEC QU08.4, QU08.10, section 5; S07b (`restrictedAt` not null), S12 (`readOnlyAt` not null); the trial with a card is a named case in both component tests (0641: `restricted_at` stays null for it) |
+| C3 | applied | SPEC QU08.9 "Stopping", default 2; S12 (what the payment page may be said to do), S13, S17 (`Deploy:` names the portal setting), S18 (operator's line in docs/HUMAN_TODO.md, the deviation in BUILD_REPORT). **Stopping alone does not exist** in the server and is listed as missing. No server change |
+| C4 | applied | SPEC section 1 (plan versions and kept prices stay with TOF2) and QU08.1; S05 asks before features, limits, seats, policy, visibility and status while workspaces are on the plan. Consequence: `e2e/admin/plans.spec.ts` switches a feature of the live plan `standard`, so S05 owns the one click that answers the question and runs that file in its gate |
+| C5 | applied | SPEC table of QU08.9 (new row); S12, with a named case (`createPortalLink` throws `no_customer`, the handler answers `NOT_FOUND`) |
+| C6 | applied | SPEC QU08.5; S07b: a reason for every change, `stageAfter` decides whether to ask once more, both tested |
+| C7 | applied | SPEC QU08.12, section 6; S15 keeps a small stand-in without a price, S16b registers `soldApart` and removes it, S17 and S18 report the cost as not proven until then; QU08.12 in plan.json no longer claims it |
+| C8 | applied | SPEC section 6; S16b: `/billing` stays in `router.tsx`, only its entry is registered, `settings.modules.$module.tsx` exports `entry`; tests with an ordinary member and a locked workspace |
+| C9 | applied | SPEC section 5; S18 writes three rows to `autobuild/FABLE_OWED.md` (S01, S12, S13) and a check looks for them; the opus reviews run at once |
+| C10 | applied | SPEC QU08.11 and section 5 (left to TOF1); S14: one fixed sentence on the unpaid end, no number of days; sign-up server code untouched |
+| C11 | applied | SPEC QU08.10; S12 (sentence and test), S13 (the same sentence at "Continue to payment") |
+| C12 | applied | SPEC QU08.11; S14: `sessionStorage`, tested with exactly `/signup?cancelled=1` |
+| C13 | applied | SPEC QU08.5; S07a: the question has both sentences, tested |
+| C14 | applied | SPEC sources; S18's list of rows to strike (T09FS11, the row on the staff plan tab) |
 
-- **"The strongest model" means `opus` for this track.** `ORCHESTRATOR.md` names it for the rewriting of a plan or a brief (rescue, milestone
-  refresh); `COORDINATION.md` section 13 gives planning to Opus at high. `fable` is not in `models`; it comes in only for the review of
-  TUI16S13, by `node autobuild/steps/tui16-checks.mjs fable in`, and goes out after it by `fable out`, each followed by
-  `node autobuild/ab.mjs replan`. The report of TUI16S12 ends with how to decide, the report of TUI16S13 with how to go back.
-- **`max_attempts` is 3**: the third attempt of a Sonnet step runs on Opus, the third of an Opus step on Opus. While `fable` is in, it is 2.
-- **Deviation, for the keeper of the tooling**: section 13 puts a step that failed once on Opus at high. `ab.mjs` (`ladder`) gives the second
-  attempt of a Sonnet step to Sonnet at high and only the third to Opus. A track may not change `ab.mjs`; nothing is added to work around it.
-- **Product code after the independent review and its repairs** (a red acceptance, a merge of main): a step `TUI16S14b` (kind harden, Opus at
-  high, an Opus review of its own) before the acceptance, which is planned again as `TUI16S15a` with its own id in its checks; or, at closing, an agent
-  that did not see the change reads it, and here stands a line that begins `TUI16 code reviewed again up to:` with the commit.
-- **A dropped review** (`state.json`): a step that reviews those commits again, and here a line `<step> reviewed again in <new step>`.
-- The kind `integrate` of TUI16S08, S11, S12 and S13 has one effect: the run pauses after them and the session reads "Plan changes needed".
+## Cost
 
-## Critic 1: completeness and architecture
+| Id | Result | Where |
+| --- | --- | --- |
+| K1 | applied, differently | By decision the gate accepts `Verify: exit 0`, or the line on time limits alone with its line in DECISIONS, with the one addition for `files.test.ts` that the chain session ruled. The form "known reds of the baseline" is gone everywhere. The check refuses any other form (tried on seven samples) |
+| K2 | applied | S17: one noted second run after a red on time only, then `BLOCKED`. No repair step was added: main 84d043c3 repaired `window.test.ts` (3 of 3 alone since), and the chain session ruled on `files.test.ts` for step gates. **The risk stays**: that file's 1 s bound can still turn the acceptance red, and there it does not count as passed |
+| K3 | applied, differently | By decision steps land one at a time and may be pre-built; SPEC section 10 has the rule and the pairs, line 5 of each brief names them |
+| K4 | applied | S03, S07a, S07b, S12, S13, S14 on sonnet at medium. S03: every text, code and control is now written out, so no decision is open. S04 stays on opus as the exemplar |
+| K5 | applied | S16: the workspace recipe (fixture plan, `POST /mock/prices`, the signer is the billing user); SPEC section 8 has the row "customer workspace" |
+| K6 | applied | First reading by the chain session (`facts/baseline.md`); second in S10, with a line the gate looks for |
+| K7 | applied | S17 and the KPIs of plan.json: `accept:run --strict` with the limits of `suites.json`; `--gate` only for a suite that was stopped on time, which stays recorded as not met; verify over 1,000 s is reported as missed |
+| K8 | applied | S16c (pictures, sonnet) before S17; S17 runs the verify first |
+| K9 | applied | `ab.mjs` runs a step's checks again after the review, so it is a check: when code differs from the commit of the build, the review report needs the `Verify:` line. Also in the gate note of each brief |
+| K10 | applied | S04 writes `e2e/plan-pages.ts` and the policies part of the staff journey, with its own limit (15 s, since order 112: 12 s) |
+| K11 | applied | S04, S10, S16: `test.setTimeout(120_000)`, one `test.step` per screen that prints its seconds |
+| K12 | applied, then cut by order 112 (below) | SPEC section 8: number and state of every scan; the two pages that `plans.spec.ts` scans at desktop are scanned at phone width only |
+| K13 | applied, differently | By decision the move is its own step **after** the browser step (S16b), not before it |
+| K14 | applied | S10: passes once, alone; every made name uses `unique()` |
+| K15 | applied | The fixed closing block in every gate note, looked for by the gate; S10, S16, S17 and S18 read only those blocks |
 
-1. MUST, the card can hide a value (`multiReference`, `attachment`) beside Confirm: applied. S06 `useValueWords` covers every field type; S09 `complete` needs words that say exactly which; a table over all types in both.
-2. MUST, raw ids shown: applied. S06: names resolved or "Not available", never an id; tests with an unreadable reference, an `orgUnit`, a `legalEntity`.
-3. MUST, `reread` races with `converse`: applied. S04: merge by `seq`, pending and failed questions survive, tests for both orders.
-4. MUST, a confirmed update says "No change": applied. S09: a confirmed card shows only what was set; test after the record was read again.
-5. MUST, the hand-over to TUI01: applied. `place: 'user'`; the block needs no open page (`useRecordTypes`, S03; test in S04), so the Ask panel needs no wrapping; `OwnPage` is dropped, `/chat` has its own `h1` and the block none; S16 looks how far TUI01 is and writes the hand-over.
-6. MUST, an error in the builder's preview: applied. S04 `notKept()`, S05 calls it; test "a preview shows no list and no error".
-7. SHOULD, answers without parts: applied. S04 reads again, then explains; test.
-8. SHOULD, opening a record destroys the conversation: applied. S03: from the drawer into a window, else into the drawer; test.
-9. SHOULD, Confirm after a certain refusal: applied. S10: "Ask again" is the main button as soon as the change is seen. Confirm stays as the plain button there, because the first row may have been an old one from the cache; after a conflict it is gone.
-10. SHOULD, a filtered chart: applied. S07: a note without naming the filter; test.
-11. SHOULD, "no byte of the first load": applied. The claim is about code (spec, corrections 7); S15 records the growth of `en.json`; S16 says it so.
-12. SHOULD, missing pictures: applied. S12 has 26 names, `card-begun`, `card-incomplete`, `conversation-gone`, `conversation-failed`, `list-failed` and `not-kept` among them.
-13. SHOULD, "shows its run" closed without being built: applied. S16: the row names TUI04 as open; also under `For the chain session:`.
-14. SHOULD, keys switched on in the shared `gallery`: applied. S02 seeds a workspace of the track's own, `fjord`; `gallery` is untouched.
+## Step design
 
-## Critic 2: step design
+| Id | Result | Where |
+| --- | --- | --- |
+| S1 | applied | S07b: the exact instant to the millisecond, today's texts stay, no `expect` line changes except its locator; SPEC QU08.5 and section 3 |
+| S2 | applied | Checks: `overrides.spec.ts` in S07b, `nonpayment.spec.ts` in S12, `signup.spec.ts` in S14 |
+| S3 | applied | The same line on the five states in S05 to S09 and S12 to S15; S15 also "without `customize`: not found and no call" |
+| S4 | applied | A named keyboard case in S05 to S09, S11 to S15; S16 has S10's line |
+| S5 | applied, then cut by order 112 (below) | SPEC section 8: `scanOpen` on the policy drawer (the part all staff drawers share) and the customer's confirm step; the plan and offer drawers and the extend dialog: component tests with `accessProblems` |
+| S6 | applied | S03, S04 and S11 say how 44 px is reached below `md`; the scans of `e2e/plan-pages.ts` measure it; SPEC QU08.16 |
+| S7 | applied | S10 and S16 own `meter.tsx` and `setting-field/**`; both gates run the tests of `packages/ui`, `apps/admin` and `apps/client` |
+| S8 | applied | Own checks with own time limits: six staff files in S10, `seats.spec.ts` and `navigation.spec.ts` in S16 |
+| S9 | applied, differently | No lock: nothing that shares a database, port or browser runs outside the main tree (see K3) |
+| S10 | applied | Every step with a new test file has a check that the file exists and passes |
+| S11 | applied | S04, S10, S16: the check adds up the seconds from Playwright's JSON report of its own run |
+| S12 | applied | S06 depends on S05 and uses `limitName` |
+| S13 | applied | With K5 |
+| S14 | applied, differently | S16b, conditional, with checks on `packages/server/test/shell` and a case for right, feature and second tenant. When the registry is in the tree the gate refuses the way out |
+| S15 | applied | S07a and S07b; S08 and S09 depend on S07a, S10 on both |
 
-1. MUST, a red acceptance dead-locks: applied. The base is the newest review of `TUI16S14…` or the line above; S15 says which step and review follow.
-2. MUST, whole suites only after the review: applied. S12 runs all of the browser suite in GitHub's three parts and repairs, before S13.
-3. MUST, a dropped review passes: applied. `tui16-checks.mjs reviews` reads `state.json` for every step, the independent review by name.
-4. MUST, `awaited` misses floating promises: applied. It walks the syntax tree (`@swc/core`; TypeScript 7 has no parser API for scripts); the critic's five cases and 13 more are its `selftest`, which S02's gate runs; no false alarm in the 81 files of `e2e/`.
-5. MUST, gates pass without the scenarios: applied. `titles` reads `test.step`; ten fixed titles each for S08 and S11, eight tests for S03.
-6. MUST, acceptance without a full verify: applied. S15 always runs it; its gate runs the phases and the tests in two halves, as T13B's.
-7. MUST, "attack 9" too early: applied. It is built and asked for in S10.
-8. MUST, props undefined: applied. `AnswerPartsProps` in S04, `Decision`, `Decisions` and `ProposalCardProps` in S09; the decisions live above the messages, by proposal id; S10 reads all files it changes.
-9. MUST, "empty list" breaks with S11: applied. S08 asks that the list does not hold this conversation and that `get` answers `NOT_FOUND`.
-10. SHOULD, `shell 334` proves nothing: applied. `chat-block` is a marker from S03 on, each call names the markers it expects, and Recharts may not be among the chat's static imports.
-11. SHOULD, old readings count: applied. A reading must be newer than the last commit of product code.
-12. SHOULD, K3 to K5: applied. `kpi:k5` runs; S15 says in one line each why K3 and K4 do not.
-13. SHOULD, the list of server answers: applied. `PROPOSAL_LIMIT` and `HISTORY_UNAVAILABLE` stand in S10 and in its table-driven test.
-14. SHOULD, S01 does six things: applied. The limit is a step of its own (S01).
-15. SHOULD, the mock-ups are not named: applied. S09 names both files and what to look at.
+## After the review: board orders 112, 118 and 119 (23 December 2026)
 
-## Critic 3: model, effort and cost
+- **112, at most 60 s of browser time instead of 120** until chain A's split of the browser suite is in main: 30 s staff, 30 s customer, S04 12 s. All ten screens keep their scans at both widths and in both languages; readings fall from 56 to 42. What fell out are second states (drawers, plan tab, two lists); each is a named component case with `accessProblems`. Contrast is not proven there.
+- It holds only with the quick reading of `e2e/plan-pages.ts` (SPEC section 8). The estimate is 53 s, from times of the baseline and a trial on static pages, not from the pages themselves; S04 measures it first and reports a reading over 0.65 s. Without the quick reading the honest number is about 75 s.
+- **118**: every `fc.assert` awaited or returned, in the standing rules of S02 to S18. S01 was out when the order came and its brief is unchanged: its reviewer needs the rule from the chain session.
+- **119**: `roles.perUser`, limits and features from the data, unknown keys shown as they are (S05, S07a), each with a test on an unknown key. An unknown feature has no switch, because `plans.setFeature` answers `unknown_feature`.
 
-1. MUST, escalation reaches Fable: applied. `models` haiku, sonnet, opus; `max_attempts` 3.
-2. MUST, a safeguard that cannot be carried out: applied. The sentence is gone.
-3. MUST, nobody makes the session decide: applied. The last section of S12's report is given word for word and the gate looks for its lines.
-4. MUST, how to read the usage: applied. The method is quoted there; the margin is 0.65; no figure means Opus and the line in `FABLE_OWED.md`.
-5. MUST, a repair after the review can never pass: applied, as critic 2, finding 1.
-6. MUST, first full run and first look after the review: applied. S12, before S13.
-7. MUST, background commands cut off: applied. Every brief says `timeout` 3600000 and 20 to 35 minutes.
-8. SHOULD, the reviewer repairs his own findings: applied. S13's reviewer only reports (the gate refuses a changed file); S14 repairs, with an Opus review.
-9. SHOULD, the second attempt stays on Sonnet: recorded above as a deviation.
-10. SHOULD, rescue reaches Fable: applied by the first rule above.
-11. SHOULD, the acceptance is two jobs: applied. The pictures are in S12.
-12. SHOULD, the same code read twice: applied. S08 reads the files, no diffs.
-13. SHOULD, gates that prove nothing new: applied. No `kpi:k2` before S15 (S14 runs it only when the server changed), no `actions.test.ts` in S11, `shell` in the gates of S03, S07, S10 and S15 only.
+## The validator's two warnings
 
-## Overlaps, as the session ruled
+`node autobuild/ab.mjs validate`: valid, 21 steps, 0 errors, 2 warnings.
 
-The whole suites and the pictures are one step (S12, Opus at high, because it repairs across packages) rather than a Sonnet step for the pictures alone. The seed
-gets a tenant of its own rather than `gallery` with a listed deviation. TUI01's code is not used; only the hand-over is corrected.
+1. **No step of kind "harden".** The track opens no new way in: one new tenant procedure that reads no tenant row, one staff procedure and optional fields. Each has permission, isolation and, for M5, race tests in its own step, and an independent opus review. A separate step would repeat them.
+2. **The last step is not of kind "accept".** The order of the track is acceptance, then documents. S18 changes documents only, and its protect list holds `packages`, `apps`, `e2e` and `tools`, so what S17 measured stays true.
+
+## Left open for the chain session
+
+- The other screen tracks together plan more browser time than `test:e2e` has left (SPEC section 8); this track cannot settle that.
+- The operator's setting of the billing portal, and stopping a subscription alone, which no planned step builds.
+- `files.test.ts` of ads-wire-tiktok passed alone 2 of 3 times in the baseline. Chain A repairs it in main; S17 merges nothing by itself, so without that repair in the tree `BLOCKED` there is a real possibility.
+- If the second reading in S10 is over 2,400 s, the acceptance will be too.

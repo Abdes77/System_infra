@@ -117,6 +117,7 @@ import {
   overridesSetStage,
 } from './overrides.ts';
 import { paymentsRefundsCancel, paymentsRefundsOpen } from './payments.ts';
+import { personalSwitchGet, personalSwitchSet } from './personal-switch.ts';
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
@@ -354,6 +355,7 @@ export const implemented: Tree = {
     },
   },
   assistantSwitch: { get: assistantSwitchGet, set: assistantSwitchSet },
+  personalSwitch: { get: personalSwitchGet, set: personalSwitchSet },
   lifecycle: {
     retention: lifecycleRetention,
     setRetention: lifecycleSetRetention,

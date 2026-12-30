@@ -14,6 +14,7 @@ import {
   type Actor,
   commitChange,
   type Json,
+  type OutboxEvent,
   type TenantDb,
   type TenantWriteTx,
   ValidationError,
@@ -24,6 +25,7 @@ import {
   sameValue,
   validateSetting,
 } from '@erp/settings-registry';
+import { PERSONAL_MODULE } from '../personal/settings.ts';
 import { SettingConflictError, SettingNotEditableError, SettingNotFoundError } from './errors.ts';
 import { moduleSettingsRegistry } from './registry.ts';
 
@@ -113,6 +115,22 @@ function auditDetail(
   return { ...base, ...values } as Json;
 }
 
+/**
+ * The modules whose settings an open browser follows, each with the subject of the change feed that
+ * tells every member of the tenant about a change (the shell listens to it).
+ */
+const FEED_SUBJECTS: ReadonlyMap<string, string> = new Map([[PERSONAL_MODULE, 'personal']]);
+
+/** The event of a changed setting: which one and its version, never the value. */
+function changedEvent(module: string, key: string, version: number): OutboxEvent {
+  const subject = FEED_SUBJECTS.get(module);
+  return {
+    topic: 'settings.module.changed',
+    payload: { module, key, version },
+    ...(subject === undefined ? {} : { feed: { subject } }),
+  };
+}
+
 export interface SetTenantValueInput {
   module: string;
   key: string;
@@ -128,7 +146,8 @@ export interface SetTenantValueInput {
  * racing `expectedVersion` (`SettingConflictError`). The tidied value is stored. The same value
  * as the live row at the expected version writes nothing (`changed: false`); otherwise one
  * `commitChange`: the row at `version + 1`, audit `settings.module.set` on `<module>.<key>`,
- * event `settings.module.changed` with `{ module, key, version }`.
+ * event `settings.module.changed` with `{ module, key, version }`, for a module of `FEED_SUBJECTS`
+ * with its feed subject.
  */
 export async function setTenantValue(
   db: TenantDb,
@@ -190,9 +209,7 @@ export async function setTenantValue(
         return Number(updated.version);
       },
       audit: (version) => auditDetail(declaration, version, { before, after: value }),
-      events: (version) => [
-        { topic: 'settings.module.changed', payload: { module, key, version } },
-      ],
+      events: (version) => [changedEvent(module, key, version)],
     });
     return { version, changed: true };
   } catch (error) {
@@ -215,7 +232,8 @@ export interface ResetTenantValueInput {
  * rule as `setTenantValue`. The row stays as a tombstone (`value` null, `cleared_at` now,
  * `version + 1`), so versions keep counting and an old `expectedVersion` cannot write after it;
  * an invalid stored row can be reset too. An absent or already cleared value writes nothing
- * (`removed: false`). Audit `settings.module.reset`, event `settings.module.changed`.
+ * (`removed: false`). Audit `settings.module.reset`, event `settings.module.changed`
+ * as for a set.
  */
 export async function resetTenantValue(
   db: TenantDb,
@@ -256,9 +274,7 @@ export async function resetTenantValue(
         return Number(updated.version);
       },
       audit: (version) => auditDetail(declaration, version, { before }),
-      events: (version) => [
-        { topic: 'settings.module.changed', payload: { module, key, version } },
-      ],
+      events: (version) => [changedEvent(module, key, version)],
     });
     return { removed: true };
   } catch (error) {
