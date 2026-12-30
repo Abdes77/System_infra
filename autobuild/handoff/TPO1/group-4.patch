@@ -1,12 +1,12 @@
-From c8aa10c9027eaf80f9ffd3febff57b4ce1ce7350 Mon Sep 17 00:00:00 2001
+From 8c1dcdd995ab3c7d663aee12ed6e49768d1a704b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 07:24:26 +0000
+Date: Wed, 30 Dec 2026 09:16:51 +0000
 Subject: [PATCH 1/4] TPO1S07b: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S07b.md                 |   72 +
+ autobuild/reports/TPO1S07b.md                 |   73 +
  docs/DECISIONS.md                             |    9 +
  packages/server/src/posts/accounts.ts         |    2 +
  packages/server/src/posts/requests.ts         |   11 +-
@@ -16,21 +16,22 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  .../test/adapters/max-request-bytes.test.ts   |   17 +-
  packages/server/test/posts/support.ts         |   35 +-
  packages/server/test/posts/transport.test.ts  |   52 +-
- packages/server/test/posts/uploads.test.ts    | 1587 +++++++++++++++++
- 11 files changed, 2327 insertions(+), 70 deletions(-)
+ packages/server/test/posts/uploads.test.ts    | 1595 +++++++++++++++++
+ 11 files changed, 2336 insertions(+), 70 deletions(-)
  create mode 100644 autobuild/reports/TPO1S07b.md
  create mode 100644 packages/server/src/posts/uploads.ts
  create mode 100644 packages/server/test/posts/uploads.test.ts
 
 diff --git a/autobuild/reports/TPO1S07b.md b/autobuild/reports/TPO1S07b.md
 new file mode 100644
-index 0000000000..e1fd9f5838
+index 0000000000..38eaa7ebfc
 --- /dev/null
 +++ b/autobuild/reports/TPO1S07b.md
-@@ -0,0 +1,72 @@
-+STATUS: BLOCKED
+@@ -0,0 +1,73 @@
++STATUS: DONE
 +
-+Waiting for the database
++The database runs this report calls owed were made in the review (TPO1S07b.review.md): all green. One repair of a test helper from there (the share rows between two calls) stands in this commit, since the file times out without it.
++
 +
 +Verify: shared, not run by the builder
 +
@@ -1307,10 +1308,10 @@ index 6c60772aaa..20f3ad50e5 100644
    }, 20_000);
 diff --git a/packages/server/test/posts/uploads.test.ts b/packages/server/test/posts/uploads.test.ts
 new file mode 100644
-index 0000000000..6432094653
+index 0000000000..e9f41d12bc
 --- /dev/null
 +++ b/packages/server/test/posts/uploads.test.ts
-@@ -0,0 +1,1587 @@
+@@ -0,0 +1,1595 @@
 +// Uploads through the door (TPO1S07b, autobuild/SPEC.md Q58.106, design part 58, 7.2 and section 6, points 2
 +// to 5): the bytes of a file go to the address a network handed out for exactly this target, and nobody else
 +// ever sees one. The database, the gate and its sockets are real; the networks are ours: the pretended ones
@@ -1423,11 +1424,11 @@ index 0000000000..6432094653
 +  for (const trace of TRACES) expect(text, name).not.toContain(trace);
 +};
 +
-+beforeEach(() => {
++beforeEach(async () => {
 +  world.reset();
 +  stubPosts();
 +  setEgressForTests(world.gate());
-+  newScope();
++  await newScope();
 +  now = '2027-01-04T08:00:00.000Z';
 +  log = vi.spyOn(console, 'error').mockImplementation(() => {});
 +});
@@ -1448,10 +1449,18 @@ index 0000000000..6432094653
 +  await world?.close();
 +});
 +
-+/** Pacing knows nothing of what came before. */
-+const newScope = (): void => {
++/**
++ * Pacing knows nothing of what came before. The scope is not in the share of a company, which for LinkedIn
++ * is one request a second: without the delete every call here would wait for the next second.
++ */
++const newScope = async (): Promise<void> => {
 +  scope = `${newId()}:`;
 +  setPaceScopeForTests(scope);
++  await withConn('migrator', 'platform', (con) =>
++    con.query('delete from platform.ads_pace_tenants where tenant_id = any($1::uuid[])', [
++      [a.tenantId, b.tenantId],
++    ]),
++  );
 +};
 +const paceRows = () =>
 +  withConn('migrator', 'platform', (con) =>
@@ -1593,7 +1602,7 @@ index 0000000000..6432094653
 +  { done, box: sealed }: Kept = FIRST,
 +  change: Partial<door.StepUpload> = {},
 +): Promise<door.StepAnswer> {
-+  newScope();
++  await newScope();
 +  const what: StepAsk =
 +    op === 'prepare' ? { op, plan, done } : { op, plan, done, key: 'attempt-1' };
 +  const { actor, db } = tenant;
@@ -1715,7 +1724,7 @@ index 0000000000..6432094653
 +    for (const req of parts) expect(req.headers).not.toHaveProperty('authorization');
 +
 +    // The question for it takes the plan with its video, and no upload.
-+    newScope();
++    await newScope();
 +    const { tenant, channelId, plan } = stage;
 +    const look = await sendForChannel(tenant.db, {
 +      actor: tenant.actor,
@@ -2177,8 +2186,8 @@ index 0000000000..6432094653
 +    const stage = await stageOf('linkedin', []);
 +    open(stage);
 +    const { tenant, channelId, plan } = stage;
-+    const send = (what: StepAsk) => {
-+      newScope();
++    const send = async (what: StepAsk) => {
++      await newScope();
 +      return sendForChannel(tenant.db, {
 +        actor: tenant.actor,
 +        channelId,
@@ -2902,35 +2911,54 @@ index 0000000000..6432094653
 2.43.0
 
 
-From 1d2767cdc0db531a19c8b798db67f5e2c1341b62 Mon Sep 17 00:00:00 2001
+From 8df5676f5c82ebc073fdd55e1284b9839a75a75f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 07:34:04 +0000
+Date: Wed, 30 Dec 2026 09:16:51 +0000
 Subject: [PATCH 2/4] TPO1S07b: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S07b.review.md       | 43 ++++++++++++++++++++++
+ autobuild/reports/TPO1S07b.md              |  1 +
+ autobuild/reports/TPO1S07b.review.md       | 46 ++++++++++++++++++++++
  docs/DECISIONS.md                          |  3 ++
  packages/server/src/posts/transport.ts     |  7 ++++
  packages/server/src/posts/uploads.ts       |  9 ++++-
- packages/server/test/posts/uploads.test.ts | 32 ++++++++++++++++
- 5 files changed, 92 insertions(+), 2 deletions(-)
+ packages/server/test/posts/uploads.test.ts | 32 +++++++++++++++
+ 6 files changed, 96 insertions(+), 2 deletions(-)
  create mode 100644 autobuild/reports/TPO1S07b.review.md
 
+diff --git a/autobuild/reports/TPO1S07b.md b/autobuild/reports/TPO1S07b.md
+index 38eaa7ebfc..62a48ceefd 100644
+--- a/autobuild/reports/TPO1S07b.md
++++ b/autobuild/reports/TPO1S07b.md
+@@ -2,6 +2,7 @@ STATUS: DONE
+ 
+ The database runs this report calls owed were made in the review (TPO1S07b.review.md): all green. One repair of a test helper from there (the share rows between two calls) stands in this commit, since the file times out without it.
+ 
++Run with the database by the review, after the text below was written: all commands of "Not yet run" are green (`autobuild/reports/TPO1S07b.review.md`, "With the database"). `transport.test.ts` passed whole: the 29 failures of the dry run came from the stand-ins.
+ 
+ Verify: shared, not run by the builder
+ 
 diff --git a/autobuild/reports/TPO1S07b.review.md b/autobuild/reports/TPO1S07b.review.md
 new file mode 100644
-index 0000000000..9e39ec3e2f
+index 0000000000..b4316e7e7d
 --- /dev/null
 +++ b/autobuild/reports/TPO1S07b.review.md
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,46 @@
 +# Review of TPO1S07b
 +
-+Waiting for the database
++Four problems found and fixed: three in the code, one in the tests. With them every command of the step's gate is green with the database, but for the line of the shared full verify.
 +
-+First half only: read, repaired and attacked without a database. Three problems found and fixed. No test of this step has run against a real database yet, neither the builder's nor mine.
++Verify: not run, `pnpm test packages/server/test/posts packages/server/test/connectors/send packages/server/test/adapters/max-request-bytes.test.ts`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, `pnpm test tools/test/vitest-projects.test.ts`
 +
-+Verify: not run, `vitest run` with throw-away configs (no global set-up, one worker, every database URL a dead port) of `packages/server/test/posts/uploads.test.ts` against stand-ins, `packages/server/test/posts/` `requests`, `accounts`, `answers` and `upload-box`, both `importers.test.ts`, `max-request-bytes.test.ts` and `tools/test/vitest-projects.test.ts`; `tsc --noEmit` in `packages/server` and for the test files; `biome check` of `src/posts` and `test/posts`; `node tools/checks/` `no-crm-code.mjs`, `imports.mjs`, `literal-text.mjs`
++## With the database
++
++- The three folders and files of the gate: `Test Files 17 passed (17)`, `Tests 1612 passed (1612)`, 101 s.
++- `typecheck`, `lint` and `check`: each `verify: ok`. The gate's checks of files and report lines: ok.
++- `tools/test/vitest-projects.test.ts`: `Tests 90 passed (90)`.
++- `transport.test.ts` passed whole, in the first run too, without a change of mine: the 29 failures of the builder's dry run came from the stand-ins. The `jsonb` case of `upload-box.test.ts` and the group of `max-request-bytes.test.ts` that never ran before pass as well.
++- The first run was red: `3 failed | 1609 passed (1612)`, all three timeouts of 5 s in `uploads.test.ts`, and alone it was 4. That is problem 4 below.
 +
 +## Found and fixed
 +
@@ -2938,7 +2966,9 @@ index 0000000000..9e39ec3e2f
 +2. **Medium. `prepare` and `publish` of a plan without a file took a filled `done` without its box** (`uploadFor` in `transport.ts`). With `upload` and `box: null` that is a `TypeError`; without `upload` nobody compared anything, so the draft of another target could be published. Now it is the same `TypeError`. The brief names only plans with media, so this goes one case beyond its words.
 +3. **Low. The name of the file in a form could hold `; name=page_id` or `name*=...`** (`MEMBER` in `uploads.ts`). A server that does not heed quotation marks finds another member there. The name now has letters, digits, `_`, blanks, dots and `-` alone.
 +
-+Each has its cases in `uploads.test.ts` (79 cases now, 74 before). Without the repair they fail: tried by taking each one out through a transform; the case of the published post fails when rule 1 is made too wide. Three lines were added to `docs/DECISIONS.md`.
++4. **Medium, in the tests. Every request in `uploads.test.ts` waited for the next second**, so the file took three minutes and its longer cases ran out of time. The scope that keeps pacing apart is not in the share of a company (`platform.ads_pace_tenants`), which for LinkedIn is one request a second. The helper that starts each call with fresh pacing now deletes the share of the two made-up companies too. The slots stay the real ones, no limit was raised, no case was changed. The file takes 30 s now.
++
++Problems 1 to 3 have their cases in `uploads.test.ts` (79 cases now, 74 before). Without the repair they fail: tried by taking each one out through a transform; the case of the published post fails when rule 1 is made too wide. Three lines were added to `docs/DECISIONS.md`.
 +
 +## What I was asked to look at
 +
@@ -2953,14 +2983,9 @@ index 0000000000..9e39ec3e2f
 +- **An address that gets out**: with a port, in capitals, with a trailing dot, with a user, without the scheme, in JSON with `\/` and `\u002f`, coded twice, inside a sentence: `lost`. One used as the name of an address goes into the box, one beside a `wait` is dropped.
 +- **By reading**: the order of status, switch, seal, box, request, bytes and slot; a 401 by its status alone; an error after the request has left; the limits for a request with and without `bodyOf`; the bytes are copied, so a change by the caller changes nothing.
 +
-+Runs: `uploads.test.ts` with 13 attack cases added outside the repository `92 passed (92)`, without them 79 cases. The other files: `1038 passed`, 1 failed (`jsonb`) and 1 skipped group, both only for want of the database. `vitest-projects`: `85 passed (85)`; with a bare config it needs the folder `.tmp`. `tsc`: exit 0 in `packages/server`; for the tests two errors in `packages/server/test/procedures/support.ts`, which this step does not touch.
++Runs without the database, before the ones above: `uploads.test.ts` with 13 attack cases added outside the repository `92 passed (92)`, without them 79 cases.
 +
 +Frozen contract files changed: none. No path of the `protect` list was changed, by the build or by this review.
-+
-+## Still owed, second half
-+
-+- `pg_ctlcluster 16 main start`, then `pnpm test packages/server/test/posts packages/server/test/connectors/send packages/server/test/adapters/max-request-bytes.test.ts`. Above all `transport.test.ts`: the builder's dry run had 29 failures there that only the real run can explain.
-+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; `pnpm test tools/test/vitest-projects.test.ts`.
 +
 +Open points: `bytesOf` has no time limit of the door's; one that never answers holds the call. The caller's reader has to bound it (TPO2).
 +Open points: the build's own points stand: `REFUSED_NAMES` for the query of upload addresses, and possible rows in the local dev database after its incident, which I did not look at.
@@ -3033,10 +3058,10 @@ index 9992fbb700..4d5be27065 100644
        return lost('unreadable', 'address');
      }
 diff --git a/packages/server/test/posts/uploads.test.ts b/packages/server/test/posts/uploads.test.ts
-index 6432094653..8f7d622ac3 100644
+index e9f41d12bc..03c1e22ce7 100644
 --- a/packages/server/test/posts/uploads.test.ts
 +++ b/packages/server/test/posts/uploads.test.ts
-@@ -670,6 +670,14 @@ describe('an answer that came and cannot be used', () => {
+@@ -678,6 +678,14 @@ describe('an answer that came and cannot be used', () => {
      'in `draftId`': (_, address) => ({ draftId: address }),
      'in `draftId` alone': (_, address) => ({ draftId: address, addresses: {} }),
      'in `values` alone': (_, address) => ({ values: { at: address }, addresses: {} }),
@@ -3051,7 +3076,7 @@ index 6432094653..8f7d622ac3 100644
      'in `keptUntil`': (_, address) => ({ keptUntil: address }),
      'in `location`': (_, address) => ({ location: address }),
      'in `location` alone': (_, address) => ({ location: address, addresses: {} }),
-@@ -729,6 +737,23 @@ describe('an answer that came and cannot be used', () => {
+@@ -737,6 +745,23 @@ describe('an answer that came and cannot be used', () => {
      expect(log.mock.calls).toEqual(unusable(stage, 'address'));
    });
  
@@ -3075,7 +3100,7 @@ index 6432094653..8f7d622ac3 100644
    it('a wire that writes over what it is given changes neither what is judged nor what is kept', async () => {
      const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
      const { wire } = open(stage);
-@@ -819,6 +844,11 @@ describe('a mistake of the caller is a TypeError, and nothing is sent', () => {
+@@ -827,6 +852,11 @@ describe('a mistake of the caller is a TypeError, and nothing is sent', () => {
        'prepare without': [{ op: 'prepare', plan, done: NOTHING_PREPARED }],
        'publish without': [{ op: 'publish', plan, done, key }],
        'something to prepare for no target': [{ op: 'prepare', plan: text, done: NOTHING_PREPARED }],
@@ -3087,7 +3112,7 @@ index 6432094653..8f7d622ac3 100644
        'look with': [LOOK, upload],
        'remove with': [{ op: 'remove', externalId: '1' }, upload],
        'an address in `done`, prepare': [{ op: 'prepare', plan, done: full }, upload],
-@@ -1294,6 +1324,8 @@ describe('a form in parts', () => {
+@@ -1302,6 +1332,8 @@ describe('a form in parts', () => {
      'name="ids[]"',
      'name="owner"',
      'name="ok"; filename="a\\"; name=\\"page_id"',
@@ -3100,7 +3125,7 @@ index 6432094653..8f7d622ac3 100644
 2.43.0
 
 
-From 29bbe103e42e03628108ef1a6cdc2982b24342b8 Mon Sep 17 00:00:00 2001
+From 9b8470640f5f202aa0cff7563f5f07623532560a Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 07:56:25 +0000
 Subject: [PATCH 3/4] TPO1S07c: build
@@ -6051,7 +6076,7 @@ index b5ddd7f447..c1abe0b19b 100644
 2.43.0
 
 
-From 487cd2b79ed966232ab4019e9c7d6c8933f923f8 Mon Sep 17 00:00:00 2001
+From 7d7ccee740564d68b820971b902271cefe80910c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 08:08:27 +0000
 Subject: [PATCH 4/4] TPO1S07c: review
