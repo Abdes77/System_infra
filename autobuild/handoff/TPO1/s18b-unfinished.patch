@@ -101,11 +101,95 @@ index 0000000000..54efe2785d
 +For the live check: none
 +
 +Plan changes needed: add `leak-door.test.ts` and `leak-rows.test.ts` to the gate of TPO1S18b beside `leak.test.ts`.
+diff --git a/autobuild/reports/TPO1S18b.review.md b/autobuild/reports/TPO1S18b.review.md
+new file mode 100644
+index 0000000000..fd6e3760ee
+--- /dev/null
++++ b/autobuild/reports/TPO1S18b.review.md
+@@ -0,0 +1,78 @@
++Waiting for the database
++
++Verify: not run, I ran what is listed under "Commands run"
++
++First half of the review, without a database: the change read whole against the brief, repaired, and tested as far as that goes. No case of `leak.test.ts` and `leak-rows.test.ts` has run yet, neither the builder's nor mine; both files load and stop at the closed port.
++
++## Findings
++
++| # | Found | Weight | What I did |
++|---|---|---|---|
++| 1 | The search was blind to bytes. `inspect` writes a `Uint8Array` as numbers, so the body of a network's answer kept in the cause or a hidden field of an error, or beside `response` in an answer, was not seen. That is the likeliest leak of all | high (test) | `bytesIn` in `leak-support.ts` reads every byte array at any depth as text, for errors and answers. Two planted cases; red without it. With it the doors are still clean |
++| 2 | `add` and `test`, called directly, threw the driver's error with the values of the statement, a network's name for a page among them | middle | Mended in `commitAnswer` (`posts/channels/answer.ts`), so going on after a pause and the check have it too. The function moved to `posts/in-time.ts`; the procedures keep calling it for `set`, `connect` and `remove`. The case that held the leak as given now asks for the opposite |
++| 3 | `withoutValues` missed `where`, the server's context, which can quote a parameter or a piece of JSON, and the causes of an error | middle | Both added. The pretended driver's error has `where` now; red without it |
++| 4 | `DOORS` said "every operation", but 16 were missing: publish, look, figures and four on comments at Instagram; figures and five on comments at LinkedIn; one comment and new fields of notices at Facebook; the rights at Instagram | middle (test) | Added, 51 doors now (35 before; the report of the builder says 33). A new case holds the list against the functions of the four wires, so one that is added later without a door is red |
++| 5 | The repair in `upload-box.ts` was half: the path with query of a signed address was not found in base64, nor an address with `&` as `\u0026` escaped twice | low | Both found now, with cases for each way of writing, for honest texts beside them, and for a million backslashes (no slow search) |
++| 6 | A value that was escaped first and put into base64 or hex after it was not found by the harness | low (test) | The random middle is searched in base64 and hex too, with cases |
++| 7 | `leak.test.ts`: the check by each code of the gate, and by each status, passed also when nothing was asked; the queue counted as read when a table of that name exists, and the rows of these calls are in a queue of another name; no case let a wire throw under the check | middle (test) | Requests and failures are counted, rows of the companies in their own queue are asked for, one new case. **Written, not run** |
++
++## The questions asked
++
++- **`procedures/posts.ts`**: right and, with 2 and 3, whole. Kind, message, code and the text of the statement (placeholders only) stay. The default error report sends name, message and stack only, so the values did not reach that service; they reached whoever is handed the error itself.
++- **`upload-box.ts`**: right, and it refuses no honest answer by chance. What is compared is the whole base64 of an address or of its path with query, never 16 signs of it; 16 is only the length under which a needle is left out.
++- **`connectors/send/secrets.ts`**: no true hole in this track, not changed. The access tokens of the four networks are, as far as they are known, letters, digits, `.`, `_` and `-`; no escape changes those, so a token escaped twice is cleaned like a plain one. No network is known to answer in hex. A refresh token of Google can hold `/`, but goes only to the token and revoke endpoints, whose answers give codes alone.
++- **Doors, failures, sinks**: with the above all of the brief are there. A throw in a wire under `add` and `test` has no case of its own; it goes the same way (`readBy`, the door) as `found` and the check, which have one.
++- **Marks of a network**: searched outside `found`, `post_channels.name` and `list`; the exceptions are by column and by kind of word.
++- **Canary**: sound for answers, errors, reports, console and both streams. For the tables it is written and waits.
++- **Frozen files changed**: none. No limit raised, no check changed, no test weakened.
++
++## Planted leaks, each taken back
++
++Without the database, in product code, each by itself against `leak-door.test.ts`, each red:
++
++1. answer: the bytes of an unread answer beside its code (`posts/transport.ts`)
++2. log line: a header of the network in `posts.answer_unusable`
++3. hidden field of an error: the first error on "failed before the request was sent"
++4. the driver's error thrown as it is by `commitAnswer`
++5. `where` left on the driver's error
++6. the path of an address not looked for in base64
++
++## Commands run
++
++Throw-away vitest config, every database address at a dead port, one at a time.
++
++- `leak-door.test.ts`: 273 passed, 62 s in all, about 28 s of it tests.
++- `upload-box.test.ts`: 162 passed, 1 failed ("opens after a round through a `jsonb` column", needs the database). `uploads.test.ts`, `leak.test.ts`, `leak-rows.test.ts`: load, need the database.
++- `procedures/posts-channels.test.ts`, `connectors/send/importers.test.ts`, `posts/{requests,meta,linkedin,answers}.test.ts`: 874 passed, 5 with a database skipped.
++- `tools/test/vitest-projects.test.ts`: 93 passed.
++- `biome check` on the eight files: clean. `tsc` on the three test files and what they import: no error in them; two in `test/procedures/support.ts`, untouched and in no `tsconfig`.
++- 16 single checks of `tools/checks`: ok. No full `pnpm check`.
++
++## Second half, with the database
++
++1. One file at a time: `packages/server/test/posts/leak.test.ts`, `leak-rows.test.ts`, `leak-door.test.ts`.
++2. The gate's other two: `packages/server/test/connectors/leak.test.ts`, `packages/server/test/advertising/transport/leak.test.ts`.
++3. What the repairs touch: `packages/server/test/posts/{upload-box,uploads,transport,channels,channels-people,check-job,connect,remove}.test.ts`, `packages/server/test/procedures/posts-channels.test.ts`.
++4. `node tools/verify.mjs --only typecheck`, `lint`, `check`.
++5. Look at the times. `leak-rows.test.ts` grew from 231 to 329 cases with the new doors. If it takes much over a minute, split it by network; drop no door.
++6. Look first at what I wrote unseen in `leak.test.ts`: the rows in `pgboss_t_*`, a request at each status of the check, the wire that throws under the check.
++7. Planted faults to try, each has to be red: `response` in the audit row of `commitAnswer`; `facts: { ...facts, token }` in `add`; the network's `message` in the payload of `posts.channel.lost`; a network's text as `code` in the address after a failed sign-in; the verifier unsealed in `platform.oauth_states`; `throw error` in `commitAnswer` and in `guarded` at once; a token in the data of a job.
++
++## Verdict
++
++Good work with a real blind spot (1) and two halves (2, 3 and 5), all mended. Nothing known stands against it; it is accepted only when the second half has run green.
++
++Open points: the second half above.
++Open points: `commitTurn` and `commitAsked` still throw the driver's error whole; their callers keep only its code or class, so nothing leaves today.
++Open points: `ExpiryError` of `posts/expiry.ts` keeps the driver's error as its cause. No row with a network's words goes through it yet; the step that writes comments has to pass it through `withoutValues`.
++Open points: `CODES` of advertising's leak test still names `redirect_blocked`, a code the gate no longer has (that test is not to be edited here).
++
++For Fable: `posts/in-time.ts` (`withoutValues`) and `posts/upload-box.ts` (`namesAddress`, the new pattern for escapes) change what leaves the server.
++For Fable: the brief allows a network's name in `found`, `post_channels.name` and `list` alone, but a notice shows the names of its channels too when it is read (`posts/channels/names.ts`, only to who holds `customize`; the row holds ids). By design part 58, 7.3; left as it is.
++
++For the live check: none
++
++Plan changes needed: the gate of TPO1S18b names `leak.test.ts` alone; add `packages/server/test/posts/leak-door.test.ts` and `leak-rows.test.ts`.
++
++Deviations: `docs/DECISIONS.md`: three lines added in the section of the track, and half a sentence of the builder's corrected that was no longer true (double escapes).
++Deviations: the builder's report stays as written; its open point on `add` and `test` and the one on double escapes of an address are closed by this review.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 2ee8794167..f8ed3d332f 100644
+index 2ee8794167..dfbbffe6b5 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18382,6 +18382,12 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18382,6 +18382,15 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S13: in the assistant, `removePreview` is `always` and not `read` as the brief says: the check `assistant-actions` lets no procedure whose name starts with `remove` run unasked, and it was not loosened for one that only reads. The assistant asks once more than it would have to.
  - TPO1S13: `list` has the grant `customize` in its meta although the handler decides by itself. Nobody may read a post yet, so the answers are the same, and every caller that reads the meta (the menu, the assistant) sees the right that counts. TPO2 takes the grant off the meta when a record type is a post.
  - TPO1S13: the codes and the key of the sentence for each stand in `@erp/api-contract/posts`, a file without imports: the page and the tests use one table. It names the sentences of `connectors:oauth` where they are true here too; `posts:` has its own for `oauth_no_grant` (posting asks for another right) and `connection_disabled`.
@@ -113,23 +197,97 @@ index 2ee8794167..f8ed3d332f 100644
 +- TPO1S18b: `sendForChannel` and `sendForSignIn` hand a plain answer on as the network gave it (`response`), so there the words of a network, and the token of a Page it wrote into `accounts` unasked, are the answer itself and count as no leak; every other needle does, and from `found` on both are searched too.
 +- TPO1S18b: one kind of a network's words at a time has its 60,000 signs: all at once are more than the gate reads, and then no wire would see any of them. A header of 60,000 signs has a case of its own, since Node reads at most 16 KB of headers.
 +- TPO1S18b: `procedures/posts.ts` takes the driver's `parameters`, `args` and `detail` off an error before it throws it on. The error of a refused `insert` holds the name a network gave a channel, and the error report must not. Kind, message and code stay.
-+- TPO1S18b: `namesAddress` looks for our file and upload addresses inside base64 too: the answer to a look that named the signed address of a file in base64 was handed on. Double escapes and hex stay open (report).
++- TPO1S18b: `namesAddress` looks for our file and upload addresses inside base64 too: the answer to a look that named the signed address of a file in base64 was handed on. Hex stays open (report).
 +- TPO1S18b: of the about hundred sign-ins only one in each case has its state and verifier among the needles of the whole database; those of all the others are searched in every answer, line, row of the company and in `platform.oauth_states`. Each has its own random part, and hundreds of them would make the scan take minutes.
++- TPO1S18b (review): `withoutValues` stands in `posts/in-time.ts` and is called by `commitAnswer` too, so `add`, `test`, going on after a pause and the check throw the driver's error without its values, whoever calls them; the procedures keep it for `set`, `connect` and `remove`. It also takes `where` off, the server's context, which quotes the parameter it could not read, and does the same to each cause.
++- TPO1S18b (review): `namesAddress` finds the path with query of an address in base64 as well as the whole one, and signs escaped more than once (JSON inside a text of JSON).
++- TPO1S18b (review): `connectors/send/secrets.ts` stays as it is. The access tokens of the four networks are, as far as they are known, made of letters, digits, `.`, `_` and `-`, which no escape changes, so one written into JSON twice is cleaned all the same. No network is known to write one in hex, and no door hands such an answer to a person, a row or a line.
  
  ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
  
+diff --git a/packages/server/src/posts/channels/answer.ts b/packages/server/src/posts/channels/answer.ts
+index a6297ef65a..084d106dd7 100644
+--- a/packages/server/src/posts/channels/answer.ts
++++ b/packages/server/src/posts/channels/answer.ts
+@@ -24,6 +24,7 @@
+ // answer still holds, so nobody has to be asked again.
+ import { type Actor, type Change, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
+ import type { AccountFacts, Network } from '@erp/posts';
++import { withoutValues } from '../in-time.ts';
+ import { countChannels, lockPostLimit } from '../limits.ts';
+ import { postSeams } from '../seams.ts';
+ import {
+@@ -256,7 +257,8 @@ export async function commitAnswer<T>(
+     };
+   } catch (error) {
+     if (error instanceof NotWritten) return { why: error.why };
+-    throw error;
++    // The name in a refused statement is a word of the network, and not every caller is a procedure.
++    throw withoutValues(error);
+   }
+ }
+ 
+diff --git a/packages/server/src/posts/in-time.ts b/packages/server/src/posts/in-time.ts
+index b414c71fdd..05271e80e7 100644
+--- a/packages/server/src/posts/in-time.ts
++++ b/packages/server/src/posts/in-time.ts
+@@ -1,5 +1,5 @@
+ // What the door (`transport.ts`) and the ceiling of costs (`costs.ts`) share: a wait that has an end, and
+-// what of an error may stand in our log.
++// what of an error may stand in our log or leave with it.
+ 
+ /** How long one question before or after a request may take. */
+ const CHECK_MS = 2_000;
+@@ -23,6 +23,23 @@ export async function inTime<T>(work: () => Promise<T>): Promise<T> {
+   }
+ }
+ 
++/** What the driver hangs on its error of a refused statement, and the server on it: values and rows. */
++const VALUES = ['parameters', 'args', 'detail', 'where'] as const;
++
++/**
++ * An error, and each of its causes, without the values of the statement it is about: a network wrote the name
++ * of a channel. `where` is the server's context, which quotes the parameter it could not read. Kind, message
++ * and code stay.
++ */
++export function withoutValues(error: unknown): unknown {
++  const seen = new Set<unknown>();
++  for (let one = error; one instanceof Error && !seen.has(one); one = one.cause) {
++    seen.add(one);
++    for (const name of VALUES) Reflect.deleteProperty(one, name);
++  }
++  return error;
++}
++
+ /** A short code safe to log, such as one of the database or the gate. */
+ export function codeOf(error: unknown): string {
+   const code = (error as { code?: unknown } | null | undefined)?.code;
 diff --git a/packages/server/src/posts/upload-box.ts b/packages/server/src/posts/upload-box.ts
-index b170f6f50b..5bc04e854d 100644
+index b170f6f50b..9d500b6d1b 100644
 --- a/packages/server/src/posts/upload-box.ts
 +++ b/packages/server/src/posts/upload-box.ts
-@@ -206,6 +206,16 @@ function plain(text: string): string {
+@@ -189,8 +189,11 @@ function opened(tenantId: string, owner: string, box: SecretBox): Record<string,
+   }
+ }
+ 
+-/** A sign written as `%2F` or `\u002f`, and the `\` some servers put before a `/` in JSON. */
+-const CODED = /%([0-9a-f]{2})|\\u00([0-9a-f]{2})|\\(?=\/)/gi;
++/**
++ * A sign written as `%2F` or `\u002f`, and the `\` some servers put before a `/` in JSON; JSON inside a text
++ * of JSON has more than one `\` there. Looked for from the first of them alone, or many would take long.
++ */
++const CODED = /%([0-9a-f]{2})|(?<!\\)\\+(?:u00([0-9a-f]{2})|(?=\/))/gi;
+ 
+ /** A text with its coded signs written out, also those coded more than once. */
+ function plain(text: string): string {
+@@ -206,6 +209,16 @@ function plain(text: string): string {
    return now;
  }
  
-+/** What the base64 of any text that holds `address` shows of it, wherever it begins, in both alphabets. */
-+const inBase64 = (address: string): string[] =>
++/** What the base64 of any text that holds `needle` shows of it, wherever it begins, in both alphabets. */
++const inBase64 = (needle: string): string[] =>
 +  [0, 1, 2].flatMap((before) => {
-+    const bytes = Buffer.from(' '.repeat(before) + address);
++    const bytes = Buffer.from(' '.repeat(before) + needle);
 +    const end = Math.floor(bytes.length / 3) * 4;
 +    const inner = bytes.toString('base64').slice(before && before + 1, end);
 +    // A short piece stands in many a text by chance.
@@ -139,56 +297,46 @@ index b170f6f50b..5bc04e854d 100644
  const literally = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&');
  
  /** Finds any address at the network's place for uploads, sealed or not. */
-@@ -222,9 +232,9 @@ function placesOf(network: Network): RegExp[] {
+@@ -222,9 +235,9 @@ function placesOf(network: Network): RegExp[] {
  
  /**
   * Whether any text in `value`, at any depth and names of members too, holds one of `addresses`, whole or
 - * as its path with query, or any address at the network's place for uploads: a wire that puts one into
 - * `values` alone would else have it stored unsealed. Without a row the place is every host of the wire's
 - * `uploadHosts`. `network` null: only `addresses` are looked for, and no place.
-+ * as its path with query, the whole one in base64 too, or any address at the network's place for uploads: a
-+ * wire that puts one into `values` alone would else have it stored unsealed. Without a row the place is every
-+ * host of the wire's `uploadHosts`. `network` null: only `addresses` are looked for, and no place.
++ * as its path with query, both in base64 too, or any address at the network's place for uploads: a wire that
++ * puts one into `values` alone would else have it stored unsealed. Without a row the place is every host of
++ * the wire's `uploadHosts`. `network` null: only `addresses` are looked for, and no place.
   */
  export function namesAddress(
    network: Network | null,
-@@ -233,7 +243,11 @@ export function namesAddress(
- ): boolean {
+@@ -234,6 +247,7 @@ export function namesAddress(
    const places = network === null ? [] : placesOf(network);
    const needles = Object.values(addresses)
--    .flatMap((address) => [address, address.replace(/^[a-z]+:\/\/[^/?]*/i, '')])
-+    .flatMap((address) => [
-+      address,
-+      address.replace(/^[a-z]+:\/\/[^/?]*/i, ''),
-+      ...inBase64(address),
-+    ])
+     .flatMap((address) => [address, address.replace(/^[a-z]+:\/\/[^/?]*/i, '')])
++    .flatMap((needle) => [needle, ...inBase64(needle)])
      // A lone `/` stands in every address.
      .filter((needle) => needle.length > 1)
      .map(plain);
 diff --git a/packages/server/src/procedures/posts.ts b/packages/server/src/procedures/posts.ts
-index 3feca91857..1ba0e21dc9 100644
+index 3feca91857..2766ad9956 100644
 --- a/packages/server/src/procedures/posts.ts
 +++ b/packages/server/src/procedures/posts.ts
-@@ -21,7 +21,17 @@ import { impl } from './base.ts';
+@@ -17,11 +17,12 @@ import { remove, removePreview } from '../posts/channels/remove.ts';
+ import { usableConnections } from '../posts/channels/reuse.ts';
+ import { PostConflictError, pause, set } from '../posts/channels/set.ts';
+ import { add, test } from '../posts/channels/store.ts';
++import { withoutValues } from '../posts/in-time.ts';
+ import { impl } from './base.ts';
  
  type Raise = Record<string, (options?: { data?: unknown }) => Error>;
  
 -/** Runs a call and answers its refusals with the contract's errors; anything else is thrown as it is. */
-+/**
-+ * The driver of the database hangs the values of a refused statement on its error, and the server the row: a
-+ * network wrote the name of a channel. Kind, message and code stay.
-+ */
-+function withoutValues(error: unknown): unknown {
-+  if (error instanceof Error)
-+    for (const name of ['parameters', 'args', 'detail']) Reflect.deleteProperty(error, name);
-+  return error;
-+}
-+
 +/** Runs a call and answers its refusals with the contract's errors; anything else is thrown without a value. */
  async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
    const raise = errors as Raise;
    try {
-@@ -37,7 +47,7 @@ async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
+@@ -37,7 +38,7 @@ async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
      ) {
        throw raise.CONFLICT?.({ data: { reason: 'rev' } }) ?? error;
      }
@@ -199,10 +347,10 @@ index 3feca91857..1ba0e21dc9 100644
  
 diff --git a/packages/server/test/posts/leak-door.test.ts b/packages/server/test/posts/leak-door.test.ts
 new file mode 100644
-index 0000000000..0c45ced4ee
+index 0000000000..7b0961cffe
 --- /dev/null
 +++ b/packages/server/test/posts/leak-door.test.ts
-@@ -0,0 +1,518 @@
+@@ -0,0 +1,570 @@
 +// The leak test of posting's door, the half that needs no database (step TPO1S18b; the rest is
 +// `leak-rows.test.ts` and `leak.test.ts`). The door, the sender, the gate and its sockets are real, and so are
 +// the four wires; the rows are held in memory, and the database refuses every change, after the answer of the
@@ -449,11 +597,19 @@ index 0000000000..0c45ced4ee
 +    const value = own.secret('planted', mark('planted'));
 +    for (const form of written(value)) {
 +      expect(own.credentials.in([{ where: 'x', text: form }]), form).not.toEqual([]);
-+      const address = own.secret(
-+        'planted address',
-+        `https://files.example/a?s=${own.addressMark()}`,
-+      );
-+      expect(own.credentials.in([{ where: 'x', text: written(address)[0] ?? '' }])).not.toEqual([]);
++    }
++    const address = own.secret(
++      'planted address',
++      `https://files.example/a?b=1&s=${own.addressMark()}`,
++    );
++    for (const form of written(address)) {
++      expect(own.credentials.in([{ where: 'x', text: form }]), form).not.toEqual([]);
++      // Escaped first and coded after it: only the middle is as it was.
++      for (const code of ['base64', 'hex'] as const) {
++        const text = Buffer.from(`{"at":"${form}"}`).toString(code);
++        const isCoded = /^[\w+/-]+=*$/.test(form);
++        if (!isCoded) expect(own.credentials.in([{ where: 'x', text }]), form).not.toEqual([]);
++      }
 +    }
 +    const inHex = Buffer.from(`x${value}`).toString('hex').toUpperCase();
 +    expect(own.credentials.in([{ where: 'x', text: inHex }])).not.toEqual([]);
@@ -467,6 +623,15 @@ index 0000000000..0c45ced4ee
 +        b.keepError('here', new Error('x', { cause: new Error('y', { cause: { value } }) })),
 +      'a hidden field of an error': (b) =>
 +        b.keepError('here', Object.defineProperty(new Error('x'), 'hidden', { value })),
++      // `inspect` writes bytes as numbers.
++      'the bytes of an answer that an error keeps': (b) => {
++        const body = new Uint8Array(Buffer.from(`{"a":"${'x'.repeat(200)}${value}"}`));
++        b.keepError('here', new Error('x', { cause: { response: { status: 200, body } } }));
++      },
++      'the bytes of an answer beside `response`': (b) => {
++        const body = new Uint8Array(Buffer.from(`"${value}"`));
++        b.keepAnswer('here', { kind: 'lost', code: 'x', read: [{ body }] });
++      },
 +      'a line of the console': (b) => b.consoleLines.push(`error: {"a":"${value}"}`),
 +      'a write to stdout': (b) =>
 +        b.streamWrites.push(Buffer.from(`Bearer ${value}`).toString('base64')),
@@ -524,6 +689,19 @@ index 0000000000..0c45ced4ee
 +
 +/** The same cases as `leak-rows.test.ts` has over real rows. */
 +doorSuite(() => ({ book, talk, world, who, at, known }));
++
++it('every function of the four wires that builds a request stands behind one of the doors', () => {
++  const BUILDS =
++    /^(?:accounts|granted|facts|prepare|publish|look|edit|remove|comments\.hide|comments\.fields\.write|.+\.request)$/;
++  const all = OURS.flatMap((network) =>
++    functionsOf(network)
++      .filter((name) => BUILDS.test(name))
++      .map((name) => `${network}.${name}`),
++  );
++  expect(all.length).toBeGreaterThan(40);
++  // Google has nothing to prepare, so nothing leaves.
++  expect(all.filter((name) => !book.reached.has(name))).toEqual(['google_business.prepare']);
++});
 +
 +describe('the functions of a wire that no request of the door goes through', () => {
 +  it.each(OURS)('%s: the readers of `found` and of the rights', async (network) => {
@@ -593,11 +771,14 @@ index 0000000000..0c45ced4ee
 +    };
 +    const names = [{ where: 'the row', text: talk.state.text['page name'].slice(0, 60) }];
 +    let refused: Error | undefined;
++    const held: Record<string, string> = {};
 +    memory.change = async (db, change) => {
 +      const { tenantId, read } = db as { tenantId: string; read: TenantDb['read'] };
 +      const query = (sql: string, params: unknown[]) => {
 +        if (/insert into tenant\.post_channels/.test(sql)) {
 +          refused = refusedByDriver(sql, params);
++          for (const [name, { value }] of Object.entries(Object.getOwnPropertyDescriptors(refused)))
++            held[name] = inspect(value, { maxStringLength: null });
 +          throw refused;
 +        }
 +        // `Asked.since` is the state of the sign-in as the row has it.
@@ -605,16 +786,20 @@ index 0000000000..0c45ced4ee
 +      };
 +      return (change as { apply(tx: unknown): Promise<unknown> }).apply({ tenantId, query });
 +    };
-+    // What the driver throws does hold it, or this case would show nothing.
++    // Who calls `add` without the procedure gets the driver's own error, and no name in it either.
 +    const raw = await add(who.db, { actor: who.actor, ...input }).then(
 +      (answer) => answer,
 +      (error: unknown) => error,
 +    );
-+    expect(raw).toBe(refused);
 +    expect(raw).toBeInstanceOf(Error);
-+    expect(book.words.in([{ where: 'x', text: inspect(raw, { showHidden: true }) }])).not.toEqual(
-+      [],
-+    );
++    expect(raw).toBe(refused);
++    expect(raw).toMatchObject({ code: '23514', name: 'PostgresError' });
++    book.keepError('add itself, a row the database refuses', raw);
++    // What the driver threw did hold it, in each of these fields, or this case would show nothing.
++    for (const field of ['parameters', 'args', 'detail', 'where']) {
++      expect(book.words.in([{ where: 'x', text: held[field] ?? '' }]), field).not.toEqual([]);
++      expect(raw).not.toHaveProperty(field);
++    }
 +    expect(book.words.in(names)).not.toEqual([]);
 +
 +    const host = 'company.example.test';
@@ -694,10 +879,25 @@ index 0000000000..0c45ced4ee
 +describe('the address of a file', () => {
 +  it('a look that names one is given to nobody, in whatever way it is written', () => {
 +    const addresses = { 'file:0': at.video };
-+    for (const form of written(at.video)) {
++    const { pathname, search } = new URL(at.video);
++    for (const form of [...written(at.video), ...written(`${pathname}${search}`)]) {
 +      expect(namesAddress(null, addresses, { deep: [`x ${form} y`] }), form).toBe(true);
++      // JSON inside a text of JSON.
++      const twice = JSON.stringify({ text: form });
++      expect(namesAddress(null, addresses, twice), twice).toBe(true);
++      expect(namesAddress(null, addresses, twice.replaceAll('/', '\\/')), twice).toBe(true);
 +    }
-+    expect(namesAddress(null, addresses, 'https://files.example/one.mp4')).toBe(false);
++    for (const honest of [
++      'https://files.example/one.mp4',
++      'https://files.example/one.mp4?signature=another',
++      ...written('https://files.example/one.mp4?signature=another'),
++      Buffer.from('https://files.example/one.mp4').toString('base64'),
++    ])
++      expect(namesAddress(null, addresses, honest), honest).toBe(false);
++    // Signs that lead nowhere take no longer the more of them there are.
++    const start = performance.now();
++    expect(namesAddress(null, addresses, '\\'.repeat(1_000_000))).toBe(false);
++    expect(performance.now() - start).toBeLessThan(2_000);
 +  });
 +});
 +
@@ -1135,10 +1335,10 @@ index 0000000000..0eba944a48
 +}, 120_000);
 diff --git a/packages/server/test/posts/leak-support.ts b/packages/server/test/posts/leak-support.ts
 new file mode 100644
-index 0000000000..d01dc80bc4
+index 0000000000..49256953d3
 --- /dev/null
 +++ b/packages/server/test/posts/leak-support.ts
-@@ -0,0 +1,1169 @@
+@@ -0,0 +1,1271 @@
 +// What the three leak tests of posting share (step TPO1S18b): `leak-door.test.ts` (no database),
 +// `leak-rows.test.ts` (the same doors over real rows) and `leak.test.ts` (people, sign-ins, jobs, the end).
 +// It extends the harness of `../connectors/` and `../advertising/transport/`: the forms of a needle are
@@ -1196,6 +1396,35 @@ index 0000000000..d01dc80bc4
 +/** The random middle of a marked value: it stands in every way of escaping the signs around it. */
 +const coreOf = (value: string): string => /[0-9a-f]{30}/.exec(value)?.[0] ?? value;
 +
++/**
++ * The bytes anywhere in a value, also in hidden fields, read as text: `inspect` writes the body of an answer
++ * as numbers, and cuts it, so a needle in it would not be seen.
++ */
++function bytesIn(value: unknown): string {
++  const seen = new Set<object>();
++  const texts: string[] = [];
++  let open: unknown[] = [value];
++  for (let depth = 0; depth < 12 && open.length > 0; depth += 1) {
++    const next: unknown[] = [];
++    for (const one of open) {
++      if (typeof one !== 'object' || one === null || seen.has(one)) continue;
++      seen.add(one);
++      if (one instanceof Uint8Array) {
++        const bytes = Buffer.from(one);
++        texts.push(bytes.toString('utf8'), bytes.toString('latin1'));
++        continue;
++      }
++      if (one instanceof Map) next.push(...one.keys(), ...one.values());
++      if (one instanceof Set) next.push(...one);
++      for (const { value: member } of Object.values(Object.getOwnPropertyDescriptors(one))) {
++        next.push(member);
++      }
++    }
++    open = next;
++  }
++  return texts.join('\n');
++}
++
 +/** The part all words of a network share, as `MARKED` is that of what lets somebody act. */
 +const SPOKEN = randomBytes(6).toString('hex');
 +
@@ -1212,7 +1441,9 @@ index 0000000000..d01dc80bc4
 +  add(name: string, value: string): void {
 +    if (this.needles.some((one) => one.value === value)) return;
 +    const core = coreOf(value);
-+    const mine = [...formsOf(name, value), { label: `${name} (middle)`, value: core }];
++    // The middle in base64 and hex too: a value that was escaped before it was coded shows only that.
++    const forms = [...formsOf(name, value), ...formsOf(`${name} (middle)`, core)];
++    const mine = [...new Map(forms.map((form) => [form.value, form])).values()];
 +    this.needles.push(...mine);
 +    this.cores.add(core);
 +    // A value of its own, such as a proof: nothing it shares would lead to it.
@@ -1265,6 +1496,8 @@ index 0000000000..d01dc80bc4
 +    heard: { ...none },
 +    consoleLines: [] as string[],
 +    streamWrites: [] as string[],
++    /** `network.function` of every wire's function that a door went through. */
++    reached: new Set<string>(),
 +    /** Remembers what lets somebody act, before anybody can say it back; answers it. */
 +    secret(name: string, value: string): string {
 +      credentials.add(name, value);
@@ -1276,7 +1509,7 @@ index 0000000000..d01dc80bc4
 +    keepError(where: string, error: unknown): void {
 +      const text = `${String(error)}\n${(error as Error)?.stack ?? ''}\n${format('%o', error)}`;
 +      const whole = inspect(error, { depth: 9, showHidden: true, maxStringLength: null });
-+      hear('errors', { where: `error of ${where}`, text: `${text}\n${whole}` });
++      hear('errors', { where: `error of ${where}`, text: `${text}\n${whole}\n${bytesIn(error)}` });
 +      hear('reports', { where: `report of ${where}`, text: envelopeOf(error, 'r', DSN) });
 +    },
 +    /**
@@ -1285,7 +1518,8 @@ index 0000000000..d01dc80bc4
 +     */
 +    keepAnswer(where: string, answer: unknown, mine: unknown = answer, ...but: string[]): void {
 +      const all = { depth: 12, maxStringLength: null, maxArrayLength: null } as const;
-+      hear('answers', { where: `answer of ${where}`, text: inspect(mine, all) });
++      const own = `${inspect(mine, all)}\n${bytesIn(mine)}`;
++      hear('answers', { where: `answer of ${where}`, text: own });
 +      if (mine === answer) return;
 +      const { response, ...rest } = (answer ?? {}) as { response?: { body?: Uint8Array } };
 +      const { body = new Uint8Array(), ...top } = response ?? {};
@@ -1359,6 +1593,8 @@ index 0000000000..d01dc80bc4
 +  reel: '8001',
 +  comment: '9001_9101',
 +  medium: '17920238422000001',
++  under: '17870000000000001',
++  said: 'urn:li:comment:(urn:li:activity:7000000000000000003,7000000000000000005)',
 +  linkedin: 'urn:li:share:7000000000000000001',
 +  google: 'accounts/1001/locations/2002/localPosts/3003',
 +} as const;
@@ -1718,6 +1954,14 @@ index 0000000000..d01dc80bc4
 +    keptUntil: '2027-01-05T08:00:00.000Z',
 +  });
 +
++/** A picture's container at Instagram that is ready to be made public. */
++const madeContainer = (): Prepared =>
++  made({
++    draftId: '17889455560000009',
++    values: { files: '["one"]', ready: NOW, room: NOW },
++    keptUntil: '2027-01-05T08:00:00.000Z',
++  });
++
 +type AskOf = (at: Addresses) => Record<string, unknown>;
 +/** A plain question of a channel. */
 +const plainDoor = (network: Network, name: string, ask: AskOf, more: Partial<Door> = {}): Door => ({
@@ -1790,6 +2034,7 @@ index 0000000000..d01dc80bc4
 +  signInDoor('facebook', 'meta_social', 'accounts'),
 +  signInDoor('facebook', 'meta_social', 'granted'),
 +  signInDoor('instagram', 'meta_social', 'accounts'),
++  signInDoor('instagram', 'meta_social', 'granted'),
 +  signInDoor('linkedin', 'linkedin_social', 'accounts'),
 +  signInDoor('google_business', 'google_social', 'accounts'),
 +
@@ -1840,12 +2085,49 @@ index 0000000000..d01dc80bc4
 +    'a hidden comment',
 +    comments('hide', { comment: POST_IDS.comment, hidden: true }),
 +  ),
++  plainDoor('facebook', 'one comment', comments('one', { comment: POST_IDS.comment })),
 +  plainDoor('facebook', 'the fields of notices', comments('fields.read', {})),
++  plainDoor(
++    'facebook',
++    'new fields of notices',
++    comments('fields.write', { fields: ['feed', 'leadgen'] }),
++  ),
 +
 +  plainDoor('instagram', 'facts', () => ({ op: 'facts' })),
 +  stepDoor('instagram', 'a picture', 'prepare', (at) => [picture(at)], { knows: ['picture'] }),
 +  stepDoor('instagram', 'a video', 'prepare', (at) => [video(at)], { knows: ['video'] }),
++  stepDoor('instagram', 'a post', 'publish', (at) => [picture(at)], {
++    done: madeContainer,
++    good: /^published$/,
++    knows: ['picture'],
++  }),
++  plainDoor(
++    'instagram',
++    'a look',
++    (at) => ({
++      ...{ op: 'look', done: madeContainer(), step: 'media' },
++      plan: planFor('instagram', { sentAt: NOW, linkCode: 'ab12cd', media: [picture(at)] }),
++    }),
++    { knows: ['picture'], echoed: NAMES_FILE },
++  ),
 +  plainDoor('instagram', 'a removal', () => ({ op: 'remove', externalId: POST_IDS.medium })),
++  plainDoor('instagram', 'figures', () => ({ op: 'figures', ids: [POST_IDS.medium] })),
++  plainDoor(
++    'instagram',
++    'comments',
++    comments('list', { post: POST_IDS.medium, under: null, page: null }),
++  ),
++  plainDoor('instagram', 'one comment', comments('one', { comment: POST_IDS.under })),
++  plainDoor(
++    'instagram',
++    'an answer to a comment',
++    comments('answer', { to: { post: POST_IDS.medium, comment: POST_IDS.under }, text: 'Yes.' }),
++  ),
++  plainDoor(
++    'instagram',
++    'a hidden comment',
++    comments('hide', { comment: POST_IDS.under, hidden: true }),
++  ),
 +  plainDoor('instagram', 'the fields of notices', comments('fields.read', {})),
 +
 +  plainDoor('linkedin', 'facts', () => ({ op: 'facts' })),
@@ -1867,6 +2149,24 @@ index 0000000000..d01dc80bc4
 +    ...{ op: 'edit', externalId: POST_IDS.linkedin, text: 'x' },
 +  })),
 +  plainDoor('linkedin', 'a removal', () => ({ op: 'remove', externalId: POST_IDS.linkedin })),
++  plainDoor('linkedin', 'figures', () => ({ op: 'figures', ids: [POST_IDS.linkedin] })),
++  plainDoor(
++    'linkedin',
++    'comments',
++    comments('list', { post: POST_IDS.linkedin, under: null, page: null }),
++  ),
++  plainDoor('linkedin', 'notices', comments('notices', { since: NOW, page: null })),
++  plainDoor('linkedin', 'one comment', comments('one', { comment: POST_IDS.said })),
++  plainDoor(
++    'linkedin',
++    'an answer to a comment',
++    comments('answer', { to: { post: POST_IDS.linkedin, comment: POST_IDS.said }, text: 'Yes.' }),
++  ),
++  plainDoor(
++    'linkedin',
++    'names of persons',
++    comments('names', { refs: ['urn:li:person:EXAMPLE1'], page: null }),
++  ),
 +
 +  plainDoor('google_business', 'facts', () => ({ op: 'facts' })),
 +  stepDoor('google_business', 'a post', 'publish', (at) => [picture(at)], {
@@ -2189,6 +2489,7 @@ index 0000000000..d01dc80bc4
 +        setPostNetworkForTests(wire, heardWire(wire, heard));
 +        await send(door, 'heard');
 +        for (const name of heard) {
++          scene().book.reached.add(`${wire}.${name}`);
 +          const again = new Set<string>();
 +          setPostNetworkForTests(wire, heardWire(wire, again, name));
 +          await send(door, `${name} of ${wire} throws`);
@@ -2207,13 +2508,14 @@ index 0000000000..d01dc80bc4
 +// The database
 +// ---------------------------------------------------------------------------------------------
 +
-+/** The error of `postgres` for a refused statement: its hidden fields hold every value of it. */
++/** The error of `postgres` for a refused statement: its fields, hidden ones too, hold every value of it. */
 +export function refusedByDriver(sql: string, params: readonly unknown[]): Error {
 +  const error = Object.assign(new Error('new row violates check constraint "x"'), {
 +    ...{
 +      name: 'PostgresError',
 +      code: '23514',
 +      detail: `Failing row contains (${params.join(', ')}).`,
++      where: params.map((one, i) => `unnamed portal parameter $${i + 1} = '${one}'`).join('\n'),
 +    },
 +  });
 +  for (const [name, value] of Object.entries({ query: sql, parameters: params, args: params })) {
@@ -2310,10 +2612,10 @@ index 0000000000..d01dc80bc4
 +}
 diff --git a/packages/server/test/posts/leak.test.ts b/packages/server/test/posts/leak.test.ts
 new file mode 100644
-index 0000000000..364b8b14ce
+index 0000000000..017814e458
 --- /dev/null
 +++ b/packages/server/test/posts/leak.test.ts
-@@ -0,0 +1,956 @@
+@@ -0,0 +1,989 @@
 +// "Nothing leaks" of posting (step TPO1S18b, design part 58, section 9): no token, no address that lets
 +// somebody act and no word of a network is found where it does not belong, in any door, whatever fails. This
 +// file has what people and jobs do: the procedures, a sign-in through both hops for each of the three
@@ -2330,7 +2632,7 @@ index 0000000000..364b8b14ce
 +import type { RecordedRequest, TestHandler, TestReply } from '@erp/egress/testing';
 +import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 +import { createRoleCache } from '@erp/permissions/server';
-+import type { Network } from '@erp/posts';
++import { NETWORKS, type Network } from '@erp/posts';
 +import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 +import { setEgressForTests } from '../../src/adapters/egress.ts';
 +import { onConnectionDown } from '../../src/connectors/down.ts';
@@ -2348,6 +2650,7 @@ index 0000000000..364b8b14ce
 +import { wantCheckNow } from '../../src/posts/channels/turn.ts';
 +import { checkSignIns, takeUnusedSignIns, UNUSED_SIGN_INS_JOB } from '../../src/posts/jobs.ts';
 +import { registerPosts } from '../../src/posts/register.ts';
++import { setPostNetworkForTests } from '../../src/posts/seams.ts';
 +import { testApp } from '../../src/testing.ts';
 +import {
 +  type AdsTenant,
@@ -2367,6 +2670,7 @@ index 0000000000..364b8b14ce
 +  CODES,
 +  freshPace,
 +  healRows,
++  heardWire,
 +  hostileNetworks,
 +  isTokenCall,
 +  ORGANIZATION,
@@ -2586,6 +2890,7 @@ index 0000000000..364b8b14ce
 +afterEach(() => {
 +  Object.assign(refuse, { at: null, count: 0 });
 +  onConnectionDown.length = 0;
++  for (const network of NETWORKS) setPostNetworkForTests(network, null);
 +  setEgressForTests(null);
 +  vi.unstubAllEnvs();
 +});
@@ -3055,7 +3360,9 @@ index 0000000000..364b8b14ce
 +    for (const status of STATUSES) {
 +      await isDue();
 +      answers((req) => talk.refusal(status, req));
++      const before = world.api.length;
 +      expect(await run(`${status}`)).toBe('done');
++      expect(world.api.length, `${status}`).toBeGreaterThan(before);
 +    }
 +    await isDue();
 +    answers(talk.good);
@@ -3069,8 +3376,32 @@ index 0000000000..364b8b14ce
 +  ])('the check, whatever the gate says: %s', async (_, codes) => {
 +    for (const code of codes) {
 +      await isDue();
-+      setEgressForTests(brokenGate(book, world.gate(), 'request', code));
++      let failed = 0;
++      setEgressForTests(
++        brokenGate(book, world.gate(), 'request', code, () => {
++          failed += 1;
++        }),
++      );
 +      await run(code);
++      expect(failed, code).toBeGreaterThan(0);
++    }
++  });
++
++  it('the check with a wire that throws in each function it goes through', async () => {
++    for (const [network] of NETS) {
++      const heard = new Set<string>();
++      setPostNetworkForTests(network, heardWire(network, heard));
++      await isDue();
++      await run(`the wire of ${network} heard`);
++      for (const name of ['accounts', 'readAccounts']) expect([...heard], network).toContain(name);
++      for (const name of heard) {
++        const again = new Set<string>();
++        setPostNetworkForTests(network, heardWire(network, again, name));
++        await isDue();
++        await run(`${name} of ${network} throws`);
++        expect([...again], `${network}, ${name}`).toContain(name);
++      }
++      setPostNetworkForTests(network, null);
 +    }
 +  });
 +
@@ -3267,6 +3598,10 @@ index 0000000000..364b8b14ce
 +  );
 +  const read = [...live].filter(([table]) => /^audit_log/.test(table));
 +  expect(read.reduce((sum, [, rows]) => sum + rows, 0)).toBeGreaterThanOrEqual(Number(audited?.n));
-+  const queue = [...rowsIn].filter(([table]) => /^(?:pgboss|jobs)\./.test(table));
-+  expect(queue.length, 'the queue').toBeGreaterThan(0);
++  // The jobs of these calls went through a queue of their own, whose rows stay after a run.
++  const queue = [...live].filter(([table]) => /^pgboss_t_\w+\./.test(table));
++  expect(
++    queue.reduce((sum, [, rows]) => sum + rows, 0),
++    'rows of the companies in the queue',
++  ).toBeGreaterThan(0);
 +}, 120_000);

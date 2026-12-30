@@ -1,7 +1,7 @@
-From d911abd1f6e46f162360eddae5b687368ca3e0dc Mon Sep 17 00:00:00 2001
+From dc34a02796d800af3fbe8cf00befec193b80ab98 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 04:09:08 +0000
-Subject: [PATCH 1/2] TPO1S07d: build
+Subject: [PATCH 1/4] TPO1S07d: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -3253,14 +3253,16 @@ index 0000000000..268c6834f6
 +++ b/tools/checks/fixtures/imports/posts-wire-only-in-wires/packages/server/test/wire.ts
 @@ -0,0 +1 @@
 +export { google } from '../../posts-wire-google/src/index.ts';
+
+base-commit: 3cec31df1d329358d90933d79325db68addb5836
 -- 
 2.43.0
 
 
-From 475dbc250f21137ef910b9468bf90c644515db10 Mon Sep 17 00:00:00 2001
+From fbc13f09b6eed32c1d1a509400f44fa8e05b75cb Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 04:17:26 +0000
-Subject: [PATCH 2/2] TPO1S07d: review
+Subject: [PATCH 2/4] TPO1S07d: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -11833,6 +11835,3411 @@ index 81bbcee859..6a57597c9b 100644
 + "tests": 157996,
   "skipped": 89
  }
+-- 
+2.43.0
+
+
+From 59b80b14f9e6c29ffb01a763e52b42d66e18fc2a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 16:11:40 +0000
+Subject: [PATCH 3/4] TPO1S17: build
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ apps/admin/src/router.tsx                     |  10 +-
+ .../admin/src/routes/automations/switches.tsx | 111 +--
+ apps/admin/src/routes/posts/ceiling.tsx       | 220 ++++++
+ apps/admin/src/routes/posts/dollars.ts        |  37 +
+ apps/admin/src/routes/posts/page.tsx          | 300 +++++++
+ apps/admin/src/routes/posts/queries.ts        |  75 ++
+ .../src/routes/posts/switch-question.tsx      | 171 ++++
+ apps/admin/src/views/shell.test.tsx           |  10 +-
+ apps/admin/src/views/shell.tsx                |   5 +-
+ apps/admin/test/personal-switch.test.tsx      |   1 +
+ apps/admin/test/posts.test.tsx                | 747 ++++++++++++++++++
+ autobuild/reports/TPO1S17.md                  |  56 ++
+ docs/DECISIONS.md                             | 161 ++++
+ e2e/a11y/admin.spec.ts                        |  22 +
+ e2e/admin/posts.spec.ts                       | 119 +++
+ e2e/pictures/tpo1.shots.ts                    |  54 ++
+ packages/i18n/locales/ar-XB.json              | 143 ++++
+ packages/i18n/locales/en.json                 | 143 ++++
+ 18 files changed, 2335 insertions(+), 50 deletions(-)
+ create mode 100644 apps/admin/src/routes/posts/ceiling.tsx
+ create mode 100644 apps/admin/src/routes/posts/dollars.ts
+ create mode 100644 apps/admin/src/routes/posts/page.tsx
+ create mode 100644 apps/admin/src/routes/posts/queries.ts
+ create mode 100644 apps/admin/src/routes/posts/switch-question.tsx
+ create mode 100644 apps/admin/test/posts.test.tsx
+ create mode 100644 autobuild/reports/TPO1S17.md
+ create mode 100644 e2e/admin/posts.spec.ts
+ create mode 100644 e2e/pictures/tpo1.shots.ts
+
+diff --git a/apps/admin/src/router.tsx b/apps/admin/src/router.tsx
+index c62b62c00c..3bfc4c2872 100644
+--- a/apps/admin/src/router.tsx
++++ b/apps/admin/src/router.tsx
+@@ -1,6 +1,6 @@
+ // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
+ // `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
+-// `/personal-switch`, `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/automations`, `/automations/<key>/<number>`, `/money`, `/money/<tenant id>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
++// `/personal-switch`, `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/posts`, `/automations`, `/automations/<key>/<number>`, `/money`, `/money/<tenant id>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
+ import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
+ import {
+   createRootRoute,
+@@ -325,6 +325,13 @@ const moneyTenantRoute = createRoute({
+   },
+ });
+ 
++const postsRoute = createRoute({
++  getParentRoute: () => authRoute,
++  path: '/posts',
++  // No loader, as `/limits`: a role without `posts.read` asks for nothing, and the page itself asks.
++  component: lazyRouteComponent(() => import('./routes/posts/page'), 'PostsPage'),
++});
++
+ const automationsRoute = createRoute({
+   getParentRoute: () => authRoute,
+   path: '/automations',
+@@ -396,6 +403,7 @@ export const router = createRouter({
+       operationsRoute,
+       creditsRoute,
+       creditsMonthRoute,
++      postsRoute,
+       automationsRoute,
+       automationVersionRoute,
+       moneyRoute,
+diff --git a/apps/admin/src/routes/automations/switches.tsx b/apps/admin/src/routes/automations/switches.tsx
+index d4a0a6e32c..052cd59c82 100644
+--- a/apps/admin/src/routes/automations/switches.tsx
++++ b/apps/admin/src/routes/automations/switches.tsx
+@@ -291,6 +291,69 @@ export function SwitchMenu({
+   );
+ }
+ 
++/**
++ * The open tenants whose name holds `search`, each a button; nothing while nothing is typed. For who
++ * holds `tenants.read`. `texts`: the object of the catalog with the words.
++ */
++export function TenantResults({
++  search,
++  texts = 'automations.tenant',
++  onChoose,
++}: {
++  search: string;
++  texts?: string;
++  onChoose: (tenant: { id: string; name: string }) => void;
++}) {
++  const { t } = useTranslation('admin');
++  const found = useQuery({
++    ...tenantsQuery({ search, status: 'active' }),
++    enabled: search !== '',
++  });
++  if (search === '') return null;
++  if (found.isError && !found.data) {
++    return (
++      <p role="alert" className="m-0 text-sm text-destructive">
++        {t(`${texts}.searchFailed`)}
++      </p>
++    );
++  }
++  if (!found.data) {
++    return (
++      <span role="status" className="text-sm text-muted-foreground">
++        {t(`${texts}.loading`)}
++      </span>
++    );
++  }
++  if (found.data.tenants.length === 0) {
++    return (
++      <p role="status" className="m-0 text-sm">
++        {t(`${texts}.none`)}
++      </p>
++    );
++  }
++  return (
++    <>
++      <ul aria-label={t(`${texts}.results`)} className="m-0 flex list-none flex-col gap-1 p-0">
++        {found.data.tenants.map((tenant) => (
++          <li key={tenant.id}>
++            <Button
++              type="button"
++              variant="outline"
++              className="h-auto min-h-9 w-full justify-start text-start whitespace-normal"
++              onClick={() => onChoose(tenant)}
++            >
++              {t(`${texts}.result`, { name: tenant.name, subdomain: tenant.subdomain })}
++            </Button>
++          </li>
++        ))}
++      </ul>
++      {found.data.nextCursor === null ? null : (
++        <p className="m-0 text-sm text-muted-foreground">{t(`${texts}.more`)}</p>
++      )}
++    </>
++  );
++}
++
+ /** Finds a tenant: by name for who may see tenants, else by its id. */
+ function TenantPicker({
+   chosen,
+@@ -306,10 +369,6 @@ function TenantPicker({
+   const [typed, setTyped] = useState('');
+   const held = useQuery({ ...tenantSwitchesQuery(chosen), enabled: chosen !== '' });
+   const search = typed.trim();
+-  const found = useQuery({
+-    ...tenantsQuery({ search, status: 'active' }),
+-    enabled: mayList && search !== '',
+-  });
+   // The control that was used goes away; the focus moves to what took its place.
+   const moved = useRef(false);
+   const another = useRef<HTMLButtonElement>(null);
+@@ -386,49 +445,7 @@ function TenantPicker({
+           {t('automations.tenant.loading')}
+         </span>
+       ) : null}
+-      {mayList && search !== '' ? (
+-        found.data ? (
+-          found.data.tenants.length === 0 ? (
+-            <p role="status" className="m-0 text-sm">
+-              {t('automations.tenant.none')}
+-            </p>
+-          ) : (
+-            <>
+-              <ul
+-                aria-label={t('automations.tenant.results')}
+-                className="m-0 flex list-none flex-col gap-1 p-0"
+-              >
+-                {found.data.tenants.map((tenant) => (
+-                  <li key={tenant.id}>
+-                    <Button
+-                      type="button"
+-                      variant="outline"
+-                      className="h-auto min-h-9 w-full justify-start text-start whitespace-normal"
+-                      onClick={() => choose(tenant.id)}
+-                    >
+-                      {t('automations.tenant.result', {
+-                        name: tenant.name,
+-                        subdomain: tenant.subdomain,
+-                      })}
+-                    </Button>
+-                  </li>
+-                ))}
+-              </ul>
+-              {found.data.nextCursor === null ? null : (
+-                <p className="m-0 text-sm text-muted-foreground">{t('automations.tenant.more')}</p>
+-              )}
+-            </>
+-          )
+-        ) : found.isError ? (
+-          <p role="alert" className="m-0 text-sm text-destructive">
+-            {t('automations.tenant.searchFailed')}
+-          </p>
+-        ) : (
+-          <span role="status" className="text-sm text-muted-foreground">
+-            {t('automations.tenant.loading')}
+-          </span>
+-        )
+-      ) : null}
++      {mayList ? <TenantResults search={search} onChoose={({ id }) => choose(id)} /> : null}
+     </div>
+   );
+ }
+diff --git a/apps/admin/src/routes/posts/ceiling.tsx b/apps/admin/src/routes/posts/ceiling.tsx
+new file mode 100644
+index 0000000000..c0a68f851c
+--- /dev/null
++++ b/apps/admin/src/routes/posts/ceiling.tsx
+@@ -0,0 +1,220 @@
++// The ceiling of what posting may cost the owner's company, one per purpose and month (UTC), and the
++// drawer that sets it. No ceiling and a ceiling of 0 both mean that nothing that costs is sent.
++import { useTranslation } from '@erp/i18n';
++import { Button, Input } from '@erp/ui';
++import { useQueryClient } from '@tanstack/react-query';
++import { useState } from 'react';
++import {
++  conflictReason,
++  Field,
++  FormDrawer,
++  type IssueText,
++  issueText,
++  ProblemText,
++} from '../../views/page-parts';
++import { type AmountIssue, dollarsText, formatDollars, readDollars } from './dollars';
++import {
++  type Cost,
++  monthText,
++  type Purpose,
++  statusQuery,
++  useSetCeiling,
++  useTypedBy,
++} from './queries';
++
++const PAIR = 'flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5';
++
++/** The month, the ceiling and what is used of it. */
++function Figures({ cost }: { cost: Cost }) {
++  const { t, i18n } = useTranslation('admin');
++  const money = (micro: number) => formatDollars(micro, i18n.language);
++  const figures = [
++    ['month', monthText(cost.month, i18n.language)],
++    [
++      'ceiling',
++      cost.ceilingMicroUsd === null ? t('postsPage.noCeiling') : money(cost.ceilingMicroUsd),
++    ],
++    ['used', money(cost.usedMicroUsd)],
++    ['unsettled', money(cost.unsettledMicroUsd)],
++  ];
++  return (
++    <dl className="m-0 flex flex-col gap-1.5 text-sm">
++      {figures.map(([key, value]) => (
++        <div key={key} className={PAIR} data-figure={key}>
++          <dt className="text-muted-foreground">{t(`postsPage.figure.${key}`)}</dt>
++          <dd className="m-0 font-semibold tabular-nums">{value}</dd>
++        </div>
++      ))}
++    </dl>
++  );
++}
++
++export function Ceilings({
++  costs,
++  onChange,
++}: {
++  costs: Cost[];
++  onChange: ((purpose: Purpose) => void) | undefined;
++}) {
++  const { t } = useTranslation('admin');
++  return (
++    <section aria-labelledby="posts-ceilings" className="flex min-w-0 flex-col gap-3">
++      <div className="flex flex-col gap-0.5">
++        <h2 id="posts-ceilings" className="m-0 text-lg font-semibold">
++          {t('postsPage.ceilings')}
++        </h2>
++        <p className="m-0 text-sm text-muted-foreground">{t('postsPage.ceilingsText')}</p>
++      </div>
++      <div className="grid gap-4 md:grid-cols-2">
++        {costs.map((cost) => (
++          <div
++            key={cost.purpose}
++            data-purpose={cost.purpose}
++            className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4"
++          >
++            <h3 className="m-0 text-base font-bold">{t(`postsPage.purpose.${cost.purpose}`)}</h3>
++            <Figures cost={cost} />
++            {cost.ceilingMicroUsd === null ? (
++              <p className="m-0 text-sm">{t('postsPage.nothingSent')}</p>
++            ) : cost.ceilingMicroUsd <= cost.usedMicroUsd ? (
++              <p className="m-0 text-sm font-semibold">{t('postsPage.reached')}</p>
++            ) : null}
++            {onChange ? (
++              <Button
++                type="button"
++                variant="outline"
++                className="h-auto min-h-9 w-fit max-w-full whitespace-normal"
++                onClick={() => onChange(cost.purpose)}
++              >
++                {t(`postsPage.setCeiling.${cost.purpose}`)}
++              </Button>
++            ) : null}
++          </div>
++        ))}
++      </div>
++    </section>
++  );
++}
++
++export function CeilingDrawer({
++  open,
++  cost,
++  onClose,
++  onSaid,
++}: {
++  open: boolean;
++  /** The figures of the page when the drawer opens; what comes later is taken after a conflict. */
++  cost: Cost;
++  onClose: () => void;
++  onSaid: (said: string) => void;
++}) {
++  const { t, i18n } = useTranslation('admin');
++  const client = useQueryClient();
++  const change = useSetCeiling();
++  const { typedBy, onKey } = useTypedBy();
++  const { purpose } = cost;
++  /** What the person sees, whose month and `rev` go along with the change. */
++  const [shown, setShown] = useState(cost);
++  const [opened] = useState(() =>
++    cost.ceilingMicroUsd === null ? '' : dollarsText(cost.ceilingMicroUsd),
++  );
++  const [typed, setTyped] = useState(opened);
++  const [refused, setRefused] = useState<AmountIssue | null>(null);
++  const [problem, setProblem] = useState<IssueText | string | null>(null);
++  const money = (micro: number) => formatDollars(micro, i18n.language);
++
++  /** A refused change, in words, after the page was read again. */
++  const explain = (error: unknown) => {
++    const reason = conflictReason(error);
++    if (reason !== 'stale' && reason !== 'month_over') {
++      return setProblem(issueText('postsPage', error, []));
++    }
++    const now = client
++      .getQueryData(statusQuery().queryKey)
++      ?.costs.find((other) => other.purpose === purpose);
++    const values = { before: monthText(shown.month, i18n.language) };
++    if (!now || (now.month === shown.month && now.rev === shown.rev)) {
++      return setProblem(t(`postsPage.unread.${reason}`, values));
++    }
++    setShown(now);
++    setProblem(
++      t(`postsPage.conflict.${reason}`, { ...values, now: monthText(now.month, i18n.language) }),
++    );
++  };
++  const submit = () => {
++    const read = readDollars(typed);
++    if ('issue' in read) return setRefused(read.issue);
++    if (read.micro === shown.ceilingMicroUsd) {
++      onSaid(t('postsPage.unchanged'));
++      return onClose();
++    }
++    setProblem(null);
++    change.mutate(
++      {
++        purpose,
++        month: shown.month,
++        ceilingMicroUsd: read.micro,
++        rev: shown.rev,
++        staffId: typedBy,
++      },
++      {
++        onSuccess: (stored) => {
++          onSaid(
++            t(`postsPage.saidCeiling.${purpose}`, {
++              amount: money(read.micro),
++              month: monthText(stored.month, i18n.language),
++            }),
++          );
++          onClose();
++        },
++        onError: explain,
++      },
++    );
++  };
++  const read = readDollars(typed);
++  const stops = 'micro' in read && read.micro <= shown.usedMicroUsd;
++  return (
++    <FormDrawer
++      open={open}
++      title={t(`postsPage.setCeiling.${purpose}`)}
++      dirty={typed !== opened}
++      busy={change.isPending}
++      problem={
++        typeof problem === 'string' ? (
++          <p className="m-0">{problem}</p>
++        ) : problem ? (
++          <ProblemText issue={problem} />
++        ) : undefined
++      }
++      onSubmit={submit}
++      onClose={onClose}
++    >
++      <Figures cost={shown} />
++      <Field
++        id="posts-ceiling"
++        label={t('postsPage.amountLabel')}
++        required
++        help={t('postsPage.amountHelp')}
++        error={refused ? t(`postsPage.amount.${refused}`) : undefined}
++      >
++        {(control) => (
++          <Input
++            {...control}
++            inputMode="decimal"
++            autoComplete="off"
++            value={typed}
++            onChange={(event) => {
++              onKey();
++              setRefused(null);
++              setTyped(event.target.value);
++            }}
++          />
++        )}
++      </Field>
++      {/* There before the sentence is, so that it is read out when it comes. */}
++      <p role="status" className="m-0 text-sm font-semibold">
++        {stops ? t('postsPage.stopsNow', { used: money(shown.usedMicroUsd) }) : ''}
++      </p>
++    </FormDrawer>
++  );
++}
+diff --git a/apps/admin/src/routes/posts/dollars.ts b/apps/admin/src/routes/posts/dollars.ts
+new file mode 100644
+index 0000000000..bfcf7244ac
+--- /dev/null
++++ b/apps/admin/src/routes/posts/dollars.ts
+@@ -0,0 +1,37 @@
++// Amounts of the ceiling: typed in US dollars, sent and kept as whole millionths of one. Both ways
++// go over the digits; 12.34 as a number times a million is no whole number for every amount.
++
++/** Why a typed amount is none: a key of `postsPage.amount`. */
++export type AmountIssue = 'required' | 'negative' | 'decimals' | 'format' | 'too_large';
++
++const DECIMALS = 6;
++const LARGEST = BigInt(Number.MAX_SAFE_INTEGER);
++
++/** The millionths of a typed amount. Nothing typed is refused: it never stands for "no limit". */
++export function readDollars(typed: string): { micro: number } | { issue: AmountIssue } {
++  const text = typed.trim();
++  if (text === '') return { issue: 'required' };
++  if (/^[-\u2212]/.test(text)) return { issue: 'negative' };
++  const [, whole, decimals = ''] = /^(\d+)(?:\.(\d+))?$/.exec(text) ?? [];
++  if (whole === undefined) return { issue: 'format' };
++  if (decimals.length > DECIMALS) return { issue: 'decimals' };
++  const micro = BigInt(whole + decimals.padEnd(DECIMALS, '0'));
++  return micro > LARGEST ? { issue: 'too_large' } : { micro: Number(micro) };
++}
++
++/** Millionths as the amount somebody would type: `12.34`, `0.000001`, `5`. */
++export function dollarsText(micro: number): string {
++  const digits = String(micro).padStart(DECIMALS + 1, '0');
++  const decimals = digits.slice(-DECIMALS).replace(/0+$/, '');
++  const whole = digits.slice(0, -DECIMALS);
++  return decimals === '' ? whole : `${whole}.${decimals}`;
++}
++
++/** Millionths as money in the language of the page, with every decimal that is not zero. */
++export const formatDollars = (micro: number, lang: string): string =>
++  new Intl.NumberFormat(lang, {
++    style: 'currency',
++    currency: 'USD',
++    minimumFractionDigits: 2,
++    maximumFractionDigits: DECIMALS,
++  }).format(dollarsText(micro) as `${number}`);
+diff --git a/apps/admin/src/routes/posts/page.tsx b/apps/admin/src/routes/posts/page.tsx
+new file mode 100644
+index 0000000000..45cfdbe241
+--- /dev/null
++++ b/apps/admin/src/routes/posts/page.tsx
+@@ -0,0 +1,300 @@
++// `/posts`: what posting on social networks may do and may cost, for all companies together
++// (docs/design/part-58.md, 14.3, screen 8). Reads need `posts.read`; whoever lacks `posts.manage`
++// sees words where the others have a switch or a button.
++import type { PostsStatus } from '@erp/api-contract-admin';
++import { useTranslation } from '@erp/i18n';
++import {
++  Button,
++  Switch,
++  Table,
++  TableBody,
++  TableCell,
++  TableHead,
++  TableHeader,
++  TableRow,
++} from '@erp/ui';
++import { useQuery } from '@tanstack/react-query';
++import { useState } from 'react';
++import { EmptyBox, PageState, StaffPage, TableBox, useMay } from '../../views/page-parts';
++import { CeilingDrawer, Ceilings } from './ceiling';
++import { type InForce, type Purpose, statusQuery, useRefusedBefore, when } from './queries';
++import { type Question, SwitchQuestion } from './switch-question';
++
++export function PostsPage() {
++  const { t } = useTranslation('admin');
++  const [said, setSaid] = useState('');
++  const { refused, forget } = useRefusedBefore();
++  return (
++    <div className="flex min-w-0 flex-col gap-5">
++      {refused ? (
++        <p role="alert" data-slot="refused-before" className="m-0 text-sm text-destructive">
++          {t('postsPage.issue.other_staff')}
++        </p>
++      ) : null}
++      <StaffPage
++        title={t('postsPage.title')}
++        intro={t('postsPage.intro')}
++        permission="posts.read"
++        said={said}
++      >
++        <Posting
++          onSaid={(text) => {
++            forget();
++            setSaid(text);
++          }}
++        />
++      </StaffPage>
++    </div>
++  );
++}
++
++/** What is open: `id` draws it anew at each opening, `open` lets it fade out. */
++type Opened = { id: number; open: boolean } & (
++  | { kind: 'switch'; question: Question }
++  | { kind: 'ceiling'; purpose: Purpose }
++);
++
++function Posting({ onSaid }: { onSaid: (said: string) => void }) {
++  const { t } = useTranslation('admin');
++  const mayManage = useMay('posts.manage');
++  const status = useQuery(statusQuery());
++  const [opened, setOpened] = useState<Opened | null>(null);
++  const show = (
++    what: { kind: 'switch'; question: Question } | { kind: 'ceiling'; purpose: Purpose },
++  ) => {
++    onSaid('');
++    setOpened((last) => ({ ...what, id: (last?.id ?? 0) + 1, open: true }));
++  };
++  const ask = (question: Question) => {
++    // The question names a number of companies: that of now, not of when the page was opened.
++    void status.refetch();
++    show({ kind: 'switch', question });
++  };
++  const close = () => setOpened((last) => (last ? { ...last, open: false } : last));
++  return (
++    <PageState query={status} loading={t('postsPage.loading')} failed={t('postsPage.failed')}>
++      {(data) => {
++        const cost =
++          opened?.kind === 'ceiling'
++            ? data.costs.find(({ purpose }) => purpose === opened.purpose)
++            : undefined;
++        return (
++          <>
++            <Networks status={data} onAsk={mayManage ? ask : undefined} />
++            <Tenants switches={data.switches} onAsk={mayManage ? ask : undefined} />
++            <Ceilings
++              costs={data.costs}
++              onChange={mayManage ? (purpose) => show({ kind: 'ceiling', purpose }) : undefined}
++            />
++            {mayManage && opened?.kind === 'switch' ? (
++              <SwitchQuestion
++                key={opened.id}
++                open={opened.open}
++                question={opened.question}
++                status={data}
++                onClose={close}
++                onSaid={onSaid}
++              />
++            ) : null}
++            {mayManage && opened && cost ? (
++              <CeilingDrawer
++                key={opened.id}
++                open={opened.open}
++                cost={cost}
++                onClose={close}
++                onSaid={onSaid}
++              />
++            ) : null}
++          </>
++        );
++      }}
++    </PageState>
++  );
++}
++
++/** Why something is off, who switched it and when. */
++function OffNote({ held }: { held: InForce }) {
++  const { t, i18n } = useTranslation('admin');
++  return (
++    <>
++      <span dir="auto" className="block wrap-anywhere">
++        {held.reason}
++      </span>
++      <span className="block text-[13px] text-muted-foreground">
++        {t('postsPage.switchedBy', {
++          who: held.setByName ?? t('postsPage.someone'),
++          at: when(held.at, i18n.language),
++        })}
++      </span>
++    </>
++  );
++}
++
++/** The switch for all and the one of each network, with whether our app is set up for it. */
++function Networks({
++  status,
++  onAsk,
++}: {
++  status: PostsStatus;
++  onAsk: ((question: Question) => void) | undefined;
++}) {
++  const { t, i18n } = useTranslation('admin');
++  const offOf = (scope: string) => status.switches.find((held) => held.scope === scope);
++  const allOff = offOf('all') !== undefined;
++  const rows = [
++    { scope: 'all', name: t('postsPage.all'), tenants: status.tenants, network: null },
++    ...status.networks.map((network) => ({
++      scope: `network:${network.network}`,
++      name: t(`postsPage.network.${network.network}`),
++      tenants: network.tenants,
++      network,
++    })),
++  ];
++  return (
++    <section aria-labelledby="posts-networks" className="flex min-w-0 flex-col gap-3">
++      <h2 id="posts-networks" className="m-0 text-lg font-semibold">
++        {t('postsPage.networks')}
++      </h2>
++      <TableBox wide label={t('postsPage.networks')}>
++        <Table data-slot="post-networks">
++          <TableHeader>
++            <TableRow>
++              <TableHead>{t('postsPage.where')}</TableHead>
++              <TableHead>{t('postsPage.posting')}</TableHead>
++              <TableHead className="text-end">{t('postsPage.tenants')}</TableHead>
++              <TableHead>{t('postsPage.setUp')}</TableHead>
++            </TableRow>
++          </TableHeader>
++          <TableBody>
++            {rows.map(({ scope, name, tenants, network }) => {
++              const held = offOf(scope);
++              const word = t(held ? 'postsPage.off' : 'postsPage.on');
++              return (
++                <TableRow key={scope} data-scope={scope} data-off={held !== undefined}>
++                  <th scope="row" className="px-3 py-2 text-start align-middle font-bold">
++                    {name}
++                  </th>
++                  <TableCell>
++                    {onAsk ? (
++                      // biome-ignore lint/a11y/noLabelWithoutControl: the switch is the control inside
++                      <label className="inline-flex items-center gap-2 max-md:min-h-11">
++                        <Switch
++                          checked={!held}
++                          aria-label={t('postsPage.switchOf', { name })}
++                          onCheckedChange={(on) => onAsk({ scope, name, off: !on })}
++                        />
++                        <span>{word}</span>
++                      </label>
++                    ) : (
++                      <span className="block">{word}</span>
++                    )}
++                    {held ? <OffNote held={held} /> : null}
++                    {allOff && network && !held ? (
++                      <span className="block text-[13px] text-muted-foreground">
++                        {t('postsPage.heldByAll')}
++                      </span>
++                    ) : null}
++                  </TableCell>
++                  <TableCell data-label={t('postsPage.tenants')} className="text-end tabular-nums">
++                    {tenants}
++                  </TableCell>
++                  <TableCell data-label={t('postsPage.setUp')}>
++                    {network === null
++                      ? t('pageParts.none')
++                      : network.configured === null
++                        ? t('postsPage.unknown')
++                        : t(network.configured ? 'postsPage.configured' : 'postsPage.missing', {
++                            at: when(network.configuredAt, i18n.language),
++                          })}
++                  </TableCell>
++                </TableRow>
++              );
++            })}
++          </TableBody>
++        </Table>
++      </TableBox>
++    </section>
++  );
++}
++
++/** The companies that are switched off; one more is found by the search of the console. */
++function Tenants({
++  switches,
++  onAsk,
++}: {
++  switches: InForce[];
++  onAsk: ((question: Question) => void) | undefined;
++}) {
++  const { t } = useTranslation('admin');
++  const off = switches.filter((held) => held.tenantId !== null);
++  const add = onAsk
++    ? {
++        label: t('postsPage.addTenant'),
++        onSelect: () => onAsk({ scope: null, name: '', off: true }),
++      }
++    : undefined;
++  return (
++    <section
++      aria-labelledby="posts-tenants"
++      data-slot="post-tenants"
++      className="flex min-w-0 flex-col gap-3"
++    >
++      <h2 id="posts-tenants" className="m-0 text-lg font-semibold">
++        {t('postsPage.tenantsOff')}
++      </h2>
++      {off.length === 0 ? (
++        <EmptyBox title={t('postsPage.noneOff')} text={t('postsPage.noneOffText')} action={add} />
++      ) : (
++        <>
++          <TableBox wide label={t('postsPage.tenantsOff')}>
++            <Table>
++              <TableHeader>
++                <TableRow>
++                  <TableHead>{t('postsPage.tenant.name')}</TableHead>
++                  <TableHead>{t('postsPage.why')}</TableHead>
++                  {onAsk ? (
++                    <TableHead>
++                      <span className="sr-only">{t('postsPage.actions')}</span>
++                    </TableHead>
++                  ) : null}
++                </TableRow>
++              </TableHeader>
++              <TableBody>
++                {off.map((held) => {
++                  const name = held.tenantName ?? t('postsPage.tenant.gone');
++                  return (
++                    <TableRow key={held.scope} data-scope={held.scope}>
++                      <th scope="row" className="px-3 py-2 text-start align-middle font-bold">
++                        {name}
++                      </th>
++                      <TableCell>
++                        <OffNote held={held} />
++                      </TableCell>
++                      {onAsk ? (
++                        <TableCell className="text-end">
++                          <Button
++                            type="button"
++                            variant="outline"
++                            aria-label={t('postsPage.switchOnFor', { name })}
++                            onClick={() => onAsk({ scope: held.scope, name, off: false })}
++                          >
++                            {t('postsPage.switchOn')}
++                          </Button>
++                        </TableCell>
++                      ) : null}
++                    </TableRow>
++                  );
++                })}
++              </TableBody>
++            </Table>
++          </TableBox>
++          {add ? (
++            <Button type="button" variant="outline" className="w-fit" onClick={add.onSelect}>
++              {add.label}
++            </Button>
++          ) : null}
++        </>
++      )}
++    </section>
++  );
++}
+diff --git a/apps/admin/src/routes/posts/queries.ts b/apps/admin/src/routes/posts/queries.ts
+new file mode 100644
+index 0000000000..b8ad2696d4
+--- /dev/null
++++ b/apps/admin/src/routes/posts/queries.ts
+@@ -0,0 +1,75 @@
++// The query of `/posts`, its two changes (`posts.*` of the staff API) and who made them. After a
++// change, and after a refused one, the page is read again; no answer is written into the cache.
++import type { PostCost, PostsStatus } from '@erp/api-contract-admin';
++import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
++import { useEffect, useState } from 'react';
++import { api, meQuery } from '../../api';
++import { knownStaffId, sameSession, staffChanges } from '../../staff-session';
++import { conflictReason } from '../../views/page-parts';
++
++export { when } from '../credits/queries';
++
++export const statusQuery = () =>
++  queryOptions({ queryKey: ['posts', 'status'], queryFn: () => api.posts.status() });
++
++export type Network = PostsStatus['networks'][number]['network'];
++export type Purpose = PostCost['purpose'];
++export type Cost = PostsStatus['costs'][number];
++export type InForce = PostsStatus['switches'][number];
++
++/** A month `YYYY-MM` (UTC) of the server in the language of the page. */
++export const monthText = (month: string, lang: string): string =>
++  new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
++    new Date(`${month}-01T00:00:00Z`),
++  );
++
++/**
++ * Who types in a question or form: the staff member known when it opened, else at the first key;
++ * never the one of the moment it is sent.
++ */
++export function useTypedBy(): { typedBy: string | undefined; onKey: () => void } {
++  const [typedBy, setTypedBy] = useState(knownStaffId);
++  return { typedBy, onKey: () => setTypedBy((by) => by ?? knownStaffId()) };
++}
++
++/** How often the staff member had changed when a change was refused as another one's; else null. */
++let refusedAt: number | null = null;
++
++/**
++ * Whether this page was drawn anew because a change of the one before was refused: `Root` draws it
++ * when the page learns who is signed in now, and the words in the form are gone with the form.
++ * `forget` takes the sentence away.
++ */
++export function useRefusedBefore(): { refused: boolean; forget: () => void } {
++  const [refused, setRefused] = useState(
++    () => refusedAt !== null && staffChanges.get() > refusedAt,
++  );
++  useEffect(() => {
++    refusedAt = null;
++  }, []);
++  return { refused, forget: () => setRefused(false) };
++}
++
++/** A change of this page; it is pending until the page has read what holds after it. */
++function useChange<Input, Answer>(call: (input: Input) => Promise<Answer>) {
++  const client = useQueryClient();
++  const readAgain = () => client.invalidateQueries({ queryKey: statusQuery().queryKey });
++  return useMutation({
++    mutationFn: call,
++    onMutate: sameSession,
++    onSuccess: async (_answer, _input, isMine) => {
++      if (isMine()) await readAgain();
++    },
++    onError: async (error, _input, isMine) => {
++      if (!isMine?.()) return;
++      if (conflictReason(error) !== 'other_staff') return readAgain();
++      refusedAt = staffChanges.get();
++      await client.invalidateQueries({ queryKey: meQuery().queryKey });
++    },
++  });
++}
++
++export const useSwitch = () =>
++  useChange((input: Parameters<typeof api.posts.switch>[0]) => api.posts.switch(input));
++export const useSetCeiling = () =>
++  useChange((input: Parameters<typeof api.posts.costs.set>[0]) => api.posts.costs.set(input));
+diff --git a/apps/admin/src/routes/posts/switch-question.tsx b/apps/admin/src/routes/posts/switch-question.tsx
+new file mode 100644
+index 0000000000..fe95e5a346
+--- /dev/null
++++ b/apps/admin/src/routes/posts/switch-question.tsx
+@@ -0,0 +1,171 @@
++// The question before a switch is turned. Off says for how many companies nothing is sent; both
++// ways ask for a reason, which the staff audit keeps in the words of whoever gave it.
++import type { PostsStatus } from '@erp/api-contract-admin';
++import { useTranslation } from '@erp/i18n';
++import { Button, Input, Textarea } from '@erp/ui';
++import { type RefObject, useEffect, useRef, useState } from 'react';
++import { ConfirmDialog, Field, issueText, REASON_MAX } from '../../views/page-parts';
++import { TenantResults } from '../automations/switches';
++import { useSwitch, useTypedBy } from './queries';
++
++/** What is switched and which way; `scope` null: a company that is still to be found. */
++export type Question = { scope: string | null; name: string; off: boolean };
++
++const REASON_MIN = 3;
++
++export function SwitchQuestion({
++  open,
++  question: { scope, name, off },
++  status,
++  onClose,
++  onSaid,
++}: {
++  open: boolean;
++  question: Question;
++  status: PostsStatus;
++  onClose: () => void;
++  onSaid: (said: string) => void;
++}) {
++  const { t } = useTranslation('admin');
++  const change = useSwitch();
++  const { typedBy, onKey } = useTypedBy();
++  const [reason, setReason] = useState('');
++  const [tenant, setTenant] = useState<{ id: string; name: string } | null>(null);
++  const reasonField = useRef<HTMLTextAreaElement>(null);
++  const search = useRef<HTMLInputElement>(null);
++  /** The button that chose a company, or another one, goes away: the focus moves on. */
++  const moved = useRef(false);
++  useEffect(() => {
++    if (!moved.current) return;
++    moved.current = false;
++    (tenant ? reasonField.current : search.current)?.focus();
++  }, [tenant]);
++  const choose = (found: { id: string; name: string } | null) => {
++    moved.current = true;
++    change.reset();
++    setTenant(found);
++  };
++
++  const target = scope ?? (tenant ? `tenant:${tenant.id}` : null);
++  const who = tenant?.name ?? name;
++  const kind = target === 'all' ? 'all' : target?.startsWith('network:') ? 'network' : 'tenant';
++  const count =
++    kind === 'all'
++      ? status.tenants
++      : status.networks.find(({ network }) => target === `network:${network}`)?.tenants;
++  // Not said of the change that was just made, while the window fades out.
++  const made = change.isPending || change.isSuccess;
++  const already =
++    tenant !== null && !made && status.switches.some(({ tenantId }) => tenantId === tenant.id);
++
++  // Counted as the server counts: characters, without the spaces around them.
++  const why = reason.trim();
++  const length = [...why].length;
++  const issue = change.isError ? issueText('postsPage', change.error, ['reason']) : null;
++  const way = off ? 'askOff' : 'askOn';
++  const send = () => {
++    if (target === null) return;
++    change.mutate(
++      { scope: target, off, reason: why, staffId: typedBy },
++      {
++        onSuccess: () => {
++          onSaid(t(`postsPage.${off ? 'saidOff' : 'saidOn'}.${kind}`, { name: who }));
++          onClose();
++        },
++      },
++    );
++  };
++  return (
++    <ConfirmDialog
++      open={open}
++      title={t(target === null ? 'postsPage.addTenant' : `postsPage.${way}.title.${kind}`, {
++        name: who,
++      })}
++      text={
++        target === null
++          ? t('postsPage.tenant.choose')
++          : t(`postsPage.${way}.text.${kind}`, { name: who, count })
++      }
++      confirm={t(off ? 'postsPage.switchOff' : 'postsPage.switchOn')}
++      destructive={off}
++      busy={change.isPending}
++      problem={issue?.problem ? t(issue.problem) : undefined}
++      confirmDisabled={target === null || already || length < REASON_MIN || length > REASON_MAX}
++      onConfirm={send}
++      onClose={onClose}
++    >
++      {scope !== null ? null : tenant ? (
++        <div className="flex flex-wrap items-center gap-3">
++          <p className="m-0 min-w-0 text-sm wrap-anywhere">
++            {t(already ? 'postsPage.tenant.already' : 'postsPage.tenant.chosen', {
++              name: tenant.name,
++            })}
++          </p>
++          <Button type="button" variant="outline" onClick={() => choose(null)}>
++            {t('postsPage.tenant.another')}
++          </Button>
++        </div>
++      ) : (
++        <TenantSearch field={search} onKey={onKey} onChoose={choose} />
++      )}
++      <Field
++        id="posts-reason"
++        label={t('postsPage.reason')}
++        required
++        help={t('postsPage.reasonHelp', { min: REASON_MIN, max: REASON_MAX })}
++        error={
++          length > REASON_MAX
++            ? t('pageParts.issue.too_long')
++            : issue?.fields.reason
++              ? t(issue.fields.reason)
++              : undefined
++        }
++      >
++        {(control) => (
++          <Textarea
++            {...control}
++            ref={reasonField}
++            rows={3}
++            value={reason}
++            onChange={(event) => {
++              onKey();
++              setReason(event.target.value);
++            }}
++          />
++        )}
++      </Field>
++    </ConfirmDialog>
++  );
++}
++
++function TenantSearch({
++  field,
++  onKey,
++  onChoose,
++}: {
++  field: RefObject<HTMLInputElement | null>;
++  onKey: () => void;
++  onChoose: (found: { id: string; name: string }) => void;
++}) {
++  const { t } = useTranslation('admin');
++  const [typed, setTyped] = useState('');
++  return (
++    <div className="flex min-w-0 flex-col gap-2">
++      <Field id="posts-tenant" label={t('postsPage.tenant.search')} required>
++        {(control) => (
++          <Input
++            {...control}
++            ref={field}
++            autoComplete="off"
++            value={typed}
++            onChange={(event) => {
++              onKey();
++              setTyped(event.target.value);
++            }}
++          />
++        )}
++      </Field>
++      <TenantResults search={typed.trim()} texts="postsPage.tenant" onChoose={onChoose} />
++    </div>
++  );
++}
+diff --git a/apps/admin/src/views/shell.test.tsx b/apps/admin/src/views/shell.test.tsx
+index ee2f77a5d0..36dcd2dbd3 100644
+--- a/apps/admin/src/views/shell.test.tsx
++++ b/apps/admin/src/views/shell.test.tsx
+@@ -124,6 +124,7 @@ describe('the sidebar of the admin app', () => {
+     ['jobs.read', '/operations'],
+     ['credits.read', '/credits'],
+     ['advertising.read', '/money'],
++    ['posts.read', '/posts'],
+     ['automations.read', '/automations'],
+     ['staff.manage', '/staff'],
+   ])('offers the entry of %s, and only that one, to a role that holds it', async (name, href) => {
+@@ -132,7 +133,7 @@ describe('the sidebar of the admin app', () => {
+ 
+   it('does not take the manage names for the read names', async () => {
+     // `jobs.manage` is the permission of an entry of its own (track TUP5), and of no other.
+-    expect(await entries(['jobs.manage', 'credits.manage'])).toEqual([
++    expect(await entries(['jobs.manage', 'credits.manage', 'posts.manage'])).toEqual([
+       ...ALWAYS,
+       '/personal-switch',
+     ]);
+@@ -195,6 +196,13 @@ describe('the sidebar of the admin app', () => {
+     expect(permissionOf('limits.report')).toBe('usage.read');
+   });
+ 
++  it('labels Posting from the catalog; its permission is that of posts.status', async () => {
++    await entries(['posts.read']);
++    const link = host.querySelector('[data-slot="sidebar"] a[href="/posts"]');
++    expect(link?.textContent).toBe('Posting');
++    expect(permissionOf('posts.status')).toBe('posts.read');
++  });
++
+   it('labels the three entries from the catalog', async () => {
+     await entries(['jobs.read', 'credits.read', 'staff.manage'], 'owner');
+     const label = (href: string) =>
+diff --git a/apps/admin/src/views/shell.tsx b/apps/admin/src/views/shell.tsx
+index c1d3a6142c..1a817533e4 100644
+--- a/apps/admin/src/views/shell.tsx
++++ b/apps/admin/src/views/shell.tsx
+@@ -1,6 +1,6 @@
+ // The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades, Email, Connectors,
+ // Plans, Billing policies, Trials, Setting presets and Design for roles that hold `tenants.read`, Limits for roles that hold `usage.read`, Personal changes for roles that hold `jobs.manage`, Operations for roles that hold `jobs.read`, Service credits for roles that hold `credits.read`,
+-// Automations for roles that hold `automations.read`, Money for roles that hold `advertising.read`, and Staff for staff holding `staff.manage`), the user menu with sign-out, and the content area. Staff
++// Posting for roles that hold `posts.read`, Automations for roles that hold `automations.read`, Money for roles that hold `advertising.read`, and Staff for staff holding `staff.manage`), the user menu with sign-out, and the content area. Staff
+ // roles are rows that staff edit, so a role may hold neither `jobs.read` nor `credits.read`.
+ import { LanguageSwitch, useTranslation } from '@erp/i18n';
+ import { AppShell, BrandWordmark, useDesign } from '@erp/ui';
+@@ -128,6 +128,9 @@ export function StaffShell() {
+             ...(me.data.permissions.includes('advertising.read')
+               ? [{ key: 'money', label: t('money'), href: '/money', active: section('/money') }]
+               : []),
++            ...(me.data.permissions.includes('posts.read')
++              ? [{ key: 'posts', label: t('posts'), href: '/posts', active: section('/posts') }]
++              : []),
+             ...(me.data.permissions.includes('automations.read')
+               ? [
+                   {
+diff --git a/apps/admin/test/personal-switch.test.tsx b/apps/admin/test/personal-switch.test.tsx
+index 1f1da2eacf..e7d173d079 100644
+--- a/apps/admin/test/personal-switch.test.tsx
++++ b/apps/admin/test/personal-switch.test.tsx
+@@ -638,6 +638,7 @@ describe('the staff page that stops the personal layer', () => {
+         'design',
+         'credits',
+         'money',
++        'posts',
+         'staff',
+       ].map((key) => admin[key] as string),
+       nav('email'),
+diff --git a/apps/admin/test/posts.test.tsx b/apps/admin/test/posts.test.tsx
+new file mode 100644
+index 0000000000..52d1950349
+--- /dev/null
++++ b/apps/admin/test/posts.test.tsx
+@@ -0,0 +1,747 @@
++// `/posts` (TPO1S17) against a fake staff API: what each role sees, the states, the question before
++// a switch, the ceiling typed in dollars and sent in millionths, and the refusals `month_over`,
++// `stale` and `other_staff`. The last runs under the console's real `Root`, which draws the page anew
++// when the page learns who is signed in now.
++import {
++  type PostsStatus,
++  postCostPurposeSchema,
++  postNetworkSchema,
++} from '@erp/api-contract-admin';
++import { QueryClient } from '@tanstack/react-query';
++import {
++  createMemoryHistory,
++  createRootRoute,
++  createRoute,
++  createRouter,
++  RouterProvider,
++} from '@tanstack/react-router';
++import { act, type ReactNode } from 'react';
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  accessProblems,
++  answeredTooLate,
++  button,
++  buttonsIn,
++  click,
++  dialog,
++  dialogs,
++  field,
++  mount,
++  press,
++  refusal,
++  refusalAt,
++  settle,
++  tabTo,
++  tx,
++  type,
++} from './staff-page';
++
++vi.hoisted(() => vi.resetModules());
++afterAll(() => {
++  vi.restoreAllMocks();
++  vi.unstubAllGlobals();
++  vi.resetModules();
++});
++
++const fake = vi.hoisted(() => ({
++  api: {
++    staff: { me: vi.fn() },
++    tenants: { list: vi.fn() },
++    posts: { status: vi.fn(), switch: vi.fn(), costs: { set: vi.fn() } },
++  },
++}));
++vi.mock('@orpc/client', () => ({ createORPCClient: () => fake.api }));
++
++const { followStaff, forgetStaff } = await import('../src/staff-session');
++const { Root } = await import('../src/views/root');
++const { PostsPage } = await import('../src/routes/posts/page');
++const { CeilingDrawer } = await import('../src/routes/posts/ceiling');
++const { SwitchQuestion } = await import('../src/routes/posts/switch-question');
++const { statusQuery, monthText, when } = await import('../src/routes/posts/queries');
++const { dollarsText, formatDollars, readDollars } = await import('../src/routes/posts/dollars');
++
++const READ = ['tenants.read', 'posts.read'];
++const MANAGE = [...READ, 'posts.manage'];
++const AT = '2026-12-20T10:00:00.000Z';
++const ACME = '019b0000-0000-7000-8000-00000000000a';
++const BOLT = '019b0000-0000-7000-8000-00000000000b';
++const text = (key: string, values?: Record<string, unknown>) => tx(`postsPage.${key}`, values);
++
++type Off = PostsStatus['switches'][number];
++const off = (scope: string, over: Partial<Off> = {}): Off => ({
++  scope,
++  tenantId: null,
++  tenantName: null,
++  reason: 'Asked by the network',
++  setBy: 's9',
++  setByName: 'Nina',
++  at: AT,
++  ...over,
++});
++const acmeOff = off(`tenant:${ACME}`, { tenantId: ACME, tenantName: 'Acme', reason: 'Spam' });
++
++/** What the server holds; `status` answers a copy of it. */
++let server: PostsStatus;
++/** Whose session the browser holds now, and what that one may. */
++let signedIn: string;
++let permissions: string[];
++
++let page: Awaited<ReturnType<typeof mount>>;
++const follow = () => {
++  followStaff(page.client);
++  const me = page.client.getQueryData<object>(['me']);
++  page.client.setQueryData(['me'], { ...me });
++};
++const draw = async (may: string[] = MANAGE) => {
++  permissions = may;
++  page = await mount(<PostsPage />);
++  follow();
++  await settle();
++};
++/** The page as the console draws it: under `Root`. */
++const drawUnderRoot = async () => {
++  vi.stubGlobal(
++    'fetch',
++    vi.fn(async () => new Response(JSON.stringify({ design: 'default' }))),
++  );
++  const root = createRootRoute({ component: Root });
++  const posts = createRoute({ getParentRoute: () => root, path: '/posts', component: PostsPage });
++  const router = createRouter({
++    routeTree: root.addChildren([posts]),
++    history: createMemoryHistory({ initialEntries: ['/posts'] }),
++  });
++  permissions = MANAGE;
++  page = await mount(<RouterProvider router={router as never} />);
++  follow();
++  await settle();
++};
++
++beforeEach(() => {
++  signedIn = 's1';
++  server = {
++    switches: [],
++    tenants: 12,
++    networks: postNetworkSchema.options.map((network, i) => ({
++      network,
++      configured: i % 3 === 0 ? true : i % 3 === 1 ? false : null,
++      configuredAt: i % 3 === 2 ? null : AT,
++      tenants: i + 1,
++    })),
++    costs: postCostPurposeSchema.options.map((purpose) => ({
++      purpose,
++      month: '2026-12',
++      ceilingMicroUsd: purpose === 'x' ? 5_000_000 : null,
++      usedMicroUsd: purpose === 'x' ? 1_250_000 : 0,
++      unsettledMicroUsd: purpose === 'x' ? 250_000 : 0,
++      rev: purpose === 'x' ? 3 : 0,
++    })),
++  };
++  fake.api.staff.me
++    .mockReset()
++    .mockImplementation(async () => ({ staffId: signedIn, roleKey: 'custom', permissions }));
++  fake.api.tenants.list.mockReset();
++  fake.api.posts.status.mockReset().mockImplementation(async () => structuredClone(server));
++  const answer = (input: { staffId?: string }) => {
++    if (input.staffId !== signedIn) throw refusal('CONFLICT', { reason: 'other_staff' });
++    return {};
++  };
++  fake.api.posts.switch.mockReset().mockImplementation(async (input) => answer(input));
++  fake.api.posts.costs.set.mockReset().mockImplementation(async (input) => ({
++    ...answer(input),
++    month: input.month,
++  }));
++});
++afterEach(async () => {
++  forgetStaff(page.client);
++  await page.unmount();
++  vi.unstubAllGlobals();
++});
++
++const row = (scope: string) => {
++  const found = page.host.querySelector<HTMLElement>(`tr[data-scope="${scope}"]`);
++  if (!found) throw new Error(`no row ${scope}`);
++  return found;
++};
++const card = (purpose: string) =>
++  page.host.querySelector<HTMLElement>(`[data-purpose="${purpose}"]`) as HTMLElement;
++const said = () => page.host.querySelector('[data-slot="page-said"]')?.textContent;
++const toggle = (scope: string) =>
++  row(scope).querySelector<HTMLButtonElement>('[role="switch"]') as HTMLButtonElement;
++const reasonField = () => field(dialog(), text('reason'));
++const problem = () => dialog().querySelector('[data-slot="form-problem"]')?.textContent;
++const sentSwitches = () => fake.api.posts.switch.mock.calls.map(([input]) => input);
++const sentCeilings = () => fake.api.posts.costs.set.mock.calls.map(([input]) => input);
++
++const amount = () => field(dialog(), text('amountLabel')) as HTMLInputElement;
++const openCeiling = (purpose: 'x' | 'pictures' = 'x') =>
++  click(button(card(purpose), text(`setCeiling.${purpose}`)));
++const save = () => click(button(dialog(), 'Save'));
++
++describe('what a role sees', () => {
++  it('posts.read alone: everything is read and there is nothing to press', async () => {
++    server.switches = [off('all'), off('network:x', { reason: 'Too dear' }), acmeOff];
++    await draw(READ);
++    expect(page.host.querySelectorAll('button, input, textarea, select, a')).toHaveLength(0);
++    expect(page.host.querySelectorAll('[role="switch"], [aria-disabled]')).toHaveLength(0);
++    for (const scope of ['all', ...postNetworkSchema.options.map((n) => `network:${n}`)]) {
++      const isOff = scope === 'all' || scope === 'network:x';
++      expect(row(scope).children[1]?.firstChild?.textContent).toBe(text(isOff ? 'off' : 'on'));
++    }
++    expect(row('network:x').textContent).toContain('Too dear');
++    const by = text('switchedBy', { who: 'Nina', at: when(AT, 'en') });
++    expect(row('network:x').textContent).toContain(by);
++    expect(row(acmeOff.scope).textContent).toContain('Acme');
++    expect(row(acmeOff.scope).textContent).toContain('Spam');
++    expect(row(acmeOff.scope).textContent).toContain(by);
++    for (const part of ['December 2026', '$5.00', '$1.25', '$0.25']) {
++      expect(card('x').textContent).toContain(part);
++    }
++    expect(card('pictures').textContent).toContain(text('nothingSent'));
++    expect(accessProblems(page.host)).toEqual([]);
++  });
++
++  it('without posts.read the page says so and asks for nothing', async () => {
++    await draw(['tenants.read', 'posts.manage']);
++    expect(page.host.querySelector('[role="alert"]')?.textContent).toBe(tx('pageParts.notAllowed'));
++    expect(fake.api.posts.status).not.toHaveBeenCalled();
++    expect(page.host.querySelectorAll('button')).toHaveLength(0);
++  });
++});
++
++describe('the states', () => {
++  it('loading, then a failure with "Try again", then the page', async () => {
++    let answer: (error: Error) => void = () => {};
++    fake.api.posts.status.mockReturnValueOnce(
++      new Promise((_, reject) => {
++        answer = reject;
++      }),
++    );
++    await draw();
++    expect(page.host.textContent).toContain(text('loading'));
++    await act(async () => answer(new Error('down')));
++    await settle();
++    expect(page.host.querySelector('[role="alert"]')?.textContent).toContain(text('failed'));
++    await click(button(page.host, tx('pageParts.retry')));
++    expect(row('all').textContent).toContain(text('on'));
++    expect(page.host.querySelector('[role="alert"]')).toBeNull();
++  });
++
++  it('nobody switched off, no ceiling: both say so, with how to begin', async () => {
++    await draw();
++    const list = page.host.querySelector('[data-slot="post-tenants"]') as HTMLElement;
++    expect(list.textContent).toContain(text('noneOff'));
++    expect(buttonsIn(list, text('addTenant'))).toHaveLength(1);
++    expect(card('pictures').textContent).toContain(text('nothingSent'));
++    expect(card('x').textContent).not.toContain(text('nothingSent'));
++    expect(accessProblems(page.host)).toEqual([]);
++  });
++
++  it('of each network: configured, not configured, or not known yet, with the time', async () => {
++    await draw();
++    const at = when(AT, 'en');
++    server.networks.forEach(({ network, configured, tenants }) => {
++      const cells = [...row(`network:${network}`).children].map((cell) => cell.textContent);
++      expect(cells[0]).toBe(text(`network.${network}`));
++      expect(cells[2]).toBe(String(tenants));
++      expect(cells[3]).toBe(
++        configured === null
++          ? 'Not known yet: no company has opened the page'
++          : text(configured ? 'configured' : 'missing', { at }),
++      );
++    });
++  });
++
++  it('a network that is on while posting is off for everybody says that nothing is sent', async () => {
++    server.switches = [off('all'), off('network:x')];
++    await draw();
++    expect(row('network:facebook').textContent).toContain(text('heldByAll'));
++    expect(row('network:x').textContent).not.toContain(text('heldByAll'));
++    expect(row('all').textContent).not.toContain(text('heldByAll'));
++  });
++
++  it('somebody or a company that is gone has words, not an empty place', async () => {
++    server.switches = [{ ...acmeOff, tenantName: null, setByName: null }];
++    await draw();
++    expect(row(acmeOff.scope).textContent).toContain(text('tenant.gone'));
++    expect(row(acmeOff.scope).textContent).toContain(text('someone'));
++  });
++});
++
++describe('a switch', () => {
++  it('off, with the keyboard: asks with the number of companies of now, takes 3 to 500 characters', async () => {
++    await draw();
++    // Another company got LinkedIn since the page was opened.
++    const linkedin = server.networks.find(({ network }) => network === 'linkedin');
++    (linkedin as { tenants: number }).tenants = 42;
++    await tabTo(toggle('network:linkedin'));
++    await press(' ');
++    expect(dialog().textContent).toContain(
++      'Nothing is sent to LinkedIn for 42 companies, taking back included. Works within 10 seconds.',
++    );
++    expect(sentSwitches()).toEqual([]);
++    const confirm = () => button(dialog(), text('switchOff'));
++    expect(document.activeElement).toBe(reasonField());
++    expect(accessProblems(dialog())).toEqual([]);
++    for (const [reason, fits] of [
++      ['', false],
++      ['  ab  ', false],
++      ['abc', true],
++      ['\u{1F600}'.repeat(500), true],
++      ['x'.repeat(501), false],
++    ] as const) {
++      await type(reasonField(), reason);
++      expect(confirm().disabled, reason.slice(0, 8)).toBe(!fits);
++    }
++    expect(refusalAt(reasonField())).toBe(tx('pageParts.issue.too_long'));
++
++    await type(reasonField(), '  The network asked us  ');
++    fake.api.posts.switch.mockImplementationOnce(async () => {
++      server.switches = [off('network:linkedin', { reason: 'The network asked us' })];
++      return {};
++    });
++    await tabTo(confirm());
++    await press('Enter');
++    expect(sentSwitches()).toEqual([
++      { scope: 'network:linkedin', off: true, reason: 'The network asked us', staffId: 's1' },
++    ]);
++    expect(dialogs()).toBe(0);
++    expect(said()).toBe(text('saidOff.network', { name: 'LinkedIn' }));
++    expect(toggle('network:linkedin').getAttribute('aria-checked')).toBe('false');
++    expect(row('network:linkedin').textContent).toContain('The network asked us');
++    expect(document.activeElement).toBe(toggle('network:linkedin'));
++  });
++
++  it('off for one company and for everybody: the number stands in the question', async () => {
++    (server.networks[0] as { tenants: number }).tenants = 1;
++    await draw();
++    await click(toggle('network:facebook'));
++    expect(dialog().textContent).toContain('Nothing is sent to Facebook for 1 company, taking');
++    await click(button(dialog(), 'Cancel'));
++    await click(toggle('all'));
++    expect(dialog().textContent).toContain('to any network for 12 companies, taking back');
++    await type(reasonField(), 'An accident');
++    await click(button(dialog(), text('switchOff')));
++    expect(sentSwitches()).toEqual([
++      { scope: 'all', off: true, reason: 'An accident', staffId: 's1' },
++    ]);
++    expect(said()).toBe(text('saidOff.all'));
++  });
++
++  it('on again: a reason of its own is asked for, and no number', async () => {
++    server.switches = [off('network:linkedin')];
++    await draw();
++    await click(toggle('network:linkedin'));
++    expect(dialog().textContent).not.toContain('companies, taking back');
++    const confirm = () => button(dialog(), text('switchOn'));
++    expect((reasonField() as HTMLTextAreaElement).value).toBe('');
++    expect(confirm().disabled).toBe(true);
++    await type(reasonField(), 'Settled with them');
++    await click(confirm());
++    expect(sentSwitches()).toEqual([
++      { scope: 'network:linkedin', off: false, reason: 'Settled with them', staffId: 's1' },
++    ]);
++    expect(said()).toBe(text('saidOn.network', { name: 'LinkedIn' }));
++  });
++
++  it('a company: found by its name, switched off, and on again from its row', async () => {
++    server.switches = [acmeOff];
++    fake.api.tenants.list.mockResolvedValue({
++      tenants: [
++        { id: ACME, name: 'Acme', subdomain: 'acme' },
++        { id: BOLT, name: 'Bolt', subdomain: 'bolt' },
++      ],
++      nextCursor: null,
++    });
++    await draw();
++    await click(button(page.host, text('addTenant')));
++    const confirm = () => button(dialog(), text('switchOff'));
++    await type(reasonField(), 'They asked for it');
++    expect(confirm().disabled).toBe(true);
++    await type(field(dialog(), text('tenant.search')), 'o');
++    await settle();
++    expect(fake.api.tenants.list).toHaveBeenCalledWith(
++      expect.objectContaining({ search: 'o', status: 'active' }),
++    );
++    expect(accessProblems(dialog())).toEqual([]);
++    const result = (name: string, subdomain: string) =>
++      button(dialog(), text('tenant.result', { name, subdomain }));
++
++    // One that is off already is not switched off a second time.
++    await click(result('Acme', 'acme'));
++    expect(dialog().textContent).toContain(text('tenant.already', { name: 'Acme' }));
++    expect(confirm().disabled).toBe(true);
++    await click(button(dialog(), text('tenant.another')));
++    expect(document.activeElement).toBe(field(dialog(), text('tenant.search')));
++    await type(field(dialog(), text('tenant.search')), 'bo');
++    await settle();
++    await click(result('Bolt', 'bolt'));
++    expect(document.activeElement).toBe(reasonField());
++    expect(dialog().textContent).toContain(text('askOff.title.tenant', { name: 'Bolt' }));
++    expect(dialog().textContent).toContain(text('askOff.text.tenant'));
++    await click(confirm());
++    expect(sentSwitches()).toEqual([
++      { scope: `tenant:${BOLT}`, off: true, reason: 'They asked for it', staffId: 's1' },
++    ]);
++    expect(said()).toBe(text('saidOff.tenant', { name: 'Bolt' }));
++
++    await click(button(page.host, text('switchOnFor', { name: 'Acme' })));
++    await type(reasonField(), 'Cleared up');
++    await click(button(dialog(), text('switchOn')));
++    expect(sentSwitches().at(-1)).toEqual({
++      scope: `tenant:${ACME}`,
++      off: false,
++      reason: 'Cleared up',
++      staffId: 's1',
++    });
++  });
++
++  it('a refusal and a lost answer: the reason stays, and the page is read again', async () => {
++    await draw();
++    await click(toggle('network:x'));
++    await type(reasonField(), 'Too dear');
++    for (const [error, words] of [
++      [refusal('NOT_FOUND'), tx('pageParts.issue.not_found')],
++      [refusal('FORBIDDEN'), tx('pageParts.issue.forbidden')],
++      [new Error('connection reset'), text('issue.unknown')],
++      [
++        refusal('VALIDATION', { issues: [{ path: 'staffId', code: 'required' }] }),
++        text('issue.staffId.required'),
++      ],
++    ] as const) {
++      const reads = fake.api.posts.status.mock.calls.length;
++      fake.api.posts.switch.mockRejectedValueOnce(error);
++      await click(button(dialog(), text('switchOff')));
++      expect(dialog().textContent).toContain(words);
++      expect((reasonField() as HTMLTextAreaElement).value).toBe('Too dear');
++      expect(fake.api.posts.status.mock.calls.length).toBe(reads + 1);
++    }
++    const issues = [{ path: 'reason', code: 'length' }];
++    fake.api.posts.switch.mockRejectedValueOnce(refusal('VALIDATION', { issues }));
++    await click(button(dialog(), text('switchOff')));
++    expect(refusalAt(reasonField())).toBe(text('issue.length'));
++  });
++});
++
++describe('an amount', () => {
++  it.each([
++    ['12.34', 12_340_000],
++    ['0', 0],
++    ['5', 5_000_000],
++    ['007', 7_000_000],
++    [' 1.000001 ', 1_000_001],
++    ['0.000001', 1],
++    // As numbers these three are off by one part when they are multiplied and cut.
++    ['0.29', 290_000],
++    ['1.1', 1_100_000],
++    ['4.35', 4_350_000],
++    ['9007199254.740991', Number.MAX_SAFE_INTEGER],
++  ])('%s is %i millionths, and comes back as it was', (typed, micro) => {
++    expect(readDollars(typed)).toEqual({ micro });
++    expect(readDollars(dollarsText(micro))).toEqual({ micro });
++  });
++
++  it.each([
++    ['', 'required'],
++    ['   ', 'required'],
++    ['-1', 'negative'],
++    ['\u22121', 'negative'],
++    ['0.0000001', 'decimals'],
++    ['twelve', 'format'],
++    ['12,34', 'format'],
++    ['1,234.00', 'format'],
++    ['1e3', 'format'],
++    ['0x10', 'format'],
++    ['.5', 'format'],
++    ['5.', 'format'],
++    ['NaN', 'format'],
++    ['Infinity', 'format'],
++    ['9007199254.740992', 'too_large'],
++  ])('"%s" is refused: %s', (typed, issue) => {
++    expect(readDollars(typed)).toEqual({ issue });
++  });
++
++  it('is written with every decimal it has', () => {
++    expect(formatDollars(12_340_000, 'en')).toBe('$12.34');
++    expect(formatDollars(1, 'en')).toBe('$0.000001');
++    expect(formatDollars(Number.MAX_SAFE_INTEGER, 'en')).toBe('$9,007,199,254.740991');
++  });
++});
++
++describe('the ceiling', () => {
++  it('12.34 is sent as 12,340,000 with the month and rev the page shows', async () => {
++    await draw();
++    await openCeiling();
++    expect(amount().value).toBe('5');
++    expect(accessProblems(dialog())).toEqual([]);
++    await type(amount(), '12.34');
++    await save();
++    expect(sentCeilings()).toEqual([
++      { purpose: 'x', month: '2026-12', ceilingMicroUsd: 12_340_000, rev: 3, staffId: 's1' },
++    ]);
++    expect(dialogs()).toBe(0);
++    expect(said()).toBe(text('saidCeiling.x', { amount: '$12.34', month: 'December 2026' }));
++  });
++
++  it('what is no amount is refused at the field and not sent', async () => {
++    await draw();
++    await openCeiling();
++    for (const [typed, issue] of [
++      ['0.0000001', 'decimals'],
++      ['-1', 'negative'],
++      ['a lot', 'format'],
++      ['', 'required'],
++    ] as const) {
++      await type(amount(), typed);
++      expect(refusalAt(amount())).toBeUndefined();
++      await save();
++      expect(refusalAt(amount()), typed).toBe(text(`amount.${issue}`));
++      expect(document.activeElement).toBe(amount());
++    }
++    expect(sentCeilings()).toEqual([]);
++  });
++
++  it('opened and saved untouched changes nothing, and without a ceiling is refused', async () => {
++    await draw();
++    await openCeiling();
++    await save();
++    expect(said()).toBe(text('unchanged'));
++    expect(dialogs()).toBe(0);
++    await openCeiling('pictures');
++    expect(amount().value).toBe('');
++    await save();
++    expect(refusalAt(amount())).toBe(text('amount.required'));
++    expect(sentCeilings()).toEqual([]);
++    await type(amount(), '0');
++    await save();
++    expect(sentCeilings()).toEqual([
++      { purpose: 'pictures', month: '2026-12', ceilingMicroUsd: 0, rev: 0, staffId: 's1' },
++    ]);
++  });
++
++  it('not above what is used: a sentence says that everything stops now', async () => {
++    await draw();
++    await openCeiling();
++    const stops = text('stopsNow', { used: '$1.25' });
++    for (const [typed, now] of [
++      ['1.250001', false],
++      ['1.25', true],
++      ['1.249999', true],
++      ['0', true],
++      ['-1', false],
++    ] as const) {
++      await type(amount(), typed);
++      expect(dialog().textContent?.includes(stops), typed).toBe(now);
++    }
++  });
++
++  it('a ceiling that is used up says so on the page', async () => {
++    (server.costs[0] as { usedMicroUsd: number }).usedMicroUsd = 5_000_000;
++    await draw();
++    expect(card('x').textContent).toContain(text('reached'));
++  });
++
++  it('month_over: the page shows the new month, says so and keeps the amount for it', async () => {
++    await draw();
++    await openCeiling();
++    await type(amount(), '7.5');
++    fake.api.posts.costs.set.mockImplementationOnce(async () => {
++      Object.assign(server.costs[0] as object, {
++        month: '2027-01',
++        usedMicroUsd: 0,
++        unsettledMicroUsd: 0,
++        rev: 4,
++      });
++      throw refusal('CONFLICT', { reason: 'month_over' });
++    });
++    await save();
++    const months = {
++      before: monthText('2026-12', 'en'),
++      now: monthText('2027-01', 'en'),
++    };
++    expect(months).toEqual({ before: 'December 2026', now: 'January 2027' });
++    expect(problem()).toBe(text('conflict.month_over', months));
++    expect(amount().value).toBe('7.5');
++    expect(dialog().querySelector('[data-figure="month"] dd')?.textContent).toBe('January 2027');
++    expect(card('x').querySelector('[data-figure="month"] dd')?.textContent).toBe('January 2027');
++    await save();
++    expect(sentCeilings().map(({ month, rev, ceilingMicroUsd }) => [month, rev, ceilingMicroUsd]))
++      // The amount is the one that was typed; month and `rev` are those the page shows by now.
++      .toEqual([
++        ['2026-12', 3, 7_500_000],
++        ['2027-01', 4, 7_500_000],
++      ]);
++  });
++
++  it('stale: says that somebody changed it, keeps the amount, and is sent on the newest', async () => {
++    await draw();
++    await openCeiling();
++    await type(amount(), '7.5');
++    fake.api.posts.costs.set.mockImplementationOnce(async () => {
++      Object.assign(server.costs[0] as object, { ceilingMicroUsd: 9_000_000, rev: 4 });
++      throw refusal('CONFLICT', { reason: 'stale' });
++    });
++    await save();
++    expect(problem()).toBe(text('conflict.stale'));
++    expect(amount().value).toBe('7.5');
++    expect(dialog().querySelector('[data-figure="ceiling"] dd')?.textContent).toBe('$9.00');
++    await save();
++    expect(sentCeilings().at(-1)).toMatchObject({ ceilingMicroUsd: 7_500_000, rev: 4 });
++    expect(dialogs()).toBe(0);
++  });
++
++  it.each(['stale', 'month_over'])(
++    '%s, and the page cannot be read again: it does not say that the newest is shown',
++    async (reason) => {
++      await draw();
++      await openCeiling();
++      await type(amount(), '7.5');
++      fake.api.posts.costs.set.mockRejectedValueOnce(refusal('CONFLICT', { reason }));
++      fake.api.posts.status.mockRejectedValueOnce(new Error('down'));
++      await save();
++      expect(problem()).toBe(text(`unread.${reason}`, { before: 'December 2026' }));
++      expect(amount().value).toBe('7.5');
++      await save();
++      expect(sentCeilings()).toHaveLength(2);
++    },
++  );
++
++  it('what the page reads while the drawer is open does not go along unseen', async () => {
++    await draw();
++    await openCeiling();
++    await type(amount(), '7.5');
++    Object.assign(server.costs[0] as object, { month: '2027-01', rev: 4 });
++    await act(async () => page.client.refetchQueries({ queryKey: statusQuery().queryKey }));
++    await settle();
++    await save();
++    expect(sentCeilings()).toMatchObject([{ month: '2026-12', rev: 3 }]);
++  });
++});
++
++describe('another staff member signed in meanwhile', () => {
++  const refusedBefore = () => page.host.querySelector('[data-slot="refused-before"]')?.textContent;
++  const theirs = 'Another staff member is signed in now, so nothing was changed.';
++
++  it('other_staff to a switch: named as the first one’s; the page is the next one’s and says why', async () => {
++    await drawUnderRoot();
++    await click(toggle('network:linkedin'));
++    await type(reasonField(), 'Typed by the first');
++    signedIn = 's2';
++    await click(button(dialog(), text('switchOff')));
++    await settle();
++    expect(sentSwitches()).toEqual([
++      { scope: 'network:linkedin', off: true, reason: 'Typed by the first', staffId: 's1' },
++    ]);
++    expect(page.client.getQueryData(['me'])).toMatchObject({ staffId: 's2' });
++    expect(dialogs()).toBe(0);
++    expect(refusedBefore()).toBe(theirs);
++    // The next one begins anew, under their own name, and the sentence goes.
++    await click(toggle('network:linkedin'));
++    expect(refusedBefore()).toBeUndefined();
++    expect((reasonField() as HTMLTextAreaElement).value).toBe('');
++    await type(reasonField(), 'Typed by the second');
++    await click(button(dialog(), text('switchOff')));
++    expect(sentSwitches().at(-1)).toMatchObject({ reason: 'Typed by the second', staffId: 's2' });
++  });
++
++  it('other_staff to a ceiling: the same', async () => {
++    await drawUnderRoot();
++    await openCeiling();
++    await type(amount(), '7.5');
++    signedIn = 's2';
++    await save();
++    await settle();
++    expect(sentCeilings()).toMatchObject([{ ceilingMicroUsd: 7_500_000, staffId: 's1' }]);
++    expect(dialogs()).toBe(0);
++    expect(refusedBefore()).toBe(theirs);
++  });
++
++  it('who is signed in cannot be read: the open form says it, and a later page does not', async () => {
++    await drawUnderRoot();
++    await openCeiling();
++    await type(amount(), '7.5');
++    signedIn = 's2';
++    fake.api.staff.me.mockRejectedValueOnce(new Error('down'));
++    await save();
++    expect(problem()).toBe(theirs);
++    expect(amount().value).toBe('7.5');
++    const before = page;
++    await before.unmount();
++    signedIn = 's1';
++    await draw();
++    expect(refusedBefore()).toBeUndefined();
++  });
++
++  it('a form that stays when the page knows another one is still sent as the first one’s', async () => {
++    // The forms alone: the page takes them away with everything the first one read.
++    const nothing = () => {};
++    const alone = async (form: ReactNode) => {
++      page = await mount(form);
++      followStaff(page.client);
++      await act(async () => {
++        page.client.setQueryData(['me'], { staffId: 's2', permissions: MANAGE });
++      });
++    };
++    /** Known before the form is drawn: a form asks who it is as it opens. */
++    const known = new QueryClient();
++    const first = () => {
++      followStaff(known);
++      known.setQueryData(['me'], { staffId: 's1' });
++    };
++    first();
++    const cost = server.costs[0] as PostsStatus['costs'][number];
++    await alone(<CeilingDrawer open cost={cost} onClose={nothing} onSaid={nothing} />);
++    await type(amount(), '7.5');
++    await save();
++    expect(sentCeilings()).toMatchObject([{ staffId: 's1' }]);
++    await page.unmount();
++
++    forgetStaff(known);
++    first();
++    const question = { scope: 'network:x', name: 'X', off: true };
++    await alone(
++      <SwitchQuestion
++        open
++        question={question}
++        status={server}
++        onClose={nothing}
++        onSaid={nothing}
++      />,
++    );
++    await type(reasonField(), 'Too dear');
++    await click(button(dialog(), text('switchOff')));
++    expect(sentSwitches()).toMatchObject([{ staffId: 's1' }]);
++  });
++
++  it('nobody known when the question opens: whoever is known at the first key', async () => {
++    permissions = MANAGE;
++    page = await mount(<PostsPage />);
++    await click(toggle('network:x'));
++    follow();
++    await type(reasonField(), 'Too dear');
++    await click(button(dialog(), text('switchOff')));
++    expect(sentSwitches()).toMatchObject([{ staffId: 's1' }]);
++  });
++
++  it('an answer that comes after it lands nowhere', async () => {
++    await draw();
++    await openCeiling();
++    await type(amount(), '7.5');
++    const before = said();
++    const held = await answeredTooLate({
++      client: page.client,
++      call: fake.api.posts.costs.set,
++      answer: {
++        purpose: 'x',
++        month: '2026-12',
++        ceilingMicroUsd: 7_777_777,
++        usedMicroUsd: 0,
++        rev: 9,
++      },
++      send: save,
++      key: statusQuery().queryKey,
++    });
++    expect(held.length).toBeGreaterThan(0);
++    expect(held.join()).not.toContain('7777777');
++    expect(said()).toBe(before);
++  });
++});
+diff --git a/autobuild/reports/TPO1S17.md b/autobuild/reports/TPO1S17.md
+new file mode 100644
+index 0000000000..7dfd534660
+--- /dev/null
++++ b/autobuild/reports/TPO1S17.md
+@@ -0,0 +1,56 @@
++STATUS: DONE
++
++The runs in the browser that this report calls owed were made in the review (TPO1S17.review.md): all green. Its lines, as measured there:
++
++Browser seconds: 13 (8.2 s the page's own test, 4.7 s its scan)
++Pictures: .tmp/pictures/TPO1/, `pnpm test:pictures tpo1` passed, looked at in the review
++
++
++Verify: shared, not run by the builder
++
++This is the report of the first half: the page and all tests are written, and only what needs no database and no server has run. Nobody has seen the page in a browser yet, and the browser files have not run once.
++
++Built: `/posts` in the staff console (`apps/admin/src/routes/posts/`: `page.tsx`, `switch-question.tsx`, `ceiling.tsx`, `queries.ts`, `dollars.ts`), its route, its menu line for `posts.read`, and the texts `admin.posts` and `admin.postsPage`.
++
++NOT FROM BLOCKS: /posts (staff console): switches and ceiling are rows of the platform, changed by staff procedures, which no block reads or calls today; the staff console has no block at all. They are no settings of a module either: the settings registry holds a company's values, these are for all companies and count what was spent.
++
++`tools/checks/blocks-first-allow.json` did not exist when the step began, so it got no line.
++
++## Run so far, without a database
++
++- `apps/admin/test/posts.test.tsx`: 54 passed.
++- `apps/admin/src/views/shell.test.tsx`, `shell-navigation`, `automations-page`, `page-data`, `typed-by` and `packages/i18n/test/i18n.test.ts`: 114 passed; `staff-catalog.test.ts` passed in a run before.
++- `tsc --noEmit` in `apps/admin`, and over the new component test and the three browser files: no error in a file of this step.
++- `biome check` over `apps/admin`, `packages/i18n`, `e2e/admin`, `e2e/a11y`, `e2e/pictures`: exit 0; its 3 warnings are in files this step does not touch.
++- Single checks, all green on the finished work: literal-text, design-colors, imports, no-crm-code, logical-css, url-can-parse, neutral-words, layout, feature-keys, no-eval, markers, log-tables, db-access, auth-imports, contract, licences, owner-docs, env-example, frozen.
++- `tools/test/vitest-projects.test.ts`: 90 passed.
++
++Do the component tests catch a fault? 15 were planted one at a time. 12 made a case fail at once. Three passed unseen: `knownStaffId()` at the moment of sending (in the question and in the drawer), and the month taken from the page and not from the drawer. A case and a stricter assertion were added, and all three are caught now.
++
++## Done when
++
++- **The browser flow**: written (`e2e/admin/posts.spec.ts`), not run. It holds LinkedIn off and on, the ceiling, the conflict, and `support`. The component test covers the same.
++- **12.34 is 12,340,000; 0.0000001, a negative one and a text are refused**: by the form, shown in the component test (`an amount`, `the ceiling`). By the server and as it is stored: in the browser file, not run.
++- **The scan of the page**: written (one test in `e2e/a11y/admin.spec.ts`), not run. The component test looks at names, labels and ids of the page, the question and the drawer.
++- **A change from a page of last month**: shown in the component test (`month_over`), also when the page cannot be read again.
++- **The shell's test knows the line for `posts.read`**: shown.
++- **`pnpm test:pictures tpo1`**: written (`e2e/pictures/tpo1.shots.ts`, four pictures at two sizes and the mock-up of the staff console), not run.
++
++## Owed in the second half
++
++- `pnpm test apps/admin` as the gate runs it.
++- `pnpm test:e2e e2e/admin/posts.spec.ts e2e/a11y/admin.spec.ts`, and from it the line with the browser seconds (at most 40, both new tests together). If it is over, `support` leaves the browser file first.
++- `pnpm test:pictures tpo1`, and the line with the pictures.
++- The page looked at in a browser: both roles, 360 px, keyboard, `ar-XB`.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
++
++Searched for existing code (rule 14): nothing generic; `@erp/money` has no parser of typed amounts, and the one here is a few lines over the digits.
++
++Deviations: `apps/admin/src/routes/automations/switches.tsx` is outside "Owns": its list of found companies became the exported `TenantResults`, with the same markup, so that the search is not written twice. Its tests pass unchanged.
++Deviations: what is configured and the switch of a network stand in one table, a row per network, not in two lists.
++Deviations: identifiers and catalog keys say `tenant`, because `no-crm-code` refuses the word `company` in code; the texts say company.
++Skipped: none
++Open points: while `e2e/admin/posts.spec.ts` runs, LinkedIn is switched off for a moment and X has a ceiling. The browser suite has one worker, so no other file runs beside it, and the test puts both back at its end.
++For Fable: is it right that 0 and an empty field are told apart (0 is stored, empty is refused), and that the page has no way to take a ceiling away?
++For the live check: none
++Plan changes needed: none
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 8eb43f5e2a..ce0be601c6 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18190,6 +18190,167 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S07d (review): a wire gets copies of the row and of the ask, so what it changes there reaches neither our checks, nor the class of price, nor the caller's row.
+ - TPO1S07d (repair): at LinkedIn the closed list is that of the things (`share`, `ugcPost`, `activity`, `comment`, `image`, `video`, `document`), no longer that of the accounts. A URN of any other kind or namespace, unknown ones too, counts as somebody's account and is refused, since only an `organization` can be the channel's; so is a URN cut short or standing in the id of another. A new kind of thing is added to the list by the track that needs it.
+ - TPO1S07d (review of the repair): at LinkedIn a URN in the name of a member, or in a value that is a list or a composed key, counts against a request when it is another's, and never for it when it is the channel's own: LinkedIn may not read it there. A text with a URN and a `%` left after the one decoding is refused, and so are a thing whose id holds a `:` and `organization:<number>` inside a composed id. In a sentence or a link a URN still names nobody.
++- TPO1S07: one request may take 5 seconds for `accounts`, `granted`, `facts`, `look` and `figures`, and 15 for everything else, a new operation included: a check has 20 seconds for several reads. The table is the door's own (`timeOf`); a time in the input of a caller is not read.
++- TPO1S07: the features are read past the 30 seconds of the tenant cache (`runtimeReader().fresh`), at the start and at each renewal: a feature taken meanwhile must hold the renewal.
++- TPO1S07: a channel or a connection the company does not have is thrown (`PostNotFoundError`, code `NOT_FOUND`), every other refusal is an answer: it is the caller's mistake or an attempt, not something that became of a request.
++- TPO1S07: every `wrong_account` raises the alarm, also when the sign-in is one of another connector than the network's; there is no second word for "somebody else's sign-in". The log line holds our ids and two words of ours: the network and which check refused.
++- TPO1S07: a request with `uploadOf` and a form in parts are `wrong_account` until TPO1S07b: nobody has checked whose they are, and no wire that is entered builds one.
++- TPO1S07: a channel that was paused, removed or changed during the call is `channel_changed`, before a renewal and before a request alike; the status itself is the reason only at the start. The account behind the channel's (`parent_external_id`) is compared too: with another Page the token of the old one would be asked for. For a sign-in the word is the same.
++- TPO1S07: an active channel whose connection row is gone (the column has no foreign key) is `sign_in_again` before anything is built.
++- TPO1S07: nothing is thrown once the request itself has left: an unexpected error then is `lost`. Before that it is one fixed text, and our log gets a code. The read of a Page's token does not count, since it changes nothing.
++- TPO1S07: what the wire's `errorOf` throws, or answers in a form that cannot be read, is `lost` with the code `unreadable`, for a read too.
++- TPO1S07: `errorOf` gets the request only for `edit`, `remove`, `comments.hide` and `comments.fields.write`, as the contract of the wires says (packages/posts/src/wire.ts): with it a wire asks for the proof that a change was done, and every good answer to a post or a question would be `unclear`.
++- TPO1S07: a change for an Instagram channel is made at the address of the account itself; the Page behind it may stand beside, and only its notices are ordered at the Page. The channel's own id in a member of a request at the Page's address proves nothing.
++- TPO1S07: a channel whose sign-in was removed or switched off during the call is `channel_changed` too: the channel's row names it without a foreign key and stays as it is. From the start such a sign-in keeps its own words, `sign_in_again` and `no_account`.
++- TPO1S07e: `sealPrepared` answers an address that is not good with the code of `openPrepared`, `wrong_account`; the brief names a code for the opening only. The two mean the same, and TPO1S07b makes `lost` of whatever is thrown there.
++- TPO1S07e: inside the box every address stands as `address:<key>` and the digest as `done`, so no key a wire chooses can be the digest's. A box without a digest, or with any other name in it, is `wrong_account`; an address that leads elsewhere is told before a digest that differs, since it is the alarm.
++- TPO1S07e: also refused in the path is a dot segment with a parameter (`/..;/`), which some servers walk up although a URL parser leaves it, and an address that is the start of the path and nothing more.
++- TPO1S07e: ids of a box that are empty or hold a colon are a `TypeError`: with a colon two owners could share one text.
++- TPO1S07e: `upload` left out of the seam `setPostNetworkForTests` keeps the row of our table, as `accountsIn` does; null takes it away.
++- TPO1S07e: `namesAddress` reads names of members too, and texts coded in percent signs or in JSON, and takes capitals, a port, a user and a trailing dot for the same host. Without a row the bare name of such a host counts as well. It finds too much rather than too little.
++- TPO1S07e (review): an address that is the start of our row's path and a query passes: a network may hand out one address for all uploads and tell them apart in the query, and its row would else have to be widened to the whole host. Only the bare start, or one with an empty query, is refused.
++- TPO1S07e (review): a dot, slash or backslash coded more than once in the path (`%252e`) is refused as one coded once is, for a far end that decodes twice.
++- TPO1S12: a row with a life span is written by `withExpiry` only (`packages/server/src/posts/expiry.ts`): first the entry in `platform.post_expiries`, committed, then the change. The sweep may delete an entry without a row once its put is five minutes old, because a row is written soon after its put or not at all: at most 60 s, by the wall clock and the monotonic one, from before the put is sent to the last step of `apply`, then at most the limit of a transaction, which PostgreSQL holds too, 2 s later, when the process stands still. With the 30 s of a worker that is two minutes; a limit of 0 or of more than 60,000 ms is refused before the put, and no process we run may set one.
++- TPO1S12: too late means that the change is rolled back and begins anew with a new put, three times in all, then `ExpiryError` `late`. Any error of the change counts as "too late" when the time is over, since a process that stood still finds its transaction ended by the server. Once `apply` has passed its last look at the clocks nothing is tried again: it may be committed.
++- TPO1S12: the change also asks the server, as its first statement, whether its own transaction is limited (`idle_in_transaction_session_timeout` of 62 s at the most). `TENANT_TX_LIMIT_MS` alone does not say so: the migrator has no limit whatever it holds, and `setTransactionLimitMs` can set any.
++- TPO1S12: `earliest` of a slice is the earliest hour of all rows still there, also those left for the next call: a sweep that stops between two calls would else raise the entry past rows that are due.
++- TPO1S12: `EXPIRY_TABLES` has no line for a kind before its track adds one, so that the sweep does not report the three kinds as missing until then.
++- TPO1S12: the scan of the writers follows names within one file only, so the text, its helpers and the `withExpiry` of a kind stand in one file and are not exported. Free are a delete and an update that sets nothing but null (not the hour alone): rows are emptied that way.
++- TPO1S12: the database tests have a scratch database of their own, since several files compare the catalog of the shared one and a table there would fail them.
++- TPO1S12 (review): the scan asks other files about a table of Drizzle by its name in camel case only, so such a table is declared as an exported constant of that name (`post_comments`: `postComments`); any other way to declare it is a finding.
++- TPO1S07b: `max-request-bytes.test.ts` allows one more file, `posts/uploads.ts`, by its full name. This is no weakening: the test is there so that no code raises the gate's limit that does not check whose request it is, and this file does so only for a request with `bodyOf`, behind the door's checks and at most to 6,291,456. Its planted cases stay and three offenders join them.
++- TPO1S07b: a file that holds the boundary of its form is `wrong_account`, with the alarm, as the brief asks for a refusal and names no word: a boundary of a wire does not stand in a file by chance. A file that holds `{{secret:` is `bad_text`, without the alarm: it is the customer's file, and the sender would blame the wire.
++- TPO1S07b: bytes that do not come, or are not as many as asked for, are `not_available`: nothing left, nobody is accused, and the same step can be asked again. The log line names our ids, never the error of `bytesOf`.
++- TPO1S07b: an upload is POST or PUT only, and `before` or `after` beside `uploadOf` is refused: at an address handed out nobody reads a text around the bytes, and no wire writes one.
++- TPO1S07b: the text around the bytes of a form is read by one strict pattern: ASCII, whole line ends, names of letters, digits and `[0]`, no `name*=`, no URN of LinkedIn, no value that begins like JSON. What a server may read in another way than we do is refused, not guessed.
++- TPO1S07b: an address of the opened box may stand in the `url` of an upload only. In a header, in a body, or in the `url` of a request that is not marked as an upload it is `wrong_account`.
++- TPO1S07b: `prepare` without `upload` for a plan without a file is `ready` when the wire has nothing to send, and a `TypeError` when it has: what is prepared belongs to a target, and without one it could not be sealed.
++- TPO1S07b: from an answer only the members of the contract go on (`Prepared`, `WireWait`, `PublishAnswer`); a value of another form is `lost`. What a wire adds would be stored without anybody having looked at it.
++- TPO1S07b: a reader that takes an answer of 400 or more for a success is `lost`, by the rule of `answers.ts` for `errorOf`.
++- TPO1S07b (review): `prepare` and `publish` without `upload` take only an empty `done`, whatever the plan holds; else it is a `TypeError`, as it is with `box` null. Without the box nobody would see that a preparation is another target's.
++- TPO1S07b (review): what an answer to `prepare` gives to store may not hold the start of the path of our row either (`/dms-uploads/`): a wire that keeps the path alone names no address one could compare with. A published post may, since its own address can have such a path at another host.
++- TPO1S07b (review): the name of the file in a form has letters, digits, `_`, blanks, dots and `-` alone: with `;` and `=` in it a server that does not heed quotation marks would find another member.
++- TPO1S07c: `POSTS_FAKE=1` outside a local environment means off, with one line in the log of each process (`posts.fake_refused`), and never a process that does not start: a switch for tests may not stop a hosted app (`autobuild/COORDINATION.md` section 7).
++- TPO1S07c: the host of the pretended Google Business is `google-business.pretended.invalid`, with a `-`: the sender refuses `_` in the name of a host, rightly, so the pretended side writes and reads it in another way and no check is loosened.
++- TPO1S07c: with the pretended networks on, their hosts stand beside the real ones in the table (`hostsOf`), as the brief says; no wire writes a real one then, for Google Business neither.
++- TPO1S07c: a code, refresh token or token of the pretended form is answered by the pretended vendor at whichever of its token addresses it arrives, and refused where it is another connector's: it means nothing at a real vendor either.
++- TPO1S07c: the pretended network never gets a token to keep, only a word that says whether it is good, because `@erp/posts/stand-in` stores what comes with a request that acts late.
++- TPO1S07c: a person who has lost the last account is still signed in: the list is empty and a question about the account is refused, instead of a dead sign-in.
++- TPO1S07c: the permissions of Meta stand in a file of their own (`posts/channels/needs.ts`), because the pretended networks lie below the gate, where the table of the networks with all connectors would close a circle of imports.
++- TPO1S07c: on the local stack the proxy of the client app writes `https://<host>.localhost/api/connections/oauth/finish?…` as `http` with the port (`tools/dev/local-return.mjs`): the callback always sends on with https, which a local stack does not have. Only this one path, only hosts under localhost, and only in the tools; the callback stays as it is.
++- TPO1S07c (review): `POSTS_FAKE=1` is also refused where `VERCEL_ENV` names any deployment, a preview too (empty and `development` are allowed), as the local sandbox does it: the brief names `production` alone, but a hosted preview with `APP_ENV=development` is no developer's machine, and could not write the files either.
++- TPO1S07c (review): the address a pretended network fetches a file of ours from is kept without path and query: it is a signed address, and whoever reads it below `.tmp/` could open the file.
++- TPO1S07f: a post at Facebook whose id begins with another number than the Page's stays refused, with a fault word of its own (`foreign_post`), until the live check has shown whether a Page of the new kind numbers its posts so (`fb_post_id_page`): the wire does not compare that number, so nobody else would see a stranger's post. The word tells our log apart from a wire that lies.
++- TPO1S07f: replaces the second half of the line of TPO10S04 on entries of one Page: an account of Meta without a name is in the list with the name `''` (a joined Instagram account: its name, else its username, else `''`). One nameless Page made the whole list `unclear`, and that person could connect nothing; the reader hands the server nothing but `unclear`, so only the wire can repair it. An entry without a readable id, and two different entries of one Page, still spoil the answer.
++- TPO1S07f, for TPO10: `packages/posts-wire-meta/src/accounts.ts` is changed as the line above says, with its cases in `test/accounts.test.ts` and `test/broken.test.ts`. TPO1S06 shows the detail or the id in the place of `''`.
++- TPO1S07f: at Instagram the Page in the address passes only for the order of its notices (`BY_PARENT`), for a reading request too: what stands on the Page is the Facebook channel's, and no wire of ours reads it for an Instagram channel.
++- TPO1S07f: a wire's own `account_missing` beside `is_transient` is `unclear` as well, whatever code stands there: one failure that passes turns nothing.
++- TPO1S07f: `appId` in a plan of a caller is written over in the door for every ask that has one, and is null while the box is opened and at every network but Meta's. The type of a caller's plan has no such member (`CallerPlan`).
++- TPO1S07f: an answer to a look, which the door hands on as it came, is searched for the addresses of the plan's files only, not for places of uploads: a network may show its own upload host in a list, and that opens nothing of ours.
++- TPO1S07f, for TPO2: the ids in `look` (`plan.externalId`), `edit`, `remove` and `figures` come from a row of this very channel, read with the tenant's handle, never from an input: such an address names no account, so the door only sees that it is the id asked for.
++- TPO1S07f, for TPO2: `already_public` reaches who prepares as `lost` with that code: look for the post, never prepare again.
++- TPO1S07f, for TPO2: who reads the answer to a look with the wire (`readLook`) puts `appIdOf(network, connector)` of `posts/channels/networks.ts` into the plan, else no post in the list of Facebook is ever `ours`.
++- TPO1S07f, for TPO2: Meta fetches our files with `facebookexternalhit/1.1`: who serves them lets it in, in `robots.txt` and in any guard before it.
++- TPO1S07f, for TPO6: the ids of the comment calls (`post`, `under`, `comment`, `to`) come from a row of this very channel, read with the tenant's handle, never from an input.
++- TPO1S07f, for TPO6: the webhook fields of an Instagram channel are those of its Page. `actsAs` of `posts/wires.ts` gives the wire and the account to read the answer with, `appIdOf` our app's id. There is one list for each Page and app, shared by the Facebook and the Instagram channel and by every company with that Page: write what was read together with your own fields, under a lock of the Page, and nothing after `unclear`.
++- TPO1S06: replaces "TPO1S06 stores it" of TPO1S03: no empty name goes into a row or a list. An account without a name is called by its detail, else by its id, and a channel that has a name keeps it (`nameOf`, `posts/channels/found.ts`). A name of signs nobody sees counts as none. The table goes on taking `''`; the function keeps it out.
++- TPO1S06: a channel becomes `active` only while `refresh_failed_at` is null: until the token ends the network lists everything, so a list does not undo a refused renewal. What takes the mark away does: a new sign-in, or, for `oauth_refresh_refused` alone, a renewal the vendor grants; then `test` or the next check makes the channel `active` without a new sign-in. A renewal that is only paused leaves no mark and holds nothing up.
++- TPO1S06: when Meta refuses the question about permissions itself, `add` and `test` rely on the list on our own `meta_social` (its configuration gives the permissions all or none), and say `permission_missing` on a reused `meta_ads`, whose configuration is advertising's: the own sign-in is the way.
++- TPO1S06: a removed channel that is added again starts without automatic posting, consent and comments, in one statement, because the consent was a named person's for the channel of that time; its branches stay, or a branch's channel would come back open to all.
++- TPO1S06: a connection that is disabled, or whose renewal was refused, when an answer is about to be written gets nothing written, name and facts included, and no second question: `sign_in_again`.
++- TPO1S06: `test` writes nothing into a removed channel, it only says what the network answers: nobody looks at such a row, and only `add` brings it back.
++- TPO1S06: `moved` is said only of a channel this answer would have made `active`; one whose status the answer would not change anyway gets its name and facts, and no second question is asked for it.
++- TPO1S06: `add` that gives a channel another connection without changing its status does not raise `version`: an answer for the old connection is held back by the connection's id, which is compared under the lock.
++- TPO1S06: `add` with any member beside connection, network and account is a `TypeError` before the network is asked, and a connection whose connector is none of the network's is `NOT_FOUND`: both are the caller's words, and at the door the second would raise the alarm for staff.
++- TPO1S06: `found` names a network that is off with the reason instead of leaving it out, so that the procedure can answer `feature_off`; it is not asked.
++- TPO1S06 (review): an answer counts only while the `connected_at` of the locked row is also the one read before the first question (`Asked.connectedAt`); any difference is `stale`. The comparison with `since` stays beside it, but proves nothing alone: `connected_at` and `tokenSince` are when their transactions began, so a renewal that began after a new sign-in and ended before it gives the old token the later time. Price: a sign-in that ends between that first read and the first question costs one question more.
++- TPO1S06 (review): an account listed under several others, blocked under some, is made with the first parent under which it is usable; the parent a channel has stays while it is listed. An id with a zero character or half of a sign counts as not listed: the database refuses the one and stores the other as another id.
++- TPO1S06 (review): a fact that the fresh list does not name (null, missing, or `options` without any choice) leaves the one the channel has; one it names replaces it, `options` as a whole. So it is for a removed channel that comes back too. The lists of today name none, so `test` and `add` would have wiped what a check had asked the network for apart from the list.
++- TPO1S06c: `connect({ channelId })` on a reused advertising connection makes a connection of posting's own connector instead of signing in on it: a new sign-in there would put another person under advertising. The same way when the channel names no connection or one that is gone.
++- TPO1S06c: a channel's own connection that an administrator disabled is refused with `connection_disabled` instead of getting a second one beside it: a new sign-in would go round what he switched off.
++- TPO1S06c: the limit of 5 counts by connector, so Facebook and Instagram share five places, because they share the sign-in. Every connection without a channel counts, the disabled ones and those made on the page of connections too.
++- TPO1S06c: a person goes on with his own connection only while it is among the five oldest without a channel. A later one is over the limit, and the press that made it is about to take it back.
++- TPO1S06c: over the limit too a press takes its own connection back only while nobody else is on it (version, token, channel), as after a failed start: else a second press of the same person would come back from the vendor to nothing.
++- TPO1S06c: a sign-in is named after its connector in the list of connections, from a catalog of posting's own (`packages/server/src/posts/locales/en.json`), since the server may not import `@erp/i18n`. Google's says "(posts)", as TPO1S13 decides for the connector.
++- TPO1S06c: `unfinished` answers `networks`, a list: a sign-in at Meta is for Facebook and Instagram, and nobody has said which one it was begun for.
++- TPO1S06b: a branch's name is read by who holds `customize` or `manageMembers` and by who is in that very unit, nobody else (`branchesOf` in `packages/server/src/posts/channels/units.ts`). `org.unitsList` answers every unit's name to every member today; that stays another matter.
++- TPO1S06b: the members' list says `not_yours` and no name of the branch, also to who may read that name: design 7.3 and section 8 would show it there. Only the administrator's row carries names, so nothing about units can slip into the other one.
++- TPO1S06b: `set` takes `orgUnitIds: 'everybody'` or at least one id, and the administrator's row gives the same two forms back. Design section 8 leaves `[]` to mean everybody; a page that lost its last branch by mistake would then open the channel to the whole company.
++- TPO1S06b: `set` counts, checks and stores each unit once and answers `unknown_org_unit`, `archived_org_unit` or `too_many_org_units` with the ids it is about (for too many: those beyond the first 200); a null counts as unknown. The first two words are those of `setMembership`.
++- TPO1S06b: the administrator's row has `trouble` beside `reason`. `reason` is what he himself meets, so `not_yours` too, because `customize` does not pass the branches; `trouble` is what is wrong with the channel whoever asks, which that would hide from the one person who can repair it.
++- TPO1S06b: the reasons hide each other in the order in which the door asks: `not_yours`, `not_built`, `not_configured`, `feature_off`, `switched_off`, `paused`, `sign_in_again`. An `active` channel whose connection is gone, disabled, refused or run out already says `sign_in_again`, before the check has turned its status.
++- TPO1S06b: `can.connect` is false when no network could be connected now (none is set up, or its feature or `connectors.oauth` is off), because `connect` would refuse each of them; `can.change` is the right, the stage and the kind of session alone.
++- TPO1S06b: `set` and `pause` take the caller of the request and ask for the right themselves, with the function that answers `can`, unlike `add` and `test`, whose caller asks. So the two cannot differ, and no later caller can forget it.
++- TPO1S06b: pausing what is paused, and going on with what goes on, writes nothing and answers as done. Going on with a channel in `sign_in_again` is refused with that word: only a new sign-in and `test` bring it back.
++- TPO1S08: a channel that is lost gets an audit row of its own, `posts.channel.lost`, beside the row of the change that took its connection; a pause and a removal are the change itself, so its own row (`posts.channel.pause`) is the only one. Why: each move stands in the audit once, and TPO1S08b asks for one row a removal.
++- TPO1S08: the reasons are codes of ours: `connection_removed`, `connection_disabled`, and for a refused renewal the code that stands in the sign-in's row (`oauth_invalid_grant`, `oauth_no_refresh_token`, `oauth_refresh_refused`). A reason that is no code is a `TypeError`, so a sentence of a network can reach neither the audit nor an event.
++- TPO1S08: a change is given up once for a channel that was added after `before`; the second time it goes through with what was prepared. Why: that the channels stop comes first, and a channel that is a moment old has no planned post whose author would miss the word.
++- TPO1S08: what was not expected to go down, and does so inside the change, starts it once more with everything prepared, so no hook ever runs without its `before`.
++- TPO1S08: a removed connection is taken out of the channels it leaves without raising their `version`: only a move of the status does that, and nobody's page became wrong.
++- TPO1S12b: the part `posts` runs directly after `isolation`, before `rules` and `experiments`: a law sets its hour, `rules` can wait 5 s for each database that hangs, and a step of `experiments` can use a whole budget tick after tick. It takes half of the time that is left at most, so the rules still run; only one slice under way may end after that.
++- TPO1S12b: an addition to the spec: the sweep also walks over all entries once in ten minutes, with a cursor, and empties every row of a company that lacks the feature of the kind or `posts.core`. The staff side cannot see every way in which a feature goes: a plan changed by the payment provider's event or by the company runs in the client's process. The features are those of `tenant_runtime`, so a company in `restricted` keeps its rows to their hour. While such a walk is under way it has a third of the part's time, however much is due.
++- TPO1S12b: whether an entry is due, settled or may be looked at again is asked of the clock of the platform's database, not of the tick's `now` as other parts do: a law sets the hour, and a process with a wrong clock must not put it off. `now` moves the lease and the walk only.
++- TPO1S12b: a kind that `EXPIRY_TABLES` names without a function on the staff side makes the part throw at its end, after all else was swept: only so does the code stand in `errors` of the tick (`posts:kind_without_function`). What fails for one company is a code in the part's `detail`, as in `experiments`.
++- TPO1S12b: an entry whose visit was cut short by the budget gets a `looked_at` ten minutes before the look: it comes again at the next tick, behind those that wait for longer. One look later than a put that it did not see gets a time before that put.
++- TPO1S12b: databases that gave no answer in the last ten minutes come last in the order of the due entries (kept in the process only): two of them with many companies would else use the time of all others tick after tick.
++- TPO1S12b: `onFeatureOff` is awaited by the staff procedure, for 3 s at most and one slice more: the admin app is serverless, and work after the answer may not run. The rest is the sweep's.
++- TPO1S12b: `lookEverywhere` keeps an hour that is already past instead of setting it to now, as a put keeps the earlier time: an entry that is overdue still counts as overdue for the alarm.
++- TPO1S12b: (review) a slice is waited for only until 3 s of the tick are left, 1 s at the least, and never longer than the 5 s after which a database counts as silent: so with the 12 s of the admin app's cron route the rules still run when the last slice hangs. One given up on before the 5 s is no failure of its database; when it is due it comes again at the next tick, else in the next round of the walk.
++- TPO1S12b: (review) a company the walk passes by because another one of its database gave no answer has its turn at the next tick, not in the next round: the walk goes by id, so one company that hangs in every round would else keep all behind it in that database for ever. A new round begins after ten minutes all the same.
++- TPO1S12b: (review) a round of the walk that ended and began later than now (a process whose clock was ahead) counts as none; the lease stays as `experiments` has it.
++- TPO1S12b: (review) `packages/server-admin/test/tenant-access/logged.test.ts` names `posts/expire.ts` and `onFeatureOff` as exempt from the row `staff_access.*` (Q12.119): the staff member asks for no data of the company and is shown none, the emptying writes an audit row of its own in the company's log, and a look that finds nothing to empty writes none. The sweep waits for a slice with a timer of its own instead of `answerOf` of `experiments/walk.ts`, since that guard keeps the folder to the fleet and its own staff procedures.
++- TPO1S08c: who holds `customize` is told of a dead sign-in first, then who holds `manageMembers`, each once and 200 at most: the page and its button need `customize`, so a marketing role with it alone must hear of it, and an administrator who only manages members could not repair it.
++- TPO1S08c: at most 200 people get `posts.channel.lost`, although `notifyAll` could reach more: the notice stands in the change that turns the channels, which may last 5 seconds, and those who can repair it come first.
++- TPO1S08c: whoever caused the loss is told too: the person whose call met the dead sign-in knows nothing of it.
++- TPO1S08c: `connections.oauth.failed` is left out only for a connector of posting's own, and only when somebody got `posts.channel.lost` in that very change. A reused sign-in of advertising sends both, since both stop. When posting is off, nobody is there to tell, or everybody has switched the new notice off, the old one goes out: no loss stays unheard.
++- TPO1S08c: where channels are lost before the sign-in is marked (LinkedIn without its own sentence for a dead token), the mark a day later sends `connections.oauth.failed` once: a second notice of one loss, accepted, because the mark cannot know what was told a day before.
++- TPO1S08c: `tenantAdmins` takes the members and their grants as a third value from who has read them all at once, and then reads nobody; every other caller gets what it got. Why not a function beside it for `markRefreshFailed`: a test of the OAuth store that must not change puts its own list in the place of `tenantAdmins`, so the store has to go on asking that one.
++- TPO1S08c: `channelAudience` answers pairs of a channel and a person, not people alone: the check reads whom to tell once for a whole run, and an author must hear of his own channels only. Who is no member of the company any more is not told.
++- TPO1S08c: the end of a sign-in is taken from the channels of the network whose answer was just written: those of the other network on the same sign-in may still hold the end of the sign-in before, and would warn of an end that is over.
++- TPO1S08c: a mark at which nobody was told (posting off, the notice switched off by all) counts as not passed and is told at a later look.
++- TPO1S08c: a kind of notice about no record can add what its subject names when it is read (`subjectDetail`): the channels' names, a network's text, stand in no notice.
++- TPO1S08c: a channel's name in a notice is for who holds `customize` when he looks, as in the list of the channels; every other person who was told reads how many channels there are. Why: a loss is told to who only manages members and to who pays too, and a right can be gone since. TPO2 opens it for who may read a post, within his branch.
++- TPO1S08c: the first word about an end (`first` in its key) names the sign-in too: where the channel that was told of has gone, its `warned_at` is gone with it, and the next sign-in's first word would have had the key of the last one's, so nobody would have heard it.
++- TPO1S08c: a channel that gets another connection loses `warned_at`: that word was about the end of another sign-in, and would hide the end of this one.
++- TPO1S08b: only a connection of a posting connector (its feature is `posts.core`) is ever deleted or revoked with a channel, and only when no channel names it, whatever that channel's status. A reused sign-in of advertising stays as it is, its tokens and its grant included: it is advertising's.
++- TPO1S08b: whether to revoke is decided under the lock of the connection, and the vendor is asked after the commit, for a connection of posting on the page of the connections (`connections.remove`) too. So a hook that throws, or a channel added in between, never leaves channels on a dead sign-in. The price: the audit row says `after_commit`, and the vendor's answer stands in no row; a failure stands in the log (`connections.grant_left`).
++- TPO1S08b: every other connection is still revoked before its change, with the vendor's answer in the audit row. The spec names only channels, and tests that must not change hold that order.
++- TPO1S08b: the same vendor is the same host in `tokenUrl`, never a list of keys, so a new connector counts by itself. A connector with account hosts has no such host and is no vendor here. Two clients can stand in two projects of Google, which we cannot see: then a grant is kept that could have ended, and the page is named.
++- TPO1S08b: every other connection of the vendor counts, also a disabled one and one nobody has signed in on yet, because a person may be on the way at the vendor.
++- TPO1S08b: `connections.remove` keeps the grant (`revoke: kept` in the audit row) only when another connection of the vendor stays and one of the two is of posting; its answer is unchanged and says nothing of it.
++- TPO1S08b: a channel's removal is one audit row, `posts.channel.remove`. The sign-in that goes with it has the row `connection.remove` and the event of every other removal, about the connection: whoever looks for a credential looks there. `add` that takes the last channel off a sign-in writes that row too.
++- TPO1S08b: `add` answers `before` when the channel's old sign-in went with it: what became of its grant, and the place where a person ends it. Without it a grant would live on that nobody was told of.
++- TPO1S08b: removing a removed channel again answers from the audit row of the first time and changes nothing, whatever `rev` it brings. What the vendor said is in no row, so where we asked it the second answer says `after_commit` and names the place.
++- TPO1S08b: `removePreview` names the place also where we will ask the vendor ourselves, since it may not answer; `plannedPosts` and `comments` are null until TPO2 and TPO6 count them.
++- TPO1S08b: when a renewal is on its way at the removal, Google is still asked, and a yes is answered as `renewing` with the place, never as `ok`: a new token may exist that nobody stored.
++- TPO1S08b: `remove({ connectionId })` takes a sign-in away at once when no channel names it, on a person's word. Design 7.3 names no time after which that happens by itself; the seven days of Q58.108 are TPO1S09d's, by the same function (`removeSignIn`).
++- TPO1S08b: `usableConnections` offers only active, signed-in connections without a refused renewal, and asks with the function `add` asks with (`askRights`), so the offer and the answer cannot differ in what they judge.
++- TPO1S08b: (review) when only the connection of a channel changed between the look and the locks of `add` (`elsewhere`), the change begins anew up to 20 times, as a removal does, without asking the network again: its answer still holds, and version and status are those it was asked for. Before, the second time was answered `not_answered`, so with three presses at once a person could be refused although the channel stood on his own sign-in.
++- TPO1S08b: (review) a press on a sign-in that was taken away meanwhile, because the channel went from it to another one, is refused with `sign_in_again`; one on the sign-in that stays never is.
++- TPO1S09: a refused token is the stored one when `integration_connections.updated_at` is the very `tokenSince` of the refused attempt, instead of "neither `connected_at` nor `refreshed_at` is later". All three are times at which a transaction began, so a renewal that began before a save of the row and ended after it would look older than the token it replaced, and living channels would go down. The price: a connection that was saved between the request and the change turns nothing until the next call says it again. For a lost page `connected_at` alone counts, as in `answer.ts`: a renewal is the same person.
++- TPO1S09: `turnDead`, `turnLost`, `wantCheck` and the locks of a sign-in stand in `posts/channels/turn.ts`, a file of their own beside `check.ts`: the door calls them, and `check.ts` and `answer.ts` ask through the door, so there the import would go round. `check.ts` exports `wantCheck` on.
++- TPO1S09: a 401 to a token before its stored end, whose renewal is only paused (`oauth_refresh_paused`: LinkedIn's `invalid_request` with a text nobody knows, or `invalid_client`), is a dead sign-in for posting, by the member `deadBeforeItsEnd` of `Connection` which the door of posting alone gives. Else the channels would go down a day after the first look, and KPO11 allows 24 hours in all. Nothing is marked at the connection. Every other sender hears `paced` as before.
++- TPO1S09: a list that is short proves nothing (developers saw Meta leave Pages out for hours to days, and a list by position can skip a row): a channel it does not name goes down only when its account, asked by its id in the same run, is answered `not_found` or `account_missing`. A missing right (Meta's 10 and 200 to 299, 403 at LinkedIn and Google) counts as not answered: the channel stays, `error_code` notes `account_missing`, and the network is asked again in an hour.
++- TPO1S09: Meta's `not_found` (803, 100/33) can mean a missing right too, so it counts only beside an answer to `granted` that names every permission of `must`. A question Meta itself refuses counts as no proof here, though it does for `test` and `add` with our own connector: there it lets a channel live, here it would take one down.
++- TPO1S09: `error_code` of an active channel holds the note of the last written look (`account_missing`, `not_verified`), and goes when the network names the account again. A note is written only for a channel to which nothing happened since the question.
++- TPO1S09: `postedToday` is the one passing fact of a channel: it goes with the next written answer that does not name it, so one that is there is as old as `checked_at`. Every other fact is a setting of the account and stays until the network names another value.
++- TPO1S09: only a caller that hands no `tell` to the door gets a look asked for after an unclear answer (`no_account` without a reason, `not_found`), at most once an hour. Who hands it (the check, "Test") looks after such answers himself, and would else ask for himself for ever.
++- TPO1S09: `account_missing` in answer to a question for a sign-in (`accounts`, `granted`) names no channel: it turns nothing and counts as not answered.
++- TPO1S09: a `sign_in` whose renewal was refused and marked counts as a miss of the check, although the hook has turned the channels: the door says only that a new sign-in is needed, not whether the stored token was asked. TPO1S09d decides whether channels that are down are due at all.
++- TPO1S09: a hook that always throws at a refused renewal keeps the mark from being written, so each run asks the vendor again (`markRefreshFailed`, `connectors/oauth`, protected here). Not mended: the check writes its miss in a change of its own, so posting asks at most once an hour. The hourly renewal job of the connectors is not held back by that.
++- TPO1S09: (review) a renewal that brings the very token that was refused gives the row another `updated_at`, so the 401 spoke of a row that no longer stood, at every call anew, and a dead sign-in would have stayed up for ever. With `deadBeforeItsEnd` such a token is asked with once more: its 401 then names the row as it stands. Every other sender takes the first 401 for the answer, as before.
++- TPO1S09: (review) a lost page that a look may not turn, because somebody wrote the channel's row meanwhile, leaves the look open: it is asked again in an hour and not after the ordinary time. Who wrote may only have saved a setting.
++- TPO1S09: (review) who writes several channels of a connection holds the sign-in first, also for a miss and for a wanted look: a look locks the channels it asked about and then those that came since, whatever their ids, so in the order of the ids alone two of them could wait for each other.
++- TPO1S09: (review) a refused token is written also when no channel is active: `version` has to rise, or a good list that was asked for before the refusal and not yet written would bring a channel back. Nothing in the rows tells whether such a list is out, so leaving the write out would be a guess. It is one audit row a look, beside the look's own; TPO1S09d decides how often such a sign-in is looked at.
++- TPO1S09: at LinkedIn a whole list is proof (`listProves` in `posts/channels/networks.ts`, false for every other network), an exception to "a list that is short proves nothing": `facts` there says only that the organisation exists, so a person who lost the role would never be noticed. The channel goes down when every page of roles and of names was read, the list names somebody else, and `facts` answered in the same run. An empty list looks like a fault at LinkedIn, so it leaves the note `account_missing` alone; that look counts as answered, since a question in an hour would say the same. The price: roles are read by position, so a row that moves between two pages while they are read could turn a good channel; "Test" or the next look brings it back.
++- TPO1S09: (review) at LinkedIn the list that is about to prove a loss is read a second time in the same look, and the page is lost only when that one too is whole, names somebody and does not name it. So a row that moves between two pages while they are read turns nothing, unless it is missed twice in a row. A second list that is not whole leaves the note and a look in an hour. It costs a second reading at a loss alone, and needs neither a count of pages nor the name of a network.
++- TPO1S09: (review) Meta's `not_found` is a loss only beside the rights by which Meta shows a Page as well (`shown` in `posts/channels/needs.ts`: `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, what docs/research/posting-meta.md names for a Page asked for by its id), for Instagram too: its account is found through its Page only. They are no `must` of Instagram, since the design does not name them there: connecting, "Test" and a reused sign-in refuse nobody for them.
++- TPO1S17: a ceiling is never taken away on the page: an empty field is refused and 0 is what stops everything. Why: the server takes null for "no ceiling", which has the same effect, and an empty field could be read as "no limit".
++- TPO1S17: the sentence that everything stops now also stands when the ceiling equals what is used, not only below it: then no request that costs fits any more.
++- TPO1S17: after `other_staff` the sentence is carried over to the page that `Root` draws for the next staff member (`useRefusedBefore`), until that one begins something. Why: reading `me` again takes the form away with the words in it, so the refusal would never be seen.
++- TPO1S17: after `month_over` and `stale` the drawer says that the newest is shown only when the page could be read again; else it says that it could not. The month and `rev` sent are those the drawer shows, never what the page read meanwhile unseen.
++- TPO1S17: the question before a switch reads `posts.status` again as it opens, so that the number of companies in it is that of now.
++- TPO1S17: the list of found companies is the one of the automation pages (`TenantResults`, taken out of the picker there, same markup), with words of its own; not a second search.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
+diff --git a/e2e/a11y/admin.spec.ts b/e2e/a11y/admin.spec.ts
+index 6cfa7b27bc..0167327e84 100644
+--- a/e2e/a11y/admin.spec.ts
++++ b/e2e/a11y/admin.spec.ts
+@@ -195,3 +195,25 @@ test('advertising money', async ({ page }) => {
+     expect(width, `${path} at 375 px`).toBeLessThanOrEqual(375);
+   }
+ });
++
++test('posting: the switches and the ceilings', async ({ page }) => {
++  await signInStaff(page, 'owner');
++  const { staffId } = (await call(page, ADMIN, 'staff.me')).data;
++  // One network off, so that a switch, its reason and who gave it are scanned too.
++  const turn = (off: boolean) =>
++    call(page, ADMIN, 'posts.switch', {
++      scope: 'network:youtube',
++      off,
++      reason: 'Scanned by the browser test',
++      staffId,
++    });
++  expect((await turn(true)).status).toBe(200);
++  try {
++    await page.goto(`http://${ADMIN}/posts`);
++    await expect(page.locator('tr[data-scope="network:youtube"][data-off="true"]')).toBeVisible();
++    await expect(page.locator('[data-purpose="pictures"]')).toBeVisible();
++    await scanBoth(page, 'posting');
++  } finally {
++    expect((await turn(false)).status).toBe(200);
++  }
++});
+diff --git a/e2e/admin/posts.spec.ts b/e2e/admin/posts.spec.ts
+new file mode 100644
+index 0000000000..af56817c78
+--- /dev/null
++++ b/e2e/admin/posts.spec.ts
+@@ -0,0 +1,119 @@
++// The staff page of posting (TPO1S17) in one load: the owner switches LinkedIn off after the question
++// that names the number of companies, and on again with a reason; sets a ceiling, which is stored in
++// millionths; and meets a conflict, which keeps what was typed. What is no amount is refused by the
++// form and by the server. Support reads the same page and finds nothing to press. The test leaves
++// posting switched on and no ceiling: other spec files share the database. The states, the end of a
++// month and another staff member's session are in apps/admin/test/posts.test.tsx.
++import { expect, type Page, test } from '@playwright/test';
++import { call } from '../helpers';
++import { ADMIN, signInStaff } from './helpers';
++
++const LINKEDIN = 'network:linkedin';
++
++type Cost = { purpose: string; month: string; ceilingMicroUsd: number | null; rev: number };
++
++async function costOfX(page: Page): Promise<Cost> {
++  const { status, data } = await call(page, ADMIN, 'posts.status');
++  expect(status).toBe(200);
++  return data.costs.find((cost: Cost) => cost.purpose === 'x');
++}
++
++/** Sets the ceiling of X through the staff API, as another tab does; answers the status. */
++async function setCeiling(page: Page, ceilingMicroUsd: unknown): Promise<number> {
++  const { month, rev } = await costOfX(page);
++  const { staffId } = (await call(page, ADMIN, 'staff.me')).data;
++  const input = { purpose: 'x', month, rev, staffId, ceilingMicroUsd };
++  return (await call(page, ADMIN, 'posts.costs.set', input)).status;
++}
++
++test('the owner stops LinkedIn and sets the ceiling; support reads', async ({ page, browser }) => {
++  await signInStaff(page, 'owner');
++  expect(await setCeiling(page, null)).toBe(200);
++  try {
++    await page.goto(`http://${ADMIN}/posts`);
++    const row = page.locator(`tr[data-scope="${LINKEDIN}"]`);
++    const toggle = row.getByRole('switch', { name: 'Posting to LinkedIn' });
++    await expect(toggle).toBeChecked();
++    const said = page.locator('[data-slot="page-said"]');
++    const dialog = page.getByRole('dialog');
++
++    // --- Off: the question names the number of companies the page shows.
++    const { data } = await call(page, ADMIN, 'posts.status');
++    const count: number = data.networks.find(
++      (n: { network: string }) => n.network === 'linkedin',
++    ).tenants;
++    await toggle.click();
++    await expect(dialog).toContainText(
++      `Nothing is sent to LinkedIn for ${count} ${count === 1 ? 'company' : 'companies'}, taking back included. Works within 10 seconds.`,
++    );
++    await dialog.getByLabel('Reason').fill('The network asked us to wait');
++    await dialog.getByRole('button', { name: 'Switch off' }).click();
++    await expect(said).toHaveText('Posting to LinkedIn is switched off.');
++    await expect(toggle).not.toBeChecked();
++    await expect(row).toContainText('The network asked us to wait');
++
++    // --- On again, with a reason of its own.
++    await toggle.click();
++    await expect(dialog.getByRole('button', { name: 'Switch on again' })).toBeDisabled();
++    await dialog.getByLabel('Reason').fill('They are done');
++    await dialog.getByRole('button', { name: 'Switch on again' }).click();
++    await expect(said).toHaveText('Posting to LinkedIn is switched on again.');
++    await expect(toggle).toBeChecked();
++
++    // --- The ceiling: none, a text that is no amount, then 12.34.
++    const card = page.locator('[data-purpose="x"]');
++    await expect(card).toContainText('No ceiling: nothing that costs money is sent.');
++    const open = card.getByRole('button', { name: 'Set the ceiling for X' });
++    await open.click();
++    const amount = dialog.getByLabel('Ceiling in US dollars');
++    const save = dialog.getByRole('button', { name: 'Save' });
++    for (const [typed, words] of [
++      ['0.0000001', 'At most six decimals.'],
++      ['-1', 'The ceiling cannot be below 0.'],
++      ['a lot', 'This is no amount.'],
++    ] as const) {
++      await amount.fill(typed);
++      await save.click();
++      await expect(amount).toHaveAccessibleDescription(new RegExp(words.replaceAll('.', '\\.')));
++      await expect(amount).toBeFocused();
++    }
++    for (const refused of [0.1, -1, 'a lot']) expect(await setCeiling(page, refused)).toBe(400);
++    await amount.fill('12.34');
++    await save.click();
++    await expect(said).toContainText('The ceiling for X is $12.34 in ');
++    await expect(card).toContainText('$12.34');
++    expect((await costOfX(page)).ceilingMicroUsd).toBe(12_340_000);
++
++    // --- Somebody sets another one while the form is open: said, and the typed amount is kept.
++    await open.click();
++    await amount.fill('20');
++    expect(await setCeiling(page, 15_000_000)).toBe(200);
++    await save.click();
++    await expect(dialog.getByRole('alert')).toContainText('Somebody changed the ceiling meanwhile');
++    await expect(dialog).toContainText('$15.00');
++    await expect(amount).toHaveValue('20');
++    await save.click();
++    await expect(said).toContainText('The ceiling for X is $20.00 in ');
++    expect((await costOfX(page)).ceilingMicroUsd).toBe(20_000_000);
++
++    // --- Support reads all of it and has nothing to press.
++    const supportContext = await browser.newContext();
++    try {
++      const support = await supportContext.newPage();
++      await signInStaff(support, 'support');
++      await support.goto(`http://${ADMIN}/tenants`);
++      await support.getByRole('link', { name: 'Posting', exact: true }).click();
++      await expect(support.locator('[data-purpose="x"]')).toContainText('$20.00');
++      await expect(support.locator(`tr[data-scope="${LINKEDIN}"]`)).toContainText('On');
++      const content = support.locator('[data-slot="staff-page"]');
++      await expect(content.locator('button, input, textarea, select')).toHaveCount(0);
++    } finally {
++      await supportContext.close();
++    }
++  } finally {
++    const { staffId } = (await call(page, ADMIN, 'staff.me')).data;
++    const on = { scope: LINKEDIN, off: false, reason: 'End of the browser test', staffId };
++    expect((await call(page, ADMIN, 'posts.switch', on)).status).toBe(200);
++    expect(await setCeiling(page, null)).toBe(200);
++  }
++});
+diff --git a/e2e/pictures/tpo1.shots.ts b/e2e/pictures/tpo1.shots.ts
+new file mode 100644
+index 0000000000..21f64f0736
+--- /dev/null
++++ b/e2e/pictures/tpo1.shots.ts
+@@ -0,0 +1,54 @@
++// The pictures of the pages of posting (track TPO1), desktop and phone, in `.tmp/pictures/TPO1`. Each
++// test is one page and makes what it shows; the reasons on them are made up.
++import { expect, type Page, test } from '@playwright/test';
++import { ADMIN, signInStaff } from '../admin/helpers';
++import { call } from '../helpers';
++import { drawMockups, picture, pictureFolder, SIZES, type Size } from './pictures';
++
++const BOTH: Size[] = ['desktop', 'phone'];
++let folder = '';
++
++test.beforeAll(() => {
++  folder = pictureFolder('TPO1');
++});
++
++/** The page as it stands, at both sizes; nothing of it is wider than the window. */
++async function shoot(page: Page, name: string): Promise<void> {
++  for (const size of BOTH) {
++    await page.setViewportSize(SIZES[size]);
++    await picture(page, folder, name, size);
++    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
++    expect(wide, `${name}-${size}: wider than the window by`).toBeLessThanOrEqual(0);
++  }
++  await page.setViewportSize(SIZES.desktop);
++}
++
++test('the staff page: switches and ceilings', async ({ page, browser }) => {
++  await drawMockups(browser, folder, { DesignAdmin: 'desktop' });
++  await page.setViewportSize(SIZES.desktop);
++  await signInStaff(page, 'owner');
++  const { staffId } = (await call(page, ADMIN, 'staff.me')).data;
++  const { tenants } = (await call(page, ADMIN, 'tenants.list', { limit: 1 })).data;
++  const change = async (procedure: string, input: Record<string, unknown>) =>
++    expect((await call(page, ADMIN, procedure, { ...input, staffId })).status).toBe(200);
++  const off = (scope: string, reason: string) =>
++    change('posts.switch', { scope, off: true, reason });
++  await off('network:tiktok', 'TikTok has not approved our app yet');
++  await off(`tenant:${tenants[0].id}`, 'The company asked us to stop everything until Monday');
++  const { costs } = (await call(page, ADMIN, 'posts.status')).data;
++  const { month, rev } = costs.find((cost: { purpose: string }) => cost.purpose === 'x');
++  await change('posts.costs.set', { purpose: 'x', month, rev, ceilingMicroUsd: 25_000_000 });
++
++  await page.goto(`http://${ADMIN}/posts`);
++  await expect(page.locator('[data-purpose="x"]')).toContainText('$25.00');
++  await shoot(page, '01-staff-posting');
++  await page.locator('[data-purpose="x"]').scrollIntoViewIfNeeded();
++  await shoot(page, '02-staff-ceilings');
++  await page.getByRole('switch', { name: 'Posting to LinkedIn' }).click();
++  await expect(page.getByRole('dialog')).toBeVisible();
++  await shoot(page, '03-staff-question');
++  await page.getByRole('button', { name: 'Cancel' }).click();
++  await page.getByRole('button', { name: 'Set the ceiling for X' }).click();
++  await page.getByLabel('Ceiling in US dollars').fill('0');
++  await shoot(page, '04-staff-ceiling');
++});
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 31820c256a..cadd6c1b4c 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -3556,6 +3556,149 @@
+         "unknown": "⟦Ţĥíš çöüļð ñöţ ƀé ðöñé. Ţŕý áĝáíñ.⟧"
+       }
+     },
++    "posts": "⟦Þöšţíñĝ⟧",
++    "postsPage": {
++      "title": "⟦Þöšţíñĝ⟧",
++      "intro": "⟦Ŵĥéŕé çöɱþáñíéš ɱáý þöšţ ţö šöçíáļ ñéţŵöŕķš, áñð ŵĥáţ þöšţíñĝ ɱáý çöšţ üš.⟧",
++      "loading": "⟦Ļöáðíñĝ ţĥé šţáţé öƒ þöšţíñĝ…⟧",
++      "failed": "⟦Ţĥé šţáţé öƒ þöšţíñĝ çöüļð ñöţ ƀé ļöáðéð.⟧",
++      "networks": "⟦Ñéţŵöŕķš⟧",
++      "all": "⟦Åļļ ñéţŵöŕķš⟧",
++      "network": {
++        "facebook": "⟦Ƒáçéƀööķ⟧",
++        "instagram": "⟦Íñšţáĝŕáɱ⟧",
++        "linkedin": "⟦ĻíñķéðÍñ⟧",
++        "google_business": "⟦Ĝööĝļé Ɓüšíñéšš Þŕöƒíļé⟧",
++        "tiktok": "⟦ŢíķŢöķ⟧",
++        "x": "⟦Ẋ⟧",
++        "youtube": "⟦ÝöüŢüƀé⟧"
++      },
++      "where": "⟦Ñéţŵöŕķ⟧",
++      "posting": "⟦Þöšţíñĝ⟧",
++      "tenants": "⟦Çöɱþáñíéš ŵíţĥ íţ⟧",
++      "setUp": "⟦Öüŕ áþþ⟧",
++      "on": "⟦Öñ⟧",
++      "off": "⟦Öƒƒ⟧",
++      "switchOf": "⟦Þöšţíñĝ ţö {{name}}⟧",
++      "heldByAll": "⟦Ñöţĥíñĝ íš šéñţ áļļ ţĥé šáɱé: þöšţíñĝ ţö áļļ ñéţŵöŕķš íš öƒƒ.⟧",
++      "switchedBy": "⟦Šŵíţçĥéð öƒƒ ƀý {{who}}, {{at}}⟧",
++      "someone": "⟦šöɱéƀöðý ŵĥöšé áççöüñţ íš ĝöñé⟧",
++      "configured": "⟦Çöñƒíĝüŕéð, šééñ {{at}}⟧",
++      "missing": "⟦Ñöţ çöñƒíĝüŕéð, šééñ {{at}}⟧",
++      "unknown": "⟦Ñöţ ķñöŵñ ýéţ: ñö çöɱþáñý ĥáš öþéñéð ţĥé þáĝé⟧",
++      "tenantsOff": "⟦Çöɱþáñíéš ţĥáţ áŕé šŵíţçĥéð öƒƒ⟧",
++      "noneOff": "⟦Ñö çöɱþáñý íš šŵíţçĥéð öƒƒ⟧",
++      "noneOffText": "⟦Å çöɱþáñý ţĥáţ íš šŵíţçĥéð öƒƒ ĥéŕé šéñðš ñöţĥíñĝ ţö áñý ñéţŵöŕķ.⟧",
++      "why": "⟦Ŕéášöñ⟧",
++      "actions": "⟦Åçţíöñš⟧",
++      "addTenant": "⟦Šŵíţçĥ á çöɱþáñý öƒƒ⟧",
++      "switchOff": "⟦Šŵíţçĥ öƒƒ⟧",
++      "switchOn": "⟦Šŵíţçĥ öñ áĝáíñ⟧",
++      "switchOnFor": "⟦Šŵíţçĥ öñ áĝáíñ: {{name}}⟧",
++      "tenant": {
++        "name": "⟦Çöɱþáñý⟧",
++        "gone": "⟦Å çöɱþáñý ţĥáţ íš ĝöñé⟧",
++        "search": "⟦Çöɱþáñý ñáɱé⟧",
++        "choose": "⟦Ƒíñð ţĥé çöɱþáñý ƒíŕšţ, ţĥéñ šáý ŵĥý.⟧",
++        "chosen": "⟦Çöɱþáñý: {{name}}⟧",
++        "already": "⟦Þöšţíñĝ íš áļŕéáðý öƒƒ ƒöŕ {{name}}.⟧",
++        "another": "⟦Çĥööšé áñöţĥéŕ çöɱþáñý⟧",
++        "results": "⟦Çöɱþáñíéš ƒöüñð⟧",
++        "result": "⟦{{name}} ({{subdomain}})⟧",
++        "none": "⟦Ñö öþéñ çöɱþáñý ĥáš ţĥíš ñáɱé.⟧",
++        "more": "⟦Ṁöŕé çöɱþáñíéš ɱáţçĥ. Ţýþé ɱöŕé öƒ ţĥé ñáɱé.⟧",
++        "loading": "⟦Ļööķíñĝ ƒöŕ ţĥé çöɱþáñý⟧",
++        "searchFailed": "⟦Ţĥé çöɱþáñíéš çöüļð ñöţ ƀé šéáŕçĥéð. Ţýþé ţĥé ñáɱé áĝáíñ.⟧"
++      },
++      "askOff": {
++        "title": {
++          "all": "⟦Šŵíţçĥ þöšţíñĝ öƒƒ ƒöŕ éṽéŕýƀöðý?⟧",
++          "network": "⟦Šŵíţçĥ þöšţíñĝ ţö {{name}} öƒƒ?⟧",
++          "tenant": "⟦Šŵíţçĥ þöšţíñĝ öƒƒ ƒöŕ {{name}}?⟧"
++        },
++        "text": {
++          "all_one": "⟦Ñöţĥíñĝ íš šéñţ ţö áñý ñéţŵöŕķ ƒöŕ {{count}} çöɱþáñý, ţáķíñĝ ƀáçķ íñçļüðéð. Ŵöŕķš ŵíţĥíñ 10 šéçöñðš.⟧",
++          "all_other": "⟦Ñöţĥíñĝ íš šéñţ ţö áñý ñéţŵöŕķ ƒöŕ {{count}} çöɱþáñíéš, ţáķíñĝ ƀáçķ íñçļüðéð. Ŵöŕķš ŵíţĥíñ 10 šéçöñðš.⟧",
++          "network_one": "⟦Ñöţĥíñĝ íš šéñţ ţö {{name}} ƒöŕ {{count}} çöɱþáñý, ţáķíñĝ ƀáçķ íñçļüðéð. Ŵöŕķš ŵíţĥíñ 10 šéçöñðš.⟧",
++          "network_other": "⟦Ñöţĥíñĝ íš šéñţ ţö {{name}} ƒöŕ {{count}} çöɱþáñíéš, ţáķíñĝ ƀáçķ íñçļüðéð. Ŵöŕķš ŵíţĥíñ 10 šéçöñðš.⟧",
++          "tenant": "⟦Ñöţĥíñĝ íš šéñţ ţö áñý ñéţŵöŕķ ƒöŕ ţĥíš çöɱþáñý, ţáķíñĝ ƀáçķ íñçļüðéð. Ŵöŕķš ŵíţĥíñ 10 šéçöñðš.⟧"
++        }
++      },
++      "askOn": {
++        "title": {
++          "all": "⟦Šŵíţçĥ þöšţíñĝ öñ áĝáíñ ƒöŕ éṽéŕýƀöðý⟧",
++          "network": "⟦Šŵíţçĥ þöšţíñĝ ţö {{name}} öñ áĝáíñ⟧",
++          "tenant": "⟦Šŵíţçĥ þöšţíñĝ öñ áĝáíñ ƒöŕ {{name}}⟧"
++        },
++        "text": {
++          "all": "⟦Å ñéţŵöŕķ öŕ á çöɱþáñý ţĥáţ ĥáš á šŵíţçĥ öƒ íţš öŵñ šţáýš öƒƒ. Ŵöŕķš ŵíţĥíñ 10 šéçöñðš.⟧",
++          "network": "⟦Ŵĥáţ íš šŵíţçĥéð öƒƒ ƒöŕ éṽéŕýƀöðý öŕ ƒöŕ á çöɱþáñý šţáýš öƒƒ. Ŵöŕķš ŵíţĥíñ 10 šéçöñðš.⟧",
++          "tenant": "⟦Ŵĥáţ íš šŵíţçĥéð öƒƒ ƒöŕ éṽéŕýƀöðý öŕ ƒöŕ á ñéţŵöŕķ šţáýš öƒƒ. Ŵöŕķš ŵíţĥíñ 10 šéçöñðš.⟧"
++        }
++      },
++      "reason": "⟦Ŕéášöñ⟧",
++      "reasonHelp": "⟦{{min}} ţö {{max}} çĥáŕáçţéŕš. Íţ íš ķéþţ ŵíţĥ ýöüŕ ñáɱé.⟧",
++      "saidOff": {
++        "all": "⟦Þöšţíñĝ íš šŵíţçĥéð öƒƒ ƒöŕ éṽéŕýƀöðý.⟧",
++        "network": "⟦Þöšţíñĝ ţö {{name}} íš šŵíţçĥéð öƒƒ.⟧",
++        "tenant": "⟦Þöšţíñĝ íš šŵíţçĥéð öƒƒ ƒöŕ {{name}}.⟧"
++      },
++      "saidOn": {
++        "all": "⟦Þöšţíñĝ íš šŵíţçĥéð öñ áĝáíñ ƒöŕ éṽéŕýƀöðý.⟧",
++        "network": "⟦Þöšţíñĝ ţö {{name}} íš šŵíţçĥéð öñ áĝáíñ.⟧",
++        "tenant": "⟦Þöšţíñĝ íš šŵíţçĥéð öñ áĝáíñ ƒöŕ {{name}}.⟧"
++      },
++      "ceilings": "⟦Ŵĥáţ þöšţíñĝ ɱáý çöšţ⟧",
++      "ceilingsText": "⟦Ţĥé çéíļíñĝš áŕé ƒöŕ áļļ çöɱþáñíéš ţöĝéţĥéŕ áñð ƒöŕ öñé ɱöñţĥ, íñ ÛŢÇ. Ŵĥáţ íš ŕéšéŕṽéð ƒöŕ á ŕéɋüéšţ çöüñţš áš üšéð.⟧",
++      "purpose": {
++        "x": "⟦Ŕéɋüéšţš ţö Ẋ⟧",
++        "pictures": "⟦Þíçţüŕéš ɱáðé ƀý ÅÍ⟧"
++      },
++      "figure": {
++        "month": "⟦Ṁöñţĥ⟧",
++        "ceiling": "⟦Çéíļíñĝ⟧",
++        "used": "⟦Ûšéð⟧",
++        "unsettled": "⟦Öƒ íţ ñöţ šéţţļéð⟧"
++      },
++      "noCeiling": "⟦Ñö çéíļíñĝ⟧",
++      "nothingSent": "⟦Ñö çéíļíñĝ: ñöţĥíñĝ ţĥáţ çöšţš ɱöñéý íš šéñţ.⟧",
++      "reached": "⟦Ţĥé çéíļíñĝ íš ŕéáçĥéð: ñöţĥíñĝ ţĥáţ çöšţš ɱöñéý íš šéñţ áñý ɱöŕé ţĥíš ɱöñţĥ.⟧",
++      "setCeiling": {
++        "x": "⟦Šéţ ţĥé çéíļíñĝ ƒöŕ Ẋ⟧",
++        "pictures": "⟦Šéţ ţĥé çéíļíñĝ ƒöŕ þíçţüŕéš⟧"
++      },
++      "amountLabel": "⟦Çéíļíñĝ íñ ÛŠ ðöļļáŕš⟧",
++      "amountHelp": "⟦Ŵíţĥ á ðöţ áñð áţ ɱöšţ šíẋ ðéçíɱáļš, ƒöŕ éẋáɱþļé 12.34. 0 šţöþš éṽéŕýţĥíñĝ ţĥáţ çöšţš ɱöñéý.⟧",
++      "amount": {
++        "required": "⟦Ţýþé áñ áɱöüñţ. 0 šţöþš éṽéŕýţĥíñĝ ţĥáţ çöšţš ɱöñéý.⟧",
++        "negative": "⟦Ţĥé çéíļíñĝ çáññöţ ƀé ƀéļöŵ 0.⟧",
++        "decimals": "⟦Åţ ɱöšţ šíẋ ðéçíɱáļš.⟧",
++        "format": "⟦Ţĥíš íš ñö áɱöüñţ. Ţýþé ðíĝíţš áñð á ðöţ, ƒöŕ éẋáɱþļé 12.34.⟧",
++        "too_large": "⟦Ţĥíš áɱöüñţ íš ţöö ļáŕĝé.⟧"
++      },
++      "stopsNow": "⟦Éṽéŕýţĥíñĝ ţĥáţ çöšţš ɱöñéý šţöþš ñöŵ: {{used}} íš áļŕéáðý üšéð.⟧",
++      "saidCeiling": {
++        "x": "⟦Ţĥé çéíļíñĝ ƒöŕ Ẋ íš {{amount}} íñ {{month}}.⟧",
++        "pictures": "⟦Ţĥé çéíļíñĝ ƒöŕ þíçţüŕéš íš {{amount}} íñ {{month}}.⟧"
++      },
++      "unchanged": "⟦Ñöţĥíñĝ ŵáš çĥáñĝéð.⟧",
++      "conflict": {
++        "stale": "⟦Šöɱéƀöðý çĥáñĝéð ţĥé çéíļíñĝ ɱéáñŵĥíļé, šö ñöţĥíñĝ ŵáš šáṽéð. Ýöü šéé ţĥé ñéŵéšţ ƒíĝüŕéš ñöŵ, áñð ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Šáṽé áĝáíñ ţö šéţ íţ.⟧",
++        "month_over": "⟦{{before}} íš öṽéŕ, šö ñöţĥíñĝ ŵáš šáṽéð. Ýöü šéé {{now}} ñöŵ, áñð ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Šáṽé áĝáíñ ţö šéţ íţ ƒöŕ {{now}}.⟧"
++      },
++      "unread": {
++        "stale": "⟦Šöɱéƀöðý çĥáñĝéð ţĥé çéíļíñĝ ɱéáñŵĥíļé, šö ñöţĥíñĝ ŵáš šáṽéð, áñð ţĥé ñéŵéšţ ƒíĝüŕéš çöüļð ñöţ ƀé ļöáðéð. Ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Ţŕý áĝáíñ.⟧",
++        "month_over": "⟦{{before}} íš öṽéŕ, šö ñöţĥíñĝ ŵáš šáṽéð, áñð ţĥé ñéŵ ɱöñţĥ çöüļð ñöţ ƀé ļöáðéð. Ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Ţŕý áĝáíñ.⟧"
++      },
++      "issue": {
++        "other_staff": "⟦Åñöţĥéŕ šţáƒƒ ɱéɱƀéŕ íš šíĝñéð íñ ñöŵ, šö ñöţĥíñĝ ŵáš çĥáñĝéð.⟧",
++        "unknown": "⟦Ñö áñšŵéŕ çáɱé ţĥáţ ţĥíš ŵáš šáṽéð. Ļööķ áţ ŵĥáţ ţĥé þáĝé šĥöŵš ñöŵ, ţĥéñ ţŕý áĝáíñ.⟧",
++        "length": "⟦Ţýþé 3 ţö 500 çĥáŕáçţéŕš.⟧",
++        "staffId": {
++          "required": "⟦Íţ íš ñöţ ķñöŵñ ŵĥö íš šíĝñéð íñ, šö ñöţĥíñĝ ŵáš çĥáñĝéð. Ļöáð ţĥé þáĝé áĝáíñ.⟧"
++        }
++      }
++    },
+     "connectors": "⟦Çöññéçţöŕš⟧",
+     "connectorsPage": {
+       "name": "⟦Çöññéçţöŕ⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 8d7fa607ed..fae3c484b1 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -3556,6 +3556,149 @@
+         "unknown": "This could not be done. Try again."
+       }
+     },
++    "posts": "Posting",
++    "postsPage": {
++      "title": "Posting",
++      "intro": "Where companies may post to social networks, and what posting may cost us.",
++      "loading": "Loading the state of posting…",
++      "failed": "The state of posting could not be loaded.",
++      "networks": "Networks",
++      "all": "All networks",
++      "network": {
++        "facebook": "Facebook",
++        "instagram": "Instagram",
++        "linkedin": "LinkedIn",
++        "google_business": "Google Business Profile",
++        "tiktok": "TikTok",
++        "x": "X",
++        "youtube": "YouTube"
++      },
++      "where": "Network",
++      "posting": "Posting",
++      "tenants": "Companies with it",
++      "setUp": "Our app",
++      "on": "On",
++      "off": "Off",
++      "switchOf": "Posting to {{name}}",
++      "heldByAll": "Nothing is sent all the same: posting to all networks is off.",
++      "switchedBy": "Switched off by {{who}}, {{at}}",
++      "someone": "somebody whose account is gone",
++      "configured": "Configured, seen {{at}}",
++      "missing": "Not configured, seen {{at}}",
++      "unknown": "Not known yet: no company has opened the page",
++      "tenantsOff": "Companies that are switched off",
++      "noneOff": "No company is switched off",
++      "noneOffText": "A company that is switched off here sends nothing to any network.",
++      "why": "Reason",
++      "actions": "Actions",
++      "addTenant": "Switch a company off",
++      "switchOff": "Switch off",
++      "switchOn": "Switch on again",
++      "switchOnFor": "Switch on again: {{name}}",
++      "tenant": {
++        "name": "Company",
++        "gone": "A company that is gone",
++        "search": "Company name",
++        "choose": "Find the company first, then say why.",
++        "chosen": "Company: {{name}}",
++        "already": "Posting is already off for {{name}}.",
++        "another": "Choose another company",
++        "results": "Companies found",
++        "result": "{{name}} ({{subdomain}})",
++        "none": "No open company has this name.",
++        "more": "More companies match. Type more of the name.",
++        "loading": "Looking for the company",
++        "searchFailed": "The companies could not be searched. Type the name again."
++      },
++      "askOff": {
++        "title": {
++          "all": "Switch posting off for everybody?",
++          "network": "Switch posting to {{name}} off?",
++          "tenant": "Switch posting off for {{name}}?"
++        },
++        "text": {
++          "all_one": "Nothing is sent to any network for {{count}} company, taking back included. Works within 10 seconds.",
++          "all_other": "Nothing is sent to any network for {{count}} companies, taking back included. Works within 10 seconds.",
++          "network_one": "Nothing is sent to {{name}} for {{count}} company, taking back included. Works within 10 seconds.",
++          "network_other": "Nothing is sent to {{name}} for {{count}} companies, taking back included. Works within 10 seconds.",
++          "tenant": "Nothing is sent to any network for this company, taking back included. Works within 10 seconds."
++        }
++      },
++      "askOn": {
++        "title": {
++          "all": "Switch posting on again for everybody",
++          "network": "Switch posting to {{name}} on again",
++          "tenant": "Switch posting on again for {{name}}"
++        },
++        "text": {
++          "all": "A network or a company that has a switch of its own stays off. Works within 10 seconds.",
++          "network": "What is switched off for everybody or for a company stays off. Works within 10 seconds.",
++          "tenant": "What is switched off for everybody or for a network stays off. Works within 10 seconds."
++        }
++      },
++      "reason": "Reason",
++      "reasonHelp": "{{min}} to {{max}} characters. It is kept with your name.",
++      "saidOff": {
++        "all": "Posting is switched off for everybody.",
++        "network": "Posting to {{name}} is switched off.",
++        "tenant": "Posting is switched off for {{name}}."
++      },
++      "saidOn": {
++        "all": "Posting is switched on again for everybody.",
++        "network": "Posting to {{name}} is switched on again.",
++        "tenant": "Posting is switched on again for {{name}}."
++      },
++      "ceilings": "What posting may cost",
++      "ceilingsText": "The ceilings are for all companies together and for one month, in UTC. What is reserved for a request counts as used.",
++      "purpose": {
++        "x": "Requests to X",
++        "pictures": "Pictures made by AI"
++      },
++      "figure": {
++        "month": "Month",
++        "ceiling": "Ceiling",
++        "used": "Used",
++        "unsettled": "Of it not settled"
++      },
++      "noCeiling": "No ceiling",
++      "nothingSent": "No ceiling: nothing that costs money is sent.",
++      "reached": "The ceiling is reached: nothing that costs money is sent any more this month.",
++      "setCeiling": {
++        "x": "Set the ceiling for X",
++        "pictures": "Set the ceiling for pictures"
++      },
++      "amountLabel": "Ceiling in US dollars",
++      "amountHelp": "With a dot and at most six decimals, for example 12.34. 0 stops everything that costs money.",
++      "amount": {
++        "required": "Type an amount. 0 stops everything that costs money.",
++        "negative": "The ceiling cannot be below 0.",
++        "decimals": "At most six decimals.",
++        "format": "This is no amount. Type digits and a dot, for example 12.34.",
++        "too_large": "This amount is too large."
++      },
++      "stopsNow": "Everything that costs money stops now: {{used}} is already used.",
++      "saidCeiling": {
++        "x": "The ceiling for X is {{amount}} in {{month}}.",
++        "pictures": "The ceiling for pictures is {{amount}} in {{month}}."
++      },
++      "unchanged": "Nothing was changed.",
++      "conflict": {
++        "stale": "Somebody changed the ceiling meanwhile, so nothing was saved. You see the newest figures now, and the amount you typed is still here. Save again to set it.",
++        "month_over": "{{before}} is over, so nothing was saved. You see {{now}} now, and the amount you typed is still here. Save again to set it for {{now}}."
++      },
++      "unread": {
++        "stale": "Somebody changed the ceiling meanwhile, so nothing was saved, and the newest figures could not be loaded. The amount you typed is still here. Try again.",
++        "month_over": "{{before}} is over, so nothing was saved, and the new month could not be loaded. The amount you typed is still here. Try again."
++      },
++      "issue": {
++        "other_staff": "Another staff member is signed in now, so nothing was changed.",
++        "unknown": "No answer came that this was saved. Look at what the page shows now, then try again.",
++        "length": "Type 3 to 500 characters.",
++        "staffId": {
++          "required": "It is not known who is signed in, so nothing was changed. Load the page again."
++        }
++      }
++    },
+     "connectors": "Connectors",
+     "connectorsPage": {
+       "name": "Connector",
+-- 
+2.43.0
+
+
+From de5b49d3fbddb96c63ce25691daf96da47ded4bc Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 16:11:40 +0000
+Subject: [PATCH 4/4] TPO1S17: review
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ apps/admin/src/routes/posts/ceiling.tsx |  50 ++++---
+ apps/admin/src/routes/posts/page.tsx    |  29 ++--
+ apps/admin/src/routes/posts/queries.ts  |  25 +++-
+ apps/admin/test/posts.test.tsx          | 168 +++++++++++++++++++++++-
+ autobuild/reports/TPO1S17.review.md     |  50 +++++++
+ docs/DECISIONS.md                       |   5 +
+ e2e/admin/posts.spec.ts                 |   6 +-
+ e2e/pictures/tpo1.shots.ts              |  15 ++-
+ packages/i18n/locales/ar-XB.json        |  30 +++--
+ packages/i18n/locales/en.json           |  30 +++--
+ 10 files changed, 340 insertions(+), 68 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S17.review.md
+
+diff --git a/apps/admin/src/routes/posts/ceiling.tsx b/apps/admin/src/routes/posts/ceiling.tsx
+index c0a68f851c..7ff924616a 100644
+--- a/apps/admin/src/routes/posts/ceiling.tsx
++++ b/apps/admin/src/routes/posts/ceiling.tsx
+@@ -1,9 +1,11 @@
+ // The ceiling of what posting may cost the owner's company, one per purpose and month (UTC), and the
+-// drawer that sets it. No ceiling and a ceiling of 0 both mean that nothing that costs is sent.
++// drawer that sets it; a new month carries it on. No ceiling and a ceiling of 0 both mean that nothing
++// that costs is sent.
+ import { useTranslation } from '@erp/i18n';
+ import { Button, Input } from '@erp/ui';
+ import { useQueryClient } from '@tanstack/react-query';
+ import { useState } from 'react';
++import { errorCode } from '../../api';
+ import {
+   conflictReason,
+   Field,
+@@ -11,6 +13,7 @@ import {
+   type IssueText,
+   issueText,
+   ProblemText,
++  REFUSALS,
+ } from '../../views/page-parts';
+ import { type AmountIssue, dollarsText, formatDollars, readDollars } from './dollars';
+ import {
+@@ -75,9 +78,9 @@ export function Ceilings({
+             <h3 className="m-0 text-base font-bold">{t(`postsPage.purpose.${cost.purpose}`)}</h3>
+             <Figures cost={cost} />
+             {cost.ceilingMicroUsd === null ? (
+-              <p className="m-0 text-sm">{t('postsPage.nothingSent')}</p>
++              <p className="m-0 text-sm">{t(`postsPage.nothingSent.${cost.purpose}`)}</p>
+             ) : cost.ceilingMicroUsd <= cost.usedMicroUsd ? (
+-              <p className="m-0 text-sm font-semibold">{t('postsPage.reached')}</p>
++              <p className="m-0 text-sm font-semibold">{t(`postsPage.reached.${cost.purpose}`)}</p>
+             ) : null}
+             {onChange ? (
+               <Button
+@@ -103,7 +106,10 @@ export function CeilingDrawer({
+   onSaid,
+ }: {
+   open: boolean;
+-  /** The figures of the page when the drawer opens; what comes later is taken after a conflict. */
++  /**
++   * The figures of the page. Its month, ceiling and `rev` are taken as the drawer opens and again
++   * after a refusal; what is used is always the newest the page has.
++   */
+   cost: Cost;
+   onClose: () => void;
+   onSaid: (said: string) => void;
+@@ -114,7 +120,8 @@ export function CeilingDrawer({
+   const { typedBy, onKey } = useTypedBy();
+   const { purpose } = cost;
+   /** What the person sees, whose month and `rev` go along with the change. */
+-  const [shown, setShown] = useState(cost);
++  const [taken, setShown] = useState(cost);
++  const shown = cost.month === taken.month && cost.rev === taken.rev ? cost : taken;
+   const [opened] = useState(() =>
+     cost.ceilingMicroUsd === null ? '' : dollarsText(cost.ceilingMicroUsd),
+   );
+@@ -123,15 +130,28 @@ export function CeilingDrawer({
+   const [problem, setProblem] = useState<IssueText | string | null>(null);
+   const money = (micro: number) => formatDollars(micro, i18n.language);
+ 
+-  /** A refused change, in words, after the page was read again. */
++  const saidOf = (micro: number, month: string) =>
++    t(`postsPage.saidCeiling.${purpose}`, {
++      amount: money(micro),
++      month: monthText(month, i18n.language),
++    });
++
++  /** A change that failed, in words, after the page was read again. */
+   const explain = (error: unknown) => {
+     const reason = conflictReason(error);
++    const page = client.getQueryState(statusQuery().queryKey);
++    // Still invalidated: the page could not be read again.
++    const now = page?.isInvalidated
++      ? undefined
++      : page?.data?.costs.find((other) => other.purpose === purpose);
+     if (reason !== 'stale' && reason !== 'month_over') {
++      // Perhaps it was saved: the drawer lies over the page and has to show what holds now.
++      if (!REFUSALS.has(errorCode(error) ?? '')) {
++        if (!now) return setProblem(t('postsPage.unread.lost'));
++        setShown(now);
++      }
+       return setProblem(issueText('postsPage', error, []));
+     }
+-    const now = client
+-      .getQueryData(statusQuery().queryKey)
+-      ?.costs.find((other) => other.purpose === purpose);
+     const values = { before: monthText(shown.month, i18n.language) };
+     if (!now || (now.month === shown.month && now.rev === shown.rev)) {
+       return setProblem(t(`postsPage.unread.${reason}`, values));
+@@ -145,7 +165,8 @@ export function CeilingDrawer({
+     const read = readDollars(typed);
+     if ('issue' in read) return setRefused(read.issue);
+     if (read.micro === shown.ceilingMicroUsd) {
+-      onSaid(t('postsPage.unchanged'));
++      // Typed and there already: somebody else set the same, or an answer was lost.
++      onSaid(typed === opened ? t('postsPage.unchanged') : saidOf(read.micro, shown.month));
+       return onClose();
+     }
+     setProblem(null);
+@@ -159,12 +180,7 @@ export function CeilingDrawer({
+       },
+       {
+         onSuccess: (stored) => {
+-          onSaid(
+-            t(`postsPage.saidCeiling.${purpose}`, {
+-              amount: money(read.micro),
+-              month: monthText(stored.month, i18n.language),
+-            }),
+-          );
++          onSaid(saidOf(read.micro, stored.month));
+           onClose();
+         },
+         onError: explain,
+@@ -213,7 +229,7 @@ export function CeilingDrawer({
+       </Field>
+       {/* There before the sentence is, so that it is read out when it comes. */}
+       <p role="status" className="m-0 text-sm font-semibold">
+-        {stops ? t('postsPage.stopsNow', { used: money(shown.usedMicroUsd) }) : ''}
++        {stops ? t(`postsPage.stopsNow.${purpose}`, { used: money(shown.usedMicroUsd) }) : ''}
+       </p>
+     </FormDrawer>
+   );
+diff --git a/apps/admin/src/routes/posts/page.tsx b/apps/admin/src/routes/posts/page.tsx
+index 45cfdbe241..869ff2fea3 100644
+--- a/apps/admin/src/routes/posts/page.tsx
++++ b/apps/admin/src/routes/posts/page.tsx
+@@ -63,13 +63,12 @@ function Posting({ onSaid }: { onSaid: (said: string) => void }) {
+     what: { kind: 'switch'; question: Question } | { kind: 'ceiling'; purpose: Purpose },
+   ) => {
+     onSaid('');
+-    setOpened((last) => ({ ...what, id: (last?.id ?? 0) + 1, open: true }));
+-  };
+-  const ask = (question: Question) => {
+-    // The question names a number of companies: that of now, not of when the page was opened.
++    // The question names a number of companies and the drawer what is used: those of now, not of
++    // when the page was opened.
+     void status.refetch();
+-    show({ kind: 'switch', question });
++    setOpened((last) => ({ ...what, id: (last?.id ?? 0) + 1, open: true }));
+   };
++  const ask = (question: Question) => show({ kind: 'switch', question });
+   const close = () => setOpened((last) => (last ? { ...last, open: false } : last));
+   return (
+     <PageState query={status} loading={t('postsPage.loading')} failed={t('postsPage.failed')}>
+@@ -86,7 +85,8 @@ function Posting({ onSaid }: { onSaid: (said: string) => void }) {
+               costs={data.costs}
+               onChange={mayManage ? (purpose) => show({ kind: 'ceiling', purpose }) : undefined}
+             />
+-            {mayManage && opened?.kind === 'switch' ? (
++            {/* Opened by who may change it. It stays when that right is gone, to say so. */}
++            {opened?.kind === 'switch' ? (
+               <SwitchQuestion
+                 key={opened.id}
+                 open={opened.open}
+@@ -96,7 +96,7 @@ function Posting({ onSaid }: { onSaid: (said: string) => void }) {
+                 onSaid={onSaid}
+               />
+             ) : null}
+-            {mayManage && opened && cost ? (
++            {opened && cost ? (
+               <CeilingDrawer
+                 key={opened.id}
+                 open={opened.open}
+@@ -226,13 +226,16 @@ function Tenants({
+   onAsk: ((question: Question) => void) | undefined;
+ }) {
+   const { t } = useTranslation('admin');
++  // The search is that of the companies: without the right to see them it would find none.
++  const mayFind = useMay('tenants.read');
+   const off = switches.filter((held) => held.tenantId !== null);
+-  const add = onAsk
+-    ? {
+-        label: t('postsPage.addTenant'),
+-        onSelect: () => onAsk({ scope: null, name: '', off: true }),
+-      }
+-    : undefined;
++  const add =
++    onAsk && mayFind
++      ? {
++          label: t('postsPage.addTenant'),
++          onSelect: () => onAsk({ scope: null, name: '', off: true }),
++        }
++      : undefined;
+   return (
+     <section
+       aria-labelledby="posts-tenants"
+diff --git a/apps/admin/src/routes/posts/queries.ts b/apps/admin/src/routes/posts/queries.ts
+index b8ad2696d4..a20c59b9bf 100644
+--- a/apps/admin/src/routes/posts/queries.ts
++++ b/apps/admin/src/routes/posts/queries.ts
+@@ -3,7 +3,7 @@
+ import type { PostCost, PostsStatus } from '@erp/api-contract-admin';
+ import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
+ import { useEffect, useState } from 'react';
+-import { api, meQuery } from '../../api';
++import { api, errorCode, meQuery } from '../../api';
+ import { knownStaffId, sameSession, staffChanges } from '../../staff-session';
+ import { conflictReason } from '../../views/page-parts';
+ 
+@@ -46,6 +46,10 @@ export function useRefusedBefore(): { refused: boolean; forget: () => void } {
+   );
+   useEffect(() => {
+     refusedAt = null;
++    // Gone to another page before it was known who is signed in: a later visit does not say it.
++    return () => {
++      refusedAt = null;
++    };
+   }, []);
+   return { refused, forget: () => setRefused(false) };
+ }
+@@ -56,15 +60,26 @@ function useChange<Input, Answer>(call: (input: Input) => Promise<Answer>) {
+   const readAgain = () => client.invalidateQueries({ queryKey: statusQuery().queryKey });
+   return useMutation({
+     mutationFn: call,
+-    onMutate: sameSession,
++    onMutate: () => {
++      // A new try: what was refused before is no longer what a next staff member is told.
++      refusedAt = null;
++      return sameSession();
++    },
+     onSuccess: async (_answer, _input, isMine) => {
+       if (isMine()) await readAgain();
+     },
+     onError: async (error, _input, isMine) => {
+       if (!isMine?.()) return;
+-      if (conflictReason(error) !== 'other_staff') return readAgain();
+-      refusedAt = staffChanges.get();
+-      await client.invalidateQueries({ queryKey: meQuery().queryKey });
++      const other = conflictReason(error) === 'other_staff';
++      // Refused for its rights: perhaps the one signed in now has fewer. The server looks at the
++      // rights before it looks at who typed.
++      if (other || errorCode(error) === 'FORBIDDEN') {
++        refusedAt = staffChanges.get();
++        await client.invalidateQueries({ queryKey: meQuery().queryKey });
++        if (other || !isMine()) return;
++        refusedAt = null;
++      }
++      return readAgain();
+     },
+   });
+ }
+diff --git a/apps/admin/test/posts.test.tsx b/apps/admin/test/posts.test.tsx
+index 52d1950349..43e74d0bf6 100644
+--- a/apps/admin/test/posts.test.tsx
++++ b/apps/admin/test/posts.test.tsx
+@@ -196,7 +196,7 @@ describe('what a role sees', () => {
+     for (const part of ['December 2026', '$5.00', '$1.25', '$0.25']) {
+       expect(card('x').textContent).toContain(part);
+     }
+-    expect(card('pictures').textContent).toContain(text('nothingSent'));
++    expect(card('pictures').textContent).toContain(text('nothingSent.pictures'));
+     expect(accessProblems(page.host)).toEqual([]);
+   });
+ 
+@@ -231,8 +231,8 @@ describe('the states', () => {
+     const list = page.host.querySelector('[data-slot="post-tenants"]') as HTMLElement;
+     expect(list.textContent).toContain(text('noneOff'));
+     expect(buttonsIn(list, text('addTenant'))).toHaveLength(1);
+-    expect(card('pictures').textContent).toContain(text('nothingSent'));
+-    expect(card('x').textContent).not.toContain(text('nothingSent'));
++    expect(card('pictures').textContent).toContain(text('nothingSent.pictures'));
++    expect(card('x').textContent).not.toContain('No ceiling');
+     expect(accessProblems(page.host)).toEqual([]);
+   });
+ 
+@@ -395,6 +395,13 @@ describe('a switch', () => {
+     });
+   });
+ 
++  it('who may not see the companies is offered no search that would find none', async () => {
++    server.switches = [acmeOff];
++    await draw(['posts.read', 'posts.manage']);
++    expect(buttonsIn(page.host, text('addTenant'))).toHaveLength(0);
++    expect(buttonsIn(page.host, text('switchOnFor', { name: 'Acme' }))).toHaveLength(1);
++  });
++
+   it('a refusal and a lost answer: the reason stays, and the page is read again', async () => {
+     await draw();
+     await click(toggle('network:x'));
+@@ -453,6 +460,15 @@ describe('an amount', () => {
+     ['0x10', 'format'],
+     ['.5', 'format'],
+     ['5.', 'format'],
++    // Pasted: a currency, a group of digits, two amounts, digits of another script.
++    ['$12.34', 'format'],
++    ['1 000', 'format'],
++    ['12.34\n5', 'format'],
++    ['12.3.4', 'format'],
++    ['\u0661\u0662', 'format'],
++    ['\uff11\uff12', 'format'],
++    ['-0', 'negative'],
++    ['9'.repeat(400), 'too_large'],
+     ['NaN', 'format'],
+     ['Infinity', 'format'],
+     ['9007199254.740992', 'too_large'],
+@@ -521,7 +537,7 @@ describe('the ceiling', () => {
+   it('not above what is used: a sentence says that everything stops now', async () => {
+     await draw();
+     await openCeiling();
+-    const stops = text('stopsNow', { used: '$1.25' });
++    const stops = text('stopsNow.x', { used: '$1.25' });
+     for (const [typed, now] of [
+       ['1.250001', false],
+       ['1.25', true],
+@@ -537,7 +553,7 @@ describe('the ceiling', () => {
+   it('a ceiling that is used up says so on the page', async () => {
+     (server.costs[0] as { usedMicroUsd: number }).usedMicroUsd = 5_000_000;
+     await draw();
+-    expect(card('x').textContent).toContain(text('reached'));
++    expect(card('x').textContent).toContain(text('reached.x'));
+   });
+ 
+   it('month_over: the page shows the new month, says so and keeps the amount for it', async () => {
+@@ -605,6 +621,81 @@ describe('the ceiling', () => {
+     },
+   );
+ 
++  it('pictures: each sentence is about pictures, never about X or about all of posting', async () => {
++    Object.assign(server.costs[1] as object, {
++      ceilingMicroUsd: 2_000_000,
++      usedMicroUsd: 2_000_000,
++    });
++    await draw();
++    expect(card('pictures').textContent).toContain(text('reached.pictures'));
++    await openCeiling('pictures');
++    await type(amount(), '0');
++    expect(dialog().textContent).toContain(text('stopsNow.pictures', { used: '$2.00' }));
++    expect(dialog().textContent).not.toContain('Everything');
++  });
++
++  it('what is used is that of now, not of when the page was opened', async () => {
++    await draw();
++    // Hours later: posts to X went out meanwhile, and nobody loaded the page again.
++    (server.costs[0] as { usedMicroUsd: number }).usedMicroUsd = 4_000_000;
++    await openCeiling();
++    expect(dialog().querySelector('[data-figure="used"] dd')?.textContent).toBe('$4.00');
++    await type(amount(), '3');
++    expect(dialog().textContent).toContain(text('stopsNow.x', { used: '$4.00' }));
++    await save();
++    expect(sentCeilings()).toMatchObject([{ ceilingMicroUsd: 3_000_000, rev: 3 }]);
++  });
++
++  it('a lost answer to a change that was saved: the drawer shows what holds, and does not set it twice', async () => {
++    await draw();
++    await openCeiling();
++    await type(amount(), '7.5');
++    fake.api.posts.costs.set.mockImplementationOnce(async () => {
++      Object.assign(server.costs[0] as object, { ceilingMicroUsd: 7_500_000, rev: 4 });
++      throw new Error('connection reset');
++    });
++    await save();
++    expect(problem()).toBe(text('issue.unknown'));
++    expect(dialog().querySelector('[data-figure="ceiling"] dd')?.textContent).toBe('$7.50');
++    await save();
++    expect(sentCeilings()).toHaveLength(1);
++    expect(dialogs()).toBe(0);
++    expect(said()).toBe(text('saidCeiling.x', { amount: '$7.50', month: 'December 2026' }));
++  });
++
++  it('a lost answer, and the page cannot be read again: it says that nobody knows', async () => {
++    await draw();
++    await openCeiling();
++    await type(amount(), '7.5');
++    fake.api.posts.costs.set.mockRejectedValueOnce(new Error('connection reset'));
++    fake.api.posts.status.mockRejectedValueOnce(new Error('down'));
++    await save();
++    expect(problem()).toBe(text('unread.lost'));
++    expect(amount().value).toBe('7.5');
++    await save();
++    expect(sentCeilings()).toHaveLength(2);
++    expect(dialogs()).toBe(0);
++  });
++
++  it('pressed twice at once is sent once: the ceiling and a switch', async () => {
++    await draw();
++    await openCeiling();
++    await type(amount(), '7.5');
++    const twice = (el: HTMLElement) =>
++      act(async () => {
++        el.click();
++        el.click();
++      });
++    await twice(button(dialog(), 'Save'));
++    await settle();
++    expect(sentCeilings()).toHaveLength(1);
++    await click(toggle('network:x'));
++    await type(reasonField(), 'Too dear');
++    await twice(button(dialog(), text('switchOff')));
++    await settle();
++    expect(sentSwitches()).toHaveLength(1);
++  });
++
+   it('what the page reads while the drawer is open does not go along unseen', async () => {
+     await draw();
+     await openCeiling();
+@@ -655,6 +746,39 @@ describe('another staff member signed in meanwhile', () => {
+     expect(refusedBefore()).toBe(theirs);
+   });
+ 
++  it('the next one may change nothing, so the server says FORBIDDEN: the page is theirs and says why', async () => {
++    await drawUnderRoot();
++    await click(toggle('network:linkedin'));
++    await type(reasonField(), 'Typed by the first');
++    signedIn = 's2';
++    permissions = READ;
++    fake.api.posts.switch.mockRejectedValueOnce(refusal('FORBIDDEN'));
++    await click(button(dialog(), text('switchOff')));
++    await settle();
++    expect(dialogs()).toBe(0);
++    expect(refusedBefore()).toBe(theirs);
++    expect(page.host.querySelectorAll('[data-slot="staff-page"] button')).toHaveLength(0);
++  });
++
++  it('the right is taken from the same one: the question says so, and the switches are gone', async () => {
++    await drawUnderRoot();
++    await click(toggle('network:linkedin'));
++    await type(reasonField(), 'Too late');
++    permissions = READ;
++    fake.api.posts.switch.mockRejectedValueOnce(refusal('FORBIDDEN'));
++    await click(button(dialog(), text('switchOff')));
++    await settle();
++    expect(dialog().textContent).toContain(tx('pageParts.issue.forbidden'));
++    expect(page.host.querySelectorAll('[role="switch"]')).toHaveLength(0);
++    await click(button(dialog(), 'Cancel'));
++    expect(dialogs()).toBe(0);
++    // Whoever signs in later was refused nothing.
++    signedIn = 's2';
++    await act(async () => page.client.refetchQueries({ queryKey: ['me'] }));
++    await settle();
++    expect(refusedBefore()).toBeUndefined();
++  });
++
+   it('who is signed in cannot be read: the open form says it, and a later page does not', async () => {
+     await drawUnderRoot();
+     await openCeiling();
+@@ -671,6 +795,40 @@ describe('another staff member signed in meanwhile', () => {
+     expect(refusedBefore()).toBeUndefined();
+   });
+ 
++  it('refused, then away before it is known who is signed in: a later visit does not say it', async () => {
++    await drawUnderRoot();
++    await openCeiling();
++    await type(amount(), '7.5');
++    signedIn = 's2';
++    fake.api.staff.me.mockRejectedValueOnce(new Error('down'));
++    await save();
++    await page.unmount();
++    // Elsewhere in the console the page learns it, and the next one opens this page.
++    const known = new QueryClient();
++    followStaff(known);
++    known.setQueryData(['me'], { staffId: 's2' });
++    await draw();
++    expect(refusedBefore()).toBeUndefined();
++  });
++
++  it('refused, then saved by the same one after all: the next staff member is told nothing', async () => {
++    await drawUnderRoot();
++    await openCeiling();
++    await type(amount(), '7.5');
++    signedIn = 's2';
++    fake.api.staff.me.mockRejectedValueOnce(new Error('down'));
++    await save();
++    expect(problem()).toBe(theirs);
++    signedIn = 's1';
++    await save();
++    expect(dialogs()).toBe(0);
++    signedIn = 's2';
++    await act(async () => page.client.refetchQueries({ queryKey: ['me'] }));
++    await settle();
++    expect(page.client.getQueryData(['me'])).toMatchObject({ staffId: 's2' });
++    expect(refusedBefore()).toBeUndefined();
++  });
++
+   it('a form that stays when the page knows another one is still sent as the first one’s', async () => {
+     // The forms alone: the page takes them away with everything the first one read.
+     const nothing = () => {};
+diff --git a/autobuild/reports/TPO1S17.review.md b/autobuild/reports/TPO1S17.review.md
+new file mode 100644
+index 0000000000..eaa6c8c4fe
+--- /dev/null
++++ b/autobuild/reports/TPO1S17.review.md
+@@ -0,0 +1,50 @@
++# Review of TPO1S17
++
++Run with the database and the browser, all ended with exit 0: `pnpm test apps/admin` (42 files, 1,034 tests), `pnpm test:e2e e2e/admin/posts.spec.ts e2e/a11y/admin.spec.ts` (10 passed), `pnpm test:pictures tpo1` (1 passed), and typecheck, lint and check of `tools/verify.mjs`, each alone.
++
++Browser seconds: 13 (the page's own test 8.2 s, its scan 4.7 s)
++Pictures: `.tmp/pictures/TPO1/`, four of the page at two sizes (1440 and 390 px) and the mock-up of the staff console; looked at
++
++Read: the brief, the whole diff, `docs/design/part-58.md` 14.3, the procedures `posts.*` of the staff API, the migrations 5800 and 5804, the shared page parts and `staff-session.ts`.
++
++## Found and repaired
++
++1. **Serious (a sentence about money was untrue).** The page said a ceiling is "for one month", and after a save "The ceiling for X is $12.34 in December 2026". The server carries a ceiling on into every following month until it is changed (migration 5804, `costsNow`, `setCeiling`). A high one set for one month would have gone on unseen. The intro, the answer after a save and the sentence at the month's end now say so. "Nothing ... any more this month" is gone too: a ceiling of 0 also holds next month, and a settled reservation can make room in this one.
++2. **Serious (untrue).** In the part for pictures the page said "Everything that costs money stops now" and "nothing that costs money is sent". Each purpose has its own ceiling: a low one for pictures stops nothing at X. The sentences are now one per purpose, and the help says "With 0 nothing is spent".
++3. **Medium.** The drawer took "used" from the last load of the page. On a page open for hours the sentence "stops now" was missing although the new ceiling was below what was used. The page is read again as the drawer opens, and "used" is always the newest it has. The month and `rev` sent stay those the drawer shows.
++4. **Medium.** After a save whose answer was lost, the sentence was "Look at what the page shows now", but the drawer lies over the page and kept the old ceiling. If the save had gone through, the next try said that somebody else had changed it. Now the drawer shows what the server holds, and the same amount is not sent twice. When the page cannot be read either, it says that nobody knows whether it was saved.
++5. **Small.** The mark behind "Another staff member is signed in now, so nothing was changed" could outlive its refusal, when `me` could not be read just then: a later staff member would have read it without having been refused anything. It ends with the page and with the next try.
++6. **Small.** A role with `posts.manage` and without `tenants.read` was offered a search that always failed with "Type the name again". It is no longer offered.
++7. **Medium, found in the browser.** Another staff member signs in who may change nothing (`support`). The server looks at the rights before it looks at who typed, so its answer is `FORBIDDEN` and not `other_staff`. The page went on as the owner's, with every switch and "your role may not change this". Now it reads `me` again after `FORBIDDEN` too: the page becomes the next one's and says that another staff member is signed in and nothing was changed. When the same person has lost the right, the question stays open and says so, and the switches go.
++8. **Small.** `apps/admin/test/personal-switch.test.tsx`, which came with main, counts the entries of the menu: "Posting" is in its list now. The build commit needs this line too (below).
++9. **Small.** The phone picture `02-staff-ceilings` did not show the ceilings: the page was scrolled before its size changed. It is scrolled after it now.
++
++New cases in `apps/admin/test/posts.test.tsx`: 1 to 7, a double press on "Save" and on "Switch off", and pasted amounts (currency sign, grouped digits, two lines, two dots, digits of other scripts, -0, 400 digits). Sixteen faults planted, one at a time: fifteen made a case fail. The sixteenth (the page is read again after a late answer although another one is signed in by now) stays unseen and does no harm: nothing is written into the cache, the next one's page is only read once more. No case was removed or loosened; in the component test and in `e2e/admin/posts.spec.ts` the sentences that changed are the new ones.
++
++## Looked at and left
++
++- **No way to take a ceiling away.** Right as it is. 14.3 asks for a ceiling that can be set and for words where there is none, not for removing one. For the server null and 0 have the same effect (`post_cost_begin` refuses both), an empty field is refused, and 0 is explained at the field. The only loss is the words "No ceiling" after one was set.
++- **The three questions on forms.** Opened and saved untouched: nothing is sent; without a ceiling the empty field is refused. An empty or missing ceiling is never read as "no limit", neither by the page nor by the server.
++- **The page's requests** hold no figure of a single company, no token and no name of a variable: only the names of the companies that are off, with reason, who and when.
++- **Another's sign-in, a late answer, the month's end:** `staffId` is that of the opening or the first key; an answer after a change of staff lands nowhere; `month_over` keeps the amount and sends the new month and `rev`.
++- **TenantResults**, taken out of the picker of the automation pages: same markup, same order of states; that page's tests pass unchanged.
++
++Frozen files changed: none
++Files of the `protect` list changed: none
++
++Verify: not run, `pnpm test apps/admin`, `pnpm test:e2e e2e/admin/posts.spec.ts e2e/a11y/admin.spec.ts`, `pnpm test:pictures tpo1`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`
++
++## Seen in the browser
++
++With a browser file of my own, removed again: at 360 px in English and `ar-XB` the page, the question and the drawer with a refused amount, and the search for a company in English. The scan has 0 findings and nothing is wider than the window, also with a reason of 70 letters without a space. By keyboard alone: a switch off and a ceiling set, and the focus comes back to the switch. As `support`: everything is read, no button. Owner, then `support` in one browser: point 7, in the real frame of the console.
++
++Dark: the staff console has no dark mode today. With the class set by hand the scan has 0 findings, but the page stays light.
++
++## The build commit alone
++
++It fails in one test, that of point 8. With the patch of that one line, on the tree of "TPO1S17: build", the same five commands (apps/admin, the two browser files, typecheck, lint, check) ended with exit 0. `pnpm test:pictures` was run on the reviewed tree only.
++
++The builder's report still says `STATUS: BLOCKED` and lacks the lines `Browser seconds:`, `Pictures:` and `Verify: exit 0, in parts`, for which the gate looks there; a reviewer does not write in it.
++
++Open points: two staff members who switch the same network off one after the other: the second reason replaces the first on the page (the staff audit keeps both). The server takes no `rev` for a switch, so the page cannot refuse it; a company that is off already is not switched off a second time.
++For Fable: none
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index ce0be601c6..8cd4ca44a7 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18351,6 +18351,11 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S17: after `month_over` and `stale` the drawer says that the newest is shown only when the page could be read again; else it says that it could not. The month and `rev` sent are those the drawer shows, never what the page read meanwhile unseen.
+ - TPO1S17: the question before a switch reads `posts.status` again as it opens, so that the number of companies in it is that of now.
+ - TPO1S17: the list of found companies is the one of the automation pages (`TenantResults`, taken out of the picker there, same markup), with words of its own; not a second search.
++- TPO1S17: (review) the page says that a ceiling holds in the next months too, until somebody changes it: the server carries it on (migration 5804), and "for one month" would let a high one for December go on unseen.
++- TPO1S17: (review) the sentences on a missing, a reached and a lowered ceiling are of the purpose they stand at (X, or pictures made by AI): each purpose has its own ceiling, and a low one for pictures stops nothing at X.
++- TPO1S17: (review) after a save without an answer the drawer shows what the server holds now, or says that nobody knows when that cannot be read; the same amount is then not sent a second time.
++- TPO1S17: (review) without `tenants.read` the page offers no "Switch a company off", because the search answers only who may see companies; a company that is off can still be switched on from its row. The roles we deliver are not concerned: `support` may change nothing, the owner holds both.
++- TPO1S17: (review) after `FORBIDDEN` the page reads `me` again too, not only after `other_staff`: the server looks at the rights first, so a next staff member who may change nothing is met by `FORBIDDEN`, and the page would stay that of the one before.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
+diff --git a/e2e/admin/posts.spec.ts b/e2e/admin/posts.spec.ts
+index af56817c78..aa88cf5754 100644
+--- a/e2e/admin/posts.spec.ts
++++ b/e2e/admin/posts.spec.ts
+@@ -62,7 +62,7 @@ test('the owner stops LinkedIn and sets the ceiling; support reads', async ({ pa
+ 
+     // --- The ceiling: none, a text that is no amount, then 12.34.
+     const card = page.locator('[data-purpose="x"]');
+-    await expect(card).toContainText('No ceiling: nothing that costs money is sent.');
++    await expect(card).toContainText('No ceiling: nothing that costs money is sent to X.');
+     const open = card.getByRole('button', { name: 'Set the ceiling for X' });
+     await open.click();
+     const amount = dialog.getByLabel('Ceiling in US dollars');
+@@ -80,7 +80,7 @@ test('the owner stops LinkedIn and sets the ceiling; support reads', async ({ pa
+     for (const refused of [0.1, -1, 'a lot']) expect(await setCeiling(page, refused)).toBe(400);
+     await amount.fill('12.34');
+     await save.click();
+-    await expect(said).toContainText('The ceiling for X is $12.34 in ');
++    await expect(said).toContainText('The ceiling for X is $12.34 from ');
+     await expect(card).toContainText('$12.34');
+     expect((await costOfX(page)).ceilingMicroUsd).toBe(12_340_000);
+ 
+@@ -93,7 +93,7 @@ test('the owner stops LinkedIn and sets the ceiling; support reads', async ({ pa
+     await expect(dialog).toContainText('$15.00');
+     await expect(amount).toHaveValue('20');
+     await save.click();
+-    await expect(said).toContainText('The ceiling for X is $20.00 in ');
++    await expect(said).toContainText('The ceiling for X is $20.00 from ');
+     expect((await costOfX(page)).ceilingMicroUsd).toBe(20_000_000);
+ 
+     // --- Support reads all of it and has nothing to press.
+diff --git a/e2e/pictures/tpo1.shots.ts b/e2e/pictures/tpo1.shots.ts
+index 21f64f0736..a6a15fe125 100644
+--- a/e2e/pictures/tpo1.shots.ts
++++ b/e2e/pictures/tpo1.shots.ts
+@@ -1,6 +1,6 @@
+ // The pictures of the pages of posting (track TPO1), desktop and phone, in `.tmp/pictures/TPO1`. Each
+ // test is one page and makes what it shows; the reasons on them are made up.
+-import { expect, type Page, test } from '@playwright/test';
++import { expect, type Locator, type Page, test } from '@playwright/test';
+ import { ADMIN, signInStaff } from '../admin/helpers';
+ import { call } from '../helpers';
+ import { drawMockups, picture, pictureFolder, SIZES, type Size } from './pictures';
+@@ -12,10 +12,12 @@ test.beforeAll(() => {
+   folder = pictureFolder('TPO1');
+ });
+ 
+-/** The page as it stands, at both sizes; nothing of it is wider than the window. */
+-async function shoot(page: Page, name: string): Promise<void> {
++/** The page at both sizes, `at` in view at each; nothing of it is wider than the window. */
++async function shoot(page: Page, name: string, at?: Locator): Promise<void> {
+   for (const size of BOTH) {
+     await page.setViewportSize(SIZES[size]);
++    // After the size: a page that turns from a table into blocks moves everything below it.
++    if (at) await at.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+     await picture(page, folder, name, size);
+     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+     expect(wide, `${name}-${size}: wider than the window by`).toBeLessThanOrEqual(0);
+@@ -42,8 +44,11 @@ test('the staff page: switches and ceilings', async ({ page, browser }) => {
+   await page.goto(`http://${ADMIN}/posts`);
+   await expect(page.locator('[data-purpose="x"]')).toContainText('$25.00');
+   await shoot(page, '01-staff-posting');
+-  await page.locator('[data-purpose="x"]').scrollIntoViewIfNeeded();
+-  await shoot(page, '02-staff-ceilings');
++  await shoot(
++    page,
++    '02-staff-ceilings',
++    page.getByRole('heading', { name: 'What posting may cost' }),
++  );
+   await page.getByRole('switch', { name: 'Posting to LinkedIn' }).click();
+   await expect(page.getByRole('dialog')).toBeVisible();
+   await shoot(page, '03-staff-question');
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index cadd6c1b4c..207f1a27e1 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -3649,7 +3649,7 @@
+         "tenant": "⟦Þöšţíñĝ íš šŵíţçĥéð öñ áĝáíñ ƒöŕ {{name}}.⟧"
+       },
+       "ceilings": "⟦Ŵĥáţ þöšţíñĝ ɱáý çöšţ⟧",
+-      "ceilingsText": "⟦Ţĥé çéíļíñĝš áŕé ƒöŕ áļļ çöɱþáñíéš ţöĝéţĥéŕ áñð ƒöŕ öñé ɱöñţĥ, íñ ÛŢÇ. Ŵĥáţ íš ŕéšéŕṽéð ƒöŕ á ŕéɋüéšţ çöüñţš áš üšéð.⟧",
++      "ceilingsText": "⟦Ţĥé çéíļíñĝš áŕé ƒöŕ áļļ çöɱþáñíéš ţöĝéţĥéŕ. Å ɱöñţĥ, íñ ÛŢÇ, ƀéĝíñš ŵíţĥ ñöţĥíñĝ üšéð; á çéíļíñĝ ĥöļðš íñ ţĥé ñéẋţ ɱöñţĥš ţöö, üñţíļ šöɱéƀöðý çĥáñĝéš íţ. Ŵĥáţ íš ŕéšéŕṽéð ƒöŕ á ŕéɋüéšţ çöüñţš áš üšéð.⟧",
+       "purpose": {
+         "x": "⟦Ŕéɋüéšţš ţö Ẋ⟧",
+         "pictures": "⟦Þíçţüŕéš ɱáðé ƀý ÅÍ⟧"
+@@ -3661,34 +3661,44 @@
+         "unsettled": "⟦Öƒ íţ ñöţ šéţţļéð⟧"
+       },
+       "noCeiling": "⟦Ñö çéíļíñĝ⟧",
+-      "nothingSent": "⟦Ñö çéíļíñĝ: ñöţĥíñĝ ţĥáţ çöšţš ɱöñéý íš šéñţ.⟧",
+-      "reached": "⟦Ţĥé çéíļíñĝ íš ŕéáçĥéð: ñöţĥíñĝ ţĥáţ çöšţš ɱöñéý íš šéñţ áñý ɱöŕé ţĥíš ɱöñţĥ.⟧",
++      "nothingSent": {
++        "x": "⟦Ñö çéíļíñĝ: ñöţĥíñĝ ţĥáţ çöšţš ɱöñéý íš šéñţ ţö Ẋ.⟧",
++        "pictures": "⟦Ñö çéíļíñĝ: ñö þíçţüŕé íš ɱáðé ƀý ÅÍ.⟧"
++      },
++      "reached": {
++        "x": "⟦Ţĥé çéíļíñĝ íš ŕéáçĥéð: ñöţĥíñĝ ɱöŕé ţĥáţ çöšţš ɱöñéý íš šéñţ ţö Ẋ.⟧",
++        "pictures": "⟦Ţĥé çéíļíñĝ íš ŕéáçĥéð: ñö ɱöŕé þíçţüŕéš áŕé ɱáðé ƀý ÅÍ.⟧"
++      },
+       "setCeiling": {
+         "x": "⟦Šéţ ţĥé çéíļíñĝ ƒöŕ Ẋ⟧",
+         "pictures": "⟦Šéţ ţĥé çéíļíñĝ ƒöŕ þíçţüŕéš⟧"
+       },
+       "amountLabel": "⟦Çéíļíñĝ íñ ÛŠ ðöļļáŕš⟧",
+-      "amountHelp": "⟦Ŵíţĥ á ðöţ áñð áţ ɱöšţ šíẋ ðéçíɱáļš, ƒöŕ éẋáɱþļé 12.34. 0 šţöþš éṽéŕýţĥíñĝ ţĥáţ çöšţš ɱöñéý.⟧",
++      "amountHelp": "⟦Ŵíţĥ á ðöţ áñð áţ ɱöšţ šíẋ ðéçíɱáļš, ƒöŕ éẋáɱþļé 12.34. Ŵíţĥ 0 ñöţĥíñĝ íš šþéñţ.⟧",
+       "amount": {
+-        "required": "⟦Ţýþé áñ áɱöüñţ. 0 šţöþš éṽéŕýţĥíñĝ ţĥáţ çöšţš ɱöñéý.⟧",
++        "required": "⟦Ţýþé áñ áɱöüñţ. Ŵíţĥ 0 ñöţĥíñĝ íš šþéñţ.⟧",
+         "negative": "⟦Ţĥé çéíļíñĝ çáññöţ ƀé ƀéļöŵ 0.⟧",
+         "decimals": "⟦Åţ ɱöšţ šíẋ ðéçíɱáļš.⟧",
+         "format": "⟦Ţĥíš íš ñö áɱöüñţ. Ţýþé ðíĝíţš áñð á ðöţ, ƒöŕ éẋáɱþļé 12.34.⟧",
+         "too_large": "⟦Ţĥíš áɱöüñţ íš ţöö ļáŕĝé.⟧"
+       },
+-      "stopsNow": "⟦Éṽéŕýţĥíñĝ ţĥáţ çöšţš ɱöñéý šţöþš ñöŵ: {{used}} íš áļŕéáðý üšéð.⟧",
++      "stopsNow": {
++        "x": "⟦Éṽéŕýţĥíñĝ áţ Ẋ ţĥáţ çöšţš ɱöñéý šţöþš ñöŵ: {{used}} íš áļŕéáðý üšéð.⟧",
++        "pictures": "⟦ÅÍ ɱáķéš ñö ɱöŕé þíçţüŕéš ƒŕöɱ ñöŵ öñ: {{used}} íš áļŕéáðý üšéð.⟧"
++      },
+       "saidCeiling": {
+-        "x": "⟦Ţĥé çéíļíñĝ ƒöŕ Ẋ íš {{amount}} íñ {{month}}.⟧",
+-        "pictures": "⟦Ţĥé çéíļíñĝ ƒöŕ þíçţüŕéš íš {{amount}} íñ {{month}}.⟧"
++        "x": "⟦Ţĥé çéíļíñĝ ƒöŕ Ẋ íš {{amount}} ƒŕöɱ {{month}} öñ.⟧",
++        "pictures": "⟦Ţĥé çéíļíñĝ ƒöŕ þíçţüŕéš íš {{amount}} ƒŕöɱ {{month}} öñ.⟧"
+       },
+       "unchanged": "⟦Ñöţĥíñĝ ŵáš çĥáñĝéð.⟧",
+       "conflict": {
+         "stale": "⟦Šöɱéƀöðý çĥáñĝéð ţĥé çéíļíñĝ ɱéáñŵĥíļé, šö ñöţĥíñĝ ŵáš šáṽéð. Ýöü šéé ţĥé ñéŵéšţ ƒíĝüŕéš ñöŵ, áñð ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Šáṽé áĝáíñ ţö šéţ íţ.⟧",
+-        "month_over": "⟦{{before}} íš öṽéŕ, šö ñöţĥíñĝ ŵáš šáṽéð. Ýöü šéé {{now}} ñöŵ, áñð ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Šáṽé áĝáíñ ţö šéţ íţ ƒöŕ {{now}}.⟧"
++        "month_over": "⟦{{before}} íš öṽéŕ, šö ñöţĥíñĝ ŵáš šáṽéð. Ýöü šéé {{now}} ñöŵ, áñð ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Šáṽé áĝáíñ ţö šéţ íţ ƒŕöɱ {{now}} öñ.⟧"
+       },
+       "unread": {
+         "stale": "⟦Šöɱéƀöðý çĥáñĝéð ţĥé çéíļíñĝ ɱéáñŵĥíļé, šö ñöţĥíñĝ ŵáš šáṽéð, áñð ţĥé ñéŵéšţ ƒíĝüŕéš çöüļð ñöţ ƀé ļöáðéð. Ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Ţŕý áĝáíñ.⟧",
+-        "month_over": "⟦{{before}} íš öṽéŕ, šö ñöţĥíñĝ ŵáš šáṽéð, áñð ţĥé ñéŵ ɱöñţĥ çöüļð ñöţ ƀé ļöáðéð. Ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Ţŕý áĝáíñ.⟧"
++        "month_over": "⟦{{before}} íš öṽéŕ, šö ñöţĥíñĝ ŵáš šáṽéð, áñð ţĥé ñéŵ ɱöñţĥ çöüļð ñöţ ƀé ļöáðéð. Ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Ţŕý áĝáíñ.⟧",
++        "lost": "⟦Ñö áñšŵéŕ çáɱé, šö íţ íš ñöţ ķñöŵñ ŵĥéţĥéŕ ţĥíš ŵáš šáṽéð, áñð ţĥé ñéŵéšţ ƒíĝüŕéš çöüļð ñöţ ƀé ļöáðéð. Ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Ţŕý áĝáíñ.⟧"
+       },
+       "issue": {
+         "other_staff": "⟦Åñöţĥéŕ šţáƒƒ ɱéɱƀéŕ íš šíĝñéð íñ ñöŵ, šö ñöţĥíñĝ ŵáš çĥáñĝéð.⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index fae3c484b1..eb97ecafb7 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -3649,7 +3649,7 @@
+         "tenant": "Posting is switched on again for {{name}}."
+       },
+       "ceilings": "What posting may cost",
+-      "ceilingsText": "The ceilings are for all companies together and for one month, in UTC. What is reserved for a request counts as used.",
++      "ceilingsText": "The ceilings are for all companies together. A month, in UTC, begins with nothing used; a ceiling holds in the next months too, until somebody changes it. What is reserved for a request counts as used.",
+       "purpose": {
+         "x": "Requests to X",
+         "pictures": "Pictures made by AI"
+@@ -3661,34 +3661,44 @@
+         "unsettled": "Of it not settled"
+       },
+       "noCeiling": "No ceiling",
+-      "nothingSent": "No ceiling: nothing that costs money is sent.",
+-      "reached": "The ceiling is reached: nothing that costs money is sent any more this month.",
++      "nothingSent": {
++        "x": "No ceiling: nothing that costs money is sent to X.",
++        "pictures": "No ceiling: no picture is made by AI."
++      },
++      "reached": {
++        "x": "The ceiling is reached: nothing more that costs money is sent to X.",
++        "pictures": "The ceiling is reached: no more pictures are made by AI."
++      },
+       "setCeiling": {
+         "x": "Set the ceiling for X",
+         "pictures": "Set the ceiling for pictures"
+       },
+       "amountLabel": "Ceiling in US dollars",
+-      "amountHelp": "With a dot and at most six decimals, for example 12.34. 0 stops everything that costs money.",
++      "amountHelp": "With a dot and at most six decimals, for example 12.34. With 0 nothing is spent.",
+       "amount": {
+-        "required": "Type an amount. 0 stops everything that costs money.",
++        "required": "Type an amount. With 0 nothing is spent.",
+         "negative": "The ceiling cannot be below 0.",
+         "decimals": "At most six decimals.",
+         "format": "This is no amount. Type digits and a dot, for example 12.34.",
+         "too_large": "This amount is too large."
+       },
+-      "stopsNow": "Everything that costs money stops now: {{used}} is already used.",
++      "stopsNow": {
++        "x": "Everything at X that costs money stops now: {{used}} is already used.",
++        "pictures": "AI makes no more pictures from now on: {{used}} is already used."
++      },
+       "saidCeiling": {
+-        "x": "The ceiling for X is {{amount}} in {{month}}.",
+-        "pictures": "The ceiling for pictures is {{amount}} in {{month}}."
++        "x": "The ceiling for X is {{amount}} from {{month}} on.",
++        "pictures": "The ceiling for pictures is {{amount}} from {{month}} on."
+       },
+       "unchanged": "Nothing was changed.",
+       "conflict": {
+         "stale": "Somebody changed the ceiling meanwhile, so nothing was saved. You see the newest figures now, and the amount you typed is still here. Save again to set it.",
+-        "month_over": "{{before}} is over, so nothing was saved. You see {{now}} now, and the amount you typed is still here. Save again to set it for {{now}}."
++        "month_over": "{{before}} is over, so nothing was saved. You see {{now}} now, and the amount you typed is still here. Save again to set it from {{now}} on."
+       },
+       "unread": {
+         "stale": "Somebody changed the ceiling meanwhile, so nothing was saved, and the newest figures could not be loaded. The amount you typed is still here. Try again.",
+-        "month_over": "{{before}} is over, so nothing was saved, and the new month could not be loaded. The amount you typed is still here. Try again."
++        "month_over": "{{before}} is over, so nothing was saved, and the new month could not be loaded. The amount you typed is still here. Try again.",
++        "lost": "No answer came, so it is not known whether this was saved, and the newest figures could not be loaded. The amount you typed is still here. Try again."
+       },
+       "issue": {
+         "other_staff": "Another staff member is signed in now, so nothing was changed.",
 -- 
 2.43.0
 

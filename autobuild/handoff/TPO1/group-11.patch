@@ -1,0 +1,3063 @@
+From 5d46c2b11bb9f2a76f6bd9c2581aecffb07802ca Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 15:38:46 +0000
+Subject: [PATCH 1/2] TPO1S08b: build
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S08b.md                 |   86 ++
+ packages/server/src/connectors/down.ts        |   12 +-
+ packages/server/src/connectors/index.ts       |    2 +-
+ .../server/src/connectors/oauth/revoke.ts     |  187 ++-
+ packages/server/src/connectors/store.ts       |   76 +-
+ packages/server/src/posts/channels/answer.ts  |   15 +-
+ packages/server/src/posts/channels/remove.ts  |  401 ++++++
+ packages/server/src/posts/channels/reuse.ts   |   48 +
+ packages/server/src/posts/channels/store.ts   |   61 +-
+ packages/server/src/posts/locales/en.json     |   18 +
+ packages/server/src/posts/text.ts             |    3 +-
+ packages/server/src/procedures/connections.ts |    8 +-
+ packages/server/test/posts/channels.test.ts   |    9 +-
+ packages/server/test/posts/remove-child.ts    |   23 +
+ packages/server/test/posts/remove.test.ts     | 1137 +++++++++++++++++
+ packages/server/test/posts/reuse.test.ts      |  248 ++++
+ 16 files changed, 2279 insertions(+), 55 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S08b.md
+ create mode 100644 packages/server/src/posts/channels/remove.ts
+ create mode 100644 packages/server/src/posts/channels/reuse.ts
+ create mode 100644 packages/server/test/posts/remove-child.ts
+ create mode 100644 packages/server/test/posts/remove.test.ts
+ create mode 100644 packages/server/test/posts/reuse.test.ts
+
+diff --git a/autobuild/reports/TPO1S08b.md b/autobuild/reports/TPO1S08b.md
+new file mode 100644
+index 0000000000..3ce7ae90cb
+--- /dev/null
++++ b/autobuild/reports/TPO1S08b.md
+@@ -0,0 +1,86 @@
++STATUS: DONE
++
++The database runs this report calls owed were made in the review (TPO1S08b.review.md): all green.
++
++
++Verify: shared, not run by the builder
++
++First half: the code and all tests are written, and what needs no database has run. No SQL of this step and none of its cases "with the database" has met PostgreSQL yet, so no "Done when" item that names rows or requests is proven.
++
++Built, in `packages/server/src/`:
++
++- `connectors/oauth/revoke.ts`: `othersOfVendor` (same host in `tokenUrl`), `planGrant` and `leftGrant` (decided inside the change), `endGrant` (after the commit, looks for others once more, never throws), `removeAndRevoke` (what `connections.remove` calls). `revokeTokens` answers as before.
++- `connectors/store.ts`: `deleteConnection`, the one place of the two deletes, gives the row as it was under the lock and whether a renewal lease runs. `removeConnection` takes `revoke` as a word or as a question asked inside the change.
++- `posts/channels/remove.ts`: `remove({ channelId, rev })`, `remove({ connectionId })`, `removePreview`, `removeSignIn` (the same without the question about the right, for TPO1S09d), `endPlace`. `posts/channels/reuse.ts`: `usableConnections(db, { actor, network })`.
++- `add` in `posts/channels/store.ts` takes the old sign-in away in the same change, both connections locked first; `putChannel` answers `moved` when the channel names another connection than the locked one.
++
++The open point S08's review left (`connections.remove` revokes before the change, so a hook that throws leaves active channels on a revoked sign-in): settled for every connection a channel can lose that way. For a connection of posting, `connections.remove` now decides inside the change and asks the vendor after the commit, so a hook that throws leaves connection, channels and grant as they were (case "a hook that throws ..."). The only other connector channels use is `meta_ads`, which has no `revokeUrl`, so nothing is asked there. Every other connector is still revoked first, as the brief and the protected tests want; no channel hangs on one of those.
++
++Who writes `post_channels.connection_id`, looked at one by one: `put` and `putChannel` in `answer.ts` (under `for key share` of that connection), `register.ts` (only null, after the connection was deleted), `down.ts` (only null). So the count under `for update` holds.
++
++## Owed (the second half)
++
++- `packages/server/test/posts/remove.test.ts` (35 cases) and `reuse.test.ts` (14 cases) with the database, then `channels.test.ts`, whose one changed case is below.
++- The gate's commands: `pnpm test` with the folders and files of this step's check in `autobuild/plan.json`; `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
++- How long the three races of 50 rounds take, and that both orders really occur in them.
++- Faults planted one at a time, to see that a case catches each: the count of channels left out; paused channels not counted; revoked before the commit; no second look before the request; the lease ignored; the re-read of the channel's connection left out in `add`; connections locked in the order given; advertising's connection treated as our own; `kept` for `google_ads` beside `google_calendar`; the three consent columns left.
++- The gate also looks for `^Verify: exit 0, in parts`: that line is the session's, and the count baseline too.
++
++## Done when, and what shows it
++
++In `packages/server/test/posts/remove.test.ts` where nothing else is said.
++
++| Item | Case | State |
++| --- | --- | --- |
++| the only channel on a reused `meta_ads`; two channels, one removed | "the only channel on a reused sign-in of advertising ..."; "two channels on one sign-in ..." | owed |
++| from `active`, `paused`, `sign_in_again` | "from %s: removed, with its automatic ..." | owed |
++| C1, `add` to C2, then the channel removed | "a channel goes to a new sign-in ..." | owed |
++| `remove({ connectionId })`; in use, of advertising, of another company | "a sign-in without a channel ..."; "one in use is refused ..." | owed |
++| `add` and a removal of either connection at once; to C2 and C3 at once; the last removed and a second added at once, 50 times each | the group "at once, 50 times" | owed |
++| killed between commit and revoke; the vendor times out; a lease runs | "killed between ..." (with `remove-child.ts`); "the vendor %s ..."; "a renewal is on its way ..." | owed |
++| stored scopes full, one missing; empty, all there; 500 | `reuse.test.ts` | the judging passed with a stand-in for the door; with rows owed |
++| the right place for each vendor, Meta's word on advertising | "the place where a person ends the access"; "%s: no revoke of ours ..." | the words passed; with rows owed |
++| `google_social` beside each neighbour, alone, beside `linkedin_ads`, beside a `google_business` as TADQ's will be | "whether a grant may end"; "beside %s: no revoke ..."; "alone, and beside one of another vendor ..." | the rule passed; the requests owed |
++| `google_ads` beside `google_calendar` without posting: 1 request | "google_ads beside google_calendar ..." | owed |
++
++## Commands run
++
++All with `nice -n 19`, a throw-away vitest config outside the repository, no global set-up, one worker, every database address at a dead port, files named one by one.
++
++- The part without a database of `remove.test.ts` (22), `reuse.test.ts` (15) and `channels.test.ts` (34): 71 passed, 101 left out.
++- The same part of `remove`, `channels`, `connect`, `down`, `channels-people`, `tell` (all in `test/posts`) and `connectors/connection-down`: 124 passed, 243 left out.
++- `packages/server/test/posts/requests.test.ts`, `packages/server/test/connectors/send/importers.test.ts`, `packages/server/test/connectors/registry.test.ts`, `tools/test/vitest-projects.test.ts`: 537 passed, whole.
++- `tsc --noEmit` in `packages/server`: exit 0. The new test files with a private tsconfig: two errors, both in `packages/server/test/procedures/support.ts`, which this step does not touch.
++- `biome check` on the changed files: exit 0.
++- 28 scripts of `tools/checks` one by one (among them `no-crm-code`, `imports`, `literal-text`, `connector-call-sources`, `db-access`, `frozen`): exit 0. Not run: the others.
++- No request left the machine, and no database was reached.
++
++Searched and used (rules 14 and 15): nothing generic is built here. Reused: `channelsDown`, `lockConnection`, `askRights`, `revokeRequest`, `openTokens`, `clientOf`.
++
++No file of the `protect` list and no frozen contract was changed.
++
++Deviations: `connections.remove` on a connection of posting revokes after the commit, and its audit row says `after_commit` or `by_hand`, no longer the vendor's answer. The brief names the skip alone; this is what settles S08's open point (DECISIONS).
++Deviations: one existing case changed, "one account by two sign-ins at once is one channel" in `packages/server/test/posts/channels.test.ts`. It wanted all four presses `added`. Now the sign-in the channel was taken off is gone, as the brief asks, so a press on that one that comes later is refused; the case takes `sign_in_again` or `not_answered` there and also checks that the channel's sign-in lives.
++Deviations: a channel's removal is one audit row about the channel. The deleted sign-in has a row of its own, `connection.remove`, as after every other removal (DECISIONS).
++Deviations: a second removal of a channel answers from the audit row of the first. Where Google said yes the first time, the second says `after_commit` and names the place, because the vendor's answer stands in no row (DECISIONS).
++Deviations: `add` answers `before` when it took a sign-in away, and `usableConnections` takes the actor too, since a request needs one.
++Deviations: outside "Owns": `connectors/down.ts` (`isOfPosting`, taken out of a line that was there), `connectors/index.ts`, `posts/channels/answer.ts` (`askRights` exported, `from` of `putChannel`), `posts/locales/en.json` and the head of `posts/text.ts`, `packages/server/test/posts/remove-child.ts`.
++
++Skipped: none
++
++Open points: everything under "Owed".
++Open points: TPO1-F1 stays open: `google_ads` beside `google_calendar`, or two `google_ads`, without a connection of posting: removing one still revokes at Google.
++Open points: TPO1-F2 stays open: one person signed in at two companies, for connectors of posting too: the rule looks at one company, so a revoke for the one can end the sign-in of the other. It needs a decision and a live check.
++Open points: `connections.remove` answers `{ ok: true }` whatever became of the grant, as the brief wants, so on that page nobody reads that a grant was kept or has to be ended by hand; the audit row says it.
++Open points: `google_ads` removed while somebody signs in for posting in those very seconds: the look for others comes right before the revoke, not under a lock, because that revoke comes before its change. The new sign-in can then be dead.
++Open points: a sign-in that is on its way at the vendor while its connection is taken away ends in an error of the finish, and the grant lives on without a word about the place. So it was before.
++For Fable: `removeAndRevoke` has two orders, after the commit for posting and before the change for all others. Is there a connection of another module on which something of posting can come to stand, so that the old order would hurt it?
++For Fable: both sides of a pair removed at the same moment each see the other one, so both grants are kept. That is the safe side, and each answer names the place, except the one of `connections.remove`.
++For the live check: Google says that a revoke "might take some time" to have full effect: is a sign-in made right after a removal hit by it?
++For the live check: LinkedIn: the exact place where a member takes an app's access away; the words now say "in the privacy settings of the LinkedIn account that signed in" (`endAccess.linkedin.where`).
++For the live check: Meta: the path "Business settings, Integrations, Connected apps", and that removing the app there ends advertising too.
++Plan changes needed: TPO1S09d: the function is `removeSignIn(db, actor, connectionId)` of `posts/channels/remove.ts`; `unusedSince` belongs into its change right after `lockConnections`, and the time a revoke may take goes through `endSignIn` and `endGrant` (`connectors/oauth/revoke.ts`).
++Plan changes needed: TPO1S13: `remove(caller, input)` asks for the right itself, as `set` does; the callers of `removePreview(db, channelId)` and `usableConnections(db, { actor, network })` ask. `add` can answer `before`, which belongs into the contract. In `connections.remove` the question for `customize` stands before `removeAndRevoke`.
++Plan changes needed: TPO1S15: the place is `place: { vendor, url, words, alsoEnds, warning }`; `words` and `warning` are English texts of the server's catalog, so a page in another language takes its own by `vendor`. It is there after `add` too (`before.place`).
++Plan changes needed: TPO10, TPO11: at a removal while a renewal is on its way the answer is `renewing`, never `ok`. A new posting connector needs a line in `VENDOR_OF` of `posts/channels/remove.ts`; a case fails without it.
++Plan changes needed: TPO2, TPO6: `plannedPosts` and `comments` of `removePreview` are null until they count.
+diff --git a/packages/server/src/connectors/down.ts b/packages/server/src/connectors/down.ts
+index 5358707c25..b8f48e353b 100644
+--- a/packages/server/src/connectors/down.ts
++++ b/packages/server/src/connectors/down.ts
+@@ -39,6 +39,13 @@ export interface ConnectionDownHook {
+   apply(tx: TenantWriteTx, down: ConnectionDown): Promise<{ told: boolean }>;
+ }
+ 
++/**
++ * Whether a connector is one of posting's own: known by its feature, because this folder cannot ask
++ * `isPostingConnector` of `posts/channels/networks.ts`.
++ */
++export const isOfPosting = (connector: string): boolean =>
++  getConnector(connector)?.feature === 'posts.core';
++
+ /** Filled once in each process, where it starts (`posts/register.ts`). */
+ export const onConnectionDown: ConnectionDownHook[] = [];
+ 
+@@ -80,10 +87,7 @@ export async function commitDown<T>(
+     const unheard: { connector: string; why: string }[] = [];
+     const bringDown = async (tx: TenantWriteTx, connector: string, why: string) => {
+       if (!isReady) throw new StartAgain();
+-      // Posting's own connectors are known by their feature.
+-      if (ready.length === 0 && getConnector(connector)?.feature === 'posts.core') {
+-        unheard.push({ connector, why });
+-      }
++      if (ready.length === 0 && isOfPosting(connector)) unheard.push({ connector, why });
+       let told = false;
+       for (const { hook, prepared } of ready) {
+         const down = { connectionId, why, actor, prepared, mayStartAgain: !again };
+diff --git a/packages/server/src/connectors/index.ts b/packages/server/src/connectors/index.ts
+index a4318f9bc7..f4fb6984fd 100644
+--- a/packages/server/src/connectors/index.ts
++++ b/packages/server/src/connectors/index.ts
+@@ -45,7 +45,7 @@ export {
+   type RefreshResult,
+   refreshConnection,
+ } from './oauth/refresh.ts';
+-export { type RevokeOutcome, revokeTokens } from './oauth/revoke.ts';
++export { type RevokeOutcome, removeAndRevoke, revokeTokens } from './oauth/revoke.ts';
+ export {
+   oauthStateOwner,
+   type StartOAuthFlowInput,
+diff --git a/packages/server/src/connectors/oauth/revoke.ts b/packages/server/src/connectors/oauth/revoke.ts
+index c9dcb16af7..3c20a2b93b 100644
+--- a/packages/server/src/connectors/oauth/revoke.ts
++++ b/packages/server/src/connectors/oauth/revoke.ts
+@@ -1,24 +1,48 @@
+-// The revoke of a connection's OAuth grant at the vendor (autobuild/SPEC.md Q37.65; RFC 7009),
+-// asked for before `connections.remove` deletes the connection. The removal never depends on the
+-// vendor: this never throws for the vendor's sake, and the answer is a short code, never a token
+-// or the vendor's text.
++// The end of a connection's OAuth grant at the vendor (autobuild/SPEC.md Q37.65 and Q58.108; RFC 7009).
++// The removal never depends on the vendor: nothing here throws for the vendor's sake, and the answer is a
++// short code, never a token or the vendor's text.
++//
++// Two orders, and why:
++// - A connection of posting: whether to revoke is decided inside the change that deletes it (`leftGrant`),
++//   and the vendor is asked after the commit (`endGrant`), with the row as it was under the lock. Asked
++//   first, a removal that is then given up, or a channel that is added meanwhile, would be left on a dead
++//   sign-in. The price: a process that dies in between leaves the grant at the vendor; the audit row says
++//   `after_commit`, never that it was revoked.
++// - Every other connection: the vendor is asked before the change, and the audit row has its answer.
++//
++// Google's revoke ends every grant the person gave our project, whichever connector it was for
++// (docs/research/posts-sign-in.md, "Taking a sign-in away"). So a grant is kept while this company has
++// another connection of the same vendor, and a connection of posting is one of the two. The vendor is the
++// host that gives the tokens, so a connector that is new here is counted without a list. Whether two
++// clients stand in one project cannot be seen; then a grant is kept that could have been ended.
+ //
+ // The vendor is called through the gate with no transaction open (design part 8, 2.17). The token
+ // travels in the body of the request (`revokeRequest`), a form or, for `tokenBody: 'json'`, a JSON
+-// object, which the gate never records; only the client's Basic proof is a placeholder secret. The refresh token is revoked when there is one (the
+-// vendor then also ends the access tokens it issued), else the access token. A connection removed twice at once may be revoked twice: the
+-// vendor answers 200 for an unknown token (RFC 7009 2.2). Token, host and a client of the
+-// connection's own come from one read of the row: a row that no longer gives its host opens no token (`openTokens`) and asks no vendor.
+-import type { TenantDb } from '@erp/db';
++// object, which the gate never records; only the client's Basic proof is a placeholder secret. The
++// refresh token is revoked when there is one (the vendor then also ends the access tokens it issued), else
++// the access token. A connection removed twice at once may be revoked twice: the vendor answers 200 for an
++// unknown token (RFC 7009 2.2). Token, host and a client of the connection's own come from one row: a row
++// that no longer gives its host opens no token (`openTokens`) and asks no vendor.
++import type { Actor, TenantDb, TenantReadTx, TenantWriteTx } from '@erp/db';
+ import { EgressError } from '@erp/egress';
+ import { egress } from '../../adapters/egress.ts';
+-import { getConnector } from '../registry.ts';
++import { isOfPosting } from '../down.ts';
++import { getConnector, hostsForm } from '../registry.ts';
+ import { SecretsUnavailableError } from '../secret-box.ts';
+-import { readConnection } from '../store.ts';
++import {
++  type ConnectionRow,
++  type DeletedConnection,
++  isReservedSecret,
++  readConnection,
++  removeConnection,
++} from '../store.ts';
+ import { revokeRequest } from './flow.ts';
+ import { clientOf, openTokens } from './store.ts';
+ 
+-/** `ok` (the vendor answered 2xx), `none` (nothing to revoke) or the code of what went wrong. */
++/**
++ * `ok` (the vendor answered 2xx), `none` (nothing to revoke) or the code of what went wrong; from
++ * `endGrant` also one of `GrantWord`, or `renewing`.
++ */
+ export type RevokeOutcome = string;
+ 
+ /**
+@@ -28,7 +52,15 @@ export type RevokeOutcome = string;
+ export async function revokeTokens(db: TenantDb, connectionId: string): Promise<RevokeOutcome> {
+   try {
+     const row = await readConnection(db, connectionId);
+-    if (row === null) return 'none';
++    return row === null ? 'none' : await revokeRow(row);
++  } catch {
++    return 'revoke_failed';
++  }
++}
++
++/** `revokeTokens` for a row that was read already: under a lock, or before it was deleted. */
++async function revokeRow(row: ConnectionRow): Promise<RevokeOutcome> {
++  try {
+     const def = getConnector(row.connector);
+     if (def?.oauth?.revokeUrl === undefined) return 'none';
+     const { accessToken, refreshToken } = openTokens(row, def);
+@@ -52,3 +84,132 @@ export async function revokeTokens(db: TenantDb, connectionId: string): Promise<
+     return 'revoke_failed';
+   }
+ }
++
++// ---------------------------------------------------------------------------------------------
++// Whether a grant may end
++// ---------------------------------------------------------------------------------------------
++
++/** The host that gives a connector its tokens; null: no OAuth, or a host of each account's own. */
++function vendorOf(connector: string): string | null {
++  const def = getConnector(connector);
++  // With account hosts the address is `https://{oauth}/…`, which is no URL.
++  if (def?.oauth === undefined || hostsForm(def).form === 'account') return null;
++  return new URL(def.oauth.tokenUrl).host;
++}
++
++/**
++ * The connectors of this company's other connections of the same vendor, each once, whatever their status
++ * and whether or not somebody has signed in yet: a person may be on the way.
++ */
++export async function othersOfVendor(
++  tx: TenantReadTx,
++  { id, connector }: { id: string | null; connector: string },
++): Promise<string[]> {
++  const vendor = vendorOf(connector);
++  if (vendor === null) return [];
++  const rows = await tx.query<{ connector: string }>(
++    `select distinct connector from tenant.integration_connections
++      where id is distinct from $1::uuid order by connector`,
++    [id],
++  );
++  return rows.map((row) => row.connector).filter((other) => vendorOf(other) === vendor);
++}
++
++/**
++ * What is to become of a grant, as the audit row has it: `none` (nobody signed in), `by_hand` (the vendor
++ * has no revoke we can use), `kept` (another connection of the vendor is there) or `after_commit`.
++ */
++export type GrantWord = 'none' | 'by_hand' | 'kept' | 'after_commit';
++
++export interface GrantPlan {
++  word: GrantWord;
++  /** As `othersOfVendor`: what ends too when a person takes the access away at the vendor. */
++  others: string[];
++}
++
++export async function planGrant(
++  tx: TenantReadTx,
++  row: Pick<ConnectionRow, 'id' | 'connector' | 'secretNames'>,
++): Promise<GrantPlan> {
++  const others = await othersOfVendor(tx, row);
++  if (!row.secretNames.some(isReservedSecret)) return { word: 'none', others };
++  if (getConnector(row.connector)?.oauth?.revokeUrl === undefined)
++    return { word: 'by_hand', others };
++  return { word: others.length > 0 ? 'kept' : 'after_commit', others };
++}
++
++/** The grant of a connection that is deleted: in memory from the lock until the vendor was asked. */
++export interface LeftGrant extends GrantPlan, DeletedConnection {}
++
++/** Inside the change that deletes the connection. */
++export const leftGrant = async (
++  tx: TenantWriteTx,
++  gone: DeletedConnection,
++): Promise<LeftGrant> => ({
++  ...gone,
++  ...(await planGrant(tx, gone.row)),
++});
++
++/**
++ * After the commit of that change: ends the grant when it may end, and says what became of it. Never throws,
++ * because the connection is gone already. Right before the request it looks for other connections of the
++ * vendor once more. `renewing`: the vendor said yes, but a renewal was on its way, whose new token nobody
++ * knows. A grant that should have ended and did not stands in the log, in words of ours.
++ */
++export async function endGrant(
++  db: TenantDb,
++  { row, isRenewing, word, others }: LeftGrant,
++): Promise<{ outcome: RevokeOutcome; others: string[] }> {
++  if (word !== 'after_commit') return { outcome: word, others };
++  let now: string[];
++  let outcome: RevokeOutcome;
++  try {
++    now = await db.read((tx) => othersOfVendor(tx, row));
++    outcome = now.length > 0 ? 'kept' : await revokeRow(row);
++  } catch {
++    now = others;
++    outcome = 'revoke_failed';
++  }
++  if (outcome === 'ok' && isRenewing) outcome = 'renewing';
++  if (!['ok', 'none', 'kept'].includes(outcome)) {
++    const { id: connectionId, connector } = row;
++    console.error('connections.grant_left', {
++      tenantId: db.tenantId,
++      connectionId,
++      connector,
++      outcome,
++    });
++  }
++  return { outcome, others: now };
++}
++
++// ---------------------------------------------------------------------------------------------
++// `connections.remove`
++// ---------------------------------------------------------------------------------------------
++
++/** Removes a connection, whatever hangs on it, and ends its grant where that may be (the head says when). */
++export async function removeAndRevoke(db: TenantDb, actor: Actor, id: string): Promise<void> {
++  const row = await readConnection(db, id);
++  if (row !== null && isOfPosting(row.connector)) {
++    const left: LeftGrant[] = [];
++    await removeConnection(db, actor, id, {
++      revoke: async (tx, gone) => {
++        const grant = await leftGrant(tx, gone);
++        // The change may run twice, the first time rolled back.
++        left[0] = grant;
++        return grant.word;
++      },
++    });
++    for (const grant of left) await endGrant(db, grant);
++    return;
++  }
++  const isKept = row !== null && (await db.read((tx) => keptForPosting(tx, row)));
++  const revoke = isKept ? 'kept' : await revokeTokens(db, id);
++  await removeConnection(db, actor, id, { revoke });
++}
++
++/** Whether a revoke of this connection, which is none of posting's, would end a sign-in of posting. */
++async function keptForPosting(tx: TenantReadTx, row: ConnectionRow): Promise<boolean> {
++  const { word, others } = await planGrant(tx, row);
++  return word === 'kept' && others.some(isOfPosting);
++}
+diff --git a/packages/server/src/connectors/store.ts b/packages/server/src/connectors/store.ts
+index 2afb66a571..4ab57aa549 100644
+--- a/packages/server/src/connectors/store.ts
++++ b/packages/server/src/connectors/store.ts
+@@ -77,10 +77,10 @@ interface ConnectionSqlRow {
+   last_test_code: string | null;
+ }
+ 
+-const SELECT_CONNECTION = `select tenant_id::text, id::text, key, name, connector, host, settings,
++const CONNECTION_COLUMNS = `tenant_id::text, id::text, key, name, connector, host, settings,
+   secret_box, secret_names, status, version, created_at, updated_at, created_by::text,
+-  updated_by::text, last_test_at, last_test_ok, last_test_code
+-  from tenant.integration_connections`;
++  updated_by::text, last_test_at, last_test_ok, last_test_code`;
++const SELECT_CONNECTION = `select ${CONNECTION_COLUMNS} from tenant.integration_connections`;
+ 
+ function toConnection(row: ConnectionSqlRow): ConnectionRow {
+   return {
+@@ -676,18 +676,53 @@ export async function updateConnection(
+   return { version: done.version };
+ }
+ 
++/** A connection as it was when it was deleted, its box included: held in memory alone. */
++export interface DeletedConnection {
++  row: ConnectionRow;
++  /**
++   * A renewal was on its way: the vendor may have given a new token that nobody will store. A lease counts
++   * from the begin of the transaction, so rather once too often.
++   */
++  isRenewing: boolean;
++}
++
++/**
++ * Inside a change: deletes the row and its OAuth state, in the one lock order, or null when there is none.
++ * What hangs on it is the caller's: `removeConnection` brings it down, and who calls this beside it has
++ * seen under the lock of the row that nothing does.
++ */
++export async function deleteConnection(
++  tx: TenantWriteTx,
++  id: string,
++): Promise<DeletedConnection | null> {
++  const [gone] = await tx.query<ConnectionSqlRow>(
++    `delete from tenant.integration_connections where id = $1::uuid returning ${CONNECTION_COLUMNS}`,
++    [id],
++  );
++  if (gone === undefined) return null;
++  // After the connection row (one lock order): no OAuth state outlives its connection.
++  const [oauth] = await tx.query<{ renewing: boolean }>(
++    `delete from tenant.integration_oauth where connection_id = $1::uuid
++     returning coalesce(refresh_lease_until >= now(), false) as renewing`,
++    [id],
++  );
++  return { row: toConnection(gone), isRenewing: oauth?.renewing === true };
++}
++
+ /**
+  * Deletes a connection; its call records stay. The audit row and the event name the id in the
+  * lower-case form every other row of the connection has, however the caller wrote it. `revoke` is
+- * the outcome of the vendor's revoke (`oauth/revoke.ts`: `ok`, `none` or a code), kept in the audit
+- * details; it never changes what is deleted. What hangs on the connection goes down in the same change
+- * (`down.ts`).
++ * what became of the grant at the vendor (`oauth/revoke.ts`), kept in the audit details: a word, or who
++ * says it inside the change, of the row as it was deleted. It never changes what is deleted. What hangs on
++ * the connection goes down in the same change (`down.ts`), before `revoke` is asked.
+  */
+ export async function removeConnection(
+   db: TenantDb,
+   actor: Actor,
+   given: string,
+-  options: { revoke?: string } = {},
++  options: {
++    revoke?: string | ((tx: TenantWriteTx, gone: DeletedConnection) => Promise<string>);
++  } = {},
+ ): Promise<void> {
+   if (!UUID.test(given)) throw new ConnectionNotFoundError();
+   const id = given.toLowerCase();
+@@ -699,20 +734,21 @@ export async function removeConnection(
+     authorize: async () => {},
+     validate: async () => {},
+     apply: async (tx, down) => {
+-      const [gone] = await tx.query<{ key: string; connector: string }>(
+-        'delete from tenant.integration_connections where id = $1::uuid returning key, connector',
+-        [id],
+-      );
+-      if (gone === undefined) throw new ConnectionNotFoundError();
+-      // After the connection row (one lock order): no OAuth state outlives its connection.
+-      await tx.query('delete from tenant.integration_oauth where connection_id = $1::uuid', [id]);
+-      await down(gone.connector, CONNECTION_REMOVED);
+-      return gone;
++      const gone = await deleteConnection(tx, id);
++      if (gone === null) throw new ConnectionNotFoundError();
++      const { key, connector } = gone.row;
++      await down(connector, CONNECTION_REMOVED);
++      const { revoke } = options;
++      return {
++        key,
++        connector,
++        revoke: typeof revoke === 'function' ? await revoke(tx, gone) : revoke,
++      };
+     },
+-    audit: (gone) => ({
+-      key: gone.key,
+-      connector: gone.connector,
+-      ...(options.revoke !== undefined ? { revoke: options.revoke } : {}),
++    audit: ({ key, connector, revoke }) => ({
++      key,
++      connector,
++      ...(revoke !== undefined ? { revoke } : {}),
+     }),
+     events: () => [{ topic: 'connection.remove', payload: { connectionId: id } }],
+   });
+diff --git a/packages/server/src/posts/channels/answer.ts b/packages/server/src/posts/channels/answer.ts
+index 831345aea8..ed5e754633 100644
+--- a/packages/server/src/posts/channels/answer.ts
++++ b/packages/server/src/posts/channels/answer.ts
+@@ -147,7 +147,7 @@ const note = (db: TenantDb, line: string, at: SignIn, more: Record<string, unkno
+  * ask this at all: when Meta refuses the question itself, our own connector relies on the list, since our
+  * configuration gives its permissions all or none; a reused one counts as without.
+  */
+-async function askRights(
++export async function askRights(
+   db: TenantDb,
+   signIn: SignIn,
+   connector: string | null,
+@@ -419,12 +419,19 @@ function isAsBefore({ before }: Asked, row: ChannelRow | undefined): boolean {
+  * Inside a change: makes the channel of a listed account, or gives the one there is this connection.
+  * `asked` was asked with the `externalId` of the account. A paused channel stays `paused`; every other one
+  * becomes `active`. `newId` is the id of a new row, and `limit` how many channels the company may have.
++ * `from`: the connection the caller has locked to take the channel off it, null for none; when the channel
++ * names another one under its lock, the answer is `moved`.
+  */
+ export async function putChannel(
+   tx: TenantWriteTx,
+   asked: Asked,
+   account: ListedAccount,
+-  { newId, limit, actor }: { newId: string; limit: number; actor: Actor },
++  {
++    newId,
++    limit,
++    actor,
++    from,
++  }: { newId: string; limit: number; actor: Actor; from?: string | null },
+ ): Promise<{ channelId: string; status: PostChannelStatus; isNew: boolean }> {
+   if (judge(asked, account.externalId).said !== 'listed') {
+     throw new TypeError('posts: only what the network lists becomes a channel');
+@@ -436,7 +443,9 @@ export async function putChannel(
+       where network = $1 and external_id = $2 for update`,
+     [asked.network, account.externalId],
+   );
+-  if (!isAsBefore(asked, row)) throw new NotWritten('moved');
++  // Another connection raises no `version`, so it is compared by itself.
++  const isElsewhere = from !== undefined && (row?.connection_id ?? null) !== from;
++  if (isElsewhere || !isAsBefore(asked, row)) throw new NotWritten('moved');
+   const isCounted = row !== undefined && row.status !== 'removed';
+   if (!isCounted && (await countChannels(tx)) >= limit) throw new NotWritten('channels_limit');
+   if (row !== undefined) {
+diff --git a/packages/server/src/posts/channels/remove.ts b/packages/server/src/posts/channels/remove.ts
+new file mode 100644
+index 0000000000..2f8a082eab
+--- /dev/null
++++ b/packages/server/src/posts/channels/remove.ts
+@@ -0,0 +1,401 @@
++// Taking a channel or a sign-in away (autobuild/SPEC.md Q58.108, design part 58, 7.3), and with it a
++// sign-in no channel uses any more: `remove`, and `add` when it gives a channel another connection.
++//
++// Only a connection of posting's own connector is ever deleted or revoked here, and only when no channel
++// names it. A sign-in of advertising that posting uses stays as it is, its tokens and its grant included.
++//
++// Decided under locks, in the order of `answer.ts`: the connections by their ids, then the channel. Whoever
++// writes `post_channels.connection_id` holds a lock of that connection's row (`lockSignIn` of `answer.ts`;
++// `register.ts` only takes one out), so what is counted under `for update` stays true until the commit.
++//
++// The vendor is asked after the commit (`connectors/oauth/revoke.ts`). So a grant can live on there: with
++// another sign-in of the vendor in this company, at Meta and LinkedIn always, when the vendor does not
++// answer, or when the process dies. Every answer but a clean revoke therefore names the place where a person
++// ends it. Neither removal needs the network, or its feature, for anything else.
++import {
++  type Actor,
++  AUDIT_LOG_SOURCE,
++  commitChange,
++  type TenantDb,
++  type TenantReadTx,
++  type TenantWriteTx,
++  writeAuditEntry,
++  writeEvent,
++} from '@erp/db';
++import {
++  endGrant,
++  type GrantWord,
++  type LeftGrant,
++  leftGrant,
++  othersOfVendor,
++  planGrant,
++  type RevokeOutcome,
++} from '../../connectors/oauth/revoke.ts';
++import { type ConnectionRow, deleteConnection, lockConnection } from '../../connectors/store.ts';
++import { postText } from '../text.ts';
++import { type Caller, mustChange } from './can.ts';
++import { channelsDown } from './down.ts';
++import { isPostingConnector } from './networks.ts';
++import { isUuid, type PostChannelStatus, PostNotFoundError } from './read.ts';
++import { onAutomaticOff, PostConflictError } from './set.ts';
++
++// ---------------------------------------------------------------------------------------------
++// Where a person ends the access
++// ---------------------------------------------------------------------------------------------
++
++/** Where a person takes our access away at the vendor, in words, because only Google names an address. */
++export interface EndPlace {
++  vendor: keyof typeof VENDORS;
++  url: string | null;
++  words: string;
++  /** The connectors of the company's other sign-ins at this vendor, which can end with it, each once. */
++  alsoEnds: string[];
++  /** That they do, in words; null: there are none. */
++  warning: string | null;
++}
++
++/** By vendor, the address where its pages name one (docs/research/posts-sign-in.md). */
++const VENDORS = {
++  google: 'https://myaccount.google.com/permissions',
++  meta: null,
++  linkedin: null,
++  /** For a connector this table does not know yet: no answer may look as if nothing were left. */
++  other: null,
++} as const;
++const VENDOR_OF: Readonly<Record<string, EndPlace['vendor']>> = {
++  google_social: 'google',
++  meta_social: 'meta',
++  linkedin_social: 'linkedin',
++};
++
++/** `connector`: one of posting's. */
++export function endPlace(connector: string, alsoEnds: readonly string[]): EndPlace {
++  const vendor = Object.hasOwn(VENDOR_OF, connector) ? (VENDOR_OF[connector] ?? 'other') : 'other';
++  return {
++    vendor,
++    url: VENDORS[vendor],
++    words: postText(`endAccess.${vendor}.where`),
++    alsoEnds: [...alsoEnds],
++    warning: alsoEnds.length > 0 ? postText(`endAccess.${vendor}.also`) : null,
++  };
++}
++
++// ---------------------------------------------------------------------------------------------
++// A sign-in that no channel uses
++// ---------------------------------------------------------------------------------------------
++
++/** What became of the sign-in. */
++export type SignInEnd =
++  /** `kept`: as it was, another channel or another module uses it. `none`: there was none. */
++  | { signIn: 'kept' | 'none' }
++  | {
++      signIn: 'gone';
++      /** What became of the grant at the vendor, a code of ours: `ok` alone says that it ended. */
++      revoke: RevokeOutcome;
++      /** null: nothing is left there. */
++      place: EndPlace | null;
++    };
++
++/** The same inside the change, before the vendor is asked. */
++export type TakenSignIn = { signIn: 'kept' | 'none' } | { signIn: 'gone'; grant: LeftGrant };
++
++/** Locks connections in the order of their ids, before anything else of a change; one that is gone is not in it. */
++export async function lockConnections(
++  tx: TenantWriteTx,
++  ids: readonly string[],
++): Promise<ReadonlyMap<string, ConnectionRow>> {
++  const locked = new Map<string, ConnectionRow>();
++  for (const id of [...new Set(ids)].sort()) {
++    const row = await lockConnection(tx, id, 'update');
++    if (row !== null) locked.set(id, row);
++  }
++  return locked;
++}
++
++/** Every channel that names it, whatever the status: the secrets of a paused one stay too. */
++async function countOn(tx: TenantReadTx, connectionId: string, but: string | null = null) {
++  const [row] = await tx.query<{ n: number }>(
++    `select count(*)::int as n from tenant.post_channels
++      where connection_id = $1::uuid and id is distinct from $2::uuid`,
++    [connectionId, but],
++  );
++  return Number(row?.n ?? 0);
++}
++
++/**
++ * Inside a change that holds the connection `for update`: deletes it when it is posting's own and no channel
++ * names it. No hook of `connectors/down.ts` has to hear of it, because nothing hangs on it.
++ */
++export async function takeUnused(
++  tx: TenantWriteTx,
++  row: ConnectionRow | undefined,
++): Promise<TakenSignIn> {
++  if (row === undefined) return { signIn: 'none' };
++  if (!isPostingConnector(row.connector) || (await countOn(tx, row.id)) > 0) {
++    return { signIn: 'kept' };
++  }
++  const gone = await deleteConnection(tx, row.id);
++  if (gone === null) return { signIn: 'none' };
++  return { signIn: 'gone', grant: await leftGrant(tx, gone) };
++}
++
++const removedDetail = ({ row, word }: LeftGrant) => ({
++  key: row.key,
++  connector: row.connector,
++  revoke: word,
++});
++const removedEvent = ({ row }: LeftGrant) => ({
++  topic: 'connection.remove',
++  payload: { connectionId: row.id },
++});
++
++/** In a change about a channel, the sign-in that went with it has the row and the event of every removal. */
++export async function noteTaken(
++  tx: TenantWriteTx,
++  actor: Actor,
++  taken: TakenSignIn,
++): Promise<void> {
++  if (taken.signIn !== 'gone') return;
++  const { grant } = taken;
++  await writeAuditEntry(tx, {
++    actor,
++    action: 'connection.remove',
++    object: { kind: 'connection', id: grant.row.id },
++    detail: removedDetail(grant),
++  });
++  await writeEvent(tx, removedEvent(grant));
++}
++
++/** After the commit: asks the vendor where the grant may end, and says what a person has to do himself. */
++export async function endSignIn(db: TenantDb, taken: TakenSignIn): Promise<SignInEnd> {
++  if (taken.signIn !== 'gone') return taken;
++  const { outcome, others } = await endGrant(db, taken.grant);
++  const isOver = outcome === 'ok' || outcome === 'none';
++  const place = isOver ? null : endPlace(taken.grant.row.connector, others);
++  return { signIn: 'gone', revoke: outcome, place };
++}
++
++// ---------------------------------------------------------------------------------------------
++// remove
++// ---------------------------------------------------------------------------------------------
++
++/** `rev`: the row as it was shown. `connectionId`: a sign-in no channel uses (`unfinished`). */
++export type Removal = { channelId: string; rev: number } | { connectionId: string };
++export type RemoveAnswer =
++  | ({ kind: 'removed' } & SignInEnd)
++  /** A channel uses the sign-in: it goes with the last one. */
++  | { kind: 'refused'; reason: 'in_use' };
++
++/**
++ * Takes a channel away, from any status, or a sign-in of posting that no channel uses. Asks for the right
++ * itself, as `set` does, and never for the network's own feature: a channel can be taken away after its
++ * network was switched off. What this company does not have, or is another module's, is a
++ * `PostNotFoundError`; an old `rev` is a `PostConflictError`.
++ */
++export async function remove(caller: Caller, input: Removal): Promise<RemoveAnswer> {
++  mustChange(caller);
++  const { db, actor } = caller;
++  return 'connectionId' in input
++    ? removeSignIn(db, actor, input.connectionId)
++    : removeChannel(db, actor, input);
++}
++
++/** The channel has another connection than the one that was locked: begin anew. */
++class Elsewhere extends Error {}
++/** Somebody took the channel away before. */
++class RemovedBefore extends Error {}
++
++/** How often a removal begins anew; each time somebody gave the channel another connection meanwhile. */
++const LOOKS = 20;
++
++interface Named {
++  [column: string]: unknown;
++  status: PostChannelStatus;
++  version: number;
++  connection_id: string | null;
++}
++async function channelAt(
++  tx: TenantReadTx,
++  channelId: string,
++  lock: 'for update' | '' = '',
++): Promise<Named> {
++  const [row] = await tx.query<Named>(
++    `select status, version, connection_id::text from tenant.post_channels
++      where id = $1::uuid ${lock}`,
++    [channelId],
++  );
++  if (row === undefined) throw new PostNotFoundError();
++  return row;
++}
++
++async function removeChannel(
++  db: TenantDb,
++  actor: Actor,
++  { channelId: given, rev }: { channelId: string; rev: number },
++): Promise<RemoveAnswer> {
++  if (!isUuid(given)) throw new PostNotFoundError();
++  const channelId = given.toLowerCase();
++  for (let left = LOOKS; left > 0; left -= 1) {
++    const { connection_id: connectionId } = await db.read((tx) => channelAt(tx, channelId));
++    let taken: TakenSignIn;
++    try {
++      taken = await commitChange(db, {
++        actor,
++        action: 'posts.channel.remove',
++        object: { kind: 'post_channel', id: channelId },
++        authorize: async () => {},
++        validate: async () => {},
++        apply: async (tx) => {
++          const locked = await lockConnections(tx, connectionId === null ? [] : [connectionId]);
++          const row = await channelAt(tx, channelId, 'for update');
++          if (row.status === 'removed') throw new RemovedBefore();
++          if (Number(row.version) !== rev) throw new PostConflictError();
++          if (row.connection_id !== connectionId) throw new Elsewhere();
++          const target = { channelId };
++          await channelsDown(tx, { target, to: 'removed', reason: 'removed', actor, tell: null });
++          // The consent was a named person's, for this channel at this time. The branches stay: `add` can
++          // bring the channel back, which would then be open to everybody.
++          await tx.query(
++            `update tenant.post_channels
++                set automatic = false, consent_by = null, consent_at = null, consent_text_rev = null,
++                    comments = false, comments_wanted = false
++              where id = $1::uuid`,
++            [channelId],
++          );
++          for (const hold of onAutomaticOff) await hold(tx, { channelId, actor });
++          const signIn = connectionId === null ? undefined : locked.get(connectionId);
++          const done = await takeUnused(tx, signIn);
++          await noteTaken(tx, actor, done);
++          return done;
++        },
++        audit: (done) => ({
++          connectionId,
++          signIn: done.signIn,
++          ...(done.signIn === 'gone' ? removedDetail(done.grant) : {}),
++        }),
++        events: () => [{ topic: 'posts.channel.removed', payload: { channelId } }],
++      });
++    } catch (error) {
++      if (error instanceof Elsewhere) continue;
++      if (error instanceof RemovedBefore) return removedBefore(db, channelId);
++      throw error;
++    }
++    return { kind: 'removed', ...(await endSignIn(db, taken)) };
++  }
++  throw new PostConflictError();
++}
++
++/**
++ * The answer to a second press, from the audit row of the first one: whoever lost that answer must hear of
++ * the place too. What the vendor said is in no row, so it stays `after_commit`, with the place. Without the
++ * row (the audit was archived) it is only said that the channel is gone.
++ */
++async function removedBefore(db: TenantDb, channelId: string): Promise<RemoveAnswer> {
++  return db.read(async (tx): Promise<RemoveAnswer> => {
++    const [row] = await tx.query<{
++      detail: { signIn?: SignInEnd['signIn']; connector?: string; revoke?: GrantWord };
++    }>(
++      `select a.detail from ${AUDIT_LOG_SOURCE} a
++        where a.tenant_id = $1::uuid and a.object_kind = 'post_channel' and a.object_id = $2
++          and a.action = 'posts.channel.remove'
++        order by a.at desc, a.id desc limit 1`,
++      [tx.tenantId, channelId],
++    );
++    const { signIn = 'none', connector, revoke } = row?.detail ?? {};
++    if (signIn !== 'gone') return { kind: 'removed', signIn };
++    if (connector === undefined || revoke === undefined || revoke === 'none') {
++      return { kind: 'removed', signIn, revoke: 'none', place: null };
++    }
++    const others = await othersOfVendor(tx, { id: null, connector });
++    return { kind: 'removed', signIn, revoke, place: endPlace(connector, others) };
++  });
++}
++
++/** Rolls the change back: a channel uses the sign-in. */
++class InUse extends Error {}
++
++/**
++ * `remove({ connectionId })` without its question about the right, for a job (TPO1S09d) as well: a connection
++ * of posting's own that no channel names, whether somebody signed in on it or not.
++ */
++export async function removeSignIn(
++  db: TenantDb,
++  actor: Actor,
++  given: string,
++): Promise<RemoveAnswer> {
++  if (!isUuid(given)) throw new PostNotFoundError();
++  const connectionId = given.toLowerCase();
++  let grant: LeftGrant;
++  try {
++    grant = await commitChange(db, {
++      actor,
++      action: 'connection.remove',
++      object: { kind: 'connection', id: connectionId },
++      authorize: async () => {},
++      validate: async () => {},
++      apply: async (tx) => {
++        const row = (await lockConnections(tx, [connectionId])).get(connectionId);
++        if (row === undefined || !isPostingConnector(row.connector)) throw new PostNotFoundError();
++        const taken = await takeUnused(tx, row);
++        if (taken.signIn !== 'gone') throw new InUse();
++        return taken.grant;
++      },
++      audit: removedDetail,
++      events: (gone) => [removedEvent(gone)],
++    });
++  } catch (error) {
++    if (error instanceof InUse) return { kind: 'refused', reason: 'in_use' };
++    throw error;
++  }
++  return { kind: 'removed', ...(await endSignIn(db, { signIn: 'gone', grant })) };
++}
++
++// ---------------------------------------------------------------------------------------------
++// removePreview
++// ---------------------------------------------------------------------------------------------
++
++export interface RemovePreview {
++  /** What will become of the sign-in: see `SignInEnd`. */
++  signIn: SignInEnd['signIn'];
++  /** What will become of the grant; null: the sign-in stays, or there is none. */
++  revoke: GrantWord | null;
++  /**
++   * Where a person ends the access. Also with `after_commit`, when we ask the vendor ourselves: it may not
++   * answer. null: there is nothing to end.
++   */
++  place: EndPlace | null;
++  /** The planned posts that will be held; null until TPO2 counts them. */
++  plannedPosts: number | null;
++  /** The comments that will be deleted; null until TPO6 counts them. */
++  comments: number | null;
++}
++
++/**
++ * What `remove({ channelId })` would do now, before anybody presses. The caller asks for the right. It asks
++ * no network, and a channel this company does not have is a `PostNotFoundError`.
++ */
++export async function removePreview(db: TenantDb, channelId: string): Promise<RemovePreview> {
++  if (!isUuid(channelId)) throw new PostNotFoundError();
++  return db.read(async (tx) => {
++    const stays = (signIn: 'kept' | 'none'): RemovePreview => ({
++      signIn,
++      revoke: null,
++      place: null,
++      plannedPosts: null,
++      comments: null,
++    });
++    const { connection_id: id } = await channelAt(tx, channelId);
++    const [row] = await tx.query<{ connector: string; secret_names: string[] | null }>(
++      `select connector, secret_names from tenant.integration_connections where id = $1::uuid`,
++      [id],
++    );
++    if (id === null || row === undefined) return stays('none');
++    const { connector, secret_names: names } = row;
++    if (!isPostingConnector(connector) || (await countOn(tx, id, channelId)) > 0) {
++      return stays('kept');
++    }
++    const { word, others } = await planGrant(tx, { id, connector, secretNames: names ?? [] });
++    const place = word === 'none' ? null : endPlace(connector, others);
++    return { ...stays('none'), signIn: 'gone', revoke: word, place };
++  });
++}
+diff --git a/packages/server/src/posts/channels/reuse.ts b/packages/server/src/posts/channels/reuse.ts
+new file mode 100644
+index 0000000000..ffeddcd7a5
+--- /dev/null
++++ b/packages/server/src/posts/channels/reuse.ts
+@@ -0,0 +1,48 @@
++// Which sign-ins of advertising a company can post with as they are (autobuild/SPEC.md Q58.105, design part
++// 58, 7.3, "Reuse"): only Meta's, since LinkedIn's lacks the permissions for comments and Google's has
++// another scope.
++//
++// The network is asked each time what was granted, because `integration_oauth.scopes` is empty for Meta and
++// proves nothing. It is only an offer: `add` asks the same question again, and nothing is copied from one
++// connection to the other. A channel made so works while the feature of advertising is on (`list.ts`).
++import type { Actor, TenantDb } from '@erp/db';
++import type { Network } from '@erp/posts';
++import { askRights } from './answer.ts';
++import { networkOf } from './networks.ts';
++
++export interface UsableConnection {
++  connectionId: string;
++  connector: string;
++  /** As the company named it. */
++  name: string;
++}
++
++/**
++ * The active, signed-in connections of other modules that hold every permission the network needs, the
++ * oldest first. One the network answers nothing readable about, refuses to answer about, or that lacks one
++ * permission is left out. The caller asks for the right, as for `found`.
++ */
++export async function usableConnections(
++  db: TenantDb,
++  { actor, network }: { actor: Actor; network: Network },
++): Promise<UsableConnection[]> {
++  const { reuses, needs } = networkOf(network);
++  if (needs === null || reuses.length === 0) return [];
++  const rows = await db.read((tx) =>
++    tx.query<{ id: string; connector: string; name: string }>(
++      `select c.id::text, c.connector, c.name
++         from tenant.integration_connections c
++         join tenant.integration_oauth o on o.tenant_id = c.tenant_id and o.connection_id = c.id
++        where c.connector = any($1::text[]) and c.status = 'active'
++          and o.connected_at is not null and o.refresh_failed_at is null
++        order by c.created_at, c.id`,
++      [[...reuses]],
++    ),
++  );
++  const usable: UsableConnection[] = [];
++  for (const { id: connectionId, connector, name } of rows) {
++    const { why, isMissing } = await askRights(db, { actor, connectionId, network }, connector);
++    if (why === null && !isMissing) usable.push({ connectionId, connector, name });
++  }
++  return usable;
++}
+diff --git a/packages/server/src/posts/channels/store.ts b/packages/server/src/posts/channels/store.ts
+index a19eac6cb4..91d443202d 100644
+--- a/packages/server/src/posts/channels/store.ts
++++ b/packages/server/src/posts/channels/store.ts
+@@ -22,6 +22,14 @@ import {
+ import type { NoAnswer } from './found.ts';
+ import { connectorsOf } from './networks.ts';
+ import { type PostChannelStatus, PostNotFoundError, readChannel } from './read.ts';
++import {
++  endSignIn,
++  lockConnections,
++  noteTaken,
++  type SignInEnd,
++  type TakenSignIn,
++  takeUnused,
++} from './remove.ts';
+ 
+ // ---------------------------------------------------------------------------------------------
+ // add
+@@ -37,12 +45,25 @@ export interface AddChannel {
+ 
+ export type AddAnswer =
+   /** `paused`: the channel was there and paused, and stays so until somebody goes on with it. */
+-  | { kind: 'added'; channelId: string; status: 'active' | 'paused'; isNew: boolean }
++  | {
++      kind: 'added';
++      channelId: string;
++      status: 'active' | 'paused';
++      isNew: boolean;
++      /**
++       * Only when the channel was the last one on another sign-in of posting, which is gone now: what became
++       * of its grant, and where a person ends it.
++       */
++      before?: Extract<SignInEnd, { signIn: 'gone' }>;
++    }
+   | { kind: 'refused'; reason: Exclude<Verdict['said'], 'listed' | 'blocked'> }
+   /** `code`: why, a code of ours. */
+   | { kind: 'refused'; reason: 'blocked'; code: string }
+   | { kind: 'refused'; reason: 'channels_limit'; limit: number };
+ 
++/** `taken`: what became of the connection the channel was on before. */
++type Put = Awaited<ReturnType<typeof putChannel>> & { taken?: TakenSignIn };
++
+ const ADD_MEMBERS: ReadonlySet<string> = new Set([
+   'actor',
+   'connectionId',
+@@ -50,9 +71,25 @@ const ADD_MEMBERS: ReadonlySet<string> = new Set([
+   'externalId',
+ ]);
+ 
++/** The connection an account's channel names now; null: none, or there is no channel. */
++async function connectionOf(
++  db: TenantDb,
++  network: Network,
++  externalId: string,
++): Promise<string | null> {
++  const [row] = await db.read((tx) =>
++    tx.query<{ connection_id: string | null }>(
++      `select connection_id::text from tenant.post_channels where network = $1 and external_id = $2`,
++      [network, externalId],
++    ),
++  );
++  return row?.connection_id ?? null;
++}
++
+ /**
+  * Makes the channel of an account that the sign-in lists now, or gives the channel there is this
+- * connection. Name, parent and facts are those of the fresh answer: a caller that brings one is a
++ * connection. A sign-in of posting it takes the last channel off goes in the same change, as in `remove`.
++ * Name, parent and facts are those of the fresh answer: a caller that brings one is a
+  * `TypeError`. A connection this company does not have, or that no post of the network can use, is a
+  * `PostNotFoundError`.
+  */
+@@ -76,17 +113,29 @@ export async function add(db: TenantDb, input: AddChannel): Promise<AddAnswer> {
+     const { account } = verdict;
+     const limit = await postLimit(db.tenantId, 'posts.channels');
+     const id = asked.before[0]?.id ?? newId();
+-    const result = await commitAnswer(db, {
++    const from = await connectionOf(db, network, externalId);
++    const isMoving = from !== null && from !== connection.id;
++    const result = await commitAnswer<Put>(db, {
+       actor,
+       action: 'posts.channel.add',
+       object: { kind: 'post_channel', id },
+-      apply: (tx) => putChannel(tx, asked, account, { newId: id, limit, actor }),
++      apply: async (tx) => {
++        const locked = await lockConnections(tx, isMoving ? [from, connection.id] : []);
++        const put = await putChannel(tx, asked, account, { newId: id, limit, actor, from });
++        if (!isMoving) return put;
++        const taken: TakenSignIn = await takeUnused(tx, locked.get(from));
++        await noteTaken(tx, actor, taken);
++        return { ...put, taken };
++      },
+       audit: ({ status, isNew }) => ({ network, connectionId: connection.id, status, isNew }),
+       events: () => [{ topic: 'posts.channel.added', payload: { channelId: id } }],
+     });
+     if ('done' in result) {
+-      const { channelId, status, isNew } = result.done;
+-      return { kind: 'added', channelId, status: status === 'paused' ? 'paused' : 'active', isNew };
++      const { channelId, status: now, isNew, taken = null } = result.done;
++      const status = now === 'paused' ? 'paused' : 'active';
++      const before = taken === null ? null : await endSignIn(db, taken);
++      const added = { kind: 'added', channelId, status, isNew } as const;
++      return before?.signIn === 'gone' ? { ...added, before } : added;
+     }
+     const { why } = result;
+     if (why === 'channels_limit') return { kind: 'refused', reason: why, limit };
+diff --git a/packages/server/src/posts/locales/en.json b/packages/server/src/posts/locales/en.json
+index c70ab0ff61..a8de56be72 100644
+--- a/packages/server/src/posts/locales/en.json
++++ b/packages/server/src/posts/locales/en.json
+@@ -3,5 +3,23 @@
+     "meta_social": "Facebook and Instagram",
+     "linkedin_social": "LinkedIn",
+     "google_social": "Google Business Profile (posts)"
++  },
++  "endAccess": {
++    "google": {
++      "where": "On the page of your Google Account that lists the apps with access, remove the access of this app.",
++      "also": "Google then ends every sign-in this person has given this app, not only the one for posts: Google Ads, Google Calendar, Google Sheets and Google Contacts can stop too."
++    },
++    "meta": {
++      "where": "In the Business settings at Meta, open Integrations, then Connected apps, and remove this app.",
++      "also": "Posts and advertising use the same app at Meta, so advertising on Facebook and Instagram stops too."
++    },
++    "linkedin": {
++      "where": "In the privacy settings of the LinkedIn account that signed in, remove the access of this app.",
++      "also": "The other LinkedIn sign-ins of this person can stop too."
++    },
++    "other": {
++      "where": "In the account settings at the network, remove the access of this app.",
++      "also": "The other sign-ins of this person at the network can stop too."
++    }
+   }
+ }
+diff --git a/packages/server/src/posts/text.ts b/packages/server/src/posts/text.ts
+index 70fb357bf6..dc79c7adc4 100644
+--- a/packages/server/src/posts/text.ts
++++ b/packages/server/src/posts/text.ts
+@@ -1,4 +1,5 @@
+-// postText(key, lang?): what posting itself writes into a row (the names of its sign-ins). The catalog is
++// postText(key, lang?): what posting itself writes into a row (the names of its sign-ins)
++// or answers in words (where a person ends a permission at a network). The catalog is
+ // locales/en.json beside this file, looked up by `catalogText` of emails/text.ts; a missing key throws.
+ import { catalogText, type TextCatalog } from '../emails/text.ts';
+ import en from './locales/en.json' with { type: 'json' };
+diff --git a/packages/server/src/procedures/connections.ts b/packages/server/src/procedures/connections.ts
+index 1277254ecf..9c1476deff 100644
+--- a/packages/server/src/procedures/connections.ts
++++ b/packages/server/src/procedures/connections.ts
+@@ -21,8 +21,7 @@ import {
+   readOAuthStatus,
+   recentTestCount,
+   recordTest,
+-  removeConnection,
+-  revokeTokens,
++  removeAndRevoke,
+   shownHosts,
+   startOAuthFlow,
+   type TestOutcome,
+@@ -113,9 +112,8 @@ export const connections = {
+ 
+   remove: impl.connections.remove.handler(async ({ context, input, errors }) => {
+     const t = tenantContext(context);
+-    // The vendor is asked first, with no transaction open, and never decides the removal.
+-    const revoke = await revokeTokens(t.db, input.id);
+-    await guarded(errors, () => removeConnection(t.db, t.actor, input.id, { revoke }));
++    // The vendor never decides the removal.
++    await guarded(errors, () => removeAndRevoke(t.db, t.actor, input.id));
+     return { ok: true as const };
+   }),
+ 
+diff --git a/packages/server/test/posts/channels.test.ts b/packages/server/test/posts/channels.test.ts
+index fb999b6c35..d4afc73532 100644
+--- a/packages/server/test/posts/channels.test.ts
++++ b/packages/server/test/posts/channels.test.ts
+@@ -805,9 +805,14 @@ describe('with the database', () => {
+       const rows = (await channels(a, 'facebook')).filter((one) => one.external_id === id);
+       expect(rows).toHaveLength(1);
+       expect(rows[0]).toMatchObject({ status: 'active', version: 1 });
+-      for (const answer of answers)
+-        expect(answer).toMatchObject({ kind: 'added', channelId: rows[0]?.id });
++      // The sign-in the channel was taken off is gone, so a press on that one can come too late.
++      for (const answer of answers) {
++        if (answer.kind === 'added') expect(answer.channelId).toBe(rows[0]?.id);
++        else expect(['sign_in_again', 'not_answered']).toContain(answer.reason);
++      }
+       expect(answers.filter((one) => one.kind === 'added' && one.isNew)).toHaveLength(1);
++      const signIn = await readOAuthStatus(a.db, String(rows[0]?.connection_id));
++      expect(signIn?.connected).toBe(true);
+     });
+ 
+     it('a removed channel comes back without its old promises, and with its branches', async () => {
+diff --git a/packages/server/test/posts/remove-child.ts b/packages/server/test/posts/remove-child.ts
+new file mode 100644
+index 0000000000..bdd0ab91bc
+--- /dev/null
++++ b/packages/server/test/posts/remove-child.ts
+@@ -0,0 +1,23 @@
++// A process of its own that is killed when it is about to ask the vendor for a revoke (remove.test.ts):
++// `node --import tsx remove-child.ts '<json>'` with the environment of the test and
++// `{ tenantId, connectionId, actor }`. The removal has committed by then.
++import { type Actor, getTenantDb } from '@erp/db';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { removeSignIn } from '../../src/posts/channels/remove.ts';
++
++const { tenantId, connectionId, actor } = JSON.parse(process.argv[2] ?? '{}') as {
++  tenantId: string;
++  connectionId: string;
++  actor: Actor;
++};
++setEgressForTests({
++  check: () => ({ ok: true, host: 'oauth2.googleapis.com' }),
++  request: ({ url }) => {
++    if (url.endsWith('/revoke')) process.kill(process.pid, 'SIGKILL');
++    // Not left after the signal: the event loop does not turn again.
++    return new Promise(() => {});
++  },
++});
++await removeSignIn(getTenantDb(tenantId), actor, connectionId);
++console.log('not killed');
++process.exit(0);
+diff --git a/packages/server/test/posts/remove.test.ts b/packages/server/test/posts/remove.test.ts
+new file mode 100644
+index 0000000000..d55d98d805
+--- /dev/null
++++ b/packages/server/test/posts/remove.test.ts
+@@ -0,0 +1,1137 @@
++// Taking a channel or a sign-in away (TPO1S08b, autobuild/SPEC.md Q58.105 and Q58.108, design part 58, 7.3):
++// what becomes of the channel, of our copy of the sign-in, and of the grant at the vendor. The two dangers:
++// a sign-in that something else uses is lost, and a grant lives on without anybody being told.
++//
++// The first half needs no database. In the second the companies, sign-ins, channels and changes are real.
++// The vendors are ours: this Google's `/revoke` ends every token of the person, whichever connector it was
++// for, as Google's page says of its own (S-P1 in autobuild/reports/TPO1.proven.md).
++import { spawn } from 'node:child_process';
++import { join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import type { Actor, TenantDb } from '@erp/db';
++import { AUDIT_LOG_SOURCE, ForbiddenError, OUTBOX_SOURCE } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import { EgressError } from '@erp/egress';
++import type { RecordedRequest, TestReply } from '@erp/egress/testing';
++import { grantsOf } from '@erp/permissions';
++import { NETWORKS } from '@erp/posts';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { sendWire } from '../../src/advertising/transport/index.ts';
++import { onConnectionDown } from '../../src/connectors/down.ts';
++import {
++  type ConnectorDef,
++  claimRefreshLease,
++  createConnection,
++  defineConnector,
++  getConnector,
++  googleSocial,
++  readConnection,
++  readOAuthStatus,
++  removeAndRevoke,
++  removeConnection,
++  updateConnection,
++} from '../../src/connectors/index.ts';
++import {
++  endGrant,
++  type LeftGrant,
++  othersOfVendor,
++  planGrant,
++} from '../../src/connectors/oauth/revoke.ts';
++import { baseContext, type TenantState } from '../../src/middleware/context.ts';
++import type { Caller } from '../../src/posts/channels/can.ts';
++import {
++  type ChannelDown,
++  onChannelDown,
++  type TurnedChannel,
++} from '../../src/posts/channels/down.ts';
++import { META_NEEDS } from '../../src/posts/channels/needs.ts';
++import { connectorsOf, networkOf } from '../../src/posts/channels/networks.ts';
++import { PostNotFoundError } from '../../src/posts/channels/read.ts';
++import {
++  endPlace,
++  type RemoveAnswer,
++  remove,
++  removePreview,
++} from '../../src/posts/channels/remove.ts';
++import { onAutomaticOff, PostConflictError } from '../../src/posts/channels/set.ts';
++import { type AddAnswer, add } from '../../src/posts/channels/store.ts';
++import { registerPosts } from '../../src/posts/register.ts';
++import { setPostSeamsForTests } from '../../src/posts/seams.ts';
++import {
++  type AdsTenant,
++  ALL_ON,
++  rowOf as adsRowOf,
++  inputFor,
++  markPlain,
++  putTokens,
++  reply,
++} from '../advertising/transport/support.ts';
++import {
++  type Account,
++  changeChannel,
++  HOUR,
++  inTenant,
++  type Networks,
++  PAGE,
++  PLACE,
++  PROFILE,
++  plantChannel,
++  postTenant,
++  rowsOf,
++  startNetworks,
++  stubPosts,
++} from './support.ts';
++
++/** Every request gets its slot at once: pacing has tests of its own, and a race here asks hundreds. */
++vi.mock('../../src/connectors/send/pacing.ts', async (importOriginal) => ({
++  ...(await importOriginal<typeof import('../../src/connectors/send/pacing.ts')>()),
++  takeSlot: async () => ({ ok: true, streak: 0, platformStreak: 0 }),
++}));
++/** The networks staff switched off. */
++const staff = vi.hoisted(() => ({ off: [] as string[] }));
++vi.mock('../../src/posts/switches.ts', async (importOriginal) => ({
++  ...(await importOriginal<typeof import('../../src/posts/switches.ts')>()),
++  isPostingOff: async (_: string, network: string) => staff.off.includes(network),
++}));
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++const GOOGLE = 'https://myaccount.google.com/permissions';
++const FEATURES = [
++  ...Object.keys(ALL_ON),
++  ...['core', 'facebook', 'instagram', 'linkedin', 'google_business'].map((key) => `posts.${key}`),
++];
++
++/** The advertising connector as track TADQ will bring it: Google's, without a `revokeUrl` of its own. */
++const { revokeUrl: _, ...withoutRevoke } = googleSocial.oauth as NonNullable<ConnectorDef['oauth']>;
++if (getConnector('google_business') === undefined) {
++  defineConnector({
++    ...googleSocial,
++    key: 'google_business',
++    feature: 'advertising.google',
++    oauth: withoutRevoke,
++  });
++}
++/** Its token address names no host: `https://{oauth}/token`, which is no URL. */
++const accountHosted = defineConnector({
++  key: 'tpo1s08b_account',
++  feature: 'connectors.http',
++  nameKey: 'connectors:x.y',
++  hosts: {
++    account: {
++      setting: 'account',
++      label: {
++        pattern: '[a-z]{1,20}',
++        suffix: '.my.tpo1s08b.example.test',
++        oauth: 'login.tpo1s08b.example.test',
++      },
++    },
++  },
++  settings: [{ name: 'account', type: 'text', labelKey: 'connectors:x.y', required: true }],
++  secrets: [],
++  operations: [],
++  oauth: {
++    flow: 'code',
++    authorizeUrl: 'https://{oauth}/authorize',
++    tokenUrl: 'https://{oauth}/token',
++    revokeUrl: 'https://{oauth}/revoke',
++    scopes: [],
++    clientIdEnv: 'OAUTH_GOOGLE_BUSINESS_ID',
++    clientSecretEnv: 'OAUTH_GOOGLE_BUSINESS_SECRET',
++    clientAuth: 'body',
++  },
++});
++
++let log: ReturnType<typeof vi.spyOn>;
++/** Every channel that was turned, as the list heard it. */
++let turned: TurnedChannel[] = [];
++const hear: ChannelDown = async (_tx, { actor: _actor, ...channel }) => {
++  turned.push(channel);
++};
++beforeEach(() => {
++  stubPosts();
++  vi.stubEnv('OAUTH_LINKEDIN_SOCIAL_ID', 'client-of-posting');
++  vi.stubEnv('OAUTH_LINKEDIN_SOCIAL_SECRET', 'not-the-real-one');
++  vi.stubEnv('OAUTH_GOOGLE_CLIENT_ID', 'client-of-the-calendar');
++  vi.stubEnv('OAUTH_GOOGLE_CLIENT_SECRET', markPlain('app'));
++  vi.stubEnv('POSTS_FAKE', '');
++  log = vi.spyOn(console, 'error').mockImplementation(() => {});
++  turned = [];
++  onConnectionDown.length = 0;
++  registerPosts();
++  onChannelDown.push(hear);
++});
++afterEach(() => {
++  staff.off = [];
++  onConnectionDown.length = 0;
++  onChannelDown.length = 0;
++  onAutomaticOff.length = 0;
++  setPostSeamsForTests(null);
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++});
++
++/** The context as the request path builds it for one of this tenant. */
++function callerOf(
++  { db, actor }: { db: TenantDb; actor: Actor },
++  { features = FEATURES, isAdmin = true } = {},
++): Caller {
++  const host = 'company.example.test';
++  const base = baseContext({
++    requestId: actor.requestId ?? '',
++    scope: 'tenant',
++    host,
++    tenant: { id: db.tenantId, name: 'Company', host } as Caller['tenant'],
++    headers: new Headers(),
++    auth: undefined,
++    usage: undefined,
++    rateStore: undefined,
++  });
++  const role = { grants: isAdmin ? { customize: true } : {} } as never;
++  return {
++    ...base,
++    apiKey: null,
++    user: { id: actor.userId ?? '', email: 'person@example.test', name: 'Person' },
++    actor,
++    features,
++    runtime: { features, billing: { stage: 'ok' } } as unknown as TenantState,
++    grants: grantsOf([role]),
++    db,
++  };
++}
++
++// ---------------------------------------------------------------------------------------------
++// Without a database
++// ---------------------------------------------------------------------------------------------
++
++describe('the place where a person ends the access', () => {
++  it('Google has an address, and its words name what ends too', () => {
++    const place = endPlace('google_social', ['google_sheets']);
++    expect(place).toMatchObject({ vendor: 'google', url: GOOGLE, alsoEnds: ['google_sheets'] });
++    for (const name of ['Google Ads', 'Google Calendar', 'Google Sheets', 'Google Contacts']) {
++      expect(place.warning).toContain(name);
++    }
++    expect(endPlace('google_social', []).warning).toBeNull();
++  });
++
++  it('Meta and LinkedIn have words alone, and Meta says that advertising ends too', () => {
++    const meta = endPlace('meta_social', ['meta_ads']);
++    expect(meta).toMatchObject({ vendor: 'meta', url: null });
++    expect(meta.words).toMatch(/Business settings.+Integrations.+Connected apps/);
++    expect(meta.warning).toMatch(/advertising/);
++    expect(endPlace('meta_social', []).warning).toBeNull();
++    const linkedin = endPlace('linkedin_social', []);
++    expect(linkedin).toMatchObject({ vendor: 'linkedin', url: null });
++    expect(linkedin.words).toMatch(/privacy settings of the LinkedIn account/);
++  });
++
++  it('every connector of posting has a place of its own; an unknown one is not left without words', () => {
++    const own = NETWORKS.map((network) => networkOf(network).connector).filter((c) => c !== null);
++    expect(own.length).toBeGreaterThan(2);
++    for (const connector of own) expect(endPlace(connector, []).vendor).not.toBe('other');
++    for (const strange of ['tiktok_social', 'constructor']) {
++      expect(endPlace(strange, [])).toMatchObject({ vendor: 'other', words: expect.any(String) });
++    }
++  });
++});
++
++describe('whether a grant may end', () => {
++  /** A company with connections of these connectors, beside the one that is asked about. */
++  const txOf = (...connectors: string[]) =>
++    ({
++      tenantId: newId(),
++      query: async () => connectors.map((connector) => ({ connector })),
++    }) as never;
++  const TOKENS = ['oauthAccessToken', 'oauthRefreshToken'];
++  const plan = (connector: string, others: string[], secretNames = TOKENS) =>
++    planGrant(txOf(...others), { id: newId(), connector, secretNames });
++
++  it.each([
++    ['google_social', [], 'after_commit', []],
++    ['google_social', ['linkedin_ads', 'meta_ads', 'http'], 'after_commit', []],
++    ['google_social', ['google_ads', 'http'], 'kept', ['google_ads']],
++    ['google_social', ['google_calendar'], 'kept', ['google_calendar']],
++    ['google_social', ['google_sheets', 'slack'], 'kept', ['google_sheets']],
++    ['google_social', ['google_contacts'], 'kept', ['google_contacts']],
++    ['google_social', ['google_business'], 'kept', ['google_business']],
++    ['google_social', ['google_social'], 'kept', ['google_social']],
++    ['google_ads', ['google_calendar'], 'kept', ['google_calendar']],
++    ['meta_social', [], 'by_hand', []],
++    ['meta_social', ['google_ads', 'meta_ads'], 'by_hand', ['meta_ads']],
++    ['linkedin_social', ['linkedin_ads'], 'by_hand', ['linkedin_ads']],
++  ])('%s beside %j: %s', async (connector, others, word, same) => {
++    expect(await plan(connector, others)).toEqual({ word, others: same });
++    expect((await plan(connector, others, [])).word).toBe('none');
++  });
++
++  it('a connector with account hosts, one without OAuth and one nobody knows are no vendor', async () => {
++    const strange = [accountHosted.key, 'http', 'gone_from_the_code'];
++    expect((await plan('google_social', strange)).others).toEqual([]);
++    for (const connector of strange) {
++      expect(await othersOfVendor(txOf('google_ads', ...strange), { id: null, connector })).toEqual(
++        [],
++      );
++    }
++  });
++});
++
++describe('after the commit', () => {
++  const TOKEN = markPlain('refresh');
++  /** What is left of a deleted connection whose box holds nothing that opens. */
++  const grant = (change: Partial<LeftGrant> = {}): LeftGrant => ({
++    row: {
++      id: newId(),
++      tenantId: newId(),
++      connector: 'google_social',
++      host: 'mybusiness.googleapis.com',
++      settings: {},
++      secretBox: { v: 1, iv: TOKEN } as never,
++      secretNames: ['oauthRefreshToken'],
++    } as unknown as LeftGrant['row'],
++    isRenewing: false,
++    word: 'after_commit',
++    others: [],
++    ...change,
++  });
++  const dbOf = (read: () => Promise<unknown>) =>
++    ({ tenantId: newId(), read: vi.fn(read) }) as unknown as TenantDb;
++
++  it('nothing is asked when it was kept, has to end by hand, or was never there', async () => {
++    const db = dbOf(async () => []);
++    for (const word of ['kept', 'by_hand', 'none'] as const) {
++      const left = grant({ word, others: ['google_ads'], isRenewing: true });
++      expect(await endGrant(db, left)).toEqual({ outcome: word, others: ['google_ads'] });
++    }
++    expect(db.read).not.toHaveBeenCalled();
++    expect(log).not.toHaveBeenCalled();
++  });
++
++  it('another sign-in that came in between keeps it', async () => {
++    const db = dbOf(async () => ['google_ads']);
++    expect(await endGrant(db, grant())).toEqual({ outcome: 'kept', others: ['google_ads'] });
++  });
++
++  it('it never throws, and what went wrong stands in the log without a token', async () => {
++    const broken = dbOf(async () => {
++      throw new Error(`the database is gone ${TOKEN}`);
++    });
++    expect((await endGrant(broken, grant())).outcome).toBe('revoke_failed');
++    // The box does not open.
++    const outcome = (
++      await endGrant(
++        dbOf(async () => []),
++        grant(),
++      )
++    ).outcome;
++    expect(outcome).toBe('secrets_unavailable');
++    expect(log.mock.calls.map(([line]: unknown[]) => line)).toEqual([
++      'connections.grant_left',
++      'connections.grant_left',
++    ]);
++    expect(JSON.stringify(log.mock.calls)).not.toContain(TOKEN);
++  });
++});
++
++describe('who may', () => {
++  const actor = { userId: newId(), staffId: null, requestId: 'r' };
++  class Reached extends Error {}
++  const reached = async () => {
++    throw new Reached();
++  };
++  const db = { tenantId: newId(), read: reached, write: reached } as unknown as TenantDb;
++  const INPUTS = [{ channelId: newId(), rev: 1 }, { connectionId: newId() }];
++
++  it('nobody without `customize`, and nothing is read before', async () => {
++    for (const input of INPUTS) {
++      const weak = callerOf({ db, actor }, { isAdmin: false });
++      await expect(remove(weak, input)).rejects.toThrow(ForbiddenError);
++      const off = callerOf({ db, actor }, { features: FEATURES.filter((f) => f !== 'posts.core') });
++      await expect(remove(off, input)).rejects.toThrow(ForbiddenError);
++    }
++  });
++
++  it("the network's own feature is not asked for", async () => {
++    const features = ['connectors.core', 'posts.core'];
++    const caller = callerOf({ db, actor }, { features });
++    await expect(remove(caller, INPUTS[0] as never)).rejects.not.toThrow(ForbiddenError);
++  });
++
++  it('an id that is none is not found', async () => {
++    const caller = callerOf({ db, actor });
++    for (const id of ['', 'x', `${newId()} `]) {
++      await expect(remove(caller, { channelId: id, rev: 1 })).rejects.toThrow(PostNotFoundError);
++      await expect(remove(caller, { connectionId: id })).rejects.toThrow(PostNotFoundError);
++      await expect(removePreview(db, id)).rejects.toThrow(PostNotFoundError);
++    }
++  });
++});
++
++// ---------------------------------------------------------------------------------------------
++// With the database
++// ---------------------------------------------------------------------------------------------
++
++describe('with the database', () => {
++  const LONG = 60_000;
++  const ROUNDS = 50;
++  let world: Networks;
++  let t: AdsTenant;
++  /** Token by token, the person at Google it belongs to; a revoke ends all of one person. */
++  const live = new Map<string, string>();
++  /** The person of each request to `/revoke`; null: the token was of nobody. */
++  const revokes: (string | null)[] = [];
++  /** The places Google lists. */
++  let places: string[] = [];
++  /** The Pages Meta lists. */
++  let pages: string[] = [];
++
++  const answerTo = (req: RecordedRequest): TestReply => {
++    if (req.path === '/revoke') {
++      const person = live.get(new URLSearchParams(req.body).get('token') ?? '') ?? null;
++      revokes.push(person);
++      for (const [token, owner] of live) if (owner === person) live.delete(token);
++      return reply(200);
++    }
++    if (req.path === '/v1/accounts') {
++      const token = (req.headers.authorization ?? '').replace('Bearer ', '');
++      if (!live.has(token)) return reply(401, { error: { code: 401, status: 'UNAUTHENTICATED' } });
++      return reply(200, { accounts: [{ name: 'accounts/1' }] });
++    }
++    if (req.path.endsWith('/locations')) {
++      const metadata = { hasVoiceOfMerchant: true };
++      return reply(200, { locations: places.map((name) => ({ name, title: name, metadata })) });
++    }
++    if (req.path.endsWith('/me/permissions')) {
++      const names = [...META_NEEDS.facebook.must, ...META_NEEDS.facebook.wanted];
++      const data = names.map((permission) => ({ permission, status: 'granted' }));
++      return reply(200, { data });
++    }
++    if (req.path.endsWith('/me/accounts')) {
++      const tasks = ['CREATE_CONTENT', 'MANAGE'];
++      return reply(200, { data: pages.map((id) => ({ id, name: `Page ${id}`, tasks })) });
++    }
++    return reply(200, { data: [] });
++  };
++
++  beforeAll(async () => {
++    world = await startNetworks();
++  }, LONG);
++  beforeEach(async () => {
++    world.reset();
++    world.onApi = answerTo;
++    setEgressForTests(world.gate());
++    live.clear();
++    revokes.length = 0;
++    places = [];
++    pages = [];
++    t = await postTenant();
++  });
++  afterAll(async () => {
++    setEgressForTests(null);
++    await world?.close();
++  });
++
++  // ---------- what there is ----------
++
++  /** A connection, signed in by this person; `person` null: nobody has signed in. */
++  async function signedIn(
++    connector: string,
++    { person = 'anna' as string | null, tenant = t, isDisabled = false } = {},
++  ): Promise<string> {
++    const connectionId = newId();
++    const features = [getConnector(connector)?.feature ?? ''];
++    const key = `r_${connectionId.replaceAll('-', '').slice(-12)}`;
++    const { db, actor } = tenant;
++    const made = { id: connectionId, key, name: 'Sign-in', connector, settings: {} };
++    await createConnection(db, actor, made, { features });
++    if (person !== null) {
++      const tokens = { access: markPlain('access'), refresh: markPlain('refresh') };
++      await putTokens(tenant, connectionId, { ...tokens, endsInMs: HOUR });
++      live.set(tokens.access, person).set(tokens.refresh, person);
++    }
++    if (isDisabled) {
++      await updateConnection(db, actor, {
++        id: connectionId,
++        expectedVersion: 1,
++        status: 'disabled',
++      });
++    }
++    return connectionId;
++  }
++  let last = 0;
++  const newPlace = (): Account => {
++    last += 1;
++    return { ...PLACE, externalId: `locations/${last}`, parentExternalId: 'accounts/1' };
++  };
++  /** The channel of a place at Google on a sign-in of its own. */
++  async function placeOn(person = 'anna', status = 'active') {
++    const connectionId = await signedIn('google_social', { person });
++    const account = newPlace();
++    const channelId = await plantChannel(t, account, connectionId, status);
++    return { connectionId, channelId, externalId: account.externalId };
++  }
++
++  const channelRow = async (id: string, tenant = t) => {
++    const [row] = await inTenant(tenant, 'select * from tenant.post_channels where id = $1::uuid', [
++      id,
++    ]);
++    if (row === undefined) throw new Error('no channel');
++    return row;
++  };
++  const connectionIds = async (connector = 'google_social') =>
++    (
++      await inTenant(
++        t,
++        `select id::text from tenant.integration_connections
++          where tenant_id = $1::uuid and connector = $2 order by id`,
++        [t.tenantId, connector],
++      )
++    ).map((row) => String(row.id));
++  /** Whether anything of a sign-in is left: its row with the box, or its OAuth state. */
++  const isThere = async (id: string): Promise<boolean> => {
++    const [row, oauth] = [await readConnection(t.db, id), await readOAuthStatus(t.db, id)];
++    if ((row === null) !== (oauth === null) && row === null) throw new Error('half of it is left');
++    return row !== null;
++  };
++  /** Sign-ins and channels of a company, for "unchanged". */
++  const signInsOf = async (tenant = t) => {
++    const { integration_connections, integration_oauth, post_channels } = await rowsOf(tenant);
++    return { integration_connections, integration_oauth, post_channels };
++  };
++  const auditOf = async (id: string) =>
++    (
++      await inTenant(
++        t,
++        `select a.action, a.detail from ${AUDIT_LOG_SOURCE} a
++          where a.tenant_id = $1::uuid and a.object_id = $2 order by a.at, a.id`,
++        [t.tenantId, id],
++      )
++    ).map(({ action, detail }) => ({ action, detail }));
++  const removalOf = async (id: string) =>
++    (await auditOf(id)).filter(({ action }) => action === 'connection.remove');
++  const eventsOf = async (topic: string) =>
++    (
++      await inTenant(
++        t,
++        `select o.payload from ${OUTBOX_SOURCE} o where o.tenant_id = $1::uuid and o.topic = $2`,
++        [t.tenantId, topic],
++      )
++    ).map((row) => row.payload);
++
++  const removing = async (channelId: string, rev?: number): Promise<RemoveAnswer> =>
++    remove(callerOf(t), { channelId, rev: rev ?? Number((await channelRow(channelId)).version) });
++  const takingAway = (connectionId: string, tenant = t) =>
++    remove(callerOf(tenant), { connectionId });
++  const adding = (
++    connectionId: string,
++    externalId: string,
++    network: 'google_business' | 'facebook' = 'google_business',
++  ): Promise<AddAnswer> => add(t.db, { actor: t.actor, connectionId, network, externalId });
++
++  /** Channels that are active on a connection that is not there. */
++  const orphans = () =>
++    inTenant(
++      t,
++      `select p.id from tenant.post_channels p
++        where p.tenant_id = $1::uuid and p.status = 'active' and not exists (
++          select 1 from tenant.integration_connections c
++           where c.tenant_id = p.tenant_id and c.id = p.connection_id)`,
++      [t.tenantId],
++    );
++  /** For the next round of a race. */
++  const forgetAll = async () => {
++    for (const table of ['post_channels', 'integration_oauth', 'integration_connections']) {
++      await inTenant(t, `delete from tenant.${table} where tenant_id = $1::uuid`, [t.tenantId]);
++    }
++    revokes.length = 0;
++  };
++  /** The answers of what ran at once; an error is one of these alone, never a deadlock (40P01). */
++  async function atOnce(...acts: Promise<unknown>[]): Promise<unknown[]> {
++    return (await Promise.allSettled(acts)).map((one) => {
++      if (one.status === 'fulfilled') return one.value;
++      const { name = '' } = one.reason as Error;
++      if (!['PostNotFoundError', 'ConnectionNotFoundError', 'PostConflictError'].includes(name)) {
++        throw one.reason;
++      }
++      return name;
++    });
++  }
++  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
++
++  // ---------- the channel ----------
++
++  it.each(['active', 'paused', 'sign_in_again'])(
++    'from %s: removed, with its automatic, its consent and its comments gone and its branches kept',
++    async (status) => {
++      const { connectionId, channelId } = await placeOn('anna', status);
++      const branch = newId();
++      await changeChannel(
++        t,
++        channelId,
++        `automatic = true, consent_by = '${newId()}', consent_at = now(), consent_text_rev = 3,
++         comments = true, comments_wanted = true, org_unit_ids = array['${branch}']::uuid[]`,
++      );
++      const offs: string[] = [];
++      onAutomaticOff.push(async (_tx, channel) => {
++        offs.push(channel.channelId);
++      });
++      expect(await removing(channelId.toUpperCase(), 1)).toEqual({
++        kind: 'removed',
++        signIn: 'gone',
++        revoke: 'ok',
++        place: null,
++      });
++      expect(await channelRow(channelId)).toMatchObject({
++        status: 'removed',
++        version: 2,
++        connection_id: null,
++        automatic: false,
++        consent_by: null,
++        consent_at: null,
++        consent_text_rev: null,
++        comments: false,
++        comments_wanted: false,
++      });
++      const [units] = await inTenant(
++        t,
++        'select org_unit_ids::text[] as ids from tenant.post_channels where id = $1::uuid',
++        [channelId],
++      );
++      expect(units?.ids).toEqual([branch]);
++      expect(turned).toEqual([
++        { channelId, from: status, to: 'removed', connectionId, reason: 'removed' },
++      ]);
++      expect(offs).toEqual([channelId]);
++      const [row, ...more] = await auditOf(channelId);
++      expect(more).toEqual([]);
++      expect(row).toMatchObject({
++        action: 'posts.channel.remove',
++        detail: { connectionId, signIn: 'gone', revoke: 'after_commit' },
++      });
++      expect(await eventsOf('posts.channel.removed')).toEqual([{ channelId }]);
++      expect(await eventsOf('posts.channel.lost')).toEqual([]);
++      expect(await removalOf(connectionId)).toHaveLength(1);
++      expect(await eventsOf('connection.remove')).toEqual([{ connectionId }]);
++    },
++  );
++
++  it('twice: the same answer, and nothing happens a second time', async () => {
++    const meta = await signedIn('meta_social');
++    const [page, profile] = [
++      await plantChannel(t, PAGE, meta),
++      await plantChannel(t, PROFILE, meta),
++    ];
++    for (const id of [page, profile]) {
++      const first = await removing(id, 1);
++      const before = [await rowsOf(t), turned.length, world.api.length];
++      for (const rev of [1, 2]) expect(await removing(id, rev)).toEqual(first);
++      expect([await rowsOf(t), turned.length, world.api.length]).toEqual(before);
++    }
++    // Our revoke has no row that says how it ended, so the second answer names the place.
++    const { channelId } = await placeOn();
++    expect(await removing(channelId, 1)).toMatchObject({ revoke: 'ok', place: null });
++    expect(await removing(channelId, 1)).toMatchObject({
++      kind: 'removed',
++      signIn: 'gone',
++      revoke: 'after_commit',
++      place: { url: GOOGLE },
++    });
++    expect(revokes).toEqual(['anna']);
++  });
++
++  it('two presses at once: one removal', async () => {
++    const { channelId } = await placeOn();
++    const answers = await Promise.all([removing(channelId, 1), removing(channelId, 1)]);
++    for (const answer of answers) expect(answer).toMatchObject({ kind: 'removed', signIn: 'gone' });
++    expect(await auditOf(channelId)).toHaveLength(1);
++    expect(revokes).toHaveLength(1);
++  });
++
++  it('an old `rev`, an unknown channel, one of another company: refused, nothing changes', async () => {
++    const { channelId } = await placeOn();
++    const other = await postTenant();
++    const theirs = await signedIn('google_social', { tenant: other });
++    const theirChannel = await plantChannel(other, PLACE, theirs);
++    const before = [await signInsOf(), await signInsOf(other)];
++    await expect(removing(channelId, 2)).rejects.toThrow(PostConflictError);
++    for (const id of [newId(), theirChannel]) {
++      await expect(removing(id, 1)).rejects.toThrow(PostNotFoundError);
++      await expect(removePreview(t.db, id)).rejects.toThrow(PostNotFoundError);
++    }
++    expect([await signInsOf(), await signInsOf(other)]).toEqual(before);
++    expect(revokes).toEqual([]);
++  });
++
++  it('a hook that throws: the channel, its sign-in and the grant stay', async () => {
++    const { connectionId, channelId } = await placeOn();
++    const before = await signInsOf();
++    onAutomaticOff.push(async () => {
++      throw new Error('the hook failed');
++    });
++    await expect(removing(channelId)).rejects.toThrow('the hook failed');
++    // The same through the page of the connections: the vendor is asked after the commit.
++    onChannelDown.push(async () => {
++      throw new Error('the hook failed');
++    });
++    await expect(removeAndRevoke(t.db, t.actor, connectionId)).rejects.toThrow('the hook failed');
++    expect(await signInsOf()).toEqual(before);
++    expect(revokes).toEqual([]);
++  });
++
++  it('after staff switched the network off: removed, and only the revoke leaves', async () => {
++    const { channelId } = await placeOn();
++    staff.off = ['google_business'];
++    expect((await removePreview(t.db, channelId)).signIn).toBe('gone');
++    expect(world.reached()).toEqual([0, 0]);
++    expect(await removing(channelId)).toMatchObject({ kind: 'removed', revoke: 'ok' });
++    expect(world.api.map((req) => req.path)).toEqual(['/revoke']);
++  });
++
++  // ---------- a sign-in of advertising ----------
++
++  it('the only channel on a reused sign-in of advertising: that one stays, and still works', async () => {
++    const ads = await signedIn('meta_ads');
++    const channelId = await plantChannel(t, PAGE, ads);
++    const before = await signInsOf();
++    const kept = { signIn: 'kept', revoke: null, place: null };
++    expect(await removePreview(t.db, channelId)).toMatchObject(kept);
++    expect(await removing(channelId)).toEqual({ kind: 'removed', signIn: 'kept' });
++    const after = await signInsOf();
++    expect(after.integration_connections).toBe(before.integration_connections);
++    expect(after.integration_oauth).toBe(before.integration_oauth);
++    expect(await removalOf(ads)).toEqual([]);
++    expect(await sendWire(inputFor(t, adsRowOf('meta', ads)))).toMatchObject({
++      kind: 'answered',
++      response: { status: 200 },
++    });
++  });
++
++  it('two channels on one sign-in: the secrets go with the second', async () => {
++    const connectionId = await signedIn('meta_social');
++    const [page, profile] = [
++      await plantChannel(t, PAGE, connectionId),
++      await plantChannel(t, PROFILE, connectionId, 'paused'),
++    ];
++    const { integration_connections: boxes } = await signInsOf();
++    expect((await removePreview(t.db, page)).signIn).toBe('kept');
++    expect(await removing(page)).toEqual({ kind: 'removed', signIn: 'kept' });
++    expect((await signInsOf()).integration_connections).toBe(boxes);
++    expect(await removing(profile)).toMatchObject({ signIn: 'gone', revoke: 'by_hand' });
++    expect(await isThere(connectionId)).toBe(false);
++  });
++
++  // ---------- a channel that changes its sign-in ----------
++
++  it('a channel goes to a new sign-in: the old one is gone, and its grant is kept', async () => {
++    const { connectionId: old, channelId, externalId } = await placeOn();
++    const next = await signedIn('google_social');
++    places = [externalId];
++    expect(await adding(next, externalId)).toEqual({
++      kind: 'added',
++      channelId,
++      status: 'active',
++      isNew: false,
++      before: {
++        signIn: 'gone',
++        revoke: 'kept',
++        place: expect.objectContaining({ url: GOOGLE, alsoEnds: ['google_social'] }),
++      },
++    });
++    expect(await isThere(old)).toBe(false);
++    expect(await connectionIds()).toEqual([next]);
++    expect(revokes).toEqual([]);
++    expect(await removalOf(old)).toEqual([
++      {
++        action: 'connection.remove',
++        detail: { key: expect.any(String), connector: 'google_social', revoke: 'kept' },
++      },
++    ]);
++    expect(await removing(channelId)).toMatchObject({ signIn: 'gone', revoke: 'ok' });
++    expect(await connectionIds()).toEqual([]);
++    expect(revokes).toEqual(['anna']);
++  });
++
++  it('the old one stays when another channel is on it, or when it is of advertising', async () => {
++    const { connectionId: old, externalId } = await placeOn();
++    await plantChannel(t, newPlace(), old, 'sign_in_again');
++    const next = await signedIn('google_social');
++    places = [externalId];
++    expect(await adding(next, externalId)).not.toHaveProperty('before');
++    expect(await isThere(old)).toBe(true);
++
++    const ads = await signedIn('meta_ads');
++    await plantChannel(t, PAGE, ads);
++    const own = await signedIn('meta_social');
++    pages = [PAGE.externalId];
++    expect(await adding(own, PAGE.externalId, 'facebook')).not.toHaveProperty('before');
++    expect(await isThere(ads)).toBe(true);
++    // And back to it: the own one goes.
++    expect(await adding(ads, PAGE.externalId, 'facebook')).toMatchObject({
++      before: { revoke: 'by_hand', place: { vendor: 'meta', alsoEnds: ['meta_ads'] } },
++    });
++    expect([await isThere(own), await isThere(ads)]).toEqual([false, true]);
++  });
++
++  it('a channel that got another connection between the look and the locks: begun anew', async () => {
++    const { connectionId: first, channelId, externalId } = await placeOn();
++    const [second, third] = [await signedIn('google_social'), await signedIn('google_social')];
++    places = [externalId];
++    let isDone = false;
++    setPostSeamsForTests({
++      beforeAnswer: async () => {
++        if (isDone) return;
++        isDone = true;
++        // It keeps status and version, so nothing but the connection shows it.
++        await changeChannel(t, channelId, `connection_id = '${second}'`);
++      },
++    });
++    expect(await adding(third, externalId)).toMatchObject({ kind: 'added' });
++    expect((await channelRow(channelId)).connection_id).toBe(third);
++    // The one it was on in the end is gone; the first was never this change's to take.
++    expect(await connectionIds()).toEqual([first, third].sort());
++  });
++
++  // ---------- a sign-in without a channel ----------
++
++  it('a sign-in without a channel, finished or not: gone', async () => {
++    const [signed, untouched] = [
++      await signedIn('google_social'),
++      await signedIn('google_social', { person: null }),
++    ];
++    // The other one is there, and somebody may be signing in on it.
++    expect(await takingAway(signed.toUpperCase())).toMatchObject({ revoke: 'kept' });
++    expect(await takingAway(untouched)).toEqual({
++      kind: 'removed',
++      signIn: 'gone',
++      revoke: 'none',
++      place: null,
++    });
++    expect(await connectionIds()).toEqual([]);
++    expect(revokes).toEqual([]);
++    const alone = await signedIn('google_social');
++    expect(await takingAway(alone)).toMatchObject({ revoke: 'ok' });
++    expect(revokes).toEqual(['anna']);
++    expect((await removalOf(alone)).map(({ detail }) => detail)).toEqual([
++      { key: expect.any(String), connector: 'google_social', revoke: 'after_commit' },
++    ]);
++    await expect(takingAway(alone)).rejects.toThrow(PostNotFoundError);
++  });
++
++  it('one in use is refused; one of another module or company is not found; all unchanged', async () => {
++    const { connectionId } = await placeOn('anna', 'paused');
++    const [ads, calendar] = [await signedIn('meta_ads'), await signedIn('google_calendar')];
++    const other = await postTenant();
++    const theirs = await signedIn('google_social', { tenant: other });
++    const before = [await signInsOf(), await signInsOf(other)];
++    expect(await takingAway(connectionId)).toEqual({ kind: 'refused', reason: 'in_use' });
++    for (const id of [ads, calendar, theirs, newId()]) {
++      await expect(takingAway(id)).rejects.toThrow(PostNotFoundError);
++    }
++    expect([await signInsOf(), await signInsOf(other)]).toEqual(before);
++    expect(revokes).toEqual([]);
++  });
++
++  // ---------- the grant ----------
++
++  const NEIGHBOURS: [name: string, connector: string, isDisabled?: boolean][] = [
++    ['google_ads', 'google_ads'],
++    ['google_calendar', 'google_calendar'],
++    ['google_sheets, which has no revoke address', 'google_sheets'],
++    ['a connector that is new here', 'google_business'],
++    ['a second one of posting', 'google_social'],
++    ['a disabled one', 'google_ads', true],
++  ];
++  it.each(NEIGHBOURS)(
++    'beside %s: no revoke, whichever of the two is removed',
++    async (_name, connector, isDisabled = false) => {
++      const { channelId } = await placeOn();
++      const beside = await signedIn(connector, { isDisabled });
++      const tokens = live.size;
++      expect(await removePreview(t.db, channelId)).toMatchObject({
++        revoke: 'kept',
++        place: { url: GOOGLE, alsoEnds: [connector], warning: expect.any(String) },
++      });
++      expect(await removing(channelId)).toMatchObject({
++        revoke: 'kept',
++        place: { url: GOOGLE, alsoEnds: [connector] },
++      });
++      expect(await isThere(beside)).toBe(true);
++
++      const again = await placeOn();
++      await removeAndRevoke(t.db, t.actor, beside);
++      // Google Sheets and TADQ's have nothing of their own to be asked.
++      const hasRevoke = getConnector(connector)?.oauth?.revokeUrl !== undefined;
++      expect((await removalOf(beside))[0]?.detail).toMatchObject({
++        revoke: hasRevoke ? 'kept' : 'none',
++      });
++      expect(await isThere(again.connectionId)).toBe(true);
++      expect((await channelRow(again.channelId)).status).toBe('active');
++      expect(revokes).toEqual([]);
++      expect(live.size).toBe(tokens + 2);
++    },
++  );
++
++  it('alone, and beside one of another vendor: one revoke', async () => {
++    const { channelId } = await placeOn();
++    expect(await removePreview(t.db, channelId)).toMatchObject({
++      signIn: 'gone',
++      revoke: 'after_commit',
++      place: { url: GOOGLE, alsoEnds: [], warning: null },
++      plannedPosts: null,
++      comments: null,
++    });
++    expect(await removing(channelId)).toMatchObject({ revoke: 'ok', place: null });
++    expect(revokes).toEqual(['anna']);
++
++    await signedIn('linkedin_ads', { person: 'berta' });
++    const second = await placeOn('carl');
++    // Through the page of the connections as well.
++    await removeAndRevoke(t.db, t.actor, second.connectionId.toUpperCase());
++    expect(revokes).toEqual(['anna', 'carl']);
++    expect((await channelRow(second.channelId)).status).toBe('sign_in_again');
++    expect((await removalOf(second.connectionId))[0]?.detail).toMatchObject({
++      revoke: 'after_commit',
++    });
++  });
++
++  it('google_ads beside google_calendar, without posting: one revoke, as before (TPO1-F1 is open)', async () => {
++    const [ads, calendar] = [await signedIn('google_ads'), await signedIn('google_calendar')];
++    await removeAndRevoke(t.db, t.actor, calendar);
++    expect(revokes).toEqual(['anna']);
++    expect((await removalOf(calendar))[0]?.detail).toMatchObject({ revoke: 'ok' });
++    expect(await isThere(ads)).toBe(true);
++  });
++
++  it('another sign-in that comes between the commit and the request keeps the grant', async () => {
++    const { channelId } = await placeOn();
++    const gate = world.gate();
++    // The second look, right before the request, is the first read after the commit.
++    const read = t.db.read.bind(t.db);
++    let isSecond = false;
++    vi.spyOn(t.db, 'read').mockImplementation(async (fn) => {
++      if (!isSecond && (await connectionIds()).length === 0) {
++        isSecond = true;
++        await signedIn('google_ads');
++      }
++      return read(fn);
++    });
++    setEgressForTests(gate);
++    expect(await removing(channelId, 1)).toMatchObject({
++      revoke: 'kept',
++      place: { url: GOOGLE, alsoEnds: ['google_ads'] },
++    });
++    expect(isSecond).toBe(true);
++    expect(revokes).toEqual([]);
++  });
++
++  it.each([
++    ['meta_social', PAGE, 'meta_ads', 'meta'],
++    [
++      'linkedin_social',
++      { network: 'linkedin', externalId: 'urn:li:organization:7', parentExternalId: null },
++      'linkedin_ads',
++      'linkedin',
++    ],
++  ] as const)('%s: no revoke of ours, the place in words', async (own, account, ads, vendor) => {
++    for (const beside of [[], [ads]]) {
++      for (const connector of beside) await signedIn(connector);
++      const channelId = await plantChannel(t, account, await signedIn(own));
++      const place = endPlace(own, beside);
++      expect(place).toMatchObject({ vendor, url: null });
++      expect(await removePreview(t.db, channelId)).toMatchObject({ revoke: 'by_hand', place });
++      expect(await removing(channelId)).toEqual({
++        kind: 'removed',
++        signIn: 'gone',
++        revoke: 'by_hand',
++        place,
++      });
++    }
++    expect(world.reached()).toEqual([0, 0]);
++  });
++
++  it.each([
++    ['times out', 'timeout'],
++    ['cannot be reached', 'connect_failed'],
++  ] as const)('the vendor %s: the removal stands, and the place is named', async (_name, code) => {
++    const { connectionId, channelId } = await placeOn();
++    const gate = world.gate();
++    setEgressForTests({
++      check: (url, policy) => gate.check(url, policy),
++      request: async (req, policy) => {
++        if (req.url.endsWith('/revoke')) throw new EgressError(code);
++        return gate.request(req, policy);
++      },
++    });
++    expect(await removing(channelId)).toMatchObject({ revoke: code, place: { url: GOOGLE } });
++    expect(await isThere(connectionId)).toBe(false);
++    expect((await channelRow(channelId)).status).toBe('removed');
++    expect(log).toHaveBeenCalledWith('connections.grant_left', {
++      tenantId: t.tenantId,
++      connectionId,
++      connector: 'google_social',
++      outcome: code,
++    });
++  });
++
++  it('a renewal is on its way: asked for all the same, and never `ok`', async () => {
++    const { connectionId, channelId } = await placeOn();
++    expect(await claimRefreshLease(t.db, t.actor, connectionId, googleSocial)).not.toBeNull();
++    expect(await removing(channelId)).toMatchObject({
++      revoke: 'renewing',
++      place: { url: GOOGLE },
++    });
++    expect(revokes).toEqual(['anna']);
++    // A lease that ran out is none.
++    const later = await placeOn();
++    await claimRefreshLease(t.db, t.actor, later.connectionId, googleSocial);
++    await inTenant(
++      t,
++      `update tenant.integration_oauth set refresh_lease_until = now() - interval '1 second'
++        where connection_id = $1::uuid`,
++      [later.connectionId],
++    );
++    expect(await removing(later.channelId)).toMatchObject({ revoke: 'ok', place: null });
++  });
++
++  it(
++    'killed between the commit and the revoke: the audit says that it was still to come',
++    async () => {
++      const connectionId = await signedIn('google_social');
++      const root = fileURLToPath(new URL('../../../../', import.meta.url));
++      const file = fileURLToPath(new URL('./remove-child.ts', import.meta.url));
++      const given = JSON.stringify({ tenantId: t.tenantId, connectionId, actor: t.actor });
++      const child = spawn(process.execPath, ['--import', 'tsx', file, given], {
++        cwd: root,
++        env: { ...process.env, TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json') },
++        stdio: ['ignore', 'pipe', 'pipe'],
++      });
++      let text = '';
++      for (const stream of [child.stdout, child.stderr]) {
++        stream.on('data', (chunk: Buffer) => {
++          text += chunk.toString('utf8');
++        });
++      }
++      const signal = await new Promise((resolve) => child.once('close', (_code, s) => resolve(s)));
++      expect(signal, text).toBe('SIGKILL');
++      expect(await isThere(connectionId)).toBe(false);
++      expect((await removalOf(connectionId)).map(({ detail }) => detail)).toEqual([
++        { key: expect.any(String), connector: 'google_social', revoke: 'after_commit' },
++      ]);
++    },
++    LONG,
++  );
++
++  it('no token stands in an audit row, an event, an answer or the log', async () => {
++    const { channelId } = await placeOn();
++    const tokens = [...live.keys()];
++    const answer = await removing(channelId);
++    const { audit_log, outbox } = await rowsOf(t);
++    const logged = await auditOf(channelId);
++    const all = JSON.stringify([answer, audit_log, outbox, logged, log.mock.calls]);
++    for (const token of tokens) expect(all).not.toContain(token);
++  });
++
++  // ---------- at once ----------
++
++  describe(`at once, ${ROUNDS} times`, () => {
++    it(
++      'the last channel removed and a second one added: never active without a connection, no kept one revoked',
++      async () => {
++        for (let round = 0; round < ROUNDS; round += 1) {
++          await forgetAll();
++          const { connectionId, channelId } = await placeOn(`person ${round}`);
++          const { externalId } = newPlace();
++          places = [externalId];
++          const going: Promise<unknown>[] = [];
++          // Both changes begin together; every third time one of them has a small start.
++          setPostSeamsForTests({
++            beforeAnswer: async () => {
++              if (going.length > 0) return;
++              const wait = round % 3 === 1 ? 4 : 0;
++              going.push(pause(wait).then(() => atOnce(removing(channelId, 1))));
++              if (round % 3 === 2) await pause(4);
++            },
++          });
++          const added = await adding(connectionId, externalId);
++          await Promise.all(going);
++          expect(going).toHaveLength(1);
++          expect(await orphans()).toEqual([]);
++          const isKept = await isThere(connectionId);
++          expect(added.kind).toBe(isKept ? 'added' : 'refused');
++          expect(revokes).toEqual(isKept ? [] : [`person ${round}`]);
++        }
++      },
++      2 * LONG,
++    );
++
++    it(
++      'a channel goes from one sign-in to another while either is removed: no deadlock, no orphan',
++      async () => {
++        /** How each is taken away: by its channel, as a sign-in, and on the page of the connections. */
++        const ways: ((from: string, to: string, channelId: string) => Promise<unknown>)[] = [
++          (from) => takingAway(from),
++          (_from, to) => takingAway(to),
++          (from) => removeConnection(t.db, t.actor, from),
++          (_from, to) => removeConnection(t.db, t.actor, to),
++          (_from, _to, channelId) => removing(channelId, 1),
++        ];
++        for (let round = 0; round < ROUNDS; round += 1) {
++          await forgetAll();
++          const { connectionId: from, channelId, externalId } = await placeOn();
++          const to = await signedIn('google_social');
++          places = [externalId];
++          const going: Promise<unknown>[] = [];
++          setPostSeamsForTests({
++            beforeAnswer: async () => {
++              if (going.length > 0) return;
++              const way = ways[round % ways.length] as (typeof ways)[number];
++              going.push(atOnce(way(from, to, channelId)));
++              if (round % 2 === 1) await pause(3);
++            },
++          });
++          await atOnce(adding(to, externalId));
++          await Promise.all(going);
++          expect(going).toHaveLength(1);
++          expect(await orphans()).toEqual([]);
++        }
++      },
++      2 * LONG,
++    );
++
++    it(
++      'a channel goes to two others at once: one of the two is left, and nothing else',
++      async () => {
++        for (let round = 0; round < ROUNDS; round += 1) {
++          await forgetAll();
++          const { channelId, externalId } = await placeOn();
++          const [two, three] = [await signedIn('google_social'), await signedIn('google_social')];
++          places = [externalId];
++          const answers = await atOnce(adding(two, externalId), adding(three, externalId));
++          for (const answer of answers) expect(answer).toMatchObject({ kind: 'added' });
++          const { connection_id } = await channelRow(channelId);
++          expect([two, three]).toContain(connection_id);
++          expect(await connectionIds()).toEqual([connection_id]);
++        }
++      },
++      2 * LONG,
++    );
++  });
++
++  it('every connector whose sign-in posting uses is one this file has looked at', () => {
++    const all = NETWORKS.flatMap((network) => connectorsOf(network));
++    expect([...new Set(all)].sort()).toEqual([
++      'google_social',
++      'linkedin_social',
++      'meta_ads',
++      'meta_social',
++    ]);
++  });
++});
+diff --git a/packages/server/test/posts/reuse.test.ts b/packages/server/test/posts/reuse.test.ts
+new file mode 100644
+index 0000000000..af6b715d41
+--- /dev/null
++++ b/packages/server/test/posts/reuse.test.ts
+@@ -0,0 +1,248 @@
++// Which sign-ins of advertising a company can post with (TPO1S08b, autobuild/SPEC.md Q58.105, design part
++// 58, 7.3, "Reuse"): the network says what was granted, and nothing we stored does.
++//
++// The first half needs no database: a stand-in answers for the door. In the second the sign-ins and the
++// door are real, and Meta is ours.
++import type { TenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import type { TestReply } from '@erp/egress/testing';
++import type { Network } from '@erp/posts';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { updateConnection } from '../../src/connectors/index.ts';
++import { META_NEEDS } from '../../src/posts/channels/needs.ts';
++import { usableConnections } from '../../src/posts/channels/reuse.ts';
++import { add } from '../../src/posts/channels/store.ts';
++import { type AdsTenant, putTokens, reply } from '../advertising/transport/support.ts';
++import {
++  HOUR,
++  inTenant,
++  type Networks,
++  postTenant,
++  rowsOf,
++  signInTo,
++  startNetworks,
++  stubPosts,
++} from './support.ts';
++
++/** Stands in front of the door; null: the real one. */
++const door = vi.hoisted(() => ({ answer: null as ((input: unknown) => unknown) | null }));
++vi.mock('../../src/posts/transport.ts', async (importOriginal) => {
++  const real = await importOriginal<typeof import('../../src/posts/transport.ts')>();
++  const sendForSignIn = async (db: TenantDb, input: Parameters<typeof real.sendForSignIn>[1]) =>
++    door.answer === null ? real.sendForSignIn(db, input) : door.answer(input);
++  return { ...real, sendForSignIn };
++});
++/** Every request gets its slot at once: pacing has tests of its own. */
++vi.mock('../../src/connectors/send/pacing.ts', async (importOriginal) => ({
++  ...(await importOriginal<typeof import('../../src/connectors/send/pacing.ts')>()),
++  takeSlot: async () => ({ ok: true, streak: 0, platformStreak: 0 }),
++}));
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++beforeEach(() => {
++  stubPosts();
++  vi.stubEnv('POSTS_FAKE', '');
++  vi.spyOn(console, 'error').mockImplementation(() => {});
++});
++afterEach(() => {
++  door.answer = null;
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++});
++
++const FACEBOOK = META_NEEDS.facebook.must;
++const INSTAGRAM = META_NEEDS.instagram.must;
++const granted = (names: readonly string[], declined: readonly string[] = []) => ({
++  data: [
++    ...names.map((permission) => ({ permission, status: 'granted' })),
++    ...declined.map((permission) => ({ permission, status: 'declined' })),
++  ],
++});
++
++/** What Meta says, and for which networks the sign-in is offered then. */
++const CASES: [name: string, status: number, body: unknown, offered: Network[]][] = [
++  ['everything', 200, granted([...FACEBOOK, ...INSTAGRAM]), ['facebook', 'instagram']],
++  ['what Facebook needs', 200, granted(FACEBOOK), ['facebook']],
++  ['what Instagram needs', 200, granted(INSTAGRAM), ['instagram']],
++  ['one of Facebook is missing', 200, granted([...FACEBOOK.slice(1), ...INSTAGRAM]), ['instagram']],
++  [
++    'one of Facebook was declined',
++    200,
++    granted([...FACEBOOK.slice(1), ...INSTAGRAM], FACEBOOK.slice(0, 1)),
++    ['instagram'],
++  ],
++  ['nothing was granted', 200, { data: [] }, []],
++  ['an answer without a list', 200, {}, []],
++  ['no JSON', 200, '<html>', []],
++  ['the question is refused', 400, { error: { code: 100, message: 'No' } }, []],
++  ['a fault', 500, { error: { code: 2, message: 'Later' } }, []],
++];
++
++// ---------------------------------------------------------------------------------------------
++// Without a database
++// ---------------------------------------------------------------------------------------------
++
++describe('what the network says decides', () => {
++  const actor = { userId: newId(), staffId: null, requestId: 'r' };
++  const row = { id: newId(), connector: 'meta_ads', name: 'Our advertising' };
++  const dbOf = (rows: unknown[]) => {
++    const query = vi.fn(async (_sql: string, _params?: unknown[]) => rows);
++    const read = async (fn: (tx: unknown) => unknown) => fn({ tenantId: newId(), query });
++    return { db: { tenantId: newId(), read } as unknown as TenantDb, query };
++  };
++
++  it.each(CASES)('%s', async (_, status, body, offered) => {
++    const bytes = new TextEncoder().encode(typeof body === 'string' ? body : JSON.stringify(body));
++    const response = { status, headers: {}, body: bytes };
++    const error = status < 400 ? null : { class: 'refused', code: 'invalid', retryAfterMs: null };
++    door.answer = () => ({ kind: 'answered', response, error, tokenSince: new Date() });
++    for (const network of ['facebook', 'instagram'] as const) {
++      const usable = await usableConnections(dbOf([row]).db, { actor, network });
++      const mine = { connectionId: row.id, connector: 'meta_ads', name: 'Our advertising' };
++      expect(usable).toEqual(offered.includes(network) ? [mine] : []);
++    }
++  });
++
++  it.each([
++    { kind: 'lost', code: 'timeout' },
++    { kind: 'not_sent', reason: 'feature_off' },
++    { kind: 'not_sent', reason: 'sign_in_again' },
++    { kind: 'not_sent', reason: 'paced' },
++  ])('no answer ($kind $reason $code): not offered', async (said) => {
++    door.answer = () => said;
++    expect(await usableConnections(dbOf([row]).db, { actor, network: 'facebook' })).toEqual([]);
++  });
++
++  it('the other networks reuse nothing, and nobody is asked', async () => {
++    const { db, query } = dbOf([row]);
++    door.answer = () => {
++      throw new Error('asked');
++    };
++    for (const network of ['linkedin', 'google_business', 'tiktok', 'x', 'youtube'] as const) {
++      expect(await usableConnections(db, { actor, network })).toEqual([]);
++    }
++    expect(query).not.toHaveBeenCalled();
++  });
++});
++
++// ---------------------------------------------------------------------------------------------
++// With the database
++// ---------------------------------------------------------------------------------------------
++
++describe('with the database', () => {
++  let world: Networks;
++  let t: AdsTenant;
++  /** The answer to the question about permissions. */
++  let rights: TestReply;
++
++  beforeAll(async () => {
++    world = await startNetworks();
++  }, 60_000);
++  beforeEach(async () => {
++    world.reset();
++    rights = reply(200, granted([...FACEBOOK, ...INSTAGRAM]));
++    world.onApi = (req) => {
++      if (req.path.endsWith('/me/permissions')) return rights;
++      if (!req.path.endsWith('/me/accounts')) return reply(200);
++      const tasks = ['CREATE_CONTENT', 'MANAGE'];
++      return reply(200, { data: [{ id: '4711', name: 'A page', tasks }] });
++    };
++    setEgressForTests(world.gate());
++    t = await postTenant();
++  });
++  afterAll(async () => {
++    setEgressForTests(null);
++    await world?.close();
++  });
++
++  const usable = async (network: Network, tenant = t) =>
++    (await usableConnections(tenant.db, { actor: tenant.actor, network })).map(
++      (one) => one.connectionId,
++    );
++  /** A sign-in of advertising whose row says these scopes. */
++  const signedIn = async (scopes: string[], tenant = t) => {
++    const signIn = await signInTo(tenant, 'meta_ads', null);
++    await putTokens(tenant, signIn.connectionId, { access: signIn.access, endsInMs: HOUR, scopes });
++    return signIn.connectionId;
++  };
++
++  it.each(CASES)('Meta says: %s', async (_, status, body, offered) => {
++    const id = await signedIn([]);
++    rights = reply(status, body);
++    const before = await rowsOf(t);
++    for (const network of ['facebook', 'instagram'] as const) {
++      expect(await usable(network)).toEqual(offered.includes(network) ? [id] : []);
++    }
++    // It is an offer: nothing is written, whatever the answer.
++    const { integration_connections, integration_oauth, post_channels } = await rowsOf(t);
++    expect(integration_connections).toBe(before.integration_connections);
++    expect(integration_oauth).toBe(before.integration_oauth);
++    expect(post_channels).toBe(before.post_channels);
++  });
++
++  it('the stored scopes prove nothing: full and one missing there, empty and all there', async () => {
++    const full = await signedIn([...FACEBOOK, ...INSTAGRAM]);
++    rights = reply(200, granted(FACEBOOK.slice(1)));
++    expect(await usable('facebook')).toEqual([]);
++    rights = reply(200, granted(FACEBOOK));
++    const empty = await signedIn([]);
++    expect(await usable('facebook')).toEqual([full, empty]);
++  });
++
++  it('only what is active, signed in, not refused, of advertising and of this company', async () => {
++    const good = await signedIn([]);
++    const other = await postTenant();
++    await signedIn([], other);
++    await signInTo(t, 'meta_ads', 'never');
++    await signInTo(t, 'meta_social', null);
++    const { db, actor } = t;
++    await updateConnection(db, actor, {
++      id: await signedIn([]),
++      expectedVersion: 1,
++      status: 'disabled',
++    });
++    await inTenant(
++      t,
++      `update tenant.integration_oauth
++          set refresh_failed_at = now(), refresh_failed_code = 'oauth_invalid_grant'
++        where connection_id = $1::uuid`,
++      [await signedIn([])],
++    );
++    world.api.length = 0;
++    expect(await usable('facebook')).toEqual([good]);
++    expect(world.api).toHaveLength(1);
++  });
++
++  it('nothing without the feature of advertising, and Meta is not asked', async () => {
++    const off = await postTenant({ 'advertising.meta': false });
++    await signedIn([], off);
++    world.api.length = 0;
++    expect(await usable('facebook', off)).toEqual([]);
++    expect(world.api).toEqual([]);
++  });
++
++  it('`add` asks again: an offer that is no longer true adds nothing', async () => {
++    const connectionId = await signedIn([]);
++    expect(await usable('facebook')).toEqual([connectionId]);
++    const adding = () =>
++      add(t.db, { actor: t.actor, connectionId, network: 'facebook', externalId: '4711' });
++    rights = reply(200, granted(FACEBOOK.slice(1)));
++    expect(await adding()).toEqual({ kind: 'refused', reason: 'permission_missing' });
++    rights = reply(200, granted(FACEBOOK));
++    const box = async () => (await rowsOf(t)).integration_connections;
++    const before = await box();
++    expect(await adding()).toMatchObject({ kind: 'added', status: 'active' });
++    // Nothing is copied into another box, and nothing was made beside it.
++    expect(await box()).toBe(before);
++  });
++});
+
+base-commit: dc76568216d5071f91ad771a58958a6dfc54ff04
+-- 
+2.43.0
+
+
+From c346c04b8ed21a74ca41d5f4d8b4e80674b15b0b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 15:38:46 +0000
+Subject: [PATCH 2/2] TPO1S08b: review
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S08b.review.md         |  51 +++++++
+ packages/server/src/posts/channels/answer.ts |  12 +-
+ packages/server/src/posts/channels/store.ts  |  46 +++---
+ packages/server/src/posts/locales/en.json    |   2 +-
+ packages/server/test/posts/channels.test.ts  |  31 +++-
+ packages/server/test/posts/remove.test.ts    | 151 ++++++++++++++++++-
+ 6 files changed, 265 insertions(+), 28 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S08b.review.md
+
+diff --git a/autobuild/reports/TPO1S08b.review.md b/autobuild/reports/TPO1S08b.review.md
+new file mode 100644
+index 0000000000..2afb31c90a
+--- /dev/null
++++ b/autobuild/reports/TPO1S08b.review.md
+@@ -0,0 +1,51 @@
++# TPO1S08b, review
++
++Verify: not run, the gate's commands of this step one after another instead of side by side, `remove.test.ts`, `reuse.test.ts`, `channels.test.ts` and `connect.test.ts` in `packages/server/test/posts` by themselves, 15 further test files that touch the connectors' store or a revoke, and after the last change `remove.test.ts` and `node tools/verify.mjs --only lint` again
++
++Second half, with PostgreSQL:
++
++- The four files of the step: all passed at the first run (90 and 130 cases), with no repair of code or SQL.
++- The gate's long test command: **the first run was red**, 16 of 8,512 cases in four files (`advertising/funds/dodges`, `connectors/account-oauth`, `connectors/account`, `isolation/oauth`): 15 ran into the limit of 5 seconds, one measures its own time. The four files then passed alone, twice (249), and the whole command passed on a second run: 131 files, 8,512 cases. Other work was running on the machine at times; that it caused the red run was not proven. No limit was raised.
++- Typecheck, lint and check: exit 0. The 15 further files (tables, import schedules, export, data sources, inbox, intake, account hosts, `vitest-projects`): 942 passed.
++- **The build commit passes alone; no patch is needed.** Its own versions of the four files ran five times in a tree of their own: four times 215 passed. Once 6 failed, 5 at the limit of 5 seconds and one that counted a revoke the case before it had left running, while another track's tests ran on the machine. The rest of the gate was run on the finished tree only. The repair of `add` and the stricter case stay together in the review.
++- **Races of 50 rounds**: six now, 4 to 9 seconds each, the whole file 49 seconds. Both orders were counted in a throw-away copy. Two races had known one order only, or nearly, so one side now gets a small start in turn. After that both orders occur in all of them; where a channel moves while its old sign-in is removed on the page of the connections, that could not be told apart from the outcome.
++- **Planted faults**, one at a time, against `remove.test.ts`. Caught: channels not counted; paused ones not counted; the vendor asked inside the change; no second look; no look under the lock; the lease ignored; the channel's connection not read again in `add`; advertising's taken as our own; `kept` for `google_ads` beside `google_calendar`; the consent left; `elsewhere` taken once only. **Not caught at first: the connections locked in the order given.** No case had two channels that change their sign-ins with each other. Added (finding 5), and it catches it.
++
++## Found and changed
++
++1. **Medium: a press on `add` was refused although nothing was wrong.** This is what the changed case "one account by two sign-ins at once is one channel" hid. `add` gave up with `moved` whenever the channel named another connection than the one it had locked, and `moved` is taken once only. So with three presses at once: the first makes the channel on C1, the second and the third (both on C2) meet that as their first `moved`, one of them takes the channel to C2, and the other, whose own sign-in the channel now stands on, meets a second `moved` and answers `not_answered`: "the network did not answer", which is untrue. Now a changed connection alone is a word of its own, `elsewhere`. Then only the change begins anew, at most 20 times as in `remove`, and the network is not asked again, because its answer still holds. A channel that was turned meanwhile is `moved` as before.
++   Files: `posts/channels/answer.ts`, `posts/channels/store.ts`. Tests: a case in `channels.test.ts` without a database has run (with the word taken out it fails), and "a channel that goes from hand to hand ..." in `remove.test.ts`.
++2. **The changed case itself**: that a press can be refused is what the brief demands: C1 goes with its last channel, so a press on C1 that comes later has no sign-in. But the case allowed the refusal for every press, and `not_answered` too. It now allows only `sign_in_again`, and only on the sign-in that is gone; every press on the one that stays must be `added`.
++3. **Small: Meta's warning could be untrue.** With a second sign-in for posts and no advertising it said that advertising stops, and nothing of the other sign-in. It now says that everything the company connected there with the app stops, advertising too (`posts/locales/en.json`).
++4. Added: the vendor is asked when everything is committed and the channel's row can be locked by somebody else; the last two channels of a sign-in removed at once, 50 times (gone with one of them, one revoke); two sign-ins of one vendor removed at once, 50 times (no revoke while the other one is there).
++5. **A gap in the tests: nothing proved the order of the locks.** Added: two channels change their sign-ins with each other, 50 times, both changes let go together: no deadlock, one press `added`, the other `sign_in_again`, one sign-in left.
++
++## Read and attacked
++
++- **Something in use is deleted**: whoever writes `post_channels.connection_id` holds the connection's row `for key share` first (`lockSignIn`), which waits for `for update`; `register.ts` and `down.ts` only take it out. The count is a statement of its own after the lock, at read committed, so it sees what was committed while it waited. `meta_ads` is kept by its connector, never by a count. Connectors of posting have no operation, so no workflow, import or calendar can hang on one.
++- **Lock order**: connections by id, `integration_oauth`, the company's lock, the channel, then the old sign-in's `integration_oauth`. Nobody else can hold that last row, since everyone who takes it locks its connection first. No circle found with a refused renewal, a removal, a disabling, `connect`, `pause`, `set` or `tellEndsSoon`.
++- **A revoke that hits another one**: other connections of the vendor are looked for under the lock and right before the request, whatever their status. Two removed at once: the revoke only leaves from the one that saw the other gone.
++- **A request under a lock**: none; `endSignIn` and `endGrant` run after `commitChange` has answered.
++- **Killed between commit and revoke**: rows are gone, the audit row says `after_commit`; a second press on a removed channel names the place from it.
++- **SQL**: columns, casts, `returning`, the three checks of 5808 and the check on active channels compared with 5802 and 5808; the audit is read through its one source with the tenant.
++- **`usableConnections`**: judges with the function `add` judges with; a refused, empty, unreadable or missing answer offers nothing, and nothing is written.
++
++## The builder's deviations
++
++- `connections.remove` on a connection of posting revokes after the commit: right. It settles the open point of S08, and its audit row says less, not something untrue.
++- Two audit rows, one about the channel and one about the sign-in: right, the second is about another object.
++- `before` in the answer of `add`: right, else a grant would live on unnoticed.
++- Files outside "Owns": each needed.
++
++The report claims neither TPO1-F1 nor TPO1-F2 as repaired. Frozen files changed: none. Files of the `protect` list changed: none. Copied files: none.
++
++Deviations: `posts/channels/answer.ts` is outside "Owns"; the word `elsewhere` can only be told there (DECISIONS).
++
++Open points: a second press on `remove({ connectionId })` is "not found", so when the process died between commit and revoke, or the answer was lost, nobody hears of the place there; the audit row has it. A removed channel does answer it.
++Open points: somebody is signing in on a connection while it is taken away: his finish ends in `connection_missing`, the new token is thrown away and its grant lives on; the removal can even have said `ok`. Only the finish (`connectors/oauth/callback.ts`) can know it, which is not this step's. So it was before, but `add` now takes sign-ins away that nobody chose to remove.
++Open points: the builder's other open points were looked at and stand as he describes them.
++For Fable: the finish of a sign-in whose connection is gone (the open point above): should it revoke the token it holds, by the same rule, or name the place in its message?
++For Fable: `add` begins anew up to 20 times on one answer of the network. Its age has no limit of its own; it is held only against the sign-in, and the channel's status and version.
++For the live check: none beyond the builder's.
++Plan changes needed: TPO1S15: the page names the place before a sign-in without a channel is taken away, since a second press answers "not found" (first open point).
++Plan changes needed: TPO1S13: after `sign_in_again` from `add` the sign-in can be gone, not only expired, so the page reads the list anew.
+diff --git a/packages/server/src/posts/channels/answer.ts b/packages/server/src/posts/channels/answer.ts
+index ed5e754633..2d703ca65e 100644
+--- a/packages/server/src/posts/channels/answer.ts
++++ b/packages/server/src/posts/channels/answer.ts
+@@ -20,6 +20,8 @@
+ // clears `refresh_failed_at` does. A renewal that is only paused leaves that column null.
+ // `moved`: the channel is no longer what it was before the first question, so this answer makes nothing
+ // active.
++// `elsewhere`: only the connection of the channel is another one than its caller locked (`putChannel`). The
++// answer still holds, so nobody has to be asked again.
+ import { type Actor, type Change, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
+ import type { AccountFacts, Network } from '@erp/posts';
+ import { countChannels, lockPostLimit } from '../limits.ts';
+@@ -212,7 +214,7 @@ export async function askNetwork(
+ // ---------------------------------------------------------------------------------------------
+ 
+ /** Why an answer was not written; thrown inside the change, so that nothing of it stays. */
+-export type Unwritten = 'stale' | 'moved' | 'sign_in_again' | 'channels_limit';
++export type Unwritten = 'stale' | 'moved' | 'elsewhere' | 'sign_in_again' | 'channels_limit';
+ 
+ class NotWritten extends Error {
+   constructor(readonly why: Unwritten) {
+@@ -420,7 +422,7 @@ function isAsBefore({ before }: Asked, row: ChannelRow | undefined): boolean {
+  * `asked` was asked with the `externalId` of the account. A paused channel stays `paused`; every other one
+  * becomes `active`. `newId` is the id of a new row, and `limit` how many channels the company may have.
+  * `from`: the connection the caller has locked to take the channel off it, null for none; when the channel
+- * names another one under its lock, the answer is `moved`.
++ * names another one under its lock, and nothing else happened to it, the answer is `elsewhere`.
+  */
+ export async function putChannel(
+   tx: TenantWriteTx,
+@@ -443,9 +445,11 @@ export async function putChannel(
+       where network = $1 and external_id = $2 for update`,
+     [asked.network, account.externalId],
+   );
++  if (!isAsBefore(asked, row)) throw new NotWritten('moved');
+   // Another connection raises no `version`, so it is compared by itself.
+-  const isElsewhere = from !== undefined && (row?.connection_id ?? null) !== from;
+-  if (isElsewhere || !isAsBefore(asked, row)) throw new NotWritten('moved');
++  if (from !== undefined && (row?.connection_id ?? null) !== from) {
++    throw new NotWritten('elsewhere');
++  }
+   const isCounted = row !== undefined && row.status !== 'removed';
+   if (!isCounted && (await countChannels(tx)) >= limit) throw new NotWritten('channels_limit');
+   if (row !== undefined) {
+diff --git a/packages/server/src/posts/channels/store.ts b/packages/server/src/posts/channels/store.ts
+index 91d443202d..66dc70467c 100644
+--- a/packages/server/src/posts/channels/store.ts
++++ b/packages/server/src/posts/channels/store.ts
+@@ -4,7 +4,7 @@
+ // procedures (TPO1S13) ask for the right; the door asks for the features and the staff switch.
+ //
+ // After `stale` or `moved` (see `answer.ts`) both ask once more, with everything read anew. A second time
+-// counts as not answered, and a person presses again.
++// counts as not answered, and a person presses again. After `elsewhere` only the change begins anew.
+ import type { Actor, TenantDb } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { NETWORKS, type Network } from '@erp/posts';
+@@ -71,6 +71,9 @@ const ADD_MEMBERS: ReadonlySet<string> = new Set([
+   'externalId',
+ ]);
+ 
++/** How often a change begins anew because another press gave the channel its connection first. */
++const LOOKS = 20;
++
+ /** The connection an account's channel names now; null: none, or there is no channel. */
+ async function connectionOf(
+   db: TenantDb,
+@@ -113,23 +116,30 @@ export async function add(db: TenantDb, input: AddChannel): Promise<AddAnswer> {
+     const { account } = verdict;
+     const limit = await postLimit(db.tenantId, 'posts.channels');
+     const id = asked.before[0]?.id ?? newId();
+-    const from = await connectionOf(db, network, externalId);
+-    const isMoving = from !== null && from !== connection.id;
+-    const result = await commitAnswer<Put>(db, {
+-      actor,
+-      action: 'posts.channel.add',
+-      object: { kind: 'post_channel', id },
+-      apply: async (tx) => {
+-        const locked = await lockConnections(tx, isMoving ? [from, connection.id] : []);
+-        const put = await putChannel(tx, asked, account, { newId: id, limit, actor, from });
+-        if (!isMoving) return put;
+-        const taken: TakenSignIn = await takeUnused(tx, locked.get(from));
+-        await noteTaken(tx, actor, taken);
+-        return { ...put, taken };
+-      },
+-      audit: ({ status, isNew }) => ({ network, connectionId: connection.id, status, isNew }),
+-      events: () => [{ topic: 'posts.channel.added', payload: { channelId: id } }],
+-    });
++    const write = async () => {
++      const from = await connectionOf(db, network, externalId);
++      const isMoving = from !== null && from !== connection.id;
++      return commitAnswer<Put>(db, {
++        actor,
++        action: 'posts.channel.add',
++        object: { kind: 'post_channel', id },
++        apply: async (tx) => {
++          const locked = await lockConnections(tx, isMoving ? [from, connection.id] : []);
++          const put = await putChannel(tx, asked, account, { newId: id, limit, actor, from });
++          if (!isMoving) return put;
++          const taken: TakenSignIn = await takeUnused(tx, locked.get(from));
++          await noteTaken(tx, actor, taken);
++          return { ...put, taken };
++        },
++        audit: ({ status, isNew }) => ({ network, connectionId: connection.id, status, isNew }),
++        events: () => [{ topic: 'posts.channel.added', payload: { channelId: id } }],
++      });
++    };
++    let result = await write();
++    // Another press gave the channel its connection meanwhile: that is no fault of this one.
++    for (let left = LOOKS; left > 1 && 'why' in result && result.why === 'elsewhere'; left -= 1) {
++      result = await write();
++    }
+     if ('done' in result) {
+       const { channelId, status: now, isNew, taken = null } = result.done;
+       const status = now === 'paused' ? 'paused' : 'active';
+diff --git a/packages/server/src/posts/locales/en.json b/packages/server/src/posts/locales/en.json
+index a8de56be72..905697fc60 100644
+--- a/packages/server/src/posts/locales/en.json
++++ b/packages/server/src/posts/locales/en.json
+@@ -11,7 +11,7 @@
+     },
+     "meta": {
+       "where": "In the Business settings at Meta, open Integrations, then Connected apps, and remove this app.",
+-      "also": "Posts and advertising use the same app at Meta, so advertising on Facebook and Instagram stops too."
++      "also": "Posts and advertising use the same app at Meta, so everything your company connected there with it stops, advertising on Facebook and Instagram too."
+     },
+     "linkedin": {
+       "where": "In the privacy settings of the LinkedIn account that signed in, remove the access of this app.",
+diff --git a/packages/server/test/posts/channels.test.ts b/packages/server/test/posts/channels.test.ts
+index d4afc73532..11001c27b9 100644
+--- a/packages/server/test/posts/channels.test.ts
++++ b/packages/server/test/posts/channels.test.ts
+@@ -375,6 +375,29 @@ describe('whose answer it is', () => {
+     else await expect(written).rejects.toMatchObject({ why });
+   });
+ 
++  it('another connection alone is `elsewhere`, and a channel that was turned as well is `moved`', async () => {
++    const [id, first, second] = [newId(), newId(), newId()];
++    const { query } = signedInAt(at(10));
++    const change = { before: [{ id, externalId: '1', status: 'active' as const, version: 3 }] };
++    const said = async (from: string | null | undefined, version: number) => {
++      const row = { id, external_id: '1', name: 'A', facts: {}, connection_id: second };
++      const rows = [{ ...row, parent_external_id: null, status: 'active', version }];
++      const tx = {
++        tenantId: newId(),
++        query: async (sql: string) => (sql.includes('external_id = $2') ? rows : query(sql)),
++      } as unknown as TenantWriteTx;
++      const account = asked().accounts.get('1') as never;
++      const more = { newId: newId(), limit: 10, actor: { userId: null }, from };
++      return putChannel(tx, asked(change), account, more as never).then(
++        ({ status }) => status,
++        ({ why }) => why,
++      );
++    };
++    for (const from of [second, undefined]) expect(await said(from, 3)).toBe('active');
++    for (const from of [first, null]) expect(await said(from, 3)).toBe('elsewhere');
++    for (const from of [first, second]) expect(await said(from, 4)).toBe('moved');
++  });
++
+   it('nothing is written of a list that is not whole, nor of an account it does not allow', async () => {
+     const query = vi.fn();
+     const tx = { tenantId: newId(), query } as unknown as TenantWriteTx;
+@@ -805,10 +828,12 @@ describe('with the database', () => {
+       const rows = (await channels(a, 'facebook')).filter((one) => one.external_id === id);
+       expect(rows).toHaveLength(1);
+       expect(rows[0]).toMatchObject({ status: 'active', version: 1 });
+-      // The sign-in the channel was taken off is gone, so a press on that one can come too late.
+-      for (const answer of answers) {
++      // The sign-in the channel was taken off is gone, so a press on that one can come too late. No press
++      // on the one that stays is refused, however often the channel changed hands meanwhile.
++      for (const [index, answer] of answers.entries()) {
++        const isOnTheOneLeft = two[index % 2]?.connectionId === rows[0]?.connection_id;
+         if (answer.kind === 'added') expect(answer.channelId).toBe(rows[0]?.id);
+-        else expect(['sign_in_again', 'not_answered']).toContain(answer.reason);
++        else expect([isOnTheOneLeft, answer.reason]).toEqual([false, 'sign_in_again']);
+       }
+       expect(answers.filter((one) => one.kind === 'added' && one.isNew)).toHaveLength(1);
+       const signIn = await readOAuthStatus(a.db, String(rows[0]?.connection_id));
+diff --git a/packages/server/test/posts/remove.test.ts b/packages/server/test/posts/remove.test.ts
+index d55d98d805..1ec9c78e4e 100644
+--- a/packages/server/test/posts/remove.test.ts
++++ b/packages/server/test/posts/remove.test.ts
+@@ -799,6 +799,29 @@ describe('with the database', () => {
+     expect(await connectionIds()).toEqual([first, third].sort());
+   });
+ 
++  it('a channel that goes from hand to hand: the press is not refused, and Google is asked once', async () => {
++    const { channelId, externalId } = await placeOn();
++    const others = [await signedIn('google_social'), await signedIn('google_social')];
++    const mine = await signedIn('google_social');
++    places = [externalId];
++    let turns = 0;
++    setPostSeamsForTests({
++      beforeAnswer: async () => {
++        turns += 1;
++        if (turns > 5) return;
++        // The last time it is on this very sign-in already, as after a second press of the same person.
++        const next = turns === 5 ? mine : others[turns % 2];
++        await changeChannel(t, channelId, `connection_id = '${next}'`);
++      },
++    });
++    expect(await adding(mine, externalId)).toMatchObject({ kind: 'added', channelId });
++    expect(turns).toBe(6);
++    expect((await channelRow(channelId)).connection_id).toBe(mine);
++    expect(world.api.filter((req) => req.path.endsWith('/locations'))).toHaveLength(1);
++    // Nothing was taken by this change, so nothing of the others is gone.
++    expect(await connectionIds()).toEqual(expect.arrayContaining([...others, mine]));
++  });
++
+   // ---------- a sign-in without a channel ----------
+ 
+   it('a sign-in without a channel, finished or not: gone', async () => {
+@@ -981,6 +1004,35 @@ describe('with the database', () => {
+     });
+   });
+ 
++  it('the vendor is asked when everything is committed, and nothing is locked', async () => {
++    const seen: unknown[] = [];
++    let about = { connectionId: '', channelId: '' };
++    const gate = world.gate();
++    setEgressForTests({
++      check: (url, policy) => gate.check(url, policy),
++      request: async (req, policy) => {
++        if (req.url.endsWith('/revoke')) {
++          const [row] = await inTenant(
++            t,
++            'select status, connection_id from tenant.post_channels where id = $1::uuid for update nowait',
++            [about.channelId],
++          );
++          seen.push([await isThere(about.connectionId), row?.status, row?.connection_id]);
++        }
++        return gate.request(req, policy);
++      },
++    });
++    about = await placeOn();
++    await removing(about.channelId);
++    about = await placeOn();
++    await removeAndRevoke(t.db, t.actor, about.connectionId);
++    expect(seen).toEqual([
++      [false, 'removed', null],
++      [false, 'sign_in_again', null],
++    ]);
++    expect(revokes).toEqual(['anna', 'anna']);
++  });
++
+   it('a renewal is on its way: asked for all the same, and never `ok`', async () => {
+     const { connectionId, channelId } = await placeOn();
+     expect(await claimRefreshLease(t.db, t.actor, connectionId, googleSocial)).not.toBeNull();
+@@ -1093,8 +1145,10 @@ describe('with the database', () => {
+             beforeAnswer: async () => {
+               if (going.length > 0) return;
+               const way = ways[round % ways.length] as (typeof ways)[number];
+-              going.push(atOnce(way(from, to, channelId)));
+-              if (round % 2 === 1) await pause(3);
++              // Every third time one of them has a small start, so that each can be first.
++              const wait = round % 3 === 1 ? 6 : 0;
++              going.push(pause(wait).then(() => atOnce(way(from, to, channelId))));
++              if (round % 3 === 2) await pause(6);
+             },
+           });
+           await atOnce(adding(to, externalId));
+@@ -1106,6 +1160,99 @@ describe('with the database', () => {
+       2 * LONG,
+     );
+ 
++    it(
++      'the last two channels of a sign-in removed: it goes with one of them, and is revoked once',
++      async () => {
++        for (let round = 0; round < ROUNDS; round += 1) {
++          await forgetAll();
++          const { connectionId, channelId } = await placeOn();
++          const second = await plantChannel(t, newPlace(), connectionId, 'paused');
++          const answers = await atOnce(removing(channelId, 1), removing(second, 1));
++          const ends = answers.map((answer) => (answer as { signIn: string }).signIn);
++          expect(ends.sort()).toEqual(['gone', 'kept']);
++          expect(await connectionIds()).toEqual([]);
++          expect(revokes).toEqual(['anna']);
++        }
++      },
++      2 * LONG,
++    );
++
++    it(
++      'two sign-ins of one person removed: neither is revoked while the other is there',
++      async () => {
++        for (let round = 0; round < ROUNDS; round += 1) {
++          await forgetAll();
++          const one = await signedIn('google_social', { person: 'one' });
++          const two = await signedIn('google_ads', { person: 'two' });
++          /** Whose grant was ended, and which connections there were right before. */
++          const ended: [person: string | null | undefined, there: string[]][] = [];
++          const gate = world.gate();
++          setEgressForTests({
++            check: (url, policy) => gate.check(url, policy),
++            request: async (req, policy) => {
++              const isRevoke = req.url.endsWith('/revoke');
++              const there = isRevoke
++                ? [...(await connectionIds()), ...(await connectionIds('google_ads'))]
++                : [];
++              const answer = await gate.request(req, policy);
++              if (isRevoke) ended.push([revokes.at(-1), there]);
++              return answer;
++            },
++          });
++          // The second one looks more often before its change, so it mostly has a start.
++          const wait = (round % 4) * 5;
++          await atOnce(
++            pause(wait).then(() => takingAway(one)),
++            removeAndRevoke(t.db, t.actor, two),
++          );
++          expect([await isThere(one), await isThere(two)]).toEqual([false, false]);
++          // `google_ads` is asked about before its own row goes, posting's after.
++          expect(ended.length).toBeLessThan(2);
++          for (const [person, there] of ended) {
++            expect([person, there]).toEqual(person === 'one' ? ['one', []] : ['two', [two]]);
++          }
++        }
++      },
++      2 * LONG,
++    );
++
++    it(
++      'two channels change their sign-ins with each other: no deadlock, and one sign-in is left',
++      async () => {
++        for (let round = 0; round < ROUNDS; round += 1) {
++          await forgetAll();
++          const [one, two] = [await placeOn(), await placeOn()];
++          places = [one.externalId, two.externalId];
++          // Both changes begin when both have their answer, so each wants the two locks of the other.
++          let arrived = 0;
++          let open = () => {};
++          const both = new Promise<void>((resolve) => {
++            open = resolve;
++          });
++          setPostSeamsForTests({
++            beforeAnswer: async () => {
++              arrived += 1;
++              if (arrived === 2) open();
++              await both;
++            },
++          });
++          const answers = (await atOnce(
++            adding(two.connectionId, one.externalId),
++            adding(one.connectionId, two.externalId),
++          )) as AddAnswer[];
++          // Who comes first takes the other's sign-in away with the last channel on it.
++          const [first, second] = answers.toSorted((x, y) => x.kind.localeCompare(y.kind));
++          expect(first).toMatchObject({ kind: 'added', before: { revoke: 'kept' } });
++          expect(second).toEqual({ kind: 'refused', reason: 'sign_in_again' });
++          const isOne = answers[0]?.kind === 'added';
++          expect(await connectionIds()).toEqual([isOne ? two.connectionId : one.connectionId]);
++          expect(await orphans()).toEqual([]);
++          expect(revokes).toEqual([]);
++        }
++      },
++      2 * LONG,
++    );
++
+     it(
+       'a channel goes to two others at once: one of the two is left, and nothing else',
+       async () => {
+-- 
+2.43.0
+

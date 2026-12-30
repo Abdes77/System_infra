@@ -1,0 +1,2269 @@
+From 2e6e6e9cb3b1a410b5dafede3e41c818edf8fdd2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 13:01:33 +0000
+Subject: [PATCH 1/2] TPO1S08: build
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S08.md                  |  82 +++
+ packages/server/src/app.ts                    |   3 +
+ packages/server/src/connectors/down.ts        | 100 +++
+ packages/server/src/connectors/oauth/store.ts |  30 +-
+ packages/server/src/connectors/store.ts       |  23 +-
+ packages/server/src/jobs/index.ts             |   5 +-
+ packages/server/src/posts/channels/down.ts    | 111 +++
+ packages/server/src/posts/channels/set.ts     |  14 +-
+ packages/server/src/posts/register.ts         |  74 ++
+ packages/server/src/posts/seams.ts            |  11 +-
+ .../test/connectors/connection-down.test.ts   | 490 +++++++++++++
+ .../server/test/posts/channels-people.test.ts |  30 +-
+ packages/server/test/posts/down.test.ts       | 693 ++++++++++++++++++
+ .../test/request-path/one-reporter.test.ts    |  14 +
+ 14 files changed, 1652 insertions(+), 28 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S08.md
+ create mode 100644 packages/server/src/connectors/down.ts
+ create mode 100644 packages/server/src/posts/channels/down.ts
+ create mode 100644 packages/server/src/posts/register.ts
+ create mode 100644 packages/server/test/connectors/connection-down.test.ts
+ create mode 100644 packages/server/test/posts/down.test.ts
+
+diff --git a/autobuild/reports/TPO1S08.md b/autobuild/reports/TPO1S08.md
+new file mode 100644
+index 0000000000..210f5cceec
+--- /dev/null
++++ b/autobuild/reports/TPO1S08.md
+@@ -0,0 +1,82 @@
++STATUS: DONE
++
++The database runs this report calls owed were made in the review (TPO1S08.review.md): all green. The two client variables connection-down.test.ts needs, found there, are set in this commit.
++
++
++Verify: shared, not run by the builder
++
++First half: the code and all tests are written; what needs no database has run. No SQL of this step has met PostgreSQL yet, so no "Done when" item that names rows is proven.
++
++Built, in `packages/server/src/`:
++
++- `connectors/down.ts`: the list `onConnectionDown`, and `commitDown`, a `commitChange` whose `apply` gets the function that brings the connection down. `before` runs first, with no transaction open; `StartAgain` gives the change up and begins it once more from `before`; the log line `connections.down_unheard` when a connector of the feature `posts.core` goes down and nobody listens.
++- Its calls: `removeConnection`, `updateConnection` (from `active` to `disabled` only), `markRefreshFailed` (after `checkRefused`, only when the mark is new). `pauseRefresh` is untouched.
++- `posts/channels/down.ts`: `channelsDown` with the one table of moves, and the list `onChannelDown`.
++- `posts/register.ts`: `registerPosts()`, called by `registerServerJobs()` and `createApp`. A removed connection is taken out of every channel that names it, whatever its status.
++- `posts/channels/set.ts`: a pause goes through `channelsDown`. `posts/seams.ts`: the point `renewalHook`.
++
++## Owed (the second half)
++
++- The gate's commands: `pnpm test` with the folders and files of this step's check in `autobuild/plan.json`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
++- First of all the cases "with the database" of `connection-down.test.ts` and `down.test.ts` (both in the table below), the two changed or added cases under "pause" in `channels-people.test.ts`, and `one-reporter.test.ts` whole.
++- Faults planted one at a time, to see that a case catches each: the hook in `pauseRefresh` too; no look at `turned`; one channel turned of two; no `connection_id = null`; `paused` turned by a loss; no lock of the channels; no `StartAgain`; members read inside the change; `registerPosts` left out of either entry.
++- The gate also looks for `^Verify: exit 0, in parts`: that line is the session's, and the count baseline too.
++
++## Done when, and what shows it
++
++| Item | Case | State |
++| --- | --- | --- |
++| each way a connection goes, both channels, once, B untouched | `down.test.ts`: "$name: both its channels, once each" (removed, disabled, refused in the job, refused in a call) | owed |
++| a paused renewal turns nothing, asks no hook, reads no member | "that is only paused turns nothing ..."; `connection-down.test.ts`: "what is no loss is not heard" | owed |
++| marked after a day, marked again, healed, lost anew | "marked after a day, marked again, healed ..."; "a mark after a day of refusals ..." | owed |
++| LinkedIn's sentence for a dead token | "LinkedIn's sentence for a dead token turns at once ..." | owed |
++| the table of moves | "from %s to %s" (12 pairs) | owed |
++| lost, paused, a sign-in that lists the page, `test` | `channels-people.test.ts`: "lost, then paused: a new sign-in ..." | owed |
++| a dead connection removed | "a removed connection is named by no channel ..." | owed |
++| a connection no channel names | "a connection no channel names: nothing is written ..." | owed |
++| the actor in the audit row | the first row of this table | owed |
++| one connection in the pool | "... with one connection left in the pool of the database" (nine of ten held, and a control that an eleventh waits) | owed |
++| `before` with no transaction open | `connection-down.test.ts`: "is prepared before it, with no change open ..." | passed on a pretended change; the real ones owed |
++| a channel added in between | "... while a channel is added to it: turned too"; "a hook that missed something starts it once more ..." | the second passed; the first owed |
++| a hook that throws | "..., and a hook throws: nothing is changed"; "..., and a hook throws: the connection is as it was" | owed |
++| both real entries have the hook | `one-reporter.test.ts`: "what the worker and the app call at their start ..." | passed |
++| without it the log line | "a connection of posting's own and nobody listens: one line ..." | passed |
++| two at once: one event a channel | "two at once: one event a channel" (3 pairs) | owed |
++| no name, address or text of a network | "nothing that was written or logged holds a text of a network" | owed |
++| advertising's and the connectors' suites pass unedited | none of them was edited | owed |
++
++## Commands run
++
++All with `nice -n 19`, a throw-away vitest config outside the repository, no global set-up, one worker, every database address at a dead port, files named one by one.
++
++- `connection-down.test.ts`, `down.test.ts` and `one-reporter.test.ts`, the parts without a database: 19 passed, 51 left out.
++- `channels-people.test.ts`, `connect.test.ts` and `channels.test.ts`, the parts without a database: 77 passed, 106 left out.
++- `packages/server/test/connectors/send/importers.test.ts` and `packages/server/test/posts/expiry-writers.test.ts`: 374 passed. `tools/test/vitest-projects.test.ts`: 90 passed (it needs the folder `.tmp`, which a fresh work tree does not have).
++- `tsc --noEmit` in `packages/server`: exit 0. The four test files, which the package does not type-check, with a private tsconfig: one error, `TestTenant` in an import of `one-reporter.test.ts` that this step did not write.
++- `biome check` on the changed files: exit 0.
++- 30 scripts of `tools/checks` one by one (among them `no-crm-code`, `imports`, `literal-text`, `db-access`, `frozen`, `log-tables`): exit 0. Not run: the others of `tools/checks/index.json`.
++- No request left the machine, and no database was reached.
++
++Searched and used (rules 14 and 15): nothing generic is built here. Reused: `commitChange`, `writeAuditEntry`, `writeEvent`, the list form of `onAutomaticOff`.
++
++No file of the `protect` list and no frozen contract was changed.
++
++Deviations: a pause and a removal have the audit row of their own change and no second one from `channelsDown`; a loss has its own, `posts.channel.lost` (DECISIONS).
++Deviations: `apply` gets one member more than the brief names, `mayStartAgain`; the second time a hook goes on with what it has (DECISIONS).
++Deviations: `channelsDown` locks the channels in the order of their ids and then updates them, in two statements in place of one `update ... returning`: the order of the locks and the status before the move are known only so.
++Deviations: the parameter `tell` is in the signature with the type `null` alone, and `before` reads the active channels only. TPO1S08c gives both their content.
++Deviations: `lockLeased` in connectors/oauth/store.ts answers the connector's key too, for the log line.
++Deviations: outside "Owns": two cases in `packages/server/test/posts/channels-people.test.ts` (a pause is heard once; lost, then paused), because the caller of `pause` is built there.
++
++Skipped: none
++
++Open points: everything under "Owed".
++Open points: `updateConnection` can also drop the tokens (another host, another client of the connection's own). No connector posting uses has a host or a client of its own to change, so no channel can be on such a connection; the hook is not called there.
++Open points: `channels.test.ts` and `channels-people.test.ts` remove connections without `registerPosts`, as a process without posting would; what they say of a channel after a removal is not what the product does now.
++For Fable: is there a process that removes, disables or renews a connection and calls neither `createApp` nor `registerServerJobs`? Searched in the packages, apps and tools: none found. The staff side renews and removes none.
++For Fable: `takeBack` in posts/channels/connect.ts deletes a connection by itself, past the hook. It does so only when no channel names it, whatever the status, under the lock of that connection.
++For the live check: none
++Plan changes needed: TPO1S08c: `before` and `turn` stand in `packages/server/src/posts/register.ts`; widen the type of `tell` in `ChannelsDown`, read the people in `before`, and answer `{ told }` from `turn`. In `markRefreshFailed` the answer of `await down(...)` is `{ told }`, right above the notice.
++Plan changes needed: TPO1S08b: `channelsDown` clears `connection_id` for `removed` and writes no audit row for it: the change of `remove` is that row. In `removeConnection` the hook runs after both deletes. A change that deletes a connection by itself has to go through `commitDown` (`connectors/down.ts`) unless no channel names it.
++Plan changes needed: TPO1S09: a lost account is `channelsDown(tx, { target: { channelId }, to: 'sign_in_again', reason: 'account_missing', actor, tell })`; for a dead sign-in only `target: { connectionId }` is typed. `reason` has to be a code (`[a-z][a-z0-9_]{0,59}`), else a `TypeError`.
++Plan changes needed: TPO1S09b: `renewalHook` in `postSeams` takes `(tx, down)` and answers `{ told }`; `async () => ({ told: false })` is the fault `renewal-not-heard`.
+diff --git a/packages/server/src/app.ts b/packages/server/src/app.ts
+index b4402a97e0..0b3b834ce4 100644
+--- a/packages/server/src/app.ts
++++ b/packages/server/src/app.ts
+@@ -73,6 +73,7 @@ import {
+   type WorkspaceOption,
+   workspaceAlias,
+ } from './middleware/workspace.ts';
++import { registerPosts } from './posts/register.ts';
+ import { procedures } from './procedures/index.ts';
+ import { mountAuditExport } from './routes/audit-export.ts';
+ import { INBOX_WIDGET_MESSAGES_PATH, INBOX_WIDGET_SESSION_PATH } from './routes/inbox-widget.ts';
+@@ -206,6 +207,8 @@ function appAuth(
+ }
+ 
+ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
++  // A connection removed or disabled by a request takes the channels of posting down with it.
++  registerPosts();
+   const app = new Hono<AppEnv>();
+   const router = deps.router ?? (procedures as unknown as Router<never, RequestContext>);
+   const report = deps.reportError ?? reportError;
+diff --git a/packages/server/src/connectors/down.ts b/packages/server/src/connectors/down.ts
+new file mode 100644
+index 0000000000..4a813bc353
+--- /dev/null
++++ b/packages/server/src/connectors/down.ts
+@@ -0,0 +1,100 @@
++// What hangs on a connection that goes down (track TPO1, design part 58, 7.3): a list, because this folder
++// imports nothing of the modules that build on it. A connection goes down when it is removed, disabled, or
++// its renewal is marked as refused; a renewal that is only paused is no loss.
++//
++// - `before` runs before the change, with no transaction open, and reads what `apply` needs.
++// - `apply` runs inside that change, after the connection's own rows: the lock order is the connection, its
++//   `integration_oauth` row, then what hangs on it. It opens no second connection to the company's
++//   database: the change may last 5 seconds, and the pool of a database of its own has 3. When it throws,
++//   the change fails and the connection stays as it was.
++import { type Actor, type Change, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
++import { getConnector } from './registry.ts';
++
++export const CONNECTION_REMOVED = 'connection_removed';
++export const CONNECTION_DISABLED = 'connection_disabled';
++
++export interface ConnectionDown {
++  /** In lower case. */
++  connectionId: string;
++  /** One of the two words above, else our code of the refused renewal; never the vendor's own. */
++  why: string;
++  actor: Actor;
++  /** What `before` of the same hook answered. */
++  prepared: unknown;
++  /** Whether a `StartAgain` is still taken; the second time the hook goes on with what it has. */
++  mayStartAgain: boolean;
++}
++
++export interface ConnectionDownHook {
++  before(db: TenantDb, about: { connectionId: string }): Promise<unknown>;
++  /** `told`: the people concerned were told in this change. */
++  apply(tx: TenantWriteTx, down: ConnectionDown): Promise<{ told: boolean }>;
++}
++
++/** Filled once in each process, where it starts (`posts/register.ts`). */
++export const onConnectionDown: ConnectionDownHook[] = [];
++
++/** Thrown by `apply` when `before` has missed something: the change starts once more, from `before`. */
++export class StartAgain extends Error {
++  constructor() {
++    super('something was added to the connection meanwhile');
++    this.name = 'StartAgain';
++  }
++}
++
++/** To be called after the connection's own rows; `connector` is the key of its row. */
++type BringDown = (connector: string, why: string) => Promise<{ told: boolean }>;
++
++/**
++ * `commitChange` for a change in which a connection may go down: its `apply` gets the function that brings
++ * it down. The object of the change is the connection. `isExpected`: whether it looks so beforehand; when
++ * the change finds otherwise, it starts once more with everything prepared.
++ */
++export async function commitDown<T>(
++  db: TenantDb,
++  given: Omit<Change<T>, 'apply'> & {
++    isExpected: boolean;
++    apply: (tx: TenantWriteTx, down: BringDown) => Promise<T>;
++  },
++): Promise<T> {
++  const { isExpected, ...change } = given;
++  const { actor, object } = change;
++  const connectionId = object.id;
++  for (let again = false; ; again = true) {
++    const ready: { hook: ConnectionDownHook; prepared: unknown }[] = [];
++    const isReady = isExpected || again;
++    if (isReady) {
++      for (const hook of onConnectionDown) {
++        ready.push({ hook, prepared: await hook.before(db, { connectionId }) });
++      }
++    }
++    const unheard: { connector: string; why: string }[] = [];
++    const bringDown = async (tx: TenantWriteTx, connector: string, why: string) => {
++      if (!isReady) throw new StartAgain();
++      // Posting's own connectors are known by their feature.
++      if (ready.length === 0 && getConnector(connector)?.feature === 'posts.core') {
++        unheard.push({ connector, why });
++      }
++      let told = false;
++      for (const { hook, prepared } of ready) {
++        const down = { connectionId, why, actor, prepared, mayStartAgain: !again };
++        if ((await hook.apply(tx, down)).told) told = true;
++      }
++      return { told };
++    };
++    try {
++      const done = await commitChange(db, {
++        ...change,
++        apply: (tx) => change.apply(tx, (connector, why) => bringDown(tx, connector, why)),
++      });
++      // This process never called `registerPosts`: channels on the connection may still be active.
++      for (const { connector, why } of unheard) {
++        const { tenantId } = db;
++        console.error('connections.down_unheard', { tenantId, connectionId, connector, why });
++      }
++      return done;
++    } catch (error) {
++      if (again || !(error instanceof StartAgain)) throw error;
++    }
++  }
++}
+diff --git a/packages/server/src/connectors/oauth/store.ts b/packages/server/src/connectors/oauth/store.ts
+index 52c50ab5e0..7fa9d65a1a 100644
+--- a/packages/server/src/connectors/oauth/store.ts
++++ b/packages/server/src/connectors/oauth/store.ts
+@@ -29,6 +29,7 @@ import { newId } from '@erp/db/id';
+ import { CONNECTIONS_OAUTH_FAILED } from '../../notifications/kinds.ts';
+ import { notifyAll } from '../../notifications/notify.ts';
+ import { tenantAdmins } from '../../tenant-admins.ts';
++import { commitDown } from '../down.ts';
+ import {
+   accountHosts,
+   type ConnectorDef,
+@@ -550,19 +551,23 @@ type LeasedRow = {
+  * Locks the connection row (`for key share`) and then the OAuth row while it holds `leaseId`;
+  * `OAuthLeaseLostError` when it does not (or either row is gone).
+  */
+-async function lockLeased(tx: TenantWriteTx, id: string, leaseId: string): Promise<LeasedRow> {
+-  const connection = await tx.query(
+-    `select 1 from tenant.integration_connections where id = $1::uuid for key share`,
++async function lockLeased(
++  tx: TenantWriteTx,
++  id: string,
++  leaseId: string,
++): Promise<LeasedRow & { connector: string }> {
++  const [connection] = await tx.query<{ connector: string }>(
++    `select connector from tenant.integration_connections where id = $1::uuid for key share`,
+     [id],
+   );
+-  if (connection.length === 0) throw new OAuthLeaseLostError();
++  if (connection === undefined) throw new OAuthLeaseLostError();
+   const [row] = await tx.query<LeasedRow>(
+     `select refresh_failed_at, refresh_refused_code, refresh_tries from tenant.integration_oauth
+       where connection_id = $1::uuid and refresh_lease_id = $2::uuid for update`,
+     [id, leaseId],
+   );
+   if (row === undefined) throw new OAuthLeaseLostError();
+-  return row;
++  return { ...row, connector: connection.connector };
+ }
+ 
+ /**
+@@ -578,6 +583,9 @@ async function lockLeased(tx: TenantWriteTx, id: string, leaseId: string): Promi
+  * state read inside the change decides). A refusal found by a workflow's call and one found by
+  * the schedule `connections.oauth.refresh` notify alike.
+  *
++ * What hangs on the connection goes down in the same change (`../down.ts`), on a turn alone: a sign-in
++ * marked again with another code is no second loss. It hears `code`, never `vendorCode`.
++ *
+  * `vendorCode` is the vendor's own code where `code` is one of ours (`oauth_refresh_refused`).
+  *
+  * `refusedBy` is what the refused request was built for (`signInTarget`). A row that names another
+@@ -600,17 +608,16 @@ export async function markRefreshFailed(
+   if (!isId(connectionId)) throw new OAuthLeaseLostError();
+   const id = connectionId.toLowerCase();
+   const seen = await readOAuthStatus(db, id);
+-  const admins =
+-    seen !== null && seen.refreshFailedAt === null
+-      ? (await tenantAdmins(db.tenantId)).map((a) => a.userId)
+-      : [];
+-  return commitChange(db, {
++  const isExpected = seen !== null && seen.refreshFailedAt === null;
++  const admins = isExpected ? (await tenantAdmins(db.tenantId)).map((a) => a.userId) : [];
++  return commitDown(db, {
++    isExpected,
+     actor,
+     action: 'connection.oauth.refresh_failed',
+     object: { kind: 'connection', id },
+     authorize: async () => {},
+     validate: async () => {},
+-    apply: async (tx) => {
++    apply: async (tx, down) => {
+       const before = await lockLeased(tx, id, leaseId);
+       await checkRefused(tx, id, refusedBy);
+       // A client-credentials connection is tried again 15 minutes after its last refusal
+@@ -630,6 +637,7 @@ export async function markRefreshFailed(
+       );
+       const turned = before.refresh_failed_at === null;
+       if (turned) {
++        await down(before.connector, code);
+         await notifyAll(tx, {
+           kind: CONNECTIONS_OAUTH_FAILED.key,
+           userIds: admins,
+diff --git a/packages/server/src/connectors/store.ts b/packages/server/src/connectors/store.ts
+index a6368b7a25..2afb66a571 100644
+--- a/packages/server/src/connectors/store.ts
++++ b/packages/server/src/connectors/store.ts
+@@ -9,11 +9,13 @@
+ // connection where it is keeps them, and an update that moves it (host, `auth`, `authHeader`) or
+ // gives or clears a value of its own client (`ConnectionOAuth`) drops them with the connection's
+ // `tenant.integration_oauth` row. One lock order everywhere:
+-// the `integration_connections` row first, then the `integration_oauth` row.
++// the `integration_connections` row first, then the `integration_oauth` row, then what hangs on the
++// connection (`down.ts`), which a removal and a disabling take down in the same change.
+ import type { JsonObject } from '@erp/config';
+ import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
+ import { egress } from '../adapters/egress.ts';
+ import { isOwnHost } from '../domain.ts';
++import { CONNECTION_DISABLED, CONNECTION_REMOVED, commitDown } from './down.ts';
+ import {
+   accountHosts,
+   CONNECTOR_PORTS,
+@@ -518,6 +520,8 @@ function changedSettings(before: JsonObject, after: JsonObject): string[] {
+  * The box is opened and sealed again inside the transaction, from the box as it is under the row
+  * lock: a token write does not raise the version (no `CONFLICT` for the administrator), so a
+  * refresh between the first read and the lock is kept, never overwritten by the older tokens.
++ *
++ * What hangs on an active connection goes down with it when it is disabled (`down.ts`).
+  */
+ export async function updateConnection(
+   db: TenantDb,
+@@ -568,8 +572,11 @@ export async function updateConnection(
+     ...(input.name !== undefined && input.name !== row.name ? ['name'] : []),
+     ...(input.status !== undefined && input.status !== row.status ? ['status'] : []),
+   ];
++  // At the expected version the status is still the one read above.
++  const isExpected = input.status === 'disabled' && row.status === 'active';
+   let current: ConnectionRow | null = null;
+-  const done = await commitChange(db, {
++  const done = await commitDown(db, {
++    isExpected,
+     actor,
+     action: 'connection.update',
+     object: { kind: 'connection', id: row.id },
+@@ -579,7 +586,7 @@ export async function updateConnection(
+       if (current === null) throw new ConnectionNotFoundError();
+       if (current.version !== input.expectedVersion) throw new ConnectionConflictError('version');
+     },
+-    apply: async (tx) => {
++    apply: async (tx, down) => {
+       // The row under the lock: at the expected version its host and settings are the ones
+       // checked above; its box and names are the latest, a token write included.
+       const locked = current;
+@@ -650,6 +657,7 @@ export async function updateConnection(
+           );
+           oauthCleared ||= gone.length > 0;
+         }
++        if (isExpected) await down(row.connector, CONNECTION_DISABLED);
+         return { version: Number(updated?.version), cleared, oauthCleared };
+       } catch (error) {
+         refuseTooLarge(error);
+@@ -672,7 +680,8 @@ export async function updateConnection(
+  * Deletes a connection; its call records stay. The audit row and the event name the id in the
+  * lower-case form every other row of the connection has, however the caller wrote it. `revoke` is
+  * the outcome of the vendor's revoke (`oauth/revoke.ts`: `ok`, `none` or a code), kept in the audit
+- * details; it never changes what is deleted.
++ * details; it never changes what is deleted. What hangs on the connection goes down in the same change
++ * (`down.ts`).
+  */
+ export async function removeConnection(
+   db: TenantDb,
+@@ -682,13 +691,14 @@ export async function removeConnection(
+ ): Promise<void> {
+   if (!UUID.test(given)) throw new ConnectionNotFoundError();
+   const id = given.toLowerCase();
+-  await commitChange(db, {
++  await commitDown(db, {
++    isExpected: true,
+     actor,
+     action: 'connection.remove',
+     object: { kind: 'connection', id },
+     authorize: async () => {},
+     validate: async () => {},
+-    apply: async (tx) => {
++    apply: async (tx, down) => {
+       const [gone] = await tx.query<{ key: string; connector: string }>(
+         'delete from tenant.integration_connections where id = $1::uuid returning key, connector',
+         [id],
+@@ -696,6 +706,7 @@ export async function removeConnection(
+       if (gone === undefined) throw new ConnectionNotFoundError();
+       // After the connection row (one lock order): no OAuth state outlives its connection.
+       await tx.query('delete from tenant.integration_oauth where connection_id = $1::uuid', [id]);
++      await down(gone.connector, CONNECTION_REMOVED);
+       return gone;
+     },
+     audit: (gone) => ({
+diff --git a/packages/server/src/jobs/index.ts b/packages/server/src/jobs/index.ts
+index 1b4ce76055..e6ac4e2252 100644
+--- a/packages/server/src/jobs/index.ts
++++ b/packages/server/src/jobs/index.ts
+@@ -15,6 +15,7 @@ import { registerIntakeJobs } from '../intake/jobs.ts';
+ import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
+ import { over } from '../limits/mode.ts';
+ import { reportError } from '../middleware/report.ts';
++import { registerPosts } from '../posts/register.ts';
+ import { registerScheduleJobs } from '../schedule/jobs.ts';
+ import { cutForSender } from '../share/cut.ts';
+ import { defineScreensShareSend } from '../share/send.ts';
+@@ -80,7 +81,8 @@ export async function overAfterRun(tenantId: string): Promise<void> {
+ 
+ /**
+  * Registers the product's jobs in this process and sets the scrubber of failure messages, the
+- * one error reporter and the hook after each run (`overAfterRun`). Safe to call again: a key of
++ * one error reporter and the hook after each run (`overAfterRun`), and hangs posting into the
++ * connections (`registerPosts`). Safe to call again: a key of
+  * `outboxHandlers` registered before with the same function is skipped, and one added since is
+  * registered. A job defined here later is defined only when
+  * `jobByName(name)` does not know it yet, so this stays true.
+@@ -90,6 +92,7 @@ export function registerServerJobs(): void {
+   nameJobAccounts(SERVER_JOB_ACCOUNTS);
+   // `inbox.send` is not changed for it (track TINB4 owns the file): its `dropped` is named here.
+   nameJobDropped({ [INBOX_SEND_JOB]: endUnsent });
++  registerPosts();
+   registerInvitationEmailJob();
+   registerBillingNoticeJob();
+   registerRecordCountsJob();
+diff --git a/packages/server/src/posts/channels/down.ts b/packages/server/src/posts/channels/down.ts
+new file mode 100644
+index 0000000000..ca4b9d5f66
+--- /dev/null
++++ b/packages/server/src/posts/channels/down.ts
+@@ -0,0 +1,111 @@
++// The one way down for a channel (track TPO1, design part 58, 7.3): to `sign_in_again`, `paused` or
++// `removed`. The way back to `active` is `answer.ts` alone.
++//
++// A sign-in is one for all its channels, so whatever says that it is dead turns every active one on it in
++// one change. Only a pause, a removal and a lost account turn a single channel.
++import { type Actor, type TenantWriteTx, writeAuditEntry, writeEvent } from '@erp/db';
++import type { PostChannelStatus } from './read.ts';
++
++export type DownTo = Exclude<PostChannelStatus, 'active'>;
++
++/**
++ * From where each can be reached. A paused channel does not become `sign_in_again`: the pause was a
++ * person's, and neither a sign-in nor a look at the network may undo it.
++ */
++const FROM: Readonly<Record<DownTo, readonly PostChannelStatus[]>> = {
++  sign_in_again: ['active'],
++  paused: ['active', 'sign_in_again'],
++  removed: ['active', 'paused', 'sign_in_again'],
++};
++
++/** A channel as it was turned. */
++export interface TurnedChannel {
++  channelId: string;
++  from: PostChannelStatus;
++  to: DownTo;
++  /** The connection it had before. */
++  connectionId: string | null;
++  /** A code of ours. */
++  reason: string;
++}
++/** Runs inside the change, once for each channel that was turned; one that throws fails the change. */
++export type ChannelDown = (
++  tx: TenantWriteTx,
++  channel: TurnedChannel & { actor: Actor },
++) => Promise<void>;
++/** Empty until TPO6, which takes the route of the comments back here. */
++export const onChannelDown: ChannelDown[] = [];
++
++export type ChannelsDown = {
++  /** A code of ours, never a word of a network. */
++  reason: string;
++  /** For the audit row. */
++  actor: Actor;
++  /** What was read before the change of whom to tell. Nobody is told yet (TPO1S08c). */
++  tell: null;
++} & (
++  | { target: { connectionId: string }; to: 'sign_in_again' }
++  | { target: { channelId: string }; to: DownTo }
++);
++
++const CODE = /^[a-z][a-z0-9_]{0,59}$/;
++
++/**
++ * Turns the channels of the target that can go there, in the order of their ids, and answers those it
++ * turned. A loss (`sign_in_again`) happens in the middle of another change, so it writes its own audit row
++ * and the event `posts.channel.lost`; a pause and a removal are a change of their own, whose row and event
++ * the caller writes.
++ */
++export async function channelsDown(
++  tx: TenantWriteTx,
++  { target, to, reason, actor }: ChannelsDown,
++): Promise<TurnedChannel[]> {
++  if (!CODE.test(reason)) throw new TypeError('posts: a channel goes down for a code of ours');
++  const [column, id] =
++    'channelId' in target ? ['id', target.channelId] : ['connection_id', target.connectionId];
++  // Locked in one order, and judged as they are under the lock: who comes second finds nothing to turn.
++  const rows = await tx.query<{
++    id: string;
++    status: PostChannelStatus;
++    connection_id: string | null;
++  }>(
++    `select id::text, status, connection_id::text from tenant.post_channels
++      where ${column} = $1::uuid and status = any($2::text[])
++      order by id for update`,
++    [id, FROM[to]],
++  );
++  if (rows.length === 0) return [];
++  await tx.query(
++    `update tenant.post_channels
++        set status = $2::text,
++            connection_id = case when $2::text = 'removed' then null else connection_id end,
++            version = version + 1, updated_at = now()
++      where id = any($1::uuid[]) and status = any($3::text[])`,
++    [rows.map((row) => row.id), to, FROM[to]],
++  );
++  const turned = rows.map(
++    ({ id: channelId, status: from, connection_id: connectionId }): TurnedChannel => ({
++      channelId,
++      from,
++      to,
++      connectionId,
++      reason,
++    }),
++  );
++  for (const channel of turned) {
++    const { channelId, connectionId } = channel;
++    for (const hold of onChannelDown) await hold(tx, { ...channel, actor });
++    if (to !== 'sign_in_again') continue;
++    await writeAuditEntry(tx, {
++      actor,
++      action: 'posts.channel.lost',
++      object: { kind: 'post_channel', id: channelId },
++      detail: { connectionId, reason },
++    });
++    await writeEvent(tx, {
++      topic: 'posts.channel.lost',
++      payload: { channelId, connectionId, reason },
++    });
++  }
++  return turned;
++}
+diff --git a/packages/server/src/posts/channels/set.ts b/packages/server/src/posts/channels/set.ts
+index 9cc3181961..5061f98a1e 100644
+--- a/packages/server/src/posts/channels/set.ts
++++ b/packages/server/src/posts/channels/set.ts
+@@ -20,6 +20,7 @@ import {
+   writeAnswer,
+ } from './answer.ts';
+ import { type Caller, mustChange } from './can.ts';
++import { channelsDown } from './down.ts';
+ import { isUuid, type PostChannelStatus, PostNotFoundError } from './read.ts';
+ 
+ /** Somebody changed the channel since it was shown. */
+@@ -264,12 +265,13 @@ const stop = (caller: Caller, input: PauseChannel): Promise<PauseAnswer> =>
+       const { status } = await rowAt(tx, input, 'for update');
+       if (status === 'removed') throw new Ended<PauseAnswer>({ kind: 'refused', reason: status });
+       if (status === 'paused') throw new Ended<PauseAnswer>({ kind: 'done', status, rev });
+-      await tx.query(
+-        `update tenant.post_channels
+-            set status = 'paused', version = version + 1, updated_at = now()
+-          where id = $1::uuid`,
+-        [channelId],
+-      );
++      await channelsDown(tx, {
++        target: { channelId },
++        to: 'paused',
++        reason: 'paused',
++        actor: caller.actor,
++        tell: null,
++      });
+       return { kind: 'done', status: 'paused', rev: rev + 1 };
+     },
+     audit: () => ({}),
+diff --git a/packages/server/src/posts/register.ts b/packages/server/src/posts/register.ts
+new file mode 100644
+index 0000000000..258129c076
+--- /dev/null
++++ b/packages/server/src/posts/register.ts
+@@ -0,0 +1,74 @@
++// What posting hangs into the rest of the server. Every process that can remove, disable or renew a
++// connection calls `registerPosts()` where it starts (`createApp`, `registerServerJobs`): one that did not
++// load posting would leave the channels of a dead sign-in active.
++import type { TenantDb, TenantWriteTx } from '@erp/db';
++import {
++  CONNECTION_DISABLED,
++  CONNECTION_REMOVED,
++  type ConnectionDown,
++  type ConnectionDownHook,
++  onConnectionDown,
++  StartAgain,
++} from '../connectors/down.ts';
++import { channelsDown } from './channels/down.ts';
++import type { PostChannelStatus } from './channels/read.ts';
++import { postSeams } from './seams.ts';
++
++/** The channels that were active on the connection before the change. */
++interface Prepared {
++  channelIds: readonly string[];
++}
++
++const before = async (
++  db: TenantDb,
++  { connectionId }: { connectionId: string },
++): Promise<Prepared> => {
++  const rows = await db.read((tx) =>
++    tx.query<{ id: string }>(
++      `select id::text from tenant.post_channels
++        where connection_id = $1::uuid and status = 'active'`,
++      [connectionId],
++    ),
++  );
++  return { channelIds: rows.map((row) => row.id) };
++};
++
++/** Every active channel on the connection needs a new sign-in. */
++async function turn(
++  tx: TenantWriteTx,
++  { connectionId, why, actor, prepared, mayStartAgain }: ConnectionDown,
++): Promise<{ told: boolean }> {
++  const { channelIds } = prepared as Prepared;
++  const named = await tx.query<{ id: string; status: PostChannelStatus }>(
++    `select id::text, status from tenant.post_channels
++      where connection_id = $1::uuid order by id for update`,
++    [connectionId],
++  );
++  // A channel gets its connection under a lock of that connection's row, so none can follow now.
++  const isMissed = named.some(({ id, status }) => status === 'active' && !channelIds.includes(id));
++  if (isMissed && mayStartAgain) throw new StartAgain();
++  const target = { connectionId };
++  await channelsDown(tx, { target, to: 'sign_in_again', reason: why, actor, tell: null });
++  if (why === CONNECTION_REMOVED && named.length > 0) {
++    // Whatever the status: else "Sign in again" asks for a connection that is gone.
++    await tx.query(
++      `update tenant.post_channels set connection_id = null, updated_at = now()
++        where connection_id = $1::uuid`,
++      [connectionId],
++    );
++  }
++  return { told: false };
++}
++
++const hook: ConnectionDownHook = {
++  before,
++  apply: (tx, down) => {
++    const isRenewal = down.why !== CONNECTION_REMOVED && down.why !== CONNECTION_DISABLED;
++    return ((isRenewal ? postSeams.renewalHook : undefined) ?? turn)(tx, down);
++  },
++};
++
++/** Safe to call again. */
++export function registerPosts(): void {
++  if (!onConnectionDown.includes(hook)) onConnectionDown.push(hook);
++}
+diff --git a/packages/server/src/posts/seams.ts b/packages/server/src/posts/seams.ts
+index 69e63b5718..41f05322f2 100644
+--- a/packages/server/src/posts/seams.ts
++++ b/packages/server/src/posts/seams.ts
+@@ -4,8 +4,9 @@
+ // - points by name, each replaced by the test of the step that adds it.
+ // Both setters throw unless `APP_ENV` is `test`, as `setEgressForTests` does. This file imports types
+ // only, so every part of posting may read it.
+-import type { PaceVendorKey, TenantDb } from '@erp/db';
++import type { PaceVendorKey, TenantDb, TenantWriteTx } from '@erp/db';
+ import type { ChannelRules, Network, PostWire } from '@erp/posts';
++import type { ConnectionDown } from '../connectors/down.ts';
+ import type { AccountReader } from './accounts.ts';
+ import type { PostChannel } from './channels/read.ts';
+ 
+@@ -54,9 +55,15 @@ export interface PostSeams {
+   readonly statusOf: (db: TenantDb, channelId: string) => Promise<PostChannel | null>;
+   /** Between the last answer of a network and the change that writes it (`channels/answer.ts`). */
+   readonly beforeAnswer: () => Promise<void>;
++  /** What a refused renewal does to the channels of its connection (`register.ts`). */
++  readonly renewalHook: (tx: TenantWriteTx, down: ConnectionDown) => Promise<{ told: boolean }>;
+ }
+ /** By name, because the tests are not type-checked: a misspelled point would replace nothing. */
+-const POINTS: readonly string[] = ['statusOf', 'beforeAnswer'] satisfies (keyof PostSeams)[];
++const POINTS: readonly string[] = [
++  'statusOf',
++  'beforeAnswer',
++  'renewalHook',
++] satisfies (keyof PostSeams)[];
+ 
+ const points: Record<string, unknown> = {};
+ /** What tests put in place of a point; empty in the product. */
+diff --git a/packages/server/test/connectors/connection-down.test.ts b/packages/server/test/connectors/connection-down.test.ts
+new file mode 100644
+index 0000000000..3cd319c385
+--- /dev/null
++++ b/packages/server/test/connectors/connection-down.test.ts
+@@ -0,0 +1,490 @@
++// What hangs on a connection hears that it goes down (TPO1S08, design part 58, 7.3): when it is removed,
++// disabled, or its renewal is marked as refused; in that very change, prepared before it, and once.
++//
++// The first half needs no database: how `commitDown` runs a change. In the second the connections, their
++// sign-ins and the changes are real, and the vendor is a gate of this file. What posting hangs there is
++// `test/posts/down.test.ts`.
++import type { Actor, Change, TenantDb, TenantWriteTx } from '@erp/db';
++import { AUDIT_LOG_SOURCE, getTenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections, withConn } from '@erp/db/testing';
++import type { Egress, EgressResponse } from '@erp/egress';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import {
++  CONNECTION_DISABLED,
++  CONNECTION_REMOVED,
++  type ConnectionDown,
++  type ConnectionDownHook,
++  commitDown,
++  onConnectionDown,
++  StartAgain,
++} from '../../src/connectors/down.ts';
++import {
++  claimRefreshLease,
++  createConnection,
++  markRefreshFailed,
++  OAuthHostChangedError,
++  OAuthLeaseLostError,
++  readConnection,
++  readOAuthStatus,
++  refreshConnection,
++  removeConnection,
++  storeTokens,
++  updateConnection,
++} from '../../src/connectors/index.ts';
++import { seedTenant } from '../../src/testing.ts';
++import { defineFakeOAuthConnector } from './oauth-fake.ts';
++
++/** `open`: how many changes run now. With `fake` a change runs on it, and touches no database. */
++const at = vi.hoisted(() => ({ open: 0, committed: 0, fake: null as unknown }));
++vi.mock('@erp/db', async (importOriginal) => {
++  const real = await importOriginal<typeof import('@erp/db')>();
++  const onFake = async <T>(change: Change<T>, tx: TenantWriteTx): Promise<T> => {
++    const done = await change.apply(tx);
++    change.audit(done);
++    change.events(done);
++    return done;
++  };
++  const commitChange: typeof real.commitChange = async (db, change) => {
++    at.open += 1;
++    try {
++      const done = await (at.fake === null
++        ? real.commitChange(db, change)
++        : onFake(change, at.fake as TenantWriteTx));
++      at.committed += 1;
++      return done;
++    } finally {
++      at.open -= 1;
++    }
++  };
++  return { ...real, commitChange };
++});
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++let log: ReturnType<typeof vi.spyOn>;
++beforeEach(() => {
++  log = vi.spyOn(console, 'error').mockImplementation(() => {});
++});
++afterEach(() => {
++  onConnectionDown.length = 0;
++  Object.assign(at, { open: 0, committed: 0, fake: null });
++  vi.restoreAllMocks();
++});
++
++const personActor = (): Actor => ({ userId: newId(), staffId: null, requestId: `r-${newId()}` });
++/** What was heard, in order; `open`: how many changes ran at that moment. */
++type Heard =
++  | { at: 'before'; connectionId: string; open: number }
++  | ({ at: 'apply'; open: number } & ConnectionDown);
++/** Hangs a hook in; `act` runs in its `apply`. */
++function listen(
++  act: (down: ConnectionDown, tx: TenantWriteTx) => unknown = () => {},
++  told = false,
++): Heard[] {
++  const heard: Heard[] = [];
++  const hook: ConnectionDownHook = {
++    before: async (_, { connectionId }) => {
++      heard.push({ at: 'before', connectionId, open: at.open });
++      return `prepared ${heard.length}`;
++    },
++    apply: async (tx, down) => {
++      heard.push({ at: 'apply', open: at.open, ...down });
++      await act(down, tx);
++      return { told };
++    },
++  };
++  onConnectionDown.push(hook);
++  return heard;
++}
++const unheard = () =>
++  log.mock.calls.filter((call: unknown[]) => call[0] === 'connections.down_unheard');
++
++// ---------------------------------------------------------------------------------------------
++// Without a database
++// ---------------------------------------------------------------------------------------------
++
++describe('a change in which a connection may go down', () => {
++  const db = { tenantId: newId() } as unknown as TenantDb;
++  const actor = personActor();
++  const connectionId = newId();
++  const TX = { tenantId: db.tenantId } as unknown as TenantWriteTx;
++  /** A change that says it goes down as `why`, or does not. */
++  const run = (
++    why: string | null,
++    { isExpected = true, connector = 'http', fails = false } = {},
++  ) => {
++    at.fake = TX;
++    return commitDown<{ told: boolean } | null>(db, {
++      isExpected,
++      actor,
++      action: 'connection.test',
++      object: { kind: 'connection', id: connectionId },
++      authorize: async () => {},
++      validate: async () => {},
++      apply: async (tx, down) => {
++        expect(tx).toBe(TX);
++        const answer = why === null ? null : await down(connector, why);
++        if (fails) throw new Error('it failed later');
++        return answer;
++      },
++      audit: () => ({}),
++      events: () => [{ topic: 'connection.test', payload: {} }],
++    });
++  };
++  const down = (change: Partial<ConnectionDown> & { open?: number } = {}) => ({
++    at: 'apply',
++    open: 1,
++    connectionId,
++    why: CONNECTION_REMOVED,
++    actor,
++    prepared: 'prepared 1',
++    mayStartAgain: true,
++    ...change,
++  });
++  const before = { at: 'before', connectionId, open: 0 };
++
++  it('is prepared before it, with no change open, and heard inside it', async () => {
++    const heard = listen();
++    expect(await run(CONNECTION_REMOVED)).toEqual({ told: false });
++    expect(heard).toEqual([before, down()]);
++    expect(at.committed).toBe(1);
++  });
++
++  it('nothing goes down: nobody hears, and nothing is prepared', async () => {
++    const heard = listen();
++    expect(await run(null, { isExpected: false })).toBeNull();
++    expect(heard).toEqual([]);
++  });
++
++  it('goes down although it did not look so: begun once more, prepared', async () => {
++    const heard = listen();
++    expect(await run('oauth_invalid_grant', { isExpected: false })).toEqual({ told: false });
++    expect(heard).toEqual([before, down({ why: 'oauth_invalid_grant', mayStartAgain: false })]);
++    expect(at.committed).toBe(1);
++  });
++
++  it('a hook that missed something starts it once more, from `before`, and only once', async () => {
++    const once = listen(({ mayStartAgain }) => {
++      if (mayStartAgain) throw new StartAgain();
++    });
++    expect(await run(CONNECTION_REMOVED)).toEqual({ told: false });
++    expect(once).toEqual([
++      before,
++      down(),
++      before,
++      down({ prepared: 'prepared 3', mayStartAgain: false }),
++    ]);
++    expect(at.committed).toBe(1);
++
++    onConnectionDown.length = 0;
++    const always = listen(() => {
++      throw new StartAgain();
++    });
++    await expect(run(CONNECTION_REMOVED)).rejects.toThrow(StartAgain);
++    expect(always).toHaveLength(4);
++  });
++
++  it('a hook that throws fails it, and is not asked again', async () => {
++    const heard = listen(() => {
++      throw new Error('no');
++    });
++    await expect(run(CONNECTION_REMOVED)).rejects.toThrow('no');
++    expect(heard).toHaveLength(2);
++    expect(at.committed).toBe(0);
++  });
++
++  it('says whether anybody was told', async () => {
++    const [one, two] = [listen(undefined, true), listen()];
++    expect(await run(CONNECTION_REMOVED)).toEqual({ told: true });
++    expect([one, two].map((heard) => heard.length)).toEqual([2, 2]);
++  });
++
++  it("a connection of posting's own and nobody listens: one line, once it is done", async () => {
++    const line = (connector: string) => [
++      'connections.down_unheard',
++      { tenantId: db.tenantId, connectionId, connector, why: CONNECTION_DISABLED },
++    ];
++    for (const connector of ['meta_social', 'linkedin_social', 'google_social']) {
++      log.mockClear();
++      await run(CONNECTION_DISABLED, { connector });
++      expect(log.mock.calls).toEqual([line(connector)]);
++    }
++    log.mockClear();
++    await expect(
++      run(CONNECTION_DISABLED, { connector: 'meta_social', fails: true }),
++    ).rejects.toThrow('it failed later');
++    await run(null, { connector: 'meta_social' });
++    for (const connector of ['meta_ads', 'http', 'nobody_knows'])
++      await run(CONNECTION_DISABLED, { connector });
++    listen();
++    await run(CONNECTION_DISABLED, { connector: 'meta_social' });
++    expect(log.mock.calls).toEqual([]);
++  });
++});
++
++// ---------------------------------------------------------------------------------------------
++// With the database
++// ---------------------------------------------------------------------------------------------
++
++describe('with the database', () => {
++  const HOST = 'id.connection-down.example.test';
++  const def = defineFakeOAuthConnector({ key: 'connection_down', host: HOST, flow: 'code' });
++  const FEATURES = ['connectors.core', 'connectors.oauth', def.feature];
++  const FAILED = { ok: false, code: 'oauth_refresh_failed', transient: false };
++  /** In what a vendor says; it must stand in no row and no log. */
++  const VENDOR_TEXT = `said-by-the-vendor-${newId().slice(-12)}`;
++
++  let db: TenantDb;
++  let actor: Actor;
++  /** The vendor's next answer. */
++  let answer: { status: number; body: Record<string, unknown> };
++  const refusedWith = (error: string, status = 400) => {
++    answer = { status, body: { error, error_description: VENDOR_TEXT } };
++  };
++  const granted = () => {
++    const body = { access_token: `access-${newId()}`, token_type: 'Bearer', expires_in: 60 };
++    answer = { status: 200, body };
++  };
++  const gate = {
++    check: () => ({ ok: true }),
++    request: async (): Promise<EgressResponse> =>
++      ({
++        status: answer.status,
++        headers: {},
++        body: new TextEncoder().encode(JSON.stringify(answer.body)),
++        ms: 1,
++        call: { method: 'POST', host: HOST, path: '/token' },
++      }) as unknown as EgressResponse,
++  } as unknown as Egress;
++
++  beforeAll(async () => {
++    const tag = newId().replaceAll('-', '').slice(-10);
++    const owner = `owner${tag}@example.test`;
++    const { tenantId, users } = await seedTenant({
++      subdomain: `down${tag}`,
++      plan: `plan${tag}`,
++      users: [owner],
++    });
++    db = getTenantDb(tenantId);
++    actor = { userId: users[owner] ?? null, staffId: null, requestId: `req-${tag}` };
++  }, 60_000);
++  beforeEach(() => {
++    // The platform's client of the connector: without one no vendor is asked.
++    vi.stubEnv(`OAUTH_FAKE_${def.key.toUpperCase()}_CLIENT_ID`, 'our-client');
++    vi.stubEnv(`OAUTH_FAKE_${def.key.toUpperCase()}_CLIENT_SECRET`, 'not-the-real-one');
++    setEgressForTests(gate);
++    refusedWith('invalid_grant');
++  });
++  afterEach(() => {
++    setEgressForTests(null);
++    vi.unstubAllEnvs();
++  });
++
++  const inTenant = (sql: string, params: unknown[]) =>
++    withConn('migrator', 'tenant', async (c) => {
++      await c.query('begin');
++      await c.query(`select set_config('app.tenant_id', $1, true)`, [db.tenantId]);
++      const rows = await c.query(sql, params);
++      await c.query('commit');
++      return rows as Record<string, unknown>[];
++    });
++  const change = (id: string, set: string) =>
++    inTenant(`update tenant.integration_oauth set ${set} where connection_id = $1::uuid`, [id]);
++  const auditOf = (id: string, action: string) =>
++    inTenant(
++      `select a.detail from ${AUDIT_LOG_SOURCE} a
++        where a.tenant_id = $1::uuid and a.object_id = $2 and a.action = $3 order by a.at, a.id`,
++      [db.tenantId, id, action],
++    );
++
++  /** A connection whose access token ends in a minute. */
++  async function signedIn(connector = def.key): Promise<string> {
++    const id = newId();
++    const key = `d_${id.replaceAll('-', '').slice(-10)}`;
++    const features = [...FEATURES, 'posts.core'];
++    await createConnection(
++      db,
++      actor,
++      { id, key, name: 'Vendor', connector, settings: {} },
++      { features },
++    );
++    await storeTokens(db, actor, {
++      connectionId: id,
++      flow: 'code',
++      tokens: {
++        accessToken: 'old-access-token',
++        refreshToken: 'old-refresh-token',
++        expiresAt: new Date(Date.now() + 60_000),
++        scopes: [],
++      },
++      kind: 'connect',
++    });
++    return id;
++  }
++  const renew = (id: string) =>
++    refreshConnection(db, actor, id, { within: 600, features: FEATURES });
++  const disable = (id: string, expectedVersion = 1) =>
++    updateConnection(db, actor, { id, expectedVersion, status: 'disabled' });
++
++  const WAYS: [name: string, go: (id: string) => Promise<unknown>, why: string][] = [
++    // However the caller wrote the id.
++    ['removed', (id) => removeConnection(db, actor, id.toUpperCase()), CONNECTION_REMOVED],
++    ['disabled', (id) => disable(id), CONNECTION_DISABLED],
++    ['its renewal refused', renew, 'oauth_invalid_grant'],
++  ];
++
++  it.each(WAYS)('%s: heard once, inside the change, after its own rows', async (_, go, why) => {
++    const id = await signedIn();
++    const rows: unknown[] = [];
++    const heard = listen(async (_down, tx) => {
++      rows.push(
++        ...(await tx.query(
++          `select c.status, o.refresh_failed_code as code from tenant.integration_connections c
++             left join tenant.integration_oauth o on o.connection_id = c.id where c.id = $1::uuid`,
++          [id],
++        )),
++      );
++    });
++    await go(id);
++    expect(heard).toEqual([
++      { at: 'before', connectionId: id, open: 0 },
++      {
++        at: 'apply',
++        open: 1,
++        connectionId: id,
++        why,
++        actor,
++        prepared: 'prepared 1',
++        mayStartAgain: true,
++      },
++    ]);
++    expect(rows).toEqual(
++      {
++        [CONNECTION_REMOVED]: [],
++        [CONNECTION_DISABLED]: [{ status: 'disabled', code: null }],
++        oauth_invalid_grant: [{ status: 'active', code: 'oauth_invalid_grant' }],
++      }[why],
++    );
++  });
++
++  it.each(WAYS)('%s, and a hook throws: the connection is as it was', async (_, go) => {
++    const id = await signedIn();
++    listen(() => {
++      throw new Error('the hook failed');
++    });
++    const before = await readConnection(db, id);
++    await expect(go(id)).rejects.toThrow('the hook failed');
++    expect(await readConnection(db, id)).toEqual(before);
++    expect(await readOAuthStatus(db, id)).toMatchObject({ connected: true, refreshFailedAt: null });
++  });
++
++  it('what is no loss is not heard', async () => {
++    const id = await signedIn();
++    const heard = listen();
++    await updateConnection(db, actor, { id, expectedVersion: 1, name: 'Another name' });
++    await updateConnection(db, actor, { id, expectedVersion: 2, status: 'active' });
++    await expect(disable(id, 2)).rejects.toMatchObject({ reason: 'version' });
++    // Our client was refused, then a code nobody listed: both only pause.
++    for (const error of ['invalid_client', 'strange_code']) {
++      refusedWith(error, 401);
++      expect(await renew(id)).toMatchObject({ code: 'oauth_refresh_paused' });
++      await change(id, 'refresh_retry_at = now()');
++    }
++    // The vendor is away.
++    answer = { status: 503, body: {} };
++    expect(await renew(id)).toMatchObject({ ok: false, transient: true });
++    expect(heard.filter((one) => one.at === 'apply')).toEqual([]);
++    expect(heard.filter((one) => one.open !== 0)).toEqual([]);
++  });
++
++  it('disabled again is nothing new; enabled and disabled again is', async () => {
++    const id = await signedIn();
++    const heard = listen();
++    await disable(id, 1);
++    await disable(id, 2);
++    expect(heard).toHaveLength(2);
++    await updateConnection(db, actor, { id, expectedVersion: 3, status: 'active' });
++    expect(heard).toHaveLength(2);
++    await disable(id, 4);
++    expect(heard).toHaveLength(4);
++  });
++
++  it('a refusal of another connector or lease writes nothing and is not heard', async () => {
++    const id = await signedIn();
++    const heard = listen();
++    const lease = await claimRefreshLease(db, actor, id, def);
++    const other = { connector: 'http' } as never;
++    await expect(
++      markRefreshFailed(db, actor, id, 'oauth_invalid_grant', lease ?? '', null, other),
++    ).rejects.toThrow(OAuthHostChangedError);
++    await expect(markRefreshFailed(db, actor, id, 'oauth_invalid_grant', newId())).rejects.toThrow(
++      OAuthLeaseLostError,
++    );
++    expect(heard.filter((one) => one.at === 'apply')).toEqual([]);
++  });
++
++  it('a mark after a day of refusals: our word alone; again with another code: nothing; healed and marked: anew', async () => {
++    const id = await signedIn();
++    const heard = listen();
++    const words = () => heard.flatMap((one) => (one.at === 'apply' ? [one.why] : []));
++    await change(
++      id,
++      `refresh_tries = 30, refresh_refused_since = now() - interval '25 hours',
++       refresh_refused_code = 'oauth_strange_code'`,
++    );
++    refusedWith('strange_code');
++    expect(await renew(id)).toEqual(FAILED);
++    expect(words()).toEqual(['oauth_refresh_refused']);
++    const askAgain = () => change(id, 'refresh_retry_at = now()');
++
++    await askAgain();
++    refusedWith('other_code');
++    expect(await renew(id)).toEqual(FAILED);
++    expect(words()).toHaveLength(1);
++    const [row] = await inTenant(
++      'select * from tenant.integration_oauth where connection_id = $1::uuid',
++      [id],
++    );
++    expect(row).toMatchObject({
++      refresh_failed_code: 'oauth_refresh_refused',
++      refresh_refused_code: 'oauth_other_code',
++    });
++    const marks = await auditOf(id, 'connection.oauth.refresh_failed');
++    expect(marks.map((one) => one.detail)).toEqual([
++      { code: 'oauth_refresh_refused', turned: true, vendorCode: 'oauth_strange_code' },
++      { code: 'oauth_refresh_refused', turned: false, vendorCode: 'oauth_other_code' },
++    ]);
++
++    await askAgain();
++    granted();
++    expect(await renew(id)).toEqual({ ok: true, refreshed: true });
++    expect(words()).toHaveLength(1);
++    refusedWith('invalid_grant');
++    expect(await renew(id)).toEqual(FAILED);
++    expect(words()).toEqual(['oauth_refresh_refused', 'oauth_invalid_grant']);
++    expect(JSON.stringify([heard, log.mock.calls, marks])).not.toContain(VENDOR_TEXT);
++  });
++
++  it("nobody listens: a line for posting's own connection, none for another", async () => {
++    const own = await signedIn('meta_social');
++    const other = await signedIn();
++    await disable(own);
++    await disable(other);
++    await removeConnection(db, actor, own);
++    await removeConnection(db, actor, other);
++    const line = (why: string) => [
++      'connections.down_unheard',
++      { tenantId: db.tenantId, connectionId: own, connector: 'meta_social', why },
++    ];
++    expect(unheard()).toEqual([line(CONNECTION_DISABLED), line(CONNECTION_REMOVED)]);
++  });
++});
+diff --git a/packages/server/test/posts/channels-people.test.ts b/packages/server/test/posts/channels-people.test.ts
+index 6baa1ee3d1..890dc46811 100644
+--- a/packages/server/test/posts/channels-people.test.ts
++++ b/packages/server/test/posts/channels-people.test.ts
+@@ -26,6 +26,7 @@ import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
+ import { PREVIEW_HEADER } from '../../src/context.ts';
+ import { baseContext, noGrants, type TenantState } from '../../src/middleware/context.ts';
+ import { type Caller, channelCan } from '../../src/posts/channels/can.ts';
++import { onChannelDown } from '../../src/posts/channels/down.ts';
+ import {
+   type AdminList,
+   type ChannelFacts,
+@@ -47,10 +48,16 @@ import {
+   type SetChannel,
+   set,
+ } from '../../src/posts/channels/set.ts';
+-import { add } from '../../src/posts/channels/store.ts';
++import { add, test } from '../../src/posts/channels/store.ts';
+ import { branchesOf, yoursOf } from '../../src/posts/channels/units.ts';
+ import { setPostSeamsForTests } from '../../src/posts/seams.ts';
+-import { type AdsTenant, ALL_ON, reply } from '../advertising/transport/support.ts';
++import {
++  type AdsTenant,
++  ALL_ON,
++  markPlain,
++  putTokens,
++  reply,
++} from '../advertising/transport/support.ts';
+ import {
+   type Account,
+   changeChannel,
+@@ -89,6 +96,7 @@ beforeEach(() => {
+ afterEach(() => {
+   staff.off = [];
+   onAutomaticOff.length = 0;
++  onChannelDown.length = 0;
+   setPostSeamsForTests(null);
+   vi.restoreAllMocks();
+   vi.unstubAllEnvs();
+@@ -1044,16 +1052,34 @@ describe('with the database', () => {
+       // Neither the network's feature nor the switch of staff keeps a company from pausing.
+       staff.off = ['facebook'];
+       const caller = adminOf(a, { features: FEATURES.filter((key) => key !== 'posts.facebook') });
++      const heard: string[] = [];
++      onChannelDown.push(async (_, { channelId, from, to, actor }) => {
++        heard.push(`${channelId} ${from} ${to} ${actor.userId}`);
++      });
+       expect(await pause(caller, { channelId: id, paused: true, rev: 1 })).toEqual(
+         DONE('paused', 2),
+       );
+       expect(await statusOf(id)).toBe('paused');
++      expect(heard).toEqual([`${id} ${status} paused ${caller.actor.userId}`]);
++      expect(await auditOf(a, id)).toEqual([{ action: 'posts.channel.pause', detail: {} }]);
+       const before = await rowsOf(a);
+       expect(await pausing(id, 2)).toEqual(DONE('paused', 2));
+       expect(await rowsOf(a)).toEqual(before);
+       expect(world.reached()).toEqual([0, 0]);
+     });
+ 
++    it('lost, then paused: a new sign-in that lists the page, and `test`, leave it paused', async () => {
++      const { id, externalId, connectionId } = await channelFor(a, [], { status: 'sign_in_again' });
++      expect(await pausing(id)).toEqual(DONE('paused', 2));
++      net.pages = [page(externalId)];
++      const tokens = { access: markPlain('access'), refresh: markPlain('refresh') };
++      await putTokens(a, connectionId, { ...tokens, endsInMs: null });
++      expect(await test(a.db, { actor: a.actor, channelId: id })).toMatchObject([
++        { channelId: id, status: 'paused', said: 'listed' },
++      ]);
++      expect(await statusOf(id)).toBe('paused');
++    });
++
+     it('going on with one leaves the other of the same sign-in paused', async () => {
+       const one = await channelFor(a, [], { status: 'paused' });
+       const two = await channelFor(a, [], { status: 'paused', connectionId: one.connectionId });
+diff --git a/packages/server/test/posts/down.test.ts b/packages/server/test/posts/down.test.ts
+new file mode 100644
+index 0000000000..35573b6719
+--- /dev/null
++++ b/packages/server/test/posts/down.test.ts
+@@ -0,0 +1,693 @@
++// A sign-in or a channel goes down (TPO1S08, autobuild/SPEC.md Q58.105 and Q58.107, design part 58, 7.3):
++// `channelsDown`, the one way down, and what `registerPosts` hangs into the connections. How a connection
++// tells of its own end is `test/connectors/connection-down.test.ts`; a pause by a person is
++// `channels-people.test.ts`.
++//
++// The first half needs no database. In the second the companies, sign-ins, channels and changes are real,
++// and the networks and vendors are ours.
++import type { Actor, TenantWriteTx } from '@erp/db';
++import { AUDIT_LOG_SOURCE, commitChange, OUTBOX_SOURCE } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import type { JobContext } from '@erp/jobs';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { type ConnectionDownHook, onConnectionDown } from '../../src/connectors/down.ts';
++import {
++  readConnection,
++  readOAuthStatus,
++  refreshConnection,
++  removeConnection,
++  updateConnection,
++} from '../../src/connectors/index.ts';
++import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
++import { refreshOAuthConnections } from '../../src/jobs/connections-oauth-refresh.ts';
++import { connect } from '../../src/posts/channels/connect.ts';
++import {
++  type ChannelsDown,
++  channelsDown,
++  type DownTo,
++  onChannelDown,
++  type TurnedChannel,
++} from '../../src/posts/channels/down.ts';
++import { registerPosts } from '../../src/posts/register.ts';
++import { setPostSeamsForTests } from '../../src/posts/seams.ts';
++import { sendForSignIn } from '../../src/posts/transport.ts';
++import { type AdsTenant, ALL_ON, reply } from '../advertising/transport/support.ts';
++import {
++  changeChannel,
++  HOUR,
++  inTenant,
++  MINUTE,
++  type Networks,
++  PAGE,
++  PLACE,
++  PROFILE,
++  plantChannel,
++  postTenant,
++  renewed,
++  rowsOf,
++  signInTo,
++  startNetworks,
++  stubPosts,
++} from './support.ts';
++
++/** How often the members of a company were read. */
++const members = vi.hoisted(() => ({ read: 0 }));
++vi.mock('../../src/tenant-admins.ts', async (importOriginal) => {
++  const real = await importOriginal<typeof import('../../src/tenant-admins.ts')>();
++  const tenantAdmins: typeof real.tenantAdmins = (...given) => {
++    members.read += 1;
++    return real.tenantAdmins(...given);
++  };
++  return { ...real, tenantAdmins };
++});
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++/** Every channel that was turned, as the list `onChannelDown` heard it. */
++let turned: (TurnedChannel & { actor: Actor })[] = [];
++beforeEach(() => {
++  stubPosts();
++  vi.stubEnv('OAUTH_LINKEDIN_SOCIAL_ID', 'client-of-posting');
++  vi.stubEnv('OAUTH_LINKEDIN_SOCIAL_SECRET', 'not-the-real-one');
++  vi.stubEnv('POSTS_FAKE', '');
++  vi.spyOn(console, 'error').mockImplementation(() => {});
++  turned = [];
++  members.read = 0;
++  onConnectionDown.length = 0;
++  registerPosts();
++  onChannelDown.push(async (_, channel) => {
++    turned.push(channel);
++  });
++});
++afterEach(() => {
++  onConnectionDown.length = 0;
++  onChannelDown.length = 0;
++  setPostSeamsForTests(null);
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++});
++
++// ---------------------------------------------------------------------------------------------
++// Without a database
++// ---------------------------------------------------------------------------------------------
++
++describe('before anything is read', () => {
++  it('posting hangs itself in once, however often it is asked', () => {
++    registerPosts();
++    registerPosts();
++    expect(onConnectionDown).toHaveLength(1);
++  });
++
++  it.each(['The page of <b>Bakery</b> is gone', '', 'Signed_out', 'a'.repeat(61)])(
++    'a reason that is no code of ours is refused: %s',
++    async (reason) => {
++      const query = vi.fn();
++      const target = { connectionId: newId() };
++      const actor = { userId: null, staffId: null, requestId: 'r' };
++      const down: ChannelsDown = { target, to: 'sign_in_again', reason, actor, tell: null };
++      await expect(channelsDown({ query } as unknown as TenantWriteTx, down)).rejects.toThrow(
++        TypeError,
++      );
++      expect(query).not.toHaveBeenCalled();
++    },
++  );
++});
++
++// ---------------------------------------------------------------------------------------------
++// With the database
++// ---------------------------------------------------------------------------------------------
++
++describe('with the database', () => {
++  const LONG = 60_000;
++  const FEATURES = [
++    ...Object.keys(ALL_ON),
++    ...['core', 'facebook', 'instagram', 'linkedin', 'google_business'].map((k) => `posts.${k}`),
++  ];
++  /** In the name of every channel and in what a vendor says of a refusal. */
++  const TEXT = `Bakery-at-the-corner-${newId().slice(-12)}`;
++  const refusal = (error: string, status = 400, description = TEXT) =>
++    reply(status, { error, error_description: description });
++  const DEAD = refusal('invalid_grant');
++  const LINKEDIN_TOKENS = 'www.linkedin.com';
++
++  let world: Networks;
++  let b: AdsTenant;
++  let theirChannel: string;
++
++  beforeAll(async () => {
++    world = await startNetworks([LINKEDIN_TOKENS]);
++    stubPosts();
++    b = await postTenant();
++    const { connectionId } = await signInTo(b, 'meta_social');
++    theirChannel = await plantChannel(b, PAGE, connectionId);
++  }, LONG);
++  beforeEach(() => {
++    world.reset();
++    // LinkedIn's token endpoint is no other host's: see `TOKEN_ENDPOINTS` of the support file.
++    world.onApi = (req) =>
++      req.headers.host === LINKEDIN_TOKENS ? world.onToken(req) : reply(200, { data: [] });
++    setEgressForTests(world.gate());
++    setPaceScopeForTests(`${newId()}:`);
++  });
++  afterAll(async () => {
++    setEgressForTests(null);
++    setPaceScopeForTests(null);
++    await world?.close();
++  });
++
++  // ---------- what there is ----------
++
++  interface Row extends Record<string, unknown> {
++    id: string;
++    status: string;
++    connection_id: string | null;
++    version: number;
++  }
++  const rowOf = async (t: AdsTenant, id: string): Promise<Row> => {
++    const [row] = await inTenant(t, 'select * from tenant.post_channels where id = $1::uuid', [id]);
++    if (row === undefined) throw new Error('no channel');
++    return row as Row;
++  };
++  const stateOf = async (t: AdsTenant, id: string) => {
++    const { status, version, connection_id } = await rowOf(t, id);
++    return { status, version, connection_id };
++  };
++  const auditOf = (t: AdsTenant, id: string) =>
++    inTenant(
++      t,
++      `select a.action, a.object_kind as kind, a.actor_user_id::text as by, a.detail
++         from ${AUDIT_LOG_SOURCE} a
++        where a.tenant_id = $1::uuid and a.object_id = $2 order by a.at, a.id`,
++      [t.tenantId, id],
++    );
++  /** The payloads of `posts.channel.lost`, by the channel's id. */
++  const lostEvents = async (t: AdsTenant) =>
++    (
++      await inTenant(
++        t,
++        `select o.payload from ${OUTBOX_SOURCE} o
++          where o.tenant_id = $1::uuid and o.topic = 'posts.channel.lost'
++          order by o.payload->>'channelId', o.created_at`,
++        [t.tenantId],
++      )
++    ).map((row) => row.payload);
++
++  let last = 580_800_000_000_000;
++  /** A Page and its profile on one sign-in, with the names a network gave them; the ids in their order. */
++  async function pair(
++    endsInMs: number = HOUR,
++    { t, connector = 'meta_social' }: { t?: AdsTenant; connector?: string } = {},
++  ) {
++    const tenant = t ?? (await postTenant());
++    const { connectionId } = await signInTo(tenant, connector, endsInMs);
++    last += 2;
++    const [page, profile] = [String(last), String(last + 1)];
++    const ids = [
++      await plantChannel(tenant, { ...PAGE, externalId: page }, connectionId),
++      await plantChannel(tenant, { ...PROFILE, externalId: profile }, connectionId),
++    ].sort();
++    for (const id of ids) await changeChannel(tenant, id, `name = '${TEXT}'`);
++    return { t: tenant, connectionId, ids, accounts: [page, profile] };
++  }
++  const setSignIn = (t: AdsTenant, connectionId: string, set: string) =>
++    inTenant(t, `update tenant.integration_oauth set ${set} where connection_id = $1::uuid`, [
++      connectionId,
++    ]);
++  /** Asks the vendor for a renewal although the token lives. */
++  const renew = ({ db, actor }: AdsTenant, connectionId: string, answer = DEAD) => {
++    world.onToken = () => answer;
++    return refreshConnection(db, actor, connectionId, { within: 7200, features: FEATURES });
++  };
++  const disable = ({ db, actor }: AdsTenant, id: string, expectedVersion = 1) =>
++    updateConnection(db, actor, { id, expectedVersion, status: 'disabled' });
++
++  /** Turns by hand, in a change of its own about `id`. */
++  const turning = (
++    { db, actor }: AdsTenant,
++    id: string,
++    down: Omit<ChannelsDown, 'actor' | 'tell'>,
++  ): Promise<TurnedChannel[]> =>
++    commitChange(db, {
++      actor,
++      action: 'test.turn',
++      object: { kind: 'test', id },
++      authorize: async () => {},
++      validate: async () => {},
++      apply: (tx) => channelsDown(tx, { ...down, actor, tell: null } as ChannelsDown),
++      audit: () => ({}),
++      events: () => [{ topic: 'test.turned', payload: {} }],
++    });
++
++  // ---------- each way a connection goes ----------
++
++  const JOB: Actor = { userId: null, staffId: null, requestId: 'the-job' };
++  const WAYS: {
++    name: string;
++    endsInMs?: number;
++    go: (t: AdsTenant, connectionId: string) => Promise<unknown>;
++    why: string;
++    /** Who did it; left out: the person of the company. */
++    by?: Actor;
++  }[] = [
++    {
++      name: 'removed',
++      go: (t, id) => removeConnection(t.db, t.actor, id),
++      why: 'connection_removed',
++    },
++    { name: 'disabled', go: (t, id) => disable(t, id), why: 'connection_disabled' },
++    {
++      name: 'its renewal refused, met by the job',
++      endsInMs: 30 * MINUTE,
++      go: async (t, id) => {
++        world.onToken = () => DEAD;
++        // The job leaves a token alone that was stored just now.
++        await setSignIn(t, id, `connected_at = now() - interval '10 minutes'`);
++        const { db, tenantId } = t;
++        const signal = new AbortController().signal;
++        await refreshOAuthConnections({ db, tenantId, actor: JOB, signal } as JobContext);
++      },
++      why: 'oauth_invalid_grant',
++      by: JOB,
++    },
++    {
++      name: 'its renewal refused, met by a call',
++      endsInMs: 20_000,
++      go: async ({ db, actor }, connectionId) => {
++        world.onToken = () => DEAD;
++        const ask = { op: 'accounts', page: null } as const;
++        const answer = await sendForSignIn(db, { actor, connectionId, network: 'facebook', ask });
++        expect(answer.kind).toBe('not_sent');
++      },
++      why: 'oauth_invalid_grant',
++    },
++  ];
++
++  it.each(WAYS)('$name: both its channels, once each', async ({ endsInMs, go, why, by }) => {
++    const { t, connectionId, ids } = await pair(endsInMs);
++    const other = await pair(2 * HOUR, { t });
++    const theirs = await rowsOf(b);
++    await go(t, connectionId);
++
++    const gone = why === 'connection_removed';
++    const actor = by ?? t.actor;
++    for (const id of ids) {
++      expect(await stateOf(t, id)).toEqual({
++        status: 'sign_in_again',
++        version: 2,
++        connection_id: gone ? null : connectionId,
++      });
++      expect(await auditOf(t, id)).toEqual([
++        {
++          action: 'posts.channel.lost',
++          kind: 'post_channel',
++          by: actor.userId,
++          detail: { connectionId, reason: why },
++        },
++      ]);
++    }
++    expect(turned).toEqual(
++      ids.map((channelId) => ({
++        channelId,
++        from: 'active',
++        to: 'sign_in_again',
++        connectionId,
++        reason: why,
++        actor,
++      })),
++    );
++    expect(await lostEvents(t)).toEqual(
++      ids.map((channelId) => ({ channelId, connectionId, reason: why })),
++    );
++    // Those on the other sign-in of the company, and the other company.
++    for (const id of other.ids) expect((await stateOf(t, id)).status).toBe('active');
++    expect(await rowsOf(b)).toEqual(theirs);
++    expect((await stateOf(b, theirChannel)).status).toBe('active');
++  });
++
++  it('nothing that was written or logged holds a text of a network', async () => {
++    const { t, connectionId, ids, accounts } = await pair();
++    await renew(t, connectionId);
++    const { post_channels: channels, ...others } = await rowsOf(t);
++    expect(channels).toContain(TEXT);
++    const log = vi.mocked(console.error).mock.calls;
++    const all = JSON.stringify([others, turned, log]);
++    for (const word of [TEXT, ...accounts]) expect(all).not.toContain(word);
++    expect(await lostEvents(t)).toHaveLength(ids.length);
++  });
++
++  it('a sign-in of advertising that posting uses takes its channels along', async () => {
++    const { t, connectionId, ids } = await pair(HOUR, { connector: 'meta_ads' });
++    await removeConnection(t.db, t.actor, connectionId);
++    for (const id of ids)
++      expect(await stateOf(t, id)).toEqual({
++        status: 'sign_in_again',
++        version: 2,
++        connection_id: null,
++      });
++  });
++
++  // ---------- renewals ----------
++
++  describe('a renewal', () => {
++    /** A place at Google: its sign-in is renewed every hour. */
++    async function place(connector = 'google_social') {
++      const t = await postTenant();
++      const { connectionId } = await signInTo(t, connector, 50 * MINUTE);
++      const id = await plantChannel(t, PLACE, connectionId);
++      return { t, connectionId, id };
++    }
++    const askAgain = (t: AdsTenant, connectionId: string) =>
++      setSignIn(t, connectionId, 'refresh_retry_at = now()');
++    const FAILED = { ok: false, code: 'oauth_refresh_failed', transient: false };
++
++    it('that is only paused turns nothing, asks no hook and reads no member', async () => {
++      const { t, connectionId, id } = await place();
++      const before = await rowOf(t, id);
++      const probe: ConnectionDownHook = { before: vi.fn(), apply: vi.fn() };
++      onConnectionDown.push(probe);
++      for (const answer of [refusal('invalid_client', 401), refusal('strange_code')]) {
++        expect(await renew(t, connectionId, answer)).toMatchObject({
++          code: 'oauth_refresh_paused',
++        });
++        await askAgain(t, connectionId);
++      }
++      expect(await rowOf(t, id)).toEqual(before);
++      expect([turned, await lostEvents(t), members.read]).toEqual([[], [], 0]);
++      expect(probe.before).not.toHaveBeenCalled();
++      expect(probe.apply).not.toHaveBeenCalled();
++    });
++
++    it('marked after a day, marked again, healed, back by an answer, and lost again', async () => {
++      const { t, connectionId, id } = await place();
++      await setSignIn(
++        t,
++        connectionId,
++        `refresh_tries = 30, refresh_refused_since = now() - interval '25 hours',
++         refresh_refused_code = 'oauth_strange_code'`,
++      );
++      expect(await renew(t, connectionId, refusal('strange_code'))).toEqual(FAILED);
++      expect(await stateOf(t, id)).toMatchObject({ status: 'sign_in_again', version: 2 });
++      const first = { channelId: id, connectionId, reason: 'oauth_refresh_refused' };
++      expect(await lostEvents(t)).toEqual([first]);
++
++      // Another code of the vendor is no second loss.
++      await askAgain(t, connectionId);
++      expect(await renew(t, connectionId, refusal('other_code'))).toEqual(FAILED);
++      expect(await lostEvents(t)).toEqual([first]);
++      expect(turned).toHaveLength(1);
++
++      // Nothing here brings the channel back.
++      await askAgain(t, connectionId);
++      expect(await renew(t, connectionId, renewed())).toEqual({ ok: true, refreshed: true });
++      expect(await stateOf(t, id)).toMatchObject({ status: 'sign_in_again', version: 2 });
++
++      // As an answer of the network writes it (`answer.ts`).
++      await changeChannel(t, id, `status = 'active', version = version + 1`);
++      expect(await renew(t, connectionId, DEAD)).toEqual(FAILED);
++      expect(await stateOf(t, id)).toMatchObject({ status: 'sign_in_again', version: 4 });
++      expect(await lostEvents(t)).toEqual([first, { ...first, reason: 'oauth_invalid_grant' }]);
++      expect(turned).toHaveLength(2);
++    });
++
++    it("LinkedIn's sentence for a dead token turns at once; another text only pauses", async () => {
++      const { t, connectionId, id } = await place('linkedin_social');
++      expect(await renew(t, connectionId, refusal('invalid_request'))).toMatchObject({
++        code: 'oauth_refresh_paused',
++      });
++      expect((await stateOf(t, id)).status).toBe('active');
++      await askAgain(t, connectionId);
++      const words =
++        'The provided authorization grant or refresh token is invalid, expired or revoked';
++      expect(await renew(t, connectionId, refusal('invalid_request', 400, words))).toEqual(FAILED);
++      expect((await stateOf(t, id)).status).toBe('sign_in_again');
++      expect(await lostEvents(t)).toEqual([
++        { channelId: id, connectionId, reason: 'oauth_invalid_grant' },
++      ]);
++    });
++
++    it('a test can put a fault in the place of what it does, and of nothing else', async () => {
++      const { t, connectionId, id } = await place();
++      const heard = vi.fn(async () => ({ told: false }));
++      setPostSeamsForTests({ renewalHook: heard });
++      expect(await renew(t, connectionId)).toEqual(FAILED);
++      expect(heard).toHaveBeenCalledTimes(1);
++      expect((await stateOf(t, id)).status).toBe('active');
++      await disable(t, connectionId);
++      expect(heard).toHaveBeenCalledTimes(1);
++      expect((await stateOf(t, id)).status).toBe('sign_in_again');
++    });
++  });
++
++  // ---------- the table of moves ----------
++
++  describe('one channel', () => {
++    const STATUSES = ['active', 'paused', 'sign_in_again', 'removed'] as const;
++    const MOVES: Record<DownTo, readonly string[]> = {
++      sign_in_again: ['active'],
++      paused: ['active', 'sign_in_again'],
++      removed: ['active', 'paused', 'sign_in_again'],
++    };
++    let t: AdsTenant;
++    let connectionId: string;
++    beforeAll(async () => {
++      stubPosts();
++      t = await postTenant();
++      ({ connectionId } = await signInTo(t, 'meta_social'));
++    }, LONG);
++
++    it.each(
++      (Object.keys(MOVES) as DownTo[]).flatMap((to) => STATUSES.map((from) => [from, to] as const)),
++    )('from %s to %s', async (from, to) => {
++      const id = await plantChannel(t, PAGE, connectionId, from);
++      const beside = await plantChannel(t, PROFILE, connectionId);
++      const before = await rowOf(t, id);
++      const moves = MOVES[to].includes(from);
++      const one = { channelId: id, from, to, connectionId, reason: 'account_missing' };
++      const answer = await turning(t, id, {
++        target: { channelId: id },
++        to,
++        reason: 'account_missing',
++      });
++
++      expect(answer).toEqual(moves ? [one] : []);
++      expect(turned).toEqual(moves ? [{ ...one, actor: t.actor }] : []);
++      if (moves) {
++        expect(await stateOf(t, id)).toEqual({
++          status: to,
++          version: 2,
++          connection_id: to === 'removed' ? null : connectionId,
++        });
++      } else {
++        expect(await rowOf(t, id)).toEqual(before);
++      }
++      // A pause and a removal are the change itself; a loss has its own row beside the change's.
++      const isLoss = moves && to === 'sign_in_again';
++      const rows = await auditOf(t, id);
++      expect(rows.filter((row) => row.action !== 'test.turn')).toEqual(
++        isLoss
++          ? [
++              {
++                action: 'posts.channel.lost',
++                kind: 'post_channel',
++                by: t.actor.userId,
++                detail: { connectionId, reason: 'account_missing' },
++              },
++            ]
++          : [],
++      );
++      expect(rows).toHaveLength(isLoss ? 2 : 1);
++      const events = (await lostEvents(t)) as { channelId: string }[];
++      expect(events.filter((event) => event.channelId === id)).toHaveLength(isLoss ? 1 : 0);
++      // One lost account says nothing of the other channel of the sign-in.
++      expect(await stateOf(t, beside)).toMatchObject({ status: 'active', version: 1 });
++    });
++
++    it('of another company is not there', async () => {
++      const before = await rowOf(b, theirChannel);
++      const target = { channelId: theirChannel };
++      expect(await turning(t, newId(), { target, to: 'removed', reason: 'x' })).toEqual([]);
++      expect(await rowOf(b, theirChannel)).toEqual(before);
++    });
++  });
++
++  // ---------- a connection that is gone ----------
++
++  it('a removed connection is named by no channel, whatever its status, and signing in again works', async () => {
++    const t = await postTenant();
++    const { connectionId } = await signInTo(t, 'meta_social');
++    const plant = (externalId: string, status: string) =>
++      plantChannel(t, { ...PAGE, externalId }, connectionId, status);
++    const lost = await plant('61', 'sign_in_again');
++    const paused = await plant('62', 'paused');
++    const removed = await plant('63', 'removed');
++    // The sign-in is dead already.
++    await setSignIn(
++      t,
++      connectionId,
++      `refresh_failed_at = now(), refresh_failed_code = 'oauth_invalid_grant'`,
++    );
++    await removeConnection(t.db, t.actor, connectionId);
++    for (const [id, status] of [
++      [lost, 'sign_in_again'],
++      [paused, 'paused'],
++      [removed, 'removed'],
++    ] as const) {
++      expect(await stateOf(t, id)).toEqual({ status, version: 1, connection_id: null });
++    }
++    expect([turned, await lostEvents(t)]).toEqual([[], []]);
++    for (const channelId of [lost, paused]) {
++      const actor = { userId: newId(), staffId: null, requestId: `press-${newId()}` };
++      const press = { actor, host: 'company.example.test', features: FEATURES, channelId };
++      expect(await connect(t.db, press)).toMatchObject({ kind: 'address' });
++    }
++  });
++
++  it('a connection no channel names: nothing is written for posting, and no member is read for it', async () => {
++    const t = await postTenant();
++    const made = async () => (await signInTo(t, 'meta_social', 50 * MINUTE)).connectionId;
++    await removeConnection(t.db, t.actor, await made());
++    await disable(t, await made());
++    expect(members.read).toBe(0);
++    // The store itself reads them once, for its own notice.
++    await renew(t, await made());
++    expect(members.read).toBe(1);
++    expect([turned, await lostEvents(t)]).toEqual([[], []]);
++  });
++
++  // ---------- inside the change ----------
++
++  /** The three ways again, each on a token that can be renewed. */
++  const CHANGES: [name: string, go: (t: AdsTenant, connectionId: string) => Promise<unknown>][] = [
++    ['removed', (t, id) => removeConnection(t.db, t.actor, id)],
++    ['disabled', (t, id) => disable(t, id)],
++    ['its renewal refused', (t, id) => renew(t, id)],
++  ];
++
++  it.each(CHANGES)(
++    '%s with one connection left in the pool of the database',
++    async (_, go) => {
++      const { t, connectionId, ids } = await pair(50 * MINUTE);
++      /** A read that stays open until it is let go. */
++      const hold = async () => {
++        let letGo = () => {};
++        const isFree = new Promise<void>((resolve) => {
++          letGo = resolve;
++        });
++        let ended: Promise<unknown> = Promise.resolve();
++        await new Promise<void>((isOpen) => {
++          ended = b.db.read(async () => {
++            isOpen();
++            await isFree;
++          });
++        });
++        return () => {
++          letGo();
++          return ended;
++        };
++      };
++      /** What a second connection would have to wait for, asked while the change is open. */
++      let extra: Promise<unknown> | null = null;
++      let waited: unknown = null;
++      onConnectionDown.push({
++        before: async () => null,
++        apply: async () => {
++          extra = b.db.read(async () => 'got one');
++          const late = new Promise((resolve) => setTimeout(resolve, 200, 'waits'));
++          waited = await Promise.race([extra, late]);
++          return { told: false };
++        },
++      });
++      // A shared pool has ten.
++      const held = await Promise.all(Array.from({ length: 9 }, hold));
++      try {
++        await go(t, connectionId);
++      } finally {
++        await Promise.all(held.map((letGo) => letGo()));
++      }
++      await extra;
++      expect(waited).toBe('waits');
++      for (const id of ids) expect((await stateOf(t, id)).status).toBe('sign_in_again');
++    },
++    LONG,
++  );
++
++  it.each(CHANGES)('%s while a channel is added to it: turned too', async (_, go) => {
++    const t = await postTenant();
++    const { connectionId } = await signInTo(t, 'meta_social', 50 * MINUTE);
++    const added: string[] = [];
++    // After posting has looked, and before the change.
++    const before = vi.fn(async () => {
++      if (added.length === 0) added.push(await plantChannel(t, PAGE, connectionId));
++    });
++    onConnectionDown.push({ before, apply: async () => ({ told: false }) });
++    await go(t, connectionId);
++    expect(before).toHaveBeenCalledTimes(2);
++    expect(turned.map((one) => one.channelId)).toEqual(added);
++    expect(await lostEvents(t)).toHaveLength(1);
++    expect(await stateOf(t, added[0] ?? '')).toMatchObject({ status: 'sign_in_again', version: 2 });
++  });
++
++  it.each(CHANGES)('%s, and a hook throws: nothing is changed', async (_, go) => {
++    const { t, connectionId, ids } = await pair(50 * MINUTE);
++    const connection = await readConnection(t.db, connectionId);
++    onChannelDown.push(async (_tx, { channelId }) => {
++      // At the second one, so that the first was turned already.
++      if (channelId === ids[1]) throw new Error('the hook failed');
++    });
++    await expect(go(t, connectionId)).rejects.toThrow('the hook failed');
++    expect(await readConnection(t.db, connectionId)).toEqual(connection);
++    expect((await readOAuthStatus(t.db, connectionId))?.refreshFailedAt).toBeNull();
++    for (const id of ids) {
++      expect(await stateOf(t, id)).toEqual({
++        status: 'active',
++        version: 1,
++        connection_id: connectionId,
++      });
++      expect(await auditOf(t, id)).toEqual([]);
++    }
++    expect(await lostEvents(t)).toEqual([]);
++  });
++
++  // ---------- two at once ----------
++
++  describe('two at once: one event a channel', () => {
++    type Go = (t: AdsTenant, connectionId: string) => Promise<unknown>;
++    const target = (connectionId: string) => ({ target: { connectionId } });
++    const byHand: Go = (t, id) =>
++      turning(t, id, { ...target(id), to: 'sign_in_again', reason: 'signed_out' });
++    const refused: Go = (t, id) => renew(t, id);
++    const PAIRS: [name: string, one: Go, other: Go][] = [
++      ['two that meet the dead sign-in', byHand, byHand],
++      ['disabled, and its renewal refused', (t, id) => disable(t, id), refused],
++      ['its renewal refused, and removed', refused, (t, id) => removeConnection(t.db, t.actor, id)],
++    ];
++
++    it.each(PAIRS)('%s', async (_, one, other) => {
++      const { t, connectionId, ids } = await pair(50 * MINUTE);
++      let second: Promise<unknown> | null = null;
++      onChannelDown.push(async () => {
++        if (second !== null) return;
++        // The first change is open, its rows are locked, and the second one starts.
++        second = other(t, connectionId).catch((error: unknown) => error);
++        await new Promise((resolve) => setTimeout(resolve, 300));
++      });
++      await one(t, connectionId);
++      await second;
++      expect(second).not.toBeNull();
++      const events = (await lostEvents(t)) as { channelId: string }[];
++      expect(events.map((event) => event.channelId)).toEqual(ids);
++      expect(turned).toHaveLength(2);
++      for (const id of ids)
++        expect(await stateOf(t, id)).toMatchObject({ status: 'sign_in_again', version: 2 });
++    });
++  });
++});
+diff --git a/packages/server/test/request-path/one-reporter.test.ts b/packages/server/test/request-path/one-reporter.test.ts
+index 52c8509677..0003f67f6c 100644
+--- a/packages/server/test/request-path/one-reporter.test.ts
++++ b/packages/server/test/request-path/one-reporter.test.ts
+@@ -12,7 +12,9 @@ import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing'
+ import { configureJobs } from '@erp/jobs';
+ import { resetJobs, resetReportThrottle } from '@erp/jobs/testing';
+ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { onConnectionDown } from '../../src/connectors/down.ts';
+ import type { CronJob } from '../../src/cron.ts';
++import { registerServerJobs } from '../../src/jobs/index.ts';
+ import { impl } from '../../src/procedures/base.ts';
+ import { procedures } from '../../src/procedures/index.ts';
+ import { CRON_CURSOR, cronRoute } from '../../src/routes/cron.ts';
+@@ -254,6 +256,18 @@ describe('the entry of every process uses the one reporter', () => {
+     before('apps/admin/server/worker.ts', 'registerStaffJobs()', 'startWorker(');
+     before('apps/admin/server/worker.ts', 'startWorker(', 'stopOnSignal(');
+   });
++  // A process that renews or removes a connection without it leaves the channels on it active.
++  it('what the worker and the app call at their start hangs posting into the connections, once', () => {
++    before('apps/worker/src/main.ts', 'registerServerJobs()', 'startWorker(');
++    callOf('apps/client/server/index.ts', 'createApp');
++    for (const start of [registerServerJobs, testApp]) {
++      onConnectionDown.length = 0;
++      start();
++      expect(onConnectionDown).toHaveLength(1);
++      start();
++      expect(onConnectionDown).toHaveLength(1);
++    }
++  });
+   it('packages/server/src/routes/cron.ts calls registerServerJobs() before drainOnce(', () => {
+     before('packages/server/src/routes/cron.ts', 'registerServerJobs()', 'drainOnce(');
+   });
+
+base-commit: 83c35e5aa7537da1adc6f7430f950ca8d2ed0147
+-- 
+2.43.0
+
+
+From 6e28b4e57fb8690f9882e48b44c4b8b8a1c03ecc Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 13:01:33 +0000
+Subject: [PATCH 2/2] TPO1S08: review
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S08.review.md     |  46 ++++++++
+ packages/server/src/connectors/down.ts  |   5 +-
+ packages/server/test/posts/down.test.ts | 133 +++++++++++++++++++++++-
+ 3 files changed, 180 insertions(+), 4 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S08.review.md
+
+diff --git a/autobuild/reports/TPO1S08.review.md b/autobuild/reports/TPO1S08.review.md
+new file mode 100644
+index 0000000000..26e5420541
+--- /dev/null
++++ b/autobuild/reports/TPO1S08.review.md
+@@ -0,0 +1,46 @@
++# TPO1S08, review
++
++Everything of this step that needs the database has run and ends green: the gate's seven commands without the line of the full verify (typecheck, lint, check, and the suites of posting, the connectors and advertising: 127 files, 8,360 passed).
++
++Verify: not run, `pnpm test` with the folders and files of the gate, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and before them `down.test.ts` and `connection-down.test.ts` alone
++
++## Found and changed
++
++No fault found in the code; every statement ran as written. Under `src` only a comment changed.
++
++- Medium, in a test: four cases of `connection-down.test.ts` failed at their first run. The file's own connector had no client in the environment, so a renewal answered `oauth_not_configured` and asked no vendor. The two variables are set before each case and taken back after it; no expectation changed. **The build commit needs this to pass alone**, and nothing else of the review: with it, the four test files of the step pass on the tree of the build commit (131 passed).
++- Small: nothing proved the lock order against an answer that is being written. Added to `down.test.ts`, for each of the three ways: "... while an answer brings a channel back: turned too, and nothing is written twice". The change of the answer is open with the locks of `answer.ts`; the channel becomes `active` after `before` has looked. Both channels have to go down, with one audit row and one event of the connection's own change, so a restart from `before` repeats nothing.
++- Small: nothing proved a pause that is open while the connection goes. Added, for each way: "... while a channel is being paused: the pause holds".
++- Small: "back by an answer" was an `update` of the test itself. It is the real `test` now, with Google's list.
++- Small: "nothing that was written or logged holds a text of a network" looked for texts in the old log tables alone, so it would prove nothing for the audit and the events in a database that writes to the new ones. It reads both now, and that there are rows.
++- Small: `ConnectionDownHook.apply` did not say that it may run twice. It says so now: nothing kept outside the transaction, nothing a rollback cannot undo.
++
++## Read and attacked
++
++- **A connection with no channel on it**: one short read more before a removal, a disabling and a new mark, and one locking read that finds nothing inside. Audit row, events, answers, notice and errors are those of before. An update that disables nothing reads nothing more. `markRefreshFailed` is started again only when the mark was there at the first read and gone under the lock; every writer that clears a mark also ends the lease, so that ends as a lost lease, as before.
++- **Lock order**: connection, `integration_oauth`, channels by id, in all three changes, as in `answer.ts`. `pause` and `set` take a channel and no connection; `takeBack` takes the connection and the company's lock, and none of the three takes that one. No circle seen. Each statement sees what was committed before it (read committed), so an answer that ended while the change waited is seen by the locking read in `register.ts`. After a removal no channel can get the connection: whoever gives one locks its row first.
++- **SQL**: the table's check (`active` needs a connection) holds at each statement, since the active ones are turned before `connection_id` becomes null. A row that somebody else turned meanwhile falls out of the locking read, so it is neither turned nor told twice.
++- **A restart**: only what runs in the transaction, and `before`, which reads. The closures of the three changes set their values anew in each run.
++- **A hook that throws** fails the change, in all three. It cannot be taken for settings that are too large: that is asked by the name of the constraint. In a refused renewal the lease is given back and the error goes on.
++- **A connection that dies with a channel left `active`**: every statement in packages, apps and tools that writes the two tables was looked at. Only `takeBack` deletes past the hook, and only what no channel names, under the lock. A restore keeps all three tables. The staff side writes none. The portal starts without `registerPosts`, and needs none: followed from its entry, its imports inside the server reach neither the connections' store nor a renewal. `updateConnection` drops tokens only for another host or a client of the connection's own: the four connectors posting uses have fixed hosts, no settings and the platform's client.
++
++## The builder's deviations
++
++- One audit row for a pause and a removal, a row of its own for a loss: right. The first two are the change itself, and TPO1S08b asks for one row.
++- `mayStartAgain`: right. Without it a second miss would fail the change and leave a dead sign-in `active`. What it costs: a channel added within the second run goes down without its people being told (TPO1S08c).
++- `tell` typed `null`: right. Nothing is claimed that is not there, and TPO1S08c widens the type.
++- Lock first, then update, in two statements: right; one `update ... returning` fixes no order and does not give the status before.
++- No higher `version` when only `connection_id` goes: right, the brief ties it to a move.
++
++Frozen files changed: none. Files of the `protect` list changed: none. Copied files: none.
++
++## Run against the database
++
++- **Faults planted one at a time, 14, each caught**: the hook called for a mark that is not new; the hook in `pauseRefresh`; one channel of two; `connection_id` left; a paused channel turned by a loss; no lock of the channels (only the new pause case and "two at once" see it); no `StartAgain`; a missed channel left `active`; a read on a second connection inside the change; a disabling nobody hears; a hook's error swallowed; the vendor's code passed on; `registerPosts` left out of `createApp`, and of `registerServerJobs`.
++- **At once**: an answer, a pause and a loss on one sign-in, started at random moments, the three ways in turn, 210 rounds (throw-away). No deadlock, every loss went through, and no channel was left `active`; in 58 rounds the loss came before the answer, which then wrote nothing.
++- `erp_test` was made anew first (`dropdb erp_test`, `pnpm db:setup`, as `autobuild/RUN.md` says): see the open point on 4173.
++
++Open points: `4173_ads_funds_alarms.sql`, new from `main`, fails in a database that already has this track's `5801_vendor_keys.sql`: it drops `ads_alarms_platform_check` without `if exists`, and 5801 has dropped that. A new database, and one that gets `main` first, are fine; a local one that ran this track before the merge (`erp_test` did, others were not looked at) has to be made anew. Both files are frozen for this step.
++Open points: `connections.remove` asks the vendor to revoke before the change. When a hook then throws, the connection and its active channels stay on a revoked sign-in until a renewal or a call meets it. TPO1S08b revokes after the commit for a channel's removal only.
++Open points: a hook that fails every time keeps a refused renewal from being marked, so each later run asks the vendor again. The brief wants the change to fail; the notice could do the same before.
++For Fable: each turned channel costs three statements more in a change that may last 5 s. With the usual limit of 10 channels that is nothing; look at it for a company whose limit was raised far.
+diff --git a/packages/server/src/connectors/down.ts b/packages/server/src/connectors/down.ts
+index 4a813bc353..57f3b4e630 100644
+--- a/packages/server/src/connectors/down.ts
++++ b/packages/server/src/connectors/down.ts
+@@ -27,7 +27,10 @@ export interface ConnectionDown {
+ 
+ export interface ConnectionDownHook {
+   before(db: TenantDb, about: { connectionId: string }): Promise<unknown>;
+-  /** `told`: the people concerned were told in this change. */
++  /**
++   * `told`: the people concerned were told in this change. It may run twice, the first time rolled back:
++   * so it keeps nothing outside the transaction, and does nothing a rollback cannot undo.
++   */
+   apply(tx: TenantWriteTx, down: ConnectionDown): Promise<{ told: boolean }>;
+ }
+ 
+diff --git a/packages/server/test/posts/down.test.ts b/packages/server/test/posts/down.test.ts
+index 35573b6719..3c9ee87219 100644
+--- a/packages/server/test/posts/down.test.ts
++++ b/packages/server/test/posts/down.test.ts
+@@ -30,6 +30,7 @@ import {
+   onChannelDown,
+   type TurnedChannel,
+ } from '../../src/posts/channels/down.ts';
++import { test } from '../../src/posts/channels/store.ts';
+ import { registerPosts } from '../../src/posts/register.ts';
+ import { setPostSeamsForTests } from '../../src/posts/seams.ts';
+ import { sendForSignIn } from '../../src/posts/transport.ts';
+@@ -339,7 +340,10 @@ describe('with the database', () => {
+     const { post_channels: channels, ...others } = await rowsOf(t);
+     expect(channels).toContain(TEXT);
+     const log = vi.mocked(console.error).mock.calls;
+-    const all = JSON.stringify([others, turned, log]);
++    // `rowsOf` reads the old log tables alone; a database can write to the new ones.
++    const logged = await Promise.all([...ids, connectionId].map((id) => auditOf(t, id)));
++    expect(logged.map((rows) => rows.length > 0)).toEqual([true, true, true]);
++    const all = JSON.stringify([others, logged, await lostEvents(t), turned, log]);
+     for (const word of [TEXT, ...accounts]) expect(all).not.toContain(word);
+     expect(await lostEvents(t)).toHaveLength(ids.length);
+   });
+@@ -410,8 +414,18 @@ describe('with the database', () => {
+       expect(await renew(t, connectionId, renewed())).toEqual({ ok: true, refreshed: true });
+       expect(await stateOf(t, id)).toMatchObject({ status: 'sign_in_again', version: 2 });
+ 
+-      // As an answer of the network writes it (`answer.ts`).
+-      await changeChannel(t, id, `status = 'active', version = version + 1`);
++      // Only an answer of the network does.
++      world.onApi = (req) => {
++        setPaceScopeForTests(`${newId()}:`);
++        if (req.path === '/v1/accounts')
++          return reply(200, { accounts: [{ name: PLACE.parentExternalId }] });
++        const metadata = { hasVoiceOfMerchant: true };
++        return reply(200, { locations: [{ name: PLACE.externalId, title: 'Place', metadata }] });
++      };
++      expect(await test(t.db, { actor: t.actor, channelId: id })).toMatchObject([
++        { channelId: id, status: 'active', said: 'listed' },
++      ]);
++      expect(await stateOf(t, id)).toMatchObject({ status: 'active', version: 3 });
+       expect(await renew(t, connectionId, DEAD)).toEqual(FAILED);
+       expect(await stateOf(t, id)).toMatchObject({ status: 'sign_in_again', version: 4 });
+       expect(await lostEvents(t)).toEqual([first, { ...first, reason: 'oauth_invalid_grant' }]);
+@@ -657,6 +671,119 @@ describe('with the database', () => {
+     expect(await lostEvents(t)).toEqual([]);
+   });
+ 
++  // ---------- beside a change that is still open ----------
++
++  /** A change of somebody else that has done `act` and stays open until it is let go. */
++  async function held(
++    { db, actor }: AdsTenant,
++    act: (tx: TenantWriteTx) => Promise<unknown>,
++  ): Promise<() => Promise<unknown>> {
++    let letGo = () => {};
++    const isFree = new Promise<void>((resolve) => {
++      letGo = resolve;
++    });
++    let ended: Promise<unknown> = Promise.resolve();
++    await new Promise<void>((isOpen, failed) => {
++      ended = commitChange(db, {
++        actor,
++        action: 'test.held',
++        object: { kind: 'test', id: newId() },
++        authorize: async () => {},
++        validate: async () => {},
++        apply: async (tx) => {
++          await act(tx);
++          isOpen();
++          await isFree;
++        },
++        audit: () => ({}),
++        events: () => [{ topic: 'test.held', payload: {} }],
++      });
++      ended.catch(failed);
++    });
++    return () => {
++      letGo();
++      return ended;
++    };
++  }
++  /** Starts `go` while the change is open, gives it time to reach the locks, and lets both end. */
++  async function beside(open: () => Promise<unknown>, go: () => Promise<unknown>) {
++    const going = go().then(
++      () => null,
++      (error: unknown) => error,
++    );
++    await new Promise((resolve) => setTimeout(resolve, 300));
++    await open();
++    expect(await going).toBeNull();
++  }
++  /** What the change of the connection itself is called, in the audit and as an event. */
++  const CALLED: Record<string, string> = {
++    removed: 'connection.remove',
++    disabled: 'connection.update',
++    'its renewal refused': 'connection.oauth.refresh_failed',
++  };
++
++  it.each(CHANGES)(
++    '%s while an answer brings a channel back: turned too, and nothing is written twice',
++    async (name, go) => {
++      const { t, connectionId, ids } = await pair(50 * MINUTE);
++      const [there = '', back = ''] = ids;
++      await changeChannel(t, back, `status = 'sign_in_again'`);
++      // The locks of `answer.ts`, in its order.
++      const open = await held(t, async (tx) => {
++        const at = [connectionId];
++        await tx.query(
++          'select 1 from tenant.integration_connections where id = $1::uuid for key share',
++          at,
++        );
++        await tx.query(
++          'select 1 from tenant.integration_oauth where connection_id = $1::uuid for update',
++          at,
++        );
++        await tx.query(
++          `update tenant.post_channels set status = 'active', version = version + 1
++            where id = $1::uuid`,
++          [back],
++        );
++      });
++      await beside(open, () => go(t, connectionId));
++
++      expect(await stateOf(t, there)).toMatchObject({ status: 'sign_in_again', version: 2 });
++      expect(await stateOf(t, back)).toMatchObject({ status: 'sign_in_again', version: 3 });
++      expect(turned.map((one) => one.channelId)).toEqual(ids);
++      expect(await lostEvents(t)).toHaveLength(2);
++      const called = CALLED[name];
++      const rows = await auditOf(t, connectionId);
++      expect(rows.filter((row) => row.action === called)).toHaveLength(1);
++      const events = await inTenant(
++        t,
++        `select 1 from ${OUTBOX_SOURCE} o
++          where o.tenant_id = $1::uuid and o.topic = $2 and o.payload->>'connectionId' = $3`,
++        [t.tenantId, called, connectionId],
++      );
++      expect(events).toHaveLength(1);
++    },
++  );
++
++  it.each(CHANGES)('%s while a channel is being paused: the pause holds', async (name, go) => {
++    const { t, connectionId, ids } = await pair(50 * MINUTE);
++    const [paused = '', lost = ''] = ids;
++    const open = await held(t, (tx) =>
++      channelsDown(tx, {
++        target: { channelId: paused },
++        to: 'paused',
++        reason: 'paused',
++        actor: t.actor,
++        tell: null,
++      }),
++    );
++    await beside(open, () => go(t, connectionId));
++
++    const connection_id = name === 'removed' ? null : connectionId;
++    expect(await stateOf(t, paused)).toEqual({ status: 'paused', version: 2, connection_id });
++    expect(await stateOf(t, lost)).toEqual({ status: 'sign_in_again', version: 2, connection_id });
++    expect(await lostEvents(t)).toMatchObject([{ channelId: lost }]);
++  });
++
+   // ---------- two at once ----------
+ 
+   describe('two at once: one event a channel', () => {
+-- 
+2.43.0
+

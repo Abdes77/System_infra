@@ -1,0 +1,2816 @@
+From d11af964ff058f505c2fe7cfb5d64c36852e8079 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 14:34:33 +0000
+Subject: [PATCH 1/2] TPO1S08c: build
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S08c.md                 |  78 ++
+ docs/HOWTO.md                                 |   3 +-
+ packages/server/src/connectors/down.ts        |  14 +-
+ packages/server/src/connectors/oauth/store.ts |  31 +-
+ packages/server/src/notifications/kinds.ts    |  39 +
+ .../server/src/notifications/locales/en.json  |  10 +
+ packages/server/src/notifications/render.ts   |  19 +-
+ packages/server/src/posts/channels/down.ts    |  35 +-
+ packages/server/src/posts/channels/names.ts   |  34 +
+ packages/server/src/posts/channels/tell.ts    | 199 ++++
+ packages/server/src/posts/register.ts         |  24 +-
+ packages/server/src/posts/seams.ts            |   4 +
+ packages/server/src/tenant-admins.ts          | 118 ++-
+ .../server/test/notifications/kinds.test.ts   |  28 +
+ .../server/test/notifications/render.test.ts  |  34 +
+ packages/server/test/posts/tell.test.ts       | 935 ++++++++++++++++++
+ 16 files changed, 1543 insertions(+), 62 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S08c.md
+ create mode 100644 packages/server/src/posts/channels/names.ts
+ create mode 100644 packages/server/src/posts/channels/tell.ts
+ create mode 100644 packages/server/test/posts/tell.test.ts
+
+diff --git a/autobuild/reports/TPO1S08c.md b/autobuild/reports/TPO1S08c.md
+new file mode 100644
+index 0000000000..c7fda2efad
+--- /dev/null
++++ b/autobuild/reports/TPO1S08c.md
+@@ -0,0 +1,78 @@
++STATUS: DONE
++
++The database runs this report calls owed were made in the review (TPO1S08c.review.md): all green. The set-up of the case with 3,000 members in tell.test.ts, found there, is put right in this commit.
++
++
++Verify: shared, not run by the builder
++
++First half: the code and all tests are written; what needs no database has run. No SQL of this step and none of its 40 cases "with the database" has met PostgreSQL yet, so no "Done when" item that names rows is proven.
++
++Built, in `packages/server/src/`:
++
++- `posts/channels/tell.ts`: `readTell` (whom to tell, read before the change), `tellLost`, `tellEndsSoon`, the pure `dueMark`, and the list `channelAudience` (empty until TPO2).
++- `tenant-admins.ts`: `readMembers` reads the members, and the roles of all of them in one read; `tenantRepairers` names the holders of `customize`, then those of `manageMembers`, else what `tenantAdmins` answers.
++- `connectors/oauth/store.ts`, `markRefreshFailed`: its people come from `readMembers`, the hook gets the same read, and `connections.oauth.failed` is left out for a connector of posting's own when the hook answers `{ told: true }`.
++- `posts/channels/down.ts`: `bringDown` is `channelsDown` with the word whether somebody was told; `posts/register.ts` reads the people in `before`. `posts/seams.ts`: the point `tellLost`.
++- `notifications/kinds.ts`: `posts.channel.lost` and `posts.channel.ends_soon`, both leading to `/settings/post-channels`, with their texts. `posts/channels/names.ts` reads the channels' names when a notice is shown.
++
++## Owed (the second half)
++
++- The gate's commands: `pnpm test` with the folders and files of this step's check in `autobuild/plan.json`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
++- First `packages/server/test/posts/tell.test.ts` whole, then `packages/server/test/posts/down.test.ts`, `packages/server/test/connectors/connection-down.test.ts` and `packages/server/test/connectors/oauth-store.test.ts`; then `packages/server/test/staff-access/many-members.test.ts` and `packages/server/test/procedures/members-portal-roles.test.ts`, which ask `tenantAdmins`.
++- How long `tell.test.ts` takes, with its case of 3,000 members, and whether the nine reads it holds open end by themselves before that case is over.
++- Faults planted one at a time, to see that a case catches each: no limit of 200; all ids in the subject; `connections.oauth.failed` never left out, and always left out; the reused sign-in treated as our own; no version in the key; members read inside the change; the roles read one by one; `customize` not first; no look at `connected_at` in `dueMark`; the end taken from every network; no lock in `tellEndsSoon`; `warned_at` written when nobody was told.
++- The gate also looks for `^Verify: exit 0, in parts`: that line is the session's, and the count baseline too.
++
++## Done when, and what shows it
++
++All in `packages/server/test/posts/tell.test.ts`.
++
++| Item | Case | State |
++| --- | --- | --- |
++| 201 admins, our own connector with a channel | "201 admins, a sign-in of our own with a channel ..." | owed |
++| the same without a channel; a reused `meta_ads` with one | the two cases that begin with "(F3)" | owed |
++| 60 channels on one connection | "60 channels on one sign-in ..." | owed |
++| a paused channel, a lost one, none, an active one, `posts.core` off | "a refused renewal of our own sign-in" (six rows) | owed |
++| 3,000 members, one connection in the pool, refused in a call, one read of the roles | "3,000 members, one connection left in the pool ..."; "read at once, the same people as one by one ..." | owed |
++| a role with `customize` alone, first; nobody twice | "a role with `customize` alone is told, before 201 ..."; "whose planned post waits ..." | owed |
++| lost, signed in, lost again; healed by a renewal; marked with another code | "marked after a day, marked again, healed by %s ..." (two ways) | owed |
++| Facebook and Instagram on one sign-in: one | "Facebook and Instagram on one sign-in: one notice for both" | owed |
++| the marks at 31, 30, 29, 7 and 6 days, the end moving, midnight, 40, 20 and 3 days, over | "which mark is due" (13 cases) | passed, by the rule alone |
++| the same with rows, after a new sign-in, two at once, paused, lost, removed | "a sign-in that ends soon" (12 cases) | owed |
++
++## Commands run
++
++All with `nice -n 19`, a throw-away vitest config outside the repository, no global set-up, one worker, every database address at a dead port, files named one by one.
++
++- `tell.test.ts`, the part without a database: 13 passed, 40 left out. The same part of `down.test.ts`: 5 passed, 43 left out; of `connection-down.test.ts`: 7 passed, 11 left out.
++- `packages/server/test/notifications/kinds.test.ts` and `render.test.ts`: 33 passed.
++- `packages/server/test/request-path/one-reporter.test.ts`: 8 passed, among them "what the worker and the app call at their start ..."; the case "oRPC: an error of a procedure handler ..." and the set-up of the cron group failed in this run, which has no database (`ECONNREFUSED` at the dead port). Owed whole.
++- `tools/test/vitest-projects.test.ts`, `packages/server/test/connectors/send/importers.test.ts`, `packages/server/test/posts/expiry-writers.test.ts`: 464 passed.
++- `tsc --noEmit` in `packages/server`: exit 0. The three test files with a private tsconfig: two errors, both in `packages/server/test/procedures/support.ts` (the types of `tools/seed/templates.mjs`), which this step does not touch.
++- `biome check` on the changed files: exit 0.
++- 29 scripts of `tools/checks` one by one (among them `no-crm-code`, `imports`, `literal-text`, `notify-only`, `db-access`, `frozen`): exit 0. Not run: the others of `tools/checks/index.json`.
++- No request left the machine, and no database was reached.
++
++Searched and used (rules 14 and 15): nothing generic is built here. Reused: `notify`, `notifyAll`, `listTenantMembers`, the lists of S08.
++
++No file of the `protect` list and no frozen contract was changed.
++
++Deviations: `tenantAdmins` has an optional third parameter, the members read at once, although the brief says not to change it. With two arguments it does what it did, one read a member. `oauth-store.test.ts`, which is protected, puts 401 people in the place of `tenantAdmins` and expects `markRefreshFailed` to tell them, so the store has to go on asking that function (DECISIONS).
++Deviations: `tenant-admins.ts` has two new functions, not one: `readMembers` and `tenantRepairers`. So the store and the hook share one read.
++Deviations: outside "Owns": `connectors/down.ts` hands that read to `before` (an optional member); `notifications/render.ts` and the member `subjectDetail` of a kind, because only a notice about a record could read a text when it is shown; `posts/channels/names.ts`, apart from `tell.ts`, which would import the kinds in a circle; an added group in `render.test.ts`; one sentence in docs/HOWTO.md.
++Deviations: `channelAudience` answers pairs `{ channelId, userId }`, and who is no member any more is left out (DECISIONS).
++Deviations: `{ told: true }` needs at least one notice made, so where everybody has switched `posts.channel.lost` off, `connections.oauth.failed` goes out (DECISIONS).
++Deviations: `tellEndsSoon` takes the `network` whose answer was just written, and passes no mark at which nobody was told (DECISIONS).
++
++Skipped: none
++
++Open points: everything under "Owed".
++Open points: a channel added within the second run of a change goes down without its people being told, as S08's review says, when there was no active channel before. For a refused renewal the administrators then get `connections.oauth.failed`; for a removal or a disabling nobody is told.
++Open points: a sign-in whose 30-day mark was told less than 8 days before its end gets no word at 7 days: by the brief's rule a word up to a day before a mark counts for it.
++Open points: the notices lead to `/settings/post-channels`, a page this track has not built yet.
++For Fable: `posts.channel.lost` to 200 and `connections.oauth.failed` to every administrator stand in one change for a reused advertising sign-in, and each notice with an e-mail queues a job by a statement of its own. With thousands of administrators, do 5 seconds suffice on a database that is not on the same machine?
++For the live check: none
++Plan changes needed: TPO1S09, TPO1S09d: whom to tell is `readTell(db, { channelIds, members? })` of `posts/channels/tell.ts`; one answer is good for a whole run, over all channels it was read for. `channelsDown(tx, { ..., tell })` tells; `bringDown` answers `{ turned, told }` too.
++Plan changes needed: TPO1S09d: `tellEndsSoon(tx, { connectionId, network, tell })` is called after the answer is written, in the same change, with the network that was asked; it answers 30, 7 or null. It locks the row of the sign-in and then all channels of the connection by id, so it stands after `writeAnswer`.
++Plan changes needed: TPO1S09b: the fault `no-notice` is `setPostSeamsForTests({ tellLost: async () => ({ told: false }) })`; for a refused renewal of our own connector `connections.oauth.failed` then goes out in its place.
++Plan changes needed: TPO2: an entry of `channelAudience` takes `(db, { channelIds })` and answers `{ channelId, userId }[]`, asked before the change with no transaction open.
+diff --git a/docs/HOWTO.md b/docs/HOWTO.md
+index ad06d53128..d10db875d1 100644
+--- a/docs/HOWTO.md
++++ b/docs/HOWTO.md
+@@ -1314,7 +1314,8 @@ and so on.
+ 1. Define it with `defineNotificationKind` in `packages/server/src/notifications/kinds.ts`: a key
+    (lower case, dots allowed), the feature key it needs (a new key starts off, see "Add a feature
+    key"), the default channels, and optionally `authorText` (text a person writes, for example a
+-   comment) and `link` (where the notification leads when it is about no record).
++   comment) and `link` (where the notification leads when it is about no record). `subjectDetail` adds
++   a sentence about what the subject of such a kind names, read when somebody looks (a channel's name).
+ 2. Add its texts to the server catalog `packages/server/src/notifications/locales/en.json`:
+    `<key>.title` (may hold `{record}`, `{actor}`, `{count}`), `<key>.title.noRecord` (shown when the
+    reader cannot see the record), `<key>.body` and `<key>.label` (the name in the settings page).
+diff --git a/packages/server/src/connectors/down.ts b/packages/server/src/connectors/down.ts
+index 57f3b4e630..5358707c25 100644
+--- a/packages/server/src/connectors/down.ts
++++ b/packages/server/src/connectors/down.ts
+@@ -8,6 +8,7 @@
+ //   database: the change may last 5 seconds, and the pool of a database of its own has 3. When it throws,
+ //   the change fails and the connection stays as it was.
+ import { type Actor, type Change, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
++import type { MembersRead } from '../tenant-admins.ts';
+ import { getConnector } from './registry.ts';
+ 
+ export const CONNECTION_REMOVED = 'connection_removed';
+@@ -26,7 +27,11 @@ export interface ConnectionDown {
+ }
+ 
+ export interface ConnectionDownHook {
+-  before(db: TenantDb, about: { connectionId: string }): Promise<unknown>;
++  /** `members`: the company's, by a caller that has read them already. */
++  before(
++    db: TenantDb,
++    about: { connectionId: string; members?: MembersRead | undefined },
++  ): Promise<unknown>;
+   /**
+    * `told`: the people concerned were told in this change. It may run twice, the first time rolled back:
+    * so it keeps nothing outside the transaction, and does nothing a rollback cannot undo.
+@@ -51,16 +56,17 @@ type BringDown = (connector: string, why: string) => Promise<{ told: boolean }>;
+ /**
+  * `commitChange` for a change in which a connection may go down: its `apply` gets the function that brings
+  * it down. The object of the change is the connection. `isExpected`: whether it looks so beforehand; when
+- * the change finds otherwise, it starts once more with everything prepared.
++ * the change finds otherwise, it starts once more with everything prepared. `members`: for `before`.
+  */
+ export async function commitDown<T>(
+   db: TenantDb,
+   given: Omit<Change<T>, 'apply'> & {
+     isExpected: boolean;
++    members?: MembersRead | undefined;
+     apply: (tx: TenantWriteTx, down: BringDown) => Promise<T>;
+   },
+ ): Promise<T> {
+-  const { isExpected, ...change } = given;
++  const { isExpected, members, ...change } = given;
+   const { actor, object } = change;
+   const connectionId = object.id;
+   for (let again = false; ; again = true) {
+@@ -68,7 +74,7 @@ export async function commitDown<T>(
+     const isReady = isExpected || again;
+     if (isReady) {
+       for (const hook of onConnectionDown) {
+-        ready.push({ hook, prepared: await hook.before(db, { connectionId }) });
++        ready.push({ hook, prepared: await hook.before(db, { connectionId, members }) });
+       }
+     }
+     const unheard: { connector: string; why: string }[] = [];
+diff --git a/packages/server/src/connectors/oauth/store.ts b/packages/server/src/connectors/oauth/store.ts
+index 7fa9d65a1a..18d341b81a 100644
+--- a/packages/server/src/connectors/oauth/store.ts
++++ b/packages/server/src/connectors/oauth/store.ts
+@@ -28,7 +28,7 @@ import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@er
+ import { newId } from '@erp/db/id';
+ import { CONNECTIONS_OAUTH_FAILED } from '../../notifications/kinds.ts';
+ import { notifyAll } from '../../notifications/notify.ts';
+-import { tenantAdmins } from '../../tenant-admins.ts';
++import { readMembers, tenantAdmins } from '../../tenant-admins.ts';
+ import { commitDown } from '../down.ts';
+ import {
+   accountHosts,
+@@ -579,12 +579,14 @@ async function lockLeased(
+  * and nothing is written. When the failure turns (`refresh_failed_at` was null), the tenant's
+  * administrators are told in the same change (`connections.oauth.failed`, one per turn: the lease
+  * id of the refresher is in its `dedupeKey`); the subject holds the connection id and the code
+- * only. They are read before the change, and only when the state read first shows a turn (the
+- * state read inside the change decides). A refusal found by a workflow's call and one found by
++ * only. They are read before the change, all at once, and only when the state read first shows a turn
++ * (the state read inside the change decides). A refusal found by a workflow's call and one found by
+  * the schedule `connections.oauth.refresh` notify alike.
+  *
+  * What hangs on the connection goes down in the same change (`../down.ts`), on a turn alone: a sign-in
+- * marked again with another code is no second loss. It hears `code`, never `vendorCode`.
++ * marked again with another code is no second loss. It hears `code`, never `vendorCode`. Where posting
++ * has told in this change of the channels it lost, a connection of its own tells no second time; a sign-in
++ * of another module that it uses tells of both, since both stop.
+  *
+  * `vendorCode` is the vendor's own code where `code` is one of ours (`oauth_refresh_refused`).
+  *
+@@ -609,9 +611,12 @@ export async function markRefreshFailed(
+   const id = connectionId.toLowerCase();
+   const seen = await readOAuthStatus(db, id);
+   const isExpected = seen !== null && seen.refreshFailedAt === null;
+-  const admins = isExpected ? (await tenantAdmins(db.tenantId)).map((a) => a.userId) : [];
++  const members = isExpected ? await readMembers(db.tenantId) : undefined;
++  const people = isExpected ? await tenantAdmins(db.tenantId, undefined, members) : [];
++  const admins = people.map((admin) => admin.userId);
+   return commitDown(db, {
+     isExpected,
++    members,
+     actor,
+     action: 'connection.oauth.refresh_failed',
+     object: { kind: 'connection', id },
+@@ -637,13 +642,15 @@ export async function markRefreshFailed(
+       );
+       const turned = before.refresh_failed_at === null;
+       if (turned) {
+-        await down(before.connector, code);
+-        await notifyAll(tx, {
+-          kind: CONNECTIONS_OAUTH_FAILED.key,
+-          userIds: admins,
+-          subject: { connectionId: id, code },
+-          dedupeKey: `${CONNECTIONS_OAUTH_FAILED.key}:${id}:${leaseId.toLowerCase()}`,
+-        });
++        const { told } = await down(before.connector, code);
++        if (!told || getConnector(before.connector)?.feature !== 'posts.core') {
++          await notifyAll(tx, {
++            kind: CONNECTIONS_OAUTH_FAILED.key,
++            userIds: admins,
++            subject: { connectionId: id, code },
++            dedupeKey: `${CONNECTIONS_OAUTH_FAILED.key}:${id}:${leaseId.toLowerCase()}`,
++          });
++        }
+       }
+       return { turned };
+     },
+diff --git a/packages/server/src/notifications/kinds.ts b/packages/server/src/notifications/kinds.ts
+index 22717a3d7e..811631bb92 100644
+--- a/packages/server/src/notifications/kinds.ts
++++ b/packages/server/src/notifications/kinds.ts
+@@ -5,6 +5,7 @@
+ import type { FeatureKey } from '@erp/config';
+ import type { RecordStore } from '@erp/records';
+ import { meetingForMember } from '../inbox/ai/reply/meeting.ts';
++import { namesInNotice } from '../posts/channels/names.ts';
+ 
+ /** The email channel: none, one email per notification, or the daily digest. */
+ export type EmailChannel = 'off' | 'instant' | 'digest';
+@@ -42,6 +43,11 @@ export interface NotificationKindDef {
+    * through the reader's `store`; null for none. Never asked for a record the reader may not read.
+    */
+   bodyDetail?: (subject: unknown, tenantId: string, store: RecordStore) => Promise<string | null>;
++  /**
++   * The same for a kind about no record: what the subject names, which every recipient may see; null for
++   * none. It must not throw, or the reader gets no notification at all.
++   */
++  subjectDetail?: (subject: unknown, tenantId: string, locale: string) => Promise<string | null>;
+   /** True when a caller may store author text (`text`) with the notification (part 8). */
+   authorText?: boolean;
+   /** The kind's own link, or null; the client builds a record link itself. */
+@@ -367,3 +373,36 @@ export const SCREEN_SHARE_NOT_SENT = defineNotificationKind({
+   bodyKey: 'screens.share.not_sent.body',
+   link: sharedLink,
+ });
++
++// The kinds of posting's channels (docs/design/part-58.md 7.3, "Who is told"; TPO1S08c), raised by
++// `posts/channels/tell.ts` for who can repair a sign-in and whose planned posts wait for it. The subject
++// holds the connection, how many channels it is about and at most 20 of their ids; their names, the only
++// text of a network in it, are read when somebody looks.
++
++/** Where a person signs in again. */
++const channelsLink = (): string => '/settings/post-channels';
++
++/**
++ * Channels stopped, because their sign-in is dead or no longer covers them: one a person for each change
++ * that turned some. Beside the above the subject holds our reason.
++ */
++export const POSTS_CHANNEL_LOST = defineNotificationKind({
++  key: 'posts.channel.lost',
++  feature: 'posts.core',
++  defaults: { inbox: true, email: 'instant', push: false },
++  titleKey: 'posts.channel.lost.title',
++  bodyKey: 'posts.channel.lost.body',
++  subjectDetail: namesInNotice,
++  link: channelsLink,
++});
++
++/** A sign-in ends in 30 or in 7 days (`subject.days`), on `subject.day`. */
++export const POSTS_CHANNEL_ENDS_SOON = defineNotificationKind({
++  key: 'posts.channel.ends_soon',
++  feature: 'posts.core',
++  defaults: { inbox: true, email: 'instant', push: false },
++  titleKey: 'posts.channel.ends_soon.title',
++  bodyKey: 'posts.channel.ends_soon.body',
++  subjectDetail: namesInNotice,
++  link: channelsLink,
++});
+diff --git a/packages/server/src/notifications/locales/en.json b/packages/server/src/notifications/locales/en.json
+index 867b61ca60..1674927f4b 100644
+--- a/packages/server/src/notifications/locales/en.json
++++ b/packages/server/src/notifications/locales/en.json
+@@ -85,6 +85,16 @@
+   "screens.share.not_sent.title.noRecord": "Not every mail of your share is confirmed",
+   "screens.share.not_sent.body": "Some or all of the mails of something you shared did not go out, or we do not know whether they did. Look at each address before you share it again.",
+   "screens.share.not_sent.label": "Shares whose mails did not all go out for certain",
++  "posts.channel.lost.title": "Posting has stopped: a new sign-in is needed",
++  "posts.channel.lost.title.noRecord": "Posting has stopped: a new sign-in is needed",
++  "posts.channel.lost.body": "The sign-in of these channels no longer works, so nothing is posted there until somebody signs in again. How many channels: {count}.",
++  "posts.channel.lost.label": "Channels that need a new sign-in",
++  "posts.channel.ends_soon.title": "A sign-in for posting ends soon",
++  "posts.channel.ends_soon.title.noRecord": "A sign-in for posting ends soon",
++  "posts.channel.ends_soon.body": "It ends on {day}. Sign in again before that day, or nothing more is posted there. How many channels: {count}.",
++  "posts.channel.ends_soon.label": "Sign-ins for posting that end soon",
++  "posts.channel.names": "Channels: {record}.",
++  "posts.channel.namesAndMore": "Channels: {record} and {count} more.",
+   "unknown.title": "You have a notification",
+   "actor.unknown": "Someone",
+   "day.unknown": "none given"
+diff --git a/packages/server/src/notifications/render.ts b/packages/server/src/notifications/render.ts
+index d281ead4a6..4d35538e82 100644
+--- a/packages/server/src/notifications/render.ts
++++ b/packages/server/src/notifications/render.ts
+@@ -175,16 +175,23 @@ export function renderWithAccess(
+   return { title, body, hasRecord: readable };
+ }
+ 
+-/** `rendered` with the kind's `bodyDetail`, for a reader who may read the notification's record. */
++/**
++ * `rendered` with the kind's `bodyDetail`, for a reader who may read the notification's record, or with
++ * its `subjectDetail` where the notification is about none.
++ */
+ async function withDetail(
+   row: RenderRow,
+   rendered: RenderedNotification,
+   tenantId: string,
+   store: RecordStore,
++  locale: string,
+ ): Promise<RenderedNotification> {
++  const kind = getKind(row.kind);
+   const detail = rendered.hasRecord
+-    ? await getKind(row.kind)?.bodyDetail?.(row.subject, tenantId, store)
+-    : null;
++    ? await kind?.bodyDetail?.(row.subject, tenantId, store)
++    : row.recordId === null
++      ? await kind?.subjectDetail?.(row.subject, tenantId, locale)
++      : null;
+   if (!detail) return rendered;
+   return { ...rendered, body: rendered.body === null ? detail : `${rendered.body} ${detail}` };
+ }
+@@ -221,7 +228,7 @@ async function accessOf(
+ /**
+  * The text of one notification for the reader whose record store is `store`, in `locale`, with
+  * actor names from `names` (user id to name, the people lookup). With `tenantId`, a kind's
+- * `bodyDetail` is added.
++ * `bodyDetail` or `subjectDetail` is added.
+  */
+ export async function renderNotification(
+   row: RenderRow,
+@@ -236,7 +243,7 @@ export async function renderNotification(
+     access = found.get(row.recordId) ?? { readable: false, label: '' };
+   }
+   const rendered = renderWithAccess(row, access, locale, names);
+-  return tenantId === undefined ? rendered : withDetail(row, rendered, tenantId, store);
++  return tenantId === undefined ? rendered : withDetail(row, rendered, tenantId, store, locale);
+ }
+ 
+ export interface RenderedItem extends RenderedNotification {
+@@ -284,7 +291,7 @@ export async function renderMany(
+   });
+   const out: RenderedItem[] = [];
+   for (const { row, actor, rendered } of items) {
+-    out.push({ ...(await withDetail(row, rendered, tenantId, store)), actor });
++    out.push({ ...(await withDetail(row, rendered, tenantId, store, locale)), actor });
+   }
+   return out;
+ }
+diff --git a/packages/server/src/posts/channels/down.ts b/packages/server/src/posts/channels/down.ts
+index ca4b9d5f66..444b85e16a 100644
+--- a/packages/server/src/posts/channels/down.ts
++++ b/packages/server/src/posts/channels/down.ts
+@@ -4,7 +4,9 @@
+ // A sign-in is one for all its channels, so whatever says that it is dead turns every active one on it in
+ // one change. Only a pause, a removal and a lost account turn a single channel.
+ import { type Actor, type TenantWriteTx, writeAuditEntry, writeEvent } from '@erp/db';
++import { postSeams } from '../seams.ts';
+ import type { PostChannelStatus } from './read.ts';
++import { type Tell, tellLost } from './tell.ts';
+ 
+ export type DownTo = Exclude<PostChannelStatus, 'active'>;
+ 
+@@ -41,8 +43,8 @@ export type ChannelsDown = {
+   reason: string;
+   /** For the audit row. */
+   actor: Actor;
+-  /** What was read before the change of whom to tell. Nobody is told yet (TPO1S08c). */
+-  tell: null;
++  /** Whom to tell of a loss, read before the change (`readTell`); null: nobody. */
++  tell: Tell | null;
+ } & (
+   | { target: { connectionId: string }; to: 'sign_in_again' }
+   | { target: { channelId: string }; to: DownTo }
+@@ -53,13 +55,21 @@ const CODE = /^[a-z][a-z0-9_]{0,59}$/;
+ /**
+  * Turns the channels of the target that can go there, in the order of their ids, and answers those it
+  * turned. A loss (`sign_in_again`) happens in the middle of another change, so it writes its own audit row
+- * and the event `posts.channel.lost`; a pause and a removal are a change of their own, whose row and event
+- * the caller writes.
++ * and the event `posts.channel.lost`, and tells the people of `tell` once; a pause and a removal are a
++ * change of their own, whose row and event the caller writes, and nobody is told.
+  */
+ export async function channelsDown(
+   tx: TenantWriteTx,
+-  { target, to, reason, actor }: ChannelsDown,
++  down: ChannelsDown,
+ ): Promise<TurnedChannel[]> {
++  return (await bringDown(tx, down)).turned;
++}
++
++/** `channelsDown`, and whether somebody was told in this change. */
++export async function bringDown(
++  tx: TenantWriteTx,
++  { target, to, reason, actor, tell }: ChannelsDown,
++): Promise<{ turned: TurnedChannel[]; told: boolean }> {
+   if (!CODE.test(reason)) throw new TypeError('posts: a channel goes down for a code of ours');
+   const [column, id] =
+     'channelId' in target ? ['id', target.channelId] : ['connection_id', target.connectionId];
+@@ -68,13 +78,14 @@ export async function channelsDown(
+     id: string;
+     status: PostChannelStatus;
+     connection_id: string | null;
++    version: number;
+   }>(
+-    `select id::text, status, connection_id::text from tenant.post_channels
++    `select id::text, status, connection_id::text, version from tenant.post_channels
+       where ${column} = $1::uuid and status = any($2::text[])
+       order by id for update`,
+     [id, FROM[to]],
+   );
+-  if (rows.length === 0) return [];
++  if (rows.length === 0) return { turned: [], told: false };
+   await tx.query(
+     `update tenant.post_channels
+         set status = $2::text,
+@@ -107,5 +118,13 @@ export async function channelsDown(
+       payload: { channelId, connectionId, reason },
+     });
+   }
+-  return turned;
++  if (tell === null || to !== 'sign_in_again') return { turned, told: false };
++  const { told } = await (postSeams.tellLost ?? tellLost)(tx, {
++    // One target is one connection.
++    connectionId: turned[0]?.connectionId ?? null,
++    reason,
++    channels: rows.map(({ id, version }) => ({ id, version: Number(version) + 1 })),
++    tell,
++  });
++  return { turned, told };
+ }
+diff --git a/packages/server/src/posts/channels/names.ts b/packages/server/src/posts/channels/names.ts
+new file mode 100644
+index 0000000000..71c486e56a
+--- /dev/null
++++ b/packages/server/src/posts/channels/names.ts
+@@ -0,0 +1,34 @@
++// The channels a notice is about, by name (design part 58, 7.3). A notice keeps ids alone; the names are
++// read when somebody looks at it, so one that was taken over from a network since shows as it is now.
++import { getTenantDb } from '@erp/db';
++import { notificationText } from '../../notifications/text.ts';
++import { isUuid } from './read.ts';
++
++/** One line: "Channels: Bakery, Shop and 40 more."; null when none can be named. It never throws. */
++export async function namesInNotice(
++  subject: unknown,
++  tenantId: string,
++  locale: string,
++): Promise<string | null> {
++  const { channelIds, count } = (subject ?? {}) as { channelIds?: unknown; count?: unknown };
++  const ids = Array.isArray(channelIds) ? channelIds.filter(isUuid) : [];
++  if (ids.length === 0) return null;
++  try {
++    const rows = await getTenantDb(tenantId).read((tx) =>
++      tx.query<{ name: string }>(
++        `select name from tenant.post_channels
++          where tenant_id = $1::uuid and id = any($2::uuid[]) order by name, id`,
++        [tenantId, ids],
++      ),
++    );
++    const names = rows.map((row) => row.name).filter((name) => name !== '');
++    if (names.length === 0) return null;
++    const more = (typeof count === 'number' ? count : 0) - names.length;
++    const values = { record: names.join(', '), count: more };
++    return more > 0
++      ? notificationText('posts.channel.namesAndMore', locale, values)
++      : notificationText('posts.channel.names', locale, values);
++  } catch {
++    return null;
++  }
++}
+diff --git a/packages/server/src/posts/channels/tell.ts b/packages/server/src/posts/channels/tell.ts
+new file mode 100644
+index 0000000000..f275a1019d
+--- /dev/null
++++ b/packages/server/src/posts/channels/tell.ts
+@@ -0,0 +1,199 @@
++// Who is told that a sign-in is dead or ends soon, and the two notices (track TPO1, design part 58, 7.3,
++// "Who is told").
++//
++// A notice stands in the change that turned the channels, and one that throws would leave a dead channel
++// `active`. So whom to tell is read before the change (`readTell`), and what the notice holds has a size
++// that no number of channels, administrators or authors changes.
++import type { TenantDb, TenantWriteTx } from '@erp/db';
++import { platformApi } from '@erp/db';
++import type { Network } from '@erp/posts';
++import { POSTS_CHANNEL_ENDS_SOON, POSTS_CHANNEL_LOST } from '../../notifications/kinds.ts';
++import { MAX_RECIPIENTS, notify } from '../../notifications/notify.ts';
++import { type MembersRead, readMembers, tenantRepairers } from '../../tenant-admins.ts';
++
++/** Somebody who has to know what happens to one channel. */
++export interface Listener {
++  channelId: string;
++  userId: string;
++}
++/** Asked before the change, with no transaction open; only members of the company are told. */
++export type ChannelAudience = (
++  db: TenantDb,
++  about: { channelIds: readonly string[] },
++) => Promise<readonly Listener[]>;
++/** Empty until TPO2, which names the authors of planned posts. */
++export const channelAudience: ChannelAudience[] = [];
++
++/** What was read before the change; good for every channel it was read for. */
++export interface Tell {
++  /** Who can repair a sign-in, the first to be told first. */
++  repairers: readonly string[];
++  listeners: readonly Listener[];
++  /** The company's features. */
++  features: readonly string[];
++}
++
++/** Reads whom to tell of these channels. `members`: the company's, by who has read them already. */
++export async function readTell(
++  db: TenantDb,
++  { channelIds, members }: { channelIds: readonly string[]; members?: MembersRead | undefined },
++): Promise<Tell> {
++  const { tenantId } = db;
++  const read = members ?? (await readMembers(tenantId));
++  const repairers = await tenantRepairers(tenantId, read);
++  const isMember = new Set(read.members.map((member) => member.userId));
++  const listeners: Listener[] = [];
++  for (const audience of channelAudience) {
++    for (const one of await audience(db, { channelIds })) {
++      if (isMember.has(one.userId)) listeners.push(one);
++    }
++  }
++  const features = (await platformApi().tenant_runtime(tenantId))?.features ?? [];
++  return { repairers, listeners, features };
++}
++
++/** Each person once, and no more than one notice takes: `notify` throws for one more. */
++function peopleOf({ repairers, listeners }: Tell, channelIds: readonly string[]): string[] {
++  const about = new Set(channelIds);
++  const concerned = listeners.filter((one) => about.has(one.channelId)).map((one) => one.userId);
++  return [...new Set([...repairers, ...concerned])].slice(0, MAX_RECIPIENTS);
++}
++
++/** An id takes 40 bytes of the 2,000 a notice may hold, so it names some channels and counts all. */
++const NAMED = 20;
++const channelsIn = (channelIds: readonly string[]) => ({
++  count: channelIds.length,
++  channelIds: channelIds.slice(0, NAMED),
++});
++
++/** The channels of one connection that were lost in one change, in the order of their ids. */
++export interface LostChannels {
++  connectionId: string | null;
++  /** A code of ours. */
++  reason: string;
++  /** `version` as the change left it. */
++  channels: readonly { id: string; version: number }[];
++  tell: Tell;
++}
++
++/**
++ * Inside the change that turned them: one notice a person, however many channels. `told` is false when
++ * nobody got one: nobody to tell, the feature off, or everybody has switched this notice off. The actor is
++ * told too: whose call met the dead sign-in knows nothing of it.
++ */
++export async function tellLost(
++  tx: TenantWriteTx,
++  { connectionId, reason, channels, tell }: LostChannels,
++): Promise<{ told: boolean }> {
++  const [first] = channels;
++  if (first === undefined) return { told: false };
++  const channelIds = channels.map((channel) => channel.id);
++  const { created } = await notify(
++    tx,
++    {
++      kind: POSTS_CHANNEL_LOST.key,
++      userIds: peopleOf(tell, channelIds),
++      subject: { connectionId, reason, ...channelsIn(channelIds) },
++      // The version rises with every turn, so what is lost twice is told twice.
++      dedupeKey: `${POSTS_CHANNEL_LOST.key}:${first.id}:${first.version}`,
++    },
++    { features: tell.features },
++  );
++  return { told: created > 0 };
++}
++
++const DAY = 86_400_000;
++/** How many days before its end a sign-in is spoken of. */
++export type EndMark = 30 | 7;
++
++export interface EndFacts {
++  now: Date;
++  endsAt: Date | null;
++  /** When the person signed in; null: nobody has. */
++  connectedAt: Date | null;
++  /** The last word about this connection, of whichever sign-in. */
++  warnedAt: Date | null;
++}
++
++/**
++ * The mark that is due now. Each is passed once for a sign-in: a word after it, or up to a day before,
++ * counts for it, because the end moves by a second or two with every renewal (LinkedIn names the seconds
++ * that are left). The 30 is not for a sign-in that was given for 30 days or less.
++ */
++export function dueMark({ now, endsAt, connectedAt, warnedAt }: EndFacts): EndMark | null {
++  if (endsAt === null || connectedAt === null || endsAt <= now) return null;
++  const isDue = (days: EndMark): boolean => {
++    const mark = endsAt.getTime() - days * DAY;
++    if (now.getTime() < mark) return false;
++    return warnedAt === null || warnedAt < connectedAt || warnedAt.getTime() < mark - DAY;
++  };
++  if (now.getTime() >= endsAt.getTime() - 7 * DAY) return isDue(7) ? 7 : null;
++  const isLong = connectedAt.getTime() < endsAt.getTime() - 30 * DAY;
++  return isLong && isDue(30) ? 30 : null;
++}
++
++/**
++ * Inside the change that has written an answer of `network` for this connection, so its channels hold the
++ * end as it is now; those of another network on the same sign-in may still hold the end of the one before.
++ * One notice a person for all channels of the connection that go on or are paused. Answers the mark that
++ * was told, or null.
++ */
++export async function tellEndsSoon(
++  tx: TenantWriteTx,
++  { connectionId, network, tell }: { connectionId: string; network: Network; tell: Tell },
++): Promise<EndMark | null> {
++  // The order of the locks is that of answer.ts: the sign-in, then the channels by id.
++  const [signIn] = await tx.query<{ connected_at: Date | null }>(
++    `select connected_at from tenant.integration_oauth where connection_id = $1::uuid for update`,
++    [connectionId],
++  );
++  const rows = await tx.query<{
++    id: string;
++    network: Network;
++    status: string;
++    sign_in_ends_at: Date | null;
++    warned_at: Date | null;
++    now: Date;
++  }>(
++    `select id::text, network, status, sign_in_ends_at, warned_at, now() as now
++       from tenant.post_channels
++      where connection_id = $1::uuid and status <> 'removed' order by id for update`,
++    [connectionId],
++  );
++  const [first] = rows;
++  if (signIn === undefined || first === undefined) return null;
++  const latest = (times: (Date | null)[]): Date | null =>
++    times.reduce((a, b) => (a === null || (b !== null && b > a) ? b : a), null);
++  const endsAt = latest(rows.filter((r) => r.network === network).map((r) => r.sign_in_ends_at));
++  const warnedAt = latest(rows.map((r) => r.warned_at));
++  const mark = dueMark({ now: first.now, endsAt, connectedAt: signIn.connected_at, warnedAt });
++  const channelIds = rows
++    .filter((r) => r.status === 'active' || r.status === 'paused')
++    .map((r) => r.id);
++  if (endsAt === null || mark === null || channelIds.length === 0) return null;
++  const { created } = await notify(
++    tx,
++    {
++      kind: POSTS_CHANNEL_ENDS_SOON.key,
++      userIds: peopleOf(tell, channelIds),
++      subject: {
++        connectionId,
++        days: mark,
++        day: endsAt.toISOString().slice(0, 10),
++        ...channelsIn(channelIds),
++      },
++      dedupeKey: `${POSTS_CHANNEL_ENDS_SOON.key}:${connectionId.toLowerCase()}:${mark}:${
++        warnedAt?.toISOString() ?? 'first'
++      }`,
++    },
++    { features: tell.features },
++  );
++  // Nobody heard it, so the mark is not passed.
++  if (created === 0) return null;
++  await tx.query(
++    `update tenant.post_channels set warned_at = now(), updated_at = now()
++      where id = any($1::uuid[])`,
++    [rows.map((r) => r.id)],
++  );
++  return mark;
++}
+diff --git a/packages/server/src/posts/register.ts b/packages/server/src/posts/register.ts
+index 258129c076..fa2c1e375c 100644
+--- a/packages/server/src/posts/register.ts
++++ b/packages/server/src/posts/register.ts
+@@ -1,7 +1,7 @@
+ // What posting hangs into the rest of the server. Every process that can remove, disable or renew a
+ // connection calls `registerPosts()` where it starts (`createApp`, `registerServerJobs`): one that did not
+ // load posting would leave the channels of a dead sign-in active.
+-import type { TenantDb, TenantWriteTx } from '@erp/db';
++import type { TenantWriteTx } from '@erp/db';
+ import {
+   CONNECTION_DISABLED,
+   CONNECTION_REMOVED,
+@@ -10,18 +10,20 @@ import {
+   onConnectionDown,
+   StartAgain,
+ } from '../connectors/down.ts';
+-import { channelsDown } from './channels/down.ts';
++import { bringDown } from './channels/down.ts';
+ import type { PostChannelStatus } from './channels/read.ts';
++import { readTell, type Tell } from './channels/tell.ts';
+ import { postSeams } from './seams.ts';
+ 
+-/** The channels that were active on the connection before the change. */
+ interface Prepared {
++  /** The channels that were active on the connection before the change. */
+   channelIds: readonly string[];
++  /** Whom to tell of them; null: there was none. */
++  tell: Tell | null;
+ }
+ 
+ const before = async (
+-  db: TenantDb,
+-  { connectionId }: { connectionId: string },
++  ...[db, { connectionId, members }]: Parameters<ConnectionDownHook['before']>
+ ): Promise<Prepared> => {
+   const rows = await db.read((tx) =>
+     tx.query<{ id: string }>(
+@@ -30,15 +32,17 @@ const before = async (
+       [connectionId],
+     ),
+   );
+-  return { channelIds: rows.map((row) => row.id) };
++  const channelIds = rows.map((row) => row.id);
++  const tell = channelIds.length === 0 ? null : await readTell(db, { channelIds, members });
++  return { channelIds, tell };
+ };
+ 
+-/** Every active channel on the connection needs a new sign-in. */
++/** Every active channel on the connection needs a new sign-in, and whoever can repair it hears so. */
+ async function turn(
+   tx: TenantWriteTx,
+   { connectionId, why, actor, prepared, mayStartAgain }: ConnectionDown,
+ ): Promise<{ told: boolean }> {
+-  const { channelIds } = prepared as Prepared;
++  const { channelIds, tell } = prepared as Prepared;
+   const named = await tx.query<{ id: string; status: PostChannelStatus }>(
+     `select id::text, status from tenant.post_channels
+       where connection_id = $1::uuid order by id for update`,
+@@ -48,7 +52,7 @@ async function turn(
+   const isMissed = named.some(({ id, status }) => status === 'active' && !channelIds.includes(id));
+   if (isMissed && mayStartAgain) throw new StartAgain();
+   const target = { connectionId };
+-  await channelsDown(tx, { target, to: 'sign_in_again', reason: why, actor, tell: null });
++  const { told } = await bringDown(tx, { target, to: 'sign_in_again', reason: why, actor, tell });
+   if (why === CONNECTION_REMOVED && named.length > 0) {
+     // Whatever the status: else "Sign in again" asks for a connection that is gone.
+     await tx.query(
+@@ -57,7 +61,7 @@ async function turn(
+       [connectionId],
+     );
+   }
+-  return { told: false };
++  return { told };
+ }
+ 
+ const hook: ConnectionDownHook = {
+diff --git a/packages/server/src/posts/seams.ts b/packages/server/src/posts/seams.ts
+index 41f05322f2..adf82cee13 100644
+--- a/packages/server/src/posts/seams.ts
++++ b/packages/server/src/posts/seams.ts
+@@ -9,6 +9,7 @@ import type { ChannelRules, Network, PostWire } from '@erp/posts';
+ import type { ConnectionDown } from '../connectors/down.ts';
+ import type { AccountReader } from './accounts.ts';
+ import type { PostChannel } from './channels/read.ts';
++import type { LostChannels } from './channels/tell.ts';
+ 
+ export interface PostNetworkSeam {
+   /** The key of the registered connector whose sign-in it uses. */
+@@ -57,12 +58,15 @@ export interface PostSeams {
+   readonly beforeAnswer: () => Promise<void>;
+   /** What a refused renewal does to the channels of its connection (`register.ts`). */
+   readonly renewalHook: (tx: TenantWriteTx, down: ConnectionDown) => Promise<{ told: boolean }>;
++  /** The notice of the channels a change has lost (`channels/tell.ts`). */
++  readonly tellLost: (tx: TenantWriteTx, lost: LostChannels) => Promise<{ told: boolean }>;
+ }
+ /** By name, because the tests are not type-checked: a misspelled point would replace nothing. */
+ const POINTS: readonly string[] = [
+   'statusOf',
+   'beforeAnswer',
+   'renewalHook',
++  'tellLost',
+ ] satisfies (keyof PostSeams)[];
+ 
+ const points: Record<string, unknown> = {};
+diff --git a/packages/server/src/tenant-admins.ts b/packages/server/src/tenant-admins.ts
+index ce386240b7..843bbcb56e 100644
+--- a/packages/server/src/tenant-admins.ts
++++ b/packages/server/src/tenant-admins.ts
+@@ -3,12 +3,16 @@
+ // none, the person responsible for payment (`billingUserId` of `tenant_runtime`). Members and
+ // users come from `./auth/` (the sign-in library's store); roles and grants from the tenant's
+ // configuration and `@erp/permissions`, as the request path reads them.
++//
++// `tenantAdmins` alone reads the roles of one member after the other, a transaction each: with thousands
++// of members that outlasts a job. Who has to be quick reads them all at once with `readMembers` and gives
++// the answer to `tenantAdmins` and `tenantRepairers`, which then read no member again.
+ import { ConfigConflictError, effectiveConfig } from '@erp/config';
+ import { loadConfigInput, rolesOf, toSchemaView } from '@erp/config/server';
+ import { getTenantDb, platformApi } from '@erp/db';
+-import { grantsOf } from '@erp/permissions';
++import { type Grants, grantsOf } from '@erp/permissions';
+ import { getUserRoleIds } from '@erp/permissions/server';
+-import { type ClientAuth, listTenantMembers } from './auth/index.ts';
++import { type ClientAuth, listTenantMembers, type MemberRow } from './auth/index.ts';
+ 
+ export interface TenantAdmin {
+   userId: string;
+@@ -16,48 +20,120 @@ export interface TenantAdmin {
+   name: string;
+ }
+ 
+-/** The ids of the members whose roles hold `manageMembers` (none for a tenant without configuration). */
+-async function grantHolders(tenantId: string, userIds: readonly string[]): Promise<Set<string>> {
++/** What role ids grant in the published configuration; null for a tenant without configuration. */
++async function grantsReader(
++  tenantId: string,
++): Promise<((roleIds: readonly string[]) => Grants) | null> {
+   let loaded: Awaited<ReturnType<typeof loadConfigInput>>;
+   try {
+     loaded = await loadConfigInput(tenantId);
+   } catch (error) {
+     if (error instanceof ConfigConflictError && error.reason === 'not_provisioned') {
+-      return new Set();
++      return null;
+     }
+     throw error;
+   }
+   const effective = effectiveConfig({ layers: loaded.layers, doc: loaded.doc });
+-  const db = getTenantDb(tenantId);
+-  const holders = new Set<string>();
+   // The schema the tag rules are expanded with, built once for every member, not once each.
+   let schema: ReturnType<typeof toSchemaView> | undefined;
+   const schemaOf = () => {
+     schema ??= toSchemaView(effective);
+     return schema;
+   };
++  return (roleIds) => grantsOf(rolesOf(effective, roleIds, schemaOf));
++}
++
++/** The ids of the members whose roles hold `manageMembers` (none for a tenant without configuration). */
++async function grantHolders(tenantId: string, userIds: readonly string[]): Promise<Set<string>> {
++  const holders = new Set<string>();
++  const grantsFor = await grantsReader(tenantId);
++  if (grantsFor === null) return holders;
++  const db = getTenantDb(tenantId);
+   for (const userId of userIds) {
+-    const roles = rolesOf(effective, await getUserRoleIds(db, userId), schemaOf);
+-    if (grantsOf(roles).manageMembers) holders.add(userId);
++    if (grantsFor(await getUserRoleIds(db, userId)).manageMembers) holders.add(userId);
+   }
+   return holders;
+ }
+ 
++/** The members of a tenant, oldest first, and what the roles of each grant, by user id. */
++export interface MembersRead {
++  members: readonly MemberRow[];
++  /** Without those who hold no role. */
++  grants: ReadonlyMap<string, Grants>;
++}
++
++/** Every member with their grants: the roles of all of them in one read, however many there are. */
++export async function readMembers(tenantId: string, auth?: ClientAuth): Promise<MembersRead> {
++  const members = await listTenantMembers(tenantId, auth);
++  const grants = new Map<string, Grants>();
++  const grantsFor = await grantsReader(tenantId);
++  if (grantsFor === null) return { members, grants };
++  // Asked for the members alone: people of the customer portal have rows here too.
++  const rows = await getTenantDb(tenantId).read((tx) =>
++    tx.query<{ user_id: string; role_ids: string[] }>(
++      `select user_id::text, array_agg(role_id::text order by role_id) as role_ids
++         from tenant.user_roles
++        where tenant_id = $1::uuid and user_id = any($2::uuid[]) group by user_id`,
++      [tenantId, members.map((m) => m.userId)],
++    ),
++  );
++  // Thousands of members hold a few sets of roles.
++  const known = new Map<string, Grants>();
++  for (const { user_id: userId, role_ids: roleIds } of rows) {
++    const key = roleIds.join();
++    const given = known.get(key) ?? grantsFor(roleIds);
++    known.set(key, given);
++    grants.set(userId, given);
++  }
++  return { members, grants };
++}
++
++/** The member responsible for payment, if there is one: who is told where no role says it. */
++async function payerOf<T extends { userId: string }>(
++  tenantId: string,
++  members: readonly T[],
++): Promise<T[]> {
++  const billingUserId = (await platformApi().tenant_runtime(tenantId))?.billingUserId ?? null;
++  return billingUserId ? members.filter((m) => m.userId === billingUserId) : [];
++}
++
+ /**
+  * The admins of the tenant, oldest member first. Members holding `manageMembers`; if there is
+- * none, the member responsible for payment; an empty list when neither exists.
++ * none, the member responsible for payment; an empty list when neither exists. `read`: the members
++ * and their grants, by who has read them already.
+  */
+-export async function tenantAdmins(tenantId: string, auth?: ClientAuth): Promise<TenantAdmin[]> {
+-  const members = await listTenantMembers(tenantId, auth);
+-  const holders = await grantHolders(
+-    tenantId,
+-    members.map((m) => m.userId),
+-  );
+-  let chosen = members.filter((m) => holders.has(m.userId));
+-  if (chosen.length === 0) {
+-    const runtime = await platformApi().tenant_runtime(tenantId);
+-    const billingUserId = runtime?.billingUserId ?? null;
+-    chosen = billingUserId ? members.filter((m) => m.userId === billingUserId) : [];
++export async function tenantAdmins(
++  tenantId: string,
++  auth?: ClientAuth,
++  read?: MembersRead,
++): Promise<TenantAdmin[]> {
++  const members = read?.members ?? (await listTenantMembers(tenantId, auth));
++  let chosen: readonly MemberRow[];
++  if (read === undefined) {
++    const holders = await grantHolders(
++      tenantId,
++      members.map((m) => m.userId),
++    );
++    chosen = members.filter((m) => holders.has(m.userId));
++  } else {
++    chosen = members.filter((m) => read.grants.get(m.userId)?.manageMembers === true);
+   }
++  if (chosen.length === 0) chosen = await payerOf(tenantId, members);
+   return chosen.map((m) => ({ userId: m.userId, email: m.email, name: m.name }));
+ }
++
++/**
++ * The ids of those who can repair a sign-in of the tenant, each once: first the holders of `customize`,
++ * whom the page of the connections and its button ask for, then those of `manageMembers`, who can give
++ * that right; each oldest member first. Nobody at all: whom `tenantAdmins` names.
++ */
++export async function tenantRepairers(
++  tenantId: string,
++  { members, grants }: MembersRead,
++): Promise<string[]> {
++  const holding = (key: 'customize' | 'manageMembers') =>
++    members.map((m) => m.userId).filter((id) => grants.get(id)?.[key] === true);
++  const chosen = new Set([...holding('customize'), ...holding('manageMembers')]);
++  if (chosen.size > 0) return [...chosen];
++  return (await payerOf(tenantId, members)).map((m) => m.userId);
++}
+diff --git a/packages/server/test/notifications/kinds.test.ts b/packages/server/test/notifications/kinds.test.ts
+index 231e2a7e46..f1d51fb2fd 100644
+--- a/packages/server/test/notifications/kinds.test.ts
++++ b/packages/server/test/notifications/kinds.test.ts
+@@ -131,6 +131,34 @@ describe('the kinds', () => {
+     expect(text('rights_changed.body')).not.toMatch(/the copy was not sent|nobody/i);
+   });
+ 
++  it.each([
++    ['posts.channel.lost', /nothing is posted there until somebody signs in again/, false],
++    ['posts.channel.ends_soon', /Sign in again before that day/, true],
++  ])('defines %s, leading to the channels, with its texts and names', (key, body, hasDay) => {
++    const kind = getKind(key);
++    expect(kind).toMatchObject({
++      key,
++      feature: 'posts.core',
++      defaults: { inbox: true, email: 'instant', push: false },
++      titleKey: `${key}.title`,
++      bodyKey: `${key}.body`,
++    });
++    expect(kind?.link?.({ id: '', kind: '', typeId: null, recordId: null, subject: {} })).toBe(
++      '/settings/post-channels',
++    );
++    expect(kind?.authorText).toBeFalsy();
++    expect(kind?.subjectDetail).toBeTypeOf('function');
++    // About no record: a title has no value to fill in.
++    for (const part of ['title', 'title.noRecord', 'label']) {
++      expect(notificationText(`${key}.${part}`), part).not.toMatch(/[{}]/);
++    }
++    const text = notificationText(`${key}.body`, 'en', { count: 60, day: '2027-01-08' });
++    expect(text).toMatch(body);
++    expect(text).toMatch(/How many channels: 60\./);
++    expect(text.includes('2027-01-08')).toBe(hasDay);
++    expect(text).not.toMatch(/[{}]/);
++  });
++
+   it('gives every defined kind its title, title without a record, body and label', () => {
+     for (const kind of notificationKinds()) {
+       expect(hasNotificationText(kind.titleKey), kind.titleKey).toBe(true);
+diff --git a/packages/server/test/notifications/render.test.ts b/packages/server/test/notifications/render.test.ts
+index 8aae9b46d5..a61dc740f9 100644
+--- a/packages/server/test/notifications/render.test.ts
++++ b/packages/server/test/notifications/render.test.ts
+@@ -88,6 +88,16 @@ defineNotificationKind({
+   bodyKey: 'rendertest.nobody.body',
+ });
+ 
++defineNotificationKind({
++  key: 'rendertest.named',
++  feature: 'notifications.inbox',
++  defaults: { inbox: true, email: 'off', push: false },
++  titleKey: 'rendertest.plain.title',
++  bodyKey: 'rendertest.day.body',
++  subjectDetail: async (subject, tenantId, locale) =>
++    (subject as { quiet?: true }).quiet ? null : `${tenantId} in ${locale}.`,
++});
++
+ const TYPE = '0190f300-0000-7000-8000-00000000a001';
+ const OTHER_TYPE = '0190f300-0000-7000-8000-00000000a002';
+ const UNKNOWN_TYPE = '0190f300-0000-7000-8000-00000000a003';
+@@ -362,6 +372,30 @@ describe('renderNotification', () => {
+   });
+ });
+ 
++describe('a kind that says what its subject names', () => {
++  const none = { kind: 'rendertest.named', typeId: null, recordId: null, actorUserId: null };
++  const { store } = readerStore();
++
++  it('adds it after the body of a notification about no record', async () => {
++    const one = row({ ...none, subject: { day: '2027-01-08' } });
++    const body = 'The last day is 2027-01-08. tenant-x in nl.';
++    expect((await renderNotification(one, store, 'nl', names, 'tenant-x')).body).toBe(body);
++    expect((await renderMany([one], store, 'nl', 'tenant-x')).map((n) => n.body)).toEqual([body]);
++  });
++
++  it('adds nothing where there is nothing to say, no tenant, or a record', async () => {
++    const plain = 'The last day is 2027-01-08.';
++    const bodyOf = async (over: Partial<RenderRow>, tenantId?: string) => {
++      const subject = { day: '2027-01-08' };
++      const one = row({ ...none, subject, ...over });
++      return (await renderNotification(one, store, 'en', names, tenantId)).body;
++    };
++    expect(await bodyOf({ subject: { day: '2027-01-08', quiet: true } }, 'tenant-x')).toBe(plain);
++    expect(await bodyOf({})).toBe(plain);
++    expect(await bodyOf({ typeId: TYPE, recordId: SECRET }, 'tenant-x')).toBe(plain);
++  });
++});
++
+ describe('renderMany', () => {
+   it('reads records once per type and the names once, in the order of the rows', async () => {
+     const { store, calls } = readerStore();
+diff --git a/packages/server/test/posts/tell.test.ts b/packages/server/test/posts/tell.test.ts
+new file mode 100644
+index 0000000000..9bda77670d
+--- /dev/null
++++ b/packages/server/test/posts/tell.test.ts
+@@ -0,0 +1,935 @@
++// Who is told of a dead sign-in, and of one that ends soon (TPO1S08c, autobuild/SPEC.md Q58.107, design part
++// 58, 7.3). That the channels go down is `down.test.ts`; here it is who hears of it, how often, and that no
++// number of channels, administrators or members stops the change.
++//
++// The first half needs no database. In the second the companies, their members and roles, the sign-ins, the
++// channels and the changes are real, and the networks and vendors are ours.
++import { commitVersion } from '@erp/config/server';
++import type { Actor } from '@erp/db';
++import { commitChange } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections, withConn } from '@erp/db/testing';
++import type { RoleGrants } from '@erp/permissions';
++import type { RecordStore } from '@erp/records';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { onConnectionDown } from '../../src/connectors/down.ts';
++import {
++  readOAuthStatus,
++  refreshConnection,
++  removeConnection,
++  updateConnection,
++} from '../../src/connectors/index.ts';
++import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
++import { renderNotification } from '../../src/notifications/render.ts';
++import { channelsDown } from '../../src/posts/channels/down.ts';
++import { test } from '../../src/posts/channels/store.ts';
++import {
++  channelAudience,
++  dueMark,
++  type EndMark,
++  type Listener,
++  readTell,
++  tellEndsSoon,
++} from '../../src/posts/channels/tell.ts';
++import { registerPosts } from '../../src/posts/register.ts';
++import { setPostSeamsForTests } from '../../src/posts/seams.ts';
++import { sendForSignIn } from '../../src/posts/transport.ts';
++import { readMembers, tenantAdmins, tenantRepairers } from '../../src/tenant-admins.ts';
++import { type AdsTenant, ALL_ON, putTokens, reply } from '../advertising/transport/support.ts';
++import {
++  type Account,
++  changeChannel,
++  HOUR,
++  inTenant,
++  MINUTE,
++  type Networks,
++  PAGE,
++  PLACE,
++  PROFILE,
++  plantChannel,
++  postTenant,
++  renewed,
++  signInTo,
++  startNetworks,
++  stubPosts,
++} from './support.ts';
++
++/** How many changes are open, how many were at each walk over the members, and the reads of one's roles. */
++const seen = vi.hoisted(() => ({ open: 0, walks: [] as number[], oneByOne: 0 }));
++/** What a case does around each walk over the members. */
++const walk = vi.hoisted(() => ({ before: async () => {}, after: async () => {} }));
++vi.mock('@erp/db', async (importOriginal) => {
++  const real = await importOriginal<typeof import('@erp/db')>();
++  const counted: typeof real.commitChange = async (db, change) => {
++    seen.open += 1;
++    try {
++      return await real.commitChange(db, change);
++    } finally {
++      seen.open -= 1;
++    }
++  };
++  return { ...real, commitChange: counted };
++});
++vi.mock('../../src/auth/index.ts', async (importOriginal) => {
++  const real = await importOriginal<typeof import('../../src/auth/index.ts')>();
++  const listTenantMembers: typeof real.listTenantMembers = async (...given) => {
++    seen.walks.push(seen.open);
++    await walk.before();
++    const members = await real.listTenantMembers(...given);
++    await walk.after();
++    return members;
++  };
++  return { ...real, listTenantMembers };
++});
++vi.mock('@erp/permissions/server', async (importOriginal) => {
++  const real = await importOriginal<typeof import('@erp/permissions/server')>();
++  const getUserRoleIds: typeof real.getUserRoleIds = (...given) => {
++    seen.oneByOne += 1;
++    return real.getUserRoleIds(...given);
++  };
++  return { ...real, getUserRoleIds };
++});
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++beforeEach(() => {
++  stubPosts();
++  vi.stubEnv('POSTS_FAKE', '');
++  vi.spyOn(console, 'error').mockImplementation(() => {});
++  onConnectionDown.length = 0;
++  registerPosts();
++});
++afterEach(() => {
++  onConnectionDown.length = 0;
++  channelAudience.length = 0;
++  setPostSeamsForTests(null);
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++});
++
++const DAY = 24 * HOUR;
++
++// ---------------------------------------------------------------------------------------------
++// Without a database
++// ---------------------------------------------------------------------------------------------
++
++describe('which mark is due', () => {
++  /** The marks that are told when somebody looks with these days left; the end moves with every look. */
++  function told(
++    looks: readonly number[],
++    { givenFor = 365, moves = 0, end = '2027-06-16T12:00:00.000Z' } = {},
++  ): EndMark[] {
++    const ends = Date.parse(end);
++    const connectedAt = new Date(ends - givenFor * DAY);
++    let warnedAt: Date | null = null;
++    const marks: EndMark[] = [];
++    looks.forEach((left, i) => {
++      const now = new Date(ends - left * DAY);
++      const mark = dueMark({ now, endsAt: new Date(ends + i * moves), connectedAt, warnedAt });
++      if (mark === null) return;
++      marks.push(mark);
++      warnedAt = now;
++    });
++    return marks;
++  }
++
++  it.each([0, 2000, -2000])('two at 31, 30, 29, 7 and 6 days, the end moving by %i ms', (moves) => {
++    expect(told([31, 30, 29, 7, 6], { moves })).toEqual([30, 7]);
++  });
++
++  it.each([2000, -2000])('two also when the end moves over midnight, by %i ms', (moves) => {
++    const end = moves > 0 ? '2027-06-15T23:59:57.000Z' : '2027-06-16T00:00:03.000Z';
++    expect(told([31, 30, 29, 7, 6], { moves, end })).toEqual([30, 7]);
++    // Every ten hours, as the check looks.
++    const looks = Array.from({ length: 90 }, (_, i) => 35 - (i * 10) / 24).filter((n) => n > 0);
++    expect(told(looks, { moves, end })).toEqual([30, 7]);
++  });
++
++  it.each<[name: string, givenFor: number, looks: number[], marks: EndMark[]]>([
++    ['given for 40 days: two', 40, [40, 31, 29, 8, 6, 1], [30, 7]],
++    ['given for 20 days: the 7 alone', 20, [20, 15, 8, 6.9, 6, 1], [7]],
++    ['given for 30 days: the 7 alone', 30, [30, 29, 6, 5], [7]],
++    ['given for 3 days: at the first look', 3, [3, 2, 1], [7]],
++    ['first seen with 5 days left: only the 7', 365, [5, 4], [7]],
++    ['first seen with 20 days left: both', 365, [20, 19, 6], [30, 7]],
++    ['over: none', 365, [0, -1], []],
++  ])('%s', (_, givenFor, looks, marks) => {
++    expect(told(looks, { givenFor })).toEqual(marks);
++  });
++
++  it('a word about the sign-in before counts for nothing, and one without an end has none', () => {
++    const now = new Date('2027-01-10T00:00:00Z');
++    const at = (days: number) => new Date(now.getTime() + days * DAY);
++    const facts = { now, endsAt: at(6), connectedAt: at(-1), warnedAt: at(-2) };
++    expect(dueMark(facts)).toBe(7);
++    expect(dueMark({ ...facts, warnedAt: at(-0.5) })).toBeNull();
++    expect(dueMark({ ...facts, endsAt: null })).toBeNull();
++    expect(dueMark({ ...facts, connectedAt: null })).toBeNull();
++  });
++});
++
++// ---------------------------------------------------------------------------------------------
++// With the database
++// ---------------------------------------------------------------------------------------------
++
++describe('with the database', () => {
++  const LONG = 60_000;
++  const FEATURES = [
++    ...Object.keys(ALL_ON),
++    ...['core', 'facebook', 'instagram', 'linkedin', 'google_business'].map((k) => `posts.${k}`),
++  ];
++  const LOST = 'posts.channel.lost';
++  const FAILED = 'connections.oauth.failed';
++  const SOON = 'posts.channel.ends_soon';
++  /** What a vendor says of a refusal; no notice may hold it. */
++  const TEXT = `Bakery-at-the-corner-${newId().slice(-12)}`;
++  const refusal = (error: string, status = 400) =>
++    reply(status, { error, error_description: TEXT });
++  const DEAD = refusal('invalid_grant');
++
++  let world: Networks;
++  beforeAll(async () => {
++    world = await startNetworks();
++  }, LONG);
++  beforeEach(() => {
++    world.reset();
++    setEgressForTests(world.gate());
++    setPaceScopeForTests(`${newId()}:`);
++  });
++  afterAll(async () => {
++    setEgressForTests(null);
++    setPaceScopeForTests(null);
++    await world?.close();
++  });
++
++  // ---------- companies ----------
++
++  const SEED: Actor = { userId: null, staffId: null, requestId: 'tell-seed' };
++  const ROLES = {
++    admin: { customize: true, manageMembers: true },
++    /** A marketing role: the page of the channels is this one's. */
++    designer: { customize: true },
++    manager: { manageMembers: true },
++    /** No right of the two. */
++    member: {},
++  } satisfies Record<string, RoleGrants>;
++  type Who = keyof typeof ROLES;
++  interface Company extends AdsTenant {
++    /** The ids of each kind, in the order in which they joined. */
++    people: Record<Who, string[]>;
++  }
++
++  /** People who join a company one second after the other, after its owner, who holds no role. */
++  async function join(tenantId: string, count: number, from: number): Promise<string[]> {
++    const ids = Array.from({ length: count }, () => newId());
++    if (count === 0) return ids;
++    await withConn('migrator', 'platform', async (c) => {
++      await c.query(
++        `insert into auth."user" (id, name, email)
++         select id, 'Somebody', id::text || '@tell.example.test' from unnest($1::uuid[]) as id`,
++        [ids],
++      );
++      await c.query(
++        `insert into auth.member (id, organization_id, user_id, role, created_at)
++         select m.id, $1::uuid, m.user_id, 'member', now() + make_interval(secs => $4::int + m.n)
++           from unnest($2::uuid[], $3::uuid[]) with ordinality as m(id, user_id, n)`,
++        [tenantId, ids.map(() => newId()), ids, from],
++      );
++    });
++    return ids;
++  }
++  const giveRole = (t: AdsTenant, userIds: string[], roleId: string) =>
++    inTenant(
++      t,
++      `insert into tenant.user_roles (tenant_id, user_id, role_id)
++       select $1::uuid, id, $3::uuid from unnest($2::uuid[]) as id`,
++      [t.tenantId, userIds, roleId],
++    );
++
++  /** A company with so many of each, who join in the order in which they are named. */
++  async function company(
++    count: Partial<Record<Who, number>> = { admin: 1 },
++    features: Record<string, boolean> = {},
++  ): Promise<Company> {
++    const t = await postTenant({ 'notifications.inbox': true, ...features });
++    const roleIds = Object.fromEntries(Object.keys(ROLES).map((who) => [who, newId()]));
++    await commitVersion(t.db, SEED, {
++      source: 'provision',
++      expectedVersion: null,
++      pins: [],
++      doc: {
++        schemaVersion: 1,
++        objects: Object.entries(ROLES).map(([who, grants]) => ({
++          ...{ id: roleIds[who] as string, kind: 'role' as const, key: `x_${who}`, rev: 1 },
++          body: { name: { en: who }, grants, rules: {} },
++        })),
++      },
++    });
++    const people: Company['people'] = { admin: [], designer: [], manager: [], member: [] };
++    let from = 0;
++    for (const [who, n] of Object.entries(count) as [Who, number][]) {
++      people[who] = await join(t.tenantId, n, from);
++      await giveRole(t, people[who], roleIds[who] as string);
++      from += n;
++    }
++    return { ...t, people };
++  }
++
++  let last = 580_830_000_000_000;
++  /** Channels of a network on a sign-in; the ids in their order. */
++  async function channels(
++    t: AdsTenant,
++    connectionId: string,
++    {
++      count = 1,
++      status = 'active',
++      like = PAGE,
++    }: { count?: number; status?: string; like?: Account } = {},
++  ): Promise<string[]> {
++    const ids: string[] = [];
++    for (let i = 0; i < count; i += 1) {
++      last += 1;
++      ids.push(await plantChannel(t, { ...like, externalId: String(last) }, connectionId, status));
++    }
++    return ids.sort();
++  }
++
++  interface Notice extends Record<string, unknown> {
++    user_id: string;
++    kind: string;
++    subject: Record<string, unknown>;
++    dedupe_key: string;
++  }
++  const notices = async (t: AdsTenant, kind: string) =>
++    (await inTenant(
++      t,
++      `select * from tenant.notifications where tenant_id = $1::uuid and kind = $2
++        order by created_at, id`,
++      [t.tenantId, kind],
++    )) as Notice[];
++  const toldOf = async (t: AdsTenant, kind: string) =>
++    (await notices(t, kind)).map((n) => n.user_id).sort();
++  const statusOf = async (t: AdsTenant, ids: string[]) =>
++    (
++      await inTenant(
++        t,
++        'select distinct status from tenant.post_channels where id = any($1::uuid[])',
++        [ids],
++      )
++    ).map((row) => row.status);
++  const setSignIn = (t: AdsTenant, connectionId: string, set: string) =>
++    inTenant(t, `update tenant.integration_oauth set ${set} where connection_id = $1::uuid`, [
++      connectionId,
++    ]);
++  /** Asks the vendor for a renewal although the token lives. */
++  const renew = ({ db, actor }: AdsTenant, connectionId: string, answer = DEAD) => {
++    world.onToken = () => answer;
++    return refreshConnection(db, actor, connectionId, { within: 7200, features: FEATURES });
++  };
++  const isMarked = async (t: AdsTenant, connectionId: string) =>
++    (await readOAuthStatus(t.db, connectionId))?.refreshFailedAt instanceof Date;
++
++  // ---------- who ----------
++
++  describe('who is named', () => {
++    it('read at once, the same people as one by one, and nobody but members', async () => {
++      const t = await company({ manager: 2, member: 3, designer: 1, admin: 2 });
++      const { manager, designer, admin } = t.people;
++      // Somebody who left, and a role nobody has published.
++      await giveRole(t, [newId()], newId());
++      await giveRole(t, [t.people.member[0] ?? ''], newId());
++      const read = await readMembers(t.tenantId);
++      seen.oneByOne = 0;
++      const quick = await tenantAdmins(t.tenantId, undefined, read);
++      expect(seen.oneByOne).toBe(0);
++      expect(quick).toEqual(await tenantAdmins(t.tenantId));
++      expect(quick.map((one) => one.userId)).toEqual([...manager, ...admin]);
++      // Those who can repair it come first, each once.
++      expect(await tenantRepairers(t.tenantId, read)).toEqual([...designer, ...admin, ...manager]);
++    });
++
++    it('nobody holds either right: whom `tenantAdmins` names, who pays or nobody', async () => {
++      const t = await company({ member: 2 });
++      const read = await readMembers(t.tenantId);
++      expect(await tenantRepairers(t.tenantId, read)).toEqual([]);
++      const [payer = ''] = t.people.member;
++      await withConn('migrator', 'platform', (c) =>
++        c.query(
++          `insert into platform.tenant_billing (tenant_id, billing_user_id) values ($1, $2)
++           on conflict (tenant_id) do update set billing_user_id = excluded.billing_user_id`,
++          [t.tenantId, payer],
++        ),
++      );
++      expect(await tenantRepairers(t.tenantId, read)).toEqual([payer]);
++      const quick = await tenantAdmins(t.tenantId, undefined, read);
++      expect(quick).toEqual(await tenantAdmins(t.tenantId));
++      expect(quick.map((one) => one.userId)).toEqual([payer]);
++    });
++
++    it('a company without a configuration: read without an error, and nobody has a right', async () => {
++      const t = await postTenant();
++      const read = await readMembers(t.tenantId);
++      expect([read.members.length, read.grants.size]).toEqual([1, 0]);
++      expect(await tenantAdmins(t.tenantId, undefined, read)).toEqual(
++        await tenantAdmins(t.tenantId),
++      );
++    });
++
++    it('a role with `customize` alone is told, before 201 who only manage members', async () => {
++      const t = await company({ manager: 201, designer: 3 });
++      const { connectionId } = await signInTo(t, 'meta_social');
++      await channels(t, connectionId);
++      await renew(t, connectionId);
++      const { designer, manager } = t.people;
++      expect(await toldOf(t, LOST)).toEqual([...designer, ...manager.slice(0, 197)].sort());
++      expect(await toldOf(t, FAILED)).toEqual([]);
++    });
++
++    it('whose planned post waits for a lost channel is told too, once, and only as a member', async () => {
++      const t = await company({ admin: 1, member: 3 });
++      const { connectionId } = await signInTo(t, 'meta_social');
++      const [lost = ''] = await channels(t, connectionId);
++      const [paused = ''] = await channels(t, connectionId, { status: 'paused' });
++      const [admin = ''] = t.people.admin;
++      const [author = '', ofPaused = '', nobody = ''] = t.people.member;
++      const asked: unknown[] = [];
++      const say = (userId: string, channelId = lost): Listener => ({ channelId, userId });
++      channelAudience.push(
++        async (db, about) => {
++          asked.push([db.tenantId, about, seen.open]);
++          return [say(author), say(author), say(admin), say(newId()), say(ofPaused, paused)];
++        },
++        async () => [say(author)],
++      );
++      await renew(t, connectionId);
++      expect(asked).toEqual([[t.tenantId, { channelIds: [lost] }, 0]]);
++      expect(await toldOf(t, LOST)).toEqual([admin, author].sort());
++      expect(await toldOf(t, LOST)).not.toContain(nobody);
++    });
++
++    it('any number of authors: 200 are told, who can repair it among them', async () => {
++      const t = await company({ member: 230, admin: 2 });
++      const { connectionId } = await signInTo(t, 'meta_social');
++      const [channelId = ''] = await channels(t, connectionId);
++      const { member, admin } = t.people;
++      channelAudience.push(async () => member.map((userId) => ({ channelId, userId })));
++      await renew(t, connectionId);
++      expect(await toldOf(t, LOST)).toEqual([...admin, ...member.slice(0, 198)].sort());
++    });
++  });
++
++  // ---------- many ----------
++
++  describe('no number stops the change', () => {
++    it(
++      '201 admins, a sign-in of our own with a channel: marked, down, 200 told, asked once',
++      async () => {
++        const t = await company({ admin: 201 });
++        const { connectionId } = await signInTo(t, 'meta_social');
++        const ids = await channels(t, connectionId);
++        for (let run = 0; run < 3; run += 1) await renew(t, connectionId);
++        expect(world.reached()[1]).toBe(1);
++        expect(await isMarked(t, connectionId)).toBe(true);
++        expect(await statusOf(t, ids)).toEqual(['sign_in_again']);
++        expect(await toldOf(t, LOST)).toEqual(t.people.admin.slice(0, 200).sort());
++        expect(await toldOf(t, FAILED)).toEqual([]);
++      },
++      LONG,
++    );
++
++    it(
++      '(F3) 201 admins, the same without a channel: marked, all 201 told, asked once',
++      async () => {
++        const t = await company({ admin: 201 });
++        const { connectionId } = await signInTo(t, 'meta_social');
++        for (let run = 0; run < 3; run += 1) await renew(t, connectionId);
++        expect(world.reached()[1]).toBe(1);
++        expect(await isMarked(t, connectionId)).toBe(true);
++        expect(await toldOf(t, FAILED)).toEqual([...t.people.admin].sort());
++        expect(await notices(t, LOST)).toEqual([]);
++      },
++      LONG,
++    );
++
++    it(
++      '(F3) 201 admins, a reused `meta_ads` with a channel: marked, down, 201 told of the one and 200 of the other',
++      async () => {
++        const t = await company({ admin: 201 });
++        const { connectionId } = await signInTo(t, 'meta_ads');
++        const ids = await channels(t, connectionId);
++        for (let run = 0; run < 3; run += 1) await renew(t, connectionId);
++        expect(world.reached()[1]).toBe(1);
++        expect(await isMarked(t, connectionId)).toBe(true);
++        expect(await statusOf(t, ids)).toEqual(['sign_in_again']);
++        expect(await toldOf(t, FAILED)).toEqual([...t.people.admin].sort());
++        expect(await toldOf(t, LOST)).toEqual(t.people.admin.slice(0, 200).sort());
++      },
++      LONG,
++    );
++
++    it(
++      '60 channels on one sign-in: all turned, one notice a person that counts 60',
++      async () => {
++        const t = await company({ admin: 2 });
++        const { connectionId } = await signInTo(t, 'meta_social');
++        const ids = await channels(t, connectionId, { count: 60 });
++        for (let run = 0; run < 3; run += 1) await renew(t, connectionId);
++        expect(world.reached()[1]).toBe(1);
++        expect(await statusOf(t, ids)).toEqual(['sign_in_again']);
++        const rows = await notices(t, LOST);
++        expect(rows.map((n) => n.user_id).sort()).toEqual([...t.people.admin].sort());
++        for (const { subject, dedupe_key } of rows) {
++          expect(subject).toEqual({
++            connectionId,
++            reason: 'oauth_invalid_grant',
++            count: 60,
++            channelIds: ids.slice(0, 20),
++          });
++          expect(dedupe_key).toBe(`${LOST}:${ids[0]}:2`);
++        }
++      },
++      LONG,
++    );
++
++    it(
++      '3,000 members, one connection left in the pool, refused inside a call: marked, turned, told',
++      async () => {
++        const t = await company({ member: 2790, admin: 205, designer: 5 });
++        const { connectionId } = await signInTo(t, 'meta_social', 20_000);
++        const ids = await channels(t, connectionId);
++        const bare = (await signInTo(t, 'meta_social', 20_000)).connectionId;
++        // Nine reads that stay open: a shared pool has ten. Not during the walk over the members, which
++        // asks the platform alone and takes longer than a read of a company may last.
++        let letGo = async () => {};
++        const hold = async () => {
++          let free = () => {};
++          const isFree = new Promise<void>((resolve) => {
++            free = resolve;
++          });
++          const held: Promise<void>[] = [];
++          for (let i = 0; i < 9; i += 1) {
++            await new Promise<void>((isOpen) => {
++              held.push(
++                t.db.read(async () => {
++                  isOpen();
++                  await isFree;
++                }),
++              );
++            });
++          }
++          letGo = async () => {
++            free();
++            await Promise.all(held);
++          };
++        };
++        Object.assign(walk, { before: () => letGo(), after: hold });
++        Object.assign(seen, { open: 0, walks: [], oneByOne: 0 });
++        world.onToken = () => DEAD;
++        const call = (id: string) =>
++          sendForSignIn(t.db, {
++            actor: t.actor,
++            connectionId: id,
++            network: 'facebook',
++            ask: { op: 'accounts', page: null },
++          });
++        try {
++          await hold();
++          expect((await call(connectionId)).kind).toBe('not_sent');
++          // The members once, with no change open, and the roles of none of them by himself.
++          expect([seen.walks, seen.oneByOne]).toEqual([[0], 0]);
++          expect((await call(bare)).kind).toBe('not_sent');
++        } finally {
++          Object.assign(walk, { before: async () => {}, after: async () => {} });
++          await letGo();
++        }
++        expect(await isMarked(t, connectionId)).toBe(true);
++        expect(await statusOf(t, ids)).toEqual(['sign_in_again']);
++        const { designer, admin } = t.people;
++        // The administrators joined first, and hold `customize` too.
++        expect(await toldOf(t, LOST)).toEqual(admin.slice(0, 200).sort());
++        expect(designer).toHaveLength(5);
++        // The connection without a channel tells every administrator, those of `tenantAdmins`.
++        const named = (await tenantAdmins(t.tenantId)).map((one) => one.userId);
++        expect(await toldOf(t, FAILED)).toEqual(named.sort());
++        expect(named).toHaveLength(205);
++      },
++      2 * LONG,
++    );
++  });
++
++  // ---------- which of the two notices ----------
++
++  describe('a refused renewal of our own sign-in', () => {
++    it.each<[name: string, statuses: string[], off: string | null, kind: string]>([
++      ['no channel', [], null, FAILED],
++      ['one paused channel', ['paused'], null, FAILED],
++      ['one that is lost already', ['sign_in_again'], null, FAILED],
++      ['one active channel', ['active'], null, LOST],
++      ['an active one and a paused one', ['active', 'paused'], null, LOST],
++      ['one active channel, and posting is off', ['active'], 'posts.core', FAILED],
++    ])('%s: one notice for each admin', async (_, statuses, off, kind) => {
++      const t = await company({ admin: 2 }, off === null ? {} : { [off]: false });
++      const { connectionId } = await signInTo(t, 'meta_social');
++      for (const status of statuses) await channels(t, connectionId, { status });
++      await renew(t, connectionId);
++      expect(await isMarked(t, connectionId)).toBe(true);
++      const other = kind === LOST ? FAILED : LOST;
++      expect(await toldOf(t, kind)).toEqual([...t.people.admin].sort());
++      expect(await notices(t, other)).toEqual([]);
++      if (kind === LOST) expect((await notices(t, LOST))[0]?.subject.count).toBe(1);
++    });
++
++    it('everybody has switched the new notice off: the old one goes out', async () => {
++      const t = await company({ admin: 2 });
++      await inTenant(
++        t,
++        `insert into tenant.notification_prefs (tenant_id, user_id, kind, inbox, email, push)
++         select $1::uuid, id, $3, false, 'off', false from unnest($2::uuid[]) as id`,
++        [t.tenantId, t.people.admin, LOST],
++      );
++      const { connectionId } = await signInTo(t, 'meta_social');
++      await channels(t, connectionId);
++      await renew(t, connectionId);
++      expect(await notices(t, LOST)).toEqual([]);
++      expect(await toldOf(t, FAILED)).toEqual([...t.people.admin].sort());
++    });
++
++    it('that is only paused tells nobody', async () => {
++      const t = await company();
++      const { connectionId } = await signInTo(t, 'google_social', 50 * MINUTE);
++      await channels(t, connectionId, { like: PLACE });
++      expect(await renew(t, connectionId, refusal('invalid_client', 401))).toMatchObject({
++        code: 'oauth_refresh_paused',
++      });
++      expect([await notices(t, LOST), await notices(t, FAILED)]).toEqual([[], []]);
++    });
++
++    it('a fault in the place of the notice: the channel is down, and the old one goes out', async () => {
++      const t = await company();
++      const { connectionId } = await signInTo(t, 'meta_social');
++      const ids = await channels(t, connectionId);
++      const tellLost = vi.fn(async () => ({ told: false }));
++      setPostSeamsForTests({ tellLost });
++      await renew(t, connectionId);
++      expect(tellLost).toHaveBeenCalledTimes(1);
++      expect(await statusOf(t, ids)).toEqual(['sign_in_again']);
++      expect(await notices(t, LOST)).toEqual([]);
++      expect(await toldOf(t, FAILED)).toEqual(t.people.admin);
++    });
++  });
++
++  // ---------- once for each loss ----------
++
++  describe('once for each loss', () => {
++    it('Facebook and Instagram on one sign-in: one notice for both', async () => {
++      const t = await company();
++      const { connectionId } = await signInTo(t, 'meta_social');
++      const ids = [
++        ...(await channels(t, connectionId)),
++        ...(await channels(t, connectionId, { like: PROFILE })),
++      ].sort();
++      await renew(t, connectionId);
++      const rows = await notices(t, LOST);
++      expect(rows.map((n) => n.user_id)).toEqual(t.people.admin);
++      expect(rows[0]?.subject).toMatchObject({ count: 2, channelIds: ids });
++    });
++
++    it.each<[name: string, go: (t: Company, id: string) => Promise<unknown>, reason: string]>([
++      ['removed', (t, id) => removeConnection(t.db, t.actor, id), 'connection_removed'],
++      [
++        'disabled',
++        ({ db, actor }, id) =>
++          updateConnection(db, actor, { id, expectedVersion: 1, status: 'disabled' }),
++        'connection_disabled',
++      ],
++    ])('a connection that is %s: told too, also who did it', async (_, go, reason) => {
++      const t = await company();
++      const [admin = ''] = t.people.admin;
++      const { connectionId } = await signInTo(t, 'meta_social');
++      await channels(t, connectionId);
++      await go({ ...t, actor: { ...t.actor, userId: admin } }, connectionId);
++      const rows = await notices(t, LOST);
++      expect(rows.map((n) => n.user_id)).toEqual([admin]);
++      expect(rows[0]?.subject).toMatchObject({ connectionId, reason, count: 1 });
++      expect(await notices(t, FAILED)).toEqual([]);
++    });
++
++    it('a channel that is added in between is in the one notice', async () => {
++      const t = await company();
++      const { connectionId } = await signInTo(t, 'meta_social');
++      const added: string[] = [];
++      onConnectionDown.push({
++        before: async () => {
++          if (added.length === 0) added.push(...(await channels(t, connectionId)));
++        },
++        apply: async () => ({ told: false }),
++      });
++      await renew(t, connectionId);
++      const rows = await notices(t, LOST);
++      expect(rows.map((n) => [n.user_id, n.subject.channelIds])).toEqual([
++        [t.people.admin[0], added],
++      ]);
++      expect(await notices(t, FAILED)).toEqual([]);
++    });
++
++    it.each(['a renewal', 'a new sign-in'])(
++      'marked after a day, marked again, healed by %s, and lost again: two notices',
++      async (way) => {
++        const t = await company();
++        const { connectionId } = await signInTo(t, 'google_social', 50 * MINUTE);
++        const id = await plantChannel(t, PLACE, connectionId);
++        const askAgain = () => setSignIn(t, connectionId, 'refresh_retry_at = now()');
++        await setSignIn(
++          t,
++          connectionId,
++          `refresh_tries = 30, refresh_refused_since = now() - interval '25 hours',
++           refresh_refused_code = 'oauth_strange_code'`,
++        );
++        await renew(t, connectionId, refusal('strange_code'));
++        expect(await isMarked(t, connectionId)).toBe(true);
++        const first = await notices(t, LOST);
++        expect(first.map((n) => n.subject.reason)).toEqual(['oauth_refresh_refused']);
++
++        // Another code of the vendor is no second loss.
++        await askAgain();
++        await renew(t, connectionId, refusal('other_code'));
++        expect(await notices(t, LOST)).toEqual(first);
++
++        if (way === 'a renewal') {
++          await askAgain();
++          expect(await renew(t, connectionId, renewed())).toMatchObject({ ok: true });
++        } else {
++          const tokens = { access: `a-${newId()}`, refresh: `r-${newId()}`, endsInMs: 50 * MINUTE };
++          await putTokens(t, connectionId, tokens);
++        }
++        world.onApi = (req) => {
++          setPaceScopeForTests(`${newId()}:`);
++          if (req.path === '/v1/accounts')
++            return reply(200, { accounts: [{ name: PLACE.parentExternalId }] });
++          const metadata = { hasVoiceOfMerchant: true };
++          return reply(200, { locations: [{ name: PLACE.externalId, title: 'Place', metadata }] });
++        };
++        expect(await test(t.db, { actor: t.actor, channelId: id })).toMatchObject([
++          { status: 'active' },
++        ]);
++        await renew(t, connectionId);
++        const both = await notices(t, LOST);
++        expect(both.map((n) => n.subject.reason)).toEqual([
++          'oauth_refresh_refused',
++          'oauth_invalid_grant',
++        ]);
++        expect(await notices(t, FAILED)).toEqual([]);
++      },
++    );
++
++    it('one lost account of a sign-in, told by who read the people himself', async () => {
++      const t = await company();
++      const { connectionId } = await signInTo(t, 'meta_social');
++      const [lost = '', stays = ''] = await channels(t, connectionId, { count: 2 });
++      const tell = await readTell(t.db, { channelIds: [lost, stays] });
++      const { db, actor } = t;
++      await commitChange(db, {
++        actor,
++        action: 'test.turn',
++        object: { kind: 'test', id: lost },
++        authorize: async () => {},
++        validate: async () => {},
++        apply: (tx) =>
++          channelsDown(tx, {
++            target: { channelId: lost },
++            to: 'sign_in_again',
++            reason: 'account_missing',
++            actor,
++            tell,
++          }),
++        audit: () => ({}),
++        events: () => [{ topic: 'test.turned', payload: {} }],
++      });
++      expect((await notices(t, LOST)).map((n) => n.subject)).toEqual([
++        { connectionId, reason: 'account_missing', count: 1, channelIds: [lost] },
++      ]);
++    });
++  });
++
++  // ---------- what it says ----------
++
++  it('a notice holds no text of a network; the names are read when it is shown', async () => {
++    const t = await company();
++    const { connectionId } = await signInTo(t, 'meta_social');
++    const [one = '', two = ''] = await channels(t, connectionId, { count: 2 });
++    await changeChannel(t, one, `name = '${TEXT}'`);
++    await changeChannel(t, two, `name = 'Zoo {count}'`);
++    await renew(t, connectionId);
++    const [notice] = await notices(t, LOST);
++    expect(notice).toBeDefined();
++    expect(JSON.stringify(notice)).not.toContain(TEXT);
++    const shown = async (tenantId: string, subject: unknown = notice?.subject) => {
++      const row = { id: newId(), kind: LOST, actorUserId: null, typeId: null, recordId: null };
++      const store = null as unknown as RecordStore;
++      const whole = { ...row, subject, text: null };
++      return (await renderNotification(whole, store, 'en', new Map(), tenantId)).body;
++    };
++    expect(await shown(t.tenantId)).toContain(`Channels: ${TEXT}, Zoo {count}.`);
++    expect(await shown(t.tenantId)).toContain('How many channels: 2.');
++    await changeChannel(t, one, `name = 'Renamed'`);
++    expect(await shown(t.tenantId)).toContain('Channels: Renamed, Zoo {count}.');
++    const many = { ...notice?.subject, count: 60 };
++    expect(await shown(t.tenantId, many)).toContain('Channels: Renamed, Zoo {count} and 58 more.');
++    // The channels of another company have no name here.
++    const other = await postTenant();
++    expect(await shown(other.tenantId)).toMatch(/How many channels: 2\.$/);
++  });
++
++  // ---------- a sign-in that ends ----------
++
++  describe('a sign-in that ends soon', () => {
++    /** `left` and `ago`: days until the end, and since the person signed in. */
++    async function ending(
++      left: number,
++      ago: number,
++      statuses: string[] = ['active'],
++      features: Record<string, boolean> = {},
++    ) {
++      const t = await company({ admin: 1 }, features);
++      const { connectionId } = await signInTo(t, 'meta_social');
++      const ids: string[] = [];
++      for (const status of statuses) ids.push(...(await channels(t, connectionId, { status })));
++      await signedIn(t, connectionId, left, ago);
++      const tell = await readTell(t.db, { channelIds: ids });
++      const look = (network: Account['network'] = 'facebook') =>
++        commitChange(t.db, {
++          actor: t.actor,
++          action: 'test.look',
++          object: { kind: 'test', id: connectionId },
++          authorize: async () => {},
++          validate: async () => {},
++          apply: (tx) => tellEndsSoon(tx, { connectionId, network, tell }),
++          audit: () => ({}),
++          events: () => [{ topic: 'test.looked', payload: {} }],
++        });
++      return { t, connectionId, ids, look };
++    }
++    const ends = (t: AdsTenant, connectionId: string, set: string) =>
++      inTenant(
++        t,
++        `update tenant.post_channels set ${set} where tenant_id = $1::uuid and connection_id = $2::uuid`,
++        [t.tenantId, connectionId],
++      );
++    async function signedIn(t: AdsTenant, connectionId: string, left: number, ago: number) {
++      await setSignIn(t, connectionId, `connected_at = now() - interval '${ago * 24} hours'`);
++      await ends(t, connectionId, `sign_in_ends_at = now() + interval '${left * 24} hours'`);
++    }
++    /** So many days go by. */
++    async function pass(t: AdsTenant, connectionId: string, days: number) {
++      const by = `interval '${days * 24} hours'`;
++      await setSignIn(t, connectionId, `connected_at = connected_at - ${by}`);
++      const set = `sign_in_ends_at = sign_in_ends_at - ${by}, warned_at = warned_at - ${by}`;
++      await ends(t, connectionId, set);
++    }
++    /** Looks with each number of days left, in this order; answers the marks that were told. */
++    async function looks(
++      { t, connectionId, look }: Awaited<ReturnType<typeof ending>>,
++      from: number,
++      days: readonly number[],
++      moves = 0,
++    ) {
++      const marks: (EndMark | null)[] = [];
++      let left = from;
++      for (const day of days) {
++        await pass(t, connectionId, left - day);
++        left = day;
++        marks.push(await look());
++        await ends(
++          t,
++          connectionId,
++          `sign_in_ends_at = sign_in_ends_at + interval '${moves} seconds'`,
++        );
++      }
++      return marks.filter((mark) => mark !== null);
++    }
++
++    it.each([0, 2, -2])(
++      'at 31, 30, 29, 7 and 6 days: two, the end moving by %i seconds; after a new sign-in two again',
++      async (moves) => {
++        const one = await ending(31, 334);
++        const { t, connectionId, ids } = one;
++        expect(await looks(one, 31, [31, 30, 29, 7, 6], moves)).toEqual([30, 7]);
++        const rows = await notices(t, SOON);
++        expect(rows.map((n) => n.user_id)).toEqual([...t.people.admin, ...t.people.admin]);
++        expect(rows.map((n) => n.subject)).toMatchObject([
++          { connectionId, days: 30, count: 1, channelIds: ids },
++          { connectionId, days: 7, count: 1, channelIds: ids },
++        ]);
++        expect(rows[0]?.subject.day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
++
++        await signedIn(t, connectionId, 365, 0);
++        expect(await looks(one, 365, [365, 31, 30, 29, 7, 6], moves)).toEqual([30, 7]);
++        expect(await notices(t, SOON)).toHaveLength(4);
++      },
++    );
++
++    it.each<[name: string, givenFor: number, days: number[], marks: EndMark[]]>([
++      ['for 40 days: two', 40, [40, 29, 6, 5], [30, 7]],
++      ['for 20 days: one, with 7 left', 20, [20, 8, 6.9, 5], [7]],
++      ['for 3 days: one, at the first look', 3, [3, 2], [7]],
++      ['and is over: none', 40, [-1], []],
++    ])('given %s', async (_, givenFor, days, marks) => {
++      const one = await ending(givenFor, 0);
++      expect(await looks(one, givenFor, days)).toEqual(marks);
++      expect(await notices(one.t, SOON)).toHaveLength(marks.length);
++    });
++
++    it('two looks at once: one notice', async () => {
++      const { t, look } = await ending(6, 300);
++      const marks = await Promise.all([look(), look()]);
++      expect(marks.filter((mark) => mark !== null)).toEqual([7]);
++      expect(await notices(t, SOON)).toHaveLength(1);
++    });
++
++    it('a paused channel is told of, a lost and a removed one are not', async () => {
++      const { t, ids, look } = await ending(6, 300, ['paused', 'sign_in_again', 'removed']);
++      expect(await look()).toBe(7);
++      expect((await notices(t, SOON)).map((n) => n.subject)).toMatchObject([
++        { count: 1, channelIds: [ids[0]] },
++      ]);
++      const none = await ending(6, 300, ['sign_in_again', 'removed']);
++      expect(await none.look()).toBeNull();
++      expect(await notices(none.t, SOON)).toEqual([]);
++    });
++
++    it('Facebook and Instagram on one sign-in: one notice, whichever is looked at', async () => {
++      const { t, connectionId, look } = await ending(6, 300);
++      await channels(t, connectionId, { like: PROFILE });
++      await signedIn(t, connectionId, 6, 300);
++      expect([await look('instagram'), await look('facebook')]).toEqual([7, null]);
++      expect((await notices(t, SOON)).map((n) => n.subject.count)).toEqual([2]);
++    });
++
++    it('the end of the sign-in before, still in the row of the other network, warns nobody', async () => {
++      const { t, connectionId, look } = await ending(365, 0);
++      const [profile = ''] = await channels(t, connectionId, { like: PROFILE });
++      await changeChannel(t, profile, `sign_in_ends_at = now() + interval '5 days'`);
++      expect(await look('facebook')).toBeNull();
++      expect(await notices(t, SOON)).toEqual([]);
++    });
++
++    it('nobody was told: the mark is not passed', async () => {
++      const { t, ids, look } = await ending(6, 300, ['active'], { 'posts.core': false });
++      expect(await look()).toBeNull();
++      const [row] = await inTenant(
++        t,
++        'select warned_at from tenant.post_channels where id = $1::uuid',
++        [ids[0]],
++      );
++      expect(row?.warned_at).toBeNull();
++    });
++  });
++});
+
+base-commit: 6e28b4e57fb8690f9882e48b44c4b8b8a1c03ecc
+-- 
+2.43.0
+
+
+From dc76568216d5071f91ad771a58958a6dfc54ff04 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 14:34:33 +0000
+Subject: [PATCH 2/2] TPO1S08c: review
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S08c.review.md          | 54 ++++++++++++
+ docs/HOWTO.md                                 |  3 +-
+ .../server/src/jobs/notifications-deliver.ts  |  1 +
+ packages/server/src/notifications/kinds.ts    | 16 +++-
+ packages/server/src/notifications/render.ts   | 21 +++--
+ packages/server/src/posts/channels/answer.ts  |  4 +-
+ packages/server/src/posts/channels/names.ts   | 14 ++-
+ packages/server/src/posts/channels/tell.ts    |  4 +-
+ .../server/src/procedures/notifications.ts    |  2 +-
+ .../server/test/notifications/deliver.test.ts | 34 +++++++-
+ .../server/test/notifications/render.test.ts  | 25 ++++--
+ packages/server/test/posts/channels.test.ts   |  9 +-
+ packages/server/test/posts/down.test.ts       | 10 ++-
+ packages/server/test/posts/names.test.ts      | 85 ++++++++++++++++++
+ packages/server/test/posts/tell.test.ts       | 86 ++++++++++++++++++-
+ .../test/procedures/notifications.test.ts     | 37 ++++++++
+ 16 files changed, 376 insertions(+), 29 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S08c.review.md
+ create mode 100644 packages/server/test/posts/names.test.ts
+
+diff --git a/autobuild/reports/TPO1S08c.review.md b/autobuild/reports/TPO1S08c.review.md
+new file mode 100644
+index 0000000000..cc7fd0b695
+--- /dev/null
++++ b/autobuild/reports/TPO1S08c.review.md
+@@ -0,0 +1,54 @@
++# TPO1S08c, review
++
++The database half has run: every command of the gate but its line `Verify: exit 0, in parts` ended green, and every database case written in the first half has now met PostgreSQL.
++
++Verify: not run, `pnpm test` with the folders and files of this step's gate (138 files, 8,547 passed), `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (each ok; typecheck and lint once more after the last change), `pnpm test` with `procedures/notifications`, `one-reporter`, `many-members`, `outbox-email`, `members-portal-roles` and `tools/test/vitest-projects.test.ts` (6 files, 146 passed), and at the end `tell.test.ts` (57 passed)
++
++## Found and changed
++
++1. **Serious: a channel's name reached people without the right.** The names were read for everybody who opened the notice or got its e-mail: who only manages members, who pays, a later author, and somebody whose right had been taken away since. The list of the channels refuses all of them. The render functions now take the rights of who reads, from the request and from the e-mail job. `posts/channels/names.ts` reads names only for who holds `customize` at that moment, else it reads nothing. Left out, no name is shown. Everybody else still gets the notice with the number of channels.
++   Files: `notifications/{kinds,render}.ts`, `procedures/notifications.ts`, `jobs/notifications-deliver.ts`, `posts/channels/names.ts`, a sentence in docs/HOWTO.md. Tests: new `posts/names.test.ts` (10 passed; with the check taken out 4 fail) and a case in `render.test.ts` and cases in `tell.test.ts` (a right taken away after the notice), `procedures/notifications.test.ts` (the list) and `notifications/deliver.test.ts` (the e-mail).
++2. **Medium: an end of a sign-in could go untold.** The first word of a connection had the key `...:first`. When the channel that was told of is removed, its `warned_at` is no longer among the rows. A new channel on the same connection begins at `first` again, and at the next sign-in that key was used already: `notify` made nothing, at every look. The word is now `first:<connected_at>`. Case in `tell.test.ts`.
++3. **Small: the same by a change of connection.** A channel that moved to another connection kept `warned_at`, so a word about the old sign-in could count as the 30 or the 7 of the new one. `put` in `posts/channels/answer.ts` clears it when the connection changes. Two cases in `channels.test.ts` extended.
++4. **Small: a test of S08 had stopped proving something.** `down.test.ts` counts how often members are read, by `tenantAdmins` alone; posting now reads them by `readMembers`, so "no member is read for it" would have passed whatever posting read. It counts both now.
++5. **Small: the case with 3,000 members failed by its own set-up.** It held nine reads open over both calls, and a read of a company may last 10 seconds; walking over 3,001 members alone took 5.7 seconds a call. The product was right. The nine are held from the start of each call and again from the end of its walk to the end of the call, and let go only during the walk, which asks the platform alone and in which, as the case still asserts, no change is open. Nothing it expects was changed.
++6. Added: a look (`tellEndsSoon`) and a refused renewal at once; a look that waits for a channel that is just being lost. Before the second, taking the locks out of `tellEndsSoon` was found by no case, because the key alone keeps two looks from telling twice.
++
++## Read and attacked
++
++- **Who**: holders of `customize` first, then those of `manageMembers`, each once, cut at 200 after the two lists and the listeners are joined; `notify` cannot get one more. Listeners count only as members, and only for the channels that were turned.
++- **Told twice, or not at all**: our own connector sends `connections.oauth.failed` only where no `posts.channel.lost` was made in that very change; so also where this process never registered posting, where posting is off, and where no channel was active. A connector of another module always sends its own. No other module answers `told`. A restart rolls the first notice back with its change.
++- **Lock order**: connection, `integration_oauth`, channels by id. `tellEndsSoon` locks more channels than the answer before it, which would be a circle against somebody who locks all channels of the connection without its first two rows. Nobody does: a refusal and an answer take both, a removal and a disabling take the connection `for update`, which waits for the `for key share` of an answer, and `pause` and `set` take one channel.
++- **SQL**: columns and types against the migrations; `order by id` sorts the text of the id, which for ids in lower case is the order of the ids; `now()` of a change that waited can be older than the `warned_at` it then reads, which counts as told.
++- **Members**: read before the change, once, all roles in one read. An id that is no member, a role nobody published and a role of the portal give nothing, as one by one.
++
++## The builder's deviations
++
++- `tenantAdmins` with an optional third value: right. All other callers pass one or two, and none hands the function on as a callback. With two, the same reads in the same order: members, configuration, each one's roles, then who pays; the answer keeps the order of the members. The protected test of the store does need the store to ask this function.
++- Two functions in `tenant-admins.ts`: right, or the store and the hook would read the members twice.
++- Files outside "Owns": `connectors/down.ts` right (one optional member). `render.ts` and `subjectDetail` needed, but not as they were (finding 1).
++- `channelAudience` answers pairs: right. One read serves a whole run, and with people alone an author would hear of channels he has no post for.
++- `told` only where a notice was made: right, stricter than the brief, and it leaves fewer losses unheard.
++- `tellEndsSoon` with `network`, and no mark passed where nobody was told: right.
++
++Deviations: the key of `posts.channel.ends_soon` is `first:<connected_at>` and not `first` (finding 2, DECISIONS).
++Deviations: `posts/channels/answer.ts`, one column, outside "Owns" (finding 3, DECISIONS).
++
++Frozen files changed: none. Files of the `protect` list changed: none. Copied files: none. Unchanged tests loosened: none.
++
++## The second half
++
++- **The build commit alone** needs one repair, finding 5: a patch of `tell.test.ts` alone, handed to the session. With it, in a work tree of its own, that commit's `tell.test.ts`, `down.test.ts`, `kinds.test.ts` and `render.test.ts` passed (134), and typecheck and lint were ok. Its SQL and its other expectations needed nothing. The rest of the gate was not run on that commit.
++- **Planted faults, one at a time**, each found by a case: names for everybody who was told; the list, and the e-mail job, handing on a right the reader has not; no limit of 200; all ids in the subject; the old notice always sent, and never for our own connector; no version in the key; `first` without its sign-in; `warned_at` kept at another connection; no locks in `tellEndsSoon` (only since the case of finding 6). Of the builder's list not planted: the reused sign-in treated as our own by itself, members read inside the change, roles one by one, `customize` not first, `connected_at` in `dueMark`, the end of every network, `warned_at` written when nobody was told.
++- **At once, 60 rounds** (a throw-away case on the build commit): an answer's locks followed by `tellEndsSoon`, a refused renewal, a disabling, a pause and a look. No deadlock, no change that failed, no active channel left.
++- **3,000 members**: the case took 18 seconds with its set-up, for two refused renewals. The walk over the members is nearly all of it.
++
++Open points: the walk over the members (`listTenantMembers`) reads all of them again for each page of 100, so its time grows with the square of their number: about 6 seconds for 3,000 here, and by reckoning past the 20 seconds of a job somewhere above 5,000. It is code of the sign-in and older than this step, so it was not touched.
++Open points: `posts/names.test.ts` is a new test file; the count baseline is the session's.
++Open points: who only manages members is led to `/settings/post-channels`, which needs `customize`; the page (not built yet) has to say so in its state without the right.
++Open points: the notice counts all channels turned on the connection, so a later author learns how many there are, never which.
++Open points: the builder's own open points were looked at and stand as he describes them.
++For Fable: whether a company can have so many members that the walk above keeps a refused renewal from being marked.
++For Fable: the builder's question about 5 seconds with thousands of administrators; a notice with an e-mail is one statement more for each person inside the change that marks the sign-in.
++Plan changes needed: TPO2: an author without `customize` gets the notice without names. When `mayReadPosts` answers, `namesInNotice` (`posts/channels/names.ts`) opens them to who may read a post, for the channels of his branch (`isYours`); `NotificationReader` then needs the reader's id beside `grants`.
++Plan changes needed: TPO1S09d: the key of the first word about an end is `posts.channel.ends_soon:<connection>:<30|7>:first:<connected_at>`.
+diff --git a/docs/HOWTO.md b/docs/HOWTO.md
+index d10db875d1..b9ba09f0a0 100644
+--- a/docs/HOWTO.md
++++ b/docs/HOWTO.md
+@@ -1315,7 +1315,8 @@ and so on.
+    (lower case, dots allowed), the feature key it needs (a new key starts off, see "Add a feature
+    key"), the default channels, and optionally `authorText` (text a person writes, for example a
+    comment) and `link` (where the notification leads when it is about no record). `subjectDetail` adds
+-   a sentence about what the subject of such a kind names, read when somebody looks (a channel's name).
++   a sentence about what the subject of such a kind names, read when somebody looks (a channel's name),
++   and only as far as the rights of that reader go at that moment (`grants`).
+ 2. Add its texts to the server catalog `packages/server/src/notifications/locales/en.json`:
+    `<key>.title` (may hold `{record}`, `{actor}`, `{count}`), `<key>.title.noRecord` (shown when the
+    reader cannot see the record), `<key>.body` and `<key>.label` (the name in the settings page).
+diff --git a/packages/server/src/jobs/notifications-deliver.ts b/packages/server/src/jobs/notifications-deliver.ts
+index ebca4a10d3..ebe7690115 100644
+--- a/packages/server/src/jobs/notifications-deliver.ts
++++ b/packages/server/src/jobs/notifications-deliver.ts
+@@ -172,6 +172,7 @@ async function sendTo(ctx: JobContext, row: ClaimedRow): Promise<EmailResult> {
+     recipient.locale,
+     names,
+     ctx.tenantId,
++    recipient.access.grants,
+   );
+   try {
+     const link = await tenantLink(ctx.tenantId, `/inbox?n=${encodeURIComponent(row.id)}`);
+diff --git a/packages/server/src/notifications/kinds.ts b/packages/server/src/notifications/kinds.ts
+index 811631bb92..f688a96bc5 100644
+--- a/packages/server/src/notifications/kinds.ts
++++ b/packages/server/src/notifications/kinds.ts
+@@ -3,6 +3,7 @@
+ // of its texts (`notifications/locales/<lang>.json`). Preferences are rows (`prefs.ts`). A kind
+ // is defined once, when its module loads; a key defined twice throws there.
+ import type { FeatureKey } from '@erp/config';
++import type { Grants } from '@erp/permissions';
+ import type { RecordStore } from '@erp/records';
+ import { meetingForMember } from '../inbox/ai/reply/meeting.ts';
+ import { namesInNotice } from '../posts/channels/names.ts';
+@@ -27,6 +28,14 @@ export interface NotificationLinkInput {
+   subject: unknown;
+ }
+ 
++/** Who looks at a notification, as `subjectDetail` has to know them. */
++export interface NotificationReader {
++  tenantId: string;
++  locale: string;
++  /** What the reader may do now: a right can have gone since the notification was made. */
++  grants: Grants;
++}
++
+ export interface NotificationKindDef {
+   /** Lower case, digits, `.` and `_`; at most 60 characters (the column's limit). */
+   key: string;
+@@ -44,10 +53,11 @@ export interface NotificationKindDef {
+    */
+   bodyDetail?: (subject: unknown, tenantId: string, store: RecordStore) => Promise<string | null>;
+   /**
+-   * The same for a kind about no record: what the subject names, which every recipient may see; null for
+-   * none. It must not throw, or the reader gets no notification at all.
++   * The same for a kind about no record: what the subject names, as far as this reader may see it now;
++   * null for none. It must not throw, or the reader gets no notification at all. Asked only where the
++   * caller of `render.ts` says who reads.
+    */
+-  subjectDetail?: (subject: unknown, tenantId: string, locale: string) => Promise<string | null>;
++  subjectDetail?: (subject: unknown, reader: NotificationReader) => Promise<string | null>;
+   /** True when a caller may store author text (`text`) with the notification (part 8). */
+   authorText?: boolean;
+   /** The kind's own link, or null; the client builds a record link itself. */
+diff --git a/packages/server/src/notifications/render.ts b/packages/server/src/notifications/render.ts
+index 4d35538e82..935f0034b1 100644
+--- a/packages/server/src/notifications/render.ts
++++ b/packages/server/src/notifications/render.ts
+@@ -9,6 +9,7 @@
+ // reader, the title is the kind's `titleKey` + `.noRecord`, so no label ever reaches a reader
+ // who may not see it.
+ import type { LocalizedText } from '@erp/config';
++import type { Grants } from '@erp/permissions';
+ import { GET_MANY_IDS_MAX, LABEL_IDS_MAX, NotFoundError, type RecordStore } from '@erp/records';
+ import { getKind } from './kinds.ts';
+ import { listPeople } from './people.ts';
+@@ -177,7 +178,7 @@ export function renderWithAccess(
+ 
+ /**
+  * `rendered` with the kind's `bodyDetail`, for a reader who may read the notification's record, or with
+- * its `subjectDetail` where the notification is about none.
++ * its `subjectDetail` where the notification is about none and the reader's `grants` are given.
+  */
+ async function withDetail(
+   row: RenderRow,
+@@ -185,12 +186,13 @@ async function withDetail(
+   tenantId: string,
+   store: RecordStore,
+   locale: string,
++  grants: Grants | undefined,
+ ): Promise<RenderedNotification> {
+   const kind = getKind(row.kind);
+   const detail = rendered.hasRecord
+     ? await kind?.bodyDetail?.(row.subject, tenantId, store)
+-    : row.recordId === null
+-      ? await kind?.subjectDetail?.(row.subject, tenantId, locale)
++    : row.recordId === null && grants !== undefined
++      ? await kind?.subjectDetail?.(row.subject, { tenantId, locale, grants })
+       : null;
+   if (!detail) return rendered;
+   return { ...rendered, body: rendered.body === null ? detail : `${rendered.body} ${detail}` };
+@@ -228,7 +230,7 @@ async function accessOf(
+ /**
+  * The text of one notification for the reader whose record store is `store`, in `locale`, with
+  * actor names from `names` (user id to name, the people lookup). With `tenantId`, a kind's
+- * `bodyDetail` or `subjectDetail` is added.
++ * `bodyDetail` is added, and with the reader's `grants` its `subjectDetail`.
+  */
+ export async function renderNotification(
+   row: RenderRow,
+@@ -236,6 +238,7 @@ export async function renderNotification(
+   locale: string,
+   names: ReadonlyMap<string, string>,
+   tenantId?: string,
++  grants?: Grants,
+ ): Promise<RenderedNotification> {
+   let access: RecordAccess | undefined;
+   if (row.typeId !== null && row.recordId !== null) {
+@@ -243,7 +246,9 @@ export async function renderNotification(
+     access = found.get(row.recordId) ?? { readable: false, label: '' };
+   }
+   const rendered = renderWithAccess(row, access, locale, names);
+-  return tenantId === undefined ? rendered : withDetail(row, rendered, tenantId, store, locale);
++  return tenantId === undefined
++    ? rendered
++    : withDetail(row, rendered, tenantId, store, locale, grants);
+ }
+ 
+ export interface RenderedItem extends RenderedNotification {
+@@ -254,13 +259,15 @@ export interface RenderedItem extends RenderedNotification {
+ /**
+  * The text of many notifications for one reader: the records are read once per type through
+  * the reader's store, and the actors' names once through `listPeople` of `tenantId`. The result
+- * is in the order of `rows`.
++ * is in the order of `rows`. `grants`: the reader's, for a kind's `subjectDetail`; left out where only
++ * the titles are used.
+  */
+ export async function renderMany(
+   rows: readonly RenderRow[],
+   store: RecordStore,
+   locale: string,
+   tenantId: string,
++  grants?: Grants,
+ ): Promise<RenderedItem[]> {
+   const byType = new Map<string, string[]>();
+   for (const row of rows) {
+@@ -291,7 +298,7 @@ export async function renderMany(
+   });
+   const out: RenderedItem[] = [];
+   for (const { row, actor, rendered } of items) {
+-    out.push({ ...(await withDetail(row, rendered, tenantId, store, locale)), actor });
++    out.push({ ...(await withDetail(row, rendered, tenantId, store, locale, grants)), actor });
+   }
+   return out;
+ }
+diff --git a/packages/server/src/posts/channels/answer.ts b/packages/server/src/posts/channels/answer.ts
+index aff0b0965d..831345aea8 100644
+--- a/packages/server/src/posts/channels/answer.ts
++++ b/packages/server/src/posts/channels/answer.ts
+@@ -319,7 +319,8 @@ const CHANNEL = `id::text, external_id, parent_external_id, name, facts, connect
+ 
+ /**
+  * Writes an answer into a locked row. What stands beside the status never raises `version`: a look in
+- * between moves nobody. `account` null: it is not in the list, so its name and facts stay.
++ * between moves nobody. `account` null: it is not in the list, so its name and facts stay. `warned_at` is
++ * about the sign-in of a connection, so another connection begins without a word.
+  */
+ async function put(
+   tx: TenantWriteTx,
+@@ -340,6 +341,7 @@ async function put(
+   await tx.query(
+     `update tenant.post_channels
+         set name = $2, parent_external_id = $3, facts = $4::jsonb, connection_id = $5::uuid,
++            warned_at = case when connection_id is not distinct from $5::uuid then warned_at end,
+             checked_at = $6::timestamptz, check_due_at = $6::timestamptz + ${CHECK_AGAIN},
+             sign_in_ends_at = $7::timestamptz, status = $8, ${reset}
+             error_code = case when $9::boolean then null else error_code end,
+diff --git a/packages/server/src/posts/channels/names.ts b/packages/server/src/posts/channels/names.ts
+index 71c486e56a..405d1c0d6c 100644
+--- a/packages/server/src/posts/channels/names.ts
++++ b/packages/server/src/posts/channels/names.ts
+@@ -1,15 +1,23 @@
+ // The channels a notice is about, by name (design part 58, 7.3). A notice keeps ids alone; the names are
+ // read when somebody looks at it, so one that was taken over from a network since shows as it is now.
++//
++// Not everybody who is told may know them: a loss is told to who only manages members too, to who pays, and
++// to who has lost the right since. So the rule is that of the list of the channels (`list.ts`): the names are
++// for who holds `customize` at this moment, whatever the branch.
+ import { getTenantDb } from '@erp/db';
++import type { NotificationReader } from '../../notifications/kinds.ts';
+ import { notificationText } from '../../notifications/text.ts';
+ import { isUuid } from './read.ts';
+ 
+-/** One line: "Channels: Bakery, Shop and 40 more."; null when none can be named. It never throws. */
++/**
++ * One line: "Channels: Bakery, Shop and 40 more."; null when none can be named to this reader. It never
++ * throws.
++ */
+ export async function namesInNotice(
+   subject: unknown,
+-  tenantId: string,
+-  locale: string,
++  { tenantId, locale, grants }: NotificationReader,
+ ): Promise<string | null> {
++  if (grants.customize !== true) return null;
+   const { channelIds, count } = (subject ?? {}) as { channelIds?: unknown; count?: unknown };
+   const ids = Array.isArray(channelIds) ? channelIds.filter(isUuid) : [];
+   if (ids.length === 0) return null;
+diff --git a/packages/server/src/posts/channels/tell.ts b/packages/server/src/posts/channels/tell.ts
+index f275a1019d..c7bc099b40 100644
+--- a/packages/server/src/posts/channels/tell.ts
++++ b/packages/server/src/posts/channels/tell.ts
+@@ -182,8 +182,10 @@ export async function tellEndsSoon(
+         day: endsAt.toISOString().slice(0, 10),
+         ...channelsIn(channelIds),
+       },
++      // The first word names its sign-in: where the channel that was told of has gone, the next sign-in
++      // begins without a word again.
+       dedupeKey: `${POSTS_CHANNEL_ENDS_SOON.key}:${connectionId.toLowerCase()}:${mark}:${
+-        warnedAt?.toISOString() ?? 'first'
++        warnedAt?.toISOString() ?? `first:${signIn.connected_at?.toISOString()}`
+       }`,
+     },
+     { features: tell.features },
+diff --git a/packages/server/src/procedures/notifications.ts b/packages/server/src/procedures/notifications.ts
+index ccd4ac04cd..266b4f1911 100644
+--- a/packages/server/src/procedures/notifications.ts
++++ b/packages/server/src/procedures/notifications.ts
+@@ -274,7 +274,7 @@ export const notifications = {
+         text: r.text,
+       }));
+       const lang = locale ?? headerLocale(t.headers) ?? 'en';
+-      const rendered = await renderMany(renderRows, t.store, lang, t.tenant.id);
++      const rendered = await renderMany(renderRows, t.store, lang, t.tenant.id, t.grants);
+       const items = page.map((r, i) => {
+         const text = rendered[i] as (typeof rendered)[number];
+         const aboutRecord = r.type_id !== null && r.record_id !== null;
+diff --git a/packages/server/test/notifications/deliver.test.ts b/packages/server/test/notifications/deliver.test.ts
+index ada5be0cf1..1fc20d42f2 100644
+--- a/packages/server/test/notifications/deliver.test.ts
++++ b/packages/server/test/notifications/deliver.test.ts
+@@ -31,7 +31,7 @@ import { addressHash } from '../../src/email/hash.ts';
+ import { registerServerJobs } from '../../src/index.ts';
+ import { deliverHooks } from '../../src/jobs/notifications-deliver.ts';
+ import { defineNotificationKind } from '../../src/notifications/kinds.ts';
+-import { commitNotify, NOTIFICATIONS_DELIVER_JOB } from '../../src/notifications/notify.ts';
++import { commitNotify, NOTIFICATIONS_DELIVER_JOB, notify } from '../../src/notifications/notify.ts';
+ import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
+ import { recipientAccess } from '../../src/notifications/recipient.ts';
+ import { testApp } from '../../src/testing.ts';
+@@ -447,6 +447,38 @@ describe('notifications.deliver: the instant email', () => {
+     expect(await mailOf(mover.email, id)).toEqual([]);
+   }, 60_000);
+ 
++  it('a notice about channels of posting names them to who holds `customize` alone', async () => {
++    const { admin, sales } = ws.members;
++    const channelId = newId();
++    const name = `Bakery ${channelId.slice(-12)}`;
++    await inChange(ws.tenantId, (tx) =>
++      tx.query(
++        `insert into tenant.post_channels (tenant_id, id, network, external_id, name, status)
++         values ($1::uuid, $2::uuid, 'facebook', $2::text, $3, 'sign_in_again')`,
++        [tx.tenantId, channelId, name],
++      ),
++    );
++    const { ids } = await inChange(ws.tenantId, (tx) =>
++      notify(
++        tx,
++        {
++          kind: 'posts.channel.lost',
++          userIds: [admin.userId, sales.userId],
++          subject: { connectionId: newId(), reason: 'x', count: 1, channelIds: [channelId] },
++        },
++        { features: [...ALL_FEATURES, 'posts.core'] },
++      ),
++    );
++    expect(deliverRuns(await run())).toEqual(['done', 'done']);
++    const [[toAdmin], [toSales]] = [
++      await mailOf(admin.email, ids[0] as string),
++      await mailOf(sales.email, ids[1] as string),
++    ];
++    expect(toAdmin?.text.replace(/\s+/g, ' ')).toContain(`Channels: ${name}.`);
++    expect(toSales?.text).toContain('How many channels: 1.');
++    expect(JSON.stringify(toSales)).not.toContain(name);
++  }, 60_000);
++
+   it('a tenant without notifications.email: skipped, no mail', async () => {
+     const viewer = ws.members.viewer;
+     const id = await mailed(viewer.userId, { title: { en: 'Email is off' } });
+diff --git a/packages/server/test/notifications/render.test.ts b/packages/server/test/notifications/render.test.ts
+index a61dc740f9..b378713a77 100644
+--- a/packages/server/test/notifications/render.test.ts
++++ b/packages/server/test/notifications/render.test.ts
+@@ -4,6 +4,7 @@
+ // label is hidden (ids kept), and the language fallback. The reader's record store is a stand-in
+ // here: what it returns is what the reader may read; the real store is used by the procedure
+ // and isolation suites.
++import type { Grants } from '@erp/permissions';
+ import { NotFoundError, type RecordRow, type RecordStore } from '@erp/records';
+ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { defineNotificationKind } from '../../src/notifications/kinds.ts';
+@@ -94,8 +95,8 @@ defineNotificationKind({
+   defaults: { inbox: true, email: 'off', push: false },
+   titleKey: 'rendertest.plain.title',
+   bodyKey: 'rendertest.day.body',
+-  subjectDetail: async (subject, tenantId, locale) =>
+-    (subject as { quiet?: true }).quiet ? null : `${tenantId} in ${locale}.`,
++  subjectDetail: async (subject, { tenantId, locale, grants }) =>
++    (subject as { quiet?: true }).quiet || !grants.customize ? null : `${tenantId} in ${locale}.`,
+ });
+ 
+ const TYPE = '0190f300-0000-7000-8000-00000000a001';
+@@ -375,12 +376,26 @@ describe('renderNotification', () => {
+ describe('a kind that says what its subject names', () => {
+   const none = { kind: 'rendertest.named', typeId: null, recordId: null, actorUserId: null };
+   const { store } = readerStore();
++  const may = { customize: true } as Grants;
+ 
+   it('adds it after the body of a notification about no record', async () => {
+     const one = row({ ...none, subject: { day: '2027-01-08' } });
+     const body = 'The last day is 2027-01-08. tenant-x in nl.';
+-    expect((await renderNotification(one, store, 'nl', names, 'tenant-x')).body).toBe(body);
+-    expect((await renderMany([one], store, 'nl', 'tenant-x')).map((n) => n.body)).toEqual([body]);
++    expect((await renderNotification(one, store, 'nl', names, 'tenant-x', may)).body).toBe(body);
++    expect((await renderMany([one], store, 'nl', 'tenant-x', may)).map((n) => n.body)).toEqual([
++      body,
++    ]);
++  });
++
++  it('adds nothing for a reader without the right, or where nobody says who reads', async () => {
++    const one = row({ ...none, subject: { day: '2027-01-08' } });
++    const plain = 'The last day is 2027-01-08.';
++    for (const grants of [{ manageMembers: true } as Grants, undefined]) {
++      const shown = await renderNotification(one, store, 'nl', names, 'tenant-x', grants);
++      expect(shown.body).toBe(plain);
++      const many = await renderMany([one], store, 'nl', 'tenant-x', grants);
++      expect(many.map((n) => n.body)).toEqual([plain]);
++    }
+   });
+ 
+   it('adds nothing where there is nothing to say, no tenant, or a record', async () => {
+@@ -388,7 +403,7 @@ describe('a kind that says what its subject names', () => {
+     const bodyOf = async (over: Partial<RenderRow>, tenantId?: string) => {
+       const subject = { day: '2027-01-08' };
+       const one = row({ ...none, subject, ...over });
+-      return (await renderNotification(one, store, 'en', names, tenantId)).body;
++      return (await renderNotification(one, store, 'en', names, tenantId, may)).body;
+     };
+     expect(await bodyOf({ subject: { day: '2027-01-08', quiet: true } }, 'tenant-x')).toBe(plain);
+     expect(await bodyOf({})).toBe(plain);
+diff --git a/packages/server/test/posts/channels.test.ts b/packages/server/test/posts/channels.test.ts
+index 1cd2e16659..fb999b6c35 100644
+--- a/packages/server/test/posts/channels.test.ts
++++ b/packages/server/test/posts/channels.test.ts
+@@ -764,10 +764,13 @@ describe('with the database', () => {
+       expect(await nameNow(id)).toContain(TITLE);
+     });
+ 
++    const WARNED = `warned_at = '2027-01-08T00:00:00Z'`;
+     it('brings a new connection to the old channel; a pause stays', async () => {
+       const lost = await lostPage(a);
+       const paused = await lostPage(a, 'paused');
+       net.pages = [page(lost.externalId), page(paused.externalId)];
++      // Somebody was told that the old sign-in ends soon.
++      for (const { channelId } of [lost, paused]) await changeChannel(a, channelId, WARNED);
+       await removeConnection(a.db, a.actor, paused.connectionId);
+       const { connectionId } = await signInTo(a, 'meta_social', null);
+       expect(await adding(a, connectionId, 'facebook', lost.externalId)).toMatchObject({
+@@ -782,11 +785,13 @@ describe('with the database', () => {
+         connection_id: connectionId,
+         status: 'active',
+         version: 2,
++        warned_at: null,
+       });
+       expect(await channelRow(a, paused.channelId)).toMatchObject({
+         connection_id: connectionId,
+         status: 'paused',
+         version: 1,
++        warned_at: null,
+       });
+     });
+ 
+@@ -856,10 +861,12 @@ describe('with the database', () => {
+ 
+     it('leaves the promises of a channel that was only lost', async () => {
+       const { connectionId, channelId, externalId } = await lostPage(a);
+-      await changeChannel(a, channelId, 'automatic = true, comments_wanted = true');
++      await changeChannel(a, channelId, `automatic = true, comments_wanted = true, ${WARNED}`);
+       await adding(a, connectionId, 'facebook', externalId);
+       expect(await channelRow(a, channelId)).toMatchObject({
+         status: 'active',
++        // The same connection: the word about its end still counts.
++        warned_at: new Date('2027-01-08T00:00:00Z'),
+         automatic: true,
+         comments_wanted: true,
+       });
+diff --git a/packages/server/test/posts/down.test.ts b/packages/server/test/posts/down.test.ts
+index 3c9ee87219..ff21699201 100644
+--- a/packages/server/test/posts/down.test.ts
++++ b/packages/server/test/posts/down.test.ts
+@@ -53,15 +53,19 @@ import {
+   stubPosts,
+ } from './support.ts';
+ 
+-/** How often the members of a company were read. */
++/** How often the members of a company were read, by whom ever: who has a read already reads none. */
+ const members = vi.hoisted(() => ({ read: 0 }));
+ vi.mock('../../src/tenant-admins.ts', async (importOriginal) => {
+   const real = await importOriginal<typeof import('../../src/tenant-admins.ts')>();
+   const tenantAdmins: typeof real.tenantAdmins = (...given) => {
+-    members.read += 1;
++    if (given[2] === undefined) members.read += 1;
+     return real.tenantAdmins(...given);
+   };
+-  return { ...real, tenantAdmins };
++  const readMembers: typeof real.readMembers = (...given) => {
++    members.read += 1;
++    return real.readMembers(...given);
++  };
++  return { ...real, tenantAdmins, readMembers };
+ });
+ 
+ // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+diff --git a/packages/server/test/posts/names.test.ts b/packages/server/test/posts/names.test.ts
+new file mode 100644
+index 0000000000..9df36e1228
+--- /dev/null
++++ b/packages/server/test/posts/names.test.ts
+@@ -0,0 +1,85 @@
++// Who reads a channel's name in a notice (TPO1S08c, design part 58, 7.3): what decides is the right of who
++// looks, at that moment, not that somebody was told. The database is a stand-in here that says which reads
++// were made; with real rows, roles and requests it is `tell.test.ts` and the suites of the notifications.
++import type * as Db from '@erp/db';
++import { newId } from '@erp/db/id';
++import type { Grants } from '@erp/permissions';
++import type { RecordStore } from '@erp/records';
++import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { POSTS_CHANNEL_ENDS_SOON, POSTS_CHANNEL_LOST } from '../../src/notifications/kinds.ts';
++import { renderMany, renderNotification } from '../../src/notifications/render.ts';
++
++/** The reads that were made, and the names that the next ones find; null: the database fails. */
++const db = vi.hoisted(() => ({ reads: [] as unknown[][], names: [] as string[] | null }));
++vi.mock('@erp/db', async (importOriginal) => {
++  const real = await importOriginal<typeof Db>();
++  const query = async (_sql: string, params: unknown[]) => {
++    db.reads.push(params);
++    if (db.names === null) throw new Error('no database');
++    return db.names.map((name) => ({ name }));
++  };
++  const getTenantDb = () => ({ read: (run: (tx: unknown) => unknown) => run({ query }) });
++  return { ...real, getTenantDb };
++});
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(() => {
++  vi.resetModules();
++});
++
++const TENANT = newId();
++const IDS = [newId(), newId()];
++const NAME = 'Bakery at the corner';
++const MAY = { customize: true } as Grants;
++
++beforeEach(() => {
++  db.reads = [];
++  db.names = [NAME, 'Shop'];
++});
++
++describe.each([POSTS_CHANNEL_LOST.key, POSTS_CHANNEL_ENDS_SOON.key])('%s', (kind) => {
++  const store = null as unknown as RecordStore;
++  async function bodyFor(
++    grants: Grants | undefined,
++    subject: unknown = { count: 5, channelIds: IDS },
++  ): Promise<string> {
++    const none = { actorUserId: null, typeId: null, recordId: null, text: null };
++    const row = { id: newId(), kind, subject, ...none };
++    const one = await renderNotification(row, store, 'en', new Map(), TENANT, grants);
++    const [listed] = await renderMany([row], store, 'en', TENANT, grants);
++    expect(listed?.body).toBe(one.body);
++    expect(`${one.title} ${listed?.title}`).not.toContain(NAME);
++    return one.body ?? '';
++  }
++
++  it('names the channels to who holds `customize`, as many as it knows', async () => {
++    expect(await bodyFor(MAY)).toMatch(/ Channels: Bakery at the corner, Shop and 3 more\.$/);
++    expect(await bodyFor(MAY, { count: 2, channelIds: IDS })).toMatch(
++      / Channels: Bakery at the corner, Shop\.$/,
++    );
++    expect(db.reads[0]).toEqual([TENANT, IDS]);
++  });
++
++  it.each<[who: string, grants: Grants | undefined]>([
++    ['who only manages members', { customize: false, manageMembers: true } as Grants],
++    ['who holds no right any more', {} as Grants],
++    ['nobody who was named', undefined],
++  ])('names none to %s, and reads none for him', async (_, grants) => {
++    const body = await bodyFor(grants);
++    expect(body).not.toContain(NAME);
++    expect(body).toMatch(/How many channels: 5\.$/);
++    expect(db.reads).toEqual([]);
++  });
++
++  it('stands without names where there are none, and where the database fails', async () => {
++    for (const subject of [{ count: 1 }, { count: 1, channelIds: ['x', 7] }]) {
++      expect(await bodyFor(MAY, subject)).toMatch(/How many channels: 1\.$/);
++    }
++    expect(db.reads).toEqual([]);
++    for (const names of [[], [''], null]) {
++      db.names = names;
++      expect(await bodyFor(MAY)).toMatch(/How many channels: 5\.$/);
++    }
++  });
++});
+diff --git a/packages/server/test/posts/tell.test.ts b/packages/server/test/posts/tell.test.ts
+index 9bda77670d..d4126ce7e8 100644
+--- a/packages/server/test/posts/tell.test.ts
++++ b/packages/server/test/posts/tell.test.ts
+@@ -9,7 +9,7 @@ import type { Actor } from '@erp/db';
+ import { commitChange } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { closeConnections, withConn } from '@erp/db/testing';
+-import type { RoleGrants } from '@erp/permissions';
++import type { Grants, RoleGrants } from '@erp/permissions';
+ import type { RecordStore } from '@erp/records';
+ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { setEgressForTests } from '../../src/adapters/egress.ts';
+@@ -21,6 +21,7 @@ import {
+   updateConnection,
+ } from '../../src/connectors/index.ts';
+ import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
++import { recipientAccess } from '../../src/notifications/recipient.ts';
+ import { renderNotification } from '../../src/notifications/render.ts';
+ import { channelsDown } from '../../src/posts/channels/down.ts';
+ import { test } from '../../src/posts/channels/store.ts';
+@@ -775,7 +776,8 @@ describe('with the database', () => {
+       const row = { id: newId(), kind: LOST, actorUserId: null, typeId: null, recordId: null };
+       const store = null as unknown as RecordStore;
+       const whole = { ...row, subject, text: null };
+-      return (await renderNotification(whole, store, 'en', new Map(), tenantId)).body;
++      const may = { customize: true } as Grants;
++      return (await renderNotification(whole, store, 'en', new Map(), tenantId, may)).body;
+     };
+     expect(await shown(t.tenantId)).toContain(`Channels: ${TEXT}, Zoo {count}.`);
+     expect(await shown(t.tenantId)).toContain('How many channels: 2.');
+@@ -788,6 +790,39 @@ describe('with the database', () => {
+     expect(await shown(other.tenantId)).toMatch(/How many channels: 2\.$/);
+   });
+ 
++  it('the names are for who holds `customize` when he looks, not for everybody who was told', async () => {
++    const t = await company({ admin: 1, designer: 2, manager: 1 });
++    const { connectionId } = await signInTo(t, 'meta_social');
++    const [channelId = ''] = await channels(t, connectionId);
++    // A channel of a branch: who may change it reads its name in the list too, wherever he stands.
++    await changeChannel(t, channelId, `name = '${TEXT}', org_unit_ids = '{${newId()}}'`);
++    await renew(t, connectionId);
++    const [admin = ''] = t.people.admin;
++    const [stays = '', demoted = ''] = t.people.designer;
++    const [manager = ''] = t.people.manager;
++    expect(await toldOf(t, LOST)).toEqual([admin, stays, demoted, manager].sort());
++    await inTenant(
++      t,
++      'delete from tenant.user_roles where tenant_id = $1::uuid and user_id = $2::uuid',
++      [t.tenantId, demoted],
++    );
++    const [notice] = await notices(t, LOST);
++    const shown = async (userId: string) => {
++      const reader = await recipientAccess(t.db, t.tenantId, userId, 'tell-reads');
++      if (reader === null) throw new Error('no member');
++      const none = { actorUserId: null, typeId: null, recordId: null, text: null };
++      const row = { id: newId(), kind: LOST, subject: notice?.subject, ...none };
++      const { store, locale, access } = reader;
++      return renderNotification(row, store, locale, new Map(), t.tenantId, access.grants);
++    };
++    for (const userId of [admin, stays]) expect((await shown(userId)).body).toContain(TEXT);
++    for (const userId of [demoted, manager]) {
++      const text = JSON.stringify(await shown(userId));
++      expect(text).not.toContain(TEXT);
++      expect(text).toContain('How many channels: 1.');
++    }
++  });
++
+   // ---------- a sign-in that ends ----------
+ 
+   describe('a sign-in that ends soon', () => {
+@@ -894,6 +929,43 @@ describe('with the database', () => {
+       expect(await notices(t, SOON)).toHaveLength(1);
+     });
+ 
++    it('a look waits for a channel that is just being lost, and does not tell of it', async () => {
++      const { t, ids, look } = await ending(6, 300);
++      await withConn('migrator', 'tenant', async (c) => {
++        const [own] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
++        await c.query('begin');
++        await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
++        await c.query(
++          `update tenant.post_channels set status = 'sign_in_again' where id = $1::uuid`,
++          [ids[0]],
++        );
++        const mark = look();
++        await vi.waitFor(
++          async () =>
++            expect(
++              await c.query(
++                'select 1 from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))',
++                [own?.pid],
++              ),
++            ).toHaveLength(1),
++          { timeout: 4_000, interval: 25 },
++        );
++        await c.query('commit');
++        expect(await mark).toBeNull();
++      });
++      expect(await notices(t, SOON)).toEqual([]);
++    });
++
++    it('a look while the renewal is refused: both end, each with its own notice', async () => {
++      const { t, connectionId, look } = await ending(6, 300, ['active', 'paused', 'active']);
++      const [mark] = await Promise.all([look(), renew(t, connectionId)]);
++      // Whichever comes first: the paused channel is one to be told of.
++      expect(mark).toBe(7);
++      expect(await isMarked(t, connectionId)).toBe(true);
++      expect((await notices(t, LOST)).map((n) => n.subject.count)).toEqual([2]);
++      expect(await notices(t, SOON)).toHaveLength(1);
++    });
++
+     it('a paused channel is told of, a lost and a removed one are not', async () => {
+       const { t, ids, look } = await ending(6, 300, ['paused', 'sign_in_again', 'removed']);
+       expect(await look()).toBe(7);
+@@ -921,6 +993,16 @@ describe('with the database', () => {
+       expect(await notices(t, SOON)).toEqual([]);
+     });
+ 
++    it('the channel that was told of has gone: a new sign-in is told of again', async () => {
++      const { t, connectionId, ids, look } = await ending(29, 330);
++      expect(await look()).toBe(30);
++      await changeChannel(t, ids[0] ?? '', `status = 'removed', connection_id = null`);
++      const [added = ''] = await channels(t, connectionId);
++      await signedIn(t, connectionId, 29, 40);
++      expect([await look(), await look()]).toEqual([30, null]);
++      expect((await notices(t, SOON)).map((n) => n.subject.channelIds)).toEqual([ids, [added]]);
++    });
++
+     it('nobody was told: the mark is not passed', async () => {
+       const { t, ids, look } = await ending(6, 300, ['active'], { 'posts.core': false });
+       expect(await look()).toBeNull();
+diff --git a/packages/server/test/procedures/notifications.test.ts b/packages/server/test/procedures/notifications.test.ts
+index 751987abb3..a1086bb28a 100644
+--- a/packages/server/test/procedures/notifications.test.ts
++++ b/packages/server/test/procedures/notifications.test.ts
+@@ -9,6 +9,7 @@
+ // validation of the digest hour and the time zone.
+ // Hardening (T07AS14): `notifications.test` is capped per user and hour, refused before anything
+ // is written; `markRead` with `all` puts a count, never the list of ids, into its event.
++import { newId } from '@erp/db/id';
+ import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
+ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { defineNotificationKind } from '../../src/notifications/kinds.ts';
+@@ -847,3 +848,39 @@ describe('T07AS14 hardening', () => {
+     expect((await list(m)).data.unread).toBe(2);
+   });
+ });
++
++describe('a notice about channels of posting (TPO1S08c)', () => {
++  it('is for each who was told, and names them to who holds `customize` alone', async () => {
++    const { admin, sales } = ws.members;
++    const channelId = newId();
++    const name = `Bakery ${token}`;
++    await inChange(ws.tenantId, (tx) =>
++      tx.query(
++        `insert into tenant.post_channels (tenant_id, id, network, external_id, name, status)
++         values ($1::uuid, $2::uuid, 'facebook', $2::text, $3, 'sign_in_again')`,
++        [tx.tenantId, channelId, name],
++      ),
++    );
++    const { created } = await inChange(ws.tenantId, (tx) =>
++      notify(
++        tx,
++        {
++          kind: 'posts.channel.lost',
++          userIds: [admin.userId, sales.userId],
++          subject: { connectionId: newId(), reason: 'x', count: 1, channelIds: [channelId] },
++        },
++        { features: ['notifications.inbox', 'posts.core'] },
++      ),
++    );
++    expect(created).toBe(2);
++    const newest = async (m: Member) => (await list(m, { limit: 1 })).data.items[0];
++    expect(await newest(admin)).toMatchObject({
++      kind: 'posts.channel.lost',
++      body: expect.stringContaining(`Channels: ${name}.`),
++      link: '/settings/post-channels',
++    });
++    const other = await newest(sales);
++    expect(other?.kind).toBe('posts.channel.lost');
++    expect(JSON.stringify(other)).not.toMatch(new RegExp(`${name}|${channelId}`));
++  });
++});
+-- 
+2.43.0
+
