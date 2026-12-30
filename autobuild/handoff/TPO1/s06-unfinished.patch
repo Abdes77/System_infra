@@ -1,0 +1,2500 @@
+From cca9a9c6fecd2b34dec5433a8e8572468dbaaf4c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 09:26:16 +0000
+Subject: [PATCH] TPO1S06: build
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S06.md                 |   62 +
+ docs/DECISIONS.md                            |   10 +
+ packages/server/src/posts/channels/answer.ts |  442 ++++++
+ packages/server/src/posts/channels/found.ts  |  316 +++++
+ packages/server/src/posts/channels/store.ts  |  210 +++
+ packages/server/src/posts/limits.ts          |   37 +
+ packages/server/src/posts/seams.ts           |    4 +-
+ packages/server/test/posts/channels.test.ts  | 1335 ++++++++++++++++++
+ 8 files changed, 2415 insertions(+), 1 deletion(-)
+ create mode 100644 autobuild/reports/TPO1S06.md
+ create mode 100644 packages/server/src/posts/channels/answer.ts
+ create mode 100644 packages/server/src/posts/channels/found.ts
+ create mode 100644 packages/server/src/posts/channels/store.ts
+ create mode 100644 packages/server/src/posts/limits.ts
+ create mode 100644 packages/server/test/posts/channels.test.ts
+
+diff --git a/autobuild/reports/TPO1S06.md b/autobuild/reports/TPO1S06.md
+new file mode 100644
+index 0000000000..e90d5c1857
+--- /dev/null
++++ b/autobuild/reports/TPO1S06.md
+@@ -0,0 +1,62 @@
++STATUS: BLOCKED
++
++Verify: shared, not run by the builder
++
++Waiting for the database
++
++First half: the code and all tests are written; what needs no database has run. No case under "with the database" (45) has run yet, so no SQL of this step has met PostgreSQL and no "Done when" item is proven as a whole.
++
++Built:
++
++- `packages/server/src/posts/channels/found.ts`: one question through the door (`askSignIn`), every page of a list (`askAccounts`), the merged list (`mergeAccounts`, `nameOf`, `parentOf`, `cleanText`) and `found`.
++- `packages/server/src/posts/channels/answer.ts`: asking one network (`askNetwork`, `judge`), the locks and the comparison, `putChannel` (for `add`), `writeAnswer` (for `test`, going on and the check), `commitAnswer`, `signInEndsAt`.
++- `packages/server/src/posts/channels/store.ts`: `add`, `test`. `packages/server/src/posts/limits.ts`: `posts.channels`, 10.
++- `packages/server/src/posts/seams.ts`: one point more, `beforeAnswer`, between the last answer and the change; the tests' gate.
++- `packages/server/test/posts/channels.test.ts`: 71 cases, 26 of them without a database.
++
++## Owed (the second half)
++
++- `pnpm test packages/server/test/posts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts`: first of all the 45 cases of `channels.test.ts`.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (of `check`, `deploy-build` and `selftest` have not run at all).
++- Faults planted one at a time in the locks and comparisons of `answer.ts`, to see that a case catches each.
++- The gate also looks for `^Verify: exit 0, in parts`: that line is the session's, as the brief says. The count baseline too.
++
++## Done when, and what shows it
++
++| Item | Case | State |
++| --- | --- | --- |
++| what `add` refuses | `add`: "refuses, without a row", "an account of the other network", "takes no %s from a caller" | owed |
++| merged pages, empty page, a `next` that comes again, no end | "the merged list", "every page of a list" | passed without a database, against a stand-in for the door; the place under two accounts: owed |
++| `sign_in_again` and back, two channels, both networks, one off, `sign_in_ends_at` | `test`; "writes when the sign-in ends" | owed; `signInEndsAt` passed |
++| a refused, a paused, a healed renewal | "a renewal that was refused while the token lives" | owed |
++| the gate, both orders, crosswise 50 times | "between the answer and the change" | owed |
++| lost, paused, removed; a paused one on a new connection | "changes the status of the lost one alone"; "brings a new connection to the old channel" | owed |
++| permissions at Meta | "the permissions at Meta" | owed |
++| the limit; a removed one added again | "the limit of channels"; "a removed channel comes back" | owed |
++| names cut and clean, in no log | "the texts of a network"; "stores a name cut and clean" | texts passed; row, audit, event: owed |
++
++## Commands run
++
++All with `nice -n 19`, a throw-away vitest config outside the repository, no global set-up, one worker, every database address at a dead port, files named one by one.
++
++- `packages/server/test/posts/channels.test.ts` without "with the database": 26 passed, 45 left out.
++- `packages/server/test/posts/{meta,answers,accounts}.test.ts`: 612 passed.
++- `packages/server/test/connectors/send/importers.test.ts` and `tools/test/vitest-projects.test.ts`: passed.
++- `tsc --noEmit` in `packages/server`: exit 0. The new test file, which the package does not type-check, with a private tsconfig: no error in it.
++- `biome check` on the changed files: exit 0. The scripts of `tools/checks/index.json` but `deploy-build` and `selftest`: exit 0.
++
++Searched and used (rules 14 and 15): nothing generic is built here; reused are the door, `readConnection`, `quotaLimit`, `runtimeReader` and the advisory lock of a tenant as other modules take it.
++
++Deviations: `add` with an extra `name`, `parentExternalId` or any other member is a `TypeError` before the network is asked, so in this one case no new request is seen. The brief lists it among those with "a new request was seen each time"; asking for an input that is refused anyway would only cost a request.
++Deviations: a connection of this company whose connector is none of the network's is `NOT_FOUND` in `found` and `add`, instead of the door's `wrong_account`: a caller's word would raise the alarm for staff.
++Deviations: `granted` is asked only when one of the accounts asked about is listed and not blocked; else its answer would change nothing.
++Deviations: `packages/server/src/posts/seams.ts` is outside "Owns"; its own head says that a step adds its point there.
++
++Open points: `connected_at` and the connection's `updated_at` (`tokenSince`) are the start of their transactions, not the commit. When a renewal that began after a new sign-in gets the connection's lock before it, the old token carries a later time than the new sign-in, and an old answer would pass for the new one. The window is as long as the two wait for each other. Comparing `connected_at` as read before the first question as well would close it, at the price of one question more; the brief names the comparison with `since` alone, so it is not built.
++Open points: `found` lists the accounts of a sign-in whose renewal was refused while its token lives, and `add` then says `sign_in_again`.
++Open points: a list of 200 pages can take most of a minute at the share of one company; the procedure (TPO1S13) has to live with it.
++For Fable: the point about the two clocks above, together with the same comparison for a dead token in TPO1S09.
++For the live check: whether Meta answers `/me/permissions` for a system-user token. While it refuses, `add` and `test` on `meta_social` rely on the list (log line `posts.granted_refused`), and a reused `meta_ads` is always `permission_missing`.
++Plan changes needed: none. For who builds on it: going on (TPO1S06b) asks `askNetwork` with the channel's `externalId` and writes with `writeAnswer(tx, asked, ['paused'])`; the check (TPO1S09) passes `['sign_in_again']` and adds the time of its `facts` answers to `since` with `earliest`.
++
++Skipped: none.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 7cc863f35a..8edce264e8 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18415,3 +18415,13 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - TPO1S07f, for TPO2: Meta fetches our files with `facebookexternalhit/1.1`: who serves them lets it in, in `robots.txt` and in any guard before it.
+ - TPO1S07f, for TPO6: the ids of the comment calls (`post`, `under`, `comment`, `to`) come from a row of this very channel, read with the tenant's handle, never from an input.
+ - TPO1S07f, for TPO6: the webhook fields of an Instagram channel are those of its Page. `actsAs` of `posts/wires.ts` gives the wire and the account to read the answer with, `appIdOf` our app's id. There is one list for each Page and app, shared by the Facebook and the Instagram channel and by every company with that Page: write what was read together with your own fields, under a lock of the Page, and nothing after `unclear`.
++- TPO1S06: replaces "TPO1S06 stores it" of TPO1S03: no empty name goes into a row or a list. An account without a name is called by its detail, else by its id, and a channel that has a name keeps it (`nameOf`, `posts/channels/found.ts`). A name of signs nobody sees counts as none. The table goes on taking `''`; the function keeps it out.
++- TPO1S06: a channel becomes `active` only while `refresh_failed_at` is null: until the token ends the network lists everything, so a list does not undo a refused renewal. What takes the mark away does: a new sign-in, or, for `oauth_refresh_refused` alone, a renewal the vendor grants; then `test` or the next check makes the channel `active` without a new sign-in. A renewal that is only paused leaves no mark and holds nothing up.
++- TPO1S06: when Meta refuses the question about permissions itself, `add` and `test` rely on the list on our own `meta_social` (its configuration gives the permissions all or none), and say `permission_missing` on a reused `meta_ads`, whose configuration is advertising's: the own sign-in is the way.
++- TPO1S06: a removed channel that is added again starts without automatic posting, consent and comments, in one statement, because the consent was a named person's for the channel of that time; its branches stay, or a branch's channel would come back open to all.
++- TPO1S06: a connection that is disabled, or whose renewal was refused, when an answer is about to be written gets nothing written, name and facts included, and no second question: `sign_in_again`.
++- TPO1S06: `test` writes nothing into a removed channel, it only says what the network answers: nobody looks at such a row, and only `add` brings it back.
++- TPO1S06: `moved` is said only of a channel this answer would have made `active`; one whose status the answer would not change anyway gets its name and facts, and no second question is asked for it.
++- TPO1S06: `add` that gives a channel another connection without changing its status does not raise `version`: an answer for the old connection is held back by the connection's id, which is compared under the lock.
++- TPO1S06: `add` with any member beside connection, network and account is a `TypeError` before the network is asked, and a connection whose connector is none of the network's is `NOT_FOUND`: both are the caller's words, and at the door the second would raise the alarm for staff.
++- TPO1S06: `found` names a network that is off with the reason instead of leaving it out, so that the procedure can answer `feature_off`; it is not asked.
+diff --git a/packages/server/src/posts/channels/answer.ts b/packages/server/src/posts/channels/answer.ts
+new file mode 100644
+index 0000000000..da780c48f7
+--- /dev/null
++++ b/packages/server/src/posts/channels/answer.ts
+@@ -0,0 +1,442 @@
++// The one way an answer of a network reaches the row of a channel (autobuild/SPEC.md Q58.104, design part
++// 58, 7.3): `add`, `test`, going on after a pause and the check all ask with `askNetwork` and write with
++// `putChannel` or `writeAnswer`. Nobody writes a status from an answer beside it.
++//
++// Between question and change minutes can pass, and somebody else can sign in, disable the connection or
++// turn the channel. So an answer is written only for the sign-in it was asked with, under these locks, in
++// this order everywhere:
++//   1. the connection `for key share`, then its `integration_oauth` row `for update` (the order of
++//      connectors/oauth/store.ts; two key shares do not wait for each other, so the second lock is what
++//      waits for `markRefreshFailed`);
++//   2. where channels are counted, the lock of the company (`../limits.ts`);
++//   3. the channels, in the order of their ids.
++//
++// `stale`: another sign-in than the one that was asked. `sign_in_again`: a connection that is gone,
++// disabled, never signed in, or whose renewal the vendor refused: the network lists everything until the
++// token ends, so a list never undoes a refusal; only what clears `refresh_failed_at` does. A renewal that
++// is only paused leaves that column null. `moved`: the channel is no longer what it was before the first
++// question, so this answer makes nothing active.
++import { type Actor, type Change, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
++import type { AccountFacts, Network } from '@erp/posts';
++import { countChannels, lockPostLimit } from '../limits.ts';
++import { postSeams } from '../seams.ts';
++import {
++  type AccountList,
++  askAccounts,
++  askSignIn,
++  earliest,
++  type ListedAccount,
++  type NoAnswer,
++  nameOf,
++  parentOf,
++  type SignIn,
++} from './found.ts';
++import { networkOf } from './networks.ts';
++import type { PostChannelStatus } from './read.ts';
++
++// ---------------------------------------------------------------------------------------------
++// Asking
++// ---------------------------------------------------------------------------------------------
++
++/** A channel as it was before the first question. */
++export interface ChannelBefore {
++  id: string;
++  externalId: string;
++  status: PostChannelStatus;
++  version: number;
++}
++
++/** What one network answered for one sign-in, and what the answer rests on. */
++export interface Asked {
++  connectionId: string;
++  network: Network;
++  /** The earliest `tokenSince` of its answers; null: one of them names no sign-in, so nothing is written. */
++  since: Date | null;
++  /** Right before the first question. */
++  askedAt: Date;
++  /** The channels it is about, in the order of their ids. */
++  before: readonly ChannelBefore[];
++  /** null: the list is whole, and the question about permissions, where there is one, was answered. */
++  why: NoAnswer | null;
++  /** This network's accounts; whole only while `why` is null. */
++  accounts: AccountList['accounts'];
++  /** A permission the network requires is missing. */
++  isRightMissing: boolean;
++}
++
++/** What an answer says of one account. */
++export type Verdict =
++  | { said: 'listed'; account: ListedAccount }
++  | { said: 'not_listed' | 'permission_missing' | NoAnswer }
++  /** `code`: why the network lets nobody post there with this sign-in, a code of ours. */
++  | { said: 'blocked'; code: string; account: ListedAccount };
++
++/** The one judge of an account; its id counts sign for sign. */
++export function judge(asked: Asked, externalId: string): Verdict {
++  if (asked.why !== null) return { said: asked.why };
++  const account = asked.accounts.get(externalId);
++  if (account === undefined) return { said: 'not_listed' };
++  if (account.blocked !== null) return { said: 'blocked', code: account.blocked, account };
++  return asked.isRightMissing ? { said: 'permission_missing' } : { said: 'listed', account };
++}
++
++/** `externalId`: about the channel of this account alone, which there may not be. Else about all of them. */
++async function channelsBefore(
++  db: TenantDb,
++  { connectionId, network }: SignIn,
++  externalId: string | undefined,
++): Promise<{ connector: string | null; channels: ChannelBefore[] }> {
++  return db.read(async (tx) => {
++    const [connection] = await tx.query<{ connector: string }>(
++      'select connector from tenant.integration_connections where id = $1::uuid',
++      [connectionId],
++    );
++    const rows = await tx.query<{
++      id: string;
++      external_id: string;
++      status: PostChannelStatus;
++      version: number;
++    }>(
++      `select id::text, external_id, status, version from tenant.post_channels
++        where network = $1 and (($2::text is null and connection_id = $3::uuid) or external_id = $2)
++        order by id`,
++      [network, externalId ?? null, connectionId],
++    );
++    return {
++      connector: connection?.connector ?? null,
++      channels: rows.map((row) => ({
++        id: row.id,
++        externalId: row.external_id,
++        status: row.status,
++        version: Number(row.version),
++      })),
++    };
++  });
++}
++
++const isNames = (value: unknown): value is readonly string[] =>
++  Array.isArray(value) && value.every((name) => typeof name === 'string');
++
++/** One line with ids and words of ours alone. */
++const note = (db: TenantDb, line: string, at: SignIn, more: Record<string, unknown> = {}): void =>
++  console.error(line, {
++    tenantId: db.tenantId,
++    connectionId: at.connectionId,
++    network: at.network,
++    ...more,
++  });
++
++/**
++ * Whether this sign-in holds what a post at Meta needs. A right can be withdrawn or run out later, and a
++ * reused `meta_ads` was made with advertising's configuration. Nobody says whether a token of our kind may
++ * ask this at all: when Meta refuses the question itself, our own connector relies on the list, since our
++ * configuration gives its permissions all or none; a reused one counts as without.
++ */
++async function askRights(
++  db: TenantDb,
++  signIn: SignIn,
++  connector: string | null,
++): Promise<{ why: NoAnswer | null; isMissing: boolean; sinces: (Date | null)[] }> {
++  const { needs, connector: own } = networkOf(signIn.network);
++  if (needs === null) return { why: null, isMissing: false, sinces: [] };
++  const reply = await askSignIn(db, signIn, { op: 'granted' }, (wire, response) => {
++    const said = wire.readGranted?.(response);
++    return said?.ok && !isNames(said.value) ? undefined : said;
++  });
++  if (!reply.ok) {
++    if (reply.said !== 'refused' && reply.said !== 'not_found') {
++      return { why: reply.why, isMissing: false, sinces: [] };
++    }
++    const isOwn = connector === own;
++    note(db, 'posts.granted_refused', signIn, { isOwn });
++    return { why: null, isMissing: !isOwn, sinces: [] };
++  }
++  const missing = (names: readonly string[]) => names.filter((n) => !reply.value.includes(n));
++  const unwanted = missing(needs.wanted);
++  if (unwanted.length > 0) note(db, 'posts.permission_absent', signIn, { missing: unwanted });
++  return { why: null, isMissing: missing(needs.must).length > 0, sinces: [reply.since] };
++}
++
++/**
++ * Asks one network of a connection under that network's name: every page of its accounts and, at Meta,
++ * what was granted, once one of the accounts it is about could be used. Facebook and Instagram share a
++ * sign-in; an answer, a switch or a missing feature of the one judges no channel of the other.
++ *
++ * With `externalId` it is about the channel of this account, on whichever connection; else about every
++ * channel of this network that names the connection. Without any it asks nothing.
++ */
++export async function askNetwork(
++  db: TenantDb,
++  { externalId, ...signIn }: SignIn & { externalId?: string },
++): Promise<Asked> {
++  const { connectionId, network } = signIn;
++  const { connector, channels: before } = await channelsBefore(db, signIn, externalId);
++  const asked: Asked = {
++    connectionId: connectionId.toLowerCase(),
++    network,
++    since: null,
++    askedAt: new Date(),
++    before,
++    why: null,
++    accounts: new Map(),
++    isRightMissing: false,
++  };
++  const about =
++    externalId === undefined ? before.map((channel) => channel.externalId) : [externalId];
++  if (about.length === 0) return asked;
++  const list = await askAccounts(db, signIn);
++  const listed: Asked = { ...asked, ...list };
++  if (!about.some((id) => judge(listed, id).said === 'listed')) return listed;
++  const { why, isMissing, sinces } = await askRights(db, signIn, connector);
++  return { ...listed, why, isRightMissing: isMissing, since: earliest([list.since, ...sinces]) };
++}
++
++// ---------------------------------------------------------------------------------------------
++// Writing
++// ---------------------------------------------------------------------------------------------
++
++/** Why an answer was not written; thrown inside the change, so that nothing of it stays. */
++export type Unwritten = 'stale' | 'moved' | 'sign_in_again' | 'channels_limit';
++
++class NotWritten extends Error {
++  constructor(readonly why: Unwritten) {
++    super(`posts: an answer was not written (${why})`);
++  }
++}
++
++/** Commits a change that writes an answer; the word is why nothing was written. */
++export async function commitAnswer<T>(
++  db: TenantDb,
++  change: Pick<Change<T>, 'actor' | 'action' | 'object' | 'apply' | 'audit' | 'events'>,
++): Promise<{ done: T } | { why: Unwritten }> {
++  await postSeams.beforeAnswer?.();
++  try {
++    return {
++      done: await commitChange(db, {
++        ...change,
++        // The door asked for the features, and the caller for the right.
++        authorize: async () => {},
++        validate: async () => {},
++      }),
++    };
++  } catch (error) {
++    if (error instanceof NotWritten) return { why: error.why };
++    throw error;
++  }
++}
++
++/** The members of the two rows of a sign-in that say when it ends. */
++export interface SignInEnds {
++  refresh_ends_at: Date | null;
++  expires_at: Date | null;
++  /** Whether the connection holds a refresh token. */
++  renews: boolean;
++}
++
++/** When a person has to sign in again at the latest; null: no end is known. */
++export const signInEndsAt = ({ refresh_ends_at, expires_at, renews }: SignInEnds): Date | null =>
++  refresh_ends_at ?? (renews ? null : expires_at);
++
++/** Locks the sign-in and holds the answer against it; what an answer writes beside the status. */
++async function lockSignIn(tx: TenantWriteTx, asked: Asked): Promise<{ look: Look }> {
++  const [connection] = await tx.query<{ status: string; renews: boolean }>(
++    `select status, coalesce('oauthRefreshToken' = any(secret_names), false) as renews
++       from tenant.integration_connections where id = $1::uuid for key share`,
++    [asked.connectionId],
++  );
++  const [oauth] = await tx.query<{
++    connected_at: Date | null;
++    refresh_failed_at: Date | null;
++    refresh_ends_at: Date | null;
++    expires_at: Date | null;
++  }>(
++    `select connected_at, refresh_failed_at, refresh_ends_at, expires_at
++       from tenant.integration_oauth where connection_id = $1::uuid for update`,
++    [asked.connectionId],
++  );
++  const connectedAt = oauth?.connected_at ?? null;
++  if (
++    connection?.status !== 'active' ||
++    oauth === undefined ||
++    connectedAt === null ||
++    oauth.refresh_failed_at !== null
++  ) {
++    throw new NotWritten('sign_in_again');
++  }
++  // Here and not in SQL: `since` is cut to milliseconds and the column is not, so there every token would
++  // look older than itself. A renewal in between does not matter: it is the same person.
++  const { since, askedAt } = asked;
++  if (since === null || connectedAt.getTime() > since.getTime()) throw new NotWritten('stale');
++  const endsAt = signInEndsAt({ ...oauth, renews: connection.renews });
++  return {
++    look: {
++      checkedAt: askedAt.toISOString(),
++      endsAt: endsAt === null ? null : endsAt.toISOString(),
++    },
++  };
++}
++
++interface Look {
++  checkedAt: string;
++  endsAt: string | null;
++}
++/** When the network is asked again after a written answer (TPO1S09d). */
++const CHECK_AGAIN = `interval '2 hours'`;
++
++interface ChannelRow {
++  [column: string]: unknown;
++  id: string;
++  external_id: string;
++  parent_external_id: string | null;
++  name: string;
++  facts: Partial<AccountFacts>;
++  connection_id: string | null;
++  status: PostChannelStatus;
++  version: number;
++}
++const CHANNEL = `id::text, external_id, parent_external_id, name, facts, connection_id::text, status, version`;
++
++/**
++ * Writes an answer into a locked row. What stands beside the status never raises `version`: a look in
++ * between moves nobody. `account` null: it is not in the list, so its name and facts stay.
++ */
++async function put(
++  tx: TenantWriteTx,
++  row: ChannelRow,
++  asked: Asked,
++  { checkedAt, endsAt }: Look,
++  account: ListedAccount | null,
++  status: PostChannelStatus,
++): Promise<void> {
++  const isTurned = status !== row.status;
++  // A channel that was removed comes back without its old promises: the consent was a named person's for
++  // the channel of that time. Its branches stay, or it would come back open to everybody.
++  const reset =
++    isTurned && row.status === 'removed'
++      ? `automatic = false, consent_by = null, consent_at = null, consent_text_rev = null,
++         comments = false, comments_wanted = false,`
++      : '';
++  await tx.query(
++    `update tenant.post_channels
++        set name = $2, parent_external_id = $3, facts = $4::jsonb, connection_id = $5::uuid,
++            checked_at = $6::timestamptz, check_due_at = $6::timestamptz + ${CHECK_AGAIN},
++            sign_in_ends_at = $7::timestamptz, status = $8, ${reset}
++            error_code = case when $9::boolean then null else error_code end,
++            version = version + case when $9::boolean then 1 else 0 end, updated_at = now()
++      where id = $1::uuid`,
++    [
++      row.id,
++      account === null ? row.name : nameOf(account, row.name),
++      account === null ? row.parent_external_id : parentOf(account, row.parent_external_id),
++      JSON.stringify(account === null ? row.facts : account.facts),
++      asked.connectionId,
++      checkedAt,
++      endsAt,
++      status,
++      isTurned,
++    ],
++  );
++}
++
++/** What became of one channel. */
++export interface Written {
++  channelId: string;
++  /** As it is now. */
++  status: PostChannelStatus;
++  verdict: Verdict;
++  /** `moved`: it would have become `active`, but for a change in between. `left`: it has another connection. */
++  held: 'moved' | 'left' | null;
++}
++
++/**
++ * Inside a change: writes an answer into the channels it was asked about. One that is listed and allowed
++ * becomes `active` when its status is one of `wakes` and nothing happened to it since the question; every
++ * other status stays. A removed channel is not written at all: only `putChannel` brings it back.
++ */
++export async function writeAnswer(
++  tx: TenantWriteTx,
++  asked: Asked,
++  wakes: readonly PostChannelStatus[],
++): Promise<Written[]> {
++  const { look } = await lockSignIn(tx, asked);
++  const rows = await tx.query<ChannelRow>(
++    `select ${CHANNEL} from tenant.post_channels where id = any($1::uuid[]) order by id for update`,
++    [asked.before.map((channel) => channel.id)],
++  );
++  const written: Written[] = [];
++  for (const row of rows) {
++    const verdict = judge(asked, row.external_id);
++    const say = (status: PostChannelStatus, held: Written['held'] = null) =>
++      written.push({ channelId: row.id, status, verdict, held });
++    if (row.connection_id !== asked.connectionId) {
++      say(row.status, 'left');
++      continue;
++    }
++    if (row.status === 'removed') {
++      say(row.status);
++      continue;
++    }
++    const wakesUp = verdict.said === 'listed' && wakes.includes(row.status);
++    const isMoved = wakesUp && !isAsBefore(asked, row);
++    const status = wakesUp && !isMoved ? 'active' : row.status;
++    await put(tx, row, asked, look, asked.accounts.get(row.external_id) ?? null, status);
++    say(status, isMoved ? 'moved' : null);
++  }
++  return written;
++}
++
++/** Status and version are those read before the first question; no row then: none now. */
++function isAsBefore({ before }: Asked, row: ChannelRow | undefined): boolean {
++  if (row === undefined) return before.length === 0;
++  const was = before.find((channel) => channel.id === row.id);
++  return was !== undefined && was.status === row.status && was.version === Number(row.version);
++}
++
++/**
++ * Inside a change: makes the channel of a listed account, or gives the one there is this connection.
++ * `asked` was asked with the `externalId` of the account. A paused channel stays `paused`; every other one
++ * becomes `active`. `newId` is the id of a new row, and `limit` how many channels the company may have.
++ */
++export async function putChannel(
++  tx: TenantWriteTx,
++  asked: Asked,
++  account: ListedAccount,
++  { newId, limit, actor }: { newId: string; limit: number; actor: Actor },
++): Promise<{ channelId: string; status: PostChannelStatus; isNew: boolean }> {
++  const { look } = await lockSignIn(tx, asked);
++  await lockPostLimit(tx, 'posts.channels');
++  const [row] = await tx.query<ChannelRow>(
++    `select ${CHANNEL} from tenant.post_channels
++      where network = $1 and external_id = $2 for update`,
++    [asked.network, account.externalId],
++  );
++  if (!isAsBefore(asked, row)) throw new NotWritten('moved');
++  const isCounted = row !== undefined && row.status !== 'removed';
++  if (!isCounted && (await countChannels(tx)) >= limit) throw new NotWritten('channels_limit');
++  if (row !== undefined) {
++    const status = row.status === 'paused' ? 'paused' : 'active';
++    await put(tx, row, asked, look, account, status);
++    return { channelId: row.id, status, isNew: false };
++  }
++  await tx.query(
++    `insert into tenant.post_channels
++       (tenant_id, id, network, external_id, parent_external_id, name, facts, connection_id, status,
++        checked_at, check_due_at, sign_in_ends_at, created_by)
++     values ($1::uuid, $2::uuid, $3, $4, $5, $6, $7::jsonb, $8::uuid, 'active',
++        $9::timestamptz, $9::timestamptz + ${CHECK_AGAIN}, $10::timestamptz, $11::uuid)`,
++    [
++      tx.tenantId,
++      newId,
++      asked.network,
++      account.externalId,
++      parentOf(account),
++      nameOf(account),
++      JSON.stringify(account.facts),
++      asked.connectionId,
++      look.checkedAt,
++      look.endsAt,
++      actor.userId,
++    ],
++  );
++  return { channelId: newId, status: 'active', isNew: true };
++}
+diff --git a/packages/server/src/posts/channels/found.ts b/packages/server/src/posts/channels/found.ts
+new file mode 100644
+index 0000000000..e948597247
+--- /dev/null
++++ b/packages/server/src/posts/channels/found.ts
+@@ -0,0 +1,316 @@
++// What a network lists for a sign-in (autobuild/SPEC.md Q58.104, design part 58, 7.3; the facts:
++// docs/research/posts-sign-in.md, "Listing"). It asks through the door, reads with the wire and stores
++// nothing. Everybody who asks for a list goes through `askAccounts` (`found` here, `add`, `test` and the
++// check through `answer.ts`), so that all of them judge the same merged list.
++//
++// A list counts as whole only when each of its pages was answered and the last one named no other. The
++// names in it were written by strangers: cut and cleaned here, and in no log line, error or audit row.
++import type { Actor, TenantDb } from '@erp/db';
++import type {
++  AccountFacts,
++  FoundAccount,
++  Network,
++  PostWire,
++  WireAnswer,
++  WireErrorClass,
++  WirePage,
++  WireResponse,
++} from '@erp/posts';
++import { readConnection } from '../../connectors/index.ts';
++import { errorIn, isPostCode } from '../answers.ts';
++import { type PostNotSentReason, type SignInAsk, sendForSignIn } from '../transport.ts';
++import { wireOf } from '../wires.ts';
++import { networksOf } from './networks.ts';
++import { PostNotFoundError } from './read.ts';
++
++// ---------------------------------------------------------------------------------------------
++// One question
++// ---------------------------------------------------------------------------------------------
++
++/** The network of a sign-in that is asked, and for whom. */
++export interface SignIn {
++  actor: Actor;
++  connectionId: string;
++  network: Network;
++}
++
++/** Why a question has no answer that counts. The first four: the network is off, and nothing was sent. */
++export type NoAnswer =
++  | 'feature_off'
++  | 'switched_off'
++  | 'not_built'
++  | 'not_configured'
++  /** The sign-in is gone, disabled, or refused by the network. */
++  | 'sign_in_again'
++  /** For now: a page of the list is missing, or what came says nothing. Asking again can help. */
++  | 'not_answered';
++
++const NOT_SENT: Readonly<Partial<Record<PostNotSentReason, NoAnswer>>> = {
++  feature_off: 'feature_off',
++  switched_off: 'switched_off',
++  not_built: 'not_built',
++  not_configured: 'not_configured',
++  sign_in_again: 'sign_in_again',
++  // Of a sign-in both say that the connection is gone or disabled.
++  no_account: 'sign_in_again',
++  channel_changed: 'sign_in_again',
++};
++
++export type Reply<T> =
++  | { ok: true; value: T; since: Date | null }
++  /** `said`: the class of the network's own answer; null: it gave none. */
++  | { ok: false; why: NoAnswer; said: WireErrorClass | null };
++
++/** What the wire's reader says of a good answer; one that throws, or answers nonsense, says nothing. */
++function readBy<T>(
++  network: Network,
++  response: WireResponse,
++  read: (wire: PostWire, response: WireResponse) => WireAnswer<T> | undefined,
++): WireAnswer<T> {
++  const nothing: WireAnswer<T> = {
++    ok: false,
++    error: { class: 'unclear', code: 'unreadable', retryAfterMs: null },
++  };
++  const wire = wireOf(network);
++  if (wire === null) return nothing;
++  try {
++    const said = read(wire, response);
++    if (said === undefined) return nothing;
++    if (said.ok) return said;
++    // The wire's word goes through the same rules as everywhere (`answers.ts`).
++    const error = errorIn(network, response, said.error, true);
++    return error === null ? nothing : { ok: false, error };
++  } catch {
++    return nothing;
++  }
++}
++
++/** Asks a sign-in one question through the door and reads the answer. */
++export async function askSignIn<T>(
++  db: TenantDb,
++  { actor, connectionId, network }: SignIn,
++  ask: SignInAsk,
++  read: (wire: PostWire, response: WireResponse) => WireAnswer<T> | undefined,
++): Promise<Reply<T>> {
++  const no = (why: NoAnswer, said: WireErrorClass | null = null): Reply<T> => ({
++    ok: false,
++    why,
++    said,
++  });
++  let answer: Awaited<ReturnType<typeof sendForSignIn>>;
++  try {
++    answer = await sendForSignIn(db, { actor, connectionId, network, ask });
++  } catch (error) {
++    // Removed since the caller looked.
++    if (error instanceof PostNotFoundError) return no('sign_in_again');
++    throw error;
++  }
++  if (answer.kind === 'lost') return no('not_answered');
++  if (answer.kind === 'not_sent') return no(NOT_SENT[answer.reason] ?? 'not_answered');
++  const { response, tokenSince } = answer;
++  const said: WireAnswer<T> =
++    answer.error === null ? readBy(network, response, read) : { ok: false, error: answer.error };
++  if (said.ok) return { ok: true, value: said.value, since: tokenSince };
++  const { class: kind } = said.error;
++  return no(kind === 'sign_in' ? 'sign_in_again' : 'not_answered', kind);
++}
++
++// ---------------------------------------------------------------------------------------------
++// The texts of a network
++// ---------------------------------------------------------------------------------------------
++
++/** The most signs of a name or a detail that are kept, as `post_channels_name_len` counts them. */
++const TEXT_MOST = 200;
++/** Control and direction signs, line separators, and halves of a sign, which no database takes. */
++const TAKEN_OUT = /[\p{Cc}\p{Bidi_Control}\p{Cs}\u2028\u2029]/gu;
++/** A sign that can be seen: a text without one is as good as none. */
++const SEEN = /[^\p{Default_Ignorable_Code_Point}\s]/u;
++
++/** A text of a network, cut and clean; null when nothing of it can be read. */
++export function cleanText(text: unknown): string | null {
++  if (typeof text !== 'string') return null;
++  const clean = text.replace(TAKEN_OUT, '').trim();
++  // 200 signs are at most 400 units, so a long text is not taken apart whole.
++  const cut = [...clean.slice(0, 2 * TEXT_MOST)].slice(0, TEXT_MOST).join('').trimEnd();
++  return SEEN.test(cut) ? cut : null;
++}
++
++// ---------------------------------------------------------------------------------------------
++// The merged list
++// ---------------------------------------------------------------------------------------------
++
++/** One account of the list, whatever number of rows it stood in. */
++export interface ListedAccount {
++  externalId: string;
++  /** null: usable; else why not, a code of ours. */
++  blocked: string | null;
++  facts: AccountFacts;
++  /** Cut and clean; null: the network gave none. */
++  name: string | null;
++  detail: string | null;
++  /** The accounts it stands under, in the order of the list. */
++  parents: readonly string[];
++}
++
++/** Text of 1 to 300 signs, as the table takes an id; never changed, only taken or left. */
++const isId = (id: unknown): id is string =>
++  typeof id === 'string' && id !== '' && [...id.slice(0, 601)].length <= 300;
++
++/**
++ * The accounts of one network, each once, from the rows of every page: LinkedIn lists a page once for each
++ * role, Google a place under several accounts, and each wire of Meta gives the accounts of both networks.
++ * Usable when any of its rows is, else blocked for the reason of the first. Ids are compared sign for sign.
++ */
++export function mergeAccounts(
++  network: Network,
++  items: readonly FoundAccount[],
++): ReadonlyMap<string, ListedAccount> {
++  const rowsOf = new Map<string, FoundAccount[]>();
++  for (const item of items) {
++    if (item?.network !== network || !isId(item.externalId)) continue;
++    const rows = rowsOf.get(item.externalId);
++    if (rows === undefined) rowsOf.set(item.externalId, [item]);
++    else rows.push(item);
++  }
++  const merged = new Map<string, ListedAccount>();
++  for (const [externalId, rows] of rowsOf) {
++    const [first] = rows as [FoundAccount];
++    const best = rows.find((row) => (row.blocked ?? null) === null) ?? first;
++    const blocked = best.blocked ?? null;
++    /** The best row's text, else that of the first row that has one. */
++    const textOf = (member: 'name' | 'detail'): string | null =>
++      [best, ...rows].map((row) => cleanText(row[member])).find((text) => text !== null) ?? null;
++    merged.set(externalId, {
++      externalId,
++      blocked: blocked === null || isPostCode(blocked) ? blocked : 'unknown',
++      facts: best.facts,
++      name: textOf('name'),
++      detail: textOf('detail'),
++      parents: [...new Set(rows.map((row) => row.parentExternalId).filter(isId))],
++    });
++  }
++  return merged;
++}
++
++/**
++ * What the account is called: its name; without one the name the channel has, else its detail, else its
++ * id. Never empty: the table takes an empty name, and this function keeps it out of rows and lists.
++ */
++export function nameOf(
++  { externalId, name, detail }: Pick<ListedAccount, 'externalId' | 'name' | 'detail'>,
++  had: string | null = null,
++): string {
++  const kept = had === null || had.trim() === '' ? null : had;
++  return name ?? kept ?? detail ?? cleanText(externalId) ?? externalId.slice(0, TEXT_MOST);
++}
++
++/** The account it stands under: the one the channel has while it is among them, else the first. */
++export function parentOf({ parents }: ListedAccount, had: string | null = null): string | null {
++  return had !== null && parents.includes(had) ? had : (parents[0] ?? null);
++}
++
++// ---------------------------------------------------------------------------------------------
++// The whole list
++// ---------------------------------------------------------------------------------------------
++
++/** The most pages of one list that are asked for. */
++const PAGES_MOST = 200;
++
++/** The earliest state of a sign-in that answers rest on; null when one of them names none. */
++export function earliest(all: readonly (Date | null)[]): Date | null {
++  let first: Date | null = null;
++  for (const at of all) {
++    if (at === null) return null;
++    if (first === null || at.getTime() < first.getTime()) first = at;
++  }
++  return first;
++}
++
++export interface AccountList {
++  /** null: the list is whole. Else why it is not; `accounts` has what came until then. */
++  why: NoAnswer | null;
++  accounts: ReadonlyMap<string, ListedAccount>;
++  since: Date | null;
++}
++
++const isPage = (value: unknown): value is WirePage<FoundAccount> => {
++  const { items, next } = (value ?? {}) as Partial<WirePage<FoundAccount>>;
++  return Array.isArray(items) && (next === null || (typeof next === 'string' && next !== ''));
++};
++
++/** Every page of `accounts` for one network of a sign-in. An empty page is no end while it names another. */
++export async function askAccounts(db: TenantDb, signIn: SignIn): Promise<AccountList> {
++  const items: FoundAccount[] = [];
++  const sinces: (Date | null)[] = [];
++  const followed = new Set<string>();
++  const ended = (why: NoAnswer | null): AccountList => ({
++    why,
++    accounts: mergeAccounts(signIn.network, items),
++    since: earliest(sinces),
++  });
++  let page: string | null = null;
++  for (let asked = 0; asked < PAGES_MOST; asked += 1) {
++    const at: string | null = page;
++    const reply: Reply<WirePage<FoundAccount>> = await askSignIn(
++      db,
++      signIn,
++      { op: 'accounts', page: at },
++      (wire, response) => {
++        const said = wire.readAccounts(response, at);
++        return said.ok && !isPage(said.value) ? undefined : said;
++      },
++    );
++    if (!reply.ok) return ended(reply.why);
++    items.push(...reply.value.items);
++    sinces.push(reply.since);
++    const next: string | null = reply.value.next;
++    if (next === null) return ended(null);
++    // A list that names a page a second time goes round for ever.
++    if (followed.has(next)) return ended('not_answered');
++    followed.add(next);
++    page = next;
++  }
++  return ended('not_answered');
++}
++
++// ---------------------------------------------------------------------------------------------
++// For the person who chooses
++// ---------------------------------------------------------------------------------------------
++
++export interface FoundNetwork {
++  network: Network;
++  /** null: the list is whole. Else it says why not, and what came until then is there all the same. */
++  why: NoAnswer | null;
++  accounts: {
++    externalId: string;
++    /** Never empty. */
++    name: string;
++    detail: string | null;
++    /** null: it can be added; else why not, a code of ours. */
++    blocked: string | null;
++  }[];
++}
++
++/**
++ * What a sign-in may post for, for each network of its connector; a network that is off says so in `why`
++ * and is not asked. Stores nothing: `add` asks again. A connection this company does not have, or whose
++ * connector no network of posting uses, is a `PostNotFoundError`.
++ */
++export async function found(
++  db: TenantDb,
++  { actor, connectionId }: { actor: Actor; connectionId: string },
++): Promise<FoundNetwork[]> {
++  const connection = await readConnection(db, connectionId);
++  const networks = connection === null ? [] : networksOf(connection.connector);
++  if (connection === null || networks.length === 0) throw new PostNotFoundError();
++  const answers: FoundNetwork[] = [];
++  for (const network of networks) {
++    const list = await askAccounts(db, { actor, connectionId: connection.id, network });
++    const accounts = [...list.accounts.values()].map((account) => {
++      const { externalId, detail, blocked } = account;
++      return { externalId, name: nameOf(account), detail, blocked };
++    });
++    answers.push({ network, why: list.why, accounts });
++  }
++  return answers;
++}
+diff --git a/packages/server/src/posts/channels/store.ts b/packages/server/src/posts/channels/store.ts
+new file mode 100644
+index 0000000000..a19eac6cb4
+--- /dev/null
++++ b/packages/server/src/posts/channels/store.ts
+@@ -0,0 +1,210 @@
++// Adding a channel and testing its sign-in (autobuild/SPEC.md Q58.104, design part 58, 7.3 and section 8).
++// Only what the network lists at that moment becomes a channel, and only what it lists again is active
++// again: both ask the network each time, and the answer reaches the rows through `answer.ts` alone. The
++// procedures (TPO1S13) ask for the right; the door asks for the features and the staff switch.
++//
++// After `stale` or `moved` (see `answer.ts`) both ask once more, with everything read anew. A second time
++// counts as not answered, and a person presses again.
++import type { Actor, TenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { NETWORKS, type Network } from '@erp/posts';
++import { readConnection } from '../../connectors/index.ts';
++import { postLimit } from '../limits.ts';
++import {
++  type Asked,
++  askNetwork,
++  commitAnswer,
++  judge,
++  putChannel,
++  type Verdict,
++  writeAnswer,
++} from './answer.ts';
++import type { NoAnswer } from './found.ts';
++import { connectorsOf } from './networks.ts';
++import { type PostChannelStatus, PostNotFoundError, readChannel } from './read.ts';
++
++// ---------------------------------------------------------------------------------------------
++// add
++// ---------------------------------------------------------------------------------------------
++
++export interface AddChannel {
++  actor: Actor;
++  connectionId: string;
++  network: Network;
++  /** As the network wrote it: compared sign for sign. */
++  externalId: string;
++}
++
++export type AddAnswer =
++  /** `paused`: the channel was there and paused, and stays so until somebody goes on with it. */
++  | { kind: 'added'; channelId: string; status: 'active' | 'paused'; isNew: boolean }
++  | { kind: 'refused'; reason: Exclude<Verdict['said'], 'listed' | 'blocked'> }
++  /** `code`: why, a code of ours. */
++  | { kind: 'refused'; reason: 'blocked'; code: string }
++  | { kind: 'refused'; reason: 'channels_limit'; limit: number };
++
++const ADD_MEMBERS: ReadonlySet<string> = new Set([
++  'actor',
++  'connectionId',
++  'network',
++  'externalId',
++]);
++
++/**
++ * Makes the channel of an account that the sign-in lists now, or gives the channel there is this
++ * connection. Name, parent and facts are those of the fresh answer: a caller that brings one is a
++ * `TypeError`. A connection this company does not have, or that no post of the network can use, is a
++ * `PostNotFoundError`.
++ */
++export async function add(db: TenantDb, input: AddChannel): Promise<AddAnswer> {
++  const strange = Object.keys(input).some((name) => !ADD_MEMBERS.has(name));
++  const { actor, connectionId, network, externalId } = input;
++  if (strange || !NETWORKS.includes(network) || typeof externalId !== 'string') {
++    throw new TypeError('posts: a channel is named by connection, network and account alone');
++  }
++  const connection = await readConnection(db, connectionId);
++  if (connection === null || !connectorsOf(network).includes(connection.connector)) {
++    throw new PostNotFoundError();
++  }
++  const signIn = { actor, connectionId: connection.id, network, externalId };
++  for (let again = false; ; again = true) {
++    const asked = await askNetwork(db, signIn);
++    const verdict = judge(asked, externalId);
++    if (verdict.said === 'blocked')
++      return { kind: 'refused', reason: 'blocked', code: verdict.code };
++    if (verdict.said !== 'listed') return { kind: 'refused', reason: verdict.said };
++    const { account } = verdict;
++    const limit = await postLimit(db.tenantId, 'posts.channels');
++    const id = asked.before[0]?.id ?? newId();
++    const result = await commitAnswer(db, {
++      actor,
++      action: 'posts.channel.add',
++      object: { kind: 'post_channel', id },
++      apply: (tx) => putChannel(tx, asked, account, { newId: id, limit, actor }),
++      audit: ({ status, isNew }) => ({ network, connectionId: connection.id, status, isNew }),
++      events: () => [{ topic: 'posts.channel.added', payload: { channelId: id } }],
++    });
++    if ('done' in result) {
++      const { channelId, status, isNew } = result.done;
++      return { kind: 'added', channelId, status: status === 'paused' ? 'paused' : 'active', isNew };
++    }
++    const { why } = result;
++    if (why === 'channels_limit') return { kind: 'refused', reason: why, limit };
++    if (why === 'sign_in_again') return { kind: 'refused', reason: why };
++    if (again) return { kind: 'refused', reason: 'not_answered' };
++  }
++}
++
++// ---------------------------------------------------------------------------------------------
++// test
++// ---------------------------------------------------------------------------------------------
++
++/** What the network says of one channel now. */
++export interface TestedChannel {
++  channelId: string;
++  network: Network;
++  /** As it is after the test. */
++  status: PostChannelStatus;
++  /** `listed`: a post can be made there with this sign-in. */
++  said: Verdict['said'];
++  /** With `blocked`: why, a code of ours. */
++  code: string | null;
++}
++
++/** The networks that have a channel on a connection. */
++async function networksOn(db: TenantDb, connectionId: string): Promise<Network[]> {
++  const rows = await db.read((tx) =>
++    tx.query<{ network: Network }>(
++      'select distinct network from tenant.post_channels where connection_id = $1::uuid',
++      [connectionId],
++    ),
++  );
++  const theirs = new Set(rows.map((row) => row.network));
++  return NETWORKS.filter((network) => theirs.has(network));
++}
++
++/** The same word for every channel an answer was about. */
++const allOf = ({ before, network }: Asked, said: NoAnswer): TestedChannel[] =>
++  before.map(({ id, status }) => ({ channelId: id, network, status, said, code: null }));
++
++/** One network of the connection that the channel names at each question. */
++async function testNetwork(
++  db: TenantDb,
++  actor: Actor,
++  channelId: string,
++  network: Network,
++): Promise<TestedChannel[]> {
++  for (let again = false; ; again = true) {
++    const channel = await readChannel(db, channelId);
++    // A connection whose row is gone counts as none.
++    if (channel === null || channel.connectionId === null || channel.connector === null) {
++      if (channel === null || channel.network !== network) return [];
++      return [{ channelId, network, status: channel.status, said: 'sign_in_again', code: null }];
++    }
++    const { connectionId } = channel;
++    const asked = await askNetwork(db, { actor, connectionId, network });
++    if (network === channel.network && !asked.before.some(({ id }) => id === channel.id)) {
++      // It got another connection between the two reads.
++      if (!again) continue;
++      return [{ channelId, network, status: channel.status, said: 'not_answered', code: null }];
++    }
++    if (asked.why !== null) return allOf(asked, asked.why);
++    // The other networks of the connection it had before.
++    if (asked.before.length === 0) return [];
++    const result = await commitAnswer(db, {
++      actor,
++      action: 'posts.channel.test',
++      object: { kind: 'connection', id: connectionId },
++      apply: (tx) => writeAnswer(tx, asked, ['sign_in_again']),
++      audit: (written) => ({
++        network,
++        channels: written.map(({ channelId: id, status, verdict }) => ({
++          id,
++          status,
++          said: verdict.said,
++        })),
++      }),
++      events: () => [{ topic: 'posts.channel.tested', payload: { connectionId, network } }],
++    });
++    if ('why' in result) {
++      if (result.why === 'sign_in_again') return allOf(asked, result.why);
++      if (again) return allOf(asked, 'not_answered');
++      continue;
++    }
++    const isOpen = result.done.some(
++      ({ channelId: id, held }) => held === 'moved' || (held === 'left' && id === channel.id),
++    );
++    if (isOpen && !again) continue;
++    return result.done.flatMap(({ channelId: id, status, verdict, held }) => {
++      // It belongs to another sign-in by now, which this answer says nothing of.
++      if (held === 'left' && id !== channel.id) return [];
++      const said = held === null ? verdict.said : 'not_answered';
++      const code = held === null && verdict.said === 'blocked' ? verdict.code : null;
++      return [{ channelId: id, network, status, said, code }];
++    });
++  }
++}
++
++/**
++ * Asks each network that has a channel on this channel's connection what the sign-in reaches now, and
++ * answers for every channel of the connection: a new sign-in can reach other pages than the one before.
++ * It is the way back for those in `sign_in_again`, when they are listed and allowed. Every other status
++ * stays: a pause ends only by going on with that very channel, a removal only by `add`. A network that
++ * does not answer holds up no other one. A channel this company does not have is a `PostNotFoundError`.
++ */
++export async function test(
++  db: TenantDb,
++  { actor, channelId }: { actor: Actor; channelId: string },
++): Promise<TestedChannel[]> {
++  const channel = await readChannel(db, channelId);
++  if (channel === null) throw new PostNotFoundError();
++  const { id, network, connectionId } = channel;
++  const networks = connectionId === null ? [] : await networksOn(db, connectionId);
++  const tested = new Map<string, TestedChannel>();
++  // The channel's own first, whatever else its connection serves.
++  for (const one of [network, ...networks.filter((other) => other !== network)]) {
++    for (const answer of await testNetwork(db, actor, id, one))
++      tested.set(answer.channelId, answer);
++  }
++  return [...tested.values()];
++}
+diff --git a/packages/server/src/posts/limits.ts b/packages/server/src/posts/limits.ts
+new file mode 100644
+index 0000000000..c532898f83
+--- /dev/null
++++ b/packages/server/src/posts/limits.ts
+@@ -0,0 +1,37 @@
++// The limits of posting (design part 58, section 8 "Limits"): defaults in code; the value of a plan, or of
++// staff for one company, wins. They are counted from the module's own rows in the transaction of the act,
++// under a lock of the company, so that two at once cannot pass together. Never `checkQuota`: its counts
++// are of yesterday, and where the platform only observes it refuses nothing. Later tracks add a line here.
++import type { TenantWriteTx } from '@erp/db';
++import { quotaLimit } from '../limits/quota.ts';
++import { runtimeReader } from '../middleware/tenant-state.ts';
++
++const DEFAULTS = {
++  /** Channels a company has, those it removed not counted. */
++  'posts.channels': 10,
++} as const;
++export type PostLimit = keyof typeof DEFAULTS;
++
++const runtime = runtimeReader();
++
++/** The limit of a company now. It reads the platform's side, so ask before the change, never inside it. */
++export async function postLimit(tenantId: string, key: PostLimit): Promise<number> {
++  const limits = (await runtime.fresh(tenantId))?.limits ?? {};
++  return quotaLimit(limits, key) ?? DEFAULTS[key];
++}
++
++/** Whoever counts for this limit in this company waits here until the other's change has ended. */
++export async function lockPostLimit(tx: TenantWriteTx, key: PostLimit): Promise<void> {
++  await tx.query(`select pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2::text, 0))`, [
++    key,
++    tx.tenantId,
++  ]);
++}
++
++/** How many channels count, under `lockPostLimit`. */
++export async function countChannels(tx: TenantWriteTx): Promise<number> {
++  const [row] = await tx.query<{ n: number }>(
++    `select count(*)::int as n from tenant.post_channels where status <> 'removed'`,
++  );
++  return Number(row?.n ?? 0);
++}
+diff --git a/packages/server/src/posts/seams.ts b/packages/server/src/posts/seams.ts
+index f7f42fe6f1..69e63b5718 100644
+--- a/packages/server/src/posts/seams.ts
++++ b/packages/server/src/posts/seams.ts
+@@ -52,9 +52,11 @@ export const postNetworkSeam = (network: Network): PostNetworkSeam | undefined =
+ export interface PostSeams {
+   /** The channel's row as it is read again before each renewal and each request (`transport.ts`). */
+   readonly statusOf: (db: TenantDb, channelId: string) => Promise<PostChannel | null>;
++  /** Between the last answer of a network and the change that writes it (`channels/answer.ts`). */
++  readonly beforeAnswer: () => Promise<void>;
+ }
+ /** By name, because the tests are not type-checked: a misspelled point would replace nothing. */
+-const POINTS: readonly string[] = ['statusOf'] satisfies (keyof PostSeams)[];
++const POINTS: readonly string[] = ['statusOf', 'beforeAnswer'] satisfies (keyof PostSeams)[];
+ 
+ const points: Record<string, unknown> = {};
+ /** What tests put in place of a point; empty in the product. */
+diff --git a/packages/server/test/posts/channels.test.ts b/packages/server/test/posts/channels.test.ts
+new file mode 100644
+index 0000000000..9b244f4948
+--- /dev/null
++++ b/packages/server/test/posts/channels.test.ts
+@@ -0,0 +1,1335 @@
++// What the network answers becomes a channel, and nothing else does (TPO1S06, autobuild/SPEC.md Q58.104,
++// design part 58, 7.3 and section 9 case 2): the merged list, `found`, `add`, `test`, the limit, and what
++// happens between an answer and the change that writes it.
++//
++// The first half needs no database: a stand-in for the door hands over the pages of a list. In the second
++// the door, the gate with its sockets, the sign-ins and the database are real; the networks are ours, so
++// "asked again" always means that a request arrived. Meta and Google answer in their own form, read by
++// their real wires; LinkedIn has no wire yet, so its rows come from one of this file.
++import type { TenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections, withConn } from '@erp/db/testing';
++import type { RecordedRequest, TestReply } from '@erp/egress/testing';
++import {
++  type FoundAccount,
++  NETWORKS,
++  type Network,
++  NO_ACCOUNT_FACTS,
++  type PostWire,
++} from '@erp/posts';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import {
++  readOAuthStatus,
++  refreshConnection,
++  removeConnection,
++  updateConnection,
++} from '../../src/connectors/index.ts';
++import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
++import {
++  type Asked,
++  commitAnswer,
++  signInEndsAt,
++  writeAnswer,
++} from '../../src/posts/channels/answer.ts';
++import {
++  askAccounts,
++  cleanText,
++  earliest,
++  found,
++  mergeAccounts,
++  nameOf,
++  parentOf,
++} from '../../src/posts/channels/found.ts';
++import { META_NEEDS } from '../../src/posts/channels/needs.ts';
++import { PostNotFoundError } from '../../src/posts/channels/read.ts';
++import { add, test } from '../../src/posts/channels/store.ts';
++import { setPostNetworkForTests, setPostSeamsForTests } from '../../src/posts/seams.ts';
++import {
++  type AdsTenant,
++  ALL_ON,
++  alarmsOf,
++  MARKED,
++  mark,
++  putTokens,
++  reply,
++} from '../advertising/transport/support.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import {
++  changeChannel,
++  graphWire,
++  HOUR,
++  inTenant,
++  MINUTE,
++  type Networks,
++  plantChannel,
++  postTenant,
++  renewed,
++  rowsOf,
++  signInTo,
++  startNetworks,
++  stubPosts,
++  TOKEN_HEADERS,
++} from './support.ts';
++
++/** Stands in front of the door; null: the real one. */
++const door = vi.hoisted(() => ({ answer: null as ((ask: unknown) => unknown) | null }));
++vi.mock('../../src/posts/transport.ts', async (importOriginal) => {
++  const real = await importOriginal<typeof import('../../src/posts/transport.ts')>();
++  const sendForSignIn = async (db: TenantDb, input: Parameters<typeof real.sendForSignIn>[1]) =>
++    door.answer === null ? real.sendForSignIn(db, input) : door.answer(input.ask);
++  return { ...real, sendForSignIn };
++});
++/** The networks staff switched off. */
++const staff = vi.hoisted(() => ({ off: [] as string[] }));
++vi.mock('../../src/posts/switches.ts', async (importOriginal) => ({
++  ...(await importOriginal<typeof import('../../src/posts/switches.ts')>()),
++  isPostingOff: async (_: string, network: string) => staff.off.includes(network),
++}));
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++let log: ReturnType<typeof vi.spyOn>;
++beforeEach(() => {
++  log = vi.spyOn(console, 'error').mockImplementation(() => {});
++});
++afterEach(() => {
++  // Whatever a case did: no credential and no text of a network stands in a log.
++  const lines = JSON.stringify(log.mock.calls);
++  for (const secret of [MARKED, TITLE, 'https://']) expect(lines).not.toContain(secret);
++  door.answer = null;
++  staff.off = [];
++  for (const network of NETWORKS) setPostNetworkForTests(network, null);
++  setPostSeamsForTests(null);
++  vi.restoreAllMocks();
++});
++
++/** In the name of every account of this file. */
++const TITLE = 'Bakery-at-the-corner';
++/** One row of a list, as a wire answers it. */
++const row = (externalId: string, change: Partial<FoundAccount> = {}): FoundAccount => ({
++  network: 'linkedin',
++  externalId,
++  parentExternalId: null,
++  facts: NO_ACCOUNT_FACTS,
++  name: `${TITLE} ${externalId}`,
++  detail: null,
++  blocked: null,
++  ...change,
++});
++
++interface ListPage {
++  items: FoundAccount[];
++  next: string | null;
++}
++/** A wire whose pages are the body itself. */
++const listWire = (change: Partial<PostWire> = {}): PostWire =>
++  graphWire('linkedin', {
++    hosts: ['api.linkedin.com'],
++    accounts: (page) => ({
++      method: 'GET',
++      url: `https://api.linkedin.com/rest/organizationAcls?q=roleAssignee${page === null ? '' : `&start=${page}`}`,
++      headers: TOKEN_HEADERS,
++      secrets: ['oauthAccessToken'],
++    }),
++    readAccounts: (r) => ({ ok: true, value: JSON.parse(new TextDecoder().decode(r.body)) }),
++    accountOf: () => null,
++    ...change,
++  });
++const useLinkedIn = (change: Partial<PostWire> = {}): void =>
++  setPostNetworkForTests('linkedin', {
++    connector: 'linkedin_social',
++    wire: listWire(change),
++    hosts: ['api.linkedin.com'],
++    price: null,
++    vendor: 'linkedin',
++    accountsIn: () => [],
++  });
++
++// ---------------------------------------------------------------------------------------------
++// Without a database
++// ---------------------------------------------------------------------------------------------
++
++describe('the texts of a network', () => {
++  it.each([
++    ['as it is', 'Café Łódź 東京 👩‍🍳', 'Café Łódź 東京 👩‍🍳'],
++    ['markup stays text', '<b>Bakery</b>', '<b>Bakery</b>'],
++    ['trimmed', ' \t Bakery \n', 'Bakery'],
++    ['control and direction signs', 'Ba\u202Eke\u2066ry\u0000\u0007\u200F\u2028', 'Bakery'],
++    ['half of a sign', 'Bakery\uD83D', 'Bakery'],
++    ['empty', '', null],
++    ['blanks', ' \u00a0\n', null],
++    ['direction signs alone', '\u202E\u2066\u200F', null],
++    ['signs nobody sees', '\u200B\u2060\uFEFF', null],
++    ['no text', 7, null],
++  ])('%s', (_, text, clean) => {
++    expect(cleanText(text)).toBe(clean);
++  });
++
++  it('is cut to 200 signs, never through one', () => {
++    expect(cleanText(`${' '.repeat(500)}${'a'.repeat(60_000)}`)).toBe('a'.repeat(200));
++    expect(cleanText('👍'.repeat(300))).toBe('👍'.repeat(200));
++    expect(cleanText(`a${'👍'.repeat(300)}`)).toBe(`a${'👍'.repeat(199)}`);
++    expect(cleanText(`${'a'.repeat(199)} b`)).toBe('a'.repeat(199));
++  });
++
++  it('a name, else the one the channel has, else the detail, else the id', () => {
++    const none = { externalId: '77', name: null, detail: null };
++    expect(nameOf({ ...none, name: 'New', detail: '@d' }, 'Old')).toBe('New');
++    expect(nameOf({ ...none, detail: '@d' }, 'Old')).toBe('Old');
++    for (const had of [null, '', '  ']) {
++      expect(nameOf({ ...none, detail: '@d' }, had)).toBe('@d');
++      expect(nameOf(none, had)).toBe('77');
++    }
++    expect(nameOf({ ...none, externalId: 'x'.repeat(300) })).toBe('x'.repeat(200));
++  });
++});
++
++describe('the merged list', () => {
++  const only = (items: FoundAccount[], network: Network = 'linkedin') => {
++    const all = [...mergeAccounts(network, items).values()];
++    expect(all).toHaveLength(1);
++    const [one] = all;
++    if (one === undefined) throw new Error('no account');
++    return one;
++  };
++
++  it('one account is one entry, usable when any of its rows is', () => {
++    const missing = row('1', { blocked: 'role_missing' });
++    expect(only([row('1'), row('1')]).blocked).toBeNull();
++    expect(only([missing, row('1')]).blocked).toBeNull();
++    expect(only([row('1'), missing]).blocked).toBeNull();
++    expect(only([missing, row('1', { blocked: 'not_approved' })]).blocked).toBe('role_missing');
++    // A word of the network never goes on.
++    expect(only([row('1', { blocked: 'Because of you' })]).blocked).toBe('unknown');
++  });
++
++  it('keeps the parent the channel has, else takes the first', () => {
++    const under = (parentExternalId: string | null) => row('1', { parentExternalId });
++    const one = only([under(''), under('accounts/1'), under('accounts/2'), under('accounts/1')]);
++    expect(one.parents).toEqual(['accounts/1', 'accounts/2']);
++    expect(parentOf(one, 'accounts/2')).toBe('accounts/2');
++    expect(parentOf(one, 'accounts/3')).toBe('accounts/1');
++    expect(parentOf(one)).toBe('accounts/1');
++    expect(parentOf(only([under('')]))).toBeNull();
++  });
++
++  it('holds the network that was asked, and no id the table would refuse', () => {
++    const items = [row('1', { network: 'facebook' }), row('1', { network: 'instagram' })];
++    expect(only(items, 'instagram').externalId).toBe('1');
++    const odd = [row(''), row('x'.repeat(301)), row('👍'.repeat(300)), row(7 as never)];
++    expect(only(odd).externalId).toBe('👍'.repeat(300));
++  });
++
++  it('takes a text from another row where the usable one has none', () => {
++    const one = only([row('1', { name: '\u202E', detail: null }), row('1', { detail: 'Lane 1' })]);
++    expect(one).toMatchObject({ name: `${TITLE} 1`, detail: 'Lane 1' });
++  });
++});
++
++describe('every page of a list', () => {
++  const SINCE = new Date('2026-12-01T10:00:00.000Z');
++  const signIn = {
++    actor: { userId: null, staffId: null, requestId: 'r' },
++    connectionId: newId(),
++    network: 'linkedin' as const,
++  };
++  let asked: (string | null)[] = [];
++  /** The door answers with the page that is asked for. */
++  const list = (pageAt: (page: string | null) => unknown) => {
++    asked = [];
++    door.answer = (ask) => {
++      const { page } = ask as { page: string | null };
++      asked.push(page);
++      const said = pageAt(page);
++      if (typeof said === 'object' && said !== null && 'kind' in said) return said;
++      const body = new TextEncoder().encode(JSON.stringify(said));
++      const response = { status: 200, headers: {}, body };
++      return { kind: 'answered', response, error: null, tokenSince: SINCE };
++    };
++    useLinkedIn();
++    return askAccounts(null as unknown as TenantDb, signIn);
++  };
++  const ids = (accounts: ReadonlyMap<string, unknown>) => [...accounts.keys()];
++
++  it('goes on after an empty page, and merges all of them', async () => {
++    const pages: Record<string, ListPage> = {
++      null: { items: [row('1', { blocked: 'role_missing' })], next: 'b' },
++      b: { items: [], next: 'c' },
++      c: { items: [row('1'), row('2')], next: null },
++    };
++    const { why, accounts, since } = await list((page) => pages[String(page)]);
++    expect({ why, since, ids: ids(accounts) }).toEqual({
++      why: null,
++      since: SINCE,
++      ids: ['1', '2'],
++    });
++    expect(accounts.get('1')?.blocked).toBeNull();
++    expect(asked).toEqual([null, 'b', 'c']);
++  });
++
++  it('a page that comes again, and a list without an end, are no whole list', async () => {
++    const round = await list((page) => ({ items: [row('1')], next: page === 'b' ? 'c' : 'b' }));
++    expect({ why: round.why, ids: ids(round.accounts) }).toEqual({
++      why: 'not_answered',
++      ids: ['1'],
++    });
++    expect(asked).toEqual([null, 'b', 'c']);
++    const endless = await list((page) => ({ items: [], next: String(Number(page ?? 0) + 1) }));
++    expect(endless.why).toBe('not_answered');
++    expect(asked).toHaveLength(200);
++  });
++
++  it.each([
++    ['lost', { kind: 'lost', code: 'timeout' }, 'not_answered'],
++    ['paced', { kind: 'not_sent', reason: 'paced', retryAfterMs: 9 }, 'not_answered'],
++    ['switched off', { kind: 'not_sent', reason: 'switched_off' }, 'switched_off'],
++    ['disabled', { kind: 'not_sent', reason: 'no_account' }, 'sign_in_again'],
++    ['no page', { items: 7, next: null }, 'not_answered'],
++    ['no next', { items: [] }, 'not_answered'],
++  ])(
++    'a second page that is %s: what came is there, and the list is not whole',
++    async (_, two, why) => {
++      const said = await list((page) => (page === null ? { items: [row('1')], next: 'b' } : two));
++      expect({ why: said.why, ids: ids(said.accounts) }).toEqual({ why, ids: ['1'] });
++    },
++  );
++
++  it('rests on its earliest answer, and on none when one names no sign-in', () => {
++    const later = new Date(SINCE.getTime() + 1);
++    expect(earliest([later, SINCE, later])).toBe(SINCE);
++    expect(earliest([later, null])).toBeNull();
++    expect(earliest([])).toBeNull();
++  });
++});
++
++it('a sign-in ends with its refresh token, without one with its access token', () => {
++  const [a, b] = [new Date(1), new Date(2)];
++  expect(signInEndsAt({ refresh_ends_at: a, expires_at: b, renews: true })).toBe(a);
++  expect(signInEndsAt({ refresh_ends_at: null, expires_at: b, renews: true })).toBeNull();
++  expect(signInEndsAt({ refresh_ends_at: null, expires_at: b, renews: false })).toBe(b);
++  expect(signInEndsAt({ refresh_ends_at: null, expires_at: null, renews: false })).toBeNull();
++});
++
++// ---------------------------------------------------------------------------------------------
++// With the database
++// ---------------------------------------------------------------------------------------------
++
++describe('with the database', () => {
++  const LONG = 60_000;
++  let world: Networks;
++  let a: AdsTenant;
++
++  /** What the networks answer now. */
++  const net = {
++    /** Meta: each entry of `/me/accounts`, 100 a page. */
++    pages: [] as Record<string, unknown>[],
++    /** Meta: the names granted, or the whole answer. */
++    rights: [] as string[] | TestReply,
++    /** Google: the places of each account. */
++    places: {} as Record<string, Record<string, unknown>[]>,
++    /** LinkedIn: the pages, whose `next` is the number of one. */
++    lists: [] as (ListPage | TestReply)[],
++  };
++  const ALL_RIGHTS = [
++    ...META_NEEDS.facebook.must,
++    ...META_NEEDS.instagram.must,
++    ...META_NEEDS.facebook.wanted,
++  ];
++
++  const answerTo = (req: RecordedRequest): TestReply => {
++    // Pacing has its own tests: a company gets one or a few requests a second.
++    setPaceScopeForTests(`${newId()}:`);
++    if (req.path.endsWith('/me/accounts')) return reply(200, { data: net.pages });
++    if (req.path.endsWith('/me/permissions')) {
++      const { rights } = net;
++      if (!Array.isArray(rights)) return rights;
++      return reply(200, { data: rights.map((permission) => ({ permission, status: 'granted' })) });
++    }
++    if (req.path === '/rest/organizationAcls') {
++      const page = net.lists[Number(req.query.start ?? 0)] ?? reply(500);
++      return 'status' in page ? page : reply(200, page);
++    }
++    if (req.path === '/v1/accounts') {
++      return reply(200, { accounts: Object.keys(net.places).map((name) => ({ name })) });
++    }
++    const [, account = ''] = /^\/v1\/(accounts\/\d+)\/locations$/.exec(req.path) ?? [];
++    return reply(200, { locations: net.places[account] ?? [] });
++  };
++
++  /** Staff's value for the company. */
++  const setLimit = (tenant: AdsTenant, channels: number) =>
++    withConn('migrator', 'platform', (c) =>
++      c.query(
++        `insert into platform.tenant_overrides (tenant_id, limits) values ($1, $2::jsonb)
++         on conflict (tenant_id) do update set limits = platform.tenant_overrides.limits || $2::jsonb`,
++        [tenant.tenantId, JSON.stringify({ 'posts.channels': channels })],
++      ),
++    );
++
++  beforeAll(async () => {
++    world = await startNetworks();
++    a = await postTenant();
++    // Most cases share this company, and the limit has cases of its own.
++    await setLimit(a, 1000);
++  }, LONG);
++  beforeEach(() => {
++    world.reset();
++    world.onApi = answerTo;
++    stubPosts();
++    vi.stubEnv('OAUTH_LINKEDIN_SOCIAL_ID', 'client-of-posting');
++    vi.stubEnv('OAUTH_LINKEDIN_SOCIAL_SECRET', 'not-the-real-one');
++    setEgressForTests(world.gate());
++    setPaceScopeForTests(`${newId()}:`);
++    Object.assign(net, { pages: [], rights: ALL_RIGHTS, places: {}, lists: [] });
++  });
++  afterEach(() => vi.unstubAllEnvs());
++  afterAll(async () => {
++    setEgressForTests(null);
++    setPaceScopeForTests(null);
++    await world?.close();
++  });
++
++  // ---------- the networks' own form ----------
++
++  let last = 47_110_000;
++  const newNumber = (): string => {
++    last += 1;
++    return String(last);
++  };
++  /** A Page as Meta lists it; `ig`: the id of the Instagram account joined to it. */
++  const page = (id: string, change: Record<string, unknown> = {}, ig?: string) => ({
++    id,
++    name: `${TITLE} ${id}`,
++    tasks: ['CREATE_CONTENT', 'MANAGE'],
++    ...(ig === undefined
++      ? {}
++      : { instagram_business_account: { id: ig, name: `${TITLE} ${ig}`, username: `u${ig}` } }),
++    ...change,
++  });
++  const place = (name: string, change: Record<string, unknown> = {}) => ({
++    name,
++    title: `${TITLE} ${name}`,
++    metadata: { hasVoiceOfMerchant: true },
++    ...change,
++  });
++
++  // ---------- calls and rows ----------
++
++  const adding = (tenant: AdsTenant, connectionId: string, network: Network, externalId: string) =>
++    add(tenant.db, { actor: tenant.actor, connectionId, network, externalId });
++  const testing = (tenant: AdsTenant, channelId: string) =>
++    test(tenant.db, { actor: tenant.actor, channelId });
++  const wordsOf = async (tenant: AdsTenant, channelId: string) =>
++    Object.fromEntries((await testing(tenant, channelId)).map((one) => [one.channelId, one.said]));
++
++  const channelRow = async (tenant: AdsTenant, id: string) => {
++    const [one] = await inTenant(tenant, 'select * from tenant.post_channels where id = $1', [id]);
++    if (one === undefined) throw new Error('no channel');
++    return one;
++  };
++  const statusOf = async (tenant: AdsTenant, id: string) => (await channelRow(tenant, id)).status;
++  const channels = (tenant: AdsTenant, network: Network) =>
++    inTenant(
++      tenant,
++      'select * from tenant.post_channels where tenant_id = $1 and network = $2 order by id',
++      [tenant.tenantId, network],
++    );
++  const setSignIn = (tenant: AdsTenant, connectionId: string, set: string) =>
++    inTenant(tenant, `update tenant.integration_oauth set ${set} where connection_id = $1::uuid`, [
++      connectionId,
++    ]);
++  /** Turned by somebody else, as `channelsDown` will do it. */
++  const turn = (tenant: AdsTenant, id: string, status = 'sign_in_again') =>
++    changeChannel(tenant, id, `status = '${status}', version = version + 1`);
++
++  /** The channel of a Facebook Page on a sign-in of its own. */
++  async function lostPage(tenant: AdsTenant, status = 'sign_in_again') {
++    const externalId = newNumber();
++    const { connectionId } = await signInTo(tenant, 'meta_social', null);
++    const account = { network: 'facebook', externalId, parentExternalId: null } as const;
++    const channelId = await plantChannel(tenant, account, connectionId, status);
++    net.pages = [page(externalId)];
++    return { externalId, connectionId, channelId };
++  }
++  /** The channel of a place at Google: its sign-in is renewed, as Meta's never is. */
++  async function lostPlace(tenant: AdsTenant, status = 'sign_in_again') {
++    const externalId = `locations/${newNumber()}`;
++    const { connectionId } = await signInTo(tenant, 'google_social', 50 * MINUTE);
++    const account = { network: 'google_business', externalId, parentExternalId: 'accounts/1' };
++    const channelId = await plantChannel(tenant, account as never, connectionId, status);
++    net.places = { 'accounts/1': [place(externalId)] };
++    return { externalId, connectionId, channelId };
++  }
++  const signInAnew = async (tenant: AdsTenant, connectionId: string) => {
++    const tokens = { access: mark('access').replace('é', 'e'), refresh: mark('refresh') };
++    await putTokens(tenant, connectionId, { ...tokens, endsInMs: HOUR });
++    return tokens.access;
++  };
++  /** Asks the vendor for a renewal although the token lives, as the hourly job does. */
++  const renew = (tenant: AdsTenant, connectionId: string, answer: TestReply = renewed()) => {
++    world.onToken = () => answer;
++    const features = [...Object.keys(ALL_ON), 'posts.core', 'connectors.core', 'connectors.oauth'];
++    return refreshConnection(tenant.db, tenant.actor, connectionId, { within: 7200, features });
++  };
++  const DEAD = reply(400, { error: 'invalid_grant' });
++  /** Runs once each, in this order, between an answer and its change; then nothing. */
++  const between = (...events: (() => Promise<unknown>)[]) => {
++    const left = [...events];
++    setPostSeamsForTests({
++      beforeAnswer: async () => {
++        await left.shift()?.();
++      },
++    });
++  };
++  const lists = () => world.api.filter((req) => /\/(accounts|organizationAcls)$/.test(req.path));
++  const tokensAsked = () => lists().map((req) => req.headers.authorization);
++  const grants = () => world.api.filter((req) => req.path.endsWith('/me/permissions')).length;
++
++  // ---------- found ----------
++
++  describe('found', () => {
++    it('lists each network of the sign-in with its own accounts, and stores nothing', async () => {
++      const t = await postTenant();
++      const { connectionId } = await signInTo(t, 'meta_social', null);
++      const [one, two, ig] = [newNumber(), newNumber(), newNumber()];
++      net.pages = [
++        page(one, { name: '\u202E', username: 'corner' }),
++        page(two, { tasks: [], name: '<i>A</i>' }, ig),
++      ];
++      const before = await rowsOf(t);
++      const answer = await found(t.db, { actor: t.actor, connectionId });
++      expect(answer).toEqual([
++        {
++          network: 'facebook',
++          why: null,
++          accounts: [
++            { externalId: one, name: '@corner', detail: '@corner', blocked: null },
++            { externalId: two, name: '<i>A</i>', detail: null, blocked: 'role_missing' },
++          ],
++        },
++        {
++          network: 'instagram',
++          why: null,
++          accounts: [
++            { externalId: ig, name: `${TITLE} ${ig}`, detail: `@u${ig}`, blocked: 'role_missing' },
++          ],
++        },
++      ]);
++      expect(await rowsOf(t)).toEqual(before);
++    });
++
++    it('a network that is off is not asked and says so', async () => {
++      const { connectionId } = await signInTo(a, 'meta_social', null);
++      net.pages = [page(newNumber(), {}, newNumber())];
++      staff.off = ['facebook'];
++      const [facebook, instagram] = await found(a.db, { actor: a.actor, connectionId });
++      expect(facebook).toEqual({ network: 'facebook', why: 'switched_off', accounts: [] });
++      expect(instagram?.accounts).toHaveLength(1);
++      expect(world.api).toHaveLength(1);
++    });
++
++    it('only for a sign-in of this company that posting can use', async () => {
++      const b = await postTenant();
++      const theirs = await signInTo(b, 'meta_social', null);
++      const other = await signInTo(a, 'google_ads', null);
++      for (const connectionId of [theirs.connectionId, other.connectionId, newId(), 'x']) {
++        const input = { actor: a.actor, connectionId };
++        await expect(found(a.db, input)).rejects.toThrow(PostNotFoundError);
++        await expect(adding(a, connectionId, 'facebook', '1')).rejects.toThrow(PostNotFoundError);
++      }
++      expect(world.api).toEqual([]);
++      expect(await alarmsOf(a.tenantId)).toEqual({});
++    });
++  });
++
++  // ---------- add ----------
++
++  describe('add', () => {
++    it('makes the channel of what the network lists now, with the words of that answer', async () => {
++      const { connectionId } = await signInTo(a, 'meta_social', null);
++      const [id, ig] = [newNumber(), newNumber()];
++      net.pages = [page(id, {}, ig)];
++      const start = Date.now();
++      const facebook = await adding(a, connectionId, 'facebook', id);
++      const instagram = await adding(a, connectionId, 'instagram', ig);
++      expect([facebook, instagram]).toMatchObject([
++        { kind: 'added', status: 'active', isNew: true },
++        { kind: 'added', status: 'active', isNew: true },
++      ]);
++      const [row] = (await channels(a, 'instagram')).filter((one) => one.external_id === ig);
++      expect(row).toMatchObject({
++        name: `${TITLE} ${ig}`,
++        parent_external_id: id,
++        connection_id: connectionId,
++        status: 'active',
++        version: 1,
++        automatic: false,
++        org_unit_ids: [],
++        created_by: a.actor.userId,
++        facts: NO_ACCOUNT_FACTS,
++      });
++      const [checked, due] = [row?.checked_at as Date, row?.check_due_at as Date];
++      expect(checked.getTime()).toBeGreaterThanOrEqual(start);
++      expect(due.getTime() - checked.getTime()).toBe(2 * HOUR);
++      expect(await adding(a, connectionId, 'instagram', ig)).toMatchObject({ isNew: false });
++    });
++
++    it('refuses, without a row, what the network does not list sign for sign', async () => {
++      const t = await postTenant();
++      const { connectionId } = await signInTo(t, 'linkedin_social', null);
++      useLinkedIn();
++      const [first, second] = [row('urn:li:organization:12ab'), row('x')];
++      net.lists = [{ items: [first], next: null }];
++      await found(t.db, { actor: t.actor, connectionId });
++      for (const id of [
++        '99',
++        ' urn:li:organization:12ab',
++        'urn:li:organization:12ab ',
++        'urn:li:organization:12AB',
++        'urn%3Ali%3Aorganization%3A12ab',
++        '',
++      ]) {
++        world.reset();
++        world.onApi = answerTo;
++        const answer = await adding(t, connectionId, 'linkedin', id);
++        expect(answer).toEqual({ kind: 'refused', reason: 'not_listed' });
++        expect(lists()).toHaveLength(1);
++      }
++      // It stood in the list that was shown, and is gone.
++      net.lists = [{ items: [second], next: null }];
++      expect(await adding(t, connectionId, 'linkedin', first.externalId)).toMatchObject({
++        reason: 'not_listed',
++      });
++      // It stands on the page that came, and another one is missing.
++      net.lists = [{ items: [first], next: '1' }, reply(500)];
++      expect(await adding(t, connectionId, 'linkedin', first.externalId)).toMatchObject({
++        reason: 'not_answered',
++      });
++      net.lists = [{ items: [row(first.externalId, { blocked: 'role_missing' })], next: null }];
++      expect(await adding(t, connectionId, 'linkedin', first.externalId)).toEqual({
++        kind: 'refused',
++        reason: 'blocked',
++        code: 'role_missing',
++      });
++      expect(await channels(t, 'linkedin')).toEqual([]);
++      expect(grants()).toBe(0);
++    });
++
++    it('refuses an account of the other network of the sign-in', async () => {
++      const t = await postTenant();
++      const { connectionId } = await signInTo(t, 'meta_social', null);
++      const [id, ig] = [newNumber(), newNumber()];
++      net.pages = [page(id, {}, ig)];
++      const refused = { kind: 'refused', reason: 'not_listed' };
++      expect(await adding(t, connectionId, 'facebook', ig)).toEqual(refused);
++      expect(await adding(t, connectionId, 'instagram', id)).toEqual(refused);
++      expect(lists()).toHaveLength(2);
++      expect([...(await channels(t, 'facebook')), ...(await channels(t, 'instagram'))]).toEqual([]);
++    });
++
++    it.each(['name', 'parentExternalId', 'facts'])('takes no %s from a caller', async (member) => {
++      const input = { actor: a.actor, connectionId: newId(), network: 'facebook', externalId: '1' };
++      await expect(add(a.db, { ...input, [member]: 'mine' } as never)).rejects.toThrow(TypeError);
++      expect(world.api).toEqual([]);
++    });
++
++    it('a place under two accounts is one channel, and keeps its parent', async () => {
++      const { connectionId, channelId, externalId } = await lostPlace(a);
++      net.places = { 'accounts/7': [place(externalId)], 'accounts/1': [place(externalId)] };
++      expect(await adding(a, connectionId, 'google_business', externalId)).toEqual({
++        kind: 'added',
++        channelId,
++        status: 'active',
++        isNew: false,
++      });
++      expect((await channelRow(a, channelId)).parent_external_id).toBe('accounts/1');
++      net.places = { 'accounts/7': [place(externalId)] };
++      await testing(a, channelId);
++      expect((await channelRow(a, channelId)).parent_external_id).toBe('accounts/7');
++      expect(grants()).toBe(0);
++    });
++
++    it('stores a name cut and clean, and writes it nowhere else', async () => {
++      const t = await postTenant();
++      const { connectionId } = await signInTo(t, 'meta_social', null);
++      const [id, bare, blank] = [newNumber(), newNumber(), newNumber()];
++      const long = `<b>${TITLE}\u202E${'x'.repeat(60_000)}`;
++      net.pages = [
++        page(id, { name: long }),
++        page(bare, { name: ' \u200F ', username: 'corner' }),
++        page(blank, { name: '' }),
++      ];
++      const ids: Record<string, string> = {};
++      for (const externalId of [id, bare, blank]) {
++        const answer = await adding(t, connectionId, 'facebook', externalId);
++        if (answer.kind !== 'added') throw new Error(answer.reason);
++        ids[externalId] = answer.channelId;
++      }
++      const nameNow = async (externalId: string) =>
++        (await channelRow(t, ids[externalId] ?? '')).name;
++      expect(await nameNow(id)).toBe(`<b>${TITLE}${'x'.repeat(200)}`.slice(0, 200));
++      expect(await nameNow(bare)).toBe('@corner');
++      expect(await nameNow(blank)).toBe(blank);
++      const { post_channels: rows, ...others } = await rowsOf(t);
++      expect(rows).toContain(TITLE);
++      expect(JSON.stringify(others)).not.toContain(TITLE);
++      // The network forgets the name: the channel keeps the one it has.
++      net.pages = [page(id, { name: '\u2066', username: 'other' })];
++      await testing(t, ids[id] ?? '');
++      expect(await nameNow(id)).toContain(TITLE);
++    });
++
++    it('brings a new connection to the old channel; a pause stays', async () => {
++      const lost = await lostPage(a);
++      const paused = await lostPage(a, 'paused');
++      net.pages = [page(lost.externalId), page(paused.externalId)];
++      await removeConnection(a.db, a.actor, paused.connectionId);
++      const { connectionId } = await signInTo(a, 'meta_social', null);
++      expect(await adding(a, connectionId, 'facebook', lost.externalId)).toMatchObject({
++        channelId: lost.channelId,
++        status: 'active',
++      });
++      expect(await adding(a, connectionId, 'facebook', paused.externalId)).toMatchObject({
++        channelId: paused.channelId,
++        status: 'paused',
++      });
++      expect(await channelRow(a, lost.channelId)).toMatchObject({
++        connection_id: connectionId,
++        status: 'active',
++        version: 2,
++      });
++      expect(await channelRow(a, paused.channelId)).toMatchObject({
++        connection_id: connectionId,
++        status: 'paused',
++        version: 1,
++      });
++    });
++
++    it('a removed channel comes back without its old promises, and with its branches', async () => {
++      const { connectionId, channelId, externalId } = await lostPage(a, 'removed');
++      const units = [newId(), newId()];
++      await changeChannel(
++        a,
++        channelId,
++        `automatic = true, consent_by = '${newId()}', consent_at = now(), consent_text_rev = 3,
++         comments = true, comments_wanted = true, error_code = 'account_missing',
++         org_unit_ids = '{${units.join(',')}}'`,
++      );
++      expect(await adding(a, connectionId, 'facebook', externalId)).toMatchObject({ channelId });
++      expect(await channelRow(a, channelId)).toMatchObject({
++        status: 'active',
++        automatic: false,
++        consent_by: null,
++        consent_at: null,
++        consent_text_rev: null,
++        comments: false,
++        comments_wanted: false,
++        error_code: null,
++        org_unit_ids: units,
++      });
++    });
++
++    it('leaves the promises of a channel that was only lost', async () => {
++      const { connectionId, channelId, externalId } = await lostPage(a);
++      await changeChannel(a, channelId, 'automatic = true, comments_wanted = true');
++      await adding(a, connectionId, 'facebook', externalId);
++      expect(await channelRow(a, channelId)).toMatchObject({
++        status: 'active',
++        automatic: true,
++        comments_wanted: true,
++      });
++    });
++  });
++
++  // ---------- the limit ----------
++
++  describe('the limit of channels', () => {
++    /** So many of `ids` are added at once; the words of the others. */
++    async function addAll(tenant: AdsTenant, ids: readonly string[]) {
++      const { connectionId } = await signInTo(tenant, 'meta_social', null);
++      net.pages = ids.map((id) => page(id));
++      return Promise.all(ids.map((id) => adding(tenant, connectionId, 'facebook', id)));
++    }
++    const newIds = (n: number) => Array.from({ length: n }, newNumber);
++    const count = (answers: Awaited<ReturnType<typeof addAll>>) =>
++      answers.filter((one) => one.kind === 'added').length;
++
++    it('ten without another value, also for eleven at once; a removed one makes room', async () => {
++      const t = await postTenant();
++      const answers = await addAll(t, newIds(11));
++      expect(count(answers)).toBe(10);
++      expect(answers).toContainEqual({ kind: 'refused', reason: 'channels_limit', limit: 10 });
++      const rows = await channels(t, 'facebook');
++      expect(rows).toHaveLength(10);
++      const gone = rows[0] as { id: string; external_id: string };
++      await turn(t, gone.id, 'removed');
++      expect(count(await addAll(t, newIds(1)))).toBe(1);
++      // The removed one would be the eleventh again; one that is there is not counted twice.
++      expect(count(await addAll(t, [gone.external_id]))).toBe(0);
++      expect(count(await addAll(t, [String(rows[1]?.external_id)]))).toBe(1);
++    }, 60_000);
++
++    it("staff's value for the company wins", async () => {
++      const t = await postTenant();
++      await setLimit(t, 3);
++      const answers = await addAll(t, newIds(5));
++      expect(count(answers)).toBe(3);
++      expect(answers).toContainEqual({ kind: 'refused', reason: 'channels_limit', limit: 3 });
++    });
++  });
++
++  // ---------- what Meta granted ----------
++
++  describe('the permissions at Meta', () => {
++    const without = (...names: string[]) => ALL_RIGHTS.filter((name) => !names.includes(name));
++    const REFUSED = reply(400, { error: { code: 100, message: TITLE } });
++    const MISSING = { kind: 'refused', reason: 'permission_missing' };
++
++    it.each(['meta_social', 'meta_ads'])(
++      'one that posting needs is missing, with %s',
++      async (key) => {
++        const lost = await lostPage(a);
++        const { connectionId } = await signInTo(a, key, null);
++        await changeChannel(a, lost.channelId, `connection_id = '${connectionId}'`);
++        net.rights = without('pages_manage_posts');
++        expect(await adding(a, connectionId, 'facebook', lost.externalId)).toEqual(MISSING);
++        expect(await wordsOf(a, lost.channelId)).toEqual({
++          [lost.channelId]: 'permission_missing',
++        });
++        expect(await statusOf(a, lost.channelId)).toBe('sign_in_again');
++        // One that only Instagram needs says nothing of Facebook.
++        net.rights = without('instagram_content_publish');
++        expect(await adding(a, connectionId, 'facebook', lost.externalId)).toMatchObject({
++          status: 'active',
++        });
++      },
++    );
++
++    it('one that is only wanted is noted once and refuses nothing', async () => {
++      const { connectionId, externalId } = await lostPage(a);
++      net.rights = without('business_management');
++      expect(await adding(a, connectionId, 'facebook', externalId)).toMatchObject({
++        kind: 'added',
++      });
++      expect(log.mock.calls).toEqual([
++        [
++          'posts.permission_absent',
++          {
++            tenantId: a.tenantId,
++            connectionId,
++            network: 'facebook',
++            missing: ['business_management'],
++          },
++        ],
++      ]);
++    });
++
++    it('a question Meta refuses: our own sign-in relies on the list, one of advertising does not', async () => {
++      const own = await lostPage(a);
++      net.rights = REFUSED;
++      expect(await adding(a, own.connectionId, 'facebook', own.externalId)).toMatchObject({
++        status: 'active',
++      });
++      expect(log.mock.calls.map((call: unknown[]) => call[0])).toEqual(['posts.granted_refused']);
++      net.pages = [page(own.externalId, { tasks: ['ANALYZE'] })];
++      expect(await adding(a, own.connectionId, 'facebook', own.externalId)).toMatchObject({
++        reason: 'blocked',
++        code: 'role_missing',
++      });
++      net.pages = [page(own.externalId)];
++      const ads = await signInTo(a, 'meta_ads', null);
++      expect(await adding(a, ads.connectionId, 'facebook', own.externalId)).toEqual(MISSING);
++    });
++
++    it('not answered: refused for now, and nothing is written', async () => {
++      const lost = await lostPage(a);
++      const before = await channelRow(a, lost.channelId);
++      net.rights = reply(500, { error: { code: 2 } });
++      const refused = { kind: 'refused', reason: 'not_answered' };
++      expect(await adding(a, lost.connectionId, 'facebook', lost.externalId)).toEqual(refused);
++      expect(await wordsOf(a, lost.channelId)).toEqual({ [lost.channelId]: 'not_answered' });
++      expect(await channelRow(a, lost.channelId)).toEqual(before);
++    });
++  });
++
++  // ---------- test ----------
++
++  describe('test', () => {
++    it('only a sign-in that reaches the page brings the channel back', async () => {
++      const one = await lostPage(a);
++      const two = await lostPage(a);
++      await changeChannel(a, two.channelId, `connection_id = '${one.connectionId}'`);
++      net.pages = [];
++      expect(await wordsOf(a, one.channelId)).toEqual({
++        [one.channelId]: 'not_listed',
++        [two.channelId]: 'not_listed',
++      });
++      expect(await statusOf(a, one.channelId)).toBe('sign_in_again');
++      net.pages = [page(two.externalId)];
++      expect(await wordsOf(a, one.channelId)).toEqual({
++        [one.channelId]: 'not_listed',
++        [two.channelId]: 'listed',
++      });
++      expect(await channelRow(a, one.channelId)).toMatchObject({
++        status: 'sign_in_again',
++        version: 1,
++      });
++      expect(await channelRow(a, two.channelId)).toMatchObject({ status: 'active', version: 2 });
++    });
++
++    it('asks Facebook and Instagram, whichever is tested, and one that is off holds up no other', async () => {
++      const lost = await lostPage(a);
++      const ig = newNumber();
++      net.pages = [page(lost.externalId, {}, ig)];
++      const profile = { network: 'instagram', externalId: ig } as const;
++      const other = await plantChannel(
++        a,
++        { ...profile, parentExternalId: lost.externalId },
++        lost.connectionId,
++        'sign_in_again',
++      );
++      const both = { [lost.channelId]: 'listed', [other]: 'listed' };
++      expect(await wordsOf(a, lost.channelId)).toEqual(both);
++      expect(await statusOf(a, other)).toBe('active');
++      await turn(a, lost.channelId);
++      await turn(a, other);
++      expect(await wordsOf(a, other)).toEqual(both);
++      expect(await statusOf(a, lost.channelId)).toBe('active');
++
++      await turn(a, lost.channelId);
++      await turn(a, other);
++      staff.off = ['facebook'];
++      expect(await wordsOf(a, lost.channelId)).toEqual({
++        [lost.channelId]: 'switched_off',
++        [other]: 'listed',
++      });
++      expect([await statusOf(a, lost.channelId), await statusOf(a, other)]).toEqual([
++        'sign_in_again',
++        'active',
++      ]);
++    });
++
++    it('changes the status of the lost one alone', async () => {
++      const lost = await lostPage(a);
++      const paused = await lostPage(a, 'paused');
++      const removed = await lostPage(a, 'removed');
++      for (const { channelId } of [paused, removed])
++        await changeChannel(a, channelId, `connection_id = '${lost.connectionId}'`);
++      net.pages = [lost, paused, removed].map(({ externalId }) => page(externalId));
++      const before = await channelRow(a, removed.channelId);
++      const answers = await testing(a, lost.channelId);
++      expect(Object.fromEntries(answers.map((one) => [one.channelId, one.status]))).toEqual({
++        [lost.channelId]: 'active',
++        [paused.channelId]: 'paused',
++        [removed.channelId]: 'removed',
++      });
++      expect(await channelRow(a, paused.channelId)).toMatchObject({ status: 'paused', version: 1 });
++      expect(await channelRow(a, removed.channelId)).toEqual(before);
++    });
++
++    it('a channel without a connection, and one of another company', async () => {
++      const lost = await lostPage(a);
++      await removeConnection(a.db, a.actor, lost.connectionId);
++      expect(await wordsOf(a, lost.channelId)).toEqual({ [lost.channelId]: 'sign_in_again' });
++      const b = await postTenant();
++      await expect(testing(b, lost.channelId)).rejects.toThrow(PostNotFoundError);
++      expect(world.api).toEqual([]);
++    });
++
++    it('without the feature of its network: the word, and no request', async () => {
++      const t = await postTenant();
++      const lost = await lostPage(t);
++      await overrideFeatures(t.tenantId, { 'posts.facebook': false });
++      expect(await wordsOf(t, lost.channelId)).toEqual({ [lost.channelId]: 'feature_off' });
++      expect(world.api).toEqual([]);
++    });
++  });
++
++  it('writes when the sign-in ends, after add and after test', async () => {
++    useLinkedIn();
++    const [refreshEnd, tokenEnd] = ['2099-12-01T00:00:00.000Z', '2099-02-01T00:00:00.000Z'];
++    const id = newNumber();
++    net.lists = [{ items: [row(id)], next: null }];
++    const { connectionId } = await signInTo(a, 'linkedin_social', HOUR);
++    const setEnds = (refresh: string | null) =>
++      setSignIn(
++        a,
++        connectionId,
++        `expires_at = '${tokenEnd}', refresh_ends_at = ${refresh === null ? 'null' : `'${refresh}'`}`,
++      );
++    await setEnds(refreshEnd);
++    const answer = await adding(a, connectionId, 'linkedin', id);
++    if (answer.kind !== 'added') throw new Error(answer.reason);
++    const endOf = async () =>
++      ((await channelRow(a, answer.channelId)).sign_in_ends_at as Date | null)?.toISOString();
++    expect(await endOf()).toBe(refreshEnd);
++    // It holds a refresh token whose end nobody named.
++    await setEnds(null);
++    await testing(a, answer.channelId);
++    expect(await endOf()).toBeUndefined();
++    // A sign-in without one.
++    await putTokens(a, connectionId, { access: mark('access').replace('é', 'e'), endsInMs: HOUR });
++    await setEnds(null);
++    await testing(a, answer.channelId);
++    expect(await endOf()).toBe(tokenEnd);
++    await adding(a, connectionId, 'linkedin', id);
++    expect(await endOf()).toBe(tokenEnd);
++
++    const google = await lostPlace(a);
++    await setSignIn(a, google.connectionId, `refresh_ends_at = '${refreshEnd}'`);
++    await testing(a, google.channelId);
++    const { sign_in_ends_at: end } = await channelRow(a, google.channelId);
++    expect((end as Date).toISOString()).toBe(refreshEnd);
++  });
++
++  // ---------- a renewal that was refused ----------
++
++  describe('a renewal that was refused while the token lives', () => {
++    it('no list undoes it; a new sign-in does', async () => {
++      const lost = await lostPlace(a);
++      const { connectionId, externalId, channelId } = lost;
++      await renew(a, connectionId, DEAD);
++      const before = await channelRow(a, channelId);
++      expect(await wordsOf(a, channelId)).toEqual({ [channelId]: 'sign_in_again' });
++      const refused = { kind: 'refused', reason: 'sign_in_again' };
++      const fresh = `locations/${newNumber()}`;
++      net.places = { 'accounts/1': [place(externalId), place(fresh)] };
++      expect(await adding(a, connectionId, 'google_business', externalId)).toEqual(refused);
++      expect(await adding(a, connectionId, 'google_business', fresh)).toEqual(refused);
++      expect(await channelRow(a, channelId)).toEqual(before);
++      expect((await channels(a, 'google_business')).map((one) => one.external_id)).not.toContain(
++        fresh,
++      );
++      await signInAnew(a, connectionId);
++      expect(await wordsOf(a, channelId)).toEqual({ [channelId]: 'listed' });
++      expect(await statusOf(a, channelId)).toBe('active');
++    });
++
++    it('one that is only paused is none', async () => {
++      const { connectionId, channelId } = await lostPlace(a);
++      await renew(a, connectionId, reply(401, { error: 'invalid_client' }));
++      const status = await readOAuthStatus(a.db, connectionId);
++      expect(status).toMatchObject({ refreshFailedAt: null, refreshTries: 1 });
++      await testing(a, channelId);
++      expect(await statusOf(a, channelId)).toBe('active');
++      const fresh = `locations/${newNumber()}`;
++      net.places = { 'accounts/1': [place(fresh)] };
++      expect(await adding(a, connectionId, 'google_business', fresh)).toMatchObject({
++        status: 'active',
++      });
++    });
++
++    it('a mark that heals by a renewal needs no new sign-in', async () => {
++      const { connectionId, channelId } = await lostPlace(a);
++      await setSignIn(
++        a,
++        connectionId,
++        `refresh_failed_at = now(), refresh_failed_code = 'oauth_refresh_refused', refresh_retry_at = now() - interval '1 minute'`,
++      );
++      const connectedAt = (await readOAuthStatus(a.db, connectionId))?.connectedAt;
++      const before = await channelRow(a, channelId);
++      expect(await wordsOf(a, channelId)).toEqual({ [channelId]: 'sign_in_again' });
++      expect(await channelRow(a, channelId)).toEqual(before);
++      expect(await renew(a, connectionId)).toEqual({ ok: true, refreshed: true });
++      await testing(a, channelId);
++      expect(await statusOf(a, channelId)).toBe('active');
++      expect((await readOAuthStatus(a.db, connectionId))?.connectedAt).toEqual(connectedAt);
++    });
++  });
++
++  // ---------- between the answer and the change ----------
++
++  describe('between the answer and the change', () => {
++    /** The name the first answer gives; it must stand in no row afterwards. */
++    const OLD = `${TITLE} of the first answer`;
++
++    /** Each event, and how many lists `test` and `add` ask for when it comes between. */
++    const EVENTS: [
++      name: string,
++      event: (connectionId: string, channelId: string) => Promise<unknown>,
++      word: string,
++      asked: number,
++    ][] = [
++      ['a refused renewal', (id) => renew(a, id, DEAD), 'sign_in_again', 1],
++      [
++        'the connection disabled',
++        (id) => updateConnection(a.db, a.actor, { id, expectedVersion: 1, status: 'disabled' }),
++        'sign_in_again',
++        1,
++      ],
++      ['the connection removed', (id) => removeConnection(a.db, a.actor, id), 'sign_in_again', 1],
++    ];
++
++    it.each(EVENTS)('%s: nothing of the old answer', async (_, event, word, asked) => {
++      const { connectionId, channelId, externalId } = await lostPlace(a);
++      const before = await channelRow(a, channelId);
++      net.places = { 'accounts/1': [place(externalId, { title: OLD })] };
++      between(() => event(connectionId, channelId));
++      expect(await wordsOf(a, channelId)).toEqual({ [channelId]: word });
++      expect(lists()).toHaveLength(asked);
++      expect(await channelRow(a, channelId)).toEqual(before);
++
++      // The same for `add`, where a sign-in is there at first.
++      const second = await signInTo(a, 'google_social', 50 * MINUTE);
++      between(() => event(second.connectionId, channelId));
++      expect(await adding(a, second.connectionId, 'google_business', externalId)).toEqual({
++        kind: 'refused',
++        reason: word,
++      });
++      expect(await channelRow(a, channelId)).toEqual(before);
++    });
++
++    it.each(EVENTS)(
++      '%s after the change: the answer stood, the next one does not',
++      async (_, event) => {
++        const { connectionId, channelId } = await lostPlace(a);
++        await testing(a, channelId);
++        expect(await statusOf(a, channelId)).toBe('active');
++        await event(connectionId, channelId);
++        await turn(a, channelId);
++        expect(await wordsOf(a, channelId)).toEqual({ [channelId]: 'sign_in_again' });
++        expect(await statusOf(a, channelId)).toBe('sign_in_again');
++      },
++    );
++
++    it("another person's sign-in: asked again with the new token, which decides", async () => {
++      const { connectionId, channelId, externalId } = await lostPlace(a);
++      const before = await channelRow(a, channelId);
++      let access = '';
++      net.places = { 'accounts/1': [place(externalId, { title: OLD })] };
++      between(async () => {
++        access = await signInAnew(a, connectionId);
++        net.places = {};
++      });
++      expect(await wordsOf(a, channelId)).toEqual({ [channelId]: 'not_listed' });
++      expect(tokensAsked()).toHaveLength(2);
++      expect(tokensAsked()[1]).toBe(`Bearer ${access}`);
++      const { status, name, facts } = await channelRow(a, channelId);
++      expect({ status, name, facts }).toEqual({
++        status: 'sign_in_again',
++        name: before.name,
++        facts: before.facts,
++      });
++
++      net.places = { 'accounts/1': [place(externalId)] };
++      between(async () => {
++        await signInAnew(a, connectionId);
++        net.places = {};
++      });
++      expect(await adding(a, connectionId, 'google_business', externalId)).toMatchObject({
++        reason: 'not_listed',
++      });
++      expect(await statusOf(a, channelId)).toBe('sign_in_again');
++    });
++
++    it('a sign-in after the change leaves it, and a second one in a row is no answer', async () => {
++      const { connectionId, channelId } = await lostPlace(a);
++      await testing(a, channelId);
++      await signInAnew(a, connectionId);
++      expect(await statusOf(a, channelId)).toBe('active');
++      await turn(a, channelId);
++      const before = await channelRow(a, channelId);
++      const again = () => signInAnew(a, connectionId);
++      between(again, again);
++      expect(await wordsOf(a, channelId)).toEqual({ [channelId]: 'not_answered' });
++      expect(await channelRow(a, channelId)).toEqual(before);
++    });
++
++    it('a mere renewal is the same person: written, without a second question', async () => {
++      const { connectionId, channelId } = await lostPlace(a);
++      between(() => renew(a, connectionId));
++      expect(await wordsOf(a, channelId)).toEqual({ [channelId]: 'listed' });
++      expect(lists()).toHaveLength(1);
++      expect(await statusOf(a, channelId)).toBe('active');
++    });
++
++    it('the channel moved to another connection: that one is asked', async () => {
++      const { channelId, externalId } = await lostPlace(a);
++      const other = await signInTo(a, 'google_social', HOUR);
++      net.places = { 'accounts/1': [place(externalId, { title: OLD })] };
++      between(async () => {
++        await changeChannel(a, channelId, `connection_id = '${other.connectionId}'`);
++        net.places = {};
++      });
++      expect(await wordsOf(a, channelId)).toEqual({ [channelId]: 'not_listed' });
++      expect(tokensAsked()[1]).toBe(`Bearer ${other.access}`);
++      expect(await channelRow(a, channelId)).toMatchObject({
++        status: 'sign_in_again',
++        name: 'A channel',
++        connection_id: other.connectionId,
++      });
++    });
++
++    it('the channel turned: only an answer asked after the turn makes it active', async () => {
++      const { channelId } = await lostPage(a, 'active');
++      between(() => turn(a, channelId));
++      expect(await wordsOf(a, channelId)).toEqual({ [channelId]: 'listed' });
++      expect(lists()).toHaveLength(2);
++      expect(await statusOf(a, channelId)).toBe('active');
++
++      world.reset();
++      world.onApi = answerTo;
++      between(
++        () => turn(a, channelId),
++        () => turn(a, channelId),
++      );
++      expect(await wordsOf(a, channelId)).toEqual({ [channelId]: 'not_answered' });
++      expect(lists()).toHaveLength(2);
++      expect(await channelRow(a, channelId)).toMatchObject({
++        status: 'sign_in_again',
++        // The words of the answer are written all the same.
++        name: expect.stringContaining(TITLE),
++      });
++    });
++
++    it('the same for add, which writes nothing of an answer that came too late', async () => {
++      const { channelId, connectionId, externalId } = await lostPage(a, 'active');
++      between(() => turn(a, channelId));
++      expect(await adding(a, connectionId, 'facebook', externalId)).toMatchObject({
++        status: 'active',
++      });
++      expect(lists()).toHaveLength(2);
++      await changeChannel(a, channelId, `name = 'A channel'`);
++      between(
++        () => turn(a, channelId),
++        () => turn(a, channelId),
++      );
++      expect(await adding(a, connectionId, 'facebook', externalId)).toMatchObject({
++        reason: 'not_answered',
++      });
++      expect(await channelRow(a, channelId)).toMatchObject({
++        status: 'sign_in_again',
++        name: 'A channel',
++      });
++
++      // Somebody else made the channel meanwhile.
++      const id = newNumber();
++      net.pages = [page(id)];
++      let planted = '';
++      const account = { network: 'facebook', externalId: id, parentExternalId: null } as const;
++      between(async () => {
++        planted = await plantChannel(a, account, connectionId, 'paused');
++      });
++      expect(await adding(a, connectionId, 'facebook', id)).toEqual({
++        kind: 'added',
++        channelId: planted,
++        status: 'paused',
++        isNew: false,
++      });
++    });
++
++    it('a save moves the channel, a look does not', async () => {
++      const { channelId } = await lostPage(a);
++      between(() => changeChannel(a, channelId, 'automatic = true, version = version + 1'));
++      expect(await wordsOf(a, channelId)).toEqual({ [channelId]: 'listed' });
++      expect(lists()).toHaveLength(2);
++      expect(await channelRow(a, channelId)).toMatchObject({ status: 'active', automatic: true });
++
++      await turn(a, channelId);
++      world.reset();
++      world.onApi = answerTo;
++      between(() => changeChannel(a, channelId, `name = 'Looked', checked_at = now()`));
++      await testing(a, channelId);
++      expect(lists()).toHaveLength(1);
++      expect(await statusOf(a, channelId)).toBe('active');
++    });
++
++    it('waits for a refusal that is being written, and heeds it', async () => {
++      const { connectionId, channelId } = await lostPlace(a);
++      await withConn('migrator', 'tenant', async (c) => {
++        await c.query('begin');
++        await c.query(`select set_config('app.tenant_id', $1, true)`, [a.tenantId]);
++        const [own] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
++        await c.query(
++          `update tenant.integration_oauth
++              set refresh_failed_at = now(), refresh_failed_code = 'oauth_invalid_grant'
++            where connection_id = $1::uuid`,
++          [connectionId],
++        );
++        const answer = wordsOf(a, channelId);
++        await vi.waitFor(
++          async () => {
++            const waiting = await c.query(
++              'select 1 from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))',
++              [own?.pid],
++            );
++            expect(waiting).toHaveLength(1);
++          },
++          { timeout: 20_000, interval: 25 },
++        );
++        await c.query('commit');
++        expect(await answer).toEqual({ [channelId]: 'sign_in_again' });
++      });
++      expect(await statusOf(a, channelId)).toBe('sign_in_again');
++    }, 30_000);
++
++    it('Facebook and Instagram crosswise, 50 times: nobody is in the way of the other', async () => {
++      const { connectionId } = await signInTo(a, 'meta_social', null);
++      const planted = await Promise.all(
++        (['facebook', 'instagram', 'facebook', 'instagram'] as const).map(async (network) => {
++          const externalId = newNumber();
++          const account = { network, externalId, parentExternalId: null };
++          const id = await plantChannel(a, account, connectionId, 'sign_in_again');
++          return { network, externalId, id };
++        }),
++      );
++      /** An answer that lists the channels of a network, asked right now. */
++      const answered = async (network: Network): Promise<Asked> => {
++        const theirs = planted.filter((one) => one.network === network);
++        const rows = await channels(a, network);
++        return {
++          connectionId,
++          network,
++          since: new Date(),
++          askedAt: new Date(),
++          before: rows
++            .filter((one) => theirs.some(({ id }) => id === one.id))
++            .map((one) => ({
++              id: String(one.id),
++              externalId: String(one.external_id),
++              status: one.status as 'active',
++              version: Number(one.version),
++            })),
++          why: null,
++          accounts: mergeAccounts(
++            network,
++            theirs.map(({ externalId }) => row(externalId, { network })),
++          ),
++          isRightMissing: false,
++        };
++      };
++      const write = async (network: Network) => {
++        const asked = await answered(network);
++        return commitAnswer(a.db, {
++          actor: a.actor,
++          action: 'posts.channel.test',
++          object: { kind: 'connection', id: connectionId },
++          apply: (tx) => writeAnswer(tx, asked, ['sign_in_again']),
++          audit: () => ({}),
++          events: () => [{ topic: 'posts.channel.tested', payload: { connectionId } }],
++        });
++      };
++      for (let round = 0; round < 50; round += 1) {
++        const [first, second] =
++          round % 2 === 0
++            ? (['facebook', 'instagram'] as const)
++            : (['instagram', 'facebook'] as const);
++        // A deadlock would reject one of them with 40P01.
++        const [one, two] = await Promise.all([
++          write(first),
++          write(second),
++          ...planted.map(({ id }) => turn(a, id)),
++        ]);
++        expect([one, two]).toEqual([{ done: expect.any(Array) }, { done: expect.any(Array) }]);
++      }
++    }, 60_000);
++  });
++});
+-- 
+2.43.0
+
