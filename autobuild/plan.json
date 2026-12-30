@@ -2020,10 +2020,14 @@
       ],
       "checks": [
         "node autobuild/steps/tui10-checks.mjs verified TUI10S17",
-        "node autobuild/steps/tui10-checks.mjs lines TUI10S17 'Browser seconds:' 'Repaired:' 'Rights changed:'",
+        "node autobuild/steps/tui10-checks.mjs lines TUI10S17 'Browser seconds:' 'Repaired:' 'Rights changed:' 'Shell:'",
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/blocks/test packages/builder/test apps/client/test packages/runtime/test/print.test.tsx packages/runtime/test/reports.test.tsx packages/runtime/test/render packages/server/test/print/starters.test.ts tools/seed",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/blocks/test packages/builder/test apps/client/test packages/runtime/test/print.test.tsx packages/runtime/test/reports.test.tsx packages/runtime/test/render packages/server/test/print/starters.test.ts packages/print/test tools/seed",
           "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tui10-checks.mjs shell TUI10S17",
+          "timeout_s": 600
         },
         "for k in KU10a KU10b KU10c; do grep -qE \"\\| *TUI10S17 *\\| *$k *\\|\" docs/KPI_LOG.md || { echo \"docs/KPI_LOG.md lacks the row of $k\"; exit 1; }; done",
         {
