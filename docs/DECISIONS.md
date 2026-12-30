@@ -15612,6 +15612,7 @@ A person from whom a field is hidden could publish a default, a rule or a role c
 - TIP8S02: the two functions stand in `client-role.allow.json` alone, not in `client-role.extras.json` too: the frozen list holds the functions of section 3 of `docs/contracts/tenancy.md`, the other one those that are not in it. `definer-rules.ts` is a set of rules without a list; both functions pass it.
 - TIP8S02: the migration sets no `lock_timeout` itself: the runner sets 5 s for every file and tries again (`packages/db/src/migrate.ts`), and no neighbour sets one.
 - TIP8S02: what the migration does to rows from before it is tested by running the file on tables of the old shape in a schema of the test's own, rolled back, since the test databases have no such row and altering the shared tables would make other files wait.
+- TIP8S02: (review, 30 December 2026) the wrapper `layer_versions` sends an id that is no uuid as null, so the function refuses it with `INVALID_PINS`: a text with a zero character or half a surrogate pair failed in the cast to jsonb before the function ran, with an error of PostgreSQL that repeats the text.
 
 ## TIMPS1S12 (25 December 2026)
 

@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T22:42:23Z",
   "runner": "01Mqro97LF9DHkkWMMnYEmSh",
   "lean": true,
-  "current": {
-    "id": "TIP8S02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "356593af508c4c6a12057025f08089c8eae1b235",
-    "issued": false,
-    "issued_at": "2026-12-30T10:10:33Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIP8S01": {
       "status": "done",
@@ -42,8 +33,12 @@
       "review": "applied"
     },
     "TIP8S02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T11:40:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIP8S05": {
       "status": "todo",
@@ -138,5 +133,6 @@
     "TIP8S19"
   ],
   "watchdog": "trig_01N8FakZHbvJKtYvYNVyQmmS",
-  "runner_started_at": "2026-12-29T22:42:25Z"
+  "runner_started_at": "2026-12-29T22:42:25Z",
+  "reason": "between S02 and S05: main merged"
 }

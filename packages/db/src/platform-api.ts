@@ -454,6 +454,9 @@ const layerOf = (r: Row): LayerVersion => ({
   pack: r.pack as JsonObject | null,
 });
 
+/** A uuid as `layer_versions` takes it (migration 4800), in either case. */
+const PIN_ID = /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
 /** One pin as a key; the database answers a uuid in lower case, however it was asked for. */
 const pinKey = (templateId: string, version: number): string =>
   `${templateId.toLowerCase()}:${version}`;
@@ -703,14 +706,21 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       return r ? templateOf(r) : null;
     },
     async layer_versions(pins) {
+      // An id that is no uuid goes as null, which the function refuses (INVALID_PINS). As text it could
+      // fail in the cast to jsonb already (a zero character, half a surrogate pair), before the
+      // function runs, and PostgreSQL's error of that cast repeats the text.
+      const asked = pins.map(({ templateId, version }) => ({
+        templateId: PIN_ID.test(templateId) ? templateId : null,
+        version,
+      }));
       const list = await rows('select * from platform_api.layer_versions($1::text::jsonb)', [
-        jsonText(pins.map(({ templateId, version }) => ({ templateId, version }))),
+        jsonText(asked),
       ]);
       const found = new Map(
         list.map(layerOf).map((layer) => [pinKey(layer.templateId, layer.version), layer]),
       );
-      const asked = new Set(pins.map((pin) => pinKey(pin.templateId, pin.version)));
-      return [...asked].flatMap((key) => found.get(key) ?? []);
+      const order = new Set(pins.map((pin) => pinKey(pin.templateId, pin.version)));
+      return [...order].flatMap((key) => found.get(key) ?? []);
     },
     async latest_layer(key) {
       const r = await first('select * from platform_api.latest_layer($1::text)', [key]);

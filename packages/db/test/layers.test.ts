@@ -227,6 +227,18 @@ describe('platform_api.layer_versions', () => {
     expect(await refusals(raw)).toEqual(raw.map(() => REFUSED));
   });
 
+  it('layer_versions: an id no JSON text of the database can hold is refused with the same fixed text', async () => {
+    for (const id of ['secret\u0000text', 'secret\ud800text', 'secret-text']) {
+      const error = await api.layer_versions([pin(fx.base), pin(id)]).then(
+        () => 'resolved',
+        (e: unknown) => e,
+      );
+      expect(error).toBeInstanceOf(PlatformApiError);
+      expect((error as PlatformApiError).code).toBe('INVALID_PINS');
+      expect(JSON.stringify([String(error), error])).not.toContain('secret');
+    }
+  });
+
   it('layer_versions: the answer has the order asked for', async () => {
     const pins = [
       pin(fx.pack),
