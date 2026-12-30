@@ -1,23 +1,18 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T22:16:38Z",
   "runner": "01Mqro963Z2RUtXHcKLGBV13",
   "lean": true,
-  "current": {
-    "id": "TIMPU3S01",
-    "phase": "review",
-    "attempt": 2,
-    "base": "28de29ae3ae0b57325d19c24c50b0363115452dc",
-    "issued": false,
-    "issued_at": "2026-12-30T02:51:54Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPU3S01": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T05:23:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPU3S03A": {
       "status": "todo",
@@ -60,12 +55,5 @@
   ],
   "watchdog": "trig_01F7EjFTHh3HbzWCqCzZo63B",
   "runner_started_at": "2026-12-29T22:16:41Z",
-  "last_failure": {
-    "id": "TIMPU3S01",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"f=.tmp/timpu3s01-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU3S01: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done\" exited with code 1 (twice in a row). Last output:\n.tmp/timpu3s01-verify.log is missing: no full verify was run",
-    "log": "autobuild/logs/TIMPU3S01.build.1.log",
-    "at": "2026-12-30T02:51:45Z"
-  }
+  "reason": "repair commit between two steps"
 }
