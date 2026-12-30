@@ -86,15 +86,90 @@ index 0000000000..7476837812
 +
 +Existing code searched (rule 14): none; the step is platform-specific.
 +NOT FROM BLOCKS: no screen in this step.
+diff --git a/autobuild/reports/T16CS09.review.md b/autobuild/reports/T16CS09.review.md
+new file mode 100644
+index 0000000000..95be309058
+--- /dev/null
++++ b/autobuild/reports/T16CS09.review.md
+@@ -0,0 +1,69 @@
++# T16CS09 review: reorder levels
++
++Verdict: sound after two repairs in `packages/server/src/inventory/reorder.ts`. No wrong level was found in any order of commits; two small gaps stay open (below).
++
++## Found and changed
++
++1. **SHOULD, fixed: the job ran on the wrong queue.** `inventory.reorder.sync` takes `record.*` and stood on `interactive`, which design part 2 (2.5) gives to what a person waits for (mail, inbox messages, notifications); reactions to
++   record events run on `automation`. It was the only `record.*` job on `interactive`. Each record event of every workspace makes one run, also without the feature (it ends `skipped`). Measured with 300 lines and this job alone, `fsync=off`:
++   a receipt 1,202 runs in 11.8 s, a transfer into new balances 1,802 in 15.0 s, a second transfer 1,502 in 11.2 s; so 7 to 10 ms a run. A transfer of 1,000 lines makes about 6,000 runs, some 50 s of work, two at a time for one
++   workspace, before its next mail. Now `automation`. **This departs from the brief and from design part 16, which name `interactive`**; the reason is in `docs/DECISIONS.md`. A posting writes its levels itself and waits for nothing.
++   The price: after a large posting a *changed rule* reaches its balance later, behind the workflows and formulas of that workspace, one run at a time. Test added: no `record.*` job of the server is on `interactive`.
++2. **MINOR, fixed: `syncReorder` could leave balances out in silence.** It reads at most 1,000 crossed balances of its warehouses and products and does not page. The job gives it two pairs, so nothing was wrong today, but it is exported and
++   told its callers to give all pairs in one call. More than 30 pairs are now refused. Test added.
++3. **Missing test, added:** nothing proved that a *posting* reads the rules after it has the balance locks. With the read moved before them, a posting that waited would write back a minimum the job had already removed, and nothing would
++   correct it before the next posting. The code was right; the case "a posting that waited reads them after the wait too" now fails with that fault.
++
++`docs/ARCHITECTURE.md` names the new queue; two lines were added to `docs/DECISIONS.md`.
++
++## Open, not changed
++
++- **MINOR:** a rule that is moved and then deleted before the job of the move ran leaves the old balance with its old minimum until its next posting or the next change of a rule of that pair. The store shows no history of a deleted record; a repair
++  needs a reader in `packages/records`, which the step may not change. With the queue `automation` the time in which this can happen is longer after a large posting.
++- **MINOR:** rules that change while `inventory.core` is off are not caught up when it is switched on. The next posting or rule change of the pair sets the levels.
++- **Load:** one run for each record event cannot be avoided inside this step: a subscription knows topics, not record types. A filter by type in the dispatcher (`packages/jobs`) would spare it for this job, `workflows.trigger` and `formula.recompute` alike.
++
++## What was asked, and the answer
++
++- **Does it start itself?** No. It writes `record.updated` of balances and takes only `record.created` of them; it makes none. A run that finds all right rolls back, with no event and no audit row.
++- **Orders of a rule and a posting.** Both hold the balance's lock and read the rules after it, in a statement of its own. A rule committed later has a job that waits for the lock. A first posting's balance, which nobody sees, is covered by its `record.created`.
++- **Deleted, moved, restored.** The row is read as it is now, deleted too; the old pair comes from the history, stepped back to the event's version. The store has no restore; the job would take such an event as one of the rule. Switched off: see open points.
++- **Two tenants.** The tenant comes from the queue data; every read is inside `c.tx` of that tenant. The isolation entry holds B's and C's rules that name A's pair.
++- **Lock order.** One statement, id order, as the posting locks stored balances; nothing of a posting is locked afterwards.
++- **Audit and event.** One audit row of ids and versions a change, one `record.updated` for each balance written. Workflows and webhooks on balances see only real changes; a posting puts the levels in the update it writes anyway.
++- **No feature or closed.** The runner skips both before the handler. An unpaid account goes on (`records`), which fits: it only keeps a derived value true.
++- **What it reads as the system** reaches nobody: no answer, ids only in audit and events. `permissions.md` 6.1 and 6.2, joined by hand, agree with each other, with the allow list (twelve entries) and with the code; the text on `post.ts` and `reverse.ts` is whole.
++- **`minimumsFor` in a posting:** one statement for each 1,000 rules, whatever the number of lines.
++- **The assistant's entry** answers as the job acts, by the features of now; its cases cover on, off, another tenant and a schema without stock.
++
++## Frozen files changed by the step
++
++The review changed none of them.
++- `docs/contracts/permissions.md`
++- `packages/permissions/test/contract/system-importers.allow.json`
++- `packages/permissions/test/contract/system-importers.test.ts` (it spells the list out, so a third CONTRACT line is right)
++
++No file was copied from elsewhere; `THIRD_PARTY.md` needs no row.
++
++## What I ran
++
++All with the namespace database, `--maxWorkers=1`.
++- `pnpm test packages/server/test/inventory packages/server/test/isolation/jobs.test.ts packages/server/test/assistant/reactions.test.ts packages/server/test/jobs/accounts.test.ts`: exit 0, 10 files, 441 passed (after repairs 1 and 2; the case of point 3 came after it).
++- `reorder.test.ts` with that case: 29 passed.
++- `packages/server/test/jobs/registry.test.ts`: 6 passed.
++- `ERP_CONTRACT=1 pnpm test packages/permissions/test/contract`: 6 files, 831 passed.
++- `node tools/checks/frozen.mjs`: exit 0, 54 files match.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each, on the final code.
++- A measuring test of the load (removed again).
++- Six planted faults, one at a time against `reorder.test.ts`, each caught and taken out: the queue; no limit of pairs; a deleted rule not read; the posting reading the rules before the locks; the old pair by the values of now; updates of balances taken.
++
++No test failed on time. No full `pnpm verify` was run; product code changed, so the orchestrator's has to run on this content.
++
++## What I read
++
++- `autobuild/steps/T16CS09.md`, `autobuild/reports/T16CS09.md`, the whole diff; `docs/design/part-16.md` D16 and 4, `docs/design/part-02.md` 2.4 to 2.7, `docs/HOWTO.md` (jobs, events), `docs/ARCHITECTURE.md` 20.4
++- `packages/server/src/inventory/{reorder,events}.ts`, the locking and writing parts of `post.ts`
++- `packages/server/src/jobs/{formula-recompute,workflows-trigger}.ts` (the latter in part), `packages/server/src/assistant/reactions.ts` (in part)
++- `packages/records/src/store/documents.ts` (`readSystemRows`, `writeSystemRows`, the notes of the locks), the events of `store/write.ts`
++- `packages/jobs/src/{dispatch,run,account,testing}.ts` (the last three in part), the queue settings and worker loops of `packages/db/src/queue.ts`
++- `packages/server/test/inventory/reorder.test.ts`, `packages/server/test/isolation-jobs/inventory.ts`, the new cases of `reactions.test.ts`
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 4b7e0976ca..91597e8430 100644
+index 4b7e0976ca..8b74038310 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -13521,6 +13521,8 @@ Lock order, everywhere: the document (`lockDocument`), then its lines, all in id
  
  Rows by key (T16CS01b): `lockSystemRowsByKey` answers the live row of each of up to 2,000 keys (its own limit, both balances of a transfer of 1,000 products; every other list stays at 1,000) the registry declares (`keys`; a stock balance by warehouse and product), locked, and makes the missing ones, in a number of statements that does not grow with the keys; `lockSystemRowByKey` is the same for one key. The stored rows are locked by one statement in id order, the order of the index fill and the recalculation; the missing ones are inserted by one more in the order of their key, `on conflict do nothing`. When an insert finds a key taken, a savepoint gives every lock back and it starts again, so two changes at once get one row and never a deadlock. `created` tells the caller to emit `record.created`. `readSystemRows` reads rows of any registered table by equal column values, without a policy, 1,000 at a time in id order (`after`). In the lock order rows by key stand after the company and before the number counter, and a change names all it needs in one call. A type whose rows are written once (`history: false`) is refused by `writeSystemColumns`, `writeSystemRows`, `replaceSystemRows`, `readChildren` and `forUpdate`: the app roles hold no `UPDATE` there, so even a lock would fail. The number fill leaves such rows too, and counts those without a number in `unnumbered`.
  
-+Reorder levels (T16CS09, `packages/server/src/inventory/reorder.ts`): every stock balance carries `min_quantity`, the highest minimum of the live `stock_reorder` rules of its warehouse and product, and `below_minimum`. A posting or reversal writes both for the balances it touches; the job `inventory.reorder.sync` (queue `interactive`, `inventory.core`, `record.*`, account `records`) does it when a rule is created, changed, moved or deleted, and when a balance is created, because a rule saved while the first posting of its pair was open found none. Both read the rules (`minimumsFor`) under the lock of the balance; the job locks the balances of the new and the old pair by one statement in id order, makes none and emits `record.updated` for each it wrote. The old pair comes from the rule's history; when that is gone, or the rule is deleted by then, the old balance is right again with its next posting.
++Reorder levels (T16CS09, `packages/server/src/inventory/reorder.ts`): every stock balance carries `min_quantity`, the highest minimum of the live `stock_reorder` rules of its warehouse and product, and `below_minimum`. A posting or reversal writes both for the balances it touches; the job `inventory.reorder.sync` (queue `automation`, where the reactions to record events run, `inventory.core`, `record.*`, account `records`) does it when a rule is created, changed, moved or deleted, and when a balance is created, because a rule saved while the first posting of its pair was open found none. Both read the rules (`minimumsFor`) under the lock of the balance; the job locks the balances of the new and the old pair by one statement in id order, makes none and emits `record.updated` for each it wrote. The old pair comes from the rule's history; when that is gone, or the rule is deleted by then, the old balance is right again with its next posting.
 +
  `countPostedDocuments(tx)` of `@erp/records` counts the posted and reversed documents of a tenant over every document table; `anyPostedDocuments(tx)` says whether there is one. The automatic deletion of an account asks the second (section 13, "Financial documents"). Every deletion writes the documents of all document tables to the ops store before it removes anything (`packages/server-admin/src/lifecycle/documents.ts`, by the registry), and compares their number and versions, and the number of stored files, in the transaction that ends the tenant's writes: unequal, that closing is undone and they are written anew. `RETAINED_ON_DELETION` needs no entry for them. `tenants.delete` tells staff the number and asks them to confirm it.
  
@@ -108,10 +183,10 @@ index 4b7e0976ca..91597e8430 100644
  | `workflows` | `jobs/workflows-trigger.ts` | a record trigger, or an open run that may read the type |
  
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 88f1c3e772..d2f8ddef7c 100644
+index 88f1c3e772..b1bcbf321c 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18965,3 +18965,14 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -18965,3 +18965,16 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS08: the audit row of a reversal is one, at the original: `{ typeId, version, changes, reversalId }`. `reversalId` is an id and no value, so it stays for every reader of the original, as every other member beside `changes` does.
  - CONTRACT 2026-12-30 | file: `docs/contracts/permissions.md` | sha256: 1101a373c791520d150c9453c5fb873ed49fb06b57ee78280ede5f6d9fd039c7 | clause: permissions.md §6.2 | reason: the review of T16CS08 found the clause silent on what the new importer asks and on `postGivenInChange`, which asks no right and no product, so that its words on `post.ts` no longer held alone; it now says both | review: autobuild/reports/T16CS08.review.md
  - T16CS08 (review): a move that was reversed keeps its source in the unique index of migration 1601 (one move per record, its reversal apart), so no second move can be created for that source: `already_exists`. A test says so. Whether a purchase receipt or an invoice may get a new move after a reversal is for the steps that set a source (T16I, part 17); it needs a migration.
@@ -126,6 +201,8 @@ index 88f1c3e772..d2f8ddef7c 100644
 +- T16CS09: the old pair is read with the `history` of the record store, as the system, not from its table. The store shows no history of a deleted record, so when a rule is moved and then deleted before the job of the move ran, the balance it left keeps the old level until its next posting, as when the version is gone.
 +- T16CS09: the reaction `inventory.reorder` asks for the features the plan gives the workspace now, not for those of the request: these are older and cut by the billing state, while the runner asks a job with `account: 'records'` for the ones of the plan (docs/HOWTO.md, "Tell the assistant that something reacts to a save", point 6).
 +- T16CS09: a rule that changes while `inventory.core` is off is not caught up when it is switched on again; the next posting of the pair, or the next change of a rule of it, sets the levels.
++- T16CS09 (review): `inventory.reorder.sync` runs on the queue `automation`, not on `interactive` as the brief and design part 16 say. Design part 2 (2.5) gives `interactive` to what a person waits for and `automation` to the reactions to record events, where `workflows.trigger` and `formula.recompute` already run; no other job on `record.*` was on `interactive`. Every record event of every workspace makes a run of this job, so after a posting of 1,000 lines about 6,000 runs would have stood before the mail and the inbox messages of that workspace. The levels a posting writes do not wait for the job; only a changed rule does.
++- T16CS09 (review): `syncReorder` refuses more than 30 pairs in one call: it finds the balances by their warehouses and their products, and with more pairs the crossed ones could pass the 1,000 rows of one read and leave balances out in silence. The job names two at most.
 diff --git a/docs/contracts/permissions.md b/docs/contracts/permissions.md
 index b8abe1ba1f..501c2d0a49 100644
 --- a/docs/contracts/permissions.md
@@ -226,10 +303,10 @@ index 7b290dac23..5312198ef8 100644
    };
 diff --git a/packages/server/src/inventory/reorder.ts b/packages/server/src/inventory/reorder.ts
 new file mode 100644
-index 0000000000..b7c7fdb75a
+index 0000000000..92b254f529
 --- /dev/null
 +++ b/packages/server/src/inventory/reorder.ts
-@@ -0,0 +1,322 @@
+@@ -0,0 +1,331 @@
 +// The reorder levels on the balances (docs/design/part-16.md D16). A tenant's reorder rules are
 +// records of its users: a warehouse, a product, a minimum. Every balance carries the highest minimum
 +// of the live rules of its pair, and whether less than that is on hand. A posting writes both for
@@ -270,6 +347,8 @@ index 0000000000..b7c7fdb75a
 +export const REORDER_SYNC_JOB = 'inventory.reorder.sync';
 +/** The most rows one call of `readSystemRows` answers. */
 +const PAGE = 1_000;
++/** The most pairs one `syncReorder` takes: 30 warehouses and 30 products still cross in one page. */
++const SYNC_PAIRS_MAX = 30;
 +const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 +
 +/** A product in a warehouse, by their ids. */
@@ -335,13 +414,17 @@ index 0000000000..b7c7fdb75a
 + *
 + * All pairs of a change go in ONE call, whatever their order, and before anything else is locked:
 + * the balances are locked by one statement (the head of this file). When two pairs share neither
-+ * warehouse nor product, that statement also locks the balances of the two crossed ones.
++ * warehouse nor product, that statement also locks the balances of the two crossed ones. More than
++ * 30 pairs are refused, for the statement could then leave balances out without a word.
 + */
 +export async function syncReorder(
 +  c: SystemCtx,
 +  pairs: readonly StockPair[],
 +): Promise<OutboxEvent[]> {
 +  if (pairs.length === 0) return [];
++  if (pairs.length > SYNC_PAIRS_MAX) {
++    throw new Error(`inventory: more than ${SYNC_PAIRS_MAX} pairs in one reorder sync`);
++  }
 +  const types = installedTypes(c.schema);
 +  const f = fields(types);
 +  const { warehouses, products } = sidesOf(pairs);
@@ -544,7 +627,10 @@ index 0000000000..b7c7fdb75a
 +  if (jobByName(REORDER_SYNC_JOB)) return;
 +  const job = defineJob({
 +    name: REORDER_SYNC_JOB,
-+    queue: 'interactive',
++    // Where the reactions to record events run. Every record event of every workspace makes a run of
++    // this job, about 6,000 for a transfer of 1,000 lines: on `interactive` the mail and the messages
++    // of that workspace would wait behind them.
++    queue: 'automation',
 +    feature: 'inventory.core',
 +    // It keeps a value true that follows from what is stored, and reaches nobody.
 +    account: 'records',
@@ -633,10 +719,10 @@ index 5bb4d39044..ed46dea801 100644
      const deals = roleWith('deals', { [DEAL]: { read: { allow: true } } });
 diff --git a/packages/server/test/inventory/reorder.test.ts b/packages/server/test/inventory/reorder.test.ts
 new file mode 100644
-index 0000000000..03725e9170
+index 0000000000..a95b29a341
 --- /dev/null
 +++ b/packages/server/test/inventory/reorder.test.ts
-@@ -0,0 +1,710 @@
+@@ -0,0 +1,749 @@
 +// The reorder levels on the balances (`src/inventory/reorder.ts`, docs/design/part-16.md D16): what a
 +// posting and a reversal write of them, what the job `inventory.reorder.sync` makes of every change
 +// of a rule, and that the two together miss none, whichever of a rule and a posting comes first; the
@@ -649,7 +735,7 @@ index 0000000000..03725e9170
 +import { commitChange, type JsonObject, type OutboxEvent } from '@erp/db';
 +import { newId } from '@erp/db/id';
 +import { withConn } from '@erp/db/testing';
-+import type { JobContext } from '@erp/jobs';
++import { type JobContext, jobByName, subscribersOf } from '@erp/jobs';
 +import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 +import type { Values } from '@erp/records';
 +import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -1194,6 +1280,26 @@ index 0000000000..03725e9170
 +    await runJobs();
 +  });
 +
++  it('a posting that waited reads them after the wait too: it does not undo what the job wrote', async () => {
++    const product = await stocked();
++    const rule = await addRule(product, 50);
++    await runJobs();
++    const issue = await addDraft(w, { kind: 'issue' }, [line(product, '4')]);
++    let posting: Promise<unknown> = Promise.resolve();
++    // As the job of the deleted rule does it, while the posting waits for the balance.
++    await inChange(async (c) => {
++      const events = await syncReorder(c, [{ warehouse: w.north, product }]);
++      expect(events).toEqual([]);
++      posting = postDraft(w, issue);
++      posting.catch(() => {});
++      await blockedBy(await pidOf(c));
++      await remove(rule);
++      return syncReorder(c, [{ warehouse: w.north, product }]);
++    });
++    await posting;
++    expect(await level(product)).toEqual([null, false]);
++  });
++
 +  it('the balances of two pairs are locked at once in the order of their ids, whatever the order given', async () => {
 +    const products = [await stocked(), await stocked()] as const;
 +    const ids = [await balanceId(products[0]), await balanceId(products[1])];
@@ -1213,6 +1319,13 @@ index 0000000000..03725e9170
 +      });
 +      await sync;
 +    }
++  });
++
++  it('more pairs than one statement surely finds are refused, not cut', async () => {
++    const pairs = (count: number) =>
++      Array.from({ length: count }, () => ({ warehouse: newId(), product: newId() }));
++    await expect(syncPairs(pairs(31))).rejects.toThrow(/more than 30 pairs/);
++    await syncPairs(pairs(30));
 +  });
 +
 +  it('many of both at once all go through, and every level is right', async () => {
@@ -1303,6 +1416,18 @@ index 0000000000..03725e9170
 +    expect(await runJobs()).toEqual(['done', 'done']);
 +    expect(await level(product)).toEqual([20, true]);
 +  }, 60_000);
++
++  it('runs with the reactions to record events, not where a person waits for a mail', () => {
++    resetJobs();
++    registerServerJobs();
++    expect(jobByName(REORDER_SYNC_JOB)?.queue).toBe('automation');
++    // One posting of 1,000 lines writes some 6,000 record events, each one run of each of these.
++    for (const topic of ['record.created', 'record.updated', 'record.deleted']) {
++      const jobs = subscribersOf(topic);
++      expect(jobs.map((job) => job.name)).toContain(REORDER_SYNC_JOB);
++      expect(jobs.filter((job) => job.queue === 'interactive')).toEqual([]);
++    }
++  });
 +
 +  it('writes nothing while the feature is off', async () => {
 +    const product = await stocked();
