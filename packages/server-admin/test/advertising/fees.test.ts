@@ -61,12 +61,12 @@ const staffAudit = (target: string) =>
   );
 
 beforeAll(async () => {
-  owner = await signInStaff('owner');
-  support = await signInStaff('support');
-  // The list is asked for it below; on a fresh database no other file may have added it yet.
+  // The list is compared with it, and a new test database has no plan yet.
   await sql(
     `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
   );
+  owner = await signInStaff('owner');
+  support = await signInStaff('support');
 });
 afterAll(async () => {
   await sql('delete from platform.ads_fees where plan_key = any($1::text[])', [plans]);

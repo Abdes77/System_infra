@@ -1,0 +1,23 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/videos?action=initializeUpload",
+    "headers": {
+      "linkedin-version": "202611",
+      "x-restli-protocol-version": "2.0.0",
+      "content-type": "application/json"
+    },
+    "body": {
+      "initializeUploadRequest": {
+        "owner": "urn:li:organization:1000001",
+        "fileSizeBytes": 1055736,
+        "uploadCaptions": false,
+        "uploadThumbnail": false
+      }
+    }
+  }
+}

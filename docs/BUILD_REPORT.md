@@ -9837,4 +9837,55 @@ before the release; no new variable, no online step, no start-up check. The work
 for a tenant without advertising money). Before `advertising.funds` is switched on: the fee (TADY-1), the webhook
 events (TADY-2) and the run in Stripe's test mode (TADY-6) of `docs/HUMAN_TODO.md`.
 
+## Final build, track TPO11
+
+Posting on a company's channels, part 58: the wire for LinkedIn. `packages/posts-wire-linkedin` turns a post of an
+organisation (words, pictures, a link, a video) into requests to LinkedIn's API and reads the answers, with look,
+change, removal, comments, names, figures and accounts; `packages/linkedin-restli` hands it LinkedIn's way of writing
+addresses (`docs/ARCHITECTURE.md`, "Posts on channels: the wire for LinkedIn"; `docs/HOWTO.md` for a new API version;
+the facts in `docs/research/posting-linkedin.md`; the live tool `tools/posts/live-linkedin.mjs`, written and not run).
+Nothing changes for people using the app: the package is used by nothing yet. No migration, no feature key, no
+procedure, no job, no screen. No file was copied and no outside package added.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TPO11S01a, TPO11S01b | The facts of LinkedIn's pages, the errors, the questions for the live check | done | not run, documents only |
+| TPO11S02a | The packages, requests and reading | done | exit 0, 4204 s (the builder) |
+| TPO11S02b | The run over recorded answers | done | exit 0, 4074 s |
+| TPO11S03 | Errors | done | exit 0, 3173 s |
+| TPO11S14 | Accounts, figures, whose account a request names | done | exit 0, 3142 s |
+| TPO11S05 | Words, a link with our own picture, pictures | done | exit 0, 3230 s |
+| TPO11S06 | Video in parts | done | exit 0, 3569 s |
+| TPO11S07 | Look, change, delete; the wire exists | done | exit 0, 3294 s |
+| TPO11S15 | Comments, notices, answers, names | done | exit 0, 3859 s |
+| TPO11S10 | The whole wire | done | exit 0, 3219 s |
+| TPO11S12a | A small LinkedIn before the pretended network, the shared cases | done | exit 0, 3186 s |
+| TPO11S12b | Histories: faults, kills, unreadable refusals | done | exit 0, 5518 s |
+| TPO11S11b | The live tool (the briefs S11a and S11b as one step) | done | exit 0, 6193 s |
+| TPO11S13 | These documents and the acceptance | done | exit 0, 4792 s (168,000 tests, on main 5656e4d24a); again after the archive, 4884 s (168,064 tests, on main c504fa1d67); browser suites 262 of 262 |
+
+The commits of the runs are in `autobuild/handoff/TPO11/runs.md`.
+
+| Command (TPO11S13) | Result |
+| --- | --- |
+| `pnpm test packages/posts-wire-linkedin` | exit 0: 25 files, 5,794 tests |
+| `pnpm test packages/ads-wire-linkedin` | exit 0: 33 files, 2,137 tests |
+| `node autobuild/archive/TPO11/steps/tpo11-checks.mjs kpi --record` | exit 0: 30 of 30 |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| TPO11-K1: every request and the notice against a recorded answer | 100 % | 30 of 30 (100 %) | target met; LinkedIn was not called |
+
+Not verified:
+
+- **LinkedIn's interface was never called.** The answers are made from its pages. Of the 29 requests 19 have their shape
+  shown by a page, and the notice too; 10 wait for the live check (`accounts.facts`, `image.upload`, `notices.list`,
+  `figures.ugc`, `figures.both`, `comments.list`, `comments.under`, `comments.one`, `comments.answer`, `names.people`).
+  Open are 43 questions of the live tool and 16 by hand (`docs/research/posting-linkedin.md`, "For the live check";
+  `docs/HUMAN_TODO.md`, 12.TPO-8).
+- LinkedIn's approval of our application (12.TPO-2) and its answers in writing (12.TPO-3) are not there.
+- The wire sends nothing by itself; the gate that fills the token and keeps upload addresses sealed is track TPO1's.
+
+Deploy: nothing.
+
 Frozen clauses changed: none.
