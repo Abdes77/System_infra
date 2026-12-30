@@ -111,7 +111,7 @@ create table tenant.rt_purchase_order_line (
   primary key (tenant_id, id),
   constraint rt_purchase_order_line_version_min check (version >= 1),
   constraint rt_purchase_order_line_extra_object check (jsonb_typeof(extra) = 'object'),
-  constraint rt_purchase_order_line_quantity_check check (quantity > 0),
+  constraint rt_purchase_order_line_quantity_check check (quantity > 0 and quantity <> 'NaN'),
   -- UN/ECE codes, as on rt_invoice_line.
   constraint rt_purchase_order_line_unit_check
     check (unit in ('C62', 'HUR', 'DAY', 'MON', 'KGM', 'MTR', 'LTR', 'KWH')),

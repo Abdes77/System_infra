@@ -913,7 +913,7 @@ const VALUES: [table: PurchaseTable, column: string, good: unknown[], bad: unkno
   ['rt_purchase_order', 'invoice_state', ['none', 'partial', 'full', null], ['', 'Full']],
   ...(['rt_purchase_order_line', 'rt_purchase_receipt_line'] as const).flatMap(
     (t): typeof VALUES => [
-      [t, 'quantity', [0.000001, 999_999_999, null], [0, -1, 0.0000001]],
+      [t, 'quantity', [0.000001, 999_999_999, null], [0, -1, 0.0000001, 'NaN']],
       [
         t,
         'unit',

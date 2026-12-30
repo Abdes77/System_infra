@@ -4173,7 +4173,10 @@ export const rtPurchaseOrderLine = tenantSchema.table(
     primaryKey({ columns: [t.tenantId, t.id] }),
     check('rt_purchase_order_line_version_min', sql`${t.version} >= 1`),
     check('rt_purchase_order_line_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
-    check('rt_purchase_order_line_quantity_check', sql`${t.quantity} > 0`),
+    check(
+      'rt_purchase_order_line_quantity_check',
+      sql`${t.quantity} > 0 and ${t.quantity} <> 'NaN'`,
+    ),
     check(
       'rt_purchase_order_line_unit_check',
       sql`${t.unit} in ('C62', 'HUR', 'DAY', 'MON', 'KGM', 'MTR', 'LTR', 'KWH')`,
@@ -4277,7 +4280,10 @@ export const rtPurchaseReceiptLine = tenantSchema.table(
     primaryKey({ columns: [t.tenantId, t.id] }),
     check('rt_purchase_receipt_line_version_min', sql`${t.version} >= 1`),
     check('rt_purchase_receipt_line_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
-    check('rt_purchase_receipt_line_quantity_check', sql`${t.quantity} > 0`),
+    check(
+      'rt_purchase_receipt_line_quantity_check',
+      sql`${t.quantity} > 0 and ${t.quantity} <> 'NaN'`,
+    ),
     check(
       'rt_purchase_receipt_line_unit_check',
       sql`${t.unit} in ('C62', 'HUR', 'DAY', 'MON', 'KGM', 'MTR', 'LTR', 'KWH')`,

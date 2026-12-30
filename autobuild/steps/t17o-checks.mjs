@@ -13,6 +13,8 @@
 //                           it takes that log over, with another exit it exits 1 (repair first). A last word
 //                           `again` runs a red one again: only when every failed test passes alone
 //   wait <id> [review]      waits up to 8.5 minutes for that run and prints its last line
+//   github <id> [review]    GitHub's run on the pushed head as the full verify (orders 1031 and 1038 of the board): every job
+//                           green on exactly this code; writes the same log as `verify`
 //   verified <id>           one full verify ran to its end with exit 0 on the code as it is now, and is in
 //                           the report (<id>.md, or <id>.review.md for the run after a review)
 //   beside <test path>...   typecheck, lint and check in one lane beside `pnpm test <paths>`
@@ -72,7 +74,7 @@ const logOf = (id, review) => `.tmp/${id}${review ? '-review' : ''}-verify.log`;
 
 function stepArgs() {
   const [id, ...words] = args;
-  const known = { verify: ['review', 'again'], wait: ['review'], verified: [] }[cmd] ?? [];
+  const known = { verify: ['review', 'again'], wait: ['review'], github: ['review'], verified: [] }[cmd] ?? [];
   if (!STEP_ID.test(id ?? '') || words.some((w, i) => !known.includes(w) || words.indexOf(w) !== i)) {
     stop(`usage: ${cmd} <step id>${known.map((w) => ` [${w}]`).join('')}`);
   }
@@ -155,6 +157,42 @@ async function wait() {
 
 /** The report's line; a list mark, bold, backticks and a full stop around it do not matter. */
 const VERIFY_LINE = /^\s*(?:[-*]\s+)?[*_`]*Verify:[*_`]*\s*[*_`]*exit 0 in (\d+) s[*_`]*\.?[*_`]*\s*$/m;
+
+/** Jobs of ci.yml that only run on main; every other job has to be green. */
+const MAIN_ONLY = ['migrate', 'deploy'];
+const GATE_JOBS = ['static', ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `tests (${n})`), 'verify', ...[1, 2, 3].map((n) => `browser (${n})`), 'e2e'];
+
+/** The whole run of GitHub on the pushed head of the draft pull request, in place of a local one. */
+function github() {
+  const { log } = stepArgs();
+  const out = (tool, ...a) => {
+    const r = spawnSync(tool, a, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
+    if (r.status !== 0) stop(`${tool} ${a.slice(0, 2).join(' ')} failed: ${r.stderr.slice(0, 300)}`);
+    return r.stdout;
+  };
+  const sha = out('git', 'rev-parse', 'HEAD').trim();
+  if (out('git', 'status', '--porcelain', '--', '.', ':(exclude)autobuild', ':(exclude)docs').trim()) stop('the working tree differs from HEAD: GitHub tested the commit, not this');
+  const repo = 'repos/Abdes77/System_infra';
+  const runs = JSON.parse(out('gh', 'api', `${repo}/actions/workflows/ci.yml/runs?head_sha=${sha}&event=pull_request&per_page=100`)).workflow_runs;
+  const run = runs.sort((a, b) => b.run_number - a.run_number)[0] ?? stop(`GitHub has no run of ${sha}`);
+  if (run.status !== 'completed' || run.conclusion !== 'success') stop(`run ${run.id} of ${sha}: ${run.status} ${run.conclusion ?? ''}`);
+  if (run.run_attempt !== 1) stop(`run ${run.id} is attempt ${run.run_attempt}: a red run made green by running it again is no proof`);
+  const { jobs, total_count: total } = JSON.parse(out('gh', 'api', `${repo}/actions/runs/${run.id}/jobs?per_page=100`));
+  if (jobs.length !== total) stop(`only ${jobs.length} of ${total} jobs were read`);
+  const red = jobs.filter((j) => j.conclusion !== 'success' && !(j.conclusion === 'skipped' && MAIN_ONLY.includes(j.name)));
+  if (red.length) stop(`not green: ${red.map((j) => `${j.name} (${j.conclusion})`).join(', ')}`);
+  const absent = GATE_JOBS.filter((name) => !jobs.some((j) => j.name === name));
+  if (absent.length) stop(`the run has no job ${absent.join(', ')}`);
+  // GitHub tests the merge of the head into main: the same code only while the head holds that main.
+  const body = out('gh', 'api', `${repo}/actions/jobs/${jobs.find((j) => j.name === 'static').id}/logs`);
+  const [, tested, base] = /Merge ([0-9a-f]{40}) into ([0-9a-f]{40})/.exec(body) ?? stop('the log does not say which merge was tested');
+  if (tested !== sha) stop(`the run tested ${tested}, HEAD is ${sha}`);
+  if (spawnSync('git', ['merge-base', '--is-ancestor', base, sha], { cwd: root }).status !== 0) stop(`the run tested HEAD merged into main ${base}, which is not in this branch: merge main, push, run again`);
+  const seconds = Math.round((Date.parse(run.updated_at) - Date.parse(run.run_started_at)) / 1000);
+  mkdirSync(join(root, '.tmp'), { recursive: true });
+  writeFileSync(join(root, log), `tree ${codeTree()}\nGitHub run ${run.id} of ${sha}, main ${base}: ${jobs.length} jobs, all green but the skipped ${MAIN_ONLY.join(' and ')}\nexit 0 in ${seconds} s\n`);
+  ok(`run ${run.id} of ${sha} is green; write into the report: Verify: exit 0 in ${seconds} s (and that it is GitHub run ${run.id})`);
+}
 
 function verified() {
   const { id } = stepArgs();
@@ -676,6 +714,6 @@ function docs() {
   ok('the documents hold their T17O text and nothing else changed');
 }
 
-const commands = { ready, verify, start, wait, verified, beside, k1, k1own, base, k4, k6, e2e, docs };
+const commands = { ready, verify, github, start, wait, verified, beside, k1, k1own, base, k4, k6, e2e, docs };
 if (!Object.hasOwn(commands, cmd ?? '')) stop(`usage: ${Object.keys(commands).join(' | ')}`);
 await commands[cmd]();
