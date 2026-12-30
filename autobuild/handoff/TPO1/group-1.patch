@@ -1,7 +1,7 @@
 From 9b2246643c8059536fefd79d67ad78fdd98b5fa1 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 00:14:50 +0000
-Subject: [PATCH 1/3] TPO1S14: build
+Subject: [PATCH 1/4] TPO1S14: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -1327,7 +1327,7 @@ base-commit: 97de28d637f8f6081756cc83ca850eae2a209412
 From 1f89276e7553b4f94da99ac032c222a1ba31a95c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 00:19:50 +0000
-Subject: [PATCH 2/3] TPO1S14: review
+Subject: [PATCH 2/4] TPO1S14: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -1373,7 +1373,7 @@ index 0000000000..1cfce97530
 From 62a1741130544602fd0aa0b4cb07492b09080cf7 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 01:05:03 +0000
-Subject: [PATCH 3/3] TPO1S10: build
+Subject: [PATCH 3/4] TPO1S10: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -3752,6 +3752,133 @@ index e19085a1c7..899f9d0fb2 100644
  ];
  
  const EIGHT = [
+-- 
+2.43.0
+
+
+From ed2fe687d17e0e180d75cd6a2a7f8b8c2816b3f0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 01:22:20 +0000
+Subject: [PATCH 4/4] TPO1S10: review
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S10.review.md           | 36 +++++++++++++++++++
+ .../server-admin/test/posts/switch.test.ts    | 23 +++++++-----
+ 2 files changed, 51 insertions(+), 8 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S10.review.md
+
+diff --git a/autobuild/reports/TPO1S10.review.md b/autobuild/reports/TPO1S10.review.md
+new file mode 100644
+index 0000000000..1c0c12a2b2
+--- /dev/null
++++ b/autobuild/reports/TPO1S10.review.md
+@@ -0,0 +1,36 @@
++# Review of TPO1S10 · Switches and the ceiling: staff procedures, and the reader
++
++No fault found in the product code. Two faults in one test file corrected.
++
++Verify: not run, `pnpm test` of the step's gate paths together with `packages/db/test/post-platform.test.ts` and `tools/test/vitest-projects.test.ts` (24 files, 898 tests passed), `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (exit 0 each), `pnpm db:migrate` twice (exit 0)
++
++All of these ran on the final tree.
++
++## Found and changed
++
++Both in `packages/server-admin/test/posts/switch.test.ts`, found by reading; neither was seen to fail in a run.
++
++1. **Minor: "names who switched" depended on other files.** It took any row of `staff."user"` and threw when there was none. I found nothing that seeds one in the test database, and several files delete theirs, so on a fresh database, or beside such a file, it could fail. It now makes its own staff member inside the transaction that is rolled back.
++2. **Minor: a possible deadlock with `packages/db/test/post-platform.test.ts`.** That file turns `all` first and the networks after it, in one transaction. Two cases here turned `network:x` first and `all` later, so the two files could each hold what the other waits for. They now turn `all` first, and the comment of `rolledBack` says why. What the cases assert is the same.
++
++## Checked, no change needed
++
++- **An error, a hang or a strange answer as "on"** (`packages/server/src/posts/switches.ts`): I found no way. Only a boolean `false` that arrives within 2 s by both clocks answers "on", and it is used only while both clocks say less than 10 s since the start of its read. A failed call, a call that throws before it asks, and any other value are off and are not kept. A late answer is dropped and does not disturb a newer read. The entry of a hanging read holds "off" for at most 10 s.
++- **`used` falls**: I found no way in this step. `posts.costs.set` never writes the column in a row that exists; a new month's row starts at 0, under the lock of the purpose and with `on conflict do nothing`.
++- **The ceiling**: the key of the lock and the row of the new month are those of 5804; the month is read after the lock and again after the row lock; every refusal is thrown inside the transaction, so a row made there goes too. `month_over` comes before `stale`.
++- **`posts.switch`**: `lockTenant` comes before the row, as in the deletion, which removes the switch after the company's row. Row and audit row are one transaction.
++- **Who typed it**: `staffId` is compared with the session before anything is written. The inputs are strict, so an unknown member never reaches the audit.
++- **Permissions**: the matrix ran: `support` passes the gate of `posts.status` and gets 403 from the two others; a role with only `usage.read` gets 403 from all three. 5807 only adds the name, once.
++- **The counts** read features as `platform_api.tenant_runtime` does, for companies that are not closed.
++- **Deviations of the builder**: accepted. The one on the 2 seconds can only stop more, never less.
++- **Not repeated**: the 20 planted faults and the long run of 451 files, which rest on the builder's report.
++- **Rule 7**: nothing was copied; `THIRD_PARTY.md` needs no row.
++
++## Frozen files
++
++None changed, neither by the step nor by me: nothing under `packages/*/test/contract/**` or `docs/contracts/**`, and no path of the `protect` list. `packages/api-contract-admin/test/contract.test.ts` is no frozen file; its changes are those the brief names.
++
++Open points: the builder's open point on `packages/server-admin/test/restore/imports.test.ts` stands; I did not look into it.
++Open points: a read that hangs keeps its company and network off for up to 10 s from its start, also when the database is back sooner. This follows the brief and is on the safe side.
++For Fable: the bound of ten seconds holds only if the doors (TPO1S07, TPO1S11) await nothing between `isPostingOff` and the request; nothing in this step can enforce it.
++For Fable: the number "in all" counts companies with `posts.core` that have no network on; is that the number the question before a switch should name?
+diff --git a/packages/server-admin/test/posts/switch.test.ts b/packages/server-admin/test/posts/switch.test.ts
+index 4cf4d3d002..2dc6ed53c5 100644
+--- a/packages/server-admin/test/posts/switch.test.ts
++++ b/packages/server-admin/test/posts/switch.test.ts
+@@ -32,7 +32,11 @@ vi.mock('@erp/db', async (importOriginal) => {
+     },
+   };
+ });
+-/** Runs `fn` in one transaction of the admin role that leaves nothing behind. */
++/**
++ * Runs `fn` in one transaction of the admin role that leaves nothing behind. Who turns several
++ * switches in it turns `all` first, as packages/db/test/post-platform.test.ts does: in another order
++ * the two files can wait for each other in a ring.
++ */
+ const rolledBack = (begin: string, fn: (tx: SqlRunner) => Promise<void>) =>
+   withConn('admin', 'platform', async (c) => {
+     await c.query(begin);
+@@ -103,12 +107,12 @@ describe('posts.switch', () => {
+         );
+         return [row?.x, row?.every];
+       };
++      await turn('all', true, quiet);
+       expect(await turn('network:x', true, quiet)).toMatchObject({
+         scope: 'network:x',
+         tenantId: null,
+         off: true,
+       });
+-      await turn('all', true, quiet);
+       expect(await answers()).toEqual([true, true]);
+       await turn('network:x', false, quiet);
+       await turn('all', false, quiet);
+@@ -181,7 +185,8 @@ describe('posts.status', () => {
+ 
+   it('shows the switches in force with their names, and what is known of each network', async () => {
+     await rolledBack('begin', async (tx) => {
+-      await tx.query('delete from platform.post_switches');
++      await turn('all', true, quiet);
++      await tx.query(`delete from platform.post_switches where scope <> 'all'`);
+       await tx.query('delete from platform.post_networks');
+       await tx.query(
+         `insert into platform.post_networks (network, configured, at)
+@@ -191,7 +196,6 @@ describe('posts.status', () => {
+       await turn(`tenant:${other}`, true, quiet);
+       await turn('network:x', true, quiet);
+       await turn('network:tiktok', false, quiet);
+-      await turn('all', true, quiet);
+       const { switches, networks } = await status();
+       expect(switches.map((s) => s.scope)).toEqual([
+         'all',
+@@ -224,11 +228,14 @@ describe('posts.status', () => {
+   });
+ 
+   it('names who switched', async () => {
+-    const [who] = await sql<{ id: string; name: string }>(
+-      `select id::text as id, coalesce(nullif(name, ''), email) as name from staff."user" limit 1`,
+-    );
+-    if (!who) throw new Error('no staff member in the test database');
++    // Of its own, in the transaction: a fresh database has no staff member, and other files delete theirs.
++    const who = { id: newId(), name: 'Ada Example' };
+     await rolledBack('begin', async (tx) => {
++      await tx.query(
++        `insert into staff."user" (id, name, email, created_at, updated_at)
++         values ($1::uuid, $2, $1::text || '@staff.test', now(), now())`,
++        [who.id, who.name],
++      );
+       await tx.query(
+         `insert into platform.post_switches (scope, tenant_id, off, reason, set_by)
+          values ('tenant:' || $1::text, $1::uuid, true, 'off for a test', $2::uuid)
 -- 
 2.43.0
 
