@@ -92,10 +92,11 @@ export const WORKER_ALIVE_SECONDS = 300;
  * ever was, undefined when that is not known. It is undefined itself when the databases are not
  * known. The queue is a missing setting only when for certain nobody runs jobs: no login, and on no
  * database a worker in the last 24 hours. The cron stands in while a database has no live worker;
- * the login may go once every one of them has.
+ * the login may go once every one of them has. The key ring of the queue's credentials (`ring`) may
+ * go at once: no client project ever needs it, whoever runs the jobs.
  */
 export function jobQueueState(
-  login: { drains: boolean; held: boolean },
+  login: { drains: boolean; held: boolean; ring?: boolean },
   workerSeen: readonly (number | null | undefined)[] | undefined,
 ): { missing: boolean; notes: ReadinessNote[] } {
   const seen = workerSeen ?? [undefined];
@@ -105,7 +106,7 @@ export function jobQueueState(
   const notes: ReadinessNote[] = [];
   const alive = seen.length > 0 && seen.every(within(WORKER_ALIVE_SECONDS));
   if (login.drains && known && !alive) notes.push('jobs-by-cron');
-  if (login.held && alive) notes.push('dispatch-login-left');
+  if ((login.held && alive) || login.ring) notes.push('dispatch-login-left');
   return { missing: !login.drains && known && !seen.some(within(WORKER_GONE_SECONDS)), notes };
 }
 

@@ -7,7 +7,8 @@
 //                empty or masked value never stops the deploy of the control plane.
 //   any other    a project whose variables were copied from the EU's would serve the EU's tenants a
 //                second time, so everything must be there: APP_REGION is that region, no variable
-//                names the EU's tenant database, and HOSTING_PROJECT_ID is this very project
+//                names the EU's tenant database, the key ring of the queue's credentials is not
+//                there (only the job workers have it), and HOSTING_PROJECT_ID is this very project
 //                (VERCEL_PROJECT_ID of the step). A variable that is listed without a value (a
 //                "sensitive" one cannot be pulled) counts as set.
 // Messages name variables, never a value. An unknown option or a missing value exits 2. Plain
@@ -29,6 +30,8 @@ const EU_DATABASE = [
   'CLIENT_TENANT_DATABASE_URL',
   'DISPATCH_TENANT_DATABASE_URL',
 ];
+/** The key ring of the sealed `dispatch` credentials: with it a client project could be the queue. */
+const QUEUE_RING = 'DATABASE_DISPATCH_SECRET_KEYS';
 
 /**
  * Why the pulled variables `vars` (null: they could not be read) do not fit a client project of
@@ -49,6 +52,9 @@ export function regionProblems(vars, { region, projectId }) {
   if (appRegion !== region) problems.push(`APP_REGION is not ${region}`);
   for (const name of EU_DATABASE) {
     if (Object.hasOwn(vars, name)) problems.push(`${name} is set: it names the EU's database`);
+  }
+  if (Object.hasOwn(vars, QUEUE_RING)) {
+    problems.push(`${QUEUE_RING} is set: only the job workers may open the queue's credentials`);
   }
   if (!projectId) problems.push('VERCEL_PROJECT_ID is not set for this step');
   else if (value('HOSTING_PROJECT_ID') !== projectId) {

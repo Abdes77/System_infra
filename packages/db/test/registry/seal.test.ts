@@ -7,9 +7,13 @@ import { SealError } from '../../src/contract.ts';
 import { DbEnvError } from '../../src/env.ts';
 import {
   credentialAad,
+  loadKeyRings,
+  loadRoleKeys,
   loadSecretKeys,
   openSecret,
   type RingKey,
+  ringOf,
+  ringVariable,
   sealSecret,
 } from '../../src/seal.ts';
 
@@ -207,5 +211,54 @@ describe('sealed database credentials', () => {
       const text = `${err.message} ${String(err)} ${JSON.stringify(err)}`;
       for (const secret of secrets) expect(text).not.toContain(secret);
     }
+  });
+});
+
+describe('the ring of a role (TS6BS14d)', () => {
+  const OWN = 'DATABASE_DISPATCH_SECRET_KEYS';
+  const text = (kid = 'k1') => `${kid}:${randomBytes(32).toString('base64')}`;
+  const shared = text();
+  const own = text();
+  const both = { DATABASE_SECRET_KEYS: shared, [OWN]: own };
+
+  it('is DATABASE_SECRET_KEYS for every role but dispatch, which has its own and never the other', () => {
+    for (const role of ['client', 'admin', 'migrator', 'backup']) {
+      expect(ringVariable(role)).toBe('DATABASE_SECRET_KEYS');
+      expect(loadRoleKeys(role, both)).toEqual(ring(shared));
+      expect(ringOf(role, loadKeyRings(both))).toEqual(ring(shared));
+    }
+    expect(ringVariable('dispatch')).toBe(OWN);
+    expect(loadRoleKeys('dispatch', both)).toEqual(ring(own));
+    expect(ringOf('dispatch', loadKeyRings(both))).toEqual(ring(own));
+    for (const blank of [undefined, '', '  ']) {
+      const without = { DATABASE_SECRET_KEYS: shared, [OWN]: blank };
+      expect(loadRoleKeys('dispatch', without)).toEqual([]);
+      expect(ringOf('dispatch', loadKeyRings(without))).toEqual([]);
+    }
+    // A plain list of keys is the other ring: it is never taken for this one.
+    expect(ringOf('dispatch', ring(shared))).toEqual([]);
+  });
+
+  it('refuses a key that stands in both, naming both variables and no key; a malformed one alone', () => {
+    for (const twice of [shared, `${own},k9:${shared.slice(3)}`]) {
+      const env = { DATABASE_SECRET_KEYS: shared, [OWN]: twice };
+      for (const load of [() => loadRoleKeys('dispatch', env), () => loadKeyRings(env)]) {
+        const err = thrown(load);
+        expect(err).toBeInstanceOf(DbEnvError);
+        expect(err.message).toContain(`both DATABASE_SECRET_KEYS and ${OWN}`);
+        expect(err.message).not.toContain(shared.slice(3));
+      }
+      expect(loadRoleKeys('client', env)).toEqual(ring(shared));
+    }
+    const bad = { DATABASE_SECRET_KEYS: shared, [OWN]: 'k1:broken' };
+    expect(loadRoleKeys('client', bad)).toEqual(ring(shared));
+    const rings = loadKeyRings(bad);
+    expect(ringOf('client', rings)).toEqual(ring(shared));
+    expect(thrown(() => ringOf('dispatch', rings)).message).toMatch(
+      /^DATABASE_DISPATCH_SECRET_KEYS entry 1 /,
+    );
+    expect(loadRoleKeys('dispatch', { DATABASE_SECRET_KEYS: 'k1:broken', [OWN]: own })).toEqual(
+      ring(own),
+    );
   });
 });

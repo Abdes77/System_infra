@@ -17744,3 +17744,11 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 ## Track TS6B, merge of main e7da8fba17 (30 December 2026)
 
 - TS6B merge of main e7da8fba17, `tenants.reopen`: the waiting events of the two roles are sent each on its own. The staff process may not open a database of another region as the client role, and that refusal kept the staff events back too. The guard is not opened for it; the client half is repeated by hand with the variables of that region (docs/RUNBOOK.md).
+
+## Track TS6B, step TS6BS14d (30 December 2026)
+
+- TS6BS14d: a malformed `DATABASE_DISPATCH_SECRET_KEYS`, or one that shares a key, is told like a missing one: one line for all its databases, and only for those with a stored credential. The platform is therefore asked for the row also without a ring; else a database that merely has no credential would be blamed on the ring.
+- TS6BS14d: a regional process that holds `DATABASE_SECRET_KEYS` alone is not `dispatchConfigured`, but `queueDatabases` still reads the registry for it: a regional worker without the queue's ring would otherwise wait for ever without a word.
+- TS6BS14d: every command that reads the key rings refuses a key that stands in both, also for a role that needs only the other ring; a merely malformed queue ring stops only what needs it. `pnpm db:create` refuses a malformed one at its start.
+- TS6BS14d: `reseal` tries both rings even when the first one failed, so neither rotation waits for the other. "Unchanged" is judged by opening for both rings: a row that names the first key but does not open with it now stops its ring; before, it was counted as done.
+- TS6BS14d: `pnpm db:create` without the ring refuses to go on with a database that already has a `dispatch` credential, at its start: it could neither check that login nor replace it.

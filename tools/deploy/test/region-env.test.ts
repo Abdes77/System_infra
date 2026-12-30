@@ -84,6 +84,16 @@ describe('the North American project', () => {
     ['the EU’s region', { ...NA, APP_REGION: 'eu' }, 'APP_REGION is not na'],
     // Listed without a value: one the command line may not read is set all the same.
     ['a hidden database', { ...NA, TENANT_DATABASE_URL: '' }, 'TENANT_DATABASE_URL is set'],
+    [
+      'the key ring of the queue',
+      { ...NA, DATABASE_DISPATCH_SECRET_KEYS: MARKER },
+      "DATABASE_DISPATCH_SECRET_KEYS is set: only the job workers may open the queue's credentials",
+    ],
+    [
+      'that ring hidden',
+      { ...NA, DATABASE_DISPATCH_SECRET_KEYS: '' },
+      'DATABASE_DISPATCH_SECRET_KEYS is set',
+    ],
     ['no project id', { ...NA, HOSTING_PROJECT_ID: '' }, 'HOSTING_PROJECT_ID is not'],
     ['nothing pulled', null, `${PULLED_FILE} could not be read`],
   ])('with %s is refused', (_name, vars, problem) => {
@@ -100,6 +110,7 @@ describe('the North American project', () => {
 describe('the EU project', () => {
   it.each([
     ['no APP_REGION', { TENANT_DATABASE_URL: URL_OF_EU }],
+    ['the key ring of the queue', { DATABASE_DISPATCH_SECRET_KEYS: MARKER }],
     ['an empty one', { APP_REGION: '' }],
     ['its own', { APP_REGION: ' EU ' }],
     ['one the command line masks', { APP_REGION: '[SENSITIVE]' }],

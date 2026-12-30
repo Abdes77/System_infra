@@ -8,6 +8,7 @@ import { main } from '../../../../tools/db/databases.mjs';
 import { CreateDatabaseError, type CreateStage } from '../../src/create.ts';
 import { type HostAdapter, HostError, hostFor } from '../../src/hosts/index.ts';
 import { DatabasesError, setCredential, setDatabase } from '../../src/registry-write.ts';
+import { loadKeyRings } from '../../src/seal.ts';
 import { migratorUrlOf, wrongUrlOf } from '../migrate/databases.ts';
 import { superuserSql } from '../registry/scratch.ts';
 import { databasesLike, login, on, openScene, type Scene, superuserUrl } from './support.ts';
@@ -380,7 +381,7 @@ describe('the host local', { timeout: CASE_MS }, () => {
     expect(await s.row(id)).toMatchObject({ state: 'retired', provider_ref: marked });
 
     const begun = `the removal of database ${id} has begun, so its state, host and reference stay; finish the removal`;
-    const ctx = { vars: s.env, keys: s.keys, secrets: [] };
+    const ctx = { vars: s.env, ...loadKeyRings(s.env), secrets: [] };
     const states = ['preparing', 'active', 'draining', 'disabled'] as const;
     for (const change of [
       ...states.map((state) => ({ state })),
@@ -443,7 +444,7 @@ describe('the host local', { timeout: CASE_MS }, () => {
       { host: 'neon' as const },
       { providerRef: {} },
     ]) {
-      const ctx = { vars: s.env, keys: s.keys, secrets: [] };
+      const ctx = { vars: s.env, ...loadKeyRings(s.env), secrets: [] };
       expect((await refusal(setDatabase(s.sql, { id, ...change }, ctx))).message).toBe(removed);
     }
     // Nor by SQL typed by hand as the migrator, also together with the note.

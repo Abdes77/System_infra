@@ -56,7 +56,7 @@ import {
   setCredential,
   setDatabase,
 } from './registry-write.ts';
-import { loadSecretKeys, type RingKey } from './seal.ts';
+import { type KeyRings, loadKeyRings, loadSecretKeys, ringOf, ringVariable } from './seal.ts';
 import { passwordsOf } from './url-scrub.ts';
 
 export type CreateStage =
@@ -177,18 +177,18 @@ async function isStandbyPrimary(sql: postgres.Sql): Promise<boolean> {
 
 /**
  * The stored credentials of `id` by credential name: the URL, or null for one that does not open
- * with the keys. A role without a credential is not in the map.
+ * with the keys of its role. A role without a credential is not in the map.
  */
 async function readStored(
   sql: postgres.Sql,
   id: string,
   roles: readonly DatabaseRole[],
-  keys: RingKey[],
+  rings: KeyRings,
 ): Promise<Map<string, string | null>> {
   const stored = new Map<string, string | null>();
   for (const { credential: role } of roles) {
     try {
-      const url = await openCredential(sql, { id, role }, keys);
+      const url = await openCredential(sql, { id, role }, rings);
       if (url !== null) stored.set(role, url);
     } catch (error) {
       if (!(error instanceof DatabasesError)) throw error;
@@ -218,7 +218,7 @@ async function refuseUsedServer(
   id: string,
   ownerUrl: string,
   env: Env,
-  keys: RingKey[],
+  rings: KeyRings,
 ): Promise<void> {
   const { platformUrl, tenantUrls } = loadDbEnv('migrator', env);
   const urls: (string | null)[] = [platformUrl, ...Object.values(tenantUrls)];
@@ -229,7 +229,7 @@ async function refuseUsedServer(
   );
   for (const { database_id: other } of others) {
     try {
-      urls.push(await openCredential(sql, { id: String(other), role: 'migrator' }, keys));
+      urls.push(await openCredential(sql, { id: String(other), role: 'migrator' }, rings));
     } catch (error) {
       if (!(error instanceof DatabasesError)) throw error;
     }
@@ -243,24 +243,23 @@ async function refuseUsedServer(
   }
 }
 
-/**
- * Whether the role is made on a hosted server without a stored credential. Every client process can
- * read that of `dispatch` and holds the key ring it would be sealed with, so none is stored until the
- * queue has a key ring of its own (finding F29).
- */
-const isUnstored = (role: DatabaseRole): boolean => role.credential === 'dispatch';
+/** Whether it is the role of the job queue, whose credential has a key ring of its own (TS6BS14d). */
+const isQueue = (role: DatabaseRole): boolean => role.credential === 'dispatch';
 
-/** What the operator does about it. */
-const unstoredLine = (id: string, role: DatabaseRole): string =>
-  `role ${role.name} was made, its password shown to nobody; no ${role.credential} credential is ` +
-  'stored, and none is to be stored until the queue has a key ring of its own. For background ' +
-  'work until then: as the owner, ' +
-  `alter role ${role.name} password '...', and put its URL into the environment as ` +
-  `DISPATCH_TENANT_DATABASE_URL_${id.toUpperCase()}, in the staff project and at the workers, and in ` +
-  'the client project while its cron stands in for them, before the database is opened to tenants ' +
-  '(docs/RUNBOOK.md, "Run the job workers"). An active database without a usable dispatch access ' +
-  'raises the critical alert worker_down, so that alert can stand from the end of this creation ' +
-  'until the variable is deployed';
+/** What the operator does about its credential, which a creation left out; `local`: on this machine. */
+function unstoredLine(id: string, role: DatabaseRole, local: boolean): string {
+  const command = 'pnpm db:databases';
+  return (
+    `no ${role.credential} credential is stored, so database ${id} has no background work and the ` +
+    'critical alert worker_down names it, until one of two things is done, before the database is ' +
+    `opened to tenants${local ? '' : ` (first, as the owner: alter role ${role.name} password '...', which was shown to nobody)`}: ` +
+    `set ${ringVariable(role.credential)} at both job workers and here, then ` +
+    `${command} set-credential --id ${id} --role ${role.credential}, then ` +
+    `${command} set --id ${id} --state active; or put its URL into the environment as ` +
+    `DISPATCH_TENANT_DATABASE_URL_${id.toUpperCase()}, in the staff project and at the workers, and ` +
+    'in the client project while its cron stands in for them (docs/RUNBOOK.md, "Run the job workers")'
+  );
+}
 
 /** The passwords of the local server's roles by role name, as `pnpm db:setup` set them. */
 function localPasswords(): Map<string, string> {
@@ -270,7 +269,8 @@ function localPasswords(): Map<string, string> {
 
 /**
  * Stage 3 on the server of `ownerUrl`: brings it to `roles` and answers, by role name, the
- * passwords whose credentials are to be stored. A stored credential that opens keeps its password.
+ * passwords whose credentials are to be stored. A stored credential that opens keeps its password,
+ * and so does a role that exists and whose credential this run leaves out.
  * `ready` is the last look before a password is set.
  *
  * The host `neon` finds a project by its name, and that can be one of another platform with the
@@ -287,6 +287,7 @@ async function makeRoles(
   roles: readonly DatabaseRole[],
   stored: ReadonlyMap<string, string | null>,
   local: boolean,
+  leftOut: (role: DatabaseRole) => boolean,
   ready: () => Promise<void>,
   inProject: CreateDatabaseDeps['inProject'],
 ): Promise<Map<string, string>> {
@@ -313,7 +314,7 @@ async function makeRoles(
         const url = stored.get(role.credential);
         if (url && existing.has(role.name)) continue;
         // Its password is stored nowhere; the owner may have given it one since.
-        if (isUnstored(role) && existing.has(role.name)) continue;
+        if (leftOut(role) && existing.has(role.name)) continue;
         // A role that is gone gets the password its credential holds.
         passwords.set(role.name, (url && passwordsOf(url).at(-1)) || newRolePassword());
       }
@@ -502,8 +503,13 @@ export async function createDatabase(
     if (row?.state === 'active') return { id, already: true, skippedRoles: [] };
 
     if (standbyRefusal(opts.env ?? process.env)) throw new CreateDatabaseError(STANDBY_REFUSED);
-    const keys = loadSecretKeys(env);
-    if (keys.length === 0) throw new CreateDatabaseError('DATABASE_SECRET_KEYS is not set');
+    // `registryEnv` of a local target answers URLs and what it carries, the queue's ring not among it.
+    const QUEUE_RING = ringVariable('dispatch');
+    const caller = opts.env ?? process.env;
+    const rings = loadKeyRings({ ...env, [QUEUE_RING]: caller[QUEUE_RING] });
+    if (rings.keys.length === 0) throw new CreateDatabaseError('DATABASE_SECRET_KEYS is not set');
+    const withQueue = ringOf('dispatch', rings).length > 0;
+    const leftOut = (role: DatabaseRole) => isQueue(role) && !withQueue;
     const adapter = (deps.hostFor ?? hostFor)(host, {
       env,
       ownerUrl: opts.ownerUrl,
@@ -514,16 +520,23 @@ export async function createDatabase(
     if (host === 'neon' && !env.NEON_API_KEY) {
       throw new CreateDatabaseError('NEON_API_KEY is not set');
     }
-    const stored = await readStored(sql, id, roles, keys);
+    const stored = await readStored(sql, id, roles, rings);
+    if (!withQueue && stored.has('dispatch')) {
+      // Neither replaced nor left behind with another password: the look before `active` opens it.
+      throw new CreateDatabaseError(
+        `the dispatch credential of ${id} cannot be opened: ${QUEUE_RING} is not set`,
+      );
+    }
     // Stages 2 to 4 repeat without harm, and they need the owner. Of a database made by hand only
-    // the operator has its URL; once the credentials are stored the run goes on without it.
-    const known = stored.get('migrator');
-    const storedAway = typeof known === 'string' && !isLocal(known);
+    // the operator has its URL; once the credentials are stored the run goes on without it, also
+    // without that of `dispatch`, which an earlier run may have left out.
     const stands = roles.every((role) =>
       stored.has(role.credential)
         ? stored.get(role.credential) !== null
-        : !role.required || (storedAway && isUnstored(role)),
+        : !role.required || isQueue(role),
     );
+    const known = stored.get('migrator');
+    let onThisMachine = typeof known === 'string' && isLocal(known);
     const withoutOwner = host === 'postgres' && !opts.ownerUrl && stands;
     // From this look until the credentials are stored nobody else makes roles on that server: the
     // next look finds it by the stored credential. Refused, not made to wait: it is taken by then.
@@ -544,7 +557,7 @@ export async function createDatabase(
         }
         servers.add(lock);
       }
-      await refuseUsedServer(sql, id, url, env, keys);
+      await refuseUsedServer(sql, id, url, env, rings);
     };
     if (host === 'postgres' && !withoutOwner) {
       await claimServer(parseOwnerUrl(opts.ownerUrl).href);
@@ -555,7 +568,6 @@ export async function createDatabase(
     await done('registered');
 
     const credentials = new Set([...stored].flatMap(([role, url]) => (url === null ? [] : [role])));
-    let away = storedAway;
     if (withoutOwner) {
       await done('host');
       await done('roles');
@@ -576,13 +588,14 @@ export async function createDatabase(
       run.doing = `the server of database ${id} could not be prepared`;
       await claimServer(made.ownerUrl);
       const local = isLocal(made.ownerUrl);
-      away = !local;
+      onThisMachine = local;
       const passwords = await makeRoles(
         id,
         made.ownerUrl,
         roles,
         stored,
         local,
+        leftOut,
         holdsLock,
         deps.inProject,
       );
@@ -593,9 +606,9 @@ export async function createDatabase(
       await sql.begin(async (tx) => {
         for (const role of roles) {
           const password = passwords.get(role.name);
-          if (password === undefined || (away && isUnstored(role))) continue;
+          if (password === undefined || leftOut(role)) continue;
           const url = credentialUrl(made, role, password);
-          await setCredential(tx, { id, role: role.credential }, url, keys);
+          await setCredential(tx, { id, role: role.credential }, url, rings);
           credentials.add(role.credential);
         }
       });
@@ -608,10 +621,8 @@ export async function createDatabase(
       }
     }
     // Made, and without a stored credential: not a role this database does without.
-    const unstored = roles.filter(
-      (role) => away && isUnstored(role) && !credentials.has(role.credential),
-    );
-    for (const role of unstored) warn(unstoredLine(id, role));
+    const unstored = roles.filter((role) => isQueue(role) && !credentials.has(role.credential));
+    for (const role of unstored) warn(unstoredLine(id, role, onThisMachine));
     await done('credentials');
 
     run.doing = `database ${id} could not be migrated`;
@@ -627,7 +638,7 @@ export async function createDatabase(
         throw new CreateDatabaseError(`database ${id} has no ${role} credential`);
       }
     }
-    const gate = { vars: env, keys, secrets: [] };
+    const gate = { vars: env, ...rings, secrets: [] };
     await requireMigrated(sql, id, gate);
     await requireSafeRoles(sql, id, gate);
     await done('safe');

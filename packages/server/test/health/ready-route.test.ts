@@ -518,6 +518,27 @@ describe('who runs the jobs, named by readiness (TS6BS14c)', () => {
     expect(await answer(env, { na1: seen(10) })).toEqual(ready);
   });
 
+  it('the key ring of the queue in a client project is named, whether a worker lives or not', async () => {
+    const ring = { DATABASE_DISPATCH_SECRET_KEYS: `k1:${Buffer.alloc(32, 9).toString('base64')}` };
+    const without = { ...withoutLogin(production), ...ring };
+    for (const at of [10, 400]) {
+      expect(await answer(without, { main: seen(at) }), `${at}`).toEqual(loginLeft);
+    }
+    expect(await answer(without, { main: null })).toEqual(loginLeft);
+    expect(await answer({ ...production, ...ring }, { main: seen(null) })).toEqual({
+      ...ready,
+      notes: ['jobs-by-cron', 'dispatch-login-left'],
+    });
+    // It is no login: in a regional project nobody runs the jobs by it.
+    expect(await answer({ ...without, APP_REGION: 'na' }, { na1: seen(null) })).toEqual({
+      ...missing,
+      notes: ['dispatch-login-left'],
+    });
+    expect(
+      await answer({ ...without, DATABASE_DISPATCH_SECRET_KEYS: ' ' }, { main: seen(10) }),
+    ).toEqual(ready);
+  });
+
   it('what is not known is neither missing nor a note', async () => {
     for (const env of [production, withoutLogin(production)]) {
       expect(await answer(env, { main: null })).toEqual(ready);

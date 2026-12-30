@@ -20,7 +20,7 @@ import {
 import { NEON_ID } from '../../packages/db/src/hosts/neon-api.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
 import { registryEnv } from '../../packages/db/src/migrate-targets.ts';
-import { loadSecretKeys } from '../../packages/db/src/seal.ts';
+import { loadKeyRings, ringSecrets, ringVariable } from '../../packages/db/src/seal.ts';
 import {
   holdsCredentials,
   passwordsOf,
@@ -139,7 +139,7 @@ export function parseCreateArgs(argv) {
 }
 
 /** What the caller's environment has beside `registryEnv` that a run must see all the same. */
-const ALSO_CARRIED = ['STANDBY_URLS', 'APP_ENV', 'VERCEL_ENV'];
+const ALSO_CARRIED = ['STANDBY_URLS', 'APP_ENV', 'VERCEL_ENV', ringVariable('dispatch')];
 
 function runEnv(target, env) {
   const out = registryEnv(target, env);
@@ -252,8 +252,8 @@ async function remove(args, { env, say }) {
 /**
  * Runs the command; resolves to its exit code. `io` has `stdin` (default `process.stdin`),
  * `stdout` and `stderr` (objects with `write(text)`; default the process streams). `env` is the
- * process environment: the URLs come from `--target` or from it, the keys of
- * DATABASE_SECRET_KEYS and Neon's variables from it always.
+ * process environment: the URLs come from `--target` or from it, the keys of both rings and Neon's
+ * variables from it always.
  */
 export async function main(argv, io = {}, env = process.env) {
   const started = Date.now();
@@ -265,9 +265,7 @@ export async function main(argv, io = {}, env = process.env) {
   try {
     const args = parseCreateArgs(argv);
     const vars = runEnv(args.target, env);
-    for (const k of loadSecretKeys(vars)) {
-      secrets.push(k.key.toString('base64'), k.key.toString('hex'));
-    }
+    secrets.push(...ringSecrets(loadKeyRings(vars)));
     if (vars.NEON_API_KEY) secrets.push(vars.NEON_API_KEY);
     secrets.push(...passwordsOf(loadDbEnv('migrator', vars).platformUrl));
     if (args.remove !== undefined) {

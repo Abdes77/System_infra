@@ -13,7 +13,12 @@ import {
   pingDb,
   UnsafeDbRoleError,
 } from '@erp/db';
-import { dispatchConfigured, holdsDispatchLogin, queueMayRunOn } from '@erp/db/queue';
+import {
+  dispatchConfigured,
+  holdsDispatchLogin,
+  holdsDispatchRing,
+  queueMayRunOn,
+} from '@erp/db/queue';
 import { type ReadinessFigures, readinessFigures } from '@erp/db/queue-figures';
 import { missingMailSettings } from '../adapters/email.ts';
 import { scanMode } from '../adapters/scan.ts';
@@ -171,16 +176,17 @@ async function queueFacts(
 }
 
 /**
- * Whether this project holds the login of the queue; the variable is looked at, never used. A key
- * ring is no login: every regional client project has it, for the databases' own credentials, and
- * `dispatchConfigured` counts it there although no sealed `dispatch` credential may be stored.
+ * Whether this project holds the login of the queue, or the key ring of its sealed credentials; the
+ * variables are looked at, never used. A key ring is no login: `dispatchConfigured` counts it in a
+ * regional deployment, for the workers, and no client project may have it (TS6BS14d).
  */
-function dispatchLogin(env: NodeJS.ProcessEnv): { drains: boolean; held: boolean } {
+function dispatchLogin(env: NodeJS.ProcessEnv): { drains: boolean; held: boolean; ring: boolean } {
   const held = holdsDispatchLogin(env);
+  const ring = holdsDispatchRing(env);
   try {
-    return { drains: dispatchConfigured(env) && (held || !isRegionalDeployment(env)), held };
+    return { drains: dispatchConfigured(env) && (held || !isRegionalDeployment(env)), held, ring };
   } catch {
-    return { drains: false, held };
+    return { drains: false, held, ring };
   }
 }
 

@@ -683,6 +683,8 @@ run all the time on a container host (`docs/HUMAN_TODO.md`, item 2.10):
   `DISPATCH_TENANT_DATABASE_URL`, the direct address of the database role `erp_dispatch`.
 - `pnpm worker:staff` does the work of the staff app. Give it the variables of the admin project
   and `DISPATCH_TENANT_DATABASE_URL` too.
+- Both also get `DATABASE_DISPATCH_SECRET_KEYS` (step TS6BS14d) once a database has a sealed `dispatch`
+  credential; they are the only programs that do (section "Rotate DATABASE_DISPATCH_SECRET_KEYS").
 
 Run both from this repository with Node 22 and pnpm 10 (`pnpm install`, then the command). On your
 own computer `pnpm dev:stack` starts both beside the apps. Each program says `worker.started` in
@@ -728,6 +730,13 @@ On a host this is a state that ends at go-live: once the workers run, the variab
 both projects (item 5 of "Run the job workers") and the scheduled call no longer stands in.
 `/api/health/ready` with the token says which state a client project is in (`notes`, section
 "Readiness").
+
+Since step TS6BS14d the scheduled calls serve only the databases a variable of their project names
+(`DISPATCH_TENANT_DATABASE_URL` and `_<ID>`): the key ring of the sealed `dispatch` credentials is at the
+workers alone. So **while the workers are not hosted, a hosted database that only the registry knows has
+no background work, whatever is sealed, until `DISPATCH_TENANT_DATABASE_URL_<ID>` is set** in both
+projects. That ends at go-live: afterwards a new hosted database gets a sealed credential, and no
+project gets the variable.
 
 1. If `DISPATCH_TENANT_DATABASE_URL` is missing in a project, nothing runs the jobs of that
    project at all: invitation emails are not sent and Operations shows waiting jobs growing.
@@ -886,6 +895,7 @@ and never makes a deployment not ready:
 | --- | --- | --- |
 | `jobs-by-cron` | The project has the queue's login, and on at least one shared database it serves no worker was seen in the last 5 minutes: the scheduled call stands in ("When no worker is alive"). | Before go-live nothing. After it, look at the workers. |
 | `dispatch-login-left` | A worker is alive on every shared database the project serves, and the project still has a variable `DISPATCH_TENANT_DATABASE_URL` or `_<ID>`. | Take it out (item 5 of "Run the job workers"). |
+| `dispatch-login-left`, whether a worker lives or not | Since step TS6BS14d: the project has `DATABASE_DISPATCH_SECRET_KEYS`, the key ring of the queue's credentials. | Take it out at once, and rotate that ring ("Rotate DATABASE_DISPATCH_SECRET_KEYS"): only the two workers and the operator's machine may hold it. |
 
 The job queue counts as missing in `configuration-missing` only when nobody runs jobs: the project
 has no login of the queue **and** no worker was seen in the last 24 hours on the shared databases
@@ -3751,6 +3761,36 @@ A lost key: write each credential again with `pnpm db:databases set-credential` 
 database opens every stored URL, so change the database passwords at the host too.
 Track TS6C: once the copy job runs with `BACKUP_DATABASES=registry` it holds the list too, in the
 secret of the parameter `DatabaseKeysSecretArn`. Change it there in step 2 and again in step 4.
+Since step TS6BS14d this ring opens the credentials of every role but `dispatch`: a leak of it no longer
+opens the queue's. `reseal` prints the rows of each ring apart and does each in a transaction of its
+own. When the other ring is missing or one of its rows does not open, this one is done all the same;
+the command names what is wrong and ends with exit code 1.
+
+## Rotate DATABASE_DISPATCH_SECRET_KEYS
+
+The ring of the queue's credentials (role `dispatch`) is held by the two job workers (`pnpm worker`,
+`pnpm worker:staff`; each region's) and the operator's machine, by nobody else. It rotates alone, in
+the order above:
+
+1. Make a new key: `openssl rand -base64 32`. Never use a key of `DATABASE_SECRET_KEYS`: every command
+   refuses it, and the workers count the ring as malformed.
+2. Put it first, the old one second, at every worker and in the operator's shell; restart the workers.
+3. `pnpm db:databases reseal`, with both rings in the shell. The lines that begin with `dispatch:` are this ring's.
+4. Take the old key out in all those places and restart the workers. Keep it somewhere safe as long as
+   the restore window of the platform database: after a restore to an earlier time the old rows are
+   back, so put the key back behind the new one and run `reseal` again. The same holds for `DATABASE_SECRET_KEYS`.
+
+A leaked key together with a copy of the platform database opens the queue's login on each database
+with such a credential: change that password at the host too, and store the new URL.
+
+**The first time** (credentials that were sealed before this ring existed): give both workers the new
+ring beside `DATABASE_SECRET_KEYS`, restart them, and run `reseal` at once: it moves those rows
+(`dispatch: resealed from key ... of DATABASE_SECRET_KEYS`). In between a database whose row is still
+under the other ring has no background work, so do it in one go.
+
+The log line `db.credential_unusable` with `"code":"NO_KEY_RING"` (the variable is not set) or
+`"BAD_KEY_RING"` (malformed, or a key of the other ring) names the databases a process leaves out.
+At a worker, correct the variable and restart it. In a client or staff project it is as it should be.
 
 ## What TENANT_MOVING and db.mismatch mean
 
@@ -3795,6 +3835,9 @@ Sleeping is meant: an idle dedicated database is left alone so that its host can
    again with `set-credential --role dispatch` (for a hosted database see first the note in `docs/HOWTO.md`, finding TS6C-L2-1), then `pnpm db:databases set --id <id> --state active` without `--accepts-new` (why: `docs/HOWTO.md`, "Register a database and its credentials", after a new `dispatch` credential). A dead worker of a sleeping database that nobody
    writes to is reported after about 65 minutes at the latest; one that is written to, about 5
    minutes after the first write.
+   Since step TS6BS14d the note about finding TS6C-L2-1 is settled: a `dispatch` credential is stored for a
+   hosted database too, once both workers hold `DATABASE_DISPATCH_SECRET_KEYS`, and not before; then the
+   same `set --state active`. With the code `NO_KEY_RING` it is the ring that is missing, not the credential.
    Since step TS6BS14c the staff process does not look at the `dispatch` credential itself: the alert
    comes when no worker was ever seen on the database although a living worker of its region (or
    the staff worker) says that it serves others and not this one, 5 minutes after the last change of
@@ -3817,6 +3860,9 @@ address. Set `DISPATCH_TENANT_DATABASE_URL_<ID>` for the workers and the two pro
 seal them anew with `pnpm db:databases set-credential` (`dispatch` of a hosted database not yet:
 `docs/HOWTO.md`, finding TS6C-L2-1). Read in the code, not tried; track TS7C
 owns the rest.
+Since step TS6BS14d `dispatch` of a hosted database is sealed anew like the others, once both workers
+hold `DATABASE_DISPATCH_SECRET_KEYS`: `set-credential --role dispatch`, then `pnpm db:databases set --id
+<id> --state active`. Without the workers the variable is the way.
 
 ## Switch sleeping on or off
 
@@ -4719,6 +4765,7 @@ Closed. Tracks TS6B and TS6C are in: a release migrates every database of the re
 
 - **The copy job** runs with `BACKUP_DATABASES=registry` (step 6). Without it nothing copies `na1`.
 - **The queue of a hosted database needs its variable** `DISPATCH_TENANT_DATABASE_URL_<ID>` until step TS6BS14d gives the queue a key ring of its own: on the regional project and its worker (step 3), on the admin project and the staff worker (step 6). Without it no background work runs for the tenants there.
+  - **This condition ended with step TS6BS14d.** Once the region's worker and the staff worker run and hold `DATABASE_DISPATCH_SECRET_KEYS`, `na1` gets a sealed `dispatch` credential in step 1 (`set-credential --id na1 --role dispatch`, the direct address, then `set --id na1 --state active`), and it takes the place of `DISPATCH_TENANT_DATABASE_URL_NA1` in steps 3 and 6. Only while no worker runs do the two projects need the variable.
 
 `pnpm regions:set --id na --open true` refuses on a hosted platform database while the list `OPENING_WAITS_FOR` in `tools/regions/set.mjs` names anything: the findings `TS7B-F2` (Meta's webhook knows one address per app, so a tenant in `na` would receive no messages), `TS7B-F4` (the staff server cannot delete or export a workspace of another region), `TS6B-F6` (nor does the automatic deletion take one; and where the archive of a North American database lies is not decided) and `TS6B-F15` (Stripe knows one event address for connected accounts, the EU's, which drops the events of a tenant in `na`: until step 4 gives North America an address of its own, a dispute or a refund made at Stripe for a payment older than three days would never be known here; the daily look does not find it, and no test shows the second address yet) of `autobuild/FINDINGS.md` (each goes out with its repair). With `TS6B-F15` the events about the account itself are dropped too: a workspace there that takes our access away at Stripe would never be marked `closed` here. The security review of the track also asks that a workspace name left on the North American project cannot block a new EU workspace (part of the repair of `TS7B-F4`). The command takes a platform URL whose host is `localhost`, `127.0.0.1` or `::1` for a local one: never run `--open true` through a tunnel or a proxy to the hosted database, where nothing refuses it. With a standby configured (`STANDBY_URLS`), track TS7C is needed too.
 
@@ -4731,6 +4778,7 @@ Opened by the operator, on the owner's word, when the first North American custo
 2. **The hosting project.** A second Vercel project from `apps/client`. The CI step "Deploy the North American client app" deploys it.
 3. **Its variables.**
    - Its own: `APP_REGION=na`; `DISPATCH_TENANT_DATABASE_URL_NA1` (the pooled address of `na1` as `erp_dispatch`): the queue code would also read a sealed `dispatch` credential from the registry, but none is stored for a hosted database until the queue has a key ring of its own (finding TS6C-L2-1). A job worker of this region gets the variables of this project, with the direct address; `HOSTING_PROJECT_ID` with this project's own id; its own files bucket (`FILES_S3_BUCKET`, `FILES_S3_REGION=us-east-1`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY`); `FILES_SCAN=guardduty` once the bucket is scanned (empty: only the stand-in scanner runs); `EMAIL_REGION=us-east-1` with the email provider's keys, and `EMAIL_WEBHOOK_SECRET` of the webhook that sends this host its delivery events (step 4; unset, every event is refused); the AI key (`ANTHROPIC_API_KEY`); its own `CRON_SECRET`.
+   - Since step TS6BS14d finding TS6C-L2-1 is settled: with the region's worker holding `DATABASE_DISPATCH_SECRET_KEYS` and a sealed `dispatch` credential of `na1`, no `DISPATCH_TENANT_DATABASE_URL_NA1` is needed, here or at the worker. That ring never goes to this project: the deploy (`region-env.mjs`) refuses it.
    - Equal to the EU's: `PLATFORM_DATABASE_URL` (the EU platform database as `erp_client`); `DATABASE_SECRET_KEYS`, the same key ring as in the shell that stored the credentials of step 1 (with a ring of its own no credential opens and no workspace answers); `AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `APP_DOMAIN`, `TENANT_DOMAIN`, the Stripe variables, `SIGNIN_METHODS` with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`. `STRIPE_CONNECT_WEBHOOK_SECRET` alone is its own (step 4). Where a sign-in method is missing here, members who use it get a 403 at the redeem.
    - As on the EU client project too: `APP_ENV=production`, `HOSTING_API_TOKEN`, `HOSTING_TEAM_ID` and `HOSTING_CNAME_TARGET`. Without the token a mock answers for the workspaces' own domains, so none is ever connected; with the token and without the target the project answers 503 `hosting-cname-missing`. Go through the EU project's list for the rest (`.env.example` says what each variable does).
    - `/api/health/ready` names the job queue as missing only while there is **neither** a `DISPATCH_TENANT_DATABASE_URL_<ID>` **nor** a worker seen in the last 24 hours on the databases this region serves. Once the region's worker runs, take the variable out of this project ("Run the job workers", item 5).
@@ -4740,6 +4788,7 @@ Opened by the operator, on the owner's word, when the first North American custo
 5. **GitHub and the switch-over.** Set the secret `VERCEL_CLIENT_NA_PROJECT_ID`; the next run of the CI job `deploy` deploys the project. Keep the same project id as `VERCEL_CLIENT_NA_PROJECT_ID`, and `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL`, with the other `SWITCH_` values of the switch-over; then `pnpm standby:check`. Check: the deploy log says `region-env: the production variables fit region na`.
 6. **The EU projects.** On the EU client project: `HOSTING_PROJECT_ID_NA` and `DATABASE_SECRET_KEYS`. On the admin project: both, and `HOSTING_API_TOKEN` and `HOSTING_TEAM_ID`, which it does not have today (staff create tenants there).
    - **The staff side needs the queue of `na1` too**: `DISPATCH_TENANT_DATABASE_URL_NA1` on the admin project (pooled address) and on the staff worker (direct address; restart it). Without it no staff job runs for a tenant there, and the alert `worker_down` opens for `na1`. Never on the EU client project or its worker.
+   - Since step TS6BS14d: with the sealed `dispatch` credential the staff worker needs `DATABASE_DISPATCH_SECRET_KEYS` instead of that variable, and the admin project neither.
    - **The nightly copy**: the copy job runs with `BACKUP_DATABASES=registry` ("The nightly copy over the registry"), and `na1` has a `backup` credential (`pnpm db:databases set-credential --id na1 --role backup`) or the job has `BACKUP_DATABASE_URL_NA1`. Check the next day: `pnpm backup:verify --registry` names no `na1`.
 7. **The database takes tenants.** `pnpm db:databases set --id na1 --accepts-new true`, then `pnpm db:databases list`: the row has `client`, `admin` and `migrator` (`regions:set` does not look at the credentials).
 8. **Open.** First look at the two conditions once more: the copy of the night before holds `na1` (step 6), and the alert `worker_down` is not open for it. And a third one, which nothing here looks at: Stripe lists the endpoint `https://na.<APP_DOMAIN>/api/hooks/payments` (step 4) for connected accounts, with the event types of "The event address", and a test event sent there was answered `200`. When it is missing, every event of a tenant there is dropped at the EU's address with `200`, and Stripe shows no failure. Then `pnpm regions:set --id na --open true` (as the migrator, with `MIGRATOR_PLATFORM_DATABASE_URL` or `PLATFORM_DATABASE_URL`). Check: `pnpm regions:set --list` shows `na` with `open=yes` and `accepting_databases=na1`.

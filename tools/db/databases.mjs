@@ -27,9 +27,10 @@ import {
   openRegionsWithoutDatabase,
   replaceCredential,
   resealCredentials,
+  resealDispatchCredentials,
   setDatabase,
 } from '../../packages/db/src/registry-write.ts';
-import { loadSecretKeys } from '../../packages/db/src/seal.ts';
+import { loadKeyRings, ringOf, ringSecrets, ringVariable } from '../../packages/db/src/seal.ts';
 import { holdsCredentials, passwordsOf, scrubUrlText } from '../../packages/db/src/url-scrub.ts';
 import {
   parseSleepNote,
@@ -48,6 +49,7 @@ export {
   requireMigrated,
   requireSafeRoles,
   resealCredentials,
+  resealDispatchCredentials,
   setCredential,
   setDatabase,
 } from '../../packages/db/src/registry-write.ts';
@@ -327,7 +329,22 @@ export function checkCredentialUrl(text, role) {
   return text;
 }
 
-/** The lines `reseal` prints. */
+/** The lines `reseal` prints for the ring of the queue's credential; none without one (null). */
+export function formatDispatchReseal(result) {
+  if (result === null) return [];
+  const from = (counts, ring) =>
+    Object.entries(counts)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([kid, n]) => `dispatch: resealed from key ${kid || '(none)'} of ${ring}: ${n} row(s)`);
+  const own = ringVariable('dispatch');
+  return [
+    ...from(result.moved, ringVariable('client')),
+    ...from(result.changed, own),
+    `dispatch: already under key ${result.first} of ${own}: ${result.unchanged} row(s)`,
+  ];
+}
+
+/** The lines `reseal` prints for the ring of every other role. */
 export function formatReseal(result) {
   const lines = Object.entries(result.changed)
     .sort(([a], [b]) => a.localeCompare(b))
@@ -400,8 +417,8 @@ const writeTo = (stream, text) => {
 /**
  * Runs the command; resolves to its exit code. `io` has `stdin` (default `process.stdin`),
  * `stdout` and `stderr` (objects with `write(text)`; default the process streams). `env` is the
- * process environment: the target's URLs come from `--target` or from it, the keys of
- * DATABASE_SECRET_KEYS from it always.
+ * process environment: the target's URLs come from `--target` or from it, the keys of both rings
+ * from it always.
  */
 export async function main(argv, io = {}, env = process.env) {
   const stdout = io.stdout ?? process.stdout;
@@ -411,14 +428,14 @@ export async function main(argv, io = {}, env = process.env) {
   try {
     const args = parseDatabasesArgs(argv);
     const vars = commandEnv(args.target, env);
-    const keys = loadSecretKeys(env);
-    for (const k of keys) secrets.push(k.key.toString('base64'), k.key.toString('hex'));
+    const rings = loadKeyRings(env);
+    secrets.push(...ringSecrets(rings));
     // Everything that can fail on the input is checked before the database is opened.
-    if (args.command === 'set-credential' && keys.length === 0) {
-      throw new DatabasesError('DATABASE_SECRET_KEYS is not set');
+    if (args.command === 'set-credential' && ringOf(args.role, rings).length === 0) {
+      throw new DatabasesError(`${ringVariable(args.role)} is not set`);
     }
-    if (args.command === 'reseal' && keys.length === 0) {
-      throw new DatabasesError('DATABASE_SECRET_KEYS is not set');
+    if (args.command === 'reseal' && rings.keys.length === 0) {
+      throw new DatabasesError(`${ringVariable('client')} is not set`);
     }
     let url;
     if (args.command === 'set-credential') {
@@ -439,18 +456,32 @@ export async function main(argv, io = {}, env = process.env) {
       );
     } else if (args.command === 'set') {
       const before = await openRegionsWithoutDatabase(sql);
-      await setDatabase(sql, args, { vars, keys, secrets });
+      await setDatabase(sql, args, { vars, ...rings, secrets });
       writeTo(stdout, `database ${args.id} updated`);
       for (const region of await openRegionsWithoutDatabase(sql)) {
         if (!before.includes(region)) writeTo(stderr, noDatabaseWarning(region));
       }
     } else if (args.command === 'set-credential') {
-      const kid = await replaceCredential(sql, args, url, { vars, keys, secrets });
+      const kid = await replaceCredential(sql, args, url, { vars, ...rings, secrets });
       writeTo(stdout, `credential of ${args.id} for role ${args.role} sealed with key ${kid}`);
     } else if (args.command === 'sleep') {
       for (const line of formatSleep(args, await setSleep(sql, args))) writeTo(stdout, line);
     } else {
-      for (const line of formatReseal(await resealCredentials(sql, keys))) writeTo(stdout, line);
+      // Each ring by itself: a leaked one never waits for what is wrong with the other.
+      let code = 0;
+      for (const ring of [
+        async () => formatReseal(await resealCredentials(sql, rings)),
+        async () => formatDispatchReseal(await resealDispatchCredentials(sql, rings)),
+      ]) {
+        try {
+          for (const line of await ring()) writeTo(stdout, line);
+        } catch (e) {
+          if (!(e instanceof DatabasesError)) throw e;
+          writeTo(stderr, `db:databases: ${e.message}`);
+          code = 1;
+        }
+      }
+      return code;
     }
     return 0;
   } catch (e) {

@@ -371,10 +371,14 @@ describe('a target', { timeout: CASE_MS }, () => {
   it('creates in the platform database of multi with the key of the caller only', async () => {
     const { id } = multi;
     const ring = newRing();
+    const queueRing = newRing();
     const ran = await cmd([...createArgs(id, 'local'), '--target', 'multi'], {
       DATABASE_SECRET_KEYS: ring.text,
+      DATABASE_DISPATCH_SECRET_KEYS: queueRing.text,
     });
-    expect(ran.out.join('\n')).not.toContain(ring.text.slice(ring.text.indexOf(':') + 1));
+    for (const { text } of [ring, queueRing]) {
+      expect(ran.out.join('\n')).not.toContain(text.slice(text.indexOf(':') + 1));
+    }
     expectCreated(ran, id, 'local');
     const [row] =
       await multi.sql`select state, accepts_new from platform.databases where id = ${id}`;

@@ -13,6 +13,7 @@ import { newId } from '../../src/id.ts';
 import { defaultMigrationsDir, readMigrationFiles } from '../../src/migrate.ts';
 import { resetRegistryCaches } from '../../src/registry.ts';
 import { setCredential, setDatabase } from '../../src/registry-write.ts';
+import { loadKeyRings } from '../../src/seal.ts';
 import { endTenantPools, tenantDbFor } from '../../src/tenant-db.ts';
 import { commitChange } from '../../src/write-path.ts';
 import { on, openScene, type Scene, superuserUrl } from './support.ts';
@@ -494,7 +495,11 @@ describe.each(HOSTS)('a database created on the host %s', { timeout: CASE_MS }, 
       resetRegistryCaches();
       await endTenantPools();
     };
-    await setDatabase(s.sql, { id, acceptsNew: true }, { vars: s.env, keys: s.keys, secrets: [] });
+    await setDatabase(
+      s.sql,
+      { id, acceptsNew: true },
+      { vars: s.env, ...loadKeyRings(s.env), secrets: [] },
+    );
     const tenantId = newId();
     await s.sql`insert into platform.plans (key, name) values ('testing', 'Testing')
                 on conflict (key) do nothing`;

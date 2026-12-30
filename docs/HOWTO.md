@@ -2732,6 +2732,13 @@ the direct address:
   no longer since step TS6BS14c: it asks the registry's shared databases in service only, whatever a
   variable names. The client and staff API projects need the variable only until the workers run
   (`docs/RUNBOOK.md`, "Run the job workers", item 5);
+  since step TS6BS14d the sentence "For a hosted database do not store this one yet" no longer holds.
+  This credential has a key ring of its own, `DATABASE_DISPATCH_SECRET_KEYS`, which only the two job
+  workers and your machine hold. Store it **once both workers run with that ring, not before**:
+  `set-credential --role dispatch` (refused without the ring), then `pnpm db:databases set --id <id>
+  --state active` (below; it needs the ring too). It then takes the place of the variable. While no
+  worker runs, the scheduled calls of the two projects cannot open it: there the database keeps its
+  variable. `pnpm db:create` stores it by itself when the ring is set, and says what to do when not;
 - `--role backup` (user `erp_backup`): for the nightly copy with `BACKUP_DATABASES=registry`.
 
 After a new `dispatch` credential of an `active` database (as after one of `client`, `admin` or

@@ -12,9 +12,12 @@
 //                                   `commandEnv`: an environment with no database URL at all is the
 //                                   local `dev` target, which has it), or, in a regional deployment
 //                                   (`APP_REGION`), any `DISPATCH_TENANT_DATABASE_URL_<ID>` or a
-//                                   key ring for the registry's (`DATABASE_SECRET_KEYS`).
+//                                   key ring for the registry's (`DATABASE_DISPATCH_SECRET_KEYS`,
+//                                   the ring of the sealed `dispatch` credentials; TS6BS14d).
 //   holdsDispatchLogin(env?)        true when any dispatch URL is set, also one for a database of its
 //                                   own alone (TS6BS14c, the readiness note `dispatch-login-left`).
+//   holdsDispatchRing(env?)         true when `DATABASE_DISPATCH_SECRET_KEYS` is not blank, whatever it
+//                                   is worth: only the workers may have it (the same note).
 //   assertDispatchConfigured(env?)  throws `DbEnvError` naming the variable when it is not; never in
 //                                   a regional deployment, which may have no tenant database yet.
 //   dispatchDatabaseIds(env?)       the tenant database ids with a dispatch URL (`main`, `b`, ...);
@@ -38,12 +41,15 @@
 //                                   asked for at most so long ago (default: up to 60 s, the
 //                                   cache's). A credential that is
 //                                   missing or does not open leaves out its database only (one log
-//                                   line, looked at again after 60 s). An error of the platform
+//                                   line, looked at again after 60 s; without a usable key ring
+//                                   one line for all of them). An error of the platform
 //                                   rejects, as does one credential without an answer for 10 s: the
 //                                   caller keeps the list it has. [] without a call when
 //                                   not configured (`assertDispatchConfigured`) and, with one line
 //                                   `regions.unfit`, while APP_REGION is unfit. A regional deployment
-//                                   needs no dispatch URL: the registry names its databases.
+//                                   needs no dispatch URL: the registry names its databases. One
+//                                   with `DATABASE_SECRET_KEYS` alone serves none of them, but
+//                                   reads the list, to say which wait for the other ring.
 //   servesMainUnlisted(env?, role?) whether `main` is served before, or without, an answer of the
 //                                   registry: the environment names it and it is of this region.
 //   queueMayRunOn(entry)            whether the registry lets a queue run on the database of a row of
@@ -219,7 +225,10 @@ import {
   environmentUrl,
   forgetCredential,
   listDatabases,
+  type RingProblem,
+  warnLockedCredentials,
 } from './registry.ts';
+import { ringVariable } from './seal.ts';
 import { scrubUrlError } from './url-scrub.ts';
 
 export { DbEnvError } from './env.ts';
@@ -755,17 +764,21 @@ export function isQueueJobName(name: unknown): name is string {
 const FAILURE_CODE = /^[A-Za-z0-9_.-]{1,64}$/;
 const SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
+/** Whether `env` has a key ring for the sealed credentials of the queue, whatever it is worth. */
+export const holdsDispatchRing = (env: Env = process.env): boolean =>
+  (env[ringVariable('dispatch')] ?? '').trim() !== '';
+
 /**
  * True when the dispatch URL is set (an environment without any database URL is `dev`), or, in a
- * regional deployment, any `DISPATCH_TENANT_DATABASE_URL_<ID>` or a key ring
- * (`DATABASE_SECRET_KEYS`): it has no main tenant database, and its queues are those the registry
- * holds a sealed `dispatch` credential of.
+ * regional deployment, any `DISPATCH_TENANT_DATABASE_URL_<ID>` or the key ring of the queue
+ * (`DATABASE_DISPATCH_SECRET_KEYS`): it has no main tenant database, and its queues are those the
+ * registry holds a sealed `dispatch` credential of.
  */
 export function dispatchConfigured(env: Env = process.env): boolean {
   const vars = commandEnv(undefined, env);
   if (vars[DISPATCH_URL]) return true;
   if (!isRegionalDeployment(vars)) return false;
-  if (vars.DATABASE_SECRET_KEYS?.trim()) return true;
+  if (holdsDispatchRing(vars)) return true;
   return Object.keys(loadDbEnv('dispatch', vars).tenantUrls)[0] !== undefined;
 }
 
@@ -840,7 +853,11 @@ const CREDENTIAL_WAIT_MS = 10_000;
  * without an answer is then forgotten: it would be shared for as long as an opened credential (5
  * minutes), so every list asked for meanwhile would hang on it though the platform answers again.
  */
-async function credentialOpens(databaseId: string, env: Env): Promise<boolean> {
+async function credentialOpens(
+  databaseId: string,
+  env: Env,
+  onLocked: (databaseId: string, code: RingProblem) => void,
+): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
@@ -851,7 +868,7 @@ async function credentialOpens(databaseId: string, env: Env): Promise<boolean> {
   });
   try {
     // The race also handles a rejection that comes after the limit.
-    return await Promise.race([dispatchCredentialOpens(databaseId, env), late]);
+    return await Promise.race([dispatchCredentialOpens(databaseId, env, onLocked), late]);
   } finally {
     clearTimeout(timer);
   }
@@ -877,7 +894,10 @@ export async function queueDatabases(
   // Staff code is not split by region; every other role serves its deployment's.
   if (role !== 'admin' && servesNone(env)) return [];
   const own = dispatchDatabaseIds(env);
-  if (!dispatchConfigured(env)) return [];
+  // A regional worker that has the databases' ring and not the queue's asks all the same: it opens
+  // none of them, and has to say so.
+  const regional = isRegionalDeployment(env) && Boolean(env[ringVariable('client')]?.trim());
+  if (!dispatchConfigured(env) && !regional) return [];
   const mayServe = (entry: DatabaseEntry): boolean =>
     queueMayRunOn(entry) && (role === 'admin' || servingRegion(entry.region) === appRegion(env));
   const listed = await listDatabases({
@@ -898,10 +918,23 @@ export async function queueDatabases(
   }
   const named = new Set(own);
   // One at a time, for the reason `tenantDatabaseIds` gives (the 4 platform connections).
-  for (const entry of listed) {
-    if (named.has(entry.id) || !mayServe(entry)) continue;
-    if (!(await credentialOpens(entry.id, env))) continue;
-    found.push({ id: entry.id, kind: entry.kind, touchedAt: entry.touchedAt });
+  const locked = new Map<RingProblem, string[]>();
+  let told = false;
+  const onLocked = (id: string, code: RingProblem): void => {
+    // An answer that came after its limit, when the line below is out already.
+    if (told) warnLockedCredentials([id], code);
+    else locked.set(code, [...(locked.get(code) ?? []), id]);
+  };
+  try {
+    for (const entry of listed) {
+      if (named.has(entry.id) || !mayServe(entry)) continue;
+      if (!(await credentialOpens(entry.id, env, onLocked))) continue;
+      found.push({ id: entry.id, kind: entry.kind, touchedAt: entry.touchedAt });
+    }
+  } finally {
+    // Also when the platform failed on the way: what was found out is told once only.
+    told = true;
+    for (const [code, ids] of locked) warnLockedCredentials(ids, code);
   }
   return found;
 }
@@ -1210,7 +1243,7 @@ async function dispatchUrl(databaseId: string, env: Env): Promise<string> {
     return new DbEnvError(`${DISPATCH_URL}${name} is not set`);
   };
   // Without a key no credential of the registry opens, so the platform is not asked for one.
-  if (isRegionalDeployment(env) && !env.DATABASE_SECRET_KEYS?.trim()) {
+  if (isRegionalDeployment(env) && !holdsDispatchRing(env)) {
     const url = environmentUrl(databaseId, 'dispatch', env);
     if (url === undefined) throw missing();
     return url;

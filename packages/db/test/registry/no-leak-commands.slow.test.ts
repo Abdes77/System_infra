@@ -157,7 +157,7 @@ async function run(command: Command, argv: string[], env: Env, stdin = ''): Prom
 /** The process environment without this machine's databases, keys and hosts. */
 const BARE = Object.fromEntries(
   Object.entries(process.env).filter(
-    ([name]) => !/DATABASE_URL|^DATABASE_SECRET_KEYS$|^NEON_|^STANDBY_/.test(name),
+    ([name]) => !/DATABASE_URL|^DATABASE_(DISPATCH_)?SECRET_KEYS$|^NEON_|^STANDBY_/.test(name),
   ),
 );
 
@@ -233,6 +233,7 @@ const NOBODY = '127.0.0.1:1';
 beforeAll(async () => {
   s = await openScene('erp_ts6a_noleakcmd_');
   forbidRing(String(s.env.DATABASE_SECRET_KEYS));
+  forbidRing(String(s.env.DATABASE_DISPATCH_SECRET_KEYS));
   forbid(String(s.env.NEON_API_KEY));
   for (const url of Object.values(localDbEnv('dev'))) forbidUrl(String(url));
   forbid(LOCAL_SUPERUSER.password);
@@ -409,6 +410,20 @@ describe('pnpm db:create', { timeout: CASE_MS }, () => {
         await refuses(argv, env({ DATABASE_SECRET_KEYS: bad }), /DATABASE_SECRET_KEYS entry \d /);
       }
     }
+    // The same for the ring of the queue; without it a creation goes on.
+    const QUEUE = 'DATABASE_DISPATCH_SECRET_KEYS';
+    for (const [bad, message] of [
+      [`k1:${marker}`, /DATABASE_DISPATCH_SECRET_KEYS entry 1 /],
+      [marker, /DATABASE_DISPATCH_SECRET_KEYS entry 1 /],
+      [`${s.env[QUEUE]},k1:x`, /DATABASE_DISPATCH_SECRET_KEYS entry 2 /],
+      [String(s.env.DATABASE_SECRET_KEYS), /a key stands in both DATABASE_SECRET_KEYS and /],
+    ] as const) {
+      await refuses(createArgs(id, 'local'), env({ [QUEUE]: bad }), message);
+    }
+    const bare = s.id();
+    const said = await creates(createArgs(bare, 'local'), env({ [QUEUE]: undefined }));
+    expect(said.join('\n')).toContain('no dispatch credential is stored');
+    await forbidCredentials(bare, 3);
     // A run that goes on with another ring cannot open what the first one stored.
     const name = s.empty();
     const ownerUrl = superuserUrl(name);

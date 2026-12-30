@@ -6,7 +6,7 @@
 import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CreateDatabaseError, type CreateStage } from '../../src/create.ts';
-import { loadDbEnv, localDbEnv } from '../../src/env.ts';
+import { type Env, loadDbEnv, localDbEnv } from '../../src/env.ts';
 import { HostError, hostFor } from '../../src/hosts/index.ts';
 import {
   DATABASE_ROLES,
@@ -20,7 +20,9 @@ import {
   DatabasesError,
   openCredential,
   setCredential,
+  setDatabase,
 } from '../../src/registry-write.ts';
+import { loadKeyRings } from '../../src/seal.ts';
 import { holdMulti } from '../migrate/databases.ts';
 import { superuserSql } from '../registry/scratch.ts';
 import {
@@ -235,6 +237,39 @@ describe('the host local', { timeout: CASE_MS }, () => {
       `the login role ${name} is missing on the local server; run pnpm db:setup`,
     );
     expect(superuserSql(`select count(*) from pg_roles where rolname = '${name}'`)).toBe('0');
+  });
+
+  it('without the ring of the queue becomes active all the same, and its dispatch credential is stored later', async () => {
+    const id = s.id();
+    const env: Env = { ...s.env, DATABASE_DISPATCH_SECRET_KEYS: undefined };
+    const lines: string[] = [];
+    const log = (line: string) => void lines.push(line);
+    expect(await s.create({ id, env }, { log })).toMatchObject({ already: false });
+    expect(lines).toEqual([expect.stringMatching(/^no dispatch credential is stored/)]);
+    // The passwords of this machine are those of `pnpm db:setup`: none is to be changed.
+    expect(lines[0]).not.toContain('alter role');
+    expect(Object.keys(await s.urls(id))).toEqual(['admin', 'client', 'migrator']);
+    // What the line says: the credential, then the gate. A second creation stores nothing.
+    expect(await s.create({ id })).toMatchObject({ already: true });
+    const url = new URL(String(s.env.DISPATCH_TENANT_DATABASE_URL));
+    url.pathname = `/${localName(id)}`;
+    const rings = loadKeyRings(s.env);
+    await setCredential(s.sql, { id, role: 'dispatch' }, url.href, rings);
+    const gate = { vars: s.env, ...rings, secrets: [] };
+    await setDatabase(s.sql, { id, state: 'active' }, gate);
+    await expectActive(id, localName(id));
+  });
+
+  it('refuses a malformed ring of the queue, and a key that stands in both, without a trace', async () => {
+    const id = s.id();
+    for (const [ring, message] of [
+      ['k1:hidden', /^DATABASE_DISPATCH_SECRET_KEYS entry 1 /],
+      [String(s.env.DATABASE_SECRET_KEYS), /^a key stands in both /],
+    ] as const) {
+      const env = { ...s.env, DATABASE_DISPATCH_SECRET_KEYS: ring };
+      expect(await sentence(s.create({ id, env }))).toMatch(message);
+      expect(await s.row(id)).toBeUndefined();
+    }
   });
 
   it('takes the keys from the environment of the caller with a target', async () => {
@@ -604,7 +639,26 @@ describe('a server that is not this machine', { timeout: CASE_MS }, () => {
     ];
   };
 
-  it('stores no dispatch credential there, and says how background work reaches the database', async () => {
+  const QUEUE = 'DATABASE_DISPATCH_SECRET_KEYS';
+  /** The environment of an operator who has no ring for the credential of the queue yet. */
+  const withoutRing = () => ({ ...s.env, [QUEUE]: undefined });
+
+  it('stores the dispatch credential there like any other, under the ring of the queue', async () => {
+    const id = s.id();
+    const lines: string[] = [];
+    const deps = {
+      ...away(withDispatch(), superuserUrl(s.empty(), ELSEWHERE)),
+      ...stopAfter('credentials'),
+      log: (line: string) => void lines.push(line),
+    };
+    await expect(s.create({ id }, deps)).rejects.toBeInstanceOf(Stop);
+    // `urls` opens each with the ring of its role.
+    expect(Object.keys(await s.urls(id))).toEqual(['backup', 'client', 'dispatch', 'migrator']);
+    expect(lines).toEqual([]);
+    await forget(id);
+  });
+
+  it('without the ring of the queue: stores no dispatch credential, and says how background work reaches the database', async () => {
     const id = s.id();
     const roles = withDispatch();
     const lines: string[] = [];
@@ -613,7 +667,8 @@ describe('a server that is not this machine', { timeout: CASE_MS }, () => {
       ...stopAfter('credentials'),
       log: (line: string) => void lines.push(line),
     };
-    await expect(s.create({ id }, deps)).rejects.toBeInstanceOf(Stop);
+    const env = withoutRing();
+    await expect(s.create({ id, env }, deps)).rejects.toBeInstanceOf(Stop);
     expect(Object.keys(await s.urls(id))).toEqual(['backup', 'client', 'migrator']);
     const role = roles.at(-1)?.name;
     expect(superuserSql(`select 1 from pg_roles where rolname = '${role}' and rolcanlogin`)).toBe(
@@ -621,19 +676,33 @@ describe('a server that is not this machine', { timeout: CASE_MS }, () => {
     );
     expect(lines).toHaveLength(1);
     const [line = ''] = lines;
-    expect(line).toContain(`DISPATCH_TENANT_DATABASE_URL_${id.toUpperCase()}`);
+    expect(line).toMatch(/no dispatch credential is stored.*no background work.*worker_down/);
+    expect(line).toMatch(/before the database is opened to tenants/);
+    // The order that works: the ring, the password, the credential, the gate.
     expect(line).toContain(`alter role ${role} password`);
-    expect(line).toMatch(/no dispatch credential is stored.*key ring of its own/);
-    expect(line).toMatch(/staff project.*workers.*client project.*before .*opened to tenants/);
-    expect(line).toContain('worker_down');
-    expect(line).not.toContain('set-credential');
+    expect(line).toMatch(
+      new RegExp(
+        `${QUEUE} at both job workers.*set-credential --id ${id} --role dispatch.*set --id ${id} --state active;`,
+      ),
+    );
+    expect(line).toContain(`DISPATCH_TENANT_DATABASE_URL_${id.toUpperCase()}`);
+    expect(line).toMatch(/staff project.*workers.*client project/);
     expect(line).not.toContain('\n');
 
     // The owner gave the role a password since: a run that repeats the stage leaves it.
     superuserSql(`alter role "${role}" password 'given-by-the-owner'`);
     const given = passwordsOf(roles.slice(-1));
-    await expect(s.create({ id }, deps)).rejects.toBeInstanceOf(Stop);
+    await expect(s.create({ id, env }, deps)).rejects.toBeInstanceOf(Stop);
     expect(passwordsOf(roles.slice(-1))).toBe(given);
+
+    // With the ring the next run stores one; without it again, the run is refused at its start.
+    await expect(s.create({ id }, deps)).rejects.toBeInstanceOf(Stop);
+    expect(Object.keys(await s.urls(id))).toContain('dispatch');
+    const stored = passwordsOf(roles.slice(-1));
+    expect(await sentence(s.create({ id, env }, deps))).toBe(
+      `the dispatch credential of ${id} cannot be opened: ${QUEUE} is not set`,
+    );
+    expect(passwordsOf(roles.slice(-1))).toBe(stored);
     await forget(id);
   });
 
@@ -644,15 +713,24 @@ describe('a server that is not this machine', { timeout: CASE_MS }, () => {
     const deps = away(roles, ownerUrl);
     const options = { id, host: 'postgres', region: 'ca' } as const;
     await expect(
-      s.create({ ...options, ownerUrl }, { ...deps, ...stopAfter('credentials') }),
+      s.create(
+        { ...options, ownerUrl, env: withoutRing() },
+        { ...deps, ...stopAfter('credentials') },
+      ),
     ).rejects.toBeInstanceOf(Stop);
     const reached: string[] = [];
     const onStage = (stage: CreateStage) => void reached.push(stage);
-    // A run with scratch names ends at its migration.
-    expect(await sentence(s.create(options, { ...deps, onStage }))).toMatch(
-      / could not be migrated: .* \(42501\)$/,
-    );
-    expect(reached).toEqual(['registered', 'host', 'roles', 'credentials']);
+    // A run with scratch names ends at its migration. The ring may have come since.
+    const lines: string[] = [];
+    const log = (line: string) => void lines.push(line);
+    for (const env of [withoutRing(), s.env]) {
+      reached.length = 0;
+      expect(await sentence(s.create({ ...options, env }, { ...deps, onStage, log }))).toMatch(
+        / could not be migrated: .* \(42501\)$/,
+      );
+      expect(reached).toEqual(['registered', 'host', 'roles', 'credentials']);
+    }
+    expect(lines).toEqual([expect.stringMatching(/set-credential/), lines[0]]);
     // Any other credential that is missing still asks for the owner.
     await s.sql`delete from platform.database_credentials
                  where database_id = ${id} and role = 'client'`;

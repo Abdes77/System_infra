@@ -6,6 +6,7 @@
 // of the file's tenants, months of a year no other file uses (the clock of this file is in that
 // year), its own cursor prefix, and `parts` passed explicitly. Configuration through deps
 // (`alert.env`), never `process.env`.
+import { randomBytes } from 'node:crypto';
 import { newId } from '@erp/db/id';
 import type { Queue } from '@erp/db/queue';
 import {
@@ -18,6 +19,9 @@ import {
 } from '@erp/db/testing';
 import { readFakeInboxSince } from '@erp/server/adapters';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { loadDbEnv } from '../../../db/src/env.ts';
+import { resetRegistryCaches } from '../../../db/src/registry.ts';
+import { credentialAad, loadRoleKeys, sealSecret } from '../../../db/src/seal.ts';
 import {
   CREDITS_PENDING_RULE,
   FLEET_RULES,
@@ -438,6 +442,59 @@ describe('worker_down', () => {
       ]);
     } finally {
       vi.unstubAllEnvs();
+    }
+  });
+
+  it('only-workers: a registry database with a sealed dispatch credential is judged as before, without the ring of the queue', async () => {
+    const id = `t14d_${SUFFIX}`;
+    const ring = () => `k1:${randomBytes(32).toString('base64')}`;
+    const rings = { DATABASE_SECRET_KEYS: ring(), DATABASE_DISPATCH_SECRET_KEYS: ring() };
+    // The tenant database of the run once more, under an id that only the registry knows.
+    const urls = {
+      admin: String(loadDbEnv('admin').tenantUrls.main),
+      dispatch: String(loadDbEnv('dispatch').tenantUrls.main),
+    };
+    for (const name of Object.keys(process.env).filter((n) => n.startsWith('DISPATCH_'))) {
+      vi.stubEnv(name, '');
+    }
+    vi.stubEnv('DATABASE_SECRET_KEYS', rings.DATABASE_SECRET_KEYS);
+    vi.stubEnv('DATABASE_DISPATCH_SECRET_KEYS', undefined);
+    try {
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query(
+          `insert into platform.databases (id, region, kind, host, state, accepts_new)
+           values ($1, 'eu', 'shared', 'local', 'active', false)`,
+          [id],
+        );
+        for (const [role, url] of Object.entries(urls)) {
+          const sealed = sealSecret(url, credentialAad(id, role), loadRoleKeys(role, rings));
+          await c.query(
+            `insert into platform.database_credentials (database_id, role, sealed, key_id)
+             values ($1, $2, $3, 'k1')`,
+            [id, role, sealed],
+          );
+        }
+      });
+      resetRegistryCaches();
+      const only = { now: NOW, databaseIds: [id] };
+      expect(await WORKER_DOWN_RULE.evaluate({ ...only, workerIds: [workers.down] })).toEqual([
+        {
+          key: `worker_down:${id}:worker`,
+          subjectId: id,
+          params: { databaseId: id, kind: 'worker' },
+        },
+      ]);
+      expect(await WORKER_DOWN_RULE.evaluate({ ...only, workerIds: [workers.edge] })).toEqual([]);
+      expect(await JOBS_FAILING_RULE.evaluate({ ...only, tenantIds: [closed] })).toEqual([
+        { key: 'jobs_failing', subjectId: null, params: { open: 20 } },
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query('delete from platform.database_credentials where database_id = $1', [id]);
+        await c.query('delete from platform.databases where id = $1', [id]);
+      });
+      resetRegistryCaches();
     }
   });
 });

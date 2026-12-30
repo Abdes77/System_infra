@@ -138,6 +138,14 @@ beforeAll(async () => {
   await register(owner, 'prep', { state: 'preparing' });
   await register(owner, 'gone', { state: 'retired' });
   await register(owner, 'nourl', { state: 'active' });
+  // The credential of the queue is there, under a ring this staff process does not hold (TS6BS14d).
+  vi.stubEnv('DATABASE_DISPATCH_SECRET_KEYS', undefined);
+  await setCredential(
+    owner,
+    { id: 'nourl', role: 'dispatch' },
+    loadDbEnv('dispatch').tenantUrls.main as string,
+    { keys: RING.keys, dispatchKeys: () => newRing().keys },
+  );
   for (const id of ['prep', 'gone']) {
     const { name, url } = tenantUrl('ADMIN', id, platform);
     const nowhere = new URL(url);

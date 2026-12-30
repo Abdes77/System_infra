@@ -4,13 +4,7 @@
 // serve them. The queues are held in memory: what is asked of them, and whether they are opened at
 // all, is what the cases look at. Every case restricts the rules to its own ids.
 import { randomBytes } from 'node:crypto';
-import {
-  credentialAad,
-  loadSecretKeys,
-  SealError,
-  sealSecret,
-  UnknownDatabaseError,
-} from '@erp/db';
+import { credentialAad, SealError, sealSecret, UnknownDatabaseError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { FailureRow, ListFailuresOptions, Queue } from '@erp/db/queue';
 import { QueueFiguresMissingError } from '@erp/db/queue-figures';
@@ -18,6 +12,7 @@ import { closeConnections, withConn } from '@erp/db/testing';
 import { type SleepNote, servesCursor, sleepCursor, writeSleepNote } from '@erp/jobs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resetRegistryCaches } from '../../../db/src/registry.ts';
+import { loadRoleKeys } from '../../../db/src/seal.ts';
 import {
   DATABASE_WAIT_MS,
   JOBS_FAILING_RULE,
@@ -55,6 +50,8 @@ vi.mock('@erp/db', async (importOriginal) => {
 
 const MINUTE = 60_000;
 const RING = `k1:${randomBytes(32).toString('base64')}`;
+/** The ring of the sealed `dispatch` credentials (TS6BS14d). */
+const QUEUE_RING = `k1:${randomBytes(32).toString('base64')}`;
 const PREFIX = `ts6c10_${newId().replaceAll('-', '').slice(-10)}`;
 const id = (name: string) => `${PREFIX}_${name}`;
 /** Sleeping by the note of each test. */
@@ -215,7 +212,9 @@ const call = async <T>(procedure: string, input: Record<string, unknown> = {}): 
 
 beforeAll(async () => {
   vi.stubEnv('DATABASE_SECRET_KEYS', RING);
-  const ring = loadSecretKeys({ DATABASE_SECRET_KEYS: RING });
+  // The rows are sealed under the ring of the queue, which the staff process does not hold.
+  vi.stubEnv('DATABASE_DISPATCH_SECRET_KEYS', undefined);
+  const ring = loadRoleKeys('dispatch', { DATABASE_DISPATCH_SECRET_KEYS: QUEUE_RING });
   for (const databaseId of MINE) {
     await platform(
       `insert into platform.databases (id, region, kind, host, state, accepts_new, updated_at)

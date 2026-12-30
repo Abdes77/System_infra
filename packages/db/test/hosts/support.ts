@@ -25,7 +25,7 @@ import {
 } from '../../src/hosts/index.ts';
 import { connect } from '../../src/migrate.ts';
 import { openCredential, setDatabase } from '../../src/registry-write.ts';
-import type { RingKey } from '../../src/seal.ts';
+import { loadKeyRings, type RingKey } from '../../src/seal.ts';
 import { LOCAL_SUPERUSER } from '../../src/testing.ts';
 import { createEmpty, dropAll, dropStale, newRing } from '../migrate/databases.ts';
 import {
@@ -123,6 +123,8 @@ export async function openScene(prefix: string): Promise<Scene> {
   const platform = await createScratch(prefix);
   const neon = await startNeonMock({ port: 0, apiKey: NEON_KEY });
   const ring = newRing();
+  // Its key has the same name as the other ring's, as an operator's will have.
+  const queueRing = newRing();
   const env = envFor(platform);
   // One tenant database only, and nothing of the machine that would change a run.
   for (const name of Object.keys(env)) {
@@ -130,6 +132,7 @@ export async function openScene(prefix: string): Promise<Scene> {
   }
   Object.assign(env, {
     DATABASE_SECRET_KEYS: ring.text,
+    DATABASE_DISPATCH_SECRET_KEYS: queueRing.text,
     NEON_API_KEY: NEON_KEY,
     NEON_API_URL: neon.apiUrl,
   });
@@ -140,6 +143,7 @@ export async function openScene(prefix: string): Promise<Scene> {
     ...Object.values(localDbEnv('dev')).map((url) => new URL(url ?? '').password),
     LOCAL_SUPERUSER.password,
     ring.text.slice(ring.text.indexOf(':') + 1),
+    queueRing.text.slice(queueRing.text.indexOf(':') + 1),
     NEON_KEY,
   ];
   return {
@@ -180,7 +184,7 @@ export async function openScene(prefix: string): Promise<Scene> {
       );
       const out: Record<string, string> = {};
       for (const { role } of rows) {
-        out[role] = (await openCredential(sql, { id, role }, ring.keys)) ?? '';
+        out[role] = (await openCredential(sql, { id, role }, loadKeyRings(env))) ?? '';
       }
       return out;
     },

@@ -7,6 +7,7 @@
 // (`failuresAcross`) is also proved on lists held in memory, so it runs in every mode. The last
 // block needs the tenant databases `main` and `b`: those of `pnpm test:split`, in an ordinary run
 // those of the target `multi`.
+import { randomBytes } from 'node:crypto';
 import type { Actor, TenantWriteTx, TestTenant } from '@erp/db';
 import { commitChange, failEvent, getTenantDb, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -29,8 +30,9 @@ import {
 import { defineJob, onEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { localDbEnv } from '../../db/src/env.ts';
+import { loadDbEnv, localDbEnv } from '../../db/src/env.ts';
 import { resetRegistryCaches } from '../../db/src/registry.ts';
+import { credentialAad, loadRoleKeys, sealSecret } from '../../db/src/seal.ts';
 import { failuresAcross, setJobsQueueOpener } from '../src/procedures/jobs.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
 
@@ -863,6 +865,56 @@ describe('several tenant databases (pnpm test:split)', () => {
     a = await newTenant();
     b = await newTenant('b');
   }, 60_000);
+
+  it('only-workers: shows a registry database with a sealed dispatch credential without the ring of the queue', async () => {
+    const tenant = await newTenant('b');
+    const mine = await failedEvent(tenant);
+    const ring = () => `k1:${randomBytes(32).toString('base64')}`;
+    const rings = { DATABASE_SECRET_KEYS: ring(), DATABASE_DISPATCH_SECRET_KEYS: ring() };
+    const urls = {
+      admin: String(loadDbEnv('admin').tenantUrls.b),
+      dispatch: String(loadDbEnv('dispatch').tenantUrls.b),
+    };
+    const onRegistry = (text: string, args: unknown[]) =>
+      withConn('migrator', 'platform', (c) => c.query(text, args));
+    try {
+      for (const [role, url] of Object.entries(urls)) {
+        const sealed = sealSecret(url, credentialAad('b', role), loadRoleKeys(role, rings));
+        await onRegistry(
+          `insert into platform.database_credentials (database_id, role, sealed, key_id)
+           values ('b', $1, $2, 'k1')`,
+          [role, sealed],
+        );
+      }
+      // A staff project after go-live, whose environment does not name the database.
+      for (const name of Object.keys(process.env)) {
+        if (name.startsWith('DISPATCH_') || name.endsWith('TENANT_DATABASE_URL_B')) {
+          vi.stubEnv(name, undefined);
+        }
+      }
+      vi.stubEnv('DATABASE_SECRET_KEYS', rings.DATABASE_SECRET_KEYS);
+      vi.stubEnv('DATABASE_DISPATCH_SECRET_KEYS', undefined);
+      resetRegistryCaches();
+      setJobsQueueOpener(null);
+      const overview = await staff.call('jobs.overview', undefined, owner.cookie);
+      expect(overview.status, JSON.stringify(overview.data)).toBe(200);
+      expect((overview.data as Overview).openFailures).toBeGreaterThan(0);
+      const page = await staff.call('jobs.failures', { tenantId: tenant.tenantId }, owner.cookie);
+      expect(page.status, JSON.stringify(page.data)).toBe(200);
+      expect((page.data as FailuresPage).rows.map((r) => r.id)).toEqual([mine]);
+      const discarded = await staff.call('jobs.discard', { id: mine }, owner.cookie);
+      expect(discarded.status, JSON.stringify(discarded.data)).toBe(200);
+    } finally {
+      setJobsQueueOpener(async (databaseId) => queueOf(databaseId));
+      vi.unstubAllEnvs();
+      toBoth();
+      await onRegistry(
+        `delete from platform.database_credentials where database_id = $1 and key_id = 'k1'`,
+        ['b'],
+      );
+      resetRegistryCaches();
+    }
+  });
 
   it('lists the failures of every database in one list, newest first, each once', async () => {
     const base = Date.now() - 30_000;

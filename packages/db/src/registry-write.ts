@@ -16,7 +16,7 @@ import {
   type DatabaseState,
   UnsafeDbRoleError,
 } from './contract.ts';
-import { type Env, loadDbEnv } from './env.ts';
+import { DbEnvError, type Env, loadDbEnv } from './env.ts';
 import { LOOPBACK_HOSTS, plainHost } from './hosts/index.ts';
 import {
   DATABASE_ROLES,
@@ -34,7 +34,15 @@ import {
   readMigrationFiles,
 } from './migrate.ts';
 import { assertSafeDbRoleAt } from './role-safety.ts';
-import { credentialAad, openSecret, type RingKey, sealSecret } from './seal.ts';
+import {
+  credentialAad,
+  type KeyRings,
+  openSecret,
+  type RingKey,
+  ringOf,
+  ringVariable,
+  sealSecret,
+} from './seal.ts';
 import { passwordsOf } from './url-scrub.ts';
 
 type Queryable = postgres.Sql | postgres.TransactionSql;
@@ -56,7 +64,8 @@ export interface DatabaseChanges {
   providerRef?: Record<string, unknown>;
 }
 
-const NO_KEYS = 'DATABASE_SECRET_KEYS is not set';
+const noKeys = (role: string): string => `${ringVariable(role)} is not set`;
+const NO_KEYS = noKeys('client');
 
 /** A refusal with a fixed sentence; never holds a value the operator typed. */
 export class DatabasesError extends Error {
@@ -155,10 +164,12 @@ export async function addDatabase(
   return args.id;
 }
 
-/** What the gate needs beside the connection; `secrets` collects the passwords it met. */
-export interface GateContext {
+/**
+ * What the gate needs beside the connection: the environment, both key rings (`dispatchKeys` only
+ * for a database with a `dispatch` credential) and `secrets`, which collects the passwords it met.
+ */
+export interface GateContext extends KeyRings {
   vars: Env;
-  keys: RingKey[];
   secrets: string[];
   /** Tests only: other lines than `DATABASE_ROLES` to compare the logins with. */
   roles?: readonly DatabaseRole[];
@@ -438,8 +449,10 @@ const elsewhere = ({ id, role }: CredentialRef): DatabasesError =>
  * The other half of the gate (finding TS6A-F1): every stored credential of `id` but the migrator's
  * logs in as its own role, one that is safe (`checkLogin`), and reaches the database the migrator
  * reaches. The start-up check reads the environment's URLs only, so nothing else looks at a role
- * that only a sealed credential names. A role without a stored credential is not looked at: no
- * process reaches the database through the registry with it.
+ * that only a sealed credential names. That of `dispatch` opens with its own ring, and without that
+ * ring the database does not pass: the login that sees every tenant's jobs would be the one nobody
+ * looked at. A role without a stored credential is not looked at: no process reaches the database
+ * through the registry with it.
  */
 export async function requireSafeRoles(
   sql: Queryable,
@@ -460,7 +473,7 @@ export async function requireSafeRoles(
   await besideMigrator(id, await migratorUrl(sql, id, ctx), async (key) => {
     const astray: string[] = [];
     for (const role of roles) {
-      const url = await openCredential(sql, { id, role }, ctx.keys);
+      const url = await openCredential(sql, { id, role }, ctx);
       if (url === null) continue;
       rememberPasswords(url, ctx.secrets);
       if (!(await checkLogin({ id, role }, url, key, ctx.roles))) astray.push(role);
@@ -629,8 +642,8 @@ export async function setDatabase(
 }
 
 /**
- * Seals `url` (already checked) under the first key and stores it for `(id, role)`. Returns the
- * key id used. The database must be in the registry. The gate looked at the credential before, so
+ * Seals `url` (already checked) under the first key of the ring of `role` and stores it for
+ * `(id, role)`. Returns the key id used. The database must be in the registry. The gate looked at the credential before, so
  * with another one of `client`, `admin`, `dispatch` or `migrator` staff may not open the database
  * until it has passed again; one that is open goes on serving. That of `backup` ends nothing: no
  * server process logs in with it.
@@ -639,10 +652,11 @@ export async function setCredential(
   sql: Queryable,
   { id, role }: CredentialRef,
   url: string,
-  keys: RingKey[],
+  rings: KeyRings | RingKey[],
 ): Promise<string> {
+  const keys = ringOf(role, rings);
   const first = keys[0];
-  if (!first) throw new DatabasesError(NO_KEYS);
+  if (!first) throw new DatabasesError(noKeys(role));
   const sealed = sealSecret(url, credentialAad(id, role), keys);
   await within(sql, async (tx) => {
     // The lock is the one an update of the row takes, by staff too: one of the two comes first.
@@ -666,9 +680,6 @@ export async function setCredential(
  * before it is stored: from then on processes log in with it, and no gate follows. The migrator's
  * must reach a database that says it is `id`; every other one what the migrator reaches. So of a
  * database that moved to another server the migrator's is replaced first.
- *
- * Refuses `dispatch` for a server that is not this machine, in any state: every client process can
- * read that credential and holds the key it is sealed with (finding F29 of the security review).
  */
 export async function replaceCredential(
   sql: Queryable,
@@ -677,13 +688,6 @@ export async function replaceCredential(
   ctx: GateContext,
 ): Promise<string> {
   const { id, role } = ref;
-  const parsed = parsedUrl(url);
-  if (role === 'dispatch' && !(parsed && LOOPBACK_HOSTS.has(plainHost(parsed)))) {
-    throw new DatabasesError(
-      'no dispatch credential is stored for a hosted server until the queue has a key ring of its ' +
-        `own; set DISPATCH_TENANT_DATABASE_URL_${id.toUpperCase()} instead`,
-    );
-  }
   const before = await readSubject(sql, id);
   if (!before) throw unknownDatabase(id);
   const looked = inUse(before.state);
@@ -705,95 +709,180 @@ export async function replaceCredential(
       if (!looked) throw stateChanged(id);
       if (now.credentials !== before.credentials) throw credentialChanged(id);
     }
-    return await setCredential(tx, ref, url, ctx.keys);
+    return await setCredential(tx, ref, url, ctx);
   });
 }
 
 /**
- * The opened credential of `(id, role)`: a secret. Null when no row is stored; a refusal naming the
- * id and the role when it does not open or no key is set.
+ * The opened credential of `(id, role)`: a secret, opened with the ring of `role` and no other. Null
+ * when no row is stored; a refusal naming the id and the role when it does not open or no key is set.
  */
 export async function openCredential(
   sql: Queryable,
   { id, role }: CredentialRef,
-  keys: RingKey[],
+  rings: KeyRings | RingKey[],
 ): Promise<string | null> {
   const [row] = await sql.unsafe(
     `select sealed from platform.database_credentials where database_id = $1 and role = $2`,
     [id, role],
   );
   if (!row) return null;
-  if (keys.length === 0) {
-    throw new DatabasesError(`the ${role} credential of ${id} cannot be opened: ${NO_KEYS}`);
+  const cannot = (why: string) =>
+    new DatabasesError(`the ${role} credential of ${id} cannot be opened: ${why}`);
+  let keys: RingKey[];
+  try {
+    keys = ringOf(role, rings);
+  } catch (e) {
+    // A malformed ring: the message names the variable and the entry.
+    throw e instanceof DbEnvError ? cannot(e.message) : e;
   }
+  if (keys.length === 0) throw cannot(noKeys(role));
   try {
     return openSecret(String(row.sealed), credentialAad(id, role), keys);
   } catch {
-    throw new DatabasesError(`the ${role} credential of ${id} does not open with the keys`);
+    const which = role === 'dispatch' ? ` of ${ringVariable(role)}` : '';
+    throw new DatabasesError(`the ${role} credential of ${id} does not open with the keys${which}`);
   }
 }
 
 /** The key id a sealed value names (its second part), or '' when it has none. */
 const kidOf = (sealed: string): string => sealed.split('.')[1] ?? '';
 
-/** What `resealCredentials` did; `changed` counts by the key id a value was sealed with before. */
+/** What a reseal of one ring did; the counts go by the key id a value was sealed with before. */
 export interface ResealResult {
   first: string;
   changed: Record<string, number>;
+  /** The `dispatch` rows that were still under DATABASE_SECRET_KEYS, by its key id. */
+  moved: Record<string, number>;
   unchanged: number;
   /** The databases in `preparing`: a creation that runs stores under the first key it read. */
   preparing: string[];
 }
 
+/** The text of `sealed` when one of `keys` opens it, else null. */
+function openedWith(sealed: string, aad: string, keys: RingKey[]): string | null {
+  try {
+    return openSecret(sealed, aad, keys);
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Re-encrypts every credential not sealed under the first key with the first key, in one
- * transaction: a value that opens with no key of the list stops the whole run with nothing
- * changed. Returns `{ first, changed: { <key id>: n }, unchanged, preparing }` (`changed` counts by
- * the key the value was sealed with before). A creation under way does not hold it up: a rotation
- * after a leak may not wait for one that broke off.
+ * Re-encrypts every credential of one ring that its first key does not open with that key, in one
+ * transaction: all of them or none. Whether a row is done already is told by opening it: both rings
+ * can have a key of the same name. `older` opens what `keys` does not; `refuse` gets the rows that
+ * open with neither and answers the error that ends the run.
  */
-export async function resealCredentials(sql: postgres.Sql, keys: RingKey[]): Promise<ResealResult> {
-  const first = keys[0];
-  if (!first) throw new DatabasesError(NO_KEYS);
+async function resealRing(
+  sql: postgres.Sql,
+  rowsOf: string,
+  keys: RingKey[],
+  older: RingKey[],
+  refuse: (unopened: CredentialRef[]) => DatabasesError,
+): Promise<ResealResult> {
+  const first = keys[0] as RingKey;
   return await sql.begin(async (tx) => {
     const rows = await tx.unsafe(
       `select database_id, role, sealed, key_id from platform.database_credentials
-        order by database_id, role for update`,
+        where ${rowsOf} order by database_id, role for update`,
     );
     const making = await tx.unsafe(
       `select id from platform.databases where state = 'preparing' order by id`,
     );
     const preparing = making.map((row) => String(row.id));
-    const result: ResealResult = { first: first.kid, changed: {}, unchanged: 0, preparing };
+    const result: ResealResult = {
+      first: first.kid,
+      changed: {},
+      moved: {},
+      unchanged: 0,
+      preparing,
+    };
+    const unopened: CredentialRef[] = [];
     for (const row of rows) {
-      const id = String(row.database_id);
-      const role = String(row.role);
+      const ref = { id: String(row.database_id), role: String(row.role) };
       const sealed = String(row.sealed);
-      const before = kidOf(sealed);
-      if (before === first.kid && String(row.key_id) === first.kid) {
+      const aad = credentialAad(ref.id, ref.role);
+      const done = openedWith(sealed, aad, [first]);
+      if (done !== null && String(row.key_id) === first.kid) {
         result.unchanged += 1;
         continue;
       }
-      let next = sealed;
-      if (before !== first.kid) {
-        let url: string;
-        try {
-          url = openSecret(sealed, credentialAad(id, role), keys);
-        } catch {
-          throw new DatabasesError(
-            `the credential of ${id} for role ${role} does not open with the keys; nothing was changed`,
-          );
-        }
-        next = sealSecret(url, credentialAad(id, role), keys);
+      const own = done ?? openedWith(sealed, aad, keys);
+      const url = own ?? openedWith(sealed, aad, older);
+      if (url === null) {
+        unopened.push(ref);
+        continue;
       }
       await tx.unsafe(
         `update platform.database_credentials
             set sealed = $3, key_id = $4, updated_at = now()
           where database_id = $1 and role = $2`,
-        [id, role, next, first.kid],
+        [ref.id, ref.role, done === null ? sealSecret(url, aad, keys) : sealed, first.kid],
       );
-      result.changed[before] = (result.changed[before] ?? 0) + 1;
+      const counts = own === null ? result.moved : result.changed;
+      counts[kidOf(sealed)] = (counts[kidOf(sealed)] ?? 0) + 1;
     }
+    if (unopened.length > 0) throw refuse(unopened);
     return result;
   });
+}
+
+/**
+ * Brings the credentials under DATABASE_SECRET_KEYS, those of every role but `dispatch`, under its
+ * first key, in one transaction: a value that opens with no key of the list stops the whole run
+ * with nothing changed. A creation under way does not hold it up: a rotation after a leak may not
+ * wait for one that broke off.
+ */
+export async function resealCredentials(
+  sql: postgres.Sql,
+  rings: KeyRings | RingKey[],
+): Promise<ResealResult> {
+  const keys = ringOf('client', rings);
+  if (keys.length === 0) throw new DatabasesError(NO_KEYS);
+  return await resealRing(
+    sql,
+    "role <> 'dispatch'",
+    keys,
+    [],
+    ([row]) =>
+      new DatabasesError(
+        `the credential of ${row?.id} for role ${row?.role} does not open with the keys; nothing was changed`,
+      ),
+  );
+}
+
+/**
+ * The same for the credentials of `dispatch` under their own ring, in a transaction of its own, so
+ * a rotation of the other ring never waits for this one. A row from before there were two rings
+ * opens with DATABASE_SECRET_KEYS and moves; this is the one place that opens such a row with it.
+ * Null when there is no such credential and no ring; without the ring, or with a row that opens
+ * with neither, a refusal that names the variable or the ids, and every row stays.
+ */
+export async function resealDispatchCredentials(
+  sql: postgres.Sql,
+  rings: KeyRings,
+): Promise<ResealResult | null> {
+  const variable = ringVariable('dispatch');
+  const named = (ids: string[]): string => `the dispatch credentials of ${ids.join(', ')}`;
+  const keys = ringOf('dispatch', rings);
+  if (keys.length === 0) {
+    const rows = await sql.unsafe(
+      `select database_id from platform.database_credentials where role = 'dispatch' order by 1`,
+    );
+    if (rows.length === 0) return null;
+    const ids = rows.map((row) => String(row.database_id));
+    throw new DatabasesError(`${variable} is not set; ${named(ids)} stay as they are`);
+  }
+  return await resealRing(
+    sql,
+    "role = 'dispatch'",
+    keys,
+    rings.keys,
+    (rows) =>
+      new DatabasesError(
+        `${named(rows.map(({ id }) => id))} open neither with ${variable} nor with ` +
+          `${ringVariable('client')}; no dispatch credential was changed`,
+      ),
+  );
 }

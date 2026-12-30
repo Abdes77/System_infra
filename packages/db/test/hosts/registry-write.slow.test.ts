@@ -21,7 +21,7 @@ import {
   setDatabase,
 } from '../../src/registry-write.ts';
 import { assertSafeDbRoleAt } from '../../src/role-safety.ts';
-import { loadSecretKeys, type RingKey } from '../../src/seal.ts';
+import { type KeyRings, loadKeyRings, loadSecretKeys, type RingKey } from '../../src/seal.ts';
 import {
   createScratch,
   dropScratch,
@@ -35,6 +35,12 @@ const CASE_MS = 60_000;
 const ID = `w${randomBytes(4).toString('hex')}`;
 const RING = `k1:${randomBytes(32).toString('base64')}`;
 const KEYS = loadSecretKeys({ DATABASE_SECRET_KEYS: RING });
+/** The ring of the queue's credential; its key has the same name as the other one's. */
+const QUEUE_RING = `k1:${randomBytes(32).toString('base64')}`;
+const RINGS = loadKeyRings({
+  DATABASE_SECRET_KEYS: RING,
+  DATABASE_DISPATCH_SECRET_KEYS: QUEUE_RING,
+});
 const OTHER_KEYS = loadSecretKeys({
   DATABASE_SECRET_KEYS: `k2:${randomBytes(32).toString('base64')}`,
 });
@@ -54,7 +60,7 @@ const wrongPassword = `wrong${randomBytes(9).toString('hex')}`;
 const wrongUrl = (): string =>
   platformUrlFor('client', scratch, { name: 'erp_client', password: wrongPassword }).toString();
 
-const store = (role: string, url: string, keys: RingKey[] = KEYS): Promise<string> =>
+const store = (role: string, url: string, keys: RingKey[] | KeyRings = RINGS): Promise<string> =>
   setCredential(sql(), { id: ID, role }, url, keys);
 
 const row = async () => {
@@ -88,7 +94,7 @@ async function refusal(run: Promise<unknown>): Promise<string> {
 }
 
 /** `pnpm db:databases <command> --id <ID> …` in this process, with `stdin` on standard input. */
-async function run(command: string, options: string[], stdin = '') {
+async function run(command: string, options: string[], stdin = '', more: Env = {}) {
   const out: string[] = [];
   const err: string[] = [];
   const code = await main(
@@ -98,7 +104,7 @@ async function run(command: string, options: string[], stdin = '') {
       stdout: { write: (t: string) => void out.push(t.trimEnd()) },
       stderr: { write: (t: string) => void err.push(t.trimEnd()) },
     },
-    { ...env, DATABASE_SECRET_KEYS: RING },
+    { ...env, DATABASE_SECRET_KEYS: RING, DATABASE_DISPATCH_SECRET_KEYS: QUEUE_RING, ...more },
   );
   expectClean([...out, ...err].join('\n'));
   return { code, out, err };
@@ -162,7 +168,7 @@ async function expectRefused(sentence: string): Promise<void> {
     expect(await set(...options)).toEqual({ code: 1, out: [], err: [`db:databases: ${sentence}`] });
   }
   const secrets: string[] = [];
-  const ctx = { vars: env, keys: KEYS, secrets };
+  const ctx = { vars: env, ...RINGS, secrets };
   expect(await refusal(setDatabase(sql(), { id: ID, state: 'active' }, ctx))).toBe(sentence);
   expect(await row()).toEqual(before);
   expect(before).toMatchObject({ state: 'preparing', accepts_new: false });
@@ -689,7 +695,7 @@ describe('what the gate asks a stored credential', () => {
           const roles = DATABASE_ROLES.map((line) =>
             line.credential === role ? { ...line, bypassRls: true } : line,
           );
-          const ctx = { vars: env, keys: KEYS, secrets: [], roles };
+          const ctx = { vars: env, ...RINGS, secrets: [], roles };
           expect(await refusal(setDatabase(sql(), { id: ID, state: 'active' }, ctx))).toBe(
             `the ${role} credential of ${ID} logs in as a role with an attribute it must not have`,
           );
@@ -878,6 +884,52 @@ describe('a dispatch credential stored after the gate', () => {
         ],
       });
       expect(await row()).toMatchObject({ state: 'disabled' });
+    },
+    CASE_MS,
+  );
+
+  it(
+    'dispatch-own-ring: the gate opens it with its own ring, and without that ring the database does not come into service',
+    async () => {
+      const NAME = 'DATABASE_DISPATCH_SECRET_KEYS';
+      const other = `k1:${randomBytes(32).toString('base64')}`;
+      const open = (more: Env = {}) => run('set', ['--state', 'active'], '', more);
+      const refusedBy = async (message: string, more: Env = {}) => {
+        const before = await row();
+        expect(await open(more)).toEqual({ code: 1, out: [], err: [`db:databases: ${message}`] });
+        expect(await row()).toEqual(before);
+        expect(await checked()).toBe(false);
+      };
+      const credential = `the dispatch credential of ${ID}`;
+      await prepare();
+      // Without such a row the ring is not asked for.
+      expect(await open({ [NAME]: undefined })).toMatchObject({ code: 0 });
+      expect(
+        await run('set-credential', ['--role', 'client'], urlOf('client'), { [NAME]: undefined }),
+      ).toMatchObject({ code: 0 });
+      expect(await set('--state', 'disabled')).toMatchObject({ code: 0 });
+
+      await store('dispatch', dispatchUrl(scratch));
+      await refusedBy(`${credential} cannot be opened: ${NAME} is not set`, { [NAME]: undefined });
+      await refusedBy(
+        `${credential} cannot be opened: ${NAME} entry 1 is not the base64 of exactly 32 bytes`,
+        { [NAME]: 'k1:broken' },
+      );
+      await refusedBy(`${credential} does not open with the keys of ${NAME}`, { [NAME]: other });
+      // Sealed before there were two rings.
+      await store('dispatch', dispatchUrl(scratch), { keys: KEYS, dispatchKeys: () => KEYS });
+      await refusedBy(`${credential} does not open with the keys of ${NAME}`);
+      const wrong = new URL(dispatchUrl(scratch));
+      wrong.password = wrongPassword;
+      await store('dispatch', wrong.toString());
+      await refusedBy(`${credential} could not be checked`);
+      await store('dispatch', dispatchUrl(scratch));
+      expect(await open()).toMatchObject({ code: 0, err: [] });
+      expect(await row()).toMatchObject({ state: 'active' });
+      // Every way out of service asks for nothing.
+      expect(await run('set', ['--state', 'disabled'], '', { [NAME]: undefined })).toMatchObject({
+        code: 0,
+      });
     },
     CASE_MS,
   );
