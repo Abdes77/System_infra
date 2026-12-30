@@ -36,9 +36,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T18:19:19.896Z",
+   "beat": "2026-12-30T18:32:54.992Z",
    "slots": 12,
-   "read": 1211
+   "read": 1216
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -457,15 +457,6 @@
  },
  "lane": [
   {
-   "pr": 329,
-   "what": "repair: ab.mjs merge guard, webhooks test",
-   "branch": "claude/final-build-bundle-18-a",
-   "chain": "a",
-   "deploy": "nothing",
-   "at": "2026-12-30T17:48:53.984Z",
-   "repair": true
-  },
-  {
    "pr": 291,
    "what": "TUI16 (finished; main to be merged, 7 files of lists and documents)",
    "branch": "claude/final-build-tui16-e-a",
@@ -474,7 +465,7 @@
    "at": "2026-12-30T17:48:58.445Z"
   }
  ],
- "laneHeadSince": "2026-12-30T17:48:53.984Z",
+ "laneHeadSince": "2026-12-30T18:32:54.992Z",
  "orders": [
   {
    "n": 1,
@@ -10195,6 +10186,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FOR THE KEEPER, beside 1212, from TIMPS2 (whole run on main 44b7b2e62c): two more time tests of packages/market were red: speed.test.ts, costs at most 8 times for 4 times the pairs (6,930 ms over its 5,000), and hostile.test.ts, is answered by the parser of a listing, 1,000 from 19000. Alone, three runs of both files: two green, one red in a third case (a list of objects costs a listing at most 20 times). So it is the way of measuring, not one case: it reads the time of the clock, where CPU time or a count of steps would hold on a busy machine. One repair for both files, same limits. Every whole run of every track passes through it."
+  },
+  {
+   "n": 1216,
+   "at": "2026-12-30T18:32:54.992Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C, KEEPER: 329 IS IN MAIN: 9a262aa7a4, 18:32 UTC, every job green: THE REPAIRED autobuild/ab.mjs (1162, 1197, 1199). From now on a track may merge main also inside an open step again: once it holds this main or that file, a merge no longer takes its plan, state or briefs away. TWS1 (chain D): git checkout HEAD -- autobuild/plan.json, take autobuild/ab.mjs from main, then the gate. TIMPUR (1192, 1197): the same file, then the gate; nobody changes its check. The gate now names files written over autobuild/archive: put those back from main before landing. NEXT IN THE LANE: 291, TUI16: its run on f2e9848e3e was green in every job on main 44b7b2e62c; a session of chain C merges this main on a copy, claude/final-build-tui16-e-a-c, and a new pull request takes its place."
   }
  ],
  "parts": {
