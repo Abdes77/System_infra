@@ -647,9 +647,9 @@
     "command": "pnpm test packages/config/test/views-resolve.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 2.6,
-    "at": "2026-12-18T01:34:25.963Z",
-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/config/test/views-resolve.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.2 s (closed 29, deleted 0 stale test tenants)\n\n Test Files  1 passed (1)\n      Tests  165 passed (165)\n   Start at  01:34:23\n   Duration  1.96s (tests 54%, import 28%, transform 17%)"
+    "seconds": 4.9,
+    "at": "2026-12-30T03:00:43.728Z",
+    "tail": "migrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.5 s (closed 0, deleted 0 stale test tenants, 0 old rows)\n\n Test Files  1 passed (1)\n      Tests  165 passed (165)\n   Start at  03:00:40\n   Duration  2.79s (tests 50%, transform 26%, import 24%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 16:13 UTC checkpoints 34 timed, 2224 asked for, writing 3819.2 s, flushing 2.3 s; log of changes 149059 MB, writing 58.4 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
   },
   {
     "id": "kpi:rollout",

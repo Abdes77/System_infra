@@ -4189,3 +4189,48 @@ of modules on a record's page"). Adding one changes no page.
 6. **Never** copy a rule into your own code; never pick the last holding by yourself (`lastOwnHolding`, `holdingFor`,
    `holdingsOn`); never add up an absent member as zero (it is hidden, so the sum is unknown); never use the stand-in
    outside tests.
+
+## Keep pnpm verify under its limit: second pass (track TVSP2)
+
+- **The limit** of a whole `pnpm verify` is 1,000 s and is never raised; this track aimed for 850 s to leave room. On this kind of machine neither holds since December 2026 (over 90 minutes for about 145,000 tests; `docs/KPI_LOG.md`, "Track TVSP2"). What decides whether a change may land is GitHub's run: `static`, eight shards `tests (<n>)` and `verify`. Here, run the phases one at a time and the test files you touched.
+- **Before you measure,** start from a clean test database: `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`. Two equal runs differ by 5 % and more: compare several, in turn.
+- **After a change to tests or to the layout:** `node tools/test/count.mjs --compare tools/test/count-baseline.json <vitest's JSON reports of the whole suite>`.
+- **A fragile test:** `node tools/test/under-load.mjs --runs 20 --file <file> --name '<part of its name>'`; the name must match exactly one test. For a test that declares its own limit add `--limit-ms <that limit>`, never more.
+
+**What a new test file shares.** This replaces the line "A node test file shares its worker's modules…" of "Write a test that runs beside the whole suite" above. A new file shares its worker's modules with the files before and after it. When it changes something they would see, it puts that back itself, at its top level, and so saves the start of a process (about 2 s). `nodeIsolationReasons` in `vitest.config.ts` decides from the file's text; `pnpm exec vitest list --filesOnly <file>` shows the project.
+
+- **It stubs, spies or fakes timers:** `afterAll` (or `afterEach`) with `vi.unstubAllEnvs()`, `vi.unstubAllGlobals()`, `vi.restoreAllMocks()`, `vi.useRealTimers()`, whichever applies.
+- **It mocks modules, sets a seam, a registry or a clock** (project `node-fresh`):
+
+  ```ts
+  vi.hoisted(() => vi.resetModules());
+  afterAll(async () => {
+    await closeConnections(); // @erp/db/testing
+    vi.resetModules();
+  });
+  ```
+
+  Close your servers and end your timers before these lines; a request still under way becomes an error of the next file.
+- **It writes `process.env`:** take a copy first, and give it back.
+
+  ```ts
+  const envBefore = vi.hoisted(() => {
+    vi.resetModules();
+    return { ...process.env };
+  });
+  afterAll(async () => {
+    restoreProcessEnv(envBefore); // @erp/db/testing
+    await closeConnections();
+    vi.resetModules();
+  });
+  ```
+
+- **What fresh modules do not undo:** state on `globalThis`, listeners of the process, the working directory, a list that lives in a package of `node_modules`, rows in the database.
+- **What the config does not see:** product code. A file that calls a route or a function which sets module state (registers a job, a rule, a hook) uses the block for fresh modules although nothing in its text asks for it.
+- **Keep a process of its own** for the isolation, permission and security suites (always), for a case near its 5 s limit and for long work of pure CPU (`KEEP_ISOLATED_FILES`, with the reason).
+
+**Look for a short number in an answer** ("the hidden amount is nowhere in it") only after `withoutChance` (`packages/server/test/without-ids.ts`): random ids and fractions of a second hold any four digits now and then. Prefer an amount of seven digits or more.
+
+**Shards.** They are balanced by `tools/test/shard-durations.json`. A new file needs no entry; it counts as the median. Refresh when the slowest shard takes over a quarter longer than the mean in several runs in a row, or when many files moved between projects: save the log of every job `tests (<n>)` of one to three whole runs of main (`gh api repos/<owner>/<repo>/actions/jobs/<job id>/logs`), then `node tools/test/shard-durations.mjs <logs>`. `--missing` adds only the files that have no entry. A log of one shard alone is refused.
+
+**Where the time goes, and what would help.** A worker computes 47 % of its time and waits for PostgreSQL 26 %; no single cause is left that is worth a repair. Of 4 CPUs about 2 are idle, so the number of workers (`workersFor` in `vitest.config.ts`) is the largest lever; chain A is changing it. After that comes the start of a process: every file that leaves `node-isolated` saves one.
