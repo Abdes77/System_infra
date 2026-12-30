@@ -42,7 +42,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T19:20:48.955Z",
+   "beat": "2026-12-30T19:46:28.343Z",
    "slots": 14,
    "read": 1225
   },
@@ -449,8 +449,17 @@
    "at": "2026-12-26T13:56:44.732Z"
   }
  },
- "lane": [],
- "laneHeadSince": null,
+ "lane": [
+  {
+   "pr": 331,
+   "track": "TIMPUR",
+   "branch": "claude/final-build-timpur",
+   "chain": "d",
+   "deploy": "nothing",
+   "at": "2026-12-30T19:46:28.343Z"
+  }
+ ],
+ "laneHeadSince": "2026-12-30T19:46:28.343Z",
  "orders": [
   {
    "n": 1,
