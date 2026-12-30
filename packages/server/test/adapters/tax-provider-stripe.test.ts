@@ -8,6 +8,7 @@
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { type Egress, EgressError, type EgressErrorCode } from '@erp/egress';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
@@ -83,6 +84,18 @@ import {
   REVERSE_PARTIAL_PAGE_1,
   REVERSE_PARTIAL_PAGE_2,
 } from './fixtures/stripe-tax/transactions.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const KEY = 'sk_test_PlantedKey0a1b2c3d4e5f';
 const ACCOUNT = 'acct_PlantedAcct7788';

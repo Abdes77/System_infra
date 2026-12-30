@@ -11,5 +11,17 @@
       "group": "Group",
       "parent_item": "Parent item"
     }
+  },
+  "google_contacts": {
+    "objects": {
+      "contacts": "Contacts",
+      "contact_groups": "Labels"
+    }
+  },
+  "microsoft_contacts": {
+    "objects": {
+      "contacts": "Contacts",
+      "contact_groups": "Distribution lists"
+    }
   }
 }

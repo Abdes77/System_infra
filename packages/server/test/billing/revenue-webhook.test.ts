@@ -512,7 +512,12 @@ describe('never in the way', () => {
   const passOn: Answer = async (req, res) => {
     const answer = await fetch(`${rig.mock.url}${req.url}`, {
       headers: { authorization: req.headers.authorization ?? '' },
+    }).catch((error: unknown) => {
+      // Nobody waits for it any more, and the stand-in may be closed by now.
+      if (res.destroyed) return null;
+      throw error;
     });
+    if (!answer) return;
     res.writeHead(answer.status, { 'content-type': 'application/json' });
     res.end(await answer.text());
   };
@@ -565,7 +570,7 @@ describe('never in the way', () => {
       // Four calls of 2 seconds each: the time is one for all of them.
       each: (req, res) => {
         const timer = setTimeout(() => passOn(req, res), 2000);
-        // The caller gives up in the third call: its answer would be fetched after the file has ended.
+        // The caller gives up after 5 seconds, in the middle of a call.
         res.on('close', () => clearTimeout(timer));
       },
       // Never silent, never done: every byte would start the client's own timeout again.

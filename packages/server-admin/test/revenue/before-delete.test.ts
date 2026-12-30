@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type PlatformApi, platformApi } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { resetReportThrottle } from '@erp/jobs/testing';
 import { createStripeClient, putChargeRefunds, type StripeClient } from '@erp/server';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,6 +18,19 @@ import { deleteTenant } from '../../src/procedures/delete.ts';
 import { BEFORE_DELETE_MS, storeRevenueBeforeDelete } from '../../src/revenue/index.ts';
 import { runToEnd, setStatus, stubStores } from '../lifecycle/delete-support.ts';
 import { DAY, revenueRig, seconds } from './rig.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const reported = vi.hoisted(() => vi.fn<(error: unknown, info: { requestId: string }) => void>());
 vi.mock('@erp/server', async (importOriginal) => ({

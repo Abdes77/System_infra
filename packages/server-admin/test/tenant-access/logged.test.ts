@@ -31,9 +31,11 @@ import {
 import { newId } from '@erp/db/id';
 import { dispatchDatabaseIds } from '@erp/db/queue';
 import {
+  closeConnections,
   createTestTenant,
   grantTenantFeature,
   purgeTenant,
+  restoreProcessEnv,
   type ScratchQueue,
   scratchQueue,
   withConn,
@@ -65,6 +67,19 @@ import {
 } from '../../src/testing.ts';
 import { testInput } from '../experiments/stories/input.ts';
 import { stubStores } from '../lifecycle/delete-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HOOK_MS = 60_000;
 const SRC = new URL('../../src/', import.meta.url).pathname;

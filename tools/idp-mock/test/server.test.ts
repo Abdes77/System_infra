@@ -3,8 +3,16 @@
 import { createPublicKey, verify } from 'node:crypto';
 import { connect } from 'node:net';
 import { networkInterfaces } from 'node:os';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { DEFAULT_IDENTITY, DEFAULT_TID, startIdpMock } from '../server.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Mock = Awaited<ReturnType<typeof startIdpMock>>;
 type Claims = Record<string, unknown>;

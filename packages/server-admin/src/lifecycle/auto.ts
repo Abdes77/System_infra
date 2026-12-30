@@ -67,6 +67,7 @@ import {
   POSTED_DOCUMENTS,
   readDatabaseNow,
   SWITCHED_OFF,
+  servedByStaffSql,
 } from './operations.ts';
 import { type OpsStore, opsStore } from './ops-store.ts';
 import { postedAsks } from './posted-asks.ts';
@@ -116,7 +117,9 @@ export const blockedSql = (now: string): string => `exists (
               and coalesce(o.finished_at, o.created_at) > ${now}::timestamptz - make_interval(secs => ${FAILED_PAUSE_MS / 1000}))
           or ${heldSql('o', 't')}))`;
 
+/** Never a tenant of another region (`servedByStaffSql`, finding TS7B-F4). */
 export const dueSql = (now: string): string => `t.status = 'closed' and t.closed_at is not null
+  and ${servedByStaffSql('t')}
   and ${DELETE_AT_SQL} - make_interval(secs => ${NOTICE_LEAD_MS / 1000}) <= ${now}::timestamptz
   and ${autoDeleteOnSql('t.id')}`;
 

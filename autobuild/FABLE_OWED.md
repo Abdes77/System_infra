@@ -449,6 +449,8 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADF | TADFS11 (review) | independent review of results: nothing plain of e-mail or phone leaves | 6953f99b2, 84d0d05eb |
 | TADF | TADFS12 (review) | independent review of the manager operations: no permanent value from an input; the finished entry | 38da1269c, 8320cde0e |
 | TADF | TADFS13 (review) | independent review of the harden step over the whole package | f978908f2, 2ab12899f |
+| TVSP2 | TVSP2S04 | independent review (section 12): the client API entry loads the server after the role check (apps/client/server/index.ts), tenant isolation; `assertSafeDbRole('client')` runs before `@erp/server` is imported and the app built, the same refusal message and exit 1, the safe start unchanged; done on Opus at high, Fable second look owed; withdrawn 22 December 2026: the file is main's version again | commits: 3d1cd28b (TVSP2S03), the TVSP2S04 commit (filled at build) |
+| TVSP2 | TVSP2S06c (review) | independent review of how `METAS` is filled in the request path of sign-in and permissions (done on opus at high) | `packages/server/src/middleware/rpc.ts`, `packages/server/test/request-path/procedure-metas.test.ts` |
 | T14K | T14KS01 | independent review of `tenant.country_pack_entities` and its revoked DELETE (tenant isolation, frozen clause tenancy.md §1.4; done on Opus at high) | 62c499b6f, 1fb89b790 |
 | T14K | T14KS02 | independent review of the server module `packages/server/src/packs/` (the gate, and appliers run in the caller's transaction; design P11; done on Opus at high) | da85b4382, 197b40d20 |
 | T14K | T14KS03 | independent review of the `money.packs.*` procedures, their isolation inputs and K1 cases (isolation and permissions; done on Opus at high) | 06996ee2f, 1105b64f6 |
@@ -684,3 +686,17 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 - Bundle E1 last merge: second look at the review of the merge 6d93e2130 (tenant deletion with main's point of no return, quotas, isolation, permissions), done at high effort by an agent that did not see the work, because the week's usage was over 70 percent (order 886) — verdict and repairs in `autobuild/handoff/BUNDLE_E1/BUNDLE.md`
 - TUI01 part A, last merges of main (pull requests 244, 246 to 248, 251, 254): the review of permissions and sign-in ran on opus high because the account's Fable usage of the week was over 70 percent (order 886) — `autobuild/archive/TUI01A/reports/TUI01-merge3.review.md`; look at `packages/server/src/procedures/{money,import-schedules,builder,members,me,billing}.ts`, `apps/client/src/{router.tsx,api.ts,own-api.ts,gate.ts,screens}`.
 - TWS9 merge at the head (TWS18's b01011cb8 into 0f94d4f09): the review of the joins ran on Opus on 25 December 2026, still owed on Fable (money, tenant isolation) — commits: 354ec32ef2, 7e160c7bba; reports `autobuild/reports/TWS9head.md`, `autobuild/reports/TWS9head.review.md`
+
+## Track TIMPVG: Google Sheets and Google Contacts
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TIMPVG | TIMPVGS09 (review) | independent review of the hardening of both Google sources, by an agent that saw neither the build nor the step (runs on Opus at high). Read by the chain session on the stronger model with TIMPVGS08a (`git show 80fe906a5:autobuild/handoff/reviews/timpvg-fable-s09.md`); its list is built in TIMPVGS10a and 10b | 39a1f182c, 4f41d90f3 (base b4628d121; from S08a on: bdcaf5422) |
+| TIMPVG | TIMPVGS10a, 10c (call.ts) | second reading of the cleaning in `connectors/call.ts` on the stronger model, done by the chain session (`git show d2c0a59bc:autobuild/handoff/reviews/timpvg-fable-s10a.md`); its list is TIMPVGS10c, of which the chain read `cleanOf` and `cleanOutput` itself | 126806750, eef7fe02c; da274de24, a887c02a3 |
+| TIMPVG | join 2 (review) | independent review of the joined cleaning of secrets in `connectors/call.ts` and of `sources` of the Google and Microsoft connectors, by an agent that did not see the work (runs on Opus at high): `autobuild/handoff/TIMPVG/JOIN2.review.md` | 9e5bc430b6 |
+
+## Track TIMPVM: Outlook contacts
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TIMPVM | TIMPVMS03 (review) | independent review of the connector `microsoft_contacts`: the sign-in to Microsoft (addresses, scopes, refresh and rotation), only GET, only the fixed host, links cut to their token (runs on Opus at high) | 3e3fb9aa2, 9cfa0ae61 |

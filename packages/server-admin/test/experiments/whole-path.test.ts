@@ -9,7 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import { type Actor, authDb, commitChange, getTenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { drawArm, type Stage, type TestInput, type VersionKey } from '@erp/experiments';
 import {
   type By,
@@ -29,7 +29,7 @@ import {
   tenantFiguresStep,
   tenantReportOf,
 } from '@erp/server/experiments';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { removeTestKindForTests } from '../../../server/src/experiments/kinds.ts';
 import { tenantTick } from '../../../server/src/experiments/tenant-tick.ts';
 import { drawUnit } from '../../../server/src/experiments/units.ts';
@@ -54,6 +54,13 @@ import {
 import { goal } from './figure-stories/home.ts';
 import { deleteFigures, eventsOf } from './figures-platform-home.ts';
 import { testInput } from './stories/input.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const RUN = randomUUID().slice(0, 8);
 const CURSORS = `tab2s07b_${RUN}`;

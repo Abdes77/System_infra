@@ -3,10 +3,18 @@
 // `@node-saml/node-saml`, and every fault changing exactly what it says.
 import { deflateRawSync } from 'node:zlib';
 import { type CacheItem, type CacheProvider, SAML, type SamlConfig } from '@node-saml/node-saml';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SignedXml } from 'xml-crypto';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { OTHER_SP, samlTestCredentials, WRAPPED_NAME_ID } from '../saml.mjs';
 import { startIdpMock } from '../server.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Mock = Awaited<ReturnType<typeof startIdpMock>>;
 

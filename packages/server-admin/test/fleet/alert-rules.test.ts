@@ -9,6 +9,7 @@
 import { newId } from '@erp/db/id';
 import type { Queue } from '@erp/db/queue';
 import {
+  closeConnections,
   createTestTenant,
   purgeTenant,
   type ScratchQueue,
@@ -31,6 +32,13 @@ import { type AlertRule, defineAlertRule } from '../../src/fleet/alerts.ts';
 import en from '../../src/fleet/locales/en.json' with { type: 'json' };
 import { runFleetTick } from '../../src/fleet/tick.ts';
 import { asMigrator, creditsLock, SLOW } from '../credits/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // `dispatchConfigured` answers what the test sets (null: the real answer).
 const dispatch = vi.hoisted(() => ({ on: null as boolean | null }));
@@ -263,11 +271,14 @@ describe('the rules', () => {
             'microsoft_calendar',
             'airtable_signin',
             'jobber',
+            'google_sheets',
+            'google_contacts',
             'google_ads',
             'meta_ads',
             'microsoft_ads',
             'tiktok_ads',
             'linkedin_ads',
+            'microsoft_contacts',
           ],
           code: [
             'oauth_invalid_client',
@@ -291,11 +302,14 @@ describe('the rules', () => {
             'microsoft_calendar',
             'airtable_signin',
             'jobber',
+            'google_sheets',
+            'google_contacts',
             'google_ads',
             'meta_ads',
             'microsoft_ads',
             'tiktok_ads',
             'linkedin_ads',
+            'microsoft_contacts',
           ],
           code: 'code',
         },
@@ -311,11 +325,14 @@ describe('the rules', () => {
             'microsoft_calendar',
             'airtable_signin',
             'jobber',
+            'google_sheets',
+            'google_contacts',
             'google_ads',
             'meta_ads',
             'microsoft_ads',
             'tiktok_ads',
             'linkedin_ads',
+            'microsoft_contacts',
           ],
         },
       ],

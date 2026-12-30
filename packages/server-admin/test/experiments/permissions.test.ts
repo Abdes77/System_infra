@@ -14,7 +14,14 @@ import {
 } from '@erp/api-contract-admin';
 import { type SqlRunner, setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  grantTenantFeature,
+  purgeTenant,
+  restoreProcessEnv,
+  withConn,
+} from '@erp/db/testing';
 import { type ApplyFns, registerTenantApply } from '@erp/server/experiments';
 import { seedTenant, testApp } from '@erp/server/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -49,6 +56,17 @@ import {
   tenantCookies,
 } from './staff-tools.ts';
 import { testInput } from './stories/input.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('@erp/db', async (importOriginal) =>
   (await import('./faulty-record.ts')).faultyRecord(

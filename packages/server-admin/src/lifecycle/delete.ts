@@ -6,7 +6,8 @@
 // The runner works in phases kept in `cursor.phase`, each resumable from its cursor after any stop
 // (a budget that ended, a process that died, a throw):
 //   check    look 1 (`mayDelete`), before anything is done: the tenant row is gone and a certificate
-//            exists: `done`; reopened, or closed again since: `cancelled` `not_closed`; an open
+//            exists: `done`; reopened, or closed again since: `cancelled` `not_closed`; served by
+//            another region than the control plane's: `failed` `other_region`; an open
 //            restore run: `failed` `restore_open`; an automatic deletion (T11FS06) whose key is or was
 //            off: marked `progress.paused` and put back to wait (the hourly part replaces it); one
 //            whose day staff moved by more than 7 days: `cancelled` `extended`; one whose day, or the
@@ -178,12 +179,14 @@ import {
   NOT_CLOSED,
   NOT_DUE,
   type Operation,
+  OTHER_REGION,
   POSTED_DOCUMENTS,
   readOperationRow,
   removalBegunSql,
   type SliceAnswer,
   type SliceContext,
   SWITCHED_OFF,
+  servedElsewhere,
 } from './operations.ts';
 import { type OpsStore, opsStore } from './ops-store.ts';
 import {
@@ -839,7 +842,8 @@ export type DeletionLook =
         | typeof EXTENDED
         | typeof NOT_DUE
         | typeof POSTED_DOCUMENTS
-        | 'restore_open';
+        | 'restore_open'
+        | typeof OTHER_REGION;
       tenant: DeletionTenant | null;
       until: Date | null;
     };
@@ -870,6 +874,7 @@ export async function mayDelete(
     name: string;
     subdomain: string;
     status: string;
+    region: string;
     database_id: string;
     closed_at: string | null;
     closed_since: boolean;
@@ -878,7 +883,7 @@ export async function mayDelete(
     not_before: number;
     notice_sent: number | null;
   }>(
-    `select t.name, t.subdomain, t.status, t.database_id,
+    `select t.name, t.subdomain, t.status, t.region, t.database_id,
             to_char(t.closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as closed_at,
             coalesce(t.closed_at > o.created_at, true) as closed_since,
             case when $3::boolean
@@ -909,6 +914,7 @@ export async function mayDelete(
     until: until === null ? null : new Date(until),
   });
   if (row.status !== 'closed') return no(NOT_CLOSED);
+  if (servedElsewhere(row.region)) return no(OTHER_REGION);
   if (closing && closing.at !== null && closing.at !== tenant.closedAt) return no(NOT_CLOSED);
   // One of an earlier release, without its closing: closed since it was made, it cannot be told from
   // one that staff took over under the new closing, so it ends and staff ask again.
@@ -933,7 +939,7 @@ export async function mayDelete(
 
 /** How a deletion ends that `mayDelete` refused for good: never back to waiting. */
 const refusedAs = (look: Extract<DeletionLook, { ok: false }>): SliceAnswer =>
-  look.code === 'tenant_gone' || look.code === 'restore_open'
+  look.code === 'tenant_gone' || look.code === 'restore_open' || look.code === OTHER_REGION
     ? { failed: look.code }
     : { cancelled: look.code };
 
