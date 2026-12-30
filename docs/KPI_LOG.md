@@ -3416,3 +3416,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | TIP10S08 | K6 | navigation p95 89.6 ms; shell 350.03 kB gzip | target missed; visited p95 80.5 ms, hovered p95 89.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-30 | TIP10S08 | TIP10-KIP10 | pictures read 98.3 %; read wrongly 0; bytes added to the start 0 | target met; 59 of 60; without a target: one camera frame reads 50 of 60, the 40 pictures standing still give 0 codes, stylesheet 0 bytes, texts 507 bytes gzip |
 | 2026-12-30 | TIP10S08 | K6 | navigation p95 95.6 ms; shell 340.62 kB gzip | target met; visited p95 82.5 ms, hovered p95 95.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-30 | TIP10 | K6 | navigation p95 88.7 ms; shell 340.77 kB gzip | target met; visited p95 86.7 ms, hovered p95 88.7 ms; browser test e2e/perf/navigation.spec.ts |
