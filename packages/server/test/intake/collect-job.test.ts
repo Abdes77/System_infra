@@ -438,6 +438,9 @@ describe('intake.collect', () => {
     const slices = readPages();
     const projectId = await project([]);
     await setProject(projectId, `source_kind = 'connector'`);
+    // The job brings one for connected projects: taken out here, and put back after the test.
+    expect(collectorOf('connector')).toBeDefined();
+    use(undefined as unknown as Collector, 'connector');
     expect(collectorOf('connector')).toBeUndefined();
     const refused = await start(projectId);
     expect(await runAll()).toEqual(['done']);

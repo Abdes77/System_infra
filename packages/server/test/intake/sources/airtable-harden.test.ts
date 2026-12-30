@@ -40,6 +40,7 @@ import {
 } from '../../../src/intake/sources/index.ts';
 import { askSource } from '../../../src/intake/sources/run.ts';
 import { base64Inside, formsOf, foundIn } from '../../connectors/needles.ts';
+import { connectedProject } from '../connected/kit.ts';
 import {
   AIRTABLE,
   type AirtableOptions,
@@ -1157,21 +1158,19 @@ describe('H5 without end', () => {
     expect(listed.cursors).toHaveLength(5);
   });
 
-  // `cursor_expired` tells the caller to read the object anew, and nothing counts how often. TIMPVW
-  // closes it: a fixed number of starts for one object, then it stops with a code. Then this test
-  // drives the object through that caller and expects the code after that number of starts.
-  it('known gap: read: an offset that always dies ends every start at the same place (turn round when repaired)', async () => {
+  // `cursor_expired` tells the caller to read the object anew. Only a person starts it again.
+  it('read: an offset that always dies ends in a pause, however often a person goes on', async () => {
     await start({ offsetDies: 0.4, clock: clockOfWaits(() => s) });
-    const fields = await s.fields(BOATS_KEY);
+    const kit = await connectedProject(s, { objects: [BOATS_KEY] });
+    const runId = await kit.start();
     for (let turn = 1; turn <= 3; turn += 1) {
       const from = s.requests.length;
-      const d = await s.drive(BOATS_KEY, { fields });
-      expect(d.end).toMatchObject({ state: 'stopped', code: 'cursor_expired' });
-      expect(d.log).toHaveLength(100);
-      const asked = s.requests.slice(from).map((req) => req.query.offset !== undefined);
-      expect(asked).toEqual([false, true]);
+      expect(await kit.run(runId)).toMatchObject({ state: 'paused', code: 'cursor_expired' });
+      const pages = s.requests.slice(from).filter((req) => req.path === BOATS_PATH);
+      expect(pages.map((req) => req.query.offset !== undefined)).toEqual([false, true]);
+      expect(await kit.start()).toBe(runId);
     }
-    expect(callersOf('readSlice'), 'does this caller count the starts of an object?').toEqual([]);
+    expect(callersOf('readSlice')).toEqual(['intake/connected/object.ts']);
   });
 
   it('files: a table whose offset always dies is started three times, and the next ones come', async () => {
@@ -1899,13 +1898,35 @@ describe('H8 limits', () => {
     expect(await sideBySide([BOATS_KEY])).toEqual(['done']);
   });
 
-  // The runner keeps the pace in the state of each object and nothing adds them up: the pages of two
-  // make 4 calls a second, and their two lists of fields before them make it 6. TIMPVW closes it: one
-  // object of a connection at a time. Then reading two through that caller refuses neither.
-  it('known gap: two objects of one connection read at once are refused (turn round when repaired)', async () => {
-    expect(await sideBySide([BOATS_KEY, VISITS_KEY])).toContain('rate_limited');
-    const callers = callersOf('readSlice');
-    expect(callers, 'does this caller read one object of a connection at a time?').toEqual([]);
+  // The runner keeps the pace of each object alone; the collector reads one of a connection at a time.
+  it('two objects of one connection, of one project or of two, are read one after the other', async () => {
+    await start({ perSecond: 5, clock: clockOfWaits(() => s) });
+    const statuses = new Set<unknown>();
+    s.fault = async (_req, real) => {
+      const reply = await real();
+      statuses.add('status' in reply && reply.status);
+      return reply;
+    };
+    for (const chosen of [[[BOATS_KEY, VISITS_KEY]], [[BOATS_KEY], [VISITS_KEY]]]) {
+      const from = s.requests.length;
+      const kits = await Promise.all(chosen.map((objects) => connectedProject(s, { objects })));
+      let left = await Promise.all(kits.map(async (kit) => ({ kit, runId: await kit.start() })));
+      // Their slices run side by side; the time moves when both are over, by the shorter wait.
+      while (left.length > 0) {
+        const ends = await Promise.all(left.map(({ kit, runId }) => kit.slice(runId)));
+        const over = left.filter((_run, i) => !ends[i]);
+        for (const { kit, runId } of over) expect((await kit.runRow(runId)).state).toBe('done');
+        left = left.filter((_run, i) => ends[i]);
+        const waits = ends.flatMap((end) => (end ? [end.again.afterSeconds ?? 0] : []));
+        if (waits.length > 0) s.clock.advance(Math.min(...waits) * 1_000);
+      }
+      const pages = s.requests.slice(from).map((req) => req.path);
+      const ofRows = pages.filter((path) => path === BOATS_PATH || path === VISITS_PATH);
+      const turns = ofRows.filter((path, i) => path !== ofRows[i - 1]);
+      expect(turns.sort()).toEqual([BOATS_PATH, VISITS_PATH].sort());
+    }
+    expect(statuses).toEqual(new Set([200]));
+    expect(callersOf('readSlice')).toEqual(['intake/connected/object.ts']);
   });
 });
 

@@ -1,10 +1,13 @@
 // The job `intake.collect` (docs/design/part-40-core.md sections 4.5 and 5.1; autobuild/SPEC.md
 // Q40.105, Q40.115): runs the collector of the project's kind of source, one slice a run, and
 // writes what it answers into the run. Queued by `intake.collect.start` and `intake.runs.cancel`
-// with `{ runId }`. What it shares with the other jobs of a run is `intake-run.ts`.
+// with `{ runId }`. What it shares with the other jobs of a run is `intake-run.ts`. Loading it makes
+// the collector of connected projects known (`../intake/connected/index.ts`).
 import { defineJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { type CollectAnswer, collectorOf, commitInSlice } from '../intake/collect.ts';
-import { COLLECT_JOB, type RunAtWork } from '../intake/store.ts';
+import '../intake/connected/index.ts';
+import { COLLECT_JOB, type IntakeRun, type RunAtWork } from '../intake/store.ts';
+import type { Recipient } from '../notifications/recipient.ts';
 import { endRun, moving, noteDropped, RUN_PAUSE_SECONDS, takeUp, workOnRun } from './intake-run.ts';
 
 /**
@@ -22,10 +25,44 @@ export interface IntakeCollectOptions {
   sliceMs?: number;
 }
 
+/** The collector took its `done` back: nothing of the last commit is written. */
+class NotDone extends Error {}
+
+/**
+ * Ends the run as `done` once `confirm` says that it may, in the one commit that also records the
+ * event done. Else nothing is written, the event stays open, and the next slice comes at once.
+ */
+async function endConfirmed(
+  ctx: JobContext,
+  run: IntakeRun,
+  confirm: NonNullable<Extract<CollectAnswer, { state: 'done' }>['confirm']>,
+): Promise<JobResult> {
+  const end = moving(ctx, run, 'run.end', { state: 'done' });
+  try {
+    await ctx.commit({
+      ...end,
+      apply: async (tx) => {
+        // As `markStagingStale` locks it: a table is out of date before this question or after the end.
+        await tx.query(
+          `select 1 from tenant.intake_projects
+            where tenant_id = $1::uuid and id = $2::uuid for update`,
+          [tx.tenantId, run.projectId],
+        );
+        if (!(await confirm(tx))) throw new NotDone();
+        return end.apply(tx);
+      },
+    });
+  } catch (error) {
+    if (error instanceof NotDone) return { again: { afterSeconds: 0 } };
+    throw error;
+  }
+}
+
 /** One slice of the run, up to what its collector answered. */
 async function slice(
   ctx: JobContext,
   { run, project, progress, cursor }: RunAtWork,
+  owner: Recipient,
   limits: Readonly<Record<string, number>>,
   { clock = Date.now, sliceMs = COLLECT_SLICE_MS }: IntakeCollectOptions,
 ): Promise<JobResult> {
@@ -36,6 +73,7 @@ async function slice(
     ctx,
     run: await takeUp(ctx, run),
     project,
+    owner,
     progress,
     cursor,
     limits,
@@ -44,6 +82,7 @@ async function slice(
   });
   switch (answer.state) {
     case 'done':
+      if (answer.confirm) return endConfirmed(ctx, run, answer.confirm);
       return endRun(ctx, run, { state: 'done' });
     case 'stopped':
       return endRun(ctx, run, { state: 'failed', code: answer.code });
@@ -64,7 +103,7 @@ export const runIntakeCollect = (
   ctx: JobContext,
   options: IntakeCollectOptions = {},
 ): Promise<JobResult> =>
-  workOnRun(ctx, 'collect', (at, _owner, limits) => slice(ctx, at, limits, options));
+  workOnRun(ctx, 'collect', (at, owner, limits) => slice(ctx, at, owner, limits, options));
 
 /** Defines `intake.collect`, started by `job.intake.collect`, unless this process knows it. */
 export function registerIntakeCollectJob(options: IntakeCollectOptions = {}): void {

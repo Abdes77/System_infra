@@ -45,6 +45,7 @@ import {
 import { connectorRows } from '../../../src/datasources/rows.ts';
 import { platformAppHost } from '../../../src/domain.ts';
 import { definitionIssues } from '../../../src/import-schedules/definition.ts';
+import type { ReadStateOfRun } from '../../../src/intake/connected/state.ts';
 import { airtable as source } from '../../../src/intake/sources/airtable.ts';
 import {
   askSource,
@@ -62,6 +63,7 @@ import { seedTenant, signInAs, type TestSession, testApp } from '../../../src/te
 import { startRun } from '../../../src/workflows/runs.ts';
 import { setStepRuntime } from '../../../src/workflows/testing.ts';
 import { type FakeVendor, startFakeVendor } from '../../connectors/oauth-fake.ts';
+import { connectedProject } from '../connected/kit.ts';
 import {
   AIRTABLE,
   AIRTABLE_TOKEN,
@@ -1379,39 +1381,33 @@ describe('known gaps in shared code', () => {
     }
   });
 
-  // For TIMPVW, which will be the first to keep a state: it keeps `account().id` beside it, asks for
-  // the account at the start of each slice, and starts anew when it is another. Then: this test goes to
-  // TIMPVW's own tests and expects a read from the first page with the second person's token. Where
-  // the state is kept cannot be seen from here, so the last lines turn red as soon as somebody reads.
-  it('known gap: G6 signed in again as another person, a read goes on from the place of the first (turn round when repaired)', async () => {
+  // The collector keeps `account().id` beside the state and asks for the account again after a sign-in.
+  it('G6 signed in again as another person, the read pauses and nothing of the second is read', async () => {
     const id = await signedIn(a);
-    const open = await opened(a, id);
-    const version = (await readConnection(a.db, id))?.version;
-    expect(await account(open)).toBe(accounts.a.id);
-    const states: ReadState[] = [];
-    await slice(open, null, async (_page, state) => {
-      states.push(state);
-    });
-    const [state] = states;
-    if (state === undefined) throw new Error('no page came');
+    const { db, actor } = a;
+    const started = { db, actor, connectionId: id, source, features: KEYS, clock: kitClock() };
+    const kit = await connectedProject(started, { objects: [A_OBJECT] });
+    const runId = await kit.start();
+    // The first page takes all the time of its slice.
+    kit.use({ onRows: async () => started.clock.advance(15_000) });
+    const isBegun = ({ progress }: ReadStateOfRun) => (progress.objects[A_OBJECT]?.rows ?? 0) > 0;
+    await kit.run(runId, { stopAt: isBegun });
+    const before = await kit.staged(A_OBJECT);
+    expect(before).toMatchObject({ state: 'staging', rows: 100 });
 
     // Both were let into the same base.
-    const second = { ...accounts.a, id: 'usrSecondPerson01' };
-    await signIn(a, id, second);
-    const anew = await opened(a, id);
-    expect(await account(anew)).toBe(second.id);
-    clearRequests();
-    const rest = await slice(anew, state);
-    expect(rest).toMatchObject({ state: 'done', read: { rows: 340 } });
-    expect(dataGets()[0]?.query.offset).toBe(state.cursor);
-    expect(new Set(dataGets().map(bearerOf))).toEqual(new Set([newest('access')]));
+    await signIn(a, id, { ...accounts.a, id: 'usrSecondPerson01' });
+    expect(await kit.run(runId)).toMatchObject({ state: 'paused', code: 'connection_off' });
+    expect(paths()).toEqual(['/v0/meta/whoami']);
+    expect(await kit.staged(A_OBJECT)).toEqual(before);
 
-    // Nothing a caller has tells it: not the version, not the state.
-    expect((await readConnection(a.db, id))?.version).toBe(version);
-    expect(textOf(states)).not.toContain(accounts.a.id);
+    await signIn(a, id);
+    await kit.start();
+    expect(await kit.run(runId)).toMatchObject({ state: 'done' });
+    expect(await kit.staged(A_OBJECT)).toMatchObject({ state: 'ready', rows: 340 });
     const callers = readdirSync('packages/server/src', { recursive: true, encoding: 'utf8' })
       .filter((file) => file.endsWith('.ts') && !file.endsWith('intake/sources/run.ts'))
       .filter((file) => /\breadSlice\(/.test(readFileSync(`packages/server/src/${file}`, 'utf8')));
-    expect(callers, 'does this caller keep account().id with the state? See G6').toEqual([]);
+    expect(callers).toEqual(['intake/connected/object.ts']);
   });
 });

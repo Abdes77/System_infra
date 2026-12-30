@@ -18671,6 +18671,14 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TIMPVWS02: `sources.get` answers a run whose saved state is damaged with its state and code and no parts, so that the page of the import still opens; the run itself fails on it.
 - TIMPVWS02: `reading.lists` is a list of `{ list, state, items, code, notices }`, as `objects` is; `waitsUntil` is told only of a run that is queued or running.
 - TIMPVWS02: the cases of `every-procedure.ts` expect `FORBIDDEN` for a member without rights at a procedure with a grant, for the owner's ids and for unknown ones alike: the request path asks for the grant before any handler looks at the project.
+- TIMPVWS03: a refused question for the account waits by the fixed steps of `nextWait` and is counted in `now.asking`, the one place the frozen state has for refusals outside the rows; `askSource` hands on no `Retry-After`, so the vendor's own time counts for pages of rows only.
+- TIMPVWS03: a slice that only asked for the account got no page and counts in `idle`; the 20th such slice in a row pauses as `unavailable`.
+- TIMPVWS03: tables that are not chosen become `stale` in the commit of the claim, the first one of a run; for an account without an id every table does, in the commit that writes `binding`.
+- TIMPVWS03: a claim that stood still for over two hours is given back also by a run that wakes only to find its own wait not over: its answer makes the run move, which would bring the old claim back to life.
+- TIMPVWS03: `cursor_expired` pauses the run with the object set to begin anew, so that going on works; nothing starts it again but a person. A table that was emptied beside the read is read again `READ_MAX.restarts` times, then the run pauses with the same code.
+- TIMPVWS03: going on after a pause sets `idle` and `restarts` back to 0.
+- TIMPVWS03: a source key this build does not know pauses as `connection_off` (another build may know it); a connected project without a connection or a choice ends as `source_not_available`.
+- TIMPVWS03: an error of ours while a page is saved is thrown as a failed attempt of the job and never told as a refusal of the vendor; counting such failures belongs to TIMPVWS04.
 
 ## The public links end with a restore (T20D-F5, 30 December 2026)
 

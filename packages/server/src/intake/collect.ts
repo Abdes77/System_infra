@@ -29,6 +29,7 @@ import { objectStore } from '../adapters/object-store.ts';
 import { cannotBeScanned, scanFile } from '../adapters/scan.ts';
 import { extensionOf } from '../files/detect.ts';
 import { SCAN_GIVE_UP_SECONDS, scanDelaySeconds } from '../jobs/file-jobs.ts';
+import type { Recipient } from '../notifications/recipient.ts';
 import { restore } from '../procedures/csv-import.ts';
 import {
   beginObject,
@@ -75,6 +76,8 @@ export interface CollectSlice {
   ctx: JobContext;
   run: IntakeRun;
   project: IntakeProject;
+  /** Whose project it is, with the rights of this moment. */
+  owner: Recipient;
   /** The run's two states as last saved (`saveProgress`, `saveCursor`); `{}` in a new run. */
   progress: JsonObject;
   cursor: JsonObject;
@@ -87,7 +90,8 @@ export interface CollectSlice {
 
 /** `done` and `stopped` end the run, `paused` leaves it to the person to go on (`collect.start`). */
 export type CollectAnswer =
-  | { state: 'done' }
+  /** `confirm`, with the project locked: may the run end? False: nothing is written, once more. */
+  | { state: 'done'; confirm?: (tx: TenantWriteTx) => Promise<boolean> }
   | { state: 'again'; afterSeconds: number }
   /** `code`: at most 64 characters, the run's `error_code`; never a text of the source. */
   | { state: 'paused' | 'stopped'; code: string };
