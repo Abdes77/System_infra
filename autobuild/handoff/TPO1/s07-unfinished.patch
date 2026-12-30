@@ -47,13 +47,13 @@ index 0000000000..e3352effd4
 +Plan changes needed: TPO11: `RESTLI_METHODS` of `connectors/send/request.ts` has no `BATCH_GET`; a request with it is `wrong_account` with the alarm.
 +Plan changes needed: TPO2: `registerFeaturesForRemoval` takes `featuresForRemoval`; it is asked again at each renewal, so it must not answer from a cache.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index f3f74ee574..c937d37e00 100644
+index 9473be5e6c..1d35c18e47 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17182,3 +17182,12 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
- - TPO1S07d (review): at Meta a member name with any sign but letters, digits and `_` is refused, since a point or a blank may be read as `_`; so is a text that begins like JSON and is none, since Meta takes loose JSON. The members people write in are left out.
- - TPO1S07d (review): the notices of an Instagram account may name the Page behind it only as `POST /<page>/subscribed_apps`, not at any address of the Page.
+@@ -17184,3 +17184,12 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07d (review): a wire gets copies of the row and of the ask, so what it changes there reaches neither our checks, nor the class of price, nor the caller's row.
+ - TPO1S07d (repair): at LinkedIn the closed list is that of the things (`share`, `ugcPost`, `activity`, `comment`, `image`, `video`, `document`), no longer that of the accounts. A URN of any other kind or namespace, unknown ones too, counts as somebody's account and is refused, since only an `organization` can be the channel's; so is a URN cut short or standing in the id of another. A new kind of thing is added to the list by the track that needs it.
+ - TPO1S07d (review of the repair): at LinkedIn a URN in the name of a member, or in a value that is a list or a composed key, counts against a request when it is another's, and never for it when it is the channel's own: LinkedIn may not read it there. A text with a URN and a `%` left after the one decoding is refused, and so are a thing whose id holds a `:` and `organization:<number>` inside a composed id. In a sentence or a link a URN still names nobody.
 +- TPO1S07: one request may take 5 seconds for `accounts`, `granted`, `facts`, `look` and `figures`, and 15 for everything else, a new operation included: a check has 20 seconds for several reads. The table is the door's own (`timeOf`); a time in the input of a caller is not read.
 +- TPO1S07: the features are read past the 30 seconds of the tenant cache (`runtimeReader().fresh`), at the start and at each renewal: a feature taken meanwhile must hold the renewal.
 +- TPO1S07: a channel or a connection the company does not have is thrown (`PostNotFoundError`, code `NOT_FOUND`), every other refusal is an answer: it is the caller's mistake or an attempt, not something that became of a request.

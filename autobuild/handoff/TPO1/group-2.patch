@@ -3254,7 +3254,7 @@ index 0000000000..268c6834f6
 2.43.0
 
 
-From d5d606b9692aab2ba24ed6ab10aa89a607cb6249 Mon Sep 17 00:00:00 2001
+From 388bd60e673e40d9d9415727f347cf7cabc29a06 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 04:17:26 +0000
 Subject: [PATCH 2/2] TPO1S07d: review
@@ -3262,22 +3262,51 @@ Subject: [PATCH 2/2] TPO1S07d: review
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S07d.review.md        |  44 ++++++++
- docs/DECISIONS.md                           |   5 +
- packages/server/src/posts/accounts.ts       | 117 +++++++++++++-------
+ autobuild/reports/TPO1S07d.md               |  20 ++
+ autobuild/reports/TPO1S07d.review.md        |  72 +++++++
+ docs/DECISIONS.md                           |   7 +
+ packages/server/src/posts/accounts.ts       | 178 +++++++++++------
  packages/server/src/posts/answers.ts        |   2 +-
  packages/server/src/posts/requests.ts       |   3 +-
- packages/server/test/posts/accounts.test.ts | 114 +++++++++++++++++++
+ packages/server/test/posts/accounts.test.ts | 207 ++++++++++++++++++++
  packages/server/test/posts/answers.test.ts  |   5 +
- 7 files changed, 246 insertions(+), 44 deletions(-)
+ 8 files changed, 435 insertions(+), 59 deletions(-)
  create mode 100644 autobuild/reports/TPO1S07d.review.md
 
+diff --git a/autobuild/reports/TPO1S07d.md b/autobuild/reports/TPO1S07d.md
+index 5563f80236..802e26763c 100644
+--- a/autobuild/reports/TPO1S07d.md
++++ b/autobuild/reports/TPO1S07d.md
+@@ -61,3 +61,23 @@ Plan changes needed: TPO1S07 and TPO1S07b: `requestOf` answers `upload` and `par
+ Plan changes needed: TPO10 and TPO11: fill and read again their rows of `OBJECTS` and `BY_PARENT` and the code table against their wires. A thing with an edge at Meta (`/<comment>/replies`) counts as an account today and is refused. LinkedIn's `external_id` is the bare number. JSON bodies need a JSON content type and the form `JSON.stringify` writes. `facts` for every network that lists accounts. Read the wire against the comment of `wires.ts`.
+ Plan changes needed: TPO6: `fields.write` replaces the whole list at the network: write the fields read together with the own ones, and nothing after `unclear`.
+ Plan changes needed: TPO1S21: `docs/ARCHITECTURE.md` still says that no package imports `posts-wire-google` (line 86), and the entries of the two packages need the new importer and the two rules.
++
++## Repair after the review
++
++`tools/checks/no-crm-code.mjs` failed on `packages/server/src/posts/accounts.ts:275`: the closed list of LinkedIn's kinds of account held a word that this check keeps for the CRM template. The build and the review had not run that check. It and its lists are untouched.
++
++Repaired by cause. The closed list is now that of the **things**: `share`, `ugcPost`, `activity`, `comment`, `image`, `video`, `document`. An `organization` counts by its number, and every other kind or namespace, unknown ones too, is somebody's account and never the channel's: refused. So the word is needed nowhere. Two holes of the old pattern went with it: a kind with a sign that is no letter (`fsd_company`) was not seen at all, and a URN cut short, or standing in the id of another, passed unread; both are refused now. One new line in `docs/DECISIONS.md`.
++
++- **It refuses more, never less.** The reader of HEAD and the new one were asked about the same 300,000 random requests (address, query, body, `socialActions`, lists of ids; a scratch script outside the repository): 109,640 passed both, 74,254 passed the old one only, 0 the new one only.
++- **Cases added** in `accounts.test.ts`, 104 for LinkedIn: each of the seven kinds of thing passes in address, query and body, and is refused as an address to `publish` at; fifteen URNs that are no thing (known kinds, unknown ones, another namespace, no kind, cut short, one inside another) are refused in address, query, `List(...)`, body and inside a comment; a title "Urn: a story" passes. No case of the reviewer was changed.
++
++Commands, on the finished work, each with `nice -n 19` and without the database:
++- `vitest run` of the three test files, `importers.test.ts` and `tools/test/vitest-projects.test.ts`, with the throw-away config: `Test Files 5 passed (5)`, `Tests 759 passed (759)`. The three files alone: 508 passed.
++- `tsc --noEmit` in `packages/server`: exit 0; of the three test files with the private tsconfig: exit 0.
++- `biome check packages/server/src/posts packages/server/test/posts`: exit 0.
++- The scripts of `tools/checks/index.json`, which `pnpm check` runs, one by one as `node tools/checks/<name>.mjs`, with their exit codes: `layout` 0, `pins` 0, `licences` 0, `imports` 0, `db-access` 0, `auth-imports` 0, `migrations` 0, `markers` 0, `no-eval` 0, `url-can-parse` 0, `staff-jobs` 0, `job-account` 0, `logical-css` 0, `design-colors` 0, `literal-text` 0, `no-crm-code` 0, `claude-md` 0, `ci-workflow` 0, `deploy-config` 0, `runbook` 0, `env-example` 0, `feature-keys` 0, `quota-sites` 0, `contract` 0, `public-api` 0, `pending --none` 0, `frozen` 0, `e2e-gate` 0, `findings --report` 0, `notify-only` 0, `egress-only` 0, `script-sandbox` 0, `settings-docs` 0, `record-tables` 0, `log-tables` 0, `region-sweeps` 0, `knowledge-door` 0, `json-types` 0, `rollup-importers` 0, `connector-call-sources` 0, `ai-tasks` 0, `ai-catalogue` 0, `assistant-actions` 0, `experiments-imports` 0, `site-script` 0, `selftest` 0. `selftest` said `selftest ok: 258 fixtures of 46 checks`.
++- Not run: `deploy-build`, the only one of the 47 that needs the database (it creates a scratch one). Its fixtures ran in `selftest`, which makes none.
++
++Still owed, for the session: `deploy-build`, the gate's test command, the whole typecheck and lint, the other tests of `packages/server`, and the count baseline.
++
++Plan changes needed: TPO11: a kind of thing its wire names beyond the seven gets its entry in `LINKEDIN_THINGS`; without it the request is refused. URNs of a target audience (`geo`, `locale`, ...) and of persons are refused too.
 diff --git a/autobuild/reports/TPO1S07d.review.md b/autobuild/reports/TPO1S07d.review.md
 new file mode 100644
-index 0000000000..8f930531c2
+index 0000000000..bdf23b75e9
 --- /dev/null
 +++ b/autobuild/reports/TPO1S07d.review.md
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,72 @@
 +# Review of TPO1S07d
 +
 +Seven problems found and fixed, each with a test that failed on the reviewed commit (26 new cases failed before the change; one more was added later). All of them need a wire that is wrong or lies; no such wire is in the product today. The real wire of Google passes unchanged.
@@ -3322,11 +3351,39 @@ index 0000000000..8f930531c2
 +
 +Plan changes needed: TPO11: a removal or a change of a post (`/posts/<urn>`) is always an `object`: it needs its row in `OBJECTS` and the member `account` of the request; our URN in the query does not replace them. Reactions and other addresses with an actor need an entry in `LINKEDIN_BY_ACTOR`.
 +Plan changes needed: TPO6: the notices of an Instagram account are ordered with `POST /<page>/subscribed_apps` only; a `DELETE` there is refused.
++
++## The repair after the review
++
++Verdict: the repair is right in its direction and is kept: a closed list of things, everything else somebody's account. It was not enough by itself; what was left open is repaired here, with cases. The review above had not run `no-crm-code`, and it had missed most of these holes too.
++
++**The three questions**
++- **Does it only refuse more?** Yes. 600,000 random LinkedIn requests (address, query, body, names of members, five resources) were asked of the reviewed version and of the finished one, repair and the changes below together: 102,603 passed both, 84,888 the reviewed one only, 0 the new one only. Random text is not every request; the forms below were tried by hand too.
++- **Was a case changed?** No. The diff of the test file only adds lines.
++- **Was the word hidden from the check?** No. It is in no code or string of `packages/server/src/posts`, not put together or encoded either; it stands in test files, which the check does not read. The check and its lists are untouched.
++
++**Found in the reader and repaired** (23 cases failed before the change; more were added after it)
++1. Medium. A foreign organization passed unread as the name of a member in a composed key (`(actor:<urn>,entity:1)`), and in the body behind a bracket, `List(`, a word with a colon or a sign nobody sees.
++2. Low. A URN half-encoded in its first word (`u%72n:li:...`) passed, alone and inside `urn:li:comment:(...)`.
++3. Low. A thing whose id names an account passed (`urn:li:share:organization:4712`), and so did the short form inside a comment (`urn:li:comment:(organization:4712,5)`).
++
++At the places of point 1 the channel's own URN counts for nothing: LinkedIn may not read it there. The first draft of this change got that wrong, and the comparison above showed it; two cases hold it now.
++
++**Tried and refused already by the repair**: unknown kinds, other namespaces, an empty kind, `fsd_company`, a URN cut short, one inside the id of another, a kind encoded in part, upper case, two ids in one.
++
++**Passes on purpose**: a URN inside a sentence or a link; `urn: li:...` with a blank, which is no URN; things in any letters. A member that says who acts takes none of these.
++
++Commands, `nice -n 19`, without the database: the three posting test files and `importers.test.ts`, 712 passed; `tsc --noEmit` in `packages/server` and for the three test files, exit 0; `biome check` of `packages/server/src/posts` and `packages/server/test/posts`, exit 0; `node tools/checks/no-crm-code.mjs`, `no-eval.mjs`, `markers.mjs` and `literal-text.mjs`, ok. One line was added to `docs/DECISIONS.md`. Frozen contract files changed: none.
++
++The full check, the gate's test command and `deploy-build` are still owed; the builder's run of the other checks was before these last changes.
++
++Open points: a customer's title at LinkedIn that begins with a URN of an account, also behind a bracket or a word with a colon, is refused with the alarm. `commentary` is free of this.
++
++Plan changes needed: TPO11: a wire writes no URN as the name of a member unless it is the channel's own or a thing, and a member for text beside `commentary` gets its entry in `LINKEDIN_TEXTS`.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 8cb5ade11f..f3f74ee574 100644
+index 8cb5ade11f..9473be5e6c 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17177,3 +17177,8 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -17177,3 +17177,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07d: the closed list of query names of Google holds at its three real hosts, not for the network's word: a pretended Google Business has an address of its own form. The refused names of credentials and methods hold everywhere.
  - TPO1S07d: `requestOf` tells an upload (`upload`) and a form in parts (`parts`) apart from a `request`. An upload names no account and its host is not checked here, so the door must not send it before TPO1S07e; a form in parts is checked as to address and query, its fields are not.
  - TPO1S07d: whether a text holds a link is judged on its NFKC form, which turns the wide and half-wide points and colons into the plain ones; white space is Unicode's property `White_Space`, so an invisible sign counts as a sign, which is the higher price.
@@ -3335,8 +3392,10 @@ index 8cb5ade11f..f3f74ee574 100644
 +- TPO1S07d (review): at Meta a member name with any sign but letters, digits and `_` is refused, since a point or a blank may be read as `_`; so is a text that begins like JSON and is none, since Meta takes loose JSON. The members people write in are left out.
 +- TPO1S07d (review): the notices of an Instagram account may name the Page behind it only as `POST /<page>/subscribed_apps`, not at any address of the Page.
 +- TPO1S07d (review): a wire gets copies of the row and of the ask, so what it changes there reaches neither our checks, nor the class of price, nor the caller's row.
++- TPO1S07d (repair): at LinkedIn the closed list is that of the things (`share`, `ugcPost`, `activity`, `comment`, `image`, `video`, `document`), no longer that of the accounts. A URN of any other kind or namespace, unknown ones too, counts as somebody's account and is refused, since only an `organization` can be the channel's; so is a URN cut short or standing in the id of another. A new kind of thing is added to the list by the track that needs it.
++- TPO1S07d (review of the repair): at LinkedIn a URN in the name of a member, or in a value that is a list or a composed key, counts against a request when it is another's, and never for it when it is the channel's own: LinkedIn may not read it there. A text with a URN and a `%` left after the one decoding is refused, and so are a thing whose id holds a `:` and `organization:<number>` inside a composed id. In a sentence or a link a URN still names nobody.
 diff --git a/packages/server/src/posts/accounts.ts b/packages/server/src/posts/accounts.ts
-index 6e1dc2e29e..a1485d4567 100644
+index 6e1dc2e29e..00da51d691 100644
 --- a/packages/server/src/posts/accounts.ts
 +++ b/packages/server/src/posts/accounts.ts
 @@ -95,13 +95,15 @@ const OBJECTS: Readonly<Record<Network, readonly `${string} ${Exclude<Operation,
@@ -3404,7 +3463,7 @@ index 6e1dc2e29e..a1485d4567 100644
    if (body.type === 'json') walk(body.value, true);
  
    const [, id, half, edge] = found;
-@@ -255,15 +263,6 @@ const meta: AccountReader = (request, account) => {
+@@ -255,29 +263,26 @@ const meta: AccountReader = (request, account) => {
    return isThing && ids.length === 0 ? 'object' : [id, ...ids];
  };
  
@@ -3420,19 +3479,46 @@ index 6e1dc2e29e..a1485d4567 100644
  // ---------------------------------------------------------------------------------------------
  // LinkedIn
  // ---------------------------------------------------------------------------------------------
-@@ -277,7 +276,7 @@ const LINKEDIN_ACTORS: ReadonlySet<string> = new Set([
-   'organizationbrand',
-   'sponsoredaccount',
+ 
+-const URN = /urn:[a-z]+:([a-z]+):([^\s,()"'[\]{}]*)/gi;
+-/** Kinds of URN that can act as somebody, beside the organization: each is another account. */
+-const LINKEDIN_ACTORS: ReadonlySet<string> = new Set([
+-  'person',
+-  'member',
+-  'company',
+-  'organizationbrand',
+-  'sponsoredaccount',
++/** A URN: namespace, kind, id. In a composed id (`urn:li:comment:(<urn>,1)`) the inner one is the next. */
++const URN = /urn:([^\s:]*):([^\s:]*):([^\s,()"'[\]{}]*)/gi;
++/**
++ * The kinds of URN that are things: posts, comments, pictures, videos, documents. Every other kind, one
++ * nobody here knows too, is taken for somebody, and only the channel's own organization may be named.
++ */
++const LINKEDIN_THINGS: ReadonlySet<string> = new Set([
++  'share',
++  'ugcpost',
++  'activity',
++  'comment',
++  'image',
++  'video',
++  'document',
  ]);
 -/** The members that say who acts. One without a URN says it in a form nobody here knows. */
 +/** The members that say who acts: each holds the URN of an organization, or a list of them. */
  const LINKEDIN_WHO: ReadonlySet<string> = new Set([
    'author',
    'owner',
-@@ -288,24 +287,37 @@ const LINKEDIN_WHO: ReadonlySet<string> = new Set([
+@@ -288,24 +293,59 @@ const LINKEDIN_WHO: ReadonlySet<string> = new Set([
  ]);
  /** The text of the post, in which a person may write a URN. */
  const LINKEDIN_TEXTS: ReadonlySet<string> = new Set(['commentary']);
++/** Signs before the first word of a text: blanks, brackets, signs nobody sees. */
++const NO_WORD = /^[^\p{L}\p{N}]+/u;
++/**
++ * A text that is a URN, a list of them or a composed key (`(actor:urn:...`), behind `NO_WORD`. Inside a
++ * sentence or a link a URN names nobody; in the name of a member it always does.
++ */
++const STARTS_WITH_URN = /^(?:\w{1,40}[:(,]+)*urn:/i;
 +/** Where a thing in the path is acted on in the name of the `actor`, whoever's the thing is. */
 +const LINKEDIN_BY_ACTOR: ReadonlySet<string> = new Set(['socialActions', 'socialMetadata']);
 +const isOrganization = (value: unknown): boolean =>
@@ -3448,31 +3534,51 @@ index 6e1dc2e29e..a1485d4567 100644
    const at = partsOf(request);
    const ids: string[] = [];
    let hasThing = false;
-+  /** The address names what is acted on, and it is no organization. */
-+  let isAtThing = false;
- 
+-
 -  /** Every URN of a text; false when there is none. */
 -  const takeUrns = (text: string): boolean => {
-+  /** Every URN of a text; how many, and whether one of them is a thing. */
-+  const takeUrns = (text: string): { many: number; hasOther: boolean } => {
++  /** The address names what is acted on, and it is no organization. */
++  let isAtThing = false;
++
++  /**
++   * Every URN of a text; how many, and whether one of them is a thing. `proves` false: at a place where
++   * the network may not read it, so the channel's own says nothing for the request, and another's against it.
++   */
++  const takeUrns = (text: string, proves = true): { many: number; hasOther: boolean } => {
      // Encoded once more than the network undoes, or by a wire that encodes twice.
      if (/urn%/i.test(text)) unreadable();
++    // No id of a URN holds a `%`: a part of it may be hidden (`u%72n:`).
++    if (text.includes('%') && /urn:/i.test(`${text} ${decodedOnce(text)}`)) unreadable();
++    // An account in the short form, inside a composed id.
++    if (/[(,]organization:\d/i.test(text)) unreadable();
      const found = [...text.matchAll(URN)];
-+    let hasOther = false;
-     for (const [, kind = '', id = ''] of found) {
-       const word = kind.toLowerCase();
-       if (word === 'organization') ids.push(id);
-       else if (LINKEDIN_ACTORS.has(word)) ids.push(`${word}:${id}`);
+-    for (const [, kind = '', id = ''] of found) {
+-      const word = kind.toLowerCase();
+-      if (word === 'organization') ids.push(id);
+-      else if (LINKEDIN_ACTORS.has(word)) ids.push(`${word}:${id}`);
 -      else hasThing = true;
-+      else hasOther = true;
++    // One that is cut short, or stands in the id of another.
++    if (found.length !== (text.match(/urn:(?=\S)/gi) ?? []).length) unreadable();
++    let hasOther = false;
++    for (const [, space = '', kind = '', id = ''] of found) {
++      const word = `${space}:${kind}`.toLowerCase();
++      if (word === 'li:organization') {
++        if (proves || id !== account.externalId) ids.push(id);
++      } else if (
++        word.startsWith('li:') &&
++        LINKEDIN_THINGS.has(word.slice(3)) &&
++        !id.includes(':')
++      ) {
++        hasOther = true;
++      } else ids.push(`${word}:${id}`);
      }
 -    return found.length > 0;
-+    hasThing ||= hasOther;
++    hasThing ||= proves && hasOther;
 +    return { many: found.length, hasOther };
    };
  
    const segments = at.path.split('/').map((raw) => {
-@@ -318,13 +330,20 @@ const linkedin: AccountReader = (request) => {
+@@ -318,39 +358,59 @@ const linkedin: AccountReader = (request) => {
    // `/organizations/<number>` and `ids=List(<number>,...)` there name one without a URN.
    const areNumbers = /^organization/i.test(resource);
    for (const segment of rest) {
@@ -3498,7 +3604,19 @@ index 6e1dc2e29e..a1485d4567 100644
    }
  
    const body = bodyIn(request);
-@@ -339,18 +358,28 @@ const linkedin: AccountReader = (request) => {
+   // LinkedIn takes a form only as the hidden query of another request.
+   if (body.type === 'form') return 'unknown';
+   if (body.type === 'json') {
+-    walkTexts(body.value, LINKEDIN_TEXTS, (text) => {
++    walkTexts(body.value, LINKEDIN_TEXTS, (text, isName) => {
+       const value = text.trim();
+-      // A URN is the whole value; inside a sentence it names nobody.
+       if (/^urn%/i.test(value)) takeUrns(decoded(value));
+       else if (/^urn:/i.test(value)) takeUrns(value);
++      else {
++        const plain = decodedOnce(text).replace(NO_WORD, '');
++        if (isName || STARTS_WITH_URN.test(plain)) takeUrns(plain, false);
++      }
      });
      checkWho(body.value);
    }
@@ -3533,7 +3651,7 @@ index 6e1dc2e29e..a1485d4567 100644
      checkWho(inner);
    }
  }
-@@ -486,8 +515,12 @@ export function namesOnly(
+@@ -486,8 +546,12 @@ export function namesOnly(
    if (!named.every((one) => one === externalId || (parent !== null && one === parent)))
      return false;
    return (
@@ -3577,7 +3695,7 @@ index b91e78b005..7a5edfc52d 100644
    let built: WireRequest | null;
    try {
 diff --git a/packages/server/test/posts/accounts.test.ts b/packages/server/test/posts/accounts.test.ts
-index 677c712f4b..58db9b1d85 100644
+index 677c712f4b..24bf2c2e2a 100644
 --- a/packages/server/test/posts/accounts.test.ts
 +++ b/packages/server/test/posts/accounts.test.ts
 @@ -191,6 +191,13 @@ describe('Facebook', () => {
@@ -3607,7 +3725,41 @@ index 677c712f4b..58db9b1d85 100644
      ['a container that is changed', 'prepare', { url: `${G}/555`, account: '17841', ...json({}) }],
      [
        'the notices of another Page',
-@@ -291,6 +304,15 @@ describe('LinkedIn', () => {
+@@ -266,6 +279,33 @@ describe('LinkedIn', () => {
+   const OTHER = 'urn:li:organization:4712';
+   const q = encodeURIComponent;
+   const post = (body: object) => ({ url: `${L}/posts`, ...json(body) });
++  const THINGS = [
++    'urn:li:share:77',
++    'urn:li:ugcPost:77',
++    'urn:li:activity:77',
++    'urn:li:comment:(urn:li:activity:77,5)',
++    'urn:li:image:C4D',
++    'urn:li:video:C4D',
++    'urn:li:document:C4D',
++  ];
++  /** Every kind that is no thing, whether anybody here knows it or not. */
++  const SOMEBODY = [
++    'urn:li:person:abc',
++    'urn:li:member:4711',
++    'urn:li:company:4711',
++    'urn:li:organizationBrand:4711',
++    'urn:li:sponsoredAccount:4711',
++    'urn:li:school:4711',
++    'urn:li:nobodyKnows:4711',
++    'urn:li:fsd_company:4711',
++    'urn:li:shares:4711',
++    'urn:li:x-1:4711',
++    'urn:li::4711',
++    'urn:other:organization:4711',
++    'urn:other:share:4711',
++    'urn:li:organization',
++    'urn:li:share:urn:li:organization:4712',
++  ];
+   passes('linkedin', [
+     ['a post', 'publish', post({ author: OWN, commentary: 'Hello' })],
+     ['a post whose text is a URN', 'publish', post({ author: OWN, commentary: OTHER })],
+@@ -291,8 +331,83 @@ describe('LinkedIn', () => {
        'figures',
        { url: `${L}/stats?q=x&organizationalEntity=${q(OWN)}&shares=List(${q('urn:li:share:7')})` },
      ],
@@ -3620,10 +3772,78 @@ index 677c712f4b..58db9b1d85 100644
 +      },
 +    ],
 +    ['two authors of ours', 'look', { url: `${L}/posts?q=author&author=List(${q(OWN)})` }],
++    [
++      'a title that is no URN',
++      'publish',
++      post({ author: OWN, content: { title: 'Urn: a story' } }),
++    ],
++    [
++      'words and links that only look like one',
++      'publish',
++      post({
++        author: OWN,
++        content: {
++          article: {
++            source: 'https://www.linkedin.com/feed/update/urn:li:activity:7?x=100%25',
++            title: '100% Saturn: (more)',
++          },
++        },
++      }),
++    ],
++    ...THINGS.flatMap((urn): Case[] => [
++      [`${urn} in the address`, 'look', { url: `${L}/posts/${q(urn)}`, account: '4711' }],
++      [`${urn} in the query`, 'look', { url: `${L}/posts?author=${q(OWN)}&b=${q(urn)}` }],
++      [`${urn} in the body`, 'publish', post({ author: OWN, content: { media: { id: urn } } })],
++    ]),
    ]);
    refuses('linkedin', [
++    ...SOMEBODY.flatMap((urn): Case[] => [
++      [`${urn} in the address`, 'look', { url: `${L}/posts/${q(urn)}`, account: '4711' }],
++      [`${urn} in the query`, 'look', { url: `${L}/posts?author=${q(OWN)}&b=${q(urn)}` }],
++      [`${urn} in a List`, 'look', { url: `${L}/posts?author=${q(OWN)}&b=List(${q(urn)})` }],
++      [`${urn} in the body`, 'publish', post({ author: OWN, content: { media: { id: urn } } })],
++      [`${urn} inside a comment`, 'publish', post({ author: OWN, a: `urn:li:comment:(${urn},5)` })],
++    ]),
++    // Half-encoded, short, or a thing whose id names an account.
++    ...[
++      `u%72n:li:organization:4712`,
++      `%75rn:li:organization:4712`,
++      `urn:li:organiz%61tion:4712`,
++      `urn:li:comment:(u%72n:li:organization:4712,5)`,
++      'urn:li:comment:(organization:4712,5)',
++      'urn:li:share:organization:4712',
++    ].flatMap((urn): Case[] => [
++      [`${urn} in the address`, 'look', { url: `${L}/posts/${q(urn)}`, account: '4711' }],
++      [`${urn} in the query`, 'look', { url: `${L}/posts?author=${q(OWN)}&b=${q(urn)}` }],
++      [`${urn} in the body`, 'publish', post({ author: OWN, a: urn })],
++      [`${urn} as a name`, 'publish', post({ author: OWN, a: { [urn]: 1 } })],
++    ]),
++    // Our own page at such a place is no proof that the request is ours.
++    ['our own page in a key alone', 'publish', post({ a: { [`(x:${OWN},y:1)`]: 1 } })],
++    ['our own page in a list alone', 'publish', post({ a: `List(${OWN})` })],
++    // Behind something else: a name is no sentence, and neither is a list or a composed key.
++    ...[
++      `(actor:${OTHER},entity:1)`,
++      `List(${OTHER})`,
++      `((${OTHER}))`,
++      `a:b:(c:${OTHER})`,
++      `\u200b${OTHER}`,
++    ].flatMap((text): Case[] => [
++      [`${JSON.stringify(text)} in the body`, 'publish', post({ author: OWN, a: text })],
++      [`${JSON.stringify(text)} as a name`, 'publish', post({ author: OWN, a: { [text]: 1 } })],
++    ]),
++    [
++      'another one behind a word, as a name',
++      'publish',
++      post({ author: OWN, a: { [`x ${OTHER}`]: 1 } }),
++    ],
++    ...THINGS.map(
++      (urn): Case => [`${urn} to publish`, 'publish', { url: `${L}/posts/${q(urn)}`, ...json({}) }],
++    ),
      ['another author', 'publish', post({ author: OTHER, commentary: 'Hello' })],
-@@ -347,6 +369,63 @@ describe('LinkedIn', () => {
+     ['another one deep inside', 'publish', post({ author: OWN, a: { b: [{ owner: OTHER }] } })],
+     ['another one in a list', 'publish', post({ author: OWN, a: [OWN, OTHER] })],
+@@ -347,6 +462,63 @@ describe('LinkedIn', () => {
        { url: `${L}/posts/${q('urn:li:share:77')}`, account: '4711', ...json({}) },
      ],
      ['a post without `account`', 'look', { url: `${L}/posts/${q('urn:li:share:77')}` }],
@@ -3687,7 +3907,7 @@ index 677c712f4b..58db9b1d85 100644
      [
        'a post to remove',
        'remove',
-@@ -554,6 +633,41 @@ describe('the word of the wire', () => {
+@@ -554,6 +726,41 @@ describe('the word of the wire', () => {
      });
    });
  
