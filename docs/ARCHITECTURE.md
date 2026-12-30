@@ -15425,3 +15425,182 @@ and a new sign-in on the same connection may choose another account; the default
 only when something answers 404 in between. **A whole read that is `done` without a row and with the notices
 `default_folder_unknown` and `changes_not_kept` says nothing about who is there**: nobody is taken for deleted by it.
 When an import is over, disable or remove the connection: the refresh job keeps it alive for as long as it is active.
+
+## Advertising funds (track TADY)
+
+A tenant pays a monthly advertising budget and our fee in advance, on one Stripe invoice with two lines. The money
+is kept as a ledger in the tenant's database, spending is booked against it, and what was not used goes back. All of
+it is behind the feature key `advertising.funds`, which is off unless granted. The code is
+`packages/server/src/advertising/funds/`. Advertising stops when the money runs out: a charge that fails is no debt,
+and a booking that would pass what is there is carried by us (`absorbed`). The customer never owes us money.
+
+Already described, in "Plans, trials and billing stages (track T06B)": the paragraphs "A closed workspace gets its
+advertising money back", "Deleting a tenant settles its advertising money first" (and the paragraph on many invoices
+below it), "Staff are told once of one invoice and one cause" and "How an alarm of the money reaches a person". The
+kept rows of a deleted tenant are in "Rows of tables the deletion keeps". In short: with T11F in main, the deletion
+calls this track from `lifecycle/open-funds.ts`, in the phase `check`; many invoices take several calls, and an invoice
+counts as read for 7 days (`READ_DAYS` of `deletion.ts`).
+
+### What is kept where
+
+| Where | What |
+| --- | --- |
+| `tenant.ads_funds` | the ledger. Both app roles may only insert and read. One row for each `source_key` and tenant. No balance is stored anywhere: every total is a sum (`ledgerOf`) |
+| `tenant.ads_charges` | one row for each charge: `first`, `renewal` or `raise`; state `draft`, `open`, `paid`, `failed` or `void`; the invoice's id and payment page; `tries`, `next_at`, `lease_until`, `synced_at`; `paid_at` (migration 4108), the moment the money was there, by the clock of the code |
+| `tenant.ads_funding` | one row for each tenant and the row every change locks (`lockFunding`): budget in force, budget asked for, the next month's budget, `renew`, `stopped_at`, `refund_after`, the tenant's own fee, what was agreed, `alarms` (4109) |
+| `tenant.ads_refunds` | our refunds, written before Stripe is called: `sending`, `waiting`, `done`, `failed` |
+| `platform.ads_fees` | the fee of each plan in basis points (4106); the client role reads one through `platform_api.ads_fee_of`. No row is "not set", which is not 0 |
+| `platform.ads_alarms` | the counts of alarms, platform `stripe` (4173) |
+| Stripe | invoices (`metadata.kind = 'advertising_funds'`, `tenantId`, `chargeId`; lines with `metadata.part` `advertising` and `fee`), payments, credit notes, refunds, disputes |
+
+The four tenant tables stay as they are in a restore. An export holds them without `ads_charges.payment_url` and
+`ads_funds.note`. Migrations: 4105, 4107, 4108, 4109 (tenant), 4106, 4172, 4173 (platform), all additive. Amounts are
+whole minor units with a currency; one tenant's ledger has one currency; months are UTC months; spending days are in
+the zone of the advertising account.
+
+### The way of a payment, from `setBudget` to the ledger
+
+1. `setBudget` (`set-budget.ts`) asks first: the key is on and the account may be charged (else `FundsError`
+   `feature_off` or `account_not_open`), the actor is a person of the tenant, the budget is a safe integer above 0.
+   It answers `{ ok: false }` with `currency`, `fee_not_set` or `no_customer`.
+2. One transaction under `lockFunding` voids every unpaid charge the call replaces, writes the agreement, the budget
+   asked for and `renew`, and inserts the new charge (`first`, or `raise` for the difference; `amounts.ts` rounds each
+   part up, and a charge under the currency's floor counts as 0). A lower budget holds at once and charges nothing.
+3. Stripe is told of the voids (`settleVoids`). Without an answer nothing is charged yet and the job goes on.
+4. `attemptCharge` claims the charge (a lease of 10 minutes), then `ensureInvoice` (a draft with
+   `auto_advance: false`, two invoice items, finalise) and `payInvoice` with the saved card. Each call to Stripe has
+   an idempotency key that holds the invoice or the try, and reads what is there first.
+5. `syncInvoice` reads the invoice and its payments from Stripe and, in one change under the lock, books `received`
+   once (`paid:<invoice>`), sets the charge `paid` with `paid_at` and puts the budget in force
+   (`advertising.funds.received`). Only an invoice that fits its charge and that real payments cover is booked.
+
+The webhook (`events.ts`, before main's own handling and its claim of the event) and the job call the same
+`syncInvoice`, so a lost, late or repeated event does no harm. No call to Stripe is inside a transaction. A failed
+try keeps its code (`card_declined`, `action_needed`, `no_card`, `tax_location`, `stripe`) and tells the admins. A
+first charge or a raise is tried again 1 and 3 days after it was made, a renewal 5, 3 and 1 days before its month and
+1 day after it began; after `action_needed` only the customer can go on.
+
+**The one seam of every charge** is `attemptCharge` in `attempt.ts`: its `mayTry` under the lock, and `pay` between
+`ensureInvoice` and `payInvoice`. `setBudget` and the job (retries and renewals) both pass it. There TADS's question
+`chargeRefusal` belongs once it is in main (board order 688). Until then a retry can charge a tenant that TADS alone
+stopped, and managed charging stays closed in code.
+
+### The ledger's rules
+
+| Kind | Media | Fee and tax | Booked by | Source key |
+| --- | --- | --- | --- | --- |
+| `received` | above 0 | above 0 or 0 | `syncInvoice` only | `paid:<invoice>` |
+| `spent` | below 0 or 0 | 0 | `bookSpend`, the first total of a day | `spent:<account>:<day>:<n>` |
+| `corrected` | below 0 when the spending rose, above when it fell | 0 | `bookSpend`, a later total | `spent:<account>:<day>:<n>` |
+| `refunded` | below 0; above 0 when money comes back | sign of the media | our refunds and `syncInvoice` | `refund:<ads_refunds.id>`, `refund_failed:<id>`; from outside `refund:<re>:<n>`, `credit:<cn>:<n>`, `refund_failed:<re>:<n>` |
+| `disputed` | below 0; above 0 when won or partly returned | sign of the media | `syncInvoice` | `dispute:<dp>:<n>`, `dispute_won:<dp>:<n>` |
+| `absorbed` | above 0; below 0 when taken back | 0 | follows another row | `absorbed:<key>` |
+| `adjusted` | either | 0 | staff (`funds.adjust`); rows of 0 as markers | `adjust:<request id>` |
+| `shared` | below 0 or 0 | 0 | lead finding (part 39), with no charge and no account | `finder:<day>:<n>` |
+
+- What is left is the sum of `media_minor` and never below 0. A `spent`, `corrected`, `refunded`, `disputed` or
+  `shared` row for more than is left is followed by `absorbed`: our loss. Money that comes back through `corrected`,
+  `refunded` or `disputed` takes that back first; a new payment never does.
+- `adjusted` below what is left is refused (`below_zero`). A loss above what the charge still holds, or a gain above
+  what was taken from it, is refused (`over_rest`). Another currency is refused. A source key that exists books nothing.
+- Rows of 0 that only remember something have the keys `share_open:`, `fee_missing:`, `key_off:` and `key_on:`
+  (`MARKERS` of `ledger.ts`). They change no total and bind no currency.
+- `ads_funding.alarms` keeps `invoice_mismatch` and `paid_without_money` that stand, so one invoice and one cause is
+  told of once.
+
+**Lock order:** `ads_settings`, `ads_months` (both of TADS), then `ads_funding`, then `finder_shares` (part 39, only
+inside its port). This track takes only `ads_funding`.
+
+### The two jobs
+
+| Job | Key, how often, account kind | What a run does |
+| --- | --- | --- |
+| `advertising.funds` | `advertising.funds`, every 900 s, `records` | finishes what is unfinished at Stripe; tries what is due (a `first` unpaid for 14 days ends collection); makes the renewal 5 days before its month; pays back what is due; reads paid invoices once a day. Nothing new is charged for a `restricted` or `shut` workspace |
+| `advertising.funds-closeout` | `core`, daily, `settles` | for a tenant without the key, and for a closed workspace: finishes, voids what can still be paid, pays back; never tries or renews |
+
+A run starts nothing new after 4 seconds and then goes on in another one. Paid invoices are read while they are young
+(150 days), for 90 days after a refund of ours, and for 300 days after the charge when it was disputed.
+
+**The feature key is taken away** (`key-off.ts`): the closing job notes it (`key_off:<time>`). Away for 7 days without
+a break, collection ends as after a stop (`windDown`), and what is left goes back 30 days later.
+
+### The renewal's `need`
+
+The renewal of month M charges `max(0, wanted - max(0, left - need))` as media; one made after the second day of its
+own month takes the share of `wanted` for the days left. `need` is what the budget in force can still cost up to the
+last day before M, less what is booked of those days: `ads(b)` for a budget `b`. Days count after the last settled day
+of the accounts (at the most 35 days back, and never before the money was there). While lead finding claims a share,
+`need = max(ads(inForce), ads(inForce - claimed) + open)`; with no account booked for 14 days under an older order it
+is `open` alone; a month that is paid already uses `ads(inForce)`. Example (budget 1,000.00, share 400.00, 27
+December, paid 1,000.00, advertising settled to 25 December at 500.00, lead finding used 100.00, `open` 300.00):
+`left` 400.00, `ads(1,000.00)` 193.56, `ads(600.00) + open` 416.16, so `need` 416.16, nothing is carried over and the
+charge is 1,000.00. Without the share it would be 793.56, and January 206.44 short.
+
+### Refunds and disputes
+
+- A stop (`stopFunds`) ends collection: no renewal, every unpaid charge void, and what is left due back after 30 days,
+  or 7 with `refundNow`. A dispute, an abandoned `first` and an invoice without money end it the same way.
+- Nothing goes back while spending may still be booked: for 7 days after the stop, then until each account is
+  booked up to `lastDayOfStop` (the UTC day 14 hours after the stop), at the most 35 days. Lead finding is asked to
+  settle (`settleShare`) before every refund, the deletion's too.
+- A refund is a credit note on the paid invoice; four are made at a time. A refund that failed is money in the ledger
+  again and waits for staff (`funds.refund`, "Try again"). Never more goes to the card than it paid.
+- Refunds and credit notes made outside, and disputes, are compared with what Stripe has taken, not counted: what is
+  missing is booked, what came back is booked back. A dispute takes the money out of the ledger; what was spent of it
+  already is `absorbed`, our loss, also when the dispute is lost.
+
+### The port, and what TADS and TADM must do with it
+
+`funds-port.ts` is the interface of `docs/design/part-41.md` 14.8 (`view`, `setBudget`, `summary`, `stop`,
+`bookSpend`); `startFundsPort` registers it, `fundsPort()` hands it out. Events (ids and codes only):
+`advertising.funds.received` `{ chargeId, purpose }`, `advertising.funds.failed` `{ chargeId, code }`,
+`advertising.funds.lowered` `{ cause: 'ended' | 'refund' | 'dispute' | 'adjusted' }`, `advertising.funds.updated`
+`{ what }`.
+
+TADS:
+
+- Call `setBudget` only after the terms are accepted: the call is the agreement. It takes no expected fee, so compare
+  the fee the page showed before calling.
+- What holds now is `budgetInForce(tx)`, not `paid` of `setBudget`. `receivedMinor` of `view` is already lowered by the
+  `shared` rows; subtract the share port's `openMinor` yourself, once.
+- **Book every day of every managed account up to and including `lastDayOfStop`, 0 included** (and 0 for the day
+  before an account's first day), else a refund waits up to 35 days. No job of TADS runs in a closed workspace, so the
+  last days before a closing have to be booked before it; what is booked after the money went back is our loss.
+- Run the watchdog on `advertising.funds.lowered` and `failed`.
+- Ask `chargeRefusal` at the seam named above.
+
+TADM:
+
+- Compare a platform's invoices with our ledger by `advertisingFunds.funds.compare`; this track only compares the
+  numbers it is given and moves no money to a platform.
+- `setFundsAlarm` sets the one listener of a process. `tellStaff` listens from the start; a listener set in its place
+  has to do its work too, or the fleet alerts and the counts stop. To react to alarms, read `platform.ads_alarms`.
+
+**Lead finding's share** (part 39). Part 39 books the kind `shared` and no other, through `bookEntry`, and calls
+`lockFunding` before it locks its own tables. It registers a `BudgetSharePort` (`share-port.ts`:
+`registerBudgetShare`, `view`, `settle`) in every process that runs code of the advertising money: the client app, the
+staff app and the worker. `share.ts` is the only caller: the renewal asks `view` (`claimedMinor`, `openMinor`), every
+refund and the deletion ask `settle` first. `view` and `settle` lock nothing but `finder_shares` and finder tables
+after it. Without a port, a `shared` row or the key `finder.core` keeps refunds back (`open`), so a process that forgot
+to register pays nothing back for work already done. An answer that stays `open` raises `share_open` 2 days after the
+stop and is taken as settled after 35. `paidDays(tx, month)` (`coverage.ts`) answers how many days of a month the money
+covers, from `paid_at` of the `first` and `renewal` charges of the present order; after a stop it is 0.
+
+### The staff page
+
+`/money` (fees per plan, find a workspace, compare with platform invoices) and `/money/<tenant id>` (alarms, budget
+and fee, totals, unfinished charges, waiting and failed refunds, ledger, correct, pay back, own fee), in
+`apps/admin/src/routes/money/`: `page.tsx`, `tenant.tsx`, `fees.tsx`, `compare.tsx`, `actions.tsx`, `queries.ts`.
+`advertising.read` shows them (`support` and `owner`), `advertising.money` acts (`owner`). The procedures are
+`advertisingFunds.fees.list`, `setPlan`, `setTenant` and `advertisingFunds.funds.get`, `list`, `adjust`, `refund`,
+`compare`.
+
+### Where this differs from the design, and what is not built
+
+The design is `docs/design/part-41.md`; the list of corrections, one line each, is in `docs/DECISIONS.md`, "Final
+build, track TADY". The main ones: a second job for tenants without the key and for closed workspaces; a table
+`ads_refunds` and more columns; the webhook looks at advertising invoices before it claims an event; a void charge
+that was paid makes its replacement cheaper; the end of collection is one function (`windDown`); a failed refund is
+tried again with `refunds.create`; lead finding's share; `funds.compare` and the cause `adjusted` of
+`advertising.funds.lowered`. Not built here (board orders 609, 618, 648, 688): the price with tax before paying, a
+budget with an agreed total, the open charge after a reload, and the question to TADS before each charge.

@@ -16972,3 +16972,24 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TADY merge review, second reading: `ads_funds_alarm` names the day in its key for `refund_failed` and `dispute`, so a case of the next day opens an alert and sends a mail of its own (corrects the line of finding 3 for these two). The other codes stand for one fault that lasts and stay one alert.
 - TADY merge review, second reading: the list of the schedules that settle in a closed workspace is exact again (`packages/server/test/jobs/accounts.test.ts`).
 - TADY, the documents step after the merge: its gate compares the documents with the last commit named `TADYS16`, to see that the step removes no line. Main's own edits of the same documents came in between by the merge, so the last commit before the step carries that name; the check itself is unchanged.
+- TADYS17: (spec, decisions taken by default) the requirement ids of the track are `Q41.501` and up, as the coordinating session gave them; together they are the design's Q41.4.
+- TADYS17: (spec) two migration numbers where the design has one, 4105 tenant and 4106 platform, since a number is used once; later 4107, 4108 and 4109 were added, because an applied file is never edited.
+- TADYS17: (spec) more columns than the design, and a table `ads_refunds`: the design has no place for a refund on its way, waiting or failed, for the wanted budget, for the agreement or for `source_key`.
+- TADYS17: (spec) the webhook branch for advertising invoices stands before main's claim of the event, which would lose an event on a crash; the ledger's own keys make repeats harmless.
+- TADYS17: (spec) "a charge with `metadata.kind`" does not exist: Stripe gives refunds, charges and disputes no metadata of the invoice, so they are traced through the invoice payments.
+- TADYS17: (spec) months are UTC months, since a tenant has no general time zone on main; spending days stay in the account's zone, which moves money between months by at most a day and never loses it.
+- TADYS17: (spec) amounts are rounded up when a month is split, so the funds are never a cent short.
+- TADYS17: (spec) a raise needs payment; a renewal after an unpaid raise uses the wanted budget, because the tenant asked for it and the renewal is the payment.
+- TADYS17: (spec) a higher fee waits for a new agreement; until then the agreed one is charged (A22).
+- TADYS17: (spec) `setBudget` is the agreement: the port has no field for the terms and stays word for word; TADS calls it only after the terms are accepted.
+- TADYS17: (spec) `advertising.funds.lowered` is added to the two events of the design; without it a dispute would reach the watchdog only at its next run.
+- TADYS17: (spec) `funds.compare` and its input are added: the design names the comparison but no procedure; it works per account, because the ledger has no platform.
+- TADYS17: (spec) `fees.list` shows plans only, since a list of all tenants' own fees would need a query over tenants; `funds.get` shows them one by one.
+- TADYS17: (spec) service credits (Q41.526): the design missed this reader of paid invoices; advertising invoices are left out of it.
+- TADYS17: (spec) the track has more steps than the design's fourteen: expected results before the ledger, the hardening, documents apart from acceptance, and splits of long steps.
+- TADYS17: (spec) money that nobody claims is refunded after 30 days; what a failed refund means in law is a question of the owner's lines.
+- TADYS17: (spec) the notice about working with third parties is on every advertising invoice, not only the first and the renewals: it is one text and cannot be forgotten.
+- TADYS17: (spec) `no_customer` also covers a Stripe customer that two organisations share; rare, and safe.
+- TADYS17: (spec) lead finding's share was a step of its own (TADYS09c, then TADYS09d, both before TADYS09b), because it changes the ledger and the port builds on it.
+- TADYS17: the spec's "Screens for later" no longer holds: the page "Money" is built (TADYS13c), so `autobuild/UI_DEFERRED.md` gets no row for this track.
+- TADYS17: where the merge had already written a paragraph into `docs/ARCHITECTURE.md` (closed workspace, deletion, alarms), the new section points to it instead of saying it again.

@@ -2823,7 +2823,9 @@ end date no longer counts once a subscription has a row.
 
 The webhook endpoint at Stripe (Developers, Webhooks, `https://app.<domain>/api/auth/stripe/webhook`)
 must have these eight events selected; the server does nothing with any other
-(`HANDLED_EVENTS` in `packages/server/src/billing/events.ts`):
+(`HANDLED_EVENTS` in `packages/server/src/billing/events.ts`), apart from those named under "Revenue from
+Stripe" and, for prepaid advertising money, the twelve of TADY-2 in `docs/HUMAN_TODO.md`. Without the last ones
+no money is lost: the daily job reads every open invoice and every refund itself, only later.
 
 | Event | What the server does on it |
 |---|---|

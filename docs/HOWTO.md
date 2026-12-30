@@ -4151,3 +4151,47 @@ of modules on a record's page"). Adding one changes no page.
 6. **Never** copy a rule into your own code; never pick the last holding by yourself (`lastOwnHolding`, `holdingFor`,
    `holdingsOn`); never add up an absent member as zero (it is hidden, so the sum is unknown); never use the stand-in
    outside tests.
+
+## Work on advertising funds
+
+Read `docs/ARCHITECTURE.md`, "Advertising funds (track TADY)", first. The code is
+`packages/server/src/advertising/funds/`, the tests `packages/server/test/advertising/funds/`. Every booking runs under
+`lockFunding` inside `changeFunds`, and no call to Stripe is inside a transaction.
+
+**Add a kind of ledger row** (the example is `shared`, migration `4107_ads_funds_shared.sql`):
+
+1. A new tenant migration in your number block that drops the check `ads_funds_kind_check` and adds it again with
+   every kind, `not valid`, then validates it. Never edit `4105` or `4107`: they are applied.
+2. The same list in `packages/db/src/schema/tenant.ts`, the type `LedgerKind` in `types.ts`, and its shape in
+   `isWellFormed` of `ledger.ts`. If it is spending, or money of a charge, add it to `SPENDING` or `OF_CHARGE` there.
+3. Look at every query that names kinds: `book.ts` (the state and view statements), `spend.ts`, `renewal.ts`
+   (booked days), `refund.ts` (what a charge still holds), `dispute.ts`, `sync.ts`, `job.ts` (which invoices are read),
+   `staff.ts` (spending of a month), `coverage.ts` and `key-off.ts` (`adjusted`), `share.ts` (`shared`) and
+   `charges.ts` (`PAID_FOR`). `grep -n "kind" packages/server/src/advertising/funds/*.ts` finds them.
+4. The kind in `ledgerKind` of `packages/api-contract-admin/src/advertising/funds.ts`, and the page's label
+   `admin.moneyPage.kind.<kind>` in `packages/i18n/locales/en.json`, then `pnpm i18n:test-language`.
+5. Cases in `ledger.cases.ts` and `ledger.properties.ts`, and the comparison of the two kind lists in
+   `shared.test.ts`.
+
+**A row of 0 that only remembers something** is an ordinary row (`adjusted`, or `shared`) with all amounts 0 and a key
+whose first word, before `:`, is in `MARKERS` of `ledger.ts`. A new one goes into that list: it then binds no currency,
+and the page shows it as a note.
+
+**Add a currency.** `FLOOR_UNITS` in `currencies.ts`: the smallest charge in whole units. Only a currency whose minor
+unit at Stripe is that of `currencyDigits` of `@erp/money`; read https://docs.stripe.com/currencies first. The staff
+page has its own copy, `CHARGEABLE_CURRENCIES` in `apps/admin/src/routes/money/queries.ts`; `page.test.tsx` holds the
+two equal.
+
+**Run the measures.** PostgreSQL running (`pg_ctlcluster 16 main start`). `node tools/kpi/ads-funds.mjs --only KAD15`
+(charged twice or credited without payment, with kills and lost events) or `--only KAD16` (the ledger against the
+stand-in); `--gate` exits 1 on a missed target, `--sample` runs small and writes nothing, `--seed`, `--tenants` and
+`--periods` change the size. They use a database of their own (`erp_ads_funds_kpi`) and write `autobuild/kpi.json` and
+`docs/KPI_LOG.md` (`KAD_STEP` names the row). `tools/kpi/test/ads-funds.test.ts` runs in `pnpm test`.
+
+**Drive the stand-in's clock and events.** In a test, `fundsRig()` of
+`packages/server/test/advertising/funds/support.ts` starts `tools/stripe-mock/server.mjs` with one clock for the code
+and the stand-in (`setClock`, `advance`; the route is `POST /mock/clock {now}`). `control(path, body)` calls the
+control routes: `/mock/events` `{ mode }` (`deliver`, `hold`, `drop`, `repeat`, `reorder`) and `/mock/events/release`;
+`/mock/customers/<id>/next-payment` (refuse a card, or ask for the customer); `/mock/refunds` and `/mock/disputes`
+(made outside); `GET /mock/ledger?customer=` (what Stripe holds). The routes are described at the head of
+`server.mjs` and in `money-back.mjs`.
