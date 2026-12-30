@@ -589354,7 +589354,7 @@
    }
   },
   "tools/test/vitest-projects.test.ts": {
-   "tests": 86,
+   "tests": 87,
    "skipped": 0,
    "names": {
     "vitest projects > runs packages/ads tests in one project": [
@@ -589730,6 +589730,6 @@
    }
   }
  },
- "tests": 146908,
+ "tests": 146909,
  "skipped": 89
 }
