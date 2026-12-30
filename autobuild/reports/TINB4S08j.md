@@ -68,3 +68,5 @@ Searched and used: nothing generic in this step (rule 14).
 Old texts (named by the review, now in `docs/DECISIONS.md` too): a lead that is won, lost or merged is not assessed any more, and reasons a member edited are theirs; both keep the text they have, and every lead keeps it in its history.
 
 Skipped: none.
+
+Verify: exit 0 in 4867 s. The one whole run of 30 December 2026 on commit 069ba9b5d9 (163,378 passed, 0 failed, 89 skipped), which holds this step's code, its review's repairs and main c504fa1d67, shared by TINB4S08g, TINB4S08j and TINB4S09 (order 1031: small steps of one package).

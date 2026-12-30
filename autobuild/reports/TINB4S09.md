@@ -1,6 +1,6 @@
 STATUS: DONE
 
-Verify owed: one whole run with TINB4S08g, TINB4S08j and the merges (order 1031). No full `pnpm verify` was run for this step.
+Verify was owed at the build (see the last line): one whole run with TINB4S08g, TINB4S08j and the merges (order 1031). No full `pnpm verify` was run for this step.
 
 ## Done when
 
@@ -66,3 +66,5 @@ Deviations:
 - No migration was needed.
 
 Skipped: no live check belongs to this step.
+
+Verify: exit 0 in 4867 s. The one whole run of 30 December 2026 on commit 069ba9b5d9 (163,378 passed, 0 failed, 89 skipped), which holds this step's code, its review's repairs and main c504fa1d67, shared by TINB4S08g, TINB4S08j and TINB4S09 (order 1031: small steps of one package).
