@@ -7,7 +7,7 @@ Kept current by the track's session. Newest state: `node autobuild/ab.mjs status
 - **Branch now** `claude/final-build-tadf2-a` (a copy; push only here). Run taken over; the chain session is `@parent` of the track's session. Holds main 4117a9995.
 - Seven files conflicted and were joined; typecheck, lint, check, the tests of the Meta wire (all) and of `advertising/platforms/meta` and `advertising/transport` (6,009) pass. No full verify yet: S04d's builder runs it.
 - **TADS, TADM and TADR are not in main**, so S04d is the only step that can be built, and it needs the cap rule.
-- **The fresh reading of the cap rule** (contract section 12 of TADS, order 891) was started here at 21:30 UTC: an Opus reader, then one review on Fable. Its result comes to `autobuild/reports/cap-rule/`. Proven: S04d. Not proven: nothing is built, the track stops and tells the chain session.
+- **The cap rule** (contract section 12 of TADS, order 891), folder `autobuild/reports/cap-rule/`: the first fresh reading ended on 30 December, 02:15 UTC: NOT PROVEN. One harmless mark ("shut with money", 1 in 49,276 runs) and five planted faults no model finds are left; the rule changed in ten points. Next: a second fresh agent closes these, on seeds nobody used; then one review on Fable that did not see the work. Until both say PROVEN, S04d is not built.
 
 ## Before (chain E, until 25 December 2026)
 

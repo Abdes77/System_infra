@@ -1,0 +1,5 @@
+norefund the rule 5397 runs of 3 days from seed 300001 120064 ms 73072 events
+{"info: minutes above by no more than counters lost unseen or a person allowed":{"n":3004,"max":12527},"info: minutes above since its cause":{"n":390,"max":20},"info: over the money, after a counter anew":{"n":208,"max":82},"info: excess amount":{"n":208,"max":12527},"info: LITERAL: caps above the money, whoever is paused":{"n":204,"max":447},"info: daily cap not needed any more: money, split, reading, limit or unit changed":{"n":280,"max":0},"info: a raise beside a counter that fell unseen":{"n":2,"max":2730},"info: TOTAL raises that landed above the money":{"n":1,"max":2730},"info: of these, a sign after it had left":{"n":1,"max":2730}}
+accounts that stood still for a sign: 1186, minutes on average 73, at most 724; with nothing else in the way 627, on average 63, at most 122
+info: minutes above, by what held a cap: {} 
+pauses: {"its counter began anew":1359,"in doubt":65,"waited job":3,"below one unit":127,"waited busy":3,"gap":2,"no place":4,"not confirmed":31,"plan":3,"auth":1,"breaker":1,"waited lock":2,"refused":2,"waited ":1}

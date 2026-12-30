@@ -1,0 +1,1 @@
+the rule   1619502 days from 20000001 400001 ms {} raises beside a counter that fell unseen: 208, at most 6743

@@ -1,0 +1,55 @@
+all,persons,falls,facts,steady,slow the rule 2541 runs of 3 days from seed 12000001 120025 ms 34027 events
+{"info: minutes above since its cause":{"n":3398,"max":22},"info: over the money, after a refund":{"n":105,"max":175},"info: excess amount":{"n":305,"max":null},"info: minutes above by no more than counters lost unseen or a person allowed":{"n":13785,"max":null},"info: LITERAL: caps above the money, whoever is paused":{"n":286,"max":1639},"info: over the money, after a person raised a limit":{"n":84,"max":194},"info: over the money, after a counter anew":{"n":114,"max":1639},"info: daily cap not needed any more: money, split, reading, limit or unit changed":{"n":114,"max":0},"info: over the money, after a counter anew, the pause cannot be sent":{"n":2,"max":43},"info: a raise beside a counter that fell unseen":{"n":4,"max":273},"shut with money, cap used up, newest row applied":{"n":1,"max":75}}
+accounts that stood still for a sign: 215, minutes on average 121, at most 1137; with nothing else in the way 73, on average 64, at most 124
+info: minutes above, by what held a cap: {"nothing held it":{"n":12,"max":19},"applied, works in a while":{"n":148,"max":194},"several":{"n":9,"max":153},"not confirmed":{"n":12,"max":2},"plan":{"n":3,"max":2},"lock":{"n":2,"max":13},"busy":{"n":1,"max":2},"in doubt":{"n":2,"max":32}} 
+pauses: {"below one unit":10,"waited busy":7,"its counter began anew":336,"refused":18,"not confirmed":57,"auth":8,"in doubt":17,"no place":54,"gap":4,"waited job":6,"waited lock":3,"plan":4,"breaker":8,"waited ":1}
+
+## shut with money, cap used up, newest row applied
+0d00:00 start: received 10000, A0 fee 5% w3 endless, A1 fee 10.7% w2 endless, A2 fee 5% w1
+0d00:02 run: A0 cap more=4761  written [recv 10000 left 10000 may 0]
+0d00:05 run: A1 cap more=3010  written [recv 10000 left 10000 may 0]
+0d00:06 run: A2 cap more=1586  written [recv 10000 left 10000 may 0]
+0d00:08 A0 cap applied: limit 4700, leaves 4700
+0d00:09 A2 cap applied: limit 1500, leaves 1500
+0d00:10 A1 cap applied: limit 3000, leaves 3000
+0d02:10 A1 starts
+0d02:53 A1 read: spent 408 (counter 408, figures 360, base 0)
+0d02:53 run: A0 cap more=4567 (lower) written [recv 10000 left 9592 may 4700]
+0d02:53 run: A1 cap more=2784  written [recv 10000 left 9592 may 2592]
+0d02:55 A0 cap applied: limit 4500, leaves 4500
+0d02:57 A1 cap applied: limit 3100, leaves 2692
+0d05:53 A1 read: spent 2281 (counter 2281, figures 2034, base 0)
+0d05:53 run: A2 cap more=1224 (lower) written [recv 10000 left 7719 may 1500]
+0d05:57 A2 cap applied: limit 1200, leaves 1200
+0d07:31 A0 held: job until +118
+0d08:53 A1 read: spent 3100 (counter 3100, figures 3100, base 0)
+0d08:53 run: A1 cap more=826  written [recv 10000 left 6900 may 0]
+0d08:57 A1 cap applied: limit 3900, leaves 800
+0d09:29 A0 free of job
+0d10:18 A1 spends 92
+0d11:53 A1 read: spent 3900 (counter 3900, figures 3900, base 0)
+0d11:53 run: A0 cap more=2904 (lower) written [recv 10000 left 6100 may 4500]
+0d11:53 run: A2 cap more=967 (lower) written [recv 10000 left 6100 may 1200]
+0d11:59 A0 cap applied: limit 2900, leaves 2900
+0d11:59 A2 cap applied: limit 900, leaves 900
+0d12:16 run: A1 cap more=1621  written [recv 10000 left 6100 may 0]
+0d12:17 run: cap 1621 of A1 cancelled (overtaken)
+0d12:17 run: A1 cap more=1836  written [recv 10000 left 6100 may 0]
+0d12:21 A1 cap applied: limit 5700, leaves 1800
+0d14:53 A1 read: spent 5396 (counter 5396, figures 5135, base 0)
+0d14:53 run: A1 cap more=554  written [recv 10000 left 4604 may 304]
+0d14:57 A1 cap unknown
+0d15:42 A1 a person sets the limit to null
+0d15:42 >>> above by Infinity: A0 lets 2900 runs false, A1 lets Infinity runs true, A2 lets 900 runs false
+0d17:42 A1 not there, sent again: 5900
+0d17:42 A1 cap applied: limit 5900, leaves 504
+0d17:43 run: A0 cap more=2192 (lower) written [recv 10000 left 4604 may 2900]
+0d17:43 run: A2 cap more=730 (lower) written [recv 10000 left 4604 may 900]
+0d17:47 A0 cap applied: limit 2100, leaves 2100
+0d17:49 A2 cap applied: limit 700, leaves 700
+0d17:53 A1 read: spent 6861 (counter 6861, figures 6861, base 0)
+0d17:53 run: A0 cap more=1494 (lower) written [recv 10000 left 3139 may 2900]
+0d17:53 run: A2 cap more=498 (lower) written [recv 10000 left 3139 may 900]
+0d17:56 A0 cap applied: limit 1400, leaves 1400
+0d17:57 A2 cap applied: limit 400, leaves 400
+0d18:17 A1 a person sets the limit to 4200
