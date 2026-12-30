@@ -11,7 +11,7 @@
 // - A push shows the neutral text the app stored (message `PUSH_TEXT`) and a click opens the inbox
 //   (sw-push.ts). Its cache `push-text` is not a build's cache and is kept across builds.
 
-import { handlesRequest, navigateWithFallback } from './sw-navigate';
+import { handlesRequest, navigateWithFallback, wholeResponse } from './sw-navigate';
 import {
   onNotificationClick,
   onPush,
@@ -62,7 +62,7 @@ async function precache(): Promise<void> {
     FILES.map(async (path) => {
       // A file under /assets/ is named by its content: the copy another build kept is the same.
       const kept = path.startsWith('/assets/') ? await caches.match(path) : undefined;
-      if (kept) return cache.put(path, kept);
+      if (kept) return cache.put(path, await wholeResponse(kept));
       const response = await fetch(path, { cache: 'reload' });
       if (!response.ok) throw new Error(`precache: ${path} answered ${response.status}`);
       return cache.put(path, response);
@@ -112,7 +112,10 @@ self.addEventListener('fetch', (event) => {
       caches
         .open(CACHE)
         .then((cache) => cache.match(url.pathname))
-        .then((hit) => hit ?? fetch(request)),
+        .then((hit) => hit && wholeResponse(hit))
+        // A cache that cannot be read counts as no file: nothing was sent yet, the network answers.
+        .catch(() => undefined)
+        .then((whole) => whole ?? fetch(request)),
     );
   }
 });
