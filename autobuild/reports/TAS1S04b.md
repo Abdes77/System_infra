@@ -2,7 +2,9 @@ STATUS: DONE
 
 # TAS1S04b · The stop reaches a running turn
 
-Verify: open. No full run ended with exit 0 on this machine; the ruling on the gate is with the chain session.
+Verify: exit 0 in 1,995 s on GitHub, not on this machine: job `verify` of run 52651041603 on head 69932e64e (order 1031: GitHub's run stands for the local full run). All jobs green: static, tests 1 to 8, browser 1 to 3, second-factor, e2e. The head holds TAS1S04b and TAS1S03d together, one run for both.
+
+Before that no full run ended with exit 0 on this machine.
 
 Written by the track's session, which waited for the runs:
 

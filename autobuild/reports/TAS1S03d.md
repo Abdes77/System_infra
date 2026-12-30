@@ -2,7 +2,7 @@ STATUS: DONE
 
 # TAS1S03d · after TAS8: the clean-up of turns
 
-Verify: open, GitHub's run (order 1031)
+Verify: exit 0 in 1,995 s on GitHub, not on this machine: job `verify` of run 52651041603 on head 69932e64e (order 1031: GitHub's run stands for the local full run). All jobs green: static, tests 1 to 8, browser 1 to 3, second-factor, e2e. The head holds TAS1S04b and TAS1S03d together, one run for both.
 
 No full `pnpm verify` was run here.
 

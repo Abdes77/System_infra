@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TAS1S04b",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "fe5489f19c9885a1ddfa8955f35066cac999009b",
-    "issued": true,
-    "issued_at": "2026-12-29T18:05:24Z"
+    "issued": false,
+    "issued_at": "2026-12-29T18:05:24Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TAS1S01": {
