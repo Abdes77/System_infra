@@ -388,6 +388,8 @@ describe('a paid signup whose workspace cannot be made', () => {
     );
     expect(await tenantOf(signup.id)).toBeTruthy();
     expect(await told(signup.id)).toMatchObject([{ resolved: true }]);
+    // Stripe sends the failed one again: it is done, and stays open for no alert rule to find.
+    expect(await rig.post(failed)).toBe(200);
     await forget(signup.id);
   });
 
@@ -416,9 +418,8 @@ describe('a paid signup whose workspace cannot be made', () => {
     const subscription = await paySession(rig, id);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const failing = { ...rig.deps, onPaid: () => Promise.reject(new Error('no workspace')) };
-    await expect(onBillingEvent(await sessionEvent(rig, id), failing)).rejects.toThrow(
-      'no workspace',
-    );
+    const event = await sessionEvent(rig, id);
+    await expect(onBillingEvent(event, failing)).rejects.toThrow('no workspace');
     expect(await told(signup.id)).toMatchObject([
       { params: { reason: 'failed' }, resolved: false },
     ]);
@@ -428,6 +429,9 @@ describe('a paid signup whose workspace cannot be made', () => {
     expect(await status()).toMatchObject({ status: 'provisioned' });
     expect(await currentOf(await tenantOf(signup.id))).toEqual([subscription]);
     expect(await told(signup.id)).toMatchObject([{ resolved: true }]);
+    // The event after all: done, and nothing is attached twice.
+    expect(await rig.post(event)).toBe(200);
+    expect(await currentOf(await tenantOf(signup.id))).toEqual([subscription]);
     await forget(signup.id);
   });
 
