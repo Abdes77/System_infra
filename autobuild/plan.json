@@ -797,6 +797,87 @@
       ]
     },
     {
+      "id": "TPO1S17",
+      "title": "Staff page: switches and ceiling",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One page of the staff app in the form of the credits page; the amounts are checked by the server as well.",
+      "depends_on": [
+        "TPO1S10"
+      ],
+      "covers": [
+        "Q58.113"
+      ],
+      "checks": [
+        {
+          "cmd": "n=$(grep -Eo '^Browser seconds: *[0-9]+' autobuild/reports/TPO1S17.md | grep -Eo '[0-9]+$' | tail -1); test -n \"$n\" && test \"$n\" -le 40 || { echo 'Browser seconds: missing or over 40'; exit 1; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q '^Pictures:' autobuild/reports/TPO1S17.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q '^NOT FROM BLOCKS: /' autobuild/reports/TPO1S17.md || { echo 'autobuild/reports/TPO1S17.md lacks its line NOT FROM BLOCKS:'; exit 1; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "test -f apps/admin/src/routes/posts/page.tsx && test -f e2e/admin/posts.spec.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=apps/admin/test/posts.test.tsx; test -f $f && for w in month_over stale other_staff; do grep -q $w $f || { echo \"$f lacks $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/admin",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/admin/posts.spec.ts e2e/a11y/admin.spec.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0, in parts' autobuild/reports/TPO1S17.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S17.md; for w in 'Open points' 'For Fable' 'For the live check' 'Plan changes needed'; do grep -q \"^$w:\" $f || { echo \"$f lacks the line $w:\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S17.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server",
+        "packages/server-admin/src",
+        "packages/db",
+        "packages/blocks-staff",
+        "packages/server/test/connectors/send/moved-golden.json"
+      ]
+    },
+    {
       "id": "TPO1S07",
       "title": "Sending for a channel: the door",
       "milestone": "M2",
@@ -995,6 +1076,75 @@
         "packages/db/migrations",
         "packages/db/src",
         "packages/server-admin",
+        "packages/server/src/billing",
+        "packages/server/test/connectors/send/moved-golden.json"
+      ]
+    },
+    {
+      "id": "TPO1S12b",
+      "title": "What must be gone: the sweep",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A law sets the hour, a race between put, write and sweep would keep data for ever unseen, and it deletes from the staff side beside a running deletion.",
+      "depends_on": [
+        "TPO1S12",
+        "TPO1S04b"
+      ],
+      "covers": [
+        "Q58.111"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server-admin/src/posts/expire.ts && test -f packages/server-admin/src/posts/feature-off.ts && test -f packages/server-admin/test/posts/expire.test.ts && test -f packages/server-admin/test/posts/feature-off.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "test -f tools/posts/look-everywhere.ts && grep -q '\"posts:look-everywhere\"' package.json",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q '^- TPO1S12b:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts/expiry.test.ts packages/server/test/posts/expiry-writers.test.ts packages/server-admin/test/posts packages/server-admin/test/fleet/tick.test.ts packages/server-admin/test/experiments/tick.test.ts packages/server-admin/test/playbooks/work.test.ts packages/server-admin/test/revenue/daily.test.ts packages/server-admin/test/plans packages/server-admin/test/overrides packages/server-admin/test/lifecycle/delete.test.ts packages/server-admin/test/export-delete",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0, in parts' autobuild/reports/TPO1S12b.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S12b.md; for w in 'Open points' 'For Fable' 'For the live check' 'Plan changes needed'; do grep -q \"^$w:\" $f || { echo \"$f lacks the line $w:\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S12b.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/db/migrations",
+        "packages/server-admin/src/experiments",
         "packages/server/src/billing",
         "packages/server/test/connectors/send/moved-golden.json"
       ]
@@ -1524,75 +1674,6 @@
       ]
     },
     {
-      "id": "TPO1S12b",
-      "title": "What must be gone: the sweep",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "A law sets the hour, a race between put, write and sweep would keep data for ever unseen, and it deletes from the staff side beside a running deletion.",
-      "depends_on": [
-        "TPO1S12",
-        "TPO1S04b"
-      ],
-      "covers": [
-        "Q58.111"
-      ],
-      "checks": [
-        {
-          "cmd": "test -f packages/server-admin/src/posts/expire.ts && test -f packages/server-admin/src/posts/feature-off.ts && test -f packages/server-admin/test/posts/expire.test.ts && test -f packages/server-admin/test/posts/feature-off.test.ts",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "test -f tools/posts/look-everywhere.ts && grep -q '\"posts:look-everywhere\"' package.json",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "grep -q '^- TPO1S12b:' docs/DECISIONS.md",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts/expiry.test.ts packages/server/test/posts/expiry-writers.test.ts packages/server-admin/test/posts packages/server-admin/test/fleet/tick.test.ts packages/server-admin/test/experiments/tick.test.ts packages/server-admin/test/playbooks/work.test.ts packages/server-admin/test/revenue/daily.test.ts packages/server-admin/test/plans packages/server-admin/test/overrides packages/server-admin/test/lifecycle/delete.test.ts packages/server-admin/test/export-delete",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "grep -Eq '^Verify: exit 0, in parts' autobuild/reports/TPO1S12b.md",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "f=autobuild/reports/TPO1S12b.md; for w in 'Open points' 'For Fable' 'For the live check' 'Plan changes needed'; do grep -q \"^$w:\" $f || { echo \"$f lacks the line $w:\"; exit 1; }; done",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "f=autobuild/reports/TPO1S12b.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
-          "timeout_s": 30
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "packages/db/migrations",
-        "packages/server-admin/src/experiments",
-        "packages/server/src/billing",
-        "packages/server/test/connectors/send/moved-golden.json"
-      ]
-    },
-    {
       "id": "TPO1S08c",
       "title": "Who is told of a dead sign-in",
       "milestone": "M3",
@@ -1984,87 +2065,6 @@
         "packages/server/src/connectors/send/seal.ts",
         "packages/server/src/connectors/send/secrets.ts",
         "packages/server/src/connectors/send/send.ts"
-      ]
-    },
-    {
-      "id": "TPO1S17",
-      "title": "Staff page: switches and ceiling",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "One page of the staff app in the form of the credits page; the amounts are checked by the server as well.",
-      "depends_on": [
-        "TPO1S10"
-      ],
-      "covers": [
-        "Q58.113"
-      ],
-      "checks": [
-        {
-          "cmd": "n=$(grep -Eo '^Browser seconds: *[0-9]+' autobuild/reports/TPO1S17.md | grep -Eo '[0-9]+$' | tail -1); test -n \"$n\" && test \"$n\" -le 40 || { echo 'Browser seconds: missing or over 40'; exit 1; }",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "grep -q '^Pictures:' autobuild/reports/TPO1S17.md",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "grep -q '^NOT FROM BLOCKS: /' autobuild/reports/TPO1S17.md || { echo 'autobuild/reports/TPO1S17.md lacks its line NOT FROM BLOCKS:'; exit 1; }",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "test -f apps/admin/src/routes/posts/page.tsx && test -f e2e/admin/posts.spec.ts",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "f=apps/admin/test/posts.test.tsx; test -f $f && for w in month_over stale other_staff; do grep -q $w $f || { echo \"$f lacks $w\"; exit 1; }; done",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/admin",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/admin/posts.spec.ts e2e/a11y/admin.spec.ts",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "grep -Eq '^Verify: exit 0, in parts' autobuild/reports/TPO1S17.md",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "f=autobuild/reports/TPO1S17.md; for w in 'Open points' 'For Fable' 'For the live check' 'Plan changes needed'; do grep -q \"^$w:\" $f || { echo \"$f lacks the line $w:\"; exit 1; }; done",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "f=autobuild/reports/TPO1S17.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
-          "timeout_s": 30
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "packages/server",
-        "packages/server-admin/src",
-        "packages/db",
-        "packages/blocks-staff",
-        "packages/server/test/connectors/send/moved-golden.json"
       ]
     },
     {
