@@ -41,7 +41,7 @@ No file of TIP1 (the list in `autobuild/SPEC.md`, "What TIP1 owns"): a fault the
 - **Who gets the admins' roles** is worked out from `delegation.managers` and the roles held, read under the lock (`change.before`), for a person who is a member then. Never from `tenantAdmins`: it falls back to the person who pays when nobody holds `manageMembers`. That function is only for notices (TIP8S11).
 - Reuse `delegationOf`, `rolesHeldSince` and `getUserRoleIds`; `setUserRoles` has `alongside`, `decide`, `max` and `memberIds`. `.dependency-cruiser.cjs`: `T('industry-packs')` for `packages/server` (line 213) and `packages/server-admin` (248).
 - A module that needs consent (`MODULES_BY_CONSENT`) is refused `by_consent` here for every `by`; the staff file does not go round it.
-- Under `For other tracks:` the report says that modules may start now, and that until TIP8S09c an install by a user is refused when it changes a role somebody holds (staff and signup go on), until TIP8S07 a rollback is not guarded, and until TIP8S09b a crash is only ended by the same command.
+- Under `For other tracks:` the report says that modules may start now, and that until TIP8S09c an install by a user is refused when it changes a role somebody holds (staff and signup go on), until TIP8S07 a rollback is not guarded, and until TIP8S09b a crash is only ended by the same command. It also says that neither `archived_at` nor `offered_to` of a layer is judged here (TIP8-F02-3): whoever lets a company choose (TIP4) has to ask both.
 
 ## Tests, by title
 
