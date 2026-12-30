@@ -39,6 +39,7 @@ export { ADS_APP_RATE } from './advertising/transport/index.ts';
 - `setFakeWire` still throws outside `APP_ENV=test`, and a fake that was set does not outlive it.
 - `ADS_APP_RATE` is a frozen constant; the import rules of `importers.test.ts` allow it through `index.ts` and still refuse `pacing.ts`.
 - Expectations of existing tests that compare **all** arguments of the fake get the third one (`{ asPage: null }`, and the Page's id in the Page case): two places in `fake.test.ts`, one in `managed.test.ts`. No other line of an existing test changes, and none is removed.
+- **TADS (chain C) changes the same door** (board orders 1024 and 1027, 29 December 2026): in `connected.ts`, function `closedFor`, what a workspace without the feature keys may still read. Touch neither `closedFor` nor the lines around it, and keep the edit of `connected.ts` to the one call of `fakeAnswer`, so that both merge. The report says it under `Beside TADS:`. Whoever lands second joins the two and has the joined door reviewed on its own.
 
 ## Done when
 

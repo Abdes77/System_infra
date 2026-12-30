@@ -26,6 +26,7 @@ Staff can set how many accounts a platform holds; a tenant that connects an acco
 - The staff task `capacity_full` is TADRS11b's; here the caller tells `CAP/ask.ts` that somebody waits, by one function with a listener that 11b fills.
 - **Exactly two callers**: `CT/imports.test.ts` reads the imports; no file of `changes/`, `sync/`, `watch/`, `leads/` imports `capacity/`, and only `accounts/connect.ts` and `managed/create.ts` import `CAP/ask.ts`.
 - `platform_full` is an added error code. `pnpm contract:record`, the clause and the reason in `docs/DECISIONS.md`.
+- From the review of TADRS02a (`autobuild/reports/TADRS02a.review.md`): `passes` keeps a tenant id in capitals as it was typed, and `capacityOf` reads a stored null as broken. The setting's writer takes both into account, and a test shows it.
 
 ## Done when
 

@@ -62,6 +62,7 @@ export function hearingProblems(subject: HearingSubject): string[];
 - **A speaker refuses what it cannot pass on**: other fields than the wire asks for, and a list narrowed to a state, where the platform has such a word, stand in `malformed`; the toy has one of each.
 - An operation without a `build` fixture, and a fixture no operation claims, are findings.
 - **The toy** has seven operations with one trait each of the real ones: an amount in decimals, a request that names only an object, two operations with one request, a member that is hashed, one beside the wire (`toyAds.extra`), an answer that is CSV, an answer that fails in part. Bytes and pages are not needed. TADRS02d, 02e and 03 use it.
+- From the review of TADRS02b (`autobuild/reports/TADRS02b.review.md`): a refusal among the recorded fixtures is recognised by `error !== null`, never by `kind` (three `answer` files hold an error, nine `error-*` files hold a value). Four Google fixtures lack `ad_group_criterion.negative`, which the wire reads: they are named with the reason in `PS/fixtures.test.ts`, and are not made to fit.
 
 ## Done when
 

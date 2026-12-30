@@ -44,6 +44,7 @@ export function csvForm(text: string, own?: number): { columns: string[] };
 - CSV: the header row alone is compared, `own` columns by name and order. An archive is unpacked by the platform's `formOf`; `fflate` is in the server's development packages.
 - `received` goes to `say` as it stands; what the wire reads from a count that differs stands in `reads`.
 - An answer with an end day is said once more for an account east of UTC (`Asia/Tokyo`): the end of a day said in UTC by mistake is read as the same day in the west.
+- From the review of TADRS02b (`autobuild/reports/TADRS02b.review.md`): a refusal among the recorded fixtures is recognised by `error !== null`, never by `kind` (three `answer` files hold an error, nine `error-*` files hold a value). Four Google fixtures lack `ad_group_criterion.negative`, which the wire reads: they are named with the reason in `PS/fixtures.test.ts`, and are not made to fit.
 
 ## Done when
 

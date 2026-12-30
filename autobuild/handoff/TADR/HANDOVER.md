@@ -42,3 +42,14 @@ TADS closed its binding (07b) at c9d81c07d on `claude/final-build-tads-e`, not i
 - `autobuild/coord.mjs` of this branch cannot read the board; `main`'s can: `git show origin/main:autobuild/coord.mjs` into a file outside the repository and run that from here.
 - `main` is merged only where the plan says so (after the free steps). Known then: platform migrations 4030 to 4034 and tenant 1500 to 1502 are taken; ours are 4196 and 4197.
 - The track opens and merges no pull request.
+
+## Since 29 December 2026: chain D, on `claude/final-build-tadr-d`
+
+Where this section differs from the text above, it wins.
+
+- Track session session_01Mqro97TBcawWycJcLUFwe1, check-in `trig_014pZEUVue4sshAhQaqdFd5m`; it reports to session_01Mqro99bdfY6PbkSeyZdbo5. The old branch gets no push.
+- The state of each step is in `autobuild/state.json`. Only the free steps are built, without TADRS02g; then the run is paused.
+- The builder, or a reviewer who changed code, starts the full verify as the last command and ends; the session waits with one background command (board order 1007; `TADR-common.md`, section 3).
+- A brief is changed only while the run is paused between two steps: the gate undoes a change made while a step is issued and counts an attempt. TADRS02a began at attempt 2 for that reason, not for a failure.
+- The door: TADS changes `closedFor` in `transport/connected.ts` (board orders 1024, 1027), TADRS06a the call of `fakeAnswer`. Whoever lands second joins them and has the joined door reviewed on its own.
+- Board order 1031 lets a green GitHub run on the head of a track's draft pull request stand for the local full run. Not used: this session was told to open no pull request.
