@@ -124,10 +124,10 @@ index 0000000000..f92226a5ef
 +- TADMS26c (note, for TADMS26 and TADMS27): when TADMS26 adds `changed` and TADMS27 adds `mayTake` and `no_entry`, `views.ts` and `money-views.ts` have to fill them.
 diff --git a/autobuild/reports/TADMS25b.review.md b/autobuild/reports/TADMS25b.review.md
 new file mode 100644
-index 0000000000..e6b05cd881
+index 0000000000..95c2be237a
 --- /dev/null
 +++ b/autobuild/reports/TADMS25b.review.md
-@@ -0,0 +1,383 @@
+@@ -0,0 +1,379 @@
 +This step holds two pieces of work, built and reviewed apart and checked together on the merged `main`: TADMS25b and TADMS26c.
 +
 +# Part TADMS25b
@@ -140,7 +140,7 @@ index 0000000000..e6b05cd881
 +code passed every test of the builder; each has a test now. The gate itself, the procedure, the stored line and `acceptTax` are as
 +the builder wrote them. No frozen contract file changed. Nothing was copied from elsewhere (rule 7): no row for `THIRD_PARTY.md`.
 +
-+Changed after the full run: /var/tmp/tadm-lanes/2/packages/server-admin/src/advertising/invoices.ts, /var/tmp/tadm-lanes/2/packages/server-admin/test/advertising/invoice-compare.test.ts, /var/tmp/tadm-lanes/2/packages/server/test/advertising/managed/spending-gate.test.ts, /var/tmp/tadm-lanes/2/packages/server-admin/test/advertising/managed.test.ts (no full run was made in the lane; the one full run of the step comes after this review and covers these files)
++Changed after the full run: nothing. The review was made in the lane before it.
 +
 +## Problems found
 +
@@ -406,11 +406,7 @@ index 0000000000..e6b05cd881
 +added, without a change of code, for the last pause in `leftAtMostMinor`, for an account that `left`, and for a trade that was allowed
 +before another was named.
 +
-+Changed after the full run: no full run was made yet; this review changed
-+`packages/server-admin/src/advertising/account-views.ts`, `packages/server-admin/src/advertising/money-views.ts`,
-+`packages/server-admin/src/advertising/invoice-views.ts`, `packages/server-admin/test/advertising/account-views.test.ts`,
-+`packages/server-admin/test/advertising/money-views.test.ts`, `packages/server-admin/test/advertising/invoice-views.test.ts`,
-+`packages/server-admin/test/advertising/view-facts.ts`.
++Changed after the full run: nothing. The review was made in the lane before it.
 +
 +## The builder's choices, judged
 +
@@ -511,6 +507,49 @@ index 0000000000..e6b05cd881
 +- TADMS26c review (open, money, low; for TADM2): `acceptTax` takes any line with a rate, only the view refuses one without `tax_unusual`; `invoices.accept` has to refuse it too, or a rate of 0 can be set by a direct call.
 +- TADMS26c review (open, low; for TADMS27): a deposit in doubt is shown as waiting for staff from its first moment, while the server still looks for a day and no word is accepted for five; the text of `twin_open` names another movement where there may be none.
 +- TADMS26c review (note; for TADMS26): of two stops, an unknown one hides `funds`; whoever reads the stops should name each cause that is known.
+diff --git a/autobuild/reports/TADMS25b.verify.json b/autobuild/reports/TADMS25b.verify.json
+new file mode 100644
+index 0000000000..17fdb303cf
+--- /dev/null
++++ b/autobuild/reports/TADMS25b.verify.json
+@@ -0,0 +1,37 @@
++{
++ "step": "TADMS25b",
++ "at": "2026-12-30T10:58:14.302Z",
++ "exit": 1,
++ "seconds": 5125,
++ "files": 3697,
++ "tests": 165448,
++ "failedTests": 2,
++ "failedFiles": [
++  "packages/server/test/export/export-secrets.test.ts",
++  "packages/db/test/ads-pace.test.ts"
++ ],
++ "hash": "668af664e91b25e9af48906197b6ee52fcd2573ed517e706eb9d629468f53a5b",
++ "code": {
++  "packages/server-admin/src/advertising/account-views.ts": "50cd54117409713de42703b0b08e7be129d9f7228c8b701a78d72a3dabfae53f",
++  "packages/server-admin/src/advertising/invoice-views.ts": "249133793c18e3a667a30eb3374d586dc5aa795c7e0d0137430e0df637ed0b5c",
++  "packages/server-admin/src/advertising/invoices.ts": "af08036d6f2cf27cdd677ec56641c8c26884901b538710135b34304f519cbea8",
++  "packages/server-admin/src/advertising/money-views.ts": "2aa3480452f8ef871509f7bb2049674d2eaa5107e70bb70890d151253a0f48b7",
++  "packages/server-admin/src/procedures/advertising/managed.ts": "4911c7af6fa967cc3ddfae4fb2aa3d9b02e2aaeaef09d81a8d0316f7ed230df7",
++  "packages/server-admin/test/advertising/account-views.test.ts": "246590d30f55e84fe2bbb42eb030577c8bd4b6dc5aaca01d5c70faf03901e92b",
++  "packages/server-admin/test/advertising/invoice-compare.test.ts": "9fe8010f423e33278f6bd94d944af8fdac669088f272a10cba34dfc76ca97dae",
++  "packages/server-admin/test/advertising/invoice-views.test.ts": "f27f1fc8efcf37aff2bc6e175d8d001f4ed6cef0190bcce4a49bf39970d841f0",
++  "packages/server-admin/test/advertising/managed.test.ts": "d8e6bc7eb4955b0ff2ec59e57a8a4380a761e139f3c646a83062cb972b5ec364",
++  "packages/server-admin/test/advertising/money-views.test.ts": "344d5a5b461b6ea99dc5d776b7de89d3c94337753bd919e4ce9f69962202c3ed",
++  "packages/server-admin/test/advertising/stand-in-ledger.ts": "13f52fec263516a1ac48e7bb307f813667373ef80f910038a602b3e94001abda",
++  "packages/server-admin/test/advertising/view-facts.ts": "f88dc6b837172a53340fb93911caf1e7ec5c0fa470dbd0503ab4423944f71b84",
++  "packages/server/src/advertising/managed/locales/en.json": "a4e976810783440ff92d61c0b3060341123e568bd103ae7b1f11c03ea5075af9",
++  "packages/server/src/advertising/managed/spending-gate.ts": "55aaad5e20e24a12a344458f4765d9ff58895c37a903fc897e9eeadbca5978fa",
++  "packages/server/src/index.ts": "aa51625f78d08ab8900c7edea5c9e262852090f9711690b08b4fe3be6b57e96f",
++  "packages/server/test/advertising/managed/attacks/cases.test.ts": "e1159985d43fb29b256323ca5ddbd773180aba591d466e858cf1aac1e88db5fc",
++  "packages/server/test/advertising/managed/attacks/foreign-ids.json": "79083204c99d6b0cf6c63038da29cf2ca28db2b8752bbee9a227a43d36aaa5a5",
++  "packages/server/test/advertising/managed/attacks/leaks.json": "639d28500bac730f2649626861b495a7395e877b90f3df092da1b253bfc9c02b",
++  "packages/server/test/advertising/managed/attacks/lying-platform.json": "94282e82e52f78c531a796b61b58ad845c3fbd7c618e5dd5d28e9e26bfc5e9b3",
++  "packages/server/test/advertising/managed/attacks/people.json": "4177e3432fc4465203c6fa4fe93d4868b8640bdfa97041c3f77e11bd116b2d07",
++  "packages/server/test/advertising/managed/spending-gate.test.ts": "b790c8a2a5eaa0533b44c7884f785174304a867e9cdef3a8641da611aa717d96"
++ }
++}
 diff --git a/packages/server-admin/src/advertising/account-views.ts b/packages/server-admin/src/advertising/account-views.ts
 new file mode 100644
 index 0000000000..f91c8d74f1
