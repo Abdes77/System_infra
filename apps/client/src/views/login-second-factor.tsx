@@ -10,7 +10,7 @@
 // added to the client must leave this page out of its recordings. This page never signs out: that
 // would empty the unsent changes of the device.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
-import { AuthLayout, BrandMark, Button, Checkbox, Input, Label } from '@erp/ui';
+import { AuthLayout, BrandMark, Button, Input, Label } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useBlocker, useRouter, useSearch } from '@tanstack/react-router';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
@@ -21,6 +21,7 @@ import { isAppHost } from '../host';
 import { forgetLeft, type SigninSearch } from '../next-path';
 import { tellFactor } from '../session-signal';
 import { useFactorEnd } from '../use-factor-end';
+import { CopyButton, KeptCodes } from './backup-codes';
 import {
   type Account,
   appCode,
@@ -59,8 +60,6 @@ type Problem =
 /** Tells the other tabs of this browser that a new secret replaced theirs; the word is all it says. */
 const CHANNEL = 'erp-second-factor';
 const STARTED = 'started';
-
-const CODES_FILE = 'backup-codes.txt';
 
 export function SecondFactorPage() {
   const { t } = useTranslation(['auth', 'common']);
@@ -576,41 +575,18 @@ export function SecondFactorPage() {
               </p>
             )}
             {hint(t('secondFactor.hint.codes'))}
-            <BackupCodes codes={view.codes} />
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="second-factor-saved"
-                ref={box}
-                checked={saved}
-                aria-describedby={reminded > 0 && !saved ? 'second-factor-reminder' : undefined}
-                onCheckedChange={(on) => {
-                  savedNow.current = on === true;
-                  setSaved(on === true);
-                }}
-              />
-              <Label htmlFor="second-factor-saved">{t('secondFactor.saved')}</Label>
-            </div>
-            {reminded > 0 && !saved ? (
-              <p
-                key={reminded}
-                id="second-factor-reminder"
-                role="alert"
-                className="text-sm text-destructive"
-              >
-                {t('secondFactor.saveFirst')}
-              </p>
-            ) : null}
-            <Button
-              type="button"
-              disabled={!saved}
-              aria-describedby="second-factor-tick"
-              onClick={view.signedIn ? () => void goOnFromCodes() : signInAgain}
-            >
-              {t(view.signedIn ? 'secondFactor.continue' : 'secondFactor.signInAgain')}
-            </Button>
-            <p id="second-factor-tick" className="text-sm text-muted-foreground">
-              {t('secondFactor.tickFirst')}
-            </p>
+            <KeptCodes
+              codes={view.codes}
+              saved={saved}
+              reminded={reminded}
+              boxRef={box}
+              onSaved={(on) => {
+                savedNow.current = on;
+                setSaved(on);
+              }}
+              doneLabel={t(view.signedIn ? 'secondFactor.continue' : 'secondFactor.signInAgain')}
+              onDone={view.signedIn ? () => void goOnFromCodes() : signInAgain}
+            />
           </>
         );
       case 'ended':
@@ -677,30 +653,6 @@ export function SecondFactorPage() {
   );
 }
 
-/** A button that copies `text`, only when pressed, and says whether it worked. */
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const { t } = useTranslation('auth');
-  const [state, setState] = useState<'copied' | 'copyFailed' | null>(null);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setState('copied');
-    } catch {
-      setState('copyFailed');
-    }
-  }
-  return (
-    <>
-      <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>
-        {label}
-      </Button>
-      <span role="status" className="text-sm text-muted-foreground">
-        {state ? t(`secondFactor.${state}`) : ''}
-      </span>
-    </>
-  );
-}
-
 /** The key for an app that cannot scan, in groups of four that hold no added space. */
 function SecretKey({ secret }: { secret: string }) {
   const { t } = useTranslation('auth');
@@ -715,42 +667,6 @@ function SecretKey({ secret }: { secret: string }) {
         ))}
       </code>
       <CopyButton text={secret} label={t('secondFactor.copyKey')} />
-    </div>
-  );
-}
-
-function BackupCodes({ codes }: { codes: string[] }) {
-  const { t } = useTranslation('auth');
-  const text = `${codes.join('\n')}\n`;
-  /** A file made here, on a press; its address is taken back once the browser has begun to save it. */
-  function download() {
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = CODES_FILE;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1_000);
-  }
-  return (
-    <div className="flex flex-col gap-3" translate="no">
-      <ol
-        aria-label={t('secondFactor.codesLabel')}
-        className="grid grid-cols-2 gap-2 rounded-md border p-3 text-center text-sm"
-      >
-        {codes.map((code) => (
-          <li key={code}>
-            <code dir="ltr" translate="no" className="font-mono">
-              {code}
-            </code>
-          </li>
-        ))}
-      </ol>
-      <div className="flex flex-wrap items-center gap-2">
-        <CopyButton text={text} label={t('secondFactor.copyCodes')} />
-        <Button type="button" variant="outline" size="sm" onClick={download}>
-          {t('secondFactor.download')}
-        </Button>
-      </div>
     </div>
   );
 }

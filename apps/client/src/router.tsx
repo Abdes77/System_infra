@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/signed-in`, `/login/password`, `/login/second-factor`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/legal-entities`, `/settings/scheduling`, `/settings/staff-access`, `/settings/voice`) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/login/password`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/legal-entities`, `/settings/scheduling`, `/settings/staff-access`, `/settings/voice`) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/login/password`, `/signup`, `/signup/done` `/account` (the person's own ways of signing in and their sign-ins) and `/`, the tenant picker.
 import { PageView, useRuntime } from '@erp/runtime';
 import { type FetchQueryOptions, type QueryKey, useQuery } from '@tanstack/react-query';
 import {
@@ -25,9 +25,11 @@ import { currentDeviceBoot } from './device';
 import { lockedModuleOf } from './gate';
 import { isAppHost } from './host';
 import {
+  accountSearch,
   forgetLeft,
   PASSWORD_PATH,
   SECOND_FACTOR_PATH,
+  safeNext,
   secondFactorTo,
   signinSearch,
   takeLongNext,
@@ -186,6 +188,38 @@ const passwordRoute = createRoute({
   validateSearch: (search: Record<string, unknown>) => signinSearch(search),
   loader: () => PasswordPage.load(),
   component: PasswordPage,
+});
+
+const AccountPage = pageChunk(
+  () => import('./views/account'),
+  (m) => m.AccountPage,
+);
+
+// The person's own account, on the platform only. Outside the guard of the other pages: without a
+// session it keeps the wanted page in the address of the sign-in, not in the history entry.
+const accountRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/account',
+  validateSearch: accountSearch,
+  beforeLoad: async ({ location }) => {
+    if (!isAppHost()) return;
+    // Asked first and without `ownerQuery`, whose refusal would lead to `/login` without the path.
+    const { platformOwner } = await sessionSignal();
+    if ((await platformOwner()) !== null) {
+      const signedIn = await hasSession().catch((error) => {
+        if (!needsSecondFactor(error)) throw error;
+        throw redirect({ href: secondFactorTo(location.publicHref) });
+      });
+      if (signedIn) return;
+    }
+    // A wanted path that is too long for the address of the sign-in is left out.
+    const next = safeNext(location.publicHref) ?? '/account';
+    throw redirect({ href: `/login?next=${encodeURIComponent(next)}` });
+  },
+  loader: async () => {
+    if (isAppHost()) await AccountPage.load();
+  },
+  component: () => (isAppHost() ? <AccountPage /> : <NotFound />),
 });
 
 const authRoute = createRoute({
@@ -414,6 +448,7 @@ export const router = createRouter({
     signedInRoute,
     secondFactorRoute,
     passwordRoute,
+    accountRoute,
     acceptInvitationRoute,
     signupRoute,
     signupDoneRoute,

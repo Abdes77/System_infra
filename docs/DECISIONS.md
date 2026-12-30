@@ -15780,3 +15780,11 @@ The corrections of the payment events after their required review (R14c), decide
 - TUI01S14c: the sign-in suite runs with two workers, not three: with two the four CPUs are about 70 % busy, and the longest scans come near their 30 s as soon as they wait for a CPU.
 - TUI01S14c: the stand-in for Google and Microsoft keeps one next person per provider, and `tools/` is not this step's. `atProvider` therefore keeps other tests from that provider until its own browser has been there or its test is over (a mark in the folder of the results). Catching the browser on its way (`route`) was tried and left: it turns the browser's cache off, a second per test.
 - TUI01S14c: the scans of the password took 23 of a test's 30 s beside another file. The test keeps its title and its first six pages; the last two are a test of their own, so the suite has 60 titles, the 58 of before among them.
+- TUI01S15: "Account security" in the user menu is drawn by `shell.tsx` from `me.signIn.accountUrl` and is no entry of the server's menu registry, which knows addresses of the workspace only.
+- TUI01S15: a passkey's name is at most 64 characters (default); the field takes no more, the server's rule is unchanged.
+- TUI01S15: the guard of `/account` asks who is signed in (`platformOwner`) before `ownerQuery`, whose refusal would lead to `/login` without `next`.
+- TUI01S15: "Continue to <workspace>" shows only after a passkey was added in this visit, because only that gives the sign-in the passkey; an older passkey does not.
+- TUI01S15: the server does not say whether a workspace requires a second factor, so "Remove" says what a requiring workspace would do to everybody who has a workspace.
+- TUI01S15: the view of the backup codes moved to `views/backup-codes.tsx`, which the second-factor page and the account page share.
+- TUI01S15: no seeded workspace takes passkeys only and `basic` is kept for S17, so `account.spec.ts` makes a workspace of its own (`e2e/second-factor/passkeys-workspace.mjs`).
+- TUI01S15: `login-second-factor-calls.ts` exports `call`, `codeOf` and `tooOld`, so that the account page reads refusals as the second-factor page does.

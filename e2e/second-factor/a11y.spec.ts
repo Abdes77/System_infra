@@ -3,7 +3,7 @@
 // language and in the right-to-left test language, light in a wide window and dark at phone width.
 // The states of the second-factor page are in `a11y-authenticator.spec.ts`, which runs beside it.
 import { expect, type Page, test } from '@playwright/test';
-import { scanBoth, scan as scanOnce } from '../a11y/scan';
+import { atRest, scanBoth, scan as scanOnce } from '../a11y/scan';
 import { totpCode } from '../admin/helpers';
 import { unique } from '../helpers';
 import { emailedCode, messagesTo, signInOnPage } from '../ui';
@@ -276,6 +276,64 @@ for (const mode of ['light', 'dark'] as const) {
       await expect(page.getByRole('button', { name: `Continue as ${email}` })).toBeVisible();
       await scanBoth(page, `whose session, ${mode}`);
       await expectNoSideways(page);
+    });
+  });
+}
+
+// The account page and its questions, at both widths, with pictures of the screens.
+for (const [mode, width] of [
+  ['light', 1280],
+  ['dark', 390],
+] as const) {
+  test.describe(`the account page, ${mode}`, () => {
+    test.use({ viewport: { width, height: 844 } });
+
+    test(`the account page and its questions (${mode})`, async ({ page }) => {
+      if (mode === 'dark') {
+        await page.route('**/api/design/default', (route) =>
+          route.fulfill({ json: { design: 'compact-dark-topbar' } }),
+        );
+      }
+      const scan = async (name: string) => {
+        await page.mouse.move(0, 0);
+        // The picture first: a window slides for a moment when the direction of the text changes.
+        await atRest(page);
+        const open = (await page.getByRole('dialog').count()) > 0;
+        const path = `.tmp/pictures/tui01b/${name}-${width}.png`;
+        await page.screenshot({ path, fullPage: !open });
+        await scanBoth(page, `${name}, ${mode}`);
+        await expectNoSideways(page);
+      };
+      const email = newMember('acme');
+      const { codes } = await enrolThroughApi(page, ACME, email);
+      await authenticator(page);
+      await signInOnPage(page, APP, email);
+      await page.getByRole('button', { name: 'Use a backup code' }).click();
+      await enter(page, codes[0] as string);
+      await expect(page).toHaveURL(`http://${APP}/`);
+      await page.goto(`http://${APP}/account`);
+      await expect(page.locator('li[data-current]').first()).toBeVisible();
+      await scan('account');
+      const dialog = page.getByRole('dialog');
+      await page.getByRole('button', { name: 'Add a passkey' }).click();
+      await page.getByLabel('Name of the passkey').fill('Laptop');
+      await scan('account-add-passkey');
+      await page.getByRole('button', { name: 'Create passkey' }).click();
+      await page.getByRole('button', { name: 'Remove the passkey Laptop' }).click();
+      await scan('account-remove-passkey');
+      await page.keyboard.press('Escape');
+      await page
+        .locator('section')
+        .filter({ has: page.getByRole('heading', { name: 'Authenticator app' }) })
+        .getByRole('button', { name: 'Remove' })
+        .click();
+      await scan('account-remove-authenticator');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'New backup codes' }).click();
+      await scan('account-new-codes-question');
+      await dialog.getByRole('button', { name: 'New backup codes' }).click();
+      await expect(dialog.getByRole('list', { name: 'Backup codes' })).toBeVisible();
+      await scan('account-new-codes');
     });
   });
 }

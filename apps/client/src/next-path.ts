@@ -107,6 +107,17 @@ export function signinSearch(
   };
 }
 
+/**
+ * `validateSearch` of `/account`: `workspace` and `next` as `/login` takes them, for the way on into
+ * a workspace after a passkey was added.
+ */
+export function accountSearch(
+  search: Record<string, unknown>,
+): Record<string, unknown> & Pick<SigninSearch, 'workspace' | 'next'> {
+  const { workspace, next } = signinSearch(search);
+  return { ...search, workspace, next };
+}
+
 /** Where a sign-in with this search leads on its address (or in `workspace`), if it says so. */
 export const wantedPath = ({ shared, next }: SigninSearch): string | undefined =>
   shared ? `/shared/${shared}` : next;

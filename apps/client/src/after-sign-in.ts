@@ -91,6 +91,10 @@ export const isPlatformMethod = (method: string | undefined): method is Platform
 export const workspaceLogin = (host: string, next?: string): string =>
   redeemUrl(`https://${host}${loginHref({ next })}`);
 
+/** The account page that leads on into the workspace once a passkey was added there. */
+export const accountHref = (workspace: string, next?: string): string =>
+  signinHref('/account', signinSearch({ workspace, next }));
+
 /** Follows or explains the refusal of a hand-off (TUI01B-DESIGN.md, section 2). */
 async function refusedHandoff(
   error: unknown,
@@ -194,11 +198,29 @@ export async function goOnAfterSignIn(
     router.history.replace(loginHref({ ...search, again: undefined }));
     return false;
   }
+  await showRefused(router, opened);
+  return true;
+}
+
+/** The picker says why the workspace did not open, to the person it was asked for. */
+async function showRefused(router: RegisteredRouter, opened: WorkspaceRefusal): Promise<void> {
   // The guard of the picker reads the same, so it is asked once.
   const owner = await queryClient.fetchQuery(ownerQuery()).catch(() => null);
   // Without a name (an empty id) the reason is kept for nobody: the next one may be unnamed too.
   router.history.replace('/', owner?.id ? { signinRefused: { ...opened, user: owner.id } } : {});
-  return true;
+}
+
+/**
+ * Into the workspace with the session that is there, for a person who was asked and pressed. A
+ * workspace that does not open leads to the picker, as after a sign-in.
+ */
+export async function continueToWorkspace(
+  router: RegisteredRouter,
+  host: string,
+  next: string | undefined,
+): Promise<void> {
+  const opened = await openNamed(router, host, next);
+  if (opened !== 'leaving' && opened !== 'dropped') await showRefused(router, opened);
 }
 
 /**

@@ -276,6 +276,16 @@ export function TenantShell() {
             label: texts.t(labelKey),
             onSelect: () => router.history.push(to),
           })),
+          // On the platform's address, so not one of the server's entries; a support session has none.
+          ...(me.data.signIn?.accountUrl && !me.data.support
+            ? [
+                {
+                  key: 'account-security',
+                  label: t('auth:account.menu'),
+                  onSelect: () => window.location.assign(me.data.signIn?.accountUrl as string),
+                },
+              ]
+            : []),
           {
             key: 'sign-out',
             label: t('auth:signOut'),

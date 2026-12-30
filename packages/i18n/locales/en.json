@@ -224,6 +224,95 @@
     "signedIn": {
       "title": "You are signed in",
       "text": "Close this tab and go on in the tab you came from. What you typed there is still there."
+    },
+    "account": {
+      "menu": "Account security",
+      "title": "Account security",
+      "workspaces": "Your workspaces",
+      "loading": "Loading your account…",
+      "failed": "Your account could not be loaded. Check your connection and try again.",
+      "signedInAs": "Signed in as",
+      "notYou": "Not you?",
+      "continue": "Continue to {{workspace}}",
+      "addPasskey": "Add a passkey",
+      "password": {
+        "set": "A password is set.",
+        "none": "No password is set.",
+        "add": "Set a password",
+        "change": "Change password"
+      },
+      "authenticator": {
+        "title": "Authenticator app",
+        "on": "Signing in asks for a code from your authenticator app.",
+        "off": "No authenticator app is set up.",
+        "newCodes": "New backup codes",
+        "remove": "Remove",
+        "removeTitle": "Remove the authenticator app?",
+        "removeText": "Signing in no longer asks for its code, and your backup codes stop working.",
+        "required": "If one of your workspaces requires a second step, your next sign-in there asks you to set it up again.",
+        "codesTitle": "Make new backup codes?",
+        "codesText": "You get ten new codes, shown once. The old codes stop working.",
+        "codesShown": "Keep these codes in a safe place. Each works once. They are shown only now, and the old ones no longer work."
+      },
+      "passkeys": {
+        "title": "Passkeys",
+        "empty": "You have no passkey yet.",
+        "unnamed": "Passkey without a name",
+        "added": "Added on {{date}}",
+        "synced": "synchronised",
+        "local": "on this device only",
+        "remove": "Remove",
+        "removeNamed": "Remove the passkey {{name}}",
+        "removeTitle": "Remove this passkey?",
+        "removeText": "You can no longer sign in with the passkey {{name}}.",
+        "name": "Name of the passkey",
+        "create": "Create passkey",
+        "cancel": "Cancel"
+      },
+      "linked": {
+        "title": "Google and Microsoft",
+        "yes": "{{provider}}: linked",
+        "no": "{{provider}}: not linked",
+        "how": "An account is linked by signing in with it."
+      },
+      "signIns": {
+        "title": "Where you are signed in",
+        "note": "Each line is one sign-in. One browser can have several: one for your account and one for each workspace.",
+        "account": "Your account",
+        "unknownBrowser": "Unknown browser",
+        "browserOn": "{{browser}} on {{system}}",
+        "signedIn": "Signed in on {{date}}",
+        "lastUsed": "Last used on {{date}}",
+        "with": "With {{ways}}",
+        "current": "This one",
+        "end": "End",
+        "endNamed": "End the sign-in: {{where}}, {{browser}}",
+        "endOthers": "End all others",
+        "endOthersTitle": "End all other sign-ins?",
+        "endOthersText": "This also signs you out of the workspaces open in this browser.",
+        "onlyThis": "You have no other sign-in."
+      },
+      "how": {
+        "email-code": "a code by email",
+        "password": "a password",
+        "passkey": "a passkey",
+        "google": "Google",
+        "microsoft": "Microsoft",
+        "sso": "your company's own sign-in",
+        "totp": "an authenticator app",
+        "backup-code": "a backup code"
+      },
+      "problem": {
+        "wrongPassword": "That password was not accepted.",
+        "switchedOff": "The way you signed in is switched off. Sign out and sign in another way.",
+        "support": "This cannot be done while support is signed in as this person.",
+        "wait": "Too many tries. Wait a moment, then try again.",
+        "lost": "The server did not answer. It may have been done all the same: check the page, then try again.",
+        "general": "That did not work. Try again.",
+        "again": "You are signed in. Press again.",
+        "exists": "This device already has a passkey for your account.",
+        "closed": "No passkey was created. Try again."
+      }
     }
   },
   "shell": {

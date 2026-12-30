@@ -1,11 +1,12 @@
 // `/` on `app.<domain>`: the workspaces of the signed-in user; picking one hands the session over.
 // A workspace that did not open, picked here or wanted at the sign-in, is explained above the list.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
-import { AuthLayout, Button } from '@erp/ui';
+import { AuthLayout, Button, inAppHref } from '@erp/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 import {
+  accountHref,
   isPlatformMethod,
   loginHref,
   openWorkspace,
@@ -14,6 +15,7 @@ import {
 } from '../after-sign-in';
 import { myTenantsQuery, signOut } from '../api';
 import { ownerQuery } from '../session-signal';
+import { useSigninOptions } from '../signin-options';
 import { showSwitch } from './show-switch';
 
 export function TenantPicker() {
@@ -23,6 +25,9 @@ export function TenantPicker() {
   // Whose workspaces these are: read before the page shows, and another person's page is a new one.
   const owner = client.getQueryData(ownerQuery().queryKey);
   const mine = useQuery(myTenantsQuery());
+  // Where the emailed code is the only way, the account page has nothing to set.
+  const { options } = useSigninOptions();
+  const hasAccount = options?.methods.some((method) => method !== 'email-code') === true;
   const [refused, setRefused] = useState<WorkspaceRefusal | null>(() => {
     // The history entry outlives the person it was written for. Somebody the server did not name
     // (an empty id) is nobody in particular: two of them need not be the same person.
@@ -82,6 +87,19 @@ export function TenantPicker() {
             {t('auth:signOut')}
           </Button>
         </div>
+        {hasAccount ? (
+          <a
+            href="/account"
+            className="inline-flex min-h-9 items-center justify-center text-sm text-primary underline underline-offset-4"
+            onClick={(event) => {
+              if (inAppHref(event) === null) return;
+              event.preventDefault();
+              router.history.push('/account');
+            }}
+          >
+            {t('auth:account.menu')}
+          </a>
+        ) : null}
         <LanguageSwitch appEnv={showSwitch} />
       </div>
     </AuthLayout>
@@ -130,7 +148,11 @@ function Refused({ refusal }: { refusal: WorkspaceRefusal }) {
             </Button>
           ))
         : null}
-      {/* The place of "Add a passkey" (S15): with `methods`, where `passkey` is among them. */}
+      {is === 'methods' && known.includes('passkey') ? (
+        <Button variant="link" onClick={() => router.history.push(accountHref(host, next))}>
+          {t('auth:account.addPasskey')}
+        </Button>
+      ) : null}
     </div>
   );
 }
