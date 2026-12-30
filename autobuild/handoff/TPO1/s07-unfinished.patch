@@ -1,42 +1,86 @@
+From ad1da21c7bcfdd30d0b961dd28574cfa408d6793 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 05:59:55 +0000
+Subject: [PATCH] TPO1S07: build
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S07.md                 |   64 +
+ docs/DECISIONS.md                            |    9 +
+ packages/posts-wire-google/src/request.ts    |   12 +-
+ packages/server/src/posts/channels/read.ts   |   73 +
+ packages/server/src/posts/seams.ts           |   14 +-
+ packages/server/src/posts/transport.ts       |  627 ++++++++
+ packages/server/test/posts/support.ts        |  345 +++++
+ packages/server/test/posts/transport.test.ts | 1335 ++++++++++++++++++
+ 8 files changed, 2468 insertions(+), 11 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S07.md
+ create mode 100644 packages/server/src/posts/channels/read.ts
+ create mode 100644 packages/server/src/posts/transport.ts
+ create mode 100644 packages/server/test/posts/support.ts
+ create mode 100644 packages/server/test/posts/transport.test.ts
+
 diff --git a/autobuild/reports/TPO1S07.md b/autobuild/reports/TPO1S07.md
 new file mode 100644
-index 0000000000..e3352effd4
+index 0000000000..312907bbf3
 --- /dev/null
 +++ b/autobuild/reports/TPO1S07.md
-@@ -0,0 +1,42 @@
-+STATUS: BLOCKED
-+Waiting for the database: code and tests written, database tests not run
+@@ -0,0 +1,64 @@
++STATUS: DONE
 +
 +Verify: shared, not run by the builder
 +
 +Built:
 +- `packages/server/src/posts/transport.ts`: `sendForChannel`, `sendForSignIn`, `timeOf` (the time of an operation, for TPO1S09), `registerFeaturesForRemoval` (for TPO2).
 +- `packages/server/src/posts/channels/read.ts`: `readChannel`, `PostNotFoundError`.
-+- The point `statusOf` in `posts/seams.ts`; the head of `packages/posts-wire-google/src/request.ts`.
-+- Tests: `packages/server/test/posts/transport.test.ts` with `support.ts`. The database, the gate and its sockets are real there.
++- The point `statusOf` in `posts/seams.ts`; the comment at the head of `packages/posts-wire-google/src/request.ts`.
++- Tests: `packages/server/test/posts/transport.test.ts` with `support.ts`. The database, the gate and its sockets are real there; the networks are a local HTTPS server.
 +
-+## Run so far, without the database
++## Commands run
 +
-+With a throw-away vitest config outside the repository (no global set-up, one worker):
++All on the final code, with the database to itself, one vitest run at a time:
 +
-+- `vitest run packages/server/test/posts/{requests,accounts,answers}.test.ts packages/server/test/connectors/send/importers.test.ts packages/posts-wire-google/test`: 20 files, 2722 tests passed. `tools/test/vitest-projects.test.ts`: 85 passed.
-+- `tsc --noEmit` in `packages/server`: exit 0. The two new test files with a private tsconfig: no error in them (two in `test/procedures/support.ts`, an untyped `.mjs` import, not touched here).
-+- `biome check` on the changed files: exit 0.
-+- `node tools/checks/{imports,db-access,markers,no-eval}.mjs`: ok. `no-crm-code.mjs`: fails on a file of TPO1S07d, see the open point.
++| Command | Result |
++|---|---|
++| `node tools/db/ensure.mjs` | `db ok` |
++| `pnpm test packages/server/test/posts/transport.test.ts` | 113 passed (113), 69 s |
++| `pnpm test packages/server/test/posts packages/server/test/connectors/send packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts` | 40 files, 4159 passed, 240 s |
++| `pnpm test packages/posts-wire-google tools/test/vitest-projects.test.ts packages/server/test/adapters/max-request-bytes.test.ts` | 18 files, 2246 passed |
++| `pnpm typecheck` | exit 0 |
++| `pnpm lint` | exit 0 |
++| `pnpm check` | exit 0, `check ok` with `no-crm-code`; `selftest ok: 258 fixtures of 46 checks` |
 +
-+## Not run
++`moved-golden.json` is unchanged and its test passes in the second run.
 +
-+`packages/server/test/posts/transport.test.ts`: not one of its cases has been run yet, so no "Done when" item is proven. Also open: the commands of the gate, and the database tests of `packages/server/test/{posts,connectors/send,advertising}`.
++The first run of `transport.test.ts` had 1 failure of 113, in the test itself: its server answered `{}` with status 200 for the network at a host of its own, and that wire takes only the network's own `success: true` as a yes. The server of that case now gives this answer; the expectation (`error: null`) is unchanged, and so is the door.
++
++## Done when
++
++Every item is proven by cases of `transport.test.ts` (113 passed, first row of tests above). The names are those of its `describe` blocks.
++
++- The real `google` with its recorded answers, and whose token goes at Meta: "the wire of Google and its recorded answers", "whose token a request at Meta goes with".
++- `not_built`, `not_configured`, `not_offered`, `bad_text`, `not_buildable` without an alarm: "not sent, and nobody is accused". Facebook against Instagram, by both doors: "Facebook and Instagram, which share a sign-in and a host".
++- What the check of TPO1S07d or of the sender refuses, once with the alarm, no slot, no box, no throw: "a wire that builds what it may not" (reads, posts and lists of accounts).
++- Another company's ids, and sign-ins of another purpose: "ids that are not the company's"; `sendWire` on a `meta_social` connection there too.
++- Paused, or the switch goes off, during the renewal, the wait for a slot, and between a 401 and the repeat; before a renewal; `statusOf` that throws or hangs: "what changes while a call waits".
++- The seal: the last case of the same block. `'removal'`: "a removal for a company that has not paid". A feature taken before the renewal: "what changes while a call waits".
++- A 429 for one channel, and for `accounts`: "a stop of the network".
++- `tokenSince`, and the six refusals of the Page's token: "the sign-in an answer speaks of".
++- 5 and 15 seconds, and a caller's own time: "how long a request may take". `x` and `cost_unknown`: "not sent, and nobody is accused".
++
++Reason codes: `channel_changed`, `cost_unknown` and the others were searched for over `packages`, `apps`, `tools` and `templates`. No list of texts for customers holds a neighbouring code of the sender, and no screen shows a reason of this door yet, so no list needed an entry.
 +
 +Searched for existing code (rule 14): not applicable, these are the platform's own rules.
 +
 +Frozen or protected files changed: none.
 +
-+Deviations: none so far.
++Deviations: `transport.test.ts` takes 69 s, a little over the "about a minute" of the brief: the cases that hang wait out the real 2, 5 and 15 seconds.
 +
 +Skipped: none.
 +
-+Open points: `node tools/checks/no-crm-code.mjs` fails at `packages/server/src/posts/accounts.ts:275` (the word "company" in a string: the kind of a LinkedIn URN). It came with TPO1S07d, before this step, and is not touched here. `pnpm check`, and with it every full verify of this branch, fails until it is repaired.
++Open points: `posts/seams.ts` is also changed by TPO1S12 in another worktree (`onlyInTests`); here only `statusOf` was added, so both changes have to be kept when they meet.
++Open points: the count baseline does not know the 113 new cases yet; it is the session's.
 +
 +For Fable: a seal put on while `beforeAttempt` or `beforeRenewal` is still running (2 seconds at most) does not hold that one request; the sender asks the seal before the hook.
 +
@@ -46,6 +90,7 @@ index 0000000000..e3352effd4
 +Plan changes needed: TPO1S11: the reservation takes the place of the line with `cost_unknown` in `beforeAttempt` of `transport.ts`, between the row and the switch.
 +Plan changes needed: TPO11: `RESTLI_METHODS` of `connectors/send/request.ts` has no `BATCH_GET`; a request with it is `wrong_account` with the alarm.
 +Plan changes needed: TPO2: `registerFeaturesForRemoval` takes `featuresForRemoval`; it is asked again at each renewal, so it must not answer from a cache.
++Plan changes needed: the step that first shows a `not_sent` reason of this door on a screen gives each reason its text; there is none yet.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
 index ad860764ea..f7a4626d4a 100644
 --- a/docs/DECISIONS.md
@@ -1185,10 +1230,10 @@ index 0000000000..e3e717c1aa
 +});
 diff --git a/packages/server/test/posts/transport.test.ts b/packages/server/test/posts/transport.test.ts
 new file mode 100644
-index 0000000000..a32ee1178a
+index 0000000000..0a41ecff82
 --- /dev/null
 +++ b/packages/server/test/posts/transport.test.ts
-@@ -0,0 +1,1333 @@
+@@ -0,0 +1,1335 @@
 +// The door of posting (TPO1S07, autobuild/SPEC.md Q58.106, design part 58 section 9 cases 1 and 3): what
 +// leaves for a network and with whose token, what is refused before a slot is taken or a box is opened,
 +// what is asked again before each renewal and each request, and what an answer says. The database, the
@@ -1603,6 +1648,8 @@ index 0000000000..a32ee1178a
 +      hosts: wire.hosts,
 +      accountsIn: ({ url }) => new URL(url).searchParams.getAll('account'),
 +    });
++    // This network says itself that it went well; status 200 alone is no yes there.
++    world.onApi = () => reply(200, { success: true });
 +    const { channelId, connectionId, access } = await page(a);
 +    expect(await ask(a, connectionId)).toMatchObject({ kind: 'answered', error: null });
 +    expect(await send(a, channelId, publish(PAGE))).toMatchObject({ kind: 'answered' });
@@ -2522,3 +2569,6 @@ index 0000000000..a32ee1178a
 +    expect(posted.ms).toBeGreaterThan(14_900);
 +  }, 40_000);
 +});
+-- 
+2.43.0
+
