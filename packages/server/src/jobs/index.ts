@@ -4,6 +4,7 @@
 // docs/contracts/tenancy.md §5.4, so a handler written before or after the queue runs unchanged.
 import { takeTenantWorkOver } from '@erp/db';
 import { configureJobs, nameJobAccounts, nameJobDropped, registerOutboxHandlers } from '@erp/jobs';
+import { registerFundsJobs } from '../advertising/funds/index.ts';
 import { registerAutomationsResultsJob } from '../automations/results-job.ts';
 import { outboxHandlers } from '../cron.ts';
 import { registerExperimentsTenantTickJob } from '../experiments/tenant-tick.ts';
@@ -40,6 +41,7 @@ import { registerLimitsMeasureJob } from './limits-measure.ts';
 import { registerNotificationsCleanupJob } from './notifications-cleanup.ts';
 import { registerNotificationsDeliverJob } from './notifications-deliver.ts';
 import { registerNotificationsDigestJob } from './notifications-digest.ts';
+import { registerPersonalSweepJob } from './personal-sweep.ts';
 import { registerPrintOutputsCleanupJob } from './print-outputs-cleanup.ts';
 import { registerPrintRenderJob } from './print-render.ts';
 import { registerRecordJobs } from './record-jobs.ts';
@@ -118,9 +120,11 @@ export function registerServerJobs(): void {
   registerReportsExportJobs();
   registerConnectionsOAuthRefreshJob();
   registerLifecycleSweepJob();
+  registerFundsJobs();
   registerIntakeJobs();
   registerAutomationsResultsJob();
   registerAiConversationsExpireJob();
+  registerPersonalSweepJob();
   registerExperimentsTenantTickJob();
   registerApiKeysAuditJob();
   registerSsoDomainsRecheckJob();
