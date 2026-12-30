@@ -1,0 +1,36 @@
+diff --git a/packages/server-admin/test/lifecycle/stock-ledger.test.ts b/packages/server-admin/test/lifecycle/stock-ledger.test.ts
+index e9cbd9b646..32576dc477 100644
+--- a/packages/server-admin/test/lifecycle/stock-ledger.test.ts
++++ b/packages/server-admin/test/lifecycle/stock-ledger.test.ts
+@@ -13,6 +13,7 @@ import { tenantRows } from '../../../db/test/tenant-rows.ts';
+ import '../../src/index.ts';
+ import { createDeleteRunner } from '../../src/lifecycle/delete.ts';
+ import { createOperation } from '../../src/lifecycle/operations.ts';
++import { RETAINED_ON_DELETION } from '../../src/lifecycle/retained.ts';
+ import {
+   inTenant,
+   newTenant,
+@@ -188,3 +189,23 @@ it('writes a posted and a reversed stock move with their lines into a documents
+   expect((await rowsOf(tenantId, 'rt_stock_move_line')).size).toBe(0);
+   expect((await rowsOf(other.tenantId, 'rt_stock_move')).size).toBe(3);
+ }, 30_000);
++
++it('the database takes a file of every kind a deletion writes, and knows no other', async () => {
++  // Each migration that adds a kind writes the whole list again and the last one counts: a kind that
++  // is missing there makes every deletion of an account with such rows fail.
++  const [check] = await withConn('migrator', 'platform', (c) =>
++    c.query<{ text: string }>(
++      `select pg_get_constraintdef(oid) as text from pg_constraint
++        where conname = 'retained_archives_kind_check'
++          and conrelid = 'platform.retained_archives'::regclass`,
++    ),
++  );
++  const listed = [...(check?.text ?? '').matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
++  const written = [
++    'audit',
++    'documents',
++    'documentfiles',
++    ...RETAINED_ON_DELETION.map((t) => t.kind),
++  ];
++  expect(listed.sort()).toEqual(written.sort());
++});

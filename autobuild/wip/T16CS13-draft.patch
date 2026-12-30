@@ -1,0 +1,1280 @@
+diff --git a/autobuild/reports/T16CS13.md b/autobuild/reports/T16CS13.md
+new file mode 100644
+index 0000000000..fb939fa76e
+--- /dev/null
++++ b/autobuild/reports/T16CS13.md
+@@ -0,0 +1,46 @@
++STATUS: DONE
++
++T16CS13: the permission matrix of stock, K2 cases 2 to 6 and the rest of case 1, in `packages/permissions/test/matrix/part-16.test.ts` (47 cases, 43 of them new). It was built ahead of its turn on the reviewed T16CS12. Every command with a database ran against the
++PostgreSQL of the orchestrator's namespace, with one worker.
++
++**No gap was found.** No product code, no rule of `roles.json` and nothing in `packages/records` was changed.
++
++## Done when
++
++1. `pnpm kpi:k2 --gate` (with `VITEST_MAX_WORKERS=1`): exit 0, `K2: 100% (27108 of 27108 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 18807))`.
++   `autobuild/kpi.json` was put back as it was; the official reading is the acceptance's.
++2. `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each, on the final content of the test file, one after the other.
++3. `part-16.test.ts` alone: 47 passed, twice in a row. Every case makes its own goods and moves. No full `pnpm verify` was started; it is the orchestrator's.
++
++## The cases
++
++One workspace on the template, two warehouses `north` and `south` of one company, one member of `north` whose role changes between calls. "Nothing written" compares the five stock tables, history, number series, command log, audit log and outbox, row by row.
++
++| Case | What is proven |
++|---|---|
++| 1 | `preview`, `post`, `reverse`, `fillCount` with the key off: `NOT_FOUND` for every role and the admin, for a move that exists; with the key on the same call finds it |
++| 2 | create, update, remove of an entry and a balance: `FORBIDDEN`; a posted and a reversed move, its lines, a new line, a line moved off or onto it: `document_posted` at the right path; as `warehouse` `FORBIDDEN` for a change or removal, `document_posted` for a line that comes onto it; a value for all 10 system fields of a move and all 6 of a line is dropped, on create and update. Each as admin, as `editor` (may change every move), as `warehouse` and under the system policy |
++| 3 | without the action: `FORBIDDEN`; without read: the `NOT_FOUND` of a random id, word for word, on all four procedures; `warehouse` outside its units: the same, for a transfer that enters its unit too; reading every move and posting in own units alone: `FORBIDDEN` outside, carried out inside; `warehouse` posts a receipt whose cost the admin entered, posts an issue and takes it back; what `warehouse` writes: drafts, lines and reorder rules of its units alone |
++| 4 | lists, `get`, labels, sort, filter, sum and group by a cost (the answer of a field that does not exist), preview, `available`, the answer of a posting, issue codes that rest on a cost (`cost_required`, `no_cost`, `currency_mix` become `not_shown`), a cost sent by the role, the history of a move, a line and a balance, the events of a posting. The admin is the control that each cost is there to leak |
++| 5 | an own type on `rt_stock_entry`: `invalid_storage`; the template's `quantity` of `stock_entry` removed: `invalid_column`; both publishes refused, nothing written |
++| 6 | without create on lines, or without update on the move: `FORBIDDEN`, also when nothing is left to add; a balance the caller cannot read adds no line, and the answer is that of an empty warehouse |
++
++In every place where `document_posted` is expected the stored version is sent, so no case rests on the order of it and a version conflict.
++
++## Planted faults, each taken out again
++
++- **The role `warehouse`, one rule at a time: 41 of 41 make a case fail.** Every right taken away, every condition (`warehouse in user.orgUnitsBelow`, the draft, the way through the move and its `action: 'update'`) opened, every hidden cost shown; reorder rules and `post` among them. Planted in a copy of the role in a temporary copy of the test file.
++- **The product code, one fault at a time: 7 of 8 make a case fail.** `askPost` asks nothing; it answers `FORBIDDEN` for a move that cannot be read; `post` answers the stored row; `available` told unasked; issues not cut; `fillCount` without asking create; `fillCount` without asking update. The last two were not caught at first, because `insertDraftLines` and `askStill` ask again inside the change; case 6 got the full count and the role `no_update` for them.
++- Not caught: `money()` of `preview.ts` without its look at the line's `value`. For this role there is no value to show even then, because the costs it would be computed from are hidden too and `costsTold` is false. It is a second layer, not a gap; the look itself is the subject of `packages/server/test/inventory/preview.test.ts`, which I did not run with the fault.
++
++## Deviations
++
++- The brief says "`insufficient_stock` without `available` for a balance it cannot read". With the role `warehouse` this only happens when a transfer is taken back, so that is the case.
++- Added beside the brief: what the role writes, and the reorder rules (case 3), so that each of its rules has a case.
++- The feature `access.rules` is on in the workspace: the builder asks it for a field of the type legal entity (case 5).
++
++Rule 14: nothing generic was written, so nothing was searched; the helpers of `packages/server/test/inventory/support.ts` and `procedures/support.ts` were used as they are. No test title was changed.
++
++Outside "Owns": this report and `docs/DECISIONS.md`.
++
++Skipped: none.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index e5371dbc45..ed7cb2b2cd 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -19065,3 +19065,8 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - T16CS12: the planted faults of the tenant boundary take out both layers, the row security of the table (a policy for `erp_client` that allows all) and the condition in the statement. With only the condition gone the cases stay green, because row security still holds; that is the design, not a gap.
+ - T16CS12 (review): two cases were added: the functions that work inside a change (`postMoveInChange`, `reverseInChange`, `postGivenInChange`, `createMoveInChange` with `reverses`, and the reads and writes of `documents.ts` on moves and lines) with ids of B, and B's stock under the id of a warehouse of A that changes its legal entity. `lockedLines` and the reads of the record store keep row security as their one layer, as the whole store does; the first now has a case that fails when the policy of the lines is open.
+ - T16CS12 (review): the job entry `isolation-jobs/inventory.ts` (T16CS09) runs A's waiting events before it plants A's rule: run alone, its case counted the change that A's own `record.created` of the balance makes and failed. What it asserts is unchanged.
++- T16CS13: cases 2 to 6 of K2 run through the API of a workspace on the template, as one member of one warehouse whose role changes from call to call; only "the same with the system policy" runs on the record store. Three test roles are the template's role `warehouse` less the one right the case is about; three others are wide (every right on moves but reading, but the action, or with the action in their own units alone).
++- T16CS13: "reads every move and posts only its own units'" is proven twice: with a test role, and with a member who holds the template's roles `warehouse` and `viewer`.
++- T16CS13: `insufficient_stock` without `available` needs a balance the poster cannot read. With the role `warehouse` that is only the taking back of a transfer: the goods are missing in the warehouse they were sent to. In a posting it takes goods out of its own warehouses alone, whose balances it reads.
++- T16CS13: beside the brief, case 3 also holds what the role `warehouse` writes (drafts, lines, reorder rules), so that every rule of the role that is taken out or opened makes a case fail.
++- T16CS13: the workspace of the cases has the feature `access.rules` on: without it the builder refuses the draft of case 5 as `feature_off`, for its field of the type legal entity, before the rule on the table is asked.
+diff --git a/packages/permissions/test/matrix/part-16.test.ts b/packages/permissions/test/matrix/part-16.test.ts
+index ae753cf51f..2b20646449 100644
+--- a/packages/permissions/test/matrix/part-16.test.ts
++++ b/packages/permissions/test/matrix/part-16.test.ts
+@@ -1,20 +1,54 @@
+ // K2, part 16 (docs/design/part-16.md section 5, "K2 cases"). Case 1: `inventory.warehouses.set`
+ // called by a member without `customize` is FORBIDDEN and answers the admin; every `inventory.*`
+ // procedure with the feature off is NOT_FOUND, for an admin too; the member procedures answer a
+-// plain member. The steps of part 16 that add procedures add a row to `ADMIN_ROWS` or
+-// `MEMBER_ROWS`. Two workspaces on the CRM template, each with a default legal entity and one
++// plain member. The steps of part 16 that add procedures add a row to `ADMIN_ROWS`, `MEMBER_ROWS` or
++// `MOVE_INPUTS`. Two workspaces on the CRM template, each with a default legal entity and one
+ // warehouse not set up: `granted`, with `inventory.core` on through an override, and `bare`,
+ // without it (the key is in no plan). The server's test helpers are imported by relative path.
+-import { saveOrgUnit } from '@erp/permissions/server';
++//
++// Cases 2 to 6 (T16CS13) run on a third workspace, `w`, with two warehouses of one company. One
++// member belongs to `north` alone and holds the role a case asks for: a role of the template, first
++// of all `warehouse`, or one of `OWN_ROLES`, which differ from it in what the case is about. Case 2:
++// what nobody writes. Case 3: who posts and takes back. Case 4: no cost for the role `warehouse`,
++// and nothing of another warehouse. Case 5: a tenant's configuration. Case 6: the count that is
++// filled. Every case makes the goods and moves it needs, so they pass in any order.
++import type { ConfigObject } from '@erp/config';
++import { newId } from '@erp/db/id';
++import { createRoleCache, saveOrgUnit, setMembership, setUserRoles } from '@erp/permissions/server';
++import type { FieldDef, FieldValue, RecordRow, RecordTypeDef, Values } from '@erp/records';
+ import { ensureDefaultEntity } from '@erp/records/entities';
+-import { beforeAll, describe, expect, it } from 'vitest';
++import { isSystemField } from '@erp/records/model';
++import { afterEach, beforeAll, describe, expect, it } from 'vitest';
++import { inTenant } from '../../../db/test/contract/support.ts';
++import {
++  installedTypes,
++  STOCK_TABLES,
++  type StockTypeName,
++} from '../../../server/src/inventory/context.ts';
++import type { MovePreview } from '../../../server/src/inventory/preview.ts';
+ import { listWarehouses } from '../../../server/src/inventory/warehouses.ts';
+ import { testApp } from '../../../server/src/testing.ts';
++import { defaultSchemaOf } from '../../../server/src/usage-sweep.ts';
++import {
++  addDraft,
++  addProduct,
++  addStock,
++  addWarehouse,
++  DAY,
++  type Draft,
++  expectConsistent,
++  type InventoryWorkspace,
++  inventoryWorkspace,
++  postDraft,
++  systemStore,
++} from '../../../server/test/inventory/support.ts';
+ import { overrideFeatures } from '../../../server/test/permissions/support.ts';
+ import {
++  type Answer,
+   answer,
+   crmWorkspace,
+   type Member,
++  objectOf,
+   ROLE_NAMES,
+   type Workspace,
+ } from '../../../server/test/procedures/support.ts';
+@@ -50,6 +84,16 @@ const ADMIN_ROWS: Row[] = [
+ /** The procedures every member may call (design 4.3, "member"). */
+ const MEMBER_ROWS: Row[] = [{ path: 'inventory.warehouses.list' }];
+ 
++/** The procedures of moves, `inventory.moves.*`, with a sound call for the move `id`. */
++const MOVE_INPUTS = {
++  preview: (id: string) => ({ id }),
++  post: (id: string) => ({ id, expectedVersion: 1, commandId: newId() }),
++  reverse: (id: string) => ({ id, commandId: newId() }),
++  fillCount: (id: string) => ({ id }),
++};
++type MoveProcedure = keyof typeof MOVE_INPUTS;
++const MOVE_PROCEDURES = Object.keys(MOVE_INPUTS) as MoveProcedure[];
++
+ const app = testApp();
+ const seedActor = { userId: null, staffId: null, requestId: 'k2-part-16-seed' };
+ let granted: K2Workspace;
+@@ -115,4 +159,1134 @@ describe('part 16 K2 case 1: who may call the stock procedures', () => {
+       }
+     },
+   );
++
++  it.each([
++    ['preview', 200],
++    ['post', 422],
++    ['reverse', 422],
++    ['fillCount', 200],
++  ] as const)(
++    'part 16 K2 case 1: inventory.moves.%s with inventory.core off is NOT_FOUND, for an admin too',
++    async (name, withFeature) => {
++      const count = async (ws: K2Workspace) => {
++        const types = installedTypes(await defaultSchemaOf(ws.tenantId));
++        const at = { ws, types, north: ws.warehouseId };
++        return (await addDraft(at, { kind: 'count' }, [])).id;
++      };
++      const send = (ws: K2Workspace, m: Member, id: string) =>
++        answer<{ code?: string }>(
++          app.as(m.session, ws.host).call(`inventory.moves.${name}`, MOVE_INPUTS[name](id)),
++        );
++      const id = await count(bare);
++      for (const m of [bare.members.admin, ...plainMembers(bare)]) {
++        const res = await send(bare, m, id);
++        expect(res.status, `${m.role} ${JSON.stringify(res.data)}`).toBe(404);
++        expect(res.data.code, m.role).toBe('NOT_FOUND');
++      }
++      // The control: with the feature the same call finds the move; an empty one cannot be posted.
++      const own = await send(granted, granted.members.admin, await count(granted));
++      expect(own.status, JSON.stringify(own.data)).toBe(withFeature);
++    },
++  );
++});
++
++// ---------- cases 2 to 6 ----------
++
++const [PRODUCT, MOVE, LINE, ENTRY, BALANCE] = [
++  'product',
++  'stock_move',
++  'stock_move_line',
++  'stock_entry',
++  'stock_balance',
++].map((key) => objectOf('record_type', key).id) as [string, string, string, string, string];
++
++const YES = { allow: true };
++const NO = { allow: false };
++const ALL = { read: YES, create: YES, update: YES, delete: YES };
++type Rules = Record<string, Record<string, unknown>>;
++/** The rules of the template's role `warehouse`. */
++const WAREHOUSE = (objectOf('role', 'warehouse').body as unknown as { rules: Rules }).rules;
++const { actions: _, ...MOVE_WITHOUT_POST } = WAREHOUSE[MOVE] ?? {};
++const inOwnUnits = {
++  allow: true,
++  when: {
++    v: 1,
++    root: {
++      op: 'in',
++      left: { field: objectOf('field', 'warehouse', MOVE).id },
++      right: [{ var: 'user.orgUnitsBelow' }],
++    },
++  },
++};
++/** Balances of fewer than a hundred pieces. */
++const fewOnHand = {
++  allow: true,
++  when: {
++    v: 1,
++    root: {
++      op: 'lt',
++      left: { field: objectOf('field', 'on_hand', BALANCE).id },
++      right: { value: 100 },
++    },
++  },
++};
++
++/** The roles of these cases beside those of the template, by their rules. */
++const OWN_ROLES = {
++  /** `warehouse` without the action `post`. */
++  no_post: { ...WAREHOUSE, [MOVE]: MOVE_WITHOUT_POST },
++  /** `warehouse` without the right to add a line to a move. */
++  no_lines: { ...WAREHOUSE, [LINE]: { ...WAREHOUSE[LINE], create: NO } },
++  /** `warehouse` that may add a line to every move it reads and change no move. */
++  no_update: {
++    ...WAREHOUSE,
++    [MOVE]: { ...WAREHOUSE[MOVE], update: NO },
++    [LINE]: { ...WAREHOUSE[LINE], create: WAREHOUSE[LINE]?.read },
++  },
++  /** May do all to every move, `post` among it, but read one. */
++  blind: {
++    [PRODUCT]: { read: YES },
++    [MOVE]: { ...ALL, read: NO, actions: { post: YES } },
++    [LINE]: ALL,
++    [BALANCE]: { read: YES },
++  },
++  /** Every right of a record on every stock type, but for the balances of many pieces; no action. */
++  editor: {
++    [PRODUCT]: { read: YES },
++    [MOVE]: ALL,
++    [LINE]: ALL,
++    [ENTRY]: ALL,
++    [BALANCE]: { ...ALL, read: fewOnHand },
++  },
++  /** Every right on every move, and `post` in its own units alone. */
++  own_post: {
++    [PRODUCT]: { read: YES },
++    [MOVE]: { ...ALL, actions: { post: inOwnUnits } },
++    [LINE]: ALL,
++    [BALANCE]: { read: YES },
++  },
++} satisfies Record<string, Rules>;
++type OwnRole = keyof typeof OWN_ROLES;
++type Role = 'sales' | 'viewer' | 'warehouse' | OwnRole;
++const OWN_ROLE_IDS = Object.fromEntries(
++  Object.keys(OWN_ROLES).map((key) => [key, newId()]),
++) as Record<OwnRole, string>;
++const roleId = (role: Role): string =>
++  role in OWN_ROLE_IDS ? OWN_ROLE_IDS[role as OwnRole] : objectOf('role', role).id;
++const ownRoles = Object.entries(OWN_ROLES).map(([key, rules]) => ({
++  id: OWN_ROLE_IDS[key as OwnRole],
++  kind: 'role',
++  key: `x_k2_${key}`,
++  rev: 1,
++  body: { name: { en: key }, grants: {}, rules },
++})) as unknown as ConfigObject[];
++
++/** Every cost of these cases is this amount a piece. */
++const COST = 9_123_457;
++const COST_TEXTS = [1, 2, 3, 6]
++  .map((pieces) => pieces * COST)
++  .flatMap((n) => [String(n), (n / 100).toFixed(2)]);
++/** The costs in an answer, whatever they stand in. */
++const leaks = (data: unknown) => COST_TEXTS.filter((t) => JSON.stringify(data).includes(t));
++const cost = (amount = COST, currency = 'EUR') => ({
++  unit_cost: amount,
++  unit_cost_currency: currency,
++});
++
++interface Issue {
++  path: string;
++  code: string;
++  available?: string;
++}
++/** What a caller learns of a call: `ok` or the code of the refusal, with its issues. */
++interface Outcome {
++  code: string;
++  issues?: Issue[];
++}
++const learnt = ({ status, data }: Answer): Outcome => {
++  if (status === 200) return { code: 'ok' };
++  const { code, data: more } = data as { code: string; data?: { issues?: Issue[] } };
++  return { code, ...(more?.issues ? { issues: more.issues } : {}) };
++};
++const invalid = (path: string, code: string): Outcome => ({
++  code: 'VALIDATION',
++  issues: [{ path, code }],
++});
++const OK: Outcome = { code: 'ok' };
++const FORBIDDEN: Outcome = { code: 'FORBIDDEN' };
++const NOT_FOUND: Outcome = { code: 'NOT_FOUND' };
++
++describe('part 16 K2: the rights on moves and stock', () => {
++  // The roles of the member change between calls, so they are read again on each.
++  const stockApp = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
++  let w: InventoryWorkspace;
++
++  beforeAll(async () => {
++    w = await inventoryWorkspace(ownRoles);
++    // `access.rules`: what the builder asks of a draft with a field of the type legal entity.
++    await overrideFeatures(w.ws.tenantId, { 'records.history': true, 'access.rules': true });
++    await setMembership(w.ws.db, w.actor, w.ws.mover.userId, [
++      { orgUnitId: w.north, includeBelow: true },
++    ]);
++  }, 180_000);
++  afterEach(() => expectConsistent(w.ws.tenantId));
++
++  // ---------- callers ----------
++
++  /** The admin, or the member of `north` with this role or these. */
++  type Caller = 'admin' | Role | readonly Role[];
++  let held = '';
++  async function hold(by: Caller): Promise<Member> {
++    if (by === 'admin') return w.ws.members.admin;
++    const ids = (typeof by === 'string' ? [by] : by).map(roleId);
++    if (held !== ids.join()) {
++      await setUserRoles(w.ws.db, w.actor, w.ws.mover.userId, ids);
++      held = ids.join();
++    }
++    return w.ws.mover;
++  }
++  async function send<T>(by: Caller, path: string, input: unknown): Promise<Answer<T>> {
++    const member = await hold(by);
++    return answer<T>(stockApp.as(member.session, w.ws.host).call(path, input));
++  }
++  /** The answer of a call that must be taken. */
++  async function ok<T>(by: Caller, path: string, input: unknown): Promise<T> {
++    const res = await send<T>(by, path, input);
++    expect(res.status, `${path} by ${by} ${JSON.stringify(res.data)}`).toBe(200);
++    return res.data;
++  }
++  const onMove = <T = unknown>(by: Caller, name: MoveProcedure, id: string) =>
++    send<T>(by, `inventory.moves.${name}`, MOVE_INPUTS[name](id));
++
++  // ---------- what is stored ----------
++
++  const sql = <T extends Record<string, unknown>>(text: string, params: unknown[] = []) =>
++    inTenant('admin', 'tenant', w.ws.tenantId, (c) => c.query<T>(text, [w.ws.tenantId, ...params]));
++  /** The rows of these tables of the tenant, as text. */
++  async function rowsOf(tables: readonly string[]): Promise<Record<string, string[]>> {
++    const out: Record<string, string[]> = {};
++    for (const table of tables) {
++      const rows = await sql<{ row: string }>(
++        `select x::text as row from tenant.${table} x where x.tenant_id = $1::uuid order by 1`,
++      );
++      out[table] = rows.map(({ row }) => row);
++    }
++    return out;
++  }
++  /** All that a write on stock leaves behind. */
++  const WRITTEN = [
++    ...Object.values(STOCK_TABLES),
++    ...['record_versions', 'record_counter_scopes', 'command_log'],
++    ...['audit_log', 'audit_log_v2', 'outbox', 'outbox_v2'],
++  ];
++  /** Runs `work`, whose calls are all of the caller `by`, and proves that nothing was written. */
++  async function writesNothing<T>(by: Caller | 'system', work: () => Promise<T>): Promise<T> {
++    // To change the roles of the member is a write too.
++    if (by !== 'system') await hold(by);
++    const before = await rowsOf(WRITTEN);
++    const out = await work();
++    expect(await rowsOf(WRITTEN), 'nothing is written').toEqual(before);
++    return out;
++  }
++  /** The stored row, every column of it. */
++  async function rowOf(name: StockTypeName, id: string): Promise<Record<string, unknown>> {
++    const [found] = await sql<{ row: Record<string, unknown> }>(
++      `select to_jsonb(r) as row from tenant.${STOCK_TABLES[name]} r
++        where tenant_id = $1::uuid and id = $2::uuid`,
++      [id],
++    );
++    if (!found) throw new Error(`no row ${id} in ${STOCK_TABLES[name]}`);
++    return found.row;
++  }
++  const versionOf = async (name: StockTypeName, id: string) =>
++    Number((await rowOf(name, id)).version);
++  const balanceIn = async (warehouse: string, product: string) => {
++    const [found] = await sql<{ onHand: number; value: number }>(
++      `select on_hand::float8 as "onHand", value::float8 as value from tenant.rt_stock_balance
++        where tenant_id = $1::uuid and warehouse_id = $2::uuid and product_id = $3::uuid`,
++      [warehouse, product],
++    );
++    return found;
++  };
++
++  // ---------- moves ----------
++
++  /** Values by field id, from values by column. */
++  const byColumn = (name: StockTypeName, values: Record<string, FieldValue>): Values => {
++    const ids = w.f[name] as Record<string, string>;
++    return Object.fromEntries(
++      Object.entries(values).map(([column, value]) => {
++        const id = ids[column];
++        if (id === undefined) throw new Error(`no column ${column} of ${name}`);
++        return [id, value];
++      }),
++    );
++  };
++  /** A draft in `warehouse` with one line: a receipt of 2 pieces at `COST` unless told otherwise. */
++  async function draftIn(
++    warehouse: string,
++    header: Parameters<typeof addDraft>[1] = {},
++    line: Parameters<typeof addDraft>[1] = {},
++  ): Promise<Draft & { line: string }> {
++    const product_id = line.product_id ?? (await addProduct(w));
++    const priced = (header.kind ?? 'receipt') === 'receipt' ? cost() : {};
++    const draft = await addDraft(w, { warehouse_id: warehouse, ...header }, [
++      { product_id, quantity: '2', ...priced, ...line },
++    ]);
++    return { ...draft, line: draft.lines[0] as string };
++  }
++  async function postedIn(...of: Parameters<typeof draftIn>) {
++    const draft = await draftIn(...of);
++    await postDraft(w, draft);
++    return draft;
++  }
++  /** Goods with 3 pieces at `COST` each in every one of `warehouses`. */
++  async function goodsIn(...warehouses: string[]): Promise<string> {
++    const product = await addProduct(w, { standardCost: COST });
++    for (const warehouse of warehouses) {
++      await addStock(w, { product, quantity: '3', cost: COST, warehouse });
++    }
++    return product;
++  }
++  const costsOf = (name: StockTypeName | 'product'): FieldDef[] =>
++    w.types[name].fields.filter((f) => f.tags?.includes('financial'));
++  /** The fields of `name` that tell a cost and are in one of `rows`, by their keys. */
++  const costsIn = (name: StockTypeName | 'product', rows: readonly RecordRow[]) =>
++    costsOf(name)
++      .filter(({ id }) => rows.some((row) => Object.hasOwn(row.values, id)))
++      .map(({ key }) => key);
++
++  // ---------- the writes of records ----------
++
++  /** Whose writes case 2 is about. */
++  const WRITERS: ('admin' | 'editor' | 'warehouse' | 'system')[] = [
++    'admin',
++    'editor',
++    'warehouse',
++    'system',
++  ];
++  interface Sent {
++    typeId: string;
++    id?: string;
++    expectedVersion?: number;
++    values?: Values;
++  }
++  /** `records.<action>` by a person, or the same write of the record store under the system policy. */
++  async function write(
++    by: Caller | 'system',
++    action: 'create' | 'update' | 'remove',
++    input: Sent,
++  ): Promise<Outcome & { id?: string }> {
++    if (by !== 'system') {
++      const res = await send<{ id: string }>(by, `records.${action}`, input);
++      const made = action === 'create' && res.status === 200 ? { id: res.data.id } : {};
++      return { ...learnt(res), ...made };
++    }
++    const store = systemStore(w);
++    const { typeId, id = '', expectedVersion = 0, values = {} } = input;
++    try {
++      if (action === 'create') return { ...OK, id: (await store.create(typeId, { values })).id };
++      if (action === 'update') await store.update(typeId, id, { expectedVersion, values });
++      else await store.remove(typeId, id, { expectedVersion });
++      return OK;
++    } catch (error) {
++      const { code, issues } = error as Outcome;
++      if (typeof code !== 'string') throw error;
++      return { code, ...(issues ? { issues } : {}) };
++    }
++  }
++
++  describe('case 2: what nobody writes', () => {
++    it.each(WRITERS)(
++      'part 16 K2 case 2: records.create, update and remove of an entry and a balance are FORBIDDEN, as %s',
++      async (by) => {
++        const product = await goodsIn(w.north);
++        for (const name of ['entry', 'balance'] as const) {
++          const typeId = w.types[name].id;
++          const { rows } = await systemStore(w).list({
++            typeId,
++            filter: {
++              v: 1,
++              root: { op: 'eq', left: { field: w.f[name].product_id }, right: { value: product } },
++            },
++          });
++          const { id, version: expectedVersion, values } = rows[0] as RecordRow;
++          // The caller can read it, so what refuses is not that it is hidden.
++          if (by !== 'system') expect(await ok(by, 'records.get', { typeId, id })).toBeTruthy();
++          const quantity = name === 'entry' ? w.f.entry.quantity : w.f.balance.on_hand;
++          const row = { typeId, id, expectedVersion };
++          const answers = await writesNothing(by, async () => [
++            await write(by, 'create', { typeId, values }),
++            await write(by, 'create', { typeId, values: {} }),
++            await write(by, 'update', { ...row, values: { [quantity]: 99 } }),
++            await write(by, 'update', { ...row, values: {} }),
++            await write(by, 'remove', row),
++          ]);
++          expect(answers, name).toEqual(answers.map(() => FORBIDDEN));
++        }
++      },
++    );
++
++    it.each(
++      WRITERS.flatMap((by) => (['posted', 'reversed'] as const).map((s) => [s, by] as const)),
++    )(
++      'part 16 K2 case 2: a %s move and its lines are changed by nobody and no line is added, as %s',
++      async (status, by) => {
++        const fixed = await postedIn(w.north);
++        if (status === 'reversed') {
++          expect(learnt(await onMove('admin', 'reverse', fixed.id))).toEqual(OK);
++        }
++        expect((await rowOf('move', fixed.id)).status).toBe(status);
++        const free = await draftIn(w.north);
++        const { move, line } = w.f;
++        // The versions are the stored ones: nothing here is refused for a version.
++        const ofMove = {
++          ...{ typeId: MOVE, id: fixed.id },
++          expectedVersion: await versionOf('move', fixed.id),
++        };
++        const ofLine = {
++          ...{ typeId: LINE, id: fixed.line },
++          expectedVersion: await versionOf('line', fixed.line),
++        };
++        const ofFree = { typeId: LINE, id: free.line, expectedVersion: 1 };
++        const added = (id: string) => ({
++          typeId: LINE,
++          values: { [line.move_id]: id, [line.product_id]: w.goods, [line.quantity]: 1 },
++        });
++
++        const [changed, onto] = await writesNothing(by, async () => [
++          {
++            'the note': await write(by, 'update', { ...ofMove, values: { [move.note]: 'late' } }),
++            // Nor back to a draft, by the value of a system field.
++            'the status': await write(by, 'update', {
++              ...ofMove,
++              values: { [move.status]: 'draft' },
++            }),
++            'the move': await write(by, 'remove', ofMove),
++            'the quantity': await write(by, 'update', {
++              ...ofLine,
++              values: { [line.quantity]: 9 },
++            }),
++            'a line that leaves': await write(by, 'update', {
++              ...ofLine,
++              values: { [line.move_id]: free.id },
++            }),
++            'the line': await write(by, 'remove', ofLine),
++          },
++          {
++            'a new line': await write(by, 'create', added(fixed.id)),
++            'a line of a draft': await write(by, 'update', {
++              ...ofFree,
++              values: { [line.move_id]: fixed.id },
++            }),
++          },
++        ]);
++        const posted = (path: string) => invalid(path, 'document_posted');
++        // The rule of `warehouse` ends with the draft, for the lines too, and is judged first.
++        const refused = (path: string) => (by === 'warehouse' ? FORBIDDEN : posted(path));
++        expect(changed).toEqual({
++          'the note': refused(move.note),
++          'the status': refused(move.status),
++          'the move': refused('id'),
++          'the quantity': refused(line.quantity),
++          'a line that leaves': refused(line.move_id),
++          'the line': refused('id'),
++        });
++        expect(onto).toEqual({
++          'a new line': posted(line.move_id),
++          'a line of a draft': posted(line.move_id),
++        });
++
++        // The control: what is a draft the same caller writes.
++        const note = { expectedVersion: 1, values: { [move.note]: 'in time' } };
++        expect(await write(by, 'update', { typeId: MOVE, id: free.id, ...note })).toEqual(OK);
++        const more = { ...ofFree, values: { [line.quantity]: 9 } };
++        expect(await write(by, 'update', more)).toEqual(OK);
++        expect(await write(by, 'create', added(free.id))).toMatchObject(OK);
++      },
++    );
++
++    /** A sound value of the field that no draft has. */
++    function forged(field: FieldDef, otherMove: string): FieldValue {
++      switch (field.type) {
++        // The last option is never the default of a column.
++        case 'choice':
++          return String(field.options?.at(-1)?.id);
++        case 'reference':
++          return otherMove;
++        case 'legalEntity':
++          return w.other.id;
++        case 'user':
++          return w.ws.members.sales.userId;
++        case 'money':
++          return { amount: 4_711, currency: 'EUR' };
++        case 'number':
++          return 7;
++        case 'dateTime':
++          return '2026-01-02T03:04:05.000Z';
++        // An id: a source is one, kept as text.
++        case 'text':
++          return newId();
++        default:
++          throw new Error(`no value for a field of type ${field.type}: add one here`);
++      }
++    }
++    const systemValues = (type: RecordTypeDef, otherMove: string): Values =>
++      Object.fromEntries(
++        type.fields.filter((f) => isSystemField(type, f)).map((f) => [f.id, forged(f, otherMove)]),
++      );
++    /** The columns in which two rows differ, but for those that say which row it is and who saved. */
++    const differing = (a: Record<string, unknown>, b: Record<string, unknown>) =>
++      Object.keys(b)
++        .filter((k) => !['id', 'created_at', 'updated_at', 'updated_by', 'version'].includes(k))
++        .filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]))
++        .sort();
++
++    it.each(WRITERS)(
++      'part 16 K2 case 2: a value for every system field of a move and of a line is dropped, as %s',
++      async (by) => {
++        const other = await postedIn(w.north);
++        const parent = await draftIn(w.north);
++        const own = {
++          move: byColumn('move', { warehouse_id: w.north, move_date: DAY, note: 'mine' }),
++          line: byColumn('line', {
++            ...{ move_id: parent.id, product_id: w.goods },
++            ...{ quantity: 2, position: 5, note: 'mine' },
++          }),
++        };
++        // The counts are those of the system columns of design 3.1, so no field is missed here.
++        for (const [name, count] of [
++          ['move', 10],
++          ['line', 6],
++        ] as const) {
++          const typeId = w.types[name].id;
++          const system = systemValues(w.types[name], other.id);
++          expect(Object.keys(system), name).toHaveLength(count);
++          const make = async (values: Values) => {
++            const { id, ...rest } = await write(by, 'create', { typeId, values });
++            expect(rest, name).toEqual(OK);
++            return String(id);
++          };
++          const plain = await rowOf(name, await make(own[name]));
++          const id = await make({ ...system, ...own[name] });
++          const before = await rowOf(name, id);
++          expect(before.note).toBe('mine');
++          expect(differing(plain, before), `${name}: create`).toEqual([]);
++
++          const save = async (expectedVersion: number, values: Values) => {
++            expect(await write(by, 'update', { typeId, id, expectedVersion, values })).toEqual(OK);
++            return differing(before, await rowOf(name, id));
++          };
++          expect(await save(1, system), `${name}: update`).toEqual([]);
++          // Beside a field of a person only that field is written.
++          const note = { [w.f[name].note]: 'mine still' };
++          expect(await save(2, { ...system, ...note }), `${name}: both`).toEqual(['note']);
++        }
++      },
++    );
++  });
++
++  describe('case 3: who posts and takes back', () => {
++    it.each(['no_post', 'editor', 'viewer'] as const)(
++      'part 16 K2 case 3: post and reverse as %s, who reads the move and has no action, are FORBIDDEN',
++      async (role) => {
++        const [draft, posted] = [await draftIn(w.north), await postedIn(w.north)];
++        for (const { id } of [draft, posted]) {
++          expect(await ok(role, 'records.get', { typeId: MOVE, id })).toMatchObject({ id });
++        }
++        const answers = await writesNothing(role, async () => [
++          await onMove(role, 'post', draft.id),
++          await onMove(role, 'reverse', posted.id),
++        ]);
++        expect(answers.map(learnt)).toEqual([FORBIDDEN, FORBIDDEN]);
++        // The control: the same calls with the action are carried out.
++        expect(learnt(await onMove('warehouse', 'post', draft.id))).toEqual(OK);
++        expect(learnt(await onMove('warehouse', 'reverse', posted.id))).toEqual(OK);
++      },
++    );
++
++    /** Every procedure of moves answers for each of `ids` what it answers for a move nobody has. */
++    const expectUnknown = (by: Caller, ids: readonly string[]) =>
++      writesNothing(by, async () => {
++        for (const name of MOVE_PROCEDURES) {
++          const none = await onMove(by, name, newId());
++          expect(learnt(none), name).toEqual(NOT_FOUND);
++          for (const id of ids) expect(await onMove(by, name, id), name).toEqual(none);
++        }
++      });
++
++    it('part 16 K2 case 3: with the action but without read every procedure of a move is NOT_FOUND', async () => {
++      const count = await draftIn(w.north, { kind: 'count' });
++      const moves = [await draftIn(w.north), await postedIn(w.north), count];
++      await expectUnknown(
++        'blind',
++        moves.map(({ id }) => id),
++      );
++    });
++
++    it('part 16 K2 case 3: to the role warehouse a move outside its units is one that does not exist', async () => {
++      const goods = await goodsIn(w.south);
++      const [draft, posted] = [await draftIn(w.south), await postedIn(w.south)];
++      const count = await draftIn(w.south, { kind: 'count' });
++      // It belongs to the warehouse it leaves, not to the one it enters.
++      const entering = await draftIn(
++        w.south,
++        { kind: 'transfer', to_warehouse_id: w.north },
++        { product_id: goods },
++      );
++      const ids = [draft, posted, count, entering].map(({ id }) => id);
++      await expectUnknown('warehouse', ids);
++
++      const { move, line } = w.f;
++      const versions = new Map<string, number>();
++      for (const id of ids) versions.set(id, await versionOf('move', id));
++      await writesNothing('warehouse', async () => {
++        for (const id of [...ids, newId()]) {
++          const row = { typeId: MOVE, id, expectedVersion: versions.get(id) ?? 1 };
++          const values = { [move.note]: 'late' };
++          expect(await write('warehouse', 'update', { ...row, values })).toEqual(NOT_FOUND);
++          expect(await write('warehouse', 'remove', row)).toEqual(NOT_FOUND);
++          const added = { [line.move_id]: id, [line.product_id]: goods, [line.quantity]: 1 };
++          expect(await write('warehouse', 'create', { typeId: LINE, values: added })).toEqual(
++            invalid(line.move_id, 'document_parent'),
++          );
++        }
++      });
++    });
++
++    it.each([
++      ['own_post', ['own_post']],
++      ['warehouse with viewer', ['warehouse', 'viewer']],
++    ] as [string, Role[]][])(
++      'part 16 K2 case 3: who reads every move and posts in their units alone is FORBIDDEN outside them, as %s',
++      async (_title, by) => {
++        const goods = await goodsIn(w.south);
++        const draft = await draftIn(w.south);
++        const entering = await draftIn(
++          w.south,
++          { kind: 'transfer', to_warehouse_id: w.north },
++          { product_id: goods },
++        );
++        const posted = await postedIn(w.south);
++        for (const { id } of [draft, entering, posted]) {
++          expect(learnt(await onMove(by, 'preview', id))).toEqual(OK);
++        }
++        const answers = await writesNothing(by, async () => [
++          await onMove(by, 'post', draft.id),
++          await onMove(by, 'post', entering.id),
++          await onMove(by, 'reverse', posted.id),
++        ]);
++        expect(answers.map(learnt)).toEqual([FORBIDDEN, FORBIDDEN, FORBIDDEN]);
++        // The control: in their own unit the same calls are carried out.
++        const inside = await draftIn(w.north);
++        expect(learnt(await onMove(by, 'post', inside.id))).toEqual(OK);
++        expect(learnt(await onMove(by, 'reverse', inside.id))).toEqual(OK);
++      },
++    );
++
++    it('part 16 K2 case 3: the role warehouse posts a receipt whose cost another member entered, an issue, and takes it back', async () => {
++      const product = await addProduct(w);
++      const by = 'warehouse';
++      const make = async (header: Record<string, FieldValue>, quantity: number) => {
++        const { id } = await ok<RecordRow>(by, 'records.create', {
++          typeId: MOVE,
++          values: byColumn('move', { warehouse_id: w.north, move_date: DAY, ...header }),
++        });
++        const line = await ok<RecordRow>(by, 'records.create', {
++          typeId: LINE,
++          values: byColumn('line', { move_id: id, product_id: product, quantity }),
++        });
++        return { id, line: line.id };
++      };
++      const post = async (id: string) => {
++        const { version } = await ok<RecordRow>(by, 'records.get', { typeId: MOVE, id });
++        const input = { ...MOVE_INPUTS.post(id), expectedVersion: version };
++        return ok<RecordRow>(by, 'inventory.moves.post', input);
++      };
++
++      const receipt = await make({ kind: 'receipt' }, 3);
++      await ok('admin', 'records.update', {
++        ...{ typeId: LINE, id: receipt.line, expectedVersion: 1 },
++        values: { [w.f.line.unit_cost]: { amount: COST, currency: 'EUR' } },
++      });
++      const { values } = await post(receipt.id);
++      expect(values).toMatchObject({
++        [w.f.move.status]: 'posted',
++        [w.f.move.posted_by]: w.ws.mover.userId,
++      });
++      expect(await balanceIn(w.north, product)).toEqual({ onHand: 3, value: 3 * COST });
++
++      const issue = await make({ kind: 'issue' }, 1);
++      await post(issue.id);
++      expect(await balanceIn(w.north, product)).toEqual({ onHand: 2, value: 2 * COST });
++      expect(learnt(await onMove(by, 'reverse', issue.id))).toEqual(OK);
++      expect(await balanceIn(w.north, product)).toEqual({ onHand: 3, value: 3 * COST });
++    });
++  });
++
++  describe('case 3: what the role warehouse writes', () => {
++    it('part 16 K2 case 3: the role warehouse writes drafts and their lines in its units alone', async () => {
++      const by = 'warehouse';
++      const { move, line } = w.f;
++      const { id, line: lineId } = await draftIn(w.north);
++      const theirs = await draftIn(w.south);
++      const row = { typeId: MOVE, id, expectedVersion: 1 };
++      const own = { typeId: LINE, id: lineId, expectedVersion: 1 };
++      const away = await writesNothing(by, async () => [
++        await write(by, 'create', { typeId: MOVE, values: { [move.warehouse_id]: w.south } }),
++        await write(by, 'update', { ...row, values: { [move.warehouse_id]: w.south } }),
++        await write(by, 'update', { ...own, values: { [line.move_id]: theirs.id } }),
++      ]);
++      expect(away).toEqual([FORBIDDEN, FORBIDDEN, invalid(line.move_id, 'document_parent')]);
++
++      // A second role that reads every move opens no write outside the units.
++      const both: Caller = ['warehouse', 'viewer'];
++      const added = { [line.move_id]: theirs.id, [line.product_id]: w.goods, [line.quantity]: 1 };
++      const other = { typeId: LINE, id: theirs.line, expectedVersion: 1 };
++      const otherMove = { typeId: MOVE, id: theirs.id, expectedVersion: 1 };
++      const wide = await writesNothing(both, async () => [
++        await write(both, 'update', { ...otherMove, values: { [move.note]: 'theirs' } }),
++        await write(both, 'remove', otherMove),
++        await write(both, 'create', { typeId: LINE, values: added }),
++        await write(both, 'update', { ...other, values: { [line.quantity]: 9 } }),
++        await write(both, 'remove', other),
++      ]);
++      expect(wide).toEqual(wide.map(() => FORBIDDEN));
++
++      // The control: in their unit all of it is taken.
++      expect(await write(by, 'update', { ...own, values: { [line.quantity]: 9 } })).toEqual(OK);
++      expect(await write(by, 'remove', { ...own, expectedVersion: 2 })).toEqual(OK);
++      expect(await write(by, 'update', { ...row, values: { [move.note]: 'ours' } })).toEqual(OK);
++      expect(await write(by, 'remove', { ...row, expectedVersion: 2 })).toEqual(OK);
++    });
++
++    it('part 16 K2 case 3: the role warehouse reads, makes and changes the reorder rules of its units alone, and removes none', async () => {
++      const by = 'warehouse';
++      const typeId = w.types.reorder.id;
++      const { reorder } = w.f;
++      const product = await addProduct(w);
++      const rule = (warehouse: string) => ({
++        typeId,
++        values: byColumn('reorder', {
++          ...{ warehouse_id: warehouse, product_id: product, min_quantity: 5 },
++        }),
++      });
++      const own = await write(by, 'create', rule(w.north));
++      expect(own).toMatchObject(OK);
++      const theirs = await write('admin', 'create', rule(w.south));
++      expect(theirs).toMatchObject(OK);
++      const { rows } = await ok<{ rows: RecordRow[] }>(by, 'records.list', { typeId, limit: 200 });
++      const units = new Set(rows.map(({ values }) => values[reorder.warehouse_id]));
++      expect([rows.some(({ id }) => id === own.id), units]).toEqual([true, new Set([w.north])]);
++
++      const of = ({ id }: { id?: string }) => ({ typeId, id: String(id), expectedVersion: 1 });
++      const more = { [reorder.min_quantity]: 6 };
++      const away = await writesNothing(by, async () => [
++        await write(by, 'create', rule(w.south)),
++        await write(by, 'update', { ...of(own), values: { [reorder.warehouse_id]: w.south } }),
++        await write(by, 'remove', of(own)),
++        await write(by, 'update', { ...of(theirs), values: more }),
++      ]);
++      expect(away).toEqual([FORBIDDEN, FORBIDDEN, FORBIDDEN, NOT_FOUND]);
++      expect(await write(by, 'update', { ...of(own), values: more })).toEqual(OK);
++    });
++  });
++
++  describe('case 4: no cost for the role warehouse, and nothing of another warehouse', () => {
++    const LISTED = ['move', 'line', 'entry', 'balance'] as const;
++
++    it('part 16 K2 case 4: the role warehouse gets the moves, lines, entries and balances of its units, without a cost', async () => {
++      const reference = newId();
++      const product = await addProduct(w, { standardCost: COST });
++      const lines = [
++        { product_id: product, quantity: '3', ...cost() },
++        { product_id: product, quantity: '3', given_value: 3 * COST, given_value_currency: 'EUR' },
++      ];
++      const ofNorth = await addDraft(w, { reference }, lines);
++      const ofSouth = await addDraft(w, { reference, warehouse_id: w.south }, lines);
++      for (const draft of [ofNorth, ofSouth]) await postDraft(w, draft);
++      /** The records of this case. */
++      const mine = (name: (typeof LISTED)[number]) => ({
++        v: 1,
++        root: {
++          op: 'eq',
++          left: { field: name === 'move' ? w.f.move.reference : w.f[name].product_id },
++          right: { value: name === 'move' ? reference : product },
++        },
++      });
++      for (const name of LISTED) {
++        const typeId = w.types[name].id;
++        const isOwn = ({ id, values }: RecordRow): boolean => {
++          if (name === 'move') return id === ofNorth.id;
++          if (name === 'line') return ofNorth.lines.includes(id);
++          return values[w.f[name].warehouse_id] === w.north;
++        };
++        const list = (by: Caller, input: object) =>
++          ok<{ rows: RecordRow[] }>(by, 'records.list', { typeId, limit: 200, ...input });
++        const { rows: all } = await list('admin', { filter: mine(name) });
++        // The control: every cost is there to leak, and so is the other warehouse.
++        expect(costsIn(name, all), name).toEqual(costsOf(name).map(({ key }) => key));
++        const [own, others] = [all.filter(isOwn), all.filter((row) => !isOwn(row))];
++        expect([own.length > 0, others.length], name).toEqual([true, own.length]);
++
++        const { rows } = await list('warehouse', { filter: mine(name) });
++        expect(rows.map(({ id }) => id).sort(), name).toEqual(own.map(({ id }) => id).sort());
++        const { rows: every } = await list('warehouse', {});
++        expect(every.length, name).toBeGreaterThan(0);
++        const unit = name === 'line' ? null : w.f[name].warehouse_id;
++        if (unit)
++          expect(new Set(every.map(({ values }) => values[unit]))).toEqual(new Set([w.north]));
++        const got: RecordRow[] = [];
++        for (const { id } of own) got.push(await ok('warehouse', 'records.get', { typeId, id }));
++        for (const found of [rows, every, got]) {
++          expect(costsIn(name, found), name).toEqual([]);
++          expect(leaks(found), name).toEqual([]);
++        }
++        for (const { id } of others) {
++          expect(await ok('warehouse', 'records.get', { typeId, id }), name).toBeNull();
++        }
++        // A label is of a record they may read alone.
++        const ids = all.map(({ id }) => id);
++        const labels = await ok<object>('warehouse', 'records.labels', { typeId, ids });
++        const told = Object.keys(labels);
++        expect(told.filter((id) => !own.some((row) => row.id === id))).toEqual([]);
++        expect(leaks(labels), name).toEqual([]);
++      }
++      const goods = await ok<RecordRow>('warehouse', 'records.get', {
++        typeId: PRODUCT,
++        id: product,
++      });
++      expect(costsIn('product', [goods])).toEqual([]);
++      expect(leaks(goods)).toEqual([]);
++    });
++
++    it('part 16 K2 case 4: asked by a cost, the role warehouse is told the same as by a field that does not exist', async () => {
++      await postedIn(w.north);
++      const asked = (field: string) =>
++        [
++          ['records.list', { sort: [{ field, dir: 'desc' }] }],
++          ['records.list', { filter: { v: 1, root: { op: 'empty', arg: { field } } } }],
++          ['records.totals', { measures: [{ fn: 'sum', field }] }],
++          ['records.totals', { groupBy: { field }, measures: [{ fn: 'count' }] }],
++        ] as const;
++      const unknown = newId();
++      for (const name of LISTED) {
++        const typeId = w.types[name].id;
++        const answers = async (field: string) => {
++          const out: string[] = [];
++          for (const [path, input] of asked(field)) {
++            const res = await send('warehouse', path, { typeId, ...input });
++            expect(res.status, `${path} ${name} ${field}`).toBe(422);
++            out.push(JSON.stringify(res.data).replaceAll(field, 'the field'));
++          }
++          return out;
++        };
++        const none = await answers(unknown);
++        for (const { id, key } of costsOf(name)) expect(await answers(id), key).toEqual(none);
++      }
++    });
++
++    it('part 16 K2 case 4: the preview tells the role warehouse quantities and no value', async () => {
++      const product_id = await goodsIn(w.north);
++      const moves = [
++        await draftIn(w.north),
++        await draftIn(w.north, { kind: 'issue' }, { product_id }),
++        await draftIn(w.north, { kind: 'adjustment' }, { product_id, quantity: '-1' }),
++        await postedIn(w.north),
++      ];
++      for (const { id } of moves) {
++        const full = await ok<MovePreview>('admin', 'inventory.moves.preview', { id });
++        expect(leaks(full).length, 'the control').toBeGreaterThan(0);
++        const told = await ok<MovePreview>('warehouse', 'inventory.moves.preview', { id });
++        expect(told).toEqual({
++          ...full,
++          lines: full.lines.map((line) => ({ ...line, value: null })),
++          totalValue: null,
++        });
++      }
++    });
++
++    it('part 16 K2 case 4: insufficient_stock says what is available of a balance the role warehouse reads alone', async () => {
++      const product_id = await goodsIn(w.north);
++      const short = (line: string, available?: string): Outcome => ({
++        code: 'VALIDATION',
++        issues: [
++          {
++            ...{ path: `lines.${line}.quantity`, code: 'insufficient_stock' },
++            ...(available === undefined ? {} : { available }),
++          },
++        ],
++      });
++      const issue = await draftIn(w.north, { kind: 'issue' }, { product_id, quantity: '5' });
++      expect(learnt(await onMove('warehouse', 'post', issue.id))).toEqual(short(issue.line, '3'));
++
++      // They send goods to `south`, where one is used: to come back they are missing there.
++      const sent = await draftIn(
++        w.north,
++        { kind: 'transfer', to_warehouse_id: w.south },
++        { product_id },
++      );
++      expect(learnt(await onMove('warehouse', 'post', sent.id))).toEqual(OK);
++      await postedIn(w.south, { kind: 'issue' }, { product_id, quantity: '1' });
++      const back = await writesNothing('warehouse', () => onMove('warehouse', 'reverse', sent.id));
++      expect(learnt(back)).toEqual(short(sent.line));
++      expect(learnt(await onMove('admin', 'reverse', sent.id))).toEqual(short(sent.line, '1'));
++    });
++
++    it('part 16 K2 case 4: a posting by the role warehouse succeeds and answers no cost', async () => {
++      const { id } = await draftIn(w.north);
++      const row = await ok<RecordRow>('warehouse', 'inventory.moves.post', MOVE_INPUTS.post(id));
++      expect(row.values[w.f.move.status]).toBe('posted');
++      expect(costsIn('move', [row])).toEqual([]);
++      expect(leaks(row)).toEqual([]);
++      const full = await ok<RecordRow>('admin', 'records.get', { typeId: MOVE, id });
++      expect(full.values[w.f.move.total_value]).toEqual({ amount: 2 * COST, currency: 'EUR' });
++      const back = await ok<object>(
++        'warehouse',
++        'inventory.moves.reverse',
++        MOVE_INPUTS.reverse(id),
++      );
++      expect(Object.keys(back)).toEqual(['id']);
++    });
++
++    it('part 16 K2 case 4: a refusal that rests on a cost tells the role warehouse neither the field nor why', async () => {
++      const product_id = await goodsIn(w.north);
++      const none = { unit_cost: null, unit_cost_currency: null };
++      const priced = cost(COST, 'SEK');
++      const cases = [
++        ['cost_required', await draftIn(w.north, {}, none)],
++        ['no_cost', await draftIn(w.north, { kind: 'count' }, { counted_quantity: '2' })],
++        ['currency_mix', await draftIn(w.north, { kind: 'adjustment' }, { product_id, ...priced })],
++      ] as const;
++      for (const [code, { id, line }] of cases) {
++        // The control: who sees the cost is told.
++        const told = await writesNothing('admin', () => onMove('admin', 'post', id));
++        expect(learnt(told)).toEqual(invalid(`lines.${line}.unit_cost`, code));
++        const cut = await writesNothing('warehouse', () => onMove('warehouse', 'post', id));
++        expect(learnt(cut), code).toEqual(invalid(`lines.${line}`, 'not_shown'));
++        const { issues, lines } = await ok<MovePreview>('warehouse', 'inventory.moves.preview', {
++          id,
++        });
++        expect([issues, lines.map(({ issue }) => issue)], code).toEqual([[], [null]]);
++      }
++    });
++
++    it('part 16 K2 case 4: the role warehouse writes no cost', async () => {
++      const money = { amount: 4_711, currency: 'EUR' };
++      const { id, line } = await draftIn(w.north);
++      const sent = byColumn('line', { unit_cost: money, given_value: money });
++      const before = await rowOf('line', line);
++      const row = { typeId: LINE, id: line, expectedVersion: 1 };
++      const note = { [w.f.line.note]: 'theirs' };
++      expect(await write('warehouse', 'update', { ...row, values: { ...sent, ...note } })).toEqual(
++        OK,
++      );
++      expect(await rowOf('line', line)).toMatchObject({
++        ...{ note: 'theirs', unit_cost: before.unit_cost, given_value: null },
++      });
++      const made = await write('warehouse', 'create', {
++        typeId: LINE,
++        values: { ...sent, ...byColumn('line', { move_id: id, product_id: w.goods, quantity: 1 }) },
++      });
++      expect(made).toMatchObject(OK);
++      expect(await rowOf('line', String(made.id))).toMatchObject({
++        ...{ unit_cost: null, unit_cost_currency: null, given_value: null },
++      });
++    });
++
++    it('part 16 K2 case 4: the history of a move, a line and a balance tells the role warehouse no cost, and nothing of another warehouse', async () => {
++      const recordsOf = async (warehouse: string) => {
++        const product_id = await addProduct(w);
++        const draft = await draftIn(warehouse, {}, { product_id });
++        // The cost comes in by a person too, so the history knows it from a save of a record.
++        await ok('admin', 'records.update', {
++          ...{ typeId: LINE, id: draft.line, expectedVersion: 1 },
++          values: { [w.f.line.unit_cost]: { amount: 3 * COST, currency: 'EUR' } },
++        });
++        await postDraft(w, draft);
++        const [balance] = await sql<{ id: string }>(
++          `select id::text as id from tenant.rt_stock_balance
++            where tenant_id = $1::uuid and product_id = $2::uuid`,
++          [product_id],
++        );
++        return { move: draft.id, line: draft.line, balance: String(balance?.id) };
++      };
++      const [own, others] = [await recordsOf(w.north), await recordsOf(w.south)];
++      interface History {
++        entries: { changes: Record<string, unknown> }[];
++      }
++      for (const name of ['move', 'line', 'balance'] as const) {
++        const typeId = w.types[name].id;
++        const history = (by: Caller, id: string) =>
++          send<History>(by, 'records.history', { typeId, id });
++        const changed = ({ data }: Answer<History>) => [
++          ...new Set(data.entries.flatMap(({ changes }) => Object.keys(changes))),
++        ];
++        const costs = costsOf(name).map(({ id }) => id);
++        const full = await history('admin', own[name]);
++        expect(changed(full).filter((id) => costs.includes(id)).length, name).toBeGreaterThan(0);
++        expect(leaks(full).length, name).toBeGreaterThan(0);
++
++        const told = await history('warehouse', own[name]);
++        expect(told.status, JSON.stringify(told.data)).toBe(200);
++        expect(told.data.entries.length, name).toBeGreaterThan(0);
++        expect(changed(told).length, name).toBeGreaterThan(0);
++        expect(
++          changed(told).filter((id) => costs.includes(id)),
++          name,
++        ).toEqual([]);
++        expect(leaks(told), name).toEqual([]);
++
++        const none = await history('warehouse', newId());
++        expect(learnt(none), name).toEqual(NOT_FOUND);
++        expect(await history('warehouse', others[name]), name).toEqual(none);
++      }
++    });
++
++    it('part 16 K2 case 4: the events of a posting name records and carry no cost', async () => {
++      const { id } = await draftIn(w.north);
++      expect(learnt(await onMove('warehouse', 'post', id))).toEqual(OK);
++      const events = await sql<{ topic: string; payload: Record<string, unknown> }>(
++        `select topic, payload from tenant.outbox where tenant_id = $1::uuid
++         union all
++         select topic, payload from tenant.outbox_v2 where tenant_id = $1::uuid`,
++      );
++      const posted = events.filter(({ topic }) => topic === 'inventory.move.posted');
++      expect(posted.map(({ payload }) => payload.id)).toContain(id);
++      expect(leaks(events)).toEqual([]);
++    });
++  });
++
++  describe("case 5: a tenant's configuration", () => {
++    interface BuilderDraft {
++      open: boolean;
++      baseVersion: number;
++      rev: number;
++      issues: Issue[];
++    }
++    const draftOf = async () =>
++      (await ok<{ draft: BuilderDraft }>('admin', 'builder.draftGet', undefined)).draft;
++    /** What a publish writes; a refused one leaves the draft as it is too. */
++    const PUBLISHED = [
++      ...['config_versions', 'config_state', 'config_object_revs', 'config_draft_entries'],
++      ...['audit_log', 'audit_log_v2', 'outbox', 'outbox_v2'],
++    ];
++    /** Applies `ops` to an empty draft, reads its issues and proves that it cannot be published. */
++    async function attempt(ops: object[]): Promise<string[]> {
++      const open = await draftOf();
++      if (open.open) await ok('admin', 'builder.draftDiscard', { expectedRev: open.rev });
++      const { rev: expectedRev } = await draftOf();
++      await ok('admin', 'builder.draftApply', { expectedRev, ops });
++      const { baseVersion, rev, issues } = await draftOf();
++      const before = await rowsOf(PUBLISHED);
++      const refused = await send('admin', 'builder.publish', { baseVersion, expectedRev: rev });
++      expect(refused.status, JSON.stringify(refused.data)).toBe(422);
++      expect(learnt(refused)).toEqual({ code: 'VALIDATION', issues });
++      expect(await rowsOf(PUBLISHED)).toEqual(before);
++      return issues.map(({ path, code }) => `${path} ${code}`);
++    }
++
++    it("part 16 K2 case 5: a type of the tenant's own on rt_stock_entry is invalid_storage and is not published", async () => {
++      // Its id is smaller than the template's: of two types on one table the schema rule names the
++      // larger, so what names this one is the rule that only a template brings such a type.
++      const own = '0190a5e0-0000-7000-8000-0000000e1600';
++      const { body } = objectOf('record_type', 'stock_entry');
++      const adding = (id: string, kind: string, key: string, of: object) => ({
++        op: 'add',
++        object: { id, kind, key: `x_${key}`, body: of },
++      });
++      // Every column is soundly mapped, as the template maps it.
++      const fields = w.types.entry.fields.map(({ key }) =>
++        adding(newId(), 'field', key, { ...objectOf('field', key, ENTRY).body, typeId: own }),
++      );
++      const issues = await attempt([adding(own, 'record_type', 'stock_entry', body), ...fields]);
++      expect(issues).toContain(`objects.${own} invalid_storage`);
++      // Nothing else is wrong with it.
++      expect(issues.filter((i) => i.includes(own) || i.includes('invalid_column'))).toEqual([
++        `objects.${own} invalid_storage`,
++      ]);
++    });
++
++    it("part 16 K2 case 5: the template's type of entries without its quantity is invalid_column and is not published", async () => {
++      const issues = await attempt([{ op: 'remove', id: w.f.entry.quantity }]);
++      expect(issues).toContain(`objects.${ENTRY} invalid_column`);
++    });
++  });
++
++  describe('case 6: the count that is filled', () => {
++    const productsOn = async (moveId: string) =>
++      (
++        await sql<{ product: string }>(
++          `select product_id::text as product from tenant.rt_stock_move_line
++            where tenant_id = $1::uuid and move_id = $2::uuid and deleted_at is null`,
++          [moveId],
++        )
++      )
++        .map(({ product }) => product)
++        .sort();
++    const countIn = async (warehouse: string) =>
++      (await addDraft(w, { kind: 'count', warehouse_id: warehouse }, [])).id;
++
++    it('part 16 K2 case 6: fillCount without create on lines, or without update on the move, is FORBIDDEN', async () => {
++      await goodsIn(w.north);
++      const [own, outside] = [await countIn(w.north), await countIn(w.south)];
++      const refused: [Caller, string][] = [
++        ['no_lines', own],
++        ['no_update', own],
++        ['viewer', own],
++        [['warehouse', 'viewer'], outside],
++      ];
++      for (const [by, id] of refused) {
++        const res = await writesNothing(by, () => onMove(by, 'fillCount', id));
++        expect(learnt(res), String(by)).toEqual(FORBIDDEN);
++      }
++      // What `no_lines` misses is the line alone: it may write the move.
++      const values = { [w.f.move.note]: 'theirs' };
++      await ok('no_lines', 'records.update', { typeId: MOVE, id: own, expectedVersion: 1, values });
++      const filled = await ok<{ added: number }>('warehouse', 'inventory.moves.fillCount', {
++        id: own,
++      });
++      const inStock = await sql<{ product: string }>(
++        `select product_id::text as product from tenant.rt_stock_balance
++          where tenant_id = $1::uuid and warehouse_id = $2::uuid and on_hand <> 0`,
++        [w.north],
++      );
++      expect(await productsOn(own)).toEqual(inStock.map(({ product }) => product).sort());
++      expect(filled).toEqual({ added: inStock.length });
++      // Nor are they told that there is nothing left to add.
++      for (const by of ['no_lines', 'no_update', 'viewer'] as const) {
++        const res = await writesNothing(by, () => onMove(by, 'fillCount', own));
++        expect(learnt(res), by).toEqual(FORBIDDEN);
++      }
++    });
++
++    it('part 16 K2 case 6: fillCount adds no line for a balance the caller cannot read, and does not say so', async () => {
++      const [mixed, hidden, empty] = [
++        await addWarehouse(w, w.main.id),
++        await addWarehouse(w, w.main.id),
++        await addWarehouse(w, w.main.id),
++      ];
++      const [few, many] = [await addProduct(w), await addProduct(w)];
++      await addStock(w, { product: few, quantity: '5', cost: 100, warehouse: mixed });
++      await addStock(w, { product: many, quantity: '500', cost: 100, warehouse: mixed });
++      await addStock(w, { product: many, quantity: '500', cost: 100, warehouse: hidden });
++
++      // `editor` reads no balance of a hundred pieces or more.
++      const count = await countIn(mixed);
++      const first = await onMove('editor', 'fillCount', count);
++      expect([first.status, first.data]).toEqual([200, { added: 1 }]);
++      expect(await productsOn(count)).toEqual([few]);
++      // The control: the line was there to be added.
++      expect((await onMove('admin', 'fillCount', count)).data).toEqual({ added: 1 });
++      expect(await productsOn(count)).toEqual([few, many].sort());
++
++      const [unseen, none] = [await countIn(hidden), await countIn(empty)];
++      const answers = await writesNothing('editor', async () => [
++        await onMove('editor', 'fillCount', unseen),
++        await onMove('editor', 'fillCount', none),
++      ]);
++      expect(answers[0]).toEqual(answers[1]);
++      expect(answers[1]?.data).toEqual({ added: 0 });
++    });
++  });
+ });

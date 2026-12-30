@@ -459,10 +459,10 @@ index 0000000000..6859225234
 +
 +`packages/server/test/crm-stock-reach.test.ts`, the case of the feed: red once in a full run ("expected … to contain" the own line, 192 ms). The feed names a commit only when no older transaction runs in the whole database, so beside other files it could answer nothing yet, and "nothing of the other warehouse" would have held for that reason alone. Proven by holding one transaction open while the file ran: red at the same line. Now the case waits with `waitForHorizonPast`, as `feed/since.test.ts` does (at most 10 s, own limit 15 s, the two values used there); with a transaction held open it waited 2 s and passed, and without one it passes as before. No assertion changed.
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index cbf6c564b7..69e1ed94d5 100644
+index 7a88a489ef..70352e721a 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -2603,6 +2603,12 @@ short form of this subsection.
+@@ -2607,6 +2607,12 @@ short form of this subsection.
    empty, so a tenant without variable roles keeps its number and a change of someone's units reaches
    their answers and their client within 30 s. `withAccess` also passes the primary unit to the store as
    `actorOrgUnitId`.
@@ -475,7 +475,7 @@ index cbf6c564b7..69e1ed94d5 100644
  - Roles per user. `setUserRoles(db, actor, userId, roleIds, { max? })` has no cap of its own; a caller
    passes `max` to refuse more. `members.setRoles` and `members.invite` check the limit `roles.perUser`
    (`ROLES_PER_USER_KEY`, default 200, `rolesPerUserLimit(limits)` in `packages/permissions/src/contract.ts`,
-@@ -3134,6 +3140,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+@@ -3138,6 +3144,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
  | `invoicing` (feature `invoicing.core`, grant `customize`) | `settings.set` (`legalEntityId`, `expectedVersion?`, `patch`; change: writes the members sent, `CONFLICT` `stale_version`; design part 15, 4.6) |
  | `inventory` (feature `inventory.core`) | `warehouses.list` (any member, read: every org unit of kind `warehouse`, archived ones too, with its settings; `legalEntityId` and `version` null until it is set up; design part 16, 4.3) |
  | `inventory` (feature `inventory.core`, grant `customize`) | `warehouses.set` (change: sets a warehouse up, or changes its legal entity, `allowNegative` and address with `expectedVersion`; `VALIDATION` `not_warehouse`, `archived_unit`, `unknown_entity`, `archived_entity`, `warehouse_in_use`, `too_long`, `invalid_value`; `CONFLICT` reason `version`; design part 16, 4.3; once set up, `org.unitSave` refuses another kind for the unit: `kind`, `warehouse_in_use`) |
@@ -483,7 +483,7 @@ index cbf6c564b7..69e1ed94d5 100644
  | `signin` (grant `manageMembers`, lock-exempt; J-3) | `policyGet`, `policyLoosen` (what stays open while the plan does not hold `signin.policy`, for a stored policy holds without it: `policyGet` gives the stored row or the default, `isDefault`, `version` 0 without a row, `editable` (the key is held) and `available`; `policyLoosen` takes the `version` read and `drop`, any of `secondFactor` (optional), `ssoRequired` (nobody), `methods` (the emailed code too) and `limits` (each the longer of the stored and the default one), never makes a value stricter and ends no session, except that company sign-on which served only because the rule relied on it (no `signin.sso`) ends with the part dropped, its sessions too (refused, not deleted), and the emailed code is accepted instead, beside a second factor of their own where it stays required; both `NOT_FOUND` with nothing to read or loosen; it needs a sign-in no older than 15 minutes, a stale version is `CONFLICT`, and a support session must give a `reason` of at most 500 characters, else `VALIDATION` `required` or `too_long` on `reason`; one `commitChange`, audit `signin.policy_set` with `loosened` and the reason, event `signin.policy_loosened`, which has no handler) |
  | `signin` (feature `signin.policy`, grant `manageMembers`) | `policySet` (saves the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: it needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again. T12ES09: `policyGet` and `policySet` also carry `ssoRequired` and `breakGlassUserId` (docs/design/part-12.md 2.20, docs/contracts/tenancy.md §6.5; absent in `policySet`: false and null), `policyGet` `available.ssoRequired`, and `policySet` refuses with `VALIDATION` `sso_unavailable` (no `signin.sso`, active connection or verified domain), `unknown_member`, or `no_method` on `policy.breakGlassUserId` (a break-glass member while `sso` is the only method). While it holds, `mustUseSso` (`packages/server/src/auth/signin-policy.ts`) says of whom: the people of the verified domains, the break-glass member excepted. The session hook refuses them any session without `sso` (`sso_required`), a hand-off is refused with `policy`, and `signin_sessions_sso_required` ends their other sessions, after `policySet` and on the events `sso.domain.verify` and `sso.connection.activated` (`applySsoRequired`)) |
  | `signin` (grant `manageMembers`; T12ES05) | `domainAdd`, `domainCheck`, `domainRemove` (the verified email domains of company sign-on and SCIM, `tenant.sso_domains`, docs/design/part-12.md 2.17: `meta.feature` is `core` and the handler answers `NOT_FOUND` unless the tenant holds `signin.sso` or `signin.scim`; a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`; `domainAdd` gives the TXT record `_vanyre-verify.<domain>` to create, else `VALIDATION` `invalid_domain`, `platform_domain`, `tenant_domain`, `too_many_domains` or `duplicate`; `domainCheck` looks the record up and sets `verifiedAt`; the job `sso.domains.recheck` looks again daily and unverifies a domain whose record was not found for 7 days, with an email to the tenant's admins) |
-@@ -13510,6 +13517,8 @@ A sent value of a system column is dropped (`dropSystem`, like a computed value)
+@@ -13514,6 +13521,8 @@ A sent value of a system column is dropped (`dropSystem`, like a computed value)
  
  Lock order, everywhere: the document (`lockDocument`), then its lines, all in id order, then the company, then the number counter. The store takes the document before a line too. A change that writes several documents locks all of them first, in id order.
  
@@ -492,7 +492,7 @@ index cbf6c564b7..69e1ed94d5 100644
  `countPostedDocuments(tx)` of `@erp/records` counts the posted and reversed documents of a tenant over every document table; `anyPostedDocuments(tx)` says whether there is one. The automatic deletion of an account asks the second (section 13, "Financial documents"). Every deletion writes the documents of all document tables to the ops store before it removes anything (`packages/server-admin/src/lifecycle/documents.ts`, by the registry), and compares their number and versions, and the number of stored files, in the transaction that ends the tenant's writes: unequal, that closing is undone and they are written anew. `RETAINED_ON_DELETION` needs no entry for them. `tenants.delete` tells staff the number and asks them to confirm it.
  
  ### Numbers at posting
-@@ -14677,7 +14686,8 @@ reaction (`docs/HOWTO.md`). `write` is a closed list (`WRITE_ROWS`); only `recor
+@@ -14681,7 +14690,8 @@ reaction (`docs/HOWTO.md`). `write` is a closed list (`WRITE_ROWS`); only `recor
  **Finding and running.**
  
  - `findActions(ctx, { query, limit })` (`find.ts`): at most 10 rows the user passes at the gate now,
@@ -503,10 +503,10 @@ index cbf6c564b7..69e1ed94d5 100644
    `{ ok: true, output, grounds }` or `{ ok: false, code, issues? }`. The codes are those of the
    request path (`TENANT_BUSY` comes from the same `busyRefusal`) and two of its own, `NOT_APPROVED`
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index aaf8e8b23a..118c2e0ad5 100644
+index 8192f267a8..5ae6bc4d88 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18882,3 +18882,35 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -18953,3 +18953,35 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS17: the stock card is never read by `rt_stock_entry_card_idx`: `compileExpr` (`packages/records/src/sql/compile.ts` line 83) writes every comparison as `((...) is true)`, which PostgreSQL cannot match to an index. The target is met without it (p95 265.1 and 257.6 ms of 300), with little room; the orchestrator decided that the step is DONE at that and that `packages/records` is not changed here. The repair needs a step of its own.
  - T16C merge of main 37dc321c4: the platform migration `1605_retained_stock_ledger.sql`, never in `main`, became `4179_retained_stock_ledger.sql`. It and `4172` (TADY) each write the whole list of `retained_archives.kind`: with 1605 a new database lost `stockledger` and an existing one the three kinds of the advertising books. The number is outside the block of part 16 because it has to come after `4172`.
  - T16C merge of main 37dc321c4: `stockledger` has `books: true`, the member TADY brought: the years of its files count from the end of the year after, like those of the posted moves the entries belong to.
