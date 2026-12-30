@@ -546,6 +546,27 @@ describe('who gets the page', () => {
     expect(page.path()).toBe('/login');
   });
 
+  it.each([
+    // With `again` the sign-in page asks nobody whether somebody is signed in.
+    ['stays on the way back to the signup', 'again=1&next=%2Fsignup%3Fcancelled%3D1', true],
+    ['goes on the way to any other page', 'again=1&next=%2Faccount', false],
+    // Its guard finds nobody signed in, which drops what was kept for anybody (`views/root.tsx`).
+    ['goes where the sign-in page asks and nobody is signed in', 'next=%2Fsignup', false],
+  ])('after a new password, what the signup form kept %s', async (_name, search, stays) => {
+    fake.app = true;
+    answers['/api/signin/options'] = offers({ workspace: null });
+    answers['/api/auth/get-session'] = json(200, null);
+    sessionStorage.setItem('signup.asked', '{"offer":"spring","user":"u1"}');
+    const page = await open(`${PAGE}?${search}`);
+    page.queryClient.setQueryData(['tenants'], { tenants: [] });
+    await toSecondView(page);
+    await page.submit();
+    expect(page.path()).toBe('/login');
+    expect(sessionStorage.getItem('signup.asked') !== null).toBe(stays);
+    // What was read for the person before goes in every case.
+    expect(page.queryClient.getQueryData(['tenants'])).toBeUndefined();
+  });
+
   it('a session that ended elsewhere does not take the way back to the workspace away', async () => {
     fake.app = true;
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});

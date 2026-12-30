@@ -28,7 +28,7 @@ import {
 } from './rules';
 import { SignedInAs } from './signed-in-as';
 import { type Resent, TrialCode } from './trial-code';
-import { type Account, mustSignIn, sessionAccount } from './who';
+import { type Account, mustSignIn, onOtherTabs, sessionAccount } from './who';
 
 type Step = 'checking' | 'unreachable' | 'signin' | 'workspace';
 /** What follows the workspace step when there is something to read or confirm first. */
@@ -251,24 +251,39 @@ export function SignupPage({
   }, [enter, router]);
   useEffect(check, [check]);
 
-  // Somebody comes back to this tab, or the browser shows the page again as it was left: when
-  // another user signed in meanwhile, the entries, terms and payment page before are not theirs.
+  /** Asks who is signed in, for what the other tabs tell; `left`: one of them told of a sign-out. */
+  const told = useRef((_left: boolean) => {});
+  // Somebody comes back to this tab, the browser shows the page again as it was left, or another
+  // tab tells of a sign-in or a sign-out: when another user signed in meanwhile, the entries, terms
+  // and payment page before are not theirs.
   useEffect(() => {
-    const look = async () => {
-      if (document.visibilityState !== 'visible' || owner.current === undefined) return;
+    const ask = async (left: boolean) => {
+      if (owner.current === undefined) return;
       question.current += 1;
       const mine = question.current;
       const user = await sessionAccount();
-      if (!user || mine !== question.current) return;
+      if (user === undefined || mine !== question.current) return;
+      if (user === null) {
+        // A session that only ended changes nothing until the next press, which keeps the entries
+        // for its user. A sign-out in another tab is one: as by the button here, nothing stays.
+        if (left) signedOutHere();
+        return;
+      }
       if (user.id !== owner.current) return enter(user);
       // Signed in again in another tab, while this one asks for it: the form is back.
       if (step === 'workspace') return;
       setProblem(null);
       setStep('workspace');
     };
-    const restored = (event: PageTransitionEvent) => {
-      if (event.persisted) void look();
+    const look = () => {
+      if (document.visibilityState === 'visible') void ask(false);
     };
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) look();
+    };
+    // The sign-in step shows nobody, and somebody may be typing there: it waits until it is looked
+    // at again. A tab that is not looked at asks too: it would show the one before when it is.
+    told.current = (left) => void (step === 'workspace' && ask(left));
     document.addEventListener('visibilitychange', look);
     window.addEventListener('pageshow', restored);
     return () => {
@@ -276,6 +291,7 @@ export function SignupPage({
       window.removeEventListener('pageshow', restored);
     };
   });
+  useEffect(() => onOtherTabs((left) => told.current(left)), []);
 
   // The focus follows: to the terms or the message when they appear, back to the button after, and
   // into the form when the visitor signed in on this page.

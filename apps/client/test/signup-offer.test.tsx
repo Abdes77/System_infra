@@ -30,6 +30,8 @@ vi.mock('../src/api', () => ({
   emitAppEvent: stub.emitAppEvent,
   signOut: stub.signOut,
   forgetFetched: () => {},
+  // The other tabs: none here (signup-accounts.test.tsx has them).
+  sessionSignal: async () => ({ onSession: () => () => {} }),
   errorCode: (error: unknown) => (error as { code?: string } | null)?.code,
   needsSecondFactor: (error: unknown) => {
     const { code, data } = (error ?? {}) as { code?: string; data?: { reason?: string } };

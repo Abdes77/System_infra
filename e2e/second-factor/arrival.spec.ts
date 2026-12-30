@@ -122,6 +122,38 @@ test('after signing out nothing is kept for the next person', async ({ page }) =
   expect(await page.evaluate(() => history.state.signinNext)).toBeUndefined();
 });
 
+test('the signup: with an authenticator there and back, and a sign-out in another tab leaves nothing of the form', async ({
+  context,
+}) => {
+  const email = newMember('acme');
+  const tab1 = await context.newPage();
+  const { secret } = await enrolThroughApi(tab1, ACME, email);
+  // The signup has its own sign-in; the second factor is on its page, which leads back.
+  await tab1.goto(`http://${APP}/signup`);
+  const before = messagesTo(email).length;
+  await tab1.getByLabel('Email').fill(email);
+  await tab1.getByRole('button', { name: 'Send code' }).click();
+  await tab1.getByLabel('Code').fill(await emailedCode(email, before));
+  await tab1.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(view(tab1, 'code')).toBeVisible();
+  await expect(tab1).toHaveURL(`http://${APP}${PATH}?next=%2Fsignup`);
+  await enter(tab1, totpCode(secret));
+  await expect(tab1).toHaveURL(/\/signup(\?|$)/);
+  await expect(tab1.getByText(`Signed in as ${email}`)).toBeVisible();
+  await tab1.getByLabel('Workspace name').fill('Acme Ltd');
+
+  // The person signs out in another tab: the form here is not left for the next one.
+  const tab2 = await context.newPage();
+  await tab2.goto(`http://${APP}/`);
+  await expect(owner(tab2)).toHaveText(email);
+  await tab2.getByRole('button', { name: 'Sign out' }).click();
+  await expect(tab2).toHaveURL(`http://${APP}/login`);
+  await expect(tab1.getByLabel('Email')).toBeVisible(TOLD);
+  await expect(tab1.getByLabel('Workspace name')).toHaveCount(0);
+  await expect(tab1.locator('body')).not.toContainText(email);
+  await expect(tab1).toHaveURL(/\/signup(\?|$)/);
+});
+
 test('the platform address opens the workspace and the page it was asked for', async ({ page }) => {
   const email = newMember('acme');
   await page.goto(opens(ACME));

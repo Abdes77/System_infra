@@ -553,6 +553,36 @@ describe('the platform address with `workspace`', () => {
       expect(app.at()).toBe(again('passkey'));
     });
 
+    describe('a workspace whose own sign-in page the browser is not sent to (`src/outgoing.ts`)', () => {
+      // Plain `http`, as this page has it, to a host that is not this machine.
+      const ELSEWHERE = 'acme.example.test';
+      beforeEach(() => {
+        expect(window.location.protocol).toBe('http:');
+        server.workspace = { ...WORKSPACE, host: ELSEWHERE };
+      });
+
+      it('second factor: it did not open, and the picker says so', async () => {
+        server.handoff = [403, 'SIGNIN_REQUIRED', { reason: 'second-factor', secondFactor: true }];
+        const app = await arrive();
+        expect(left()).toEqual([]);
+        expect(app.at()).toBe('/');
+        expect(app.alert()).toBe(en.shell.workspaceOpenFailed);
+        // Nothing waits for a page that never comes: the workspace can be tried again.
+        const again = [...app.host.querySelectorAll('button')].find((b) =>
+          b.textContent?.includes(HOST),
+        );
+        expect(again?.disabled).toBe(false);
+      });
+
+      it("the company's sign-in: the person signs in here for that workspace", async () => {
+        server.handoff = POLICY(['sso']);
+        const app = await arrive();
+        await app.press(en.auth.with.sso);
+        expect(left()).toEqual([]);
+        expect(app.at()).toBe(`/login?next=%2Fp%2F1&workspace=${ELSEWHERE}&again=1`);
+      });
+    });
+
     it.each([
       ['no access', [404, 'NOT_FOUND'], fill(REFUSED.noAccess, { workspace: 'Acme' })],
       ['a failure', [500, 'INTERNAL_SERVER_ERROR'], en.shell.workspaceOpenFailed],
