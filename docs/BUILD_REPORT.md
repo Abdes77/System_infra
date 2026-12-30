@@ -9744,11 +9744,11 @@ Frozen clauses changed: none.
 
 ## Final build, track TUI16
 
-Track TUI16 (30 December 2026) built the screens of the AI chat that tracks T13D and T13B left out: what it is:
+Track TUI16 (30 December 2026) built the screens of the AI chat that tracks T13D and T13B left out. What it is:
 `docs/ARCHITECTURE.md`, "The AI chat on screen (track TUI16)"; operation: `docs/RUNBOOK.md`. No migration, no online
 step, no new feature key in a plan.
 
-**What people get** (with `ai.chat`; the second and third need `ai.history`, the last also `ai.actions`):
+**What people get** (with `ai.chat`; all but the first need `ai.history`, the last also `ai.actions`):
 
 - The page `/chat`, "AI chat" in the user menu, and the same chat in the "Ask" panel.
 - Their own kept conversations: a list, a new one, delete; a plain sentence when one is closed, gone or not kept.
@@ -9779,8 +9779,8 @@ step, no new feature key in a plan.
 (The unit tests without a path are in `packages/blocks/test/chat/`.)
 
 **First load.** No code of the chat is in the first load; its texts are, because the catalog is one file per language
-that everybody loads. KU16c adds 1,151 bytes to `en.json` (gzip) against main at the merge base (the row of
-`docs/KPI_LOG.md` says 1,159: its first number also held the file's name, which gzip stores).
+that everybody loads: the track adds 1,151 bytes to `en.json` (gzip) against main at the merge base (row KU16c of
+`docs/KPI_LOG.md`).
 
 **KPI readings** (`docs/KPI_LOG.md`, `autobuild/kpi.json`; 30 December 2026):
 
@@ -9810,6 +9810,8 @@ K3 and K4 were not run: the track changes nothing in the record store or its que
 - At 320 px only the card has a kept test; the list, record, table and chart have one at 390 px and were looked at by
   hand at 320 px. No real screen reader was used.
 - No live model was asked (`docs/HUMAN_TODO.md`, 12.TUI16-1).
+- A proposal that sets a unit (`orgUnit`) or files cannot be confirmed on the card: the blocks have no names of units,
+  and the card can only count files. The person makes that change on the record.
 - A done workflow start does not link to its run: there is no page of runs yet (TUI04).
 - The chat does not say that an answer rests on a part of the records (`autobuild/FINDINGS.md`, CFR13-F4).
 - K1 is over its 240 s limit and `test:e2e` ran 26 s under its 2,400 s; no limit was raised.

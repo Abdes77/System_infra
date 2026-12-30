@@ -1710,6 +1710,7 @@ What remains:
 - The card is not built (built by track TUI16). Until then nobody sees a proposal or presses Confirm in the product. The card must
   show every value of the part as plain text, with the current value beside it for an update, and send
   only the proposal id.
+  Built since (30 December 2026) and does so: "The AI chat on screen (track TUI16)" below.
 - The model's text can still claim that something was saved. The system text forbids it,
   and the evaluation set proves that such an answer wrote nothing, but only the state of the proposal
   says what happened; the card must show it.

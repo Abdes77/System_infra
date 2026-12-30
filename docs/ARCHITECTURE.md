@@ -16440,14 +16440,15 @@ The screens of sections 28 and 29 are one block, `chat`, and the page `/chat`. T
 | `parts/PlainValue.tsx`, `parts/value-words.ts`, `parts/visible-text.tsx` | a value in words; characters nobody sees; long texts |
 | `parts/ProposalCard.tsx`, `proposal.ts` | the card: what Confirm would do, and whether it says all of it |
 | `decisions.ts`, `useDecisions.ts`, `parts/ProposalButtons.tsx` | a press, how the card stands after it, where the focus goes |
-| `conversation.ts`, `useSaid.ts`, `focus.ts` | error code to catalog key; what is announced |
+| `conversation.ts`, `useSaid.ts`, `focus.ts` | error code to catalog key; what is announced; whether the focus was lost |
 
 **A conversation** is `open`, `full` (from 40 messages on, before the server refuses), `closed` (the person's access
 changed) or `gone` (deleted or expired). `closed` and `gone` show no message and no input, only "New conversation".
 The server's word always wins: nothing is kept on the device, and after a reload the chat starts a new conversation
 (the old ones are in the list). "Try again" sends the same `messageId`, so a question is never asked twice; it is not
-offered after a refusal that would be the same again. When a call answers `HISTORY_UNAVAILABLE` (preview, support
-session, no `ai.history`), the block goes on with `ask`, holds the conversation on screen only and says so.
+offered after a refusal that would be the same again. Without `ai.history`, and in a support session, the runtime gives
+no `converse` and the block asks with `ask` from the start; in a preview the first call answers `HISTORY_UNAVAILABLE`,
+and the block goes on with `ask`. Either way the conversation is held on screen only, and the block says so.
 
 **Parts.** `AnswerParts` draws `text`, `record`, `table`, `chart` and `proposal`; any other kind, and a part that
 throws, says "This part cannot be shown." A made screen of part 46 (TAS5, TAS7) is one more case there, drawn with
@@ -16458,12 +16459,14 @@ before "Show all"); it computes no total.
 
 **Values and records.** `useValueWords` (`parts/value-words.ts`) says a value of any field type, never an id; where
 it has no words it is "Not available". Its answer `exact` is false when the words do not say which value it is (a
-number of files, an unreadable record, "next Friday" as a date). `useRecordTypes` gives the types and fields the person
+number of files, an unreadable record, "next Friday" as a date). An `orgUnit` value has no words yet, so a proposal that
+sets a unit has no Confirm. `useRecordTypes` gives the types and fields the person
 sees, also where no page is open. `useRecordOpener` opens a record at the page that shows its type: in the drawer
 beside the conversation, or in the modal window when the chat is itself in the drawer; the chip's address is the full
 page, for a ctrl-click. Where no page shows the type, the record is not a link. Values in the chat are never links.
 
-**The card.** Confirm is offered only when the proposal is open, the record and the names are read, and the card says
+**The card.** Confirm is offered only when the workspace has `ai.actions`, the proposal is open, the record and the names
+are read, and the card says
 in words everything Confirm would write or start: every value `exact`, the record named, the workflow named. A
 proposed text longer than 300 characters (and a long workflow name) needs "Show all" first. Characters that are not
 seen or turn the direction are named by their code. A field that somebody else changed while the card was open is
@@ -16485,9 +16488,10 @@ only (`useDecisions.ts`); the server decides.
 A `begun` proposal can be confirmed again and not dismissed. When the hour of an open proposal has passed, the
 conversation is read once. While a press is on its way, its conversation cannot be deleted.
 
-**Announced once.** The block has one `role="status"` (`useSaid`): that a question is on its way, the answer (its text,
+**Announced once.** What happens in the conversation is said by one `role="status"` (`useSaid`): that a question is on its way, the answer (its text,
 then "with a table" and so on), the title of an opened conversation, and the result of a decision. No part is a live
-region, and the message list is `aria-live="off"`.
+region, and the message list is `aria-live="off"`. Beside it, a question, a list or a deletion that failed and a
+conversation that ended are `role="alert"`, and the delete question has a status line of its own.
 
 **Where it is.** `/chat` is a route of `apps/client/src/router.tsx` with `apps/client/src/views/chat.tsx`, which holds
 the block under a heading; it is not a page of `screens/`, because those are given no block registry. Its entry "AI
