@@ -14,6 +14,10 @@
 
 **T15I is merged at 37ba2e2da2** (merge commit d30908301b, report `autobuild/reports/T17Omerge3.md`). Its merge 10 deletes 52 files of TUI02 and TUI09 that main has (`autobuild/steps`, `autobuild/failed`); they are back on this branch. T15I is merged again only when it closed something this track uses or is in main; its migrations may still change, so the local databases are made anew after each such merge. No pull request of T17O before T15I is in main.
 
+**After the merge of main that brings T15I, look for deleted files** (review of merge 3, should 1): merge 3 took T15I's 204 run files out (`autobuild/steps`, `reports`, `side`, `handoff`), and git keeps them out without a conflict. Run `git diff --name-only --no-renames --diff-filter=D origin/main HEAD` and bring back with `git checkout origin/main -- <paths>` everything that is not T17O's to delete, before the pull request.
+
+**K1 is measured anew before the track closes:** `autobuild/kpi.json` holds T15I's figure (157 tables); the merged tree has 163.
+
 **What is built next:** fifteen steps are folded into seven, built in this order on top of the three waiting ones: T17OS04 (with 13 and 06), T17OS07a (with 07b), T17OS08 (with 09), T17OS10, T17OS11 (with 12 and 16), T17OS14 (with 15), T17OS17 (with 18). `autobuild/state.json` still lists the folded ids as `todo`; that is harmless. T17OS20 to T17OS22 wait for T15I in main; then their briefs are refreshed.
 
 **Two of T15I's test files change in T17OS04** (agreed by the chain session, 30 December 2026): `packages/config/test/templates/crm-product-upgrade.test.ts` and `packages/server-admin/test/invoicing-upgrade.test.ts` leave our objects out of both versions, by exact key, if they turn red. The conditions stand in the brief. Chain A meets this at the merge.
