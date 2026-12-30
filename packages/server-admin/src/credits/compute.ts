@@ -7,7 +7,7 @@
 // already `applied` or `waived` is never changed. `computed_at` of the month is set only by the
 // last page, after every row still open has been brought to the month's figure and bands.
 import { authDb, type SqlRunner } from '@erp/db';
-import { type StripeClient, stripeClient } from '@erp/server';
+import { FUNDS_INVOICE_KIND, type StripeClient, stripeClient } from '@erp/server';
 import { tenantCustomers } from '../auth/customers.ts';
 import {
   AUTO_AUDIT,
@@ -56,7 +56,10 @@ type FeeResult =
   | { ok: true; feeMinor: number; currency: string; reason: string | null }
   | { ok: false; code: string };
 
-/** Every `paid` invoice of `customer` created in the month (every page of the list). */
+/**
+ * Every `paid` invoice of `customer` created in the month (every page of the list), without those
+ * for advertising money: they are no fee of the subscription (Q41.526).
+ */
 async function paidInvoices(
   stripe: StripeClient,
   customer: string,
@@ -80,7 +83,13 @@ async function paidInvoices(
     startingAfter = last.id;
   }
   // The filter of the list again: only paid invoices of the month count.
-  return out.filter((inv) => inv.status === 'paid' && inv.created >= gte && inv.created < lt);
+  return out.filter(
+    (inv) =>
+      inv.status === 'paid' &&
+      inv.created >= gte &&
+      inv.created < lt &&
+      inv.metadata?.kind !== FUNDS_INVOICE_KIND,
+  );
 }
 
 /** Every line of an invoice: those it carries, and the rest of the list when it has more. */

@@ -33,8 +33,19 @@ export function issuesOf(error: unknown): { path: string; code: string }[] {
   return Array.isArray(data?.issues) ? (data.issues as { path: string; code: string }[]) : [];
 }
 
-const link = new RPCLink({
+/** What a call can say of itself, as its second argument: `{ context: { requestId } }`. */
+export interface CallContext {
+  /**
+   * The id of the request (`x-request-id`); without one the server makes it. A write that books once
+   * for each id is sent again with the id of the press before it.
+   */
+  requestId?: string;
+}
+
+const link = new RPCLink<CallContext>({
   url: () => `${window.location.origin}/api/rpc`,
+  headers: ({ context }) =>
+    context.requestId === undefined ? {} : { 'x-request-id': context.requestId },
   interceptors: [
     async ({ next }) => {
       try {
@@ -47,7 +58,7 @@ const link = new RPCLink({
   ],
 });
 
-export const api: ContractRouterClient<AdminContract> = createORPCClient(link);
+export const api: ContractRouterClient<AdminContract, CallContext> = createORPCClient(link);
 
 // No staff save is kept to be sent by itself later, by then perhaps as somebody else: by default
 // TanStack Query holds a mutation back without a connection. It fails at once and is said.

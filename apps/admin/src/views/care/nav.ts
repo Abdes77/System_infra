@@ -15,6 +15,8 @@ export interface CareNavEntry {
 
 export const careNav: readonly CareNavEntry[] = [
   { to: '/alerts', labelKey: 'alerts.nav', countKey: 'alerts.navOpen', permission: 'fleet.read' },
+  // The switch of part 47 (track TUP5); its page has a route folder of its own.
+  { to: '/personal-switch', labelKey: 'personalSwitch.nav', permission: 'jobs.manage' },
   { to: '/catalogue', labelKey: 'catalogue.nav', permission: 'advertising.read' },
 ];
 
