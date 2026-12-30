@@ -117,3 +117,23 @@ export function placesOf(base: PersonalBase, own: PersonalOwn): ReadonlyMap<stri
   }
   return places;
 }
+
+/** Every id of a base an operation may know, in whatever container, and all that is the user's own. */
+export function knownIds(
+  base: PersonalBase,
+  places: ReadonlyMap<string, Place>,
+  own: PersonalOwn,
+): ReadonlySet<string> {
+  const ids = new Set([...idsOf(own.fields), ...idsOf(own.pages)]);
+  if ('page' in base) ids.add(base.page.root.id);
+  for (const { groupOf } of places.values()) for (const id of groupOf.keys()) ids.add(id);
+  return ids;
+}
+
+/** Whether `key` is the list of a block of the base that has none to arrange now: an empty one, say. */
+export const isClosedList = (base: PersonalBase, key: string): boolean =>
+  'page' in base &&
+  nodesOf(base.page.root).some(
+    ({ id, type }) =>
+      Object.hasOwn(PERSONAL_LISTS, type) && key === `${id}#${PERSONAL_LISTS[type]?.list}`,
+  );

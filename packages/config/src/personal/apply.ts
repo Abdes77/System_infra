@@ -20,7 +20,7 @@ import {
 type Groups = readonly (readonly string[])[];
 
 /** `role` around `placed`: an id not in `placed` goes behind its nearest predecessor there, else first. */
-function around(role: readonly string[], placed: readonly string[]): string[] {
+export function around(role: readonly string[], placed: readonly string[]): string[] {
   const known = new Set(placed);
   const first: string[] = [];
   const behind = new Map(placed.map((id): [string, string[]] => [id, []]));
@@ -61,24 +61,32 @@ export function laidOut(place: Place, entry: PersonalOrder | undefined): string[
   return laid.map((ids, g) => (g === last ? [...leading, ...ids, ...unplaced] : ids));
 }
 
-/**
- * The ids of a container that are drawn: `laidOut` without the hidden ones. Of a list that would
- * fall below its least number the first ones stay; a tab that depends on a feature counts only when
- * every tab does. Own ids that do not fit are left out from the end, never one of the app.
- * `place.groups` itself when there is nothing to do.
- */
-export function shownOf(place: Place, entry: PersonalOrder | undefined): Groups {
-  const { kind, groups, groupOf, own, min, max, groupMax, unsure } = place;
-  if (entry === undefined && (own.size === 0 || kind === 'columns')) return groups;
-  const laid = laidOut(place, entry);
-  const hidden = new Set(entry?.hidden);
-
+/** The ids that count for the least number: a tab that depends on a feature only when every tab does. */
+export function lastingOf({ unsure }: Place, laid: Groups): string[] {
   const all = laid.flat();
   const sure = all.filter((id) => !unsure.has(id));
-  const lasting = sure.length > 0 ? sure : all;
-  let missing = min - lasting.filter((id) => !hidden.has(id)).length;
-  for (const id of lasting) if (missing > 0 && hidden.delete(id)) missing -= 1;
+  return sure.length > 0 ? sure : all;
+}
 
+/** Of the `marked` ids those that are hidden: of a list below its least number the first ones stay. */
+export function hiddenOf(place: Place, laid: Groups, marked: Iterable<string>): Set<string> {
+  const hidden = new Set(marked);
+  const lasting = lastingOf(place, laid);
+  let missing = place.min - lasting.filter((id) => !hidden.has(id)).length;
+  for (const id of lasting) if (missing > 0 && hidden.delete(id)) missing -= 1;
+  return hidden;
+}
+
+/**
+ * The ids of a container that are drawn: `laidOut` without those of `hiddenOf`. Own ids that do not
+ * fit are left out from the end, never one of the app. `place.groups` itself when there is nothing
+ * to do.
+ */
+export function shownOf(place: Place, entry: PersonalOrder | undefined): Groups {
+  const { kind, groups, groupOf, own, max, groupMax } = place;
+  if (entry === undefined && (own.size === 0 || kind === 'columns')) return groups;
+  const laid = laidOut(place, entry);
+  const hidden = hiddenOf(place, laid, entry?.hidden ?? []);
   const shown = laid.map((ids) => ids.filter((id) => !hidden.has(id)));
   const ofApp = (ids: readonly string[]) => ids.filter((id) => groupOf.has(id)).length;
   let room = max - ofApp(shown.flat());

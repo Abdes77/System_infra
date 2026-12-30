@@ -1,8 +1,14 @@
 // The user's own order and hiding over the role's app (docs/design/part-47.md, section 5): the
-// shape that is stored, and the operations a request sends to change it. Types only.
+// shape that is stored, and the operations a request sends to change it.
 import type { ResolvedNavItem, ResolvedPage } from '../contract.ts';
 
-/** Of one container: the ids in the user's order, and those left out. At most 500 each. */
+/** The most ids an `order` and a `hidden` may hold. */
+export const PERSONAL_ORDER_IDS = 500;
+
+/**
+ * Of one container: the ids in the user's order, and those left out (the order of these says
+ * nothing). At most `PERSONAL_ORDER_IDS` each.
+ */
 export interface PersonalOrder {
   order: string[];
   hidden: string[];
