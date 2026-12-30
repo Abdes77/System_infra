@@ -13,7 +13,15 @@ import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapt
 import { findOrCreateUser } from '@erp/server/auth';
 import { seedTenant } from '@erp/server/testing';
 import { expect, vi } from 'vitest';
-import { closedInvoice, draftInvoice, newEntity } from '../../../db/test/documents/support.ts';
+import {
+  closedInvoice,
+  documentWrite,
+  draftInvoice,
+  fullRow,
+  must,
+  newEntity,
+  put,
+} from '../../../db/test/documents/support.ts';
 import type { LifecycleRunner, OperationState } from '../../src/lifecycle/operations.ts';
 import { opsStore } from '../../src/lifecycle/ops-store.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
@@ -196,6 +204,105 @@ export async function plantInvoice(
     return state === 'draft'
       ? { entity, invoice: await draftInvoice(c, tenantId, entity) }
       : { entity, ...(await closedInvoice(c, tenantId, entity, state)) };
+  });
+}
+
+/** Runs `fn` for the tenant as the app does: its role, its row security and the mark of a closing. */
+export async function asApp<T>(tenantId: string, fn: (c: SqlRunner) => Promise<T>): Promise<T> {
+  return withConn('client', 'tenant', async (c) => {
+    await c.query('begin');
+    try {
+      await c.query(`select hosting.enter($1::uuid, 'main', true)`, [tenantId]);
+      const out = await fn(c);
+      await c.query('commit');
+      return out;
+    } catch (error) {
+      await c.query('rollback');
+      throw error;
+    }
+  });
+}
+
+/** A posted document of the tenant that payments can be planted on. */
+export interface PostedDocument {
+  tenantId: string;
+  entity: string;
+  invoice: string;
+}
+
+/** A posted invoice or credit note of a new legal entity, without lines. */
+export async function plantPosted(
+  tenantId: string,
+  kind: 'invoice' | 'credit_note' = 'invoice',
+): Promise<PostedDocument> {
+  return inTenant(tenantId, async (query) => {
+    const c = { query } as SqlRunner;
+    const entity = await newEntity(c, tenantId);
+    await documentWrite(c, true);
+    const row = await fullRow(c, 'rt_invoice', tenantId, {
+      legal_entity_id: entity,
+      kind,
+      status: 'draft',
+      number: `F-${newId()}`,
+    });
+    await put(c, 'rt_invoice', row);
+    await must(c, `update tenant.rt_invoice set status = 'posted' where id = $1::uuid`, [row.id]);
+    await documentWrite(c, false);
+    return { tenantId, entity, invoice: String(row.id) };
+  });
+}
+
+/** What a payment changes on its invoice, the version included (`invoicing.payments.record`). */
+async function raiseInvoice(c: SqlRunner, { tenantId, invoice }: PostedDocument): Promise<void> {
+  await documentWrite(c, true);
+  await must(
+    c,
+    `update tenant.rt_invoice
+        set paid_amount = coalesce(paid_amount, 0) + 1, paid_amount_currency = 'SEK',
+            version = version + 1
+      where tenant_id = $1::uuid and id = $2::uuid`,
+    [tenantId, invoice],
+  );
+  await documentWrite(c, false);
+}
+
+/**
+ * A payment of the document in one transaction with the change of its invoice, as the app writes both;
+ * answers its id. `at` is its `created_at`, default now; `alone` leaves the invoice as it was.
+ */
+export function plantPayment(
+  on: PostedDocument,
+  { at, alone = false }: { at?: string; alone?: boolean } = {},
+): Promise<string> {
+  return asApp(on.tenantId, async (c) => {
+    const id = newId();
+    await c.query(
+      `insert into tenant.invoicing_payments
+         (tenant_id, id, document_id, legal_entity_id, paid_on, amount, currency, method, reference,
+          created_at)
+       values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, '2026-03-20', 12500, 'SEK', 'bank',
+               'ref ' || $2::text, coalesce($5::timestamptz, now()))`,
+      [on.tenantId, id, on.invoice, on.entity, at ?? null],
+    );
+    if (!alone) await raiseInvoice(c, on);
+    return id;
+  });
+}
+
+/** The void of a payment of the document, with the change of its invoice unless `alone`. */
+export function plantVoid(
+  on: PostedDocument,
+  paymentId: string,
+  { alone = false }: { alone?: boolean } = {},
+): Promise<void> {
+  return asApp(on.tenantId, async (c) => {
+    await must(
+      c,
+      `update tenant.invoicing_payments set voided_at = now(), void_reason = 'entered twice'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [on.tenantId, paymentId],
+    );
+    if (!alone) await raiseInvoice(c, on);
   });
 }
 

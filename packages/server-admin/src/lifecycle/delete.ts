@@ -32,7 +32,8 @@
 //            `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in
 //            `platform.retained_archives` (`writeRetainedFile`), kept for the years staff have
 //            set by then (`correctExpiry`); then each table of `RETAINED_ON_DELETION`, whole, the same way
-//            under its own kind. The tenant still takes writes, so the standing of these tables is read
+//            under its own kind, only that the years of books count as those of the posted documents
+//            (`books`, `countedFrom`). The tenant still takes writes, so the standing of these tables is read
 //            before the first row and compared in the transaction that ends the writes (`kept-tables.ts`):
 //            another one undoes the closing, and they are written once more to files of their own
 //            (`-rows-2`, ...; the last pass holds every row), KEPT_ROWS_PASSES times in a row at most,
