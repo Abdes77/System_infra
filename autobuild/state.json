@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-29T23:12:35Z",
   "runner": "01Mqro99JDQmjVuR8Bdjs5Vh",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPSCS03",
+    "phase": "review",
+    "attempt": 1,
+    "base": "3e6f757a7ecb348bc7bb0b299e1f3e535b074170",
+    "issued": false,
+    "issued_at": "2026-12-30T16:24:57Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPSCS01": {
       "status": "done",
@@ -25,7 +34,7 @@
     },
     "TIMPSCS03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPSCS04": {
       "status": "todo",
@@ -74,6 +83,5 @@
     "TIMPSCS10"
   ],
   "watchdog": "trig_01Qadw6WCmjiHeHEJJJ8STwS",
-  "runner_started_at": "2026-12-29T23:12:45Z",
-  "reason": "usage limit of the week: rest until the chain session wakes this track; merge of main between S02 and S03"
+  "runner_started_at": "2026-12-29T23:12:45Z"
 }

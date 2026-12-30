@@ -1,0 +1,28 @@
+{
+ "id": "TIMPSCS03",
+ "what": "verify",
+ "head": "3e6f757a7ecb348bc7bb0b299e1f3e535b074170",
+ "files": {
+  "packages/runtime/src/assistant/files.ts": "55c8728930db9e02fcc7dd81f7cd19f95ec10ca5",
+  "packages/runtime/src/files/send.ts": "8287e8133b39d13f1815f56eb642b3fca36c295d",
+  "packages/runtime/src/index.ts": "d80862f751c494cbf2f93f3b7ce75a28693a9aaf",
+  "packages/runtime/test/files/send.test.ts": "c826998f6466abcb10a7e5510ab73f75fbffc7f1",
+  "packages/ui/src/components/file-drop.tsx": "ae4f992277fd516986b801ca996f7606ba85c2ff",
+  "packages/ui/src/components/step-nav.tsx": "79935dca8370b8d12c79ef2c06580a75083e1d51",
+  "packages/ui/src/index.ts": "bb0e54cf8d85a1dbdae24565a99c55690456683c",
+  "packages/ui/test/file-drop.test.tsx": "ec0d2582c4a4b01dfde29b45338376878d041f7b",
+  "packages/ui/test/step-nav.test.tsx": "66ef4b8d020e90f8ee1d5987b86710090801bc25"
+ },
+ "startedAt": 1798648705315,
+ "seconds": 5386,
+ "exit": 0,
+ "tenants": {
+  "before": 0,
+  "after": 0
+ },
+ "log": ".tmp/timpsc-TIMPSCS03-verify.log",
+ "changedDuring": [],
+ "tests": 172532,
+ "success": true,
+ "failed": []
+}

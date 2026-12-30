@@ -26,6 +26,9 @@ export { onFeed, useFeedSubject } from './data/index.ts';
 export * from './device/index.ts';
 /** Files for the assistant (`prepareFile`, `sendFile`); their code is loaded only when used. */
 export const loadAssistantFiles = () => import('./assistant/files.ts');
+/** A file's hash and its way to the store (`sha256Hex`, `putFile`); loaded only when used. */
+export const loadFileSending = () => import('./files/send.ts');
+export type { PutFileOptions, SendError, SendErrorCode } from './files/send.ts';
 export { navIcon } from './nav/icons.ts';
 export {
   type LandingOptions,

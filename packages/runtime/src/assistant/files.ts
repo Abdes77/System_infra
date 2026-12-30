@@ -8,6 +8,7 @@
 // upload check takes only UTF-8. Every other file goes as it is.
 import type { TenantContract } from '@erp/api-contract';
 import type { ContractRouterClient } from '@orpc/contract';
+import { putFile, SendError, sha256Hex } from '../files/send.ts';
 
 type Client = ContractRouterClient<TenantContract>;
 
@@ -134,11 +135,6 @@ function asUtf8(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(new TextDecoder(encoding).decode(bytes));
 }
 
-async function sha256Hex(blob: Blob): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 /** The file as it will be uploaded; `FileNotPreparedError` when it cannot be. */
 export async function prepareFile(file: File): Promise<PreparedFile> {
   const extension = extensionOf(file.name);
@@ -181,13 +177,12 @@ export async function sendFile(
     contentType,
     sha256,
   });
-  const response = await fetch(upload.url, {
-    method: upload.method,
-    headers: upload.headers,
-    body: blob,
-  });
-  // The link is a key to the upload: it stays out of the message.
-  if (!response.ok) throw new Error(`The upload was refused (${response.status})`);
+  try {
+    await putFile({ ...upload, body: blob });
+  } catch (error) {
+    // A request that failed keeps the browser's own error, as every other step here.
+    throw (error instanceof SendError && error.cause) || error;
+  }
   await client.files.uploadComplete({ fileId });
   const status = await client.assistantFiles.add({ fileId });
   return { fileId, ...status };
