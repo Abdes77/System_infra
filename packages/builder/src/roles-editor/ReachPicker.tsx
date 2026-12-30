@@ -308,7 +308,7 @@ export function ReachPicker({
   const linkIds = making?.kind !== 'linked' && reach.kind === 'linked' ? reach.fieldIds : [];
   const gone = linkIds.filter((id) => !type.linkFields.some((f) => f.id === id));
   const portalNot =
-    portal && stored.when !== undefined
+    portal && stored.allow !== false && stored.when !== undefined
       ? reachAllBy(treeOf(stored.when), words.wordVariables).portal
       : false;
 
@@ -397,7 +397,6 @@ export function ReachPicker({
         <div>
           <Button
             type="button"
-            size="sm"
             variant="outline"
             onClick={() => {
               focusNext.current = '[data-slot="role-kept"] button';
@@ -577,7 +576,7 @@ function KeptRule({
       </p>
       {locked ? null : (
         <div>
-          <Button type="button" size="sm" variant="outline" onClick={onReplace}>
+          <Button type="button" variant="outline" onClick={onReplace}>
             {t('roles.reach.replace')}
           </Button>
         </div>

@@ -23,6 +23,7 @@ import { ErrorList, selectClass } from '../forms/parts.tsx';
 import { fromLines } from './model.ts';
 import type {
   ConditionField,
+  ConditionIds,
   ConditionLookups,
   ConditionNames,
   ConditionVariable,
@@ -253,23 +254,35 @@ export function ConditionLines({
   const query = useMemo(() => prepareRuleGroup(lines as unknown as RuleGroupType), [lines]);
 
   // The names the chosen ids have.
-  const fieldNames: ConditionNames['fields'] = Object.fromEntries(
-    fields.map((f) => [
-      f.id,
-      {
-        name: nameOfField(f),
-        type: f.type,
-        ...(f.targetTypeId === undefined ? {} : { targetTypeId: f.targetTypeId }),
-        options: Object.fromEntries(
-          (f.options ?? []).map((o) => [o.id, (o.label && pickText(o.label, lang)) || o.id]),
-        ),
-      },
-    ]),
+  const fieldNames: ConditionNames['fields'] = useMemo(
+    () =>
+      Object.fromEntries(
+        fields.map((f) => [
+          f.id,
+          {
+            name: nameOfField(f),
+            type: f.type,
+            ...(f.targetTypeId === undefined ? {} : { targetTypeId: f.targetTypeId }),
+            options: Object.fromEntries(
+              (f.options ?? []).map((o) => [o.id, (o.label && pickText(o.label, lang)) || o.id]),
+            ),
+          },
+        ]),
+      ),
+    [fields, nameOfField, lang],
   );
-  const ids = idsIn(wordsOfLines(lines), fieldNames);
+  // The same object as long as the same ids are chosen: what the lines are given hangs on it.
+  const idsText = JSON.stringify(idsIn(wordsOfLines(lines), fieldNames));
+  const ids = useMemo(() => JSON.parse(idsText) as ConditionIds, [idsText]);
   const people = useLoaded(ids.people, lookups.people?.names);
-  const typeOf = new Map(
-    Object.entries(ids.records).flatMap(([type, list]) => list.map((id) => [id, type] as const)),
+  const typeOf = useMemo(
+    () =>
+      new Map(
+        Object.entries(ids.records).flatMap(([type, list]) =>
+          list.map((id) => [id, type] as const),
+        ),
+      ),
+    [ids],
   );
   const recordLabels = lookups.recordLabels;
   const records = useLoaded(
@@ -292,54 +305,73 @@ export function ConditionLines({
   // A remove button says what its line shows: a name that is still loading, or that nobody here can
   // look up, does not make a person or a unit "not here any more".
   const nameOf = useNameOf();
-  const known = (map: Readonly<Record<string, string>> | undefined, id: string) =>
-    (map && Object.hasOwn(map, id) ? map[id] : undefined) ?? t('condition.gone.value');
-  const names: ConditionNames = {
-    fields: fieldNames,
-    variables: Object.fromEntries(variables.map((v) => [v.name, v.label])),
-    units: Object.fromEntries(
-      lookups.units
-        ? lookups.units.map((u) => [u.id, u.label])
-        : ids.units.map((id) => [id, known(options.names?.units, id)]),
-    ),
-    people: Object.fromEntries(
-      ids.people.map((id) => [
-        id,
-        lookups.people ? nameOf(people, id, 'person') : known(options.names?.people, id),
-      ]),
-    ),
-    records: recordLabels
-      ? Object.fromEntries([...typeOf.keys()].map((id) => [id, nameOf(records, id, 'record')]))
-      : (options.names?.records ?? {}),
-  };
-  const context: Context = {
-    fields: byId,
+  const names: ConditionNames = useMemo(() => {
+    const known = (map: Readonly<Record<string, string>> | undefined, id: string) =>
+      (map && Object.hasOwn(map, id) ? map[id] : undefined) ?? t('condition.gone.value');
+    return {
+      fields: fieldNames,
+      variables: Object.fromEntries(variables.map((v) => [v.name, v.label])),
+      units: Object.fromEntries(
+        lookups.units
+          ? lookups.units.map((u) => [u.id, u.label])
+          : ids.units.map((id) => [id, known(options.names?.units, id)]),
+      ),
+      people: Object.fromEntries(
+        ids.people.map((id) => [
+          id,
+          lookups.people ? nameOf(people, id, 'person') : known(options.names?.people, id),
+        ]),
+      ),
+      records: recordLabels
+        ? Object.fromEntries([...typeOf.keys()].map((id) => [id, nameOf(records, id, 'record')]))
+        : (options.names?.records ?? {}),
+    };
+  }, [
+    fieldNames,
     variables,
     lookups,
+    ids,
+    options,
     people,
     records,
-    removeLabel(line) {
-      const done = fromLines({ combinator: 'and', rules: [line] }, fields, variables, lang);
-      if (done.status !== 'complete') {
-        const field = byId.get(line.field);
-        return t('condition.removeOpen', {
-          field: field ? nameOfField(field) : t('condition.gone.field'),
-        });
-      }
-      // The literals in their stored form: an amount, a number, a whole instant.
-      const root = done.value.root as unknown as { op: string; right?: unknown; arg?: unknown };
-      const node = root.op === 'not' ? (root.arg as typeof root) : root;
-      const item: WordsNode = {
-        kind: 'line',
-        field: line.field,
-        op: node.op,
-        values: node.right === undefined ? [] : ([node.right].flat() as WordsValue[]),
-      };
-      const shown: WordsNode = root.op === 'not' ? { kind: 'not', item } : item;
-      const what = sentenceOf(shown, names, (key, values) => String(t(key, values ?? {})), lang);
-      return t('condition.remove', { what });
-    },
-  };
+    recordLabels,
+    typeOf,
+    nameOf,
+    t,
+  ]);
+  // The library draws a line again when it is given anything new, and a condition may have a hundred
+  // lines: what they share (this, the buttons' callbacks, the texts) is new only when it changed.
+  const context: Context = useMemo(
+    () => ({
+      fields: byId,
+      variables,
+      lookups,
+      people,
+      records,
+      removeLabel(line) {
+        const done = fromLines({ combinator: 'and', rules: [line] }, fields, variables, lang);
+        if (done.status !== 'complete') {
+          const field = byId.get(line.field);
+          return t('condition.removeOpen', {
+            field: field ? nameOfField(field) : t('condition.gone.field'),
+          });
+        }
+        // The literals in their stored form: an amount, a number, a whole instant.
+        const root = done.value.root as unknown as { op: string; right?: unknown; arg?: unknown };
+        const node = root.op === 'not' ? (root.arg as typeof root) : root;
+        const item: WordsNode = {
+          kind: 'line',
+          field: line.field,
+          op: node.op,
+          values: node.right === undefined ? [] : ([node.right].flat() as WordsValue[]),
+        };
+        const shown: WordsNode = root.op === 'not' ? { kind: 'not', item } : item;
+        const what = sentenceOf(shown, names, (key, values) => String(t(key, values ?? {})), lang);
+        return t('condition.remove', { what });
+      },
+    }),
+    [byId, fields, variables, lookups, people, records, names, nameOfField, lang, t],
+  );
 
   // Where the focus goes after a line or a group was added or removed.
   const root = useRef<HTMLDivElement>(null);
@@ -357,22 +389,46 @@ export function ConditionLines({
         : undefined);
     target?.focus();
   }, [query]);
-  const adding = (parent: number[], all: RuleGroupType) => {
-    const group = findPath(parent, all) as RuleGroupType | null;
-    focus.current = { path: [...parent, group?.rules.length ?? 0], removed: false };
-  };
+  const latest = useRef(onLines);
+  latest.current = onLines;
+  const changes = useMemo(() => {
+    const adding = (_what: unknown, parent: number[], all: RuleGroupType) => {
+      const group = findPath(parent, all) as RuleGroupType | null;
+      focus.current = { path: [...parent, group?.rules.length ?? 0], removed: false };
+      return true;
+    };
+    return {
+      onAddRule: adding,
+      onAddGroup: adding,
+      onRemove: (_what: unknown, path: number[]) => {
+        focus.current = { path, removed: true };
+        return true;
+      },
+      onQueryChange: (next: RuleGroupType) =>
+        latest.current(tidy(next as unknown as Lines, variables)),
+    };
+  }, [variables]);
 
-  const translations = {
-    addRule: { label: tr('list.editor.addRule'), title: tr('list.editor.addRule') },
-    addGroup: { label: tr('list.editor.addGroup'), title: tr('list.editor.addGroup') },
-    removeRule: { label: '×', title: tr('list.editor.removeRule') },
-    removeGroup: { label: '×', title: tr('list.editor.removeGroup') },
-    fields: { title: tr('list.editor.fields') },
-    operators: { title: tr('list.editor.operators') },
-    value: { title: tr('list.editor.value') },
-    combinators: { title: tr('list.editor.combinators') },
-    notToggle: { label: tr('list.editor.not'), title: tr('list.editor.not') },
-  };
+  const words = useMemo(
+    () => ({
+      combinators: [
+        { name: 'and', value: 'and', label: tr('list.editor.and') },
+        { name: 'or', value: 'or', label: tr('list.editor.or') },
+      ],
+      translations: {
+        addRule: { label: tr('list.editor.addRule'), title: tr('list.editor.addRule') },
+        addGroup: { label: tr('list.editor.addGroup'), title: tr('list.editor.addGroup') },
+        removeRule: { label: '×', title: tr('list.editor.removeRule') },
+        removeGroup: { label: '×', title: tr('list.editor.removeGroup') },
+        fields: { title: tr('list.editor.fields') },
+        operators: { title: tr('list.editor.operators') },
+        value: { title: tr('list.editor.value') },
+        combinators: { title: tr('list.editor.combinators') },
+        notToggle: { label: tr('list.editor.not'), title: tr('list.editor.not') },
+      },
+    }),
+    [tr],
+  );
 
   return (
     <div
@@ -389,24 +445,8 @@ export function ConditionLines({
         showNotToggle
         controlElements={CONTROLS}
         controlClassnames={CLASSES}
-        combinators={[
-          { name: 'and', value: 'and', label: tr('list.editor.and') },
-          { name: 'or', value: 'or', label: tr('list.editor.or') },
-        ]}
-        translations={translations}
-        onAddRule={(_rule, parent, all) => {
-          adding(parent, all);
-          return true;
-        }}
-        onAddGroup={(_group, parent, all) => {
-          adding(parent, all);
-          return true;
-        }}
-        onRemove={(_what, path) => {
-          focus.current = { path, removed: true };
-          return true;
-        }}
-        onQueryChange={(next) => onLines(tidy(next as unknown as Lines, variables))}
+        {...words}
+        {...changes}
       />
       {moneyWithTwoReadings(lines, fields, lang) ? (
         <ErrorList errors={[tr('field.twoReadings', { sign: decimalSign(lang) })]} />

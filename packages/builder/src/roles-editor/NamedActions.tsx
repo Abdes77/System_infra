@@ -60,7 +60,6 @@ export function NamedActions({ type, rules, keys, onRules, ...picker }: NamedAct
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
-          size="sm"
           variant="outline"
           aria-expanded={shows}
           aria-describedby={exporting ? said : undefined}

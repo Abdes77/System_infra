@@ -250,8 +250,9 @@ export interface Opened {
 }
 
 /**
- * What the role sees or writes with `after` and not with `before`, in every record type it reads.
- * A field it only may write again is named for a type it may create or change records of.
+ * What the role sees or writes with `after` and not with `before`, in every record type. A field it
+ * only may write again is named for a type it may create or change records of; where it does not read
+ * the type, that is also a field that was hidden, since nobody writes a hidden one.
  */
 export function openedBy(
   schema: SchemaView,
@@ -268,9 +269,11 @@ export function openedBy(
   const out: Opened = { seen: [], writable: [] };
   for (const type of schema.types) {
     const [a, b] = [own(was, type.id), own(is, type.id)];
-    if (!a?.read.allow || !b?.read.allow) continue;
+    if (!a || !b) continue;
+    const reads = a.read.allow && b.read.allow;
     const rule = own(after.rules, type.id);
     const writes = rule?.create?.allow === true || rule?.update?.allow === true;
+    if (!reads && !writes) continue;
     const sets = [a.hidden, b.hidden, a.readonly, b.readonly].map((list) => new Set(list));
     const [hid, hides, locked, locks] = sets as [
       Set<string>,
@@ -281,8 +284,10 @@ export function openedBy(
     for (const field of type.fields) {
       if (hides.has(field.id)) continue;
       const where = { typeId: type.id, fieldId: field.id };
-      if (hid.has(field.id)) out.seen.push(where);
-      else if (writes && locked.has(field.id) && !locks.has(field.id)) out.writable.push(where);
+      const closed = locked.has(field.id) || hid.has(field.id);
+      const open = !locks.has(field.id) && field.computed === undefined;
+      if (reads && hid.has(field.id)) out.seen.push(where);
+      else if (writes && closed && open) out.writable.push(where);
     }
   }
   return out;

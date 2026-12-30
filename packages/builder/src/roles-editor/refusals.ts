@@ -2,7 +2,7 @@
 // role (`objects.<role id>`) becomes a sentence under that role's name. A role is known by its id,
 // never by the code, because fields and formulas are refused with some of the same codes; those
 // issues keep the words of `publishIssueText`. Pure.
-import type { DraftIssue } from '../source.ts';
+import type { BuilderApi, DraftIssue } from '../source.ts';
 import { describeError, publishIssueText } from '../store.ts';
 
 type Translate = (key: string, values?: Record<string, string>) => string;
@@ -64,19 +64,46 @@ export function refusedRoles(
   return { roles, rest };
 }
 
+/** How long the names of the published version are waited for: the refusal is said without them. */
+export const PUBLISHED_WAIT_MS = 10_000;
+
+type PublishedRoles = Awaited<
+  ReturnType<NonNullable<BuilderApi['config']>['resolved']>
+>['config']['roles'];
+
 /**
- * The sentences for a missing key at an object nobody can name, by the key. Both keys govern a part
- * of roles and of fields, so without the object nothing tells which of the two it is.
+ * The roles of the published version, for their names: a role that was removed in the draft has its
+ * name only there. None when there is no answer, or none in time.
  */
-const NAMELESS: Readonly<Record<string, string>> = {
-  'access.rules': 'roles.refused.nameless_rules',
-  [TAGS_KEY]: 'roles.refused.nameless_tags',
+export async function publishedRoles(api: BuilderApi): Promise<PublishedRoles> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(resolve, PUBLISHED_WAIT_MS, undefined);
+  });
+  try {
+    return (await Promise.race([api.config?.resolved(), late]))?.config.roles ?? [];
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The sentences for a missing key at an object that is no role, by the key: with its name, and
+ * without where nobody can name it. Both keys govern a part of roles and of fields, so without the
+ * object nothing tells which of the two it is.
+ */
+const MISSING_KEY: Readonly<Record<string, string>> = {
+  'access.rules': 'rules',
+  [TAGS_KEY]: 'tags',
 };
 
 /**
  * The issues beside those of roles as one line, null without any: what `describeError` says of
- * them. An object nobody here can name (a rollback brings back one that is gone from the draft and
- * from the published version) is said without its id where there is a sentence for the issue.
+ * them. A missing key is said in a sentence with the object's name. An object nobody here can name
+ * (a rollback brings back one that is gone from the draft and from the published version) is said
+ * without its id where there is a sentence for the issue.
  */
 export function otherRefusals(
   message: string,
@@ -89,11 +116,18 @@ export function otherRefusals(
   const bare = new Set<string>();
   const named = rest.filter((issue) => {
     const id = issueObject(issue);
-    const nameless = id !== undefined && objectName(id) === undefined;
-    const missing = issue.code === 'feature_off' ? NAMELESS[String(issue.message)] : undefined;
-    const text = nameless ? (missing ? t(missing) : textOf(issue)) : undefined;
+    if (id === undefined) return true;
+    const name = objectName(id);
+    const missing = issue.code === 'feature_off' ? MISSING_KEY[String(issue.message)] : undefined;
+    const text = missing
+      ? name === undefined
+        ? t(`roles.refused.nameless_${missing}`)
+        : t(`roles.refused.named_${missing}`, { name })
+      : name === undefined
+        ? textOf(issue)
+        : undefined;
     // `publishIssueText` puts the id where a field has no name.
-    if (text === undefined || (id !== undefined && text.includes(id))) return true;
+    if (text === undefined || text.includes(id)) return true;
     bare.add(text);
     return false;
   });

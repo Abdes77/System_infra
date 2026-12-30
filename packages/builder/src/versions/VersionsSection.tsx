@@ -16,7 +16,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { canPublish } from '../access.ts';
 import { useBuilder } from '../context.tsx';
 import { rolesOf } from '../roles-editor/model.ts';
-import { otherRefusals, type RefusedRole, refusedRoles } from '../roles-editor/refusals.ts';
+import {
+  otherRefusals,
+  publishedRoles,
+  type RefusedRole,
+  refusedRoles,
+} from '../roles-editor/refusals.ts';
 import type { VersionEntry } from '../source.ts';
 import { describeError, objectName, refusalIssues } from '../store.ts';
 
@@ -28,6 +33,8 @@ export function VersionsSection() {
   // Rolling back needs `config.publish`; without it the history is only read.
   const mayRollBack = store.state ? canPublish(store.state.grants) : false;
   const [versions, setVersions] = useState<VersionEntry[] | null>(null);
+  /** Why the list could not be read, and why a rollback was refused. */
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The roles a rollback was refused for. */
   const [refused, setRefused] = useState<readonly RefusedRole[]>([]);
@@ -42,10 +49,11 @@ export function VersionsSection() {
     if (!source.versions) return;
     try {
       setVersions(await source.versions());
+      setLoadError(null);
       setError(null);
       setRefused([]);
     } catch (e) {
-      setError(describeError(e));
+      setLoadError(describeError(e));
     }
   }, [source]);
 
@@ -70,10 +78,15 @@ export function VersionsSection() {
       timeZone: 'UTC',
     }).format(new Date(iso));
 
-  /** Opens the question for a version, or closes it (null). What was typed goes with the form. */
+  /**
+   * Opens the question for a version, or closes it (null). What was typed goes with the form, and so
+   * does what was said of the version before.
+   */
   function choose(version: number | null) {
     setChoice(version);
     setNote('');
+    setError(null);
+    setRefused([]);
   }
 
   /**
@@ -87,8 +100,7 @@ export function VersionsSection() {
       rolesOf(store.objects).map((r) => [r.id, text(r.body.name, lang) || r.key]),
     );
     if (issues.length > 0) {
-      const published = await Promise.resolve(api.config?.resolved()).catch(() => undefined);
-      for (const r of published?.config.roles ?? []) names.set(r.id, text(r.name, lang) || r.key);
+      for (const r of await publishedRoles(api)) names.set(r.id, text(r.name, lang) || r.key);
     }
     const say = (key: string, values?: Record<string, string>) => t(key, { ...values });
     const { roles, rest } = refusedRoles(issues, say, (id) => names.get(id));
@@ -105,8 +117,6 @@ export function VersionsSection() {
     try {
       await store.flush();
       await source.rollback(toVersion, note.trim() === '' ? undefined : note.trim());
-      setError(null);
-      setRefused([]);
       setDone(toVersion);
       choose(null);
       await store.reload();
@@ -122,9 +132,9 @@ export function VersionsSection() {
     <div data-slot="versions" className="flex flex-col gap-3">
       <h2 className="m-0 text-lg font-semibold">{t('versions.title')}</h2>
       <p className="m-0 text-sm text-muted-foreground">{t('versions.hint')}</p>
-      {error ? (
+      {(error ?? loadError) ? (
         <p role="alert" data-slot="versions-error" className="text-sm text-destructive">
-          {error}
+          {error ?? loadError}
         </p>
       ) : null}
       {refused.length > 0 ? (

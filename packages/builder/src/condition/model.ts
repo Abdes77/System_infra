@@ -317,7 +317,10 @@ export function toLines(
   return back.status === 'complete' && same(back.value, expr) ? lines : null;
 }
 
-/** The same lines with every amount that can be read in `from` written as `to` writes it. */
+/**
+ * The same lines with every amount that can be read in `from` written as `to` writes it: the same
+ * object where no amount is written otherwise, so nothing is drawn again for it.
+ */
 export function linesIn(
   lines: Lines,
   fields: readonly ConditionField[],
@@ -329,18 +332,23 @@ export function linesIn(
     (f) => f.id,
   );
   const written = (field: ConditionField, raw: unknown): unknown => {
-    if (Array.isArray(raw)) return raw.map((entry) => written(field, entry));
+    if (Array.isArray(raw)) {
+      const entries = raw.map((entry) => written(field, entry));
+      return entries.some((entry, i) => entry !== raw[i]) ? entries : raw;
+    }
     const value = typeof raw === 'string' ? literal(field, raw, from) : undefined;
     return value === undefined ? raw : rawOf(ruleField(field), value, to);
   };
-  return {
-    ...lines,
-    rules: lines.rules.map((rule) => {
-      if ('rules' in rule) return linesIn(rule, fields, from, to);
+  const group = (old: Lines): Lines => {
+    const rules = old.rules.map((rule) => {
+      if ('rules' in rule) return group(rule);
       const field = money.get(rule.field);
-      return field ? { ...rule, value: written(field, rule.value) } : rule;
-    }),
+      const value = field ? written(field, rule.value) : rule.value;
+      return value === rule.value ? rule : { ...rule, value };
+    });
+    return rules.some((rule, i) => rule !== old.rules[i]) ? { ...old, rules } : old;
   };
+  return group(lines);
 }
 
 // ---------- the variables of a role condition ----------

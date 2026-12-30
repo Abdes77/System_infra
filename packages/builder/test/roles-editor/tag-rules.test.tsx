@@ -2,10 +2,11 @@
 // each field is in the end and why, the fields a looser rule opens, the most rules, and the keys.
 import { type RoleBody, TAG_RULES_MAX } from '@erp/config';
 import { act } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { TagRules } from '../../src/roles-editor/TagRules.tsx';
 import { EMAIL, MINIMUM, PHONE, QUANTITY, TYPE_ID } from '../condition/cases.ts';
 import { byText } from '../condition/kit.tsx';
-import { click, type Mounted, setValue } from '../forms/helpers.tsx';
+import { click, type Mounted, mount, setValue } from '../forms/helpers.tsx';
 import {
   dealBox,
   expand,
@@ -321,4 +322,41 @@ it('a role that is left and opened again shows no question of before', async () 
   await act(async () => roleButton(host, 'sales').click());
   await openRuleRole(host);
   expect(host.querySelector('[data-slot="role-tag-opens"]')).toBeNull();
+});
+
+it('asks before a looser rule also where the fields of the draft cannot be read', async () => {
+  const onBody = vi.fn();
+  const body: RoleBody = {
+    name: { en: 'Role' },
+    grants: {},
+    rules: {},
+    tagRules: { secret: 'hidden' },
+  };
+  view = mount();
+  const { host } = view;
+  await view.render(
+    <TagRules
+      roleId="r"
+      body={body}
+      tags={[]}
+      schema={undefined}
+      names={{ field: (id) => id, type: (id) => id }}
+      editable
+      onBody={onBody}
+    />,
+  );
+  const secret = 'Tag Secret in every record type';
+  for (const looser of ['readonly', '']) {
+    await setValue(select(host, secret), looser);
+    expect(host.querySelector('[data-slot="role-tag-opens"] [role="alert"]')?.textContent).toBe(
+      'The role may see or change more fields with this. We cannot tell which ones, because the fields of this draft cannot be read.',
+    );
+    expect(onBody).not.toHaveBeenCalled();
+  }
+  await click(byText(host, 'Change the rule'));
+  expect(onBody).toHaveBeenLastCalledWith({ name: { en: 'Role' }, grants: {}, rules: {} });
+  // A stricter one takes nothing back: nothing is asked.
+  await setValue(select(host, WHOLE), 'hidden');
+  expect(host.querySelector('[data-slot="role-tag-opens"]')).toBeNull();
+  expect(onBody).toHaveBeenCalledTimes(2);
 });

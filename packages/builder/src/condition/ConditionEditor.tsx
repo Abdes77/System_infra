@@ -93,7 +93,7 @@ export function ConditionEditor({
     // Another language: the amounts are written with its decimal sign. A text that stays as it was
     // typed may be readable now, or no longer; the caller hears of that.
     const lines = linesIn(view.lines, fields, before.lang, lang);
-    setView({ kind: 'lines', lines });
+    if (lines !== view.lines) setView({ kind: 'lines', lines });
     const { change } = read(lines);
     const was = fromLines(view.lines, fields, variables, before.lang);
     if (keyOfChange(change) !== keyOfChange(was)) emit(change);

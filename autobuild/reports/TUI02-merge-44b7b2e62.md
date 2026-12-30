@@ -6,7 +6,7 @@ Merge of main 44b7b2e62c (bundles 15 and 16, TUP5, TPO11, TIP10) into `claude/fi
 
 - `packages/config/src/{feature-keys,features}.ts`, `packages/api-contract/test/contract.test.ts`: main's four `personal.*` keys, then `access.tags`, the last key and off.
 - `packages/server/src/testing.ts` (comment), `packages/server/test/billing/support.ts`: main made the list of the helper plan a constant, `PLAN_FEATURES`; `access.tags` is left out there now.
-- `docs/contracts/configuration.md`: joined by git, different clauses (main §5.14; the track §2.3, §2.8, §7.3, §7.15). `tools/contract-frozen.json` has the hash of the joined file, `docs/DECISIONS.md` its `merge of` line. The track's merge line of 5067f0a71 is a change record now, because a merge line of main names the same parent and a hash can be one once (docs/HOWTO.md, item 3).
+- `docs/contracts/configuration.md`: joined by git, different clauses (main §5.14; the track §2.3, §2.8, §7.15): the joined file differs from main's in exactly these three. `tools/contract-frozen.json` has the hash of the joined file, `docs/DECISIONS.md` its `merge of` line. The track's merge line of 5067f0a71 is a change record now, because a merge line of main names the same parent and a hash can be one once (docs/HOWTO.md, item 3).
 - `docs/DECISIONS.md`, `autobuild/FINDINGS.md`: both sides, main's first.
 
 **Silent joins:** none found. Every file only one side changed is that side's, byte for byte (compared by blob); `plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md` were the track's after the merge; the catalog was compared text by text (7,567, none lost); `i18n:test-language` and `api:openapi` change nothing.

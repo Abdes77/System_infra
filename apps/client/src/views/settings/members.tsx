@@ -311,6 +311,24 @@ export function MembersPage() {
   };
   const data = listing.data;
 
+  /**
+   * Opens the dialog that changes roles. While roles of this person are being saved it is the dialog
+   * it was: the listing shows the new roles in advance, and the server may still refuse them.
+   */
+  function openRoles(member: Member) {
+    setNotice(null);
+    setEditRefused(NOT_REFUSED);
+    const saving = setRoles.isPending ? setRoles.variables : undefined;
+    if (saving?.userId === member.userId) {
+      setEditing(saving.from);
+      setEditRoles(saving.roleIds);
+      return;
+    }
+    // An object of its own: it stands for this opening of the dialog.
+    setEditing({ ...member });
+    setEditRoles(member.roleIds);
+  }
+
   function submitInvite(event: FormEvent) {
     event.preventDefault();
     if (invite.isPending) return;
@@ -382,6 +400,8 @@ export function MembersPage() {
             type="email"
             autoComplete="off"
             required
+            // While it sends nothing is taken in: the answer empties the form.
+            readOnly={invite.isPending}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
@@ -393,6 +413,7 @@ export function MembersPage() {
             roles={roles}
             value={inviteRoles}
             refused={inviteRefused}
+            disabled={invite.isPending}
             onChange={(next, changed) => {
               setInviteRoles(next);
               setInviteRefused((said) => afterChoice(said, changed));
@@ -449,13 +470,7 @@ export function MembersPage() {
                           type="button"
                           size="sm"
                           variant="outline"
-                          onClick={() => {
-                            setNotice(null);
-                            // An object of its own: it stands for this opening of the dialog.
-                            setEditing({ ...m });
-                            setEditRoles(m.roleIds);
-                            setEditRefused(NOT_REFUSED);
-                          }}
+                          onClick={() => openRoles(m)}
                         >
                           {t('members.changeRoles')}
                         </Button>

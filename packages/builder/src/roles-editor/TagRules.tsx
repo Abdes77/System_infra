@@ -45,7 +45,12 @@ export interface TagRulesProps {
   onBody(body: RoleBody): void;
 }
 
-type Question = { body: RoleBody; tag: string; next: RoleBody; opened: Opened };
+/** `opened` is undefined where the draft's schema cannot be read: nobody can say which fields. */
+type Question = { body: RoleBody; tag: string; next: RoleBody; opened: Opened | undefined };
+
+/** How much a rule takes away. */
+const STRICT: Readonly<Record<FieldAccess, number>> = { readonly: 1, hidden: 2 };
+const strictness = (access: FieldAccess | undefined) => (access === undefined ? 0 : STRICT[access]);
 
 export function TagRules(props: TagRulesProps) {
   const { type, roleId, body, tags, schema, names, editable, onBody } = props;
@@ -110,8 +115,11 @@ export function TagRules(props: TagRulesProps) {
       return;
     }
     const next = withTagRule(body, type?.id, tag, access);
-    const opened = schema ? openedBy(schema, roleId, body, next) : { seen: [], writable: [] };
-    if (opened.seen.length + opened.writable.length > 0) {
+    const opened = schema && openedBy(schema, roleId, body, next);
+    const opens = opened
+      ? opened.seen.length + opened.writable.length > 0
+      : strictness(access) < strictness(ruleOf(tag));
+    if (opens) {
       setAsked({ body, tag, next, opened });
       return;
     }
@@ -185,12 +193,13 @@ export function TagRules(props: TagRulesProps) {
             {question?.tag === tag ? (
               <div data-slot="role-tag-opens" className="flex flex-col gap-2 rounded-md border p-3">
                 <div id={problem} role="alert" className="flex flex-col gap-1 text-sm">
-                  {question.opened.seen.length > 0 ? (
+                  {question.opened ? null : <p className="m-0">{t('roles.tags.opensUnknown')}</p>}
+                  {question.opened && question.opened.seen.length > 0 ? (
                     <p className="m-0">
                       {t('roles.tags.seen', { fields: listed(question.opened.seen) })}
                     </p>
                   ) : null}
-                  {question.opened.writable.length > 0 ? (
+                  {question.opened && question.opened.writable.length > 0 ? (
                     <p className="m-0">
                       {t('roles.tags.writable', { fields: listed(question.opened.writable) })}
                     </p>

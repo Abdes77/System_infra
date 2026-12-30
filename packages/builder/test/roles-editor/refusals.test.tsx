@@ -7,7 +7,7 @@ import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { allGrants, noGrants } from '../../src/access.ts';
 import { Builder, type BuilderApi } from '../../src/index.tsx';
-import { otherRefusals, refusedRoles } from '../../src/roles-editor/refusals.ts';
+import { otherRefusals, PUBLISHED_WAIT_MS, refusedRoles } from '../../src/roles-editor/refusals.ts';
 import type { DraftIssue } from '../../src/source.ts';
 import { click, i18n, type Mounted, mount, setValue } from '../forms/helpers.tsx';
 import {
@@ -24,9 +24,8 @@ const EXCEEDS =
   'You cannot publish this role: it gives, or gave before, more than you hold yourself.';
 const LAST = 'Nobody would be left who can manage members.';
 const RULES =
-  'This version has other access rules for this role than the plan of this workspace lets you change.';
-const TAGS =
-  'This version has other rules by tag for this role than the plan of this workspace lets you change.';
+  'This version has other rules by unit, colleague or link for this role than your plan lets you change.';
+const TAGS = 'This version has other tag rules for this role than your plan lets you change.';
 const UNKNOWN = 'This role was refused. Look at what it allows and try again.';
 const GONE = '0190f300-0000-7000-8000-0000000000bb';
 
@@ -92,15 +91,26 @@ describe('the sentences of a refusal', () => {
     );
     // Both keys govern roles and fields: without a name nothing tells which of the two it is.
     expect(otherRefusals('No.', [at(GONE, 'feature_off', 'access.rules')], t, field)).toBe(
-      'This version has a role or a field that the plan of this workspace does not let you change like this. It needs the feature “Rules by unit, colleague or link”.',
+      'This version has a role or a field that your plan does not let you change like this. It needs the feature “Rules by unit, colleague or link”.',
     );
     expect(otherRefusals('No.', [at(GONE, 'feature_off', 'access.tags')], t, field)).toBe(
-      'This version has a role or a field that the plan of this workspace does not let you change like this. It needs the feature “Tags and rules by tag”.',
+      'This version has a role or a field that your plan does not let you change like this. It needs the feature “Tags and tag rules”.',
     );
-    // With a name it stays what it was, and so does a key without a sentence.
+    // With a name the sentence says it, and beside it stands what else there is.
     expect(otherRefusals('No.', [at(NAME_FIELD, 'feature_off', 'access.tags')], t, field)).toBe(
-      `No. (objects.${NAME_FIELD}: feature_off access.tags)`,
+      '“Name” would change in a way that your plan does not include. It needs the feature “Tags and tag rules”.',
     );
+    expect(
+      otherRefusals(
+        'No.',
+        [at(NAME_FIELD, 'feature_off', 'access.rules'), at(NAME_FIELD, 'type_changed')],
+        t,
+        field,
+      ),
+    ).toBe(
+      `No. (objects.${NAME_FIELD}: type_changed) “Name” would change in a way that your plan does not include. It needs the feature “Rules by unit, colleague or link”.`,
+    );
+    // A key without a sentence stays what it was.
     expect(otherRefusals('No.', [at(GONE, 'feature_off', 'made.up')], t, field)).toBe(
       `No. (objects.${GONE}: feature_off made.up)`,
     );
@@ -268,6 +278,24 @@ describe('a refused publish', () => {
     publish.mockRejectedValueOnce(refusal(at(SALES, 'last_admin')));
     await press('Publish');
     expect(said('builder-error')).toBe(`Invalid input (objects.${SALES}: last_admin)`);
+  });
+
+  it('waits for the published version no longer than a while', async () => {
+    const { publish } = await open({
+      ops: [{ op: 'remove', id: SALES }],
+      resolved: () => new Promise(() => undefined),
+    });
+    publish.mockRejectedValueOnce(refusal(at(SALES, 'last_admin')));
+    vi.useFakeTimers();
+    try {
+      await click(button('Publish'));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(PUBLISHED_WAIT_MS - 1)));
+      expect(said('builder-error')).toBe('This was refused. The reason follows in a moment.');
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1)));
+      expect(said('builder-error')).toBe(`Invalid input (objects.${SALES}: last_admin)`);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says the sentence at the head to whoever has no role editor', async () => {

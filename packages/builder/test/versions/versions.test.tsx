@@ -1,7 +1,9 @@
 // The version history: the list with date, author, source and note, and a rollback that asks first.
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Builder, type BuilderApi } from '../../src/index.tsx';
+import { PUBLISHED_WAIT_MS } from '../../src/roles-editor/refusals.ts';
 import { click, type Mounted, mount, setValue } from '../forms/helpers.tsx';
 import {
   ADMIN,
@@ -140,7 +142,7 @@ describe('version history', () => {
     expect(source.rollback).toHaveBeenLastCalledWith(2, undefined);
   });
 
-  it('names the feature key of a refusal, so whoever may switch it knows which', async () => {
+  it('names the feature of a refusal in words, so whoever may switch it knows which', async () => {
     const source = withVersions(memorySource(), list);
     const opened = await openSection('Versions', source);
     view = opened.view;
@@ -156,7 +158,7 @@ describe('version history', () => {
     );
     await settle();
     expect(host.querySelector('[data-slot="versions-error"]')?.textContent).toBe(
-      'This version has a role or a field that the plan of this workspace does not let you change like this. It needs the feature “Rules by unit, colleague or link”.',
+      'This version has a role or a field that your plan does not let you change like this. It needs the feature “Rules by unit, colleague or link”.',
     );
   });
 
@@ -216,7 +218,7 @@ describe('a rollback the server refuses for roles', () => {
     );
     const confirm = await press('Confirm');
     expect(said('versions-refused')).toBe(
-      `2 roles were refusedSales team: ${EXCEEDS}Admin: Nobody would be left who can manage members. This version has other rules by tag for this role than the plan of this workspace lets you change.`,
+      `2 roles were refusedSales team: ${EXCEEDS}Admin: Nobody would be left who can manage members. This version has other tag rules for this role than your plan lets you change.`,
     );
     expect(said('versions-error')).toBeNull();
     // The form stays, and so does the focus; the draft was not refused.
@@ -245,11 +247,44 @@ describe('a rollback the server refuses for roles', () => {
     expect(said('versions-error')).toBeNull();
   });
 
+  it.each(['Roll back to version 2', 'Cancel'])(
+    'takes the words of a refusal away with its version: %s',
+    async (label) => {
+      const { press, said, refuse } = await open(published);
+      refuse(
+        { path: `objects.${SALES}`, code: 'exceeds_own_rights' },
+        { path: `objects.${NAME_FIELD}`, code: 'type_changed' },
+      );
+      await press('Confirm');
+      expect(said('versions-refused')).not.toBeNull();
+      expect(said('versions-error')).not.toBeNull();
+      await press(label);
+      expect(said('versions-refused')).toBeNull();
+      expect(said('versions-error')).toBeNull();
+    },
+  );
+
   it('takes the name of the draft when the version in force cannot be asked', async () => {
     const { press, said, refuse } = await open(async () => Promise.reject(new Error('offline')));
     refuse({ path: `objects.${SALES}`, code: 'exceeds_own_rights' });
     await press('Confirm');
     expect(said('versions-refused')).toBe(`1 role was refusedSales: ${EXCEEDS}`);
+  });
+
+  it('takes the name of the draft when the version in force does not answer in time', async () => {
+    const { said, refuse, host } = await open(() => new Promise(() => undefined));
+    refuse({ path: `objects.${SALES}`, code: 'exceeds_own_rights' });
+    vi.useFakeTimers();
+    try {
+      await click(
+        [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Confirm')),
+      );
+      expect(said('versions-refused')).toBeNull();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(PUBLISHED_WAIT_MS)));
+      expect(said('versions-refused')).toBe(`1 role was refusedSales: ${EXCEEDS}`);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says a role only the old version has without its id', async () => {

@@ -6,6 +6,7 @@
 // Every change is one `draftApply` of the whole role; the screen shows it at once. A rule nobody
 // changed goes back as it was, and a choice that is not finished is never sent: it holds
 // publishing back until it is finished or left (`ReachPicker.tsx`).
+import { unitOptions } from '@erp/blocks/fields/units';
 import { isPortalRole, type LiveObject, type RoleBody } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
@@ -380,7 +381,7 @@ function RoleDetail({
           className="flex flex-wrap items-center gap-2"
         >
           <p className="m-0 text-sm text-destructive">{t('roles.reach.unitsFailed')}</p>
-          <Button type="button" size="sm" variant="outline" onClick={names.retry}>
+          <Button type="button" variant="outline" onClick={names.retry}>
             {t('condition.tryAgain')}
           </Button>
         </div>
@@ -641,25 +642,6 @@ function useUnits() {
   };
 }
 
-/** The units from the top, each below its parent. */
-function unitTree(units: readonly OrgUnit[], lang: string) {
-  const out: { id: string; label: string; depth: number; archived: boolean }[] = [];
-  const byParent = new Map<string | null, OrgUnit[]>();
-  const known = new Set(units.map((u) => u.id));
-  for (const u of units) {
-    const parent = u.parentId !== null && known.has(u.parentId) ? u.parentId : null;
-    byParent.set(parent, [...(byParent.get(parent) ?? []), u]);
-  }
-  const walk = (parent: string | null, depth: number) => {
-    for (const u of byParent.get(parent) ?? []) {
-      out.push({ id: u.id, label: text(u.name, lang), depth, archived: u.archived });
-      walk(u.id, depth + 1);
-    }
-  };
-  walk(null, 0);
-  return out;
-}
-
 /** The names of units and people for the role's stored conditions, and the lines' lookups. */
 function useRoleNames(rules: RoleBody['rules'], types: readonly TypeView[]) {
   const { t, i18n } = useTranslation('builder');
@@ -692,7 +674,8 @@ function useRoleNames(rules: RoleBody['rules'], types: readonly TypeView[]) {
       const fields = Object.fromEntries(
         type.wordFields.map((f) => [f.id, { name: '', type: f.type }]),
       );
-      for (const action of RULE_ACTIONS) {
+      const named = Object.keys(rules[type.id]?.actions ?? {}).map((key) => `actions.${key}`);
+      for (const action of [...RULE_ACTIONS, ...named]) {
         const when = (ruleAt(rules, type.id, action) as { when?: unknown } | undefined)?.when;
         if (when === undefined) continue;
         const found = idsIn(treeOf(when), fields);
@@ -705,7 +688,14 @@ function useRoleNames(rules: RoleBody['rules'], types: readonly TypeView[]) {
   const wanted = useKept(wantedNow);
   const persons = useLoaded(wanted.people, people?.names);
   const tree = useMemo(
-    () => (loaded.units ? unitTree(loaded.units, lang) : undefined),
+    () =>
+      loaded.units &&
+      unitOptions(loaded.units, lang).map(({ id, name, depth, archived }) => ({
+        id,
+        label: text(name, lang),
+        depth,
+        archived,
+      })),
     [loaded.units, lang],
   );
   const unitNames = useMemo(
@@ -817,7 +807,6 @@ function TypeRules({
       <div>
         <Button
           type="button"
-          size="sm"
           variant="outline"
           aria-expanded={fieldsOpen}
           onClick={() => setFieldsOpen(!fieldsOpen)}

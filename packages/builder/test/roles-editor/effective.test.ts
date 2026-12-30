@@ -332,7 +332,23 @@ describe('what a change opens', () => {
     ).toEqual([at(SALARY)]);
   });
 
-  it('names nothing of a type the role may not read', () => {
+  it('names a field of a type the role writes without reading it as one to write again', () => {
+    const free = (action: 'create' | 'update' | 'delete', was: FieldAccess, is?: FieldAccess) => {
+      const body = role({ [PERSON]: { [action]: { allow: true } } }, { financial: was });
+      return openedBy(SCHEMA, ROLE, body, withTagRule(body, undefined, 'financial', is));
+    };
+    const salary = { seen: [], writable: [at(SALARY)] };
+    // The start value and the calculated fields read the salary and are no fields it writes with it.
+    expect(free('create', 'hidden').seen).toEqual([]);
+    expect(free('create', 'hidden').writable).toContainEqual(at(SALARY));
+    expect(free('update', 'hidden').writable).toContainEqual(at(SALARY));
+    expect(free('create', 'hidden').writable).not.toContainEqual(at(BONUS));
+    expect(free('update', 'readonly')).toEqual(salary);
+    expect(free('update', 'hidden', 'readonly').writable).not.toContainEqual(at(SALARY));
+    expect(free('delete', 'hidden')).toEqual({ seen: [], writable: [] });
+  });
+
+  it('names nothing of a type the role neither reads nor writes', () => {
     const body = role({ [FIRM]: READ }, { financial: 'hidden', personal: 'hidden' });
     const after = withTagRule(body, undefined, 'financial', undefined);
     expect(openedBy(SCHEMA, ROLE, body, after)).toEqual({ seen: [], writable: [] });

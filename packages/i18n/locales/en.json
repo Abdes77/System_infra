@@ -2003,6 +2003,7 @@
         "fieldOf": "{{field}} ({{type}})",
         "seen": "The role will see these fields again: {{fields}}.",
         "writable": "The role will be able to change these fields again: {{fields}}.",
+        "opensUnknown": "The role may see or change more fields with this. We cannot tell which ones, because the fields of this draft cannot be read.",
         "apply": "Change the rule"
       },
       "why": {
@@ -2039,11 +2040,13 @@
         "other": "Your plan no longer includes a part of this change, so it was not saved.",
         "exceeds_own_rights": "You cannot publish this role: it gives, or gave before, more than you hold yourself.",
         "last_admin": "Nobody would be left who can manage members.",
-        "feature_off": "This version has other access rules for this role than the plan of this workspace lets you change.",
-        "nameless_rules": "This version has a role or a field that the plan of this workspace does not let you change like this. It needs the feature “Rules by unit, colleague or link”.",
-        "nameless_tags": "This version has a role or a field that the plan of this workspace does not let you change like this. It needs the feature “Tags and rules by tag”.",
+        "feature_off": "This version has other rules by unit, colleague or link for this role than your plan lets you change.",
+        "named_rules": "“{{name}}” would change in a way that your plan does not include. It needs the feature “Rules by unit, colleague or link”.",
+        "named_tags": "“{{name}}” would change in a way that your plan does not include. It needs the feature “Tags and tag rules”.",
+        "nameless_rules": "This version has a role or a field that your plan does not let you change like this. It needs the feature “Rules by unit, colleague or link”.",
+        "nameless_tags": "This version has a role or a field that your plan does not let you change like this. It needs the feature “Tags and tag rules”.",
         "reading": "This was refused. The reason follows in a moment.",
-        "feature_off_tags": "This version has other rules by tag for this role than the plan of this workspace lets you change.",
+        "feature_off_tags": "This version has other tag rules for this role than your plan lets you change.",
         "unknown": "This role was refused. Look at what it allows and try again.",
         "mark": "Refused",
         "count_one": "{{count}} role was refused",
@@ -2123,7 +2126,7 @@
         "kept": "This rule was made elsewhere. It stays as it is until you replace it.",
         "replace": "Replace this rule",
         "keep": "Keep the rule",
-        "locked": "Your plan does not include these access rules, so this rule cannot be changed here.",
+        "locked": "Your plan does not include rules by unit, colleague or link, so this rule cannot be changed here.",
         "portalNot": "A portal user with a record of their own reaches every record except those of that record, and every record when the link leads to another kind of record than theirs.",
         "unitsFailed": "The units could not be loaded."
       }

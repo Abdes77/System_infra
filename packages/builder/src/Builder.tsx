@@ -17,6 +17,7 @@ import { rolesOf } from './roles-editor/model.ts';
 import {
   issueObject,
   otherRefusals,
+  publishedRoles,
   type RefusedRole,
   refusedRoles,
 } from './roles-editor/refusals.ts';
@@ -46,10 +47,6 @@ export interface BuilderProps {
   assistTexts?: Partial<AssistTexts>;
 }
 
-type PublishedRoles = Awaited<
-  ReturnType<NonNullable<BuilderApi['config']>['resolved']>
->['config']['roles'];
-
 /**
  * What the last refusal says of roles, and what is left of it. A role is in the draft, or it was
  * removed there and only the published version has its name, which is then asked for. Until that is
@@ -64,7 +61,7 @@ function useRefusal(
   const { refused, objects, error, errorOfRefused } = store;
   const [published, setPublished] = useState<{
     of: readonly DraftIssue[];
-    roles: PublishedRoles;
+    roles: Awaited<ReturnType<typeof publishedRoles>>;
   } | null>(null);
   const known = useMemo(() => new Set(objects.map((o) => o.id as string)), [objects]);
   const asks =
@@ -76,13 +73,9 @@ function useRefusal(
   useEffect(() => {
     if (!asks) return;
     let current = true;
-    const answered = (roles: PublishedRoles) => {
+    void publishedRoles(api).then((roles) => {
       if (current) setPublished({ of: refused, roles });
-    };
-    Promise.resolve(api.config?.resolved()).then(
-      (answer) => answered(answer?.config.roles ?? []),
-      () => answered([]),
-    );
+    });
     return () => {
       current = false;
     };
@@ -311,7 +304,6 @@ export function Builder({
                     {rolesOpen && refusal.inDraft.has(r.roleId) ? (
                       <Button
                         type="button"
-                        size="sm"
                         variant="outline"
                         disabled={proposed}
                         onClick={() => {

@@ -174,7 +174,9 @@ describe('export', () => {
       },
     };
     const off = await open({ ...READ, actions: { export: units } });
-    expect(actionOf(off.host, EXPORT).textContent).toContain('Your plan does not include these');
+    expect(actionOf(off.host, EXPORT).textContent).toContain(
+      'Your plan does not include rules by unit, colleague or link',
+    );
     expect(actionOf(off.host, EXPORT).querySelector('button, select')).toBeNull();
   });
 });

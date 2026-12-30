@@ -7,6 +7,7 @@ import { BUILT_IN_TAGS, FIELD_TAGS_MAX } from '@erp/records/model';
 import { Button, Input, Label } from '@erp/ui';
 import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { ErrorList } from '../forms/parts.tsx';
+import { useTagName } from '../roles-editor/TagRules.tsx';
 import { type TagTouch, tagOf } from './model.ts';
 
 export interface TagsEditorProps {
@@ -21,10 +22,6 @@ export interface TagsEditorProps {
   onChange(tags: string[]): void;
 }
 
-type BuiltIn = (typeof BUILT_IN_TAGS)[number];
-const isBuiltIn = (tag: string): tag is BuiltIn =>
-  (BUILT_IN_TAGS as readonly string[]).includes(tag);
-
 export function TagsEditor(props: TagsEditorProps) {
   const { tags, editable, computed, suggestions, touches, groupRef, onChange } = props;
   const { t, i18n } = useTranslation('builder');
@@ -38,7 +35,7 @@ export function TagsEditor(props: TagsEditorProps) {
   // Where the focus goes once the button of a removed tag or of an added suggestion is gone: the
   // button that took its place in that group, else the box.
   const focusAt = useRef<{ group: typeof list; at: number } | null>(null);
-  const own = tags.filter((tag) => !isBuiltIn(tag));
+  const own = tags.filter((tag) => !(BUILT_IN_TAGS as readonly string[]).includes(tag));
 
   useEffect(() => {
     const to = focusAt.current;
@@ -50,7 +47,7 @@ export function TagsEditor(props: TagsEditorProps) {
     else box.current?.focus();
   });
 
-  const nameOf = (tag: string) => (isBuiltIn(tag) ? t(`data.tags.builtIn.${tag}.name`) : tag);
+  const nameOf = useTagName();
   // The name of a built-in tag typed as it stands on the screen is that tag, never a second one
   // beside it that looks the same and that no rule for the built-in one covers.
   const tagFor = (typed: string): string | undefined => {

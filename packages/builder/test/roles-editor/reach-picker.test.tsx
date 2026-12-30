@@ -8,6 +8,7 @@ import { Builder, type BuilderApi } from '../../src/index.tsx';
 import {
   BRANCH,
   COMPANY,
+  LEAD,
   LINK_FIELDS,
   PERSON_A,
   STATUS,
@@ -21,6 +22,7 @@ import { live, memorySource, type Source, settle } from '../schema-editor/helper
 import {
   actionOf,
   chooseReach,
+  expand,
   mayPublish,
   openRuleRole,
   RULE_ROLE,
@@ -55,11 +57,16 @@ const UNITS = [
   },
 ];
 
-async function open(source: Source, features: string[] = KEYS, failing = { units: false }) {
+async function open(
+  source: Source,
+  features: string[] = KEYS,
+  failing = { units: false },
+  units: readonly object[] = UNITS,
+) {
   view = mount();
   const unitsList = vi.fn(async () => {
     if (failing.units) throw new Error('offline');
-    return { units: UNITS };
+    return { units };
   });
   const list = vi.fn(async () => ({ people: [{ id: PERSON_A, name: 'Anna' }] }));
   const api = {
@@ -265,6 +272,7 @@ describe('the names', () => {
     v: 1,
     root: { op: 'in', left: { field: BRANCH }, right: [{ value: UNIT_A }] },
   };
+  const eqNorth = { left: { field: BRANCH }, right: { value: UNIT_A } };
   const keptRule = { allow: true, when: inNorth, via: [{ field: COMPANY }] };
 
   it('of a unit are said in words', async () => {
@@ -273,6 +281,64 @@ describe('the names', () => {
     expect(textOf(host)).toContain('North');
     expect(textOf(host)).not.toContain(UNIT_A);
     expect(unitsList).toHaveBeenCalledTimes(1);
+  });
+
+  it('of a unit and a person are said in words in the rule of a named action too', async () => {
+    const lead = {
+      v: 1,
+      root: {
+        op: 'and',
+        args: [inNorth.root, { op: 'eq', left: { field: LEAD }, right: { value: PERSON_A } }],
+      },
+    };
+    const { host } = await opened({
+      read: { allow: true },
+      actions: { export: { allow: true, when: lead, via: [{ field: COMPANY }] } },
+    });
+    await expand(host, 'Export');
+    await settle();
+    const words = textOf(host, 'actions.export');
+    expect(words).toContain('Anna');
+    expect(words).toContain('North');
+    expect(words).not.toContain('not here any more');
+  });
+
+  it('of the units stand as in every other list of units: by name, each below its parent', async () => {
+    const [north] = UNITS as [(typeof UNITS)[number]];
+    const unit = (n: number, name: string, parentId: string | null) => ({
+      ...north,
+      id: `0190f302-0000-7000-8000-00000000d0f${n}`,
+      name: { en: name },
+      parentId,
+    });
+    const units = [
+      unit(1, 'West', null),
+      unit(2, 'Harbour', UNIT_A),
+      unit(3, 'Airport', UNIT_A),
+      north,
+      // Each names the other as its parent: none is left out.
+      unit(4, 'Old', unit(5, '', null).id),
+      unit(5, 'Older', unit(4, '', null).id),
+    ];
+    const source = await ruleSource({
+      read: { allow: true, when: { v: 1, root: { op: 'eq', ...eqNorth } } },
+    });
+    const { host } = await open(source, KEYS, { units: false }, units);
+    await openRuleRole(host);
+    await settle();
+    const values = [...actionOf(host, 'read').querySelectorAll('select')].find((s) =>
+      [...s.options].some((o) => o.value === UNIT_A),
+    );
+    expect([...(values?.options ?? [])].map((o) => o.textContent)).toEqual([
+      'Choose a unit',
+      'my main unit',
+      'North',
+      '\u00a0\u00a0Airport',
+      '\u00a0\u00a0Harbour',
+      'West',
+      'Old',
+      '\u00a0\u00a0Older',
+    ]);
   });
 
   it('that cannot be loaded are said so, with another try', async () => {
@@ -421,7 +487,7 @@ describe('without the key access.rules', () => {
       const { host, source } = await opened({ update: rule }, KEYLESS);
       expect(actionOf(host, 'update').querySelector('select')).toBeNull();
       expect(named(actionOf(host, 'update'), 'Replace this rule')).toBeUndefined();
-      expect(textOf(host)).toContain('Your plan does not include these access rules');
+      expect(textOf(host)).toContain('Your plan does not include rules by unit, colleague or link');
       expect(source.calls).toEqual([]);
     });
   }
@@ -433,7 +499,7 @@ describe('a rule that allows nothing, without the key', () => {
     const { host, source } = await opened({ update: rule }, ['core', 'builder']);
     expect(textOf(host)).toContain('Not allowed');
     expect(textOf(host)).not.toContain('linked through');
-    expect(textOf(host)).toContain('Your plan does not include these access rules');
+    expect(textOf(host)).toContain('Your plan does not include rules by unit, colleague or link');
     expect(source.calls).toEqual([]);
   });
 });
@@ -519,6 +585,17 @@ describe('the portal record', () => {
       'A portal user with a record of their own reaches every record except those of that record',
     );
     expect(textOf(host, 'update')).toContain('Somebody without a unit reaches every record');
+  });
+
+  it('says nothing of whom it reaches where the rule allows nothing', async () => {
+    const { host } = await opened(
+      {},
+      [...KEYS, 'portal'],
+      [portal({ read: { allow: false, when: not(portalEq) } })],
+    );
+    expect(modeOf(host, 'read').value).toBe('none');
+    expect(host.querySelector('[data-slot="role-portal-not"]')).toBeNull();
+    expect(textOf(host, 'read')).not.toContain('reaches every record');
   });
 
   it('keeps a condition of status beside it as lines', async () => {

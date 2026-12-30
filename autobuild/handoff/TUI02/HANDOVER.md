@@ -1,43 +1,51 @@
-# Hand-over of track TUI02 (chain E), 25 December 2026, 14:45 UTC
+# Hand-over of track TUI02, 30 December 2026, 17:40 UTC
 
-Branch `claude/final-build-tui02-e`, chain session `session_01LiNex3EWvEKm6pVDSwp3dq`. Kept current after every closed step.
-
-**PARKED since 25 December 2026, about 14:45 UTC**, by the chain session (weekly limit of the account). It goes on when the chain session writes, after 31 December 21:00 UTC. If another chain takes the track before that, the board says so and this session pushes nothing more.
+**STOPPED by order 1206 (chain A stops until 5 January) and released to the chains that build on.** Branch `claude/final-build-tui02-e-a`, draft pull request 318 (not a request to land). The session that stopped pushes nothing more. Plan, briefs and design file are up to date with main 44b7b2e62c, which is merged in.
 
 ## State
 
-- Done and reviewed, 8 of 25: TUI02S01, S02a, S02b, S03, S04aa, S04b, S05, S06. `main` was merged in at 3ba862cac and 8a8fd3a7b.
-- TUI02S07a is BUILT BUT NOT DONE: `autobuild/handoff/TUI02/S07a.patch` (made on f5851ccb7f, checked: it gives the 15 files byte for byte), with `S07a.md` beside it. Green on it: `pnpm test packages/builder` (2,330 tests), the two role browser specs, typecheck, lint, check. OWED: the full `pnpm verify`, the report `autobuild/reports/TUI02S07a.md`, the gate, the review (Opus, high).
-- TUI02-F1 (pull request 243) and TUI02-F2 (248) are in `main`.
-- `main` 8a8fd3a7b is merged in. The next merge of `main` meets F1 and F2 again: keep one rule, the track's side holds `access.tags` too.
-- TUI02-F3 (platform staff are asked for the feature key at a rollback too) is reviewed on Opus: `f3.patch`, `f3.md`. The keeper carries it into `main` with its repairs 13. Nothing more to do here; this branch gets it by its next merge of `main`.
-- No Fable agent before 31 December 21:00 UTC (orders 871, 872). The review of TUI02S17 then: `plan.json`, note "FABLE".
+- **Closed, 12 of 25:** S01, S02a, S02b, S03, S04aa, S04b, S05, S06, S07a, S07b, S08a, S08b.
+- **Whole run green:** GitHub run 52748507493 on 81db1c8f51 (all 15 jobs); it proves S07b, S08a and S08b. Since then main 44b7b2e62c was merged (b82783f367): checks, 21,240 tests and 22 browser tests green, no whole run yet. Its independent review found the code sound (`autobuild/reports/TUI02merge44b7b2e62.review.md`); the documents it wanted corrected are corrected in the last commit.
+- **S09 is issued (phase build) and its work is in the tree as "wip, not reviewed".**
+  - In: the whole step as reviewed early (approved with repairs) in a worktree of 81db1c8f51.
+  - New and read by nobody: `packages/builder/src/condition/{ConditionEditor.tsx,ConditionLines.tsx,model.ts,values.tsx}`, `packages/builder/test/condition/redraw.test.tsx` (condition lines redraw only when something of theirs changed; the aim is the 100-lines test below) and one assertion in `packages/server/test/billing/plan-keys.test.ts`. `tsc` of the builder, biome and `frozen.mjs --reviewed` are green; no test was run by the session on it.
+  - The builder measured both proposed savings of browser time: no gain, both dropped.
+- **S10 is built and reviewed, not applied:** `S10.patch` beside this file (made on 982a4d0f1d). It holds the step, two repairs of its security review and that review (`autobuild/reports/TUI02S10.review.md` inside). `autobuild/kpi.json`, `docs/DECISIONS.md` and `docs/KPI_LOG.md` need joining by hand. The reviewer changed access code: the official review of the step must read `settled` and its use with fresh eyes. `pnpm kpi:k1 --gate` is owed after those repairs.
+- S11 to S19 are not begun.
 
 ## To continue
 
-0. The run is paused. In this order: a new container is set up (point 1); `node autobuild/ab.mjs takeover --lean` (from another session), `node autobuild/ab.mjs resume`, `watchdog <id of the check-in>`, `start`: it issues TUI02S07a; `git apply autobuild/handoff/TUI02/S07a.patch`; start the builder with the printed prompt and tell it that the work is in the tree and that `autobuild/handoff/TUI02/S07a.md` says what is owed. Merge `main` only after the step is closed (point 2). Delete `S07a.patch` and `S07a.md` when it is.
-   The hourly check-in of the session that parked is `trig_01Lmwt8mwE59hSqVmuNFKPs1`, switched off; the same session switches it on again.
-1. A new container: `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`; `git fetch --unshallow origin main` before `frozen.mjs --reviewed`.
-2. After every merge of `main`: `node autobuild/ab.mjs takeover --lean`, `watchdog <id>`, `start`. Without it the issued step keeps a picture of the protected paths from before the merge and blames the builder for main's changes.
-3. The review prompt then may name a range that holds the merge: give the reviewer the head from which the step was really built.
+1. New container: `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`.
+2. `node autobuild/ab.mjs takeover --lean`, `node autobuild/ab.mjs resume`, `node autobuild/ab.mjs watchdog <id of your check-in>`, `node autobuild/ab.mjs next`: it issues or repeats TUI02S09. Its commit trailer in `plan.json` names the session that stopped: correct it.
+3. Tell the builder that the work is in the tree. Owed for S09: the five specs twice in a row with pictures (access-scopes, access-rules, a11y/access, org-units, a11y/org-units), `tui02-checks.mjs budget` (140 s; 146 and 135 s were read here, the machine was slower than in the morning), members, builder-roles, builder-flow, a11y/role-apps, vitest on packages/builder, i18n, runtime and the members tests, typecheck, lint, check, `bundle:report` with `shell 2`. In the report: the current numbers, the early review's repairs under "Seams repaired" (a refused publish keeps its reason; version history; members dialog; invitation form; `putBack` in `e2e/unit-field.ts`; the deal registered for removal; the filter by North), "Plan changes needed: applied in 05971ebea0", and line 1.
+   One line for `docs/DECISIONS.md` if it is missing: "a refused publish holds no waiting change back; only its words stay until the next save asked for after it".
+4. Then the gate, a review, one whole run on GitHub (`Verify: GitHub`, section 8 of `TUI02-DESIGN.md`; `node autobuild/steps/tui02-checks.mjs github TUI02S09` asks for it), the gate again. Then S10 from its patch.
 
 ## Traps
 
-- Measure the first load of every merged `main` (`autobuild/plan.json`, "SHELL SIZE"). b069e2035 is in `MEASURED`; 3ba862cac measures 320.77 kB, as its record says.
-- After tests in a worktree with a newer `main`: drop `erp_test`, `erp_moved_*`, `erp_multi_*` and `erp_tpl_*`, then `pnpm db:setup`. One left over made a full verify red (`tools/db/global-setup.test.ts`).
-- The test database is shared by all worktrees and its port is fixed: one vitest run at a time. A worktree with a newer `main` leaves newer tables in `erp_test`; merge that `main` before the next run here.
-- At the next merge of `main`: `finance.tax` stands last in the feature list, main's keys first, then `access.tags`; one rule for TUI02-F1 (`packages/server/src/config-edit-rules.ts`), not two.
-- `isolation/experiments.test.ts` "TAB1 attack 6" is red by chance (order 741). The gate needs a run that ends in exit 0, so the whole verify is run again.
-- Never write how an unrepaired fault works into a file or a pull request (order 685). No `URL.canParse` (679). No new suite in the acceptance core (730). No tenant column named `version` that is not a save counter (810).
-- Before TUI02S07b starts, check that the four files of TUI02S07a exist (order 213). The notes in `plan.json` for TUI02S15a and for the gate of TUI02S16 still hold.
-- `workflows.check` and draft checks: take `draftPolicy` from TUI05 when it is in main (order 449); no second rule.
+- **Merge main, and change the plan or a brief, only between two steps** until the repaired `ab.mjs` is in main: `pause` before the last gate of a step, gate, then merge and correct, `validate`, `replan`, `resume`, `next`. Changed during a step, the gate puts the old files back and one attempt is lost.
+- **A gate needs the machine alone.** Browser runs of two worktrees use the same database `erp_e2e`, and one deletes it under the other.
+- Any vitest run with the repository's configuration touches the shared test database in its global setup, also for a test without a database. Nothing else runs beside a whole local run.
+- With the draft pull request open every push starts a whole run, unless the pull request conflicts with main: a push of `autobuild/` or documents carries `[skip ci]` in its last commit.
+- In a running vitest log a red case shows as `×`; ` FAIL ` comes only at the end.
+- Run every browser spec that touches a changed screen, not only those of the brief: `e2e/a11y/role-apps.spec.ts` was missed once and made a whole run red.
+- One call of `access.viewers` keeps the roles and units of all members of a workspace for 30 s; the briefs of S11, S12a and S16 say how their tests wait.
+- `main`'s first load is measured after each merge and goes into `MEASURED` of `tui02-checks.mjs`.
+- S17 needs a Fable review: `plan.json`, note "FABLE"; else a line in `autobuild/FABLE_OWED.md`.
+- Never write how an unrepaired fault works into a file or a pull request (order 685).
+
+## Open findings
+
+- TUI02-M5-1 (for the keeper): `portal-links.test.ts`, "T20D attack 3", needs about 5 s of its 5 s here, on main alone too.
+- TUI02-M5-2 (this track): `kept-rules.test.tsx`, "condition: 100 lines in one group", 5.0 to 5.5 s of 5 s. The redraw work in S09 aims at it; else split the case without losing an assertion before S16. The limit stays.
 
 ## To report at the closing
 
+- `access.explain` got stricter in S10: see its review.
+- A new role opens none of the CRM's pages until it is added to them and to the menu group "Sales"; the role editor does not say so.
 - No browser test opens `/settings/groups` by its address with `org.units` on.
 - A condition that is too deep or too large says "1 line is not finished.", which does not name the reason.
 - `autobuild/SPEC.md` line 118 still says 319.73 kB.
-- `packages/db/test/ads-pace.test.ts` was red once on 24 December and green ever since; cause unknown.
-- When units cannot be loaded, every unit cell of a list shows its own alert (review of TUI02S04b, low).
-- `tools/kpi/test/totals.test.ts` timed out once at 180 s in a full verify (review of TUI02S06) and passed four times since; cause unknown.
-- The builder's shared error line shows raw paths and codes; TUI02S08b gives refusals their place.
+- When units cannot be loaded, every unit cell of a list shows its own alert (low).
+- `members.list` pages by offset (review items of S10).
+- `packages/db/test/ads-pace.test.ts` and `tools/kpi/test/totals.test.ts` were red once each, cause unknown.

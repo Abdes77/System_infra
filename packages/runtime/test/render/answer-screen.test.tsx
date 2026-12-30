@@ -60,6 +60,7 @@ const READS = new Set([
   'records.labels',
   'records.exportCsv',
   'people.list',
+  'org.unitsList',
 ]);
 
 function jobRow(): RecordRow {
@@ -84,9 +85,26 @@ function jobRow(): RecordRow {
   };
 }
 
-function standIn() {
+interface StandIn {
+  features?: string[];
+  /** More values of the one job. */
+  values?: Record<string, unknown>;
+}
+/** The one unit of the workspace. */
+const HARBOUR = {
+  id: '01a2a0eb-d988-7499-a30c-f8ad4a428266',
+  parentId: null,
+  kind: 'branch',
+  code: null,
+  name: { en: 'Harbour' },
+  archived: false,
+  version: 1,
+};
+
+function standIn({ features = FEATURES, values = {} }: StandIn = {}) {
   const calls: string[] = [];
   const row = jobRow();
+  Object.assign(row.values, values);
   const answer =
     <T,>(name: string, value: T) =>
     async () => {
@@ -94,7 +112,7 @@ function standIn() {
       return value;
     };
   const api = {
-    me: { get: answer('me.get', { ...meOf(), features: FEATURES }) },
+    me: { get: answer('me.get', { ...meOf(), features }) },
     records: {
       list: answer('records.list', { rows: [row], nextCursor: 'more' }),
       get: answer('records.get', row),
@@ -110,6 +128,7 @@ function standIn() {
       remove: answer('records.remove', { id: RECORD }),
     },
     people: { list: answer('people.list', { people: [] }) },
+    org: { unitsList: answer('org.unitsList', { units: [HARBOUR] }) },
     workflows: { start: answer('workflows.start', {}) },
     comments: {
       list: answer('comments.list', { entries: [], nextCursor: null }),
@@ -491,6 +510,39 @@ describe('AnswerScreen', () => {
     expect(button('Filter')?.getAttribute('aria-expanded')).toBe('true');
     await click(host.querySelector('[data-slot="csv-export"]'));
     expect(count('records.exportCsv')).toBe(1);
+  });
+
+  describe('a unit field', () => {
+    const UNIT_FIELD = '01a2a0eb-d988-7498-a30c-f8ad4a428266';
+    const job = {
+      ...JOB,
+      fields: [
+        ...JOB.fields,
+        { ...field('title'), id: UNIT_FIELD, key: 'unit', type: 'orgUnit', name: { en: 'Unit' } },
+      ],
+    } as ResolvedRecordType;
+    const drawn = async (features: string[]) => {
+      stand = standIn({ features, values: { [UNIT_FIELD]: HARBOUR.id } });
+      const host = await draw(sample('list', { columns: [{ field: UNIT_FIELD }] }), {
+        config: cfg({ recordTypes: fixture.recordTypes.map((t) => (t === JOB ? job : t)) }),
+      });
+      await vi.waitFor(async () => {
+        await settle();
+        expect(words(host, `td[data-column="${UNIT_FIELD}"]`)).not.toEqual(['']);
+      });
+      return words(host, `td[data-column="${UNIT_FIELD}"]`);
+    };
+
+    it('shows the name of the unit where the workspace has units, by one read', async () => {
+      expect(await drawn([...FEATURES, 'org.units'])).toEqual(['Harbour']);
+      expect(stand.calls.filter((name) => name === 'org.unitsList')).toHaveLength(1);
+      expect(stand.acts()).toEqual([]);
+    });
+
+    it('says that units are switched off where they are, and asks for none', async () => {
+      expect(await drawn(FEATURES)).toEqual(['A unit (units are switched off)']);
+      expect(stand.calls).not.toContain('org.unitsList');
+    });
   });
 
   it('runs no event that was smuggled into a node', async () => {

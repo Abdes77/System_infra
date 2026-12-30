@@ -300,6 +300,13 @@ export function useDraftStore(
    * no success of something asked for before takes the word of a refusal away.
    */
   const refusals = useRef(0);
+  /**
+   * Rises when a publish is refused, and again when its words are set. It holds nothing back: the
+   * draft is the one it was, so a change made meanwhile is sent.
+   */
+  const refusedPublishes = useRef(0);
+  /** Where the words of refusals stand: a success may clear them only while this is the same. */
+  const words = useCallback(() => refusals.current + refusedPublishes.current, []);
   /** The pages of the flush on its way: a load may hold them before the flush has its answer. */
   const sending = useRef<ReadonlyMap<string, PageBody>>(new Map());
   const { t } = useTranslation('builder');
@@ -374,7 +381,7 @@ export function useDraftStore(
     [takeIn],
   );
 
-  /** Loads the draft; the word of a refusal after the count `since` stays. */
+  /** Loads the draft; the word of a refusal after `since` (`words`) stays. */
   const loadNew = useCallback(
     async (since: number) => {
       try {
@@ -387,15 +394,15 @@ export function useDraftStore(
         // Judged against a version that is no longer the published one.
         if (held && loaded.baseVersion !== held.baseVersion) setRefusal(NOTHING_REFUSED);
         setStatus('ready');
-        if (refusals.current === since) setError(stale ? moved.current : null);
+        if (words() === since) setError(stale ? moved.current : null);
       } catch (e) {
         setError(describeError(e));
         setStatus((s) => (s === 'loading' ? 'failed' : s));
       }
     },
-    [takeIn],
+    [takeIn, words],
   );
-  const reload = useCallback(() => loadNew(refusals.current), [loadNew]);
+  const reload = useCallback(() => loadNew(words()), [loadNew, words]);
 
   useEffect(() => {
     if (!preloaded) void reload();
@@ -405,7 +412,7 @@ export function useDraftStore(
   const flush = useCallback((): Promise<void> => {
     clearTimeout(timer.current);
     const run = chain.current.then(async () => {
-      const since = refusals.current;
+      const since = words();
       while (pendingRef.current.size > 0 && stateRef.current) {
         // A held page stays pending; it goes with the flush after its edits are valid again.
         const holding = new Set(heldRef.current.values());
@@ -422,7 +429,7 @@ export function useDraftStore(
         sending.current = new Map(sent);
         try {
           adopt(await sourceRef.current.apply(stateRef.current, ops));
-          if (refusals.current === since) {
+          if (words() === since) {
             setError(null);
             setRefusal(NOTHING_REFUSED);
           }
@@ -445,26 +452,29 @@ export function useDraftStore(
     });
     chain.current = run.catch(() => undefined);
     return run;
-  }, [adopt, dropEdits, afterRefusal]);
+  }, [adopt, dropEdits, afterRefusal, words]);
 
   const applyOps = useCallback(
     async (ops: DraftOp[], onRefused?: (error: unknown) => unknown): Promise<boolean> => {
       if (ops.length === 0) return true;
       const since = refusals.current;
+      const said = words();
       await flush();
       const run = chain.current.then(async () => {
         const now = stateRef.current;
         if (!now) return false;
         if (refusals.current !== since) {
           // Said already, unless the refused write's own caller said it, or nothing was refused.
-          setError((said) => said ?? moved.current);
+          setError((now) => now ?? moved.current);
           return false;
         }
         setSaving(true);
         try {
           adopt(await sourceRef.current.apply(now, ops));
-          setError(null);
-          setRefusal(NOTHING_REFUSED);
+          if (words() === said) {
+            setError(null);
+            setRefusal(NOTHING_REFUSED);
+          }
           return true;
         } catch (e) {
           await afterRefusal(e, onRefused);
@@ -476,7 +486,7 @@ export function useDraftStore(
       chain.current = run.catch(() => undefined);
       return run;
     },
-    [adopt, flush, afterRefusal],
+    [adopt, flush, afterRefusal, words],
   );
 
   /** Runs `work` after every write asked for before it, and before every later one. */
@@ -531,8 +541,9 @@ export function useDraftStore(
   );
 
   const applyProposal = useCallback<DraftStore['applyProposal']>(
-    ({ ops, base }) =>
-      inTurn(async () => {
+    ({ ops, base }) => {
+      const said = words();
+      return inTurn(async () => {
         const stands = () =>
           stateRef.current === base &&
           workingRef.current.size === 0 &&
@@ -548,8 +559,10 @@ export function useDraftStore(
           // Looked at again: an edit or a load may have come in while the source was asked.
           if (!stands()) return 'stale';
           adopt(await sourceRef.current.apply(base, ops));
-          setError(null);
-          setRefusal(NOTHING_REFUSED);
+          if (words() === said) {
+            setError(null);
+            setRefusal(NOTHING_REFUSED);
+          }
           return 'applied';
         } catch (e) {
           const stale = isConflict(e);
@@ -559,8 +572,9 @@ export function useDraftStore(
         } finally {
           setSaving(false);
         }
-      }),
-    [adopt, inTurn, loadAgain],
+      });
+    },
+    [adopt, inTurn, loadAgain, words],
   );
 
   const setInvalid = useCallback(
@@ -616,6 +630,7 @@ export function useDraftStore(
   const publish = useCallback(
     async (note?: string) => {
       const since = refusals.current;
+      const said = words();
       await flush();
       const now = stateRef.current;
       // After a refusal the draft is another one than the person saw when they pressed, and what
@@ -624,7 +639,9 @@ export function useDraftStore(
       try {
         await sourceRef.current.publish(now, note);
       } catch (e) {
+        refusedPublishes.current += 1;
         await reload();
+        refusedPublishes.current += 1;
         const text = describeError(e, (issue) =>
           issueTextRef.current?.(issue, liveObjects(stateRef.current)),
         );
@@ -632,11 +649,11 @@ export function useDraftStore(
         setRefusal({ issues: refusalIssues(e), text });
         return false;
       }
-      if (refusals.current === since) setRefusal(NOTHING_REFUSED);
-      await loadNew(since);
+      if (words() === said) setRefusal(NOTHING_REFUSED);
+      await loadNew(said);
       return true;
     },
-    [flush, reload, loadNew],
+    [flush, reload, loadNew, words],
   );
 
   const discard = useCallback(async () => {
@@ -644,11 +661,11 @@ export function useDraftStore(
     const now = stateRef.current;
     if (!now) return false;
     dropEdits();
-    const since = refusals.current;
+    const since = words();
     try {
       const stale = takeIn(await sourceRef.current.discard(now));
       setDiscards((n) => n + 1);
-      if (refusals.current === since) {
+      if (words() === since) {
         setError(stale ? moved.current : null);
         setRefusal(NOTHING_REFUSED);
       }
@@ -658,7 +675,7 @@ export function useDraftStore(
       setError(describeError(e));
       return false;
     }
-  }, [takeIn, dropEdits, reload]);
+  }, [takeIn, dropEdits, reload, words]);
 
   const objects = useMemo(
     () =>

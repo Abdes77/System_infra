@@ -105,7 +105,6 @@ export function CopyRole({ role, onCopied }: CopyRoleProps) {
     <>
       <Button
         type="button"
-        size="sm"
         variant="outline"
         data-slot="role-copy-open"
         disabled={missing.length > 0}

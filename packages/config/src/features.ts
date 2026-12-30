@@ -114,7 +114,7 @@ export const FEATURES = [
   {
     key: 'access.rules',
     description:
-      'Scopes by org unit and group, link rules and the org unit field type in the builder; what is published applies whatever the key; off unless granted',
+      'Rules by unit, colleague or link: scopes by org unit and group, link rules and the org unit field type in the builder; what is published applies whatever the key; off unless granted',
   },
   {
     key: 'workflows.core',
@@ -590,7 +590,7 @@ export const FEATURES = [
   {
     key: 'access.tags',
     description:
-      'Tags on fields and the tag rules of roles in the builder; what is published applies whatever the key; off unless granted',
+      'Tags and tag rules: tags on fields, and the rules of roles that name a tag, in the builder; what is published applies whatever the key; off unless granted',
   },
 ] as const satisfies readonly FeatureInfo[];
 

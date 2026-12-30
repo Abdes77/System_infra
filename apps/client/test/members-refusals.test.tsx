@@ -224,6 +224,28 @@ describe('the dialog that changes roles', () => {
     expect(dialog()).toBeNull();
   });
 
+  it('closed and opened again for the same person while it saves, it is the dialog it was', async () => {
+    let refuse = (_error: unknown) => {};
+    stub.setRoles.mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)));
+    await change('bea');
+    await choose('edit-role-r-admin');
+    await press('Save roles');
+    await press('Cancel');
+    await change('bea');
+    expect(dialog()?.querySelector('[role="status"]')?.textContent).toBe('Saving…');
+    await act(async () => refuse(refusal(exceeds('r-admin'))));
+    await settle();
+    // The refusal stands at the role, which is a choice and not yet held: it can be sent again.
+    expect(described('edit-role-r-admin')).toBe(ROLE);
+    expect(chosen('edit-role')).toEqual(['edit-role-r-admin', 'edit-role-r-viewer']);
+    expect(alerts(host)).toEqual([]);
+    expect((button('Save roles') as HTMLButtonElement).disabled).toBe(false);
+    // Taken back, there is nothing to save: the person holds what they held.
+    await choose('edit-role-r-admin');
+    expect((button('Save roles') as HTMLButtonElement).disabled).toBe(true);
+    expect(stub.setRoles).toHaveBeenCalledTimes(1);
+  });
+
   it('a refusal that comes after the dialog was closed stands on the page, not in the next one', async () => {
     let refuse = (_error: unknown) => {};
     stub.setRoles.mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)));
@@ -274,6 +296,24 @@ describe('the invitation form', () => {
       roleIds: ['r-sales'],
     });
     expect(host.textContent).toContain('Invitation sent to dora@example.test.');
+  });
+
+  it('takes nothing in while it sends', async () => {
+    let answer = (_value: unknown) => {};
+    stub.invite.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await fill('r-sales');
+    await press('Send invitation');
+    const input = box('invite-email') as HTMLInputElement;
+    expect((box('invite-role-r-admin') as HTMLButtonElement).disabled).toBe(true);
+    expect(input.readOnly).toBe(true);
+    await choose('invite-role-r-admin');
+    expect(chosen('invite-role')).toEqual(['invite-role-r-sales']);
+    expect(document.activeElement).toBe(button('Send invitation'));
+    await act(async () => answer({}));
+    await settle();
+    expect((box('invite-role-r-admin') as HTMLButtonElement).disabled).toBe(false);
+    expect(input.readOnly).toBe(false);
+    expect(input.value).toBe('');
   });
 
   it('says what is not about the roles at the head of the page, as before', async () => {

@@ -9,35 +9,32 @@
 import { randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import { picture } from './flow-picture';
-import { type ApiSession, apiSignIn, call, signIn, unique } from './helpers';
+import { call, signIn, unique } from './helpers';
 import {
+  adminSession,
   COMPANY_PHONE,
   NORDIC,
+  ok,
+  putBack,
   reachSetup,
+  signInAdmin,
   tagField,
-  type UnitSetup,
   unitSetup,
 } from './unit-field';
 
-let setup: UnitSetup | undefined;
-/** What the field editor test has to put back, last first. */
-let undo: (() => Promise<unknown>)[] = [];
-test.afterEach(async () => {
-  await setup?.restore();
-  setup = undefined;
-  for (const step of undo.reverse()) await step();
-  undo = [];
-});
+/** What a test has to put back, last first. */
+const undo: (() => Promise<unknown>)[] = [];
+test.afterEach(() => putBack(undo));
 
 const main = (page: Page) => page.getByRole('main');
 
 test('a unit field: choose, read, filter, archive', async ({ page }) => {
   test.setTimeout(240_000);
   const s = await unitSetup();
-  setup = s;
+  undo.push(s.restore);
   const lower = s.lower.name.en;
   const deal = unique('Deal');
-  await signIn(page, 'admin@nordic.test', NORDIC);
+  await signInAdmin(page);
 
   // --- The form: the unit below is chosen by keyboard.
   await page.goto(`http://${NORDIC}/p/${s.pages.create}`);
@@ -100,15 +97,9 @@ const COMPANY = '0190f200-0000-7000-8000-000000000101';
 /** The name of a company, in the template. */
 const COMPANY_NAME = '0190f200-0000-7000-8000-000000011101';
 
-async function ok(admin: ApiSession, procedure: string, input: unknown = {}) {
-  const r = await admin.call(procedure, input);
-  expect(r.status, `${procedure}: ${JSON.stringify(r.data)}`).toBe(200);
-  return r.data;
-}
-
 test('the field editor: a unit field with its default, and a tag', async ({ page, browser }) => {
   test.setTimeout(240_000);
-  const admin = await apiSignIn('admin@nordic.test', NORDIC);
+  const admin = await adminSession();
   const start = await ok(admin, 'builder.draftGet');
   if (start.draft.open) {
     await ok(admin, 'builder.draftDiscard', { expectedRev: start.draft.rev });
@@ -141,7 +132,7 @@ test('the field editor: a unit field with its default, and a tag', async ({ page
   undo.push(() => ok(admin, 'org.membershipSet', { userId, units: [], groupIds: [] }));
 
   // --- "Branch" on companies, with the default on, and pages that show every field.
-  await signIn(page, 'admin@nordic.test', NORDIC);
+  await signInAdmin(page);
   await page.goto(`http://${NORDIC}/builder`);
   const openCompanies = async () => {
     await page
@@ -247,7 +238,7 @@ test('the role editor: a reach in words, a condition, and a rule kept as it is',
   test.setTimeout(240_000);
   const s = await reachSetup(true);
   undo.push(s.restore);
-  await signIn(page, 'admin@nordic.test', NORDIC);
+  await signInAdmin(page);
   await page.goto(`http://${NORDIC}/builder`);
   const sections = page.getByRole('navigation', { name: 'Sections' });
   await sections.getByRole('button', { name: 'Roles', exact: true }).click();
@@ -320,7 +311,7 @@ test('the role editor: a tag rule hides a field, and exporting is a right of its
 }) => {
   test.setTimeout(240_000);
   const VIEWER = '0190f200-0000-7000-8000-000000002003';
-  const admin = await apiSignIn('admin@nordic.test', NORDIC);
+  const admin = await adminSession();
   const start = (await ok(admin, 'builder.draftGet')).draft;
   if (start.open) await ok(admin, 'builder.draftDiscard', { expectedRev: start.rev });
   const before = (await ok(admin, 'builder.versions')).versions[0]?.version as number;
@@ -336,7 +327,7 @@ test('the role editor: a tag rule hides a field, and exporting is a right of its
   ).toBe(true);
   await tagField(admin, COMPANY_PHONE, ['personal']);
 
-  await signIn(page, 'admin@nordic.test', NORDIC);
+  await signInAdmin(page);
   await page.goto(`http://${NORDIC}/builder`);
   await page
     .getByRole('navigation', { name: 'Sections' })
@@ -429,7 +420,7 @@ test('a refusal is said at the role: publishing, rolling back and giving roles',
   page,
 }) => {
   test.setTimeout(240_000);
-  const admin = await apiSignIn('admin@nordic.test', NORDIC);
+  const admin = await adminSession();
   let { draft } = await ok(admin, 'builder.draftGet');
   if (draft.open) {
     await ok(admin, 'builder.draftDiscard', { expectedRev: draft.rev });
