@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T22:42:23Z",
   "runner": "01Mqro97LF9DHkkWMMnYEmSh",
   "lean": true,
-  "current": {
-    "id": "TIP8S06b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "159a9c8a64cb2c992724e98ba5ca5078edf9edcb",
-    "issued": false,
-    "issued_at": "2026-12-30T17:03:06Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIP8S01": {
       "status": "done",
@@ -123,9 +114,13 @@
       "attempts": 0
     },
     "TIP8S06b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-30T19:26:21Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -160,5 +155,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIP8S06.md) says:\n# TIP8S06: Several pins in the stores\n\nThe code of the step is built and its own tests pass. What blocks: **six existing test files write lists of pins that the frozen clause 7.16 refuses**, and this step may not change them (five are under `packages/server` and `packages/server-admin` in `protect`; the sixth is an existing test of `packages/config`, which the brief says passes unchanged). They fail alone too, every time, so no `pnpm verify` can end with 0 and **no whole verify was run**.\n\n## What is wrong with the files\n\n| File | What it does | Refused as |\n| --- | --- | --- |\n| `packages/config/test/server/layers.test.ts` (`memory: two companies share one text`) | provisions on a module without a base | `invalid_order` |\n| `packages/server/test/packs/layers.test.ts` | the same | `invalid_order` |\n| `packages/server-admin/test/layers/readers.test.ts` | the same | `invalid_order` |\n| `packages/server/test/procedures/builder-data-sources.test.ts` | an upgrade that puts another template in the place of the pinned CRM template | `pin_removed` |\n| `packages/server/test/procedures/builder-access-rules.test.ts` (through `builder-last-known.cases.ts`) | the same | `pin_removed` |\n| `packa",
     "log": null,
     "at": "2026-12-30T17:02:15Z"
-  }
+  },
+  "reason": "between S06b and S08: main merged"
 }
