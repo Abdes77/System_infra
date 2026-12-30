@@ -1,7 +1,7 @@
-From 080126ede86b19958a3e7b93d2756d25821aa2ce Mon Sep 17 00:00:00 2001
+From 089d24b6815441e15ee1cf230c43a4ef7f265b64 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 10:32:49 +0000
-Subject: [PATCH] TPO1S08: build
+Subject: [PATCH 1/2] TPO1S08: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -117,13 +117,13 @@ index 0000000000..b016901983
 +Plan changes needed: TPO1S09: a lost account is `channelsDown(tx, { target: { channelId }, to: 'sign_in_again', reason: 'account_missing', actor, tell })`; for a dead sign-in only `target: { connectionId }` is typed. `reason` has to be a code (`[a-z][a-z0-9_]{0,59}`), else a `TypeError`.
 +Plan changes needed: TPO1S09b: `renewalHook` in `postSeams` takes `(tx, down)` and answers `{ told }`; `async () => ({ told: false })` is the fault `renewal-not-heard`.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 3afc9444e6..2f984ed645 100644
+index 1cf5e8a3da..14b3dd60ff 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17767,6 +17767,11 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
- - TPO1S01b: in the scan of who may import the sender, a file of posting may have no import that is put together at run time at all, wherever it leads. The scan also took the name in `import(x)` for a path; it counts as unknown now.
- - TPO1S01b, repair after the full verify: `oauth_refresh_held` has its text and next step wherever the other passing answers of `refreshConnection` have theirs (reasons of an import, data source editor), although neither can hear it today: only the one sender hands `mayAsk` in. `oauth-accounts.tsx` does not get it: that list holds codes stored in the row, and this one is never stored.
- - All but one CPU on a session's machine (order 1031 of 29 December 2026): `workersFor` of vitest.config.ts gives half of the CPUs on GitHub only (`GITHUB_ACTIONS`, not `CI`, which the gates of autobuild/ab.mjs set too), elsewhere all but one (4 CPUs: 3). It supersedes "Half of the CPUs" (order 928) for every machine but GitHub's. Measured by one pair of whole `pnpm verify` on one machine with 4 CPUs on main 13d894911d and the test repairs of door counters and largest pictures: 5,675 s with two workers, 4,243 s with three; both ended with exit 1. With two workers one case ended at its 5 s limit and `server-admin/test/revenue/deletion.test.ts` was red for the leftover sign-up of another test (board order 1041); with three no case ended at a limit and one was red for a stack overflow of a test helper (`ads-wire-google/test/fields.ts`), seen before by TUI19 and chain D (orders 1040 and 1043). Cases over 4 s: 246 with two workers, 295 with three (between 4 and 5 s: 90 and 105), so the room to the 5 s is a little smaller. Other small test runs shared the machine for about ten minutes of each run. No time limit was raised.
+@@ -17962,6 +17962,11 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S06b: `can.connect` is false when no network could be connected now (none is set up, or its feature or `connectors.oauth` is off), because `connect` would refuse each of them; `can.change` is the right, the stage and the kind of session alone.
+ - TPO1S06b: `set` and `pause` take the caller of the request and ask for the right themselves, with the function that answers `can`, unlike `add` and `test`, whose caller asks. So the two cannot differ, and no later caller can forget it.
+ - TPO1S06b: pausing what is paused, and going on with what goes on, writes nothing and answers as done. Going on with a channel in `sign_in_again` is refused with that word: only a new sign-in and `test` bring it back.
 +- TPO1S08: a channel that is lost gets an audit row of its own, `posts.channel.lost`, beside the row of the change that took its connection; a pause and a removal are the change itself, so its own row (`posts.channel.pause`) is the only one. Why: each move stands in the audit once, and TPO1S08b asks for one row a removal.
 +- TPO1S08: the reasons are codes of ours: `connection_removed`, `connection_disabled`, and for a refused renewal the code that stands in the sign-in's row (`oauth_invalid_grant`, `oauth_no_refresh_token`, `oauth_refresh_refused`). A reason that is no code is a `TypeError`, so a sentence of a network can reach neither the audit nor an event.
 +- TPO1S08: a change is given up once for a channel that was added after `before`; the second time it goes through with what was prepared. Why: that the channels stop comes first, and a channel that is a moment old has no planned post whose author would miss the word.
@@ -133,10 +133,10 @@ index 3afc9444e6..2f984ed645 100644
  ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
  
 diff --git a/packages/server/src/app.ts b/packages/server/src/app.ts
-index 90970bf546..8abdbbff2f 100644
+index 6a0d3e9597..5ace070c3d 100644
 --- a/packages/server/src/app.ts
 +++ b/packages/server/src/app.ts
-@@ -71,6 +71,7 @@ import {
+@@ -72,6 +72,7 @@ import {
    type WorkspaceOption,
    workspaceAlias,
  } from './middleware/workspace.ts';
@@ -144,7 +144,7 @@ index 90970bf546..8abdbbff2f 100644
  import { procedures } from './procedures/index.ts';
  import { mountAuditExport } from './routes/audit-export.ts';
  import { INBOX_WIDGET_MESSAGES_PATH, INBOX_WIDGET_SESSION_PATH } from './routes/inbox-widget.ts';
-@@ -204,6 +205,8 @@ function appAuth(
+@@ -205,6 +206,8 @@ function appAuth(
  }
  
  export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
@@ -2021,6 +2021,258 @@ index 52c8509677..0003f67f6c 100644
    it('packages/server/src/routes/cron.ts calls registerServerJobs() before drainOnce(', () => {
      before('packages/server/src/routes/cron.ts', 'registerServerJobs()', 'drainOnce(');
    });
+-- 
+2.43.0
+
+
+From 8d456b58d7da3436680440e7ca46a005f0e580f1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 10:40:50 +0000
+Subject: [PATCH 2/2] TPO1S08: review
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S08.review.md     |  47 +++++++++
+ packages/server/src/connectors/down.ts  |   5 +-
+ packages/server/test/posts/down.test.ts | 133 +++++++++++++++++++++++-
+ 3 files changed, 181 insertions(+), 4 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S08.review.md
+
+diff --git a/autobuild/reports/TPO1S08.review.md b/autobuild/reports/TPO1S08.review.md
+new file mode 100644
+index 0000000000..36a916f50f
+--- /dev/null
++++ b/autobuild/reports/TPO1S08.review.md
+@@ -0,0 +1,47 @@
++# TPO1S08, review
++
++Waiting for the database
++
++Verify: not run, the parts without a database of `down.test.ts` and `connection-down.test.ts` (12 passed, 54 left out) and of `one-reporter.test.ts` (7 passed, 3 left out), `connectors/send/importers.test.ts`, `posts/expiry-writers.test.ts` and `tools/test/vitest-projects.test.ts` (464 passed), `tsc --noEmit` in `packages/server`, `biome check` on the changed files, `no-crm-code.mjs`, `imports.mjs`, `literal-text.mjs`, `db-access.mjs`
++
++First half: read, and attacked without a database. No SQL of this step has met PostgreSQL, so what is said of rows and locks below is from reading alone.
++
++## Found and changed
++
++No fault found in the code so far. Under `src` only a comment changed. The changed and added cases in `packages/server/test/posts/down.test.ts` have **not run**; all need the database.
++
++- Small: nothing proved the lock order against an answer that is being written. Added, for each of the three ways: "... while an answer brings a channel back: turned too, and nothing is written twice". The change of the answer is open with the locks of `answer.ts`; the channel becomes `active` after `before` has looked. Both channels have to go down, with one audit row and one event of the connection's own change, so a restart from `before` repeats nothing.
++- Small: nothing proved a pause that is open while the connection goes. Added, for each way: "... while a channel is being paused: the pause holds".
++- Small: "back by an answer" was an `update` of the test itself. It is the real `test` now, with Google's list.
++- Small: "nothing that was written or logged holds a text of a network" looked for texts in the old log tables alone, so it would prove nothing for the audit and the events in a database that writes to the new ones. It reads both now, and that there are rows.
++- Small: `ConnectionDownHook.apply` did not say that it may run twice. It says so now: nothing kept outside the transaction, nothing a rollback cannot undo.
++
++## Read and attacked
++
++- **A connection with no channel on it**: one short read more before a removal, a disabling and a new mark, and one locking read that finds nothing inside. Audit row, events, answers, notice and errors are those of before. An update that disables nothing reads nothing more. `markRefreshFailed` is started again only when the mark was there at the first read and gone under the lock; every writer that clears a mark also ends the lease, so that ends as a lost lease, as before.
++- **Lock order**: connection, `integration_oauth`, channels by id, in all three changes, as in `answer.ts`. `pause` and `set` take a channel and no connection; `takeBack` takes the connection and the company's lock, and none of the three takes that one. No circle seen. Each statement sees what was committed before it (read committed), so an answer that ended while the change waited is seen by the locking read in `register.ts`. After a removal no channel can get the connection: whoever gives one locks its row first.
++- **SQL**: the table's check (`active` needs a connection) holds at each statement, since the active ones are turned before `connection_id` becomes null. A row that somebody else turned meanwhile falls out of the locking read, so it is neither turned nor told twice.
++- **A restart**: only what runs in the transaction, and `before`, which reads. The closures of the three changes set their values anew in each run.
++- **A hook that throws** fails the change, in all three. It cannot be taken for settings that are too large: that is asked by the name of the constraint. In a refused renewal the lease is given back and the error goes on.
++- **A connection that dies with a channel left `active`**: every statement in packages, apps and tools that writes the two tables was looked at. Only `takeBack` deletes past the hook, and only what no channel names, under the lock. A restore keeps all three tables. The staff side writes none. The portal starts without `registerPosts`, and needs none: followed from its entry, its imports inside the server reach neither the connections' store nor a renewal. `updateConnection` drops tokens only for another host or a client of the connection's own: the four connectors posting uses have fixed hosts, no settings and the platform's client.
++
++## The builder's deviations
++
++- One audit row for a pause and a removal, a row of its own for a loss: right. The first two are the change itself, and TPO1S08b asks for one row.
++- `mayStartAgain`: right. Without it a second miss would fail the change and leave a dead sign-in `active`. What it costs: a channel added within the second run goes down without its people being told (TPO1S08c).
++- `tell` typed `null`: right. Nothing is claimed that is not there, and TPO1S08c widens the type.
++- Lock first, then update, in two statements: right; one `update ... returning` fixes no order and does not give the status before.
++- No higher `version` when only `connection_id` goes: right, the brief ties it to a move.
++
++Frozen files changed: none. Files of the `protect` list changed: none. Copied files: none.
++
++## Owed (the second half)
++
++- The commands of the gate, the full verify left out. First `down.test.ts`, `connection-down.test.ts`, `channels-people.test.ts` and `one-reporter.test.ts` whole, then the suites of the connectors and of advertising unedited.
++- The builder's list of planted faults, and three more: `named` read without its lock, no `StartAgain`, `connection_id` cleared for a removal before the turn.
++- A throw-away run of an answer, a pause and each of the three ways at once, many times: no 40P01, and no active channel on a dead connection.
++
++Open points: everything under "Owed".
++Open points: `connections.remove` asks the vendor to revoke before the change. When a hook then throws, the connection and its active channels stay on a revoked sign-in until a renewal or a call meets it. TPO1S08b revokes after the commit for a channel's removal only.
++Open points: a hook that fails every time keeps a refused renewal from being marked, so each later run asks the vendor again. The brief wants the change to fail; the notice could do the same before.
++For Fable: each turned channel costs three statements more in a change that may last 5 s. With the usual limit of 10 channels that is nothing; look at it for a company whose limit was raised far.
+diff --git a/packages/server/src/connectors/down.ts b/packages/server/src/connectors/down.ts
+index 4a813bc353..57f3b4e630 100644
+--- a/packages/server/src/connectors/down.ts
++++ b/packages/server/src/connectors/down.ts
+@@ -27,7 +27,10 @@ export interface ConnectionDown {
+ 
+ export interface ConnectionDownHook {
+   before(db: TenantDb, about: { connectionId: string }): Promise<unknown>;
+-  /** `told`: the people concerned were told in this change. */
++  /**
++   * `told`: the people concerned were told in this change. It may run twice, the first time rolled back:
++   * so it keeps nothing outside the transaction, and does nothing a rollback cannot undo.
++   */
+   apply(tx: TenantWriteTx, down: ConnectionDown): Promise<{ told: boolean }>;
+ }
+ 
+diff --git a/packages/server/test/posts/down.test.ts b/packages/server/test/posts/down.test.ts
+index 35573b6719..3c9ee87219 100644
+--- a/packages/server/test/posts/down.test.ts
++++ b/packages/server/test/posts/down.test.ts
+@@ -30,6 +30,7 @@ import {
+   onChannelDown,
+   type TurnedChannel,
+ } from '../../src/posts/channels/down.ts';
++import { test } from '../../src/posts/channels/store.ts';
+ import { registerPosts } from '../../src/posts/register.ts';
+ import { setPostSeamsForTests } from '../../src/posts/seams.ts';
+ import { sendForSignIn } from '../../src/posts/transport.ts';
+@@ -339,7 +340,10 @@ describe('with the database', () => {
+     const { post_channels: channels, ...others } = await rowsOf(t);
+     expect(channels).toContain(TEXT);
+     const log = vi.mocked(console.error).mock.calls;
+-    const all = JSON.stringify([others, turned, log]);
++    // `rowsOf` reads the old log tables alone; a database can write to the new ones.
++    const logged = await Promise.all([...ids, connectionId].map((id) => auditOf(t, id)));
++    expect(logged.map((rows) => rows.length > 0)).toEqual([true, true, true]);
++    const all = JSON.stringify([others, logged, await lostEvents(t), turned, log]);
+     for (const word of [TEXT, ...accounts]) expect(all).not.toContain(word);
+     expect(await lostEvents(t)).toHaveLength(ids.length);
+   });
+@@ -410,8 +414,18 @@ describe('with the database', () => {
+       expect(await renew(t, connectionId, renewed())).toEqual({ ok: true, refreshed: true });
+       expect(await stateOf(t, id)).toMatchObject({ status: 'sign_in_again', version: 2 });
+ 
+-      // As an answer of the network writes it (`answer.ts`).
+-      await changeChannel(t, id, `status = 'active', version = version + 1`);
++      // Only an answer of the network does.
++      world.onApi = (req) => {
++        setPaceScopeForTests(`${newId()}:`);
++        if (req.path === '/v1/accounts')
++          return reply(200, { accounts: [{ name: PLACE.parentExternalId }] });
++        const metadata = { hasVoiceOfMerchant: true };
++        return reply(200, { locations: [{ name: PLACE.externalId, title: 'Place', metadata }] });
++      };
++      expect(await test(t.db, { actor: t.actor, channelId: id })).toMatchObject([
++        { channelId: id, status: 'active', said: 'listed' },
++      ]);
++      expect(await stateOf(t, id)).toMatchObject({ status: 'active', version: 3 });
+       expect(await renew(t, connectionId, DEAD)).toEqual(FAILED);
+       expect(await stateOf(t, id)).toMatchObject({ status: 'sign_in_again', version: 4 });
+       expect(await lostEvents(t)).toEqual([first, { ...first, reason: 'oauth_invalid_grant' }]);
+@@ -657,6 +671,119 @@ describe('with the database', () => {
+     expect(await lostEvents(t)).toEqual([]);
+   });
+ 
++  // ---------- beside a change that is still open ----------
++
++  /** A change of somebody else that has done `act` and stays open until it is let go. */
++  async function held(
++    { db, actor }: AdsTenant,
++    act: (tx: TenantWriteTx) => Promise<unknown>,
++  ): Promise<() => Promise<unknown>> {
++    let letGo = () => {};
++    const isFree = new Promise<void>((resolve) => {
++      letGo = resolve;
++    });
++    let ended: Promise<unknown> = Promise.resolve();
++    await new Promise<void>((isOpen, failed) => {
++      ended = commitChange(db, {
++        actor,
++        action: 'test.held',
++        object: { kind: 'test', id: newId() },
++        authorize: async () => {},
++        validate: async () => {},
++        apply: async (tx) => {
++          await act(tx);
++          isOpen();
++          await isFree;
++        },
++        audit: () => ({}),
++        events: () => [{ topic: 'test.held', payload: {} }],
++      });
++      ended.catch(failed);
++    });
++    return () => {
++      letGo();
++      return ended;
++    };
++  }
++  /** Starts `go` while the change is open, gives it time to reach the locks, and lets both end. */
++  async function beside(open: () => Promise<unknown>, go: () => Promise<unknown>) {
++    const going = go().then(
++      () => null,
++      (error: unknown) => error,
++    );
++    await new Promise((resolve) => setTimeout(resolve, 300));
++    await open();
++    expect(await going).toBeNull();
++  }
++  /** What the change of the connection itself is called, in the audit and as an event. */
++  const CALLED: Record<string, string> = {
++    removed: 'connection.remove',
++    disabled: 'connection.update',
++    'its renewal refused': 'connection.oauth.refresh_failed',
++  };
++
++  it.each(CHANGES)(
++    '%s while an answer brings a channel back: turned too, and nothing is written twice',
++    async (name, go) => {
++      const { t, connectionId, ids } = await pair(50 * MINUTE);
++      const [there = '', back = ''] = ids;
++      await changeChannel(t, back, `status = 'sign_in_again'`);
++      // The locks of `answer.ts`, in its order.
++      const open = await held(t, async (tx) => {
++        const at = [connectionId];
++        await tx.query(
++          'select 1 from tenant.integration_connections where id = $1::uuid for key share',
++          at,
++        );
++        await tx.query(
++          'select 1 from tenant.integration_oauth where connection_id = $1::uuid for update',
++          at,
++        );
++        await tx.query(
++          `update tenant.post_channels set status = 'active', version = version + 1
++            where id = $1::uuid`,
++          [back],
++        );
++      });
++      await beside(open, () => go(t, connectionId));
++
++      expect(await stateOf(t, there)).toMatchObject({ status: 'sign_in_again', version: 2 });
++      expect(await stateOf(t, back)).toMatchObject({ status: 'sign_in_again', version: 3 });
++      expect(turned.map((one) => one.channelId)).toEqual(ids);
++      expect(await lostEvents(t)).toHaveLength(2);
++      const called = CALLED[name];
++      const rows = await auditOf(t, connectionId);
++      expect(rows.filter((row) => row.action === called)).toHaveLength(1);
++      const events = await inTenant(
++        t,
++        `select 1 from ${OUTBOX_SOURCE} o
++          where o.tenant_id = $1::uuid and o.topic = $2 and o.payload->>'connectionId' = $3`,
++        [t.tenantId, called, connectionId],
++      );
++      expect(events).toHaveLength(1);
++    },
++  );
++
++  it.each(CHANGES)('%s while a channel is being paused: the pause holds', async (name, go) => {
++    const { t, connectionId, ids } = await pair(50 * MINUTE);
++    const [paused = '', lost = ''] = ids;
++    const open = await held(t, (tx) =>
++      channelsDown(tx, {
++        target: { channelId: paused },
++        to: 'paused',
++        reason: 'paused',
++        actor: t.actor,
++        tell: null,
++      }),
++    );
++    await beside(open, () => go(t, connectionId));
++
++    const connection_id = name === 'removed' ? null : connectionId;
++    expect(await stateOf(t, paused)).toEqual({ status: 'paused', version: 2, connection_id });
++    expect(await stateOf(t, lost)).toEqual({ status: 'sign_in_again', version: 2, connection_id });
++    expect(await lostEvents(t)).toMatchObject([{ channelId: lost }]);
++  });
++
+   // ---------- two at once ----------
+ 
+   describe('two at once: one event a channel', () => {
 -- 
 2.43.0
 
