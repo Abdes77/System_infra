@@ -20,6 +20,7 @@ Pictures: `pnpm test:pictures` draws the screens a person looks at, beside the o
   next key; the drag library listens for arrow keys only from the task after the lift.
 - A save that the page then edits again (the builder's draft): wait for the save's answer and for the page to show it before the next edit, never a pause (track TFX1).
 - Role changes are made on `sales2@acme.test` only; every other seeded user keeps its role.
+- Tests of roles, access, the network list and the audit log, also with units, run on `nordic`, which has the keys already; the pages of the organisation alone on `basic`; never with `withPlan` (it waits for the 30 s plan cache). A member's roles and units are cached for 30 s from their first request: set roles and units before the member's first request (before that member signs in), and nothing has to be waited for. Put back what a test changed.
 - `scan` and `scanBoth` (`a11y/scan.ts`) wait until the page has come to rest (at least half a second, and as long as a sign of loading is there; a page that loads for ever fails the test); `scanState` of a journey leaves the half second out, so it only follows an `expect` of the content it scans. A request on its way shows no sign: after a click a test first waits for the content it means to scan, never for a time.
 - Journeys through the money and data settings share `journey.ts`: `adminOfGallery(browser)` (one kept sign-in,
   made anew when it is missing or refused), `scanState(page, label)` (a scan once the animations are over)
@@ -36,6 +37,7 @@ Pictures: `pnpm test:pictures` draws the screens a person looks at, beside the o
 | acme (CRM, logo and colours; has `inbox.core`, `inbox.test`, `inbox.ai.reply`, `schedule.core` and `calendar.view`, with made-up leads and two coming meetings: `tools/seed/inbox-demo.mjs`) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes); all but the administrator have a made-up name (`PEOPLE` in `tools/seed/index.mjs`), no other user has one |
 | globex (CRM) | `globex.ws.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
 | fjord (CRM, has `ai.history`, `ai.actions`, `workflows.core` by override and the button workflow "Close the task" on tasks; for the AI chat, ten records per type) | `fjord.ws.localhost:3000` | `admin@fjord.test`, `sales@fjord.test`, `viewer@fjord.test` (changes nothing, does not see the amount of a deal) |
+| nordic (CRM, has `org.units`, `access.rules`, `access.explain`, `signin.network`, `audit.log`, `builder.role_preview`) | `nordic.ws.localhost:3000` | `admin@nordic.test` (admin), `sales@nordic.test` (sales), `viewer@nordic.test` (viewer), `branch@nordic.test` (sales) |
 | basic (CRM, plan `basic`) | `basic.ws.localhost:3000` | `admin@basic.test`, `sales@basic.test`, `viewer@basic.test` |
 | gallery (CRM + `item`, 30 items, has the features of `GALLERY_FEATURES` in `tools/seed/gallery.mjs`: `calendar.view`, `settings.module`, `design.packs`, `money.*`, data sources, scheduled imports, the http connector, `records.csv`, `email.domains`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
 | acme and globex | both hosts | `multi@demo.test` (viewer in both) |
@@ -46,6 +48,8 @@ basic is on a plan of its own, `basic`, with exactly `builder`, `core` and `org.
 
 gallery has the features `assistant.voice` and `settings.module` (the page Voice with its switch, `a11y/voice.spec.ts`) by override from `tools/e2e/reset.mjs`, not from the seed; no plan has them. globex has `assistant.screens` and `assistant.share` (sharing a screen, `a11y/shared-screens.spec.ts`) the same way.
 
-Ten records per record type in acme, globex and basic; acme's leads, conversations, messages and
+Ten records per record type in acme, globex, nordic and basic; acme's leads, conversations, messages and
 bookings are those of its inbox demo only. The gallery has one page per file in
 `e2e/fixtures/gallery/`; see the README there.
+
+`picture(page, name)` of `e2e/flow-picture.ts` is for pictures inside a flow: it fails when the open page scrolls sideways at 390 by 844 and puts the viewport back; with `PICTURES_DIR` set it also writes `<name>-desktop.jpg` (1440 by 900) and `<name>-phone.jpg` (390 by 844) of the visible page. It does not replace the command `test:pictures` that track TUI01 brings.
