@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:20:37Z",
   "runner": "01Mqro95ZhURtHqgm8rmfFqK",
   "lean": true,
-  "current": {
-    "id": "TADMS25b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "b72277be15fc4976a4e5e97ec5c6e61054450227",
-    "issued": false,
-    "issued_at": "2026-12-30T10:46:58Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADMS02b": {
       "status": "done",
@@ -472,8 +463,12 @@
       "review": "applied"
     },
     "TADMS25b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T20:15:08Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADMS26c": {
       "status": "todo",
@@ -571,5 +566,6 @@
   ],
   "watchdog": "trig_01B3eEbrRLiTQeMrdndBxEuE",
   "runner_started_at": "2026-12-22T23:20:40Z",
-  "taken_over_at": "2026-12-29T21:25:16Z"
+  "taken_over_at": "2026-12-29T21:25:16Z",
+  "reason": "plan change between two steps"
 }
