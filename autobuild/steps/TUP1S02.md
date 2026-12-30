@@ -6,8 +6,8 @@ Two pure functions take what the role gives and the user's layout, and give what
 
 ## Gate and speed
 
-- The gate runs the checks of this step in autobuild/plan.json: report lines, `surface`, typecheck, lint, check, and the tests under "Done when". **You do not start `pnpm verify` and wait for none**: the track session starts one whole run for TUP1S01 to TUP1S04, detached, after the review of TUP1S04.
-- Start `pg_ctlcluster 16 main start` before anything that uses the database. Run tests by naming their files, never a whole package. Start independent slow commands side by side in one call (test files of different packages; typecheck beside a test), at most two heavy ones at once. Never two at the same moment that create databases: `pnpm db:setup` and every `node tools/verify.mjs --only ..` do.
+- The gate runs the checks of this step in autobuild/plan.json. **You do not start `pnpm verify` and wait for none**: GitHub runs everything once for TUP1S02, on the commit that closes TUP1S02, and the last gate of TUP1S03 asks for it. `whole` in your gate is about TUP1S01; what it says is red is repaired by the reviewer of this step, with a case and an `Also changed:` line. **This line wins** over "run `pnpm verify`" in CLAUDE.md, over builder rule 7 and reviewer rule 4 of autobuild/RULES.md, and over the line on `pnpm verify` in your prompt: that whole run stands in their place.
+- Start `pg_ctlcluster 16 main start` before anything that uses the database. Name the test files, never a whole package, and put files of several packages into **one** `pnpm test` command. Beside it at most `pnpm typecheck` or `pnpm lint`. Never two at the same moment of these, for each prepares the databases: `pnpm test`, `tup1-checks.mjs cases`, `tools/kpi/personal.mjs`, `tools/verify.mjs --only ..`, `pnpm db:setup`.
 - A script you write to measure or try something ends in about a minute, unless its reading needs longer. Tests measure work (calls, statements, passes), not time, wherever they can. No test is skipped, loosened, retried or run less often than this page says, and no limit is raised.
 - Labels of the report (`Rule 14:` and the others) stand at the start of a line, no bullet, no bold, their content on the same line. A path outside "Owns" that the work needs: a line `Also changed: <path>: <why, a full sentence>`. An open point: a line `- TUP1S02: ..` at the end of docs/DECISIONS.md. Every process you started is ended. Files under autobuild/ other than your report and those under "Owns" are not yours.
 
@@ -62,13 +62,13 @@ packages/config/test/personal-apply.test.ts; builders of small menus and pages i
 
 - `nav` 8: empty layout is the same object; order; hidden; a new item behind its predecessor; a new item first; two new ones keep their order; an emptied group goes; a group with its own page stays.
 - `page` 8: empty layout is the same object; children; a named slot; a hidden block with all inside; columns keep `total`; card fields; tabs with their slots kept; untouched branches are the same objects.
-- `own` 8: a page at the end, placed, once although named twice; a column only when placed; a field of another record type nowhere; unplaced detail fields at the end; nothing in a form; the 31st column left out and none of the role's; hidden own ones gone.
+- `own` 9: (1) a page without a place stands at the end; (2) a placed page; (3) a page named twice stands once; (4) a column only when placed; (5) a field of another record type nowhere; (6) unplaced fields of a detail at the end; (7) nothing in a form; (8) the 31st column left out and none of the role's; (9) hidden own ones gone.
 - `sections` 8: order within sections; a field never changes its section; a section emptied goes; the last one never; an own field behind a field of the second section; with none before it; a new section of the admin; the role hides the first section and the order still holds.
 - `hostile` 6: ids twice; an id of another container; `__proto__`, `constructor` as container and id; all tabs, columns, fields hidden; the tab with a feature is not the one that stays; 5,000 nested blocks do not overflow, with the number of visits counted, not timed.
 
 ## Done when
 
-- `node autobuild/steps/tup1-checks.mjs cases packages/config/test/personal-apply.test.ts 'nav=8' 'page=8' 'own=8' 'sections=8' 'hostile=6'` passes
+- `node autobuild/steps/tup1-checks.mjs cases packages/config/test/personal-apply.test.ts 'nav=8' 'page=8' 'own=9' 'sections=8' 'hostile=6'` passes
 - typecheck, lint and check pass (`node tools/verify.mjs --only ..`, one after the other)
 - `node autobuild/steps/tup1-checks.mjs surface TUP1S02` passes
 - The report has `Rule 14:` and `Interfaces kept:`
@@ -79,7 +79,7 @@ You did not see the work. **Reading is not enough**: a review that ran nothing i
 
 Faults: a new id put at the end in place of behind its predecessor; rule 2 laid over all sections at once; an unplaced own field added to `columns`; the record type of an own field not compared; the last tab left out; a copy returned for an empty layout; a lookup without `Object.hasOwn`.
 
-Ask: by which layout does the result hold an id that was in neither input? Does any block of the result fail its schema? What happens to an id that is a child of another container (attack 7)?
+Ask: by which layout does the result hold an id that was in neither input? Does any block of the result fail its schema? What happens to an id that is a child of another container, or stands in two places (row 5 of design section 9)?
 
 ## Out of scope
 
