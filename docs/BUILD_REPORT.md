@@ -9635,3 +9635,109 @@ Not verified:
   `instagram`, and builds the gate that sends.
 
 Deploy: nothing.
+
+## Final build, track TADY
+
+Track TADY built prepaid advertising money (part 41): a tenant pays its monthly advertising budget and our fee in
+advance on a Stripe invoice with two lines, the money is a ledger, the budget is renewed each month with what was left
+carried over, what is not used is paid back, disputes and refunds made outside are followed, and staff see and correct
+it on the page "Money". Lead finding's share of the same budget is built as a port. Nothing changes for people using
+the app until staff set a fee, switch on `advertising.funds` (off, in no plan) and track TADS is merged. How it works:
+`docs/ARCHITECTURE.md`, "Advertising funds (track TADY)".
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TADYS01 | Tables, fee table, permissions, feature key | done |
+| TADYS02 | Expected results of the ledger, before the ledger | done |
+| TADYS03 | The ledger: view, booking, spending, absorbed | done |
+| TADYS04 | The fee: resolving it, and staff setting it | done |
+| TADYS05a | Stripe stand-in: invoices, payment, clock | done |
+| TADYS05b | Stripe stand-in: credit notes, refunds, disputes, control of events | done |
+| TADYS06a | Foundations: dependencies, charge rows, customer, currencies, test rig | done |
+| TADYS06b | The invoice, in calls that can be repeated | done |
+| TADYS07a | Money counts when it is paid: syncInvoice | done |
+| TADYS07b | The webhook branch, service credits, and customer credit given back | done |
+| TADYS08 | The agreement, tries, and a failure that is no debt | done |
+| TADYS09a | The budget: first charge, raise, lower | done |
+| TADYS09c | The share of lead finding: ledger kind, port, a first reader of what is paid (later `paidDays`) | done |
+| TADYS09d | Which days of a month are paid, and the port's final text | done |
+| TADYS09b | The port for the server core, and its registration at start | done |
+| TADYS10 | The job: renewal and carry-over | done |
+| TADYS11a | Refund by credit note | done |
+| TADYS11b | Stop, and the jobs that pay back | done |
+| TADYS12 | Refunds and disputes made outside, and the live check file | done |
+| TADYS12b | A key taken away ends collection, so the money goes back | done |
+| TADYS13d | Staff: ledger, correction, refund, comparison | done |
+| TADYS13b | Deleting a tenant settles its advertising money first | done |
+| TADYS13c | The staff page "Money" | done |
+| TADYS14a | The instrument for KAD15: real processes, lost events, kills | done |
+| TADYS14b | Everything together: seams repaired, KAD15 at 0 | done |
+| TADYS14c | Ledger against Stripe (KAD16), attack cases, K1 and K2 | done |
+| TADYS15 | Harden: an agent that did not see the work looks for lost money | done |
+| TADYS16 | Acceptance: licences and all readings | done |
+| TADYS17 | Documents | this step; its gate runs the document checks |
+
+After TADYS16 main was merged in twice (29 December: `4117a99956`; 30 December: `79c123d8e2`). An independent money
+review of the first merge and an independent review of its repairs followed (`autobuild/archive/TADY/reports/MERGE29.md`,
+`MERGE29.review.md`, `MERGE29R.md`, `MERGE29R.review.md`): no case of charging twice, booking twice or reaching
+another tenant was found; the money of a closed workspace now goes back by itself, every alarm reaches a person, a
+workspace that is not open is never charged, the day of a stop holds in every time zone, and a correction pressed again
+is booked once.
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TADYS16, before the merge, 25 December) | exit 0 in 1914 s: 1,976 test files passed and 29 skipped, 80,795 tests passed and 54 skipped |
+| `pnpm verify` (first merged head, run `MERGE29`, 30 December) | exit 1 in 5678 s: 147,319 tests passed, 4 failed (three of main's tests met this track, one timing), repaired afterwards |
+| targeted `pnpm test` after the repairs (`MERGE29R`) | server: 10,382 passed, 3 skipped, 1 failed (`billing/ended-debt.test.ts`, main's; passed alone 3 times of 3); staff side and database: 2,583 passed |
+| `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (`MERGE29R`) | exit 0 each |
+| tests of the files touched by the second reading | 694 passed |
+| `node tools/kpi/ads-funds.mjs --only KAD15 --gate`, `--only KAD16 --gate` (TADYS15) | exit 0 each |
+| `pnpm check:licences` (TADYS16) | exit 0; the one new package is `fast-check` (MIT, development) |
+| `pnpm test:a11y` (TADYS13c) | exit 0, 30 cases, with the new case of the page "Money" |
+
+The readings below are those of TADYS16, taken before the merge of main.
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAD13 leaks | 0 | 0 failed tests in the full `pnpm verify` | met |
+| KAD15 tenants charged twice or credited without payment | 0 of 10,000 tenant months | 0 of 10,000 (1,000 tenants, 10 periods) | met |
+| KAD16 ledger against the stand-in | 0 minor units | 0 in 0 of 1,000 tenants (5,175 invoices) | met |
+| K1 tenant isolation | 0 leaks over at least 40 cases | 0 leaks, 3,073 cases | met |
+| K2 permission matrix | 100 % of at least 500 | 100 %, 19,063 of 19,063 | met |
+| K4 migration under load | 0 failed of at least 5,000 | 0 of 5,112; p95 4,550 ms (it follows the load of the machine and is no part of the target) | met |
+| K6 navigation and shell size | p95 at most 150 ms, shell at most 350 kB | 66.2 ms, 321.54 kB, on a second run alone; the first stopped in an unchanged warm-start test | met |
+
+Question for the owner: lowering the budget and raising it again in the same month charges the difference a second time
+and gives it back only through the next renewal (it follows the contract and was not changed). Should it? The other
+open one is C41-2 of `docs/OPEN_QUESTIONS.md`: when a customer who no longer pays the subscription gets unspent money
+back.
+
+Not verified:
+
+- Nothing was run against Stripe itself, only against the stand-in (`docs/HUMAN_TODO.md`, TADY-6).
+- The whole-tree run and the measures after the merge belong to the closing of the track, not to this step; no browser
+  suite was run on the merged head, no real alert mail or error report was sent, and the page was not looked at in a
+  browser after the merge repairs.
+- Our fee on advertising is in no revenue figure.
+- TADS must book every managed account, 0 included, up to `lastDayOfStop`; until it does, nothing proves it.
+- After a deletion no ledger is left in the tenant's database (its rows are kept in the ops store, where nothing
+  books), so a refund that comes back later (up to 30 days) is booked nowhere. An event about such an invoice raises an alarm when Stripe's customer leads to no workspace.
+- A deletion trusts a reading of an invoice for 7 days. With more than about 75 invoices that were paid back, a card
+  refund that comes back after its reading, its event lost, is missed: the customer is short of that one refund.
+- An invoice older than 150 days whose money has not moved: a refund made in our own Stripe dashboard, or a first
+  dispute that late, whose event is lost stays unbooked, at most that invoice's amount.
+- An invoice whose reading fails every time (not a refusal) stops the job's paying back at its batch of four.
+- `isPaidInto` of `sync.ts` names `first` although the months alone give the same answer; it does no harm.
+- A process that dies between a commit and its alarm loses that alarm; a second case of the same code while an alert is
+  open sends no second mail, except for `refund_failed` and `dispute` on a later day.
+- Lead finding's port has no implementation yet, so its share was tested with a stand-in port only.
+- Not built (board orders 609, 618, 648, 688): the price with tax before paying, a budget with an agreed total, the
+  open charge after a reload, and asking TADS before each charge.
+
+Deploy: tenant migrations 4105, 4107, 4108 and 4109 and platform migrations 4106, 4172 and 4173, all additive, run
+before the release; no new variable, no online step, no start-up check. The worker gets the schedules
+`advertising.funds` (only tenants with the key) and `advertising.funds-closeout` (every tenant, once a day; one read
+for a tenant without advertising money). Before `advertising.funds` is switched on: the fee (TADY-1), the webhook
+events (TADY-2) and the run in Stripe's test mode (TADY-6) of `docs/HUMAN_TODO.md`.
+
+Frozen clauses changed: none.

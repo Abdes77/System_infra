@@ -26,6 +26,7 @@ describe('staff contract', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'advertising',
+        'advertisingFunds',
         'advertisingManagers',
         'alerts',
         'assistantSwitch',
