@@ -8,13 +8,13 @@ Read by the orchestrator, not by the build tool. State of 30 December 2026: T15I
 | T15IS10 | nothing more; one full verify at the end of T15IS10 | yes |
 | T15IS12, 13, 15, 16 | T15IS10; one full verify at the end of T15IS16 | yes |
 | T15IS16b | the column `service_place` and `servicePlace` in `packages/tax` | yes |
-| T15IS17, 17b, 18, 19 | the line `- T15I merge3:` and the K6 row `T15IMAIN` ("Merge point 3"); one full verify for 16b, 17 and 17b at the end of 17b, one of its own for 19 | after T15IS16 |
+| T15IS17, 17b, 18, 19 | the line `- T15I merge3:` and the K6 row `T15IMAIN` ("Merge point 3"); one full verify for 16b, 17, 17a and 17b at the end of 17b, one of its own for 19 | after T15IS16 |
 | T15IS17b (payments kept at a deletion) | **S5a of T15D** in the tree | yes, since merge 8 |
 | T15IS20 | T15IS19 | - |
 
 **One verify for a group:** until the run at the end of the group is green, nothing of its steps is reported outside this session (no message to the chain, no "done" on the board). Commits and pushes of the steps go on.
 
-**Reviews:** T15IS06, 09, 10, 12, 16b, 17 and 17b change money, permissions or isolation: `autobuild/COORDINATION.md` section 13 says on which reviewer their independent review runs. The plan cannot name that reviewer without letting a builder climb to it (`retry` after a block takes the top of `models`), so the orchestrator starts these review agents by hand as section 13 says. `ab.mjs` prints a reviewer and records none. No builder runs there, also not at a retry or a rescue. Afterwards add `done <date>` to the step's row in `autobuild/FABLE_OWED.md`; the row stays, the gate looks for it.
+**Reviews:** T15IS06, 09, 10, 12, 16b, 17, 17a and 17b change money, permissions or isolation: `autobuild/COORDINATION.md` section 13 says on which reviewer their independent review runs. The plan cannot name that reviewer without letting a builder climb to it (`retry` after a block takes the top of `models`), so the orchestrator starts these review agents by hand as section 13 says. `ab.mjs` prints a reviewer and records none. No builder runs there, also not at a retry or a rescue. Afterwards add `done <date>` to the step's row in `autobuild/FABLE_OWED.md`; the row stays, the gate looks for it.
 
 ## Posting waits for what a deletion keeps
 
