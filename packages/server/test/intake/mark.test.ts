@@ -229,6 +229,17 @@ describe('which row of the ledger counts', () => {
     expect(await importMarkOf(ws.db, { typeId: DEAL, id: of, version: 2 })).toBeNull();
   });
 
+  it('TIMPS1-F3: a delete is never the write of a row handed over, only of an undo', async () => {
+    const [of, x] = [newId(), newId()];
+    await createDeal(ws, { id: of });
+    await ws.store.remove(DEAL, of, { expectedVersion: 1, commandId: x });
+    const removed = { typeId: DEAL, id: of, version: 2 };
+    await only({ command_id: x, record_id: of, written_version: null });
+    expect(await importMarkOf(ws.db, removed)).toBeNull();
+    await only({ command_id: newId(), record_id: of, undo_command_id: x });
+    expect(await importMarkOf(ws.db, removed)).toEqual(mark());
+  });
+
   it('TIMPS1-F3: what a batch of new rows handed over marks version 1 alone, a batch of updates any', async () => {
     const importId = newId();
     await only({ import_id: importId });
