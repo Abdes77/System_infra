@@ -1615,5 +1615,25 @@ the worker pool before repairs 7 showed the emptied-table statistics (corrected 
 - **A copy needs no push of the chain session:** the track session is created with the old
   branch's head as `source_revision` and the copy as `outcome_branch`, and makes the branch itself.
 
+### 29 December, 21:30 UTC to 30 December, 02:20 UTC: the first five hours
+
+- **Usage:** 27 percent of the week at 02:16 UTC. The five-hour window ran out at about 01:40 and
+  reset at 02:00; the tracks were woken by their own check-ins and by one message at 02:18.
+- **Closed:** one step each of TADY (28 of 29), T18L (14 of 28), TADS (23), TADM (29), TPO11 (13)
+  and TIP10 (7). Most of the time went into merging main into branches four days old and into whole
+  local runs that were red by order in main's own tests.
+- **Reds by order** found by TPO10 and TAS12 (board 1041, 1043, 1044); the main ones are cured in
+  main 79c123d8e2 (pull request 292). The rest is in chain A's next bundle (1046).
+- **Decided:** TADS builds the two narrow reads the advertising door lets out for a workspace that
+  lost its feature (the read-back of a lowering; the figures of its own account), which the decision
+  of 23 December in `docs/DECISIONS.md` asks for and TADH left out; one required review over both.
+  Chain D's TADR edits the same file (1024, 1027). TADF2 of chain A does the reading of the cap
+  rule (1011).
+- **Decided:** TADY starts its own required money review after its merge of main.
+- **Rule 1031 is passed to all tracks:** GitHub's green run on a track's draft pull request takes
+  the place of the local whole run of a step, one run per track, never before the lane.
+- **Question for the owner** on the board (1017, from T18L): files attached to kept invoices and
+  entries when a workspace is deleted. T18LS16 went to TUI15 (part 60).
+
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
