@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016VpDmjwb5yH8whsiYYDi6r",
   "lean": true,
@@ -144,8 +144,12 @@
       "review": "applied"
     },
     "TS10BS19": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T07:44:43Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "none"
     },
     "TS10BS20": {
       "status": "todo",
@@ -352,6 +356,5 @@
   ],
   "watchdog": "trig_01EPMYqr8wErAmThHeipVgPJ",
   "runner_started_at": "2026-12-23T00:09:32Z",
-  "taken_over_at": "2026-12-29T16:07:44Z",
-  "reason": "merge of main after TS10BS18, then the full verify of steps 16b to 18"
+  "taken_over_at": "2026-12-29T16:07:44Z"
 }

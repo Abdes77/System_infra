@@ -29,6 +29,13 @@
 -- statement of the migrator wait for each other, the fence gives up (`lock_timeout`) or PostgreSQL
 -- ends one of the two (40P01); the fence is tried again.
 --
+-- All of that holds in `read committed` only. In `repeatable read` and `serializable` every statement
+-- reads the snapshot of the first one, so the lookup below would answer a state older than a wait for
+-- the lock: a write would be noted behind the last copy, or go into the shared table after the type
+-- switched, and nothing would say so. There the guard cannot tell and refuses the write, whatever the
+-- state and for every role (`RECORD_TYPE_MOVING`, detail `isolation: <level>`). `getTenantDb` opens
+-- `read committed` only, and so do the migrations, the online steps and the owner functions' callers.
+--
 -- It runs as the writer, under the forced row policy, and resolves nothing through the caller's
 -- temporary schema (the rules of 0255).
 create function tenant_fn.records_type_moves_guard() returns trigger
@@ -43,6 +50,13 @@ declare
   v_id pg_catalog.uuid;
   v_state pg_catalog.text;
 begin
+  -- A snapshot that may be older than the placement's state (see above): never a guess.
+  if pg_catalog.current_setting('transaction_isolation')
+     not in ('read committed', 'read uncommitted') then
+    raise exception 'RECORD_TYPE_MOVING'
+      using detail = pg_catalog.format('isolation: %s',
+                                       pg_catalog.current_setting('transaction_isolation'));
+  end if;
   -- First the row as it was, then the row as it is; an update that keeps the type and the id is
   -- looked at once.
   for v_side in 1..2 loop

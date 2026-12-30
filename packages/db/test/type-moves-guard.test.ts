@@ -463,6 +463,102 @@ describe('the fence', () => {
     }
   });
 
+  it('F-TS10B-1: a snapshot older than the state is not trusted: no write in repeatable read or serializable', async () => {
+    // TS10BS19. The fence rests on a new snapshot after the wait for the lock, which only `read
+    // committed` gives. A transaction that keeps its first snapshot still reads `ready` after the
+    // switch began: before the repair its write was noted, behind the last copy, and passed.
+    const tenant = newTenantId();
+    const [type, plain] = [newId(), newId()];
+    const [record, other] = [newId(), newId()];
+    await inTx(
+      'migrator',
+      tenant,
+      null,
+      async (c) => {
+        await c.query(INSERT, [tenant, record, type]);
+        await c.query(INSERT, [tenant, other, plain]);
+        await c.query(PLACE, [tenant, type, 'ready']);
+      },
+      true,
+    );
+    const stateSeen = async (c: SqlRunner) =>
+      (
+        await c.query<{ state: string }>(
+          'select state from tenant.record_type_placements where type_id = $1::uuid',
+          [type],
+        )
+      )[0]?.state;
+    const tried = async (c: SqlRunner, text: string, params: readonly unknown[]) => {
+      await c.query('savepoint tried');
+      const got = await c.query(text, params).then(() => OK, failure);
+      await c.query('rollback to savepoint tried');
+      return got;
+    };
+    const byId = 'where tenant_id = $1::uuid and id = $2::uuid';
+    try {
+      for (const level of ['repeatable read', 'serializable']) {
+        const refused = `P0001 RECORD_TYPE_MOVING (isolation: ${level})`;
+        for (const role of ROLES) {
+          for (const setting of [null, '1']) {
+            const where = `${level} ${role} ${setting}`;
+            await withConn(role, 'tenant', (writer) =>
+              withConn('migrator', 'tenant', async (fence) => {
+                // The writer's snapshot is taken while the type is `ready`.
+                await writer.query(`begin isolation level ${level}`);
+                await set(writer, 'app.tenant_id', tenant);
+                if (setting !== null) await set(writer, 'erp.type_moves', setting);
+                expect(await stateSeen(writer), where).toBe('ready');
+                // The switch begins behind the exclusive lock and commits.
+                await begin(fence, tenant);
+                await fence.query(lock, [tenant]);
+                await fence.query(SET_STATE, [tenant, type, 'switching']);
+                await fence.query('commit');
+                try {
+                  // The writer cannot see it, so the guard does not look: every write is refused,
+                  // of the type that switches and of one without a placement.
+                  expect(await stateSeen(writer), where).toBe('ready');
+                  const got = [
+                    await tried(writer, INSERT, [tenant, newId(), type]),
+                    await tried(
+                      writer,
+                      `update tenant.records_v2 set version = version + 1 ${byId}`,
+                      [tenant, record],
+                    ),
+                    await tried(writer, `delete from tenant.records_v2 ${byId}`, [tenant, record]),
+                    await tried(writer, INSERT, [tenant, newId(), plain]),
+                    await tried(writer, `delete from tenant.records_v2 ${byId}`, [tenant, other]),
+                  ];
+                  expect(got, where).toEqual(Array(5).fill(refused));
+                  expect(await notes(writer), where).toEqual([]);
+                } finally {
+                  await writer.query('rollback');
+                  await begin(fence, tenant);
+                  await fence.query(SET_STATE, [tenant, type, 'ready']);
+                  await fence.query('commit');
+                }
+              }),
+            );
+          }
+        }
+      }
+      // Nothing was written and nothing noted; in `read committed` the same write is noted.
+      await inTx('migrator', tenant, null, async (c) => {
+        expect(await c.query('select id::text as id from tenant.records_v2 order by id')).toEqual(
+          [record, other].sort().map((id) => ({ id })),
+        );
+        expect(await notes(c)).toEqual([]);
+      });
+      for (const role of ROLES) {
+        await inTx(role, tenant, null, async (c) => {
+          await c.query(INSERT, [tenant, newId(), type]);
+          expect(await notes(c), role).toHaveLength(1);
+        });
+      }
+    } finally {
+      await purgeTenant(tenant);
+    }
+  });
+
   it('a write of B is never touched by a move of A', async () => {
     const b = newTenantId();
     const mine = newId();

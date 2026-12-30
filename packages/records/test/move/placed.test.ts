@@ -79,6 +79,8 @@ import {
 cleanUpAfterAll();
 
 const json = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+/** The name in `tenant."<name>"`, as `tableOf` writes a table. */
+const tableOfNow = (sql: string): string => sql.replace(/^tenant\."|"$/g, '');
 const idsOf = (rows: readonly RecordRow[]): string[] => rows.map((r) => r.id);
 const listed = async (store: RecordStore, q: ListQuery): Promise<string[]> =>
   idsOf((await store.list(q)).rows).sort();
@@ -847,6 +849,64 @@ describe('a moved type and the store', () => {
     });
     expect(await Promise.all([a, b, c].map(textIn))).toEqual([['of a again'], ['of b'], ['of c']]);
     expect(await rawRows(b, type, tableA)).toEqual([]);
+  }, 60_000);
+
+  it('a placement forged to name the table of another tenant shows and changes nothing of that tenant', async () => {
+    // TS10BS19, question 6. Only the migrator can write `table_name` (3301), and the name of a table
+    // holds the tenant (`rt_m_` and a hash of tenant and type), so no honest path gets here. If one
+    // did: the generated table has the forced row policy of every tenant table, so A reads none of
+    // B's rows through it and reaches none with a write; what A writes there is A's own.
+    const type = sampleWith();
+    const [a, b] = [await newTenant(), await newTenant()];
+    const [idA, idB] = [newId(), newId()];
+    await storeOf(a, [type]).create(type.id, { id: idA, values: vals(type, { text: 'of a' }) });
+    await storeOf(b, [type]).create(type.id, { id: idB, values: vals(type, { text: 'of b' }) });
+    const [tableA, tableB] = [await moveType(a, type), await moveType(b, type)];
+    const ofA = await rawRows(a, type, tableA);
+    const ofB = await rawRows(b, type, tableB);
+    expect([ofA.length, ofB.length]).toEqual([1, 1]);
+    await asMigrator(a, (c) =>
+      c.query('update tenant.record_type_placements set table_name = $2 where type_id = $1::uuid', [
+        type.id,
+        tableB,
+      ]),
+    );
+    /** Every row of `table` the tenant's own role is shown, with no condition at all. */
+    const shown = (db: TenantDb, table: string) =>
+      db.read((tx) =>
+        tx.query(
+          `select tenant_id::text as tenant, id::text as id from tenant."${table}" order by id`,
+        ),
+      );
+
+    const store = storeOf(a, [type]);
+    expect(tableOfNow(await a.read(async () => tableOf(type)))).toBe(tableB);
+    expect((await store.list({ typeId: type.id })).rows).toEqual([]);
+    expect(await store.get(type.id, idB)).toBeNull();
+    // Its own records are in its own table, which it no longer reads.
+    expect(await store.get(type.id, idA)).toBeNull();
+    expect(await shown(a, tableB)).toEqual([]);
+    const text = vals(type, { text: 'taken' });
+    expect(
+      await outcome(() => store.update(type.id, idB, { expectedVersion: 1, values: text })),
+    ).toMatchObject({ refused: 'NotFoundError' });
+    expect(await outcome(() => store.remove(type.id, idB, { expectedVersion: 1 }))).toMatchObject({
+      refused: 'NotFoundError',
+    });
+    // A write of A lands in the table named, as a row of A: also with the id of B's record.
+    const made = await store.create(type.id, { id: idB, values: text });
+    expect(made.id).toBe(idB);
+    expect(await shown(a, tableB)).toEqual([{ tenant: a.tenantId, id: idB }]);
+
+    // B is as it was, and is shown its own row alone.
+    expect(await rawRows(b, type, tableB)).toEqual(ofB);
+    expect(await shown(b, tableB)).toEqual([{ tenant: b.tenantId, id: idB }]);
+    expect(await shown(b, tableA)).toEqual([]);
+    const rowsOfB = (await storeOf(b, [type]).list({ typeId: type.id })).rows;
+    expect(rowsOfB.map((r) => [r.id, r.version, r.values[fid(type, 'text')]])).toEqual([
+      [idB, 1, 'of b'],
+    ]);
+    expect(await rawRows(a, type, tableA)).toEqual(ofA);
   }, 60_000);
 });
 
