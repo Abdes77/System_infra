@@ -12,9 +12,11 @@ import {
 import { assertEgressConfig, assertTaxProviderConfig } from '@erp/server/adapters';
 import { API_SERVER_OPTIONS } from '@erp/server/api-server';
 import { afterAnswerDone, assertSigninConfig } from '@erp/server/auth';
+import { setTemplateProfiles } from '@erp/server/intake/template-profiles';
 import { stopOnSignals } from '@erp/server/shutdown';
 import { warnSsoSecretsConfig } from '@erp/server/sso/secrets';
 import { serve } from '@hono/node-server';
+import { PROFILES } from '../../../templates/crm/intake/connected.ts';
 
 /**
  * `GET /api/branding/colors`: the colours of the workspace's host, before anyone is signed in:
@@ -57,6 +59,9 @@ export const designDefault: RouteModule = {
     });
   },
 };
+
+// What the import knows of other systems: `packages/server` reads no template itself.
+setTemplateProfiles(PROFILES);
 
 export const app = createApp({ routes: [...routes, brandingColors, designDefault] });
 

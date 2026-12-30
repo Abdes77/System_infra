@@ -8,25 +8,42 @@
 import type { ConfigObject } from '@erp/config';
 import { commitChange, type JsonObject, type Row } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { closeConnections, grantTenantFeature, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  grantTenantFeature,
+  purgeTenant,
+  withConn,
+} from '@erp/db/testing';
 import type * as Intake from '@erp/intake';
 import {
+  type ColumnProfile,
   type IntakePlan,
   loadDictionary,
+  matchProfile,
   type OpenItem,
+  type Profile,
+  planFromProfile,
+  profileSchema,
   proposePlan,
   type TargetType,
 } from '@erp/intake';
+import { readSource } from '@erp/intake-files';
 import { type JobContext, jobByName } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PROFILES } from '../../../../templates/crm/intake/connected.ts';
+import { EXPORTS } from '../../../../templates/crm/intake/fixtures/index.ts';
+import type * as Rules from '../../../intake/src/propose.ts';
 import { readToAsk } from '../../src/intake/ai-map-open.ts';
 import {
+  CALL_WORK_MAX,
   headerWork,
   type ProfiledTable,
   type ProposeRules,
   proposeAll,
+  proposeLast,
   rankWork,
   rowsToRead,
   typeAlone,
@@ -40,6 +57,11 @@ import {
   SWEEP_JOB,
   savePlan,
 } from '../../src/intake/store.ts';
+import {
+  objectsTaken,
+  profilesFor,
+  setTemplateProfiles,
+} from '../../src/intake/template-profiles.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import {
   type IntakeProposeOptions,
@@ -74,9 +96,28 @@ afterAll(async () => {
 /** The package itself; the tests count the calls of the rules. */
 vi.mock('@erp/intake', async (importOriginal) => {
   const real = await importOriginal<typeof Intake>();
-  return { ...real, proposePlan: vi.fn(real.proposePlan) };
+  return {
+    ...real,
+    proposePlan: vi.fn(real.proposePlan),
+    matchProfile: vi.fn(real.matchProfile),
+    planFromProfile: vi.fn(real.planFromProfile),
+  };
 });
 const rules = vi.mocked(proposePlan);
+const matched = vi.mocked(matchProfile);
+const byProfile = vi.mocked(planFromProfile);
+/** What the rules are given inside the package: `planFromProfile` asks them for the rest. */
+const asked = vi.hoisted(() => ({ inside: [] as unknown[] }));
+vi.mock('../../../intake/src/propose.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof Rules>();
+  return {
+    ...real,
+    proposePlan: (input: Parameters<typeof real.proposePlan>[0]) => {
+      asked.inside.push(input);
+      return real.proposePlan(input);
+    },
+  };
+});
 
 // ---------- the workspace ----------
 
@@ -125,8 +166,11 @@ beforeEach(async () => {
     c.query('delete from jobs.due where tenant_id = $1::uuid', [ws.tenantId]),
   );
   Object.assign(options, { sliceMs: 0, clock: undefined, maxWork: undefined });
-  rules.mockClear();
+  for (const spy of [rules, matched, byProfile]) spy.mockClear();
+  asked.inside.length = 0;
 });
+// The profiles are the process's: a test that sets some has to leave none.
+afterEach(() => setTemplateProfiles({}));
 afterAll(async () => {
   await closeJobsHarness();
   await withConn('dispatch', 'tenant', async (c) => {
@@ -677,6 +721,336 @@ describe('a run that does not end `done` leaves the earlier plan', () => {
     });
     expect(await runAll()).toEqual(['done']);
     expect(await runOf(runId)).toMatchObject({ state: 'done' });
+  });
+});
+
+describe('a profile that knows the tables', () => {
+  const [TEMPLATE, OF_CRM] = Object.entries(PROFILES)[0] as [string, (typeof PROFILES)[string]];
+  /** The tables of a fixture export as the reader gives them. */
+  async function exported(id: string): Promise<Tables> {
+    const made = EXPORTS.find((one) => one.id === id);
+    if (!made) throw new Error(`no fixture export ${id}`);
+    const tables: Tables = {};
+    for (const { name, content } of made.files) {
+      const read = await readSource({ bytes: content, fileName: name });
+      if (!read.ok) throw new Error(`${name}: ${read.code}`);
+      for (const { name: table, columns, rows } of read.bundle.tables) {
+        tables[table] = Object.fromEntries(
+          columns.map((column, at) => [column, rows.map((row) => String(row[at] ?? ''))]),
+        );
+      }
+    }
+    return tables;
+  }
+  const tablesOf = (tables: Tables) =>
+    Object.entries(tables).map(([name, cells]) => profiled(name, cells));
+  const profileOf = (id: string): Profile => {
+    const data = OF_CRM.files.find((one) => (one as { id: string }).id === id);
+    return profileSchema.parse(data);
+  };
+  /** What the profile makes of the tables for the admin, asked by hand. */
+  async function byHand(projectId: string, id: string, tables: Tables) {
+    targets = (await get(projectId)).targets;
+    const input = tablesOf(tables);
+    const profile = profileOf(id);
+    const match = matchProfile(
+      input.map(({ table }) => table),
+      [profile],
+    );
+    if (!match) throw new Error(`${id} does not know its own export`);
+    const dictionary = loadDictionary(['en', 'sv']);
+    const made = planFromProfile(profile, match, input, targets, { dictionary, hints: HINTS });
+    for (const spy of [rules, matched, byProfile]) spy.mockClear();
+    asked.inside.length = 0;
+    return { ...made, input };
+  }
+
+  it('files: an export is planned by its profile, asked once and only for the plan', async () => {
+    setTemplateProfiles(PROFILES);
+    const tables = await exported('pipedrive-en');
+    const projectId = await project(tables);
+    const { plan, open, input } = await byHand(projectId, 'pipedrive', tables);
+    const byRules = proposePlan({
+      tables: input,
+      targets,
+      dictionary: loadDictionary(['en', 'sv']),
+      hints: HINTS,
+    });
+    rules.mockClear();
+    expect(plan).not.toEqual(byRules.plan);
+    await start(projectId);
+    expect(await runAll()).toEqual(['done']);
+    expect(await planOf(projectId)).toEqual({ plan, open, version: 1 });
+    expect(rules).not.toHaveBeenCalled();
+    const { issues } = await get(projectId);
+    expect(issues.filter(({ level }: { level: string }) => level === 'error')).toEqual([]);
+
+    // In slices: the rules alone find the types, and the profile is asked in the last one.
+    const inSlices = await project(tables);
+    options.maxWork = wide(input);
+    await start(inSlices);
+    byProfile.mockClear();
+    matched.mockClear();
+    const outcomes = await runAll();
+    expect(outcomes).toEqual([...input.map(() => 'again'), 'done']);
+    expect(rules.mock.calls.map(([given]) => given.tables.length)).toEqual(input.map(() => 1));
+    expect(matched).toHaveBeenCalledTimes(1);
+    expect(matched.mock.calls[0]?.[0]).toHaveLength(input.length);
+    expect(await planOf(inSlices)).toEqual({ plan, open, version: 1 });
+  });
+
+  it('files: a field the person may not write is no target', async () => {
+    setTemplateProfiles(PROFILES);
+    const who = ws.members.viewer;
+    const seed = { userId: null, staffId: null, requestId: 'propose-job-test' };
+    await setUserRoles(ws.db, seed, who.userId, [PARTLY]);
+    const tables = await exported('pipedrive-en');
+    const projectId = await project(tables, who);
+    await start(projectId, 0, who);
+    expect(await runAll()).toEqual(['done']);
+    expect(byProfile).toHaveBeenCalledTimes(1);
+    const { plan, issues } = await get(projectId, who);
+    const typesOf = plan.objects.map(({ target }: IntakePlan['objects'][number]) => target);
+    expect(typesOf).toEqual([{ typeKey: 'deal' }]);
+    const text = JSON.stringify(plan);
+    expect(text).not.toContain('"fieldKey":"amount"');
+    expect(text).not.toContain('"fieldKey":"probability"');
+    expect(issues.filter(({ level }: { level: string }) => level === 'error')).toEqual([]);
+  });
+
+  it('files: what no profile knows has the plan of the rules, to the letter', async () => {
+    setTemplateProfiles(PROFILES);
+    const projectId = await project(TABLES);
+    const { plan, open } = await oneCall(projectId, TABLES);
+    await start(projectId);
+    expect(await runAll()).toEqual(['done']);
+    expect(await planOf(projectId)).toEqual({ plan, open, version: 1 });
+    expect(matched).toHaveBeenCalledTimes(1);
+    expect(byProfile).not.toHaveBeenCalled();
+  });
+
+  it('broken: a damaged profile is left out with a line of ids, the others stay', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const secret = 'a text of the file';
+    const [damaged, ...others] = OF_CRM.files as { id: string }[];
+    setTemplateProfiles({
+      [TEMPLATE]: {
+        files: [{ ...damaged, tables: secret }, null, ...others],
+        connected: { pipedrive: { id: 'pipedrive_api', version: secret } },
+      },
+    });
+    const lines = log.mock.calls.map((line) => JSON.stringify(line));
+    log.mockRestore();
+    expect(lines).toEqual(
+      [
+        { templateId: TEMPLATE, source: null, id: damaged?.id },
+        { templateId: TEMPLATE, source: null, id: null },
+        { templateId: TEMPLATE, source: 'pipedrive', id: 'pipedrive_api' },
+      ].map((ids) => JSON.stringify(['intake.template_profile_invalid', ids])),
+    );
+    const files = { sourceKind: 'files', sourceConfig: null } as const;
+    const known = (await profilesFor(ws.tenantId, files)).map(({ id }) => id);
+    expect(known).toEqual(others.map(({ id }) => id));
+
+    // The job goes on: its own file is planned by the rules, another by its profile.
+    const [own, other] = [await exported('google-contacts-new'), await exported('pipedrive-en')];
+    expect(damaged?.id).toBe('google-contacts');
+    for (const [tables, times] of [
+      [own, 0],
+      [other, 1],
+    ] as const) {
+      byProfile.mockClear();
+      await start(await project(tables));
+      expect(await runAll()).toEqual(['done']);
+      expect(byProfile).toHaveBeenCalledTimes(times);
+    }
+  });
+
+  it('not in the workspace: the profiles of a template that is not pinned are not asked', async () => {
+    setTemplateProfiles({ [newId()]: OF_CRM });
+    const tables = await exported('pipedrive-en');
+    const projectId = await project(tables);
+    const { plan, open } = await oneCall(projectId, tables);
+    await start(projectId);
+    expect(await runAll()).toEqual(['done']);
+    expect(await planOf(projectId)).toEqual({ plan, open, version: 1 });
+    expect(byProfile).not.toHaveBeenCalled();
+  });
+
+  it('not in the workspace: a tenant without a configuration has none', async () => {
+    setTemplateProfiles(PROFILES);
+    const files = { sourceKind: 'files', sourceConfig: null } as const;
+    const { tenantId } = await createTestTenant();
+    expect(await profilesFor(tenantId, files)).toEqual([]);
+    await purgeTenant(tenantId);
+  });
+
+  it('a connected project has the profile of its source or none, never one of an export', async () => {
+    const own = { ...(OF_CRM.files[0] as object), id: 'made_up_api' };
+    // Of two templates that know a source, the pinned one counts.
+    setTemplateProfiles({
+      [newId()]: { files: [], connected: { made_up: { ...own, id: 'other_api' } } },
+      [TEMPLATE]: { files: OF_CRM.files, connected: { made_up: own } },
+    });
+    const of = async (source: string) => {
+      const sourceConfig = { source, params: {}, objects: [], account: null };
+      const found = await profilesFor(ws.tenantId, { sourceKind: 'connector', sourceConfig });
+      return found.map(({ id }) => id);
+    };
+    expect(await of('made_up')).toEqual(['made_up_api']);
+    expect(await of('google_contacts')).toEqual([]);
+    expect(await of('constructor')).toEqual([]);
+    expect(await profilesFor(ws.tenantId, { sourceKind: 'connector', sourceConfig: null })).toEqual(
+      [],
+    );
+  });
+
+  it('the objects it takes: those of its tables with an object, in its own order', () => {
+    const profile = profileOf('pipedrive');
+    const [first, second] = profile.tables.filter((table) => 'object' in table);
+    if (!first || !second) throw new Error('the profile has no two tables');
+    const named = (table: Profile['tables'][number], fileNames: string[]) => ({
+      ...table,
+      recognise: { ...table.recognise, fileNames },
+    });
+    const { id, recognise } = first;
+    const made: Profile = {
+      ...profile,
+      tables: [
+        named(second, ['contact groups', 'people']),
+        { id: `${id}_out`, recognise: { ...recognise, fileNames: ['leads'] }, leaveOut: 'other' },
+        named(first, ['deals', 'people']),
+      ] as Profile['tables'],
+    };
+    const objects = ['deals', 'leads', 'contact_groups', 'People', 'notes'];
+    expect(objectsTaken(made, objects)).toEqual(['contact_groups', 'People', 'deals']);
+    expect(objectsTaken(made, [])).toEqual([]);
+  });
+
+  // ---------- the bound of the last call ----------
+
+  /** The work of the rules inside `planFromProfile`, by what they were given. */
+  const workInside = (): number =>
+    (asked.inside as Parameters<typeof proposePlan>[0][]).reduce((sum, given) => {
+      const { tables, targets: held, types = {} } = given;
+      const ranked = rankWork(sizesOf(tables), types, headerWork(held));
+      return sum + ranked + typedWork(tables, types, held);
+    }, 0);
+  const lastRules = (held: TargetType[]): ProposeRules => ({
+    targets: held,
+    dictionary: loadDictionary(['en', 'sv']),
+    hints: HINTS,
+    perHeader: headerWork(held),
+  });
+
+  it('too wide: a wide upload with one table a profile knows is planned by the rules', async () => {
+    setTemplateProfiles(PROFILES);
+    const known = await exported('google-contacts-new');
+    const more = Object.fromEntries(
+      Object.entries(Object.values(known)[0] ?? {}).concat([
+        ['Zork', []],
+        ['Shoe size', []],
+      ]),
+    );
+    const rows = Object.values(more)[0]?.length ?? 0;
+    for (const name of ['Zork', 'Shoe size']) {
+      more[name] = Array.from({ length: rows }, (_, n) => `${n} wide`);
+    }
+    const tables: Tables = { ...TABLES, contacts: more };
+    const projectId = await project(tables);
+    const { plan, open, input } = await oneCall(projectId, tables);
+
+    // The least room in which the profile is taken: what it does stays within that.
+    const by = lastRules(targets);
+    const profiles = await profilesFor(ws.tenantId, { sourceKind: 'files', sourceConfig: null });
+    const isByProfile = (maxWork: number): boolean => {
+      byProfile.mockClear();
+      asked.inside.length = 0;
+      proposeLast(input, by, {}, { profiles, maxWork });
+      return byProfile.mock.calls.length > 0;
+    };
+    let [below, enough] = [0, CALL_WORK_MAX];
+    while (enough - below > 1) {
+      const middle = Math.floor((below + enough) / 2);
+      if (isByProfile(middle)) enough = middle;
+      else below = middle;
+    }
+    expect(isByProfile(enough)).toBe(true);
+    // For the table it knows, and for the four it does not.
+    expect(asked.inside).toHaveLength(2);
+    expect(workInside()).toBeGreaterThan(rankWork(sizesOf(input).slice(0, 4), {}, by.perHeader));
+    expect(workInside()).toBeLessThanOrEqual(enough);
+
+    // With less the job goes by the rules, for which there is room with the types found.
+    options.maxWork = wide(input);
+    expect(options.maxWork).toBeLessThan(enough);
+    rules.mockClear();
+    byProfile.mockClear();
+    const runId = await start(projectId);
+    await runAll();
+    expect(await runOf(runId)).toMatchObject({ state: 'done' });
+    expect(byProfile).not.toHaveBeenCalled();
+    expect(rules.mock.calls.at(-1)?.[0]).toMatchObject({
+      types: { people: 'contact', firms: 'company', 'people 2': 'contact' },
+    });
+    expect(await planOf(projectId)).toEqual({ plan, open, version: 1 });
+  });
+
+  it('too wide: at the real bound, by record types of 10,000 fields', async () => {
+    // Each header of a table nobody knows is held against 20,000 names.
+    const many: TargetType[] = Array.from({ length: 50 }, (_, t) => ({
+      key: `type_${t}`,
+      labels: [`Type ${t}`],
+      fields: Array.from({ length: 200 }, (_, f) => ({
+        key: `f_${t}_${f}`,
+        labels: [`Label ${t} of ${f}`],
+        type: 'text' as const,
+        required: false,
+        writable: true,
+        indexed: false,
+      })),
+    }));
+    const known = tablesOf(await exported('google-contacts-new'));
+    const own = (await get(await project({ odd: TABLES.odd ?? {} }))).targets as TargetType[];
+    const by = lastRules([...own, ...many]);
+    const tablesCount = Math.ceil(CALL_WORK_MAX / (500 * by.perHeader));
+    const wideTables = Array.from({ length: tablesCount }, (_, t): ProfiledTable => {
+      const columns = Array.from({ length: 500 }, (_, c) =>
+        c < 200 ? `Label ${t} of ${c}` : `Zork ${t} ${c}`,
+      );
+      return {
+        table: { name: `wide ${t}`, columns, rows: [] },
+        profiles: columns.map(
+          (name, index): ColumnProfile => ({
+            index,
+            name,
+            filled: 1,
+            distinct: 1,
+            kind: 'text',
+            confidence: 1,
+            examples: [],
+          }),
+        ),
+      };
+    });
+    expect(tablesCount).toBeLessThan(50);
+    const types: Record<string, string> = Object.fromEntries([
+      ...wideTables.map(({ table }, t) => [table.name, `type_${t}`]),
+      ...known.map(({ table }) => [table.name, 'contact']),
+    ]);
+    const input = [...wideTables, ...known];
+    const profiles = [profileOf('google-contacts')];
+    rules.mockClear();
+    const bound = { profiles, maxWork: CALL_WORK_MAX };
+    const made = proposeLast(input, by, types, bound);
+    expect(byProfile).not.toHaveBeenCalled();
+    expect(rules).toHaveBeenCalledTimes(1);
+    expect(made?.plan.objects).toHaveLength(input.length);
+    // A table less, and the profile has room.
+    asked.inside.length = 0;
+    expect(proposeLast(input.slice(1), by, types, bound)).not.toBeNull();
+    expect(byProfile).toHaveBeenCalledTimes(1);
+    expect(workInside()).toBeLessThanOrEqual(CALL_WORK_MAX);
   });
 });
 

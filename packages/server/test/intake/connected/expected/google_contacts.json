@@ -1,0 +1,130 @@
+{
+  "contacts": {
+    "contact_source_id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "resourceName": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "displayName": {
+      "none": "The same name again, put together for show: its parts hold it."
+    },
+    "honorificPrefix": {
+      "none": "A contact has no field for what stands before or after the name."
+    },
+    "givenName": {
+      "field": "contact.first_name"
+    },
+    "middleName": {
+      "field": "contact.first_name"
+    },
+    "familyName": {
+      "field": "contact.last_name"
+    },
+    "honorificSuffix": {
+      "none": "A contact has no field for what stands before or after the name."
+    },
+    "nickname": {
+      "none": "A contact has no field for a nickname."
+    },
+    "email": {
+      "field": "contact.email"
+    },
+    "emailAddresses": {
+      "none": "A contact has one e-mail address, and `email` holds the main one; there is no place for the others."
+    },
+    "phone": {
+      "field": "contact.phone"
+    },
+    "phoneNumbers": {
+      "none": "A contact has one telephone number, and `phone` holds the main one; there is no place for the others."
+    },
+    "organization": {
+      "field": "contact.company",
+      "as": "reference by name"
+    },
+    "jobTitle": {
+      "field": "contact.job_title"
+    },
+    "department": {
+      "none": "A contact has no field for a department."
+    },
+    "organizations": {
+      "none": "A contact has one company and one job title, and `organization` and `jobTitle` hold the main ones."
+    },
+    "address": {
+      "none": "A contact has no address."
+    },
+    "streetAddress": {
+      "none": "A contact has no address."
+    },
+    "extendedAddress": {
+      "none": "A contact has no address."
+    },
+    "poBox": {
+      "none": "A contact has no address."
+    },
+    "postalCode": {
+      "none": "A contact has no address."
+    },
+    "city": {
+      "none": "A contact has no address."
+    },
+    "region": {
+      "none": "A contact has no address."
+    },
+    "country": {
+      "none": "A contact has no address."
+    },
+    "addresses": {
+      "none": "A contact has no address."
+    },
+    "birthday": {
+      "none": "A private matter: a birthday is not taken along unasked."
+    },
+    "birthdayText": {
+      "none": "A private matter: a birthday is not taken along unasked."
+    },
+    "note": {
+      "none": "A contact has no field for remarks: here each is a record of its own, and a row becomes one record."
+    },
+    "url": {
+      "none": "A contact has no field for a web address."
+    },
+    "urls": {
+      "none": "A contact has no field for a web address."
+    },
+    "events": {
+      "none": "A private matter: anniversaries and other days of a person's life."
+    },
+    "relations": {
+      "none": "A private matter: who a person is married or related to."
+    },
+    "userDefined": {
+      "none": "Fields a person made up, several in one text: a contact has no field for them."
+    },
+    "memberships": {
+      "field": "contact.tags"
+    },
+    "updateTime": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    }
+  },
+  "contact_groups": {
+    "resourceName": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "name": {
+      "none": "A label is a tag of the contacts that have it, and `memberships` of each contact brings it; the workspace has no record type for the label itself."
+    },
+    "groupType": {
+      "none": "A label is a tag of the contacts that have it, and `memberships` of each contact brings it; the workspace has no record type for the label itself."
+    },
+    "memberCount": {
+      "none": "A label is a tag of the contacts that have it, and `memberships` of each contact brings it; the workspace has no record type for the label itself."
+    },
+    "updateTime": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    }
+  }
+}

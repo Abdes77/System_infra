@@ -1,0 +1,360 @@
+{
+  "organizations": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "name": {
+      "field": "company.name"
+    },
+    "owner_id": {
+      "field": "company.owner",
+      "as": "person by id"
+    },
+    "address": {
+      "field": "company.address"
+    },
+    "address_country": {
+      "none": "A part of the address: `address` holds the whole of it in one text, as the workspace does."
+    },
+    "address_admin_area_level_1": {
+      "none": "A part of the address: `address` holds the whole of it in one text, as the workspace does."
+    },
+    "address_admin_area_level_2": {
+      "none": "A part of the address: `address` holds the whole of it in one text, as the workspace does."
+    },
+    "address_locality": {
+      "none": "A part of the address: `address` holds the whole of it in one text, as the workspace does."
+    },
+    "address_sublocality": {
+      "none": "A part of the address: `address` holds the whole of it in one text, as the workspace does."
+    },
+    "address_route": {
+      "none": "A part of the address: `address` holds the whole of it in one text, as the workspace does."
+    },
+    "address_street_number": {
+      "none": "A part of the address: `address` holds the whole of it in one text, as the workspace does."
+    },
+    "address_subpremise": {
+      "none": "A part of the address: `address` holds the whole of it in one text, as the workspace does."
+    },
+    "address_postal_code": {
+      "none": "A part of the address: `address` holds the whole of it in one text, as the workspace does."
+    },
+    "website": {
+      "field": "company.website"
+    },
+    "annual_revenue": {
+      "none": "A company has no field for its turnover."
+    },
+    "employee_count": {
+      "field": "company.size"
+    },
+    "label_ids": {
+      "none": "A company has no tags; only a contact has."
+    },
+    "add_time": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "update_time": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    }
+  },
+  "persons": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "name": {
+      "none": "The same name again: `first_name` and `last_name` hold it in its two parts, as the workspace does."
+    },
+    "first_name": {
+      "field": "contact.first_name"
+    },
+    "last_name": {
+      "field": "contact.last_name"
+    },
+    "org_id": {
+      "field": "contact.company",
+      "as": "reference to organizations by id"
+    },
+    "owner_id": {
+      "field": "contact.owner",
+      "as": "person by id"
+    },
+    "emails": {
+      "field": "contact.email"
+    },
+    "emails_all": {
+      "none": "A contact has one e-mail address, and `emails` holds the main one; there is no place for the others."
+    },
+    "phones": {
+      "field": "contact.phone"
+    },
+    "phones_all": {
+      "none": "A contact has one telephone number, and `phones` holds the main one; there is no place for the others."
+    },
+    "label_ids": {
+      "field": "contact.tags"
+    },
+    "add_time": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "update_time": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    }
+  },
+  "deals": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "title": {
+      "field": "deal.name"
+    },
+    "value": {
+      "field": "deal.amount",
+      "as": "money"
+    },
+    "value_currency": {
+      "field": "deal.amount",
+      "as": "currency"
+    },
+    "currency": {
+      "none": "The same currency again: `value_currency` stands beside the amount and holds it."
+    },
+    "status": {
+      "field": "deal.stage"
+    },
+    "pipeline_id": {
+      "none": "The workspace has one row of stages for all deals and no field that says which pipeline a deal is in."
+    },
+    "stage_id": {
+      "field": "deal.stage"
+    },
+    "person_id": {
+      "field": "deal.contact",
+      "as": "reference to persons by id"
+    },
+    "org_id": {
+      "field": "deal.company",
+      "as": "reference to organizations by id"
+    },
+    "owner_id": {
+      "field": "deal.owner",
+      "as": "person by id"
+    },
+    "expected_close_date": {
+      "field": "deal.expected_close"
+    },
+    "won_time": {
+      "none": "A deal has no field for the time it was won or lost; that it was, its stage says."
+    },
+    "lost_time": {
+      "none": "A deal has no field for the time it was won or lost; that it was, its stage says."
+    },
+    "lost_reason": {
+      "none": "A deal has no field for the reason it was lost."
+    },
+    "label_ids": {
+      "none": "A deal has no tags; only a contact has."
+    },
+    "add_time": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "update_time": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "is_archived": {
+      "none": "A deal has no mark for the archive; its stage says how it ended."
+    }
+  },
+  "leads": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "title": {
+      "field": "deal.name"
+    },
+    "value": {
+      "field": "deal.amount",
+      "as": "money"
+    },
+    "value_currency": {
+      "field": "deal.amount",
+      "as": "currency"
+    },
+    "person_id": {
+      "field": "deal.contact",
+      "as": "reference to persons by id"
+    },
+    "organization_id": {
+      "field": "deal.company",
+      "as": "reference to organizations by id"
+    },
+    "owner_id": {
+      "field": "deal.owner",
+      "as": "person by id"
+    },
+    "expected_close_date": {
+      "field": "deal.expected_close"
+    },
+    "source_name": {
+      "none": "A deal has no field for where it came from."
+    },
+    "add_time": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "update_time": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "label_ids": {
+      "none": "A deal has no tags; only a contact has."
+    },
+    "is_archived": {
+      "none": "A deal has no mark for the archive."
+    }
+  },
+  "activities": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "subject": {
+      "field": "task.title"
+    },
+    "type": {
+      "none": "A task has no field for its kind."
+    },
+    "due_date": {
+      "field": "task.due"
+    },
+    "due_time": {
+      "none": "A task is due on a day and has no field for the time of day."
+    },
+    "done": {
+      "field": "task.done"
+    },
+    "deal_id": {
+      "field": "task.deal",
+      "as": "reference to deals by id"
+    },
+    "person_id": {
+      "field": "task.contact",
+      "as": "reference to persons by id"
+    },
+    "org_id": {
+      "none": "A task has no link to a company, only to a deal and a contact."
+    },
+    "note": {
+      "none": "A task has no field for a text besides its title."
+    },
+    "add_time": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "update_time": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "lead_id": {
+      "field": "task.deal",
+      "as": "reference to leads by id"
+    }
+  },
+  "notes": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "content": {
+      "field": "note.body"
+    },
+    "user_id": {
+      "field": "note.author",
+      "as": "person by id"
+    },
+    "person_id": {
+      "field": "note.contact",
+      "as": "reference to persons by id"
+    },
+    "org_id": {
+      "field": "note.company",
+      "as": "reference to organizations by id"
+    },
+    "add_time": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "update_time": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "deal_id": {
+      "field": "note.deal",
+      "as": "reference to deals by id"
+    },
+    "lead_id": {
+      "field": "note.deal",
+      "as": "reference to leads by id"
+    }
+  },
+  "products": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "name": {
+      "none": "The workspace has no record type for products and prices."
+    },
+    "code": {
+      "none": "The workspace has no record type for products and prices."
+    },
+    "description": {
+      "none": "The workspace has no record type for products and prices."
+    },
+    "unit": {
+      "none": "The workspace has no record type for products and prices."
+    },
+    "tax": {
+      "none": "The workspace has no record type for products and prices."
+    },
+    "prices": {
+      "none": "The workspace has no record type for products and prices."
+    },
+    "add_time": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "update_time": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    }
+  },
+  "deal_products": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "deal_id": {
+      "none": "The workspace keeps lines only in a quote, with a number and a date; these belong to a deal, which has none."
+    },
+    "product_id": {
+      "none": "The workspace keeps lines only in a quote, with a number and a date; these belong to a deal, which has none."
+    },
+    "name": {
+      "none": "The workspace keeps lines only in a quote, with a number and a date; these belong to a deal, which has none."
+    },
+    "quantity": {
+      "none": "The workspace keeps lines only in a quote, with a number and a date; these belong to a deal, which has none."
+    },
+    "item_price": {
+      "none": "The workspace keeps lines only in a quote, with a number and a date; these belong to a deal, which has none."
+    },
+    "item_price_currency": {
+      "none": "The workspace keeps lines only in a quote, with a number and a date; these belong to a deal, which has none."
+    },
+    "discount": {
+      "none": "The workspace keeps lines only in a quote, with a number and a date; these belong to a deal, which has none."
+    },
+    "sum": {
+      "none": "The workspace keeps lines only in a quote, with a number and a date; these belong to a deal, which has none."
+    },
+    "sum_currency": {
+      "none": "The workspace keeps lines only in a quote, with a number and a date; these belong to a deal, which has none."
+    },
+    "add_time": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "update_time": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    }
+  }
+}

@@ -1,0 +1,455 @@
+{
+  "clients": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "isCompany": {
+      "none": "A contact has no field that says it stands for a company."
+    },
+    "companyName": {
+      "field": "contact.company",
+      "as": "reference by name"
+    },
+    "title": {
+      "none": "The form of address (Mr, Dr), not the work a person does: a contact has no field for it."
+    },
+    "firstName": {
+      "field": "contact.first_name"
+    },
+    "lastName": {
+      "field": "contact.last_name"
+    },
+    "name": {
+      "none": "The same names again, put together for show: the first, the last and the company's name hold them."
+    },
+    "secondaryName": {
+      "none": "The same names again, put together for show: the first, the last and the company's name hold them."
+    },
+    "emails": {
+      "field": "contact.email"
+    },
+    "emails_all": {
+      "none": "A contact has one e-mail address, and `emails` holds the main one; there is no place for the others."
+    },
+    "phones": {
+      "field": "contact.phone"
+    },
+    "phones_all": {
+      "none": "A contact has one telephone number, and `phones` holds the main one; there is no place for the others."
+    },
+    "billingAddress_street1": {
+      "none": "A contact has no address."
+    },
+    "billingAddress_street2": {
+      "none": "A contact has no address."
+    },
+    "billingAddress_city": {
+      "none": "A contact has no address."
+    },
+    "billingAddress_province": {
+      "none": "A contact has no address."
+    },
+    "billingAddress_postalCode": {
+      "none": "A contact has no address."
+    },
+    "billingAddress_country": {
+      "none": "A contact has no address."
+    },
+    "isLead": {
+      "none": "A contact has no mark for a client who has not bought yet."
+    },
+    "isArchived": {
+      "none": "A contact has no mark for the archive."
+    },
+    "balance": {
+      "none": "What a client owes belongs to the invoices, which the workspace does not hold; a contact has no field for an amount."
+    },
+    "tags": {
+      "field": "contact.tags"
+    },
+    "createdAt": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "updatedAt": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "jobberWebUri": {
+      "none": "The address of the client's page in the old system: its bookkeeping."
+    }
+  },
+  "properties": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "client": {
+      "none": "The workspace has no record type for the places a client has work done at, and a contact has no address."
+    },
+    "name": {
+      "none": "The workspace has no record type for the places a client has work done at, and a contact has no address."
+    },
+    "address_street1": {
+      "none": "The workspace has no record type for the places a client has work done at, and a contact has no address."
+    },
+    "address_street2": {
+      "none": "The workspace has no record type for the places a client has work done at, and a contact has no address."
+    },
+    "address_city": {
+      "none": "The workspace has no record type for the places a client has work done at, and a contact has no address."
+    },
+    "address_province": {
+      "none": "The workspace has no record type for the places a client has work done at, and a contact has no address."
+    },
+    "address_postalCode": {
+      "none": "The workspace has no record type for the places a client has work done at, and a contact has no address."
+    },
+    "address_country": {
+      "none": "The workspace has no record type for the places a client has work done at, and a contact has no address."
+    },
+    "isBillingAddress": {
+      "none": "The workspace has no record type for the places a client has work done at, and a contact has no address."
+    }
+  },
+  "requests": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "title": {
+      "field": "deal.name"
+    },
+    "requestStatus": {
+      "field": "deal.stage"
+    },
+    "source": {
+      "none": "A deal has no field for where it came from."
+    },
+    "client": {
+      "field": "deal.contact",
+      "as": "reference to clients by id"
+    },
+    "property": {
+      "none": "The workspace has no record type for the places a client has work done at, so nothing can be linked."
+    },
+    "contactName": {
+      "none": "The client of the request holds it, and `client` leads there."
+    },
+    "companyName": {
+      "none": "The client of the request holds it, and `client` leads there."
+    },
+    "email": {
+      "none": "The client of the request holds it, and `client` leads there."
+    },
+    "phone": {
+      "none": "The client of the request holds it, and `client` leads there."
+    },
+    "createdAt": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "updatedAt": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    }
+  },
+  "quotes": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "quoteNumber": {
+      "none": "The workspace numbers its quotes itself, and nobody can write a number."
+    },
+    "title": {
+      "field": "quote.notes"
+    },
+    "message": {
+      "field": "quote.notes"
+    },
+    "quoteStatus": {
+      "field": "quote.status"
+    },
+    "client": {
+      "field": "quote.contact",
+      "as": "reference to clients by id"
+    },
+    "property": {
+      "none": "The workspace has no record type for the places a client has work done at, so nothing can be linked."
+    },
+    "request": {
+      "field": "quote.deal",
+      "as": "reference to requests by id"
+    },
+    "amounts_subtotal": {
+      "none": "The workspace works out the total of a quote from its lines and takes no other; the sum before tax, the discount, the tax and the deposit of a whole quote have no field."
+    },
+    "amounts_discountAmount": {
+      "none": "The workspace works out the total of a quote from its lines and takes no other; the sum before tax, the discount, the tax and the deposit of a whole quote have no field."
+    },
+    "amounts_taxAmount": {
+      "none": "The workspace works out the total of a quote from its lines and takes no other; the sum before tax, the discount, the tax and the deposit of a whole quote have no field."
+    },
+    "amounts_depositAmount": {
+      "none": "The workspace works out the total of a quote from its lines and takes no other; the sum before tax, the discount, the tax and the deposit of a whole quote have no field."
+    },
+    "amounts_total": {
+      "none": "The workspace works out the total of a quote from its lines and takes no other; the sum before tax, the discount, the tax and the deposit of a whole quote have no field."
+    },
+    "discount_rate": {
+      "none": "A discount on a whole quote has no field; only a line has one."
+    },
+    "discount_type": {
+      "none": "A discount on a whole quote has no field; only a line has one."
+    },
+    "sentAt": {
+      "field": "quote.issued_on"
+    },
+    "createdAt": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "updatedAt": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    }
+  },
+  "quote_lines": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "quote": {
+      "field": "quote_line.quote",
+      "as": "reference to quotes by id"
+    },
+    "name": {
+      "field": "quote_line.product"
+    },
+    "description": {
+      "field": "quote_line.description"
+    },
+    "quantity": {
+      "field": "quote_line.quantity"
+    },
+    "unitPrice": {
+      "field": "quote_line.unit_price",
+      "as": "money"
+    },
+    "totalPrice": {
+      "none": "The workspace works out the amount of a line from quantity and price."
+    },
+    "category": {
+      "none": "A line has no field for its category."
+    },
+    "taxable": {
+      "none": "A line has no field for tax."
+    },
+    "optional": {
+      "none": "A line has no mark for what a client may choose or is advised to take."
+    },
+    "recommended": {
+      "none": "A line has no mark for what a client may choose or is advised to take."
+    },
+    "textOnly": {
+      "none": "A line has no mark for a text without a price."
+    }
+  },
+  "jobs": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "jobNumber": {
+      "none": "The workspace has no record type for jobs."
+    },
+    "title": {
+      "none": "The workspace has no record type for jobs."
+    },
+    "instructions": {
+      "none": "The workspace has no record type for jobs."
+    },
+    "jobStatus": {
+      "none": "The workspace has no record type for jobs."
+    },
+    "jobType": {
+      "none": "The workspace has no record type for jobs."
+    },
+    "billingType": {
+      "none": "The workspace has no record type for jobs."
+    },
+    "client": {
+      "none": "The workspace has no record type for jobs."
+    },
+    "property": {
+      "none": "The workspace has no record type for jobs."
+    },
+    "quote": {
+      "none": "The workspace has no record type for jobs."
+    },
+    "request": {
+      "none": "The workspace has no record type for jobs."
+    },
+    "startAt": {
+      "none": "The workspace has no record type for jobs."
+    },
+    "endAt": {
+      "none": "The workspace has no record type for jobs."
+    },
+    "completedAt": {
+      "none": "The workspace has no record type for jobs."
+    },
+    "total": {
+      "none": "The workspace has no record type for jobs."
+    },
+    "createdAt": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "updatedAt": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    }
+  },
+  "visits": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "title": {
+      "none": "The workspace has no record type for visits: its bookings are times that clients book, without a link to a client or a job."
+    },
+    "instructions": {
+      "none": "The workspace has no record type for visits: its bookings are times that clients book, without a link to a client or a job."
+    },
+    "startAt": {
+      "none": "The workspace has no record type for visits: its bookings are times that clients book, without a link to a client or a job."
+    },
+    "endAt": {
+      "none": "The workspace has no record type for visits: its bookings are times that clients book, without a link to a client or a job."
+    },
+    "allDay": {
+      "none": "The workspace has no record type for visits: its bookings are times that clients book, without a link to a client or a job."
+    },
+    "isComplete": {
+      "none": "The workspace has no record type for visits: its bookings are times that clients book, without a link to a client or a job."
+    },
+    "completedAt": {
+      "none": "The workspace has no record type for visits: its bookings are times that clients book, without a link to a client or a job."
+    },
+    "visitStatus": {
+      "none": "The workspace has no record type for visits: its bookings are times that clients book, without a link to a client or a job."
+    },
+    "job": {
+      "none": "The workspace has no record type for visits: its bookings are times that clients book, without a link to a client or a job."
+    },
+    "client": {
+      "none": "The workspace has no record type for visits: its bookings are times that clients book, without a link to a client or a job."
+    },
+    "property": {
+      "none": "The workspace has no record type for visits: its bookings are times that clients book, without a link to a client or a job."
+    },
+    "invoice": {
+      "none": "The workspace has no record type for visits: its bookings are times that clients book, without a link to a client or a job."
+    },
+    "assignedUsers": {
+      "none": "The workspace has no record type for visits: its bookings are times that clients book, without a link to a client or a job."
+    },
+    "createdAt": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    }
+  },
+  "invoices": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "invoiceNumber": {
+      "none": "The workspace has no record type for invoices."
+    },
+    "subject": {
+      "none": "The workspace has no record type for invoices."
+    },
+    "message": {
+      "none": "The workspace has no record type for invoices."
+    },
+    "invoiceStatus": {
+      "none": "The workspace has no record type for invoices."
+    },
+    "issuedDate": {
+      "none": "The workspace has no record type for invoices."
+    },
+    "dueDate": {
+      "none": "The workspace has no record type for invoices."
+    },
+    "receivedDate": {
+      "none": "The workspace has no record type for invoices."
+    },
+    "client": {
+      "none": "The workspace has no record type for invoices."
+    },
+    "jobs": {
+      "none": "The workspace has no record type for invoices."
+    },
+    "amounts_subtotal": {
+      "none": "The workspace has no record type for invoices."
+    },
+    "amounts_discountAmount": {
+      "none": "The workspace has no record type for invoices."
+    },
+    "amounts_taxAmount": {
+      "none": "The workspace has no record type for invoices."
+    },
+    "amounts_depositAmount": {
+      "none": "The workspace has no record type for invoices."
+    },
+    "amounts_tipsTotal": {
+      "none": "The workspace has no record type for invoices."
+    },
+    "amounts_paymentsTotal": {
+      "none": "The workspace has no record type for invoices."
+    },
+    "amounts_invoiceBalance": {
+      "none": "The workspace has no record type for invoices."
+    },
+    "amounts_total": {
+      "none": "The workspace has no record type for invoices."
+    },
+    "createdAt": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "updatedAt": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    }
+  },
+  "users": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "name_first": {
+      "none": "A colleague is a member of the workspace and is invited there, not a record; who is who the import settles by itself."
+    },
+    "name_last": {
+      "none": "A colleague is a member of the workspace and is invited there, not a record; who is who the import settles by itself."
+    },
+    "name_full": {
+      "none": "A colleague is a member of the workspace and is invited there, not a record; who is who the import settles by itself."
+    },
+    "email": {
+      "none": "A colleague is a member of the workspace and is invited there, not a record; who is who the import settles by itself."
+    },
+    "phone": {
+      "none": "A colleague is a member of the workspace and is invited there, not a record; who is who the import settles by itself."
+    },
+    "status": {
+      "none": "A colleague is a member of the workspace and is invited there, not a record; who is who the import settles by itself."
+    },
+    "isAccountOwner": {
+      "none": "A colleague is a member of the workspace and is invited there, not a record; who is who the import settles by itself."
+    },
+    "isAccountAdmin": {
+      "none": "A colleague is a member of the workspace and is invited there, not a record; who is who the import settles by itself."
+    }
+  },
+  "client_notes": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "client": {
+      "field": "note.contact",
+      "as": "reference to clients by id"
+    },
+    "message": {
+      "field": "note.body"
+    },
+    "createdAt": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    }
+  }
+}

@@ -7,6 +7,8 @@
 //   slice, and then one last slice calls the rules for all tables together (`../intake/propose.ts`).
 //   Between two slices stand only the names of tables with their types (`progress`) and how many
 //   tables were looked at (`cursor`).
+// - In the last call a profile of a pinned template that knows the tables goes before the rules
+//   (`../intake/template-profiles.ts`). Profiles are asked there and nowhere else.
 // - Plan, open questions and the end of the run are one commit. Before it nothing of the project
 //   changes, so a run that fails, is cancelled or cut off leaves the earlier plan as it was.
 // - A last call that may pass the runner's limit is not begun: the run fails as `too_wide`.
@@ -21,12 +23,11 @@ import {
   isPlanFull,
   type ProfiledTable,
   type ProposeRules,
-  proposeAll,
+  proposeLast,
   rankWork,
   rowsToRead,
   rulesOf,
   typeAlone,
-  typedWork,
   usableTypes,
 } from '../intake/propose.ts';
 import {
@@ -43,6 +44,7 @@ import {
   saveProgress,
 } from '../intake/store.ts';
 import { targetsFor } from '../intake/targets.ts';
+import { profilesFor } from '../intake/template-profiles.ts';
 import type { Recipient } from '../notifications/recipient.ts';
 import { endRun, moving, noteDropped, takeUp, workOnRun } from './intake-run.ts';
 
@@ -115,7 +117,7 @@ const refuseWide = (
     },
   });
 
-/** The one call for all tables, and the end of the run with its plan. */
+/** The one call for all tables, by a profile or the rules, and the end of the run with its plan. */
 async function propose(
   ctx: JobContext,
   { run, project }: RunAtWork,
@@ -124,6 +126,12 @@ async function propose(
   types: FoundTypes,
   maxWork: number,
 ): Promise<JobResult> {
+  const profiles = await profilesFor(ctx.tenantId, project);
+  // Only now is it known how many tables have no type, and those cost most of the time. A profile may
+  // know them: that is told by their columns.
+  if (profiles.length === 0 && rankWork(tables, types, rules.perHeader) > maxWork) {
+    return refuseWide(ctx, run, tables, rules);
+  }
   const rows = rowsToRead(tables);
   const read: ProfiledTable[] = [];
   for (const [i, { objectNo }] of tables.entries()) {
@@ -133,9 +141,9 @@ async function propose(
     if (!table) return { again: { afterSeconds: 0 } };
     read.push(table);
   }
-  const work = rankWork(tables, types, rules.perHeader) + typedWork(read, types, rules.targets);
-  if (work > maxWork) return refuseWide(ctx, run, tables, rules);
-  const { plan, open } = proposeAll(read, rules, types);
+  const proposal = proposeLast(read, rules, types, { profiles, maxWork });
+  if (!proposal) return refuseWide(ctx, run, tables, rules);
+  const { plan, open } = proposal;
   const { issues } = checkPlan({
     plan,
     objects: read.map(({ table: { name, columns } }) => ({ key: name, columns })),
@@ -184,10 +192,6 @@ async function slice(
     const from = Number(cursor.done ?? 0);
     if (from < tables.length && !isPlanFull(types)) {
       return typeTables(ctx, { ...at, run }, tables, rules, { from, types }, options);
-    }
-    // Only now is it known how many tables have no type, and those cost most of the time.
-    if (rankWork(tables, types, rules.perHeader) > maxWork) {
-      return refuseWide(ctx, run, tables, rules);
     }
   }
   return propose(ctx, { ...at, run }, tables, rules, types, maxWork);

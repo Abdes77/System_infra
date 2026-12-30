@@ -10,6 +10,8 @@ import { assertDispatchConfigured } from '@erp/db/queue';
 import { startWorker, stopOnSignal } from '@erp/jobs';
 import { registerServerJobs } from '@erp/server';
 import { assertTaxProviderConfig } from '@erp/server/adapters';
+import { setTemplateProfiles } from '@erp/server/intake/template-profiles';
+import { PROFILES } from '../../../templates/crm/intake/connected.ts';
 
 setTransactionLimitMs(30000); // a worker's transaction limit (design part-02 2.10)
 try {
@@ -27,6 +29,8 @@ try {
   process.exit(1);
 }
 
+// What the import knows of other systems: `packages/server` reads no template itself.
+setTemplateProfiles(PROFILES);
 registerServerJobs();
 const worker = await startWorker({
   role: 'client',

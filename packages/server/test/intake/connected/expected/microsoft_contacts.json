@@ -1,0 +1,187 @@
+{
+  "contacts": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "parentFolderId": {
+      "none": "The folder of the address book: how the old system keeps its rows, and a contact has no field for it."
+    },
+    "folder": {
+      "none": "The folder of the address book: how the old system keeps its rows, and a contact has no field for it."
+    },
+    "displayName": {
+      "none": "The same name again, put together for show or for sorting: its parts hold it."
+    },
+    "fileAs": {
+      "none": "The same name again, put together for show or for sorting: its parts hold it."
+    },
+    "givenName": {
+      "field": "contact.first_name"
+    },
+    "middleName": {
+      "field": "contact.first_name"
+    },
+    "surname": {
+      "field": "contact.last_name"
+    },
+    "nickName": {
+      "none": "A contact has no field for a nickname."
+    },
+    "initials": {
+      "none": "The first letters of a name whose parts are there."
+    },
+    "title": {
+      "none": "The form of address (Mr, Dr), not the work a person does: a contact has no field for it."
+    },
+    "generation": {
+      "none": "A contact has no field for what stands after the name."
+    },
+    "yomiGivenName": {
+      "none": "How a name is read in Japanese: a contact has no field for it."
+    },
+    "yomiSurname": {
+      "none": "How a name is read in Japanese: a contact has no field for it."
+    },
+    "yomiCompanyName": {
+      "none": "How a name is read in Japanese: a contact has no field for it."
+    },
+    "email": {
+      "field": "contact.email"
+    },
+    "emailAddresses": {
+      "none": "A contact has one e-mail address, and `email` holds the main one; there is no place for the others."
+    },
+    "phone": {
+      "field": "contact.phone"
+    },
+    "mobilePhone": {
+      "none": "A contact has one telephone number, and `phone` holds the main one, the mobile before the others; there is no place for the rest."
+    },
+    "businessPhones": {
+      "none": "A contact has one telephone number, and `phone` holds the main one, the mobile before the others; there is no place for the rest."
+    },
+    "homePhones": {
+      "none": "A contact has one telephone number, and `phone` holds the main one, the mobile before the others; there is no place for the rest."
+    },
+    "businessStreet": {
+      "none": "A contact has no address."
+    },
+    "businessCity": {
+      "none": "A contact has no address."
+    },
+    "businessState": {
+      "none": "A contact has no address."
+    },
+    "businessPostalCode": {
+      "none": "A contact has no address."
+    },
+    "businessCountryOrRegion": {
+      "none": "A contact has no address."
+    },
+    "homeStreet": {
+      "none": "A contact has no address."
+    },
+    "homeCity": {
+      "none": "A contact has no address."
+    },
+    "homeState": {
+      "none": "A contact has no address."
+    },
+    "homePostalCode": {
+      "none": "A contact has no address."
+    },
+    "homeCountryOrRegion": {
+      "none": "A contact has no address."
+    },
+    "otherStreet": {
+      "none": "A contact has no address."
+    },
+    "otherCity": {
+      "none": "A contact has no address."
+    },
+    "otherState": {
+      "none": "A contact has no address."
+    },
+    "otherPostalCode": {
+      "none": "A contact has no address."
+    },
+    "otherCountryOrRegion": {
+      "none": "A contact has no address."
+    },
+    "companyName": {
+      "field": "contact.company",
+      "as": "reference by name"
+    },
+    "department": {
+      "none": "A contact has no field for a department."
+    },
+    "jobTitle": {
+      "field": "contact.job_title"
+    },
+    "officeLocation": {
+      "none": "A contact has no field for the office a person sits in."
+    },
+    "profession": {
+      "none": "A contact has no field for a profession; `jobTitle` holds the work the person does."
+    },
+    "businessHomePage": {
+      "none": "A contact has no field for a web address."
+    },
+    "manager": {
+      "none": "A contact has no field for the people around it at work."
+    },
+    "assistantName": {
+      "none": "A contact has no field for the people around it at work."
+    },
+    "spouseName": {
+      "none": "A private matter: the family of a person is not taken along unasked."
+    },
+    "children": {
+      "none": "A private matter: the family of a person is not taken along unasked."
+    },
+    "imAddresses": {
+      "none": "A contact has no field for chat addresses."
+    },
+    "categories": {
+      "field": "contact.tags"
+    },
+    "birthday": {
+      "none": "A private matter: a birthday is not taken along unasked."
+    },
+    "birthdayText": {
+      "none": "A private matter: a birthday is not taken along unasked."
+    },
+    "personalNotes": {
+      "none": "A contact has no field for remarks: here each is a record of its own, and a row becomes one record."
+    },
+    "createdDateTime": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "lastModifiedDateTime": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    }
+  },
+  "contact_groups": {
+    "id": {
+      "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
+    },
+    "displayName": {
+      "none": "The workspace has no record type for a list of contacts."
+    },
+    "notes": {
+      "none": "The workspace has no record type for a list of contacts."
+    },
+    "categories": {
+      "none": "The workspace has no record type for a list of contacts."
+    },
+    "members": {
+      "none": "The workspace has no record type for a list of contacts."
+    },
+    "createdDateTime": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    },
+    "lastModifiedDateTime": {
+      "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
+    }
+  }
+}

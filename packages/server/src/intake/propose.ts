@@ -8,6 +8,9 @@
 // then one call with all tables gets the types it found (`types`) and ranks only the tables that
 // have none. The plan is always that of one call: which table refers to which, the keys of new
 // fields and the limits of a plan are decided across all tables together.
+//
+// In that last call, and nowhere before it, a profile that knows the tables goes before the rules
+// (`proposeLast`; autobuild/SPEC.md Q40.342).
 import { INTAKE_PLAN_OBJECTS_MAX } from '@erp/api-contract';
 import type { ResolvedConfig } from '@erp/config';
 import {
@@ -15,9 +18,14 @@ import {
   type Dictionary,
   type IntakePlan,
   loadDictionary,
+  matchProfile,
   normalizeHeader,
   type OpenItem,
+  type PlanField,
+  type Profile,
+  type ProfileMatch,
   type ProposeHints,
+  planFromProfile,
   proposePlan,
   type SourceTable,
   type TargetType,
@@ -303,11 +311,90 @@ export function rowsToRead(
   return rows;
 }
 
-/** The plan of all tables in one call, and what it leaves open. */
+/** The plan of all tables by the rules in one call, and what it leaves open. */
 export const proposeAll = (
   tables: ProfiledTable[],
   { targets, dictionary, hints }: Omit<ProposeRules, 'perHeader'>,
   types: FoundTypes,
-): { plan: IntakePlan; open: OpenItem[] } =>
-  // TIMPP: a profile that matches goes before the rules (`matchProfile`, `planFromProfile`).
-  proposePlan({ tables, targets, dictionary, hints, types });
+): Proposal => proposePlan({ tables, targets, dictionary, hints, types });
+
+export interface Proposal {
+  plan: IntakePlan;
+  open: OpenItem[];
+}
+
+/** `rankWork` of tables that were read. */
+const readWork = (tables: readonly ProfiledTable[], types: FoundTypes, perHeader: number) =>
+  rankWork(
+    tables.map(({ table }) => ({ key: table.name, headers: table.columns.length })),
+    types,
+    perHeader,
+  );
+
+const keyOf = ({ to }: PlanField): string => {
+  if ('fieldKey' in to) return to.fieldKey;
+  return 'newField' in to ? to.newField.key : 'ownerId';
+};
+
+/**
+ * What `planFromProfile` costs at most, in the unit of `rankWork`. It ranks the tables the profile
+ * does not know anew, without the types found. A table it knows is held against its own type, in
+ * which each field the profile fills has one name more; that every header is counted, those the
+ * profile names too, costs little and spares telling them apart here. A table it leaves out, or of
+ * a type that is no target, costs nothing, and none behind the last one a plan has room for.
+ */
+function profileWork(
+  profile: Profile,
+  match: ProfileMatch,
+  tables: readonly ProfiledTable[],
+  { targets, perHeader }: ProposeRules,
+): number {
+  const typeOf: FoundTypes = Object.fromEntries(
+    match.tables.map(({ table, profileTable }) => [table, profileTable]),
+  );
+  const isKnown = ({ table }: ProfiledTable) => Object.hasOwn(typeOf, table.name);
+  // One type for each table of the profile, by its id.
+  const types = profile.tables.flatMap((table): TargetType[] => {
+    if (!('object' in table)) return [];
+    const { target, fields } = table.object;
+    const type = targets.find(({ key }) => 'typeKey' in target && key === target.typeKey);
+    if (!type) return [];
+    const filled = [...new Set(fields.map(keyOf))].map((key, n) => ({
+      key,
+      labels: [`~profile anchor ${n + 1}`],
+      type: 'text' as const,
+      required: false,
+      writable: true,
+      indexed: false,
+    }));
+    return [{ ...type, key: table.id, fields: [...type.fields, ...filled] }];
+  });
+  const planned = tables
+    .filter((entry) => isKnown(entry) && types.some(({ key }) => key === typeOf[entry.table.name]))
+    .slice(0, INTAKE_PLAN_OBJECTS_MAX);
+  const others = tables.filter((entry) => !isKnown(entry));
+  return readWork(others, {}, perHeader) + typedWork(planned, typeOf, types);
+}
+
+/**
+ * The plan of the last call: by the one of `profiles` that knows the tables, where its work fits
+ * into `maxWork`, else by the rules with the types found. Null when neither fits.
+ */
+export function proposeLast(
+  tables: ProfiledTable[],
+  rules: ProposeRules,
+  types: FoundTypes,
+  { profiles, maxWork }: { profiles: readonly Profile[]; maxWork: number },
+): Proposal | null {
+  const { targets, dictionary, hints, perHeader } = rules;
+  const match = matchProfile(
+    tables.map(({ table }) => table),
+    profiles,
+  );
+  const profile = profiles.find(({ id }) => id === match?.profileId);
+  if (match && profile && profileWork(profile, match, tables, rules) <= maxWork) {
+    return planFromProfile(profile, match, tables, targets, { dictionary, hints });
+  }
+  const work = readWork(tables, types, perHeader) + typedWork(tables, types, targets);
+  return work > maxWork ? null : proposeAll(tables, rules, types);
+}
