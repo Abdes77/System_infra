@@ -1,17 +1,13 @@
 diff --git a/autobuild/kpi.json b/autobuild/kpi.json
-index 13345b41cb..8346dc3ae8 100644
+index 13345b41cb..b6cfb9a983 100644
 --- a/autobuild/kpi.json
 +++ b/autobuild/kpi.json
-@@ -1,15 +1,15 @@
- {
-   "K1": {
--    "value": 0,
-+    "value": 1,
+@@ -3,13 +3,13 @@
+     "value": 0,
      "target": "0 leaks over >= 40 cases",
--    "pass": true,
+     "pass": true,
 -    "detail": "3912 cases, 0 failed; tenant tables covered 134 of 134; tenant procedures covered 306 of 306; tenant jobs covered 69 of 69"
-+    "pass": false,
-+    "detail": "3918 cases, 1 failed; tenant tables covered 134 of 134; tenant procedures covered 308 of 308; tenant jobs covered 69 of 69"
++    "detail": "3918 cases, 0 failed; tenant tables covered 134 of 134; tenant procedures covered 308 of 308; tenant jobs covered 69 of 69"
    },
    "K2": {
      "value": 100,
@@ -22,6 +18,87 @@ index 13345b41cb..8346dc3ae8 100644
    },
    "K3": {
      "value": 86.5,
+diff --git a/autobuild/reports/TADMS11b.md b/autobuild/reports/TADMS11b.md
+new file mode 100644
+index 0000000000..2dfde6707a
+--- /dev/null
++++ b/autobuild/reports/TADMS11b.md
+@@ -0,0 +1,75 @@
++STATUS: DONE
++
++Built in lane 5, uncommitted. No `save` and no full verify (contract section 3). Every command ran through `lane.sh run 5`.
++
++## Done when
++
++- `details.test.ts`: `a website whose host has an umlaut is taken, also after 10,000 calls in one process`: passes. `website` in `details.ts` uses `new URL` in a `try`.
++- `details-procedures.test.ts`: read and change; each invalid member alone and all ten at once (`VALIDATION`, path = the member, no value in the answer, nothing written); `laterOnly` for each of the nine states of a request; the task `advertiser_data` appears, changes and ends. It runs in a scratch database, because M7-4 sets TikTok's numbers, which count for every customer.
++- `the customer's screen needs no second call`: a table of 16 parts of TADMS34, each checked for a tenant with each of the seven needs; each need compared whole; nothing needed: an empty list and no member missing.
++- The matrix (`part-41.test.ts`): no grant, grant only, `customize` only, admin, other tenant, nobody signed in, API key, feature off. A refusal writes no row, audit row, event or task.
++- The three files: `tadm-checks.mjs tests ...`: exit 0, 3 files, 98 tests.
++- `needs tadh`, `apart`, `contract`, `attacks --step TADMS11b` (5 cases: M6-11, M7-4, M8-1, M8-2, M8-3): each exit 0.
++- `pnpm kpi:k2 --gate`: exit 0, 100% (23845 of 23845).
++- `pnpm kpi:k1 --gate`: exit 0, 0 leaks (3918 cases, procedures covered 308 of 308). **This was the seventh run; the six before it were red**, see "K1" below.
++- `phases.sh` under the `flock` of the coordinator: typecheck, lint and check exit 0. `scope TADMS11b`: exit 0.
++- Beside them: `pnpm test packages/api-contract packages/server/test/isolation packages/server/test/billing-stage apps/client/test/page-data-chunks.test.tsx packages/server/test/request-path`: 105 files, 4650 tests passed. `packages/server/test/advertising/managed`, `packages/server-admin/test/advertising` and `packages/server/test/api-keys/attacks.test.ts` passed in an earlier run; its one failure, the list of procedures in `docs/ARCHITECTURE.md` section 10, is mended and passes in the run above.
++
++The last change of code is the `afterAll` of `part-41.test.ts`, which deletes the tasks the file made. The three files, K2, typecheck, lint, check and `scope` ran after it; K1 and the 105 files ran before it, and neither runs that file. A first try of these checks was stopped at its time limit while it waited for the lock of a full run; it had tested nothing and was started again.
++
++## K1
++
++Seven runs, each with exactly one failed case, until the last. No failed case calls a procedure of this step.
++
++| Run | Failed case | What it was |
++| --- | --- | --- |
++| 1 | `connectors.test.ts` case 10, over 5 s | load; passes alone; known (TADM-F35) |
++| 2 | `experiments.test.ts` TAB1 attack 6, `relation "pgboss_t_..." does not exist` | the test lists the tables, then another test file drops its queue; passed in the isolation folder's own run |
++| 3, 4, 5 | `platform-api.test.ts` `ads_watch_next`, over 5 s; also when run with one other file | **not load**, see below |
++| 6 | `lifecycle.test.ts`, no lifecycle procedure answers a record value, over 5 s | load; passes alone |
++| 7 | none | exit 0 |
++
++`ads_watch_next`: the case takes every watched account at Google out of `erp_test`, twice, at about 18 ms each. Each isolation or K1 run leaves slots `k1-slot-<tenant>`; the next global setup closes their tenants, and from then on they are watched. After my repeated runs there were 396, 252 of them of closed tenants. **I deleted these leftover rows by hand in lane 5's own test database** (`platform.ads_slots`, `external_id like 'k1-slot-%'`; 252, 222 and 78 rows, before runs 5, 6 and 7), and no other database. No test, limit or check was changed. `join.sh` rebuilds the databases before its full run, so main starts without them; a lane that runs K1 often will meet this again.
++
++Rule 14: nothing generic was built, so nothing was searched for. Used: `saveDetails`, `readDetails`, `missingFor`, `readRequests`, `putAdsTask`, `endAdsTask`, `tenantTasks`, `platformLink`, `managedText`, `trades`, `tenantAdmins`; in tests `crmWorkspace`, `keyFor`, `v1`, `scratchDatabases`.
++
++Deviations:
++- **`since` is not the instant the task was opened.** `platform_api.ads_tasks_of` does not answer `opened_at`, our migrations 4120 to 4126 are closed for changes (contract section 5) and no number is free. So `since` comes from the columns of the request (`reason_since`, `identity_asked_at`, `identity_none_at`, `made_at`, `barred_at`) and is null where they do not tell: always for `platform_not_possible`, and for `advertiser_data` until the job has set the reason `details`.
++- **`pageName` is known only while `identity_wanted` still holds the Page that stands in the request**; no other column of ours has its name. Else null.
++- `accountId` is null for the two needs that are not about one platform (`advertiser_data`, `platform_not_possible`).
++- `lookedAt` and `nextLookAt` are always null, as the brief says, until TADMS16e.
++- The need `advertiser_data` is shown with what is missing at the moment of reading, and not at all when nothing is, even if its task is still open. Reading writes nothing.
++- `fixedForever` names `currency` by its code alone: `en.json` has no label for it, and it is not written here.
++- "How far each platform is" on the screen of TADMS34 is `advertising.status` (TADS, TADMS12b) and is not in this answer.
++- Size: about 1,300 changed lines with tests, above the aim of 770. The contract, the handler and their tests have no clean cut.
++
++Known limits:
++- The tasks are put after the data is committed, because a task cannot be in that transaction (contract section 4). When the process dies between the two, `details_changed` is missing; the event `advertising.details.changed` is there for the job of TADMS13c.
++- A change while a request is `sending` or `unknown` puts no `details_changed`, because by the brief no account exists yet. The account may then be made with the older data.
++
++Also changed: `packages/server/src/advertising/managed/tasks.ts`: `details_changed` takes the param `changed` (names of members), which attack case M6-11 asks for. `packages/api-contract/src/index.ts`: exports the schemas and lists (contract section 6, point 33). `docs/ARCHITECTURE.md`: one row in the table of section 10, which `packages/api-contract/test/contract.test.ts` compares with the contract.
++
++Provides: `advertising.details.get`, `advertising.details.set`, `followDetails`, `missingNow`, `hasAccount` and the schemas of the answer:
++- `@erp/api-contract`: `advertisingDetailsSchema`, `advertisingNeedSchema`, `advertisingDetailsInputSchema`, types `AdvertisingDetails`, `AdvertisingNeed`, lists `ADVERTISING_DETAIL_MEMBERS`, `ADVERTISING_DETAIL_SOURCES`, `ADVERTISING_NEEDS`, `ADVERTISING_PLATFORMS`.
++- `advertising.details.get()` and `advertising.details.set({ values })` → `{ ok, missing }` or `{ ok, laterOnly }`. Both index files have `advertising: { ...advertisingManaged }`; TADS adds its members beside it.
++- `managed/details.ts`: `followDetails(db, { changed, now }, deps?): Promise<{ missing, laterOnly }>`, to be called after every change of the data by whomever (TADMS13c, TADMS26); `missingNow(details, requests): DetailMember[]`; `hasAccount({ state }): boolean`.
++
++For later steps:
++- TADMS01, TADMS12b: `new Date()` stands once, at the top of `advertising.details.set` in `packages/server/src/procedures/advertising/managed.ts`.
++- TADMS10r, or whoever next writes a function of ours: let `ads_tasks_of` answer `opened_at`; `since` then takes it.
++- TADMS13c: call `followDetails` when a legal entity, domain or knowledge source may have changed; compare what was sent when a request becomes `made`.
++- TADMS16a: keep the Page's name in `identity_wanted` after its route is claimed, else the screen cannot name the Page.
++- TADMS26: after the staff's `details.set` call `followDetails`. TADMS26b, 26c: `details_changed` has `params.changed`; the staff view does not show it yet.
++
++Skipped: none
++
++Lines for docs/DECISIONS.md:
++- TADMS11b: `advertising.details.get` says since when a need waits from the columns of the request, null where they do not tell, because `ads_tasks_of` does not answer when a task was opened and our migrations are closed.
++- TADMS11b: `missing` is the union over the platforms that are wanted, in one task without a platform; while none is wanted `get` names what any platform would ask for, and no task is put.
++- TADMS11b: `set` answers `{ ok, laterOnly }` without `missing` once an account exists, as Q41.1265 says; `get` has both.
++- TADMS11b: `details_changed` is one task for each account that exists and names the members that changed now and those that are no longer as they were sent, because the params of an open task are replaced.
++- TADMS11b: whoever may read but not change is given the admins by name, or by email address where a name is empty, as `people.list` does.
++
++Lines for autobuild/FINDINGS.md:
++- TADM-F53, TADMS11b (open; a test of this track, TADMS05c): `packages/server/test/isolation/platform-api.test.ts`, "ads_watch_next", takes every watched account at Google out of the shared test database, twice, at about 18 ms each. Every isolation or K1 run leaves slots whose tenants the next global setup closes, so it goes over 5 s for good after some runs on one database: red in 3 of 7 `pnpm kpi:k1 --gate`, and when run with one other file. Remedy: the global setup, or the test's world, removes its `k1-slot-` rows.
++- TADM-F54, TADMS11b (tests this step does not touch): red once each in 7 runs of `pnpm kpi:k1 --gate` beside other lanes, green alone or in the isolation folder's own run: `connectors.test.ts` "case 10" and `lifecycle.test.ts` "no lifecycle procedure answers a record value" (5 s limit); `experiments.test.ts` "TAB1 attack 6" (`relation "pgboss_t_..." does not exist`: it lists the tables, then another file drops its queue).
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
 index 08042d4b35..d5a4248744 100644
 --- a/docs/ARCHITECTURE.md
@@ -36,7 +113,7 @@ index 08042d4b35..d5a4248744 100644
  | `approvals` (feature `workflows.approvals`, any member) | `list`, `get`, `decide` |
 diff --git a/packages/api-contract/src/contract/advertising/managed.ts b/packages/api-contract/src/contract/advertising/managed.ts
 new file mode 100644
-index 0000000000..249ad1614f
+index 0000000000..90ceaf4b0b
 --- /dev/null
 +++ b/packages/api-contract/src/contract/advertising/managed.ts
 @@ -0,0 +1,141 @@
@@ -141,7 +218,7 @@ index 0000000000..249ad1614f
 +  needs: z.array(advertisingNeedSchema),
 +  /** Whether the caller may `set`. */
 +  mayChange: z.boolean(),
-+  /** Who may, by name; empty when the caller may. */
++  /** Who may, by name (`''` for one without a name, as in `people.list`); empty when the caller may. */
 +  admins: z.array(z.string()),
 +  /** An account exists: a change is for later accounts, and staff look at those that exist. */
 +  laterOnly: z.boolean(),
@@ -225,10 +302,10 @@ index b66dca120a..65c3752d17 100644
    AI_BUILDER_OPS_MAX,
 diff --git a/packages/permissions/test/matrix/part-41.test.ts b/packages/permissions/test/matrix/part-41.test.ts
 new file mode 100644
-index 0000000000..55a00c3481
+index 0000000000..1610d7bc03
 --- /dev/null
 +++ b/packages/permissions/test/matrix/part-41.test.ts
-@@ -0,0 +1,217 @@
+@@ -0,0 +1,254 @@
 +// The permission matrix of part 41, advertising (Q41.1265, Q41.1284 point 8): the rows are written
 +// from the spec and not from the contract. Each track adds the rows of its own procedures.
 +//
@@ -237,8 +314,8 @@ index 0000000000..55a00c3481
 +// feature `advertising.managed` off both answer like an unknown path. A refusal writes nothing.
 +import type { ConfigObject } from '@erp/config';
 +import { withConn } from '@erp/db/testing';
-+import { setUserRoles } from '@erp/permissions/server';
-+import { beforeAll, describe, expect, it } from 'vitest';
++import { createRoleCache, setUserRoles } from '@erp/permissions/server';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 +import { contract, contractToJson } from '../../../api-contract/src/index.ts';
 +import { putAdsTask } from '../../../server/src/advertising/managed/tasks.ts';
 +import { testApp } from '../../../server/src/testing.ts';
@@ -253,8 +330,18 @@ index 0000000000..55a00c3481
 +  type Workspace,
 +} from '../../../server/test/procedures/support.ts';
 +
-+/** `grant only`: the grant and no place among the admins, by itself or with `customize`. */
-+const CALLERS = ['no grant', 'grant only', 'customize only', 'admin', 'other tenant'] as const;
++/**
++ * `grant only`: the grant and no place among the admins, by itself or with `customize`.
++ * `admin without the grant`: a place among them (`manageMembers`) and nothing else.
++ */
++const CALLERS = [
++  'no grant',
++  'grant only',
++  'customize only',
++  'admin without the grant',
++  'admin',
++  'other tenant',
++] as const;
 +type Caller = (typeof CALLERS)[number];
 +interface Row {
 +  path: string;
@@ -270,6 +357,7 @@ index 0000000000..55a00c3481
 +      'no grant': 403,
 +      'grant only': 200,
 +      'customize only': 200,
++      'admin without the grant': 403,
 +      admin: 200,
 +      'other tenant': 401,
 +    },
@@ -281,6 +369,7 @@ index 0000000000..55a00c3481
 +      'no grant': 403,
 +      'grant only': 403,
 +      'customize only': 403,
++      'admin without the grant': 403,
 +      admin: 200,
 +      'other tenant': 401,
 +    },
@@ -297,6 +386,7 @@ index 0000000000..55a00c3481
 +  }) as ConfigObject;
 +const WORKFLOWS = role(1, 'k2_workflows', { 'config.edit.workflows': true });
 +const CUSTOMIZE = role(2, 'k2_customize', { customize: true });
++const MEMBERS = role(3, 'k2_members', { manageMembers: true });
 +
 +const system = { userId: null, staffId: null, requestId: 'k2-part-41' };
 +const app = testApp();
@@ -307,7 +397,7 @@ index 0000000000..55a00c3481
 +
 +beforeAll(async () => {
 +  [on, other, off] = await Promise.all([
-+    crmWorkspace('standard', [WORKFLOWS, CUSTOMIZE]),
++    crmWorkspace('standard', [WORKFLOWS, CUSTOMIZE, MEMBERS]),
 +    crmWorkspace(),
 +    crmWorkspace(),
 +  ]);
@@ -317,13 +407,22 @@ index 0000000000..55a00c3481
 +  await overrideFeatures(off.tenantId, { 'advertising.managed': false, 'api.keys': true });
 +  await setUserRoles(on.db, system, on.members.limited.userId, [WORKFLOWS.id]);
 +  await setUserRoles(on.db, system, on.members.sales.userId, [CUSTOMIZE.id]);
++  await setUserRoles(on.db, system, on.mover.userId, [MEMBERS.id]);
 +}, 180_000);
++// The sweep of the test tenants does not reach the platform's tasks.
++afterAll(async () => {
++  const made = [on, other, off].map(({ tenantId }) => tenantId);
++  await withConn('admin', 'platform', (c) =>
++    c.query('delete from platform.ads_tasks where tenant_id = any($1::uuid[])', [made]),
++  );
++});
 +
 +const memberOf = (caller: Caller): Member =>
 +  ({
 +    'no grant': on.members.viewer,
 +    'grant only': on.members.limited,
 +    'customize only': on.members.sales,
++    'admin without the grant': on.mover,
 +    admin: on.members.admin,
 +    'other tenant': other.members.admin,
 +  })[caller];
@@ -363,7 +462,7 @@ index 0000000000..55a00c3481
 +describe('part 41 K2: attacks', () => {
 +  it(managedCase('M8-1').title, async () => {
 +    managedCase('M8-1');
-+    const callers = ['grant only', 'no grant', 'other tenant'] as const;
++    const callers = ['grant only', 'no grant', 'admin without the grant', 'other tenant'] as const;
 +    for (const caller of callers) {
 +      for (const { path, input, want } of ROWS) {
 +        const res = await call(on, memberOf(caller), path, input);
@@ -423,7 +522,13 @@ index 0000000000..55a00c3481
 +      expect((await call(on, null, path, input)).status).toBe(401);
 +  });
 +
-+  it('whoever may not change is told who may, and sees the same needs', async () => {
++  it('whoever may not change is told who may, by name alone, and sees the same needs', async () => {
++    const name = (member: Member, to: string) =>
++      withConn('migrator', 'platform', (c) =>
++        c.query('update auth."user" set name = $1 where id = $2::uuid', [to, member.userId]),
++      );
++    await name(on.members.admin, 'Ada Admin');
++    await setUserRoles(on.db, system, on.mover.userId, [ROLE_IDS.viewer]);
 +    await putAdsTask({
 +      tenantId: on.tenantId,
 +      platform: 'google',
@@ -436,18 +541,27 @@ index 0000000000..55a00c3481
 +    const admin = await as('admin');
 +    expect(admin).toMatchObject({ mayChange: true, admins: [] });
 +    const { admins, ...rest } = await as('grant only');
-+    expect(admins).toEqual([expect.stringContaining(on.members.admin.email.split('@')[0] ?? '?')]);
++    expect(admins).toEqual(['Ada Admin']);
 +    expect(rest).toMatchObject({ needs: admin.needs, members: admin.members, mayChange: false });
 +    expect(admin.needs).toHaveLength(1);
 +    // A second admin is named as well, and is told that they may.
 +    await setUserRoles(on.db, system, on.mover.userId, [ROLE_IDS.admin]);
-+    expect((await as('grant only')).admins).toHaveLength(2);
-+    const second = await call(on, on.mover, 'advertising.details.set', { values: {} });
++    await name(on.mover, 'Bo Boss');
++    expect((await as('grant only')).admins).toEqual(['Ada Admin', 'Bo Boss']);
++    // With roles read anew: a process keeps those a member had for 30 seconds (role-cache.test.ts).
++    const second = await testApp({ roles: createRoleCache() })
++      .as(on.mover.session, on.host)
++      .call('advertising.details.set', { values: {} });
 +    expect(second.status).toBe(200);
++    // One without a name: the email address stays with whoever holds `manageMembers`.
++    await name(on.mover, ' ');
++    const named = await as('grant only');
++    expect(named.admins).toEqual(['Ada Admin', '']);
++    expect(JSON.stringify(named)).not.toContain('@');
 +  });
 +});
 diff --git a/packages/server/src/advertising/managed/details.ts b/packages/server/src/advertising/managed/details.ts
-index 7dc426d7ad..88af9ba2ed 100644
+index 7dc426d7ad..4ab0a78579 100644
 --- a/packages/server/src/advertising/managed/details.ts
 +++ b/packages/server/src/advertising/managed/details.ts
 @@ -23,8 +23,10 @@ import type { BillingDeps } from '../../billing/types.ts';
@@ -508,7 +622,7 @@ index 7dc426d7ad..88af9ba2ed 100644
  export interface SentAdvertiser {
    legalName: string;
    websiteUrl: string;
-@@ -394,3 +424,79 @@ export async function saveDetails(
+@@ -394,3 +424,83 @@ export async function saveDetails(
      throw error;
    }
  }
@@ -554,6 +668,10 @@ index 7dc426d7ad..88af9ba2ed 100644
 + * whomever, and with no transaction open. `changed` are the members that somebody saved now; empty
 + * when only another source may have changed. Staff are told of every account that exists; the tenant
 + * is asked once for everything that is missing for the platforms it wants.
++ *
++ * When the process ends after the data was saved and before this, nobody is told, and the same save
++ * again changes nothing. The event `DETAILS_CHANGED` is written with the data: the job that takes it
++ * (Q41.1221, "saved details") calls this with the names in it.
 + *
 + * Two at the same moment may leave the older answer in the tenant's task. The next call corrects it,
 + * and what a tenant is shown is read anew (`missingNow`).
@@ -613,10 +731,10 @@ index b9f913d0bb..65c39fa7c7 100644
    paid_without_money: hand(DONE),
 diff --git a/packages/server/src/procedures/advertising/managed.ts b/packages/server/src/procedures/advertising/managed.ts
 new file mode 100644
-index 0000000000..f115c85a9f
+index 0000000000..42ecc084de
 --- /dev/null
 +++ b/packages/server/src/procedures/advertising/managed.ts
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,159 @@
 +// `advertising.details` (Q41.1265, Q41.1215): an admin of the workspace sees what we know about the
 +// business, with its source, and completes it once. The request path has checked the feature
 +// `advertising.managed` and the grant `config.edit.workflows` before a handler runs; `set` also asks
@@ -694,7 +812,7 @@ index 0000000000..f115c85a9f
 +  missing: DetailMember[],
 +): AdvertisingNeed[] {
 +  // What is missing is read now and not from the task: it may have come from another source since.
-+  if (!isNeed(code) || (code === 'advertiser_data' && missing.length === 0)) return [];
++  if (!isNeed(code)) return [];
 +  const own = requests.filter((request) => platform === null || request.platform === platform);
 +  const request = platform === null ? undefined : own[0];
 +  const since = own.map(SINCE[code]).filter((at) => at !== null);
@@ -746,7 +864,8 @@ index 0000000000..f115c85a9f
 +        missing,
 +        needs: tasks.flatMap((task) => needOf(task, requests, missing)),
 +        mayChange,
-+        admins: mayChange ? [] : admins.map(({ name, email }) => name.trim() || email),
++        // Never an email address in place of a name: only `manageMembers` shows those.
++        admins: mayChange ? [] : admins.map(({ name }) => name.trim()),
 +        laterOnly: requests.some(hasAccount),
 +        fixedForever: FIXED_FOREVER.map(({ member, platforms }) => ({
 +          member,
@@ -762,7 +881,8 @@ index 0000000000..f115c85a9f
 +      if (!admins.some(({ userId }) => userId === t.user.id)) throw errors.FORBIDDEN();
 +      const { changed } = await saveDetails(t.db, t.actor, {
 +        values: input.values,
-+        source: 'tenant',
++        // Our staff signed in as this admin (`support.start`): the customer did not say it.
++        source: t.actor.staffId === null ? 'tenant' : 'staff',
 +        now,
 +      }).catch((error: unknown) => {
 +        // Names of members and a code; no value.
@@ -795,10 +915,10 @@ index bb64b48e47..5fcb3918eb 100644
    apiKeys,
 diff --git a/packages/server/test/advertising/managed/details-procedures.test.ts b/packages/server/test/advertising/managed/details-procedures.test.ts
 new file mode 100644
-index 0000000000..ae481cf956
+index 0000000000..a713963c2d
 --- /dev/null
 +++ b/packages/server/test/advertising/managed/details-procedures.test.ts
-@@ -0,0 +1,629 @@
+@@ -0,0 +1,672 @@
 +// `advertising.details.get` and `.set` over HTTP (Q41.1265, Q41.1215): what an admin sees and
 +// changes, the tasks that follow from it, and that the customer's screen (autobuild/steps/TADMS34.md)
 +// needs no second call. Who may call is packages/permissions/test/matrix/part-41.test.ts. One case
@@ -818,7 +938,11 @@ index 0000000000..ae481cf956
 +import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 +import { insertSql, inTenant } from '../../../../db/test/contract/support.ts';
 +import { SCRATCH_TIMEOUT_MS, scratchDatabases } from '../../../../db/test/dated/scratch.ts';
-+import { followDetails } from '../../../src/advertising/managed/details.ts';
++import {
++  DETAILS_CHANGED,
++  followDetails,
++  saveDetails,
++} from '../../../src/advertising/managed/details.ts';
 +import en from '../../../src/advertising/managed/locales/en.json' with { type: 'json' };
 +import { DETAIL_MEMBERS, type DetailMember } from '../../../src/advertising/managed/members.ts';
 +import { REQUEST_STATES } from '../../../src/advertising/managed/request.ts';
@@ -832,9 +956,11 @@ index 0000000000..ae481cf956
 +} from '../../../src/advertising/managed/tasks.ts';
 +import { trades } from '../../../src/advertising/managed/trades.ts';
 +import { testApp } from '../../../src/testing.ts';
++import { supportSession } from '../../device/support.ts';
 +import { crmWorkspace, type Member, ROLE_IDS, type Workspace } from '../../procedures/support.ts';
++import { removeSupportStaff } from '../../support/staff-member.ts';
 +import { managedCase } from './attacks/cases.ts';
-+import { later, NOW, type RawRequest } from './support.ts';
++import { actor, later, NOW, type RawRequest } from './support.ts';
 +
 +const app = testApp();
 +const scratch = scratchDatabases('erp_ads_details_');
@@ -848,7 +974,8 @@ index 0000000000..ae481cf956
 +  other = await crmWorkspace();
 +  for (const { tenantId } of [ws, other]) await grantTenantFeature(tenantId, 'advertising.managed');
 +}, SCRATCH_TIMEOUT_MS);
-+afterAll(() => {
++afterAll(async () => {
++  await removeSupportStaff();
 +  vi.unstubAllEnvs();
 +});
 +
@@ -1006,6 +1133,17 @@ index 0000000000..ae481cf956
 +    expect((await get(other)).missing).toEqual(empty);
 +  });
 +
++  it('what our staff save while signed in as an admin is not said to be the customer’s word', async () => {
++    const { admin } = ws.members;
++    await set({ legal_name: 'Tenant GmbH' });
++    const session = { ...admin.session, ...(await supportSession(app, admin.userId, ws)) };
++    const saved = await call(ws, 'set', { values: { city: 'Hamburg' } }, { ...admin, session });
++    expect(saved.status, inspect(saved.data)).toBe(200);
++    const { members } = await get();
++    expect(members.city).toMatchObject({ source: 'staff', sourceText: en.source.staff });
++    expect(members.legal_name.source).toBe('tenant');
++  });
++
 +  it('a website without https is missing but for TikTok alone', async () => {
 +    const plain = { ...FULL, website_url: 'http://tenant.example/' };
 +    expect(await set(plain)).toEqual({ ok: true, missing: ['website_url'] });
@@ -1159,6 +1297,31 @@ index 0000000000..ae481cf956
 +    expect((await tasksOf()).map(({ platform, params }) => [platform, params])).toEqual([
 +      ['google', { accountId: google, changed: ['legal_name', 'time_zone'] }],
 +      ['microsoft', { accountId: microsoft, changed: ['legal_name', 'phone', 'time_zone'] }],
++    ]);
++  });
++
++  it('a task that was lost after the save is put again from the event alone', async () => {
++    await set(FULL);
++    const accountId = await request('google', { state: 'open', ...facts, advertiser: SENT });
++    // The process dies between the two: the data is saved, and nobody is told. The same call again
++    // changes nothing, so it tells nobody either.
++    const values = { city: 'Berlin', trade: null };
++    await saveDetails(ws.db, actor, { values, source: 'tenant', now: NOW });
++    await set(values);
++    expect((await tasksOf()).map(({ code }) => code)).toEqual(['advertiser_data']);
++    const [event] = await own(
++      ws,
++      `select payload from tenant.outbox where topic = $1 order by created_at desc, id desc limit 1`,
++      [DETAILS_CHANGED],
++    );
++    const { members: changed } = event?.payload as { members: DetailMember[] };
++    expect(await followDetails(ws.db, { changed, now: later(5) })).toEqual({
++      missing: ['trade'],
++      laterOnly: true,
++    });
++    expect(await tasksOf()).toMatchObject([
++      { code: 'advertiser_data', count: 1 },
++      { code: 'details_changed', params: { accountId, changed: ['city', 'trade'] }, count: 1 },
 +    ]);
 +  });
 +

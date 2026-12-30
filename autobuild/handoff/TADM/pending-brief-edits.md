@@ -9,3 +9,5 @@
 - TADMS24b ("at most 3" requests): Google/Meta 3, Microsoft 5 plus polls, TikTok 4 then 5 from day 31, LinkedIn 3 then 4 from day 32.
 - TADMS23a, 24b (23c review "For TADMS23a and TADMS24b", four notes): structure read anew right before `end`; certain refusal of a not usable account => usable null until next day's try; byHandTask is one fact for two reasons; by_hand of afterClose: put the task at once, do not send again. 19b/21/23a: deposit_stuck gets the subject account_id.
 - 23c: at TikTok leaving goes on after 10 days of failed closing with the staff task put (accepted as built: Q41.1251, Q41.1253).
+- leaks.json case M7-12: the case is wrong, the briefs are right; new wording in autobuild/reports/TADMS26b.review.md: by TADMS26c (next step in that area) or before TADMS26.
+- TADMS14: also stores the name it sent as advertiser.legalName. TADMS25b: SPENDING_REFUSED -> managedSpendingRefusal().

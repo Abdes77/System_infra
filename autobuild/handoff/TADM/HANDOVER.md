@@ -1,16 +1,17 @@
-# TADM: hand-over (last change 29 December 2026, 22:50 UTC)
+# TADM: hand-over (last change 30 December 2026, 00:20 UTC)
 
-Chain C builds on the copy `claude/final-build-tadm-e-c`. 28 of 79 steps are closed. What follows can be built without TADS; everything else waits for TADS in `main`.
+Chain C builds on the copy `claude/final-build-tadm-e-c`. 29 of 79 steps are closed, the last TADMS18d. What follows can be built without TADS; everything else waits for TADS in `main`.
 
 | Step | State | Where |
 | --- | --- | --- |
-| TADMS18d | built; money review under way when this was written | lane 1, `TADMS18d.patch` |
-| TADMS06b, TADMS23c, TADMS24a | built and reviewed, wait for their join | lanes 2, 3, 4, `<step>.patch` |
-| TADMS11b | being built | lane 5, `TADMS11b.patch` (an unfinished state) |
-| TADMS26b | built, under review | lane 6, `TADMS26b.patch` |
-| TADMS20d, 18e, 25a, 25b, 26c, 06c | not begun, in this order | |
+| TADMS20d | issued by `ab.mjs`; being built on 18d | lane 7, `TADMS20d.patch` (an unfinished state) |
+| TADMS06b, 23c, 24a, 26b | built and reviewed, each waits for its full run and its join | lanes 2, 3, 4, 6, `<step>.patch` |
+| TADMS11b | built, under review | lane 5, `TADMS11b.patch` |
+| TADMS18e and 25a (side by side), 25b, 26c, 06c | not begun, in this order | |
 
-- `ab.mjs` has TADMS18d issued. Join order: 18d, then the reviewed steps in the order `ab.mjs next` issues them, by `autobuild/steps/join.sh <lane> <step>`, then the gate.
+- `tools/`: `rebase-lane.sh <n> <step>` moves a lane's work to the current commit; `lane-save.sh <n> <step>` makes a step's one full run in its lane; `safe.sh` makes the patches here.
+  Copy them to `.tmp/`. With the record of that run (`autobuild/reports/<step>.verify.json`) a join needs no second run.
+- Join: when `ab.mjs next` has issued the step, apply its patch, copy report, record and lines, then the gate, then the review report back in place and the gate again.
 - After a restart of the machine: `pg_ctlcluster 16 main start`, `lane.sh up <n>`. On a new machine: a seed (stop the cluster, copy `/var/lib/postgresql/16` to `16.seed`,
   start it), `lane.sh up <n>`, then in the lane `git apply --3way autobuild/handoff/TADM/<step>.patch` and `git reset -q` (the patches hold the reports too).
 - `phases.sh` in one lane at a time: `flock /var/tmp/tadm-lanes/lock/phases ...`; two at once run out of memory.
