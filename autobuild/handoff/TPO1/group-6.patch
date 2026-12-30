@@ -1,4 +1,4 @@
-From 9025f3fd0d51fbd9fdde977861f2959242f5de4a Mon Sep 17 00:00:00 2001
+From ade10f3417723768b26c390dab4ccd8b3c5639ad Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 13:01:33 +0000
 Subject: [PATCH 1/4] TPO1S08: build
@@ -118,10 +118,10 @@ index 0000000000..210f5cceec
 +Plan changes needed: TPO1S09: a lost account is `channelsDown(tx, { target: { channelId }, to: 'sign_in_again', reason: 'account_missing', actor, tell })`; for a dead sign-in only `target: { connectionId }` is typed. `reason` has to be a code (`[a-z][a-z0-9_]{0,59}`), else a `TypeError`.
 +Plan changes needed: TPO1S09b: `renewalHook` in `postSeams` takes `(tx, down)` and answers `{ told }`; `async () => ({ told: false })` is the fault `renewal-not-heard`.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index d8d129a294..44ddbf1158 100644
+index 2dc46c29d8..000f0b2a99 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18365,6 +18365,11 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18282,6 +18282,11 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S06b: `can.connect` is false when no network could be connected now (none is set up, or its feature or `connectors.oauth` is off), because `connect` would refuse each of them; `can.change` is the right, the stage and the kind of session alone.
  - TPO1S06b: `set` and `pause` take the caller of the request and ask for the right themselves, with the function that answers `can`, unlike `add` and `test`, whose caller asks. So the two cannot differ, and no later caller can forget it.
  - TPO1S06b: pausing what is paused, and going on with what goes on, writes nothing and answers as done. Going on with a channel in `sign_in_again` is refused with that word: only a new sign-in and `test` bring it back.
@@ -2032,7 +2032,7 @@ index 52c8509677..0003f67f6c 100644
 2.43.0
 
 
-From a694ba6172aa9cc32350f5e3065791d1ffac979f Mon Sep 17 00:00:00 2001
+From bd682f3d4e39215ebda66cc7606ab9640ec5fe1d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 13:01:33 +0000
 Subject: [PATCH 2/4] TPO1S08: review
@@ -2283,7 +2283,7 @@ index 35573b6719..3c9ee87219 100644
 2.43.0
 
 
-From 8cc7d078d1b13c0356132d2dba3d78032c2e9c8b Mon Sep 17 00:00:00 2001
+From 64a7185f032f068390d9429133866aa3e67ca975 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 14:01:14 +0000
 Subject: [PATCH 3/4] TPO1S12b: build
@@ -2371,10 +2371,10 @@ index 0000000000..98e95cd6a8
 +For the live check: none
 +Plan changes needed: TPO2, TPO6 and TPO7: some cases of `packages/server-admin/test/posts/expire.test.ts` count on kinds that have no function yet (`figures` in "kinds without a function", and "with none registered nothing is done"). The step that registers a kind adapts them.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 44ddbf1158..4eedf77a43 100644
+index 000f0b2a99..4eae55faca 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18370,6 +18370,14 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18287,6 +18287,14 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S08: a change is given up once for a channel that was added after `before`; the second time it goes through with what was prepared. Why: that the channels stop comes first, and a channel that is a moment old has no planned post whose author would miss the word.
  - TPO1S08: what was not expected to go down, and does so inside the change, starts it once more with everything prepared, so no hook ever runs without its `before`.
  - TPO1S08: a removed connection is taken out of the channels it leaves without raising their `version`: only a move of the status does that, and nobody's page became wrong.
@@ -4821,7 +4821,7 @@ index 0000000000..f7f57656a1
 2.43.0
 
 
-From 56cc6cf43617930e225d857ab0881eb127ce84f3 Mon Sep 17 00:00:00 2001
+From 393f2de2633851d5eac4c4d6ee917dbbd978c611 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 14:01:14 +0000
 Subject: [PATCH 4/4] TPO1S12b: review
@@ -4889,10 +4889,10 @@ index 0000000000..ef194138a9
 +Open points: `lookEverywhere` beside the deletion of a company with entries of several kinds could in theory end in a deadlock, which PostgreSQL breaks; both can be run again.
 +For Fable: the state `owed` of the walk (`roundOf` and `sweepLost` in `packages/server-admin/src/posts/expire.ts`) is new in the review; is there a history in which a company that lost the feature is never visited?
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 4eedf77a43..2674807db1 100644
+index 4eae55faca..28206b7263 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18378,6 +18378,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18295,6 +18295,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S12b: databases that gave no answer in the last ten minutes come last in the order of the due entries (kept in the process only): two of them with many companies would else use the time of all others tick after tick.
  - TPO1S12b: `onFeatureOff` is awaited by the staff procedure, for 3 s at most and one slice more: the admin app is serverless, and work after the answer may not run. The rest is the sweep's.
  - TPO1S12b: `lookEverywhere` keeps an hour that is already past instead of setting it to now, as a put keeps the earlier time: an entry that is overdue still counts as overdue for the alarm.

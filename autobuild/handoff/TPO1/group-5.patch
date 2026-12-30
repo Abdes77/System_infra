@@ -1,4 +1,4 @@
-From 304af330d33dc41b466d577d01dd67231067aff4 Mon Sep 17 00:00:00 2001
+From b2e95f596f9007eded5d631d91627a2fede23c36 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 10:36:36 +0000
 Subject: [PATCH 1/6] TPO1S06: build
@@ -7,14 +7,14 @@ Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
  autobuild/reports/TPO1S06.md                 |   63 +
- docs/DECISIONS.md                            |   93 ++
+ docs/DECISIONS.md                            |   10 +
  packages/server/src/posts/channels/answer.ts |  442 ++++++
  packages/server/src/posts/channels/found.ts  |  316 +++++
  packages/server/src/posts/channels/store.ts  |  210 +++
  packages/server/src/posts/limits.ts          |   37 +
  packages/server/src/posts/seams.ts           |    4 +-
  packages/server/test/posts/channels.test.ts  | 1338 ++++++++++++++++++
- 8 files changed, 2502 insertions(+), 1 deletion(-)
+ 8 files changed, 2419 insertions(+), 1 deletion(-)
  create mode 100644 autobuild/reports/TPO1S06.md
  create mode 100644 packages/server/src/posts/channels/answer.ts
  create mode 100644 packages/server/src/posts/channels/found.ts
@@ -92,96 +92,13 @@ index 0000000000..d6ef261142
 +
 +Skipped: none.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index e17a836426..2e72ead2a3 100644
+index e17a836426..89f3124374 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18253,6 +18253,99 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18253,6 +18253,16 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07f, for TPO2: Meta fetches our files with `facebookexternalhit/1.1`: who serves them lets it in, in `robots.txt` and in any guard before it.
  - TPO1S07f, for TPO6: the ids of the comment calls (`post`, `under`, `comment`, `to`) come from a row of this very channel, read with the tenant's handle, never from an input.
  - TPO1S07f, for TPO6: the webhook fields of an Instagram channel are those of its Page. `actsAs` of `posts/wires.ts` gives the wire and the account to read the answer with, `appIdOf` our app's id. There is one list for each Page and app, shared by the Facebook and the Instagram channel and by every company with that Page: write what was read together with your own fields, under a lock of the Page, and nothing after `unclear`.
-+- TPO1S07d: two import rules, `posts-stand-in-only-fake` (`@erp/posts/stand-in` only from `packages/server/src/posts/fake/**`) and `posts-wire-only-in-wires` (a package `posts-wire-*` only from `packages/server/src/posts/wires.ts`). Tests may import both, and so may `tools/`: the live check of Google and a KPI script there do so already and never ship.
-+- TPO1S07d: the permissions Meta must have given (`needs.must`) stand per network, Facebook's and Instagram's apart, as design part 58 section 3.1 lists them; the caller joins the lists of the networks a connection serves.
-+- TPO1S07d: a network is `not_configured` when posting's own connector has no client, also when a `meta_ads` that posting could reuse has one: the state speaks of connecting, and a connection that is reused is looked at by its own step.
-+- TPO1S07d: Instagram's Page may stand alone in an address only for reading and for `comments.fields.write` (the notices are ordered at the Page). Any other change there would be one of the Page, which is another channel.
-+- TPO1S07d: a bare number at Meta that is not the account's is a thing (container, Reel) and passes only for the reading calls of the closed table with the wire's `account`; with an edge or a second half it is an account.
-+- TPO1S07d: a JSON body is read only in the form `JSON.stringify` writes and with a JSON content type: a member written twice, of which our parser and the network may keep different ones, and a number too long for JavaScript are refused instead of guessed at.
-+- TPO1S07d: at LinkedIn a URN of a person, a company, a showcase page or an advertising account is another account, and a member that says who acts (`author`, `owner`, `actor`, ...) without a URN is not readable: posting acts as an organization only.
-+- TPO1S07d: at Meta 190 and 102 with a subcode nobody listed count as a dead sign-in; only 492 and 2069032 are exceptions, and these two hold whatever class the wire gave.
-+- TPO1S07d: a wire that says "no error" of a status of 400 or more is not believed: `unclear`.
-+- TPO1S07d: `pageRefusal` gets no body, so there a 401 without a code counts as dead also when it was no JSON, as `page.ts` has it; everywhere else such an answer is `unclear`.
-+- TPO1S07d: the closed list of query names of Google holds at its three real hosts, not for the network's word: a pretended Google Business has an address of its own form. The refused names of credentials and methods hold everywhere.
-+- TPO1S07d: `requestOf` tells an upload (`upload`) and a form in parts (`parts`) apart from a `request`. An upload names no account and its host is not checked here, so the door must not send it before TPO1S07e; a form in parts is checked as to address and query, its fields are not.
-+- TPO1S07d: whether a text holds a link is judged on its NFKC form, which turns the wide and half-wide points and colons into the plain ones; white space is Unicode's property `White_Space`, so an invisible sign counts as a sign, which is the higher price.
-+- TPO1S07d (review): at LinkedIn an address that names a post (or a list of them by `ids`) stays an object also when the channel's own page is named elsewhere in the request: the address does not say whose post it is, and one sign-in may manage several pages. Only below `socialActions` and `socialMetadata` does the member `actor` say who acts.
-+- TPO1S07d (review): a member of LinkedIn that says who acts holds the URN of an organization or a list of them, in LinkedIn's own letters; every other value there is refused, a URN of another kind too.
-+- TPO1S07d (review): at Meta a member name with any sign but letters, digits and `_` is refused, since a point or a blank may be read as `_`; so is a text that begins like JSON and is none, since Meta takes loose JSON. The members people write in are left out.
-+- TPO1S07d (review): the notices of an Instagram account may name the Page behind it only as `POST /<page>/subscribed_apps`, not at any address of the Page.
-+- TPO1S07d (review): a wire gets copies of the row and of the ask, so what it changes there reaches neither our checks, nor the class of price, nor the caller's row.
-+- TPO1S07d (repair): at LinkedIn the closed list is that of the things (`share`, `ugcPost`, `activity`, `comment`, `image`, `video`, `document`), no longer that of the accounts. A URN of any other kind or namespace, unknown ones too, counts as somebody's account and is refused, since only an `organization` can be the channel's; so is a URN cut short or standing in the id of another. A new kind of thing is added to the list by the track that needs it.
-+- TPO1S07d (review of the repair): at LinkedIn a URN in the name of a member, or in a value that is a list or a composed key, counts against a request when it is another's, and never for it when it is the channel's own: LinkedIn may not read it there. A text with a URN and a `%` left after the one decoding is refused, and so are a thing whose id holds a `:` and `organization:<number>` inside a composed id. In a sentence or a link a URN still names nobody.
-+- TPO1S07: one request may take 5 seconds for `accounts`, `granted`, `facts`, `look` and `figures`, and 15 for everything else, a new operation included: a check has 20 seconds for several reads. The table is the door's own (`timeOf`); a time in the input of a caller is not read.
-+- TPO1S07: the features are read past the 30 seconds of the tenant cache (`runtimeReader().fresh`), at the start and at each renewal: a feature taken meanwhile must hold the renewal.
-+- TPO1S07: a channel or a connection the company does not have is thrown (`PostNotFoundError`, code `NOT_FOUND`), every other refusal is an answer: it is the caller's mistake or an attempt, not something that became of a request.
-+- TPO1S07: every `wrong_account` raises the alarm, also when the sign-in is one of another connector than the network's; there is no second word for "somebody else's sign-in". The log line holds our ids and two words of ours: the network and which check refused.
-+- TPO1S07: a request with `uploadOf` and a form in parts are `wrong_account` until TPO1S07b: nobody has checked whose they are, and no wire that is entered builds one.
-+- TPO1S07: a channel that was paused, removed or changed during the call is `channel_changed`, before a renewal and before a request alike; the status itself is the reason only at the start. The account behind the channel's (`parent_external_id`) is compared too: with another Page the token of the old one would be asked for. For a sign-in the word is the same.
-+- TPO1S07: an active channel whose connection row is gone (the column has no foreign key) is `sign_in_again` before anything is built.
-+- TPO1S07: nothing is thrown once the request itself has left: an unexpected error then is `lost`. Before that it is one fixed text, and our log gets a code. The read of a Page's token does not count, since it changes nothing.
-+- TPO1S07: what the wire's `errorOf` throws, or answers in a form that cannot be read, is `lost` with the code `unreadable`, for a read too.
-+- TPO1S07: `errorOf` gets the request only for `edit`, `remove`, `comments.hide` and `comments.fields.write`, as the contract of the wires says (packages/posts/src/wire.ts): with it a wire asks for the proof that a change was done, and every good answer to a post or a question would be `unclear`.
-+- TPO1S07: a change for an Instagram channel is made at the address of the account itself; the Page behind it may stand beside, and only its notices are ordered at the Page. The channel's own id in a member of a request at the Page's address proves nothing.
-+- TPO1S07: a channel whose sign-in was removed or switched off during the call is `channel_changed` too: the channel's row names it without a foreign key and stays as it is. From the start such a sign-in keeps its own words, `sign_in_again` and `no_account`.
-+- TPO1S07e: `sealPrepared` answers an address that is not good with the code of `openPrepared`, `wrong_account`; the brief names a code for the opening only. The two mean the same, and TPO1S07b makes `lost` of whatever is thrown there.
-+- TPO1S07e: inside the box every address stands as `address:<key>` and the digest as `done`, so no key a wire chooses can be the digest's. A box without a digest, or with any other name in it, is `wrong_account`; an address that leads elsewhere is told before a digest that differs, since it is the alarm.
-+- TPO1S07e: also refused in the path is a dot segment with a parameter (`/..;/`), which some servers walk up although a URL parser leaves it, and an address that is the start of the path and nothing more.
-+- TPO1S07e: ids of a box that are empty or hold a colon are a `TypeError`: with a colon two owners could share one text.
-+- TPO1S07e: `upload` left out of the seam `setPostNetworkForTests` keeps the row of our table, as `accountsIn` does; null takes it away.
-+- TPO1S07e: `namesAddress` reads names of members too, and texts coded in percent signs or in JSON, and takes capitals, a port, a user and a trailing dot for the same host. Without a row the bare name of such a host counts as well. It finds too much rather than too little.
-+- TPO1S07e (review): an address that is the start of our row's path and a query passes: a network may hand out one address for all uploads and tell them apart in the query, and its row would else have to be widened to the whole host. Only the bare start, or one with an empty query, is refused.
-+- TPO1S07e (review): a dot, slash or backslash coded more than once in the path (`%252e`) is refused as one coded once is, for a far end that decodes twice.
-+- TPO1S12: a row with a life span is written by `withExpiry` only (`packages/server/src/posts/expiry.ts`): first the entry in `platform.post_expiries`, committed, then the change. The sweep may delete an entry without a row once its put is five minutes old, because a row is written soon after its put or not at all: at most 60 s, by the wall clock and the monotonic one, from before the put is sent to the last step of `apply`, then at most the limit of a transaction, which PostgreSQL holds too, 2 s later, when the process stands still. With the 30 s of a worker that is two minutes; a limit of 0 or of more than 60,000 ms is refused before the put, and no process we run may set one.
-+- TPO1S12: too late means that the change is rolled back and begins anew with a new put, three times in all, then `ExpiryError` `late`. Any error of the change counts as "too late" when the time is over, since a process that stood still finds its transaction ended by the server. Once `apply` has passed its last look at the clocks nothing is tried again: it may be committed.
-+- TPO1S12: the change also asks the server, as its first statement, whether its own transaction is limited (`idle_in_transaction_session_timeout` of 62 s at the most). `TENANT_TX_LIMIT_MS` alone does not say so: the migrator has no limit whatever it holds, and `setTransactionLimitMs` can set any.
-+- TPO1S12: `earliest` of a slice is the earliest hour of all rows still there, also those left for the next call: a sweep that stops between two calls would else raise the entry past rows that are due.
-+- TPO1S12: `EXPIRY_TABLES` has no line for a kind before its track adds one, so that the sweep does not report the three kinds as missing until then.
-+- TPO1S12: the scan of the writers follows names within one file only, so the text, its helpers and the `withExpiry` of a kind stand in one file and are not exported. Free are a delete and an update that sets nothing but null (not the hour alone): rows are emptied that way.
-+- TPO1S12: the database tests have a scratch database of their own, since several files compare the catalog of the shared one and a table there would fail them.
-+- TPO1S12 (review): the scan asks other files about a table of Drizzle by its name in camel case only, so such a table is declared as an exported constant of that name (`post_comments`: `postComments`); any other way to declare it is a finding.
-+- TPO1S07b: `max-request-bytes.test.ts` allows one more file, `posts/uploads.ts`, by its full name. This is no weakening: the test is there so that no code raises the gate's limit that does not check whose request it is, and this file does so only for a request with `bodyOf`, behind the door's checks and at most to 6,291,456. Its planted cases stay and three offenders join them.
-+- TPO1S07b: a file that holds the boundary of its form is `wrong_account`, with the alarm, as the brief asks for a refusal and names no word: a boundary of a wire does not stand in a file by chance. A file that holds `{{secret:` is `bad_text`, without the alarm: it is the customer's file, and the sender would blame the wire.
-+- TPO1S07b: bytes that do not come, or are not as many as asked for, are `not_available`: nothing left, nobody is accused, and the same step can be asked again. The log line names our ids, never the error of `bytesOf`.
-+- TPO1S07b: an upload is POST or PUT only, and `before` or `after` beside `uploadOf` is refused: at an address handed out nobody reads a text around the bytes, and no wire writes one.
-+- TPO1S07b: the text around the bytes of a form is read by one strict pattern: ASCII, whole line ends, names of letters, digits and `[0]`, no `name*=`, no URN of LinkedIn, no value that begins like JSON. What a server may read in another way than we do is refused, not guessed.
-+- TPO1S07b: an address of the opened box may stand in the `url` of an upload only. In a header, in a body, or in the `url` of a request that is not marked as an upload it is `wrong_account`.
-+- TPO1S07b: `prepare` without `upload` for a plan without a file is `ready` when the wire has nothing to send, and a `TypeError` when it has: what is prepared belongs to a target, and without one it could not be sealed.
-+- TPO1S07b: from an answer only the members of the contract go on (`Prepared`, `WireWait`, `PublishAnswer`); a value of another form is `lost`. What a wire adds would be stored without anybody having looked at it.
-+- TPO1S07b: a reader that takes an answer of 400 or more for a success is `lost`, by the rule of `answers.ts` for `errorOf`.
-+- TPO1S07b (review): `prepare` and `publish` without `upload` take only an empty `done`, whatever the plan holds; else it is a `TypeError`, as it is with `box` null. Without the box nobody would see that a preparation is another target's.
-+- TPO1S07b (review): what an answer to `prepare` gives to store may not hold the start of the path of our row either (`/dms-uploads/`): a wire that keeps the path alone names no address one could compare with. A published post may, since its own address can have such a path at another host.
-+- TPO1S07b (review): the name of the file in a form has letters, digits, `_`, blanks, dots and `-` alone: with `;` and `=` in it a server that does not heed quotation marks would find another member.
-+- TPO1S07c: `POSTS_FAKE=1` outside a local environment means off, with one line in the log of each process (`posts.fake_refused`), and never a process that does not start: a switch for tests may not stop a hosted app (`autobuild/COORDINATION.md` section 7).
-+- TPO1S07c: the host of the pretended Google Business is `google-business.pretended.invalid`, with a `-`: the sender refuses `_` in the name of a host, rightly, so the pretended side writes and reads it in another way and no check is loosened.
-+- TPO1S07c: with the pretended networks on, their hosts stand beside the real ones in the table (`hostsOf`), as the brief says; no wire writes a real one then, for Google Business neither.
-+- TPO1S07c: a code, refresh token or token of the pretended form is answered by the pretended vendor at whichever of its token addresses it arrives, and refused where it is another connector's: it means nothing at a real vendor either.
-+- TPO1S07c: the pretended network never gets a token to keep, only a word that says whether it is good, because `@erp/posts/stand-in` stores what comes with a request that acts late.
-+- TPO1S07c: a person who has lost the last account is still signed in: the list is empty and a question about the account is refused, instead of a dead sign-in.
-+- TPO1S07c: the permissions of Meta stand in a file of their own (`posts/channels/needs.ts`), because the pretended networks lie below the gate, where the table of the networks with all connectors would close a circle of imports.
-+- TPO1S07c: on the local stack the proxy of the client app writes `https://<host>.localhost/api/connections/oauth/finish?…` as `http` with the port (`tools/dev/local-return.mjs`): the callback always sends on with https, which a local stack does not have. Only this one path, only hosts under localhost, and only in the tools; the callback stays as it is.
-+- TPO1S07c (review): `POSTS_FAKE=1` is also refused where `VERCEL_ENV` names any deployment, a preview too (empty and `development` are allowed), as the local sandbox does it: the brief names `production` alone, but a hosted preview with `APP_ENV=development` is no developer's machine, and could not write the files either.
-+- TPO1S07c (review): the address a pretended network fetches a file of ours from is kept without path and query: it is a signed address, and whoever reads it below `.tmp/` could open the file.
-+- TPO1S07f: a post at Facebook whose id begins with another number than the Page's stays refused, with a fault word of its own (`foreign_post`), until the live check has shown whether a Page of the new kind numbers its posts so (`fb_post_id_page`): the wire does not compare that number, so nobody else would see a stranger's post. The word tells our log apart from a wire that lies.
-+- TPO1S07f: replaces the second half of the line of TPO10S04 on entries of one Page: an account of Meta without a name is in the list with the name `''` (a joined Instagram account: its name, else its username, else `''`). One nameless Page made the whole list `unclear`, and that person could connect nothing; the reader hands the server nothing but `unclear`, so only the wire can repair it. An entry without a readable id, and two different entries of one Page, still spoil the answer.
-+- TPO1S07f, for TPO10: `packages/posts-wire-meta/src/accounts.ts` is changed as the line above says, with its cases in `test/accounts.test.ts` and `test/broken.test.ts`. TPO1S06 shows the detail or the id in the place of `''`.
-+- TPO1S07f: at Instagram the Page in the address passes only for the order of its notices (`BY_PARENT`), for a reading request too: what stands on the Page is the Facebook channel's, and no wire of ours reads it for an Instagram channel.
-+- TPO1S07f: a wire's own `account_missing` beside `is_transient` is `unclear` as well, whatever code stands there: one failure that passes turns nothing.
-+- TPO1S07f: `appId` in a plan of a caller is written over in the door for every ask that has one, and is null while the box is opened and at every network but Meta's. The type of a caller's plan has no such member (`CallerPlan`).
-+- TPO1S07f: an answer to a look, which the door hands on as it came, is searched for the addresses of the plan's files only, not for places of uploads: a network may show its own upload host in a list, and that opens nothing of ours.
-+- TPO1S07f, for TPO2: the ids in `look` (`plan.externalId`), `edit`, `remove` and `figures` come from a row of this very channel, read with the tenant's handle, never from an input: such an address names no account, so the door only sees that it is the id asked for.
-+- TPO1S07f, for TPO2: `already_public` reaches who prepares as `lost` with that code: look for the post, never prepare again.
-+- TPO1S07f, for TPO2: who reads the answer to a look with the wire (`readLook`) puts `appIdOf(network, connector)` of `posts/channels/networks.ts` into the plan, else no post in the list of Facebook is ever `ours`.
-+- TPO1S07f, for TPO2: Meta fetches our files with `facebookexternalhit/1.1`: who serves them lets it in, in `robots.txt` and in any guard before it.
-+- TPO1S07f, for TPO6: the ids of the comment calls (`post`, `under`, `comment`, `to`) come from a row of this very channel, read with the tenant's handle, never from an input.
-+- TPO1S07f, for TPO6: the webhook fields of an Instagram channel are those of its Page. `actsAs` of `posts/wires.ts` gives the wire and the account to read the answer with, `appIdOf` our app's id. There is one list for each Page and app, shared by the Facebook and the Instagram channel and by every company with that Page: write what was read together with your own fields, under a lock of the Page, and nothing after `unclear`.
 +- TPO1S06: replaces "TPO1S06 stores it" of TPO1S03: no empty name goes into a row or a list. An account without a name is called by its detail, else by its id, and a channel that has a name keeps it (`nameOf`, `posts/channels/found.ts`). A name of signs nobody sees counts as none. The table goes on taking `''`; the function keeps it out.
 +- TPO1S06: a channel becomes `active` only while `refresh_failed_at` is null: until the token ends the network lists everything, so a list does not undo a refused renewal. What takes the mark away does: a new sign-in, or, for `oauth_refresh_refused` alone, a renewal the vendor grants; then `test` or the next check makes the channel `active` without a new sign-in. A renewal that is only paused leaves no mark and holds nothing up.
 +- TPO1S06: when Meta refuses the question about permissions itself, `add` and `test` rely on the list on our own `meta_social` (its configuration gives the permissions all or none), and say `permission_missing` on a reused `meta_ads`, whose configuration is advertising's: the own sign-in is the way.
@@ -2589,7 +2506,7 @@ index 0000000000..db9c395deb
 2.43.0
 
 
-From 7d278f05e2e9724a4a681aa213b951b92cec0a6c Mon Sep 17 00:00:00 2001
+From 8522cd2bfb89c96aa5cd8c5d9200747a272bd6f2 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 10:36:36 +0000
 Subject: [PATCH 2/6] TPO1S06: review
@@ -2655,10 +2572,10 @@ index 0000000000..97a07682ef
 +For Fable: TPO1S09 judges a dead token by `connected_at` and `refreshed_at` against `tokenSince`, with the same two clocks: a renewal that began before a save and ended after it looks older than the refused token, and living channels would be turned. `Asked.connectedAt` helps for the sign-in; the renewal needs its own answer there.
 +For Fable: TPO1S09 writes what it asked with `facts` through `answer.ts`: `factsOf` puts it over the stored ones, but a fact the network no longer names stays. When one has to go, TPO1S09 has to say so.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 2e72ead2a3..bc25260a20 100644
+index 89f3124374..6ca68695d7 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18346,6 +18346,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18263,6 +18263,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S06: `add` that gives a channel another connection without changing its status does not raise `version`: an answer for the old connection is held back by the connection's id, which is compared under the lock.
  - TPO1S06: `add` with any member beside connection, network and account is a `TypeError` before the network is asked, and a connection whose connector is none of the network's is `NOT_FOUND`: both are the caller's words, and at the door the second would raise the alarm for staff.
  - TPO1S06: `found` names a network that is off with the reason instead of leaving it out, so that the procedure can answer `feature_off`; it is not asked.
@@ -3285,7 +3202,7 @@ index db9c395deb..1cd2e16659 100644
 2.43.0
 
 
-From b4d8fae35386bc941ff0af078ccce1ede594c064 Mon Sep 17 00:00:00 2001
+From 6806aea08c4ea7e95d1276a371d9a72662ad129e Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 12:25:16 +0000
 Subject: [PATCH 3/6] TPO1S06c: build
@@ -3375,10 +3292,10 @@ index 0000000000..b87e0987e0
 +Plan changes needed: TPO1S13 passes `host` and `features` to `connect`, asks for the network's own feature itself, and needs a sentence for each reason above. `connection_disabled` has to say that an administrator switched this sign-in off under Connections.
 +Plan changes needed: a step that gives a network its own connector (TikTok, X, YouTube) adds its name to `packages/server/src/posts/locales/en.json`; a case of `connect.test.ts` asks for it.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index bc25260a20..f3bf363098 100644
+index 6ca68695d7..351730c883 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18349,6 +18349,13 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18266,6 +18266,13 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S06 (review): an answer counts only while the `connected_at` of the locked row is also the one read before the first question (`Asked.connectedAt`); any difference is `stale`. The comparison with `since` stays beside it, but proves nothing alone: `connected_at` and `tokenSince` are when their transactions began, so a renewal that began after a new sign-in and ended before it gives the old token the later time. Price: a sign-in that ends between that first read and the first question costs one question more.
  - TPO1S06 (review): an account listed under several others, blocked under some, is made with the first parent under which it is usable; the parent a channel has stays while it is listed. An id with a zero character or half of a sign counts as not listed: the database refuses the one and stores the other as another id.
  - TPO1S06 (review): a fact that the fresh list does not name (null, missing, or `options` without any choice) leaves the one the channel has; one it names replaces it, `options` as a whole. So it is for a removed channel that comes back too. The lists of today name none, so `test` and `add` would have wiped what a check had asked the network for apart from the list.
@@ -4630,7 +4547,7 @@ index 0000000000..702bede189
 2.43.0
 
 
-From 568fe47849cb9ebc2cde89a9d28b54eeb5c1134e Mon Sep 17 00:00:00 2001
+From e8bb98448c590e94267ec550f4327534c40b334c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 12:25:16 +0000
 Subject: [PATCH 4/6] TPO1S06c: review
@@ -4922,7 +4839,7 @@ index 702bede189..49d14a1d2b 100644
 2.43.0
 
 
-From c357c71c3e99e823065c490cea79b3bcf77de00e Mon Sep 17 00:00:00 2001
+From 988ec6ada327758c711589d776b9fb2d4bc78f05 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 12:42:44 +0000
 Subject: [PATCH 5/6] TPO1S06b: build
@@ -5023,10 +4940,10 @@ index 0000000000..69566b5dc9
 +Plan changes needed: TPO1S08: `stop` in `set.ts` is the half of `pause` that goes through `channelsDown`; it refuses `removed`, and writes nothing when the channel is paused already. TPO1S08b and TPO5 use the list `onAutomaticOff` of `set.ts`; it runs in the change, after the column is written.
 +Plan changes needed: TPO1S09d: `list` reads `sign_in_again` for an `active` channel whose sign-in is dead before the check has turned it; the note of 5806 goes into `listForAdmin`, where `networkState` is asked for every network.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index f3bf363098..d8d129a294 100644
+index 351730c883..2dc46c29d8 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18356,6 +18356,15 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18273,6 +18273,15 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S06c: over the limit too a press takes its own connection back only while nobody else is on it (version, token, channel), as after a failed start: else a second press of the same person would come back from the vendor to nothing.
  - TPO1S06c: a sign-in is named after its connector in the list of connections, from a catalog of posting's own (`packages/server/src/posts/locales/en.json`), since the server may not import `@erp/i18n`. Google's says "(posts)", as TPO1S13 decides for the connector.
  - TPO1S06c: `unfinished` answers `networks`, a list: a sign-in at Meta is for Facebook and Instagram, and nobody has said which one it was begun for.
@@ -6960,7 +6877,7 @@ index 0000000000..9ef123e027
 2.43.0
 
 
-From d55a0dcd80bbd0b674d4aebfe4a31e5c0cd50127 Mon Sep 17 00:00:00 2001
+From 4e938fbdbc071284009344343df301ac7ba97196 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 12:42:44 +0000
 Subject: [PATCH 6/6] TPO1S06b: review

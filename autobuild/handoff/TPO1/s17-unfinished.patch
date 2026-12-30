@@ -2066,10 +2066,10 @@ index 0000000000..8918a07148
 +Open points: two staff members who switch the same network off one after the other: the second reason replaces the first on the page (the staff audit keeps both). The server takes no `rev` for a switch, so the page cannot refuse it; a company that is off already is not switched off a second time.
 +For Fable: none
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 2674807db1..16fb1af68a 100644
+index 28206b7263..bd4c45d285 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18382,6 +18382,16 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18299,6 +18299,16 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S12b: (review) a company the walk passes by because another one of its database gave no answer has its turn at the next tick, not in the next round: the walk goes by id, so one company that hangs in every round would else keep all behind it in that database for ever. A new round begins after ten minutes all the same.
  - TPO1S12b: (review) a round of the walk that ended and began later than now (a process whose clock was ahead) counts as none; the lease stays as `experiments` has it.
  - TPO1S12b: (review) `packages/server-admin/test/tenant-access/logged.test.ts` names `posts/expire.ts` and `onFeatureOff` as exempt from the row `staff_access.*` (Q12.119): the staff member asks for no data of the company and is shown none, the emptying writes an audit row of its own in the company's log, and a look that finds nothing to empty writes none. The sweep waits for a slice with a timer of its own instead of `answerOf` of `experiments/walk.ts`, since that guard keeps the folder to the fleet and its own staff procedures.
