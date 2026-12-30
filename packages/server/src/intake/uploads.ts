@@ -27,6 +27,7 @@ import { scrubError } from '../adapters/scrub.ts';
 import { cleanFileName, extensionOf } from '../files/detect.ts';
 import { checkQuota, type QuotaContext, STORAGE_BYTES } from '../limits/quota.ts';
 import { UPLOAD_LINK_SECONDS } from '../procedures/files.ts';
+import { deleteDocuments } from './document-store.ts';
 import {
   change,
   IntakeConflictError,
@@ -328,7 +329,10 @@ export async function addSource(
 
 // ---------- the way out ----------
 
-/** Deletes the row of a source and drops its file, inside a transaction that holds the project. */
+/**
+ * Deletes the row of a source with what was read of its document, and drops its file, inside a
+ * transaction that holds the project.
+ */
 async function deleteSource(tx: TenantWriteTx, source: SourceFile): Promise<void> {
   const gone = await tx.query(
     `delete from tenant.intake_sources
@@ -336,6 +340,7 @@ async function deleteSource(tx: TenantWriteTx, source: SourceFile): Promise<void
     [tx.tenantId, source.id, source.projectId],
   );
   if (gone.length === 0) throw new NotFoundError();
+  await deleteDocuments(tx, { projectId: source.projectId, sourceId: source.id });
   await dropSourceFile(tx, source.fileId);
 }
 

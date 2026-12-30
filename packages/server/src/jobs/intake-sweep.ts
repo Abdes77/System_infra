@@ -500,8 +500,16 @@ async function refuseBytesLeft(s: Sweep): Promise<void> {
 
 // ---------- 3. staging ----------
 
-/** What a source was read into. The tables last: rows without one would be found by nobody. */
-const STAGED = ['intake_source_info', 'intake_rows', 'intake_keys', 'intake_objects'] as const;
+/** What a source was read into, each table with the name of its count. The objects last: rows without one would be found by nobody. */
+const STAGED = [
+  ['pages', 'intake_source_info'],
+  ['parts', 'intake_document_parts'],
+  ['documents', 'intake_documents'],
+  ['rows', 'intake_rows'],
+  ['keys', 'intake_keys'],
+  ['objects', 'intake_objects'],
+] as const satisfies readonly (readonly [string, SweptTable])[];
+const STAGED_TABLES = STAGED.map(([, table]) => table);
 const NO_ACTIVE_RUN = `not exists (select 1 from tenant.intake_runs r
   where r.tenant_id = p.tenant_id and r.project_id = p.id and r.state in ${ACTIVE})`;
 /** Something of the project `p` stands in one of the tables. */
@@ -515,10 +523,9 @@ const standsIn = (tables: readonly string[]): string =>
 
 /** Deletes what a source of the project was read into, at most `limit` rows. */
 async function deleteStaged(tx: TenantWriteTx, projectId: string, limit: number) {
-  const counts = { pages: 0, rows: 0, keys: 0, objects: 0 };
+  const counts = { pages: 0, parts: 0, documents: 0, rows: 0, keys: 0, objects: 0 };
   let left = limit;
-  for (const [i, name] of (['pages', 'rows', 'keys', 'objects'] as const).entries()) {
-    const table = STAGED[i] as SweptTable;
+  for (const [name, table] of STAGED) {
     counts[name] = await deleteRows(tx, table, 't.project_id = $3::uuid', [projectId], left);
     left -= counts[name];
   }
@@ -582,7 +589,7 @@ const sweepStaging: Part = (s) => {
       tx.query<{ id: string }>(
         `select p.id::text as id from tenant.intake_projects p
           where p.tenant_id = $1::uuid and p.id > $2::uuid and ${unused(3)}
-            and (p.preview_run_id is not null or ${standsIn(['intake_sources', ...STAGED])}
+            and (p.preview_run_id is not null or ${standsIn(['intake_sources', ...STAGED_TABLES])}
                  or exists (select 1 from tenant.intake_runs r where r.tenant_id = p.tenant_id
                               and r.project_id = p.id and r.progress <> '{}'))
           order by p.id limit ${PAGE}`,
@@ -698,7 +705,7 @@ const deleteOrphans: Part = (s) =>
     s,
     (tx, after) =>
       tx.query<{ id: string }>(
-        `select o.id::text as id from (${STAGED.map(projectsIn).join(' union ')}) o
+        `select o.id::text as id from (${STAGED_TABLES.map(projectsIn).join(' union ')}) o
           where o.id > $2::uuid and not exists (
             select 1 from tenant.intake_projects p where p.tenant_id = $1::uuid and p.id = o.id)
           order by o.id limit ${PAGE}`,
@@ -783,7 +790,7 @@ const sweepLedger: Part = (s) => {
  */
 const sweepRemoved: Part = (s) => {
   const empty = `p.state = 'removing' and ${NO_ACTIVE_RUN}
-    and not (${standsIn(['intake_sources', ...STAGED])})
+    and not (${standsIn(['intake_sources', ...STAGED_TABLES])})
     and not exists (select 1 from tenant.intake_runs r
                       join tenant.intake_writes w on w.tenant_id = r.tenant_id and w.run_id = r.id
                      where r.tenant_id = p.tenant_id and r.project_id = p.id)`;

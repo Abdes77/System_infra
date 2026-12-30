@@ -1,5 +1,6 @@
 // The nine tables of the intake core (TIMPS1S02, docs/design/part-40-core.md section 3 with
-// autobuild/CORRECTIONS.md, migrations 4000 to 4006). From the catalog: every column with type,
+// autobuild/CORRECTIONS.md, migrations 4000 to 4006) and the two of its documents (TIMPUS01a,
+// docs/design/part-40-documents.md section 3, migration 4050). From the catalog: every column with type,
 // null and default, the key, each index and each check, exactly as the design names them. As
 // erp_client: every allowed value of each check and one refused, the bounds, the unique indexes,
 // and one tenant's rows unreachable from another. Every transaction is rolled back.
@@ -119,10 +120,11 @@ const TABLES: Record<string, Expected> = {
       `notices ${LIST}`,
       `asked_scan_at ${TIME}`,
       `created_at ${NOW}`,
+      'read_as text null',
     ],
     key: 'tenant_id, id',
     indexes: { intake_sources_project_idx: '(tenant_id, project_id)' },
-    checks: ['notices', 'state'],
+    checks: ['notices', 'read_as', 'state'],
     restore: 'restore',
     personal: ['name'],
   },
@@ -164,6 +166,59 @@ const TABLES: Record<string, Expected> = {
     checks: ['kind'],
     restore: 'transient',
     personal: ['items'],
+  },
+  intake_documents: {
+    columns: [
+      'tenant_id uuid',
+      'source_id uuid',
+      'project_id uuid',
+      'sha256 text',
+      'format text',
+      'resume jsonb null',
+      'position jsonb null',
+      `objects ${OBJECT}`,
+      'estimate jsonb null',
+      'confirmed_by uuid null',
+      `confirmed_at ${TIME}`,
+      'confirmed jsonb null',
+      'state jsonb null',
+      'state_no integer = 0',
+      'outcome jsonb null',
+      `created_at ${NOW}`,
+    ],
+    key: 'tenant_id, source_id',
+    indexes: { intake_documents_project_idx: '(tenant_id, project_id)' },
+    checks: [
+      'confirmed',
+      'estimate',
+      'format',
+      'objects',
+      'outcome',
+      'position',
+      'resume',
+      'sha256',
+      'state',
+      'state_no',
+    ],
+    restore: 'transient',
+    personal: ['confirmed_by', 'objects', 'resume', 'state'],
+  },
+  intake_document_parts: {
+    columns: [
+      'tenant_id uuid',
+      'source_id uuid',
+      'part_no integer',
+      'project_id uuid',
+      `pages ${LIST}`,
+      `lines ${LIST}`,
+      `tables ${LIST}`,
+      `notices ${LIST}`,
+    ],
+    key: 'tenant_id, source_id, part_no',
+    indexes: { intake_document_parts_project_idx: '(tenant_id, project_id)' },
+    checks: ['lines', 'notices', 'pages', 'part_no', 'tables'],
+    restore: 'transient',
+    personal: ['lines', 'tables'],
   },
   intake_rows: {
     columns: [
@@ -407,6 +462,8 @@ describe('the lists of allowed values', () => {
       ['workflows', 'formulas'],
     ],
     ['intake_sources', 'state', ['uploading', 'uploaded', 'staged', 'failed'], 'ready'],
+    ['intake_sources', 'read_as', [null, 'text', 'html'], 'pdf'],
+    ['intake_documents', 'format', ['pdf', 'docx', 'eml', 'html', 'text', 'image'], 'xlsx'],
     ['intake_objects', 'state', ['staging', 'ready', 'stale'], 'staged'],
     [
       'intake_source_info',
@@ -441,12 +498,27 @@ describe('the lists of allowed values', () => {
 
 describe('the bounds and shapes', () => {
   const list = (n: number) => Array.from({ length: n }, () => ({ code: 'x' }));
+  const tables = (n: number) =>
+    Object.fromEntries(
+      Array.from({ length: n }, (_, i) => [`f${i + 1}`, { objectNo: i + 1, columns: [] }]),
+    );
   // Each column: the values taken, then the values refused.
   const bounds: [string, string, unknown[], unknown[]][] = [
     ['intake_projects', 'name', ['n', 'n'.repeat(100)], ['', 'n'.repeat(101)]],
     ['intake_runs', 'counts', [{}, { objects: {} }], [[], 'x']],
     ['intake_runs', 'error_code', [null, 'e'.repeat(64)], ['e'.repeat(65)]],
     ['intake_sources', 'notices', [[], list(100)], [list(101), {}]],
+    ['intake_documents', 'sha256', ['a'.repeat(64)], ['a'.repeat(63), 'A'.repeat(64)]],
+    ['intake_documents', 'position', [null, { part: 1, table: 0, row: 0 }], [[], 1]],
+    ['intake_documents', 'objects', [{}, tables(100)], [tables(101), []]],
+    ['intake_documents', 'estimate', [null, {}], [[]]],
+    ['intake_documents', 'state_no', [0, 1], [-1]],
+    ['intake_documents', 'outcome', [null, {}], [[]]],
+    ['intake_document_parts', 'part_no', [1], [0]],
+    ['intake_document_parts', 'pages', [[]], [{}]],
+    ['intake_document_parts', 'lines', [[]], [{}, 'text']],
+    ['intake_document_parts', 'tables', [[]], [{}]],
+    ['intake_document_parts', 'notices', [[]], [{}]],
     ['intake_objects', 'object_no', [1], [0]],
     ['intake_objects', 'object_key', ['k', 'k'.repeat(200)], ['', 'k'.repeat(201)]],
     ['intake_rows', 'row_no', [1], [0]],
@@ -499,6 +571,48 @@ describe('the bounds and shapes', () => {
       }
     },
   );
+
+  // The limits count JSON, the checks the text of a `jsonb`, which has a space after each comma and
+  // colon: what just fits the limit fits the check in its widest form too, a list of digits.
+  it.each([
+    ['resume', 16_384, 24_576],
+    ['state', 256_000, 384_000],
+  ])(
+    'intake_documents.%s: an object of %i bytes of JSON, of at most %i as stored',
+    async (column, json, stored) => {
+      const tenant = newTenantId();
+      const digits = { v: Array.from({ length: Math.floor((json - 7) / 2) }, () => 1) };
+      expect(json - JSON.stringify(digits).length).toBeLessThan(2);
+      // `{"v": "…"}`: nine bytes around the value.
+      const sized = (bytes: number) => ({ v: 'x'.repeat(bytes - 9) });
+      const rows = [null, digits, sized(stored), sized(stored + 1), []].map((value) =>
+        rowOf('intake_documents', tenant, { [column]: value }),
+      );
+      const refused = `${CHECK} intake_documents_${column}_check`;
+      expect(await answers('intake_documents', tenant, rows)).toEqual(
+        everywhere(['accepted', 'accepted', 'accepted', refused, refused]),
+      );
+    },
+  );
+
+  it('a confirmation of a document has its person, its time and what was agreed to, or nothing', async () => {
+    const tenant = newTenantId();
+    const whole = {
+      confirmed_by: newId(),
+      confirmed_at: '2026-12-29T10:00:00Z',
+      confirmed: { token: 't' },
+    };
+    const rows = [
+      {},
+      whole,
+      ...Object.keys(whole).map((column) => ({ ...whole, [column]: null })),
+      { ...whole, confirmed: [] },
+    ].map((over) => rowOf('intake_documents', tenant, over));
+    const refused = `${CHECK} intake_documents_confirmed_check`;
+    expect(await answers('intake_documents', tenant, rows)).toEqual(
+      everywhere(['accepted', 'accepted', refused, refused, refused, refused]),
+    );
+  });
 
   it('a write of owners or of files needs no import, line or staged row', async () => {
     const tenant = newTenantId();

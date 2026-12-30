@@ -20,6 +20,9 @@ const TRANSIENT = [
   'intake_rows',
   'intake_keys',
   'intake_source_info',
+  // TIMPU: what was read of a document, read again from its file.
+  'intake_documents',
+  'intake_document_parts',
   'record_type_move_dirty',
   'totals_rollup_rows',
   'totals_rollup_members',
@@ -110,6 +113,8 @@ describe('the kinds of design part 38, 2.4', () => {
   // TIMPS1S02 adds the nine intake tables: five `restore` (projects, runs, uploaded files, links and
   // the ledger of what an import wrote) and four `transient` (staged tables, rows, keys and what a
   // connected source says about itself), working rows that can be read again from their source.
+  // TIMPUS01a adds what was read of a document, `intake_documents` and `intake_document_parts`, as
+  // `transient` too: the hook `intake.stop` deletes them.
   // T12ES03 adds the ten tables of sign-in by company and the directory feed (sso_domains,
   // sso_connections, sso_identities, sso_link_codes, sso_replay, scim_tokens, directory_users,
   // directory_groups, directory_group_members, directory_group_map) as `keep`.
@@ -157,7 +162,7 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(74);
   });
 
-  it('has 65 restore, 69 keep, two counters, nine transient and seven guard', () => {
+  it('has 65 restore, 69 keep, two counters, eleven transient and seven guard', () => {
     expect(of('restore')).toHaveLength(65);
     // T06A's two tables and TWS9's three are counted by the cases before this one.
     const others = [...FEED_KEEP, ...PAYMENTS_KEEP];

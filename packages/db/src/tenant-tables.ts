@@ -272,6 +272,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   intake_rows: { restore: 'transient' },
   intake_keys: { restore: 'transient' },
   intake_source_info: { restore: 'transient' },
+  // TIMPU: what was read of a document, read again from its file. `intake.stop` deletes it.
+  intake_documents: { restore: 'transient' },
+  intake_document_parts: { restore: 'transient' },
   record_type_move_dirty: { restore: 'transient' },
   // TS9B: the stored totals and the record versions they counted: derived copies of record data,
   // possibly millions of rows, built again from the restored records, so never copied nor exported.

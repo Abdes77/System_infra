@@ -30,6 +30,7 @@ import { cannotBeScanned, scanFile } from '../adapters/scan.ts';
 import { extensionOf } from '../files/detect.ts';
 import { SCAN_GIVE_UP_SECONDS, scanDelaySeconds } from '../jobs/file-jobs.ts';
 import { restore } from '../procedures/csv-import.ts';
+import { deleteDocuments } from './document-store.ts';
 import {
   beginObject,
   cleanText,
@@ -163,8 +164,8 @@ const writeSource = (
   });
 
 /**
- * Ends a source that cannot be read; its file goes too, since nothing reads it any more. Tables that
- * were read from it already, in an earlier slice, count no more.
+ * Ends a source that cannot be read; its file goes too, since nothing reads it any more, and what
+ * was read of its document. Tables that were read from it already, in an earlier slice, count no more.
  */
 async function failSource(ctx: JobContext, source: Source, code: string): Promise<SourceScan> {
   await writeSource(
@@ -191,6 +192,7 @@ async function failSource(ctx: JobContext, source: Source, code: string): Promis
         const progress = withRowsAfter(await progressOf(tx, run.id), numbers, 0);
         await saveProgress(tx, { projectId: source.projectId, runId: run.id, progress });
       }
+      await deleteDocuments(tx, { projectId: source.projectId, sourceId: source.id });
       await dropSourceFile(tx, source.fileId, code === 'infected' ? 'infected' : 'failed');
     },
     code,

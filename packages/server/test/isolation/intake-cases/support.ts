@@ -71,6 +71,8 @@ const INTAKE_TABLES = [
   'intake_runs',
   'intake_objects',
   'intake_source_info',
+  'intake_document_parts',
+  'intake_documents',
   'intake_rows',
   'intake_keys',
   'intake_links',

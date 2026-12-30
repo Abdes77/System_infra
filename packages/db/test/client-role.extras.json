@@ -100,6 +100,8 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.intake_sources",
   "SELECT, INSERT, UPDATE, DELETE on tenant.intake_objects",
   "SELECT, INSERT, UPDATE, DELETE on tenant.intake_source_info",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.intake_documents",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.intake_document_parts",
   "SELECT, INSERT, UPDATE, DELETE on tenant.intake_rows",
   "SELECT, INSERT, UPDATE, DELETE on tenant.intake_keys",
   "SELECT, INSERT, UPDATE, DELETE on tenant.intake_links",

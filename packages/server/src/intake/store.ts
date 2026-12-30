@@ -43,6 +43,7 @@ import type {
 import { jobEvent } from '@erp/jobs';
 import { isCurrency, isTimeZone } from '@erp/money';
 import { NotFoundError } from '@erp/records';
+import { deleteDocuments } from './document-store.ts';
 
 // ---------- shapes (section 4.2) ----------
 
@@ -699,8 +700,9 @@ export const saveCursor = (
 /**
  * Marks everything that is staged in the workspace as out of date: every table `stale`, so that
  * nothing previews or loads it and the next sweep deletes its rows, and no preview counts any more.
- * For the erasure of one person (T12I): staged rows hold that person's data too. Files and what a
- * connected source says about itself are not touched.
+ * For the erasure of one person (T12I): staged rows hold that person's data too. What was read of
+ * the documents goes at once, text and state. Files and what a connected source says about itself
+ * are not touched.
  */
 export async function markStagingStale(tx: TenantWriteTx): Promise<void> {
   // The projects first, as every writer of the intake, and always in the same order.
@@ -718,6 +720,7 @@ export async function markStagingStale(tx: TenantWriteTx): Promise<void> {
       where tenant_id = $1::uuid and preview_run_id is not null`,
     [tx.tenantId],
   );
+  await deleteDocuments(tx);
 }
 
 /**
@@ -745,6 +748,8 @@ export async function touchStaging(
 /** For each table, what tells its rows apart below the project or the run: `deleteRows` goes by it. */
 const ORDER = {
   intake_source_info: ['kind', 'object', 'seq'],
+  intake_document_parts: ['source_id', 'part_no'],
+  intake_documents: ['source_id'],
   intake_rows: ['object_no', 'row_no'],
   intake_keys: ['object_no', 'column_no', 'key_hash', 'row_no'],
   intake_objects: ['object_no'],

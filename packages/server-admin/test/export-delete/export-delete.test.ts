@@ -79,8 +79,16 @@ const STAGE = ['restore_stage'];
 /**
  * TIMPS1: what an import staged, of kind `transient`: read again from the customer's own files or
  * the connected source, so the archive leaves it out (docs/design/part-40-core.md section 3).
+ * TIMPU: with what was read of a document.
  */
-const STAGING = ['intake_objects', 'intake_rows', 'intake_keys', 'intake_source_info'];
+const STAGING = [
+  'intake_objects',
+  'intake_rows',
+  'intake_keys',
+  'intake_source_info',
+  'intake_documents',
+  'intake_document_parts',
+];
 /** The ids noted while a type moves to its own table (part 33, `transient`): left out too. */
 const MOVE_NOTES = ['record_type_move_dirty'];
 /** Stored totals and the record versions they counted (TS9B), derived from the records: left out. */

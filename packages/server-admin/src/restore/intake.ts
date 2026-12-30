@@ -24,7 +24,9 @@
 // One statement a table (the links: one a table of records), each naming only the rows it changes, so
 // that the swap takes no longer than an update of those rows, and a finished run or a project
 // without a preview keeps every column. The rows themselves (`intake_rows`, `intake_keys`) are left
-// to the sweep, which deletes those of a `stale` table and of a project that is gone.
+// to the sweep, which deletes those of a `stale` table and of a project that is gone. What was read
+// of a document (`intake_documents`, `intake_document_parts`) is deleted here: no `stale` stands on
+// it, and a reading would go on from it. That a pasted text is one stands on its source (`read_as`).
 import { platformApi, type TenantWriteTx } from '@erp/db';
 import { recordTables } from '@erp/records';
 import {
@@ -133,6 +135,9 @@ async function stopIntake(tx: TenantWriteTx, sends: OwnSends): Promise<void> {
       where tenant_id = $1::uuid and state <> 'stale'`,
     [tx.tenantId],
   );
+  for (const table of ['intake_document_parts', 'intake_documents']) {
+    await tx.query(`delete from tenant.${table} where tenant_id = $1::uuid`, [tx.tenantId]);
+  }
   // A deletion leaves a row in the history too; a link whose record is not there finds none to follow.
   for (const table of recordTables()) {
     await tx.query(

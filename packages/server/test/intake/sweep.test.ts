@@ -68,6 +68,8 @@ const TABLES = [
   'sources',
   'objects',
   'source_info',
+  'documents',
+  'document_parts',
   'rows',
   'keys',
   'links',
@@ -223,6 +225,23 @@ async function stage(projectId: string, rows = 2, no = 1, state = 'ready'): Prom
     `insert into tenant.intake_source_info (tenant_id, project_id, kind, seq, items, run_id)
      values ($1::uuid, $2::uuid, 'users', $3::int, '["Ada"]', $4::uuid)`,
     [...at, newId()],
+  );
+}
+
+/** What was read of a document of the project, in two parts. */
+async function stageDocument(projectId: string): Promise<void> {
+  const [row] = await sql<{ id: string }>(
+    ws,
+    `insert into tenant.intake_documents (tenant_id, source_id, project_id, sha256, format, state)
+     values ($1::uuid, $3::uuid, $2::uuid, repeat('a', 64), 'pdf', '{"tables": ["People"]}')
+     returning source_id::text as id`,
+    [projectId, newId()],
+  );
+  await sql(
+    ws,
+    `insert into tenant.intake_document_parts (tenant_id, source_id, part_no, project_id, lines)
+     select $1::uuid, $3::uuid, n, $2::uuid, '[{"text": "Ada"}]' from generate_series(1, 2) n`,
+    [projectId, row?.id],
   );
 }
 
@@ -678,6 +697,7 @@ describe('staging', () => {
     const projectId = await project();
     const file = await upload(projectId);
     await stage(projectId);
+    await stageDocument(projectId);
     const id = await run(projectId, 'done', 'load');
     await hand(projectId, id);
     await set('projects', projectId, 'preview_run_id = $3::uuid', [id]);
@@ -691,6 +711,7 @@ describe('staging', () => {
     };
     await set('runs', id, 'progress = $3::jsonb', [JSON.stringify(progress)]);
     await idle(29);
+    expect(await rowsOf(projectId)).toMatchObject({ documents: 1, document_parts: 2 });
     await sweep(30.01);
     expect(await rowsOf(projectId)).toEqual({ projects: 1, runs: 1, links: 1 });
     expect(await fileOf(file)).toEqual(GONE);
@@ -717,9 +738,11 @@ describe('staging', () => {
     const projectId = await project();
     const file = await upload(projectId);
     await stage(projectId);
+    await stageDocument(projectId);
     await run(projectId, 'done');
     const kept = await project();
     await stage(kept);
+    await stageDocument(kept);
     const { session } = ws.members.admin;
     expect(await call(ws, session, 'intake.projects.remove', { projectId })).toMatchObject({
       status: 200,
@@ -729,6 +752,7 @@ describe('staging', () => {
     expect(await rowsOf(projectId)).toEqual({});
     expect(await fileOf(file)).toEqual(['failed', false, false]);
     expect(await rowsOf(kept)).toMatchObject({ projects: 1, objects: 1, rows: 2 });
+    expect(await rowsOf(kept)).toMatchObject({ documents: 1, document_parts: 2 });
   }, 30_000);
 
   it('is left while a run is active', async () => {
@@ -763,6 +787,15 @@ describe('staging', () => {
     await sweep(62, 0);
     expect(await rowsOf(projectId)).toEqual({ projects: 1 });
   }, 30_000);
+
+  it('of nothing but a document goes too, and its project after it', async () => {
+    const [unused, removed] = [await project(), await project()];
+    for (const id of [unused, removed]) await stageDocument(id);
+    await remove(removed);
+    await sweep(31);
+    expect(await rowsOf(unused)).toEqual({ projects: 1 });
+    expect(await rowsOf(removed)).toEqual({});
+  });
 
   it('of a project somebody touches after it was found due is left', async () => {
     const projectId = await project();
@@ -820,10 +853,11 @@ describe('stale and orphaned staging', () => {
     ).toEqual([{ rows: 0, bytes: 0, profiles: [], name: 'People' }]);
   });
 
-  it('`markStagingStale` marks every table of the workspace and clears every preview', async () => {
+  it('`markStagingStale` marks every table of the workspace, clears every preview and deletes every document', async () => {
     const ids = [await project(), await project()];
     for (const id of ids) {
       await stage(id);
+      await stageDocument(id);
       await set('projects', id, 'preview_run_id = $3::uuid', [newId()]);
     }
     await inChange(ws, markStagingStale);
@@ -832,6 +866,15 @@ describe('stale and orphaned staging', () => {
                            (select array_agg(state) from tenant.intake_objects
                              where tenant_id = $1::uuid) as states`;
     expect(await sql(ws, marked)).toEqual([{ previews: 0, states: ['stale', 'stale'] }]);
+    // At once, not with the sweep: nothing `stale` stands on a document.
+    for (const id of ids)
+      expect(await rowsOf(id)).toEqual({
+        projects: 1,
+        objects: 1,
+        source_info: 1,
+        rows: 2,
+        keys: 2,
+      });
     await sweep(0);
     for (const id of ids)
       expect(await rowsOf(id)).toEqual({ projects: 1, objects: 1, source_info: 1 });
@@ -840,10 +883,14 @@ describe('stale and orphaned staging', () => {
   it('staging of a project that does not exist goes, each table by itself too', async () => {
     const kept = await project();
     await stage(kept);
-    const gone = [newId(), newId(), newId(), newId()] as const;
-    for (const id of gone) await stage(id);
+    await stageDocument(kept);
+    const gone = Array.from({ length: 6 }, newId);
+    for (const id of gone) {
+      await stage(id);
+      await stageDocument(id);
+    }
     // Of the later ones only one table each is left.
-    const only = ['rows', 'keys', 'source_info'] as const;
+    const only = ['rows', 'keys', 'source_info', 'documents', 'document_parts'] as const;
     for (const [i, table] of only.entries()) {
       for (const other of ['objects', ...only].filter((t) => t !== table)) {
         await sql(
@@ -856,6 +903,7 @@ describe('stale and orphaned staging', () => {
     await sweep(0);
     for (const id of gone) expect(await rowsOf(id)).toEqual({});
     expect(await rowsOf(kept)).toMatchObject({ objects: 1, rows: 2, keys: 2, source_info: 1 });
+    expect(await rowsOf(kept)).toMatchObject({ documents: 1, document_parts: 2 });
   });
 });
 
@@ -934,6 +982,7 @@ describe('the job', () => {
     const projectId = await project();
     await upload(projectId);
     await stage(projectId);
+    await stageDocument(projectId);
     await stage(newId());
     await run(await project(), 'queued');
     await hand(projectId, await run(projectId, 'done', 'load'));
@@ -963,6 +1012,8 @@ describe('the job', () => {
       previews: 0,
       progress: 0,
       pages: 1,
+      parts: 2,
+      documents: 1,
       rows: 2,
       keys: 2,
       objects: 1,

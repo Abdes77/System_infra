@@ -93,6 +93,8 @@ const TABLES = [
   'intake_sources',
   'intake_objects',
   'intake_rows',
+  'intake_documents',
+  'intake_document_parts',
   'intake_links',
   'intake_writes',
 ] as const;
@@ -117,6 +119,8 @@ const KEY: Record<Table, string> = {
   intake_sources: 't.id::text',
   intake_objects: `t.project_id::text || ' ' || t.object_no`,
   intake_rows: `t.project_id::text || ' ' || t.object_no || ' ' || t.row_no`,
+  intake_documents: 't.source_id::text',
+  intake_document_parts: `t.source_id::text || ' ' || t.part_no`,
   intake_links: 't.source_key',
   intake_writes: 't.command_id::text',
 };
@@ -220,8 +224,13 @@ async function before(tenant: RestoreTestTenant, i: Ids): Promise<void> {
   );
   const file = (id: string, state: string, fields: Fields = {}) =>
     add(tenant, 'intake_sources', own(i.collecting, id, { state, ...fields }));
-  await file(i.staged, 'staged');
-  await file(i.waiting, 'uploaded');
+  // Both were pasted; the text of the first is read, the second is in the middle of it.
+  await file(i.staged, 'staged', { read_as: 'text' });
+  await file(i.waiting, 'uploaded', { read_as: 'html' });
+  for (const source_id of [i.staged, i.waiting]) {
+    await add(tenant, 'intake_documents', { project_id: i.collecting, source_id });
+    await add(tenant, 'intake_document_parts', { project_id: i.collecting, source_id });
+  }
   await file(i.failedFile, 'failed', { error_code: 'infected' });
   const table = (project_id: string, object_no: number, state: string) =>
     add(tenant, 'intake_objects', { project_id, object_no, object_key: `t${object_no}`, state });
@@ -280,7 +289,13 @@ async function after(tenant: RestoreTestTenant, i: Ids): Promise<void> {
     object_key: 't2',
     state: 'staging',
   });
+  await add(tenant, 'intake_document_parts', {
+    project_id: i.collecting,
+    source_id: i.waiting,
+    part_no: 2,
+  });
   await add(tenant, 'intake_projects', { id: i.late });
+  await add(tenant, 'intake_documents', { project_id: i.late });
   await add(tenant, 'intake_runs', { project_id: i.late, id: i.lateRun, state: 'running' });
   await add(tenant, 'intake_objects', { project_id: i.late, object_key: 'late' });
 }
@@ -742,6 +757,12 @@ function stopped(was: Rows, now: Rows, i: Ids): Rows {
     });
   }
   (out.intake_sources[i.staged] as Fields).state = 'uploaded';
+  // What was read of a document goes, that a text was pasted stays.
+  expect(Object.keys(was.intake_documents)).toHaveLength(2);
+  out.intake_documents = {};
+  out.intake_document_parts = {};
+  expect(now.intake_sources[i.staged]?.read_as).toBe('text');
+  expect(now.intake_sources[i.waiting]?.read_as).toBe('html');
   // Staging is not restored: what was staged after the point is still there, and stale as all.
   out.intake_rows = now.intake_rows;
   const keys = [`${i.collecting} 1`, `${i.collecting} 2`, `${i.idle} 1`, `${i.late} 1`];
@@ -851,6 +872,9 @@ describe('a restore to a moment inside an import', () => {
     expect(await rowsOf(b)).toEqual(then.b);
     expect(then.b.intake_runs[own.b.collect]?.state).toBe('running');
     expect(then.b.intake_objects[`${own.b.collecting} 1`]?.state).toBe('ready');
+    // Two of the time of the restore point and one read since; three parts likewise.
+    expect(Object.keys(then.b.intake_documents)).toHaveLength(3);
+    expect(Object.keys(then.b.intake_document_parts)).toHaveLength(3);
   });
 });
 

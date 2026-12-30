@@ -33,7 +33,7 @@
 // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
 // its own (T14ES05, T14ES06), and that entity a Swedish tax registration (T15KS06). Each has an
 // intake project of its owner (`seedIntake`, TIMPS1S03): a finished collect run, an uploaded file
-// with its bytes in the store, a staged table and a ledger.
+// with its bytes in the store, a staged table, what was read of the file as a document, and a ledger.
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
 // and a paused one with a held delivery (T09ES04). Each tenant's owner shared two
 // screens as links nobody was mailed (TAS5S05).
@@ -2192,6 +2192,7 @@ export async function seedIntake(
   const cells = ['1', person];
   const now = new Date().toISOString();
   const object = { project_id: project, object_no: 1 };
+  const document = { source_id: source, project_id: project };
   const link = { source_object: objectKey, source_key: 'i:1', run_id: run };
   const record = { type_id: home.sharedTypeId, record_id: home.recordId };
   const rows: [string, Record<string, unknown>][] = [
@@ -2252,6 +2253,24 @@ export async function seedIntake(
     ['intake_rows', { ...object, row_no: 1, cells }],
     ['intake_keys', { ...object, column_no: 1, key_hash: sha256(person), row_no: 1 }],
     ['intake_source_info', { project_id: project, run_id: run, items: [{ name: person }] }],
+    [
+      'intake_documents',
+      {
+        ...document,
+        sha256: sha256(bytes),
+        format: 'text',
+        objects: { f1: { objectNo: 1, columns: [person] } },
+      },
+    ],
+    [
+      'intake_document_parts',
+      {
+        ...document,
+        part_no: 1,
+        lines: [{ line: 1, page: 1, text: person, role: 'text' }],
+        tables: [{ number: 1, name: person, columns: [person], page: 1 }],
+      },
+    ],
     ['intake_links', { ...link, ...record, project_id: project, record_version: 1 }],
     ['intake_writes', { ...link, ...record, command_id: newId(), object_no: 1, row_no: 1 }],
   ];
@@ -2271,6 +2290,8 @@ export async function seedIntake(
     for (const table of [
       'intake_links',
       'intake_source_info',
+      'intake_document_parts',
+      'intake_documents',
       'intake_keys',
       'intake_rows',
       'intake_objects',

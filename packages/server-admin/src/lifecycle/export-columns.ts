@@ -111,7 +111,7 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   intake_runs:
     'tenant_id id project_id kind state phase cursor progress cancel_requested plan plan_version sets_off leave_out counts error_code batch_import_id undoes_run_id undone_by_run_id created_at started_at progress_at finished_at asked_at',
   intake_sources:
-    'tenant_id id project_id file_id name size state error_code notices asked_scan_at created_at',
+    'tenant_id id project_id file_id name size state error_code notices asked_scan_at created_at read_as',
   intake_writes:
     'tenant_id command_id run_id seq import_id line object_no row_no pass type_id record_id source_object source_key state action written_version undo_command_id kept_reason',
   integration_connections:

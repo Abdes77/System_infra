@@ -3955,8 +3955,9 @@ rewound), `counter` (snapshot rows loaded, then the named columns merged to the 
 `guard` (as `restore`, but the run is refused `changed_since:<table>` when the live rows differ;
 for posted documents and issued numbers) and `transient` (neither copied nor emptied: the run's own
 `restore_stage`, `records_copy_dirty`, and working rows that can be read again from their source,
-the import's `intake_objects`, `intake_rows`, `intake_keys` and `intake_source_info`; a table of
-the last sort needs a replay hook that marks what no longer fits, here `intake.stop`). The entries for
+the import's `intake_objects`, `intake_rows`, `intake_keys` and `intake_source_info`, and what was
+read of its documents, `intake_documents` and `intake_document_parts`; a table of
+the last sort needs a replay hook that marks or deletes what no longer fits, here `intake.stop`). The entries for
 `files` may carry `pageRows`. `RESTORE_OUTSIDE` (`restore/outside.ts`) does the same for every
 table outside schema `tenant` that names a tenant (`platform`, `auth`, `staff`, `jobs`, `meta`,
 the queue's schema): `keep`, `auth_restore`, `sessions_end` or `pointers`, each with a reason.
@@ -13108,6 +13109,15 @@ The intake core takes a customer's export files (and, later, a connected source)
 | `intake_rows` | the staged rows: raw cells of the old system, personal data | `transient` |
 | `intake_keys` | hashes by which a reference by another column is found | `transient` |
 | `intake_source_info` | what a connected source says about itself | `transient` |
+
+Migration `4050` (track TIMPU) adds two for documents, both `transient`, and `intake_sources.read_as` (null, `text` or `html`: a pasted text is read as a document). It stands on the source because a restore brings the source back and empties the two tables:
+
+| Table | What it holds | Restore class |
+| --- | --- | --- |
+| `intake_documents` | one row a document: how far it is read (`resume`, `position`), its staged tables (`objects`), estimate, confirmation, the model's `state` with its number `state_no`, `outcome` | `transient` |
+| `intake_document_parts` | what the reader gave, in parts of at most 100,000 lines: pages, lines (the text, personal data), heads of tables, notices | `transient` |
+
+`packages/server/src/intake/document-store.ts` alone reads and writes them. Their rows go with the source (`files.remove`, a source that fails or is taken back), with the staging in the sweep, with `markStagingStale` (erasure of a person) and with the hook `intake.stop`; no write makes a document again that was deleted.
 
 A `transient` table is neither copied nor emptied by a restore, and the staff export leaves it out.
 

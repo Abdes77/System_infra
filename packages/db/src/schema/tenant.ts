@@ -2557,8 +2557,8 @@ export const scriptInvocations = tenantSchema.table(
 
 /**
  * The intake core (docs/design/part-40-core.md section 3, migrations 4000 to 4006): projects,
- * runs, what a source holds, the staged rows, and what became of them. No foreign keys: the
- * server keeps the rows together under the project's lock.
+ * runs, what a source holds, the staged rows, and what became of them. With 4050 what was read of
+ * a document. No foreign keys: the server keeps the rows together under the project's lock.
  */
 export const intakeProjects = tenantSchema.table(
   'intake_projects',
@@ -2672,9 +2672,11 @@ export const intakeSources = tenantSchema.table(
     notices: jsonb('notices').notNull().default(sql`'[]'`),
     askedScanAt: at('asked_scan_at'),
     createdAt: at('created_at').notNull().defaultNow(),
+    readAs: text('read_as'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
+    check('intake_sources_read_as_check', sql`${t.readAs} in ('text', 'html')`),
     check(
       'intake_sources_state_check',
       sql`${t.state} in ('uploading', 'uploaded', 'staged', 'failed')`,
@@ -2731,6 +2733,80 @@ export const intakeSourceInfo = tenantSchema.table(
       'intake_source_info_kind_check',
       sql`${t.kind} in ('fields', 'pipelines', 'users', 'files', 'deleted')`,
     ),
+  ],
+);
+
+export const intakeDocuments = tenantSchema.table(
+  'intake_documents',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    sourceId: uuid('source_id').notNull(),
+    projectId: uuid('project_id').notNull(),
+    sha256: text('sha256').notNull(),
+    format: text('format').notNull(),
+    resume: jsonb('resume'),
+    position: jsonb('position'),
+    objects: jsonb('objects').notNull().default(sql`'{}'`),
+    estimate: jsonb('estimate'),
+    confirmedBy: uuid('confirmed_by'),
+    confirmedAt: at('confirmed_at'),
+    confirmed: jsonb('confirmed'),
+    state: jsonb('state'),
+    stateNo: integer('state_no').notNull().default(0),
+    outcome: jsonb('outcome'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.sourceId] }),
+    check('intake_documents_sha256_check', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check(
+      'intake_documents_format_check',
+      sql`${t.format} in ('pdf', 'docx', 'eml', 'html', 'text', 'image')`,
+    ),
+    check(
+      'intake_documents_resume_check',
+      sql`jsonb_typeof(${t.resume}) = 'object' and octet_length(${t.resume}::text) <= 24576`,
+    ),
+    check('intake_documents_position_check', sql`jsonb_typeof(${t.position}) = 'object'`),
+    check(
+      'intake_documents_objects_check',
+      sql`case when jsonb_typeof(${t.objects}) = 'object' then jsonb_array_length(jsonb_path_query_array(${t.objects}, '$.keyvalue()')) <= 100 else false end`,
+    ),
+    check('intake_documents_estimate_check', sql`jsonb_typeof(${t.estimate}) = 'object'`),
+    check(
+      'intake_documents_confirmed_check',
+      sql`num_nulls(${t.confirmedBy}, ${t.confirmedAt}, ${t.confirmed}) in (0, 3) and (${t.confirmed} is null or jsonb_typeof(${t.confirmed}) = 'object')`,
+    ),
+    check(
+      'intake_documents_state_check',
+      sql`jsonb_typeof(${t.state}) = 'object' and octet_length(${t.state}::text) <= 384000`,
+    ),
+    check('intake_documents_state_no_check', sql`${t.stateNo} >= 0`),
+    check('intake_documents_outcome_check', sql`jsonb_typeof(${t.outcome}) = 'object'`),
+    index('intake_documents_project_idx').on(t.tenantId, t.projectId),
+  ],
+);
+
+export const intakeDocumentParts = tenantSchema.table(
+  'intake_document_parts',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    sourceId: uuid('source_id').notNull(),
+    partNo: integer('part_no').notNull(),
+    projectId: uuid('project_id').notNull(),
+    pages: jsonb('pages').notNull().default(sql`'[]'`),
+    lines: jsonb('lines').notNull().default(sql`'[]'`),
+    tables: jsonb('tables').notNull().default(sql`'[]'`),
+    notices: jsonb('notices').notNull().default(sql`'[]'`),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.sourceId, t.partNo] }),
+    check('intake_document_parts_part_no_check', sql`${t.partNo} >= 1`),
+    check('intake_document_parts_pages_check', sql`jsonb_typeof(${t.pages}) = 'array'`),
+    check('intake_document_parts_lines_check', sql`jsonb_typeof(${t.lines}) = 'array'`),
+    check('intake_document_parts_tables_check', sql`jsonb_typeof(${t.tables}) = 'array'`),
+    check('intake_document_parts_notices_check', sql`jsonb_typeof(${t.notices}) = 'array'`),
+    index('intake_document_parts_project_idx').on(t.tenantId, t.projectId),
   ],
 );
 

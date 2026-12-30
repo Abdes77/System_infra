@@ -419,6 +419,31 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       run_id: newId(),
     },
   }),
+  // TIMPU (migration 4050): the first part of a document is written, the reader is to go on.
+  intake_documents: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      source_id: newId(),
+      project_id: newId(),
+      sha256: createHash('sha256').update(tenantId).digest('hex'),
+      format: 'pdf',
+      resume: { v: 1, page: 26 },
+      position: { part: 2, table: 0, row: 0 },
+      objects: { f1: { objectNo: 1, columns: [`Offer of ${tenantId}`] } },
+    },
+  }),
+  intake_document_parts: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      source_id: newId(),
+      part_no: 1,
+      project_id: newId(),
+      pages: [{ page: 1, kind: 'text', width: 595, height: 842 }],
+      lines: [{ line: 1, page: 1, text: `Person of ${tenantId}`, role: 'text' }],
+      tables: [{ number: 1, name: `Offer of ${tenantId}`, columns: ['Name'], page: 1 }],
+      notices: [{ code: 'hidden_text', page: 1, count: 2 }],
+    },
+  }),
   intake_rows: (tenantId) => ({
     row: {
       tenant_id: tenantId,

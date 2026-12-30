@@ -135,7 +135,7 @@ beforeAll(async () => {
 }, 240_000);
 
 describe("the world's intake rows", () => {
-  it('stand in every workspace: a project of the owner with a row in each of the nine tables, all of them its own', async () => {
+  it('stand in every workspace: a project of the owner with a row in each of the eleven tables, all of them its own', async () => {
     const { w, c } = world;
     for (const t of [w.a.ids, w.b.ids, c]) {
       const project = { project_id: t.intakeProjectId };
@@ -143,7 +143,8 @@ describe("the world's intake rows", () => {
         t.tenantId,
         `select p.name, p.owner_user_id::text as owner, p.state, r.kind, r.state as run,
                 r.finished_at is not null as finished, s.state as source, o.object_key, o.state as object,
-                x.cells, k.key_hash, i.items, l.record_id::text as linked, h.record_id::text as handed
+                x.cells, k.key_hash, i.items, d.objects->'f1'->'columns' as document,
+                t.lines->0->>'text' as line, l.record_id::text as linked, h.record_id::text as handed
            from tenant.intake_projects p
            join tenant.intake_runs r on r.project_id = p.id
            join tenant.intake_sources s on s.project_id = p.id
@@ -151,6 +152,8 @@ describe("the world's intake rows", () => {
            join tenant.intake_rows x on x.project_id = p.id and x.object_no = o.object_no
            join tenant.intake_keys k on k.project_id = p.id and k.row_no = x.row_no
            join tenant.intake_source_info i on i.project_id = p.id
+           join tenant.intake_documents d on d.project_id = p.id and d.source_id = s.id
+           join tenant.intake_document_parts t on t.project_id = p.id and t.source_id = s.id
            join tenant.intake_links l on l.project_id = p.id and l.source_object = o.object_key
            join tenant.intake_writes h on h.run_id = r.id and h.source_key = l.source_key
           where p.id = $1::uuid and r.id = $2::uuid and s.id = $3::uuid`,
@@ -170,6 +173,8 @@ describe("the world's intake rows", () => {
         cells: ['1', person],
         key_hash: createHash('sha256').update(person).digest('hex'),
         items: [{ name: person }],
+        document: [person],
+        line: person,
         linked: t.recordId,
         handed: t.recordId,
       });
@@ -220,7 +225,10 @@ describe("the world's intake rows", () => {
     // What the seeding makes anew: the times and the command id of the ledger row.
     const state = async () => {
       const rows: unknown[] = [];
-      for (const table of ['projects', 'runs', 'sources', 'objects', 'rows', 'keys', 'links']) {
+      for (const table of [
+        ...['projects', 'runs', 'sources', 'objects', 'rows', 'keys', 'links'],
+        ...['documents', 'document_parts'],
+      ]) {
         rows.push(
           await sqlOf(
             ids.tenantId,
@@ -244,6 +252,8 @@ describe("the world's intake rows", () => {
       `update tenant.intake_projects set state = 'closed', name = 'x'`,
       'delete from tenant.intake_sources',
       `update tenant.intake_rows set cells = '[]'`,
+      `update tenant.intake_documents set objects = '{}'`,
+      'delete from tenant.intake_document_parts',
     ]) {
       await sqlOf(ids.tenantId, `${change} where tenant_id = $1::uuid`, [ids.tenantId]);
     }
