@@ -4,16 +4,7 @@
   "started_at": "2026-12-24T23:58:11Z",
   "runner": "01Mqro97itfdWDXCJWcYSQbU",
   "lean": true,
-  "current": {
-    "id": "TPO1S14",
-    "phase": "review",
-    "attempt": 1,
-    "base": "483b81c5f62eb5c80637c2d856603fea7833c05d",
-    "issued": false,
-    "issued_at": "2026-12-30T08:13:55Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPO1S01": {
       "status": "done",
@@ -64,8 +55,12 @@
       "review": "applied"
     },
     "TPO1S14": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T08:24:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TPO1S10": {
       "status": "todo",
