@@ -769,3 +769,4 @@ TADI and TADV: no step is free before TADS is in main (their own hand-overs). TA
 - 19:09 UTC. Ruled between TIMPC, TIMPS and TIMPS2: whether a load stands is read from the ledger, not from batch_import_id. TIMPS2's S02b is built, its whole run goes until about 20:10 UTC.
 - 19:10 UTC. The ruling of 19:10 taken back (the ledger is swept after 30 days): TIMPS clears batch_import_id and writes the counts in one write once a load is settled, in S10b; TIMPC's rules stay.
 - 19:21 UTC. Usage 92 percent at 19:16 UTC (1225), 95 about 20:15. Lane: 291, then 330 (TUI16, chain C). Nothing of chain D in it.
+- 19:27 UTC. TIMPUR's third version is here (sum and tree right, on main 9a262aa7a4): its package's tests 1,887 passed, the other checks run; the third independent reader is reading. Held back from every branch until it is judged.
