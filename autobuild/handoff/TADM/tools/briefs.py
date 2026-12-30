@@ -26,3 +26,33 @@ f='autobuild/specs/TADM2/SPEC.md'; t=open(f).read()
 o="**Q41.1295 TADY's alarms.**"
 n=o+" (Main since 30 December 2026: TADY tells staff itself, `funds/tell-staff.ts` with the alerts `ads_funds_alarm` and\n`ads_funds_stranger`, counted in `platform.ads_alarms` under the platform `stripe`; `setFundsAlarm` has one listener. So this step first decides whether tasks are\nstill needed; if so the listener does both, and TADY's code `invoice_mismatch` gets another name than our task of that name.)"
 assert o in t; open(f,'w').write(t.replace(o,n,1))
+
+import json
+M='packages/server/src/advertising/managed/'
+def own(step, line):
+    f=f'autobuild/steps/{step}.md'; t=open(f).read()
+    i=t.index('\n## Owns\n'); j=t.index('\n## ',i+8)
+    if line in t[i:j]: return
+    open(f,'w').write(t[:j].rstrip('\n')+'\n- '+line+'\n'+t[j:])
+own('TADMS23a', f'`{M}request.ts` (one function each that notes, under the lock of the request, that step (4) began and when a closing was first sent; within one leaving neither is moved once it stands, a cancelled leaving clears `close_tried_since`)')
+own('TADMS23a', f'`{M}deposit-store.ts` (one function that notes `closed_at` of the balance row; closing a TikTok account calls it)')
+own('TADMS26', f'`{M}deposit-store.ts` (one function that notes `closed_by_hand_at`), `{M}request.ts` (one function that notes `extra_ready_at`)')
+own('TADMS27', f'`{M}deposit-store.ts` (one read of the rows as the views want them, under the order of `readAccount`; one function that notes `back_asked_at` and `back_asked_minor`, unless TADMS21 built it), `packages/server-admin/src/advertising/{{money-views,views}}.ts` (`mayTake`, the texts of `twin_open` and `no_entry`)')
+add('TADMS23a',[
+ "TADMS06c (review): this step closes the first account: it writes `closed_at` of the balance row. Without it `blindSince` counts no word of staff and no failed look, and what TikTok keeps is never written off.",
+ "TADMS06c (review): `money.depositEnded` is the last `endedAt` of the rows whose cause is not `loss`, as `leftAtMostOf` has it; else a write-off would ask for one more reading. After `end` the job of leaving sends nothing: LinkedIn's `do: 'close'` on day 35 is sent by TADMS24b alone.",
+])
+add('TADMS23b',["TADMS06c (review): use the function of TADMS23a for `closed_at` of the balance row in `force`, in the closing transaction and for a tenant that billing closed.",
+ "TADM merge of TADY (review): a deletion now settles prepaid advertising money after it asked for money at the platforms, and every deposit not refused for certain counts as such money until this step: check that the two fit, else no deletion pays back the prepaid money of a tenant that ever deposited."])
+add('TADMS26',["TADMS06c (review): `spendingRefused` of each account's facts is what `managedSpendingRefusal()` answered for the top of the same answer."])
+add('TADMS27',["TADMS06c (review): a row of the views wants `tenantId`, `currency`, `balanceBeforeMinor`, `createdAt`, `nextLookAt`, `note` and `error`, which `readAccount` does not give. `spendingRefused` of each account's facts is what `managedSpendingRefusal()` answered for the top of the same answer. In `deposits.list` ask `writeOffReading` (by `staff`) first, then the spending through its day; the free amount is null while one figure is unknown, not the 0 of `freeMinor`."])
+add('TADMS20c',["TADMS06c (review): one read in `deposit-store.ts` gives the doubt of an open row, `balance_minor` included, and one write notes a look (`reads`, `last_complete_at`, `looked_at`, `paused_seconds`); no other file names these columns."])
+add('TADMS19b',["TADMS06c (review): `claimRow` does not ask `managedSpendingRefusal()`; the claim of a deposit in has to, under the locks."])
+r=open('autobuild/reports/TADMS06c.md').read() if __import__('os').path.exists('autobuild/reports/TADMS06c.md') else open('autobuild/handoff/TADM/06c/TADMS06c.md').read()
+i=r.index('For TADMS01:'); part=r[i:].split('\n\n')[0]
+add('TADMS01',['TADMS06c: '+l[2:] for l in part.split('\n') if l.startswith('- ')])
+p=json.load(open('autobuild/plan.json')); s=next(x for x in p['steps'] if x['id']=='TADMS06c')
+for c in s['checks']:
+    if c['cmd'].endswith('verified TADMS06c'): c['cmd']=c['cmd'].replace('TADMS06c','TADMS25b')
+raw=open('autobuild/plan.json').read(); ind=next(n for n in (1,2,4) if raw.startswith('{\n'+' '*n+'"'))
+open('autobuild/plan.json','w').write(json.dumps(p,indent=ind,ensure_ascii=False)+('\n' if raw.endswith('\n') else ''))
