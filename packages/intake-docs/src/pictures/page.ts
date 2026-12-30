@@ -1,22 +1,18 @@
-// The task `draw` of the reading process: a page of a PDF, or a photo, as one JPEG.
+// The task `draw` of the reading process: a page of a PDF, or a photo, as one JPEG; or, with `cut`,
+// the pictures cut out of it, each a JPEG, and the page itself as none.
 import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { PDF_ASSETS } from '../assets.ts';
 import { kindOf } from '../kind.ts';
 import type { DocLimits } from '../limits.ts';
-import type { Task } from '../process/entry.ts';
+import type { DrawEmit, Task } from '../process/entry.ts';
 import type { DrawTaskInput } from '../process/protocol.ts';
 import type { DocErrorCode, Turn } from '../types.ts';
-import {
-  type Canvas,
-  encoded,
-  isDrawable,
-  PAGE_QUALITY,
-  PAGE_WIDTH,
-  whiteCanvas,
-} from './canvas.ts';
+import { type Canvas, cutOut, encoded, release, whiteCanvas } from './canvas.ts';
 import { NO_SUCH_PAGE } from './errors.ts';
 import { channel, likeABrowser, MAX_KEPT_PIXELS, withPlainColours } from './pdf-pictures.ts';
 import { drawPicture, openPicture } from './picture.ts';
+import { cutPlan } from './plan.ts';
+import { isDrawable, PAGE_QUALITY, PAGE_WIDTH } from './sizes.ts';
 
 interface Wanted {
   bytes: Uint8Array;
@@ -27,8 +23,8 @@ interface Wanted {
 }
 type Drawn = Canvas | DocErrorCode | typeof NO_SUCH_PAGE;
 
-export const drawHere: Task<DrawTaskInput> = async (input, emit) => {
-  const { page, turn = 0, width = PAGE_WIDTH } = input;
+export const drawHere: Task<DrawTaskInput, DrawEmit> = async (input, emit) => {
+  const { page, turn = 0, width = PAGE_WIDTH, cut, places } = input;
   const kind = await kindOf(input.bytes);
   if ('code' in kind) return kind;
   const wanted = { ...input, turn, width };
@@ -38,7 +34,20 @@ export const drawHere: Task<DrawTaskInput> = async (input, emit) => {
   if (drawn === NO_SUCH_PAGE) return { code: 'empty', detail: NO_SUCH_PAGE };
   if (typeof drawn === 'string') return { code: drawn };
   const size = { width: drawn.width, height: drawn.height };
-  await emit.picture({ ...size, page, turn, jpeg: encoded(drawn, PAGE_QUALITY) });
+  if (cut === undefined) {
+    await emit.picture({ ...size, page, turn, jpeg: encoded(drawn, PAGE_QUALITY) });
+    return;
+  }
+  try {
+    await emit.drawn({ ...size, page, turn });
+    let number = 0;
+    for (const { from, to } of cutPlan(size, { turn, cut, places })) {
+      number++;
+      await emit.cut({ number, ...to, jpeg: cutOut(drawn, from, to) });
+    }
+  } finally {
+    release(drawn);
+  }
 };
 
 async function drawPhoto(wanted: Wanted): Promise<Drawn> {

@@ -5,17 +5,8 @@ import type { Image } from '@napi-rs/canvas';
 import { Unzlib } from 'fflate';
 import type { Reader } from '../reader.ts';
 import type { DocErrorCode, Turn } from '../types.ts';
-import {
-  type Canvas,
-  decoded,
-  hasLastRow,
-  headerSize,
-  isDrawable,
-  pictureOf,
-  type Size,
-  turnedSize,
-  whiteCanvas,
-} from './canvas.ts';
+import { type Canvas, decoded, hasLastRow, pictureOf, whiteCanvas } from './canvas.ts';
+import { headerSize, isDrawable, type Size, turnedSize } from './sizes.ts';
 
 /** How many quarters clockwise set the picture upright, for the marks 1 to 8, and whether it is
  * mirrored first. */

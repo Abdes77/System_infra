@@ -106,6 +106,25 @@ export interface Band {
   height: number;
   toPage(box: Box): Box; // band fractions to page fractions
 }
+/** Which pieces of a drawn page are wanted: none, the page from top to bottom in pieces that overlap,
+ * all of it in one, or strips. A strip is over the whole width; `from` and `share` are fractions of
+ * the height of the page as it was turned. 1 to 20 strips. */
+export type Cut = 'none' | 'bands' | 'whole' | { strips: { from: number; share: number }[] };
+export interface DrawnCuts {
+  page: number;
+  turn: Turn;
+  /** Of the drawn page, in pixels. */
+  width: number;
+  height: number;
+  /** From top to bottom, or as the strips were asked for. */
+  pieces: Band[];
+  /** One for each place, in their order. */
+  places: { jpeg: Uint8Array; width: number; height: number }[];
+  /** Whether the drawing shows text that a person may not see (Q40.715). For now it is always
+   * `unknown`: the caller's side puts it there, and the reading process says nothing about it.
+   * Whoever sends a picture to a model treats all but `none` as "hold back". */
+  hiddenText: 'none' | 'some' | 'unknown';
+}
 
 // The runner of the reading process. Whoever calls the package brings one: `processRunner` of
 // `@erp/intake-docs/process` on a server.

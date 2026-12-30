@@ -59,9 +59,7 @@ describe('the entries of the package', () => {
     const root = await import('@erp/intake-docs');
     expect(Object.keys(root)).toEqual([
       'DOC_LIMITS',
-      'cropPlace',
-      'cutBands',
-      'wholeImage',
+      'drawCuts',
       'drawPage',
       'DocReadError',
       'readDocument',

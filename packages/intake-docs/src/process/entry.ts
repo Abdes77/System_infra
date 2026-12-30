@@ -12,6 +12,8 @@ import type { DocAttachment, DocErrorCode, DocFormat, DocPage, PageImage } from 
 import { startClock } from './clock.ts';
 import { FrameReader, writeFrame } from './frames.ts';
 import {
+  type CutPicture,
+  type DrawnPage,
   type DrawTaskInput,
   MAX_REST,
   type Next,
@@ -32,13 +34,18 @@ export interface Emit {
   page(page: DocPage | null, next: Next | null): Promise<void>;
   picture(image: PageImage): Promise<void>;
 }
+/** How a page is drawn. When pictures of it are asked for: its size, then each of them. */
+export interface DrawEmit extends Emit {
+  drawn(page: DrawnPage): Promise<void>;
+  cut(picture: CutPicture): Promise<void>;
+}
 /** Nothing is `done`. A code says why there is no answer; `detail` holds no text of the document. */
 export type Outcome = undefined | { code: DocErrorCode; detail?: string };
-export type Task<Input> = (input: Input, emit: Emit) => Promise<Outcome>;
+export type Task<Input, To = Emit> = (input: Input, emit: To) => Promise<Outcome>;
 /** Each task is loaded with its first job, after `fetch` and the console are closed. */
 export interface Tasks {
   read?: () => Promise<Task<ReadTaskInput>>;
-  draw?: () => Promise<Task<DrawTaskInput>>;
+  draw?: () => Promise<Task<DrawTaskInput, DrawEmit>>;
 }
 
 /** The tasks of the package. Each names its file in a dynamic import, so it loads when it is needed. */
@@ -181,7 +188,7 @@ export async function serve(tasks: Tasks): Promise<void> {
         else process.stdout.write(piece, (error) => (error ? failed(error) : sent()));
       });
     });
-  const emit: Emit = {
+  const emit: DrawEmit = {
     format: (format) => send({ type: 'format', format }),
     async part(part) {
       for (const message of partMessages(part)) await send(message);
@@ -197,6 +204,8 @@ export async function serve(tasks: Tasks): Promise<void> {
       if (next) await clock.page();
     },
     picture: ({ jpeg, ...image }) => send({ type: 'picture', ...image }, jpeg),
+    drawn: (page) => send({ type: 'drawn', ...page }),
+    cut: ({ jpeg, ...picture }) => send({ type: 'cut', ...picture }, jpeg),
   };
 
   async function answer(

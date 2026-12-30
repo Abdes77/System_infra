@@ -4,16 +4,19 @@
 // The process says `ready` once. To each job it answers, in this order:
 //   read:  `format`; for a PDF `page` with `page: null` when the document is open; then `part`s and
 //          `attachment`s, and `page` when a page is finished; at the end `done` or `failed`.
-//   draw:  `picture`, then `done`; or `failed`.
+//   draw:  `picture`, then `done`; or `failed`. With `cut` in the job: `drawn`, the size of the page,
+//          then a `cut` for each picture of the plan (pictures/plan.ts), numbered from 1, and `done`.
 // A PDF's `page` says where to go on from. A format without pages may give its one page with
 // `next: null`; that starts no clock again. What a page gave counts when its `page` has come.
 //
 // The parent believes nothing of an answer: `MessageReader` builds every value anew from the
 // members it knows and refuses a wrong shape.
 import type { DocLimits } from '../limits.ts';
+import type { PlaceToCut } from '../pictures/plan.ts';
 import type { Cell } from '../table.ts';
 import type {
   Box,
+  Cut,
   DocAttachment,
   DocErrorCode,
   DocFormat,
@@ -57,8 +60,14 @@ export interface DrawInput {
   width?: number;
   turn?: Turn;
 }
+/** Asks for the pictures of a page in the place of the page. */
+export interface CutInput extends DrawInput {
+  cut: Cut;
+  places?: PlaceToCut[];
+}
 export type ReadJob = { task: 'read'; input: ReadInput };
 export type DrawJob = { task: 'draw'; input: DrawInput };
+export type CutJob = { task: 'draw'; input: CutInput };
 
 /** What the tasks get. `pagesPerCall` of the limits is what is left of the call. */
 export interface ReadTaskInput {
@@ -67,7 +76,7 @@ export interface ReadTaskInput {
   resume: ReadState | null;
   limits: DocLimits;
 }
-export interface DrawTaskInput extends DrawInput {
+export interface DrawTaskInput extends DrawInput, Partial<Pick<CutInput, 'cut' | 'places'>> {
   limits: DocLimits;
 }
 
@@ -108,6 +117,16 @@ export interface ReadPart {
   tables?: FoundTable[];
   notices?: DocNotice[];
 }
+/** The page that was drawn. */
+export type DrawnPage = Omit<PageImage, 'jpeg'>;
+/** One picture cut out of it. */
+export interface CutPicture {
+  /** From 1. */
+  number: number;
+  width: number;
+  height: number;
+  jpeg: Uint8Array;
+}
 export type Message =
   | { type: 'ready' }
   | { type: 'format'; format: DocFormat }
@@ -115,6 +134,8 @@ export type Message =
   | { type: 'attachment'; attachment: DocAttachment }
   | { type: 'page'; page: DocPage | null; next: Next | null }
   | { type: 'picture'; image: PageImage }
+  | { type: 'drawn'; drawn: DrawnPage }
+  | { type: 'cut'; picture: CutPicture }
   | { type: 'done' }
   | { type: 'failed'; code: DocErrorCode; detail?: string };
 
@@ -368,6 +389,18 @@ export function readState(value: unknown): ReadState | null {
   }
 }
 
+/** The messages that may have bytes behind their head. */
+const WITH_BYTES: readonly unknown[] = ['attachment', 'picture', 'cut'];
+
+function drawnPage(head: Members): DrawnPage {
+  return {
+    width: whole(head.width, 1, 'picture'),
+    height: whole(head.height, 1, 'picture'),
+    page: whole(head.page, 1, 'picture'),
+    turn: oneOf(head.turn, TURNS, 'picture'),
+  };
+}
+
 /** Turns frames into messages. It keeps the long texts between them. */
 export class MessageReader {
   /** Undefined for one that was taken. */
@@ -377,9 +410,7 @@ export class MessageReader {
   /** Null for a frame that only carries a piece of a text. Throws a `ProtocolError`. */
   read(frame: Frame): Message | null {
     const head = members(frame.head, 'message');
-    if (frame.bytes.length > 0 && head.type !== 'attachment' && head.type !== 'picture') {
-      wrong('message');
-    }
+    if (frame.bytes.length > 0 && !WITH_BYTES.includes(head.type)) wrong('message');
     if (head.type === 'text') {
       if (typeof head.end !== 'boolean') wrong('text');
       this.#open = (this.#open ?? '') + text(head.text, 'text');
@@ -419,13 +450,16 @@ export class MessageReader {
         };
       case 'picture':
         if (frame.bytes.length === 0) wrong('picture');
+        return { type: 'picture', image: { ...drawnPage(head), jpeg: frame.bytes } };
+      case 'drawn':
+        return { type: 'drawn', drawn: drawnPage(head) };
+      case 'cut':
         return {
-          type: 'picture',
-          image: {
+          type: 'cut',
+          picture: {
+            number: whole(head.number, 1, 'picture'),
             width: whole(head.width, 1, 'picture'),
             height: whole(head.height, 1, 'picture'),
-            page: whole(head.page, 1, 'picture'),
-            turn: oneOf(head.turn, TURNS, 'picture'),
             jpeg: frame.bytes,
           },
         };

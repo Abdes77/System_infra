@@ -3,6 +3,8 @@
 // size of the answer, ends the process at once when one runs out, and puts the document together.
 // It knows no process of its own.
 import { DOC_LIMITS, type DocLimits } from '../limits.ts';
+import { cutPlan, type Planned } from '../pictures/plan.ts';
+import { checkImage, isDrawable, PAGE_WIDTH, type Size } from '../pictures/sizes.ts';
 import type {
   DocAttachment,
   DocErrorCode,
@@ -19,6 +21,9 @@ import type {
 } from '../types.ts';
 import { FrameError, FrameReader, writeFrame } from './frames.ts';
 import {
+  type CutInput,
+  type CutJob,
+  type DrawInput,
   type DrawJob,
   MAX_ANSWER,
   MAX_CELLS,
@@ -37,14 +42,18 @@ export const MAX_ENDED = 3;
 /** Notices of a call that differ in page or detail. Further ones count together, by their code. */
 export const MAX_NOTICES = 1_000;
 
-export type DrawResult =
-  | { ok: true; image: PageImage }
-  | { ok: false; code: DocErrorCode; detail?: string };
+type Refused = { ok: false; code: DocErrorCode; detail?: string };
+export type DrawResult = { ok: true; image: PageImage } | Refused;
+/** The size of the drawn page, and each picture of its plan with the JPEG that came for it. */
+export type CutResult =
+  | { ok: true; size: Size; pictures: { planned: Planned; jpeg: Uint8Array }[] }
+  | Refused;
 
 export interface Reader {
   /** One job at a time. Rejects only when the runner's `start` throws or its process ends before it
    * is ready, and on a wrong use. */
   run(job: ReadJob, signal?: AbortSignal): Promise<DocResult>;
+  run(job: CutJob, signal?: AbortSignal): Promise<CutResult>;
   run(job: DrawJob, signal?: AbortSignal): Promise<DrawResult>;
   /** Ends the process; settles when every process it had is gone. */
   close(): Promise<void>;
@@ -372,6 +381,22 @@ const no = (code: DocErrorCode, detail?: string) => ({
 /** No fault of a document: the process has none before it is ready. */
 const notReady = () => new Error('the reading process ended before it was ready');
 
+/** Why nothing was drawn. */
+function notDrawn(end: Exclude<Stop, { why: 'done' }>): Refused {
+  switch (end.why) {
+    case 'failed':
+      return no(end.code, end.detail);
+    case 'start':
+      throw notReady();
+    case 'memory':
+      return no('picture_too_large');
+    case 'crash':
+      return no('corrupt');
+    default:
+      return no('time');
+  }
+}
+
 // ---------- the reader ----------
 
 class OpenReader implements Reader {
@@ -392,8 +417,12 @@ class OpenReader implements Reader {
   }
 
   run(job: ReadJob, signal?: AbortSignal): Promise<DocResult>;
+  run(job: CutJob, signal?: AbortSignal): Promise<CutResult>;
   run(job: DrawJob, signal?: AbortSignal): Promise<DrawResult>;
-  async run(job: ReadJob | DrawJob, signal?: AbortSignal): Promise<DocResult | DrawResult> {
+  async run(
+    job: ReadJob | CutJob | DrawJob,
+    signal?: AbortSignal,
+  ): Promise<DocResult | CutResult | DrawResult> {
     if (this.#closed) throw new Error('the reader is closed');
     if (this.#running) throw new Error('the reader has a job already');
     if (signal?.aborted) return no('time');
@@ -407,7 +436,8 @@ class OpenReader implements Reader {
     signal?.addEventListener('abort', onSignal, { once: true });
     const clock = setTimeout(() => over('call'), wait(this.#limits.maxMs));
     try {
-      return job.task === 'read' ? await this.#read(job) : await this.#draw(job);
+      if (job.task === 'read') return await this.#read(job);
+      return 'cut' in job.input ? await this.#cut(job.input) : await this.#draw(job.input);
     } finally {
       clearTimeout(clock);
       signal?.removeEventListener('abort', onSignal);
@@ -478,7 +508,7 @@ class OpenReader implements Reader {
     });
   }
 
-  async #draw({ input }: DrawJob): Promise<DrawResult> {
+  async #draw(input: DrawInput): Promise<DrawResult> {
     const { bytes, ...rest } = input;
     const drawn: { image?: PageImage } = {};
     const end = await this.#attempt(
@@ -490,20 +520,55 @@ class OpenReader implements Reader {
         return false;
       },
     );
-    switch (end.why) {
-      case 'done':
-        return drawn.image ? { ok: true, image: drawn.image } : no('corrupt');
-      case 'failed':
-        return no(end.code, end.detail);
-      case 'start':
-        throw notReady();
-      case 'memory':
-        return no('picture_too_large');
-      case 'crash':
-        return no('corrupt');
-      default:
-        return no('time');
+    if (end.why !== 'done') return notDrawn(end);
+    return drawn.image ? { ok: true, image: drawn.image } : no('corrupt');
+  }
+
+  /** Believes nothing of the answer: from the size of the drawn page alone it works out which
+   * pictures must come, and takes no other. It looks at the form of each and decodes none. */
+  async #cut(input: CutInput): Promise<CutResult> {
+    const { bytes, ...rest } = input;
+    const { page, turn = 0, width: widest = PAGE_WIDTH, cut, places } = input;
+    const came: { size?: Size; tooLarge?: true } = {};
+    let plan: Planned[] = [];
+    const pictures: { planned: Planned; jpeg: Uint8Array }[] = [];
+    const end = await this.#attempt(
+      { task: 'draw', input: { ...rest, limits: this.#limits } },
+      bytes,
+      (message) => {
+        if (message.type === 'drawn' && !came.size) {
+          const { width, height } = message.drawn;
+          if (message.drawn.page !== page || message.drawn.turn !== turn || width > widest) {
+            throw new ProtocolError('another page');
+          }
+          if (!isDrawable({ width, height })) {
+            came.tooLarge = true;
+            throw new ProtocolError('a page too large');
+          }
+          came.size = { width, height };
+          plan = cutPlan(came.size, { turn, cut, places });
+          return false;
+        }
+        // Before `drawn` the plan is empty, so nothing is taken.
+        const planned = plan[pictures.length];
+        if (message.type !== 'cut' || !planned) throw new ProtocolError('no such picture');
+        const { number, width, height, jpeg } = message.picture;
+        const { to } = planned;
+        if (number !== pictures.length + 1 || width !== to.width || height !== to.height) {
+          throw new ProtocolError('another picture');
+        }
+        checkImage({ jpeg, width, height });
+        pictures.push({ planned, jpeg });
+        return false;
+      },
+    );
+    if (came.tooLarge) return no('picture_too_large');
+    if (end.why !== 'done') return notDrawn(end);
+    if (came.size && pictures.length === plan.length) {
+      return { ok: true, size: came.size, pictures };
     }
+    this.#link?.kill(); // it said it was done, and was not
+    return no('corrupt');
   }
 
   async #read({ input }: ReadJob): Promise<DocResult> {
