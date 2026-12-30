@@ -324,7 +324,7 @@ describe('a field added after the move', () => {
       model.set((await store.create(type.id, { values: vals(type, made) })).id, made);
       await expectModel(m, model, `${name}, saved`);
       const size = fid(type, 'size');
-      const usable = await m.db.read((tx) => readyIndexFields(tx, type.id, [size]));
+      const usable = await m.db.read((tx) => readyIndexFields(tx, type, [size]));
       expect([...usable], name).toEqual(indexServes ? [size] : []);
     };
     await stage('published');
@@ -979,9 +979,7 @@ describe('the plan of a moved type', () => {
     };
     const flagged: Moved = { ...m, type, schema: { types: [type] }, store: storeOf(m.db, [type]) };
     const code = fid(type, 'code');
-    const usable = async () => [
-      ...(await m.db.read((tx) => readyIndexFields(tx, type.id, [code]))),
-    ];
+    const usable = async () => [...(await m.db.read((tx) => readyIndexFields(tx, type, [code])))];
     const outcome = await requestFields(ahead(flagged), flagged.schema);
     expect(outcome.wrote).toBe(true);
     expect(await statesOf(flagged, 'code', 'size')).toEqual({
@@ -1117,5 +1115,206 @@ describe('the plan of a moved type', () => {
       vals(m.type, { last: 1, over: 2 }),
     );
     expect((await requestFields(ahead(m), m.schema)).wrote).toBe(false);
+  }, 60_000);
+});
+
+// ---------- a field that takes another type ----------
+
+/** `m` published again with other types for some fields, under the same ids. */
+function retyped(m: Moved, types: Record<string, Partial<FieldDef> & Pick<FieldDef, 'type'>>) {
+  const type: RecordTypeDef = {
+    ...m.type,
+    fields: m.type.fields.map((f): FieldDef => {
+      const next = types[f.key];
+      return next ? { id: f.id, key: f.key, ...next } : f;
+    }),
+  };
+  return { ...m, type, schema: { types: [type] }, store: storeOf(m.db, [type]) };
+}
+
+describe('a field that takes another type under the same id', () => {
+  const OPTIONS = { options: [{ id: 'a' }, { id: 'b' }] };
+  const REF = newId();
+  const TIME = '2026-03-01T10:11:12.345Z';
+  /** Every kind of column, with the type its field takes, a value of each, and one more of the new. */
+  const CASES: [string, FieldDef['type'], unknown, FieldDef['type'], unknown, unknown][] = [
+    ['number_text', 'number', 1.5, 'text', '7', 'b'],
+    ['text_number', 'text', 'old', 'number', 2.5, 3],
+    ['text_date', 'text', 'old', 'date', '2026-02-28', '2026-03-01'],
+    ['text_money', 'text', 'old', 'money', eur(5), eur(7)],
+    ['money_number', 'money', eur(1), 'number', 4, 5],
+    ['money_text', 'money', eur(1), 'text', '4', '5'],
+    ['date_text', 'date', '2026-01-01', 'text', '2026-02-02', 'c'],
+    ['date_time', 'date', '2026-01-01', 'dateTime', TIME, '2027-03-01T10:11:12.345Z'],
+    ['time_date', 'dateTime', TIME, 'date', '2026-02-28', '2026-03-01'],
+    ['bool_text', 'boolean', true, 'text', 'true', 'x'],
+    ['tags_text', 'multiChoice', ['a'], 'text', 'a', 'b'],
+    ['tags_number', 'multiChoice', ['a'], 'number', 1, 2],
+    ['link_text', 'reference', REF, 'text', REF, 'x'],
+    ['text_bool', 'text', 'old', 'boolean', false, true],
+  ];
+  const extras = CASES.map(
+    ([key, type]): Extra => [key, type, type === 'multiChoice' ? OPTIONS : { indexed: true }],
+  );
+  const NEXT = Object.fromEntries(
+    CASES.map(([key, , , type]) => [
+      key,
+      { type, ...(type === 'choice' ? OPTIONS : {}), indexed: true },
+    ]),
+  );
+  const valuesOf = (m: Moved, at: 2 | 4 | 5) =>
+    vals(m.type, Object.fromEntries(CASES.map((c) => [c[0], c[at]])));
+  const none = (m: Moved) => vals(m.type, Object.fromEntries(CASES.map(([key]) => [key, null])));
+  const save = async (m: Moved, id: string, values: Values) => {
+    const row = await m.store.get(m.type.id, id);
+    return m.store.update(m.type.id, id, { expectedVersion: row?.version as number, values });
+  };
+  const ids = (m: Moved) => CASES.map(([key]) => fid(m.type, key));
+  const held = (m: Moved) => m.db.read((tx) => fieldsWithValues(tx, m.type, ids(m)));
+
+  /** Saves, reads, filters, sorts and clears every field under its new type. */
+  async function works(m: Moved, id: string, stage: string): Promise<void> {
+    for (const at of [4, 5] as const) {
+      const saved = await save(m, id, valuesOf(m, at) as Values);
+      expect(saved.values, stage).toEqual(valuesOf(m, at));
+      expect((await m.store.get(m.type.id, id))?.values, stage).toEqual(valuesOf(m, at));
+      for (const c of CASES) {
+        const what = `${stage}: ${c[0]}`;
+        expect(await listed(m, c[0], 'eq', c[at]), what).toEqual([id]);
+        const { rows } = await m.store.list({
+          typeId: m.type.id,
+          sort: [{ field: fid(m.type, c[0]), dir: 'asc' }],
+        });
+        expect(rows[0]?.id, what).toBe(id);
+      }
+    }
+    const made = await m.store.create(m.type.id, { values: valuesOf(m, 4) as Values });
+    expect(made.values, stage).toEqual(valuesOf(m, 4));
+    // A deleted record holds its values too, so it is emptied first.
+    await save(m, made.id, none(m));
+    await m.store.remove(m.type.id, made.id, { expectedVersion: 2 });
+    // Not claimed by the guard either: such a field has no index.
+    const usable = await m.db.read((tx) => readyIndexFields(tx, m.type, ids(m)));
+    expect([...usable], stage).toEqual([]);
+  }
+
+  it('is saved, read, filtered and sorted on a live column of the old kind', async () => {
+    const m = await movedWith(jsonType('item', [['name', 'text'], ...extras]), []);
+    const { id } = await m.store.create(m.type.id, { values: valuesOf(m, 2) as Values });
+    await save(m, id, none(m));
+    const now = retyped(m, NEXT);
+    // What allows the new types: no record holds a value.
+    expect(await held(now)).toEqual([]);
+    expect((await requestFields(ahead(now), now.schema)).wrote).toBe(false);
+    await works(now, id, 'live');
+  }, 60_000);
+
+  it('at every stage of its column, and with a run that was given the type before', async () => {
+    const m = await movedWith(item(), extras);
+    const { id } = await m.store.create(m.type.id, { values: valuesOf(m, 2) as Values });
+    const now = retyped(m, NEXT);
+    await added(m);
+    await save(m, id, none(m));
+    expect(await held(now)).toEqual([]);
+    await works(now, id, 'added');
+    await filling(now);
+    await works(now, id, 'filling');
+    // Its pass ends without a look at a value: none of them belongs into the column.
+    expect(await fillSlice(ahead(now))).toEqual({ more: false });
+    expect((await placementOf(m.db, now.type)).progress.unfit).toBeUndefined();
+    await works(now, id, 'filled');
+    expect(await fillSlice(ahead(now, SETTLED))).toEqual({ more: false });
+    await works(now, id, 'live');
+    // The strip was given the types from before: the only place of a value is left alone.
+    await stripped(m);
+    expect((await m.store.getMany(m.type.id, [id]))[0]?.values).toEqual(valuesOf(m, 5));
+    await works(now, id, 'stripped');
+    expect(await workOf(now)).toEqual({ work: false });
+    // Emptied, a field takes its first type again and is served from its column.
+    await save(now, id, none(now));
+    expect(await held(m)).toEqual([]);
+    await save(m, id, valuesOf(m, 2) as Values);
+    expect(await extraOf(m, id)).toEqual({});
+    expect((await m.store.get(m.type.id, id))?.values).toEqual(valuesOf(m, 2));
+    for (const c of CASES) {
+      if (c[1] !== 'multiChoice') expect(await listed(m, c[0], 'eq', c[2]), c[0]).toEqual([id]);
+    }
+  }, 60_000);
+
+  it('a value that did not fit is forgotten with the type it had', async () => {
+    const m = await movedWith(item(), [['size', 'number']]);
+    const [row] = await seed(m.db, m.type, [vals(m.type, { size: 1 })]);
+    const id = row?.id as string;
+    await tamper(m, id, 'extra = $3::jsonb', [JSON.stringify(vals(m.type, { size: 'many' }))]);
+    await added(m);
+    await live(m);
+    expect((await placementOf(m.db, m.type)).last_error).toMatchObject({
+      code: 'value_not_castable',
+    });
+    const now = retyped(m, { size: { type: 'text' } });
+    await save(m, id, vals(m.type, { size: null }));
+    await save(now, id, vals(now.type, { size: 'many' }));
+    await live(now);
+    await stripped(now);
+    const { progress, last_error } = await placementOf(m.db, m.type);
+    expect(progress).not.toHaveProperty('unfit');
+    expect(last_error).toBeNull();
+    expect(await listed(now, 'size', 'eq', 'many')).toEqual([id]);
+    expect(await workOf(now)).toEqual({ work: false });
+  }, 60_000);
+
+  it('a value that was copied into a column of the old kind is read until it is saved', async () => {
+    // The type took its fields' new types before it was copied: a value that fits goes into the column.
+    const extra: Extra[] = [
+      ['day', 'text'],
+      ['tag', 'multiChoice', OPTIONS],
+      ['total', 'text', {}],
+    ];
+    const m = await movedWith(jsonType('item', [['name', 'text'], ...extra]), []);
+    const now = retyped(m, {
+      day: { type: 'date' },
+      tag: { type: 'number' },
+      total: { type: 'date', computed: { formula: 'day' } },
+    });
+    const values = vals(now.type, { day: '2026-02-28', tag: 3, total: '2026-02-28' });
+    const ids: string[] = [];
+    for (let n = 0; n < 2; n += 1) ids.push((await m.store.create(m.type.id, { values: {} })).id);
+    const [a, b] = ids as [string, string];
+    for (const id of ids) {
+      await tamper(
+        m,
+        id,
+        `${col(m.type, 'day')} = '2026-02-28', ${col(m.type, 'tag')} = '3', ${col(m.type, 'total')} = '2026-02-28'`,
+      );
+      expect((await now.store.get(m.type.id, id))?.values).toEqual(values);
+    }
+    await setComputedReady(m.db, now.type, ['total'], now.schema);
+    expect(await listed(now, 'day', 'lte', '2026-03-01')).toEqual([a, b].sort());
+    expect(await listed(now, 'tag', 'eq', 3)).toEqual([a, b].sort());
+    await save(now, a, vals(now.type, { day: '2026-04-01', tag: null }));
+    expect((await now.store.get(m.type.id, a))?.values).toEqual(
+      vals(now.type, { day: '2026-04-01', total: '2026-04-01' }),
+    );
+    expect((await rowsById(m)).get(a)).toMatchObject({
+      [col(m.type, 'day')]: null,
+      [col(m.type, 'tag')]: null,
+      [col(m.type, 'total')]: null,
+    });
+    // The job of computed values writes many rows in one statement of its own.
+    await write(m.db, (tx) =>
+      writeComputed(tx, now.type, [{ id: b, values: { [fid(m.type, 'total')]: null } }]),
+    );
+    expect((await now.store.get(m.type.id, b))?.values).toEqual(
+      vals(now.type, { day: '2026-02-28', tag: 3 }),
+    );
+  }, 60_000);
+
+  it('a long text that becomes a text asks for no index its column cannot have', async () => {
+    const m = await movedWith(jsonType('item', [['note', 'longText']]), []);
+    const now = retyped(m, { note: { type: 'text', indexed: true } });
+    const { id } = await now.store.create(m.type.id, { values: vals(m.type, { note: 'a' }) });
+    expect((await requestFields(ahead(now), now.schema)).wrote).toBe(false);
+    expect(await statesOf(now, 'note')).toEqual({ note: 'live none' });
+    expect(await listed(now, 'note', 'eq', 'a')).toEqual([id]);
   }, 60_000);
 });

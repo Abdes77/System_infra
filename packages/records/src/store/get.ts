@@ -19,9 +19,7 @@ import {
 import {
   type AccessPolicy,
   type AccessRule,
-  FIELD_TYPES,
   type FieldResolver,
-  type FieldSql,
   GET_MANY_IDS_MAX,
   NotFoundError,
   type RecordRow,
@@ -29,10 +27,10 @@ import {
   type SchemaView,
   type Values,
 } from '../contract.ts';
-import { columnSql, fieldSql, hasLongText } from '../sql/field-sql.ts';
+import { columnSql, fieldSql, hasLongText, storedJson, utcText } from '../sql/field-sql.ts';
 import { overlayFilling } from './computed.ts';
 import { compileRule } from './condition.ts';
-import { placedType } from './placement.ts';
+import { madeAs, placedType } from './placement.ts';
 
 /** What every query of one store works with. */
 export interface StoreContext {
@@ -98,28 +96,6 @@ export function tableOf(configured: RecordTypeDef): string {
 }
 
 /**
- * SQL of a `timestamptz` as UTC text ending in `Z`: `MS` is the stored date-time form of §2.1,
- * milliseconds, which every row shows; `US` is the whole value, microseconds, for what is compared
- * with the column again (the cursor of `list`, `cursor.ts`).
- */
-export const utcText = (sql: string, precision: 'MS' | 'US' = 'MS') =>
-  `to_char(${sql} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.${precision}"Z"')`;
-
-/** SQL of one field value in its stored JSON form (§2.1); `NULL` without a value. */
-function storedJson(f: FieldSql): string {
-  switch (FIELD_TYPES[f.type].kind) {
-    case 'money':
-      return `jsonb_build_object('amount', ${f.sql}, 'currency', ${f.currencySql})`;
-    case 'timestamptz':
-      return `to_jsonb(${utcText(f.sql)})`;
-    case 'jsonb':
-      return f.sql;
-    default:
-      return `to_jsonb(${f.sql})`;
-  }
-}
-
-/**
  * The custom values of a row as one jsonb object keyed by field id (§1.4, §1.5); `type` as
  * `placedType` gives it.
  */
@@ -133,8 +109,9 @@ function valuesSql(type: RecordTypeDef): string {
   for (const field of type.fields) {
     if (!field.column) continue;
     // columnSql refuses a field id that is not a UUID, so the id is safe as a literal. The column
-    // alone, also of a field that is `filling`: without a value there the key in `extra` stands.
-    const f = columnSql(field, field.column);
+    // alone, also of a field that is `filling` or of another kind than its column: without a value
+    // there the key in `extra` stands.
+    const f = columnSql(madeAs(field) ?? field, field.column);
     parts.push(
       `case when ${f.sql} is null then '{}'::jsonb else jsonb_build_object('${field.id}', ${storedJson(f)}) end`,
     );

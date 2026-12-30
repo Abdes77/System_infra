@@ -5,6 +5,7 @@
 // answers the same (`placedType`, `rowValues`).
 import { parseTypeTablePlan, type TenantReadTx, type TenantWriteTx } from '@erp/db';
 import type { SchemaView } from '../contract.ts';
+import { isOfKind } from '../store/placement.ts';
 import { columnsOf, type MoveColumn } from './columns.ts';
 import {
   TYPE_MOVE_BATCH,
@@ -53,7 +54,7 @@ export function requestFields(ctx: MoveContext, schema: SchemaView): Promise<Mov
   return changeMove(ctx, { name: 'requestFields', from: MOVED }, async (tx, at) => {
     const rows = new Map((await columnRows(tx, ctx.type.id)).map((r) => [r.fieldId, r]));
     const plan = parseTypeTablePlan(at.plan);
-    const planned = new Set(plan.columns.map((c) => c.fieldId));
+    const planned = new Map(plan.columns.map((c) => [c.fieldId, c]));
     const room = Math.max(0, TYPE_MOVE_MAX_COLUMNS - plan.columns.length);
     const added = wanted
       .filter((c) => !rows.has(c.fieldId) && !planned.has(c.fieldId))
@@ -62,7 +63,9 @@ export function requestFields(ctx: MoveContext, schema: SchemaView): Promise<Mov
       wanted
         .filter((c) => {
           const row = rows.get(c.fieldId);
-          return c.indexed && row?.indexState === 'none' && row.kind === c.kind;
+          if (!c.indexed || row?.indexState !== 'none' || row.kind !== c.kind) return false;
+          // A column made for a long text would get one index of the two a text is looked up by.
+          return planned.get(c.fieldId)?.text === c.text;
         })
         .map((c) => c.fieldId),
     );
@@ -271,6 +274,22 @@ async function fillBatch(
   };
 }
 
+/**
+ * Fields that took a type of another kind than their column since: nothing of `extra` belongs there, so
+ * their pass is over. `live` like any other, they go on being served from `extra` (`madeAs`).
+ */
+function passOver(at: MovePlacement, rows: readonly ColumnRow[]): MoveWrite {
+  const ids = rows.map((r) => r.fieldId);
+  const unfit: Unfit = { ...at.progress.unfit };
+  for (const id of ids) delete unfit[id];
+  return {
+    event: 'changed',
+    progress: progressWith(at.progress, { filled: [...(at.progress.filled ?? []), ...ids], unfit }),
+    ...unfitError(at, unfit),
+    counts: { passedOver: ids.length },
+  };
+}
+
 /** The next step of the backfill: a retry that is due, a batch, or `live` for what has settled. */
 const fillStep =
   (ctx: MoveContext): MoveApply =>
@@ -279,10 +298,15 @@ const fillStep =
     const filling = rows.filter((r) => r.state === 'filling');
     if (filling.length === 0) return null;
     const now = await timeOf(ctx, tx);
-    const retried = await retryUnfit(ctx, tx, at, filling, now);
-    if (retried) return retried;
     const { progress } = at;
     const filled = new Set(progress.filled);
+    const others = filling.filter((r) => {
+      const field = ctx.type.fields.find((f) => f.id === r.fieldId);
+      return field && !isOfKind(field, r.kind) && !filled.has(r.fieldId);
+    });
+    if (others.length > 0) return passOver(at, others);
+    const retried = await retryUnfit(ctx, tx, at, filling, now);
+    if (retried) return retried;
     const ready = filling.filter((r) => filled.has(r.fieldId) && isSettled(r, now));
     if (ready.length > 0) {
       await setColumns(tx, ctx.type.id, ready, ['filling', 'live']);

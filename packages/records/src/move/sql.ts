@@ -8,7 +8,7 @@
 // What becomes SQL text is a field id `fieldSql` checked as a UUID, a column it checked as an
 // identifier, a table `tableOf` checked, or a name from the catalog. Ids of records, limits and
 // the keys to take out of the JSON are parameters.
-import type { TenantReadTx, TenantWriteTx } from '@erp/db';
+import { fieldColumn, type TenantReadTx, type TenantWriteTx } from '@erp/db';
 import { FIELD_TYPES, type FieldDef, type RecordTypeDef } from '../contract.ts';
 import { fieldSql } from '../sql/field-sql.ts';
 import { jsonRecordTable, rowColumns, tableOf, UUID } from '../store/get.ts';
@@ -449,7 +449,11 @@ export function unfitExtra(
   ]);
 }
 
-/** Takes the keys of `fieldIds` out of `extra` in the rows of such a range; how many had one. */
+/**
+ * Takes the keys of `fieldIds`, whose columns are live, out of `extra` in the rows of such a range; how
+ * many had one. A key stays where its column is empty: it is then the only place of a value, saved since
+ * the field took a type of another kind, whatever type the run that strips was given.
+ */
 export async function stripKeys(
   tx: TenantWriteTx,
   pair: MovePair,
@@ -457,9 +461,17 @@ export async function stripKeys(
   after: string | null,
   last: string,
 ): Promise<number> {
+  const taken = fieldIds.map((id) => {
+    // It becomes part of the text, as the column made of it.
+    if (!UUID.test(id)) throw new Error('a field id that is not a UUID');
+    const held = `(r.${quoted(fieldColumn(id))} is not null or r.extra->'${id}' = 'null'::jsonb)`;
+    return `case when r.extra ? '${id}' and ${held} then '${id}' end`;
+  });
   const rows = await tx.query(
-    `update ${sideTable(pair, 'target')} r set extra = r.extra - $5::text[]
+    `update ${sideTable(pair, 'target')} r
+        set extra = r.extra - array_remove(array[${taken.join(', ')}]::text[], null)
       where ${OF_TYPE} and ${UP_TO} and r.extra ?| $5::text[]
+        and (${taken.map((sql) => `${sql} is not null`).join(' or ')})
      returning r.id`,
     [tx.tenantId, pair.target.id, after, last, fieldIds],
   );

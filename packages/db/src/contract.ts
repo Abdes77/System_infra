@@ -1,5 +1,6 @@
 // Types and error classes of docs/contracts/tenancy.md. The document is the specification; this
 // file is its TypeScript form. Implementing steps may add members, never rename or remove one.
+import type { ColumnKind } from './generated/plan.ts';
 
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export type JsonObject = { [key: string]: Json };
@@ -39,6 +40,8 @@ export interface TypePlacement {
       string,
       {
         readonly column: string;
+        /** What the column was made as: a field that took another type since keeps its column. */
+        readonly kind: ColumnKind;
         readonly state: 'added' | 'filling' | 'live';
         readonly indexReady: boolean;
       }

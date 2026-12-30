@@ -28,6 +28,7 @@ import {
 import { fits, isMoney } from '../expr/check.ts';
 import { parseExpr } from '../expr/schema.ts';
 import { compileExpr } from '../sql/compile.ts';
+import { utcText } from '../sql/field-sql.ts';
 import { actionAccess, listAction } from './actions.ts';
 import {
   accessIn,
@@ -54,7 +55,6 @@ import {
   tableOf,
   toRow,
   typeOf,
-  utcText,
 } from './get.ts';
 import { guardLevel, listNeedsGuard, liveCountOf, runGuarded } from './guard.ts';
 import {
@@ -411,7 +411,7 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     // and, for a scoped read, of the scope's field. Only the former reach the plan of the filter
     // and the guard.
     const asked = scope && !fields.includes(scope.field.id) ? [...fields, scope.field.id] : fields;
-    const readyAll = await readyIndexFields(tx, type.id, asked);
+    const readyAll = await readyIndexFields(tx, type, asked);
     const ready = new Set(fields.filter((id) => readyAll.has(id)));
     const choice = planList(ctx.schema, { ...planQuery, sort: parts.keys, ready });
     const run: AttemptRun = {

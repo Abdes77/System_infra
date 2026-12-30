@@ -53,7 +53,7 @@ interface PlacementRow {
  */
 const MAPS = `select p.type_id::text as id, p.state, p.rev::text as rev, ${CREATED} as created,
     p.table_name as "table",
-    (select jsonb_agg(jsonb_build_object('field', c.field_id, 'state', c.state,
+    (select jsonb_agg(jsonb_build_object('field', c.field_id, 'kind', c.kind, 'state', c.state,
               'indexReady', c.index_state = 'ready') order by c.field_id)
        from tenant.record_type_columns c
       where c.tenant_id = p.tenant_id and c.type_id = p.type_id
@@ -66,7 +66,9 @@ interface MapRow extends Omit<PlacementRow, 'state'> {
   /** Any state: the type may have left the five since the prologue. */
   state: string;
   table: string | null;
-  columns: { field: string; state: Columns[string]['state']; indexReady: boolean }[] | null;
+  columns:
+    | (Pick<Columns[string], 'kind' | 'state' | 'indexReady'> & { readonly field: string })[]
+    | null;
 }
 
 interface CachedMap {
@@ -127,8 +129,13 @@ function placementOf(row: MapRow): TypePlacement | undefined {
     throw new Error(`the placement of record type ${row.id} names no generated table`);
   }
   const columns: Record<string, Columns[string]> = {};
-  for (const { field, state: columnState, indexReady } of row.columns ?? []) {
-    columns[field] = Object.freeze({ column: fieldColumn(field), state: columnState, indexReady });
+  for (const { field, kind, state: columnState, indexReady } of row.columns ?? []) {
+    columns[field] = Object.freeze({
+      column: fieldColumn(field),
+      kind,
+      state: columnState,
+      indexReady,
+    });
   }
   return Object.freeze({ state, rev: row.rev, table, columns: Object.freeze(columns) });
 }

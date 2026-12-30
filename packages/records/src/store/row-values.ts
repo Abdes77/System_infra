@@ -5,7 +5,7 @@
 // places it (`placedType`), so a write asks them inside its transaction.
 import { FIELD_TYPES, type FieldDef, type RecordTypeDef, type ValuesPatch } from '../contract.ts';
 import { isLongText } from '../sql/field-sql.ts';
-import { isFilling, movedPlacement, placedType } from './placement.ts';
+import { isFilling, madeAs, movedPlacement, placedType } from './placement.ts';
 
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
 const CASTS: Readonly<Record<string, string>> = {
@@ -38,8 +38,8 @@ export interface RowValues {
   columns: ColumnPart[];
   /**
    * What lives in `jsonColumn`; a `null` clears a key. On a moved type every field with a column is in
-   * here too: its value while the column is `filling`, `null` once it is `live`, so that no write
-   * leaves an older value of it in `extra`. A new row takes `newRowValues`.
+   * here too: its value while the column is `filling` or is of another kind (`madeAs`), else `null`, so
+   * that no write leaves an older value of it in `extra`. A new row takes `newRowValues`.
    */
   json: Record<string, unknown>;
   jsonColumn: 'data' | 'extra';
@@ -71,6 +71,16 @@ function fieldById(fields: ReadonlyMap<string, FieldDef>, type: RecordTypeDef, i
   return field;
 }
 
+/** The writes that empty the column of `made`, the field as its column was made. */
+function emptied(made: FieldDef, column: string): ColumnPart[] {
+  const { kind } = FIELD_TYPES[made.type];
+  if (kind !== 'money') return [{ column, cast: CASTS[kind] as string, value: null }];
+  return [
+    { column, cast: 'bigint', value: null },
+    { column: `${column}_currency`, cast: 'text', value: null },
+  ];
+}
+
 /**
  * A values patch as writes on the row: `columns` for typed columns, `json` for what lives in
  * `data` or `extra`. In the split layout (`split`) the long-text values of a `json` type go to
@@ -95,9 +105,13 @@ export function rowValues(
   for (const [id, value] of Object.entries(patch)) {
     const field = fieldById(fields, type, id);
     const column = columnIn(type, field);
+    const made = madeAs(field);
     // The second place of a value of a moved type, for every write of the store (records.md §1.10).
-    if (moved && column !== null) json[id] = isFilling(field) ? value : null;
-    if (split && isLongText(type, field)) {
+    if (moved && column !== null) json[id] = made || isFilling(field) ? value : null;
+    if (made && column !== null) {
+      // Its value is in `extra` alone; what the column still holds is of before this save.
+      columns.push(...emptied(made, column));
+    } else if (split && isLongText(type, field)) {
       if (value === null) cleared.push(id);
       else long[id] = value;
     } else if (column === null) {

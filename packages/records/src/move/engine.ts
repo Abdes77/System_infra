@@ -24,14 +24,9 @@ import {
   TransactionTimeoutError,
   type TypeTablePlan,
 } from '@erp/db';
-import {
-  type ColumnKind,
-  FIELD_TYPES,
-  type FieldDef,
-  type FieldTypeKey,
-  type RecordTypeDef,
-} from '../contract.ts';
+import { type ColumnKind, FIELD_TYPES, type FieldDef, type RecordTypeDef } from '../contract.ts';
 import type { FillBudget } from '../index-fill.ts';
+import { TYPE_OF_KIND } from '../store/placement.ts';
 import type { ColumnState, PlacementState } from './decide.ts';
 import { type MoveProgress, progressOf } from './progress.ts';
 import { type MovePair, movePair } from './sql.ts';
@@ -229,18 +224,6 @@ export function planIsLive(plan: unknown, live: readonly LiveColumn[]): boolean 
     throw error;
   }
 }
-
-/** The field type a column is read as when the configuration has no field of its kind. */
-const TYPE_OF_KIND: Readonly<Record<ColumnKind, FieldTypeKey>> = {
-  text: 'text',
-  numeric: 'number',
-  money: 'money',
-  date: 'date',
-  timestamptz: 'dateTime',
-  boolean: 'boolean',
-  jsonb: 'multiChoice',
-  uuid: 'reference',
-};
 
 /**
  * The two sides of the move of `type`. The target has exactly the live columns, from their rows and

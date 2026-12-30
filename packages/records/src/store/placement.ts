@@ -3,7 +3,14 @@
 // move to a table of their own; the placement the transaction read is laid over the configured type
 // here, and nowhere else: every SQL builder of the record store asks `placedType` first.
 import { currentTenantStorage, currentTypePlacement, type TypePlacement } from '@erp/db';
-import { type FieldDef, type RecordTypeDef, RecordTypeMovingError } from '../contract.ts';
+import {
+  type ColumnKind,
+  FIELD_TYPES,
+  type FieldDef,
+  type FieldTypeKey,
+  type RecordTypeDef,
+  RecordTypeMovingError,
+} from '../contract.ts';
 
 /** The placement of a type for the running tenant transaction; undefined outside one too. */
 function placementHere(typeId: string): TypePlacement | undefined {
@@ -55,6 +62,34 @@ const FILLING = Symbol('filling');
 export const isFilling = (field: FieldDef): boolean =>
   (field as FieldDef & { [FILLING]?: true })[FILLING] === true;
 
+/** The field type a column is read as when the configuration has no field of its kind. */
+export const TYPE_OF_KIND: Readonly<Record<ColumnKind, FieldTypeKey>> = {
+  text: 'text',
+  numeric: 'number',
+  money: 'money',
+  date: 'date',
+  timestamptz: 'dateTime',
+  boolean: 'boolean',
+  jsonb: 'multiChoice',
+  uuid: 'reference',
+};
+
+/** The type of the column of a placed field, where it is another than that of the field. */
+const MADE_AS = Symbol('madeAs');
+
+/**
+ * The field as the column of its placed type was made: with a type of the column's kind when the field
+ * took one of another kind since, which it may once no record holds a value. Such a field is saved in
+ * `extra`, and every save empties the column; a value that is there all the same, because the type was
+ * copied into its table after the change, is still read.
+ */
+export const madeAs = (field: FieldDef): FieldDef | undefined =>
+  (field as FieldDef & { [MADE_AS]?: FieldDef })[MADE_AS];
+
+/** True when `kind`, that of a column, is the kind of the values of `field`. */
+export const isOfKind = (field: FieldDef, kind: ColumnKind): boolean =>
+  FIELD_TYPES[field.type].kind === kind;
+
 /**
  * The placed types already built. By placement first: that object is made for one tenant, type and
  * `rev` and never changes, so a new revision and another tenant never find an older answer. Then by
@@ -66,7 +101,8 @@ const built = new WeakMap<TypePlacement, WeakMap<RecordTypeDef, RecordTypeDef>>(
  * The type as its records are stored for the running tenant transaction. A `json` type whose
  * placement is `moved` or `reverting` is a `table` type here: its table is the generated one, each
  * field with a `live` column has that column, one whose column is `filling` has it too and is marked
- * (`isFilling`), and every other field is in `extra`. In every other case, and outside a tenant
+ * (`isFilling`), one whose column is of another kind than its values is marked too (`madeAs`), and
+ * every other field is in `extra`. In every other case, and outside a tenant
  * transaction, it is the very object given. Asking again with the answer gives the answer.
  */
 export function placedType(type: RecordTypeDef): RecordTypeDef {
@@ -83,8 +119,13 @@ export function placedType(type: RecordTypeDef): RecordTypeDef {
   if (!placed) {
     const fields = type.fields.map((field): FieldDef => {
       const row = Object.hasOwn(columns, field.id) ? columns[field.id] : undefined;
-      if (row?.state === 'live') return { ...field, column: row.column };
-      if (row?.state !== 'filling') return field;
+      if (row?.state !== 'live' && row?.state !== 'filling') return field;
+      if (!isOfKind(field, row.kind)) {
+        const own: FieldDef = { id: field.id, key: field.key, type: TYPE_OF_KIND[row.kind] };
+        const other = { ...field, column: row.column, [MADE_AS]: own };
+        return other;
+      }
+      if (row.state === 'live') return { ...field, column: row.column };
       const filling = { ...field, column: row.column, [FILLING]: true };
       return filling;
     });

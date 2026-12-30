@@ -379,7 +379,9 @@ describe('what a transaction reads of the placements', () => {
           state: 'moved',
           rev: '1',
           table: madeUp(7),
-          columns: { [field]: { column: columnOf(field), state: 'live', indexReady: false } },
+          columns: {
+            [field]: { column: columnOf(field), kind: 'text', state: 'live', indexReady: false },
+          },
         },
       };
       for (const role of ROLES) {
@@ -438,9 +440,14 @@ describe('the table and the columns of a moved type', () => {
         rev: '12',
         table: madeUp(1),
         columns: {
-          [added]: { column: columnOf(added), state: 'added', indexReady: false },
-          [filling]: { column: columnOf(filling), state: 'filling', indexReady: false },
-          [live]: { column: columnOf(live), state: 'live', indexReady: true },
+          [added]: { column: columnOf(added), kind: 'text', state: 'added', indexReady: false },
+          [filling]: {
+            column: columnOf(filling),
+            kind: 'text',
+            state: 'filling',
+            indexReady: false,
+          },
+          [live]: { column: columnOf(live), kind: 'text', state: 'live', indexReady: true },
         },
       },
       [back]: { state: 'reverting', rev: '1', table: madeUp(2), columns: {} },
@@ -652,7 +659,9 @@ describe('the table and the columns of a moved type', () => {
       state: 'moved',
       rev: '2',
       table: madeUp(1),
-      columns: { [field]: { column: columnOf(field), state: 'added', indexReady: false } },
+      columns: {
+        [field]: { column: columnOf(field), kind: 'text', state: 'added', indexReady: false },
+      },
     };
     // The newer one is used; a type that went back, or is placed no more, is not in the way.
     expect(types).toEqual({ [changed]: newer });

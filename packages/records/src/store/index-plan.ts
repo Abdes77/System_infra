@@ -61,7 +61,7 @@ import {
   isTextIndexField,
   TEXT_ENTRY_LENGTH,
 } from './index-entries.ts';
-import { type MovedPlacement, movedPlacement } from './placement.ts';
+import { isOfKind, type MovedPlacement, movedPlacement } from './placement.ts';
 
 export type ListPlan = 'lookup' | 'walk' | 'scan';
 
@@ -412,14 +412,14 @@ export function planList(
   const type = view.types.find((t) => t.id === query.typeId);
   if (!type) return SCAN;
   const moved = movedPlacement(type.id);
-  const ready = (id: string): boolean =>
-    moved ? readyColumn(moved, id) !== null : query.ready.has(id);
+  const ready = (field: FieldDef): boolean =>
+    moved ? readyColumn(moved, field) !== null : query.ready.has(field.id);
   // An `eq` or `in` part comes before a range: a query that was a lookup before ranges existed
   // (T02BS12) stays one, and a wide range on an earlier part cannot push it to the scan.
-  const usable = lookupsOf(type, query.filter, 'flagged').filter((l) => ready(l.field.id));
+  const usable = lookupsOf(type, query.filter, 'flagged').filter((l) => ready(l.field));
   const lookup = usable.find((l) => l.values !== null) ?? usable[0] ?? null;
   const candidate = walkOf(type, query, 'flagged');
-  const walk = candidate && ready(candidate.field.id) ? candidate : null;
+  const walk = candidate && ready(candidate.field) ? candidate : null;
   const plan = lookup ? 'lookup' : walk ? 'walk' : 'scan';
   return { plan, lookup, walk, ...(moved ? { native: true as const } : {}) };
 }
@@ -533,10 +533,14 @@ export function scopeStepOf(type: RecordTypeDef, rule: AccessRule | undefined): 
   return null;
 }
 
-/** The column of a field of a moved type when it is live and its index ready; null otherwise. */
-function readyColumn(placement: MovedPlacement, fieldId: string): string | null {
-  const row = Object.hasOwn(placement.columns, fieldId) ? placement.columns[fieldId] : undefined;
-  return row?.state === 'live' && row.indexReady ? row.column : null;
+/**
+ * The column of a field of a moved type when it is live, its index ready and the values of the field
+ * are of its kind; null otherwise.
+ */
+function readyColumn(placement: MovedPlacement, field: FieldDef): string | null {
+  const row = Object.hasOwn(placement.columns, field.id) ? placement.columns[field.id] : undefined;
+  if (row?.state !== 'live' || !row.indexReady || !isOfKind(field, row.kind)) return null;
+  return row.column;
 }
 
 /**
@@ -545,16 +549,19 @@ function readyColumn(placement: MovedPlacement, fieldId: string): string | null 
  */
 export async function readyIndexFields(
   tx: TenantReadTx,
-  typeId: string,
+  type: RecordTypeDef,
   fieldIds: readonly string[],
 ): Promise<Set<string>> {
-  const moved = movedPlacement(typeId);
-  if (moved) return new Set(fieldIds.filter((id) => readyColumn(moved, id) !== null));
+  const moved = movedPlacement(type.id);
+  if (moved) {
+    const own = type.fields.filter((f) => readyColumn(moved, f) !== null).map((f) => f.id);
+    return new Set(fieldIds.filter((id) => own.includes(id)));
+  }
   const rows = await tx.query<{ field_id: string }>(
     `select s.field_id::text as field_id from tenant.record_index_fields s
       where s.tenant_id = $1::uuid and s.type_id = $2::uuid and s.field_id = any($3::uuid[])
         and s.ready`,
-    [tx.tenantId, typeId, fieldIds],
+    [tx.tenantId, type.id, fieldIds],
   );
   return new Set(rows.map((r) => r.field_id));
 }
@@ -605,14 +612,14 @@ export interface NativeEntries {
   /** The table, for SQL text. */
   table: string;
   /** The column of a field whose column is live and index ready; null for any other. */
-  column(fieldId: string): string | null;
+  column(field: FieldDef): string | null;
 }
 
 /** The own table of a type whose records moved, in the running tenant transaction; else null. */
 export function nativeEntriesOf(type: RecordTypeDef): NativeEntries | null {
   const moved = movedPlacement(type.id);
   if (!moved) return null;
-  return { table: tableOf(type), column: (fieldId) => readyColumn(moved, fieldId) };
+  return { table: tableOf(type), column: (field) => readyColumn(moved, field) };
 }
 
 /** The entries of one field, over the alias `i`, and how a value is compared with them. */
@@ -682,7 +689,7 @@ function nativeSource(
   step: Step,
   add: ReturnType<typeof adder>,
 ): EntrySource {
-  const name = native.column(step.field.id);
+  const name = native.column(step.field);
   if (name === null) throw new Error(`field ${step.field.id} has no ready index of its own`);
   const column = `i."${name}"`;
   const source: EntrySource = {

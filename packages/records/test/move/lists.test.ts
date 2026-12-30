@@ -1023,9 +1023,7 @@ describe('the shared index of a moved type', () => {
     expect(watched.sent.length).toBeGreaterThan(0);
     for (const { text } of watched.sent) expect(text).not.toMatch(/record_index/);
     await db.read(async (tx) => {
-      expect(await readyIndexFields(tx, type.id, [L('name'), newId()])).toEqual(
-        new Set([L('name')]),
-      );
+      expect(await readyIndexFields(tx, type, [L('name'), newId()])).toEqual(new Set([L('name')]));
     });
     // `RECORD_INDEX=off` keeps its meaning: the scan, whatever is ready.
     vi.stubEnv('RECORD_INDEX', 'off');
@@ -1454,7 +1452,7 @@ describe('the jobs of the shared tables', () => {
             typeId: small.id,
             filter: eqs(S('name'), 'x'),
             sort: by(S('amount'), 'asc'),
-            ready: await readyIndexFields(tx, small.id, [S('name'), S('amount')]),
+            ready: await readyIndexFields(tx, small, [S('name'), S('amount')]),
           },
         ),
       );
