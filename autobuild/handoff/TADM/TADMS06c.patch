@@ -94,10 +94,10 @@ index fa45260d3f..0d2a9f811f 100644
  used yet: the door to a platform (TADH's `sendManager`), the wires' extra calls (TADT) and the feature key `advertising.managed`.
 diff --git a/packages/server/test/advertising/managed/second-half.test.ts b/packages/server/test/advertising/managed/second-half.test.ts
 new file mode 100644
-index 0000000000..67b6b55776
+index 0000000000..8e34b877a4
 --- /dev/null
 +++ b/packages/server/test/advertising/managed/second-half.test.ts
-@@ -0,0 +1,1257 @@
+@@ -0,0 +1,1266 @@
 +// The second free half of managed advertising together (TADMS06c): the money at TikTok, the invoices, the
 +// Page and the leaving of two tenants at once, on the real tables. What a platform would answer is invented
 +// here (`Center`, `TikTok`) and nothing is sent. After every step both tenants are read back from the tables,
@@ -107,13 +107,7 @@ index 0000000000..67b6b55776
 +// Days are counted from `NOW`, 1 March 2027 10:00 UTC. In Auckland it is a day further than in Tijuana for
 +// most of each day, so a day or a month that is read in the wrong zone is another one.
 +import type { GuardAccount } from '@erp/ads';
-+import {
-+  commitChange,
-+  getTenantDb,
-+  platformApi,
-+  type TenantDb,
-+  type TenantWriteTx,
-+} from '@erp/db';
++import { commitChange, getTenantDb, platformApi, type TenantDb, type TenantWriteTx } from '@erp/db';
 +import { closeConnections, createTestTenant } from '@erp/db/testing';
 +import { localDay } from '@erp/money';
 +import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -634,6 +628,8 @@ index 0000000000..67b6b55776
 +
 +// ---------- what the jobs of the later steps will do, from the rules that are there ----------
 +
++/** An answer comes 20 seconds after it was asked for: the two instants are never one. */
++const answered = (at: number) => later(at + 1 / 3);
 +const read = (shop: Shop, at: number) =>
 +  inTx(shop.db, (tx) =>
 +    applyReading(tx, {
@@ -647,7 +643,7 @@ index 0000000000..67b6b55776
 +      month: dayOf(shop, at).slice(0, 7),
 +      askedAt: later(at),
 +      suspended: false,
-+      now: later(at),
++      now: answered(at),
 +    }),
 +  );
 +/** The list from 35 days back; `hidden`: the last entries that TikTok does not show yet. */
@@ -662,7 +658,7 @@ index 0000000000..67b6b55776
 +      spentMinor: known(shop, at),
 +      askedAt: later(at),
 +      long: true,
-+      now: later(at),
++      now: answered(at),
 +    }),
 +  );
 +
@@ -855,13 +851,15 @@ index 0000000000..67b6b55776
 +
 +  it('tax out of the balance is written off by the job, once a list read later proves it', async () => {
 +    a.at.take(600);
-+    b.at.take(450);
++    b.at.take(4_000);
 +    await days(6, 14);
 +    expect(writtenOff).toEqual({ a: [], b: [] });
 +    await days(15, 15);
-+    expect(writtenOff).toEqual({ a: [[15, 600]], b: [[15, 450]] });
-+    const seen = await point(15 * DAY + 3 * HOUR);
-+    expect(seen.map((one) => accountOf(one).ourCostMinor)).toEqual([2_100, 4_450]);
++    // B's 40.00 are more than 12 % of the 271.17 it spent in nine days: they wait for a person.
++    expect(writtenOff).toEqual({ a: [[15, 600]], b: [] });
++    const seen = (await point(15 * DAY + 3 * HOUR)).map(accountOf);
++    expect(seen.map((one) => one.ourCostMinor)).toEqual([2_100, 4_000]);
++    expect(seen.map((one) => one.writeOffMinor)).toEqual([0, 4_000]);
 +  });
 +
 +  it('money back: answered at once, and lost and found', async () => {
@@ -885,6 +883,8 @@ index 0000000000..67b6b55776
 +    (await stored(shop)).rows.filter((row) => (row.sentAt ?? '') > later(n * DAY)).length;
 +  it('the limit of the month is used up, and nothing more goes in', async () => {
 +    await days(16, 23);
++    // Five days and the next list later they are within what the job bears.
++    expect(writtenOff.b).toEqual([[20, 4_000]]);
 +    await days(24, 29);
 +    // The limit is used up: what was spent and what lies there are the month's money, and no more.
 +    expect(await both((shop) => sentOn(shop, 25))).toEqual([0, 0]);
@@ -920,7 +920,7 @@ index 0000000000..67b6b55776
 +      sumOf(days, (day) => day.startsWith(MARCH));
 +    const google = await requestOf(a, 'google');
 +    const places = [
-+      { shop: a, platform: 'google', request: google, minor: inMarch(a.google), fee: FEE },
++      { shop: a, platform: 'google', request: google, minor: inMarch(a.google) },
 +      {
 +        shop: b,
 +        platform: 'tiktok',
@@ -928,11 +928,14 @@ index 0000000000..67b6b55776
 +        minor: inMarch(b.days),
 +      },
 +    ] as const;
-+    for (const { shop, platform, request, minor, ...one } of places) {
++    const tell = async (n: 0 | 1, booked: number, fee: number) => {
++      const { shop, platform, request, minor: counted } = places[n];
 +      const place = { tenantId: shop.id, accountId: request.accountId, platform, month: MARCH };
-+      const fee = 'fee' in one ? one.fee : 0;
-+      await ledger.tell(place, { counted: minor, booked: minor, fee: [fee, fee] });
-+    }
++      await ledger.tell(place, { counted, booked, fee: [fee, fee] });
++    };
++    // Of B's spending one day is not booked yet.
++    await tell(0, places[0].minor, FEE);
++    await tell(1, places[1].minor - b.dailyMinor, 0);
 +    // Our own id of an account comes from the request, as it will.
 +    const source: InvoiceSource = {
 +      ...ledger.source,
@@ -1018,19 +1021,23 @@ index 0000000000..67b6b55776
 +      ledger: await source.ledgerOf(placeB),
 +    });
 +    const { minor } = places[1];
-+    expect(missingInvoiceRowSchema.parse(row)).toMatchObject({ countedMinor: minor });
-+
++    const short = minor - b.dailyMinor;
++    expect(missingInvoiceRowSchema.parse(row)).toMatchObject({
++      countedMinor: minor,
++      ledgerMinor: short,
++    });
 +    expect(await store(1, { invoicedMinor: minor + 900 })).toMatchObject({
 +      tenantId: b.id,
 +      verdict: 'differs',
 +      unexplainedMinor: 900,
-+      why: [{ code: 'more' }],
++      why: [{ code: 'more' }, { code: 'ledger' }],
 +    });
 +    const open = async () =>
 +      (await point(at)).map((seen) =>
 +        seen.tasks.filter((task) => task.state === 'open').map(({ code, month }) => [code, month]),
 +      );
 +    expect(await open()).toEqual([[], [['invoice_mismatch', MARCH]]]);
++    await tell(1, minor, 0);
 +    const taxed = await store(1, { invoicedMinor: minor, tax: 100, was: 1 });
 +    expect(taxed).toMatchObject({ verdict: 'differs', why: [{ code: 'tax_unusual' }] });
 +    const externalId = b.at.externalId;
@@ -1172,7 +1179,9 @@ index 0000000000..67b6b55776
 +        tasksOf(shop),
 +      ]);
 +      const { accountId } = request;
-+      const ends = rows.flatMap((row) => (row.endedAt === null ? [] : [row.endedAt])).sort();
++      const ends = rows
++        .flatMap((row) => (row.cause === 'loss' || row.endedAt === null ? [] : [row.endedAt]))
++        .sort();
 +      const named = (code: string) => tasks.filter((task) => task.code === code);
 +      return {
 +        platform: 'tiktok',
@@ -1329,10 +1338,10 @@ index 0000000000..67b6b55776
 +    expect(await endAdsTask({ ...stuck, how: null })).toBe(true);
 +    await both((shop) => list(shop, closed + 6 * DAY));
 +    const [, before] = await point(closed + 7 * DAY + 1);
-+    // "At most" still has the 4.50 of tax that were written off in March: nobody proves that they are gone.
++    // "At most" still has the 40.00 that were written off in March: nobody proves that they are gone.
 +    expect(accountOf(before)).toMatchObject({
 +      writeOffMinor: lying,
-+      leftAtMostMinor: lying + 450,
++      leftAtMostMinor: lying + 4_000,
 +    });
 +    expect(await writeOffBy(b, closed + 7 * DAY + 1, 'job')).toBe(0);
 +    expect(await writeOffBy(b, closed + 7 * DAY + 1, 'staff')).toBe(lying);
