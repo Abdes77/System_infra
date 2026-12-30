@@ -1,0 +1,9 @@
+diff --git a/autobuild/PLAN_REVIEW.md b/autobuild/PLAN_REVIEW.md
+index 015f00f8f2..0f1cdd9600 100644
+--- a/autobuild/PLAN_REVIEW.md
++++ b/autobuild/PLAN_REVIEW.md
+@@ -61,3 +61,4 @@ One round, three critics (opus, high), read-only; findings worked in by the plan
+ - No step of kind "harden": the track has no server code, no right and no tenant data; the reviewers of S01, S02 and S07 are told to break what they review.
+ - The last step is not "accept": documents follow the acceptance, as the spec's outline orders; they change no code.
+ - 30 December: the shell figure of S07 to S09 (346.25 kB) was main of 29 December plus 2 kB. Main itself is at 348.30 kB, so main plus 2 kB would be 350.30; the product's limit of 350 kB is lower and is the figure now. That limit is not changed.
++- 30 December: `tblk1.sh lanes` runs its lanes one after the other, the tests with two workers. Main gives the tests three of four CPUs on a session machine since bundle 15; beside a second lane 148 of 8,820 cases ran out of time, alone with three workers 19, alone with two none (618 s), on code whose every job was green on GitHub (run 52764464508). Same commands, tests and limits. The script is a protected file: changed by the track session between two issues, not by a builder.

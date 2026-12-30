@@ -4,8 +4,8 @@
 # time a single call may take.
 #
 #   bash autobuild/steps/tblk1.sh lanes '<commands>' '<commands>' ...
-#       Starts every argument (one lane, its commands joined with &&) at the same time, waits for
-#       each by its pid, prints the whole output of every lane, exits 1 when one of them failed.
+#       Runs every argument (one lane, its commands joined with &&) to its end, one after the other,
+#       prints the whole output of every lane, exits 1 when one of them failed.
 #       Only for lanes that share no port, no browser database and no build output, and only one of
 #       which runs `node tools/verify.mjs --only ...` (each call empties .tmp/verify).
 #   bash autobuild/steps/tblk1.sh run <name> '<command>' [--new]
@@ -403,21 +403,22 @@ cancel() {
 
 case "$what" in
   lanes)
+    # One lane after the other since 30 December: main now gives the tests all CPUs but one on a
+    # session's machine, and beside a second lane 148 cases of 8,820 ran out of time that GitHub
+    # had just passed on the same code. The tests get half of the CPUs, as on GitHub; every
+    # command, test and limit is the same, and every lane runs to its end.
     idle || exit 75
+    export VITEST_MAX_WORKERS=2
     work=$(mktemp -d) || exit 1
-    pids=(); n=0
-    for lane in "$@"; do
-      ( s=$(date +%s); bash -c "$lane"; c=$?; echo "lane $((n + 1)): exit $c in $(( $(date +%s) - s )) s"; exit $c ) \
-        > "$work/$n" 2>&1 &
-      pids+=($!); n=$((n + 1))
-    done
-    [ "$n" -gt 0 ] || { echo 'lanes: no command given'; exit 2; }
     bad=0; n=0; failed=()
     for lane in "$@"; do
-      wait "${pids[$n]}" || { bad=1; failed+=("$n"); }
+      s=$(date +%s); bash -c "$lane" > "$work/$n" 2>&1; c=$?
+      echo "lane $((n + 1)): exit $c in $(( $(date +%s) - s )) s" >> "$work/$n"
+      [ $c = 0 ] || { bad=1; failed+=("$n"); }
       printf '\n===== lane %s: %s\n' "$((n + 1))" "$lane"; cat "$work/$n"
       n=$((n + 1))
     done
+    [ "$n" -gt 0 ] || { echo 'lanes: no command given'; exit 2; }
     # The end of what failed once more, last, because the gate shows the end of the output.
     for n in "${failed[@]}"; do printf '\nFAILED lane %s\n' "$((n + 1))"; tail -n 60 "$work/$n"; done
     exit $bad

@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T13:22:19Z",
   "runner": "016VpDmoc4SEMTermKBAcQhi",
   "lean": true,
-  "current": {
-    "id": "TBLK1S07",
-    "phase": "review",
-    "attempt": 1,
-    "base": "00a5a64ad4f149358885bf3855165fc502e9b320",
-    "issued": true,
-    "issued_at": "2026-12-30T10:29:47Z",
-    "idle": 0,
-    "review_try": 2,
-    "built": "9bd20ccd9c57ee75ce87229eaaa5bf840dc21bd2"
-  },
+  "current": null,
   "steps": {
     "TBLK1S01": {
       "status": "done",
@@ -65,8 +55,15 @@
       "review": "applied"
     },
     "TBLK1S07": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T16:27:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "dropped",
+      "review_changed_protected": [
+        "autobuild/steps/tblk1.sh"
+      ]
     },
     "TBLK1S08": {
       "status": "todo",
@@ -95,14 +92,5 @@
   ],
   "watchdog": "trig_016XhwkLuNmYWjPi4VNpdq7h",
   "runner_started_at": "2026-12-29T13:22:22Z",
-  "last_failure": {
-    "id": "TBLK1S07",
-    "phase": "review",
-    "attempt": 1,
-    "review_try": 1,
-    "summary": "\"bash autobuild/steps/tblk1.sh verified TBLK1S07\" exited with code 1 (twice in a row). Last output:\nthe full verify here did not end with exit 0: .tmp/tblk1/verify-TBLK1S07.log\n FAIL  |node-fresh| packages/server-admin/test/export-delete/export-delete.test.ts > tenant export and deletion > refuses to export or delete a tenant another region serves, before anything is written\n FAIL  |browser| packages/ads-wire-linkedin/test/results-generated.test.ts > no answer read holds one, whatever LinkedIn repeats\n FAIL  |node| tools/seed/platform.test.ts > seed:platform > copies FEATURES and creates the standard plan, idempotently\n FAIL  |node| tools/seed/platform.test.ts > seed:platform > leaves plan standard with exactly the eight after the default call, and no plan has staff\n FAIL  |node| packages/server-admin/test/trials/lock-order.test.ts > staff, payment events and the AI meter on one tenant > a staff change that waits for a pass of the meter holds the tenant; an extension, a saved subscription and a plan change go on after it\nverify: FAILED at \"pnpm test\"\nVERIFY-END exit 1 in 8618 s",
-    "log": "autobuild/logs/TBLK1S07.review.1.r1.log",
-    "no_report": false,
-    "at": "2026-12-30T10:29:47Z"
-  }
+  "reason": "S08 and S09: shell figure, shared run"
 }
