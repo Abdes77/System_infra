@@ -1,16 +1,17 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T00:46:59Z",
   "runner": "01Mqro97h7X2dv59y2fK62er",
   "lean": true,
   "current": {
     "id": "TADYS17",
     "phase": "build",
-    "attempt": 1,
+    "attempt": 2,
     "base": "e4ec927c4645581e40c2d635c1a64b685d84b470",
-    "issued": true,
-    "issued_at": "2026-12-29T22:09:52Z"
+    "issued": false,
+    "issued_at": "2026-12-30T03:29:39Z",
+    "idle": 0
   },
   "steps": {
     "TADYS01": {
@@ -204,7 +205,43 @@
     },
     "TADYS17": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2,
+      "merge_settled_protected": [
+        "apps/admin/src/views/tenants/overview.tsx",
+        "packages/api-contract-admin/src/contract.ts",
+        "packages/api-contract-admin/src/roles.ts",
+        "packages/api-contract-admin/test/contract.test.ts",
+        "packages/api-contract/test/contract.test.ts",
+        "packages/db/src/contract.ts",
+        "packages/db/src/platform-api.ts",
+        "packages/db/src/schema/platform.ts",
+        "packages/db/src/schema/tenant.ts",
+        "packages/db/src/tenant-tables.ts",
+        "packages/db/test/client-role.extras.json",
+        "packages/db/test/platform/staff-roles.test.ts",
+        "packages/db/test/tenant-rows.ts",
+        "packages/db/test/tenant-tables.test.ts",
+        "packages/i18n/locales/ar-XB.json",
+        "packages/i18n/locales/en.json",
+        "packages/server-admin/src/app.ts",
+        "packages/server-admin/src/audit.ts",
+        "packages/server-admin/src/procedures/delete.ts",
+        "packages/server-admin/src/procedures/index.ts",
+        "packages/server-admin/test/coverage.test.ts",
+        "packages/server-admin/test/gate/gate.test.ts",
+        "packages/server-admin/test/overrides/no-record-data.test.ts",
+        "packages/server/src/app.ts",
+        "packages/server/src/billing/events.ts",
+        "packages/server/src/jobs/index.ts",
+        "packages/server/src/notifications/kinds.ts",
+        "packages/server/src/notifications/locales/en.json",
+        "packages/server/src/testing.ts",
+        "packages/server/test/billing/support.ts",
+        "packages/server/test/isolation-inputs/platform-api.ts",
+        "packages/server/test/isolation/client-functions.test.ts",
+        "tools/checks/pins.mjs",
+        "tools/stripe-mock/server.mjs"
+      ]
     },
     "TADYS09c": {
       "status": "done",
@@ -278,8 +315,15 @@
     "TADYS16",
     "TADYS17"
   ],
-  "watchdog": "trig_01R5dgxgQGUGmZcGt8NVMF6b",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T00:47:01Z",
-  "taken_over_at": "2026-12-23T16:37:04Z",
-  "reason": "Merge current main (order of the chain session, 29 December) before the documents step"
+  "taken_over_at": "2026-12-30T03:30:14Z",
+  "last_failure": {
+    "id": "TADYS17",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/steps/TADY-contract.md; autobuild/steps/TADYS17.md; apps/admin/src/api.ts, apps/admin/src/routes/money/actions.tsx, apps/admin/src/routes/money/compare.tsx, apps/admin/src/routes/money/page.test.tsx, apps/admin/src/routes/money/queries.ts, apps/admin/src/routes/money/tenant.test.tsx, apps/admin/src/routes/money/tenant.tsx, apps/admin/src/views/tenants/overview.test.tsx, apps/admin/test/request-id.test.tsx, packages/api-contract-admin/src/advertising/funds.ts, packages/api-contract/test/contract.test.ts, packages/config/src/feature-keys.ts, packages/db/migrations/platform/4106_ads_fees.sql, packages/db/migrations/platform/4172_retained_ads.sql, packages/db/migrations/platform/4173_ads_funds_alarms.sql, packages/db/src/contract.ts, packages/db/src/platform-api.ts, packages/db/src/schema/platform.ts, packages/db/test/ads-funds-tables.test.ts, packages/db/test/ads-pace.test.ts and 81 more (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit f11abeb463baffeb907429d6d3c47edb552caf9a (git show f11abeb463baffeb907429d6d3c47edb552caf9a:<file>). Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-30T03:29:39Z"
+  }
 }
