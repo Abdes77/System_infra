@@ -296,8 +296,10 @@ describe('part 17: the procedures and the job with ids of another tenant', () =>
     quantity: number;
   }
   /** `expectedLines` of a receipt: the one place in this file that knows the form of its entries. */
-  const linesShown = ({ lines }: Order & Partial<Receipt>, quantity: number | undefined) =>
-    lines.map((id) => ({ id, quantity: String(quantity) }));
+  const linesShown = (
+    { lines, orderLines = [] }: Order & Partial<Receipt>,
+    quantity: number | undefined,
+  ) => lines.map((id, i) => ({ id, orderLineId: orderLines[i], quantity: String(quantity) }));
   /** A draft with `count` lines of ten pieces at 60.00 each. */
   async function draft(t: Tenant, count = 1, entity = entities.get(t)): Promise<Order> {
     const id = await make(t, 'order', {
@@ -449,6 +451,10 @@ describe('part 17: the procedures and the job with ids of another tenant', () =>
         ({ version, doc }) => ({
           expectedVersion: version,
           expectedLines: linesShown(doc, 1),
+        }),
+        ({ version, doc }) => ({
+          expectedVersion: version,
+          expectedLines: linesShown({ ...doc, orderLines: doc.lines }, doc.quantity),
         }),
       ],
     },

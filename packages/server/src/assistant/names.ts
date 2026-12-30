@@ -425,8 +425,9 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       const number = nameOf(at('number'), [...rowOf('purchaseOrder', order), ...days]);
       return number ?? nameOf(order?.value, days);
     },
-    // Only a line of the receipt the same call names, by what it receives of the order: a draft's
-    // line has no text of its own yet.
+    // Only a line of the receipt the same call names, by the order line named with it, which must be
+    // one of the receipt's order: a draft's line has no text of its own yet. When it receives another
+    // order line by then, the posting is refused.
     purchaseReceiptLine: async (id, beside) => {
       const types = passes('purchasing.orders.calculate') ? purchasingTypes(ctx.schema) : null;
       if (types === null) return null;
@@ -436,7 +437,7 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       if (!isUuid(receiptId) || receiptId !== String(beside.id).toLowerCase()) return null;
       const receipt = await values(types.receipt.id, receiptId);
       const orderId = receipt[columns(types.receipt).order_id ?? ''];
-      return kinds.purchaseOrderLine(String(held[fields.order_line_id ?? '']), { id: orderId });
+      return kinds.purchaseOrderLine(String(beside.orderLineId), { id: orderId });
     },
     notification: async (id) =>
       nameOf((await inPages('notifications.list', 'items', 50, id))?.title),

@@ -103,12 +103,17 @@ const TAKEN = {
 /** What `expectedLines` names of a receipt: its lines, each with its order line and its quantity. */
 const SHOWN = ['receipt', 'order_line', 'quantity'] as const;
 
+/** What a posting copies of an order line onto the receipt line (§6.2). */
+const GOODS = ['product', 'description', 'unit'] as const;
+
+/** The answer; `line`: the id of the one line of the receipt, which a refusal may name. */
 export function expectedOf(
   call: Call,
   roles: readonly RoleDef[],
   types: Types,
   facts: Facts,
   shown: Shown = 'none',
+  line = '',
 ): Expected {
   const row = (kind: Kind): ModelRow => {
     const values = kind === 'supplier' || kind === 'product' ? {} : facts[kind];
@@ -136,7 +141,7 @@ export function expectedOf(
     const hidden = hiddenOf(roles, types[kind]);
     return (
       allows(kind, 'read', null) &&
-      keys.every((key) => !types[kind].fields.some((f) => f.key === key && hidden.has(f.id)))
+      !types[kind].fields.some((f) => keys.includes(f.key) && hidden.has(f.id))
     );
   };
 
@@ -167,15 +172,24 @@ export function expectedOf(
       );
       return creates && all && reads('orderLine') ? { ok: true } : FORBIDDEN;
     }
-    case 'receipts.post':
+    case 'receipts.post': {
       if (!mayPost('receipt')) return FORBIDDEN;
+      // The caller sees the lines of the receipt, and of each the fields `keys`.
+      const seesLines = (keys: readonly string[]) =>
+        reads('receiptLine') && sees('receiptLine', keys);
       // As for the total: said before the lines are compared.
-      if (shown !== 'none' && !(reads('receiptLine') && sees('receiptLine', SHOWN))) {
-        return invalid('expectedLines', 'hidden_field');
-      }
-      // A posting takes only an order the member may read.
+      if (shown !== 'none' && !seesLines(SHOWN)) return invalid('expectedLines', 'hidden_field');
+      // A posting takes only an order the member may read, and copies only what they may see, from
+      // the order line and into the receipt line: said before the lines are compared, too.
       if (!reads('order')) return invalid('order', 'unknown_order');
+      const goods = reads('orderLine') && sees('orderLine', GOODS) && sees('receiptLine', GOODS);
+      if (!goods) {
+        // Which line it is, is told to who sees the line and what it receives.
+        const told = seesLines(['receipt', 'order_line']);
+        return invalid(told ? `lines.${line}.order_line` : 'id', 'hidden_field');
+      }
       return shown === 'wrong' ? STALE : { ok: true };
+    }
     case 'receipts.reverse':
       // §6.2 asks nothing of the order here.
       return mayPost('receipt') ? { ok: true } : FORBIDDEN;

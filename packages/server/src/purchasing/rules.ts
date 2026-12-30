@@ -230,20 +230,26 @@ export function receiptIssues(
   return issues;
 }
 
+/** A line of a receipt as a caller was shown it. */
+export interface SeenLine {
+  id: string;
+  /** The line of the order whose goods it receives. */
+  orderLineId: string;
+  quantity: string;
+}
+
 /**
- * Whether `seen` names exactly `lines`, each once and with the same quantity (`1.50` is 1.5). An id
- * may be sent in capitals.
+ * Whether `seen` names exactly `lines`, each once, for the same line of the order and with the same
+ * quantity (`1.50` is 1.5). An id may be sent in capitals.
  */
-export function sameLines(
-  seen: readonly { id: string; quantity: string }[],
-  lines: readonly ReceiptLine[],
-): boolean {
-  const quantities = new Map(seen.map((line) => [line.id.toLowerCase(), line.quantity]));
-  if (seen.length !== lines.length || quantities.size !== lines.length) return false;
-  return lines.every(({ id, quantity }) => {
-    const shown = quantities.get(id);
-    if (shown === undefined || quantity === null) return false;
-    return parseQty(shown) === parseQty(quantity);
+export function sameLines(seen: readonly SeenLine[], lines: readonly ReceiptLine[]): boolean {
+  const shown = new Map(seen.map((line) => [line.id.toLowerCase(), line]));
+  if (seen.length !== lines.length || shown.size !== lines.length) return false;
+  return lines.every(({ id, orderLineId, quantity }) => {
+    const line = shown.get(id);
+    if (line === undefined || quantity === null) return false;
+    if (line.orderLineId.toLowerCase() !== orderLineId) return false;
+    return parseQty(line.quantity) === parseQty(quantity);
   });
 }
 

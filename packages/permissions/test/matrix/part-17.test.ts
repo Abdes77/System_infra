@@ -6,7 +6,7 @@
 //   Case 2: `records.*` on closed documents, and on drafts with a value for every system field.
 //   Case 3: a tenant's configuration that touches the tables of the module.
 //   Case 4: hidden money, no half-made receipt, a command sent again; and three behaviours the reviews
-//           of T17OS04, T17OS08 and T17OS10 ask about, asserted as they stand.
+//           of T17OS04, T17OS08 and T17OS10 ask about, as they were ruled on.
 //
 // One workspace with every role published; one member (`mover`) takes the roles in turn. A document is
 // taken from a stock and put back when the call left it as it was, so a case makes only what it uses
@@ -156,11 +156,25 @@ const CALLERS = {
   'no rule on companies': { roles: [admin({ supplier: null })] },
   'no new receipts': { roles: [admin({ receipt: { create: no } })] },
   'no new receipt lines': { roles: [admin({ receiptLine: { create: no } })] },
+  'no rule on receipt lines': { roles: [admin({ receiptLine: null })] },
   'no money': { roles: [noMoney] },
   'no order total': { roles: [admin({ order: hide('order', 'net_total') })] },
   'no unit price': { roles: [admin({ orderLine: hide('orderLine', 'unit_price') })] },
   'no order line on receipt lines': {
     roles: [admin({ receiptLine: hide('receiptLine', 'order_line') })],
+  },
+  // What a posting copies, where it is taken from and where it goes.
+  'no description of order lines': {
+    roles: [admin({ orderLine: hide('orderLine', 'description') })],
+  },
+  'no unit of receipt lines': { roles: [admin({ receiptLine: hide('receiptLine', 'unit') })] },
+  'no product of order lines, no order line on receipt lines': {
+    roles: [
+      admin({
+        orderLine: hide('orderLine', 'product'),
+        receiptLine: hide('receiptLine', 'order_line'),
+      }),
+    ],
   },
   'no received quantity': { roles: [admin({ receiptLine: hide('receiptLine', 'quantity') })] },
   // The lines of the receipts here stand at position 2; a line taken over from an order at 1.
@@ -186,6 +200,9 @@ const HIDES = {
   // Of the lines of an order this one reads those named `Paper`, and of a receipt all.
   'order lines but Paper': admin({
     orderLine: { read: where('orderLine', 'description', 'Paper') },
+  }),
+  'what a receipt line says': admin({
+    receiptLine: hide('receiptLine', 'description', 'product', 'unit'),
   }),
   'what an order line says': admin({
     orderLine: hide('orderLine', 'description', 'product', 'unit'),
@@ -273,7 +290,9 @@ interface Doc {
 /** A document that is nowhere. */
 const nothing = (): Doc => ({ id: newId(), line: newId(), orderLine: newId() });
 /** `expectedLines` of a receipt here: the one place that knows the form of its entries. */
-const linesShown = ({ line }: Doc, quantity: string) => [{ id: line, quantity }];
+const linesShown = ({ line, orderLine }: Doc, quantity: string) => [
+  { id: line, orderLineId: orderLine, quantity },
+];
 const stock = new Map<string, Doc[]>();
 const makers: Record<State, (which: Which) => Promise<Doc>> = {
   draft: async (which) => {
@@ -370,8 +389,8 @@ const factsOf = (which: Which): Facts => ({
 // ---------- case 1 ----------
 
 describe('part 17 K2: the seven procedures', () => {
-  const wants = (caller: Caller, call: Call, which: Which, shown: Shown = 'none') =>
-    expectedOf(call, rolesOf(caller), w.types, factsOf(which), shown);
+  const wants = (caller: Caller, call: Call, which: Which, shown: Shown = 'none', line = '') =>
+    expectedOf(call, rolesOf(caller), w.types, factsOf(which), shown, line);
 
   // The model itself, against the words of design 4.6 and of the brief: a slip in it that agreed
   // with a slip of the code would show here.
@@ -409,7 +428,7 @@ describe('part 17 K2: the seven procedures', () => {
       const told = new Map<Shown, Res>();
       let answer: Res | null = null;
       for (const shown of NAMED[call] ?? (['none'] as const)) {
-        const want = wants(caller, call, which, shown);
+        const want = wants(caller, call, which, shown, doc.line);
         if (want.ok) {
           // What was refused before it left nothing.
           expect(await leftIn(tenantId), `${which} ${shown}`).toEqual(before);
@@ -951,7 +970,7 @@ describe('part 17 K2: what a caller is not told, and what they do not make', () 
     },
   );
 
-  // ---------- what the reviews ask about: as it stands ----------
+  // ---------- what the reviews ask about ----------
 
   /** A placed order of ten with a posted receipt of six of them. */
   async function receivedOrder() {
@@ -994,53 +1013,67 @@ describe('part 17 K2: what a caller is not told, and what they do not make', () 
     expect([line?.received_quantity, line?.open_quantity].map(Number)).toEqual([0, 10]);
   });
 
-  // Review of T17OS10, N3. §6.2 lets a posting copy the product, the description and the unit of the
-  // order line onto the receipt line, which has rules of its own. So a member who may post a receipt
-  // and read its lines reads there what their rules keep from them on the order line. §3.7 says that a
-  // reference tells nothing of its target but the id, and `receipts.fromOrder` refuses such a member
-  // (FORBIDDEN). REPORTED as a suspected leak (autobuild/reports/T17OS14.md); until it is ruled on,
-  // this case says what happens. When it is repaired, the values after the posting change here.
-  it.each(['order lines but Paper', 'what an order line says'] as const)(
-    'part 17 K2 case 4: posting copies what an order line says onto the receipt line, also for who may not read it there (%s)',
-    async (holder) => {
+  // Review of T17OS10, N3, repaired there. §6.2: a posting copies only of order lines, and into fields,
+  // the member may see; else `hidden_field` at the line, before anything is compared. A line that
+  // names no line of the order, and a line they do see beside a hidden one: receipts.test.ts, "a line
+  // of the order a rule keeps from the caller" and the case after it.
+  it.each([
+    ['order lines but Paper', 'one'],
+    ['what an order line says', 'both'],
+    ['what a receipt line says', 'both'],
+  ] as const)(
+    'part 17 K2 case 4: a posting copies no goods the caller may not see (%s): hidden_field at %s of two lines, and nothing is received',
+    async (holder, which) => {
       const text = `k2 secret ${newId()}`;
       const { id, lines } = await to.order({}, [
+        {},
         { description: text, product: w.products[1], unit: 'HUR' },
       ]);
       await place(w.admin, id);
-      const receipt = await to.receipt(id, [[lines[0] as string, 1]]);
-      const line = receipt.lines[0] as string;
+      const receipt = await to.receipt(
+        id,
+        lines.map((line): [string, number] => [line, 1]),
+      );
+      const named = which === 'one' ? receipt.lines.slice(1) : receipt.lines;
+      const want = named.map((line) => `lines.${line}.order_line hidden_field`).sort();
+      const shownAs = (quantity: string) =>
+        receipt.lines.flatMap((line, i) =>
+          linesShown({ id: receipt.id, line, orderLine: lines[i] as string }, quantity),
+        );
+
       await hold(holder);
-      // Making a receipt copies the quantity, and no words: it refuses for a line that is hidden.
+      const before = await leftIn(tenantId);
+      // Whether the lines they send are the right ones is not told either.
+      for (const sent of [{}, { expectedLines: shownAs('1') }, { expectedLines: shownAs('2') }]) {
+        const input = { id: receipt.id, expectedVersion: 1, commandId: newId(), ...sent };
+        const answer = await byMember('purchasing.receipts.post', input);
+        expect(answer).toMatchObject({ status: 422, data: { code: 'VALIDATION' } });
+        const { issues } = (answer.data as { data: { issues: { path: string; code: string }[] } })
+          .data;
+        expect(issues.map(({ path, code }) => `${path} ${code}`).sort()).toEqual(want);
+        for (const secret of [text, w.products[1]]) {
+          expect(JSON.stringify(answer)).not.toContain(secret);
+        }
+      }
+      expect(await leftIn(tenantId)).toEqual(before);
+      expect(await storedReceipts(tenantId, id)).toMatchObject([
+        { header: { status: 'draft' }, lines: [{ description: null }, { description: null }] },
+      ]);
+
+      // Making a receipt copies the quantity, and no goods: it refuses for a line that is hidden.
       const fromOrder = { orderId: id, commandId: newId() };
       const drafted = await byMember('purchasing.receipts.fromOrder', fromOrder);
       expect(drafted.status).toBe(holder === 'order lines but Paper' ? 403 : 200);
-
-      const seen = JSON.stringify(await get('orderLine', lines[0] as string));
-      const before = JSON.stringify(await get('receiptLine', line));
-      const input = { id: receipt.id, expectedVersion: 1, commandId: newId() };
-      const answer = JSON.stringify(await done(byMember('purchasing.receipts.post', input)));
-      for (const secret of [text, w.products[1]]) {
-        expect(seen, 'the order line').not.toContain(secret);
-        expect(before, 'the receipt line before').not.toContain(secret);
-        expect(answer, 'the answer of the posting').not.toContain(secret);
-      }
-      expect(await done(get('receiptLine', line))).toMatchObject({
-        values: {
-          [field('receiptLine', 'description')]: text,
-          [field('receiptLine', 'product')]: w.products[1],
-          [field('receiptLine', 'unit')]: 'HUR',
-        },
-      });
+      // The control: who may see all of it posts it.
+      await postDraft(w.admin, receipt.id);
     },
   );
 
   // Reviews of T17OS08 (N1) and T17OS10 (N8). §6.2: a refusal that rests on a hidden value says only
   // `hidden_field`. A wrong version is told after the state was judged, so for who may not see
   // `status` the two answers differ, and with them a caller learns of any document they may post
-  // whether it is a draft, without changing it. REPORTED as a suspected leak of that one bit
-  // (autobuild/reports/T17OS14.md); as it stands. Judged before the state, a wrong version would be one
-  // answer for both.
+  // whether it is a draft, without changing it. That one bit is accepted, as it is for invoices
+  // (docs/DECISIONS.md, T17OS14); the case holds it where it is.
   it('part 17 K2 case 4: a wrong version tells who may not see the state whether a document is a draft', async () => {
     const STALE = {
       ok: false,

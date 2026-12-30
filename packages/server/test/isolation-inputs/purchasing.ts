@@ -31,16 +31,18 @@ let toCancel = NONE;
 /** The placed order `prepare` made to receive, and the receipts it made to post and to reverse. */
 let toReceive = NONE;
 interface SpareReceipt {
-  /** The receipt and the line of A it stands in for. */
-  of: { receipt: string; line: string };
+  /** The receipt, its line and the order line of A it stands in for. */
+  of: { receipt: string; line: string; orderLine: string };
   id: string;
   line: string;
+  orderLine: string;
   quantity: string;
 }
 const NO_RECEIPT: SpareReceipt = {
-  of: { receipt: '', line: '' },
+  of: { receipt: '', line: '', orderLine: '' },
   id: '',
   line: '',
+  orderLine: '',
   quantity: '3',
 };
 let toPost = NO_RECEIPT;
@@ -122,7 +124,7 @@ async function placedLike(call: PrepareCall, t: TenantIds): Promise<Spare> {
 
 /** A receipt of an order of its own, as the product makes one: version 1 of a draft, dated today. */
 async function receiptLike(call: PrepareCall, t: TenantIds): Promise<SpareReceipt> {
-  const { order } = await placedLike(call, t);
+  const { order, line: orderLine } = await placedLike(call, t);
   const { id } = await answered<{ id: string }>(call, 'purchasing.receipts.fromOrder', {
     orderId: order,
     commandId: newId(),
@@ -140,18 +142,23 @@ async function receiptLike(call: PrepareCall, t: TenantIds): Promise<SpareReceip
   const [line] = rows;
   if (line === undefined) throw new Error('the receipt has no line');
   return {
-    of: { receipt: t.purchaseReceiptId, line: t.purchaseReceiptLineId },
+    of: {
+      receipt: t.purchaseReceiptId,
+      line: t.purchaseReceiptLineId,
+      orderLine: t.purchaseOrderLineId,
+    },
     id,
     line: line.id,
+    orderLine,
     quantity: String(line.values[field('quantity')]),
   };
 }
 /** As a screen does: the lines shown are the ones that are sent. */
-const post = (id: string, line: string, quantity: string) => ({
+const post = ({ id, line, orderLine, quantity }: Omit<SpareReceipt, 'of'>) => ({
   id,
   expectedVersion: 1,
   commandId: newId(),
-  expectedLines: [{ id: line, quantity }],
+  expectedLines: [{ id: line, orderLineId: orderLine, quantity }],
 });
 
 export const procedures: ProcedureInputs = {
@@ -196,25 +203,32 @@ export const procedures: ProcedureInputs = {
     swapRefusal: { purchaseOrderId: 404 },
   },
   'purchasing.receipts.post': {
-    input: (t) => post(receiptIn(t, toPost), receiptLineIn(t, toPost), toPost.quantity),
+    input: (t) =>
+      post({
+        id: receiptIn(t, toPost),
+        line: receiptLineIn(t, toPost),
+        orderLine:
+          t.purchaseOrderLineId === toPost.of.orderLine ? toPost.orderLine : t.purchaseOrderLineId,
+        quantity: toPost.quantity,
+      }),
     swap: {
       purchaseReceiptId: 'purchaseReceiptId',
       purchaseReceiptLineId: 'purchaseReceiptLineId',
+      purchaseOrderLineId: 'purchaseOrderLineId',
     },
     prepare: async (call, t) => {
       toPost = await receiptLike(call, t);
     },
-    // For the line of B: the lines are compared only for a receipt of A that could be posted.
+    // For the lines of B: they are compared only for a receipt of A that could be posted.
     prepareSwapped: true,
-    swapRefusal: { purchaseReceiptId: 404, purchaseReceiptLineId: 409 },
+    swapRefusal: { purchaseReceiptId: 404, purchaseReceiptLineId: 409, purchaseOrderLineId: 409 },
   },
   'purchasing.receipts.reverse': {
     input: (t) => ({ id: receiptIn(t, toReverse), commandId: newId() }),
     swap: { purchaseReceiptId: 'purchaseReceiptId' },
     prepare: async (call, t) => {
       toReverse = await receiptLike(call, t);
-      const { id, line, quantity } = toReverse;
-      await answered(call, 'purchasing.receipts.post', post(id, line, quantity));
+      await answered(call, 'purchasing.receipts.post', post(toReverse));
     },
     swapRefusal: { purchaseReceiptId: 404 },
   },
