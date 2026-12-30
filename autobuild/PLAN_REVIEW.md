@@ -454,6 +454,15 @@ required changed, no check became weaker but where point 2 says how a full run i
 8. **Fable**: two of the three reviews ("Fable" above). The second hold is over.
 9. **Skips**: the merge brought none into a folder a gate runs; `KNOWN_SKIPS` and its hash stay. The commit trailer in `plan.json` names the session that builds now.
 
+## Round thirteen (30 December 2026, chain A, after the fifth merge of `main` 79c123d8e as `1853c52e2`)
+
+The briefs of the open steps (`S19` to `S36`) follow the merged tree, "Plan changes needed" of `reports/TS10BS18.md` and its review, and `reports/TS10B.merge5.md`.
+Nothing required is dropped and no check is looser; 44 steps as before.
+`S20` to `S30` and `S33a`: how a test on record rows names its table, so that `pnpm test:moved` stays green. `S26`, `S27`, `S30`: a type of their own in the isolation world, never the shared one, which
+is `moved` already in such a run. `S26`, `S27`: the account stays `records`, not `settles`; loops go by region. `S19`: the region guard beside the prologue. `S30`: two titles more in brief and check
+(columns beside `extra`; generated queries against the scan), from "Left as it is" of the review. `S32`, `S32a`: the measured times. `S33a`: the merges since this one. All: each step needs one green full verify (board order 1031);
+GitHub's green run on the draft pull request counts, so no step makes one itself.
+
 ## Warnings `ab.mjs validate` still gives
 
 - "the last step should be kind accept": the documents (S36) come last, because they quote the readings of the acceptance run (S35); S36 changes no code and its gate proves it.

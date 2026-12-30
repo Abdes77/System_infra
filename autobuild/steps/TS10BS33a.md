@@ -1,6 +1,6 @@
 # TS10BS33a · staff prepare, confirm, cancel and retry a move through their procedures, and the jobs answer
 
-**When:** after the fourth merge of `main` (`bb55015c0`, `autobuild/reports/TS10B.merge4.md`): TS10A and TS10S are in this
+**When:** after the fifth merge of `main` (`1853c52e2b`, `autobuild/reports/TS10B.merge5.md`): TS10A and TS10S are in this
 branch. If `autobuild/archive/TS10A` or `autobuild/archive/TS10S` is missing, change nothing and report `STATUS: BLOCKED`.
 Migrations 3300, 3301 and 3310 never change.
 
@@ -13,8 +13,9 @@ back before it began. What the merge brought is checked against this track's rul
 ## Gate note (`docs/DECISIONS.md`, "TS10B plan, 29 December 2026")
 
 The gate runs this step's own checks, `node tools/verify.mjs --only typecheck`, `lint` and `check`, and the complete test
-suites of every package this step changed, with the isolation suites. No step makes a full `pnpm verify` (5,392 s here on
-29 December): TS10BS35 does, once. Last, when all else under "Done when" passes, run
+suites of every package this step changed, with the isolation suites. You make no full `pnpm verify` (5,392 s here
+on 29 December); TS10BS35 does. Each step still needs one green full run on its commit (board order 1031): the session sees to
+it, and GitHub's green run on the track's own draft pull request counts. Last, when all else under "Done when" passes, run
 
     node autobuild/steps/ts10b-suites.mjs TS10BS33a
 
@@ -56,7 +57,7 @@ something runs this step's tests and the three `--only` commands; the gate then 
 
 **First: what the merges brought.** TS10S came with the fourth merge (`bb55015c0`), which `autobuild/reports/TS10B.merge4.md`
 deals with: its list of new readers and writers was given to the steps before this one. Go through that list once and say per
-line where it was done. Then every merge since (`git log --first-parent --merges --oneline bb55015c0..HEAD`): the difference is
+line where it was done. Do the same with the list of the fifth merge (`1853c52e2b`, `autobuild/reports/TS10B.merge5.md`). Then every merge since (`git log --first-parent --merges --oneline 1853c52e2b..HEAD`): the difference is
 `git diff <merge>^1 <merge>`; without one, say so. `ls packages/db/migrations/*/33*` shows 3300, 3301, 3302 and 3310;
 `pnpm install`, `pnpm db:migrate`, `--target test` and
 `--target moved --no-generated` exit 0. Then look in the difference the merge brought for: a new caller that writes
@@ -74,6 +75,13 @@ tenant with a json type of 30,000 records seeded with one `insert ... select`; `
 only staff start a move; the other cases use small types with `TYPE_MOVE_STAFF_MIN` lowered; the file stays under 120
 s. The procedures are called through the staff app as `owner`, but for the case about `support`. The jobs run as
 `TS10BS29` runs them; a function its support file has and this one needs is used the same way, not changed.
+
+**Tests on record rows also run in `pnpm test:moved`** (TS10BS18; `docs/HOWTO.md`), where the sample json type of every test
+tenant is in a generated table already. A test that names a record table takes it from `testRecordTable(typeId)` or
+`recordTablesOf(db, typeId)`, a value from `testFieldText`, the json column from `testJsonColumn`; a test about the record index or
+the shared table itself makes its tenant with `placement: 'shared'`, one line of comment saying why. A new file that lists the tables
+of schema `tenant` leaves out those of other files (`OWN_TABLES` of `packages/server/test/isolation/own-tables.ts`). Many rows at once:
+`insertRawRecords`, which follows the placement too.
 
 **The database of these tests.** A test that plans, makes or moves a generated table runs on the local target `moved`,
 never on `test`: the frozen catalog tests read every table there, and a row with `ddl_pending` left in `erp_test`

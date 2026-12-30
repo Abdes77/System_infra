@@ -12,8 +12,9 @@ times. No time limit is raised, no case is dropped and no check is loosened.
 ## Gate note (`docs/DECISIONS.md`, "TS10B plan, 29 December 2026")
 
 The gate runs this step's own checks, `node tools/verify.mjs --only typecheck`, `lint` and `check`, and the complete test
-suites of every package this step changed, with the isolation suites. No step makes a full `pnpm verify` (5,392 s here on
-29 December): TS10BS35 does, once. Last, when all else under "Done when" passes, run
+suites of every package this step changed, with the isolation suites. You make no full `pnpm verify` (5,392 s here
+on 29 December); TS10BS35 does. Each step still needs one green full run on its commit (board order 1031): the session sees to
+it, and GitHub's green run on the track's own draft pull request counts. Last, when all else under "Done when" passes, run
 
     node autobuild/steps/ts10b-suites.mjs TS10BS32a
 
@@ -56,7 +57,7 @@ something runs this step's tests and the three `--only` commands; the gate then 
 Nothing beside a measurement; one command after the other, the long ones in the background. First `pg_ctlcluster 16 main start` and
 `su postgres -c "vacuumdb --full --analyze -q -d erp_test"`.
 
-1. **This track, before.** `K4_STEP=TS10BS32a pnpm accept:run --only test:legacy,kpi:k1,kpi:k2,kpi:k4`. A suite that was stopped at its
+1. **This track, before** (`test:legacy` took 669 s here on 29 December: TS10BS18)**.** `K4_STEP=TS10BS32a pnpm accept:run --only test:legacy,kpi:k1,kpi:k2,kpi:k4`. A suite that was stopped at its
    limit: its own command (`pnpm test:legacy`, `pnpm kpi:k1 --gate`, ...) once to its end. A failing test is not a matter of time:
    repair it when it is this track's.
 2. **`main`**, for each suite that did not end inside its limit: the same command, to its end, in a copy of the merged `main` (`git

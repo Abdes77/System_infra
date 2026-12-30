@@ -1,6 +1,6 @@
 # TS10BS28b · the records of a moved type that stay deleted after a restore
 
-**When:** after the fourth merge of `main` (`bb55015c0`, `autobuild/reports/TS10B.merge4.md`): TS10A and TS10S are in this
+**When:** after the fifth merge of `main` (`1853c52e2b`, `autobuild/reports/TS10B.merge5.md`): TS10A and TS10S are in this
 branch. If `autobuild/archive/TS10A` or `autobuild/archive/TS10S` is missing, change nothing and report `STATUS: BLOCKED`.
 Migrations 3300, 3301 and 3310 never change.
 
@@ -14,8 +14,9 @@ deletion in a moved type would come back unasked, and the write on a row left be
 ## Gate note (`docs/DECISIONS.md`, "TS10B plan, 29 December 2026")
 
 The gate runs this step's own checks, `node tools/verify.mjs --only typecheck`, `lint` and `check`, and the complete test
-suites of every package this step changed, with the isolation suites. No step makes a full `pnpm verify` (5,392 s here on
-29 December): TS10BS35 does, once. Last, when all else under "Done when" passes, run
+suites of every package this step changed, with the isolation suites. You make no full `pnpm verify` (5,392 s here
+on 29 December); TS10BS35 does. Each step still needs one green full run on its commit (board order 1031): the session sees to
+it, and GitHub's green run on the track's own draft pull request counts. Last, when all else under "Done when" passes, run
 
     node autobuild/steps/ts10b-suites.mjs TS10BS28b
 
@@ -76,6 +77,13 @@ live in its own table"; "a record of a moved type deleted after the preview stay
 rule is followed from a moved type to an ordinary one and back"; "a file taken off a live record of a moved type is named, one
 of its deleted record is not"; "the rows a move left behind are neither counted nor written"; "the preview of a moved type is
 resumed after a stop between two tables".
+
+**Tests on record rows also run in `pnpm test:moved`** (TS10BS18; `docs/HOWTO.md`), where the sample json type of every test
+tenant is in a generated table already. A test that names a record table takes it from `testRecordTable(typeId)` or
+`recordTablesOf(db, typeId)`, a value from `testFieldText`, the json column from `testJsonColumn`; a test about the record index or
+the shared table itself makes its tenant with `placement: 'shared'`, one line of comment saying why. A new file that lists the tables
+of schema `tenant` leaves out those of other files (`OWN_TABLES` of `packages/server/test/isolation/own-tables.ts`). Many rows at once:
+`insertRawRecords`, which follows the placement too.
 
 ## Done when
 
