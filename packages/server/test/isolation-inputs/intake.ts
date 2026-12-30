@@ -69,6 +69,16 @@ const proposed = async (call: PrepareCall, t: TenantIds): Promise<void> => {
   );
 };
 
+/** The same with its one item left out: it needs nothing published, so it can be settled. */
+const leftOut = async (call: PrepareCall, t: TenantIds): Promise<void> => {
+  await proposed(call, t);
+  await asTableOwner(
+    t.tenantId,
+    `update tenant.intake_setup set items = jsonb_set(items, '{0,choice}', '"leave"') where project_id = $1::uuid`,
+    [t.intakeProjectId],
+  );
+};
+
 const PROJECT = { intakeProjectId: 'intakeProjectId' } as const;
 const RUN = { ...PROJECT, intakeRunId: 'intakeRunId' } as const;
 
@@ -170,6 +180,13 @@ export const procedures: ProcedureInputs = {
       PROJECT,
     ),
     prepare: proposed,
+  },
+  'intake.setup.settle': {
+    ...entry(
+      (t) => ({ projectId: t.intakeProjectId, expectedRevision: t.intakeProjectId }),
+      PROJECT,
+    ),
+    prepare: leftOut,
   },
   // Last: it leaves the project on its way out.
   'intake.projects.remove': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),

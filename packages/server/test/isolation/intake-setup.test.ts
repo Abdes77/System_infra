@@ -19,9 +19,7 @@ import { cases as settle } from './intake-setup-cases/settle.ts';
 import type { Cases, SetupWorld } from './intake-setup-cases/support.ts';
 import { createWorld, leaksOf, seedIntake } from './world.ts';
 
-/** The files whose procedures are built. The step that builds one puts its cases here. */
-const BUILT: Cases[] = [propose, save, ops];
-const ALL: Cases[] = [propose, save, ops, settle];
+const BUILT: Cases[] = [propose, save, ops, settle];
 
 let world: SetupWorld;
 
@@ -76,6 +74,6 @@ describe("the world's set-up", () => {
   });
 });
 
-for (const cases of process.env.INTAKE_SETUP_CASES === 'all' ? ALL : BUILT) {
+for (const cases of BUILT) {
   describe('attack cases', () => cases(() => world));
 }

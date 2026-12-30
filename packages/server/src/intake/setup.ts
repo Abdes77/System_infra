@@ -11,6 +11,7 @@ import {
   type ConfigObject,
   configLimitsOf,
   type DraftOp,
+  effectiveConfig,
   type FeatureKey,
   GRANT_KEYS,
   type GrantKey,
@@ -19,7 +20,16 @@ import {
   type LiveObject,
   materialize,
 } from '@erp/config';
-import { type DraftView, getDraft, type LoadedConfig, loadConfigInput } from '@erp/config/server';
+import {
+  type DraftView,
+  getDraft,
+  type LoadedConfig,
+  layersOf,
+  listVersions,
+  loadConfigInput,
+  readVersionDoc,
+  type VersionInfo,
+} from '@erp/config/server';
 import { commitChange, type JsonObject, type TenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { IntakePlan } from '@erp/intake';
@@ -27,7 +37,6 @@ import { CONFIG_GRANT_KEYS } from '@erp/permissions';
 import { QueryLimitError } from '@erp/records';
 import { readFile } from '../adapters/files.ts';
 import {
-  proposeSetup,
   reviseSetup,
   type SetupItem,
   type SetupOps,
@@ -35,6 +44,7 @@ import {
   setupOps,
   type TemplateHints,
   type Wishes,
+  wishKeys,
 } from '../intake-setup/index.ts';
 import { wantedLook } from '../intake-setup/match.ts';
 import { cleanLabel } from '../intake-setup/names.ts';
@@ -43,7 +53,8 @@ import { localeOf } from '../procedures/approvals.ts';
 import { policyOf } from '../procedures/csv-import.ts';
 import { readOnlyPreview } from '../procedures/preview-guard.ts';
 import { publishedConfig } from '../role-access.ts';
-import { needsOf } from './plan.ts';
+import { checkPlan, needsOf } from './plan.ts';
+import { lacksAll, madeBy, notPublished, settledPlan } from './setup-settle.ts';
 import { placesOf, type SourceInfoPage, wishesOf, withLook } from './setup-wishes.ts';
 import {
   activeRunOf,
@@ -54,6 +65,7 @@ import {
   ownProjectForUpdate,
   projectChanged,
   refusePlanChange,
+  savePlan,
   touch,
 } from './store.ts';
 import { targetsFor } from './targets.ts';
@@ -72,12 +84,14 @@ type SetupRow = {
   counts: { more?: number; passedOver?: number };
   planVersion: number;
 };
+/** With the moment it was last written. */
+type StoredSetup = SetupRow & { updatedAt: Date };
 
-const readSetup = async (db: TenantDb, projectId: string): Promise<SetupRow | null> => {
+const readSetup = async (db: TenantDb, projectId: string): Promise<StoredSetup | null> => {
   const [row] = await db.read((tx) =>
-    tx.query<SetupRow>(
+    tx.query<StoredSetup>(
       `select revision::text as revision, state, wishes, items, chosen, counts,
-              plan_version as "planVersion"
+              plan_version as "planVersion", updated_at as "updatedAt"
          from tenant.intake_setup where tenant_id = $1::uuid and project_id = $2::uuid`,
       [tx.tenantId, projectId],
     ),
@@ -242,19 +256,17 @@ async function proposalOf(
     language: await languageFor(t),
     ...(was && { before: was.wishes, kept: keptOf(was.items, new Set(was.chosen)) }),
   });
-  const items = was
-    ? reviseSetup(
-        withoutLostOptions(was.items, seen),
-        wishes,
-        seen,
-        hints,
-        newId,
-        new Set(was.chosen),
-      )
-    : proposeSetup(wishes, seen, hints, newId);
+  const { items, wishes: matched } = matchedFor(t, {
+    plan,
+    wishes,
+    items: was ? withoutLostOptions(was.items, seen) : [],
+    chosen: new Set(was?.chosen),
+    seen,
+    hints,
+  });
   const chosen = was ? stillChosen(was, items) : new Set<string>();
   return {
-    wishes,
+    wishes: matched,
     items: await firstWhereEmpty(t, seen, items, chosen),
     chosen: [...chosen],
     counts: { more, passedOver },
@@ -423,21 +435,27 @@ function withChoice(item: SetupItem, set: SetupChoice, mayCreate: boolean): Setu
 
 /**
  * Tells of a mapped field whether another column of one of its tables fills it too, which a plan may not
- * have (D25). Of two that this save maps to one field, that is the second.
+ * have (D25). Of two it is the later one: what makes its own field comes first, then what the person chose
+ * before (`chosen`), the rest in its order, and last the choices of this save, as they stand there.
  */
 function takenIn(
   plan: IntakePlan,
   { wishes, items }: Pick<SetupRow, 'wishes' | 'items'>,
   seen: readonly LiveObject[],
+  chosen: ReadonlySet<string>,
   choices: readonly SetupChoice[],
 ): (key: string) => boolean {
   const fieldOf = new Map<string, string | undefined>();
-  for (const { key, kind, choice, mapTo, objectId } of items) {
-    if (kind === 'field' && choice !== 'leave')
-      fieldOf.set(key, choice === 'map' ? mapTo : objectId);
+  const turns = new Map<string, number>();
+  for (const [i, { key, kind, choice, mapTo, objectId }] of items.entries()) {
+    if (kind !== 'field' || choice === 'leave') continue;
+    fieldOf.set(key, choice === 'map' ? mapTo : objectId);
+    if (choice === 'map') turns.set(key, chosen.has(key) ? i - items.length : i);
   }
-  const mapped = new Map(choices.flatMap((c, n) => (c.choice === 'map' ? [[c.key, n]] : [])));
-  const turnOf = (key: string): number => mapped.get(key) ?? -1;
+  for (const [n, { key, choice }] of choices.entries()) {
+    if (choice === 'map') turns.set(key, items.length + n);
+  }
+  const turnOf = (key: string): number => turns.get(key) ?? Number.NEGATIVE_INFINITY;
   const typeIds = new Map(seen.flatMap((o) => (o.kind === 'record_type' ? [[o.key, o.id]] : [])));
   const live = new Map(
     seen.flatMap((o) => (o.kind === 'field' ? [[`${o.body.typeId} ${o.key}`, o.id]] : [])),
@@ -464,6 +482,79 @@ function takenIn(
   };
 }
 
+type Matched = Pick<SetupRow, 'wishes' | 'items'>;
+
+/**
+ * The wishes without a target the person may not read, as one that is none: `targetsFor` tells of no
+ * reference to such a type, so a plan with one could be published and then never settled.
+ */
+function withoutUnreadable(t: TenantContext, { wishes, items }: Matched): Wishes {
+  const keys = wishKeys(wishes).types;
+  const byKey = new Map(items.map((item) => [item.key, item]));
+  const isUnreadable = (ref: Wishes['fields'][number]['target']): boolean => {
+    if (ref === undefined) return false;
+    if ('typeId' in ref) return policyOf(t.policy, ref.typeId)?.read.allow !== true;
+    const item = byKey.get(keys[wishes.types.findIndex(({ key }) => key === ref.newType)] ?? '');
+    if (item?.choice !== 'map' || item.mapTo === undefined) return false;
+    // What another item makes is no type of the policy yet; its maker will read it.
+    if (items.some(({ choice, objectId }) => choice === 'create' && objectId === item.mapTo)) {
+      return false;
+    }
+    return policyOf(t.policy, item.mapTo)?.read.allow !== true;
+  };
+  const lost = new Set(wishes.fields.filter(({ target }) => isUnreadable(target)));
+  if (lost.size === 0) return wishes;
+  const fields = wishes.fields.map((wish) => {
+    if (!lost.has(wish)) return wish;
+    const { target: _, ...rest } = wish;
+    return rest;
+  });
+  return { ...wishes, fields };
+}
+
+/**
+ * The items for the wishes, such that the plan can be settled with them. The matching does not know what
+ * else a table fills: an item whose field another column of its table fills too (`takenIn`) gets a field of
+ * its own, and then all is matched again. It ends, for each time one more item has its own.
+ */
+function matchedFor(
+  t: TenantContext,
+  input: Matched & {
+    plan: IntakePlan;
+    chosen: ReadonlySet<string>;
+    /** The choices of a save: what cannot be is refused, not put right. */
+    choices?: readonly SetupChoice[];
+    seen: LiveObject[];
+    hints: TemplateHints;
+  },
+): Matched {
+  const { plan, chosen, choices = [], seen, hints } = input;
+  const had = new Map(input.items.map((item) => [item.key, item]));
+  const given = new Set(choices.map(({ key }) => key));
+  const own = new Set<string>();
+  let { items, wishes } = input;
+  for (;;) {
+    items = reviseSetup(items, wishes, seen, hints, newId, new Set([...chosen, ...own]));
+    const readable = withoutUnreadable(t, { wishes, items });
+    const isTaken = takenIn(plan, { wishes, items }, seen, chosen, choices);
+    const taken = items.filter(
+      ({ key, kind, choice }) =>
+        kind === 'field' && choice === 'map' && !given.has(key) && isTaken(key),
+    );
+    if (readable === wishes && taken.length === 0) return { items, wishes };
+    wishes = readable;
+    for (const { key } of taken) own.add(key);
+    items = items.map((item) => {
+      if (!own.has(item.key) || item.choice === 'create') return item;
+      const was = had.get(item.key);
+      // The ids of its options stay those of its own field, never those of the field it gives up.
+      if (was?.choice === 'create') return was;
+      const { mapTo: _mapTo, order: _order, optionIds: _ids, ...rest } = item;
+      return { ...rest, choice: 'create' };
+    });
+  }
+}
+
 /** What `setupOps` says of an item whose target is none. */
 const NO_TARGET: ReadonlySet<string | undefined> = new Set([
   'not_fitting',
@@ -484,7 +575,7 @@ function refuseUnfit(
   const now = new Map(made.items.map((item) => [item.key, item]));
   const { problems } = setupOps(made.items, made.wishes, seen);
   const codes = new Map<string, string>(problems.map(({ key, code }) => [key, code]));
-  const isTaken = takenIn(plan, made, seen, choices);
+  const isTaken = takenIn(plan, made, seen, new Set(), choices);
   const issues = choices.flatMap(({ key, choice, mapTo }, n) => {
     const item = now.get(key);
     if (choice === 'leave' || item === undefined) return [];
@@ -536,8 +627,16 @@ async function savedOf(
       ? { wishes: was.wishes, more: 0 }
       : withLook(was.wishes, look, keptOf(items, chosen));
   if (fit === null) return refuse('look', 'too_many');
-  const { wishes, more } = fit;
-  const revised = reviseSetup(items, wishes, seen, hints, newId, chosen);
+  const { more } = fit;
+  const { items: revised, wishes } = matchedFor(t, {
+    plan,
+    wishes: fit.wishes,
+    items,
+    chosen,
+    choices,
+    seen,
+    hints,
+  });
   refuseUnfit(plan, { wishes, items: revised }, seen, choices);
   const still = stillChosen({ items, chosen: [...chosen] }, revised);
   return {
@@ -780,4 +879,123 @@ export async function opsOf(t: TenantContext, projectId: string, expectedRevisio
       : { state: 'draft_open' as const, own };
   }
   throw new IntakeConflictError('version');
+}
+
+// ---------- settling ----------
+
+/** The version of the plan, when the set-up is settled for the plan as it is. */
+async function settledVersion(t: TenantContext, projectId: string): Promise<number | null> {
+  const { id, planVersion } = await ownProject(t.db, t.user.id, projectId);
+  const row = await readSetup(t.db, id);
+  return row?.state === 'settled' && row.planVersion === planVersion ? planVersion : null;
+}
+
+/** All objects of a version of the configuration; none when it is not there. */
+async function objectsOf(db: TenantDb, info: VersionInfo | undefined): Promise<LiveObject[]> {
+  if (info === undefined) return [];
+  const doc = await db.read((tx) => readVersionDoc(tx, info.version));
+  if (doc === null) return [];
+  return effectiveConfig({ layers: await layersOf(info.pins), doc }).objects;
+}
+
+/**
+ * What the round made, and the version to go back to: the one just before `published`, if it has nothing
+ * of it (D13). What is new is told by the version that was published when the items were last written.
+ */
+async function roundOf(db: TenantDb, row: StoredSetup, published: number | undefined) {
+  const earlier = (await listVersions(db))
+    .filter(({ version }) => published !== undefined && version <= published)
+    .sort((a, b) => b.version - a.version);
+  const matched = earlier.find(({ createdAt }) => new Date(createdAt) <= row.updatedAt);
+  const last = earlier.find(({ version }) => version !== published);
+  const live = await objectsOf(db, last);
+  const made = madeBy(row, matched === last ? live : await objectsOf(db, matched));
+  return { made, base: last && lacksAll(made, row, live) ? last.version : null };
+}
+
+/**
+ * Puts what was published in the place of what is new in the plan, and answers the version of the plan. The
+ * plan and the set-up change in one commit. A repeat after a lost answer still names the old revision,
+ * so a set-up that is settled for the plan as it is answers before anything is compared.
+ */
+export async function settleSetup(t: TenantContext, projectId: string, expectedRevision: string) {
+  const done = await settledVersion(t, projectId);
+  if (done !== null) return { planVersion: done };
+  try {
+    return { planVersion: await settle(t, projectId, expectedRevision) };
+  } catch (error) {
+    if (!(error instanceof IntakeConflictError && error.reason === 'version')) throw error;
+    // Of two at once the second finds the work of the first.
+    const planVersion = await settledVersion(t, projectId);
+    if (planVersion === null) throw error;
+    return { planVersion };
+  }
+}
+
+async function settle(
+  t: TenantContext,
+  projectId: string,
+  expectedRevision: string,
+): Promise<number> {
+  const state = await ownPlan(t.db, t.user.id, projectId);
+  const { plan, project, ready } = state;
+  const { planVersion } = project;
+  refusePlanChange(state, planVersion);
+  const row = await readSetup(t.db, project.id);
+  const isCurrent = row?.revision === expectedRevision && row.planVersion === planVersion;
+  if (row === null || !isCurrent || plan === null) throw new IntakeConflictError('version');
+
+  const { whole, at } = await publishedOf(t);
+  const seen = seenOf(t, whole);
+  const missing = notPublished(row, whole, seen);
+  if (missing.length > 0) throw new IntakeConflictError('not_published', missing);
+
+  const targets = targetsFor(t);
+  const settled = settledPlan(plan, row, { whole, seen, targets });
+  const checked = checkPlan({ plan: settled, objects: ready, targets });
+  const issues = checked.issues.filter(({ level }) => level === 'error');
+  if (checked.plan === null || issues.length > 0) {
+    throw new ValidationError(issues.map(({ path, code }) => ({ path, code })));
+  }
+
+  const { made, base } = await roundOf(t.db, row, at?.version);
+  const revision = newId();
+  return savePlan(t.db, t.actor, {
+    projectId: project.id,
+    expectedVersion: planVersion,
+    plan: checked.plan,
+    setup: {
+      action: 'setup.settle',
+      // Ids and numbers: a key of an item names a column of the customer's file.
+      detail: {
+        revision,
+        items: row.items.length,
+        made: made.length,
+        ...(at && { publishedVersion: at.version }),
+        ...(base !== null && { baseVersion: base }),
+      },
+      also: async (tx, version) => {
+        const written = await tx.query(
+          `update tenant.intake_setup
+              set state = 'settled', revision = $4::uuid, plan_version = $5::int,
+                  plan_before = $6::jsonb, made = $7::jsonb, published_version = $8::int,
+                  base_version = $9::int, updated_at = now()
+            where tenant_id = $1::uuid and project_id = $2::uuid and revision = $3::uuid
+            returning 1`,
+          [
+            tx.tenantId,
+            project.id,
+            row.revision,
+            revision,
+            version,
+            JSON.stringify(plan),
+            JSON.stringify(made),
+            at?.version ?? null,
+            base,
+          ],
+        );
+        if (written.length === 0) throw new IntakeConflictError('version');
+      },
+    },
+  });
 }

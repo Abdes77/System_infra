@@ -215,7 +215,11 @@ export interface RunView {
 
 /** A state that does not allow the call: `CONFLICT` with `reason`. */
 export class IntakeConflictError extends Error {
-  constructor(readonly reason: string) {
+  constructor(
+    readonly reason: string,
+    /** What it is about, as `fields` of the answer: keys of set-up items. */
+    readonly fields?: string[],
+  ) {
     super(`intake conflict: ${reason}`);
     this.name = 'IntakeConflictError';
   }
@@ -2004,6 +2008,9 @@ export async function saveToAsk(
  * `ends` is the run of a job that proposed the plan: the one run that may be active, and `done` in the
  * same commit. When it is not active any more (`run_ended`) or somebody asked it to end
  * (`run_cancelled`), nothing is written.
+ *
+ * `setup` is of a settled or reverted set-up: `also` writes its row in the same transaction, the audit
+ * entry has its `action` and `detail`, and the columns to look at stay: a new name is no answer to them.
  */
 export async function savePlan(
   db: TenantDb,
@@ -2017,14 +2024,19 @@ export async function savePlan(
     checked?: readonly ColumnAt[];
     turn?: { asked: readonly Json[]; checks: readonly PlanCheck[] };
     ends?: { runId: string; commit: <T>(change: Change<T>) => Promise<T> };
+    setup?: {
+      action: 'setup.settle' | 'setup.revert';
+      detail: Record<string, number | string>;
+      also: (tx: TenantWriteTx, planVersion: number) => Promise<void>;
+    };
   },
 ): Promise<number> {
-  const { plan, expectedVersion, checked = [], turn, ends } = input;
+  const { plan, expectedVersion, checked = [], turn, ends, setup } = input;
   const userId = actor.userId ?? (await projectOwner(db, input.projectId));
   const seen = await ownProject(db, userId, input.projectId);
   const commit = ends?.commit ?? (<T>(plain: Change<T>) => commitChange(db, plain));
   const { planVersion } = await commit({
-    ...change(actor, 'plan.save', 'project', seen.id),
+    ...change(actor, setup?.action ?? 'plan.save', 'project', seen.id),
     authorize: async () => {},
     apply: async (tx) => {
       const project = await ownProjectForUpdate(tx, userId, seen.id);
@@ -2070,15 +2082,17 @@ export async function savePlan(
           JSON.stringify(plan),
           JSON.stringify(open),
           JSON.stringify(toAsk),
-          JSON.stringify(checks),
+          JSON.stringify(setup ? was.checks : checks),
           JSON.stringify(settled),
         ],
       );
+      await setup?.also(tx, project.planVersion + 1);
       return { planVersion: project.planVersion + 1, settles };
     },
     // Numbers only: a plan holds texts of the customer's file. `settled`: of a person's save, how many
     // tables and columns; who and when are the entry's own.
     audit: ({ planVersion, settles }) => ({
+      ...setup?.detail,
       projectId: seen.id,
       planVersion,
       ...(settles !== undefined && { settled: settles }),

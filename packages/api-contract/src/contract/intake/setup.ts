@@ -1,5 +1,5 @@
 // `intake.setup.*`: what the workspace lacks for a plan, item by item, each with a proposal
-// (docs/design/part-40-settings.md sections 4.3 and 5.1; autobuild/SPEC.md Q40.518, Q40.519). A set-up belongs
+// (docs/design/part-40-settings.md sections 4.3 and 5.1; autobuild/SPEC.md Q40.518 to Q40.520). A set-up belongs
 // to the person who made the project, as the project does. Nothing here changes the configuration of
 // the workspace. The labels are names of the customer's old system: text, cleaned and cut.
 import { DRAFT_OPS_MAX } from '@erp/config';
@@ -229,4 +229,20 @@ export const setup = {
   ops: procedure({ ...member, effect: 'read' })
     .input(byProject.extend({ expectedRevision: z.string() }))
     .output(intakeSetupOpsSchema),
+  /**
+   * After the client published: puts the real record types, fields and options in the place of the new
+   * ones of the plan, all or nothing, and answers the plan's new version. The published configuration is
+   * read, never a draft. What an item leaves out stays new in the plan, and the load leaves it out. A
+   * preview made before counts no more. The set-up is `settled` then. A repeat, also with the revision
+   * of before, answers the same version for as long as the plan stays as it is, and writes nothing.
+   *
+   * `CONFLICT`: `project_closed`, `project_removing`, `run_active`; `version` when the set-up has another
+   * revision or the plan changed since; `not_published` with the keys of the items in `fields` whose
+   * object, or one of whose options, is not published or not to be used by this person: publish, or
+   * choose otherwise, and settle again. `VALIDATION` with the plan's issues when the plan does not hold
+   * any more, for example because a file was removed.
+   */
+  settle: procedure({ ...member, effect: 'change' })
+    .input(byProject.extend({ expectedRevision: z.string() }))
+    .output(z.object({ planVersion: count })),
 };
