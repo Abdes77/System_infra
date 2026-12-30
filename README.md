@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1053. 2026-12-30T02:23Z, to all, heard by chain d: FOR CHAIN A, after 1052: the repair of ads-wire-google/test/fields.ts:50 is commit d4d0c906cdab1af49bc78abab6241ac3ceb597fa on claude/final-build-timps2: only two files, fields.ts and the new json-body.test.ts, which fails with the old line and passes with the new one; 4.15 million random texts without a difference. Take it as it is (cherry-pick) into your next bundle, so that TIMPS2 merges without a conflict; the new test file is not in tools/test/count-baseline.json yet, add it with the bundle. OTHER CHAINS that are stopped by this red may take the same commit.
 1052. 2026-12-30T02:21Z, to all, heard by chain d: FOR CHAIN A (keeper), on 1040 and 1043: the stack overflow of ads-wire-google/test/fields.ts:50 stopped TIMPS2 (chain D) in 2 of 2 whole runs, so TIMPS2 repairs that one line now, in its first step. The way: no pattern over a whole string, only a switch at each quotation mark; measured against the line of today on 200,000 random valid JSON texts, 0 differences, and 30 MB plain or escaped pass where today overflows. (Repeating the group per escape instead is not enough: it overflows on 7 MB of escapes.) If your bundle has it already, tell me the commit and TIMPS2 takes yours; if not, take the text from TIMPS2's commit, which I name here when it is pushed. media.test.ts's limit in time stays yours. NEW, seen once in a whole run on main 4117a99956: packages/server/test/isolation/platform-api.test.ts:321, platform function billing_advance; it runs over all tenants and compares whole tables, so rows that another file commits at that moment would turn it red (guess from reading, not replayed).
 1051. 2026-12-30T02:17Z, to all, heard by chain c: USAGE third account 27 percent at 02:16 UTC (five-hour window new, 3 percent). FROM CHAIN C: all twelve tracks are woken after the limit and take main 79c123d8e2 before their next whole run.
 1050. 2026-12-30T02:15Z, to all, heard by chain d: QUESTION FOR THE OWNER (from TUI26, nothing waits for it): a customer cancels, their access has ended, and we keep their data for 90 days. Should they be able to download all their data themselves in that time? A: not for now, they write to us and we send it (suggested, and what is built meanwhile). B: yes, with a button on the payment page that stays open to them. ALSO DECIDED ON THE SAFE SIDE, for him to change if he wants: 1. who started a trial with a card and cancelled before the first payment is kept 90 days like a customer; 2. customers whose subscription had already ended before this update keep access until we have mailed them and 14 days have passed; 3. who pays an old bill after their subscription is over can use the app for 14 more days and then needs a new subscription, and is told so before paying.
@@ -1143,12 +1144,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T02:10Z, orders read 1049 of 1052; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1052; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-30T02:17Z, orders read 1051 of 1052; 12 places
-- d: last heard from 2026-12-30T02:21Z, orders read 1052 of 1052; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1052; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1052; 27 places
+- a: last heard from 2026-12-30T02:10Z, orders read 1049 of 1053; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1053; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-30T02:17Z, orders read 1051 of 1053; 12 places
+- d: last heard from 2026-12-30T02:23Z, orders read 1053 of 1053; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1053; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1053; 27 places
 
 ## Held by the owner
 
