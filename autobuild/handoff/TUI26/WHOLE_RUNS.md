@@ -2,9 +2,13 @@
 
 Written for the track session. The briefs point here; no builder and no reviewer starts, waits for or writes down a whole run. Only GitHub's
 run on the pushed head of the draft pull request counts (every job of `.github/workflows/ci.yml` green). No whole `pnpm verify` runs here:
-it takes over 5,000 s on this machine. The draft pull request goes against `main`: only then does the job `static` ask for the reviews of the
-frozen files (`ci.yml:77-79`). GitHub starts no run for a pull request that is in conflict with `main`. If that happens before the last
-group (TUI08 is not merged yet), the conflict has to be solved first: ask the chain session, and do not count a run of an older head.
+it takes over 5,000 s on this machine.
+
+**The base of the draft.** Until 232 is in `main` the draft goes against `claude/final-build-tui08`: against `main` it conflicts (documents), and
+GitHub starts no run then. The workflow runs for every base; only two steps of `static` ask for `main` (`ci.yml:78, 82`). So before the line of a
+group is written, both run here and must exit 0: `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`.
+After the merge of main the base is changed to `main`, and the last group's run is a run against `main`.
+At most one run at a time; none while a pull request at the head of the lane waits for a machine (board 1031); own older runs are cancelled.
 
 ## The groups
 
@@ -50,8 +54,7 @@ group (TUI08 is not merged yet), the conflict has to be solved first: ask the ch
 3. The independent money and access review of the whole change is arranged by the chain session, with its line in
    `autobuild/FABLE_OWED.md`. It comes before the merge into `main`.
 
-## A check that cannot say all of it here
+## The check of the frozen files
 
-`node tools/checks/frozen.mjs --reviewed` looks for old merges in git, and this clone is shallow: it is red here on every head (102 lines "no
-merge commit holds ..." on 30 December 2026). The gates of S02, S03 and S08 therefore let exactly those lines pass, only in a shallow clone,
-and nothing else; the whole check is a part of GitHub's run (job `static`, "Frozen-contract changes are reviewed").
+`node tools/checks/frozen.mjs --reviewed` looks for old merges in git and is red in a shallow clone. This checkout holds the whole history
+(30 December 2026: exit 0). In a new container first: `git fetch --unshallow --no-tags origin claude/final-build-tui26 main:refs/remotes/origin/main` (2 minutes).
