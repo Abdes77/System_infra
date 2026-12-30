@@ -2,7 +2,7 @@ STATUS: DONE
 
 # TADSS05d: alarms
 
-Full run: left to the session
+Verify: exit 0 in 5348 s (3845 test files, 174294 tests)
 
 ## Done when
 
