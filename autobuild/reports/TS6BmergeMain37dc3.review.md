@@ -76,3 +76,34 @@ I found no place.
 - The arithmetic of the ledger, the refund and renewal code, the pages of the staff app, the Stripe stand-in and most of the measuring tool were not read line by line; they are main's and unchanged by the merge.
 - Whether the migrations run beside this track's was not tried; they were read in part (4106, 4172, 4173).
 - How Stripe itself behaves (delivery to two addresses, late refunds and disputes) was not tried.
+
+# Re-check of bccc1776b8
+
+**No changes needed.** All four findings are closed. By reading only; the runs in the repairs report were not repeated. Two small wording remarks stand at the end; neither asks for another step.
+
+| Finding | State | Evidence (at bccc1776b8) |
+|---|---|---|
+| 1, medium: dropped events can be lost | closed as a finding of the merge; `TS6B-F26` itself stays open and holds North America closed | FINDINGS:939 is medium and names both cases; `OPENING_WAITS_FOR` (`tools/regions/set.mjs:48-55`) and `set.test.ts:379` hold the name, and so do RUNBOOK:4870, ARCHITECTURE:58, HUMAN_TODO:1028 and THREAT_MODEL:820 and 827. The sentences in DECISIONS:18821, RUNBOOK:4908 and `events.ts:109` are corrected. Each dropped event has a line with Stripe's invoice id and the event type (`events.ts:115`): no tenant, name or amount, and only after `wrongRegionRefusal` said yes, so any other error is still thrown. |
+| 2, low: the times | closed | "within about 30 minutes", once a day without the key or closed, later with more than ten due: FINDINGS, RUNBOOK, DECISIONS. |
+| 3, low: the proposed repair | closed | F26 names the handing on by the EU, and for a second address its limits, the secret per project and `holderOf`. |
+| 4, low: the tests | closed | The first case books by `runFunds` in the tenant's region and has no second delivery; it also shows two dropped lines within the minute in which `region.misrouted` is silent. The new case makes only the reading of the list fail, counts that it was asked for, and expects 500 and no dropped line. No old expectation was weakened. |
+
+## The runbook's warning about `funds.adjust`
+
+True by the code.
+
+- `adjustFunds` (`staff.ts`) books a row `adjusted` with no charge. The booking of an outside refund never looks at such rows: `planLosses` (`dispute.ts`) counts only the received, refunded and disputed rows of the charge, and its key is `refund:<Stripe's id>`.
+- So as soon as the invoice is read again the whole refund is booked as well, and the media is out twice. Where not enough is left, an `absorbed` row covers the difference (`absorbedBy`, `ledger.ts`): we would carry it.
+- Paying back does read the invoice first: `syncedLook` (`refund.ts:646`) syncs every invoice of the plan before it writes. A deletion reads the held invoices too.
+- The way the runbook gives instead is right: `syncInvoice` has no limit of age and books the refund or the dispute by its own key, once.
+
+## `TS6B-F27`
+
+Right, and "low" is right. The three cases compare every role that is no superuser; roles belong to the whole server, and `pools.test.ts` commits logins `ts6a_pools_...` that are members of `erp_client` or `erp_admin` and so inherit the right to call. The clean-up in `dispatch-role.test.ts` deletes every `drain` row that is new since its first read, so also the one `drain.test.ts:229` reads by its build. Both proposed repairs fit and weaken no check. No product code is concerned.
+
+## Wording only
+
+- The runbook's "would then take it out twice" holds for an invoice that is in the plan of the paying back. With nothing left there is no plan and no reading. The advice is right all the same.
+- F26 says of both cases that a booking, an audit row and an alarm are lost. A refund made at Stripe raises no staff alarm in the EU either, only a dispute does; and an invoice that no charge holds is never booked, only told of. The severity does not change.
+
+Not checked: the browser suites, K1 and the full verify; how Stripe behaves.

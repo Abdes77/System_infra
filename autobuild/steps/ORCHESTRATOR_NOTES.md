@@ -104,6 +104,8 @@ After the merge of main 5656e4d24a the core suites stand at 12,545 of 12,600 s, 
 
 The text of the pull request repeats the sentence of its report: "packages/db/test/contract/sql-isolation.test.ts: not verified in split mode (fails by time there on main too, TS6A-F5)", and, when it is so, "kpi:k1: missed on time, complete run passed" with both readings.
 
+**Second attempt (30 December 2026).** GitHub's run is started early: when the builder writes `.tmp/ts6bs15/list-final`, tools/accept/suites.json alone is committed and pushed, and the run goes on beside the measurements. Main moves about once an hour with code; the run counts by the main it was joined with at its start.
+
 ## Closing: at the head of the lane
 
 TS7B has landed: autobuild/archive/TS7B is in main, and the track no longer waits for it. `main` is merged into this branch once more, and only when this pull request is at the head of the lane (autobuild/COORDINATION.md, section 3). After `git merge origin/main`:

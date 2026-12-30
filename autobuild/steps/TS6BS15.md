@@ -4,6 +4,17 @@
 
 The track's acceptance is measured and written down from the files. You run everything once; the gate then reads the records and repeats none of the long runs but K1, K2 and the files of the two new suites. This step **repairs nothing**: when a suite fails, write `STATUS: BLOCKED` with its name and reading. In this order:
 
+
+**This is the second attempt.** The first one (autobuild/reports/TS6BS15.attempt1.md; its tree is autobuild/failed/TS6BS15.patch) stopped on one red case of K1, repaired by TS6BS14e. Then main 2f26226093 was joined, so **every reading is taken anew**; nothing of the first attempt counts as a reading but as a record of how slow a suite can be. What it tells you:
+
+- **Start with the list, in one go**, so that it does not change later: `migrate-all` 101 s; `registry` 36 to 45 s; lowered `blocks:chat` 19, `regions-messages` 5, `frozen:reviewed` 5, `hosting` 43, `portal:containment` 18, `api-keys:safety` 45, `sso:library-facts` 26, `webhooks` 119; `billing-stage:matrix` stays 60; core 12,600 s, all 15,855 s; `hosts` outside. Then run each of those suites as item 2 says, and correct a number only when today's run asks for it (1.5 times the slowest run on record, today's and the first attempt's included).
+- As soon as these runs agree with the list, and before the strict run, write the file `.tmp/ts6bs15/list-final` (one line: the two sums). The orchestrator then commits and pushes `tools/accept/suites.json` alone, so that GitHub's run goes on beside your measurements. **You commit nothing and do not wait for it.** When a later run makes you change the list after all, write why into `.tmp/ts6bs15/list-changed`.
+- A short database suite right after a stopped or complete K1 or K2 pays for the clean-up of their tenants in its global setup (26 to 29 s). So run `registry`, `regions-guard`, `regions-signup` and `migrate-all` before K1 and K2; when a suite was stopped by its limit for that reason alone, say so and run it once more by `--only`.
+- Name no `hosts` in the strict run. K3 needs its database first (`node tools/kpi/k3-ready.mjs` before and after).
+- Main's TADY added a test to `test:a11y` (63 now, by the tree's own list), whose first reading was 488.7 s for 62; `test:e2e` took 2,279.7 s for 262.
+- K1 has 4,905 cases after TS6BS14e, before main 2f26226093 was joined: fewer is a missing case; tables, procedures and jobs covered are all of what the run names. K6 of main 37dc321c4c: 81.9 ms and 348.3 kB: compare with it too.
+- Append your rows in docs/KPI_LOG.md and lines in docs/DECISIONS.md once, at the end of the files' own lists.
+
 1. **Suites.** Two entries at the end of `tools/accept/suites.json`, as far as item 2 finds room for them. `migrate-all`, `"step": "TS6BS09"`, command `ERP_SLOW_TESTS=1 pnpm test packages/db/test/migrate/targets.slow.test.ts packages/db/test/migrate/all.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/db/test/generated/registry.slow.test.ts` (KDB3). `hosts`, `"step": "TS6BS12"`, command
    `ERP_SLOW_TESTS=1 pnpm test packages/db/test/hosts tools/neon-mock tools/db/create.test.ts tools/db/create.slow.test.ts packages/db/test/registry/no-leak.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts` (KDB4, KDB10). Without the leading `ERP_SLOW_TESTS=1` vitest leaves the slow files out **without a word** and the suite would look passed: the check requires it, and that each path exists.
    Each timeout is at least 1.5 times the measured wall time.
