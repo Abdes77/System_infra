@@ -18,9 +18,18 @@ import {
   saysOnly,
 } from './headers.ts';
 import { jsonBytes, LIMITS, THOUSANDS } from './plan.ts';
-import { currenciesOf, headerCurrency, readDecimal, splitMark } from './shapes.ts';
+import {
+  currenciesOf,
+  dateReadings,
+  dateTimeReadings,
+  headerCurrency,
+  NUMBER_FORMATS,
+  readDecimal,
+  saysScale,
+  splitMark,
+} from './shapes.ts';
 import type { SourceTable } from './table.ts';
-import { findOption } from './transforms.ts';
+import { applyTransform, findOption } from './transforms.ts';
 import type {
   ColumnKind,
   ColumnProfile,
@@ -93,6 +102,9 @@ interface Column {
   /** The kind of its question when it ends without a use. */
   question: 'column_unmatched' | 'reference_unresolved';
 }
+
+/** What the header and the cells say of a column, before it is held against a type. */
+type NamedColumn = Pick<Column, 'position' | 'name' | 'profile' | 'concepts'>;
 
 /** A field in the making: a new one gets its key, a reference its object when it is placed. */
 type Draft =
@@ -339,11 +351,13 @@ interface Context {
   cells: (position: number) => Cells;
   hints: Hints;
   currency: TableCurrency;
+  /** The cells were held against the signs of the numbers before, maybe as a person said them. */
+  isSignsJudged?: boolean;
 }
 
 /** The column that holds the currency of a table's amounts, if any. */
 interface TableCurrency {
-  column: Column | undefined;
+  column: NamedColumn | undefined;
   /** The table says currencies in a way nobody can use: the default would overrule them. */
   isUnclear: boolean;
   /** Every ISO code of the columns that say a currency, also of those that cannot be used. */
@@ -409,6 +423,7 @@ function transformFor(
   const { format } = profile;
   const { hints, table } = context;
   const cells = () => context.cells(position);
+  const hold = (signs: Signs) => context.isSignsJudged || signsHold(signs, table, position);
   switch (type) {
     case 'text':
     case 'longText':
@@ -421,14 +436,14 @@ function transformFor(
       return lackCountry(table, position) ? null : { kind: 'phone' };
     case 'number': {
       const signs = numberSigns(format);
-      if (signs === null || !signsHold(signs, table, position)) return null;
+      if (signs === null || !hold(signs)) return null;
       return { kind: 'number', ...signs };
     }
     case 'money': {
       const signs = numberSigns(format);
       const currency = signs && currencyOf(position, profile, signs, context);
       if (signs === null || currency === null) return null;
-      return signsHold(signs, table, position) ? { kind: 'money', ...signs, currency } : null;
+      return hold(signs) ? { kind: 'money', ...signs, currency } : null;
     }
     case 'date':
     case 'dateTime': {
@@ -457,7 +472,7 @@ function transformFor(
  * The column whose cells are all ISO codes (O3), read as `applyPlan` does, in any case. One with a
  * header that is too long is never it, but still says that the workspace's currency may be wrong.
  */
-function tableCurrency(columns: readonly Column[], cells: Context['cells']): TableCurrency {
+function tableCurrency(columns: readonly NamedColumn[], cells: Context['cells']): TableCurrency {
   const named = columns.filter(({ concepts }) => concepts.has('money.currency'));
   const coded = named.filter(({ name, position }) => {
     if (isTooLong(name)) return false;
@@ -477,7 +492,10 @@ function tableCurrency(columns: readonly Column[], cells: Context['cells']): Tab
 const NEW_TYPES: Partial<Record<ColumnKind, FieldType>> = { identifier: 'text' };
 
 /** O5: the one column that holds an id of its own for every row that has one. */
-function findSourceId(columns: readonly Column[], cells: Context['cells']): Column | undefined {
+function findSourceId<C extends NamedColumn>(
+  columns: readonly C[],
+  cells: Context['cells'],
+): C | undefined {
   const [first, second] = columns.filter(
     ({ profile, concepts, position }) =>
       profile.kind === 'identifier' && concepts.has('record.id') && cells(position).allDistinct,
@@ -531,9 +549,27 @@ function draftOf(
  */
 const isTooLong = (name: string) => name.length > MAX_NAME;
 
+/** The columns with data and a header; a repeated one means its first column. */
+function namedColumns(
+  table: SourceTable,
+  profiles: readonly ColumnProfile[],
+  dictionary: Dictionary,
+  known: Known,
+): NamedColumn[] {
+  const positions = new Map<string, number>();
+  table.columns.forEach((name, at) => {
+    if (name !== '' && !positions.has(name)) positions.set(name, at);
+  });
+  return profiles.flatMap((profile) => {
+    const { name, kind, index } = profile;
+    if (kind === 'empty' || positions.get(name) !== index) return [];
+    return [{ position: index, name, profile, concepts: conceptsOf(name, dictionary, known) }];
+  });
+}
+
 /**
- * The columns with data and a header; a repeated one means its first column. Those with a header
- * that is too long are matched as columns without one, so that they take no field from another.
+ * The same, held against a type. Those with a header that is too long are matched as columns without
+ * one, so that they take no field from another.
  */
 function readColumns(
   table: SourceTable,
@@ -542,29 +578,15 @@ function readColumns(
   dictionary: Dictionary,
   known: Known,
 ): Column[] {
-  const positions = new Map<string, number>();
-  table.columns.forEach((name, at) => {
-    if (name !== '' && !positions.has(name)) positions.set(name, at);
-  });
   const named = profiles.map((profile) =>
     isTooLong(profile.name) ? { ...profile, name: '' } : profile,
   );
   const resolutions = resolveHeaders(named, target, dictionary, known);
-  return profiles.flatMap((profile, p) => {
-    const { name, kind, index } = profile;
-    const resolution = resolutions[p];
-    if (kind === 'empty' || resolution === undefined || positions.get(name) !== index) return [];
-    const concepts = conceptsOf(name, dictionary, known);
-    const column: Column = {
-      position: index,
-      name,
-      profile,
-      resolution,
-      concepts,
-      draft: null,
-      question: 'column_unmatched',
-    };
-    return [column];
+  const resolutionOf = new Map(profiles.map((profile, p) => [profile, resolutions[p]]));
+  return namedColumns(table, profiles, dictionary, known).flatMap((column): Column[] => {
+    const resolution = resolutionOf.get(column.profile);
+    if (resolution === undefined) return [];
+    return [{ ...column, resolution, draft: null, question: 'column_unmatched' }];
   });
 }
 
@@ -575,13 +597,15 @@ function proposeTable(
   dictionary: Dictionary,
   hints: Hints,
   known: Known,
+  ownId: string | null | undefined,
 ): Proposed {
   const cells = cellReader(table);
   const withHeader = readColumns(table, profiles, target, dictionary, known);
   const context: Context = { table, cells, hints, currency: tableCurrency(withHeader, cells) };
   const columns = withHeader.filter(({ name }) => !isTooLong(name));
   const fields = new Map(target.fields.map((field) => [field.key, field]));
-  const sourceId = findSourceId(columns, cells);
+  const sourceId =
+    ownId === undefined ? findSourceId(columns, cells) : columns.find(({ name }) => name === ownId);
   // `ownerId` and a field of that key would be one value of a row.
   const owner = fields.has('ownerId') ? undefined : findOwner(columns);
   for (const column of columns) {
@@ -609,8 +633,19 @@ function currencyColumn(from: Draft | PlanField | null): string | undefined {
 
 // ---- O7: references
 
+/** A table as a reference finds rows in it. */
+interface Findable {
+  columns: readonly NamedColumn[];
+  cells: Context['cells'];
+  sourceId: NamedColumn | undefined;
+}
+
 /** How a reference finds a row of `there`: by its id, or by the one column that has every value. */
-function waysTo(there: Proposed, from: Proposed, column: Column): OfKind<'reference'>['by'][] {
+function waysTo(
+  there: Findable,
+  from: Pick<Findable, 'cells'>,
+  column: Pick<NamedColumn, 'position'>,
+): OfKind<'reference'>['by'][] {
   const { values } = from.cells(column.position);
   const holdsAll = (position: number) => {
     const cells = there.cells(position);
@@ -627,6 +662,14 @@ function waysTo(there: Proposed, from: Proposed, column: Column): OfKind<'refere
 
 /** The references placed so far: by source, the sources it needs before it. */
 type Edges = Map<string, Set<string>>;
+/** A reference of a plan, by the names of its two tables. */
+type Reference = Readonly<{ from: string; to: string }>;
+
+function edgesOf(references: readonly Reference[]): Edges {
+  const edges: Edges = new Map();
+  for (const { from, to } of references) edges.set(from, (edges.get(from) ?? new Set()).add(to));
+  return edges;
+}
 
 function leadsTo(edges: Edges, from: string, to: string): boolean {
   const seen = new Set([from]);
@@ -706,8 +749,8 @@ function newKey(
 
 // ---- the fields of all objects, in table order and column order
 
-function placeFields(all: readonly Proposed[]): void {
-  const edges: Edges = new Map();
+function placeFields(all: readonly Proposed[], references: readonly Reference[]): void {
+  const edges = edgesOf(references);
   const newFields = new Map<string, NewFields>(); // by type
   for (const proposed of all) {
     const { target, columns, placed } = proposed;
@@ -909,6 +952,11 @@ function openColumns(
  * `types` gives tables their type, by table name: such a table is not ranked, and everything else
  * goes on as if the rules had found that type. A `typeKey` that is no target is never replaced by
  * a ranked type: the table is open, with what was given.
+ *
+ * `sourceIds` says of tables, by name, which column is the source's own id, null: none; of a table
+ * that is not in it the rules find it. For who knows better, or knows that not all rows are here.
+ * `references` are those that stand already, also between tables that are not here: one that would
+ * close a circle with them stays open.
  */
 export function proposePlan(input: {
   tables: { table: SourceTable; profiles: ColumnProfile[] }[];
@@ -916,6 +964,8 @@ export function proposePlan(input: {
   dictionary: Dictionary;
   hints?: ProposeHints;
   types?: GivenTypes;
+  sourceIds?: Readonly<Record<string, string | null>>;
+  references?: readonly Reference[];
 }): { plan: IntakePlan; open: OpenItem[] } {
   const { tables, dictionary } = input;
   const hints = readHints(input.hints);
@@ -935,11 +985,13 @@ export function proposePlan(input: {
     if (!isNew || all.length === LIMITS.objects) return { table, profiles };
     const target = said?.target ?? byKey.get(typeOf(profiles, targets, dictionary, known) ?? '');
     if (target === undefined) return { table, profiles };
-    const proposed = proposeTable(table, profiles, target, dictionary, hints, known);
+    const { sourceIds = {} } = input;
+    const ownId = Object.hasOwn(sourceIds, table.name) ? sourceIds[table.name] : undefined;
+    const proposed = proposeTable(table, profiles, target, dictionary, hints, known, ownId);
     all.push(proposed);
     return { table, profiles, proposed };
   });
-  placeFields(all);
+  placeFields(all, input.references ?? []);
   fitBytes(all);
   const kept = new Set(all);
   const open = results.flatMap(({ table, profiles, proposed, given }): OpenItem[] =>
@@ -948,4 +1000,505 @@ export function proposePlan(input: {
       : [{ kind: 'type_unknown', table: table.name, ...(given !== undefined && { given }) }],
   );
   return { plan: toPlan(all), open };
+}
+
+// ---- the key of a new field, for who makes one outside a proposal
+
+/**
+ * The key a proposal gives a new field for the column at `position`: by its label, not one the type
+ * has already; the one another table of the same type has when it is the same new field there, of the
+ * same type and label; else the next free one. `target` may be a type that is new itself.
+ *
+ * With `table`, the table the field is for, no key that table has already is given a second time: leave
+ * the field that goes out of the plan first. Without it the plan is taken as that of other tables.
+ */
+export function newFieldKey(input: {
+  label: string;
+  type: TargetField['type'];
+  position: number;
+  target: TargetType;
+  plan: IntakePlan | null;
+  table?: string;
+}): string {
+  const { type, position, target, plan, table } = input;
+  const label = cut(input.label.trim(), LIMITS.label);
+  const added: NewFields = new Map();
+  const inObject = new Set<string>();
+  for (const { source, target: to, fields } of plan?.objects ?? []) {
+    if (('typeKey' in to ? to.typeKey : to.newType.key) !== target.key) continue;
+    for (const field of fields) {
+      if (!('newField' in field.to)) continue;
+      const { key, ...own } = field.to.newField;
+      if (source === table) inObject.add(key);
+      else if (!added.has(key)) added.set(key, own);
+    }
+  }
+  return newKey(keyFromLabel(label, position), { type, label }, target, added, inObject);
+}
+
+// ---- one field, as a person chose it
+
+/** What a person says of how the values of a column are read; a member left out was not said. */
+export interface FieldAnswers {
+  dateFormat?: string | undefined;
+  decimal?: '.' | ',' | undefined;
+  thousands?: string | undefined;
+  currency?: { fixed: string } | { column: string } | undefined;
+  country?: string | undefined;
+  zone?: string | undefined;
+  trueValues?: readonly string[] | undefined;
+  falseValues?: readonly string[] | undefined;
+  /** What stands between the choices of a cell. */
+  separator?: string | undefined;
+  reference?: { table: string; by: 'sourceId' | { column: string } } | undefined;
+}
+/** What has to be said first; `options`: what stands between the choices of a cell. */
+export type FieldAsk =
+  | 'date_order'
+  | 'signs'
+  | 'currency'
+  | 'country'
+  | 'words'
+  | 'options'
+  | 'reference';
+/** Why the column cannot fill the field, whatever is said. */
+export type FieldCannot = 'type_not_supported' | 'too_many_values' | 'not_readable';
+type NoField = { ask: FieldAsk } | { cannot: FieldCannot };
+export type FieldProposal = { field: PlanField } | NoField;
+
+const ask = (what: FieldAsk): NoField => ({ ask: what });
+const cannot = (why: FieldCannot): NoField => ({ cannot: why });
+const isNoField = (one: object): one is NoField => 'ask' in one || 'cannot' in one;
+
+/** The texts of a column, each with how many cells hold it. */
+type Texts = ReadonlyMap<string, number>;
+function countTexts(texts: Iterable<string>): Texts {
+  const counts = new Map<string, number>();
+  for (const text of texts) counts.set(text, (counts.get(text) ?? 0) + 1);
+  return counts;
+}
+/** How many cells hold a text that `reads`. */
+function cellsThat(texts: Texts, reads: (text: string) => boolean): number {
+  let cells = 0;
+  for (const [text, count] of texts) if (reads(text)) cells += count;
+  return cells;
+}
+
+/**
+ * Whether the cells allow a reading that reads `reads` of them: when no other one reads more, and it
+ * reads 95 % of those that any reading reads, the share by which `detectColumns` goes too.
+ */
+const isAllowed = (reads: number, most: number, any: number): boolean =>
+  reads >= most && reads * 100 >= any * 95;
+
+/** The column a person gives a field, and what they and the workspace say of it. */
+interface AskedColumn {
+  position: number;
+  profile: ColumnProfile;
+  texts: Texts;
+  context: Context;
+  answers: FieldAnswers;
+}
+
+const isValue = (transform: Transform, text: string): boolean => {
+  const result = applyTransform(transform, text, {});
+  return result !== null && 'value' in result;
+};
+
+/** The pattern of the dates: the one said, that of the profile, or the only one the cells allow. */
+function dateFormatOf({ profile, texts, answers }: AskedColumn): string | NoField {
+  const { dateFormat: said } = answers;
+  const { date, dateAlternatives = [] } = profile.format ?? {};
+  if (said === undefined) {
+    if (dateAlternatives.length > 1) return ask('date_order');
+    if (date !== undefined) return date;
+  } else if (!isDateFormat(said)) {
+    return ask('date_order');
+  }
+
+  const counts = new Map<string, number>();
+  let any = 0;
+  let reads = 0;
+  const bySaid: Transform = { kind: 'date', format: said ?? '' };
+  for (const [text, count] of texts) {
+    const readings = [...dateReadings(text), ...dateTimeReadings(text)];
+    const patterns = new Set(readings.map(({ pattern }) => pattern));
+    for (const pattern of patterns) counts.set(pattern, (counts.get(pattern) ?? 0) + count);
+    const isRead = said !== undefined && (patterns.has(said) || isValue(bySaid, text));
+    if (isRead) reads += count;
+    if (isRead || patterns.size > 0) any += count;
+  }
+  if (any === 0 && texts.size > 0) return cannot('not_readable');
+  const most = Math.max(0, ...counts.values());
+  if (said !== undefined) return isAllowed(reads, most, any) ? said : ask('date_order');
+  const [best, second] = [...counts].flatMap(([pattern, n]) => (n === most ? [pattern] : []));
+  const isProven = best !== undefined && second === undefined && isAllowed(most, most, any);
+  return isProven ? best : ask('date_order');
+}
+
+/** The signs of the numbers: those said, those of the profile, or those the cells leave no doubt of. */
+function signsOf(
+  { profile, position, context, answers }: AskedColumn,
+  amounts: Texts,
+): Signs | NoField {
+  const shown = numberSigns(profile.format);
+  const isSaid = answers.decimal !== undefined || answers.thousands !== undefined;
+  if (!isSaid && shown !== null) {
+    return signsHold(shown, context.table, position) ? shown : ask('signs');
+  }
+
+  const readsWith = (signs: Signs) =>
+    cellsThat(amounts, (text) => readDecimal(text, signs) !== null);
+  const tries = NUMBER_FORMATS.map((signs) => ({ signs, reads: readsWith(signs) }));
+  const most = Math.max(...tries.map(({ reads }) => reads));
+  const any = cellsThat(amounts, (text) =>
+    NUMBER_FORMATS.some((signs) => readDecimal(text, signs) !== null),
+  );
+  if (any === 0 && amounts.size > 0) return cannot('not_readable');
+  if (isSaid) {
+    const decimal = answers.decimal ?? shown?.decimal;
+    // Who says the decimal sign the cells show does not have to say the other one too.
+    const thousands =
+      answers.thousands ?? (decimal === shown?.decimal ? shown?.thousands : undefined);
+    const signs = numberSigns({ ...(decimal && { decimal }), ...(thousands && { thousands }) });
+    return signs !== null && isAllowed(readsWith(signs), most, any) ? signs : ask('signs');
+  }
+
+  const best = tries.filter(({ reads }) => reads === most).map(({ signs }) => signs);
+  const isAlike = [...amounts.keys()].every(
+    (text) => new Set(best.map((signs) => readDecimal(text, signs))).size === 1,
+  );
+  // Of a column of numbers the profile would name the signs, if all of its cells agreed.
+  const isNumber = profile.kind === 'number' || profile.kind === 'money';
+  const isProven = !isNumber && amounts.size > 0 && isAlike && isAllowed(most, most, any);
+  const [first] = best;
+  return isProven && first !== undefined ? first : ask('signs');
+}
+
+/** Whether the amounts of the column can be in the currency a person says, by the marks beside them. */
+function isCurrencyAllowed(
+  transform: OfKind<'money'>,
+  { position, texts, context: { table, hints } }: AskedColumn,
+): boolean {
+  const { currency } = transform;
+  if ('fixed' in currency) {
+    if (!isCurrency(currency.fixed)) return false;
+    let amounts = 0;
+    let unmarked = 0;
+    const marked = new Map<string, number>(); // by each currency a mark can mean
+    for (const [text, count] of texts) {
+      const { amount, mark } = splitMark(text);
+      if (readDecimal(amount, transform) === null) continue;
+      amounts += count;
+      if (mark === null) unmarked += count;
+      else for (const code of currenciesOf(mark)) marked.set(code, (marked.get(code) ?? 0) + count);
+    }
+    const reads = unmarked + (marked.get(currency.fixed) ?? 0);
+    return isAllowed(reads, unmarked + Math.max(0, ...marked.values()), amounts);
+  }
+  const at = currency.column === '' ? -1 : table.columns.indexOf(currency.column);
+  if (at < 0 || at === position) return false;
+  let amounts = 0;
+  let reads = 0;
+  for (const row of table.rows) {
+    const text = textAt(row, position);
+    if (text === '' || readDecimal(splitMark(text).amount, transform) === null) continue;
+    amounts += 1;
+    const result = applyTransform(transform, text, {
+      currencyCell: textAt(row, at),
+      ...(hints.currency !== undefined && { defaultCurrency: hints.currency }),
+    });
+    if (result !== null && !('issue' in result && result.issue === 'unknown_currency')) reads += 1;
+  }
+  return isAllowed(reads, reads, amounts);
+}
+
+function moneyOf(asked: AskedColumn): Transform | NoField {
+  const { profile, position, texts, context, answers } = asked;
+  // No plan can say that amounts are in thousands: read as they stand they are 1,000 times too small.
+  if (saysScale(profile.name)) return cannot('not_readable');
+  const amounts = new Map<string, number>();
+  for (const [text, count] of texts) {
+    const { amount } = splitMark(text);
+    amounts.set(amount, (amounts.get(amount) ?? 0) + count);
+  }
+  const signs = signsOf(asked, amounts);
+  if (isNoField(signs)) return signs;
+  if (answers.currency !== undefined) {
+    const said = answers.currency;
+    const currency = 'fixed' in said ? { fixed: said.fixed } : { column: said.column };
+    const transform = { kind: 'money' as const, ...signs, currency };
+    return isCurrencyAllowed(transform, asked) ? transform : ask('currency');
+  }
+  const read = withSigns(profile, signs);
+  const own = { ...context, isSignsJudged: true };
+  return transformFor('money', undefined, position, read, own) ?? ask('currency');
+}
+
+/** The profile as if the cells had shown this pattern, these words or this separator. */
+const withFormat = (
+  profile: ColumnProfile,
+  said: NonNullable<ColumnProfile['format']>,
+): ColumnProfile => ({ ...profile, format: { ...profile.format, ...said } });
+/** The same with these signs and no other one. */
+function withSigns(profile: ColumnProfile, signs: Signs): ColumnProfile {
+  const { decimal: _, thousands: __, ...others } = profile.format ?? {};
+  return { ...profile, format: { ...others, ...signs } };
+}
+
+function phoneOf({ profile, position, texts, context, answers }: AskedColumn): Transform | NoField {
+  const isNumber = (text: string) => text.replace(/\D/g, '').length >= 5;
+  if (texts.size > 0 && ![...texts.keys()].some(isNumber)) return cannot('not_readable');
+  const { country } = answers;
+  const said = country === undefined ? undefined : readHints({ defaultCountry: country }).country;
+  if (country !== undefined && said === undefined) return ask('country');
+  const hints = { ...context.hints, ...(said !== undefined && { country: said }) };
+  // A number that is none in this country is an issue of its row, as it is to the rules.
+  return (
+    transformFor('phone', undefined, position, profile, { ...context, hints }) ?? ask('country')
+  );
+}
+
+function booleanOf({ profile, position, texts, context, answers }: AskedColumn) {
+  if (answers.trueValues === undefined && answers.falseValues === undefined) {
+    return transformFor('boolean', undefined, position, profile, context) ?? ask('words');
+  }
+  const trueValues = answers.trueValues ?? profile.format?.trueValues;
+  const falseValues = answers.falseValues ?? profile.format?.falseValues;
+  if (trueValues === undefined || falseValues === undefined) return ask('words');
+  const wordsOf = (list: readonly string[]) =>
+    new Set(list.map((word) => word.trim().toLowerCase()).filter((word) => word !== ''));
+  const [yes, no] = [wordsOf(trueValues), wordsOf(falseValues)];
+  const isWord = (text: string) => yes.has(text.toLowerCase()) || no.has(text.toLowerCase());
+  const isBoth = [...yes].some((word) => no.has(word));
+  if (isBoth || (texts.size > 0 && cellsThat(texts, isWord) === 0)) return ask('words');
+  if (yes.size + no.size === 0) return ask('words');
+  const words = withFormat(profile, { trueValues: [...trueValues], falseValues: [...falseValues] });
+  return transformFor('boolean', undefined, position, words, context) ?? ask('words');
+}
+
+function choicesOf(
+  type: 'choice' | 'multiChoice',
+  options: Options | undefined,
+  { profile, position, texts, context, answers }: AskedColumn,
+): Transform | NoField {
+  const isMany = type === 'multiChoice';
+  const separator = isMany ? (answers.separator ?? profile.format?.separator) : undefined;
+  if (separator !== undefined && (separator === '' || separator.length > LIMITS.separator)) {
+    return ask('options');
+  }
+  const read = separator === undefined ? profile : withFormat(profile, { separator });
+  const transform = transformFor(type, options, position, read, context);
+  // `;` was only tried: with another sign between them there may be few.
+  const none = (why: FieldCannot) =>
+    isMany && separator === undefined ? ask('options') : cannot(why);
+  if (transform === null) {
+    const isLong = (text: string) =>
+      (separator === undefined ? [text] : text.split(separator)).some(
+        (piece) => piece.trim().length > LIMITS.label,
+      );
+    return none([...texts.keys()].some(isLong) ? 'not_readable' : 'too_many_values');
+  }
+  // One that alone is larger than a plan may be.
+  return jsonBytes(transform) > LIMITS.bytes ? none('too_many_values') : transform;
+}
+
+/** The transform that fills a field of `type` from the column, or what is missing for it. */
+function readAs(
+  type: FieldType,
+  options: Options | undefined,
+  asked: AskedColumn,
+): Transform | NoField {
+  const { profile, position, texts, context, answers } = asked;
+  const plain = (read = profile, own = context) => transformFor(type, options, position, read, own);
+  switch (type) {
+    case 'text':
+    case 'longText':
+      return plain() ?? cannot('not_readable');
+    case 'email':
+    case 'url':
+    case 'user': {
+      const transform = plain();
+      const isRead =
+        transform !== null &&
+        (texts.size === 0 || [...texts.keys()].some((text) => isValue(transform, text)));
+      return isRead ? transform : cannot('not_readable');
+    }
+    case 'phone':
+      return phoneOf(asked);
+    case 'number': {
+      const signs = signsOf(asked, texts);
+      if (isNoField(signs)) return signs;
+      const own = { ...context, isSignsJudged: true };
+      return plain(withSigns(profile, signs), own) ?? ask('signs');
+    }
+    case 'money':
+      return moneyOf(asked);
+    case 'date':
+    case 'dateTime': {
+      const date = dateFormatOf(asked);
+      if (typeof date !== 'string') return date;
+      const zone = readHints({ ...(answers.zone !== undefined && { zone: answers.zone }) }).zone;
+      const hints = { ...context.hints, ...(zone !== undefined && { zone }) };
+      return plain(withFormat(profile, { date }), { ...context, hints }) ?? cannot('not_readable');
+    }
+    case 'boolean':
+      return booleanOf(asked);
+    case 'choice':
+    case 'multiChoice':
+      return choicesOf(type, options, asked);
+    default:
+      return cannot('type_not_supported');
+  }
+}
+
+/** A table a person's choice is held against. */
+interface AskedTable {
+  table: SourceTable;
+  /** Of all its columns. */
+  profiles: ColumnProfile[];
+  /**
+   * The column the plan has as the source's own id, null: none; left out: as the rules find it. A
+   * reference finds a record by the own id only where the plan has one.
+   */
+  sourceId?: string | null | undefined;
+}
+
+function findableOf(
+  { table, profiles, sourceId }: AskedTable,
+  dictionary: Dictionary,
+  known: Known,
+): Findable {
+  const cells = cellReader(table);
+  const columns = namedColumns(table, profiles, dictionary, known).filter(
+    ({ name }) => !isTooLong(name),
+  );
+  const ownId =
+    sourceId === undefined
+      ? findSourceId(columns, cells)
+      : columns.find(({ name }) => name === sourceId);
+  return { columns, cells, sourceId: ownId };
+}
+
+/**
+ * The reference a person said, or the one the rules find; asked for in every other case, without a
+ * word of why: the name they gave may be that of a table they are not to know of.
+ */
+function referenceOf(
+  input: Pick<Parameters<typeof proposeField>[0], 'tables' | 'types' | 'references' | 'isWhole'>,
+  source: string,
+  { position, answers }: Pick<AskedColumn, 'position' | 'answers'>,
+  { referenceTo }: Pick<TargetField, 'referenceTo'>,
+  findable: (one: AskedTable) => Findable,
+): Transform | NoField {
+  const { tables, types, isWhole } = input;
+  const isOfType = ({ table: { name } }: AskedTable) =>
+    referenceTo !== undefined && Object.hasOwn(types, name) && types[name] === referenceTo;
+  const candidates = tables.filter(isOfType);
+  const own = tables.find(({ table }) => table.name === source);
+  if (own === undefined) return ask('reference');
+  const from = findable(own);
+  /** Whether these ids each mean one record, and one of the values is among them. */
+  const tellsApart = (ids: Cells): boolean => {
+    const { values } = from.cells(position);
+    return ids.allDistinct && (values.size === 0 || [...values].some((id) => ids.values.has(id)));
+  };
+
+  let found: Pick<OfKind<'reference'>, 'object' | 'by'>[] = [];
+  const said = answers.reference;
+  if (said !== undefined) {
+    const there = candidates.find(({ table }) => table.name === said.table);
+    const { cells, sourceId } = there === undefined ? from : findable(there);
+    const at =
+      said.by === 'sourceId'
+        ? (sourceId?.position ?? -1)
+        : (there?.table.columns.indexOf(said.by.column) ?? -1);
+    const isThere = at >= 0 && !(there === own && at === position);
+    if (there !== undefined && isThere && (!isWhole || tellsApart(cells(at)))) {
+      const by = said.by === 'sourceId' ? said.by : { column: said.by.column };
+      found = [{ object: there.table.name, by }];
+    }
+  } else if (isWhole) {
+    const column = from.columns.find((one) => one.position === position) ?? { position };
+    found = candidates.flatMap((there) =>
+      waysTo(findable(there), from, column).map((by) => ({ object: there.table.name, by })),
+    );
+  }
+
+  const [only] = found;
+  if (only === undefined || found.length > 1) return ask('reference');
+  const edges = edgesOf(input.references);
+  const isCircle = only.object !== source && leadsTo(edges, only.object, source);
+  return isCircle ? ask('reference') : { kind: 'reference', ...only };
+}
+
+/**
+ * How the values of one column are read for the field a person gives it: as `proposePlan` reads them
+ * for the same field, or what has to be said first (`ask`), or why it cannot be (`cannot`). What was
+ * said (`answers`) goes before what the profile shows, but the cells judge it: an order of day and
+ * month, a sign or a currency they rule out is asked again.
+ *
+ * - `tables`: the table of the column, with the profiles of all its columns, for amounts take their
+ *   currency from others; for a reference the tables it may lead to as well. `types`: their types.
+ * - `references`: from which table to which the plan refers already, without this field.
+ * - `isWhole`: every row of the tables is here. If not no reference is found by itself, and one that
+ *   was said is not judged by the rows.
+ * - A header with two readings of its dates is always a question, where `proposePlan` takes the first
+ *   and leaves it open. `to` stands in the field as it was given, the key of a new field too.
+ */
+export function proposeField(input: {
+  tables: readonly AskedTable[];
+  table: string;
+  column: string;
+  target: TargetType;
+  to: PlanField['to'];
+  types: GivenTypes;
+  dictionary: Dictionary;
+  hints?: ProposeHints;
+  references: readonly Reference[];
+  isWhole: boolean;
+  answers?: FieldAnswers | undefined;
+}): FieldProposal {
+  const { tables, column: name, target, to, dictionary, answers = {} } = input;
+  const own = tables.find(({ table }) => table.name === input.table);
+  const position = own === undefined || name === '' ? -1 : own.table.columns.indexOf(name);
+  const profile = own?.profiles.find(({ index }) => index === position);
+  if (own === undefined || profile === undefined) return cannot('not_readable');
+  let wanted: Pick<TargetField, 'type' | 'options' | 'referenceTo' | 'concepts'> | undefined;
+  if ('fieldKey' in to) {
+    wanted = target.fields.find(({ key, writable }) => key === to.fieldKey && writable);
+  } else {
+    wanted = { type: 'newField' in to ? to.newField.type : 'user' };
+  }
+  if (wanted === undefined) return cannot('type_not_supported');
+
+  const known = newKnown();
+  const { table } = own;
+  let transform: Transform | NoField;
+  if (wanted.type === 'reference' && 'fieldKey' in to) {
+    const read = new Map<AskedTable, Findable>();
+    const findable = (one: AskedTable) => {
+      const seen = read.get(one) ?? findableOf(one, dictionary, known);
+      read.set(one, seen);
+      return seen;
+    };
+    transform = referenceOf(input, table.name, { position, answers }, wanted, findable);
+  } else {
+    const cells = cellReader(table);
+    const withHeader = namedColumns(table, own.profiles, dictionary, known);
+    const context: Context = {
+      table,
+      cells,
+      hints: readHints(input.hints),
+      currency: tableCurrency(withHeader, cells),
+    };
+    const texts = countTexts(textsOf(table, position));
+    const asked: AskedColumn = { position, profile, texts, context, answers };
+    transform = readAs(wanted.type, wanted.options, asked);
+  }
+  if (isNoField(transform)) return transform;
+  const isBirthday =
+    wanted.concepts?.includes(BIRTHDAY) || conceptsOf(name, dictionary, known).has(BIRTHDAY);
+  if (isBirthday && hasShortYear(transform)) return cannot('not_readable');
+  return { field: { to, from: { column: name }, transform, onError: 'skip_value' } };
 }

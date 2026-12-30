@@ -99,7 +99,10 @@ export const INTAKE_CONFLICT_REASONS = [
   'object_stale',
 ] as const;
 
-/** The codes of `VALIDATION` for what a person gives, but those of a plan (`INTAKE_ISSUE_CODES`). */
+/**
+ * The codes of `VALIDATION` for what a person gives, but those of a plan that is saved
+ * (`INTAKE_ISSUE_CODES`): `intake.plan.suggest` has some of the same words.
+ */
 export const INTAKE_VALIDATION_CODES = [
   'invalid_name',
   'too_many_projects',
@@ -111,6 +114,11 @@ export const INTAKE_VALIDATION_CODES = [
   'too_many',
   'file_content',
   'unknown_open',
+  'unknown_column',
+  'unknown_type',
+  'unknown_field',
+  'field_not_writable',
+  'too_wide',
 ] as const;
 
 /** `dropped` of a turn of the model: why something of its answer, or of the question, came to nothing. */

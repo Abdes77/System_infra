@@ -1,4 +1,5 @@
-// What a person's save leaves open (TIMPSCS01; autobuild/SPEC.md Q40.738): which questions `open` of
+// What a person's save leaves open (TIMPSCS01, for new fields nobody settled TIMPSCS02;
+// autobuild/SPEC.md Q40.738): which questions `open` of
 // `intake.plan.save` may name, that they are there when the plan is read again, that none is settled,
 // that the model is really asked about their tables, and that a save without `open` is as it was.
 //
@@ -121,17 +122,17 @@ const TABLES: Tables = {
 const JOINED = 4;
 
 /** A project with the plan of the rules, made by their job. */
-async function proposed(): Promise<{ projectId: string; plan: IntakePlan }> {
+async function proposed(tables = TABLES): Promise<{ projectId: string; plan: IntakePlan }> {
   const { projectId } = ok(await as('projects.create', { name: 'Old system' }));
-  await stageTables(ws, projectId, TABLES);
+  await stageTables(ws, projectId, tables);
   const { runId } = ok(await as('plan.propose', { projectId, expectedVersion: 0 }));
   await runIntakePropose(contextOf(PROPOSE_JOB, ws.db, { runId }));
   expect(ok(await as('runs.get', { projectId, runId })).state).toBe('done');
   return { projectId, plan: (await get(projectId)).plan };
 }
 /** The same after the model was asked about everything and settled nothing: its list is empty. */
-async function askedOut(): Promise<{ projectId: string; plan: IntakePlan }> {
-  const made = await proposed();
+async function askedOut(tables = TABLES): Promise<{ projectId: string; plan: IntakePlan }> {
+  const made = await proposed(tables);
   while ((await goOn(made.projectId, 1)).stillToAsk.length > 0);
   sent = [];
   return made;
@@ -425,6 +426,162 @@ describe('another try of a table that was left out whole', () => {
       ['settled_by_person', 'table_kept'].includes(code),
     );
     expect(back.filter(({ column }: { column: string | null }) => column !== 'Blip')).toEqual([]);
+  });
+});
+
+// ---------- new fields nobody settled ----------
+
+describe('new fields nobody settled', () => {
+  /** The rules leave nothing open here; of `Shoe size` and `Locker` they make new fields. */
+  const NEW: Tables = {
+    people: {
+      Id: ['p1', 'p2', 'p3'],
+      'First name': ['Ada', 'Bo', 'Cy'],
+      'Last name': ['Ek', 'Lund', 'Berg'],
+      Email: ['ada@example.com', 'bo@example.com', 'cy@example.com'],
+      'Shoe size': ['41.5', '42.5', '43.5'],
+      Locker: ['by the door', 'upstairs', 'none'],
+    },
+  };
+  const LIST = [{ table: 'people', from: 0 }];
+  /** The table is on the list, as it is beside another one that left something open. */
+  const listed = async (tables = NEW) => {
+    const made = await proposed(tables);
+    expect((await rowOf(made.projectId)).open).toEqual([]);
+    await setList(made.projectId, LIST);
+    return made;
+  };
+  const again = { open: [unmatched('people', 'Locker')] };
+  const at = (column: string) => ({ table: 'people', column });
+  const tableAsked = ['people known: Shoe size, Locker'];
+  const NO = 'VALIDATION open.0:unknown_open';
+
+  it('another try after a failed turn: the model is asked, and nothing is open or settled', async () => {
+    const { projectId, plan } = await listed();
+    turns = [{ refusal: true }];
+    const failed = await goOn(projectId, 1);
+    expect(failed.dropped).toEqual([{ table: 'people', column: null, code: 'not_finished' }]);
+    expect(failed.stillToAsk).toEqual([]);
+
+    const saved = await save(projectId, 1, plan, again);
+    expect(saved).toMatchObject({ open: [], stillToAsk: LIST, settled: [] });
+    expect(await rowOf(projectId)).toMatchObject({ plan, open: [], toAsk: LIST, settled: [] });
+    sent = [];
+    turns = [answer(about('people', [item('Locker', 'job_title')]))];
+    const answered = await goOn(projectId, 2);
+    expect(askedOf(sent)).toEqual(tableAsked);
+    expect(answered).toMatchObject({ taken: [at('Locker')], dropped: [], open: [] });
+  });
+
+  it('beside a change of another column, which alone is settled', async () => {
+    const { projectId, plan } = await askedOut(NEW);
+    const less = changed(plan, (next) => drop(next, 'people', 'Email'));
+    const saved = await save(projectId, 1, less, again);
+    expect(saved).toMatchObject({ open: [], stillToAsk: LIST });
+    expect(await settledOf(projectId)).toEqual(['people.Email']);
+  });
+
+  it('no other try of one that is settled, by itself or with a type', async () => {
+    const { projectId, plan } = await askedOut(NEW);
+    await save(projectId, 1, plan, { checked: [at('Locker')] });
+    const before = await rowOf(projectId);
+    expect(refusalOf(await saving(projectId, 2, plan, again))).toBe(NO);
+    expect(await rowOf(projectId)).toEqual(before);
+    // The other one nobody settled.
+    const other = { open: [unmatched('people', 'Shoe size')] };
+    expect(await save(projectId, 2, plan, other)).toMatchObject({ stillToAsk: LIST });
+
+    const typed = await askedOut(NEW);
+    const fields = tableOf(typed.plan, 'people').fields.filter(({ to }) => 'newField' in to);
+    const lead = retyped(typed.plan, 'people', 'lead', ...fields);
+    await save(typed.projectId, 1, lead);
+    expect((await get(typed.projectId)).settled).toContainEqual(
+      expect.objectContaining({ ...at('Locker'), withType: true }),
+    );
+    expect(refusalOf(await saving(typed.projectId, 2, lead, again))).toBe(NO);
+  });
+
+  it('nor of a column that a field of the type reads, or that the save changes', async () => {
+    const { projectId, plan } = await askedOut(NEW);
+    const before = await rowOf(projectId);
+    const of = (column: string) => ({ open: [unmatched('people', column)] });
+    expect(refusalOf(await saving(projectId, 1, plan, of('Email')))).toBe(NO);
+    // Another new field of the same column, and one more field that reads it.
+    const named = changed(plan, (next) => {
+      for (const { to, from } of tableOf(next, 'people').fields) {
+        const isLocker = 'column' in from && from.column === 'Locker';
+        if (isLocker && 'newField' in to) to.newField.label = 'Cupboard';
+      }
+    });
+    expect(refusalOf(await saving(projectId, 1, named, again))).toBe(NO);
+    const twice = changed(plan, (next) => {
+      tableOf(next, 'people').fields.push(text('Locker', 'job_title'));
+    });
+    expect(refusalOf(await saving(projectId, 1, twice, again))).toBe(NO);
+    expect(refusalOf(await saving(projectId, 1, plan, { open: [order('people', 'Locker')] }))).toBe(
+      NO,
+    );
+    expect(await rowOf(projectId)).toEqual(before);
+  });
+
+  it('a change of another column keeps the list; the last of them settled empties it', async () => {
+    const { projectId, plan } = await listed();
+    const less = changed(plan, (next) => drop(next, 'people', 'Email'));
+    expect(await save(projectId, 1, less)).toMatchObject({ open: [], stillToAsk: LIST });
+    const one = await save(projectId, 2, less, { checked: [at('Shoe size')] });
+    expect(one.stillToAsk).toEqual(LIST);
+    turns = [answer(about('people', []))];
+    await goOn(projectId, 3);
+    // The question goes by the plan; an answer about what is settled is put back (`settled.test.ts`).
+    expect(askedOf(sent)).toEqual(['people known: Email, Shoe size, Locker']);
+
+    await setList(projectId, LIST);
+    const last = await save(projectId, 3, less, { checked: [at('Locker')] });
+    expect(last).toMatchObject({ open: [], stillToAsk: [] });
+  });
+
+  it('one that gets a field of the type is new no more', async () => {
+    const { projectId, plan } = await listed();
+    const mapped = changed(plan, (next) => {
+      drop(next, 'people', 'Shoe size');
+      drop(next, 'people', 'Locker');
+      tableOf(next, 'people').fields.push(text('Locker', 'job_title'));
+    });
+    expect((await save(projectId, 1, mapped)).stillToAsk).toEqual([]);
+  });
+
+  it('a table that is stale, gone or taken out keeps nothing, nor does an entry of another form', async () => {
+    const { projectId, plan } = await listed();
+    const other = async (version: number, ...entries: unknown[]) => {
+      await setList(projectId, entries as object[]);
+      return (await save(projectId, version, plan)).stillToAsk;
+    };
+    expect(await other(1, { table: 'gone', from: 0 }, ...LIST)).toHaveLength(2);
+    expect(await other(2, { table: 'gone', from: 0 })).toEqual([]);
+    expect(await other(3, { table: 5, from: 0 }, { table: 'people' }, 'people', null)).toEqual([]);
+    await sql(
+      ws,
+      `update tenant.intake_objects set state = 'stale'
+        where tenant_id = $1::uuid and project_id = $2::uuid and object_key = 'people'`,
+      [projectId],
+    );
+    await setList(projectId, LIST);
+    expect((await save(projectId, 4, without(plan, 'people'))).stillToAsk).toEqual([]);
+  });
+
+  it('the save that answers the last question empties the list, as it always did', async () => {
+    const { 'Shoe size': _, ...others } = NEW.people ?? {};
+    const tables = { people: { ...others, Joined: TABLES.people?.Joined ?? [] } };
+    const { projectId, plan } = await proposed(tables);
+    const joinedOpen = [order('people', 'Joined')];
+    expect(await rowOf(projectId)).toMatchObject({ open: joinedOpen, toAsk: LIST });
+    const checked = [at('Joined')];
+    // Named for another try in the same save, the list stays all the same.
+    const kept = await save(projectId, 1, plan, { checked, ...again });
+    expect(kept).toMatchObject({ open: [], stillToAsk: LIST });
+    const plain = await proposed(tables);
+    const answered = await save(plain.projectId, 1, plain.plan, { checked });
+    expect(answered).toMatchObject({ open: [], stillToAsk: [] });
   });
 });
 

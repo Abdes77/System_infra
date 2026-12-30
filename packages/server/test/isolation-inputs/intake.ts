@@ -103,6 +103,16 @@ export const procedures: ProcedureInputs = {
     }),
     PROJECT,
   ),
+  // The seeded project has no plan, which a whole table does not need.
+  'intake.plan.suggest': entry(
+    (t) => ({
+      projectId: t.intakeProjectId,
+      expectedVersion: 0,
+      table: t.intakeObjectKey,
+      typeKey: 'x_item',
+    }),
+    PROJECT,
+  ),
   // Last: it leaves the project on its way out.
   'intake.projects.remove': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),
 };

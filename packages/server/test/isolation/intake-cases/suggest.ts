@@ -1,6 +1,6 @@
 // The attack cases of `intake.plan.suggest` (TIMPSCS01; autobuild/SPEC.md Q40.729 and Q40.735),
-// written before the procedure: how one table or one column of an import would be read. Each is titled
-// `TIMPSC case <n>: …`:
+// written before the procedure (TIMPSCS02): how one table or one column of an import would be read.
+// Each is titled `TIMPSC case <n>: …`:
 //
 //   1  a project of another workspace       2  a colleague's, an administrator among the callers
 //   3  a record type hidden from the person 4  a hidden field
@@ -8,12 +8,8 @@
 //   6  a reference to a table of another project, or of a hidden type
 //   7  a call writes nothing, says nothing and asks no model
 //
-// They call by path, and each makes the owner's valid call first: until the procedure is built every
-// one fails with `intake.plan.suggest` and 404, and for no other reason.
-//
-// **The switch.** They are mounted as soon as the tenant contract has the procedure, or when
-// `TIMPSC_CASES=all` is set (`.env.example`), as `timpsc-gate.mjs red` does. TIMPSCS02 takes the switch
-// out with the procedure: `isMounted`, the test in its place, the variable and its line there.
+// They call by path, and each makes the owner's valid call first, since a procedure that does not work
+// refuses a colleague just as well.
 import type { ConfigDoc } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { getTenantDb } from '@erp/db';
@@ -27,7 +23,6 @@ import {
 } from '../../../src/adapters/model.ts';
 import { seedTenant, signInAs, type TestSession } from '../../../src/testing.ts';
 import { type Answer, callAs } from '../api.ts';
-import { tenantProcedures } from '../registry.ts';
 import { changed, type IntakeHome, type IntakeIds, PLAN } from '../world.ts';
 import {
   type At,
@@ -45,9 +40,6 @@ import {
 } from './support.ts';
 
 const PATH = 'intake.plan.suggest';
-const isInContract = tenantProcedures.some(({ path }) => path === PATH);
-const isMounted = isInContract || process.env.TIMPSC_CASES === 'all';
-
 const MADE_UP = 'x_nothing';
 type Input = Record<string, unknown>;
 
@@ -295,14 +287,6 @@ async function makeWorkspace({ app }: IntakeWorld): Promise<Workspace> {
 // ---------- the cases ----------
 
 export function cases(at: At): void {
-  if (!isMounted) {
-    it('wait for `intake.plan.suggest` to stand in the contract, and are mounted with it', () => {
-      expect(tenantProcedures.map(({ path }) => path)).toContain('intake.plan.save');
-      expect(isInContract).toBe(false);
-    });
-    return;
-  }
-
   let made: Promise<Workspace> | undefined;
   const workspace = () => {
     made ??= makeWorkspace(at());

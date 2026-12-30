@@ -3,9 +3,17 @@
 // imported as types only, so that the package's code stays out of the client's bundle; here stands
 // their outer form, and the server judges the inside. The answers hold names of the customer's source
 // and texts of its cells: only the person who made the project gets them.
-import type { IntakePlan, OpenItem, PlanIssueCode, PlanObject, TargetType } from '@erp/intake';
+import type {
+  IntakePlan,
+  OpenItem,
+  PlanField,
+  PlanIssueCode,
+  PlanObject,
+  TargetType,
+} from '@erp/intake';
 import { z } from 'zod';
 import { procedure } from '../../meta.ts';
+import { INTAKE_ASK_CODES, INTAKE_CANNOT_CODES } from './codes.ts';
 import { member } from './projects.ts';
 
 /** The most tables of a plan. */
@@ -155,6 +163,103 @@ export const intakePlanTurnOutputSchema = intakePlanOutputSchema.extend({
   ),
 });
 
+// ---------- `suggest` ----------
+
+const text = z.string().max(200);
+/** The words for yes, or for no. */
+const words = z.array(text).max(100);
+/** What the person says of how the values are read; a member left out was not said. */
+const answersSchema = z.strictObject({
+  /** The order of day and month, as a pattern of `date-fns`: one the column's profile names. */
+  dateFormat: z.string().max(40).optional(),
+  decimal: z.enum(['.', ',']).optional(),
+  /** The sign between the groups of digits. */
+  thousands: z.enum([' ', '.', ',', "'"]).optional(),
+  currency: z
+    .union([z.strictObject({ fixed: text }), z.strictObject({ column: z.string().min(1) })])
+    .optional(),
+  /** Of telephone numbers without a country code, in two letters. */
+  country: text.optional(),
+  zone: text.optional(),
+  trueValues: words.optional(),
+  falseValues: words.optional(),
+  /** What stands between the choices of a cell. */
+  separator: z.string().max(10).optional(),
+  reference: z
+    .strictObject({
+      table: z.string(),
+      by: z.union([z.literal('sourceId'), z.strictObject({ column: z.string().min(1) })]),
+    })
+    .optional(),
+});
+
+const NEW_FIELD_TYPES = [
+  'text',
+  'longText',
+  'number',
+  'money',
+  'date',
+  'dateTime',
+  'boolean',
+  'choice',
+  'multiChoice',
+  'reference',
+  'user',
+  'email',
+  'phone',
+  'url',
+  'multiReference',
+  'attachment',
+  'orgUnit',
+] as const satisfies readonly TargetType['fields'][number]['type'][];
+/** What a column is to fill: `to` of a field of the plan. */
+const toSchema = z.union([
+  z.strictObject({ fieldKey: z.string().min(1) }),
+  z.strictObject({
+    newField: z.strictObject({
+      key: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+      type: z.enum(NEW_FIELD_TYPES),
+      label: z.string().min(1).max(200),
+    }),
+  }),
+  z.strictObject({ system: z.literal('ownerId') }),
+]);
+
+const ofTable = z.strictObject({
+  projectId: z.string(),
+  expectedVersion: count.min(0),
+  table: z.string(),
+});
+const suggested = z.object({
+  /** The version of the plan it was held against: `expectedVersion`. */
+  planVersion: count,
+  /**
+   * What stays open when the answer is saved as it is, in the form `open` of `save` takes it. Of a
+   * whole table every question of it; of a column none with a `field`, else that it has no place.
+   */
+  open: z.array(openSchema),
+  /**
+   * Whether every row of the tables it goes by was read. If not: values further down may read
+   * otherwise, choices among them become new options, the source's own id is the one the plan had or
+   * none, and a reference is as the person said it, not as the rows show it.
+   */
+  isWhole: z.boolean(),
+});
+const objectSchema = z.looseObject({ source: z.string() }) as unknown as z.ZodType<PlanObject>;
+const fieldSchema = z.looseObject({
+  transform: z.looseObject({}),
+}) as unknown as z.ZodType<PlanField>;
+export const intakeSuggestOutputSchema = z.union([
+  /** The table as records of the type, in the place of what the plan makes of it. */
+  suggested.extend({ object: objectSchema }),
+  /** The one field of the column; nothing else of the plan is in it. */
+  suggested.extend({ field: fieldSchema }),
+  /** The person has to say this first, in `answers`; `options`: what stands between the choices. */
+  suggested.extend({ ask: z.enum(INTAKE_ASK_CODES) }),
+  /** The column cannot fill the field, whatever is said. */
+  suggested.extend({ cannot: z.enum(INTAKE_CANNOT_CODES) }),
+]);
+
 export const plan = {
   get: procedure({ ...member, effect: 'read' })
     .input(byProject)
@@ -221,6 +326,13 @@ export const plan = {
    * table taken out. A plan saved as it was settles nothing. A person may change it again at any time.
    * Who gives a table another type settles that type and what the plan then makes of its columns; a
    * column that only lost its field with the old type is not settled, unless `checked` names it.
+   *
+   * **New fields nobody settled.** A column whose only field is a new one, and which does not stand in
+   * `settled`, is in no question, but the model is asked about it too. `open` may name it as
+   * `column_unmatched` when the save changes nothing of it: its table may be asked about again from its
+   * first column on, the item does not join `open`, and nothing is settled by it. What may still be
+   * asked is emptied by a save that leaves nothing open and no such column in a table still on the
+   * list; and by the one that answers the last question of `open`, unless it asks for another try.
    */
   save: procedure({ ...member, effect: 'change' })
     .input(
@@ -235,4 +347,33 @@ export const plan = {
       }),
     )
     .output(intakePlanOutputSchema),
+  /**
+   * Works out how a table is read as records of a type (`typeKey`), or one column of a table of the
+   * plan for the field `to`, from the rows as they were read. It saves nothing and asks no model: the
+   * caller puts the answer into the plan and saves that.
+   *
+   * A column has one of three answers: the `field`; `ask`, what the person has to say first, given in
+   * `answers` of the next call; or `cannot`. What they said goes before what the cells show, but the
+   * cells judge it: an order of day and month, a sign or a currency they rule out is asked again. So is a
+   * reference that would close a circle, or to a table that is not there or becomes another type. The key
+   * of a new field comes back as it was given.
+   *
+   * `NOT_FOUND`: no such project of the person, or no such table in it. `CONFLICT` as `save`, then
+   * `object_stale` for a table whose file was removed, and for a column `no_plan` when the plan does not
+   * have its table. `VALIDATION`: `unknown_column`, `unknown_type`, `unknown_field` (one the person may
+   * not know of is answered so too), `field_not_writable`, `invalid` for a time zone that is none, and
+   * `too_wide` when so many columns cannot be compared within a request.
+   */
+  suggest: procedure({ ...member, effect: 'read' })
+    .input(
+      z.union([
+        ofTable.extend({ typeKey: z.string() }),
+        ofTable.extend({
+          column: z.string(),
+          to: toSchema,
+          answers: answersSchema.optional(),
+        }),
+      ]),
+    )
+    .output(intakeSuggestOutputSchema),
 };

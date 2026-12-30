@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-29T23:12:35Z",
   "runner": "01Mqro99JDQmjVuR8Bdjs5Vh",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPSCS02",
+    "phase": "review",
+    "attempt": 1,
+    "base": "9af888e315cf8cba597d20458e1d18d43eb9b241",
+    "issued": false,
+    "issued_at": "2026-12-30T09:05:18Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPSCS01": {
       "status": "done",
@@ -17,7 +26,7 @@
     },
     "TIMPSCS02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPSCS03": {
       "status": "todo",
@@ -70,6 +79,5 @@
     "TIMPSCS10"
   ],
   "watchdog": "trig_01Qadw6WCmjiHeHEJJJ8STwS",
-  "runner_started_at": "2026-12-29T23:12:45Z",
-  "reason": "merge main and the spec corrections between S01 and S02"
+  "runner_started_at": "2026-12-29T23:12:45Z"
 }

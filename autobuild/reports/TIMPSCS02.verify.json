@@ -1,0 +1,39 @@
+{
+ "id": "TIMPSCS02",
+ "what": "verify",
+ "head": "9af888e315cf8cba597d20458e1d18d43eb9b241",
+ "files": {
+  "packages/api-contract/src/contract/intake/codes.ts": "30977bf0595742360199a0b7bbb2a93cd37d9138",
+  "packages/api-contract/src/contract/intake/plan.ts": "5944eb538d781fb17991d29eddea0b98ef75ac6a",
+  "packages/intake/src/index.ts": "363311337aeeec5e26a7e0eb667fe6fd1b317fef",
+  "packages/intake/src/propose.ts": "8df83953a7a0abcaa3e5a00ed53ac73413517cb7",
+  "packages/intake/src/shapes.ts": "9047ebc6bfad71fff77914b87fb0d5331e4ea2fb",
+  "packages/intake/test/propose-field.test.ts": "cd5e65de218836c990b8d9874b6f5ee9be4912e7",
+  "packages/intake/test/surface.test.ts": "0da26090a5ac795cd5be87d948990c5b00f0c452",
+  "packages/server/src/assistant/rules/intake.ts": "15e14a508f5b359c1f5224dce02ce1398d35bc34",
+  "packages/server/src/intake/store.ts": "1f0942c7e668b4abd93df3c8e5ad3145c97a156a",
+  "packages/server/src/intake/suggest.ts": "b7756d763a5a062d60389af7fac9614b4217c6e1",
+  "packages/server/src/procedures/intake/plan.ts": "3de5bef952228224a293225b70d22d3e805f58ac",
+  "packages/server/test/billing-stage/matrix.test.ts": "f1d6365ff2ea805675b73d9a1554fc8822f7464e",
+  "packages/server/test/intake/codes.test.ts": "a5d28303bbecfb2bea8cf45d89307699a90f0f7e",
+  "packages/server/test/intake/open.test.ts": "75c466abd6da0b721ee951aab6894e634ae1c8b0",
+  "packages/server/test/intake/suggest-refusals.test.ts": "e3f052d4f156975a0f70e96a66a548a1c9eb3c35",
+  "packages/server/test/intake/suggest-support.ts": "ffc89d5c965bebdfcd3415a15d93732410cb931f",
+  "packages/server/test/intake/suggest.slow.test.ts": "bdfe10de0fd607781ef57a0969ae67e1d0addbee",
+  "packages/server/test/intake/suggest.test.ts": "960ce740544c34d5b03d1d4f941afb75ef836eb0",
+  "packages/server/test/isolation-inputs/intake.ts": "6d1ec7736efcfd0980f7de0a772445ea97930d60",
+  "packages/server/test/isolation/intake-cases/suggest.ts": "6ffb12622f48cf2117e7f52218f85e54e72a5d0c"
+ },
+ "startedAt": 1798625365269,
+ "seconds": 5261,
+ "exit": 0,
+ "tenants": {
+  "before": 349,
+  "after": 328
+ },
+ "log": ".tmp/timpsc-TIMPSCS02-verify.log",
+ "changedDuring": [],
+ "tests": 162352,
+ "success": true,
+ "failed": []
+}

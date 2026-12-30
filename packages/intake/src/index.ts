@@ -8,7 +8,8 @@ export { profileSchema } from './profile.ts';
 export type { ProfileMatch } from './profile-match.ts';
 export { matchProfile } from './profile-match.ts';
 export { planFromProfile } from './profile-plan.ts';
-export { proposePlan } from './propose.ts';
+export type { FieldAnswers, FieldAsk, FieldCannot, FieldProposal } from './propose.ts';
+export { newFieldKey, proposeField, proposePlan } from './propose.ts';
 export { signatureHash, tableSignature } from './signature.ts';
 export { assertTable, type Cell, type SourceBundle, type SourceTable } from './table.ts';
 export type {

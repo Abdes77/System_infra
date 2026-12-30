@@ -462,7 +462,7 @@ function saysPower(text: string, hasMoney: boolean): boolean {
  * `Mdkr`, `EUR k`, `SEK million`, `1000 SEK`. What follows `per` is a unit (`Price per m EUR`,
  * `Cost per thousand`), and three letters that are a code (`KES`) are only that code.
  */
-function saysScale(header: string): boolean {
+export function saysScale(header: string): boolean {
   const raw = header
     .trim()
     .replace(/[´′]/g, "'") // typed for an apostrophe: `´000`

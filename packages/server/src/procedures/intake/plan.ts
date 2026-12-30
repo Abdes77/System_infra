@@ -31,6 +31,7 @@ import {
   startPropose,
   tablesToAsk,
 } from '../../intake/store.ts';
+import { suggest } from '../../intake/suggest.ts';
 import { targetsFor } from '../../intake/targets.ts';
 import { type TenantContext, tenantContext } from '../../middleware/context.ts';
 import { moduleSettingsFor } from '../../settings-module/resolver.ts';
@@ -272,5 +273,13 @@ export const plan = {
       });
       return planOut(t, projectId);
     });
+  }),
+
+  // It only reads: a preview may ask it too, with the rights that are previewed.
+  suggest: impl.intake.plan.suggest.handler(({ input, context, errors }) => {
+    const t = tenantContext(context);
+    return answered(errors, () =>
+      suggest({ db: t.db, userId: t.user.id, targets: targetsFor(t), config: t.config }, input),
+    );
   }),
 };

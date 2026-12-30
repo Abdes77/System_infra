@@ -1798,9 +1798,46 @@ const sourcesOf = (plan: IntakePlan | null): ReadonlySet<string> =>
   new Set(plan?.objects.map(({ source }) => source));
 
 /**
+ * Says whether a column is a new field nobody settled: its only field in `plan` is a new one, and it has
+ * no entry in `settled`, by itself or with a type. The rules make such a field of nearly every column
+ * they cannot place, and the model is asked about each, though no question says so (`questionOf`).
+ */
+function newAndUnsettled(
+  plan: IntakePlan | null,
+  settled: readonly PlanPart[],
+): (one: ColumnAt) => boolean {
+  const isSettled = amongOf(settled);
+  return ({ table, column }) => {
+    const [only, second] = fieldsOf(plan, table).filter(({ from }) => readsColumn(from, column));
+    const isNew = only !== undefined && second === undefined && 'newField' in only.to;
+    return isNew && !isSettled({ table, column });
+  };
+}
+
+/**
+ * Whether a table still on the list of what the model may be asked (`toAsk`) has such a column. One that
+ * cannot be imported now counts for nothing, nor does an entry of another form than `ToAsk`.
+ */
+function hasNewToAsk(
+  toAsk: readonly Json[],
+  plan: IntakePlan,
+  settled: readonly PlanPart[],
+  tables: PlanState['ready'],
+): boolean {
+  const columnsOf = new Map(tables.map(({ key, columns }) => [key, columns]));
+  const isNew = newAndUnsettled(plan, settled);
+  return toAsk.some((entry) => {
+    const { table, from } = Object(entry) as { table?: unknown; from?: unknown };
+    if (typeof table !== 'string' || !Number.isInteger(from)) return false;
+    return (columnsOf.get(table) ?? []).some((column) => isNew({ table, column }));
+  });
+}
+
+/**
  * The questions a person's save leaves open (`given`), each once; refused whole when one of them is
  * none. Each has to be true of `plan`, and either of something the save changes (of a table whose type
- * it changes, every column) or open already (`left`): then the model may try it once more.
+ * it changes, every column) or open already (`left`): then the model may try it once more. So it may a
+ * new field nobody settled (`isNew`), named as `column_unmatched`, when the save changes nothing of it.
  */
 function judgedOpen(
   given: readonly OpenItem[],
@@ -1808,6 +1845,7 @@ function judgedOpen(
   before: IntakePlan | null,
   left: readonly OpenItem[],
   tables: PlanState['ready'],
+  isNew: (one: ColumnAt) => boolean,
 ): OpenItem[] {
   const known = given.filter(({ kind }) => Object.hasOwn(OPEN_KINDS, kind));
   // By the plan alone: an order of day and month is one wherever a date is read.
@@ -1817,10 +1855,17 @@ function judgedOpen(
   const now = new Map(plan.objects.map((object) => [object.source, typeOf(object)]));
   const isRetyped = (table: string) => !isDeepStrictEqual(was.get(table), now.get(table));
   const isOpen = new Set(left.map(openId));
+  const importable = new Set(tables.map(({ key }) => key));
+  const again = known.flatMap((item) =>
+    item.kind === 'column_unmatched' && importable.has(item.table) && isNew(item) ? [item] : [],
+  );
+  const isAgain = new Set<OpenItem>(again);
+  for (const item of changedParts(again, plan, before)) isAgain.delete(item);
   const issues = given.flatMap((item, n) => {
     const may =
-      isTrue.has(item) &&
-      (isChanged(partOf(item)) || isRetyped(item.table) || isOpen.has(openId(item)));
+      isAgain.has(item) ||
+      (isTrue.has(item) &&
+        (isChanged(partOf(item)) || isRetyped(item.table) || isOpen.has(openId(item))));
     return may ? [] : [{ path: `open.${n}`, code: 'unknown_open' }];
   });
   if (issues.length > 0) throw new ValidationError(issues);
@@ -1882,7 +1927,8 @@ function askedAnew(
 /**
  * What a person's save leaves to the model. `added`: the questions that join those still open; `leaves`:
  * all the save names that a turn may answer; `toAsk`: the list with their tables, and without those the
- * save takes out or leaves out on purpose (`checked` with `column` null, and no type).
+ * save takes out or leaves out on purpose (`checked` with `column` null, and no type). `isAgain`: it
+ * names a new field nobody settled for another try. That is no question, so it is not in `added`.
  */
 function leftByPerson(
   was: PlanRow,
@@ -1892,9 +1938,11 @@ function leftByPerson(
     leavesOpen,
   }: { plan: IntakePlan; checked: readonly PlanPart[]; leavesOpen: readonly OpenItem[] },
   tables: PlanState['ready'],
-): { added: OpenItem[]; leaves: OpenItem[]; toAsk: Json[] } {
+): { added: OpenItem[]; leaves: OpenItem[]; toAsk: Json[]; isAgain: boolean } {
   const left = stillOpen(was.open, plan, was.plan, tables);
-  const named = judgedOpen(leavesOpen, plan, was.plan, left, tables);
+  const isNew = newAndUnsettled(plan, was.settled);
+  const named = judgedOpen(leavesOpen, plan, was.plan, left, tables, isNew);
+  const isTry = (item: OpenItem) => item.kind === 'column_unmatched' && isNew(item);
   const isOpen = new Set(left.map(openId));
   const isChecked = amongOf(checked);
   const [had, planned] = [sourcesOf(was.plan), sourcesOf(plan)];
@@ -1905,9 +1953,10 @@ function leftByPerson(
   );
   const out = new Set([...leftOut, ...typeless.filter((table) => had.has(table))]);
   return {
-    added: named.filter((item) => !isOpen.has(openId(item))),
+    added: named.filter((item) => !isOpen.has(openId(item)) && !isTry(item)),
     leaves,
     toAsk: askedAnew(was.to_ask, plan, leaves, out, tables),
+    isAgain: named.some(isTry),
   };
 }
 
@@ -1975,12 +2024,60 @@ export function readTable(
  * average row only, and the first ones may be far larger: so their cells are never more than `bytesMax`
  * in all, and what is too much is taken off the tables with the most bytes.
  */
-export function tablesToAsk(
+export async function tablesToAsk(
   db: TenantDb,
   projectId: string,
-  rowsOf: (sizes: readonly Pick<ReadyTable, 'rows' | 'bytes'>[]) => number[],
+  rowsOf: RowsOf,
   bytesMax: number,
 ): Promise<{ table: SourceTable; profiles: ColumnProfile[] }[]> {
+  const read = await firstRows(db, projectId, null, rowsOf, bytesMax);
+  return read.map(({ table, profiles }) => ({ table, profiles }));
+}
+
+/** How many rows to read of each of the tables with these sizes. */
+type RowsOf = (sizes: readonly Pick<ReadyTable, 'rows' | 'bytes'>[]) => number[];
+
+/** What one call of `tablesToSuggest` read. */
+export interface RowsRead {
+  /** The keys of the tables. */
+  tables: string[];
+  rows: number;
+  /** Of the cells, as JSON. */
+  bytes: number;
+}
+/**
+ * The same of the tables `keys` alone, those of them that can be imported, for a request about one
+ * table (`suggest.ts`). `isWhole`: every row of the table is there. `count` is told what was read.
+ */
+export async function tablesToSuggest(
+  db: TenantDb,
+  projectId: string,
+  keys: readonly string[],
+  rowsOf: RowsOf,
+  bytesMax: number,
+  count?: (read: RowsRead) => void,
+): Promise<{ table: SourceTable; profiles: ColumnProfile[]; isWhole: boolean }[]> {
+  const read = await firstRows(db, projectId, keys, rowsOf, bytesMax);
+  count?.({
+    tables: read.map(({ table }) => table.name),
+    rows: read.reduce((sum, { table }) => sum + table.rows.length, 0),
+    bytes: read.reduce((sum, { table }) => sum + Buffer.byteLength(JSON.stringify(table.rows)), 0),
+  });
+  return read.map(({ table, profiles, rows }) => ({
+    table,
+    profiles,
+    isWhole: table.rows.length >= rows,
+  }));
+}
+
+/** `keys` null: every table. `rows`: how many the table has. */
+function firstRows(
+  db: TenantDb,
+  projectId: string,
+  keys: readonly string[] | null,
+  rowsOf: RowsOf,
+  bytesMax: number,
+): Promise<{ table: SourceTable; profiles: ColumnProfile[]; rows: number }[]> {
   return db.read(async (tx) => {
     const at = [tx.tenantId, projectId];
     const objects = await tx.query<{
@@ -1993,8 +2090,9 @@ export function tablesToAsk(
     }>(
       `select object_no as no, object_key as key, columns, profiles, rows, bytes::float8 as bytes
          from tenant.intake_objects
-        where tenant_id = $1::uuid and project_id = $2::uuid and state = 'ready' order by object_no`,
-      at,
+        where tenant_id = $1::uuid and project_id = $2::uuid and state = 'ready'
+          and ($3::text[] is null or object_key = any($3::text[])) order by object_no`,
+      [...at, keys],
     );
     const cells = new Map<number, Cell[][]>(objects.map(({ no }) => [no, []]));
     const read = await tx.query<{ no: number; cells: Cell[] }>(
@@ -2019,7 +2117,7 @@ export function tablesToAsk(
       [...at, objects.map(({ no }) => no), rowsOf(objects), bytesMax],
     );
     for (const row of read) cells.get(row.no)?.push(row.cells);
-    return objects.map(({ no, key: name, columns, profiles }) => ({
+    return objects.map(({ no, key: name, columns, profiles, rows }) => ({
       // A row staged before its table grew has fewer cells.
       table: {
         name,
@@ -2027,6 +2125,7 @@ export function tablesToAsk(
         rows: (cells.get(no) ?? []).map((row) => columns.map((_, i) => row[i] ?? null)),
       },
       profiles,
+      rows,
     }));
   });
 }
@@ -2152,7 +2251,9 @@ export async function saveToAsk(
  * preview counts no more.
  *
  * `open`, when it is left out, is what the plan leaves of the questions there were; `toAsk`, when it
- * is left out, stays as it is, and is emptied when nothing is open any more.
+ * is left out, stays as it is, and is emptied when nothing is open any more and no table still on it has
+ * a new field nobody settled, for the model is asked about those too (`hasNewToAsk`). The save that
+ * answers the last open question empties it all the same, as it always did.
  *
  * `checked` are columns a person looked at: they need no look any more, and a guessed order of day and
  * month is agreed to. With `column` null it is a table, whose type is agreed to; one without a type is
@@ -2163,7 +2264,8 @@ export async function saveToAsk(
  * `leavesOpen`, of a person's save only: the questions they leave open (`judgedOpen`; `unknown_open`,
  * and nothing is written). They join `open`, none of them is settled, and their tables may be asked
  * about again. Two of them give way to `checked`: an order of day and month that was looked at, and
- * every question of a table that is left out on purpose.
+ * every question of a table that is left out on purpose. A new field nobody settled may be named there
+ * too, for another try: it joins nothing, is not settled, and such a save never empties `toAsk`.
  *
  * What a person settled (`plan_settled`): without `turn` and `ends` the save is the person's, and what
  * it changes and `checked` are settled from now on, but no column that only lost its place because the
@@ -2239,7 +2341,13 @@ export async function savePlan(
         checked,
         ...(turn && { added: turn.checks }),
       });
-      const toAsk = input.toAsk ?? (open.length === 0 ? [] : (own?.toAsk ?? was.to_ask));
+      const list = own?.toAsk ?? was.to_ask;
+      const hadOpen = stillOpen(was.open, was.plan, was.plan, tables).length > 0;
+      const isListKept =
+        open.length > 0 ||
+        own?.isAgain === true ||
+        (!hadOpen && hasNewToAsk(list, plan, settled, tables));
+      const toAsk = input.toAsk ?? (isListKept ? list : []);
       await tx.query(
         `update tenant.intake_projects
             set plan = $3::jsonb, plan_open = $4::jsonb, plan_to_ask = $5::jsonb,

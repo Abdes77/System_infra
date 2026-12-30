@@ -5,7 +5,7 @@
 //
 // Read are the files of the import itself: those of connected sources (`intake/sources`) and of
 // documents (`intake/documents`) are in folders of their own and have lists of their own.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IntakePlanIssue } from '@erp/api-contract';
 import {
@@ -29,6 +29,7 @@ import { describe, expect, it } from 'vitest';
 import type { DropCode } from '../../src/intake/ai-map-answer.ts';
 import type { TurnDropped } from '../../src/intake/plan.ts';
 import type { IntakeObject, ProjectState } from '../../src/intake/store.ts';
+import type { SuggestAsk, SuggestCannot } from '../../src/intake/suggest.ts';
 import { MAX_SOURCES, SOURCE_TYPES } from '../../src/intake/uploads.ts';
 
 const SRC = join(import.meta.dirname, '../../src');
@@ -88,6 +89,7 @@ const refusedIn = (text: string): string[] => [
     text,
     /\bpath: (?:`[^`]*`|[^{}`]*?),\s*code: '([a-z_]+)'/g,
     /\brefuse\('\w+', '([a-z_]+)'\)/g,
+    /\brefusal\('[\w.]+', '([a-z_]+)'\)/g,
     // The options of a project: `check(member, holds, code = 'invalid')`.
     /\bcheck\('\w+', [^;]*?, '([a-z_]+)'\);/g,
     /\bok: boolean, code = '([a-z_]+)'/g,
@@ -230,6 +232,21 @@ const DROP_OF_TURN: Record<Exclude<TurnDropped['code'], DropCode>, true> = {
   settled_by_person: true,
   table_kept: true,
 };
+/** What `intake.plan.suggest` answers in the place of a field. */
+const ASK: Record<SuggestAsk, true> = {
+  date_order: true,
+  signs: true,
+  currency: true,
+  country: true,
+  words: true,
+  options: true,
+  reference: true,
+};
+const CANNOT: Record<SuggestCannot, true> = {
+  type_not_supported: true,
+  too_many_values: true,
+  not_readable: true,
+};
 const keys = (record: object) => Object.keys(record);
 
 // ---------- the lists ----------
@@ -316,12 +333,19 @@ describe('the lists of codes', () => {
     same(INTAKE_DROP_CODES, keys(DROP), keys(DROP_OF_TURN));
   });
 
-  it('what `intake.plan.suggest` asks and cannot: of the spec, for the server has no source yet', () => {
-    // With `suggest.ts` this fails: from then on both lists are held against that file (TIMPSCS02).
-    expect(existsSync(join(SRC, 'intake/suggest.ts'))).toBe(false);
-    const ask = ['date_order', 'signs', 'currency', 'country', 'words', 'options', 'reference'];
-    same(INTAKE_ASK_CODES, ask);
-    same(INTAKE_CANNOT_CODES, ['type_not_supported', 'too_many_values', 'not_readable']);
+  it('what `intake.plan.suggest` asks and cannot', () => {
+    same(INTAKE_ASK_CODES, keys(ASK));
+    same(INTAKE_CANNOT_CODES, keys(CANNOT));
+    // `suggest.ts` passes on what `proposeField` says, and there each of them is really said.
+    expect(textOf(['intake/suggest.ts'])).toMatch(/\bproposeField\(/);
+    const rules = stripped(
+      readFileSync(join(SRC, '../../intake/src/propose.ts'), 'utf8').split(
+        'export function newFieldKey',
+      )[1] as string,
+    );
+    // `none` is `ask('options')` or `cannot` of its argument; `isLong` picks one of two words.
+    same(INTAKE_ASK_CODES, found(rules, /\bask\('([a-z_]+)'\)/g));
+    same(INTAKE_CANNOT_CODES, found(rules, /\bcannot\('([a-z_]+)'\)/g, /\bnone\('([a-z_]+)'\)/g));
   });
 });
 
@@ -336,9 +360,16 @@ describe('a new word in the server', () => {
       "throw new ValidationError([{ path: 'name', code: 'new_a' }]);",
       'return [{ path: `open.$' + "{n}`, code: 'new_b' }];",
       "if (!ok) throw refuse('size', 'new_c');",
+      "if (!ok) throw refusal('to.fieldKey', 'new_i');",
       "check('setsOff', new Set(setsOff).size === setsOff.length, 'new_d');",
     ];
-    expect(refusedIn(refusals.join('\n')).sort()).toEqual(['new_a', 'new_b', 'new_c', 'new_d']);
+    expect(refusedIn(refusals.join('\n')).sort()).toEqual([
+      'new_a',
+      'new_b',
+      'new_c',
+      'new_d',
+      'new_i',
+    ]);
     const jobs = "return endRun(ctx, run, {\n  state: 'failed',\n  code: 'new_e',\n});";
     const collect =
       "return failSource(ctx, source, 'new_f');\nreturn { state: 'failed', code: 'new_g' };";
