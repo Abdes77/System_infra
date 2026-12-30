@@ -12,7 +12,8 @@
     "issued": false,
     "issued_at": "2026-12-30T21:02:56Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "e6345afe3643465508d792cf84ee0974eece1fb5"
   },
   "steps": {
     "TIMPVWS01": {
