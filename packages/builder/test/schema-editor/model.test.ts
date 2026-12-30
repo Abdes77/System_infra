@@ -402,6 +402,17 @@ describe('a form over what somebody else changed meanwhile', () => {
     expect(merge(['a'], ['a'], ['b', 'a'])).toEqual(['b', 'a']);
   });
 
+  it('names too many tags, which two people can reach together', () => {
+    const named = { ...was, name: { en: 'A' } };
+    const tags = (n: number, letter: string) => Array.from({ length: n }, (_, i) => letter + i);
+    const joined = (mine: number) =>
+      rebased({ ...named, tags: tags(mine, 'm') }, named, { ...named, tags: tags(12, 't') });
+    expect(joined(8).tags).toHaveLength(20);
+    expect(fieldIssues(joined(8), 'edit', new Set())).toEqual([]);
+    expect(joined(9).tags).toHaveLength(21);
+    expect(fieldIssues(joined(9), 'edit', new Set())).toEqual(['tags']);
+  });
+
   it('keeps the mode of a formula only with the formula it was answered for', () => {
     const from = { ...emptyDraft('number'), computed: { formula: 'a' } };
     const mine = { ...from, computedMode: 'read' as const };

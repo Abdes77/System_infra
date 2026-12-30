@@ -7,7 +7,7 @@ import { act } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Builder, type BuilderApi } from '../../src/index.tsx';
 import { tagOf, tagTouches } from '../../src/schema-editor/model.ts';
-import { click, type Mounted, mount, setValue } from '../forms/helpers.tsx';
+import { click, i18n, type Mounted, mount, setValue } from '../forms/helpers.tsx';
 import {
   ADMIN,
   byName,
@@ -142,6 +142,28 @@ describe('tags of a field', () => {
     expect((await save(form, source)).tags).toHaveLength(20);
   });
 
+  it('says it at the tags when two people together set too many, and saves once enough are gone', async () => {
+    const source = await withPhone({ tags: many(18) });
+    const form = await open(source);
+    await addTag(form, 'mine');
+    // Somebody else adds two meanwhile: the save is refused and their tags join these.
+    const now = await source.load();
+    const body = live(source).find((o) => o.id === PHONE)?.body as FieldBody;
+    await source.apply(now, [
+      { op: 'update', id: PHONE, body: { ...body, tags: [...many(18), 'one', 'two'] } },
+    ]);
+    expect((await save(form, source)).tags).toHaveLength(20);
+    expect(byName(form, 'Remove tag mine')).toBeTruthy();
+    expect(byName(form, 'Remove tag two')).toBeTruthy();
+    expect(problem(form)).toBe(
+      'This field has more than 20 tags. Remove tags until 20 are left, then save.',
+    );
+    expect(button(form, 'Save field')?.disabled).toBe(true);
+    await click(byName(form, 'Remove tag t0'));
+    expect(problem(form)).toBe('');
+    expect((await save(form, source)).tags).toEqual([...many(18).slice(1), 'one', 'two', 'mine']);
+  });
+
   it('moves the focus to the next tag when one is removed, then to the box', async () => {
     const form = await open(await withPhone({ tags: ['a', 'b'] }));
     await click(byName(form, 'Remove tag a'));
@@ -199,7 +221,7 @@ describe('tags of a field', () => {
   });
 });
 
-describe('the form of a field below the table', () => {
+describe('the form of a field in the row below it', () => {
   const change = () => byName(view?.host as HTMLElement, 'Change field Phone');
 
   it('names its field, takes the focus, and gives it back when it closes', async () => {
@@ -230,6 +252,16 @@ describe('the form of a field below the table', () => {
     source.refuse = false;
     expect((await save(form, source)).tags).toEqual(['secret']);
     expect(view?.host.querySelector('[data-slot="field-form"]')).toBeNull();
+  });
+
+  it('is never contradicted by what the page says about a draft that moved', () => {
+    // Only what was changed on a page goes when the draft moved; the form keeps what it holds.
+    expect(i18n.t('builder:draftMoved')).toBe(
+      'The draft was changed meanwhile, so your last change was not saved. Changes on pages that were not saved yet are gone.',
+    );
+    expect(i18n.t('builder:data.field.refused')).toBe(
+      'The field was not saved. What you entered in this form is still here; the message at the top of the page says why.',
+    );
   });
 });
 

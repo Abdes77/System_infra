@@ -134,7 +134,8 @@ export function FieldForm({
   );
   const ready = !tools || (formulasReady(draft, checked) && patternReady(draft, initial, fields));
   const section = { draft, initial, set, typeId, tools, checked, onOk };
-  const errorsOf = (...names: (typeof issues)[number][]) =>
+  /** `tags` says itself in the tags editor. */
+  const errorsOf = (...names: Exclude<(typeof issues)[number], 'tags'>[]) =>
     names.filter((n) => known.has(n)).map((n) => t(`data.issue.${n}`));
 
   return (

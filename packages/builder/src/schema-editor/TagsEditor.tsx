@@ -220,7 +220,13 @@ export function TagsEditor(props: TagsEditorProps) {
         </p>
         <ErrorList
           id={`${base}-problem`}
-          errors={problem ? [t(`data.tags.${problem}`, { max: FIELD_TAGS_MAX })] : []}
+          errors={
+            tags.length > FIELD_TAGS_MAX
+              ? [t('data.issue.tags', { max: FIELD_TAGS_MAX })]
+              : problem
+                ? [t(`data.tags.${problem}`, { max: FIELD_TAGS_MAX })]
+                : []
+          }
         />
       </div>
 

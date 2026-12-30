@@ -15,6 +15,7 @@ import {
 } from '@erp/config';
 import {
   BUILT_IN_TAGS,
+  FIELD_TAGS_MAX,
   FIELD_TYPE_KEYS,
   type FieldTypeKey,
   parsePattern,
@@ -58,7 +59,8 @@ export type Issue =
   | 'optionId'
   | 'optionIdTaken'
   | 'optionLabel'
-  | 'target';
+  | 'target'
+  | 'tags';
 
 export const fullKey = (shortKey: string, prefix: string = TENANT_KEY_PREFIX): string =>
   `${prefix}${shortKey}`;
@@ -113,6 +115,8 @@ export function fieldIssues(
     if (draft.options.length > OPTIONS_MAX) out.push('options');
   }
   if (draft.type === 'reference' && draft.targetTypeId === '') out.push('target');
+  // The box takes no tag too many, but the tags of two people joined (`rebased`) can be.
+  if (draft.tags.length > FIELD_TAGS_MAX) out.push('tags');
   return out;
 }
 

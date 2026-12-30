@@ -1675,7 +1675,8 @@
         "optionId": "An option id uses letters, digits, hyphens and underscores (64 characters at most).",
         "optionIdTaken": "Two options have the same id.",
         "optionLabel": "Every option needs a label.",
-        "target": "Choose the record type the field points to."
+        "target": "Choose the record type the field points to.",
+        "tags": "This field has more than {{max}} tags. Remove tags until {{max}} are left, then save."
       },
       "type": {
         "text": "Text",
@@ -1711,7 +1712,7 @@
         "required": "Required",
         "addSubmit": "Add field",
         "save": "Save field",
-        "refused": "The field was not saved. What you entered is still here; the message at the top of the page says why.",
+        "refused": "The field was not saved. What you entered in this form is still here; the message at the top of the page says why.",
         "edit": "Change field {{name}}",
         "editShort": "Change",
         "remove": "Remove field {{name}}",
@@ -2042,7 +2043,7 @@
       "unreadable": "The image could not be read.",
       "uploadFailed": "The upload failed and nothing was changed. {{detail}}"
     },
-    "draftMoved": "The draft was changed meanwhile. What you had typed there and was not saved yet is gone.",
+    "draftMoved": "The draft was changed meanwhile, so your last change was not saved. Changes on pages that were not saved yet are gone.",
     "assist": {
       "open": "Describe it",
       "title": "Describe what you want",
