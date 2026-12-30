@@ -476,7 +476,7 @@ Frozen files are every file under `packages/*/test/contract/` and every `docs/co
 test under `e2e/`, the word `retries` there, an axe scan that leaves something out (`.exclude(`,
 `.include(`, `.disableRules(`, `.withRules(`, `.withTags(`, `.options(`), a Playwright
 configuration whose `retries` is not `0` or that sets `grep` or `grepInvert`, a `testIgnore` other
-than `['pwa/**', 'perf/**', 'second-factor/**']`, and a script that runs `playwright test` with `--retries`, `--grep`,
+than `['pwa/**', 'perf/**', 'second-factor/**', 'portal/**']`, and a script that runs `playwright test` with `--retries`, `--grep`,
 `--grep-invert`, `-g`, `--last-failed` or `--shard`.
 
 1. The default is to repair the test, never to skip it. `only`, `retries`, the configurations and

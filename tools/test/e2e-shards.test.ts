@@ -75,7 +75,7 @@ describe('the parts of the browser suite on GitHub', () => {
       .filter(
         (file) =>
           /\.(?:spec|test)\.[cm]?[jt]sx?$/.test(file) &&
-          !/^(?:pwa|perf|second-factor)\//.test(file),
+          !/^(?:pwa|perf|second-factor|portal)\//.test(file),
       )
       .map((file) => `e2e/${file}`)
       .sort();

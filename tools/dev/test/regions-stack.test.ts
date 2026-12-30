@@ -39,7 +39,7 @@ describe('the options of tools/dev/stack.mjs', () => {
   );
 
   it('parses every other command line as before', () => {
-    const normal = { regions: false, seed: true, target: 'dev', preview: false };
+    const normal = { regions: false, seed: true, target: 'dev', preview: false, portal: true };
     expect(parseStackArgs([])).toEqual(normal);
     expect(parseStackArgs(['--no-seed'])).toEqual({ ...normal, seed: false });
     expect(parseStackArgs(['--client', 'preview'])).toEqual({ ...normal, preview: true });
@@ -49,6 +49,7 @@ describe('the options of tools/dev/stack.mjs', () => {
       seed: false,
       target: 'e2e',
       preview: true,
+      portal: false,
     });
   });
 });

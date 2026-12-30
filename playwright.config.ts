@@ -17,7 +17,7 @@ Object.assign(process.env, e2eEnv);
 export default defineConfig({
   testDir: 'e2e',
   testMatch: '**/*.spec.ts',
-  testIgnore: ['pwa/**', 'perf/**', 'second-factor/**'], // pnpm test:pwa, test:perf and test:second-factor: a stack of their own, their own configurations
+  testIgnore: ['pwa/**', 'perf/**', 'second-factor/**', 'portal/**'], // pnpm test:pwa, test:perf, test:second-factor and test:portal: a stack of their own, their own configurations
   globalSetup: './tools/e2e/reset.mjs',
   outputDir: '.tmp/test-results',
   workers: 1,

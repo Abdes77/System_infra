@@ -1,0 +1,22 @@
+// A company that has no portal, seen from outside: its address says no more than one of nobody.
+import { expect, test } from '@playwright/test';
+import { browserFetch } from '../../helpers';
+import { noRawKeys, portalCall, portalHost } from '../helpers';
+
+const GLOBEX = portalHost('globex');
+
+test('the address of a company without a portal says that there is none', async ({ page }) => {
+  await page.goto(`http://${GLOBEX}/`);
+  await expect(page.getByRole('alert')).toContainText(
+    'Check the address, or ask the company that gave it to you.',
+  );
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'There is no portal at this address' }),
+  ).toBeVisible();
+  await noRawKeys(page);
+
+  const answer = await browserFetch(page, GLOBEX, '/api/portal/bootstrap');
+  expect(answer).toMatchObject({ status: 404, body: { json: { code: 'NOT_FOUND' } } });
+  expect(JSON.stringify(answer.body)).not.toMatch(/globex/i);
+  expect((await portalCall(page, 'globex', 'portal.me')).status).toBe(404);
+});
