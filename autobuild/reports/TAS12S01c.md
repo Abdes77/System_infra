@@ -28,3 +28,5 @@ Deviations:
 Skipped: none.
 
 Existing code: the reader is `@erp/intake-files` (in the repository); nothing was searched on npm or GitHub and nothing copied.
+
+Verify: exit 1 in 5074 s (verify-TAS12S01c-20261230T114248017)

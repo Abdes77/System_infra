@@ -80,3 +80,6 @@ GitHub's `e2e` and `verify` on the head of the pull request are the remaining pr
   1. `packages/server-admin/test/trials/lock-order.test.ts`, "... an extension, a saved subscription ..." (422 for 200): the test accepts one of two right orders. Shown on main's code by forcing the other order: the same failure
      (`autobuild/FINDINGS.md`, last TAS12 line). Main has no newer commit, so the same content runs again with `--again` and this cause.
 - `verify-TAS12S01b-20261230T094618963` (the same content, `--again` with the cause above): exit 0. S01a and S01b close by it.
+- `verify-TAS12S01c-20261230T114248017` (main c504fa1d67, S01c after its review), exit 1 in 5,074 s, 1 failed of 162,411; outside the track:
+  1. `packages/ads-text/test/speed-growth.test.ts`, "the work for twice the length is twice the work" (memory 2.22 of 2.2): the sample of the memory was too coarse, so chance alone reached the bound. Named and repaired in main by
+     04890970f2 (keeper). Main 2f26226093 holds it, and the repair of the shared random addresses (a435dd6f8b, 8ea7b7e620). Merged before the next run, which is on new content.
