@@ -1047,52 +1047,6 @@ describe('T20D attacks 6 and 8: making and listing links', () => {
     expect(await written()).toEqual(before);
   });
 
-  it('T20D attack 3: a rule the store refuses for the role is left out where links are made, as where they open', async () => {
-    const DEAL_VIA = { allow: true, via: [{ field: DEAL_COMPANY }, { field: DEAL_CONTACT }] };
-    const ids = (count: number) => ({
-      allow: true,
-      when: {
-        v: 1,
-        root: {
-          op: 'or',
-          args: Array.from({ length: count / 200 }, () => ({
-            op: 'in',
-            left: { field: 'id' },
-            right: Array.from({ length: 200 }, () => ({ value: newId() })),
-          })),
-        },
-      },
-    });
-    const rules = (count: number) => ({
-      [COMPANY]: { read: ofRecord },
-      [CONTACT]: { read: ids(count) },
-      [DEAL]: { read: DEAL_VIA },
-    });
-    const large = portalRole('x_p_large', rules(20_000));
-    const small = portalRole('x_p_small', rules(200));
-    const its = page('x_sized', [large, small], [idParam('company', true)]);
-    await publishOps(
-      ...[large, small, its].map(({ id, kind, key, body }) => ({
-        op: 'add',
-        object: { id, kind, key, body },
-      })),
-    );
-    try {
-      const told = await options('admin');
-      for (const [given, shownTypeIds, leftOutTypeIds] of [
-        [large, [], [CONTACT, DEAL].sort()],
-        [small, [DEAL], [CONTACT]],
-      ] as const) {
-        const row = { shownTypeIds, leftOutTypeIds };
-        expect(told.roles.find((r) => r.id === given.id)).toMatchObject(row);
-        const more = { roleId: given.id, pageId: its.id };
-        expect(await made('admin', more)).toMatchObject(row);
-      }
-    } finally {
-      await publishOps(...[its, large, small].map(({ id }) => ({ op: 'remove', id })));
-    }
-  });
-
   it('T20D attack 3: a role whose rule is at the very bound is told as one that cannot read, and makes no link', async () => {
     // The other way round (review of T20DS05): 20,000 parameters are within the store's bound, and
     // the record a link joins to the rule is one more. The store refuses the link's rule whole, so
@@ -1169,5 +1123,59 @@ describe('T20D attacks 6 and 8: making and listing links', () => {
     expect(await pageOf(ids[979])).toEqual({ ids: ids.slice(980), nextCursor: null });
     const more = await call('sharer', 'portalLinks.list', { limit: 101 });
     expect([400, 422]).toContain(more.status);
+  });
+});
+
+// The same title as above on purpose: its last case, in a block of its own, because publishing a role
+// of 20,000 ids and taking it out again takes as long as all it asks of them.
+describe('T20D attacks 6 and 8: making and listing links', () => {
+  const DEAL_VIA = { allow: true, via: [{ field: DEAL_COMPANY }, { field: DEAL_CONTACT }] };
+  const ids = (count: number) => ({
+    allow: true,
+    when: {
+      v: 1,
+      root: {
+        op: 'or',
+        args: Array.from({ length: count / 200 }, () => ({
+          op: 'in',
+          left: { field: 'id' },
+          right: Array.from({ length: 200 }, () => ({ value: newId() })),
+        })),
+      },
+    },
+  });
+  const rules = (count: number) => ({
+    [COMPANY]: { read: ofRecord },
+    [CONTACT]: { read: ids(count) },
+    [DEAL]: { read: DEAL_VIA },
+  });
+  const large = portalRole('x_p_large', rules(20_000));
+  const small = portalRole('x_p_small', rules(200));
+  const its = page('x_sized', [large, small], [idParam('company', true)]);
+  beforeAll(async () => {
+    // The 1,000 links of the case before stand over the ceiling `portal.links`.
+    await noLinks();
+    await publishOps(
+      ...[large, small, its].map(({ id, kind, key, body }) => ({
+        op: 'add',
+        object: { id, kind, key, body },
+      })),
+    );
+  });
+  afterAll(async () => {
+    await publishOps(...[its, large, small].map(({ id }) => ({ op: 'remove', id })));
+  });
+
+  it('T20D attack 3: a rule the store refuses for the role is left out where links are made, as where they open', async () => {
+    const told = await options('admin');
+    for (const [given, shownTypeIds, leftOutTypeIds] of [
+      [large, [], [CONTACT, DEAL].sort()],
+      [small, [DEAL], [CONTACT]],
+    ] as const) {
+      const row = { shownTypeIds, leftOutTypeIds };
+      expect(told.roles.find((r) => r.id === given.id)).toMatchObject(row);
+      const more = { roleId: given.id, pageId: its.id };
+      expect(await made('admin', more)).toMatchObject(row);
+    }
   });
 });
