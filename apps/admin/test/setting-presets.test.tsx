@@ -357,7 +357,9 @@ describe('the values of a preset', () => {
       { preset: 'plan:pro', cursor: '2' },
     ]);
     expect(inPreset()).toBe('25');
-    expect(card('rows').textContent).toContain('s9');
+    // Who is known by an id only is left out.
+    expect(card('rows').textContent).toMatch(/Changed Dec 20, 2026[^.]*M\./);
+    expect(card('rows').textContent).not.toContain('s9');
     expect(card('rows').querySelector('input')?.value).toBe('10');
     // Both values are shown, not offered for a change, and each is named with its setting.
     expect(card('rows').querySelectorAll('input:not([disabled])')).toHaveLength(0);
@@ -545,6 +547,45 @@ describe('the values of a preset', () => {
     expect(card('tags').querySelector('[data-slot="preset-unfit"]')).toBeNull();
   });
 
+  it('names who changed a value when the list of the staff was read already', async () => {
+    await draw();
+    await act(async () => {
+      page.client.setQueryData(['staff', 'users'], {
+        users: [{ staffId: 's9', name: 'Kim Vale' }],
+      });
+    });
+    await settle();
+    expect(card('rows').textContent).toContain('by Kim Vale.');
+  });
+
+  it('a module has the name of the customer page, and its texts are loaded when needed', async () => {
+    i18n.removeResourceBundle('en', 'knowledge');
+    const [shell] = structuredClone(MODULES);
+    const [, number] = shell?.settings ?? [];
+    fake.modules.mockResolvedValue({
+      modules: [
+        { module: 'assistant', settings: [number] },
+        {
+          module: 'knowledge',
+          settings: [
+            {
+              ...number,
+              key: 'sends',
+              labelKey: 'knowledge:settings.aiSends',
+              helpKey: 'knowledge:settings.aiSendsHelp',
+            },
+          ],
+        },
+      ],
+    });
+    await draw();
+    const titles = [...page.host.querySelectorAll('section[data-module] h2')];
+    expect(titles.map((h) => h.textContent)).toEqual(['Voice', 'Knowledge base']);
+    const said = page.host.querySelector('[data-setting="knowledge/sends"]')?.textContent;
+    expect(said).toContain('AI');
+    expect(said).not.toContain('settings.aiSends');
+  });
+
   it('a change stands at once, before the preset is read again; then who and when are said', async () => {
     await draw('/setting-presets?preset=gold');
     listHangs();
@@ -552,7 +593,7 @@ describe('the values of a preset', () => {
     await type(input(), '30');
     await save();
     expect(inPreset()).toBe('30');
-    expect(card('rows').textContent).not.toContain('s1');
+    expect(card('rows').textContent).not.toContain('by you');
     expect(page.host.querySelector('[data-slot="preset-new"]')).toBeNull();
     await click(button(page.host, named('removeName')));
     await click(button(dialog(), label('remove')));
@@ -562,7 +603,7 @@ describe('the values of a preset', () => {
     await openRows();
     await type(input(), '40');
     await save();
-    expect(card('rows').textContent).toContain('s1');
+    expect(card('rows').textContent).toContain('by you.');
   });
 
   it('another preset: the names stay while it is read, and nothing said of the last one', async () => {

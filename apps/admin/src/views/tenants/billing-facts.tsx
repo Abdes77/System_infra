@@ -139,6 +139,13 @@ export function useMoment(): (iso: string | null) => string {
   return (iso) => (iso ? format.format(new Date(iso)) : t('pageParts.none'));
 }
 
+/** Whole days left: of a payment that is due, else of a running trial, rounded up. */
+function daysLeftOf(billing: Billing): number | null {
+  if (billing.daysLeft !== null) return billing.daysLeft;
+  if (billing.billingState !== 'trialing' || !billing.trialEndsAt) return null;
+  return Math.max(0, Math.ceil((Date.parse(billing.trialEndsAt) - Date.now()) / DAY_MS));
+}
+
 /** An instant as the value of a `datetime-local` field, to the minute, in the reader's zone. */
 export function toLocal(iso: string | null): string {
   if (!iso) return '';
@@ -190,10 +197,10 @@ export function BillingFacts({
     ],
     ['trialEndsAt', 'billing-trial-ends', when(billing.trialEndsAt)],
     ['pastDueSince', 'billing-past-due', when(billing.pastDueSince)],
-    ['restrictedAt', 'billing-restricted-at', when(billing.restrictedAt)],
+    // `lockAt` is the same day, but only of a payment that is due.
+    ['restrictedAt', 'billing-restricted-at', when(billing.restrictedAt ?? billing.lockAt)],
     ['shutAt', 'billing-shut-at', when(billing.shutAt)],
-    ['lockAt', 'billing-lock-at', when(billing.lockAt)],
-    ['daysLeft', 'billing-days-left', billing.daysLeft ?? t('pageParts.none')],
+    ['daysLeft', 'billing-days-left', daysLeftOf(billing) ?? t('pageParts.none')],
     ['graceDays', 'billing-grace-days', billing.graceDays],
     ['graceUntil', 'billing-grace-until', when(billing.graceUntil)],
     ['shutDays', 'billing-shut-days', billing.shutDays],

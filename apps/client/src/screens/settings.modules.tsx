@@ -1,4 +1,4 @@
-import { chunkPending } from '../page-chunk';
+import { planPagePending } from '../views/plan-pages/parts';
 
 export { loadData, ModulesPage as default } from '../views/settings/module-settings/list';
 
@@ -6,4 +6,4 @@ export { loadData, ModulesPage as default } from '../views/settings/module-setti
 export const entry = 'modules';
 
 /** The loading text of the page while its data is slow. */
-export const Pending = chunkPending('shell', 'moduleSettings.loading');
+export const Pending = planPagePending('modules', 'shell', 'moduleSettings.loading');

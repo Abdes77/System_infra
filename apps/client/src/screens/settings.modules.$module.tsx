@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
-import { chunkPending, type PageMe } from '../page-chunk';
+import type { PageMe } from '../page-chunk';
+import { planPagePending } from '../views/plan-pages/parts';
 import { ModulePage, loadData as readData } from '../views/settings/module-settings/list';
 
 /** The settings of one module. */
@@ -20,4 +21,4 @@ export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
 export const entry = 'modules';
 
 /** The loading text of the page while its data is slow. */
-export const Pending = chunkPending('shell', 'moduleSettings.loading');
+export const Pending = planPagePending('modules', 'shell', 'moduleSettings.loading');

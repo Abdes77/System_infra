@@ -5,6 +5,7 @@
 import { useRouterState } from '@tanstack/react-router';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ReadOnlyBanner } from '../src/views/billing/read-only-banner';
 import { loadData, ModulePage, ModulesPage } from '../src/views/settings/module-settings/list';
 import { NavigationSettingsPage } from '../src/views/settings/navigation';
 import { accessProblems, en, i18n, mount, settle } from './plan-page';
@@ -35,6 +36,7 @@ vi.mock('../src/api', async () => {
     brandingQuery: () => queryOptions({ queryKey: ['branding'], queryFn: async () => null }),
     onAppEvent: () => () => {},
     api: {
+      billing: { status: async () => ({}) },
       settings: { module: { list: stub.list, get: stub.get, set: stub.set, reset: stub.reset } },
     },
   };
@@ -430,6 +432,28 @@ describe('every kind of setting', () => {
     await click(saveOf('greeting'));
     expect(input('greeting').value).toBe('Welcome');
     expect(saveOf('greeting').disabled).toBe(true);
+  });
+});
+
+describe('texts of a part of the catalog that is not loaded at the start', () => {
+  it('are loaded for the settings on the page, never shown as keys', async () => {
+    i18n.removeResourceBundle('en', 'knowledge');
+    rows = [
+      row(
+        'sends',
+        'knowledge:settings.aiSends',
+        {
+          ...CHOICE,
+          options: [{ value: 'public', labelKey: 'knowledge:settings.aiSendsModes.public' }],
+        },
+        { value: 'public', helpKey: 'knowledge:settings.aiSendsHelp' },
+      ),
+    ];
+    await form();
+    expect(card('sends').textContent).toContain(en.knowledge.settings.aiSends);
+    expect(card('sends').textContent).toContain(en.knowledge.settings.aiSendsHelp);
+    expect(card('sends').textContent).toContain(en.knowledge.settings.aiSendsModes.public);
+    expect(card('sends').textContent).not.toContain('settings.aiSends');
   });
 });
 
@@ -1100,11 +1124,19 @@ describe('the form of a module', () => {
   });
 
   it.each(['restricted', 'shut'])(
-    'read-only (%s): every field is disabled and the reason is said',
+    'read-only (%s): every field is disabled and the reason is said once, by the banner',
     async (stage) => {
       stub.me = meOf({ customize: true }, undefined, stage);
-      await form();
-      expect(host().textContent).toContain(READ_ONLY);
+      page = await mount(
+        <>
+          <ReadOnlyBanner shutAt={null} onBillingPage={false} />
+          <ModulePage module="shell" />
+        </>,
+        stub.client ?? undefined,
+      );
+      await settle();
+      expect(host().textContent?.split(en.billing.readOnly.unknownTextNoDate)).toHaveLength(2);
+      expect(host().textContent).not.toContain(READ_ONLY);
       for (const element of host().querySelectorAll('input')) expect(element.disabled).toBe(true);
       for (const element of host().querySelectorAll('button')) expect(element.disabled).toBe(true);
       expect(accessProblems(host())).toEqual([]);

@@ -6,6 +6,7 @@ import { QUOTA_KEYS } from '@erp/api-contract';
 import { QueryClient } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Pending } from '../src/screens/settings.usage';
 import { loadData, UsagePage } from '../src/views/settings/usage';
 import { accessProblems, en, i18n, mount, settle } from './plan-page';
 
@@ -310,6 +311,12 @@ describe('the usage page', () => {
     expect(page?.text()).toContain('No other allowance is counted');
     expect(card('seats')).not.toBeNull();
     expect(accessProblems(page?.host as HTMLElement)).toEqual([]);
+  });
+
+  it('loading: the title stands while the route waits for the figures', async () => {
+    page = await mount(<Pending />, stub.client ?? undefined);
+    expect(page.host.querySelector('h1')?.textContent).toBe('Usage');
+    expect(page.host.querySelector('[role="status"]')?.textContent).toBe('Loading usage…');
   });
 
   it('error: offers "Try again", which reads again', async () => {

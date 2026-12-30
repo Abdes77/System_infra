@@ -80,7 +80,7 @@ function Policies({
           {canWrite ? null : (
             <p className="m-0 text-sm text-muted-foreground">{t('policiesPage.readOnly')}</p>
           )}
-          <TableBox label={t('policiesPage.title')}>
+          <TableBox wide label={t('policiesPage.title')}>
             <Table data-slot="policies">
               <TableHeader>
                 <TableRow>
@@ -104,13 +104,22 @@ function Policies({
                         {policy.key}
                       </span>
                     </th>
-                    <TableCell className="text-end tabular-nums">
+                    <TableCell
+                      data-label={t('policiesPage.graceDays')}
+                      className="text-end tabular-nums"
+                    >
                       {number.format(policy.graceDays)}
                     </TableCell>
-                    <TableCell className="text-end tabular-nums">
+                    <TableCell
+                      data-label={t('policiesPage.shutDays')}
+                      className="text-end tabular-nums"
+                    >
                       {number.format(policy.shutDays)}
                     </TableCell>
-                    <TableCell className="text-end tabular-nums">
+                    <TableCell
+                      data-label={t('policiesPage.trialReadonlyDays')}
+                      className="text-end tabular-nums"
+                    >
                       {number.format(policy.trialReadonlyDays)}
                     </TableCell>
                     <TableCell>
@@ -121,7 +130,10 @@ function Policies({
                         {t('policiesPage.beforeEnd', { days: days(policy.trialReminderDays) })}
                       </span>
                     </TableCell>
-                    <TableCell className="min-w-40 whitespace-normal">
+                    <TableCell
+                      data-label={t('policiesPage.plans')}
+                      className="min-w-40 whitespace-normal"
+                    >
                       {policy.plans.length === 0
                         ? t('policiesPage.noPlans')
                         : policy.plans.join(', ')}

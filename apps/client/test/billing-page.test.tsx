@@ -183,6 +183,10 @@ const submit = async () => {
 
 const ADD = en.billing.page.addPayment as string;
 const PORTAL_BUTTON = en.billing.page.portal as string;
+/** Beside "Add payment" it says what else it is for. */
+const PORTAL_BESIDE = en.billing.page.portalDetails as string;
+const PAY_HERE = 'On the payment page you change how you pay.';
+const portalButton = () => button(PORTAL_BUTTON) ?? button(PORTAL_BESIDE);
 
 describe('who sees what in each state', () => {
   it.each(NAMES)('%s: a member reads the plan, seats and state, and pays nothing', async (name) => {
@@ -201,16 +205,18 @@ describe('who sees what in each state', () => {
     as('admin', STATES[name]());
     await open();
     expect(button(ADD)).toBeUndefined();
-    expect(button(PORTAL_BUTTON)).toBeUndefined();
+    expect(portalButton()).toBeUndefined();
     expect(slot('trial') !== undefined).toBe(['cardless', 'card', 'trialEnded'].includes(name));
   });
 
   it.each(NAMES)('%s: the billing user gets the payment page', async (name) => {
     as('payer', STATES[name]());
     await open();
-    expect(button(PORTAL_BUTTON)?.disabled).toBe(false);
-    expect(button(ADD) !== undefined).toBe(name === 'cardless' || name === 'trialEnded');
-    expect(text()).toContain('There you change how you pay.');
+    expect(portalButton()?.disabled).toBe(false);
+    const both = name === 'cardless' || name === 'trialEnded';
+    expect(button(ADD) !== undefined).toBe(both);
+    expect(portalButton()?.textContent).toBe(both ? PORTAL_BESIDE : PORTAL_BUTTON);
+    expect(text()).toContain(both ? en.billing.page.payHereToo : PAY_HERE);
     expect(text()).toContain('To change the plan or to stop, write to us.');
     expect(accessProblems(host())).toEqual([]);
   });
@@ -250,7 +256,7 @@ describe('who sees what in each state', () => {
   it('no sentence promises a stop or a change of seats on the payment page', async () => {
     as('payer', paid, ['core', 'billing.self_service']);
     await open();
-    expect(text()).toContain('There you change how you pay.');
+    expect(text()).toContain(PAY_HERE);
     expect(text()).toContain('To stop, write to us.');
     expect(text()).not.toContain('To change the plan');
     const said = Object.values(en.billing.page as Record<string, string>).filter((s) =>
@@ -266,7 +272,47 @@ describe('who sees what in each state', () => {
     expect(slot('billing-state')).toBe('Your subscription is paid up.');
     expect(slot('trial')).toBeUndefined();
     expect(button(ADD)).toBeUndefined();
-    expect(button(PORTAL_BUTTON)).toBeDefined();
+    expect(portalButton()).toBeDefined();
+  });
+});
+
+describe('what the page says of an overdue payment and beside the banner', () => {
+  const day = (iso: string) =>
+    new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(iso));
+
+  it('names the day the workspace becomes read-only and the day it locks', async () => {
+    const status = STATES.pastDue();
+    as('payer', status);
+    await open();
+    expect(slot('billing-state')).toBe(
+      `A payment has been overdue since ${day(status.pastDueSince)}. The workspace becomes read-only on ${day(status.readOnlyAt)} and locks on ${day(status.lockAt)}.`,
+    );
+  });
+
+  it('says that it is read-only since then once that day is over', async () => {
+    const status = STATES.unpaid();
+    as('payer', status);
+    await open();
+    expect(slot('billing-state')).toContain(
+      `The workspace has been read-only since ${day(status.readOnlyAt)} and locks on ${day(status.lockAt)}.`,
+    );
+  });
+
+  it('an older server that names no such day: only the day it locks', async () => {
+    const { readOnlyAt: _r, ...status } = STATES.pastDue();
+    as('payer', status);
+    await open();
+    expect(slot('billing-state')).toContain(`The workspace locks on ${day(status.lockAt)}.`);
+    expect(slot('billing-state')).not.toContain('read-only');
+  });
+
+  it('under the read-only banner nothing of it is said again', async () => {
+    as('member', STATES.trialEnded());
+    stub.me = { ...stub.me, stage: 'restricted' } as typeof stub.me;
+    await open();
+    expect(slot('billing-state')).toBe('Changes can be saved again once payment is added.');
+    // Whom to ask is in the banner.
+    expect(slot('billing-payer')).toBeUndefined();
   });
 });
 
@@ -280,7 +326,7 @@ describe('one main action, and the payment page only with something to manage', 
     async (name) => {
       as('payer', { ...STATES[name](), portal: false });
       await open();
-      expect(button(PORTAL_BUTTON)).toBeUndefined();
+      expect(portalButton()).toBeUndefined();
       expect(text()).not.toContain(en.billing.page.payHere);
       expect(filled()).toEqual([ADD]);
     },
@@ -289,7 +335,7 @@ describe('one main action, and the payment page only with something to manage', 
   it('a workspace that never paid: "Add payment" without trying the payment page', async () => {
     as('payer', { ...paid, portal: false });
     await open();
-    expect(button(PORTAL_BUTTON)).toBeUndefined();
+    expect(portalButton()).toBeUndefined();
     expect(filled()).toEqual([ADD]);
     // Beside "Add payment" the page does not say that everything is paid.
     expect(slot('billing-state')).toBe(en.billing.page.stateNoPayment);
@@ -308,13 +354,13 @@ describe('one main action, and the payment page only with something to manage', 
     await click(button(ADD));
     await submit();
     expect(filled()).toEqual([PORTAL_BUTTON]);
-    expect(document.activeElement).toBe(button(PORTAL_BUTTON));
+    expect(document.activeElement).toBe(portalButton());
   });
 
   it('a trial with a customer: the payment page stays, not filled', async () => {
     as('payer', { ...STATES.trialEnded(), portal: true });
     await open();
-    expect(button(PORTAL_BUTTON)?.dataset.variant).toBe('outline');
+    expect(portalButton()?.dataset.variant).toBe('outline');
     expect(filled()).toEqual([ADD]);
   });
 });
@@ -328,7 +374,7 @@ describe('a subscription that ended, without self service', () => {
       as('payer', { ...STATES[name](), ...ended });
       await open();
       expect(filled()).toEqual([ADD]);
-      expect(button(PORTAL_BUTTON)?.dataset.variant).toBe('outline');
+      expect(portalButton()?.dataset.variant).toBe('outline');
       expect(slot('billing-state')).not.toBe(en.billing.page.stateOk);
       // It may be over, or `unpaid` or `paused` and still at Stripe: only that none is active is said.
       if (name === 'active') {
@@ -669,8 +715,8 @@ describe('"Add payment"', () => {
     expect(alerts().join()).toContain('Payment details are already there.');
     expect(button(ADD)).toBeUndefined();
     expect(seatsField()).toBeNull();
-    expect(document.activeElement).toBe(button(PORTAL_BUTTON));
-    await click(button(PORTAL_BUTTON));
+    expect(document.activeElement).toBe(portalButton());
+    await click(portalButton());
     expect(assign.mock.calls).toEqual([[PORTAL]]);
   });
 
@@ -692,24 +738,24 @@ describe('"Add payment"', () => {
   it('?checkout=done before the payment arrived: no payment page yet, and no second payment', async () => {
     stub.portal.mockRejectedValue(refusal('NOT_FOUND'));
     await open(<BillingPage checkoutDone />);
-    await click(button(PORTAL_BUTTON));
+    await click(portalButton());
     expect(alerts()).toContain(en.billing.page.portalFailed);
     expect(text()).not.toContain(en.billing.page.noPortal);
     expect(button(ADD)).toBeUndefined();
-    expect(document.activeElement).toBe(button(PORTAL_BUTTON));
+    expect(document.activeElement).toBe(portalButton());
   });
 
   it('has_subscription after a missing portal: the payment page is back and says a failure', async () => {
     stub.portal.mockRejectedValue(refusal('NOT_FOUND'));
     stub.checkout.mockRejectedValue(invalid('has_subscription'));
     await open();
-    await click(button(PORTAL_BUTTON));
+    await click(portalButton());
     await click(button(ADD));
     await submit();
     expect(alerts()).toContain(en.billing.problems.hasSubscription);
     expect(alerts()).not.toContain(en.billing.page.portalFailed);
-    expect(document.activeElement).toBe(button(PORTAL_BUTTON));
-    await click(button(PORTAL_BUTTON));
+    expect(document.activeElement).toBe(portalButton());
+    await click(portalButton());
     expect(alerts()).toContain(en.billing.page.portalFailed);
     expect(button(ADD)).toBeUndefined();
   });
@@ -718,9 +764,9 @@ describe('"Add payment"', () => {
     stub.portal.mockRejectedValue(refusal('NOT_FOUND'));
     await open();
     expect(button(ADD)).toBeUndefined();
-    await click(button(PORTAL_BUTTON));
-    expect(button(PORTAL_BUTTON)).toBeUndefined();
-    expect(text()).not.toContain('There you change how you pay.');
+    await click(portalButton());
+    expect(portalButton()).toBeUndefined();
+    expect(text()).not.toContain(PAY_HERE);
     expect(document.activeElement).toBe(button(ADD));
     await click(button(ADD));
     await submit();
@@ -733,11 +779,11 @@ describe('"Add payment"', () => {
     async (bad) => {
       stub.portal.mockResolvedValueOnce({ url: bad });
       await open();
-      await click(button(PORTAL_BUTTON));
+      await click(portalButton());
       expect(assign).not.toHaveBeenCalled();
       expect(alerts()).toContain(en.billing.page.portalFailed);
-      expect(document.activeElement).toBe(button(PORTAL_BUTTON));
-      await click(button(PORTAL_BUTTON));
+      expect(document.activeElement).toBe(portalButton());
+      await click(portalButton());
       expect(assign.mock.calls).toEqual([[PORTAL]]);
       // The same for a checkout.
       assign.mockClear();
@@ -756,9 +802,9 @@ describe('"Add payment"', () => {
   it('a payment page that cannot be opened is said, and the button keeps the focus', async () => {
     stub.portal.mockRejectedValue(refusal('INTERNAL_SERVER_ERROR'));
     await open();
-    await click(button(PORTAL_BUTTON));
+    await click(portalButton());
     expect(alerts()).toContain(en.billing.page.portalFailed);
-    expect(document.activeElement).toBe(button(PORTAL_BUTTON));
+    expect(document.activeElement).toBe(portalButton());
     expect(button(ADD)).toBeUndefined();
   });
 });
@@ -787,7 +833,7 @@ describe('a payment that is being processed', () => {
     expect(stub.status.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(statuses()).toContain(PROCESSING);
     expect(button(ADD)).toBeUndefined();
-    expect(button(PORTAL_BUTTON)).toBeUndefined();
+    expect(portalButton()).toBeUndefined();
     expect(button('Continue to payment')).toBeUndefined();
     expect(seatsField()).toBeNull();
     expect(document.activeElement).toBe(button(CHECK));
@@ -801,7 +847,7 @@ describe('a payment that is being processed', () => {
     expect(button(CHECK)).toBeUndefined();
     expect(slot('billing-state')).toBe('Your subscription is paid up.');
     expect(button(ADD)).toBeUndefined();
-    expect(button(PORTAL_BUTTON)).toBeDefined();
+    expect(portalButton()).toBeDefined();
     expect(document.activeElement).toBe(host().querySelector('h1'));
   });
 
@@ -817,7 +863,7 @@ describe('a payment that is being processed', () => {
     expect(alerts()).toContain(en.billing.problems.hasSubscription);
     expect(button(CHECK)).toBeUndefined();
     expect(button(ADD)).toBeUndefined();
-    expect(document.activeElement).toBe(button(PORTAL_BUTTON));
+    expect(document.activeElement).toBe(portalButton());
     expect(assign).not.toHaveBeenCalled();
   });
 
@@ -878,7 +924,7 @@ describe('back from the payment page', () => {
     as('payer', status);
     stub.portal.mockRejectedValue(refusal('NOT_FOUND'));
     await open();
-    if (!button(ADD)) await click(button(PORTAL_BUTTON));
+    if (!button(ADD)) await click(portalButton());
     await click(button(ADD));
     await type('4');
     await submit();
@@ -908,7 +954,7 @@ describe('back from the payment page', () => {
     await pass(10_000);
     expect(button(CHECK)).toBeDefined();
     expect(button(ADD)).toBeUndefined();
-    expect(button(PORTAL_BUTTON)).toBeUndefined();
+    expect(portalButton()).toBeUndefined();
     expect(accessProblems(host())).toEqual([]);
     stub.checkout.mockRejectedValueOnce(invalid('payment_processing'));
     await click(button(CHECK));
@@ -926,7 +972,7 @@ describe('back from the payment page', () => {
     // The state is read at once, not only by the poll.
     expect(stub.status.mock.calls.length).toBeGreaterThan(read);
     expect(alerts()).toContain(en.billing.problems.hasSubscription);
-    expect(button(PORTAL_BUTTON)).toBeDefined();
+    expect(portalButton()).toBeDefined();
     expect(button(CHECK)).toBeUndefined();
     expect(button(ADD)).toBeUndefined();
     expect(text()).not.toContain('Payment received.');
@@ -999,7 +1045,7 @@ describe('back from the payment page', () => {
     expect(text()).toContain(en.billing.page.received);
     expect(text()).not.toContain(PROCESSING);
     expect(button(ADD)).toBeUndefined();
-    expect(button(PORTAL_BUTTON)).toBeDefined();
+    expect(portalButton()).toBeDefined();
   });
 
   it('a workspace that never paid, terms not known: no "received", and a way to pay after the wait', async () => {
@@ -1131,12 +1177,13 @@ describe('the states of the page', () => {
     stub.status.mockReturnValue(new Promise(() => {}));
     await open();
     expect(host().querySelector('[role="status"]')?.textContent).toBe(en.billing.page.loading);
+    expect(host().querySelector('h1')?.textContent).toBe('Billing');
   });
 
   it('empty: a workspace that never paid is offered "Add payment"', async () => {
     stub.portal.mockRejectedValue(refusal('NOT_FOUND'));
     await open();
-    await click(button(PORTAL_BUTTON));
+    await click(portalButton());
     expect(text()).toContain(en.billing.page.noPortal);
     expect(button(ADD)).toBeDefined();
     expect(accessProblems(host())).toEqual([]);
@@ -1147,6 +1194,9 @@ describe('the states of the page', () => {
     stub.status.mockRejectedValueOnce(new Error('no'));
     await open();
     expect(alerts().join()).toContain(en.billing.page.loadFailed);
+    // The page keeps its title, and the button alone says "Try again".
+    expect(host().querySelector('h1')?.textContent).toBe('Billing');
+    expect(text().split('Try again')).toHaveLength(2);
     button('Try again')?.focus();
     await click(button('Try again'));
     expect(document.activeElement).toBe(button('Try again'));
@@ -1196,7 +1246,7 @@ describe('the states of the page', () => {
       </LockedLayout>,
     );
     expect(slot('billing-state')).toContain('This workspace is locked');
-    expect(button(PORTAL_BUTTON)).toBeDefined();
+    expect(portalButton()).toBeDefined();
     expect(host().querySelector('nav')).toBeNull();
     expect(accessProblems(host())).toEqual([]);
   });
@@ -1214,7 +1264,7 @@ describe('a payment asked for without a connection', () => {
       call.mockRejectedValue(new TypeError('Failed to fetch'));
       await act(async () => onlineManager.setOnline(false));
       if (adds) await submit();
-      else await click(button(PORTAL_BUTTON));
+      else await click(portalButton());
       expect(call).toHaveBeenCalledTimes(1);
       expect(alerts().length).toBeGreaterThan(0);
       await act(async () => onlineManager.setOnline(true));

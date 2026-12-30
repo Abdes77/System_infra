@@ -182,7 +182,7 @@ export function PlanLimits({
       {held.length === 0 ? (
         <EmptyBox title={t('plansPage.noLimitsTitle')} text={t('plansPage.noLimitsText')} />
       ) : (
-        <TableBox label={t('plansPage.limits')}>
+        <TableBox wide label={t('plansPage.limits')}>
           <Table>
             <TableHeader>
               <TableRow>
@@ -209,7 +209,10 @@ export function PlanLimits({
                         </span>
                       )}
                     </th>
-                    <TableCell className="text-end tabular-nums">
+                    <TableCell
+                      data-label={open ? undefined : t('plansPage.value')}
+                      className="text-end tabular-nums"
+                    >
                       {open ? (
                         <form id="limit-edit" noValidate onSubmit={submitRow}>
                           <Field

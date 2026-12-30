@@ -118,7 +118,7 @@ function Plans({ canWrite, onCreate }: { canWrite: boolean; onCreate: () => void
           {canWrite ? null : (
             <p className="m-0 text-sm text-muted-foreground">{t('plansPage.readOnly')}</p>
           )}
-          <TableBox label={t('plansPage.title')}>
+          <TableBox wide label={t('plansPage.title')}>
             <Table data-slot="plans">
               <TableHeader>
                 <TableRow>
@@ -142,15 +142,23 @@ function Plans({ canWrite, onCreate }: { canWrite: boolean; onCreate: () => void
                         {plan.name || plan.key}
                       </Link>
                     </TableCell>
-                    <TableCell className="text-muted-foreground">{plan.key}</TableCell>
-                    <TableCell>
+                    <TableCell data-label={t('plansPage.key')} className="text-muted-foreground">
+                      {plan.key}
+                    </TableCell>
+                    <TableCell data-label={t('plansPage.status')}>
                       <Badge variant={plan.status === 'active' ? 'secondary' : 'outline'}>
                         {t(`plansPage.statusValue.${plan.status}`)}
                       </Badge>
                     </TableCell>
-                    <TableCell>{t(plan.public ? 'plansPage.yes' : 'plansPage.no')}</TableCell>
-                    <TableCell className="text-end">{plan.features.length}</TableCell>
-                    <TableCell className="text-end">{plan.tenantCount}</TableCell>
+                    <TableCell data-label={t('plansPage.public')}>
+                      {t(plan.public ? 'plansPage.yes' : 'plansPage.no')}
+                    </TableCell>
+                    <TableCell data-label={t('plansPage.features')} className="text-end">
+                      {plan.features.length}
+                    </TableCell>
+                    <TableCell data-label={t('plansPage.tenants')} className="text-end">
+                      {plan.tenantCount}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

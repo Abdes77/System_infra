@@ -353,7 +353,7 @@ function Offers({
         }}
       >
         {({ offers: rows }) => (
-          <TableBox label={t('trialsPage.title')}>
+          <TableBox wide label={t('trialsPage.title')}>
             <Table data-slot="trials">
               <TableHeader>
                 <TableRow>
@@ -383,14 +383,19 @@ function Offers({
                           {t(`trialsPage.scopeValue.${offer.scope}`)}
                         </span>
                       </th>
-                      <TableCell>{nameOfPlan(plans, offer.planKey)}</TableCell>
-                      <TableCell className="text-end tabular-nums">
+                      <TableCell data-label={t('trialsPage.plan')}>
+                        {nameOfPlan(plans, offer.planKey)}
+                      </TableCell>
+                      <TableCell
+                        data-label={t('trialsPage.days')}
+                        className="text-end tabular-nums"
+                      >
                         {number.format(offer.days)}
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label={t('trialsPage.card')}>
                         {t(offer.cardRequired ? 'trialsPage.cardNeeded' : 'trialsPage.noCard')}
                       </TableCell>
-                      <TableCell className="tabular-nums">
+                      <TableCell data-label={t('trialsPage.used')} className="tabular-nums">
                         {offer.maxUses === null
                           ? t('trialsPage.usedNoLimit', { uses: number.format(offer.uses) })
                           : t('trialsPage.usedOf', {
@@ -398,18 +403,18 @@ function Offers({
                               max: number.format(offer.maxUses),
                             })}
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label={t('trialsPage.validUntil')}>
                         {offer.validUntil === null
                           ? t('trialsPage.noEnd')
                           : moment.format(new Date(offer.validUntil))}
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label={t('trialsPage.status')}>
                         <Badge variant={state === 'active' ? 'secondary' : 'outline'}>
                           {t(`trialsPage.statusValue.${state}`)}
                         </Badge>
                       </TableCell>
                       <TableCell>
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                           <Button
                             type="button"
                             size="sm"

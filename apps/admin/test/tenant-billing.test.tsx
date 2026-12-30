@@ -392,10 +392,19 @@ describe('what the tab says', () => {
     }
   });
 
+  it('a trial: the days left, and one name for the day it becomes read-only', async () => {
+    trial(5);
+    await draw();
+    expect(slot('billing-days-left')).toBe('5');
+    expect(slot('billing-restricted-at')).toBe(slot('billing-trial-ends'));
+    expect(slot('billing-restricted-at')).not.toBe(tx('pageParts.none'));
+    expect(host().textContent).not.toContain('Lock date');
+  });
+
   it('names the zone of its dates', async () => {
     overdue(3);
     await draw();
-    expect(slot('billing-lock-at')).toMatch(/[AP]M\s\S+$/);
+    expect(slot('billing-restricted-at')).toMatch(/[AP]M\s\S+$/);
   });
 
   it("says whether the policy is the plan's or this customer's own", async () => {

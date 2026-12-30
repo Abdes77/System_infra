@@ -80,6 +80,20 @@ export function PlanPage({
   );
 }
 
+/** The page while its data is slow, as its route's pending view: its title and `key`, the words. */
+export function planPagePending(page: PlanPageKey, namespace: string, key: string) {
+  return function PlanPagePending() {
+    const { t } = useTranslation(namespace);
+    return (
+      <PlanPage page={page}>
+        <p role="status" className="m-0 text-sm text-muted-foreground">
+          {t(key)}
+        </p>
+      </PlanPage>
+    );
+  };
+}
+
 /** A page the user may not open: the same as a page that does not exist. */
 export function Refused() {
   return <NotFound />;

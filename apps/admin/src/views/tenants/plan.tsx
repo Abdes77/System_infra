@@ -548,7 +548,7 @@ function PlanView({
 
       <section className="flex min-w-0 flex-col gap-3">
         <h2 className="m-0 text-lg font-semibold">{t('planTab.features')}</h2>
-        <TableBox label={t('planTab.features')}>
+        <TableBox wide label={t('planTab.features')}>
           <Table>
             <TableHeader>
               <TableRow>
@@ -573,10 +573,10 @@ function PlanView({
                       <span className="block text-sm text-muted-foreground">{f.description}</span>
                     ) : null}
                   </TableCell>
-                  <TableCell data-slot="feature-state">
+                  <TableCell data-slot="feature-state" data-label={t('planTab.state')}>
                     {f.enabled ? t('planTab.on') : t('planTab.off')}
                   </TableCell>
-                  <TableCell data-slot="feature-source">
+                  <TableCell data-slot="feature-source" data-label={t('planTab.sourceHead')}>
                     {t(`planTab.source.${f.source}`)}
                   </TableCell>
                   {canWrite ? (
@@ -613,7 +613,7 @@ function PlanView({
 
       <section className="flex min-w-0 flex-col gap-3">
         <h2 className="m-0 text-lg font-semibold">{t('planTab.limits')}</h2>
-        <TableBox label={t('planTab.limits')}>
+        <TableBox wide label={t('planTab.limits')}>
           <Table>
             <TableHeader>
               <TableRow>
@@ -644,10 +644,18 @@ function PlanView({
                         </span>
                       )}
                     </th>
-                    <TableCell data-slot="limit-default">{cell(defaultOf(l.key))}</TableCell>
-                    <TableCell data-slot="limit-plan">{cell(l.plan)}</TableCell>
-                    <TableCell data-slot="limit-override">{cell(l.override)}</TableCell>
-                    <TableCell data-slot="limit-effective">{effective(l)}</TableCell>
+                    <TableCell data-slot="limit-default" data-label={t('planTab.defaultValue')}>
+                      {cell(defaultOf(l.key))}
+                    </TableCell>
+                    <TableCell data-slot="limit-plan" data-label={t('planTab.planValue')}>
+                      {cell(l.plan)}
+                    </TableCell>
+                    <TableCell data-slot="limit-override" data-label={t('planTab.overrideValue')}>
+                      {cell(l.override)}
+                    </TableCell>
+                    <TableCell data-slot="limit-effective" data-label={t('planTab.effective')}>
+                      {effective(l)}
+                    </TableCell>
                     {canWrite ? (
                       <TableCell className="text-end">
                         <Button

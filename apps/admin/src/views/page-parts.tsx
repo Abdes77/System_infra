@@ -206,17 +206,42 @@ export function PageState<T>({
 }
 
 /**
- * The card around a `Table` (board 13). It scrolls sideways in itself, never the page; `label`
- * names it for a reader who reaches it with the keyboard to scroll it.
+ * Of a table with more columns than fit: its texts and buttons wrap, and on a phone each row is a
+ * block (board 19) with the cells below each other. The header is then only read out, and a cell
+ * with `data-label` shows that before its value.
  */
-export function TableBox({ label, children }: { label: string; children: ReactNode }) {
+const WIDE = [
+  '[&_td]:whitespace-normal [&_thead_th]:whitespace-normal',
+  'max-md:[&_table]:block max-md:[&_thead]:sr-only max-md:[&_tbody]:block',
+  'max-md:[&_tbody_tr]:flex max-md:[&_tbody_tr]:flex-col max-md:[&_tbody_tr]:gap-1.5 max-md:[&_tbody_tr]:p-3',
+  'max-md:[&_tbody_tr>*]:block max-md:[&_tbody_tr>*]:min-w-0 max-md:[&_tbody_tr>*]:p-0 max-md:[&_tbody_tr>*]:text-start max-md:[&_tbody_tr>*]:break-words',
+  'max-md:[&_td>div]:justify-start',
+  'max-md:[&_td[data-label]]:before:me-2 max-md:[&_td[data-label]]:before:text-muted-foreground max-md:[&_td[data-label]]:before:content-[attr(data-label)]',
+].join(' ');
+
+/**
+ * The card around a `Table` (board 13). It scrolls sideways in itself, never the page; `label`
+ * names it for a reader who reaches it with the keyboard to scroll it. `wide`: see `WIDE`.
+ */
+export function TableBox({
+  label,
+  wide = false,
+  children,
+}: {
+  label: string;
+  wide?: boolean;
+  children: ReactNode;
+}) {
   return (
     <section
       aria-label={label}
       data-slot="table-box"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be reachable by keyboard
       tabIndex={0}
-      className="w-full min-w-0 overflow-x-auto rounded-xl border bg-card contain-inline-size outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>[data-slot=table-container]]:overflow-visible [&_td]:px-3 [&_thead]:bg-background [&_thead_th]:px-3 [&_thead_th]:text-xs [&_thead_th]:font-bold [&_thead_th]:tracking-wider [&_thead_th]:text-muted-foreground [&_thead_th]:uppercase"
+      className={cn(
+        'w-full min-w-0 overflow-x-auto rounded-xl border bg-card contain-inline-size outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>[data-slot=table-container]]:overflow-visible [&_td]:px-3 [&_thead]:bg-background [&_thead_th]:px-3 [&_thead_th]:text-xs [&_thead_th]:font-bold [&_thead_th]:tracking-wider [&_thead_th]:text-muted-foreground [&_thead_th]:uppercase',
+        wide && WIDE,
+      )}
     >
       {children}
     </section>
@@ -427,8 +452,11 @@ export function FormDrawer({
     const refused = form.current?.querySelector<HTMLElement>(
       '[aria-invalid="true"], [data-invalid="true"]',
     );
-    if (refused) refused.focus();
-    else if (saving.current && at === save.current && before.current?.isConnected) {
+    if (refused) {
+      refused.focus();
+      // The field with its label and the message below it, not only the control.
+      refused.closest('[data-field]')?.scrollIntoView?.({ block: 'nearest' });
+    } else if (saving.current && at === save.current && before.current?.isConnected) {
       before.current.focus();
     }
     if (refused || saving.current) sent.current = false;

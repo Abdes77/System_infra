@@ -465,6 +465,25 @@ describe('FormDrawer', () => {
     );
   }
 
+  it('brings the refused field into view with the message below it', async () => {
+    page = await mount(<Driven />);
+    const into = vi.fn<(this: Element, options: unknown) => void>();
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = into as never;
+    try {
+      await tabTo(field(dialog(), 'Note'));
+      await press('Enter');
+      await drive({ busy: true });
+      await drive({ problem: 'Nothing was saved.', error: 'Too long.' });
+      expect(document.activeElement).toBe(field(dialog(), 'Name'));
+      const shown = into.mock.contexts.at(-1);
+      expect(shown?.textContent).toContain('Too long.');
+      expect(shown?.contains(field(dialog(), 'Name'))).toBe(true);
+    } finally {
+      Element.prototype.scrollIntoView = before;
+    }
+  });
+
   it('disables its fields while it saves, and gives the focus back to the field after it', async () => {
     page = await mount(<Driven />);
     const note = field(dialog(), 'Note');
@@ -1026,6 +1045,30 @@ it('TableBox scrolls in itself, has a name and is reachable by keyboard', async 
   expect(box.getAttribute('aria-label')).toBe('Things');
   expect(box.tabIndex).toBe(0);
   expect(box.className).toContain('overflow-x-auto');
+});
+
+it('a wide TableBox stacks its rows on a phone; any other keeps its columns', async () => {
+  const table = (
+    <Table>
+      <TableBody>
+        <TableRow>
+          <TableCell data-label="State">One</TableCell>
+        </TableRow>
+      </TableBody>
+    </Table>
+  );
+  page = await mount(
+    <>
+      <TableBox label="Wide" wide>
+        {table}
+      </TableBox>
+      <TableBox label="Plain">{table}</TableBox>
+    </>,
+  );
+  const [wide, plain] = [...page.host.querySelectorAll('[data-slot="table-box"]')];
+  expect(wide?.className).toContain('max-md:[&_tbody_tr]:flex-col');
+  expect(wide?.className).toContain('before:content-[attr(data-label)]');
+  expect(plain?.className).not.toContain('max-md:');
 });
 
 describe('issueText and the newest values', () => {

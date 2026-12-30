@@ -3,12 +3,12 @@
 // where a preset may hold it, the preset's value with "Set" and "Remove". Seen with `tenants.read`,
 // changed with `plans.write`. A new named preset exists once its first value is set.
 import type { Plan } from '@erp/api-contract-admin';
-import { useTranslation } from '@erp/i18n';
+import { useNamespacesOf, useTranslation } from '@erp/i18n';
 import { Button, Input } from '@erp/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
-import { api, errorCode, meQuery } from '../../api';
+import { api, errorCode, meQuery, staffUsersQuery } from '../../api';
 import { sameSession } from '../../staff-session';
 import {
   ConfirmDialog,
@@ -155,9 +155,11 @@ function Presets({ canWrite }: { canWrite: boolean }) {
   const { t } = useTranslation('admin');
   const modules = useQuery(modulesQuery());
   const plans = useQuery(plansListQuery());
+  // The texts of a setting may be in a part of the catalog that no other page loads.
+  const named = useNamespacesOf(modules.data);
   const both = {
     data:
-      modules.data && plans.data
+      modules.data && plans.data && named
         ? { modules: modules.data.modules, plans: plans.data.plans }
         : undefined,
     error: modules.error ?? plans.error,
@@ -305,8 +307,13 @@ function Values({
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
   const sameStaff = useSameStaff(removal?.open === true);
+  // The names the customer's own page gives them.
   const moduleName = (module: string) =>
-    t(`presetsPage.module.${module}`, { defaultValue: module });
+    t(`shell:moduleSettings.modules.${module}.title`, { defaultValue: module });
+  // The answer names who changed a value by id only. The names are not asked for here: they are
+  // known when the reader has seen the list of the staff, else nobody is named.
+  const me = useQuery(meQuery()).data?.staffId;
+  const staff = useQuery({ ...staffUsersQuery(), enabled: false }).data?.users;
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
   const rowOf = (module: string, key: string) =>
     data.rows.find((r) => r.module === module && r.key === key);
@@ -368,15 +375,24 @@ function Values({
       {said?.row === row ? t(`presetsPage.${said.key}`) : ''}
     </p>
   );
-  const changedLine = (row: SettingPresetRow) =>
-    row.updatedAt === '' ? null : (
+  const changedLine = (row: SettingPresetRow) => {
+    if (row.updatedAt === '') return null;
+    const { updatedBy } = row;
+    const who = staff?.find((user) => user.staffId === updatedBy)?.name;
+    const words =
+      updatedBy === null
+        ? 'changedOutside'
+        : updatedBy === me
+          ? 'changedByYou'
+          : who
+            ? 'changedBy'
+            : 'changedAt';
+    return (
       <p className="m-0 text-[13px] text-muted-foreground">
-        {t(row.updatedBy === null ? 'presetsPage.changedOutside' : 'presetsPage.changedBy', {
-          when: when.format(new Date(row.updatedAt)),
-          who: row.updatedBy,
-        })}
+        {t(`presetsPage.${words}`, { when: when.format(new Date(row.updatedAt)), who })}
       </p>
     );
+  };
   /** "Remove" stays where there is nothing to remove, so that the focus can come back to it. */
   const removeButton = (
     module: string,

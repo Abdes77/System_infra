@@ -383,7 +383,9 @@ function Payment({
       ) : null}
       {hasPortal ? (
         <div className="flex flex-col items-start gap-2">
-          <p className="m-0 text-sm text-muted-foreground">{t('page.payHere')}</p>
+          <p className="m-0 text-sm text-muted-foreground">
+            {t(canAdd ? 'page.payHereToo' : 'page.payHere')}
+          </p>
           <Button
             ref={portalButton}
             type="button"
@@ -391,7 +393,7 @@ function Payment({
             disabled={portal.isPending}
             onClick={() => portal.mutate(undefined, leave)}
           >
-            {t('page.portal')}
+            {t(canAdd ? 'page.portalDetails' : 'page.portal')}
           </Button>
           {portal.isError ? (
             <p role="alert" className="m-0 text-sm text-destructive">
@@ -406,6 +408,8 @@ function Payment({
             <p id="billing-pays-now" className="m-0 text-sm">
               {t('page.paysNow')}
             </p>
+          ) : hasPortal ? (
+            <p className="m-0 text-sm">{t('page.paysPlan')}</p>
           ) : null}
           {open ? (
             <form noValidate onSubmit={submit} className="flex flex-col items-start gap-2">
@@ -514,31 +518,33 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
     }
   }, [loaded]);
 
-  if (failed) {
-    return (
-      <Alert variant="destructive">
-        <AlertDescription className="flex flex-col items-start gap-2">
-          {t('page.loadFailed')}
-          <Button
-            type="button"
-            variant="outline"
-            className="max-md:min-h-11"
-            onClick={() => {
-              retried.current = true;
-              void status.refetch();
-            }}
-          >
-            {t('page.tryAgain')}
-          </Button>
-        </AlertDescription>
-      </Alert>
-    );
-  }
   if (!data) {
     return (
-      <p role="status" className="text-muted-foreground">
-        {t('page.loading')}
-      </p>
+      <div className="max-w-xl">
+        <PlanPage page="billing">
+          {failed ? (
+            <Alert variant="destructive">
+              <AlertDescription className="flex flex-col items-start gap-2">
+                {t('page.loadFailed')}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    retried.current = true;
+                    void status.refetch();
+                  }}
+                >
+                  {t('page.tryAgain')}
+                </Button>
+              </AlertDescription>
+            </Alert>
+          ) : (
+            <p role="status" className="text-muted-foreground">
+              {t('page.loading')}
+            </p>
+          )}
+        </PlanPage>
+      </div>
     );
   }
 
@@ -548,12 +554,25 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
   const trial = trialOf(data);
   // Cancelled and still running; nothing is charged at its end.
   const cancelled = data.endsAt ? { date: day(data.endsAt) } : null;
+  // The banner above the page then says that nothing can be saved, and whom to ask.
+  const bannered = me?.stage === 'restricted';
+  const overdue = () => {
+    const lockAt = day(data.lockAt as string);
+    // An older server does not say when the workspace becomes read-only.
+    if (!data.readOnlyAt) return t('page.stateOverdue', { since, lockAt });
+    const over = data.stage === 'restricted' || Date.parse(data.readOnlyAt) <= Date.now();
+    return t(over ? 'page.stateOverdueReadOnly' : 'page.stateOverdueBoth', {
+      since,
+      readOnlyAt: day(data.readOnlyAt),
+      lockAt,
+    });
+  };
   const state = data.locked
     ? t('page.stateLocked', { since })
     : data.pastDueSince && data.lockAt
-      ? t('page.stateOverdue', { since, lockAt: day(data.lockAt) })
+      ? overdue()
       : trial === 'ended'
-        ? t('page.stateTrialEnded')
+        ? t(bannered ? 'page.stateTrialEndedShort' : 'page.stateTrialEnded')
         : data.state === 'trialing'
           ? cancelled && trial === 'card'
             ? t('page.stateTrialCancelled', cancelled)
@@ -607,9 +626,11 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
             />
           ) : null
         ) : data.pastDueSince || trial === 'ended' ? (
-          <p className="m-0" data-slot="billing-payer">
-            {payer}
-          </p>
+          bannered ? null : (
+            <p className="m-0" data-slot="billing-payer">
+              {payer}
+            </p>
+          )
         ) : over && data.payer ? (
           <p className="m-0 text-sm" data-slot="billing-payer">
             {t('page.whoToAsk', {

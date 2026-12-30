@@ -72,7 +72,7 @@ function Report() {
                 {t('limitsPage.capped', { max: number.format(MAX_ROWS) })}
               </p>
             ) : null}
-            <TableBox label={t('limitsPage.title')}>
+            <TableBox wide label={t('limitsPage.title')}>
               <Table data-slot="limits">
                 <TableHeader>
                   <TableRow>
@@ -96,12 +96,19 @@ function Report() {
                           {row.name}
                         </Link>
                       </th>
-                      <TableCell>{row.planKey}</TableCell>
-                      <TableCell>{countedName(t, row.key)}</TableCell>
-                      <TableCell className="text-end tabular-nums">
+                      <TableCell data-label={t('limitsPage.plan')}>{row.planKey}</TableCell>
+                      <TableCell data-label={t('limitsPage.limit')}>
+                        {countedName(t, row.key)}
+                      </TableCell>
+                      <TableCell
+                        data-label={t('limitsPage.times')}
+                        className="text-end tabular-nums"
+                      >
                         {number.format(row.over)}
                       </TableCell>
-                      <TableCell>{dayText(row.lastDay, i18n.language)}</TableCell>
+                      <TableCell data-label={t('limitsPage.lastDay')}>
+                        {dayText(row.lastDay, i18n.language)}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

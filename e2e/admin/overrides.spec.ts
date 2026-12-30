@@ -156,7 +156,7 @@ test('extending the grace period from the billing tab lifts the lock', async ({ 
   await expect(page.locator('[data-slot="billing-state"]')).toHaveText('Read-only');
   await expect(page.locator('[data-slot="billing-stage"]')).toHaveText('Read-only');
   await expect(page.locator('[data-slot="billing-days-left"]')).toHaveText('0');
-  const lockBefore = await page.locator('[data-slot="billing-lock-at"]').textContent();
+  const lockBefore = await page.locator('[data-slot="billing-restricted-at"]').textContent();
 
   // Seven more days: the lock date moves, there is a day left, and the workspace opens again.
   await openRules(page);
@@ -166,7 +166,9 @@ test('extending the grace period from the billing tab lifts the lock', async ({ 
     'Overdue, in the grace period',
   );
   await expect(page.locator('[data-slot="billing-days-left"]')).toHaveText('1');
-  expect(await page.locator('[data-slot="billing-lock-at"]').textContent()).not.toBe(lockBefore);
+  expect(await page.locator('[data-slot="billing-restricted-at"]').textContent()).not.toBe(
+    lockBefore,
+  );
   const billing = (await call(page, ADMIN, 'overrides.get', { tenantId: tenant.id })).data.billing;
   expect(billing.daysLeft).toBe(1);
   expect(new Date(billing.lockAt).getTime() - new Date(billing.pastDueSince).getTime()).toBe(

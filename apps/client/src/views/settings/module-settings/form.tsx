@@ -2,7 +2,7 @@
 // each saved on its own with the version it was read with. A row keeps what was typed until it is
 // saved, reset or given up, whatever is read again meanwhile; a change someone else made is
 // refused by the server and then shown beside the typed value.
-import { useTranslation } from '@erp/i18n';
+import { useNamespacesOf, useTranslation } from '@erp/i18n';
 import { currencyDigits } from '@erp/money';
 import { Alert, AlertDescription, Button, Card, CardContent, Label } from '@erp/ui';
 import {
@@ -453,7 +453,9 @@ export function ModuleForm({ module, readOnly }: { module: string; readOnly: boo
   const navigate = useNavigate();
   const [work] = useState(ownWork);
   const view = useQuery({ ...moduleQuery(module), ...ONCE }, queryClient);
-  const ready = view.data !== undefined;
+  // The texts of a setting may be in a part of the catalog that no other page loads.
+  const named = useNamespacesOf(view.data?.settings);
+  const ready = view.data !== undefined && named;
   const retry = useRetry(view.isError, ready && !view.isError, 'modules-title');
   // An unknown name, or one no module can have (refused by the contract).
   const code = errorCode(view.error);
@@ -498,7 +500,6 @@ export function ModuleForm({ module, readOnly }: { module: string; readOnly: boo
       <h2 className="m-0 text-xl font-semibold">
         {t(`moduleSettings.modules.${module}.title`, { defaultValue: module })}
       </h2>
-      {readOnly ? <p className="m-0 text-sm">{t('moduleSettings.readOnly')}</p> : null}
       {view.isError && !gone ? (
         <Alert variant="destructive">
           <AlertDescription className="flex flex-col items-start gap-2">
@@ -522,7 +523,7 @@ export function ModuleForm({ module, readOnly }: { module: string; readOnly: boo
           {t('moduleSettings.loading')}
         </p>
       ) : null}
-      {view.data ? (
+      {view.data && named ? (
         <>
           {unknown.map((issue) => (
             <p key={`${issue.layer} ${issue.key}`} className="m-0 text-sm">

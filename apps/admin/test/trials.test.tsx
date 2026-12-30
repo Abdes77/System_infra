@@ -277,6 +277,17 @@ describe('the states of the trials page', () => {
     expect(rowIds()).toEqual(['o1']);
   });
 
+  it('on a phone each cell says what it is, and the buttons of a row wrap', async () => {
+    await draw();
+    expect(page.host.querySelector('[data-slot="table-box"]')?.className).toContain('flex-col');
+    const cells = [...page.host.querySelectorAll<HTMLElement>('tbody td')];
+    const bare = cells.filter((cell) => !cell.dataset.label && !cell.querySelector('button'));
+    expect(bare.map((cell) => cell.textContent)).toEqual([]);
+    const rows = [...page.host.querySelectorAll('td > div')];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const div of rows) expect(div.className).toContain('flex-wrap');
+  });
+
   it('error: says so, and "Try again" shows the offers', async () => {
     fake.list.mockRejectedValueOnce(refusal('INTERNAL_SERVER_ERROR'));
     await draw();
