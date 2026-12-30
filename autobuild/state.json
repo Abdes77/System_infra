@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-30T04:30:57Z",
   "runner": "01Mqro98s5a1N9DgoDNLMbEV",
   "lean": true,
@@ -73,5 +73,6 @@
     "TSHO18S07"
   ],
   "watchdog": "trig_01AgKTeXekGoUHLffXqE9cz3",
-  "runner_started_at": "2026-12-30T04:31:01Z"
+  "runner_started_at": "2026-12-30T04:31:01Z",
+  "finished_at": "2026-12-30T08:38:27Z"
 }
