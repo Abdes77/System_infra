@@ -6,7 +6,14 @@
 import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { followOwner, isFresh, leaveTo } from '../../src/data/cache.ts';
-import { computedKey, ME_KEY, plansKey, recordKey, typeKey } from '../../src/data/keys.ts';
+import {
+  calculationKey,
+  computedKey,
+  ME_KEY,
+  plansKey,
+  recordKey,
+  typeKey,
+} from '../../src/data/keys.ts';
 import { openDeviceStore, wipeAllDeviceCopies } from '../../src/device/store.ts';
 import {
   type Connection,
@@ -817,6 +824,28 @@ describe('what a send comes to', () => {
     await until(() => old(b.client, own) === true, 'b reads the computed values again');
     for (const { client } of [a, b]) {
       expect([own, other, plans].map((key) => old(client, key))).toEqual([true, true, false]);
+    }
+  });
+
+  it('the figures of an invoice are read again in every tab once a waiting change landed', async () => {
+    server.create(A.userId, { id: 'r1', values: { a: '0' } });
+    const a = await openTab('a');
+    const b = await openTab('b');
+    const figures = calculationKey('ten', 'inv');
+    const elsewhere = calculationKey('other', 'inv');
+    for (const { client } of [a, b]) {
+      for (const key of [figures, elsewhere]) client.setQueryData(key, { total: 1 });
+    }
+    const old = (client: QueryClient, key: readonly unknown[]) =>
+      client.getQueryState(key)?.isInvalidated;
+    for (const tab of [a, b]) tab.connection.set('offline');
+    await ended(b.submit(update('r1', 1, { a: 'new' })));
+    // Nothing landed yet: the figures are still those of the server.
+    for (const { client } of [a, b]) expect(old(client, figures)).toBe(false);
+    for (const tab of [a, b]) tab.connection.set('online');
+    await until(() => old(b.client, figures) === true, 'b reads the figures again');
+    for (const { client } of [a, b]) {
+      expect([figures, elsewhere].map((key) => old(client, key))).toEqual([true, false]);
     }
   });
 

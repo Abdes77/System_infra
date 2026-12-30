@@ -177,8 +177,13 @@ describe('the list of job accounts', () => {
         .filter((job) => job.queue !== 'staff' && namedAccountOf(job) === account)
         .map((job) => job.name)
         .sort();
-    // A waiting event stays open in the outbox as long as the account is shut: only these two.
-    expect(of('waits')).toEqual(['auth.invitation.email', 'knowledge.crawl']);
+    // A waiting event stays open in the outbox as long as the account is shut: only the first two.
+    // `invoicing.tax_retry` has no event: its schedule passes the workspace by, and its drafts wait.
+    expect(of('waits')).toEqual([
+      'auth.invitation.email',
+      'invoicing.tax_retry',
+      'knowledge.crawl',
+    ]);
     expect(of('drops')).toEqual([
       'automations.results',
       'comments.notify',

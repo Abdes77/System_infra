@@ -13,7 +13,7 @@ import { type Actor, platformApi, type TenantDb } from '@erp/db';
 import type { RecordStore } from '@erp/records';
 import type { AccessPolicy } from '@erp/records/model';
 import { tenantMember } from '../auth/members.ts';
-import { accessFor } from '../context.ts';
+import { type AccessOptions, accessFor } from '../context.ts';
 import { roleAccess } from '../role-access.ts';
 import { RunFailure } from './errors.ts';
 
@@ -58,19 +58,16 @@ async function userPrincipal(
   userId: string | null,
   requestId: string,
   staffId: string | null,
+  caches: AccessOptions,
 ): Promise<RunPrincipal> {
   if (userId === null) throw new RunFailure('principal_gone');
   const member = await tenantMember(db.tenantId, userId);
   if (!member) throw new RunFailure('principal_gone');
   const runtime = await platformApi().tenant_runtime(db.tenantId);
   const actor: Actor = { userId: member.userId, staffId, requestId };
-  const { store, policy } = await accessFor({
-    tenantId: db.tenantId,
-    user: { id: member.userId },
-    features: runtime?.features ?? [],
-    db,
-    actor,
-  });
+  const person = { tenantId: db.tenantId, user: { id: member.userId } };
+  const features = runtime?.features ?? [];
+  const { store, policy } = await accessFor({ ...person, features, db, actor }, caches);
   return { kind: 'user', userId: member.userId, roleId: null, store, policy, actor };
 }
 
@@ -89,15 +86,17 @@ async function rolePrincipal(
 /**
  * The principal `ref` names, built now, with `requestId` as its actor's request id. Throws
  * `RunFailure('principal_gone')` for a user who is not a member of the tenant now, and
- * `RunFailure('role_gone')` for a role the published configuration does not hold.
+ * `RunFailure('role_gone')` for a role the published configuration does not hold. `caches` replaces the
+ * process's caches of a user's roles and attributes, whose entries are up to 30 seconds old.
  */
 export function principalOf(
   db: TenantDb,
   ref: PrincipalRef,
   requestId: string,
+  caches: AccessOptions = {},
 ): Promise<RunPrincipal> {
   return ref.kind === 'user'
-    ? userPrincipal(db, ref.userId, requestId, ref.staffId ?? null)
+    ? userPrincipal(db, ref.userId, requestId, ref.staffId ?? null, caches)
     : rolePrincipal(db, ref.roleId, requestId);
 }
 

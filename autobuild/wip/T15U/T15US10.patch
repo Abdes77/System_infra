@@ -1,0 +1,1538 @@
+diff --git a/autobuild/reports/T15US10.md b/autobuild/reports/T15US10.md
+new file mode 100644
+index 0000000000..1aa398bc82
+--- /dev/null
++++ b/autobuild/reports/T15US10.md
+@@ -0,0 +1,122 @@
++STATUS: DONE
++
++Full verify: on GitHub, owed at the review
++
++K1 seconds: 221
++
++The job now starts on an event of its own, `invoicing.tax.posted`, written by the posting only when the provider was asked. That removes what blocked the first form: `packages/permissions/test/matrix/part-15-invoicing.test.ts` passes (32 of 32) with its limit of 200 passes and the file itself unchanged.
++
++## What starts the job
++
++`post` in `packages/server/src/invoicing/post.ts` writes the event in the same change as `invoicing.document.posted`, with the same payload. The rule is one line there: a line of the document has the code `US_ST` or `US_EX`, so the provider was asked about it, or about the line a credit note takes back (`askedOfProvider`).
++
++| Posting | Event | Why |
++| --- | --- | --- |
++| invoice with a provider's tax | yes | |
++| its credit note | yes | |
++| a waiting draft posted by `invoicing.tax_retry` | yes | it posts through the same function |
++| tax 0, provider asked (`US_EX`, exempt) | yes | there is a calculation, and exempt sales are reported |
++| tax 0, provider not asked (`US_NT`, not registered there) | no | there is no calculation to record |
++| `pack` company, and its credit note | no | |
++
++**Why not a `gated` job:** it is left out by its feature only. With `core` it would never be left out; with `finance.tax_provider` a switch-off after the posting would lose the record.
++
++**What could lose a record with an event of its own:**
++
++- *A posting by an older build during a release:* main (5656e4d24a) cannot post with a provider's tax, and the feature starts off. A preview that ran this track before this step can hold such postings; the first query below finds them.
++- *A worker of an older build:* the dispatcher keeps a pointer while two builds are alive (read in `packages/jobs/src/dispatch.ts`).
++- *`jobs:rebuild`:* goes by open events, whatever their topic (read in the runbook).
++- *Lists of topics:* webhooks and the assistant name none of the `invoicing.tax.*` events, so nothing had to be entered; `reactions.test.ts` and `webhooks/events.test.ts` pass. The K1 case uses the new event.
++
++## Done when
++
++`R` is `packages/server/test/invoicing/us-tax/record.test.ts`: 33 cases, two workspaces of its own, passed alone, more than once.
++
++| Item | Proof |
++| --- | --- |
++| recorded once, delivered twice | R "is recorded once", "delivered again", "two deliveries at once", "an answer that comes after another run stored its own" |
++| a full and a partial reversal | R "of everything", "of parts reverses those, each once, in whatever order they come". Both compare the fake's own files with our lines, per line |
++| credit before its invoice, then both | R "before its invoice is recorded: it waits without a call" |
++| an EU invoice untouched | R "a document no provider was asked about: posted, and this job is not queued" (a Swedish invoice, a US one without a registration, and the credit notes of both, through the real dispatcher) |
++| provider invoice, credit note, retry's posting: once | R "an invoice and its credit note, posted and dispatched", "a draft that waited, posted by `invoicing.tax_retry`"; `retry.test.ts` counts the event at every posting |
++| tax 0 | R "without tax for a buyer who is exempt: the provider was asked, so it is recorded" |
++| an outage of 9 hours | R: more than 5 tries through the real runner, first wait 300 s, then recorded |
++| 10 days, rejected | R "10 days" (after hour 240, before 246), "a refusal: failed at once", "a refused document: 5 calls, one failed job" |
++| features off, account `restricted` | R: `finance.tax_provider` and `invoicing.core` off, `restricted`, `shut`, all through the real dispatcher |
++| crash between answer and write | R "the worker dies between the answer and the write", and the same for a credit note |
++| K1 | `pnpm kpi:k1 --gate` exit 0: 0 leaks, 4,862 cases, 83 of 83 jobs; `node $H k1` passed. This step's own case takes 0.2 to 2.1 s |
++| decision lines | end of `docs/DECISIONS.md` |
++| `verified T15US10` | owed: the run on GitHub |
++
++`node $H beside packages/server/test/invoicing/us-tax`: **exit 0**, typecheck, lint and check passed, 443 tests passed. Two earlier runs failed while other work kept the machine at a load of 12 to 20:
++
++1. With two more test files: two cases of `credit.test.ts` at their limit of 5,000 ms.
++2. Lint was killed (exit 137), and four cases in four files were at the same limit, among them one of `rules/credit.test.ts`, which only computes. One was R "of an invoice that is never recorded", which walked through 10 days of tries; it now looks at the last second before the 10 days and at the 10 days. No limit was changed.
++
++Also run, one at a time:
++
++| Tests | Result |
++| --- | --- |
++| `us-tax/retry.test.ts`, `credit.test.ts`, `post.test.ts`, each alone | 38, 34 and 57 passed |
++| `packages/server/test/jobs` | 15 passed |
++| `packages/server/test/isolation/jobs.test.ts` | 86 passed |
++| `invoicing/post`, `credit`, `recalc-queue` | 127 passed |
++| `assistant/reactions`, `webhooks/events`, `background/schedules-may-wait`, `packages/runtime/test/invoicing` | 90 passed |
++| `isolation/part-15-invoicing`, `isolation/queue` | 17 passed |
++
++## Each thing that can go wrong has one end
++
++| Case | End |
++| --- | --- |
++| delivered twice, two workers at once | one transaction, one change |
++| the worker dies after the answer | the next run gets the same transaction and stores it |
++| the credit note comes first | waits without a call; 10 days: failed `invoice_not_recorded` |
++| the company changed its account | invoice and credit note go to the account of the invoice |
++| no answer for days | tried again up to 10 days, then failed `provider_unavailable` |
++| the provider refuses | failed with its code after 5 attempts, which ask 5 times |
++| feature off, unpaid, closed right after posting | still recorded |
++| the deletion began to remove rows | ends quietly, nobody is asked |
++| the document lacks what the provider needs | failed `document_incomplete` or `account_missing` |
++| a restore took the posting back, posted again | failed `reference_reused`, never a second transaction |
++
++"Failed" means a failed job in the staff app, from where it can be started again.
++
++**Not visible by itself after a restore** (staff only; for the runbook of T15US16):
++
++1. An invoice posted before the restore point and recorded after it keeps an empty reference, and its event stays done. A later credit note of it fails after 10 days. To find such documents (young ones may simply be on their way; a credit note that takes back nothing the provider taxed is listed too):
++
++```sql
++select d.id, d.kind, d.number, d.posted_at from tenant.rt_invoice d
++  left join tenant.rt_invoice i on i.tenant_id = d.tenant_id and i.id = d.credits_id
++ where d.tenant_id = $1 and d.status <> 'draft' and d.tax_transaction_ref is null
++   and coalesce(d.tax_calculation_ref, i.tax_calculation_ref) is not null;
++```
++
++2. What the provider holds of documents the restore took back is told by the audit log only:
++
++```sql
++select a.object_id, a.request_id from tenant.audit_log_v2 a
++  left join tenant.rt_invoice d on d.tenant_id = a.tenant_id and d.id::text = a.object_id
++ where a.tenant_id = $1 and a.action = 'invoicing.document.tax_transaction'
++   and (d.id is null or d.status = 'draft' or d.deleted_at is not null);
++```
++
++Both statements were only planned by PostgreSQL (`explain`), not run on a restored workspace.
++
++## For the reviewer
++
++- `post.ts` changed in one place for the event, plus the small function `askedOfProvider`, which the job uses too.
++- In the first form, 16 changes that each break one rule of the job were tried; they were not repeated. 13 made a case of R fail at once; for two more (the question for a draft, a credit note's own reference) I added the case that does. One stays green: `credited: 0`. By reading, it can change nothing, because no line can be credited whole once part of it was credited.
++- Relied on, unchanged: `followTransaction`, `readTaxDocument`, `setTaxTransactionRef`. From T15US08, reviewed and merged here: `registerInvoicingTaxRetryJob` stands beside the new call in `registerInvoicingJobs()`, and the two jobs share the K1 file and `us-tax/support.ts`.
++- The provider gives the same transaction for the same reference for about a day (T15US04c). A crash repeated later than that ends as a refusal, so as a failed job.
++
++Deviations:
++
++- **An event of its own** instead of `invoicing.document.posted`, and `post.ts` changed for it, as the order for this repair allows.
++- **Feature `core`, not `invoicing.core`: kept.** The new event decides who queues the job, not whether the runner lets it run: a job whose feature is off still ends with its event counted as done. The cases in R with each feature switched off after the posting go through the real dispatcher.
++- **Account `settles`, not `records`: kept**, for the same reason: `records` passes a closed workspace by and counts the event as done. Its line and its reason are in `accounts.test.ts`. What the first form paid for both, a job for every posting of every workspace, is gone.
++- The job is named `invoicing.tax_record` (last section of the brief). It registers no record reaction, because no saved record starts it; `assistant-actions` passes.
++- One code of its own, `document_incomplete`, for a posted document whose field was taken away since: passing it over would hide the gap.
++- `us-tax/support.ts` (not in "Owns") also gives the folder of the fake, so that tests read the provider's books.
++
++Skipped: the full verify, as above. No test calls Stripe. Rule 14: no search, the code is platform-specific glue. No screen, migration, dependency or copied file.
+diff --git a/autobuild/reports/T15US10.review.md b/autobuild/reports/T15US10.review.md
+new file mode 100644
+index 0000000000..a4c4b6fa79
+--- /dev/null
++++ b/autobuild/reports/T15US10.review.md
+@@ -0,0 +1,65 @@
++# T15US10, review
++
++One SHOULD repaired. One finding about the reporting period is not repairable in this step and needs a decision before Stripe is live. No MUST in the step's own code. Nothing under `protect` was touched; `autobuild/plan.json` is unchanged.
++
++Full verify: on GitHub, for the commit that holds these repairs. None was run here, as ordered.
++
++## Found and repaired
++
++**SHOULD 1: a slow provider ended as a failed job within minutes.** `packages/server/src/jobs/invoicing-tax-record.ts` (`recordTax`).
++A partial reversal is at least three calls in the Stripe driver (lines, currency, reversal; `tax-provider-stripe.ts:617-651`), each with 10 seconds of its own, but a run has 20 seconds (`RUN_LIMIT_MS`). Three calls of 7 seconds were cut off by the runner as `timeout`, a throw. After 5 attempts, in minutes, the credit note was a failed job, though the brief wants an outage never to end that way.
++Now the provider has 15 seconds (`ASK_MS`, the limit of a run less 5). No answer by then counts as `unavailable`, so the event comes again for up to 10 days. A late answer is of the transaction the next try gets, because the reference is the same.
++Test: `record.test.ts`, "an answer that takes too long is none: the reversal comes again, and is the same one". Without the repair it is red (it waits for ever and ends at the test's limit).
++
++## Found, not repaired
++
++**SHOULD 2, to be decided before Stripe is live: a late recording lands in a later period at Stripe.** `packages/server/src/adapters/tax-provider-stripe.ts:455` (`encodeTaxRecord`).
++Stripe's `posted_at` "determines the liability posting period and handling in tax liability reports" and defaults to the time of the call (types of the installed `stripe` package). The driver does not send it. An invoice posted on the last day of a month and recorded after an outage, or by a failed job started again, therefore stands one month later in Stripe's reports than in our books. Nothing shows that: amounts and references agree.
++Why not here: the adapter's interface has no place for the time, the adapter and `tax-transaction.ts` belong to other steps, and Stripe only takes a time that is not before the tax date (we send noon UTC) and not after now. A wrong value would turn a recording that works into a refusal, and that cannot be tried without an account. The value must also be the same at each repeat. A reversal has no such parameter at all. It is a line in `docs/DECISIONS.md`; T15US16 should name it, and the adapter needs a small step.
++
++**Known limits, confirmed:**
++
++- After a restore to between the posting and the recording, the invoice has no reference and no job looks for it. Only the first query of the builders' report shows it, or a credit note that fails after 10 days. T15US16 must take both queries over.
++- A failed event can be started again only until its day is dropped (14 days after the posting). After that the staff app answers `event_gone`: visible, but the job cannot record it any more.
++- While tries go on (up to 10 days) nobody is told. A person sees it only when the job has failed. That is the brief's design.
++- Partial reversals round per credit note, so the tax at the provider can differ by a minor unit from ours (T15US04c). The step's tests compare nets, not tax.
++- The job shares queue `automation`, with one place per workspace. In an outage each try of a document can hold that place for up to 15 seconds.
++
++## Tried or read, did not break
++
++"Run" means a test ran it; "read" means I followed the code only.
++
++| Case | Result | How |
++| --- | --- | --- |
++| feature off, `restricted`, `shut`, closed, deletion begun | recorded; once rows go, ends quietly | run |
++| staff start a failed job again, with the event reset and the pointer the staff app writes, by a clock 12 days on | recorded | run, own probe, removed again |
++| first query of the builders' report | found the unrecorded invoice | run, same probe |
++| second query | valid, no rows; no restored workspace was tried | run, same probe |
++| a line with a discount and a broken quantity, a free line, three partial credits, the last one first | nets agree per line | run, own probe, removed again |
++| delivered twice, two workers, death after the answer (invoice and partial credit) | one transaction, one change | run |
++| credit before its invoice; account changed in between | waits; goes to the invoice's account | run |
++| account revoked | a 403 is `rejected`, so a failed job; a 401 waits as an outage | read |
++| tax 0: `US_EX` comes only from a provider's answer, `US_NT` only from our rules (`us-tax/answer.ts`) | the event is written exactly when there was a calculation | read, and run |
++| older build during a release | a pointer nobody here takes is kept while two builds live; the runbook deploys workers first | read |
++| `jobs:rebuild` | goes by open events; a second chain asks for the same transaction | read |
++| credited for more than recorded | refused at the posting, under the invoice's lock | read |
++
++**`core` with `settles` is right.** `core` is the key `account.ts` asks for in a job that must run while its feature is off. A workspace that never bought invoicing has no such event, because only a posting with a provider's answer, or its credit note, writes one. The event's id is looked up inside the event's own workspace.
++
++**The new event leaks nothing.** Webhooks subscribe to exact topics that `defineWebhookEvent` names, and this is none of them. The patterns in use are `record.*` only, so no workflow, assistant or webhook job takes it. Its payload is ids and the kind, and the audit row of the posting does not hold it. A webhook on `record.updated` does see the invoice change when its reference is stored, with the fields its role may read, as for every system column (T15US07).
++
++## Commands
++
++One after the other:
++
++| Command | Result |
++| --- | --- |
++| `pnpm test packages/server/test/invoicing/us-tax/record.test.ts` | 34 passed |
++| `pnpm test packages/server/test/jobs` | 15 passed |
++| `pnpm test packages/server/test/isolation/jobs.test.ts` (runs `isolation-jobs`) | 86 passed |
++| `pnpm test packages/permissions/test/matrix/part-15-invoicing.test.ts` | 32 passed, file and limit unchanged |
++| `pnpm typecheck`, `pnpm lint`, `pnpm check` | exit 0 each |
++
++Not run again: the other files of `us-tax` and `pnpm kpi:k1 --gate`. The repair touches only the new job.
++
++Changed: `packages/server/src/jobs/invoicing-tax-record.ts`, `packages/server/test/invoicing/us-tax/record.test.ts`, `docs/DECISIONS.md` (two lines). No frozen contract file, no copied file.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 89a29b3283..029c52c7d9 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18590,3 +18590,16 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - T15US09: the credit note of a provider's invoice has no `tax_calculation_ref` and no `tax_account_ref` of its own: its reversal goes to the account the invoice was posted with, which the invoice names.
+ - T15US09: `credit_not_ready` stays only as the guard of `askTaxProvider` and `computeProviderInvoice`, which no credit note reaches any more. In `us-tax/engine.test.ts` and `us-tax/post.test.ts` three cases that expected it expect what this step builds.
+ - T15US09 (review): `packages/runtime/test/invoicing/invoicing.test.tsx` expected that no answering file uses the rules of a credit note (`credit-note.ts`, `credit.ts`); this step uses them, so the test names both among the used ones, whose codes need a text. The search and the other expectations are as they were.
++- T15US10: the job is named `invoicing.tax_record` and has the feature `core`, not `invoicing.core` as the brief says: the runner counts the event of a job whose feature is off as done, so a workspace whose invoicing was switched off between a posting and the job (also between two tries, up to 10 days) would keep a posted invoice the provider never hears of, and nobody would see it. `packages/jobs/src/account.ts` asks for `core` in such a job, and the payment jobs have it for the same reason. The event exists only for a document the provider was asked about, so no other workspace pays for that.
++- T15US10: the job starts on an event of its own, `invoicing.tax.posted` (the payload of `invoicing.document.posted`), which `post` in `post.ts` writes in the same change when the provider was asked about a line of the document, or about the line one of a credit note takes back (`US_ST`, `US_EX`). On `invoicing.document.posted`, as the brief said, every posting of every workspace queued, fetched and ran a job that had nothing to do; 19 of them took a protected test of the permission matrix over its 200 passes. Not a `gated` job instead: it is left out by its feature only, so with `core` it is never left out, and with `finance.tax_provider` a feature switched off after the posting would lose the record.
++- T15US10: a posting without tax is recorded when the provider was asked (an exempt buyer or product, `US_EX`): the provider reports exempt sales too. Without a question (`US_NT`: not registered there, a state without the tax, an export) there is no calculation to make a transaction of, so no event.
++- T15US10: the new event and a release. No build before this track can post with a provider's tax and its feature starts off, so no older build leaves such a posting without the event. A worker of an older build does not know it: the dispatcher keeps a pointer while two builds are alive, and `jobs:rebuild` goes by the open events of any topic. It is for this platform only: no webhook, no workflow trigger and no list of the assistant names it, like the other `invoicing.tax.*` events.
++- T15US10: the job `settles` (main's value), not `records`: it also runs in a closed workspace until its deletion began to remove rows. The buyer was charged the tax, so the report is owed whatever became of the workspace; the job starts nothing, spends nothing of ours and asks once per try. `records` would pass a workspace closed right after a posting by and count the event as done. Once rows are being removed the job ends quietly.
++- T15US10: the job never throws for a provider that does not answer, nor for a credit note whose invoice is not recorded yet: the queue ends a job after 5 attempts, within minutes, and an outage lasts hours. It answers `again` with the delay of `followTransaction` and keeps the event open, up to 10 days after the posting; then it fails as `provider_unavailable` or `invoice_not_recorded`.
++- T15US10: what the job cannot repair fails with a code and stands among the failed jobs of the staff app, from where it can be started again: the provider's refusal, the 10 days, and `document_incomplete`, a code of this step. Each of the 5 attempts asks once more, always for the same transaction. An outbox day is kept 14 days, so an event that failed after 10 can be started again for about 4 more.
++- T15US10: `document_incomplete`: a document has lines of the provider (`US_ST`, `US_EX`) but no calculation, or a credit note has a line that names no line of its invoice. A posting never leaves either; a workspace that took the field away since does. Passing it over would leave the provider's books short without a word. Where the field of the transaction itself is gone, the write fails after the answer, as `error`.
++- T15US10: a reference that is stored stands: an answer that comes after another run stored its own is dropped (`setTaxTransactionRef` answers false). Both were asked with one reference, so the provider gave both the same transaction.
++- T15US10: a restore of the workspace. An event that was not done at the restore point runs afterwards by itself. A document that is a draft again, or gone, is passed over; posted again it has another calculation under the same reference, which the provider refuses (`reference_reused`), so it is a failed job and never a second transaction. Two things a restore leaves that no job sees, for the runbook (T15US16): an invoice posted before the point and recorded after it keeps an empty reference, because its event stays done; and what the provider holds of documents the restore took back is told only by the audit log, which is never rewound (`invoicing.document.tax_transaction`).
++- T15US10: the job registers no record reaction: it is started by `invoicing.tax.posted`, never by a saved record, and its `record.updated` comes from `rowEvents` in `setTaxTransactionRef`.
++- T15US10 (review): the provider has 15 of the 20 seconds of a run to answer (`ASK_MS`). A partial reversal is three calls and more, each with 10 seconds of its own, so a slow provider could take longer than a run may; the run was then cut off as `timeout`, and after 5 attempts within minutes the document stood among the failed jobs, though the provider was only slow. Now that is no answer, and the event comes again like in an outage; an answer that comes later is of the transaction the next try gets.
++- T15US10 (review): known limit, not changed here: the Stripe driver sends no `posted_at` with a recording (`encodeTaxRecord`), so Stripe takes the time of the recording for the period of the liability. A document recorded after the end of a month it was posted in (an outage, a failed job started again) stands one period later in Stripe's reports than in our books. The adapter is not this step's, its interface has no place for the time, and what Stripe accepts there (not before the tax date, not after now) cannot be tried without an account.
+diff --git a/packages/server/src/invoicing/jobs.ts b/packages/server/src/invoicing/jobs.ts
+index da55b2f6d1..05b6311947 100644
+--- a/packages/server/src/invoicing/jobs.ts
++++ b/packages/server/src/invoicing/jobs.ts
+@@ -2,6 +2,7 @@
+ // (`../jobs/index.ts`); a second call changes nothing.
+ import { defineJob, type JobDef, jobByName, onEvent } from '@erp/jobs';
+ import { registerRecordReaction } from '../assistant/reactions.ts';
++import { registerInvoicingTaxRecordJob } from '../jobs/invoicing-tax-record.ts';
+ import { registerInvoicingTaxRetryJob } from '../jobs/invoicing-tax-retry.ts';
+ import { invoicingReact } from './reaction.ts';
+ import { INVOICING_RECALC_JOB, type RecalcOptions, recalcInvoices } from './recalc.ts';
+@@ -11,15 +12,17 @@ export { INVOICING_RECALC_JOB };
+ registerRecordReaction('invoicing.recalc', invoicingReact);
+ 
+ /**
+- * `invoicing.tax_retry` with its schedule (`../jobs/invoicing-tax-retry.ts`), and
++ * `invoicing.tax_retry` with its schedule (`../jobs/invoicing-tax-retry.ts`),
++ * `invoicing.tax_record` on every posting with a provider's tax (`../jobs/invoicing-tax-record.ts`), and
+  * `invoicing.recalc` on every `record.*` event; its own continuation starts it too. On `automation`,
+  * as the other jobs that take every record event: on `interactive` each write of any record would
+  * stand before the AI replies and messages of the tenant, and nobody waits for this job. `gated`:
+  * a workspace known to lack `invoicing.core` queues none (T15US05a, KINB9).
+  */
+ export function registerInvoicingJobs(options: RecalcOptions = {}): JobDef {
+-  // Before the return below, with its own question: neither job hides that the other is missing.
++  // Before the return below, each with its own question: no job hides that another is missing.
+   registerInvoicingTaxRetryJob(options);
++  registerInvoicingTaxRecordJob(options);
+   const known = jobByName(INVOICING_RECALC_JOB);
+   if (known) return known;
+   const job = defineJob({
+diff --git a/packages/server/src/invoicing/post.ts b/packages/server/src/invoicing/post.ts
+index 2836541dc4..7b1512c166 100644
+--- a/packages/server/src/invoicing/post.ts
++++ b/packages/server/src/invoicing/post.ts
+@@ -1294,6 +1294,10 @@ async function post(
+         topic: 'invoicing.document.posted',
+         payload: { typeId: invoice.id, id, kind, legalEntityId: entity.id },
+       },
++      // Beside it, only for a document the provider has to be told of: `invoicing.tax_record`.
++      ...(provided && computed.lines.some(askedOfProvider)
++        ? [recordEvent(invoice, id, 'invoicing.tax.posted', { kind, legalEntityId: entity.id })]
++        : []),
+     ],
+   };
+ }
+@@ -1931,6 +1935,9 @@ export interface TaxDocumentLine {
+   /** On a credit note: the line of the invoice it credits. */
+   creditsLineId: string | null;
+ }
++/** Whether the provider was asked about this posted line: `US_NT` is what our own rules decided. */
++export const askedOfProvider = ({ taxCode }: Pick<TaxDocumentLine, 'taxCode'>): boolean =>
++  taxCode === 'US_ST' || taxCode === 'US_EX';
+ /** A document as the jobs of the tax provider need it: no text and no customer. */
+ export interface TaxDocument extends TaxRefs {
+   id: string;
+diff --git a/packages/server/src/jobs/invoicing-tax-record.ts b/packages/server/src/jobs/invoicing-tax-record.ts
+new file mode 100644
+index 0000000000..6605dc80d8
+--- /dev/null
++++ b/packages/server/src/jobs/invoicing-tax-record.ts
+@@ -0,0 +1,185 @@
++// The job `invoicing.tax_record` (design part 15, R5; Q15.135): each posted invoice whose tax a provider
++// computed is recorded with the provider once, and each posted credit note of one reverses it. What to
++// ask, what an answer means and how long to wait is `followTransaction`; here are its facts, and what
++// is done with its outcome.
++//
++// WHAT STARTS IT. `invoicing.tax.posted`, which a posting writes in its own change, beside
++// `invoicing.document.posted`, only when the provider was asked about a line of the document, or about
++// the line one of a credit note takes back. So nothing is queued for any other document.
++//
++// ONE TRANSACTION PER DOCUMENT. The provider is asked with the document's own id as the reference, so
++// the same request again (an event delivered twice, a worker that died before the answer was stored)
++// gets the same transaction. The reference is stored only where there is none.
++//
++// WHERE IT GOES. To the account the invoice was posted with, which the invoice keeps, never to the one
++// the company has now.
++//
++// NO ANSWER, or a credit note whose invoice is not recorded yet: the event comes again (`again`), up to
++// 10 days after the posting. Never a throw for that: the queue ends a job after 5 attempts, in minutes.
++// A partial reversal is several calls of the provider, each with its own time limit: together they can
++// take longer than a run may. So no answer within `ASK_MS` is no answer; one that comes later is of the
++// same transaction, which the next try gets again.
++//
++// WHAT CANNOT BE REPAIRED HERE fails with a code, and stands among the failed jobs where a person sees
++// it: a refusal of the provider, 10 days without an answer, a document that lacks what the provider
++// needs. The queue tries a failed job again, and each of the 5 attempts asks once more.
++import {
++  defineJob,
++  type JobContext,
++  type JobResult,
++  jobByName,
++  onEvent,
++  RUN_LIMIT_MS,
++} from '@erp/jobs';
++import type { TaxProvider, TaxProviderFailure } from '../adapters/tax-provider.ts';
++import { taxProviderAdapter } from '../adapters/tax-provider-choice.ts';
++import {
++  askedOfProvider,
++  readTaxDocument,
++  setTaxTransactionRef,
++  type TaxDocument,
++  type TaxJobContext,
++} from '../invoicing/post.ts';
++import { followTransaction, type TransactionFacts } from '../invoicing/tax-transaction.ts';
++import type { UsTaxCode } from '../invoicing/us-tax/answer.ts';
++import { defaultSchemaOf } from '../usage-sweep.ts';
++
++export const INVOICING_TAX_RECORD_JOB = 'invoicing.tax_record';
++
++/** How long the provider has to answer: less than a run, with time to store the answer. */
++const ASK_MS = RUN_LIMIT_MS - 5_000;
++
++export interface TaxRecordOptions {
++  /** The clock the age of the posting is measured by. */
++  now?: () => Date;
++  /** Tests only: less than `ASK_MS`. */
++  askMs?: number;
++}
++
++/** The end of an attempt a person has to look at: the code, and nothing of the document. */
++class TaxRecordFailure extends Error {
++  readonly code: string;
++  constructor(code: string) {
++    super(code);
++    this.name = 'TaxRecordFailure';
++    this.code = code;
++  }
++}
++
++/** A posted document always holds this; without it nobody could say what the provider lacks. */
++function held<T>(value: T | null | undefined): T {
++  if (value === null || value === undefined) throw new TaxRecordFailure('document_incomplete');
++  return value;
++}
++
++const US_CODES: Record<UsTaxCode, true> = { US_ST: true, US_EX: true, US_NT: true };
++const usCode = (code: string | null): UsTaxCode | null =>
++  code !== null && Object.hasOwn(US_CODES, code) ? (code as UsTaxCode) : null;
++
++/** What `followTransaction` needs of a posted document; null when no provider was asked about it. */
++function factsOf(document: TaxDocument): TransactionFacts | null {
++  const { id, kind, transactionRef, invoice, lines } = document;
++  const { calculationRef = null } = (kind === 'credit_note' ? invoice : document) ?? {};
++  if (calculationRef === null) {
++    // A tax of the provider without its calculation: its field, or the invoice, is gone since.
++    if (lines.some(askedOfProvider)) throw new TaxRecordFailure('document_incomplete');
++    return null;
++  }
++  if (kind !== 'credit_note') {
++    return { kind: 'invoice', id, accountRef: document.accountRef, calculationRef, transactionRef };
++  }
++  const credited = held(invoice);
++  return {
++    kind: 'credit_note',
++    id,
++    transactionRef,
++    parts: lines.map((line) => ({ lineId: held(line.creditsLineId), amount: held(line.net) })),
++    invoice: {
++      accountRef: credited.accountRef,
++      calculationRef,
++      transactionRef: credited.transactionRef,
++      lines: credited.lines.map((line) => ({
++        lineId: line.id,
++        taxCode: held(usCode(line.taxCode)),
++        net: held(line.net),
++        credited: line.credited,
++      })),
++    },
++  };
++}
++
++const LATE: TaxProviderFailure = { ok: false, kind: 'unavailable', detail: 'too_slow' };
++
++/** `provider`, whose transactions are `unavailable` when they take longer than `ms`. */
++function answeringWithin(provider: TaxProvider, ms: number): TaxProvider {
++  const inTime = async <T>(answer: Promise<T>): Promise<T | TaxProviderFailure> => {
++    let timer: ReturnType<typeof setTimeout> | undefined;
++    const late = new Promise<TaxProviderFailure>((resolve) => {
++      timer = setTimeout(() => resolve(LATE), ms);
++    });
++    try {
++      return await Promise.race([answer, late]);
++    } finally {
++      clearTimeout(timer);
++    }
++  };
++  return {
++    provider: provider.provider,
++    calculate: (account, request) => provider.calculate(account, request),
++    recordTransaction: (account, r) => inTime(provider.recordTransaction(account, r)),
++    reverseTransaction: (account, r) => inTime(provider.reverseTransaction(account, r)),
++  };
++}
++
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
++
++/** One attempt of `invoicing.tax_record`: at most one transaction asked for, and its reference kept. */
++export async function recordTax(
++  { db, tenantId, event }: Pick<JobContext, 'db' | 'tenantId' | 'event'>,
++  { now = () => new Date(), askMs = ASK_MS }: TaxRecordOptions = {},
++): Promise<JobResult> {
++  const { id } = (event?.payload ?? {}) as { id?: unknown };
++  if (event === undefined || typeof id !== 'string' || !UUID.test(id)) return;
++  const requestId = `${INVOICING_TAX_RECORD_JOB}:${event.id}`;
++  const job: TaxJobContext = { db, actor: { userId: null, staffId: null, requestId } };
++  const document = await readTaxDocument({ ...job, schema: await defaultSchemaOf(tenantId) }, id);
++  // Gone, or a draft: a restore of the workspace went back to before its posting. Posted again, it is
++  // another calculation under the same reference, which the provider refuses, and that is a failure.
++  if (document === null || document.status === 'draft') return;
++  const facts = factsOf(document);
++  if (facts === null) return;
++  const times = { eventAt: event.createdAt, now: now() };
++  const provider = answeringWithin(taxProviderAdapter(), askMs);
++  const outcome = await followTransaction(provider, facts, times);
++  switch (outcome.kind) {
++    case 'done':
++      return;
++    case 'store':
++      // False: another run stored it meanwhile, and what is stored stands.
++      await setTaxTransactionRef(job, id, outcome.transactionRef);
++      return;
++    case 'again':
++      return { again: { afterSeconds: outcome.afterSeconds } };
++    case 'fail':
++      throw new TaxRecordFailure(outcome.code);
++  }
++}
++
++/** Defines `invoicing.tax_record` on each posting the provider is told of, unless this process knows it already. */
++export function registerInvoicingTaxRecordJob({ now }: TaxRecordOptions = {}): void {
++  if (jobByName(INVOICING_TAX_RECORD_JOB)) return;
++  const job = defineJob({
++    name: INVOICING_TAX_RECORD_JOB,
++    queue: 'automation',
++    // Not `finance.tax_provider` nor `invoicing.core`: the runner counts the event of a job whose
++    // feature is off as done, and a posting from before the switch-off would never reach the provider.
++    feature: 'core',
++    // It starts nothing and spends nothing: it tells the provider of what was posted already, and of
++    // what a posted credit note takes back. The tax was charged, so the report is owed also by a
++    // workspace that does not pay us, and by one that was closed right after the posting. `records`
++    // would pass a closed one by and count the event as done; `waits` would use up the 10 days.
++    account: 'settles',
++    handler: (ctx) => recordTax(ctx, now === undefined ? {} : { now }),
++  });
++  onEvent('invoicing.tax.posted', job);
++}
+diff --git a/packages/server/test/invoicing/us-tax/record.test.ts b/packages/server/test/invoicing/us-tax/record.test.ts
+new file mode 100644
+index 0000000000..7ea8c12526
+--- /dev/null
++++ b/packages/server/test/invoicing/us-tax/record.test.ts
+@@ -0,0 +1,858 @@
++// The job `invoicing.tax_record` (T15US10, Q15.135) on the real database: the books of the tax provider
++// follow the posted documents. `carry` takes the event of one document through the real runner with a
++// queue of this file, which moves the given clock to each next try, so nothing sleeps; the group at the
++// end uses the real dispatcher and queue. The provider is the fake over a folder of its own, behind a
++// counter, and `booksOf` reads that folder: what the provider holds, not what was asked.
++import { readdir, readFile } from 'node:fs/promises';
++import { join } from 'node:path';
++import type { ConfigObject } from '@erp/config';
++import { commitVersion, getPublished } from '@erp/config/server';
++import { commitChange, type JsonObject, platformApi } from '@erp/db';
++import { newId } from '@erp/db/id';
++import type { Queue, QueueJobData } from '@erp/db/queue';
++import { withConn } from '@erp/db/testing';
++import { defineJob, jobByName, runJob, subscribersOf } from '@erp/jobs';
++import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
++import type { ValuesPatch } from '@erp/records';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import type { TaxProviderFailure } from '../../../src/adapters/tax-provider.ts';
++import { providerAccount, setProviderAccount } from '../../../src/finance/tax-provider-accounts.ts';
++import { creditInvoice } from '../../../src/invoicing/credit.ts';
++import { registerInvoicingJobs } from '../../../src/invoicing/jobs.ts';
++import { INVOICING_TAX_RECORD_JOB, recordTax } from '../../../src/jobs/invoicing-tax-record.ts';
++import { retryTaxWaits } from '../../../src/jobs/invoicing-tax-retry.ts';
++import { overrideFeatures } from '../../permissions/support.ts';
++import { dropDeletions, LINE, plantDeletion, setStatus } from '../../tenant-payments/closing.ts';
++import {
++  expectEventPerVersion,
++  fieldId,
++  post,
++  type Stored,
++  sql,
++  storedInvoice,
++  storedRows,
++  TYPES,
++  vies,
++} from '../support.ts';
++import { ACCOUNT, ADDRESS, NOON, postUs, USD, type UsWorkspace, usWorkspace } from './support.ts';
++
++const JOB = INVOICING_TAX_RECORD_JOB;
++/** What starts it. */
++const TOPIC = 'invoicing.tax.posted';
++const HOUR = 3_600_000;
++const DAY = 24 * HOUR;
++
++/** The workspace of the cases that call the runner themselves, and one whose queue runs. */
++let us: UsWorkspace;
++let quiet: UsWorkspace;
++/** The clock of the job. */
++let at = new Date();
++
++type Asked = { account: string; reference: string; reverses: boolean };
++let asked: Asked[] = [];
++/** What stands between the job and the fake; null for nothing. */
++let between: ((real: () => Promise<Answer>) => Promise<Answer>) | null = null;
++type Answer = { ok: true; transactionId: string } | TaxProviderFailure;
++
++const down = async (): Promise<Answer> => ({ ok: false, kind: 'unavailable', detail: 'http_503' });
++const refuses = async (): Promise<Answer> => ({
++  ok: false,
++  kind: 'rejected',
++  detail: `http_400: ${ACCOUNT} at 1 Pier`,
++});
++
++function register(): void {
++  resetJobs();
++  registerInvoicingJobs({ adapter: vies(), now: () => at });
++}
++
++beforeAll(async () => {
++  us = await usWorkspace();
++  quiet = await usWorkspace();
++  for (const { provider } of [us, quiet]) {
++    const { fake } = provider;
++    const through = (real: () => Promise<Answer>) => (between === null ? real() : between(real));
++    provider.recordTransaction = (account, r) => {
++      asked.push({ account, reference: r.reference, reverses: false });
++      return through(() => fake.recordTransaction(account, r));
++    };
++    provider.reverseTransaction = (account, r) => {
++      asked.push({ account, reference: r.reference, reverses: true });
++      return through(() => fake.reverseTransaction(account, r));
++    };
++  }
++}, 180_000);
++beforeEach(() => {
++  register();
++  us.use();
++});
++afterEach(() => {
++  between = null;
++  asked = [];
++});
++afterAll(async () => {
++  resetJobs();
++  await closeJobsHarness();
++  await quiet.close();
++  await us.close();
++});
++
++// ---------- documents ----------
++
++const tenantOf = (of: UsWorkspace) => of.w.ws.tenantId;
++const stored = (id: string, of = us) => storedInvoice(tenantOf(of), id);
++const refOf = async (id: string, of = us) => (await stored(id, of)).tax_transaction_ref;
++const linesOf = (id: string, of = us) => storedRows(tenantOf(of), 'rt_invoice_line', id);
++
++/** A posted invoice of a US company. */
++async function sale(lines: ValuesPatch[] = [{}], of = us, header: ValuesPatch = {}) {
++  const made = await of.draft(ADDRESS.CA, lines, header);
++  expect((await postUs(of.admin, { id: made.id })).refused).toBeNull();
++  return made.id;
++}
++/** A posted invoice of a Swedish company, whose tax the pack knows. */
++async function swedish(of = us) {
++  const seller = await of.to.sweden();
++  const customer = await of.to.company({ country: 'SE' });
++  const { id } = await of.to.draft({ legal_entity: seller, customer });
++  expect((await post(of.admin, { id })).refused).toBeNull();
++  return id;
++}
++/** A posted invoice of a US company without tax and without a question: it is not registered there. */
++async function unregistered(of = us) {
++  const { id } = await of.draft(ADDRESS.WA);
++  const before = of.provider.calls.length;
++  expect((await postUs(of.admin, { id })).refused).toBeNull();
++  expect(of.provider.calls).toHaveLength(before);
++  return id;
++}
++/** A posted credit note of `id`; `keep` changes its lines in their order, null takes one away. */
++async function creditNote(id: string, keep: (ValuesPatch | null)[] = [], of = us) {
++  const note = (await creditInvoice(of.admin, { id, commandId: newId() }, NOON)).id;
++  const lines = await linesOf(note, of);
++  for (const [i, values] of keep.entries()) {
++    const line = (lines[i] as Stored).id;
++    if (values === null) await of.to.remove('line', line);
++    else await of.to.change('line', line, values);
++  }
++  expect((await postUs(of.admin, { id: note })).refused).toBeNull();
++  return note;
++}
++
++// ---------- the provider's books ----------
++
++interface Transaction {
++  id: string;
++  kind: 'record' | 'reversal';
++  reference: string;
++  original?: string;
++  requested?: { reference: string; amount: number }[] | null;
++  lines: { reference: string; amount: number; tax: number }[];
++}
++/** Every transaction the provider holds for these documents, in any of its accounts. */
++async function booksOf(documents: string[], of = us) {
++  const found: (Transaction & { account: string })[] = [];
++  for (const account of await readdir(of.store)) {
++    if (!account.startsWith('acct_')) continue;
++    const dir = join(of.store, account, 'tx');
++    const files = await readdir(dir).catch(() => []);
++    for (const file of files.filter((name) => name.endsWith('.json'))) {
++      const tx = JSON.parse(await readFile(join(dir, file), 'utf8')) as Transaction;
++      if (documents.includes(tx.reference)) found.push({ ...tx, account });
++    }
++  }
++  return found.sort((a, b) => documents.indexOf(a.reference) - documents.indexOf(b.reference));
++}
++/** One transaction for each document, whose reference it keeps, and per line what ours come to. */
++async function expectSameBooks(id: string, notes: string[] = [], of = us): Promise<void> {
++  const documents = [id, ...notes];
++  const books = await booksOf(documents, of);
++  expect(books.map(({ reference }) => reference)).toEqual(documents);
++  expect(await Promise.all(documents.map((d) => refOf(d, of)))).toEqual(books.map((tx) => tx.id));
++  const [sold, ...reversals] = books;
++  expect(sold?.kind).toBe('record');
++  for (const tx of reversals) {
++    expect(tx).toMatchObject({ kind: 'reversal', original: sold?.id, account: sold?.account });
++  }
++  const ours = new Map<unknown, number>();
++  for (const line of await linesOf(id, of)) ours.set(line.id, Number(line.net_amount));
++  for (const note of notes) {
++    for (const line of await linesOf(note, of)) {
++      const { credits_line_id: of } = line;
++      ours.set(of, (ours.get(of) ?? 0) - Number(line.net_amount));
++    }
++  }
++  const theirs = new Map<unknown, number>();
++  for (const { kind, lines } of books) {
++    for (const { reference, amount } of lines) {
++      const signed = kind === 'record' ? amount : 0 - amount;
++      theirs.set(reference, (theirs.get(reference) ?? 0) + signed);
++    }
++  }
++  expect(theirs).toEqual(ours);
++}
++
++// ---------- the job ----------
++
++interface EventRow {
++  id: string;
++  created_at: Date;
++  processed: boolean;
++  attempts: number;
++}
++const eventsOf = (id: string, of = us, topic = TOPIC) =>
++  sql<EventRow & { payload: unknown }>(
++    tenantOf(of),
++    `select id, created_at, processed_at is not null as processed, attempts, payload from (
++       select * from tenant.outbox_v2 union all select * from tenant.outbox) o
++      where topic = $2 and payload ->> 'id' = $1`,
++    [id, topic],
++  );
++async function eventOf(id: string, of = us): Promise<EventRow> {
++  const rows = await eventsOf(id, of);
++  expect(rows).toHaveLength(1);
++  const [{ payload: _payload, ...row }] = rows as [EventRow & { payload: unknown }];
++  return { ...row, created_at: new Date(row.created_at) };
++}
++
++interface Run {
++  outcome: string;
++  /** The queue data of the next try and the seconds until it. */
++  next: { data: QueueJobData; afterSeconds: number } | null;
++  /** What the queue is told of a failure. */
++  failure: { code: string; message: string } | null;
++}
++/** One run of the job by the real runner, as the queue would start it with `data`. */
++async function run(data: QueueJobData, lastAttempt = false): Promise<Run> {
++  const from = Date.now();
++  const told: Omit<Run, 'outcome'> = { next: null, failure: null };
++  const queue = {
++    send: async (_name: string, next: QueueJobData, { startAfter }: { startAfter: Date }) => {
++      told.next = { data: next, afterSeconds: Math.floor((startAfter.getTime() - from) / 1000) };
++      return newId();
++    },
++    complete: async () => true,
++    fail: async (_name: string, _id: string, failure: Run['failure']) => {
++      told.failure = failure;
++      return true;
++    },
++  };
++  const outcome = await runJob(
++    {
++      id: newId(),
++      queue: 'automation',
++      data,
++      attempt: 1,
++      lastAttempt,
++      createdOn: new Date(),
++    },
++    { queue: queue as unknown as Queue },
++  );
++  return { outcome, ...told };
++}
++const dataOf = (ref: string, of = us): QueueJobData => ({
++  v: 1,
++  job: JOB,
++  tenantId: tenantOf(of),
++  ref,
++  n: 0,
++});
++/** The first run for a posted document, at the moment of its posting. */
++async function first(id: string): Promise<Run> {
++  const event = await eventOf(id);
++  at = event.created_at;
++  return run(dataOf(event.id));
++}
++/** The event of a document until the job ends: how it ended, and the seconds before each next try. */
++async function carry(id: string, seen: (hours: number) => void = () => {}) {
++  const event = await eventOf(id);
++  const waits: number[] = [];
++  let data = dataOf(event.id);
++  at = event.created_at;
++  for (;;) {
++    seen((at.getTime() - event.created_at.getTime()) / HOUR);
++    const { outcome, next, failure } = await run(data);
++    if (next === null) return { outcome, failure, waits };
++    expect(outcome).toBe('again');
++    expect((await eventOf(id)).processed).toBe(false);
++    waits.push(next.afterSeconds);
++    data = next.data;
++    at = new Date(at.getTime() + next.afterSeconds * 1000);
++    if (waits.length > 100) throw new Error('the job never ends');
++  }
++}
++const DONE = { outcome: 'done', failure: null, waits: [] };
++
++const auditOf = (id: string, of = us) =>
++  sql(
++    tenantOf(of),
++    `select actor_user_id, actor_staff_id, request_id from (
++       select * from tenant.audit_log_v2 union all select * from tenant.audit_log) a
++      where object_id = $1 and action = 'invoicing.document.tax_transaction'`,
++    [id],
++  );
++
++// ---------- the cases ----------
++
++describe('a posted invoice', () => {
++  it('is recorded once, and one change keeps the reference', async () => {
++    const id = await sale();
++    const before = await stored(id);
++    const event = await eventOf(id);
++    expect(await carry(id)).toEqual(DONE);
++    expect(asked).toEqual([{ account: ACCOUNT, reference: id, reverses: false }]);
++    await expectSameBooks(id);
++    const after = await stored(id);
++    expect(after).toEqual({
++      ...before,
++      version: before.version + 1,
++      updated_at: after.updated_at,
++      updated_by: after.updated_by,
++      tax_transaction_ref: expect.stringMatching(/^tax_fake_/),
++    });
++    expect(await auditOf(id)).toEqual([
++      { actor_user_id: null, actor_staff_id: null, request_id: `${JOB}:${event.id}` },
++    ]);
++    await expectEventPerVersion(tenantOf(us), id);
++    expect((await eventOf(id)).processed).toBe(true);
++  });
++
++  it('delivered again: nobody is asked and nothing is written', async () => {
++    const id = await sale();
++    const event = await eventOf(id);
++    await carry(id);
++    const kept = await stored(id);
++    asked = [];
++    between = async () => ({ ok: true, transactionId: 'tax_fake_other' });
++    // The same delivery, and the same event as if nothing had marked it done.
++    expect(await run(dataOf(event.id))).toMatchObject({ outcome: 'skipped' });
++    const { db, tenantId } = us.w.ws;
++    const payload = { id } as JsonObject;
++    const again = { ...event, topic: TOPIC, createdAt: NOON, payload };
++    expect(await recordTax({ db, tenantId, event: again })).toBeUndefined();
++    expect(asked).toEqual([]);
++    expect(await stored(id)).toEqual(kept);
++  });
++
++  it('two deliveries at once: one transaction, one change', async () => {
++    const id = await sale();
++    const { id: ref } = await eventOf(id);
++    let arrived = 0;
++    let open = () => {};
++    const both = new Promise<void>((resolve) => {
++      open = resolve;
++    });
++    between = async (real) => {
++      arrived += 1;
++      if (arrived === 2) open();
++      await both;
++      return real();
++    };
++    const runs = await Promise.all([run(dataOf(ref)), run(dataOf(ref))]);
++    expect(runs.map(({ failure }) => failure)).toEqual([null, null]);
++    expect(asked).toHaveLength(2);
++    await expectSameBooks(id);
++    expect(await auditOf(id)).toHaveLength(1);
++  });
++
++  it('an answer that comes after another run stored its own does not replace it', async () => {
++    const id = await sale();
++    const { id: ref } = await eventOf(id);
++    between = async () => {
++      between = null;
++      await run(dataOf(ref));
++      return { ok: true, transactionId: 'tax_fake_late' };
++    };
++    expect((await run(dataOf(ref))).failure).toBeNull();
++    await expectSameBooks(id);
++    expect(await auditOf(id)).toHaveLength(1);
++  });
++
++  it('the worker dies between the answer and the write: one transaction, stored at the next run', async () => {
++    const id = await sale();
++    between = async (real) => {
++      expect(await real()).toMatchObject({ ok: true });
++      throw new Error('the worker died');
++    };
++    expect((await first(id)).outcome).toBe('failed');
++    expect(await refOf(id)).toBeNull();
++    expect(await booksOf([id])).toHaveLength(1);
++    between = null;
++    expect(await carry(id)).toEqual(DONE);
++    expect(asked).toHaveLength(2);
++    await expectSameBooks(id);
++  });
++
++  it('without tax for a buyer who is exempt: the provider was asked, so it is recorded', async () => {
++    const { id } = await us.draft({ ...ADDRESS.CA, tax_exempt: true });
++    expect((await postUs(us.admin, { id })).refused).toBeNull();
++    expect((await stored(id)).tax_total).toBe(0);
++    expect((await linesOf(id)).map((line) => line.posted_tax_code)).toEqual(['US_EX']);
++    expect(await carry(id)).toEqual(DONE);
++    const note = await creditNote(id);
++    expect(await carry(note)).toEqual(DONE);
++    await expectSameBooks(id, [note]);
++  });
++
++  it('an event of a draft, of a document that is not there or was not calculated: nobody is asked', async () => {
++    const eu = await swedish();
++    const untaxed = await unregistered();
++    const draft = await us.draft(ADDRESS.CA);
++    // As a restore leaves one whose posting it took back: its invoice is recorded.
++    const sold = await sale();
++    await carry(sold);
++    asked = [];
++    const { id: note } = await creditInvoice(us.admin, { id: sold, commandId: newId() }, NOON);
++    const { db, tenantId } = us.w.ws;
++    const kept = await Promise.all([eu, untaxed].map((id) => stored(id)));
++    for (const id of [eu, untaxed, draft.id, note, newId(), 'no id', 7, null]) {
++      const payload = { id } as JsonObject;
++      const event = { id: newId(), topic: TOPIC, payload, createdAt: NOON };
++      expect(await recordTax({ db, tenantId, event })).toBeUndefined();
++    }
++    expect(asked).toEqual([]);
++    expect(await Promise.all([eu, untaxed].map((id) => stored(id)))).toEqual(kept);
++  });
++});
++
++describe('a credit note', () => {
++  it('of everything reverses the whole transaction', async () => {
++    const id = await sale([{}, { unit_price: USD(3_333), quantity: 3 }]);
++    const note = await creditNote(id);
++    expect(await carry(id)).toEqual(DONE);
++    expect(await carry(note)).toEqual(DONE);
++    expect((await booksOf([note]))[0]?.requested).toBeNull();
++    await expectSameBooks(id, [note]);
++    await expectEventPerVersion(tenantOf(us), note);
++  });
++
++  it('of parts reverses those, each once, in whatever order they come', async () => {
++    const id = await sale([{}, { unit_price: USD(3_333), quantity: 3 }]);
++    const notes = [
++      await creditNote(id, [null, { quantity: 1 }]),
++      await creditNote(id, [{ unit_price: USD(2_501) }, { quantity: 1 }]),
++      // What is left: every line whole, and still no full reversal.
++      await creditNote(id, [{ unit_price: USD(7_499) }, { quantity: 1 }]),
++    ];
++    expect(await carry(id)).toEqual(DONE);
++    for (const note of notes.toReversed()) expect(await carry(note)).toEqual(DONE);
++    for (const { requested } of await booksOf(notes)) expect(requested).not.toBeNull();
++    await expectSameBooks(id, notes);
++
++    // Every one delivered again changes neither side, also as if nothing had marked it done.
++    asked = [];
++    const { db, tenantId } = us.w.ws;
++    for (const document of [id, ...notes]) {
++      expect(await run(dataOf((await eventOf(document)).id))).toMatchObject({ outcome: 'skipped' });
++      const payload = { id: document } as JsonObject;
++      const event = { id: newId(), topic: TOPIC, payload, createdAt: NOON };
++      expect(await recordTax({ db, tenantId, event })).toBeUndefined();
++    }
++    expect(asked).toEqual([]);
++  });
++
++  it('a worker that dies after its answer, and the rest credited meanwhile: the same reversal', async () => {
++    const id = await sale();
++    await carry(id);
++    const one = await creditNote(id, [{ unit_price: USD(4_000) }]);
++    between = async (real) => {
++      await real();
++      throw new Error('the worker died');
++    };
++    expect((await first(one)).outcome).toBe('failed');
++    between = null;
++    const two = await creditNote(id, [{ unit_price: USD(6_000) }]);
++    expect(await carry(two)).toEqual(DONE);
++    expect(await carry(one)).toEqual(DONE);
++    await expectSameBooks(id, [one, two]);
++  });
++
++  it('before its invoice is recorded: it waits without a call, then both are there', async () => {
++    const id = await sale();
++    const note = await creditNote(id);
++    const { outcome, next } = await first(note);
++    expect({ outcome, wait: next?.afterSeconds }).toEqual({ outcome: 'again', wait: 300 });
++    expect(asked).toEqual([]);
++    expect(await carry(id)).toEqual(DONE);
++    expect(await carry(note)).toEqual(DONE);
++    await expectSameBooks(id, [note]);
++  });
++
++  it('of an invoice that is never recorded: failed after 10 days, and the provider was not asked', async () => {
++    const id = await sale();
++    const note = await creditNote(id);
++    const { id: ref, created_at: posted } = await eventOf(note);
++    at = new Date(posted.getTime() + 10 * DAY - 1000);
++    expect(await run(dataOf(ref))).toMatchObject({ outcome: 'again', failure: null });
++    at = new Date(posted.getTime() + 10 * DAY);
++    const failed = { outcome: 'failed', next: null, failure: { code: 'invoice_not_recorded' } };
++    expect(await run(dataOf(ref))).toMatchObject(failed);
++    expect(asked).toEqual([]);
++    expect(await booksOf([id, note])).toEqual([]);
++  });
++});
++
++it('the company changed its account after the posting: both go to the one of the invoice', async () => {
++  const seller = await us.american(['CA']);
++  const id = await sale([{}], us, { legal_entity: seller });
++  const { version } = (await providerAccount(us.w.ws.db, seller)) as {
++    version: number;
++  };
++  await setProviderAccount(us.w.ctx, {
++    legalEntityId: seller,
++    accountRef: 'acct_changedLater01',
++    expectedVersion: version,
++  });
++  const note = await creditNote(id, [{ unit_price: USD(1_000) }]);
++  expect(await carry(id)).toEqual(DONE);
++  expect(await carry(note)).toEqual(DONE);
++  expect(asked.map(({ account }) => account)).toEqual([ACCOUNT, ACCOUNT]);
++  await expectSameBooks(id, [note]);
++});
++
++describe('a provider that does not record it', () => {
++  it('an outage of 9 hours: more tries than the queue has, then recorded', async () => {
++    const id = await sale();
++    const tries: number[] = [];
++    const { waits, ...end } = await carry(id, (hours) => {
++      tries.push(hours);
++      between = hours < 9 ? down : null;
++    });
++    expect(end).toEqual({ outcome: 'done', failure: null });
++    expect(waits.length).toBeGreaterThan(5);
++    expect(waits[0]).toBe(300);
++    expect(tries.at(-1)).toBeGreaterThanOrEqual(9);
++    expect(tries.at(-1)).toBeLessThan(18);
++    await expectSameBooks(id);
++    expect((await eventOf(id)).processed).toBe(true);
++  });
++
++  it('an answer that takes too long is none: the reversal comes again, and is the same one', async () => {
++    const id = await sale();
++    await carry(id);
++    const note = await creditNote(id, [{ unit_price: USD(1_000) }]);
++    const { id: ref, created_at: createdAt } = await eventOf(note);
++    // The provider does it, and its answer never arrives.
++    let answered: Promise<Answer> | undefined;
++    between = (real) => {
++      answered = real();
++      return new Promise(() => {});
++    };
++    const { db, tenantId } = us.w.ws;
++    const event = { id: ref, topic: TOPIC, payload: { id: note } as JsonObject, createdAt };
++    const late = (now: Date) => recordTax({ db, tenantId, event }, { now: () => now, askMs: 50 });
++    expect(await late(createdAt)).toEqual({ again: { afterSeconds: 300 } });
++    await expect(late(new Date(createdAt.getTime() + 10 * DAY))).rejects.toMatchObject({
++      code: 'provider_unavailable',
++    });
++    expect(await answered).toMatchObject({ ok: true });
++    expect(await refOf(note)).toBeNull();
++    between = null;
++    expect(await carry(note)).toEqual(DONE);
++    await expectSameBooks(id, [note]);
++  });
++
++  it('10 days: failed with its code, and not before', async () => {
++    const id = await sale();
++    let last = 0;
++    const { outcome, failure } = await carry(id, (hours) => {
++      last = hours;
++      between = down;
++    });
++    expect({ outcome, code: failure?.code }).toEqual({
++      outcome: 'failed',
++      code: 'provider_unavailable',
++    });
++    expect(last).toBeGreaterThanOrEqual(240);
++    expect(last).toBeLessThan(246);
++    expect(await refOf(id)).toBeNull();
++  }, 60_000);
++
++  it('a refusal: failed at once, with nothing of its text', async () => {
++    const id = await sale();
++    between = refuses;
++    const ended = await first(id);
++    expect(ended).toMatchObject({ outcome: 'failed', next: null, failure: { code: 'http_400' } });
++    expect(JSON.stringify(ended)).not.toMatch(/acct_|Pier/);
++    // The runner gets the code as the text too, and nothing else.
++    const { db, tenantId } = us.w.ws;
++    const { id: event } = await eventOf(id);
++    const payload = { id } as JsonObject;
++    const posted = { id: event, topic: TOPIC, payload, createdAt: at };
++    await expect(recordTax({ db, tenantId, event: posted })).rejects.toMatchObject({
++      code: 'http_400',
++      message: 'http_400',
++    });
++  });
++
++  it('a document posted again after a restore of the workspace: refused, never recorded twice', async () => {
++    // What the restore leaves with the provider: a transaction of the document as it was posted then.
++    const { id } = await us.draft(ADDRESS.CA);
++    const [line] = await linesOf(id);
++    const { region, city, postal_code: postalCode, address_line1: line1 } = ADDRESS.CA;
++    const then = await us.provider.fake.calculate(ACCOUNT, {
++      currency: 'USD',
++      taxDate: '2026-06-15',
++      customer: { line1, city, region, postalCode, country: 'US', exempt: false },
++      lines: [
++        { reference: line?.id ?? '', amount: 10_000, quantity: '1', taxCode: 'txcd_10000000' },
++      ],
++    });
++    if (!then.ok) throw new Error(then.detail);
++    await us.provider.fake.recordTransaction(ACCOUNT, {
++      calculationId: then.calculationId,
++      reference: id,
++    });
++    expect((await postUs(us.admin, { id })).refused).toBeNull();
++    expect(await carry(id)).toMatchObject({
++      outcome: 'failed',
++      failure: { code: 'reference_reused' },
++    });
++    expect(await booksOf([id])).toHaveLength(1);
++    expect(await refOf(id)).toBeNull();
++  });
++});
++
++describe('a document that lacks what the provider needs', () => {
++  it.each([
++    ['its calculation', 'invoice', 'tax_calculation_ref', 'document_incomplete', 0],
++    ['its account', 'invoice', 'tax_account_ref', 'account_missing', 0],
++    ['the line it credits', 'line', 'credits_line', 'document_incomplete', 0],
++    // Nothing tells of it before the answer is to be stored; the next run gets the same answer.
++    ['its transaction', 'invoice', 'tax_transaction_ref', 'error', 1],
++  ] as const)(
++    'the workspace took the field of %s away: failed, not passed over',
++    async (_name, type, key, code, calls) => {
++      const id = await sale();
++      const note = await creditNote(id);
++      if (type === 'line') await carry(id);
++      asked = [];
++      const { db } = us.w.ws;
++      const publish = async (change: (objects: ConfigObject[]) => ConfigObject[]) => {
++        const published = await getPublished(db);
++        if (!published) throw new Error('nothing is published');
++        const doc = published.doc as { objects: ConfigObject[] };
++        const actor = { userId: null, staffId: null, requestId: 'test.us-tax.record' };
++        await commitVersion(db, actor, {
++          source: 'upgrade',
++          expectedVersion: published.version,
++          pins: published.pins,
++          doc: { ...published.doc, objects: change(doc.objects) } as typeof published.doc,
++        });
++      };
++      const field = fieldId(type, key);
++      const removed = {
++        id: field,
++        kind: 'field',
++        key,
++        rev: 1,
++        base: { layer: us.w.ws.pin.templateId, rev: 1 },
++        removed: true,
++      } as unknown as ConfigObject;
++      await publish((objects) => [...objects, removed]);
++      try {
++        const failed = { outcome: 'failed', failure: { code } };
++        if (type === 'invoice') expect(await carry(id)).toMatchObject(failed);
++        else expect(await carry(note)).toMatchObject(failed);
++      } finally {
++        await publish((objects) => objects.filter((o) => o.id !== field));
++      }
++      expect(asked).toHaveLength(calls);
++      // With the field back both follow.
++      expect(await carry(id)).toMatchObject({ failure: null });
++      expect(await carry(note)).toEqual(DONE);
++      await expectSameBooks(id, [note]);
++    },
++  );
++});
++
++// ---------- through the real dispatcher and queue ----------
++
++describe('the job as it is registered', () => {
++  const tenant = () => tenantOf(quiet);
++  beforeEach(() => {
++    quiet.use();
++    at = new Date();
++  });
++  /** Everything due for the workspace; how the runs of this job ended. */
++  const work = async () =>
++    (await runJobsUntilIdle({ tenantIds: [tenant()] }))
++      .filter(({ job }) => job === JOB)
++      .map(({ outcome }) => outcome);
++  const failures = () =>
++    withConn('dispatch', 'tenant', (c) =>
++      c.query(
++        `delete from jobs.failures where tenant_id = $1::uuid returning job, code, message, attempts`,
++        [tenant()],
++      ),
++    );
++
++  it('on what a posting with a provider`s tax writes; a second registration changes nothing, a first is never left out', () => {
++    const mine = () => subscribersOf(TOPIC).filter(({ name }) => name === JOB);
++    expect(mine()).toMatchObject([{ queue: 'automation', feature: 'core', account: 'settles' }]);
++    expect(subscribersOf('invoicing.document.posted').map(({ name }) => name)).not.toContain(JOB);
++    registerInvoicingJobs();
++    expect(mine()).toHaveLength(1);
++    // The other job of invoicing is known already.
++    resetJobs();
++    const recalc = { name: 'invoicing.recalc', queue: 'automation', feature: 'invoicing.core' };
++    defineJob({ ...recalc, account: 'records', handler: async () => {} } as never);
++    registerInvoicingJobs();
++    expect(mine()).toEqual([jobByName(JOB)]);
++  });
++
++  it('an invoice and its credit note, posted and dispatched', async () => {
++    const id = await sale([{}], quiet);
++    expect(await work()).toEqual(['done']);
++    const note = await creditNote(id, [], quiet);
++    expect(await work()).toEqual(['done']);
++    await expectSameBooks(id, [note], quiet);
++    expect(await work()).toEqual([]);
++  });
++
++  it('a document no provider was asked about: posted, and this job is not queued', async () => {
++    const ids: string[] = [];
++    for (const [id, postIt] of [
++      [await swedish(quiet), post],
++      [await unregistered(quiet), postUs],
++    ] as const) {
++      const { id: note } = await creditInvoice(quiet.admin, { id, commandId: newId() }, NOON);
++      expect((await postIt(quiet.admin, { id: note })).refused).toBeNull();
++      ids.push(id, note);
++    }
++    for (const id of ids) {
++      expect(await eventsOf(id, quiet, 'invoicing.document.posted')).toHaveLength(1);
++      expect(await eventsOf(id, quiet)).toEqual([]);
++    }
++    expect(await work()).toEqual([]);
++    expect(asked).toEqual([]);
++  });
++
++  it('a draft that waited, posted by `invoicing.tax_retry`: recorded once', async () => {
++    const { id } = await quiet.draft(ADDRESS.CA);
++    const { db, tenantId } = quiet.w.ws;
++    quiet.provider.answer = async () => ({ ok: false, kind: 'unavailable', detail: 'http_503' });
++    try {
++      const { refused } = await postUs(quiet.admin, { id });
++      expect(refused).toMatchObject({ status: 'waiting_tax_provider' });
++    } finally {
++      quiet.provider.answer = null;
++    }
++    expect(await eventsOf(id, quiet)).toEqual([]);
++    const { signal } = new AbortController();
++    const now = () => new Date(NOON.getTime() + 300_000);
++    await retryTaxWaits({ db, tenantId, signal }, { adapter: null, now });
++    const { status, legal_entity_id: legalEntityId } = await stored(id, quiet);
++    expect(status).toBe('posted');
++    expect((await eventsOf(id, quiet)).map(({ payload }) => payload)).toEqual([
++      { typeId: TYPES.invoice, id, kind: 'invoice', legalEntityId },
++    ]);
++    expect(await work()).toEqual(['done']);
++    expect(asked).toHaveLength(1);
++    await expectSameBooks(id, [], quiet);
++  });
++
++  it.each(['finance.tax_provider', 'invoicing.core'])(
++    '%s switched off between the posting and the job: still recorded',
++    async (feature) => {
++      const id = await sale([{}], quiet);
++      await overrideFeatures(tenant(), { [feature]: false });
++      try {
++        expect(await work()).toEqual(['done']);
++      } finally {
++        await overrideFeatures(tenant(), { [feature]: true });
++      }
++      await expectSameBooks(id, [], quiet);
++    },
++  );
++
++  const overdue = (days: number | null) =>
++    withConn('migrator', 'platform', (c) =>
++      c.query(
++        `insert into platform.tenant_billing (tenant_id, past_due_since) values ($1::uuid, $2)
++         on conflict (tenant_id) do update set past_due_since = excluded.past_due_since, updated_at = now()`,
++        [tenant(), days === null ? null : new Date(Date.now() - days * DAY)],
++      ),
++    );
++  it.each([
++    ['restricted', 20],
++    ['shut', 40],
++  ])('the account is %s between the posting and the job: still recorded', async (stage, days) => {
++    const id = await sale([{}], quiet);
++    await overdue(days);
++    try {
++      expect((await platformApi().billing_state(tenant())).stage).toBe(stage);
++      expect(await work()).toEqual(['done']);
++    } finally {
++      await overdue(null);
++    }
++    await expectSameBooks(id, [], quiet);
++  });
++
++  it('the workspace is closed right after the posting: still recorded, until its rows go', async () => {
++    const id = await sale([{}], quiet);
++    const note = await creditNote(id, [], quiet);
++    const late = await sale([{}], quiet);
++    const { id: event } = await eventOf(late, quiet);
++    await setStatus(tenant(), 'closed');
++    try {
++      await run(dataOf((await eventOf(id, quiet)).id, quiet));
++      await run(dataOf((await eventOf(note, quiet)).id, quiet));
++      await expectSameBooks(id, [note], quiet);
++      asked = [];
++      await plantDeletion(tenant(), 'running', LINE);
++      expect(await run(dataOf(event, quiet))).toMatchObject({ outcome: 'skipped', failure: null });
++      expect(asked).toEqual([]);
++      await dropDeletions(tenant());
++      // The deletion was taken back: the event is still open, and the real queue brings it.
++      expect(await work()).toContain('done');
++      await expectSameBooks(late, [], quiet);
++    } finally {
++      await dropDeletions(tenant());
++      await setStatus(tenant(), 'active');
++    }
++  });
++
++  it('a refused document: 5 calls, one failed job with the code, and a retry of it records', async () => {
++    const id = await sale([{}], quiet);
++    between = refuses;
++    expect(await work()).toEqual(Array(5).fill('failed'));
++    expect(asked).toHaveLength(5);
++    expect(await failures()).toMatchObject([{ job: JOB, code: 'http_400', attempts: 5 }]);
++    // Failed for good: it stays open in the outbox, and nothing starts it by itself.
++    expect(await eventOf(id, quiet)).toMatchObject({ processed: false, attempts: 10 });
++    expect(await work()).toEqual([]);
++    between = null;
++    expect(await run(dataOf((await eventOf(id, quiet)).id, quiet))).toMatchObject({
++      outcome: 'done',
++    });
++    await expectSameBooks(id, [], quiet);
++  });
++
++  it('no answer: one try, and the next one is queued, not failed', async () => {
++    const id = await sale([{}], quiet);
++    between = down;
++    expect(await work()).toEqual(['again']);
++    expect(asked).toHaveLength(1);
++    expect(await failures()).toEqual([]);
++    expect(await eventOf(id, quiet)).toMatchObject({ processed: false, attempts: 0 });
++  });
++
++  it('an event that names no document of the workspace: nothing is asked', async () => {
++    const other = await sale();
++    const actor = { userId: null, staffId: null, requestId: 'test.us-tax.record' };
++    await commitChange(quiet.w.ws.db, {
++      actor,
++      action: 'test.posted',
++      object: { kind: 'record', id: other },
++      authorize: async () => {},
++      validate: async () => {},
++      apply: async () => null,
++      audit: () => ({}),
++      events: () => [{ topic: TOPIC, payload: { id: other } }],
++    });
++    expect(await work()).toContain('done');
++    expect(asked).toEqual([]);
++    expect(await refOf(other)).toBeNull();
++  });
++});
+diff --git a/packages/server/test/invoicing/us-tax/retry.test.ts b/packages/server/test/invoicing/us-tax/retry.test.ts
+index d6e38ad1f6..f9f7471ce7 100644
+--- a/packages/server/test/invoicing/us-tax/retry.test.ts
++++ b/packages/server/test/invoicing/us-tax/retry.test.ts
+@@ -212,6 +212,7 @@ async function expectPosted(id: string, wait: TaxWait, attempt = 1): Promise<voi
+     },
+   ]);
+   expect(await eventsOf(id, 'invoicing.document.posted')).toHaveLength(1);
++  expect(await eventsOf(id, 'invoicing.tax.posted')).toHaveLength(1);
+   expect(await eventsOf(id, 'invoicing.tax.failed')).toEqual([]);
+ }
+ /** Not posted: the wait and the draft say so, and one event with the code alone. */
+diff --git a/packages/server/test/invoicing/us-tax/support.ts b/packages/server/test/invoicing/us-tax/support.ts
+index ce424f6685..5d275ca49c 100644
+--- a/packages/server/test/invoicing/us-tax/support.ts
++++ b/packages/server/test/invoicing/us-tax/support.ts
+@@ -82,6 +82,8 @@ export interface UsWorkspace {
+   /** The US entity. */
+   seller: string;
+   provider: CountedProvider;
++  /** The folder of the fake, with one per account (head of `tax-provider-fake.ts`). */
++  store: string;
+   /** A US entity more: the pack applied, registered in these states, with `account` unless null. */
+   american: (states: readonly string[], account?: string | null) => Promise<string>;
+   /** A member whose reads are counted: `provider.calls` says how many were open at a call. */
+@@ -176,6 +178,7 @@ export async function usWorkspace(extra: ConfigObject[] = []): Promise<UsWorkspa
+     to,
+     seller,
+     provider,
++    store: dir,
+     american,
+     member,
+     draft: async (values, lines = [{}], header = {}) => {
+diff --git a/packages/server/test/isolation-jobs/invoicing-tax.ts b/packages/server/test/isolation-jobs/invoicing-tax.ts
+index 73d4960f5d..9d57aa4549 100644
+--- a/packages/server/test/isolation-jobs/invoicing-tax.ts
++++ b/packages/server/test/isolation-jobs/invoicing-tax.ts
+@@ -1,11 +1,30 @@
+-// The isolation entry of the job `invoicing.tax_retry` (packages/server/src/jobs/invoicing-tax-retry.ts,
+-// step T15US08). Its schedule names no record: the job goes by the waits of its tenant alone. So A has
++// The isolation entries of the two jobs of the tax provider.
++//
++// `invoicing.tax_retry` (packages/server/src/jobs/invoicing-tax-retry.ts, step T15US08). Its schedule names no record: the job goes by the waits of its tenant alone. So A has
+ // two due waits, one for a draft of its own and one whose `document_id` is B's draft, and B has a wait
+ // that is as due. A's run ends both of A's and neither reads nor changes B's; the event that starts it
+ // names B's and C's ids, which the job does not read.
++//
++// `invoicing.tax_record` (packages/server/src/jobs/invoicing-tax-record.ts, step T15US10). A and B each
++// have a posted invoice the provider calculated the tax of, each for an account of its own. Events of A
++// name both, and C's id: A's invoice is recorded in A's account, and nothing is asked for B's.
++import { mkdtemp, rm } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
+ import { commitChange, getTenantDb } from '@erp/db';
+ import { newId } from '@erp/db/id';
++import { inTenant } from '../../../db/test/contract/support.ts';
++import {
++  documentWrite,
++  draftInvoice,
++  OK,
++  postOutcome,
++  put,
++} from '../../../db/test/documents/support.ts';
++import { setTaxProviderForTests } from '../../src/adapters/tax-provider-choice.ts';
++import { fakeTaxProvider } from '../../src/adapters/tax-provider-fake.ts';
+ import { openWait } from '../../src/invoicing/tax-waits.ts';
++import { INVOICING_TAX_RECORD_JOB } from '../../src/jobs/invoicing-tax-record.ts';
+ import { INVOICING_TAX_RETRY_JOB } from '../../src/jobs/invoicing-tax-retry.ts';
+ import { sql, TYPES } from '../invoicing/support.ts';
+ import type { TenantIds } from '../isolation-inputs/types.ts';
+@@ -42,7 +61,114 @@ const waitsOf = (tenantId: string) =>
+     'select state, last_issue from tenant.invoicing_tax_waits order by last_issue',
+   );
+ 
++const ACCOUNT = { a: 'acct_k1TenantA0001', b: 'acct_k1TenantB0001' };
++/** What the case of `invoicing.tax_record` holds between its `setup` and its `produced`. */
++let recording: { store: string; asked: string[][]; a: string; b: string } | null = null;
++
++/** A posted invoice of the tenant whose tax the fake over `store` calculated for `account`. */
++async function calculated(
++  { tenantId, entityId, ownerId }: TenantIds,
++  store: string,
++  account: string,
++): Promise<string> {
++  const lineId = newId();
++  const answer = await fakeTaxProvider({ dir: store }).calculate(account, {
++    currency: 'USD',
++    taxDate: new Date().toISOString().slice(0, 10),
++    customer: {
++      line1: '1 Pier',
++      city: 'Bayside',
++      region: 'CA',
++      postalCode: '94110',
++      country: 'US',
++      exempt: false,
++    },
++    lines: [{ reference: lineId, amount: 10_000, quantity: '1', taxCode: 'txcd_10000000' }],
++  });
++  if (!answer.ok) throw new Error(`the fake answered ${answer.detail}`);
++  // With SQL, as the posted invoice of the world: its company has no country pack to post it by.
++  return inTenant(
++    'admin',
++    'tenant',
++    tenantId,
++    async (c) => {
++      const owned = { owner_id: ownerId, created_by: ownerId };
++      await documentWrite(c, true);
++      const id = await draftInvoice(c, tenantId, entityId, {
++        ...owned,
++        type_id: TYPES.invoice,
++        currency: 'USD',
++        tax_calculation_ref: answer.calculationId,
++        tax_account_ref: account,
++      });
++      await put(c, 'rt_invoice_line', {
++        ...owned,
++        tenant_id: tenantId,
++        id: lineId,
++        type_id: TYPES.line,
++        invoice_id: id,
++        position: 1,
++        net_amount: 10_000,
++        net_amount_currency: 'USD',
++        posted_tax_code: 'US_ST',
++      });
++      const outcome = await postOutcome(c, id);
++      if (outcome !== OK) throw new Error(`posting the invoice answered ${outcome}`);
++      return id;
++    },
++    true,
++  );
++}
++const transactionOf = async (tenantId: string, id: string) =>
++  (
++    await sql<{ ref: string | null }>(
++      tenantId,
++      'select tax_transaction_ref as ref from tenant.rt_invoice where id = $1::uuid',
++      [id],
++    )
++  )[0]?.ref;
++
+ export const jobs: JobInputs = {
++  [INVOICING_TAX_RECORD_JOB]: {
++    // Before B's rows are read: they must be the same after the run of A.
++    setup: async ({ a, b }) => {
++      const store = await mkdtemp(join(tmpdir(), 'k1-tax-record-'));
++      const asked: string[][] = [];
++      const fake = fakeTaxProvider({ dir: store });
++      setTaxProviderForTests({
++        ...fake,
++        recordTransaction: (account, r) => {
++          asked.push([account, r.reference]);
++          return fake.recordTransaction(account, r);
++        },
++      });
++      recording = {
++        store,
++        asked,
++        a: await calculated(a, store, ACCOUNT.a),
++        b: await calculated(b, store, ACCOUNT.b),
++      };
++    },
++    events: ({ c }) =>
++      [recording?.a ?? '', recording?.b ?? '', c.tenantId].map((id) => ({
++        topic: 'invoicing.tax.posted',
++        payload: { typeId: TYPES.invoice, id, kind: 'invoice' },
++      })),
++    produced: async ({ a, b }) => {
++      setTaxProviderForTests(null);
++      if (recording === null) throw new Error('the case was not set up');
++      const { store, asked, ...ids } = recording;
++      recording = null;
++      await rm(store, { recursive: true, force: true });
++      if (JSON.stringify(asked) !== JSON.stringify([[ACCOUNT.a, ids.a]])) {
++        throw new Error(`the provider was asked ${JSON.stringify(asked)}`);
++      }
++      const ref = await transactionOf(a.tenantId, ids.a);
++      if (!ref) throw new Error('invoicing.tax_record recorded nothing for A');
++      if (await transactionOf(b.tenantId, ids.b)) throw new Error("B's invoice has a transaction");
++      return { asked, ref };
++    },
++  },
+   [INVOICING_TAX_RETRY_JOB]: {
+     // Before B's rows are read: they must be the same after the run of A.
+     setup: async ({ b }) => {
+diff --git a/packages/server/test/jobs/accounts.test.ts b/packages/server/test/jobs/accounts.test.ts
+index 999bab67b6..d2f35c7c57 100644
+--- a/packages/server/test/jobs/accounts.test.ts
++++ b/packages/server/test/jobs/accounts.test.ts
+@@ -197,6 +197,7 @@ describe('the list of job accounts', () => {
+       'schedule.calendars.sync',
+     ]);
+     expect(of('settles')).toEqual([
++      'invoicing.tax_record',
+       'payments.daily',
+       'payments.look',
+       'payments.refund.send',
+@@ -228,6 +229,8 @@ describe('the list of job accounts', () => {
+  * and start nothing (`account.ts` of `@erp/jobs`).
+  */
+ const SETTLES: Record<string, string> = {
++  'invoicing.tax_record':
++    'tells the tax provider of an invoice or a credit note posted before the closing: the tax was charged (T15US10)',
+   'payments.refund.send': 'sends a refund that was asked for: money owed to a person (Q45.913)',
+   'payments.look': 'stores what the provider says of a payment made before the closing',
+   'payments.tell': 'tells the admins of a dispute or a refund that did not arrive, by mail',

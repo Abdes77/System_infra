@@ -1,6 +1,6 @@
 // The rows of `finance` (packages/api-contract/src/contract/finance.ts): the locked periods, tax
-// codes, tax settings and tax registrations of a legal entity, and VAT number checks. All of it
-// concerns money.
+// codes, tax settings and tax registrations of a legal entity, its account with the US tax provider,
+// and VAT number checks. All of it concerns money.
 import { defineRules } from './registry.ts';
 import { type CardOf, nullMeans } from './types.ts';
 
@@ -83,6 +83,20 @@ defineRules('finance', {
     about: 'Lists where a legal entity is registered for tax, with VAT numbers and days.',
     words: ['vat', 'oss', 'one-stop shop', 'sales tax permit'],
     grounds: 'none',
+  },
+  'taxProvider.get': {
+    class: 'read',
+    about: 'Shows the tax provider account a US legal entity calculates its sales tax with.',
+    words: ['stripe tax', 'us sales tax', 'connected'],
+    grounds: 'none',
+  },
+  // The version it must name makes a second call a conflict.
+  'taxProvider.set': {
+    class: 'always',
+    about: 'Sets the Stripe account a US legal entity calculates its sales tax with.',
+    words: ['stripe tax', 'us sales tax', 'connect'],
+    repeat: 'safe',
+    ids: { legalEntityId: 'entity' },
   },
   // The number of a customer and what the tax office says of it can stand in a record too.
   'vat.history': {

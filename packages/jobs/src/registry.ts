@@ -75,6 +75,14 @@ export interface JobDef {
    * throws the job fails and is tried again.
    */
   dropped?(ctx: FailedContext): Promise<void>;
+  /**
+   * True for a job on a wide topic whose feature few tenants have: an event of a tenant known to
+   * lack the feature queues no job of it (`gate.ts`), where it would only end `skipped`. An event
+   * dispatched before the feature is switched on is then not computed. Only for a job whose own
+   * `account` is `records`: for the others the billing state counts at the time of the run. An
+   * explicit job (`job.<name>`) is always queued.
+   */
+  gated?: true;
 }
 
 export interface ScheduleDef {
@@ -229,6 +237,12 @@ function add(def: JobDef, internal: boolean): JobDef {
   if (def.account !== undefined && !JOB_ACCOUNTS.includes(def.account)) {
     throw new Error(`job "${name}": unknown account "${String(def.account)}"`);
   }
+  if (def.gated !== undefined && def.gated !== true) {
+    throw new Error(`job "${name}": gated is true or left out`);
+  }
+  if (def.gated && def.account !== 'records') {
+    throw new Error(`job "${name}": only a job with account "records" may be gated`);
+  }
   const staffName = name.startsWith(STAFF_PREFIX);
   if (staffName && def.queue !== 'staff') {
     throw new Error(`job "${name}": a name starting with "staff." belongs on queue "staff"`);
@@ -248,6 +262,7 @@ function add(def: JobDef, internal: boolean): JobDef {
     handler: def.handler,
     ...(def.failed === undefined ? {} : { failed: def.failed }),
     ...(def.dropped === undefined ? {} : { dropped: def.dropped }),
+    ...(def.gated ? { gated: def.gated } : {}),
   };
   jobs.set(name, registered);
   return registered;
@@ -262,6 +277,7 @@ export function defineJob(def: {
   handler(ctx: JobContext): Promise<JobResult>;
   failed?(ctx: FailedContext): Promise<void>;
   dropped?(ctx: FailedContext): Promise<void>;
+  gated?: true;
 }): JobDef {
   return add(def, false);
 }

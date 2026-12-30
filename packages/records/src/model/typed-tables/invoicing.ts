@@ -1,4 +1,4 @@
-// The invoice tables (docs/design/part-15.md 3.2; migrations 1512, 1514 and 1516). The system and the
+// The invoice tables (docs/design/part-15.md 3.2; migrations 1512, 1514, 1516 and 1540). The system and the
 // operational columns are those the guard triggers are given: packages/records/test/documents/
 // triggers.test.ts compares both. A column added after a template maps a table is `optional`.
 import type { ColumnKind } from '../../contract.ts';
@@ -62,6 +62,16 @@ export const INVOICING_TABLES: TypedTableDef[] = [
       delivery_state: operational('text'),
       posted_at: system('timestamptz'),
       posted_by: system('uuid'),
+      /** The ship-to, which US sales tax is computed for; copied at posting. */
+      buyer_line1: { kind: 'text', optional: true },
+      buyer_city: { kind: 'text', optional: true },
+      buyer_region: { kind: 'text', optional: true },
+      buyer_postal_code: { kind: 'text', optional: true },
+      tax_state: { kind: 'text', system: true, operational: true, optional: true },
+      tax_calculation_ref: { kind: 'text', system: true, optional: true },
+      tax_account_ref: { kind: 'text', system: true, optional: true },
+      /** Written after the posting, when the provider has recorded the transaction. */
+      tax_transaction_ref: { kind: 'text', system: true, operational: true, optional: true },
     },
   },
   {
@@ -87,6 +97,8 @@ export const INVOICING_TABLES: TypedTableDef[] = [
       posted_tax_code: system('text'),
       /** Where a service is performed: `supplier` or `customer`. */
       service_place: { kind: 'text', optional: true, default: 'supplier' },
+      /** On a credit note: the line of the invoice this one credits. */
+      credits_line_id: { kind: 'uuid', system: true, optional: true },
     },
   },
   {
@@ -105,6 +117,13 @@ export const INVOICING_TABLES: TypedTableDef[] = [
       tax_base: system('money'),
       exemption_code: system('text'),
       exemption_text: system('text'),
+      /** One row per line and jurisdiction when the tax provider computed the tax. */
+      line_id: { kind: 'uuid', system: true, optional: true },
+      jurisdiction_level: { kind: 'text', system: true, optional: true },
+      jurisdiction_region: { kind: 'text', system: true, optional: true },
+      jurisdiction_name: { kind: 'text', system: true, optional: true },
+      jurisdiction_code: { kind: 'text', system: true, optional: true },
+      taxability_reason: { kind: 'text', system: true, optional: true },
     },
   },
 ];

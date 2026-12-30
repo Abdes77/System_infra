@@ -635,8 +635,8 @@ function swapChange(
       // 3. The rows, never while the tenant's records are being moved to the split table.
       if (tx.storage.records === 'copying') throw new RestoreRefusal(RECORDS_COPYING);
       // A `guard` table is replaced below: a row written since the check phase would be lost.
-      const [guarded] = await guardsChanged(within(tx), prepared.guards);
-      if (guarded !== undefined) throw new RestoreRefusal(`changed_since:${guarded}`);
+      const [changedGuard] = await guardsChanged(within(tx), prepared.guards);
+      if (changedGuard !== undefined) throw new RestoreRefusal(`changed_since:${changedGuard}`);
       await checkReviewed(ctx, tx, prepared);
       // The locks first: the deletes below do not see a row a writer commits after they began.
       await lockBeforeSwap(q, tx.tenantId, ctx.manifest);

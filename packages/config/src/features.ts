@@ -567,6 +567,16 @@ export const FEATURES = [
     description:
       'A new version of an automation is tried on past cases of this workspace before it is used, without any effect; off unless granted',
   },
+  {
+    key: 'invoicing.core',
+    description:
+      'Invoices: drafts, posting with VAT and a gap-free number, credit notes and payments; off unless granted',
+  },
+  {
+    // The feature of the procedures `finance.taxProvider.*`; a key has no capitals (`FEATURE_PATTERN`).
+    key: 'finance.tax_provider',
+    description: 'Sales tax of US legal entities from the tax provider; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 /** Does not compile while a key of `./feature-keys.ts` has no entry above; the error names it. */

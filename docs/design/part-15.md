@@ -1461,7 +1461,7 @@ T15I builds `pack` (EU). T15U builds `provider`, its tables and jobs:
   `updated_at`. Primary key `(tenant_id, id)`; unique `(tenant_id, document_id) where state =
   'waiting'`; index `(tenant_id, state, next_attempt_at)`. Grants `SELECT, INSERT, UPDATE`.
 - `1542_tax_provider_accounts.sql`: `tenant.tax_provider_accounts`: `tenant_id`, `legal_entity_id`,
-  `provider text not null` (check `'stripe_tax'`), `account_ref text not null` (check
+  `provider text not null` (check `'stripe_tax'`), `account_ref text` (null after a restore to before it was set, migration 1543; check
   `^acct_[A-Za-z0-9]{8,64}$`), `version`, `updated_at`, `updated_by`. Primary key `(tenant_id,
   legal_entity_id)`. Default grants.
 

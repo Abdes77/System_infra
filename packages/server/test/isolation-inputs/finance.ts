@@ -6,7 +6,9 @@
 // version 1, which is what the one valid `settings.set` expects. The registration of the world
 // (`taxRegistrationId`) is a Swedish `vat` one: `create` makes another of Germany, and `remove`,
 // last of the registrations, makes one of its own and puts its id in place of A's. The VAT number
-// is one the fixture adapter calls valid; it never says that of a Swedish number.
+// is one the fixture adapter calls valid; it never says that of a Swedish number. The provider
+// account belongs to the US entity of the world (`usEntityId`), which has a pack only once applied;
+// the one valid `taxProvider.set` is its first, so it expects version 0.
 //
 // `finance.periods.*` (4.4): each change works on an area of its own and `prepare` puts that area in
 // the state its valid call needs, so the call holds on every run and in any order.
@@ -23,7 +25,8 @@ async function answered(call: PrepareCall, path: string, input: unknown): Promis
   return res.data;
 }
 
-async function withPack(call: PrepareCall, t: TenantIds): Promise<void> {
+/** Puts the tenant's entity in Sweden with the shipped pack; both calls can run again. */
+export async function withPack(call: PrepareCall, t: TenantIds): Promise<void> {
   await answered(call, 'money.entities.update', {
     id: t.entityId,
     expectedVersion: t.entityVersion,
@@ -48,6 +51,11 @@ const reopenVersions = new Map<string, number>();
 async function lockOf(call: PrepareCall, t: TenantIds, area: string): Promise<Lock | undefined> {
   const { locks } = (await answered(call, 'finance.periods.list', undefined)) as { locks: Lock[] };
   return locks.find((l) => l.legalEntityId === t.entityId && l.area === area);
+}
+
+/** The US entity's pack; a repeated call changes nothing. */
+async function withUsPack(call: PrepareCall, t: TenantIds): Promise<void> {
+  await answered(call, 'money.packs.apply', { legalEntityId: t.usEntityId });
 }
 
 export const procedures: ProcedureInputs = {
@@ -145,6 +153,20 @@ export const procedures: ProcedureInputs = {
       });
       t.taxRegistrationId = (made as { id: string }).id;
     },
+  },
+  'finance.taxProvider.get': {
+    input: (t) => ({ legalEntityId: t.usEntityId }),
+    swap: { usEntityId: 'usEntityId' },
+    prepare: withUsPack,
+  },
+  'finance.taxProvider.set': {
+    input: (t) => ({
+      legalEntityId: t.usEntityId,
+      accountRef: 'acct_1K1isolation0001',
+      expectedVersion: 0,
+    }),
+    swap: { usEntityId: 'usEntityId' },
+    prepare: withUsPack,
   },
   'finance.vat.check': {
     input: (t) => ({ vatNumber: VAT_NUMBER, legalEntityId: t.entityId }),

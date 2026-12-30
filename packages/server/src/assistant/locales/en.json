@@ -244,6 +244,26 @@
         "vat": {
           "check": "Check a VAT number",
           "history": "Show the checks of a VAT number"
+        },
+        "taxProvider": {
+          "get": "Show the tax provider account of a legal entity",
+          "set": "Set the tax provider account of a legal entity"
+        }
+      },
+      "invoicing": {
+        "documents": {
+          "calculate": "Work out what an invoice comes to",
+          "post": "Post an invoice",
+          "credit": "Draft a credit note of an invoice"
+        },
+        "payments": {
+          "list": "List the payments of an invoice",
+          "record": "Record a payment of an invoice",
+          "void": "Void a payment of an invoice"
+        },
+        "settings": {
+          "get": "Show the invoicing settings",
+          "set": "Change the invoicing settings"
         }
       },
       "notifications": {
@@ -638,7 +658,28 @@
       "screen": "Screen",
       "to": "Shared by",
       "emails": "Email addresses",
-      "createdAt": "Created"
+      "createdAt": "Created",
+      "accountRef": "Stripe account",
+      "invoice": "Invoice",
+      "expectedTotal": "Total",
+      "payment": "Payment",
+      "paysBack": "This is money paid back to the buyer",
+      "paidOn": "Day of the payment",
+      "method": "Method",
+      "reference": "Reference",
+      "amount": "Amount",
+      "currency": "Currency",
+      "exchangeRate": "Exchange rate",
+      "paymentTermsDays": "Days to pay",
+      "accounts": "Accounts on the invoice",
+      "account": "Account number",
+      "bic": "BIC",
+      "ocr": "OCR payment references",
+      "peppolId": "Peppol ID",
+      "printPageId": "Page of the printed invoice",
+      "emailPageId": "Page of the email",
+      "footer": "Text at the foot",
+      "builtInPage": "the built-in page"
     },
     "statement": {
       "create": "To be created: {{what}}.",

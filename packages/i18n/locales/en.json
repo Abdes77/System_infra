@@ -6273,6 +6273,124 @@
       "group": "{{group}}: {{amounts}}"
     }
   },
+  "invoicing": {
+    "issue": {
+      "already_voided": "This payment is already voided.",
+      "amount_not_supported": "The amount of this line is too large for the tax service. Split the line or lower the amount.",
+      "amount_zero": "Enter an amount other than zero.",
+      "answer_mismatch": "The amounts of the tax service do not fit this invoice, so they were not used. Load the page again and try once more. If this stays, ask your administrator to check the account at the tax service.",
+      "archived": "This company is archived. Its settings can no longer be changed.",
+      "archived_entity": "The company of this invoice is archived. Choose an active company.",
+      "buyer_region_required": "Enter the state or region of the buyer. The tax depends on it.",
+      "buyer_vat_required": "The tax of this invoice needs the VAT number of the buyer. Enter it on the invoice.",
+      "credit_exceeds": "This credits more than is left of the invoice. Lower the quantities or take lines out.",
+      "credit_mismatch": "This does not match the invoice that is credited, or you may not see that invoice. The company, customer, currency, country and VAT number must be the same.",
+      "credit_not_positive": "A credit note must credit an amount. Enter lines that add up to more than zero.",
+      "credit_not_ready": "A credit note of a company that uses the tax service cannot be worked out or posted yet. Leave it as a draft.",
+      "currency_mix": "The currency must be the one of the invoice. Enter the amount in that currency.",
+      "entity_country_missing": "The company of this invoice has no country. Enter it in the company settings.",
+      "formula_conflict": "A formula does not fit what posting writes here. Ask somebody who can change the settings to change the formula.",
+      "fully_credited": "This invoice is already credited in full. There is nothing left to credit.",
+      "hidden_field": "Something in a field you cannot see stands against this. Ask somebody who can see the whole invoice to look at it.",
+      "in_future": "This day is in the future. Enter the day the money was paid.",
+      "invalid_account": "This account number is not valid. Check the kind of account and the digits.",
+      "invalid_address": "The tax service cannot find the address of the buyer. Check the street, city, state and postal code.",
+      "invalid_bic": "This BIC is not valid. It has 8 or 11 letters and digits.",
+      "invalid_country": "This is not a country code. Enter two capital letters, such as SE.",
+      "invalid_day": "This day does not exist. Enter another one.",
+      "invalid_format": "This value is not in the form the field takes. Correct it where it comes from: here, or in the settings of the company.",
+      "invalid_peppol_id": "This Peppol ID is not valid. Enter the scheme, a colon and the number, such as 0007:1234567890.",
+      "invalid_postal_code": "This postal code is not valid. Enter at most 10 letters, digits, spaces or hyphens, such as 94110.",
+      "invalid_rate": "This exchange rate is not valid. Enter a number above zero.",
+      "invalid_region": "This is not a state code. Enter two capital letters, such as CA.",
+      "invalid_type": "This value does not fit the kind of field it goes into. Ask somebody who can change the settings to look at the field.",
+      "invalid_value": "This value cannot be used here. Enter another one.",
+      "invoicing_not_upgraded": "The invoices of this workspace are from an older version that has no US sales tax. Ask somebody who can change the settings to install the update.",
+      "key_reused": "This was already sent for something else. Load the page again and try once more.",
+      "negative_line": "With US sales tax a line cannot be below zero. Give the discount on the line it belongs to, or use a credit note.",
+      "no_code_for_category": "The country pack of the company has no tax code for this kind of sale, so the invoice cannot be posted.",
+      "no_code_for_country": "There is no tax rate for the country of the buyer, so the invoice cannot be posted. Check the country.",
+      "no_country_pack": "There is no country pack for the country of this company, so it cannot write invoices yet.",
+      "no_lines": "There are no lines. Add at least one.",
+      "no_number_at_posting": "The invoice number is not set to be given at posting. Somebody who can change the settings must turn this on.",
+      "no_rate": "There is no exchange rate for this day. Enter the rate.",
+      "not_creditable": "Only an invoice can be credited, not a credit note.",
+      "not_draft": "This is already posted. Load the page again to see it.",
+      "not_in_pack": "The country pack of this company does not cover invoices.",
+      "not_needed": "No exchange rate is needed here: the invoice is in the currency of the company, or the credit note keeps the rate of its invoice. Leave the rate empty.",
+      "not_payable": "Payments belong on the invoice, not on its credit note.",
+      "not_posted": "This invoice is still a draft. Post it first.",
+      "ocr_not_possible": "No OCR reference can be made from this invoice number. Change the number series or turn off OCR in the invoicing settings.",
+      "out_of_range": "This value is too small or too large. Enter another one.",
+      "overpayment": "This is more than is left to pay. Enter at most the open amount.",
+      "pack_not_applied": "The country pack of this company is not applied yet. Apply it in the company settings.",
+      "provider_account_missing": "The account of this company at the tax service is missing. Ask somebody who can change the settings of the company to enter it.",
+      "provider_not_registered": "The account at the tax service has no registration for the state of the buyer. Add it there, or correct the registrations of the company here.",
+      "provider_rejected": "The tax service does not accept this invoice. Check the address, the currency and the lines. If they are right, ask your administrator to check the account at the tax service.",
+      "provider_unavailable": "The tax service cannot be reached right now. Try again in a few minutes.",
+      "puerto_rico_is_state": "Puerto Rico is taxed as a state of the US. Enter US as the country and PR as the state.",
+      "quantity_not_supported": "The tax service does not take this quantity. Enter one above zero with at most six decimals.",
+      "quantity_zero": "The quantity cannot be zero. Enter another one.",
+      "refund_exceeds": "More would be paid back than is owed to the buyer. If a payment is to be voided, void the refund first.",
+      "regime_not_supported": "The tax of this sale cannot be worked out here yet.",
+      "required": "This value is missing. Enter it here. If it should come from the customer or the product, that record may be deleted, or you may not see it.",
+      "supply_mismatch": "The line says goods and the product is a service, or the other way round. Make them the same.",
+      "supply_required": "Whether this is goods or a service cannot be taken from the product: it was deleted, or you may not see its kind. Choose it on this line.",
+      "tax_code_required": "The tax code cannot be taken from the product: it was deleted, or you may not see its tax code. Choose one on this line.",
+      "tax_date_out_of_range": "The tax service works out tax only for days near today. Enter an invoice date and a delivery date at most 31 days from today.",
+      "tax_engine_missing": "The tax service for the country of this company is not set up, so the invoice cannot be posted.",
+      "tax_facts_hidden": "The tax rests on something you cannot see. Ask somebody who can see the whole invoice, its customer and its products to do this.",
+      "tax_provider_off": "The tax service for US sales tax is not turned on in this workspace. Ask your administrator to turn it on.",
+      "tax_waiting": "The tax service has not answered yet. Try again in a moment.",
+      "too_long": "This text is too long. Shorten it.",
+      "too_many": "Enter at most three bank accounts.",
+      "too_many_lines": "An invoice can have at most 1,000 lines. Split it into several invoices.",
+      "too_many_tax_rows": "The tax of this invoice has more than 1,000 parts. Split it into several invoices.",
+      "too_precise": "This number has too many decimals. Enter fewer.",
+      "total_negative": "The total of an invoice cannot be below zero. Use a credit note to give money back.",
+      "unknown_currency": "This currency is not known. Choose another one.",
+      "unknown_option": "This is not one of the options of the field. Choose one of them, or ask somebody who can change the settings to add it.",
+      "unknown_page": "This page does not exist or is not published. Choose another one.",
+      "unknown_region": "This state is not known. Enter the two letters of a US state, such as CA.",
+      "unknown_tax_class": "The tax class of the product is not known for the country of the company. Choose another one on the product.",
+      "unknown_tax_code": "This tax code cannot be used here: it does not apply on the day of the invoice, or the credited invoice does not have it. Choose another one.",
+      "value_not_ready": "A value the amounts rest on is still being worked out. Try again in a moment.",
+      "value_not_stored": "The amounts rest on a field whose formula is worked out only when it is shown, so the invoice cannot be posted. Enter the value itself, or ask somebody who can change the settings to change the field.",
+      "vat_check_unavailable": "The VAT number of the buyer could not be checked. Either the EU service gives no answer or does not accept the VAT number of your own company, or the checks of today are used up, or this service is not set up on the server. Try again later, and check the VAT number of your company.",
+      "vat_number_invalid": "The VAT number of the buyer was not valid when it was last checked. Correct it if it is wrong. Posting checks it again.",
+      "vat_number_unchecked": "The VAT number of the buyer has not been checked yet. Posting checks it."
+    },
+    "reason": {
+      "stale_version": "This was changed in the meantime. Load it again and look at it before you go on.",
+      "invoicing_not_installed": "This workspace has no invoices yet."
+    },
+    "taxReason": {
+      "chosen": "The tax code chosen on the line.",
+      "domestic": "A sale taxed in the country of the company.",
+      "intra_eu_goods": "Goods to a business in another EU country, without VAT.",
+      "reverse_charge": "Reverse charge: the buyer accounts for the VAT.",
+      "export": "An export of goods, without VAT.",
+      "outside_scope": "Outside the scope of VAT in the country of the company.",
+      "oss": "A sale to a consumer in another EU country, taxed at the rate of that country (One Stop Shop).",
+      "us_destination": "Sales tax of the state the sale goes to.",
+      "us_export": "An export out of the United States, without sales tax.",
+      "us_no_sales_tax": "The state of the buyer has no sales tax.",
+      "us_not_registered": "The company is not registered for sales tax in the state of the buyer."
+    },
+    "payment": {
+      "maybeEarlier": "The first try to record this payment got no answer. It may have been recorded then, so it is recorded once, not twice. Look at the list of payments. To record a second payment like it, enter it again."
+    },
+    "status": {
+      "draft": "Draft",
+      "posted": "Posted",
+      "reversed": "Credited in full"
+    },
+    "paymentState": {
+      "open": "Open",
+      "partial": "Partly paid",
+      "paid": "Paid"
+    }
+  },
   "views": {
     "title": "Views",
     "intro": "A view is a saved filter, sort and set of columns. Blocks on your pages can use it.",
@@ -6592,6 +6710,26 @@
         "vat": {
           "check": "Check a VAT number",
           "history": "Show the checks of a VAT number"
+        },
+        "taxProvider": {
+          "get": "Show the tax provider account of a legal entity",
+          "set": "Set the tax provider account of a legal entity"
+        }
+      },
+      "invoicing": {
+        "documents": {
+          "calculate": "Work out what an invoice comes to",
+          "post": "Post an invoice",
+          "credit": "Draft a credit note of an invoice"
+        },
+        "payments": {
+          "list": "List the payments of an invoice",
+          "record": "Record a payment of an invoice",
+          "void": "Void a payment of an invoice"
+        },
+        "settings": {
+          "get": "Show the invoicing settings",
+          "set": "Change the invoicing settings"
         }
       },
       "notifications": {
@@ -6986,7 +7124,28 @@
       "screen": "Screen",
       "to": "Shared by",
       "emails": "Email addresses",
-      "createdAt": "Created"
+      "createdAt": "Created",
+      "accountRef": "Stripe account",
+      "invoice": "Invoice",
+      "expectedTotal": "Total",
+      "payment": "Payment",
+      "paysBack": "This is money paid back to the buyer",
+      "paidOn": "Day of the payment",
+      "method": "Method",
+      "reference": "Reference",
+      "amount": "Amount",
+      "currency": "Currency",
+      "exchangeRate": "Exchange rate",
+      "paymentTermsDays": "Days to pay",
+      "accounts": "Accounts on the invoice",
+      "account": "Account number",
+      "bic": "BIC",
+      "ocr": "OCR payment references",
+      "peppolId": "Peppol ID",
+      "printPageId": "Page of the printed invoice",
+      "emailPageId": "Page of the email",
+      "footer": "Text at the foot",
+      "builtInPage": "the built-in page"
     },
     "statement": {
       "create": "To be created: {{what}}.",

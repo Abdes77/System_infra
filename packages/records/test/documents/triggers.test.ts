@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { guardArgs } from '../../../db/test/documents/support.ts';
 import type { ColumnKind } from '../../src/contract.ts';
 import { TYPED_TABLES, type TypedTableDef } from '../../src/model/index.ts';
-import { invoiceSchema, withServicePlace } from './support.ts';
+import { invoiceSchema, withServicePlace, withUsTax } from './support.ts';
 
 /** The ten columns every record table starts with, and the values of fields without a column. */
 const COMMON = [
@@ -95,7 +95,7 @@ for (const db of tenantDatabases()) {
             const { system, operational, default: named } = table.columns[column.name] ?? {};
             const never = column.required && !system && !operational;
             expect(named, at).toBe(never ? value : undefined);
-            const field = withServicePlace(invoiceSchema())
+            const field = withUsTax(withServicePlace(invoiceSchema()))
               .types.find((t) => t.table === table.table)
               ?.fields.find((f) => f.column === column.name);
             expect(
@@ -107,6 +107,7 @@ for (const db of tenantDatabases()) {
         expect(defaults).toEqual({
           'rt_invoice.kind': 'invoice',
           'rt_invoice.status': 'draft',
+          'rt_invoice.tax_state': 'none',
           'rt_invoice_line.service_place': 'supplier',
           'rt_invoice_line.supply': 'services',
         });

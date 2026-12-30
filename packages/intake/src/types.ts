@@ -26,7 +26,8 @@ export interface TargetField {
     | 'url'
     | 'multiReference'
     | 'attachment'
-    | 'orgUnit';
+    | 'orgUnit'
+    | 'legalEntity';
   required: boolean;
   writable: boolean; // false: computed, numbered or read-only for the caller
   indexed: boolean;

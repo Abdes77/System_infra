@@ -136,14 +136,24 @@ export async function registrationsOn(
 ): Promise<ActiveRegistration[]> {
   const { entity } = await requirePack({ db }, legalEntityId, 'invoicing');
   if (!isDay(day)) throw new ValidationError([{ path: 'day', code: 'invalid_day' }]);
-  const rows = await db.read((tx) =>
-    tx.query<Pick<ActiveRegistration, keyof ActiveRegistration>>(
-      `select country, region, scheme from tenant.tax_registrations
-        where tenant_id = $1::uuid and legal_entity_id = $2::uuid
-          and valid_from <= $3::date and (valid_to is null or valid_to >= $3::date)
-        order by ${ORDER}`,
-      [tx.tenantId, entity.id, day],
-    ),
+  return db.read((tx) => registrationsIn(tx, entity.id, day));
+}
+
+/**
+ * The same on the caller's transaction, for an entity and a day `registrationsOn` answered before.
+ * While `tx` holds the entity's row, no registration of it changes.
+ */
+export async function registrationsIn(
+  tx: SqlRunner,
+  legalEntityId: string,
+  day: string,
+): Promise<ActiveRegistration[]> {
+  const rows = await tx.query<Pick<ActiveRegistration, keyof ActiveRegistration>>(
+    `select country, region, scheme from tenant.tax_registrations
+      where tenant_id = $1::uuid and legal_entity_id = $2::uuid
+        and valid_from <= $3::date and (valid_to is null or valid_to >= $3::date)
+      order by ${ORDER}`,
+    [tx.tenantId, legalEntityId, day],
   );
   return [...rows];
 }

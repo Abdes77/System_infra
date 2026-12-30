@@ -100,7 +100,8 @@ export interface PortalTestApp {
 // `totals.rollups` of part 32 (stored totals) is off unless granted: a test grants it by override.
 // `advertising.text` of part 41 (ad texts) is off unless granted: a test grants it by override.
 // `lifecycle.auto_delete` of part 11 (the automatic deletion) is off unless granted: a test grants it by override.
-// `finance.periods` of part 15 (period locks) likewise.
+// `finance.periods` and `finance.tax_provider` of part 15 (period locks, US sales tax) likewise.
+// `invoicing.core` of part 15 is in no plan: a test grants it by override.
 // `intake.documents` (tables out of documents, TIMPU2) is off unless granted: a test grants it by override.
 const TENANT_FEATURES = FEATURE_KEYS.filter(
   (key) =>
@@ -169,7 +170,9 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     !key.startsWith('advertising.') &&
     key !== 'finance.tax' &&
     key !== 'finance.periods' &&
-    !key.startsWith('automations.'),
+    !key.startsWith('automations.') &&
+    key !== 'finance.tax_provider' &&
+    key !== 'invoicing.core',
 );
 
 /**

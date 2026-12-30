@@ -159,6 +159,46 @@ export function withServicePlace(schema: SchemaView): SchemaView {
   return schema;
 }
 
+/** The columns of US sales tax (migration 1540) by the key of their type, all optional. */
+const US_TAX: Record<string, Spec[]> = {
+  invoice: [
+    ...plain('text', 'buyer_line1', 'buyer_city', 'buyer_region', 'buyer_postal_code'),
+    ['tax_state', 'choice', 'tax_state', choice('none', 'waiting', 'failed')],
+    ...plain('text', 'tax_calculation_ref', 'tax_account_ref', 'tax_transaction_ref'),
+  ],
+  invoice_line: [['credits_line', 'reference', 'credits_line_id']],
+  invoice_tax: [
+    ['line', 'reference', 'line_id'],
+    [
+      'jurisdiction_level',
+      'choice',
+      'jurisdiction_level',
+      choice('country', 'state', 'county', 'city', 'district'),
+    ],
+    ...plain('text', 'jurisdiction_region', 'jurisdiction_name', 'jurisdiction_code'),
+    ...plain('text', 'taxability_reason'),
+  ],
+};
+
+/** Maps the columns of migration 1540, as a template of a later version does. */
+export function withUsTax(schema: SchemaView): SchemaView {
+  const line = typeByKey(schema, 'invoice_line').id;
+  for (const [key, specs] of Object.entries(US_TAX)) {
+    const type = typeByKey(schema, key);
+    specs.forEach(([fieldKey, fieldType, column, more], i) => {
+      type.fields.push({
+        id: fieldId(type.id, 0x200 + i),
+        key: fieldKey,
+        type: fieldType,
+        column,
+        ...(fieldType === 'reference' ? { targetTypeId: line } : {}),
+        ...more,
+      });
+    });
+  }
+  return schema;
+}
+
 /** An object of a configuration document, as plain JSON. */
 export interface DocObject {
   id: string;

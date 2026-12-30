@@ -4087,6 +4087,15 @@ export const rtInvoice = tenantSchema.table(
     deliveryState: text('delivery_state'),
     postedAt: at('posted_at'),
     postedBy: uuid('posted_by'),
+    // The ship-to and the tax provider (1540).
+    buyerLine1: text('buyer_line1'),
+    buyerCity: text('buyer_city'),
+    buyerRegion: text('buyer_region'),
+    buyerPostalCode: text('buyer_postal_code'),
+    taxState: text('tax_state').notNull().default('none'),
+    taxCalculationRef: text('tax_calculation_ref'),
+    taxAccountRef: text('tax_account_ref'),
+    taxTransactionRef: text('tax_transaction_ref'),
     extra: jsonb('extra').notNull().default({}),
   },
   (t) => [
@@ -4102,6 +4111,7 @@ export const rtInvoice = tenantSchema.table(
       'rt_invoice_delivery_state_check',
       sql`${t.deliveryState} in ('sending', 'sent', 'delivered', 'failed')`,
     ),
+    check('rt_invoice_tax_state_check', sql`${t.taxState} in ('none', 'waiting', 'failed')`),
     check(
       'rt_invoice_net_total_pair',
       sql`(${t.netTotal} is null) = (${t.netTotalCurrency} is null)`,
@@ -4179,6 +4189,8 @@ export const rtInvoiceLine = tenantSchema.table(
     postedTaxCode: text('posted_tax_code'),
     /** Where a service is performed (1516). */
     servicePlace: text('service_place').notNull().default('supplier'),
+    /** On a credit note: the line of the invoice this one credits (1540). */
+    creditsLineId: uuid('credits_line_id'),
     extra: jsonb('extra').notNull().default({}),
   },
   (t) => [
@@ -4236,12 +4248,23 @@ export const rtInvoiceTax = tenantSchema.table(
     taxBaseCurrency: text('tax_base_currency'),
     exemptionCode: text('exemption_code'),
     exemptionText: text('exemption_text'),
+    // Tax per line and jurisdiction, as the tax provider answers it (1540).
+    lineId: uuid('line_id'),
+    jurisdictionLevel: text('jurisdiction_level'),
+    jurisdictionRegion: text('jurisdiction_region'),
+    jurisdictionName: text('jurisdiction_name'),
+    jurisdictionCode: text('jurisdiction_code'),
+    taxabilityReason: text('taxability_reason'),
     extra: jsonb('extra').notNull().default({}),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
     check('rt_invoice_tax_version_min', sql`${t.version} >= 1`),
     check('rt_invoice_tax_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
+    check(
+      'rt_invoice_tax_jurisdiction_level_check',
+      sql`${t.jurisdictionLevel} in ('country', 'state', 'county', 'city', 'district')`,
+    ),
     check(
       'rt_invoice_tax_taxable_pair',
       sql`(${t.taxable} is null) = (${t.taxableCurrency} is null)`,
@@ -4290,6 +4313,156 @@ export const documentRenders = tenantSchema.table(
     unique('document_renders_document_kind_key').on(t.tenantId, t.documentId, t.kind),
     check('document_renders_kind_check', sql`${t.kind} ~ '^[a-z][a-z0-9_]{0,19}$'`),
     check('document_renders_bytes_check', sql`${t.bytes} >= 0`),
+  ],
+);
+
+// Invoicing settings, one row per legal entity (part 15, design 3.3, migration
+// 1521_invoicing_settings). An entity without a row has the defaults.
+export const invoicingSettings = tenantSchema.table(
+  'invoicing_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    paymentTermsDays: smallint('payment_terms_days').notNull().default(30),
+    accounts: jsonb('accounts').notNull().default(sql`'[]'::jsonb`),
+    ocr: boolean('ocr').notNull().default(false),
+    peppolId: text('peppol_id').notNull().default(''),
+    printPageId: uuid('print_page_id'),
+    emailPageId: uuid('email_page_id'),
+    senderId: text('sender_id').notNull().default(''),
+    footer: jsonb('footer').notNull().default(sql`'{}'::jsonb`),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.legalEntityId] }),
+    check('invoicing_settings_terms_check', sql`${t.paymentTermsDays} between 0 and 365`),
+    check(
+      'invoicing_settings_accounts_check',
+      sql`case when jsonb_typeof(${t.accounts}) = 'array' then jsonb_array_length(${t.accounts}) <= 3 else false end`,
+    ),
+    check('invoicing_settings_peppol_length', sql`char_length(${t.peppolId}) <= 64`),
+    check('invoicing_settings_sender_length', sql`char_length(${t.senderId}) <= 200`),
+    check('invoicing_settings_footer_check', sql`jsonb_typeof(${t.footer}) = 'object'`),
+    check('invoicing_settings_version_check', sql`${t.version} >= 1`),
+  ],
+);
+
+// Payments of invoices (part 15, design 3.3, migration 1520_invoicing_payments). Triggers allow one
+// update of a row, its void, and no write on a day of a locked period; the app roles hold no DELETE.
+export const invoicingPayments = tenantSchema.table(
+  'invoicing_payments',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    documentId: uuid('document_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    paidOn: date('paid_on').notNull(),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    currency: text('currency').notNull(),
+    method: text('method').notNull(),
+    reference: text('reference').notNull().default(''),
+    note: text('note').notNull().default(''),
+    voidedAt: at('voided_at'),
+    voidedBy: uuid('voided_by'),
+    voidReason: text('void_reason').notNull().default(''),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('invoicing_payments_amount_check', sql`${t.amount} <> 0`),
+    check('invoicing_payments_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('invoicing_payments_method_check', sql`${t.method} in ('bank', 'card', 'cash', 'other')`),
+    check('invoicing_payments_reference_length', sql`char_length(${t.reference}) <= 500`),
+    check('invoicing_payments_note_length', sql`char_length(${t.note}) <= 500`),
+    check('invoicing_payments_void_reason_length', sql`char_length(${t.voidReason}) <= 500`),
+    check(
+      'invoicing_payments_void_check',
+      sql`(${t.voidedAt} is null) = (${t.voidReason} = '') and (${t.voidedBy} is null or ${t.voidedAt} is not null)`,
+    ),
+    index('invoicing_payments_document_idx').on(t.tenantId, t.documentId),
+  ],
+);
+
+// Drafts waiting for the tax provider and the provider account of each legal entity (part 15,
+// migrations 1541_invoicing_tax_waits, 1542_tax_provider_accounts, 1544_invoicing_tax_waits_expected).
+export const invoicingTaxWaits = tenantSchema.table(
+  'invoicing_tax_waits',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    documentId: uuid('document_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    commandId: uuid('command_id').notNull(),
+    principalKind: text('principal_kind').notNull(),
+    principalUserId: uuid('principal_user_id'),
+    principalRoleId: uuid('principal_role_id'),
+    exchangeRate: text('exchange_rate'),
+    contentHash: text('content_hash').notNull(),
+    state: text('state').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    requestedAt: at('requested_at').notNull(),
+    nextAttemptAt: at('next_attempt_at').notNull(),
+    lastIssue: text('last_issue').notNull().default(''),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    /** The total the poster was shown, in minor units; the retry posts only at that total. */
+    expectedTotalMinor: bigint('expected_total_minor', { mode: 'number' }),
+    expectedTotalCurrency: text('expected_total_currency'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('invoicing_tax_waits_principal_kind_check', sql`${t.principalKind} in ('user', 'role')`),
+    check(
+      'invoicing_tax_waits_principal_check',
+      sql`(${t.principalKind} = 'user' and ${t.principalUserId} is not null and ${t.principalRoleId} is null)
+        or (${t.principalKind} = 'role' and ${t.principalRoleId} is not null and ${t.principalUserId} is null)`,
+    ),
+    check(
+      'invoicing_tax_waits_exchange_rate_check',
+      sql`${t.exchangeRate} is null or ${t.exchangeRate} ~ '^[0-9]{1,12}(\\.[0-9]{1,12})?$'`,
+    ),
+    check('invoicing_tax_waits_content_hash_check', sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
+    check('invoicing_tax_waits_state_check', sql`${t.state} in ('waiting', 'done', 'failed')`),
+    check('invoicing_tax_waits_attempts_check', sql`${t.attempts} >= 0`),
+    check('invoicing_tax_waits_last_issue_length', sql`char_length(${t.lastIssue}) <= 100`),
+    check(
+      'invoicing_tax_waits_expected_total_currency_check',
+      sql`${t.expectedTotalCurrency} ~ '^[A-Z]{3}$'`,
+    ),
+    check(
+      'invoicing_tax_waits_expected_total_pair',
+      sql`(${t.expectedTotalMinor} is null) = (${t.expectedTotalCurrency} is null)`,
+    ),
+    uniqueIndex('invoicing_tax_waits_open_key')
+      .on(t.tenantId, t.documentId)
+      .where(sql`${t.state} = 'waiting'`),
+    index('invoicing_tax_waits_due_idx').on(t.tenantId, t.state, t.nextAttemptAt),
+  ],
+);
+
+export const taxProviderAccounts = tenantSchema.table(
+  'tax_provider_accounts',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    provider: text('provider').notNull(),
+    // Null: no account, the empty form a tenant restore leaves (migration 1543).
+    accountRef: text('account_ref'),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.legalEntityId] }),
+    check('tax_provider_accounts_provider_check', sql`${t.provider} in ('stripe_tax')`),
+    check(
+      'tax_provider_accounts_account_ref_check',
+      sql`${t.accountRef} ~ '^acct_[A-Za-z0-9]{8,64}$'`,
+    ),
+    check('tax_provider_accounts_version_check', sql`${t.version} >= 1`),
   ],
 );
 

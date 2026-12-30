@@ -120,6 +120,8 @@ const KEYS = [
   'intake.microsoft_contacts',
   'automations.trials',
   'automations.replay',
+  'invoicing.core',
+  'finance.tax_provider',
 ] as const;
 
 export type FeatureKey = (typeof KEYS)[number];

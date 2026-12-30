@@ -96,6 +96,10 @@
       ]
     },
     {
+      "reason": "posts an invoice a person or a role already asked to post, with their rights of now, once its tax provider answers; it decides nothing itself",
+      "jobs": ["invoicing.tax_retry"]
+    },
+    {
       "reason": "moves a customer's money by fixed rules (what is owed, booked and paid back): no part of it may be worded, tuned or tried as a version",
       "jobs": ["advertising.funds", "advertising.funds-closeout"]
     }

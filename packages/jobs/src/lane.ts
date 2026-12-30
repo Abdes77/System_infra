@@ -610,8 +610,8 @@ export function startLane(
     }
     if (dispatch) {
       const dispatchOptions = settings.tenantIds
-        ? { tenantIds: settings.tenantIds, workerIds: [id] }
-        : {};
+        ? { build, tenantIds: settings.tenantIds, workerIds: [id] }
+        : { build };
       // A pass that found a full batch runs the next one at once.
       track(
         loop('dispatch', settings.dispatchEveryMs, async () => {

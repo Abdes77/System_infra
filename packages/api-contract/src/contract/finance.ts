@@ -9,6 +9,9 @@
 //
 // `periods` (feature `finance.periods`): the period locks of the legal entities (D9 and 4.4). Every
 // member reads which months are closed; locking and reopening need the grant.
+//
+// `taxProvider` (feature `finance.tax_provider`; R5, Q15.136): the account a US company's sales tax
+// is calculated with; reading it needs the grant too.
 import { procedure } from '../meta.ts';
 import {
   periodLockInputSchema,
@@ -18,6 +21,9 @@ import {
   periodsListSchema,
   taxCodesListInputSchema,
   taxCodesListSchema,
+  taxProviderAccountGetInputSchema,
+  taxProviderAccountSchema,
+  taxProviderAccountSetInputSchema,
   taxRegistrationCreateInputSchema,
   taxRegistrationRemovedSchema,
   taxRegistrationRemoveInputSchema,
@@ -36,6 +42,7 @@ import {
 
 const member = { feature: 'finance.tax', scope: 'tenant' } as const;
 const admin = { ...member, grant: 'customize' } as const;
+const provider = { ...admin, feature: 'finance.tax_provider' } as const;
 
 const periodsAdmin = {
   feature: 'finance.periods',
@@ -89,6 +96,16 @@ export const finance = {
         .input(taxRegistrationRemoveInputSchema)
         .output(taxRegistrationRemovedSchema),
     },
+  },
+  taxProvider: {
+    /** `VALIDATION` (`not_provider_pack`) for an entity whose pack rates its own codes. */
+    get: procedure({ ...provider, effect: 'read' })
+      .input(taxProviderAccountGetInputSchema)
+      .output(taxProviderAccountSchema),
+    /** `CONFLICT` (reason `stale_version`) when `expectedVersion` is not the account's version. */
+    set: procedure({ ...provider, effect: 'change' })
+      .input(taxProviderAccountSetInputSchema)
+      .output(taxProviderAccountSchema),
   },
   vat: {
     /** A change: it may ask VIES, which counts against the day's cap, and stores the answer. */

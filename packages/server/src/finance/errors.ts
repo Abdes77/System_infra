@@ -1,6 +1,6 @@
-// The refusals of the finance changes (tax settings, tax registrations) that are neither a
-// `ValidationError` nor an unknown legal entity (`MoneyEntityNotFound`). The procedures of
-// `finance.*` map them to `NOT_FOUND` and `CONFLICT` (T15KS06).
+// The refusals of the finance changes (tax settings, tax registrations, tax provider accounts) that
+// are neither a `ValidationError` nor an unknown legal entity (`MoneyEntityNotFound`). The
+// procedures of `finance.*` map them to `NOT_FOUND` and `CONFLICT` (T15KS06).
 
 /** An id the tenant does not hold: unknown, malformed or another tenant's, all alike. */
 export class FinanceNotFound extends Error {

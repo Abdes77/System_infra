@@ -42,6 +42,8 @@ const OPERATIONAL = [
   'payment_state',
   'render_state',
   'delivery_state',
+  'tax_state',
+  'tax_transaction_ref',
 ];
 /** Free on a posted invoice: every write of an operational column changes them too. */
 const BOOKKEEPING = ['version', 'updated_at', 'updated_by'];
@@ -511,6 +513,87 @@ for (const db of tenantDatabases()) {
           id: newId(),
           service_place: 'customer',
         });
+      }));
+
+    it('KD1 setting: the system alone writes the columns of the tax provider, two after posting too', () =>
+      attacks(57, async (w) => {
+        const person = ['buyer_line1', 'buyer_city', 'buyer_region', 'buyer_postal_code'];
+        const later = [
+          ['tax_state', `'waiting'`],
+          ['tax_state', `'none'`],
+          ['tax_transaction_ref', `'tax_1'`],
+        ] as const;
+        const system: Record<string, [name: string, value: string][]> = {
+          rt_invoice: [
+            ['tax_calculation_ref', `'taxcalc_1'`],
+            ['tax_account_ref', `'acct_1'`],
+          ],
+          rt_invoice_line: [['credits_line_id', `'${newId()}'`]],
+          rt_invoice_tax: [
+            ['line_id', `'${newId()}'`],
+            ['jurisdiction_level', `'state'`],
+            ['jurisdiction_region', `'WA'`],
+            ['jurisdiction_name', `'Washington'`],
+            ['jurisdiction_code', `'53'`],
+            ['taxability_reason', `'standard_rated'`],
+          ],
+        };
+        const invoice = await draftInvoice(w.c, w.tenant, w.entity);
+        const row = { tenant_id: w.tenant, type_id: newId(), invoice_id: invoice };
+        const ids: Record<string, string> = { rt_invoice: invoice };
+        for (const table of ROWS_OF_AN_INVOICE) {
+          ids[table] = newId();
+          await documentWrite(w.c, true);
+          await put(w.c, table, { ...row, id: ids[table] });
+          await documentWrite(w.c, false);
+        }
+        /** Every case of the three tables: a table, the id of its row, a column and a value. */
+        const cases = Object.entries(system).flatMap(([table, columns]) =>
+          columns.map(([name, value]) => [table, ids[table] as string, name, value] as const),
+        );
+        // A draft: the ship-to is a person's, the rest needs the setting.
+        for (const name of person) {
+          expect(await outcome(w.c, set('rt_invoice', name, `'x'`), [invoice]), name).toBe(OK);
+        }
+        for (const [name, value] of later.filter(([, v]) => v !== `'none'`)) {
+          const text = set('rt_invoice', name, value);
+          await w.attack(`${name} of a draft`, 'DOCUMENT_SYSTEM_COLUMN', text, [invoice]);
+        }
+        for (const [table, id, name, value] of cases) {
+          await w.attack(`${name} of a draft`, 'DOCUMENT_SYSTEM_COLUMN', set(table, name, value), [
+            id,
+          ]);
+        }
+        await documentWrite(w.c, true);
+        for (const [table, id, name, value] of cases) {
+          expect(await outcome(w.c, set(table, name, value), [id]), name).toBe(OK);
+        }
+        expect(await postOutcome(w.c, invoice)).toBe(OK);
+        // Posted: the state and the transaction, and only by the system.
+        for (const on of [false, true]) {
+          await documentWrite(w.c, on);
+          for (const name of person) {
+            const text = set('rt_invoice', name, `'y'`);
+            await w.attack(`${name} posted, setting ${on}`, 'DOCUMENT_POSTED', text, [invoice]);
+          }
+          for (const [table, id, name, value] of cases) {
+            for (const [what, other] of [
+              ['changed', name.endsWith('line_id') ? `'${newId()}'` : `${value} || 'x'`],
+              ['cleared', 'null'],
+            ] as const) {
+              const text = set(table, name, other);
+              await w.attack(`${name} ${what}, setting ${on}`, 'DOCUMENT_POSTED', text, [id]);
+            }
+          }
+          for (const [name, value] of later) {
+            const text = set('rt_invoice', name, value);
+            if (on) {
+              expect(await outcome(w.c, text, [invoice]), `${name} ${value}`).toBe(OK);
+            } else if (value !== `'none'`) {
+              await w.attack(`${name} posted`, 'DOCUMENT_SYSTEM_COLUMN', text, [invoice]);
+            }
+          }
+        }
       }));
 
     it('KD1 numbers: a number is used once per legal entity', () =>

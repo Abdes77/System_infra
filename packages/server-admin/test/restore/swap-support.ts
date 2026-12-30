@@ -162,8 +162,9 @@ export async function liveRows(
 
 /**
  * Settings made after the restore point stay in their empty form (`EMPTY_FORMS`,
- * docs/DECISIONS.md KR3-21). Takes them out of `live.module_settings` and `live.tax_entity_settings`,
- * and fails for a row the snapshot does not have that holds anything. Answers the module settings.
+ * docs/DECISIONS.md KR3-21). Takes them out of `live.module_settings`, `live.tax_entity_settings`,
+ * `live.invoicing_settings` and `live.tax_provider_accounts`, and fails for a row the snapshot does not have that holds
+ * anything. Answers the module settings.
  */
 export async function takeEmptySettings(
   tenantId: string,
@@ -201,6 +202,42 @@ export async function takeEmptySettings(
   );
   expect(emptyTax).toEqual(expect.arrayContaining(moreTax));
   for (const key of moreTax) delete tax[key];
+  // The invoicing settings made after the point: every column at its default.
+  const invoicing = live.invoicing_settings ?? {};
+  const moreInvoicing = Object.keys(invoicing).filter(
+    (key) => snap.invoicing_settings?.[key] === undefined,
+  );
+  const emptyInvoicing = await onTenant(tenantId, async (q) =>
+    (
+      await q(
+        `select json_build_array(tenant_id, legal_entity_id)::text as k
+           from tenant.invoicing_settings
+          where tenant_id = $1::uuid and payment_terms_days = 30 and accounts = '[]' and not ocr
+            and peppol_id = '' and print_page_id is null and email_page_id is null
+            and sender_id = '' and footer = '{}' and updated_by is null`,
+        [tenantId],
+      )
+    ).map((r) => String(r.k)),
+  );
+  expect(emptyInvoicing).toEqual(expect.arrayContaining(moreInvoicing));
+  for (const key of moreInvoicing) delete invoicing[key];
+  // The provider accounts made after the point: no account, of nobody.
+  const accounts = live.tax_provider_accounts ?? {};
+  const moreAccounts = Object.keys(accounts).filter(
+    (key) => snap.tax_provider_accounts?.[key] === undefined,
+  );
+  const emptyAccounts = await onTenant(tenantId, async (q) =>
+    (
+      await q(
+        `select json_build_array(tenant_id, legal_entity_id)::text as k
+           from tenant.tax_provider_accounts
+          where tenant_id = $1::uuid and account_ref is null and updated_by is null`,
+        [tenantId],
+      )
+    ).map((r) => String(r.k)),
+  );
+  expect(emptyAccounts).toEqual(expect.arrayContaining(moreAccounts));
+  for (const key of moreAccounts) delete accounts[key];
   return more;
 }
 
@@ -369,6 +406,7 @@ export const VERSIONED = [
   'import_schedules',
   'inbox_settings',
   'intake_projects',
+  'invoicing_settings',
   'knowledge_images',
   'knowledge_items',
   'knowledge_playbook_overrides',
@@ -382,6 +420,7 @@ export const VERSIONED = [
   'rt_sample',
   'schedule_settings',
   'tax_entity_settings',
+  'tax_provider_accounts',
   'tax_registrations',
   'user_groups',
 ];

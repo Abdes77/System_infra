@@ -143,6 +143,8 @@ const CHOSEN: Record<string, string> = {
   unit: 'HUR',
   supply: 'goods',
   service_place: 'customer',
+  tax_state: 'waiting',
+  jurisdiction_level: 'county',
 };
 
 /** A value the column takes, as JSON; never its default. */

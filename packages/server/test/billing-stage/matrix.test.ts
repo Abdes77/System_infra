@@ -171,8 +171,8 @@ describe('the classification of the contract', () => {
       intake.projects.list intake.projects.get intake.runs.get intake.tables.get
       intake.plan.get
       finance.tax.codes.list finance.tax.settings.get finance.tax.registrations.list
-      finance.vat.history
-      finance.periods.list
+      finance.vat.history finance.taxProvider.get finance.periods.list
+      invoicing.documents.calculate invoicing.payments.list invoicing.settings.get
       voice.recordingList
       payments.account.get
       screens.sharedGet screens.sharedList`.split(/\s+/);

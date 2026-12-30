@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import {
   type ConfigDoc,
   type ConfigObject,
+  DRAFT_OPS_MAX,
   effectiveConfig,
   parseConfigDoc,
   rolesOf,
@@ -92,6 +93,20 @@ async function ok<T>(res: Promise<{ status: number; data: unknown }>, label: str
   expect(r.status, `${label} ${JSON.stringify(r.data)}`).toBe(200);
   return r.data as T;
 }
+/** Applies the operations in calls of at most `DRAFT_OPS_MAX`; answers the draft's revision. */
+async function applyAll(
+  rev: number,
+  ops: ReturnType<typeof opsBetween>,
+  label: string,
+): Promise<number> {
+  let draftRev = rev;
+  for (let at = 0; at < ops.length; at += DRAFT_OPS_MAX) {
+    const some = ops.slice(at, at + DRAFT_OPS_MAX);
+    await ok(call('templates.draftApply', { templateId, draftRev, ops: some }), label);
+    draftRev += 1;
+  }
+  return draftRev;
+}
 const call = (name: string, input: unknown) => app.call(name, input, owner.cookie);
 const upgradeInput = () => ({ tenantIds: [plain, changed], target: { templateId, version: 2 } });
 /** The policy a member with the role `sales` alone gets for a quote line, from what is published. */
@@ -122,10 +137,7 @@ beforeAll(async () => {
   );
   templateId = made.id;
   const empty = { schemaVersion: after.schemaVersion, objects: [] };
-  await ok(
-    call('templates.draftApply', { templateId, draftRev: 0, ops: opsBetween(empty, before) }),
-    'draftApply v1',
-  );
+  const rev = await applyAll(0, opsBetween(empty, before), 'draftApply v1');
   expect(await ok(call('templates.publish', { templateId }), 'publish v1')).toMatchObject({
     version: 1,
   });
@@ -139,10 +151,7 @@ beforeAll(async () => {
     ops: [{ op: 'update', id: SALES, body: { ...body, name: { en: 'Field sales' } } }] as never,
   });
   await publish(db, tenantUser, { baseVersion: 1, expectedRev: draft.rev });
-  await ok(
-    call('templates.draftApply', { templateId, draftRev: 1, ops: opsBetween(before, after) }),
-    'draftApply v2',
-  );
+  await applyAll(rev, opsBetween(before, after), 'draftApply v2');
   expect(await ok(call('templates.publish', { templateId }), 'publish v2')).toMatchObject({
     version: 2,
   });

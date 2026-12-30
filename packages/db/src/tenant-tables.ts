@@ -115,6 +115,14 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // T15K: the tax setup and the tax registrations go back with the entities they describe.
   tax_entity_settings: { restore: 'restore' },
   tax_registrations: { restore: 'restore' },
+  // T15I: the invoicing settings of a legal entity (configuration, as `legal_entities`); the bank
+  // accounts in it are the tenant's own.
+  invoicing_settings: { restore: 'restore' },
+  // T15U: a wait for the tax provider goes back with its draft. `command_log` is `keep`, so a
+  // restored wait may name a command that was already used; the retry ends such a wait (T15US08).
+  // The provider account goes back with the entity it belongs to; it holds no secret.
+  invoicing_tax_waits: { restore: 'restore' },
+  tax_provider_accounts: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
@@ -272,6 +280,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   rt_invoice_line: { restore: 'guard' },
   rt_invoice_tax: { restore: 'guard' },
   document_renders: { restore: 'guard' },
+  // T15I: the payments of invoices, voided but never changed or deleted.
+  invoicing_payments: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no
   // tenant content or can be read again from their source.
   restore_stage: { restore: 'transient' },

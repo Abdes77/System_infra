@@ -1,0 +1,2459 @@
+diff --git a/apps/admin/src/routes/plans/limit-names.ts b/apps/admin/src/routes/plans/limit-names.ts
+index 1825dbafb3..9d97b4f2a3 100644
+--- a/apps/admin/src/routes/plans/limit-names.ts
++++ b/apps/admin/src/routes/plans/limit-names.ts
+@@ -10,6 +10,7 @@ import {
+   PORTAL_ROLES_PER_USER_DEFAULT,
+   PORTAL_ROLES_PER_USER_KEY,
+   TAX_QUOTES_PER_DAY,
++  TAX_QUOTES_PER_PERSON_DAY,
+   VOICE_USER_DAY_SECONDS,
+ } from '@erp/config';
+ import type { useTranslation } from '@erp/i18n';
+@@ -45,6 +46,7 @@ export const KNOWN_LIMIT_KEYS: readonly string[] = [
+     ...Object.values(INTAKE_LIMITS).map((limit) => limit.key),
+     PORTAL_ROLES_PER_USER_KEY,
+     TAX_QUOTES_PER_DAY.key,
++    TAX_QUOTES_PER_PERSON_DAY.key,
+     VOICE_USER_DAY_SECONDS.key,
+     ...OTHER_KEYS,
+   ]),
+@@ -65,6 +67,7 @@ const DEFAULTS = new Map<string, number | null>([
+   ...Object.values(INTAKE_LIMITS).map((limit) => [limit.key, limit.default] as const),
+   [PORTAL_ROLES_PER_USER_KEY, PORTAL_ROLES_PER_USER_DEFAULT],
+   [TAX_QUOTES_PER_DAY.key, TAX_QUOTES_PER_DAY.default],
++  [TAX_QUOTES_PER_PERSON_DAY.key, TAX_QUOTES_PER_PERSON_DAY.default],
+   [VOICE_USER_DAY_SECONDS.key, VOICE_USER_DAY_SECONDS.default],
+   ['roles.perUser', ROLES_PER_USER],
+ ]);
+diff --git a/apps/admin/test/plans.test.tsx b/apps/admin/test/plans.test.tsx
+index 977be92a48..f462bf5cf0 100644
+--- a/apps/admin/test/plans.test.tsx
++++ b/apps/admin/test/plans.test.tsx
+@@ -17,6 +17,7 @@ import {
+   intakeLimitsOf,
+   portalRolesPerUserLimit,
+   taxQuotesPerDayOf,
++  taxQuotesPerPersonDayOf,
+   voiceDaySecondsOf,
+ } from '@erp/config';
+ import { act, type ReactNode } from 'react';
+@@ -965,6 +966,7 @@ describe('the names of the limits', () => {
+     }
+     read('voice.user_day_seconds', voiceDaySecondsOf({}));
+     read('finance.taxQuotesPerDay', taxQuotesPerDayOf({}));
++    read('finance.taxQuotesPerPersonPerDay', taxQuotesPerPersonDayOf({}));
+     read('portal.rolesPerUser', portalRolesPerUserLimit({}));
+     read('voice.seconds_month', null);
+     // The server's own readers, which the app may not import: `workflowLimitsOf` reads as the others.
+diff --git a/apps/client/src/views/settings/usage.tsx b/apps/client/src/views/settings/usage.tsx
+index 6469c37780..6c7f9ab8d2 100644
+--- a/apps/client/src/views/settings/usage.tsx
++++ b/apps/client/src/views/settings/usage.tsx
+@@ -114,14 +114,16 @@ function Amount({
+   used,
+   limit,
+   note,
++  people = [],
+ }: {
+   id: string;
+   name: string;
+   used: { value: number; text: string } | null;
+   limit: { value: number; text: string } | null;
+   note: string;
++  people?: Item['people'];
+ }) {
+-  const { t } = useTranslation('limits');
++  const { t, i18n } = useTranslation('limits');
+   return (
+     <Card data-limit={id} className="gap-0 py-4">
+       <CardContent className="flex flex-col gap-2 px-4">
+@@ -149,6 +151,23 @@ function Amount({
+           </div>
+         )}
+         <p className="m-0 text-xs text-muted-foreground">{note}</p>
++        {people.length > 0 ? (
++          <div className="text-xs">
++            <p className="m-0 text-muted-foreground">{t('usage.people')}</p>
++            <ul aria-label={t('usage.people')} className="m-0 list-none p-0">
++              {people.map((person, i) => (
++                // Two people can have one name; the order is the answer's own.
++                // biome-ignore lint/suspicious/noArrayIndexKey: the list is never edited
++                <li key={i} className="flex justify-between gap-3">
++                  <bdi className="min-w-0 break-words">
++                    {person.name || t('usage.formerPerson')}
++                  </bdi>
++                  <span className="tabular-nums">{amount(id, person.used, i18n.language)}</span>
++                </li>
++              ))}
++            </ul>
++          </div>
++        ) : null}
+       </CardContent>
+     </Card>
+   );
+@@ -194,7 +213,16 @@ export function UsagePage() {
+   };
+   const enforced = limits.data?.mode === 'enforce';
+   const noteOf = (item: Item) => {
+-    const period = item.period === 'month' ? t('usage.periodMonth') : t('usage.periodNow');
++    const period =
++      item.period === 'month'
++        ? t('usage.periodMonth')
++        : item.period === 'day'
++          ? t('usage.periodDay')
++          : t('usage.periodNow');
++    // Refused in both modes: each question costs money.
++    if (item.period === 'day') {
++      return t('usage.noteEnforced', { period, rule: t('usage.enforce.day') });
++    }
+     // Such use is not refused: it goes on the bill, whatever the mode is.
+     if (item.billedBeyond && item.limit !== null) {
+       return t('usage.noteEnforced', { period, rule: t('usage.billedBeyond') });
+@@ -254,6 +282,7 @@ export function UsagePage() {
+                   name={limitName(t, item.key)}
+                   {...figures(item.key, item.used, item.limit, lang)}
+                   note={noteOf(item)}
++                  people={item.people}
+                 />
+               ))}
+             </div>
+diff --git a/apps/client/test/usage-page.test.tsx b/apps/client/test/usage-page.test.tsx
+index cab25c8509..fc87b9f5c1 100644
+--- a/apps/client/test/usage-page.test.tsx
++++ b/apps/client/test/usage-page.test.tsx
+@@ -130,6 +130,26 @@ describe('the usage page', () => {
+     expect(await said(500, 1000)).toBe('500 bytes of 1 kB');
+   });
+ 
++  it('names who used the questions of the day, and says that more are refused in either mode', async () => {
++    const people = [
++      { name: '<b>Ana</b>', used: 1_200 },
++      { name: null, used: 3 },
++    ];
++    const quotes = { ...item('finance.taxQuotesPerDay', 1_203, 2_000, 'day'), people };
++    stub.status.mockResolvedValue(statusOf([quotes]));
++    await open();
++    const shown = card('finance.taxQuotesPerDay');
++    expect(shown.textContent).toContain('Questions to the tax service');
++    expect(shown.textContent).toContain('Today. What goes beyond is refused until tomorrow.');
++    expect(shown.querySelector('ul')?.getAttribute('aria-label')).toBe('Used today by');
++    expect([...shown.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
++      '<b>Ana</b>1,200',
++      'Someone who has left3',
++    ]);
++    expect(shown.querySelector('b')).toBeNull();
++    expect(accessProblems(page?.host as HTMLElement)).toEqual([]);
++  });
++
+   it('a limit of 0 is a limit, not "no limit"', async () => {
+     stub.status.mockResolvedValue(statusOf([]));
+     stub.billing.mockResolvedValue(billingOf(2, 0));
+diff --git a/autobuild/reports/T15US13.md b/autobuild/reports/T15US13.md
+new file mode 100644
+index 0000000000..c559ab3743
+--- /dev/null
++++ b/autobuild/reports/T15US13.md
+@@ -0,0 +1,161 @@
++STATUS: DONE
++
++Full verify: on GitHub, owed at the review
++
++K1 seconds: 269 (wall time of `pnpm kpi:k1 --gate`, set-up included; 4,933 cases, no case added or dropped by this step; T15US12 read 252)
++K2 seconds: 93 (27,692 cases)
++
++## What broke, and its repair
++
++| Attack | What happened | Repair | Test that was red |
++| --- | --- | --- | --- |
++| a tax above the amount it is taken of, also 9,000,000,000,000,000 | it was posted | `us-tax/answer.ts`: `answer_mismatch` | `us-tax/harden.test.ts`, "a tax above what it was taken of", "a huge tax" |
++| rates of more than 100 per cent together on a line | an error of the database (numeric overflow): a person got an internal error, a waiting draft would be tried 48 times | the same place | "rates of more than 100 together" |
++| marks of direction in a jurisdiction name | stored; they turn the line around, also for the reader of a public link | taken out before the key of the row is made | "HTML and marks of direction in a name" |
++
++The first two and the third were seen red with the repair switched off (4 of 33 cases failed), then green.
++
++## Done when
++
++- `node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing packages/server/test/finance`: exit 0; typecheck, lint, check passed; 46 files, 1,236 passed, 1 skipped (as before this step).
++- A wider run before it (also adapters, limits, the K1 file of this track, runtime invoicing, two pages, api-contract): 2,821 passed, 2 failed. One was mine: `too_many_person` had no text under `invoicing.issue`; repaired, its file passes. The other, `adapters/t15v-dodges.test.ts` "one gate", ran out of its 20 s under load and passes alone (24 of 24). That wider run was not repeated.
++- `pnpm kpi:k1 --gate`: exit 0, 0 leaks; `t15u-checks.mjs k1`: 163 of 163 tables, 371 of 371 procedures, 83 of 83 jobs. `pnpm kpi:k2 --gate`: exit 0, 27,692 of 27,692.
++- `node tools/checks/frozen.mjs`: 54 files match. **`--reviewed` fails now, for one reason:** the CONTRACT line names `autobuild/reports/T15US13.review.md`, which the review writes. It has to run again after the review.
++- `docs/THREAT_MODEL.md`: rows UT-1 to UT-6 and one beside the public links. `docs/DECISIONS.md`: the `- T15US13:` lines and one CONTRACT line.
++- `verified T15US13`: owed, as the line at the top says.
++
++## The four additions
++
++- **Deletion of a workspace with a posted US invoice:** `packages/server-admin/test/lifecycle/us-invoice.test.ts` posts one by the real posting and runs the deletion to its end; the kept file holds `tax_calculation_ref`, the account and the three jurisdiction rows. Nothing had to be repaired. Payments are still lost until T15IS17b (T15U-F1).
++- **Names of the provider at a public link:** see above. The stored text is proved here; that the link answers `jurisdiction_name` is case 10 of the K1 file. No page sets HTML from data (searched: `dangerouslySetInnerHTML` and `innerHTML` stand nowhere in `packages/*/src` and `apps/*/src`). No test draws a name with HTML in the portal page itself.
++- **`posted_at` (MUST):** the recording names the day of the posting in the company's time zone. Stripe refuses it: sent again without the day, under a key of its own. Tests: `us-tax/record.test.ts` "the day a document was posted" (posted on 30 June, told on 3 July; three time zones; a refused day; a reversal), `adapters/tax-provider-stripe.test.ts` "the day a recording names". **A reversal takes no day:** the installed `stripe` types have no parameter for it, so a credit note told late counts in the month it is told. Stripe's rule for the day was read, not tried: no account.
++- **Quotes per person:** `finance.taxQuotesPerPersonPerDay`, 200, refused as `too_many_person`. Each quote leaves an audit row; Settings, Usage shows today's number and who asked how often. Test: `us-tax/calculate.test.ts` "one person cannot use up the workspace's" (another person still asks; the assistant, through `runAction`, counts for its user).
++
++## Attacks that held
++
++New in `harden.test.ts`: 17 kinds of wrong answer, each for a person and for a waiting draft; a total no amount holds; the account changed, the registration ended, the company archived, the feature off and on, a deletion during the run while drafts wait; 31 and 32 days either way, and a draft that waits past them; 1,000 untaxed lines, 100 lines for the provider; 2,000 waits beside another workspace's one; a process without a key; logs, audit rows and events without an address, name, account or word of the provider.
++
++Limits of these cases: the 2,000 waits are rows whose drafts do not exist, so the run shows the bound per run (100 attempts, under 20 s), not 2,000 postings; the 1,000 and the 100 lines are two invoices, because one may have 1,000 lines in all. The audit row of a posting itself holds the document's values, as every change of a record does; the check leaves it out.
++
++There before, looked up by name and passing in the same run: a slow or late answer, an answer given twice, two runs at once, an edit during the question, a worker that dies after the provider's answer, an answer that expires before the lock, a restore whose command was used (`post`, `retry`, `record`, `credit.test.ts`). A changed pack while a draft waits is tried for credit notes only (`credit.test.ts`), not for a waiting invoice.
++
++## Open notes of the reviews
++
++| Note | Result |
++| --- | --- |
++| US01: one slow K4 reading | not repeated in the later run; no repair |
++| US02: a tax at rate 0 (flat fee) stops the invoice | kept: refused, never guessed |
++| US02, US03, US04c: notes for later steps | done in US06 to US10 |
++| US04: any well-formed account id is taken | accepted only while `finance.tax_provider` is off for live workspaces; UT-2 |
++| US04: the plan's grep for the key proves nothing | cosmetic; tests pin the key; orchestrator |
++| US04b: no test for an abort after a throw | in `tax-wait-run.test.ts` now ("its error is thrown also when an abort ends the run") |
++| US05: KINB9 | US05a |
++| US05a: two questions at once per pass, not per process | kept, a small limit; owner T15I |
++| US06: Puerto Rico; policy; customer facts | done in US07 (plan, `engine.test.ts`; `post.test.ts`) |
++| US06.takes: S1 to S3 | the replacement of US05a removed that code |
++| US07: old names in `tools/test/count-baseline.json` | under `protect`; orchestrator |
++| US08: no `expectedTotal`, posted at any total | the hook demands the member since US11; the invoice page owes it |
++| US08: three accounts timing out at once | kept, bounded |
++| US09: a case near its 5 s under load | passes in this run; not changed |
++| US09: a cent left open by rounding per line | kept; credited with a price of its own |
++| US09: draft credit notes from before the step | made anew; none is live |
++| US10: `posted_at` | repaired |
++| US10: a restore between posting and recording | the queries go to T15US16 |
++| US10: a minor unit of tax between Stripe and us in partial reversals | kept |
++| US11: quotes per person | repaired |
++| US12: configuration.md §5.13 | repaired |
++| US12: no case reads the statements of `tax-provider-accounts.ts` | added at the end of `harden.test.ts` |
++| US12: finding T15U-F3 can be closed; K1 over 240 s in `accept:run` | orchestrator; T15US15 |
++
++Deploy: the merged adapter lets a process without `STRIPE_TAX_API_KEY` start. `adapters/tax-provider-config.test.ts` starts the client, the portal and the worker entry without it: each logs `tax provider off: STRIPE_TAX_API_KEY is not set` once. Every call then answers `unavailable`: with the feature off a posting is refused (`tax_provider_off`), with it on the draft waits (`harden.test.ts`, last group). A wrong value (unknown `TAX_PROVIDER`, `fake` in production, a malformed key) still stops the start.
++
++Deviations:
++
++- **`docs/contracts/configuration.md` is in this step's `protect` list in the plan**, while the brief's last section orders the change. I followed the brief. The orchestrator has to take the file off that list, or the gate undoes the bullet and the hash no longer fits.
++- Outside "Owns": the adapter (the brief allows it), `limits.status` with its page and catalog texts, the staff list of limits, `packages/config/src/tax-limits.ts`.
++- A quote now writes an audit row and an event, so two cases of `calculate.test.ts` that expected "stores nothing" expect that one row; nothing of the draft is stored.
++- T15PS06's limit stays: Stripe forgets a key after about a day, so an answer lost before an outage of more than a day ends as a failed job.
++- Not run by me: the browser suites (`test:e2e`, `test:a11y`). The usage page's own test passes with its accessibility check.
++
++Skipped: the full verify, as above. No test calls Stripe. Rule 14: no search, platform-specific code; the installed `stripe` types were read. No migration, dependency or copied file. NOT FROM BLOCKS: none new; the usage page was hand-coded before.
++
++**`Files:`** product files of this track, this step's included. Merges stand under T15US commit names too, so a file here can hold other tracks' lines.
++
++- apps/admin/src/routes/plans/limit-names.ts
++- apps/admin/src/views/tenants/plan.tsx
++- apps/client/src/views/settings/usage.tsx
++- packages/api-contract/src/contract/finance.ts
++- packages/api-contract/src/contract/invoicing.ts
++- packages/api-contract/src/contract/limits.ts
++- packages/api-contract/src/schemas/finance.ts
++- packages/api-contract/src/schemas/invoicing.ts
++- packages/blocks/src/hooks.ts
++- packages/config/src/features.ts
++- packages/config/src/index.ts
++- packages/config/src/portal-policy.ts
++- packages/config/src/tax-limits.ts
++- packages/db/migrations/tenant/1540_invoicing_us_tax.sql
++- packages/db/migrations/tenant/1541_invoicing_tax_waits.sql
++- packages/db/migrations/tenant/1542_tax_provider_accounts.sql
++- packages/db/migrations/tenant/1544_invoicing_tax_waits_expected.sql
++- packages/db/src/queue.ts
++- packages/db/src/schema/tenant.ts
++- packages/db/src/tenant-tables.ts
++- packages/i18n/locales/ar-XB.json
++- packages/i18n/locales/en.json
++- packages/jobs/src/dispatch.ts
++- packages/jobs/src/drain.ts
++- packages/jobs/src/gate.ts
++- packages/jobs/src/lane.ts
++- packages/jobs/src/registry.ts
++- packages/jobs/src/run.ts
++- packages/records/src/model/index.ts
++- packages/records/src/model/typed-tables.ts
++- packages/records/src/model/typed-tables/invoicing.ts
++- packages/runtime/src/data/invoicing.ts
++- packages/server-admin/src/lifecycle/export-columns.ts
++- packages/server/package.json
++- packages/server/src/adapters/index.ts
++- packages/server/src/adapters/tax-provider-fake.ts
++- packages/server/src/adapters/tax-provider-stripe.ts
++- packages/server/src/adapters/tax-provider.ts
++- packages/server/src/assistant/locales/en.json
++- packages/server/src/assistant/rules/invoicing.ts
++- packages/server/src/automations/exceptions.json
++- packages/server/src/finance/errors.ts
++- packages/server/src/finance/registrations.ts
++- packages/server/src/finance/tax-provider-accounts.ts
++- packages/server/src/invoicing/calculate.ts
++- packages/server/src/invoicing/compute.ts
++- packages/server/src/invoicing/errors.ts
++- packages/server/src/invoicing/jobs.ts
++- packages/server/src/invoicing/load.ts
++- packages/server/src/invoicing/post.ts
++- packages/server/src/invoicing/provider-posting.ts
++- packages/server/src/invoicing/recalc.ts
++- packages/server/src/invoicing/rows.ts
++- packages/server/src/invoicing/tax-provider-engine.ts
++- packages/server/src/invoicing/tax-quotes.ts
++- packages/server/src/invoicing/tax-transaction.ts
++- packages/server/src/invoicing/tax-waits.ts
++- packages/server/src/invoicing/us-tax/amounts.ts
++- packages/server/src/invoicing/us-tax/answer.ts
++- packages/server/src/invoicing/us-tax/credit-note.ts
++- packages/server/src/invoicing/us-tax/credit.ts
++- packages/server/src/invoicing/us-tax/keys.ts
++- packages/server/src/invoicing/us-tax/plan.ts
++- packages/server/src/invoicing/us-tax/request.ts
++- packages/server/src/invoicing/us-tax/ship-to.ts
++- packages/server/src/invoicing/us-tax/totals.ts
++- packages/server/src/jobs/invoicing-tax-record.ts
++- packages/server/src/jobs/invoicing-tax-retry.ts
++- packages/server/src/procedures/finance.ts
++- packages/server/src/procedures/invoicing.ts
++- packages/server/src/procedures/limits.ts
++- packages/server/src/testing.ts
++- packages/server/src/workflows/principal.ts
++- templates/crm/objects/company.json
++- templates/crm/objects/invoice.json
++- templates/crm/objects/invoice_line.json
++- templates/crm/objects/invoice_tax.json
++- templates/crm/objects/product.json
+diff --git a/autobuild/reports/T15US13.review.md b/autobuild/reports/T15US13.review.md
+new file mode 100644
+index 0000000000..67c2380302
+--- /dev/null
++++ b/autobuild/reports/T15US13.review.md
+@@ -0,0 +1,49 @@
++# Review of T15US13
++
++No MUST. Two SHOULD, both repaired, each with a test that was red without its repair. Frozen file approved: `docs/contracts/configuration.md`.
++
++Full verify: not run here; code changed, so GitHub has to run on the commit that holds this review.
++
++## Found and repaired
++
++1. **SHOULD: `packages/server/src/invoicing/tax-quotes.ts`, `countTaxQuote` and `taxQuotesToday`.** A support session has both ids in its actor: `userId` is the member it acts as, `staffId` the staff member (`middleware/session.ts:110`). The key took `userId ?? staffId`, so the questions of support used up the member's 200, and Settings, Usage named that member for them, against the comment "staff count in `used` only". Now `staffId ?? userId`, and rows with a staff id name nobody. Test: `us-tax/calculate.test.ts`, "a support session has the day of its staff…"; the same case tries two questions of one person at once with one place left.
++2. **SHOULD (small): `packages/server/src/invoicing/us-tax/answer.ts`, `UNSTORABLE`.** A jurisdiction name with U+2028 or U+2029 was stored, though the code and row PL-16 say that a line break refuses the answer. Now `answer_mismatch`. Test: `us-tax/rules/answer.test.ts`, "refuses a text no field stores as it is".
++
++Also one line in `docs/DECISIONS.md` and three words in `docs/THREAT_MODEL.md` (PL-16). Nothing under `protect` was touched.
++
++## Frozen file
++
++- `docs/contracts/configuration.md` §5.13, one bullet: **approved**. It says what `portalPolicy` does (`packages/config/src/portal-policy.ts`, `internalFields`), for a person of the portal and a link alike, and agrees with permissions.md §3.12 and §3.10. The hash in the CONTRACT line is that of the file. The brief orders the change, and the plan no longer locks the file.
++
++## `posted_at`, judged first
++
++- **Types.** `TransactionCreateFromCalculationParams.posted_at`: between `tax_date` and now, unless the tax date is in advance; default now. `TransactionCreateReversalParams` has no such member: the builder's claim is right for the installed 23.2.0.
++- **Late, near midnight, another zone.** The day is that of the company's zone, sent as noon UTC, as the tax date is, so posted on the tax date is not before it. A day whose noon is to come goes out without one and counts now.
++- **Tax date after the posting, or long past.** After it: refused, or taken as "in advance"; either way recorded. Long past: allowed; the window of 31 days is one of the calculation, not of the recording.
++- **Refusals.** Only a 400 leads to the second request. 401, 403, 404, 409, 429, 5xx, no answer and an unreadable answer do not. A 400 for another reason is asked once more and ends with that second refusal, so none is hidden.
++- **Key and body.** Two bodies, two keys. I went through an answer lost on either side of noon and after a refused day: the first request's key gives the same answer again, and the unique reference stops a second transaction. This rests on the text of Stripe's types; no one has tried it at Stripe.
++
++Left, with the reason:
++
++- The company's time zone changed between a lost answer and its retry: the body differs, both requests are refused and the job fails although Stripe has the transaction. The installed API offers no search by reference. Very rare; a person sees the failed job.
++- A company well east of UTC (Guam, or a US company kept in Tokyo time) that posts in the first morning hours of a month and is told at once counts in the month before at Stripe: Stripe takes no time still to come.
++- When a day is refused, nothing records that it was left out. The runbook names the case but nobody is told of the invoice.
++
++## The other questions
++
++- **Tax above its taxed amount; rates over 100 together.** I found no right percentage tax that falls into it. The first is judged per jurisdiction, so one cent taxed by five of them at one cent each passes. A flat fee (rate 0) was refused before this step too. Shipping is an ordinary line in our request.
++- **Limit per person.** The counter takes a lock; a refusal takes nothing; a raised limit helps at once; 0 allows none; the key holds the tenant. The assistant runs with its user's session. A person can lose a place only when others take the workspace's last one at the same moment; documented.
++- **Who sees whose use.** `limits.status` asks for `manageMembers`; the rows are read through the tenant's own connection, and names come from its members only.
++- **Deletion and export.** The deletion test uses the real posting and compares every jurisdiction row with what was stored. `lifecycle/export-columns.ts` lists the tax columns, the waits and the accounts.
++- **Names at a link, in PDF, mail and logs.** `jurisdiction_name` is read only by `load.ts`, `rows.ts` and `calculate.ts`: no code for PDF or mail names it. The log cases plant words in each kind of failure.
++- **The builder's report.** `harden.test.ts` does what it says, with the limits it names itself (2,000 rows without drafts).
++
++## Commands
++
++- The two new cases on the code without the repairs: both red. With them: green.
++- `node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing packages/server/test/adapters`: **exit 1**. 1,715 passed, 7 failed, 1 skipped, in 5 files. Six are time limits, the seventh followed a timed-out case in its file; two files also failed to remove their folder at the end. Another worktree ran tests and a type check on this machine (load 10). The five files alone: 179 of 179. I did not repeat the whole run.
++- `pnpm typecheck`, `pnpm lint`, `pnpm check`, each alone: exit 0.
++- Usage page, plans page, `tax-limits`, `limits/status`, `us-invoice`, K1 file `part-15-us-tax`: 115 of 115.
++- `packages/server-admin/test/lifecycle/export.test.ts`: passes. `export-delete/export-delete.test.ts`: **fails in its set-up**, "no row factory for tenant.ads_charges". No file of this branch names that table: the shared `erp_test` holds one from another branch. So its cases did not run here; GitHub's fresh database has to show them.
++- `node tools/checks/frozen.mjs`: 54 files match. `--reviewed` failed before only because this report was missing; it is run right after writing it.
++- Not run: K1 and K2 as a whole, browser suites, the full verify.
+diff --git a/autobuild/steps/T15US13.md b/autobuild/steps/T15US13.md
+index 8e4a940c64..3128133daf 100644
+--- a/autobuild/steps/T15US13.md
++++ b/autobuild/steps/T15US13.md
+@@ -117,3 +117,7 @@ not sending it, never to no recording. "Do not change" yields for exactly this i
+ 
+ One person who may change or post a US draft can use up the workspace's 2,000 quotes of a day, and no audit row names them. Add a limit per person and day beside the one per workspace (same kind of counter, a platform limit with a default well under it, for example 200), and make the use visible to an admin (who asked how often; the place existing
+ limits of this kind are shown, no new screen). Tests: the person's limit, another person still quotes, the assistant counts for its user.
++
++## From the review of T15US12
++
++- docs/contracts/configuration.md §5.13 (frozen) does not mention the fields that permissions.md §3.12 hides from the audience `portal`: add the one bullet, with its CONTRACT line and `pnpm contract:record`.
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 0f29d709f0..f574126256 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -3126,7 +3126,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `finance` (feature `finance.tax_provider`, grant `customize`) | `taxProvider.set` (change: `legalEntityId`, `accountRef` `acct_...`, `expectedVersion`; stores the public id of the company's Stripe account, never a key; `CONFLICT` with `reason` `stale_version`, `VALIDATION` `archived`; audit `finance.taxProvider.set` with both values, event `finance.taxProvider.changed`; design part 15, R5) |
+ | `finance` (feature `finance.periods`) | `periods.list`, `periods.lock`, `periods.reopen` (any member reads; the other two need the grant `customize` and change; design part 15, 4.4) |
+ | `invoicing` (feature `invoicing.core`) | `documents.calculate` (`id`; any member who may read the invoice, read: the figures of a draft with every issue a posting would raise, or the stored figures of a posted document, through the caller's own store; `FORBIDDEN` when a figure or a value behind it is hidden from them; design part 15, 4.6) |
+-| `invoicing` (feature `invoicing.core`) | `documents.quote` (`id`; the action `update` or `post` on the invoice and the sight of all its lines, spend: the figures of `documents.calculate` with the tax of the company's tax provider, asked once per call for a draft and stored nowhere, at most `finance.taxQuotesPerDay` (2,000) times per workspace and UTC day, else `VALIDATION` `too_many` at `quote`; design part 15, R4 and R5) |
++| `invoicing` (feature `invoicing.core`) | `documents.quote` (`id`; the action `update` or `post` on the invoice and the sight of all its lines, spend: the figures of `documents.calculate` with the tax of the company's tax provider, asked once per call for a draft and stored nowhere, at most `finance.taxQuotesPerDay` (2,000) times per workspace and UTC day, else `VALIDATION` `too_many` at `quote`, and `finance.taxQuotesPerPersonPerDay` (200) times per person, else `too_many_person`; each leaves an audit row `invoicing.document.tax_quote`, and `limits.status` names who asked how often today; design part 15, R4 and R5) |
+ | `invoicing` (feature `invoicing.core`) | `documents.post` (`id`, `expectedVersion`, `commandId`, `exchangeRate?`, `expectedTotal?`: the total shown, which a call of the assistant must name; the action `post` of the invoice's type, change: makes a draft a posted document with the next number of its company, or refuses and changes nothing; `CONFLICT` `stale_version`; design part 15, 4.6) |
+ | `invoicing` (feature `invoicing.core`) | `documents.credit` (`id`, `commandId`; the actions `post` and `create` of the invoice's type and `create` of its lines, change: makes the draft of a credit note of a posted invoice with all its lines, `FORBIDDEN` when a copied value is hidden from the caller; design part 15, 4.6) |
+ | `invoicing` (feature `invoicing.core`) | `payments.list` (`documentId`; any member who may read the invoice, read: its payments, the newest day first, voided ones too; `FORBIDDEN` when its paid amount is hidden from them; design part 15, 4.6) |
+@@ -11670,7 +11670,7 @@ The `detail` starts with a stable word (`bad_input`, `unreadable_answer`, `bad_j
+ 
+ **The fake.** `fakeTaxProvider(opts)` serves local work and tests with no network. Its figures come from `fixtures/tax-provider-fake.json`, which says it is invented (CA, NY, WA, TX; no tax data): the state rate plus the county, city and district of the longest matching postal-code prefix, each entry's tax `amount x rate / 100` rounded half away from zero on BigInt. The store is a folder per account under `FAKE_TAX_DIR` (default `.tmp/tax-provider`) with `calc/`, `refs/` and `tx/`; a reference is claimed by an exclusive hard link, so repeats and races give one transaction id. Switches make it fail on purpose: the instance's `unavailable` and `unavailable_n`, and the folder's `switches.json` (`{ "unavailable": true }` or `{ "unavailable_n": 2 }`, one marker per failure under `.switches-used/`). Registrations are per account (`acct_fakeWestCoast01` collects in CA and WA, `acct_fakeEastCoast01` in NY; any other account collects in the fixture's `default` states); `not_registered` is decided on the address alone. The tax date must lie within 31 days either side of today (UTC); a calculation expires 90 days after it is made. `txcd_00000000` is nontaxable (the fixture refuses to load if it lists it as exempt). Every breakdown entry has `code` null and `region` the state code.
+ 
+-**The Stripe driver.** `stripeTaxProvider(options)` (and `stripeTaxCalculator` for calculations only) makes three posts and three reads, all through `egress` (the outgoing-call gate, policy without redirects), never through the `stripe` SDK: `POST /v1/tax/calculations`, `GET /v1/tax/calculations/{id}/line_items`, `POST /v1/tax/transactions/create_from_calculation`, `POST /v1/tax/transactions/create_reversal` and, for a partial reversal, `GET /v1/tax/transactions/{id}/line_items` and `GET /v1/tax/transactions/{id}` (for its currency). `STRIPE_TAX_API_KEY` is the platform's key and reaches the gate only as the secret `stripe_tax_key` (`Authorization: Bearer {{secret:stripe_tax_key}}`). The tenant's connected account goes only into the `Stripe-Account` header. `Idempotency-Key` is on the two transaction posts only: `erp-tax-record-<reference>` and `erp-tax-reverse-<reference>`; a calculation has no key and the reads have none. `Stripe-Version` is `2026-11-18.endive`. Each call has a 10 s timeout, and a read follows at most 10 pages (`too_many_pages` is `unavailable`). The mapping: a 200 body is read field by field (safe integers, exact sums, tax at least 0), anything else in it is `unreadable_answer`; `tax_date` is sent as 12:00 UTC of the day; a line's `amount` is its total; a nontaxable line (`txcd_00000000`) is never `not_registered`; 400 `customer_tax_location_invalid` is `invalid_address`; 400 `idempotency_error` is `reference_reused`. A partial reversal reads the original transaction's lines and its currency first and sends the tax from `reversedLineTax`, computed in our minor units. Callers give and get our minor units; Stripe's amounts have two decimals in thirteen currencies that `@erp/money` keeps whole (HUF, IDR, COP and others), so amounts are converted on the way out and on the way in. One that cannot be converted exactly is `rejected`, never rounded: `amount_not_exact` (a tax of 7.25 HUF), `amount_out_of_range`, or `amount_currency_unknown` (CLF, IQD, IRR, KPW, LYD, SLL, SYP, UYI, UYW; no amount is sent). The fake driver knows none of these refusals.
++**The Stripe driver.** `stripeTaxProvider(options)` (and `stripeTaxCalculator` for calculations only) makes three posts and three reads, all through `egress` (the outgoing-call gate, policy without redirects), never through the `stripe` SDK: `POST /v1/tax/calculations`, `GET /v1/tax/calculations/{id}/line_items`, `POST /v1/tax/transactions/create_from_calculation`, `POST /v1/tax/transactions/create_reversal` and, for a partial reversal, `GET /v1/tax/transactions/{id}/line_items` and `GET /v1/tax/transactions/{id}` (for its currency). `STRIPE_TAX_API_KEY` is the platform's key and reaches the gate only as the secret `stripe_tax_key` (`Authorization: Bearer {{secret:stripe_tax_key}}`). The tenant's connected account goes only into the `Stripe-Account` header. `Idempotency-Key` is on the two transaction posts only: `erp-tax-record-<reference>` and `erp-tax-reverse-<reference>`; a recording that names the day of the posting (`postedOn`, sent as `posted_at`, noon UTC of the day) goes out first under `erp-tax-dated-<reference>`, and when Stripe refuses it (400) once more without the day under the plain key; a calculation has no key and the reads have none. `Stripe-Version` is `2026-11-18.endive`. Each call has a 10 s timeout, and a read follows at most 10 pages (`too_many_pages` is `unavailable`). The mapping: a 200 body is read field by field (safe integers, exact sums, tax at least 0), anything else in it is `unreadable_answer`; `tax_date` is sent as 12:00 UTC of the day; a line's `amount` is its total; a nontaxable line (`txcd_00000000`) is never `not_registered`; 400 `customer_tax_location_invalid` is `invalid_address`; 400 `idempotency_error` is `reference_reused`. A partial reversal reads the original transaction's lines and its currency first and sends the tax from `reversedLineTax`, computed in our minor units. Callers give and get our minor units; Stripe's amounts have two decimals in thirteen currencies that `@erp/money` keeps whole (HUF, IDR, COP and others), so amounts are converted on the way out and on the way in. One that cannot be converted exactly is `rejected`, never rounded: `amount_not_exact` (a tax of 7.25 HUF), `amount_out_of_range`, or `amount_currency_unknown` (CLF, IQD, IRR, KPW, LYD, SLL, SYP, UYI, UYW; no amount is sent). The fake driver knows none of these refusals.
+ 
+ **What it logs.** Nothing. Neither driver writes a console line, an audit row or a call record of its own; the key, the address and the account appear in no detail, error or log (the leak test of `tax-provider-stripe.test.ts` checks this).
+ 
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index d78ee34b06..6f0cc39695 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18621,4 +18621,14 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - T15US12: K1 cases 8 to 11 are beyond the brief's seven, by its sections after merge 5 and 7: the payments of a US invoice, a person of the portal, a link to an invoice and a link to a customer. The roles there say nothing of the four fields, as roles from before them.
+ - T15US12: with the country of the invoice (`buyer_country`) hidden, `quote` is `FORBIDDEN` by T15I's rule for `calculate`, not `tax_facts_hidden`; either way the answer is the same for an empty and a filled value. The matrix therefore holds the four other ship-to fields of the invoice, and all five of the customer.
+ - CONTRACT 2026-12-30 | file: `docs/contracts/permissions.md` | sha256: 260eea43d211e3d3c2ccc42d9c0a4a91b8036766ccc2860128b98989fd242296 | clause: permissions.md §3.12 (new) and one half sentence of §5.9 "The policy" that names it | reason: T15US12, finding T15U-F3: the fields between the company and its tax provider would have been shown by every portal role that does not hide them, and by a public link; they are hidden from the audience `portal` in code, for members nothing changes | review: autobuild/reports/T15US12.review.md
++- T15US13: the recording of a posted invoice names the day it was posted, in the time zone of its company (`postedOn`, optional in the adapter's interface; Stripe's `posted_at`, noon UTC of the day as `tax_date` is, so a document posted on its own tax date is not before it). Stripe takes a time only between the tax date and now. A day whose noon is still to come is not sent; one that Stripe refuses (400) is left out and the recording is sent again. The two requests have keys of their own (`erp-tax-dated-<reference>`, `erp-tax-record-<reference>`), because one key with other parameters is refused; there are never two transactions, because a reference is unique at Stripe.
++- T15US13: a reversal takes no day: `TransactionCreateReversalParams` of the installed `stripe` package has no `posted_at`. A credit note told late counts at Stripe in the month it is told; `docs/RUNBOOK.md` says so. Still true from T15PS06: Stripe forgets a key after about a day, so an answer that was lost before an outage of more than a day ends as a failed job.
++- T15US13: `finance.taxQuotesPerPersonPerDay` (200) beside `finance.taxQuotesPerDay` (2,000), refused as `too_many_person` at `quote`, so that the text can say whose limit it is. It counts by `actor.userId`, so the assistant counts for its user. The workspace's counter is looked at first, so a refusal by it takes nothing of the person's day, but for calls at the same moment.
++- T15US13 (review): a support session acts as a member, so its quotes count for its staff member, not for the member (`staffId` before `userId`), and Settings, Usage names no member for them: they stand in the workspace's number only. A jurisdiction name with a line or paragraph separator (U+2028, U+2029) refuses the answer, as one with a line break does.
++- T15US13: each quote leaves an audit row (`invoicing.document.tax_quote`), because the counters hold no names, and `limits.status` counts today's rows by person for Settings, Usage. So a quote stores who asked; the words "nothing is stored" in the contract's comment and in two cases of `us-tax/calculate.test.ts` follow. `limits.status` has the period `day` and the optional member `people` for it, only where `finance.tax_provider` is on.
++- T15US13: an answer of the provider with a tax above the amount it was taken of, or with rates of more than 100 per cent together on a line, is `answer_mismatch`. The first was posted before, the second ended as an error of the database (`numeric(7,4)`), so a waiting draft would have been tried 48 times.
++- T15US13: marks of direction (`\p{Bidi_Control}`) are taken out of the provider's names before they are stored and before the key of a tax row is made of them: in a name they turn a line of the invoice around, also for a reader of a public link. HTML in a name stays as it is, a text.
++- T15US13: `tenant.tax_provider_accounts` takes any well-formed account id, as T15US04's review found: accepted only while `finance.tax_provider` stays off for live workspaces, until an onboarding ties the account to the workspace (`docs/THREAT_MODEL.md`, UT-2).
++- T15US13: `docs/contracts/configuration.md` stands in the list `protect` of this step in `autobuild/plan.json`, but the last section of its brief orders the bullet in §5.13. The brief is the later one, so the bullet is in, with its CONTRACT line.
++- CONTRACT 2026-12-30 | file: `docs/contracts/configuration.md` | sha256: 78acc00aaa65c06714a4830cbb059a3fcf36981d0b87c018151338238439e131 | clause: configuration.md §5.13, one bullet | reason: T15US13, from the review of T15US12: the list of what `recordTypes` hides from the portal did not name the `internal` fields of permissions.md §3.12, which the code hides; no behaviour changes | review: autobuild/reports/T15US13.review.md
+ - T15U: the plan locks five files for T15US12 no longer (docs/contracts/permissions.md, tools/contract-frozen.json, packages/records/src/model/{index,typed-tables}.ts, typed-tables/invoicing.ts) and one for T15US13 (docs/contracts/configuration.md): their briefs order the changes (T15U-F3, the hidden fields of a portal; §5.13). Everything beside them stays locked; the contract changes have their record lines and independent reviews.
+diff --git a/docs/RUNBOOK.md b/docs/RUNBOOK.md
+index 6ff7abe4f9..8d513f69aa 100644
+--- a/docs/RUNBOOK.md
++++ b/docs/RUNBOOK.md
+@@ -4237,6 +4237,16 @@ Other failures are not outages and are not retried: `invalid_address` (the custo
+ 
+ After changing this section run `node tools/checks/runbook.mjs`; it must pass.
+ 
++**The month at the provider (T15US13).** A posted invoice that is told late, after an outage, still counts at Stripe on the
++day it was posted: the recording names that day. Two cases do not, and nobody can repair them by a call: a day Stripe
++refuses (it is recorded in the month of the call instead), and every credit note (a reversal has no day at Stripe). After an
++outage over the end of a month, compare the month's posted US credit notes with Stripe's report.
++
++**Questions to the tax service (T15US13).** "You have asked the tax service as often as one person may today" is the
++limit `finance.taxQuotesPerPersonPerDay` (200), the one of the whole workspace is `finance.taxQuotesPerDay` (2,000).
++Settings, Usage names who asked how often today; the audit log has a row `invoicing.document.tax_quote` for each. Staff
++raise either limit in the plan or for the workspace. A posting is never counted.
++
+ ## Open the North American region
+ 
+ Closed. Not before track TS6B has landed: without it a release does not migrate a database only the registry knows. (Background jobs, staff jobs and the nightly copy reach such a database since track TS6C; they must be set to it, step 6.) Until then `pnpm regions:set --id na --open true` refuses on a hosted platform database.
+diff --git a/docs/THREAT_MODEL.md b/docs/THREAT_MODEL.md
+index ac73443085..23cb55f3b0 100644
+--- a/docs/THREAT_MODEL.md
++++ b/docs/THREAT_MODEL.md
+@@ -1719,6 +1719,20 @@ What remains:
+ - How a live model behaves is not measured yet; the evaluation runs on scripted answers until the live run
+   (`docs/HUMAN_TODO.md`).
+ 
++## Final build, track T15U: US sales tax on invoices
++
++Added by T15US13, the attack pass over the track. The adapter's own rows are those of track T15P above. Paths are under
++`packages/server/test/` unless they name a package.
++
++| Row | Boundary | Threat | Control | Proof |
++| --- | --- | --- | --- | --- |
++| UT-1 (T15U) | the retry job | a draft that waits is posted days later for a person who left, lost the role or was never allowed; or with more rights than they have; or twice | the wait keeps who asked (a user or a role), never rights; at each attempt the rights are read past the caches, before the question and once more after the answer; a lost right ends the wait `not_allowed`; the command id is claimed by the posting alone | `invoicing/us-tax/retry.test.ts` ("a principal without the right is not posted for", "the principal loses the right", "two runs at once"); `isolation/part-15-us-tax.test.ts` |
++| UT-2 (T15U) | the provider account per company | an admin enters the `acct_...` of another workspace: calculations and transactions then land in an account that is not theirs | **accepted only while `finance.tax_provider` stays off for live workspaces.** The id is judged by its form alone; saying "taken" would tell one workspace about another. An onboarding must tie the account to the workspace before the key is granted. Until then: the grant `customize`, an audit row with both values, no answer of one account shown to another workspace | `finance/tax-provider.test.ts`; `invoicing/us-tax/harden.test.ts` ("the account of the company") |
++| UT-3 (T15U) | a wrong answer of the provider | a negative, huge or endless tax, a tax above what it is taken of, rates of more than 100 per cent together, other lines or totals become an invoice | the answer must be that of the lines asked and add up; no tax above its taxed amount, no rate above 100 alone or together; else `answer_mismatch`: nothing is posted, no number is taken, a waiting draft ends failed. A plausible but wrong tax cannot be seen here | `invoicing/us-tax/harden.test.ts` ("a wrong answer of the provider"), `invoicing/us-tax/rules/answer.test.ts` |
++| UT-4 (T15U) | a late answer, or none | an outage of days, a slow answer or a worker that dies posts twice, guesses a tax, loses a draft, or puts the tax into another month at the provider than in the books | no lock is held during the question; the draft is judged again under the lock; it waits, with a doubled delay, at most 14 days; the recording names the day of the posting, and a day the provider refuses is left out, never the recording. A reversal has no such day at the provider: told late, it counts in the month it is told | `invoicing/us-tax/retry.test.ts`, `invoicing/us-tax/record.test.ts` ("the day a document was posted"), `adapters/tax-provider-stripe.test.ts` ("the day a recording names") |
++| UT-5 (T15U) | one workspace or one person beside the others | thousands of waiting drafts keep the job from other workspaces; one person uses up the paid questions of a day | a run is of one workspace, at most 100 attempts and no new one after 15 seconds; at most `finance.taxQuotesPerDay` (2,000) questions per workspace and `finance.taxQuotesPerPersonPerDay` (200) per person and UTC day; each leaves an audit row, and Settings, Usage names who asked how often | `invoicing/us-tax/harden.test.ts` ("many"), `invoicing/us-tax/calculate.test.ts` ("the cap of the day") |
++| UT-6 (T15U) | logs, audit rows, events | an address, a name, the account or the provider's own words leave through an error or an event | codes only: an unknown text of the provider never leaves the engine, a fault of an attempt is named by its class alone | `invoicing/us-tax/harden.test.ts` ("what is written about all of it") |
++
+ ## Final build, track T15K: tax setup and VAT checks
+ 
+ Added by T15KS08 (design `docs/design/part-15.md`, R1, D13 and 4.5). What is new: three tenant
+@@ -2064,6 +2078,7 @@ are under `packages/`.
+ | PL-13 (T20D) | exhaustion | a flood of wrong tokens, forged `x-forwarded-for`, many /64 networks or heavy lists take the portal, the members or another tenant down | `rate.links` by address (a /64 for IPv6; the address the trusted proxy wrote), `rate.linksTenant` for all, `rate.perLink` for one, all three always enforced, and a limit of 0 refuses every link request; the tenant's own `db.concurrent`; a malformed token costs no query | `link-attacks.test.ts` (attack 8, two cases), `server/test/portal/link-rate.test.ts` (attack 8: a limit of 0, and the floods), `portal-links.test.ts` (attack 8: 1,000 links listed) |
+ | PL-14 (T20D) | tenant B | a token of A opens on B's address, or B's members see, count or end A's links | the lookup names the host's tenant and runs under row-level security; a tenant of another region is refused by the host stage (TS7B) | `isolation/portal.test.ts` ("A's link token on B's portal host is NOT_FOUND", "A's owner lists and counts A's links only…"), `link-attacks.test.ts` (attack 7: a portal name of its own), `links.test.ts` ("a link of a tenant another region serves is answered as an unknown host, before its row is read") |
+ | PL-15 (T20D) | what narrows a block | the list leaves out the part that narrows a block or a tab and keeps the rest: the saved view of a list or a figure, the feature of a tab, the condition of a field, the first value a filter compares with; a stranger sees more rows, a larger total or a hidden tab (still within the link's policy, PL-4) | what no list names takes along what holds it; a block that names a view goes; a tab's feature is judged on the server on each request; what reads a variable without its first value goes, and a form shows no field whose condition is not told | `config/test/link-config.test.ts`, `blocks/test/link-config.test.ts`, `links-data.test.ts` ("what narrows a block a link is not told of") |
++| PL-16 (T15U) | the names of the tax provider | a jurisdiction name with HTML, a line break or marks of direction, written by the provider or anything in its place, runs in the page of a reader without a sign-in or turns a line of the invoice around | the name is stored as a text of at most 500 characters, without marks of direction, and one with a control character or a line break refuses the answer; the link answers it as JSON and the page draws it as text (no code of the pages sets HTML from data); the fields between the company and the provider are not in the answer | `server/test/invoicing/us-tax/harden.test.ts` ("HTML and marks of direction"), `server/test/isolation/part-15-us-tax.test.ts` (case 10) |
+ 
+ Residual risks of public links, accepted:
+ 
+diff --git a/docs/contracts/configuration.md b/docs/contracts/configuration.md
+index a5a3bffffb..c752ffd628 100644
+--- a/docs/contracts/configuration.md
++++ b/docs/contracts/configuration.md
+@@ -132,6 +132,7 @@ An issue is `ConfigIssue = { path, code, message? }`; tests and callers rely on
+   - `roles` lists the held roles only (each with `audience: 'portal'`): the names of the tenant's other roles are not told, but the key and the name of a held one are;
+   - `dataSources` (§5.12) is absent, whatever a data source's `roles` name: the portal has no call that gives its rows;
+   - in `recordTypes` a stored computed field made of records the held roles are not known to read is hidden, with every field that reads it (permissions.md §3.10, "In the portal"), so by §5.9 and §5.11 no page and no view names it;
++  - in `recordTypes` a field on a column that its typed table declares `internal` (permissions.md §3.12) is hidden, with every field that reads it, whatever a role says, so by §5.9 and §5.11 no page and no view names it;
+   - `recordTypes` holds nothing of what the office wrote for itself. `computed` of a field is `{ formula: '', stored? }`: the empty text says that the server gives the value. The `check` of an entry of `rules` is the empty text; its `id`, its `message` and a visible `fieldId` stay, and the server checks the rule. A field has no `defaultValue` (the server applies it at a create) and no `tags`. In `access` every conditional rule is `{ allow: true, opaque: true }`: its `when` may hold ids or names of other customers. `showWhen` stays, since a form is drawn with it; it reads only fields the role sees (§5.8), but whoever writes one should know that the customer can read its text. So does `autoNumber`, whose pattern every number shows. The formulas in the settings of a page and the filter of a view stay as they are: the page or view names a portal role, so it was written for the portal. No default being told, a form of the portal asks for a required field that has one.
+ 
+   Everything else is as for a member. Views are left out like pages because a view tells its name, its record type and its filter values, and a tenant built it for its members. Two effects follow. A block of a portal page that names a view without a portal role finds no view of that id in `views`. And a page, an item or a view that gets a portal role so that the portal shows it has `roles` from then on, so members see it only when a role of theirs is named too. The default audience, `members`, gives for a stack without a portal role exactly what `resolveConfig` gave before roles had an audience.
+diff --git a/packages/api-contract/src/contract/invoicing.ts b/packages/api-contract/src/contract/invoicing.ts
+index 52e41786e6..1b18ba5c4a 100644
+--- a/packages/api-contract/src/contract/invoicing.ts
++++ b/packages/api-contract/src/contract/invoicing.ts
+@@ -36,10 +36,11 @@ export const invoicing = {
+       .output(invoicingCalculationSchema),
+     /**
+      * The same figures with the tax of the company's tax provider, asked once per call for a draft;
+-     * nothing is stored. Each question costs money, so this is no read: it needs the action `update`
++     * nothing is stored but who asked, in the audit log. Each question costs money, so this is no read: it needs the action `update`
+      * or `post` on the invoice and the sight of all its lines (else `FORBIDDEN`), and `VALIDATION`
+-     * `too_many` at `quote` says that the questions of the UTC day are used up
+-     * (`finance.taxQuotesPerDay`). When the provider does not answer, the draft stays `taxPending`
++     * `too_many` at `quote` says that the workspace's questions of the UTC day are used up
++     * (`finance.taxQuotesPerDay`), `too_many_person` that the caller's own are
++     * (`finance.taxQuotesPerPersonPerDay`). When the provider does not answer, the draft stays `taxPending`
+      * with the issue `provider_unavailable`, and nothing waits. For every other document it answers
+      * what `calculate` does.
+      */
+diff --git a/packages/api-contract/src/contract/limits.ts b/packages/api-contract/src/contract/limits.ts
+index 9004903f08..7c25dd673e 100644
+--- a/packages/api-contract/src/contract/limits.ts
++++ b/packages/api-contract/src/contract/limits.ts
+@@ -1,7 +1,8 @@
+ // `limits`: how close the workspace is to each fair-use limit (docs/design/part-06.md 4.2). After
+ // the quotas come the two ceilings of the customer portal, each with period `now`: `portal.users`
+ // (the tenant's portal users, whatever their status) and `portal.links` (its public links that are
+-// neither expired nor revoked).
++// neither expired nor revoked). A workspace with the tax provider switched on has one more, `day`:
++// `finance.taxQuotesPerDay`, the questions to the tax service since midnight UTC, with who asked.
+ import { z } from 'zod';
+ import { procedure } from '../meta.ts';
+ 
+@@ -16,9 +17,14 @@ export const limitsStatusSchema = z.object({
+       used: z.number().nullable(),
+       /** The limit; `null` when the quota has no value. */
+       limit: z.number().nullable(),
+-      period: z.enum(['minute', 'now', 'month']),
++      period: z.enum(['minute', 'now', 'day', 'month']),
+       /** Use above the limit is billed instead of refused; only `ai.tokens_month` can be true. */
+       billedBeyond: z.boolean(),
++      /** Who used it, the most first, at most 10; a null name is one who is no member any more. */
++      people: z
++        .array(z.object({ name: z.string().nullable(), used: z.number() }))
++        .max(10)
++        .optional(),
+     }),
+   ),
+ });
+diff --git a/packages/blocks/src/hooks.ts b/packages/blocks/src/hooks.ts
+index 24fe9b8d10..26e1029ef2 100644
+--- a/packages/blocks/src/hooks.ts
++++ b/packages/blocks/src/hooks.ts
+@@ -832,7 +832,7 @@ export interface InvoicingRuntime {
+   /**
+    * The figures of a draft with the tax of its tax provider, asked now. Every call costs money and
+    * counts against the workspace's day (`VALIDATION`, `too_many` at `quote`:
+-   * `invoicing:quote.too_many`), so call it only when the person asks, never from an effect. A call
++   * `invoicing:quote.too_many`, and `too_many_person` for the person's own), so call it only when the person asks, never from an effect. A call
+    * while one for the same draft is under way gives that one's answer; nothing is repeated by itself
+    * or kept: the screen holds the answer and drops it when the draft changes, also one that was under way
+    * then, which is of the draft before the change: ask again only after it. Still `taxPending` when
+diff --git a/packages/config/src/index.ts b/packages/config/src/index.ts
+index 3c1c6cafa3..b79082d95a 100644
+--- a/packages/config/src/index.ts
++++ b/packages/config/src/index.ts
+@@ -106,7 +106,12 @@ export {
+   type RoleSource,
+   roleDefChanged,
+ } from './role-compare.ts';
+-export { TAX_QUOTES_PER_DAY, taxQuotesPerDayOf } from './tax-limits.ts';
++export {
++  TAX_QUOTES_PER_DAY,
++  TAX_QUOTES_PER_PERSON_DAY,
++  taxQuotesPerDayOf,
++  taxQuotesPerPersonDayOf,
++} from './tax-limits.ts';
+ export { TRIAL_DEFAULTS, withTrialGuards } from './trial-defaults.ts';
+ export { VOICE_USER_DAY_SECONDS, voiceDaySecondsOf } from './voice-limits.ts';
+ export {
+diff --git a/packages/config/src/tax-limits.ts b/packages/config/src/tax-limits.ts
+index 113c2c36dd..ffa3b54507 100644
+--- a/packages/config/src/tax-limits.ts
++++ b/packages/config/src/tax-limits.ts
+@@ -1,13 +1,28 @@
+ // The most often a workspace may ask a tax provider for the tax of a draft (T15US11, Q15.137): each
+-// question costs money. Postings and their retries are not counted. Browser-safe, for the staff pages.
++// question costs money. And the most often one person may, so that nobody uses up the day of the
++// others. Postings and their retries are not counted. Browser-safe, for the staff pages.
+ 
+ /** The limit key of a tenant, per UTC day, and what holds where neither plan nor override sets it. */
+ export const TAX_QUOTES_PER_DAY = { key: 'finance.taxQuotesPerDay', default: 2_000 } as const;
+ 
+-/** The quotes a tenant may ask for on one day; 0 allows none, a value that is no limit is the default. */
+-export function taxQuotesPerDayOf(limits: Readonly<Record<string, unknown>>): number {
+-  const value = limits[TAX_QUOTES_PER_DAY.key];
++/** The same of one person. */
++export const TAX_QUOTES_PER_PERSON_DAY = {
++  key: 'finance.taxQuotesPerPersonPerDay',
++  default: 200,
++} as const;
++
++type Limits = Readonly<Record<string, unknown>>;
++
++function limitOf(limits: Limits, { key, default: fallback }: { key: string; default: number }) {
++  const value = limits[key];
+   return typeof value === 'number' && Number.isFinite(value) && value >= 0
+     ? Math.min(Math.floor(value), Number.MAX_SAFE_INTEGER)
+-    : TAX_QUOTES_PER_DAY.default;
++    : fallback;
+ }
++
++/** The quotes a tenant may ask for on one day; 0 allows none, a value that is no limit is the default. */
++export const taxQuotesPerDayOf = (limits: Limits): number => limitOf(limits, TAX_QUOTES_PER_DAY);
++
++/** The quotes one person may ask for on one day; read like the tenant's. */
++export const taxQuotesPerPersonDayOf = (limits: Limits): number =>
++  limitOf(limits, TAX_QUOTES_PER_PERSON_DAY);
+diff --git a/packages/config/test/tax-limits.test.ts b/packages/config/test/tax-limits.test.ts
+index 9f3f73b85c..69c329cda2 100644
+--- a/packages/config/test/tax-limits.test.ts
++++ b/packages/config/test/tax-limits.test.ts
+@@ -1,5 +1,10 @@
+ import { describe, expect, it } from 'vitest';
+-import { TAX_QUOTES_PER_DAY, taxQuotesPerDayOf } from '../src/index.ts';
++import {
++  TAX_QUOTES_PER_DAY,
++  TAX_QUOTES_PER_PERSON_DAY,
++  taxQuotesPerDayOf,
++  taxQuotesPerPersonDayOf,
++} from '../src/index.ts';
+ 
+ const KEY = 'finance.taxQuotesPerDay';
+ 
+@@ -18,3 +23,19 @@ describe('the tax quotes a workspace may ask for on one day', () => {
+     expect(taxQuotesPerDayOf({ [KEY]: 1e300 })).toBe(Number.MAX_SAFE_INTEGER);
+   });
+ });
++
++describe('the tax quotes one person may ask for on one day', () => {
++  it('are 200 where nothing usable is set, well under those of the workspace, and read like them', () => {
++    const { key } = TAX_QUOTES_PER_PERSON_DAY;
++    expect(TAX_QUOTES_PER_PERSON_DAY).toEqual({
++      key: 'finance.taxQuotesPerPersonPerDay',
++      default: 200,
++    });
++    for (const value of [undefined, -1, Number.NaN, '5']) {
++      expect(taxQuotesPerPersonDayOf({ [key]: value }), String(value)).toBe(200);
++    }
++    // The limit of the workspace is not the person's.
++    expect(taxQuotesPerPersonDayOf({ [KEY]: 7 })).toBe(200);
++    expect([0, 3.9].map((value) => taxQuotesPerPersonDayOf({ [key]: value }))).toEqual([0, 3]);
++  });
++});
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 36172c2859..448e741105 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -3978,6 +3978,7 @@
+       "config_navDepth": "⟦Ļéṽéļš öƒ ţĥé ñáṽíĝáţíöñ⟧",
+       "roles_perUser": "⟦Ŕöļéš þéŕ üšéŕ⟧",
+       "finance_taxQuotesPerDay": "⟦Ɋüéšţíöñš ţö ţĥé ţáẋ šéŕṽíçé ƒöŕ ðŕáƒţš þéŕ ðáý⟧",
++      "finance_taxQuotesPerPersonPerDay": "⟦Ɋüéšţíöñš ţö ţĥé ţáẋ šéŕṽíçé ƒöŕ ðŕáƒţš þéŕ þéŕšöñ áñð ðáý⟧",
+       "workflows_runsPerMonth": "⟦Ŵöŕķƒļöŵ ŕüñš þéŕ ɱöñţĥ⟧",
+       "workflows_callsPerMonth": "⟦Çöññéçţöŕ çáļļš öƒ ŵöŕķƒļöŵš þéŕ ɱöñţĥ⟧",
+       "workflows_emailsPerDay": "⟦Éɱáíļš öƒ ŵöŕķƒļöŵš þéŕ ðáý⟧",
+@@ -5722,6 +5723,7 @@
+       "enforce": {
+         "minute": "⟦Ŵĥáţ ĝöéš ƀéýöñð íš ŕéƒüšéð üñţíļ ţĥé ñéẋţ ɱíñüţé.⟧",
+         "now": "⟦Ŵĥáţ ĝöéš ƀéýöñð íš ŕéƒüšéð üñţíļ ýöü áŕé ƀéļöŵ ţĥé ļíɱíţ áĝáíñ.⟧",
++        "day": "⟦Ŵĥáţ ĝöéš ƀéýöñð íš ŕéƒüšéð üñţíļ ţöɱöŕŕöŵ.⟧",
+         "month": "⟦Ŵĥáţ ĝöéš ƀéýöñð íš ŕéƒüšéð üñţíļ ñéẋţ ɱöñţĥ.⟧"
+       },
+       "allowances": "⟦Åļļöŵáñçéš⟧",
+@@ -5737,7 +5739,10 @@
+       "notMeasured": "⟦Ñöţ ɱéášüŕéð ýéţ⟧",
+       "notMeasuredOf": "⟦Ñöţ ɱéášüŕéð ýéţ, {{limit}} áļļöŵéð⟧",
+       "periodNow": "⟦Ŕíĝĥţ ñöŵ⟧",
++      "periodDay": "⟦Ţöðáý⟧",
+       "periodMonth": "⟦Ţĥíš ɱöñţĥ⟧",
++      "people": "⟦Ûšéð ţöðáý ƀý⟧",
++      "formerPerson": "⟦Šöɱéöñé ŵĥö ĥáš ļéƒţ⟧",
+       "noteEnforced": "⟦{{period}}. {{rule}}⟧",
+       "speed": "⟦Šþééð ļíɱíţš⟧",
+       "limit": "⟦Ļíɱíţ⟧",
+@@ -5779,6 +5784,9 @@
+       "portal": {
+         "users": "⟦Þöŕţáļ üšéŕš⟧",
+         "links": "⟦Þüƀļíç ļíñķš⟧"
++      },
++      "finance": {
++        "taxQuotesPerDay": "⟦Ɋüéšţíöñš ţö ţĥé ţáẋ šéŕṽíçé⟧"
+       }
+     }
+   },
+@@ -6107,6 +6115,7 @@
+       "too_long": "⟦Ţĥíš ţéẋţ íš ţöö ļöñĝ. Šĥöŕţéñ íţ.⟧",
+       "too_many": "⟦Éñţéŕ áţ ɱöšţ ţĥŕéé ƀáñķ áççöüñţš.⟧",
+       "too_many_lines": "⟦Åñ íñṽöíçé çáñ ĥáṽé áţ ɱöšţ 1,000 ļíñéš. Šþļíţ íţ íñţö šéṽéŕáļ íñṽöíçéš.⟧",
++      "too_many_person": "⟦Ýöü ĥáṽé ášķéð ţĥé ţáẋ šéŕṽíçé áš öƒţéñ áš öñé þéŕšöñ ɱáý ţöðáý. Ţŕý áĝáíñ ţöɱöŕŕöŵ.⟧",
+       "too_many_tax_rows": "⟦Ţĥé ţáẋ öƒ ţĥíš íñṽöíçé ĥáš ɱöŕé ţĥáñ 1,000 þáŕţš. Šþļíţ íţ íñţö šéṽéŕáļ íñṽöíçéš.⟧",
+       "too_precise": "⟦Ţĥíš ñüɱƀéŕ ĥáš ţöö ɱáñý ðéçíɱáļš. Éñţéŕ ƒéŵéŕ.⟧",
+       "total_negative": "⟦Ţĥé ţöţáļ öƒ áñ íñṽöíçé çáññöţ ƀé ƀéļöŵ žéŕö. Ûšé á çŕéðíţ ñöţé ţö ĝíṽé ɱöñéý ƀáçķ.⟧",
+@@ -6140,7 +6149,8 @@
+       "us_not_registered": "⟦Ţĥé çöɱþáñý íš ñöţ ŕéĝíšţéŕéð ƒöŕ šáļéš ţáẋ íñ ţĥé šţáţé öƒ ţĥé ƀüýéŕ.⟧"
+     },
+     "quote": {
+-      "too_many": "⟦Ţĥíš ŵöŕķšþáçé ĥáš ášķéð ţĥé ţáẋ šéŕṽíçé áš öƒţéñ áš íţ ɱáý ţöðáý. Ţĥé íñṽöíçé çáñ šţíļļ ƀé þöšţéð. Ţŕý áĝáíñ ţöɱöŕŕöŵ.⟧"
++      "too_many": "⟦Ţĥíš ŵöŕķšþáçé ĥáš ášķéð ţĥé ţáẋ šéŕṽíçé áš öƒţéñ áš íţ ɱáý ţöðáý. Ţĥé íñṽöíçé çáñ šţíļļ ƀé þöšţéð. Ţŕý áĝáíñ ţöɱöŕŕöŵ.⟧",
++      "too_many_person": "⟦Ýöü ĥáṽé ášķéð ţĥé ţáẋ šéŕṽíçé áš öƒţéñ áš öñé þéŕšöñ ɱáý ţöðáý. Ţĥé íñṽöíçé çáñ šţíļļ ƀé þöšţéð. Ţŕý áĝáíñ ţöɱöŕŕöŵ.⟧"
+     },
+     "payment": {
+       "maybeEarlier": "⟦Ţĥé ƒíŕšţ ţŕý ţö ŕéçöŕð ţĥíš þáýɱéñţ ĝöţ ñö áñšŵéŕ. Íţ ɱáý ĥáṽé ƀééñ ŕéçöŕðéð ţĥéñ, šö íţ íš ŕéçöŕðéð öñçé, ñöţ ţŵíçé. Ļööķ áţ ţĥé ļíšţ öƒ þáýɱéñţš. Ţö ŕéçöŕð á šéçöñð þáýɱéñţ ļíķé íţ, éñţéŕ íţ áĝáíñ.⟧"
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index fcae44ca0d..6f134afb73 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -3978,6 +3978,7 @@
+       "config_navDepth": "Levels of the navigation",
+       "roles_perUser": "Roles per user",
+       "finance_taxQuotesPerDay": "Questions to the tax service for drafts per day",
++      "finance_taxQuotesPerPersonPerDay": "Questions to the tax service for drafts per person and day",
+       "workflows_runsPerMonth": "Workflow runs per month",
+       "workflows_callsPerMonth": "Connector calls of workflows per month",
+       "workflows_emailsPerDay": "Emails of workflows per day",
+@@ -5722,6 +5723,7 @@
+       "enforce": {
+         "minute": "What goes beyond is refused until the next minute.",
+         "now": "What goes beyond is refused until you are below the limit again.",
++        "day": "What goes beyond is refused until tomorrow.",
+         "month": "What goes beyond is refused until next month."
+       },
+       "allowances": "Allowances",
+@@ -5737,7 +5739,10 @@
+       "notMeasured": "Not measured yet",
+       "notMeasuredOf": "Not measured yet, {{limit}} allowed",
+       "periodNow": "Right now",
++      "periodDay": "Today",
+       "periodMonth": "This month",
++      "people": "Used today by",
++      "formerPerson": "Someone who has left",
+       "noteEnforced": "{{period}}. {{rule}}",
+       "speed": "Speed limits",
+       "limit": "Limit",
+@@ -5779,6 +5784,9 @@
+       "portal": {
+         "users": "Portal users",
+         "links": "Public links"
++      },
++      "finance": {
++        "taxQuotesPerDay": "Questions to the tax service"
+       }
+     }
+   },
+@@ -6107,6 +6115,7 @@
+       "too_long": "This text is too long. Shorten it.",
+       "too_many": "Enter at most three bank accounts.",
+       "too_many_lines": "An invoice can have at most 1,000 lines. Split it into several invoices.",
++      "too_many_person": "You have asked the tax service as often as one person may today. Try again tomorrow.",
+       "too_many_tax_rows": "The tax of this invoice has more than 1,000 parts. Split it into several invoices.",
+       "too_precise": "This number has too many decimals. Enter fewer.",
+       "total_negative": "The total of an invoice cannot be below zero. Use a credit note to give money back.",
+@@ -6140,7 +6149,8 @@
+       "us_not_registered": "The company is not registered for sales tax in the state of the buyer."
+     },
+     "quote": {
+-      "too_many": "This workspace has asked the tax service as often as it may today. The invoice can still be posted. Try again tomorrow."
++      "too_many": "This workspace has asked the tax service as often as it may today. The invoice can still be posted. Try again tomorrow.",
++      "too_many_person": "You have asked the tax service as often as one person may today. The invoice can still be posted. Try again tomorrow."
+     },
+     "payment": {
+       "maybeEarlier": "The first try to record this payment got no answer. It may have been recorded then, so it is recorded once, not twice. Look at the list of payments. To record a second payment like it, enter it again."
+diff --git a/packages/server-admin/test/lifecycle/us-invoice.test.ts b/packages/server-admin/test/lifecycle/us-invoice.test.ts
+new file mode 100644
+index 0000000000..6f333c46c7
+--- /dev/null
++++ b/packages/server-admin/test/lifecycle/us-invoice.test.ts
+@@ -0,0 +1,91 @@
++// A workspace with a posted US invoice is deleted (T15US13): the document stands in the retained files
++// with the reference of the provider's calculation and the row of each jurisdiction, as it was posted
++// by the real posting. What the files are and how they are written is `documents.test.ts`.
++import { newId } from '@erp/db/id';
++import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
++import { afterAll, describe, expect, it, vi } from 'vitest';
++import { storedInvoice, storedRows } from '../../../server/test/invoicing/support.ts';
++import {
++  ACCOUNT,
++  ADDRESS,
++  postUs,
++  usWorkspace,
++} from '../../../server/test/invoicing/us-tax/support.ts';
++import '../../src/index.ts';
++import { createDeleteRunner } from '../../src/lifecycle/delete.ts';
++import { createOperation } from '../../src/lifecycle/operations.ts';
++import {
++  quietly,
++  registered,
++  retainedLines,
++  runToEnd,
++  setStatus,
++  stubStores,
++} from './delete-support.ts';
++
++const envBefore = vi.hoisted(() => {
++  vi.resetModules();
++  return { ...process.env };
++});
++afterAll(async () => {
++  vi.unstubAllEnvs();
++  restoreProcessEnv(envBefore);
++  await closeConnections();
++  vi.resetModules();
++});
++
++describe('the deletion of a workspace with a posted US invoice', () => {
++  it('keeps the invoice with its calculation and its rows per jurisdiction', async () => {
++    stubStores();
++    const us = await usWorkspace();
++    const { tenantId } = us.w.ws;
++    try {
++      const { id } = await us.draft(ADDRESS.CA);
++      expect((await postUs(us.admin, { id })).refused).toBeNull();
++      const [invoice, taxes] = [
++        await storedInvoice(tenantId, id),
++        await storedRows(tenantId, 'rt_invoice_tax', id),
++      ];
++      expect(taxes).toHaveLength(3);
++      await setStatus(tenantId, 'closed');
++      const operation = await createOperation(tenantId, 'delete', { requestedBy: newId() });
++      const runner = createDeleteRunner({ cancelSubscriptions: false });
++      const { state } = await quietly(() => runToEnd(operation.id, { runner }));
++      expect(state).toBe('done');
++      const files = (await registered(tenantId)).filter((file) => file.kind === 'documents');
++      expect(files).toHaveLength(1);
++      const [, ...documents] = await retainedLines(files[0]?.object_key as string);
++      expect(documents).toHaveLength(1);
++      const [kept] = documents as {
++        document: Record<string, unknown>;
++        children: Record<string, Record<string, unknown>[]>;
++      }[];
++      expect(kept?.document).toMatchObject({
++        id,
++        number: invoice.number,
++        tax_total: 775,
++        tax_calculation_ref: expect.stringMatching(/^taxcalc_fake_/),
++        tax_account_ref: ACCOUNT,
++        buyer_region: 'CA',
++      });
++      expect(kept?.document.tax_calculation_ref).toBe(invoice.tax_calculation_ref);
++      const facts = (row: Record<string, unknown>) => [
++        row.line_id,
++        row.jurisdiction_level,
++        row.jurisdiction_region,
++        row.jurisdiction_name,
++        Number(row.rate),
++        Number(row.taxable),
++        Number(row.tax),
++        row.taxability_reason,
++      ];
++      const sorted = (rows: Record<string, unknown>[]) =>
++        rows.map(facts).sort((a, b) => String(a).localeCompare(String(b)));
++      const rows = kept?.children.rt_invoice_tax ?? [];
++      expect(sorted(rows)).toEqual(sorted(taxes));
++      expect(rows.map((row) => row.jurisdiction_level).sort()).toEqual(['city', 'county', 'state']);
++    } finally {
++      await us.close();
++    }
++  }, 180_000);
++});
+diff --git a/packages/server/src/adapters/index.ts b/packages/server/src/adapters/index.ts
+index 6689d5e0b0..bdf081c0f0 100644
+--- a/packages/server/src/adapters/index.ts
++++ b/packages/server/src/adapters/index.ts
+@@ -200,6 +200,7 @@ export {
+   encodeTaxRecord,
+   encodeTaxReversal,
+   STRIPE_TAX_API_VERSION,
++  STRIPE_TAX_DATED_KEY_PREFIX,
+   STRIPE_TAX_HOST,
+   STRIPE_TAX_RECORD_KEY_PREFIX,
+   STRIPE_TAX_REVERSE_KEY_PREFIX,
+diff --git a/packages/server/src/adapters/tax-provider-fake.ts b/packages/server/src/adapters/tax-provider-fake.ts
+index e06a908817..60da2362bb 100644
+--- a/packages/server/src/adapters/tax-provider-fake.ts
++++ b/packages/server/src/adapters/tax-provider-fake.ts
+@@ -36,6 +36,7 @@ import {
+   type TaxProviderFailure,
+   type TaxTransactionAnswer,
+   taxAccountProblem,
++  taxPostedOn,
+   taxRecordProblem,
+   taxRequestProblem,
+   taxReverseProblem,
+@@ -136,12 +137,20 @@ function collectedState(account: string, country: string, region: string): Fixtu
+ // ---------- the store ----------
+ 
+ type StoredLine = { reference: string; amount: number; tax: number };
+-type StoredCalculation = { id: string; expiresAt: string; lines: StoredLine[] };
++type StoredCalculation = {
++  id: string;
++  expiresAt: string;
++  /** Absent in a store written before a recording had a day. */
++  taxDate?: string;
++  lines: StoredLine[];
++};
+ type StoredRecord = {
+   id: string;
+   kind: 'record';
+   reference: string;
+   calculationId: string;
++  /** The day whose period it counts in: the one asked for when Stripe would take it, else today. */
++  postedOn: string;
+   lines: StoredLine[];
+ };
+ type StoredReversal = {
+@@ -151,6 +160,8 @@ type StoredReversal = {
+   original: string;
+   /** The requested lines as given, `null` for a full reversal: what a repeat must match. */
+   requested: { reference: string; amount: number }[] | null;
++  /** Always the day of the call, as at Stripe. */
++  postedOn: string;
+   lines: StoredLine[];
+ };
+ type StoredTransaction = StoredRecord | StoredReversal;
+@@ -341,6 +352,8 @@ function calculateLines(
+   return { lines, total };
+ }
+ 
++const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
++
+ /** Days from the UTC day of `now` to `taxDate` (a checked YYYY-MM-DD). */
+ function daysFromToday(taxDate: string, now: Date): number {
+   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+@@ -452,6 +465,7 @@ export function fakeTaxProvider(opts?: {
+         const stored: StoredCalculation = {
+           id,
+           expiresAt,
++          taxDate: req.taxDate,
+           lines: req.lines.map((line, i) => ({
+             reference: line.reference,
+             amount: line.amount,
+@@ -484,11 +498,15 @@ export function fakeTaxProvider(opts?: {
+         if (now().getTime() > Date.parse(calc.expiresAt)) {
+           return failure('rejected', 'calculation_expired: the calculation has expired');
+         }
++        const today = dayOf(now());
++        const day = taxPostedOn(r);
++        const taken = day !== null && day >= (calc.taxDate ?? day) && day <= today;
+         const tx: StoredRecord = {
+           id: `tax_fake_${hex()}`,
+           kind: 'record',
+           reference: r.reference,
+           calculationId: calc.id,
++          postedOn: taken ? day : today,
+           lines: calc.lines,
+         };
+         return commit(accountDir, tx, sameAs);
+@@ -557,6 +575,7 @@ export function fakeTaxProvider(opts?: {
+           reference: r.reference,
+           original: original.id,
+           requested,
++          postedOn: dayOf(now()),
+           lines,
+         };
+         return commit(accountDir, tx, sameAs);
+diff --git a/packages/server/src/adapters/tax-provider-stripe.ts b/packages/server/src/adapters/tax-provider-stripe.ts
+index 357543f1b0..b300362986 100644
+--- a/packages/server/src/adapters/tax-provider-stripe.ts
++++ b/packages/server/src/adapters/tax-provider-stripe.ts
+@@ -11,6 +11,12 @@
+ // `erp-tax-reverse-<reference>`, so a retry after a crash gets Stripe's first answer again and never
+ // records twice; the same key with other parameters is `rejected` (`reference_reused`), as on the fake.
+ //
++// A recording with a day (`postedOn`) goes out with `posted_at` first, under a key of its own
++// (`erp-tax-dated-<reference>`). Stripe takes a time only between the tax date and now; when it
++// refuses the request (400), it is sent again without the day, under the plain key: recorded in the
++// period of the call rather than not at all. Two keys, because one key with other parameters is
++// refused; and never two transactions, because a reference is unique at Stripe.
++//
+ // The platform's secret key reaches the gate only as the secret `stripe_tax_key` (the request names
+ // `{{secret:stripe_tax_key}}`), the connected account goes only into the `Stripe-Account` header and
+ // the buyer's address only into the form body. Every failure `detail` is a stable word, at most
+@@ -44,8 +50,10 @@ import {
+   type TaxCalcRequest,
+   type TaxProvider,
+   type TaxProviderFailure,
++  type TaxRecordRequest,
+   type TaxTransactionAnswer,
+   taxAccountProblem,
++  taxPostedOn,
+   taxRecordProblem,
+   taxRequestProblem,
+   taxReverseProblem,
+@@ -65,6 +73,8 @@ const BASE = `https://${STRIPE_TAX_HOST}/v1/tax/calculations`;
+ const TRANSACTIONS = `https://${STRIPE_TAX_HOST}/v1/tax/transactions`;
+ /** The prefixes of the `Idempotency-Key` of a record and of a reversal, before our reference. */
+ export const STRIPE_TAX_RECORD_KEY_PREFIX = 'erp-tax-record-';
++/** The prefix of a recording that names its day. */
++export const STRIPE_TAX_DATED_KEY_PREFIX = 'erp-tax-dated-';
+ export const STRIPE_TAX_REVERSE_KEY_PREFIX = 'erp-tax-reverse-';
+ const POLICY: EgressPolicy = {
+   hosts: [STRIPE_TAX_HOST],
+@@ -452,10 +462,13 @@ function keyProblem(apiKey: string): TaxProviderFailure | null {
+ }
+ 
+ /** The form body of `POST /v1/tax/transactions/create_from_calculation`, in a fixed order. */
+-export function encodeTaxRecord(r: { calculationId: string; reference: string }): string {
++export function encodeTaxRecord(r: TaxRecordRequest): string {
+   const form = new URLSearchParams();
+   form.append('calculation', r.calculationId);
+   form.append('reference', r.reference);
++  const day = taxPostedOn(r);
++  // Noon of the day, as `tax_date` is: a document posted on its own tax date is not before it.
++  if (day !== null) form.append('posted_at', String(noonUtc(day)));
+   return form.toString();
+ }
+ 
+@@ -504,6 +517,10 @@ export function encodeTaxReversal(
+   return form.toString();
+ }
+ 
++/** Whether Stripe refused the request itself (400): the day may be why, and it did nothing. */
++const refusedRequest = ({ kind, detail }: TaxProviderFailure): boolean =>
++  kind === 'rejected' && /^(http_400|reference_reused)\b/.test(detail);
++
+ /** The answer of a transaction post: the transaction's `id`, or `unreadable_answer`. */
+ function transactionAnswer(json: unknown): TaxTransactionAnswer {
+   if (!isRecord(json) || typeof json.id !== 'string' || !TRANSACTION_ID.test(json.id)) {
+@@ -582,19 +599,32 @@ async function transactionCurrency(
+ export function stripeTaxProvider(options: StripeTaxOptions): TaxProvider {
+   async function recordTransaction(
+     account: string,
+-    r: { calculationId: string; reference: string },
++    r: TaxRecordRequest,
+   ): Promise<TaxTransactionAnswer> {
+     const problem = taxAccountProblem(account) ?? taxRecordProblem(r);
+     if (problem) return problem;
+     const apiKey = keyOf(options);
+     const keyFailure = keyProblem(apiKey);
+     if (keyFailure) return keyFailure;
+-    const sent = await send(
+-      apiKey,
+-      account,
+-      `${TRANSACTIONS}/create_from_calculation`,
+-      encodeTaxRecord(r),
+-      `${STRIPE_TAX_RECORD_KEY_PREFIX}${r.reference}`,
++    const { calculationId, reference } = r;
++    const record = (body: string, prefix: string) =>
++      send(
++        apiKey,
++        account,
++        `${TRANSACTIONS}/create_from_calculation`,
++        body,
++        `${prefix}${reference}`,
++      );
++    const day = taxPostedOn(r);
++    // A day whose noon is still to come would be refused: without it the call counts today.
++    if (day !== null && noonUtc(day) * 1000 <= Date.now()) {
++      const dated = await record(encodeTaxRecord(r), STRIPE_TAX_DATED_KEY_PREFIX);
++      if (dated.ok) return transactionAnswer(dated.json);
++      if (!refusedRequest(dated)) return dated;
++    }
++    const sent = await record(
++      encodeTaxRecord({ calculationId, reference }),
++      STRIPE_TAX_RECORD_KEY_PREFIX,
+     );
+     return sent.ok ? transactionAnswer(sent.json) : sent;
+   }
+diff --git a/packages/server/src/adapters/tax-provider.ts b/packages/server/src/adapters/tax-provider.ts
+index df79535210..218a023318 100644
+--- a/packages/server/src/adapters/tax-provider.ts
++++ b/packages/server/src/adapters/tax-provider.ts
+@@ -59,13 +59,26 @@ export type TaxCalcAnswer =
+ 
+ export type TaxTransactionAnswer = { ok: true; transactionId: string } | TaxProviderFailure;
+ 
++export interface TaxRecordRequest {
++  calculationId: string;
++  reference: string;
++  /**
++   * The day the document was posted (`YYYY-MM-DD`, in the seller's time zone): the reporting period
++   * the tax belongs to at the provider, however late it is told. A provider's own rule may refuse a
++   * day (before the tax date, or after now); then it is recorded without one, in the period of the
++   * call. A day never stops a recording, so one that is no day is as good as none.
++   */
++  postedOn?: string;
++}
++
+ export interface TaxProvider {
+   provider: 'stripe_tax' | 'fake';
+   calculate(account: string, req: TaxCalcRequest): Promise<TaxCalcAnswer>;
+   recordTransaction(
+     account: string,
+-    r: { calculationId: string; reference: string },
++    r: TaxRecordRequest,
+   ): Promise<{ ok: true; transactionId: string } | TaxProviderFailure>;
++  /** Takes no day: Stripe's reversal has no parameter for it and always counts from the call. */
+   reverseTransaction(
+     account: string,
+     r: {
+@@ -112,6 +125,11 @@ function isRealDate(value: unknown): boolean {
+   return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+ }
+ 
++/** The day a recording asks for, or null when it names none that can be one. */
++export function taxPostedOn({ postedOn }: TaxRecordRequest): string | null {
++  return typeof postedOn === 'string' && isRealDate(postedOn) ? postedOn : null;
++}
++
+ /** `null` when `account` is a connected Stripe account id, else a `rejected` failure. */
+ export function taxAccountProblem(account: unknown): TaxProviderFailure | null {
+   return matches(account, ACCOUNT)
+diff --git a/packages/server/src/invoicing/calculate.ts b/packages/server/src/invoicing/calculate.ts
+index 1703b1f226..b27f8f0684 100644
+--- a/packages/server/src/invoicing/calculate.ts
++++ b/packages/server/src/invoicing/calculate.ts
+@@ -37,6 +37,7 @@ import {
+   type ComputedProviderInvoice,
+   computeProviderInvoice,
+ } from './tax-provider-engine.ts';
++import type { QuotedDocument } from './tax-quotes.ts';
+ import { unstoredIssues } from './unstored.ts';
+ import type { UsTaxRow } from './us-tax/answer.ts';
+ import { jurisdictionTotals, type UsJurisdictionTotal } from './us-tax/totals.ts';
+@@ -278,7 +279,7 @@ async function providerFigures(
+   ctx: InvoicingContext,
+   types: InvoicingTypes,
+   { input, language }: Pick<LoadedInvoice, 'input' | 'language'>,
+-  mode: 'draft' | 'quote',
++  mode: 'draft' | { quoteOf: QuotedDocument },
+   deps: VatDeps,
+ ): Promise<CalculatedInvoice> {
+   const asked = await askTaxProvider(ctx, input, mode, deps);
+@@ -319,9 +320,9 @@ export const calculateInvoice = (
+ 
+ /**
+  * `calculateInvoice`, for which the tax provider of a draft's company is asked, once: the tax and the
+- * total as a posting of now would get them. Nothing is stored. A question costs money, so it is for
++ * total as a posting of now would get them. Nothing is stored but who asked. A question costs money, so it is for
+  * who may change or post the invoice and sees all its lines (else `ForbiddenError`), counts against
+- * the day's cap (`too_many` at `quote`), and is not asked while a value it rests on is not stored. Any
++ * the day's caps (`too_many` or `too_many_person` at `quote`), and is not asked while a value it rests on is not stored. Any
+  * other document is answered as `calculateInvoice` does.
+  */
+ export async function quoteInvoice(
+@@ -407,7 +408,11 @@ async function computedFor(
+       assertJurisdictionsVisible(ctx, types);
+       await assertEveryLine(ctx, types, header.id, lines.length);
+     }
+-    if (unstored.length === 0) return providerFigures(ctx, types, loaded, mode, deps);
++    if (unstored.length === 0) {
++      const asked =
++        mode === 'quote' ? { quoteOf: { typeId: types.invoice.id, id: header.id } } : mode;
++      return providerFigures(ctx, types, loaded, asked, deps);
++    }
+     const figures = await providerFigures(ctx, types, loaded, 'draft', deps);
+     return { ...unknown(figures), taxPending: true };
+   }
+diff --git a/packages/server/src/invoicing/post.ts b/packages/server/src/invoicing/post.ts
+index 0f69b0f8a0..5e58ce2f04 100644
+--- a/packages/server/src/invoicing/post.ts
++++ b/packages/server/src/invoicing/post.ts
+@@ -1956,6 +1956,8 @@ export interface TaxDocument extends TaxRefs {
+   kind: string;
+   status: string;
+   legalEntityId: string | null;
++  /** The day of the posting in the time zone of its company, as the document's own dates are. */
++  postedOn: string | null;
+   /** `documentHash`, to be held against the one of a wait. */
+   contentHash: string;
+   lines: TaxDocumentLine[];
+@@ -1971,6 +1973,20 @@ export interface TaxDocument extends TaxRefs {
+   invoice: (TaxRefs & { id: string; lines: (TaxDocumentLine & { credited: number })[] }) | null;
+ }
+ 
++/**
++ * The day a document was posted, where its company is; null for a draft, and when a workspace has
++ * taken the field of the moment away.
++ */
++async function postedDayOf(
++  tx: TenantReadTx,
++  cells: ReturnType<typeof cellsOf>,
++): Promise<string | null> {
++  const [at, legalEntityId] = [cells.text('posted_at'), cells.text('legal_entity_id')];
++  if (at === null || legalEntityId === null) return null;
++  const entity = await entityIn(tx, legalEntityId);
++  return entity === null ? null : localDay(new Date(at), entity.timeZone);
++}
++
+ /**
+  * The document `id` read as the system, in one read; null when this tenant has no such live one. For
+  * the jobs that follow a posting: nothing of it is shown to a person.
+@@ -2001,8 +2017,9 @@ export async function readTaxDocument(
+   const beside = async (tx: TenantReadTx, header: RecordRow) => {
+     const as = readerAs(ctx);
+     const taxes = await rowsOf(storeOn(tx, as), tax, header.id);
++    const postedOn = await postedDayOf(tx, cellsOf(invoice, header));
+     const source = await creditedInvoice(tx, types, as, header);
+-    if (source === null) return { taxes, invoice: null };
++    if (source === null) return { taxes, postedOn, invoice: null };
+     const taken = new Map<string, number>();
+     for (const note of source.notes) {
+       if (note.id === header.id) continue;
+@@ -2014,6 +2031,7 @@ export async function readTaxDocument(
+     }
+     return {
+       taxes,
++      postedOn,
+       invoice: {
+         id: source.header.id,
+         ...refsOf(source.header),
+@@ -2031,6 +2049,7 @@ export async function readTaxDocument(
+     kind: cells.text('kind') ?? 'invoice',
+     status: cells.text('status') ?? 'draft',
+     legalEntityId: cells.text('legal_entity_id'),
++    postedOn: read.beside.postedOn,
+     ...refsOf(header),
+     contentHash: documentHash(types, { header, lines }),
+     lines: lines.map(lineOf),
+diff --git a/packages/server/src/invoicing/tax-provider-engine.ts b/packages/server/src/invoicing/tax-provider-engine.ts
+index cf2bcc699d..e2ae5b6fe7 100644
+--- a/packages/server/src/invoicing/tax-provider-engine.ts
++++ b/packages/server/src/invoicing/tax-provider-engine.ts
+@@ -32,7 +32,7 @@ import {
+ import type { ProviderCredit, StoredProviderRow } from './rows.ts';
+ import { buyerVatValid } from './tax-context.ts';
+ import { defineTaxEngine, type TaxDocLine } from './tax-engine.ts';
+-import { countTaxQuote } from './tax-quotes.ts';
++import { countTaxQuote, type QuotedDocument } from './tax-quotes.ts';
+ import {
+   assertProviderBalance,
+   balanceProblem,
+@@ -451,16 +451,16 @@ export async function taxProviderOn(tenantId: string): Promise<boolean> {
+ 
+ /**
+  * The tax of an invoice of a provider's company, from the input `loadInvoiceContext` made with the
+- * caller's store. `draft` never asks the provider: a draft with lines for it is `pending`. `quote`
++ * caller's store. `draft` never asks the provider: a draft with lines for it is `pending`. `quoteOf`
+  * and `post` ask once for the whole invoice. It takes connections of its own and may wait for the
+  * provider: call it before a `commitChange`, never inside one. Every issue comes back together,
+- * except the one of a hidden fact, which stands alone: another could tell what is hidden. A `quote`
+- * counts against the day's cap right before the call, and throws `too_many` when that is used up.
++ * except the one of a hidden fact, which stands alone: another could tell what is hidden. A quote
++ * counts against the day's caps right before the call, and throws when one is used up (`countTaxQuote`).
+  */
+ export async function askTaxProvider(
+   ctx: MoneyCallContext,
+   input: InvoiceInput,
+-  mode: 'draft' | 'quote' | 'post',
++  mode: 'draft' | 'post' | { quoteOf: QuotedDocument },
+   deps: VatDeps = {},
+ ): Promise<ProviderTaxResult> {
+   const { legalEntityId, upgraded } = factsOf(input);
+@@ -522,7 +522,9 @@ export async function askTaxProvider(
+     if (account === null) return refused(AT_ENTITY, 'provider_account_missing');
+     const { accountRef } = account;
+     const { currency, taxDate } = asked;
+-    if (mode === 'quote') await countTaxQuote(ctx, deps.now?.() ?? new Date());
++    if (typeof mode === 'object') {
++      await countTaxQuote(ctx, mode.quoteOf, deps.now?.() ?? new Date());
++    }
+     const said = await taxProviderAdapter().calculate(
+       accountRef,
+       taxRequestOf(plan, { currency, taxDate, buyer }),
+diff --git a/packages/server/src/invoicing/tax-quotes.ts b/packages/server/src/invoicing/tax-quotes.ts
+index 6455ff50d5..5ef214ce7c 100644
+--- a/packages/server/src/invoicing/tax-quotes.ts
++++ b/packages/server/src/invoicing/tax-quotes.ts
+@@ -1,18 +1,84 @@
+-// The day's cap on tax quotes (T15US11, Q15.137): a question to the tax provider for a draft costs
+-// money and leaves nothing behind. One counter per tenant and UTC day in the shared daily counters of
+-// `ai-limit.ts`: no table. A posting and its retry never come here. Server only.
+-import { taxQuotesPerDayOf } from '@erp/config';
+-import { ValidationError } from '@erp/db';
++// The day's caps on tax quotes (T15US11 and T15US13, Q15.137): a question to the tax provider for a
++// draft costs money. One counter per tenant and UTC day and one per person, in the shared daily
++// counters of `ai-limit.ts`: no table. A posting and its retry never come here. Each question leaves an
++// audit row with who asked and for which draft, from which `taxQuotesToday` says who asked how often.
++// Server only.
++import { taxQuotesPerDayOf, taxQuotesPerPersonDayOf } from '@erp/config';
++import { AUDIT_LOG_SOURCE, commitChange, type TenantDb, ValidationError } from '@erp/db';
+ import { fillDailyKey } from '../ai-limit.ts';
+ import type { MoneyCallContext } from '../money/entities.ts';
+ 
++export const TAX_QUOTE_ACTION = 'invoicing.document.tax_quote';
++
++/** The draft a question is asked for. */
++export interface QuotedDocument {
++  typeId: string;
++  id: string;
++}
++
++const refused = (code: string) => new ValidationError([{ path: 'quote', code }]);
++
+ /**
+- * Counts one quote, right before the provider is asked; `too_many` at `quote` when the day's are used
+- * up. Exact also when many ask at once, and a refused one is not counted, so a raised limit helps on
+- * the same day.
++ * Counts one quote, right before the provider is asked, and writes down who asks; at `quote`
++ * `too_many` when the workspace's day is used up, `too_many_person` when the caller's is. The
++ * assistant asks as its user, so it counts for them. Exact also when many ask at once, and what the
++ * workspace's day refuses takes nothing of it, so a raised limit helps on the same day; of the
++ * person's own day a refusal can take a place only while others use up the last of the workspace's.
+  */
+-export async function countTaxQuote(ctx: MoneyCallContext, now: Date): Promise<void> {
++export async function countTaxQuote(
++  ctx: MoneyCallContext,
++  { typeId, id }: QuotedDocument,
++  now: Date,
++): Promise<void> {
++  const { userId, staffId } = ctx.actor;
++  const ofAll = `tax-quotes:${ctx.tenant.id}`;
+   const limit = taxQuotesPerDayOf(ctx.limits);
+-  const { added } = await fillDailyKey(`tax-quotes:${ctx.tenant.id}`, limit, 1, now);
+-  if (added === 0) throw new ValidationError([{ path: 'quote', code: 'too_many' }]);
++  // Asked with no room it adds nothing and says what is used.
++  if ((await fillDailyKey(ofAll, 0, 1, now)).used >= limit) throw refused('too_many');
++  // A name of its own, so that no reader of the one takes the other for it. A support session acts as
++  // a member (`userId`) for one of the staff: it is the staff's day, not the member's.
++  const own = `tax-quotes-of:${ctx.tenant.id}:${staffId ?? userId ?? 'nobody'}`;
++  if ((await fillDailyKey(own, taxQuotesPerPersonDayOf(ctx.limits), 1, now)).added === 0) {
++    throw refused('too_many_person');
++  }
++  if ((await fillDailyKey(ofAll, limit, 1, now)).added === 0) throw refused('too_many');
++  await commitChange(ctx.db, {
++    actor: ctx.actor,
++    action: TAX_QUOTE_ACTION,
++    object: { kind: 'record', id },
++    // Judged by the caller, with the sight of every line.
++    authorize: async () => {},
++    validate: async () => {},
++    apply: async () => {},
++    audit: () => ({ typeId, changes: {} }),
++    events: () => [{ topic: 'invoicing.tax.quoted', payload: { typeId, id } }],
++  });
++}
++
++/**
++ * The quotes of the UTC day of `now`, all and by person, the most first; staff count in `used` only,
++ * also where they act as a member.
++ */
++export async function taxQuotesToday(
++  db: TenantDb,
++  now: Date,
++): Promise<{ used: number; people: { userId: string; used: number }[] }> {
++  const rows = await db.read((tx) =>
++    tx.query<{ user_id: string | null; used: number }>(
++      `select case when a.actor_staff_id is null then a.actor_user_id::text end as user_id,
++              count(*)::int as used
++         from ${AUDIT_LOG_SOURCE} a
++        where a.tenant_id = $1::uuid and a.at >= $2::date::timestamp at time zone 'UTC'
++          and a.action = $3
++        group by 1
++        order by used desc, user_id`,
++      [tx.tenantId, now.toISOString().slice(0, 10), TAX_QUOTE_ACTION],
++    ),
++  );
++  return {
++    used: rows.reduce((sum, row) => sum + row.used, 0),
++    people: rows.flatMap(({ user_id: userId, used }) =>
++      userId === null ? [] : [{ userId, used }],
++    ),
++  };
+ }
+diff --git a/packages/server/src/invoicing/tax-transaction.ts b/packages/server/src/invoicing/tax-transaction.ts
+index 6ec4795acf..338e322f90 100644
+--- a/packages/server/src/invoicing/tax-transaction.ts
++++ b/packages/server/src/invoicing/tax-transaction.ts
+@@ -17,6 +17,8 @@ export type TransactionFacts =
+       accountRef: string | null;
+       calculationRef: string | null;
+       transactionRef: string | null;
++      /** The day it was posted, in its company's time zone; null when that is not known. */
++      postedOn: string | null;
+     }
+   | {
+       kind: 'credit_note';
+@@ -110,12 +112,13 @@ export async function followTransaction(
+   if (facts.transactionRef) return { kind: 'done' };
+ 
+   if (facts.kind === 'invoice') {
+-    const { id, accountRef, calculationRef } = facts;
++    const { id, accountRef, calculationRef, postedOn } = facts;
+     if (!calculationRef) return { kind: 'done' };
+     if (!accountRef) return { kind: 'fail', code: 'account_missing' };
+     const answer = await provider.recordTransaction(accountRef, {
+       calculationId: calculationRef,
+       reference: id,
++      ...(postedOn === null ? {} : { postedOn }),
+     });
+     return outcomeOf(answer, times);
+   }
+diff --git a/packages/server/src/invoicing/us-tax/answer.ts b/packages/server/src/invoicing/us-tax/answer.ts
+index 57df8cc58c..38cb5af197 100644
+--- a/packages/server/src/invoicing/us-tax/answer.ts
++++ b/packages/server/src/invoicing/us-tax/answer.ts
+@@ -51,6 +51,9 @@ function millionths(text: string): bigint | null {
+   return BigInt(whole) * 1_000_000n + BigInt(fraction.padEnd(6, '0'));
+ }
+ 
++/** 100 per cent in millionths. */
++const MAX_RATE = 100_000_000n;
++
+ /** Millionths of a percent as a percent text with at most 4 decimals, half up (`numeric(7,4)`). */
+ function storedRate(scaled: bigint): string {
+   const units = roundHalfAway(scaled, 100n);
+@@ -66,11 +69,14 @@ type Entry = Omit<TaxBreakdownEntry, 'name'> & { name: string | null; scaled: bi
+ 
+ /** The most a text field holds, and what none does: a line break, a control character. */
+ const TEXT_MAX = 500;
+-const UNSTORABLE = /\p{Cc}|\p{Cs}/u;
++const UNSTORABLE = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u;
++
++/** Marks that turn the direction of the text around them: in a name they reorder a line of the page. */
++const DIRECTION = /\p{Bidi_Control}/gu;
+ 
+ /**
+- * The texts of an entry as a field stores them: without white space at the ends, an empty one as
+- * null. The key of a row is made of them and read back from the stored row, so both must be the same.
++ * The texts of an entry as a field stores them: without marks of direction and without white space at
++ * the ends, an empty one as null. The key of a row is made of them and read back from the stored row, so both must be the same.
+  * Null when one cannot be stored as it is.
+  */
+ function textsOf({
+@@ -79,7 +85,7 @@ function textsOf({
+   code,
+   reason,
+ }: TaxBreakdownEntry): Pick<Entry, 'region' | 'name' | 'code' | 'reason'> | null {
+-  const stored = (text: string | null) => text?.trim() || null;
++  const stored = (text: string | null) => text?.replace(DIRECTION, '').trim() || null;
+   const texts = {
+     region: stored(region),
+     name: stored(name),
+@@ -104,9 +110,13 @@ function readEntries(line: TaxCalcLine): Entry[] | null {
+     if (texts === null) return null;
+     // Tax without a taxed amount or a rate belongs to no row.
+     if (entry.tax > 0 && (entry.taxable === 0 || scaled === 0n)) return null;
++    // A rate is at most 100, so a tax above what it was taken of is no tax: refused, never charged.
++    if (entry.tax > entry.taxable) return null;
+     sum += entry.tax;
+     entries.push({ ...entry, ...texts, scaled });
+   }
++  // All rates of a line together too: beyond this no column holds them, and none exists.
++  if (entries.reduce((all, { scaled }) => all + scaled, 0n) > MAX_RATE) return null;
+   return sum === line.tax ? entries : null;
+ }
+ 
+diff --git a/packages/server/src/jobs/invoicing-tax-record.ts b/packages/server/src/jobs/invoicing-tax-record.ts
+index 6605dc80d8..bef6453024 100644
+--- a/packages/server/src/jobs/invoicing-tax-record.ts
++++ b/packages/server/src/jobs/invoicing-tax-record.ts
+@@ -86,7 +86,9 @@ function factsOf(document: TaxDocument): TransactionFacts | null {
+     return null;
+   }
+   if (kind !== 'credit_note') {
+-    return { kind: 'invoice', id, accountRef: document.accountRef, calculationRef, transactionRef };
++    // With the day it was posted: told late, it would count in the period of the telling.
++    const { accountRef, postedOn } = document;
++    return { kind: 'invoice', id, accountRef, calculationRef, transactionRef, postedOn };
+   }
+   const credited = held(invoice);
+   return {
+diff --git a/packages/server/src/procedures/limits.ts b/packages/server/src/procedures/limits.ts
+index 412a9ae6d7..5cc472d0bb 100644
+--- a/packages/server/src/procedures/limits.ts
++++ b/packages/server/src/procedures/limits.ts
+@@ -5,14 +5,16 @@
+ // `ai.tokens_month` is billed instead of refused (`billedBeyond`). Nothing of another tenant or
+ // user is read.
+ 
+-import { FAIR_USE, fairUseOf } from '@erp/config';
++import { FAIR_USE, fairUseOf, TAX_QUOTES_PER_DAY, taxQuotesPerDayOf } from '@erp/config';
+ import { tenantWorkInUse } from '@erp/db';
+ import { API_CALLS_MONTH } from '../api-keys/usage.ts';
+ import { billedBeyondOf } from '../billing/beyond.ts';
++import { taxQuotesToday } from '../invoicing/tax-quotes.ts';
+ import { limitsMode } from '../limits/mode.ts';
+ import { AI_TOKENS_MONTH, definedQuotas, quotaLimit, usageNow, usedOf } from '../limits/quota.ts';
+ import { rateKey, rateStore } from '../limits/rate.ts';
+ import { tenantContext } from '../middleware/context.ts';
++import { listPeople } from '../notifications/people.ts';
+ import { registerShellEntries } from '../shell/registry.ts';
+ import { impl } from './base.ts';
+ import { countLiveLinks } from './portal-links.ts';
+@@ -44,8 +46,9 @@ export const limits = {
+       key: string;
+       used: number | null;
+       limit: number | null;
+-      period: 'minute' | 'now' | 'month';
++      period: 'minute' | 'now' | 'day' | 'month';
+       billedBeyond: boolean;
++      people?: { name: string | null; used: number }[];
+     }[] = [
+       {
+         key: 'rate.tenant',
+@@ -102,6 +105,27 @@ export const limits = {
+         billedBeyond: false,
+       },
+     );
++    // Each question costs money, so who may see the members' use sees who asked.
++    if (t.features.includes('finance.tax_provider')) {
++      const { used, people } = await taxQuotesToday(t.db, new Date());
++      const most = people.slice(0, 10);
++      const names = new Map(
++        (await listPeople(t.tenant.id, { ids: most.map(({ userId }) => userId) })).map(
++          ({ id, name }) => [id, name],
++        ),
++      );
++      items.push({
++        key: TAX_QUOTES_PER_DAY.key,
++        used,
++        limit: taxQuotesPerDayOf(t.limits),
++        period: 'day',
++        billedBeyond: false,
++        people: most.map((person) => ({
++          name: names.get(person.userId) ?? null,
++          used: person.used,
++        })),
++      });
++    }
+     return { mode: limitsMode(t.limits), items };
+   }),
+ };
+diff --git a/packages/server/test/adapters/tax-provider-stripe.test.ts b/packages/server/test/adapters/tax-provider-stripe.test.ts
+index f27d6b26b9..9d90376022 100644
+--- a/packages/server/test/adapters/tax-provider-stripe.test.ts
++++ b/packages/server/test/adapters/tax-provider-stripe.test.ts
+@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+ import { type Egress, EgressError, type EgressErrorCode } from '@erp/egress';
++import type Stripe from 'stripe';
+ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { setEgressForTests } from '../../src/adapters/egress.ts';
+ import {
+@@ -884,6 +885,88 @@ describe('the transaction requests', () => {
+   });
+ });
+ 
++describe('the day a recording names', () => {
++  const request = { calculationId: 'taxcalc_1RecCaOneLine0001', reference: 'inv-1001' };
++  const PLAIN = 'calculation=taxcalc_1RecCaOneLine0001&reference=inv-1001';
++  /** Noon UTC of 31 January 2026. */
++  const DATED = `${PLAIN}&posted_at=1769860800`;
++  type Sent = { key: string | undefined; body: string | undefined };
++  /** A gate that answers a call with a day and one without as told, and keeps both. */
++  function gate(
++    dated: { status: number; body: unknown },
++    plain = ok(RECORD_REPEAT) as typeof dated,
++  ) {
++    const sent: Sent[] = [];
++    setEgressForTests({
++      check: () => ({ ok: true, host: STRIPE_TAX_HOST }),
++      request: async ({ headers, body }) => {
++        sent.push({ key: headers?.['idempotency-key'], body: body as string });
++        const answer = String(body).includes('posted_at') ? dated : plain;
++        return {
++          status: answer.status,
++          headers: {},
++          body: new TextEncoder().encode(JSON.stringify(answer.body)),
++        } as unknown as Awaited<ReturnType<Egress['request']>>;
++      },
++    });
++    return sent;
++  }
++  const record = (postedOn: string) =>
++    provider().recordTransaction(ACCOUNT, { ...request, postedOn });
++  const RECORDED = { ok: true, transactionId: RECORD_REPEAT.id };
++
++  it('goes out as posted_at, noon of the day, under a key of its own, the same at each repeat', async () => {
++    const sent = gate(ok(RECORD_REPEAT));
++    expect(await record('2026-01-31')).toEqual(RECORDED);
++    expect(await record('2026-01-31')).toEqual(RECORDED);
++    expect(sent).toEqual(Array(2).fill({ key: 'erp-tax-dated-inv-1001', body: DATED }));
++  });
++
++  it.each([
++    ['before the tax date', { status: 400, body: TAX_DATE_OUT_OF_RANGE }],
++    ['under a key used with another day', { status: 400, body: IDEMPOTENCY_REUSED }],
++  ])('refused %s: recorded without it, under the plain key', async (_name, refused) => {
++    const sent = gate(refused);
++    expect(await record('2026-01-31')).toEqual(RECORDED);
++    expect(sent).toEqual([
++      { key: 'erp-tax-dated-inv-1001', body: DATED },
++      { key: 'erp-tax-record-inv-1001', body: PLAIN },
++    ]);
++  });
++
++  it('no answer to the call with the day is not a refusal of it: nothing goes out without it', async () => {
++    for (const status of [401, 409, 429, 500, 503]) {
++      const sent = gate({ status, body: {} });
++      expect(await record('2026-01-31')).toEqual(failed('unavailable', `http_${status}`));
++      expect(sent).toHaveLength(1);
++    }
++    const sent = gate(ok({ id: 'no transaction' }));
++    expect(await record('2026-01-31')).toEqual(failed('rejected', 'unreadable_answer'));
++    expect(sent).toHaveLength(1);
++  });
++
++  it('refused with and without it is the refusal of the second', async () => {
++    const sent = gate(
++      { status: 400, body: TAX_DATE_OUT_OF_RANGE },
++      { status: 404, body: CALCULATION_MISSING },
++    );
++    expect(await record('2026-01-31')).toMatchObject({
++      ok: false,
++      detail: expect.stringMatching(/^http_404/),
++    });
++    expect(sent).toHaveLength(2);
++  });
++
++  it('a day that is still to come, or none at all, is not sent', async () => {
++    const tomorrow = new Date(Date.now() + 36 * 3_600_000).toISOString().slice(0, 10);
++    for (const day of [tomorrow, '2026-02-30', '31.01.2026', '', '2026-01-31&x=1']) {
++      const sent = gate({ status: 400, body: TAX_DATE_OUT_OF_RANGE });
++      expect(await record(day), day).toEqual(RECORDED);
++      expect(sent, day).toEqual([{ key: 'erp-tax-record-inv-1001', body: PLAIN }]);
++    }
++  });
++});
++
+ describe('the transaction answers', () => {
+   const posts = [
+     ['record', RECORD_KEY, () => recordOne()],
+@@ -1301,6 +1384,11 @@ describe('the vendor shape check (T15PS06)', () => {
+     expect(
+       sortedForm(encodeTaxRecord({ calculationId: INDEPENDENT_ID, reference: 'inv-ind-1' })),
+     ).toEqual(formFields(INDEPENDENT_RECORD_PARAMS));
++    const dated = { ...INDEPENDENT_RECORD_PARAMS, posted_at: 1_769_860_800 };
++    const request = { calculationId: INDEPENDENT_ID, reference: 'inv-ind-1' };
++    expect(sortedForm(encodeTaxRecord({ ...request, postedOn: '2026-01-31' }))).toEqual(
++      formFields(dated satisfies Stripe.Tax.TransactionCreateFromCalculationParams),
++    );
+     const original = new Map([
+       [
+         'ind-line-1',
+diff --git a/packages/server/test/invoicing/us-tax/calculate.test.ts b/packages/server/test/invoicing/us-tax/calculate.test.ts
+index e8150e550d..616b37a3ac 100644
+--- a/packages/server/test/invoicing/us-tax/calculate.test.ts
++++ b/packages/server/test/invoicing/us-tax/calculate.test.ts
+@@ -1,7 +1,7 @@
+ // What a US draft says of its tax (T15US11, Q15.137): `invoicing.recalc` and `calculate` never ask the
+ // provider and say that the tax is pending; `quote` asks it once, for who may change or post the
+-// invoice, within the day's cap, and stores nothing. On real records, with the fake provider.
+-import { TAX_QUOTES_PER_DAY } from '@erp/config';
++// invoice, within the day's caps, and stores only who asked. On real records, with the fake provider.
++import { TAX_QUOTES_PER_DAY, TAX_QUOTES_PER_PERSON_DAY } from '@erp/config';
+ import { type CountryPack, createRegistry, PACKS } from '@erp/country-packs';
+ import { commitChange, type JsonObject } from '@erp/db';
+ import { newId } from '@erp/db/id';
+@@ -10,6 +10,7 @@ import type { RoleDef } from '@erp/permissions';
+ import type { ValuesPatch } from '@erp/records';
+ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+ import type { TaxCalcAnswer } from '../../../src/adapters/tax-provider.ts';
++import { runAction } from '../../../src/assistant/run.ts';
+ import {
+   type CalculatedInvoice,
+   calculateInvoice,
+@@ -18,8 +19,10 @@ import {
+ import type { InvoicingContext } from '../../../src/invoicing/context.ts';
+ import { creditInvoice } from '../../../src/invoicing/credit.ts';
+ import { recalcInvoices } from '../../../src/invoicing/recalc.ts';
++import { taxQuotesToday } from '../../../src/invoicing/tax-quotes.ts';
+ import { usePackRegistryForTests } from '../../../src/packs/registry.ts';
+ import { testApp } from '../../../src/testing.ts';
++import { contextOf } from '../../assistant/support.ts';
+ import { overrideFeatures } from '../../permissions/support.ts';
+ import {
+   adminWithout,
+@@ -37,6 +40,7 @@ import {
+ import { ADDRESS, NOON, postUs, USD, type UsWorkspace, usWorkspace, waitsOf } from './support.ts';
+ 
+ const KEY = TAX_QUOTES_PER_DAY.key;
++const OF_ONE = TAX_QUOTES_PER_PERSON_DAY.key;
+ let us: UsWorkspace;
+ let tenantId = '';
+ 
+@@ -126,6 +130,11 @@ const left = async (id: string) => [
+   await storedRows(tenantId, 'rt_invoice_line', id),
+   await storedRows(tenantId, 'rt_invoice_tax', id),
+ ];
++/** `left` after one question: only who asked is written down, and nothing of the draft. */
++const askedOnce = ([counts, ...rest]: Awaited<ReturnType<typeof left>>) => {
++  const [{ audit, outbox, ...others }] = counts as [Record<'audit' | 'outbox', number>];
++  return [[{ ...others, audit: audit + 1, outbox: outbox + 1 }], ...rest];
++};
+ const taxRows = ({ jurisdictions }: CalculatedInvoice) =>
+   jurisdictions?.map((j) => [j.level, j.region, j.name, j.rate, j.taxable, j.tax].join(' '));
+ 
+@@ -222,13 +231,13 @@ describe('a draft nobody asked the provider for', () => {
+ });
+ 
+ describe('a quote', () => {
+-  it('is one question, stores nothing, and is what the invoice is then posted with', async () => {
++  it('is one question, stores only who asked, and is what the invoice is then posted with', async () => {
+     const { id } = await us.draft(ADDRESS.CA, [{ unit_price: USD(3_333) }, { quantity: 3 }]);
+     await job(id);
+     const before = await left(id);
+     const quote = await quoted(id);
+     expect(asked()).toBe(1);
+-    expect(await left(id)).toEqual(before);
++    expect(await left(id)).toEqual(askedOnce(before));
+     expect(quote).toMatchObject({ netTotal: 33_333, taxPending: false, issues: [] });
+     expect(quote.lines.map((l) => [l.net, l.category, l.rate])).toEqual([
+       [3_333, 'S', '7.75'],
+@@ -299,7 +308,7 @@ describe('a quote', () => {
+       issues: issue('legalEntityId', 'provider_unavailable'),
+     });
+     expect(asked()).toBe(1);
+-    expect(await left(id)).toEqual(before);
++    expect(await left(id)).toEqual(askedOnce(before));
+   });
+ 
+   it('the provider refuses says so, and shows no tax', async () => {
+@@ -434,6 +443,94 @@ describe('the cap of the day', () => {
+     }
+   }, 120_000);
+ 
++  it("one person cannot use up the workspace's: the others still ask, and an admin sees who asked how often", async () => {
++    const own = await usWorkspace();
++    try {
++      own.use();
++      await overrideFeatures(own.w.ws.tenantId, { 'audit.log': true });
++      const { tenantId: ownId, members, host } = own.w.ws;
++      await withConn('migrator', 'platform', (c) =>
++        c.query(
++          `insert into platform.tenant_overrides (tenant_id, limits) values ($1, $2::jsonb)
++           on conflict (tenant_id) do update set limits = platform.tenant_overrides.limits || $2::jsonb`,
++          [ownId, JSON.stringify({ [OF_ONE]: 2, [KEY]: 5 })],
++        ),
++      );
++      const { id } = await own.draft(ADDRESS.CA);
++      const as = (who: 'admin' | 'sales') => testApp().as(members[who].session, host);
++      const ask = async (who: 'admin' | 'sales') => {
++        const said = await as(who).call('invoicing.documents.quote', { id });
++        return said.status === 200 ? 200 : said.data;
++      };
++      const refusedAs = (code: string) => ({
++        code: 'VALIDATION',
++        data: { issues: [{ path: 'quote', code }] },
++      });
++      expect([await ask('admin'), await ask('admin')]).toEqual([200, 200]);
++      expect(await ask('admin')).toMatchObject(refusedAs('too_many_person'));
++      // The assistant asks with its user's session, so it finds the same day used up.
++      const context = await contextOf(members.admin.session, host);
++      const forModel = await runAction(context, 'invoicing.documents.quote', { id }, 'confirmed');
++      expect(forModel).toMatchObject({
++        ok: false,
++        issues: [{ path: 'quote', code: 'too_many_person' }],
++      });
++      expect([await ask('sales'), await ask('sales')]).toEqual([200, 200]);
++      expect(await ask('sales')).toMatchObject(refusedAs('too_many_person'));
++      expect(own.provider.calls).toHaveLength(4);
++      // What a person was refused took nothing of the workspace's day.
++      expect((await counters(ownId)).map(([, n]) => n)).toEqual([4]);
++
++      const status = await as('admin').call('limits.status');
++      const { items } = status.data as { items: { key: string; people?: { used: number }[] }[] };
++      expect(items.at(-1)).toEqual({
++        key: KEY,
++        used: 4,
++        limit: 5,
++        period: 'day',
++        billedBeyond: false,
++        people: [
++          { name: expect.any(String), used: 2 },
++          { name: expect.any(String), used: 2 },
++        ],
++      });
++      const log = await as('admin').call('audit.list', { action: 'invoicing.document.tax_quote' });
++      expect(log.status).toBe(200);
++      const { items: rows } = log.data as { items: { actorUserId: string; objectId: string }[] };
++      expect(rows.map((row) => row.objectId)).toEqual([id, id, id, id]);
++      expect(new Set(rows.map((row) => row.actorUserId))).toEqual(
++        new Set([members.admin.userId, members.sales.userId]),
++      );
++    } finally {
++      await own.close();
++    }
++  }, 120_000);
++
++  it('a support session has the day of its staff, not of the member it acts as; two at once take one place', async () => {
++    const own = await usWorkspace();
++    try {
++      const { id } = await own.draft(ADDRESS.CA);
++      const one = limited({ [OF_ONE]: 1 }, own.admin);
++      const userId = one.actor.userId as string;
++      const support = { ...one, actor: { ...one.actor, staffId: newId() } };
++      const ask = (ctx: typeof one) =>
++        quoteInvoice(ctx, id, deps).then(({ total }) => total, refusal);
++      const refused = issue('quote', 'too_many_person');
++      expect(await ask(support)).toBe(10_775);
++      expect(await ask(support)).toEqual(refused);
++      // The member's own day is whole, and is one place also for two at the same moment.
++      const both = await Promise.all([ask(one), ask(one)]);
++      expect(both).toContain(10_775);
++      expect(both).toContainEqual(refused);
++      expect(await taxQuotesToday(own.w.ws.db, new Date())).toEqual({
++        used: 2,
++        people: [{ userId, used: 1 }],
++      });
++    } finally {
++      await own.close();
++    }
++  }, 120_000);
++
+   it('counts only a call that is made', async () => {
+     const none = limited({ [KEY]: 0 });
+     const free = await us.draft(ADDRESS.OR);
+diff --git a/packages/server/test/invoicing/us-tax/harden.test.ts b/packages/server/test/invoicing/us-tax/harden.test.ts
+new file mode 100644
+index 0000000000..61827c2eb0
+--- /dev/null
++++ b/packages/server/test/invoicing/us-tax/harden.test.ts
+@@ -0,0 +1,477 @@
++// The attacks on US sales tax (T15US13): broken and hostile answers of the provider, what changes while
++// drafts wait, a flood of one workspace beside a quiet one, the edges of days and lines, and that none
++// of it leaves an address, a name, a word of the provider or an account in a log, an audit row or an
++// event. The provider is the fake over a folder of this file's own; the clock is given.
++import { readFileSync } from 'node:fs';
++import { newId } from '@erp/db/id';
++import { resetJobs } from '@erp/jobs/testing';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import type { TaxCalcAnswer } from '../../../src/adapters/tax-provider.ts';
++import { stripeTaxProvider } from '../../../src/adapters/tax-provider-stripe.ts';
++import { providerAccount, setProviderAccount } from '../../../src/finance/tax-provider-accounts.ts';
++import { creditInvoice } from '../../../src/invoicing/credit.ts';
++import { recordTax } from '../../../src/jobs/invoicing-tax-record.ts';
++import { retryTaxWaits } from '../../../src/jobs/invoicing-tax-retry.ts';
++import { setEntityArchived } from '../../../src/money/entities.ts';
++import { overrideFeatures } from '../../permissions/support.ts';
++import { sql, storedInvoice, storedRows } from '../support.ts';
++import {
++  ACCOUNT,
++  ADDRESS,
++  clock,
++  expectStoredBalance,
++  NOON,
++  postUs,
++  USD,
++  type UsWorkspace,
++  usWorkspace,
++  waitsOf,
++} from './support.ts';
++
++const MINUTE = 60_000;
++const DAY = 86_400_000;
++const after = (ms: number, from = NOON): Date => new Date(from.getTime() + ms);
++const DUE = after(5 * MINUTE);
++const DRAFT = { status: 'draft', number: null, tax_total: null };
++
++let us: UsWorkspace;
++let quiet: UsWorkspace;
++let tenantId = '';
++
++/** Everything the process writes to the console during a test. */
++let said: string[] = [];
++beforeAll(async () => {
++  quiet = await usWorkspace();
++  us = await usWorkspace();
++  tenantId = us.w.ws.tenantId;
++}, 120_000);
++beforeEach(() => {
++  us.use();
++  said = [];
++  for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) {
++    vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
++      said.push(args.map((a) => (a instanceof Error ? `${a.stack}` : JSON.stringify(a))).join(' '));
++    });
++  }
++});
++afterEach(async () => {
++  vi.restoreAllMocks();
++  clock.now = NOON;
++  for (const { provider, w } of [quiet, us]) {
++    provider.answer = null;
++    provider.calls.length = 0;
++    await sql(
++      w.ws.tenantId,
++      `update tenant.invoicing_tax_waits set state = 'done' where state = 'waiting' returning id`,
++      [],
++      true,
++    );
++  }
++});
++afterAll(async () => {
++  resetJobs();
++  await quiet.close();
++  await us.close();
++});
++
++const down = async (): Promise<TaxCalcAnswer> => ({
++  ok: false,
++  kind: 'unavailable',
++  detail: 'http_503',
++});
++const invoice = (id: string) => storedInvoice(tenantId, id);
++type Good = Extract<TaxCalcAnswer, { ok: true }>;
++/** The real answer, changed. */
++const changed =
++  (change: (answer: Good) => void) =>
++  async (real: () => Promise<TaxCalcAnswer>): Promise<TaxCalcAnswer> => {
++    const answer = structuredClone(await real());
++    if (!answer.ok) throw new Error(answer.detail);
++    change(answer);
++    return answer;
++  };
++/** The first jurisdiction of the first line, which every sale here has. */
++const firstOf = ({ lines }: Good) => {
++  const line = lines[0];
++  const entry = line?.breakdown[0];
++  if (line === undefined || entry === undefined) throw new Error('the fake taxes a line');
++  return { line, entry };
++};
++/** Another tax of the first jurisdiction, with every sum in step, so that only the figure is wrong. */
++const taxOf = (tax: number) => (answer: Good) => {
++  const { line, entry } = firstOf(answer);
++  const more = tax - entry.tax;
++  entry.tax = tax;
++  line.tax += more;
++  answer.totalTax += more;
++};
++
++/** A draft whose posting was asked while the provider was down. */
++async function waiting(of = us, header = {}, at = NOON) {
++  const { id, customer } = await of.draft(ADDRESS.CA, [{}], header);
++  of.provider.answer = down;
++  const { refused } = await postUs(of.admin, { id }, { now: () => at });
++  expect(refused).toMatchObject({ status: 'waiting_tax_provider' });
++  of.provider.answer = null;
++  of.provider.calls.length = 0;
++  return { id, customer };
++}
++const run = async (at = DUE, of = us) => {
++  const { db, tenantId: tenant } = of.w.ws;
++  const { signal } = new AbortController();
++  return retryTaxWaits({ db, tenantId: tenant, signal }, { adapter: null, now: () => at }).then(
++    (result) => ({ result }),
++    (error: unknown) => ({ error }),
++  );
++};
++const FINE = { result: undefined };
++
++/**
++ * What the tax provider's steps wrote to the audit log, and every event, as text. The row of the posting
++ * itself holds the document's values, as each change of a record does: its reader gets them checked.
++ */
++const written = async (of = us): Promise<string> =>
++  JSON.stringify(
++    await sql(
++      of.w.ws.tenantId,
++      `select detail::text as t, request_id as r from tenant.audit_log where action like 'invoicing.document.tax\\_%'
++       union all select detail::text, request_id from tenant.audit_log_v2 where action like 'invoicing.document.tax\\_%'
++       union all select payload::text, topic from tenant.outbox
++       union all select payload::text, topic from tenant.outbox_v2`,
++      [],
++    ),
++  );
++
++describe('a wrong answer of the provider', () => {
++  it.each<[string, (answer: Good) => void]>([
++    ['a negative tax', taxOf(-600)],
++    ['a tax above what it was taken of', taxOf(10_001)],
++    ['a huge tax', taxOf(9_000_000_000_000_000)],
++    ['a tax that is no number', taxOf(Number.NaN)],
++    ['a tax with a part of a cent', taxOf(600.5)],
++    ['an endless tax', taxOf(Number.POSITIVE_INFINITY)],
++    ['a rate of 1000', (a) => (firstOf(a).entry.rate = '1000')],
++    ['a rate below 0', (a) => (firstOf(a).entry.rate = '-6')],
++    ['a rate that is no number', (a) => (firstOf(a).entry.rate = '6e2')],
++    [
++      'rates of more than 100 together',
++      (a) => {
++        const { line, entry } = firstOf(a);
++        line.breakdown = [...Array(11)].map((_, i) => ({ ...entry, name: `D${i}`, rate: '100' }));
++        line.tax = entry.tax * 11;
++        a.totalTax = line.tax;
++      },
++    ],
++    ['more taxed than the line has', (a) => (firstOf(a).entry.taxable = 10_001)],
++    ['another line', (a) => (firstOf(a).line.reference = newId())],
++    ['one line twice', (a) => a.lines.push(structuredClone(firstOf(a).line))],
++    ['no line', (a) => (a.lines = [])],
++    ['a total of its own', (a) => (a.totalTax += 1)],
++    ['a name of 1 MB', (a) => (firstOf(a).entry.name = 'x'.repeat(1_048_576))],
++    ['a name with a line break', (a) => (firstOf(a).entry.name = 'California\nPaid: 0')],
++  ])(
++    '%s: nothing is posted, no number is taken, and a waiting draft ends failed',
++    async (_n, change) => {
++      const { id } = await us.draft(ADDRESS.CA);
++      const waits = await waiting();
++      us.provider.answer = changed(change);
++      expect((await postUs(us.admin, { id })).refused).toEqual([
++        { path: 'lines', code: 'answer_mismatch' },
++      ]);
++      expect(await invoice(id)).toMatchObject({ ...DRAFT, tax_state: 'none' });
++      expect(await storedRows(tenantId, 'rt_invoice_tax', id)).toEqual([]);
++      expect(await run()).toEqual(FINE);
++      expect(await invoice(waits.id)).toMatchObject({ ...DRAFT, tax_state: 'failed' });
++      expect(await waitsOf(tenantId, waits.id)).toMatchObject([
++        { state: 'failed', last_issue: 'answer_mismatch' },
++      ]);
++    },
++  );
++
++  it('a total no amount holds, though each figure is one: refused with a code, never an error', async () => {
++    const { id } = await us.draft(ADDRESS.CA, [
++      { unit_price: USD(8_900_000_000_000_000), quantity: 1 },
++    ]);
++    const { refused } = await postUs(us.admin, { id });
++    expect(refused).toEqual([expect.objectContaining({ code: 'out_of_range' })]);
++    expect(await invoice(id)).toMatchObject(DRAFT);
++  });
++
++  it('HTML and marks of direction in a name: kept as a text, without the marks, on the invoice and its credit note', async () => {
++    const html = '<img src=x onerror=alert(1)>';
++    us.provider.answer = changed((a) => {
++      const { entry } = firstOf(a);
++      // Right-to-left override, isolate and mark: shown, they would turn the line around.
++      entry.name = `\u202e${html}\u2066\u200f`;
++      entry.region = '\u202aCA\u202c';
++    });
++    const { id } = await us.draft(ADDRESS.CA);
++    expect((await postUs(us.admin, { id })).refused).toBeNull();
++    us.provider.answer = null;
++    const note = (await creditInvoice(us.admin, { id, commandId: newId() }, NOON)).id;
++    expect((await postUs(us.admin, { id: note })).refused).toBeNull();
++    for (const document of [id, note]) {
++      const rows = await storedRows(tenantId, 'rt_invoice_tax', document);
++      const state = rows.find((row) => row.jurisdiction_level === 'state');
++      expect(state).toMatchObject({ jurisdiction_name: html, jurisdiction_region: 'CA' });
++      expect(JSON.stringify(rows)).not.toMatch(/\p{Bidi_Control}/u);
++    }
++  });
++});
++
++describe('what changes while drafts wait', () => {
++  it('the account of the company: posted with the new one, which the invoice keeps', async () => {
++    const seller = await us.american(['CA'], 'acct_hardenBefore01');
++    const { id } = await waiting(us, { legal_entity: seller });
++    const account = await providerAccount(us.w.ws.db, seller);
++    await setProviderAccount(us.w.ctx, {
++      legalEntityId: seller,
++      accountRef: 'acct_hardenAfter001',
++      expectedVersion: account?.version ?? 0,
++    });
++    expect(await run()).toEqual(FINE);
++    expect(us.provider.calls.map(({ account: of }) => of)).toEqual(['acct_hardenAfter001']);
++    expect(await invoice(id)).toMatchObject({
++      status: 'posted',
++      tax_account_ref: 'acct_hardenAfter001',
++      tax_state: 'none',
++    });
++  });
++
++  it('the registration ends: posted without tax, as the books say of the state now, nobody asked', async () => {
++    const seller = await us.american(['CA']);
++    const { id } = await waiting(us, { legal_entity: seller });
++    await sql(
++      tenantId,
++      `delete from tenant.tax_registrations where legal_entity_id = $1::uuid returning id`,
++      [seller],
++      true,
++    );
++    expect(await run()).toEqual(FINE);
++    expect(us.provider.calls).toEqual([]);
++    expect(await invoice(id)).toMatchObject({ status: 'posted', tax_total: 0, tax_state: 'none' });
++    expect(await storedRows(tenantId, 'rt_invoice_tax', id)).toMatchObject([{ tax_code: 'US_NT' }]);
++  });
++
++  it('the company is archived: not posted for, and the draft says that it failed', async () => {
++    const seller = await us.american(['CA']);
++    const { id } = await waiting(us, { legal_entity: seller });
++    await setEntityArchived(us.w.ctx, {
++      id: seller,
++      archived: true,
++    });
++    expect(await run()).toEqual(FINE);
++    expect(await invoice(id)).toMatchObject({ ...DRAFT, tax_state: 'failed' });
++    const [wait] = await waitsOf(tenantId, id);
++    expect(wait).toMatchObject({ state: 'failed', last_issue: expect.stringMatching(/archived/) });
++  });
++
++  it('the provider switched off and on again: nothing is lost and nothing is counted meanwhile', async () => {
++    const { id } = await waiting();
++    await overrideFeatures(tenantId, { 'finance.tax_provider': false });
++    try {
++      await run();
++      expect(await waitsOf(tenantId, id)).toMatchObject([{ state: 'waiting', attempts: 0 }]);
++      expect((await postUs(us.admin, { id })).refused).toEqual([
++        expect.objectContaining({ code: 'tax_provider_off' }),
++      ]);
++    } finally {
++      await overrideFeatures(tenantId, { 'finance.tax_provider': true });
++    }
++    expect(await run()).toEqual(FINE);
++    expect(await invoice(id)).toMatchObject({ status: 'posted', total: 10_775 });
++  });
++
++  it('a credit note, a deletion and an edit of a draft that waits leave one outcome each', async () => {
++    const [credited, removed] = [await waiting(), await waiting()];
++    // It is no posted invoice, so nobody can credit it.
++    await expect(
++      creditInvoice(us.admin, { id: credited.id, commandId: newId() }, NOON),
++    ).rejects.toMatchObject({ issues: [{ code: 'not_posted' }] });
++    us.provider.answer = async (real) => {
++      us.provider.answer = null;
++      const answer = await real();
++      await us.to.remove('invoice', removed.id);
++      return answer;
++    };
++    // The first question is of the first draft: the second is gone before its turn.
++    expect(await run()).toEqual(FINE);
++    expect(await invoice(credited.id)).toMatchObject({ status: 'posted' });
++    expect(await waitsOf(tenantId, removed.id)).toMatchObject([
++      { state: 'done', last_issue: 'deleted' },
++    ]);
++  });
++});
++
++describe('the days the provider takes', () => {
++  const on = (days: number) =>
++    after(days * DAY)
++      .toISOString()
++      .slice(0, 10);
++
++  it.each([31, -31])('an issue date %i days away is posted', async (days) => {
++    const { id } = await us.draft(ADDRESS.CA, [{}], { issue_date: on(days) });
++    expect((await postUs(us.admin, { id })).refused).toBeNull();
++  });
++
++  it.each([32, -32])('one of %i is refused at the issue date', async (days) => {
++    const { id } = await us.draft(ADDRESS.CA, [{}], { issue_date: on(days) });
++    expect((await postUs(us.admin, { id })).refused).toEqual([
++      { path: 'issue_date', code: 'tax_date_out_of_range' },
++    ]);
++    expect(await invoice(id)).toMatchObject(DRAFT);
++  });
++
++  it('a draft that waits past them ends failed, with that reason', async () => {
++    const { id } = await waiting(us, { issue_date: on(-31) });
++    const later = after(DAY + 5 * MINUTE);
++    clock.now = later;
++    expect(await run(later)).toEqual(FINE);
++    expect(await invoice(id)).toMatchObject({ ...DRAFT, tax_state: 'failed' });
++    expect(await waitsOf(tenantId, id)).toMatchObject([
++      { state: 'failed', last_issue: 'tax_date_out_of_range' },
++    ]);
++  });
++});
++
++describe('many', () => {
++  it('1,000 lines without tax are one invoice nobody is asked about; 100 for the provider are one question', async () => {
++    const lines = (n: number) => Array.from({ length: n }, () => ({ unit_price: USD(101) }));
++    const untaxed = await us.draft(ADDRESS.WA, lines(1_000));
++    const began = Date.now();
++    expect((await postUs(us.admin, { id: untaxed.id })).refused).toBeNull();
++    expect(Date.now() - began).toBeLessThan(20_000);
++    expect(us.provider.calls).toEqual([]);
++    expect(await invoice(untaxed.id)).toMatchObject({ net_total: 101_000, tax_total: 0 });
++    const taxed = await us.draft(ADDRESS.CA, lines(100));
++    expect((await postUs(us.admin, { id: taxed.id })).refused).toBeNull();
++    expect(us.provider.calls).toHaveLength(1);
++    expect(await storedRows(tenantId, 'rt_invoice_tax', taxed.id)).toHaveLength(300);
++    await expectStoredBalance(tenantId, taxed.id);
++  }, 120_000);
++
++  it('2,000 waiting drafts of one workspace: a run of it stays short, and the one of another workspace is posted', async () => {
++    const { id: first } = await waiting();
++    quiet.use();
++    const lone = await waiting(quiet);
++    us.use();
++    await sql(
++      tenantId,
++      `insert into tenant.invoicing_tax_waits
++         (tenant_id, id, document_id, legal_entity_id, command_id, principal_kind, principal_user_id,
++          principal_role_id, content_hash, state, attempts, next_attempt_at, requested_at)
++       select tenant_id, gen_random_uuid(), gen_random_uuid(), legal_entity_id, gen_random_uuid(),
++              principal_kind, principal_user_id, principal_role_id, content_hash, state, attempts,
++              next_attempt_at - interval '1 minute', requested_at
++         from tenant.invoicing_tax_waits, generate_series(1, 2000)
++        where document_id = $1::uuid and state = 'waiting' returning id`,
++      [first],
++      true,
++    );
++    const open = async () =>
++      (
++        await sql<{ n: number }>(
++          tenantId,
++          `select count(*)::int as n from tenant.invoicing_tax_waits where state = 'waiting'`,
++          [],
++        )
++      )[0]?.n;
++    expect(await open()).toBe(2_001);
++    const began = Date.now();
++    expect(await run()).toEqual({ result: { again: { afterSeconds: 1 } } });
++    expect(Date.now() - began).toBeLessThan(20_000);
++    expect(await open()).toBe(1_901);
++    quiet.use();
++    expect(await run(DUE, quiet)).toEqual(FINE);
++    expect(await storedInvoice(quiet.w.ws.tenantId, lone.id)).toMatchObject({ status: 'posted' });
++  }, 120_000);
++});
++
++describe('what is written about all of it', () => {
++  it('holds no address, no name, no word of the provider and no account: logs, audit rows and events', async () => {
++    const PLANTED = 'Planted Words 1 Pier 94110';
++    const secrets = [PLANTED, 'Secret Buyer Inc', ADDRESS.CA.address_line1, ACCOUNT, 'sk_test_'];
++    const buyer = { ...ADDRESS.CA, name: 'Secret Buyer Inc' };
++    const kinds = ['unavailable', 'invalid_address', 'not_registered', 'rejected'] as const;
++    const ids: string[] = [];
++    for (const kind of kinds) {
++      us.provider.answer = async () => ({
++        ok: false,
++        kind,
++        detail: `${kind}: ${PLANTED} sk_test_x`,
++      });
++      const { id } = await us.draft(buyer);
++      ids.push(id);
++      const { refused } = await postUs(us.admin, { id });
++      expect(refused).not.toBeNull();
++      expect(JSON.stringify(refused)).not.toContain(PLANTED);
++    }
++    // A fault of the program in the middle of a retry, with everything in its text.
++    us.provider.answer = async () => {
++      throw new Error(`${PLANTED} ${ACCOUNT} sk_test_x`);
++    };
++    const failed = await run();
++    expect(String((failed as { error: unknown }).error)).toMatch(/an attempt failed \(Error\)$/);
++    us.provider.answer = null;
++    const [open] = ids as [string];
++    const next = (await waitsOf(tenantId, open))[0]?.next_attempt_at as string;
++    expect(await run(new Date(next))).toEqual(FINE);
++    expect(await invoice(open)).toMatchObject({ status: 'posted' });
++
++    // The recording refused, with the same words.
++    const { db } = us.w.ws;
++    const real = us.provider.recordTransaction;
++    us.provider.recordTransaction = async () => ({
++      ok: false,
++      kind: 'rejected',
++      detail: `http_400: ${PLANTED} ${ACCOUNT}`,
++    });
++    try {
++      const event = { id: newId(), topic: 'x', payload: { id: open }, createdAt: NOON };
++      const error = await recordTax({ db, tenantId, event }).catch((e: unknown) => e);
++      expect(String(error)).toBe('TaxRecordFailure: http_400');
++    } finally {
++      us.provider.recordTransaction = real;
++    }
++    const everywhere = [String((failed as { error: unknown }).error), ...said, await written()];
++    for (const secret of secrets) expect(everywhere.join('\n'), secret).not.toContain(secret);
++  });
++});
++
++describe('without a setting of the tax provider', () => {
++  it('a workspace without the feature is refused, one with it waits, and nothing throws', async () => {
++    // As a hosted process without the key has it (`tax-provider-config.test.ts` starts the entries).
++    const keyless = stripeTaxProvider({ apiKey: '' });
++    us.provider.answer = () =>
++      keyless.calculate(ACCOUNT, us.provider.calls.at(-1)?.request as never);
++    const { id } = await us.draft(ADDRESS.CA);
++    await overrideFeatures(tenantId, { 'finance.tax_provider': false });
++    try {
++      expect((await postUs(us.admin, { id })).refused).toEqual([
++        expect.objectContaining({ code: 'tax_provider_off' }),
++      ]);
++    } finally {
++      await overrideFeatures(tenantId, { 'finance.tax_provider': true });
++    }
++    expect((await postUs(us.admin, { id })).refused).toMatchObject({
++      status: 'waiting_tax_provider',
++    });
++    expect(await invoice(id)).toMatchObject({ ...DRAFT, tax_state: 'waiting' });
++    // The job of the worker, with the same process: it counts an attempt and ends well.
++    expect(await run()).toEqual(FINE);
++    expect(await waitsOf(tenantId, id)).toMatchObject([{ state: 'waiting', attempts: 1 }]);
++  });
++});
++
++it('every statement on the provider accounts names the tenant, on both sides of a join', () => {
++  const file = 'packages/server/src/finance/tax-provider-accounts.ts';
++  const statements = [...readFileSync(file, 'utf8').matchAll(/`([^`]*\btenant\.\w+[^`]*)`/g)]
++    .map(([, text]) => text as string)
++    .filter((text) => /\b(select|insert|update|delete)\b/i.test(text));
++  expect(statements.length).toBeGreaterThanOrEqual(3);
++  for (const text of statements) {
++    expect(text).toMatch(/insert into[^(]*\(\s*tenant_id|tenant_id = \$1/i);
++    const joins = text.match(/\bjoin tenant\./g)?.length ?? 0;
++    expect(text.match(/\btenant_id = /g)?.length ?? 1, text).toBeGreaterThan(joins);
++  }
++});
+diff --git a/packages/server/test/invoicing/us-tax/record.test.ts b/packages/server/test/invoicing/us-tax/record.test.ts
+index 7ea8c12526..30192675ab 100644
+--- a/packages/server/test/invoicing/us-tax/record.test.ts
++++ b/packages/server/test/invoicing/us-tax/record.test.ts
+@@ -21,6 +21,7 @@ import { creditInvoice } from '../../../src/invoicing/credit.ts';
+ import { registerInvoicingJobs } from '../../../src/invoicing/jobs.ts';
+ import { INVOICING_TAX_RECORD_JOB, recordTax } from '../../../src/jobs/invoicing-tax-record.ts';
+ import { retryTaxWaits } from '../../../src/jobs/invoicing-tax-retry.ts';
++import { getEntityFor, updateEntity } from '../../../src/money/entities.ts';
+ import { overrideFeatures } from '../../permissions/support.ts';
+ import { dropDeletions, LINE, plantDeletion, setStatus } from '../../tenant-payments/closing.ts';
+ import {
+@@ -34,7 +35,16 @@ import {
+   TYPES,
+   vies,
+ } from '../support.ts';
+-import { ACCOUNT, ADDRESS, NOON, postUs, USD, type UsWorkspace, usWorkspace } from './support.ts';
++import {
++  ACCOUNT,
++  ADDRESS,
++  clock,
++  NOON,
++  postUs,
++  USD,
++  type UsWorkspace,
++  usWorkspace,
++} from './support.ts';
+ 
+ const JOB = INVOICING_TAX_RECORD_JOB;
+ /** What starts it. */
+@@ -148,6 +158,8 @@ interface Transaction {
+   original?: string;
+   requested?: { reference: string; amount: number }[] | null;
+   lines: { reference: string; amount: number; tax: number }[];
++  /** The day whose reporting period it counts in. */
++  postedOn: string;
+ }
+ /** Every transaction the provider holds for these documents, in any of its accounts. */
+ async function booksOf(documents: string[], of = us) {
+@@ -415,6 +427,58 @@ describe('a posted invoice', () => {
+   });
+ });
+ 
++describe('the day a document was posted', () => {
++  /** An invoice of `issued`, posted at `posted` and told at `now`, for a company in `timeZone`. */
++  async function told(issued: string, posted: string, now: string, timeZone = 'America/Chicago') {
++    const { version } = await getEntityFor(us.w.ctx, us.seller);
++    await updateEntity(us.w.ctx, { id: us.seller, expectedVersion: version, patch: { timeZone } });
++    try {
++      clock.now = new Date(posted);
++      const { id } = await us.draft(ADDRESS.CA, [{}], { issue_date: issued });
++      const deps = { now: () => new Date(posted) };
++      expect((await postUs(us.admin, { id }, deps)).refused).toBeNull();
++      clock.now = new Date(now);
++      expect(await carry(id)).toEqual(DONE);
++      return { id, day: (await booksOf([id]))[0]?.postedOn };
++    } finally {
++      clock.now = NOON;
++    }
++  }
++
++  it('is told when the recording comes after the end of the month, in the time zone of the company', async () => {
++    // A quarter to midnight in Chicago is the next day in UTC, and the next month.
++    expect((await told('2026-06-30', '2026-07-01T04:45:00Z', '2026-07-03T09:00:00Z')).day).toBe(
++      '2026-06-30',
++    );
++    expect((await told('2026-06-30', '2026-07-01T05:15:00Z', '2026-07-03T09:00:00Z')).day).toBe(
++      '2026-07-01',
++    );
++    expect(
++      (await told('2026-06-30', '2026-06-30T15:30:00Z', '2026-07-03T09:00:00Z', 'Asia/Tokyo')).day,
++    ).toBe('2026-07-01');
++  });
++
++  it('a day the provider refuses, before the tax date: recorded on the day of the call', async () => {
++    const { id, day } = await told('2026-06-15', '2026-06-10T15:00:00Z', '2026-07-03T09:00:00Z');
++    expect(day).toBe('2026-07-03');
++    expect(await refOf(id)).toMatch(/^tax_fake_/);
++  });
++
++  it('a reversal takes none: the provider counts it on the day it is told', async () => {
++    const { id } = await told('2026-06-30', '2026-06-30T15:00:00Z', '2026-07-03T09:00:00Z');
++    const note = await creditNote(id);
++    clock.now = new Date('2026-08-02T09:00:00Z');
++    try {
++      expect(await carry(note)).toEqual(DONE);
++    } finally {
++      clock.now = NOON;
++    }
++    const books = await booksOf([id, note]);
++    expect(books.map((tx) => tx.postedOn)).toEqual(['2026-06-30', '2026-08-02']);
++    await expectSameBooks(id, [note]);
++  });
++});
++
+ describe('a credit note', () => {
+   it('of everything reverses the whole transaction', async () => {
+     const id = await sale([{}, { unit_price: USD(3_333), quantity: 3 }]);
+diff --git a/packages/server/test/invoicing/us-tax/rules/answer.test.ts b/packages/server/test/invoicing/us-tax/rules/answer.test.ts
+index 260071dc3a..ea0aa68f3d 100644
+--- a/packages/server/test/invoicing/us-tax/rules/answer.test.ts
++++ b/packages/server/test/invoicing/us-tax/rules/answer.test.ts
+@@ -205,7 +205,8 @@ describe('rules', () => {
+   });
+ 
+   it('refuses a text no field stores as it is', () => {
+-    for (const name of ['x'.repeat(501), 'Bay\nside', 'Bay\u0000side', 'Bay\ud800']) {
++    const broken = ['Bay\nside', 'Bay\u2028side', 'Bay\u2029side', 'Bay\u0000side', 'Bay\ud800'];
++    for (const name of ['x'.repeat(501), ...broken]) {
+       for (const over of [{ name }, { region: name }, { code: name }, { reason: name }]) {
+         expect(applyAnswer(okPlan(), [line()], answerOf(answerLine([entry(over)])))).toEqual({
+           ok: false,
+diff --git a/packages/server/test/invoicing/us-tax/support.ts b/packages/server/test/invoicing/us-tax/support.ts
+index 5d275ca49c..eacb5d9d96 100644
+--- a/packages/server/test/invoicing/us-tax/support.ts
++++ b/packages/server/test/invoicing/us-tax/support.ts
+@@ -57,6 +57,9 @@ export const ACCOUNT = 'acct_engineTest0001';
+ /** Noon of the day the invoices of `documentMaker` are issued, for the fake and the engine. */
+ export const NOON = new Date(`${ISSUED}T12:00:00Z`);
+ 
++/** What the fake takes for now; a test that moves it puts `NOON` back. */
++export const clock = { now: NOON };
++
+ /** An address the fake knows: 6 + 1.25 + 0.5, 4 + 4.5 + 0.375 and 5 + 4.9999 + 0.25 per cent. */
+ export const ADDRESS = {
+   CA: { address_line1: '1 Pier', city: 'Bayside', region: 'CA', postal_code: '94110' },
+@@ -133,7 +136,7 @@ export async function usWorkspace(extra: ConfigObject[] = []): Promise<UsWorkspa
+   const to = documentMaker(w, admin);
+ 
+   const dir = await mkdtemp(join(tmpdir(), 'us-tax-engine-'));
+-  const fake = fakeTaxProvider({ dir, now: () => NOON });
++  const fake = fakeTaxProvider({ dir, now: () => clock.now });
+   const provider: CountedProvider = {
+     provider: 'fake',
+     fake,
+@@ -215,7 +218,13 @@ export const askAt = (
+   ctx: InvoicingContext,
+   input: InvoiceInput,
+   mode: 'draft' | 'quote' | 'post' = 'post',
+-): Promise<ProviderTaxResult> => askTaxProvider(ctx, input, mode, { now: () => NOON });
++): Promise<ProviderTaxResult> =>
++  askTaxProvider(
++    ctx,
++    input,
++    mode === 'quote' ? { quoteOf: { typeId: TYPES.invoice, id: newId() } } : mode,
++    { now: () => NOON },
++  );
+ 
+ /** `assertProviderBalance` on a computed invoice, in both currencies. */
+ export function expectProviderBalance(computed: ComputedProviderInvoice): void {
+diff --git a/packages/server/test/invoicing/us-tax/tax-transaction.test.ts b/packages/server/test/invoicing/us-tax/tax-transaction.test.ts
+index f2583a585a..003fc33450 100644
+--- a/packages/server/test/invoicing/us-tax/tax-transaction.test.ts
++++ b/packages/server/test/invoicing/us-tax/tax-transaction.test.ts
+@@ -111,6 +111,7 @@ async function calculated(lines: Line[] = [line('US_ST', 1000)]) {
+     id: newId(),
+     accountRef: account,
+     calculationRef: answer.calculationId,
++    postedOn: null,
+     transactionRef: null,
+   };
+   return { account, fake, provider, calls, facts, lines };
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index cfbb0afc53..9f2fb4346f 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -2,7 +2,7 @@
+   "version": 1,
+   "hash": "sha256",
+   "files": {
+-    "docs/contracts/configuration.md": "dcee9f62ca066aec821cb803a50791297245c813748f75a534642d99ede6cca0",
++    "docs/contracts/configuration.md": "78acc00aaa65c06714a4830cbb059a3fcf36981d0b87c018151338238439e131",
+     "docs/contracts/permissions.md": "260eea43d211e3d3c2ccc42d9c0a4a91b8036766ccc2860128b98989fd242296",
+     "docs/contracts/records.md": "05d2d008949cf2612b0de9ba37b2c83f75010a6e4ae78623532f5ae6d1590447",
+     "docs/contracts/tenancy.md": "4eb2fc223d89f5eda1fb6bb019f38c786ab886162717c3f2ee20eb66f58a0e3d",
