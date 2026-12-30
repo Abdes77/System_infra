@@ -5,7 +5,7 @@ import { text, useTranslation } from '@erp/i18n';
 import type { Operand } from '@erp/records/expr';
 import { useId, useState } from 'react';
 import { type EventScope, useEventScope, useLookups } from '../forms/context.tsx';
-import { OperandEditor } from '../forms/OperandEditor.tsx';
+import { OperandEditor, useDefaultKinds } from '../forms/OperandEditor.tsx';
 import { Row, selectClass } from '../forms/parts.tsx';
 import { type WorkflowButtonChoice, workflowRunAction } from './button.ts';
 
@@ -22,11 +22,17 @@ const EVENTS_WITH_ID: ReadonlySet<string> = new Set([
 // The page variables a draft accepts (`operandSchema` of @erp/config, which does not export it).
 const PAGE_VARIABLE = /^(user\.id|now|today|(page|vars)\.[A-Za-z][A-Za-z0-9_]{0,63})$/;
 
-/** The workflows an event here can run: those without a record type, or of a type at hand. */
+const fitsIn = (scope: EventScope | undefined, w: WorkflowButtonChoice): boolean =>
+  w.typeId === undefined || scope?.recordTypeIds.includes(w.typeId) === true;
+
+/**
+ * The workflows an event here can run: those without a record type, or of a type at hand. None
+ * in a workspace without workflows, also when its draft still holds some: the server runs none.
+ */
 export function useOfferedWorkflows(): WorkflowButtonChoice[] {
   const { workflows = [] } = useLookups();
-  const types = useEventScope()?.recordTypeIds ?? [];
-  return workflows.filter((w) => w.typeId === undefined || types.includes(w.typeId));
+  const scope = useEventScope();
+  return scope?.workflowsOn === false ? [] : workflows.filter((w) => fitsIn(scope, w));
 }
 
 function recordPreset(scope: EventScope | undefined): Operand | undefined {
@@ -49,7 +55,7 @@ function says(operand: Operand | undefined): operand is Operand {
   if (operand === undefined) return false;
   if ('var' in operand) return PAGE_VARIABLE.test(operand.var);
   if ('field' in operand) return operand.field !== '';
-  return operand.value !== '';
+  return typeof operand.value === 'string' && operand.value !== '';
 }
 
 export function RunWorkflowFields({
@@ -64,11 +70,15 @@ export function RunWorkflowFields({
   const offered = useOfferedWorkflows();
   const scope = useEventScope();
   const id = useId();
+  // A record id is a text: the runtime takes a number, a yes or no or an amount for no record.
+  const kinds = useDefaultKinds().map((k) =>
+    k.kind === 'value' ? { ...k, literals: ['text'] as const } : k,
+  );
   // What is being typed for the record; a half-typed page variable is not written to the draft.
   const [typed, setTyped] = useState<Operand>();
   const current = workflows.find((w) => w.id === value.workflowId);
-  const fits = offered.some((w) => w.id === value.workflowId);
-  const options = current && !fits ? [...offered, current] : offered;
+  const listed = offered.some((w) => w.id === value.workflowId);
+  const options = current && !listed ? [...offered, current] : offered;
   const nameOf = (w: WorkflowButtonChoice) => text(w.name, i18n.language) || w.key;
   const written = JSON.stringify(value.recordId);
   const kept =
@@ -76,9 +86,9 @@ export function RunWorkflowFields({
       ? typed
       : value.recordId;
   const note =
-    current && !current.enabled
+    current && (!current.enabled || scope?.workflowsOn === false)
       ? t('run.off')
-      : current && !fits
+      : current && !fitsIn(scope, current)
         ? t('run.otherType')
         : !current && value.workflowId !== ''
           ? t('run.removed')
@@ -123,6 +133,7 @@ export function RunWorkflowFields({
           <OperandEditor
             id={`${id}-record`}
             label={t('run.record')}
+            kinds={kinds}
             value={kept as Record<string, unknown> | undefined}
             onChange={(next) => {
               const operand = next as Operand;

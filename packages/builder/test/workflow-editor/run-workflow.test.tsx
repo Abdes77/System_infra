@@ -139,13 +139,14 @@ async function show(
   block: BlockNode,
   event: string,
   initial: Action = newAction('openPage'),
+  features: readonly string[] = ['workflows.core'],
 ): Promise<Shown> {
   const seen: Action[] = [];
   function Harness() {
     const [value, set] = useState(initial);
     return (
       <FormLookupsProvider lookups={lookupsOf(objects)}>
-        <EventScopeProvider value={eventScopeOf(pageBody, block, event)}>
+        <EventScopeProvider value={eventScopeOf(pageBody, block, event, features)}>
           <ActionEditor
             value={value}
             onChange={(a) => {
@@ -184,6 +185,19 @@ describe('which record types a block hands on', () => {
       node(1, 'tabs', {}, { slots: { one: [node(2, 'list', { typeId: CONTACT })] } }),
     );
     expect(blockTypesOf(slotted, contactButton)).toEqual([CONTACT]);
+  });
+
+  it('leaves out the other record types of the page for a block that names its own', async () => {
+    const both = body(
+      'Both',
+      node(1, 'text', {}, { children: [listNode, node(2, 'list', { typeId: CONTACT })] }),
+    );
+    expect(blockTypesOf(both, listNode)).toEqual([DEAL]);
+    expect(blockTypesOf(both, contactButton)).toEqual([DEAL, CONTACT]);
+    const greet = workflow(id(15), 'greet', 'Greet', { kind: 'button', typeId: CONTACT });
+    const { host } = await show(objectsWith(approve, greet), both, listNode, 'rowClick');
+    await setValue(actionSelect(host), 'runWorkflow');
+    expect(offeredIn(host)).toEqual([APPROVE]);
   });
 
   it('lists every button workflow of the draft once, by key', () => {
@@ -287,6 +301,14 @@ describe('choosing and changing', () => {
     expect(seen.at(-1)).toEqual({ do: 'openPage', pageId: '' });
   });
 
+  it('starts with a workflow that is on, also when one that is off comes first', async () => {
+    const first = workflow(OFF, 'a_off', 'Sleeping', { kind: 'button', typeId: DEAL }, false);
+    const { seen, host } = await show(objectsWith(approve, first), dealsPage, listNode, 'rowClick');
+    await setValue(actionSelect(host), 'runWorkflow');
+    expect(offeredIn(host)).toEqual([OFF, APPROVE]);
+    expect(seen.at(-1)).toEqual(run(APPROVE, { field: 'id' }));
+  });
+
   it('marks a workflow that is off', async () => {
     const { host } = await show(objects, dealsPage, listNode, 'rowClick', run(OFF));
     expect(workflowSelect(host).selectedOptions[0]?.textContent).toBe('Sleeping (off)');
@@ -330,6 +352,39 @@ describe('choosing and changing', () => {
   it('offers nothing when there is no workflow', async () => {
     const { host } = await show(objectsWith(), dealsPage, listNode, 'rowClick');
     expect(offersRun(host)).toBe(false);
+  });
+
+  it('offers nothing in a workspace without workflows, though its draft holds some', async () => {
+    const { host } = await show(objects, dealsPage, listNode, 'rowClick', undefined, ['core']);
+    expect(offersRun(host)).toBe(false);
+    // An action stored before the feature was switched off stays, and says what happens.
+    const stored = await show(
+      objects,
+      dealsPage,
+      listNode,
+      'rowClick',
+      run(APPROVE, { field: 'id' }),
+      ['core'],
+    );
+    expect(offeredIn(stored.host)).toEqual([APPROVE]);
+    expect(stored.host.textContent).toContain('the button will say that it was not found');
+    expect(stored.host.textContent).not.toContain('a kind of record that this block');
+    expect(stored.seen).toEqual([]);
+  });
+
+  it('takes only a text for the value of a record: nothing else names one', async () => {
+    const { host } = await show(
+      objects,
+      dealsPage,
+      listNode,
+      'rowClick',
+      run(APPROVE, { value: 'abc' }),
+    );
+    expect((byLabel(host, 'Value') as HTMLInputElement).value).toBe('abc');
+    expect(byLabel(host, 'Type')).toBeNull();
+    const stored = await show(objects, dealsPage, listNode, 'rowClick', run(APPROVE, { value: 5 }));
+    expect(stored.host.textContent).toContain('none is chosen yet');
+    expect(stored.seen).toEqual([]);
   });
 
   it('uses native controls with their labels tied to them, reachable by keyboard', async () => {
@@ -399,10 +454,10 @@ const settle = (ms = 400) =>
     await new Promise((r) => setTimeout(r, ms));
   });
 
-async function openBuilder() {
+async function openBuilder(more: string[] = ['workflows.core']) {
   const memory = memorySource();
   const api = {
-    me: { get: vi.fn(async () => ({ features: ['core', 'builder', 'editor.visual'] })) },
+    me: { get: vi.fn(async () => ({ features: ['core', 'builder', 'editor.visual', ...more] })) },
     builder: {},
   } as unknown as BuilderApi;
   view = mount();
@@ -413,38 +468,54 @@ async function openBuilder() {
   return { ...memory, host: view.host };
 }
 
-async function bindAndRun(host: HTMLElement) {
+async function addAction(host: HTMLElement) {
   await click(button(host, 'Add an action (On click)'));
   await settle();
+}
+
+async function bindAndRun(host: HTMLElement) {
+  await addAction(host);
   await setValue(actionSelect(host), 'runWorkflow');
   await settle();
 }
 
-describe('in the editors of a page', () => {
-  it('the tree editor writes the action to the draft', async () => {
-    const { host, storedAction } = await openBuilder();
-    await click(
-      host.querySelector(`[data-slot="block-row"][data-block-type="button"] button`) as Element,
-    );
-    await bindAndRun(host);
-    expect(storedAction()).toEqual(run(APPROVE, { var: 'page.deal' }));
-  });
+async function pickInTree(host: HTMLElement) {
+  await click(
+    host.querySelector(`[data-slot="block-row"][data-block-type="button"] button`) as Element,
+  );
+}
 
-  it('the visual editor writes the action to the draft', async () => {
+async function pickInCanvas(host: HTMLElement) {
+  await click(host.querySelector('[data-mode="visual"]'));
+  const drawn = await vi.waitFor(
+    async () => {
+      await settle(100);
+      const found = host.querySelector(`[data-block-id="${BUTTON}"]`);
+      expect(found, host.innerHTML.slice(0, 600)).not.toBeNull();
+      return found;
+    },
+    { timeout: 15_000 },
+  );
+  await click(drawn?.closest('[data-puck-component]'));
+  await settle(100);
+}
+
+describe.each([
+  ['tree', pickInTree],
+  ['visual', pickInCanvas],
+])('in the %s editor of a page', (_name, pick) => {
+  it('writes the action to the draft', async () => {
     const { host, storedAction } = await openBuilder();
-    await click(host.querySelector('[data-mode="visual"]'));
-    const drawn = await vi.waitFor(
-      async () => {
-        await settle(100);
-        const found = host.querySelector(`[data-block-id="${BUTTON}"]`);
-        expect(found, host.innerHTML.slice(0, 600)).not.toBeNull();
-        return found;
-      },
-      { timeout: 15_000 },
-    );
-    await click(drawn?.closest('[data-puck-component]'));
-    await settle(100);
+    await pick(host);
     await bindAndRun(host);
     expect(storedAction()).toEqual(run(APPROVE, { var: 'page.deal' }));
+  }, 20_000);
+
+  it('does not offer it in a workspace without workflows', async () => {
+    const { host } = await openBuilder([]);
+    await pick(host);
+    await addAction(host);
+    expect(actionSelect(host).value).toBe('openPage');
+    expect(offersRun(host)).toBe(false);
   }, 20_000);
 });

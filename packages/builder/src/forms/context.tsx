@@ -71,6 +71,8 @@ export const useDataSourceScope = (): string | undefined => useContext(DataSourc
 export interface EventScope {
   event: string;
   recordTypeIds: readonly string[];
+  /** Whether the tenant has workflows; without them none is offered and none runs. */
+  workflowsOn: boolean;
   /** The page's first parameter of type `id`. */
   pageParam?: string | undefined;
 }

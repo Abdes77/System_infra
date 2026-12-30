@@ -26,10 +26,16 @@ export function blockTypesOf(page: PageBody | undefined, node: Block): string[] 
   return [...found];
 }
 
-export function eventScopeOf(page: PageBody | undefined, node: Block, event: string): EventScope {
+export function eventScopeOf(
+  page: PageBody | undefined,
+  node: Block,
+  event: string,
+  features: readonly string[],
+): EventScope {
   return {
     event,
     recordTypeIds: blockTypesOf(page, node),
+    workflowsOn: features.includes('workflows.core'),
     pageParam: page?.params.find((p) => p.type === 'id')?.name,
   };
 }

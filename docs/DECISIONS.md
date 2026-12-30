@@ -15833,3 +15833,5 @@ The corrections of the payment events after their required review (R14c), decide
 - TUI04S09a: "Add action" starts with "Open a page" on the first page, not with no page: the draft refused the empty one and the button did nothing, so no workflow could be bound from a block.
 - TUI04S09a: a stored workflow that does not fit the block's record types stays in the list under its name with a sentence saying so; only a removed one is "Unknown workflow".
 - TUI04S09a: a record operand that is empty or a half-typed page variable is kept on screen and left out of the action; the kind select of a literal value is 128 px wide again (`cn`), it filled the line and pushed its input out at 390 px.
+- TUI04S09a review: "Run a workflow" is offered only with `workflows.core` on (`EventScope.workflowsOn`), also when the draft still holds button workflows; a stored action then stays, with the sentence of a workflow that is off, since the server answers "not found" to both.
+- TUI04S09a review: the value of the record operand of "Run a workflow" is a text only: the runtime takes a number, a yes or no or an amount for no record.

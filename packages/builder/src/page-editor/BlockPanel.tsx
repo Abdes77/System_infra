@@ -3,6 +3,7 @@ import type { AnyBlockDefinition } from '@erp/blocks';
 import type { Action, BlockNode, PageBody } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
+import { useBuilder } from '../context.tsx';
 import { EventScopeProvider } from '../forms/context.tsx';
 import {
   ActionEditor,
@@ -46,6 +47,7 @@ export function BlockPanel({
   onRoles,
 }: BlockPanelProps) {
   const { t } = useTranslation('builder');
+  const { features } = useBuilder();
   if (!def) {
     return (
       <p role="status" className="text-sm text-muted-foreground">
@@ -80,7 +82,7 @@ export function BlockPanel({
                 <div key={event} className="flex flex-col gap-2">
                   {action ? (
                     <>
-                      <EventScopeProvider value={eventScopeOf(page, node, event)}>
+                      <EventScopeProvider value={eventScopeOf(page, node, event, features)}>
                         <ActionEditor
                           label={t('pages.event', { name: event })}
                           value={action}
