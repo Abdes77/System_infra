@@ -44,7 +44,7 @@ index 2940a9c267..4cfa510129 100644
    comments,
 diff --git a/packages/api-contract/src/contract/personal/pages.ts b/packages/api-contract/src/contract/personal/pages.ts
 new file mode 100644
-index 0000000000..03e3327d84
+index 0000000000..26c7751f2d
 --- /dev/null
 +++ b/packages/api-contract/src/contract/personal/pages.ts
 @@ -0,0 +1,78 @@
@@ -55,9 +55,9 @@ index 0000000000..03e3327d84
 +// Every refusal of what is on a page is `VALIDATION` with a path and a code: `title` `required` or
 +// `too_long`; below `root` the codes of `screens.share`, and `root` `too_large`; `pages` `too_many`
 +// at the 31st page; `commandId` `invalid_format`. A hidden type, field or record and one that never
-+// existed read the same. The contract itself takes any text as `title` and
-+// anything as `root`, because a repeated command is answered before its content is judged. `FORBIDDEN` to a preview, and to a
-+// support session that changes something.
++// existed read the same. The contract itself takes any text as `title` and anything as `root`,
++// because a repeated command is answered before its content is judged. `FORBIDDEN` to a preview, and
++// to a support session that changes something.
 +//
 +// No `publicApi`: a page is one person's, and an API key has a role and no person. The inputs are no
 +// strict objects, as in `screens.check`: a strict one would send an unknown name back.
@@ -327,7 +327,7 @@ index dfb9d96d7b..ccd05490f2 100644
  // action never keeps, and no word a writer put into an id, stands on one. Not shown, for the action
  // keeps neither: the screen's own title. The ids made for the blocks name nothing.
 diff --git a/packages/server/src/personal/pages.ts b/packages/server/src/personal/pages.ts
-index e0443134e2..3835d2c9c2 100644
+index e0443134e2..084085239e 100644
 --- a/packages/server/src/personal/pages.ts
 +++ b/packages/server/src/personal/pages.ts
 @@ -4,25 +4,35 @@
@@ -401,7 +401,7 @@ index e0443134e2..3835d2c9c2 100644
  }
  
  /**
-@@ -64,6 +86,191 @@ export async function forgetPages(
+@@ -64,6 +86,190 @@ export async function forgetPages(
    return { read: found.length, deleted: gone.length };
  }
  
@@ -502,7 +502,6 @@ index e0443134e2..3835d2c9c2 100644
 +  if (!COMMAND_ID.test(commandId)) throw refuse('commandId', 'invalid_format');
 +  const own = ownRows('personal_pages', who);
 +  const id = newId();
-+  accepted(page);
 +  try {
 +    return await changePages(db, actor, who, async (tx) => {
 +      const [made] = await tx.query<{ id: string }>(
@@ -593,7 +592,7 @@ index e0443134e2..3835d2c9c2 100644
  /**
   * Deletes the page `id` of `who` for good. `NotFoundError`, and nothing written, when they have no
   * such page. The audit row carries the last version of the page and nothing else: a restore that
-@@ -77,24 +284,21 @@ export async function removeOwnPage(
+@@ -77,24 +283,21 @@ export async function removeOwnPage(
    who: PersonalUser,
    id: string,
  ): Promise<void> {
@@ -625,7 +624,7 @@ index e0443134e2..3835d2c9c2 100644
        ]);
        // Nobody adds one meanwhile: every change of the part holds the user's row.
        const left = await tx.query(
-@@ -104,13 +308,6 @@ export async function removeOwnPage(
+@@ -104,13 +307,6 @@ export async function removeOwnPage(
        if (left.length === 0) await markPersonal(tx, who, 'pages', false);
        return page.version;
      },
