@@ -175,9 +175,8 @@ async function expectRefused(tenant: Paid, reason: string): Promise<void> {
 
 describe('tenants.delete: advertising', () => {
   it('refused with each reason and everything in place; settled, the tenant is gone', async () => {
-    const tenant = await paidTenant(6);
+    const [tenant, other] = await Promise.all([paidTenant(6), paidTenant(6)]);
     const { db, customer, invoiceId } = tenant;
-    const other = await paidTenant(6);
     await expectRefused(tenant, 'advertising_not_settled');
     expect(await stateOf(tenant)).toEqual(THERE);
 
