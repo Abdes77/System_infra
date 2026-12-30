@@ -13,6 +13,8 @@ import {
   loadBlock,
   registerStandardBlocks,
 } from '../../src';
+import { tabsBlock } from '../../src/blocks/tabs/definition.ts';
+import { textBlock } from '../../src/blocks/text/definition.ts';
 import { timelineBlock } from '../../src/blocks/timeline/definition.ts';
 import { i18n, type Mounted, mount } from '../contract/helpers.tsx';
 import { click } from '../list/helpers.tsx';
@@ -252,6 +254,10 @@ describe('its states', () => {
 });
 
 describe('its room in a tab', () => {
+  // The blocks around it too: `render` does not wait for a component that still has to be loaded.
+  beforeAll(async () => {
+    await Promise.all([tabsBlock, textBlock].map(loadBlock));
+  });
   const registered = (id: string, type: string, settings: BlockNode['settings']) => (
     <BlockBoundary key={id} registry={registry} node={{ id, type, v: 1, settings }} />
   );
