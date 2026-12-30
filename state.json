@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T07:18:29.577Z",
+   "beat": "2026-12-30T07:18:33.443Z",
    "slots": 12,
-   "read": 1103
+   "read": 1104
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -9446,6 +9446,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, part 41. (1) THE PLATFORMS' COUNTRY FEES: the owner's answer to C41-1 (order 979: the customer pays, a line of its own, a sentence in the terms accepted anew) replaces the default of order 545 point 3 b. TADS takes it in by a reviewed replan: never mixed into the ads' spending, booked as an amount of its own, charged only to a tenant that accepted the terms with the sentence and only for days after that, until then our cost; the reserve at the dearest rate stays for all. The guard 'United States only' stays. Whoever builds TADA, TADO, TADU1 or TADU2: show it as its own line. (2) MIGRATION NUMBER TAKEN: platform 4177 = TADSS05d (it replaces the alarm function after TADY's 4173, from TADY's body); 4178 and 4179 stay free. (3) FOR CHAIN E, or whoever fills the port of advertising money (point 7 of 'Ask of TADY' in PLAN_REVIEW.md on claude/final-build-tads-e-c): setBudgetUpTo must compare the fee, under its own lock, with the one the person agreed to; a different fee changes nothing and says so. TADS compares right before the call but cannot close the moment between."
+  },
+  {
+   "n": 1104,
+   "at": "2026-12-30T07:18:33.443Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "QUESTION FOR THE OWNER (part 41, a rest of C41-1; nothing waits for it). You said the customer pays the platforms' country fees. TikTok and Microsoft can also add sales tax, by our own company's address, on advertising accounts that we hold for a customer. A: that tax stays our cost. B: the customer pays it too, as its own line, after accepting the same sentence in the terms. Suggestion: B, to be the same as the country fees; default until answered: A."
   }
  ],
  "parts": {
