@@ -10,9 +10,10 @@
     "attempt": 1,
     "base": "a43e563fea00f91812fc9f275e58c374f87008b5",
     "issued": false,
-    "issued_at": "2026-12-30T07:37:33Z",
+    "issued_at": "2026-12-30T07:40:44Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "2cc895072efda4c40dd4f55282157599d47f7408"
   },
   "steps": {
     "T15US01": {
@@ -164,7 +165,7 @@
     "T15US15",
     "T15US16"
   ],
-  "watchdog": "trig_01ScCHFgwMJkfN3RfVWLBpCZ",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T02:45:14Z",
-  "taken_over_at": "2026-12-30T07:37:32Z"
+  "taken_over_at": "2026-12-30T10:08:27Z"
 }
