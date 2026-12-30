@@ -51,3 +51,67 @@ describe('the wiring of the reading of documents', () => {
     }
   });
 });
+
+const root = new URL('../../../../../', import.meta.url);
+
+const foldersIn = (folder: string) =>
+  readdirSync(new URL(`${folder}/`, root), { withFileTypes: true, encoding: 'utf8' });
+
+/** The TypeScript files under these folders of the repository, without `node_modules`. */
+function filesUnder(folder: string): string[] {
+  let entries: ReturnType<typeof foldersIn>;
+  try {
+    entries = foldersIn(folder);
+  } catch {
+    return []; // an app without a server folder
+  }
+  return entries.flatMap((entry) => {
+    const path = `${folder}/${entry.name}`;
+    if (entry.name === 'node_modules' || entry.name === 'dist') return [];
+    if (entry.isDirectory()) return filesUnder(path);
+    return /\.[cm]?[tj]sx?$/.test(entry.name) ? [path] : [];
+  });
+}
+
+const textOf = (path: string): string => readFileSync(new URL(path, root), 'utf8');
+
+/** Every mention of the reader in quotes, and those of an `import type` or `export type`. */
+const MENTIONS = /['"]@erp\/intake-docs[^'"]*['"]/g;
+const TYPED = /^(import|export) type\s[^;]*?from\s+['"]@erp\/intake-docs[^'"]*['"]/gm;
+
+describe('the wiring of the pictures of pages', () => {
+  it('wiring: no source of the server or of an app loads the document reader', () => {
+    const apps = foldersIn('apps')
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+    const files = [
+      ...['server', 'server-admin', 'jobs'].flatMap((name) => filesUnder(`packages/${name}/src`)),
+      ...apps.flatMap((name) => [
+        ...filesUnder(`apps/${name}/src`),
+        ...filesUnder(`apps/${name}/server`),
+      ]),
+    ];
+    expect(files).toContain('packages/server/src/intake/documents/pictures.ts');
+    expect(files.length).toBeGreaterThan(500);
+    for (const file of files) {
+      const text = textOf(file);
+      expect((text.match(TYPED) ?? []).length, file).toBe((text.match(MENTIONS) ?? []).length);
+      expect(text, file).not.toMatch(/['"](@napi-rs\/canvas|pdfjs-dist)[^'"]*['"]/);
+      expect(text, file).not.toMatch(/\bprocessRunner\b/);
+    }
+  });
+
+  it('wiring: one file outside the package cuts pictures', () => {
+    const own = import.meta.url.slice(root.href.length);
+    const cutting = ['packages', 'tools', 'apps']
+      .flatMap(filesUnder)
+      .filter((file) => !file.startsWith('packages/intake-docs/') && file !== own)
+      .filter((file) => {
+        const text = textOf(file);
+        return (
+          text.includes('intake-docs') && /\b(drawPage|cutBands|wholeImage|cropPlace)\b/.test(text)
+        );
+      });
+    expect(cutting).toEqual(['packages/server/test/intake/documents/page-source.ts']);
+  });
+});

@@ -18,6 +18,10 @@ export type Part = { page: number } & (
  * (visible.ts), not the document's own. */
 export type Piece = { id: string } & Part;
 export type LinePiece = Extract<Piece, { kind: 'lines' }>;
+/** A band of a drawn page: `y0` and `y1` are fractions of its height, drawn and turned. */
+export type BandPiece = Extract<Piece, { kind: 'band' }>;
+export type WholePiece = Extract<Piece, { kind: 'whole' }>;
+export type PicturePiece = BandPiece | WholePiece;
 /** `over`: past a limit, never asked. */
 export interface PiecePlan {
   pieces: LinePiece[];
@@ -157,5 +161,16 @@ export const LIMITS = {
   openingTries: 2, // the second on half of the lines
   triesAtSmallest: 2, // tries of a piece that cannot be split further
   budgetTimes: 2, // the token budget is this many times the estimate
+  bandRows: 896, // pixel rows of a band of a drawn page (pictures.ts)
+  bandOverlapRows: 84, // rows of the band before that are in a band again
+  smallestBandRows: 280, // a band is not split into halves of fewer rows
+  drawnWidth: 1_344, // pixels a page is drawn wide
+  narrowestWidth: 800, // a page that only fits narrower than this cannot be read
+  drawnPixels: 12_000_000, // the most pixels of a drawn page, as the reader's
+  tallPage: 2.5, // a page higher than this times its width is too small as one whole picture
+  cardsPerPicture: 12, // business cards on one picture
+  stripsPerDraw: 20, // strips asked of one drawing
+  drawTries: 3, // tries of a page that did not get drawn
+  drawMs: 5_000, // time one drawing may take
 } as const;
 export type Limits = { readonly [K in keyof typeof LIMITS]: number };

@@ -18,8 +18,8 @@ import { refuseMarked } from './visible.ts';
 
 /** How many of the known tables have their header line looked for. */
 const HEADER_TABLES = 5;
-/** How many of the found tables the opening turn is told. */
-const FOUND_TABLES = 10;
+/** How many of the found tables the opening turn is told; also for pictures (picture-request.ts). */
+export const FOUND_TABLES = 10;
 
 export const OPENING_SYSTEM = `You look at the beginning of a document and say which tables its entries would fill, so that the whole document can then be read piece by piece into the same columns.
 
@@ -57,10 +57,12 @@ const BREAKS = /[\p{Cc}\u2028\u2029]/gu;
 /** Tag characters: letters for a machine that no reader of the document sees. */
 export const TAGS = /[\u{E0000}-\u{E007F}]/gu;
 
-/** One character for one, so that positions in the answer are positions in the line. */
-const sendable = (text: string): string => neutral(text).replace(BREAKS, ' ').replace(TAGS, '  ');
+/** One character for one, so that positions in the answer are positions in the line. The requests
+ * with a picture (picture-request.ts) send names through it and `tablesBlock` too. */
+export const sendable = (text: string): string =>
+  neutral(text).replace(BREAKS, ' ').replace(TAGS, '  ');
 
-const tablesBlock = (tables: readonly object[]): string =>
+export const tablesBlock = (tables: readonly object[]): string =>
   `<tables>\n${JSON.stringify(tables)}\n</tables>`;
 
 const documentBlock = (shown: readonly ShownLine[]): string =>
@@ -77,7 +79,7 @@ const show = ({ line, page, role, text }: DocLine, own: boolean): ShownLine => (
 
 /** One entry for each table: a document read in several calls gives a long table in several entries
  * of one `number`, and those must not take the places of other tables. */
-const eachOnce = (found: readonly FoundTable[]): FoundTable[] => {
+export const eachOnce = (found: readonly FoundTable[]): FoundTable[] => {
   const seen = new Set<number>();
   return found.filter(({ number }) => !seen.has(number) && seen.add(number));
 };
