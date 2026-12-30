@@ -7,6 +7,7 @@ import { AI_BUILDER_DESCRIPTION_MAX, aiBuilderProposalSchema, schemas } from '@e
 import { BUILDER_FOCUSES } from '@erp/config';
 import { z } from 'zod';
 import { advertisingManagers } from './advertising/managers.ts';
+import { automations } from './automations.ts';
 import { finder } from './finder.ts';
 import { intakeProfiles } from './intake-profiles.ts';
 import { adminProcedure } from './meta.ts';
@@ -2665,5 +2666,6 @@ export const adminContract = {
   finder,
   advertisingManagers,
   payments,
+  automations,
 };
 export type AdminContract = typeof adminContract;

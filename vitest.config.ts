@@ -55,10 +55,17 @@ const exclude = [...configDefaults.exclude, ...skipPending, ...skipSlow, ...skip
 // Connection URLs and the rest of the local test environment.
 // `pnpm test:split` (ERP_TEST_ENV=split) uses three databases: .env.test.split.
 const split = process.env.ERP_TEST_ENV === 'split';
-const env = parseEnv(readFileSync(split ? '.env.test.split' : '.env.test', 'utf8'));
+const root = dirname(new URL(import.meta.url).pathname);
+const env = {
+  ...parseEnv(readFileSync(split ? '.env.test.split' : '.env.test', 'utf8')),
+  // Node keeps what V8 compiled of a package for the next process: a run starts 600 workers and
+  // hundreds of children, most of which load the whole server. An entry is taken only for the same
+  // text, version of Node and flags (docs/DECISIONS.md, "TVSP2, local time").
+  NODE_COMPILE_CACHE:
+    process.env.NODE_COMPILE_CACHE ?? join(root, 'node_modules', '.cache', 'erp-compile'),
+};
 const globalSetup = ['tools/db/global-setup.mjs'];
 
-const root = dirname(new URL(import.meta.url).pathname);
 const nodeInclude = [...nodePackages.map((n) => `packages/${n}/${testFile}`), `tools/${testFile}`];
 
 // ---------- which node files keep a fresh module context ----------
@@ -526,7 +533,7 @@ function resolveLocal(from: string, spec: string): string | null {
   const base = resolve(dirname(from), spec);
   const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}.mjs`, `${base}.js`];
   if (/\.js$/.test(base)) candidates.push(base.replace(/\.js$/, '.ts'));
-  candidates.push(join(base, 'index.ts'));
+  candidates.push(join(base, 'index.ts'), join(base, 'index.tsx'));
   for (const c of candidates) {
     if (existsSync(c) && statSync(c).isFile()) return c;
   }
@@ -666,9 +673,13 @@ function factsOf(abs: string): FileFacts {
       .filter(([, re]) => re.test(text))
       .map(([why]) => why);
   const imports: string[] = [];
+  const missing: number[] = [];
   for (const m of text.matchAll(IMPORT)) {
     const target = resolveLocal(abs, (m[1] ?? m[2] ?? m[3]) as string);
-    if (!target) continue;
+    if (!target) {
+      missing.push(m.index);
+      continue;
+    }
     const to = relOf(target);
     if (to.startsWith('..') || to.includes('node_modules/') || PRODUCT_CODE.test(to)) continue;
     imports.push(target);
@@ -682,6 +693,17 @@ function factsOf(abs: string): FileFacts {
     ...causesOf(text),
   };
   facts.set(abs, f);
+  // A relative import that leads nowhere yet is a helper somebody is about to write: the facts of
+  // this file would not change with it, so they are found again until it is there. One that stands
+  // in a string or a comment (the tests of the import checks) is no import.
+  const code = missing.length > 0 ? scanTopLevel(text)?.code : undefined;
+  if (missing.some((at) => code?.[at] !== ' ')) {
+    if (saved) {
+      delete stored[rel];
+      storedChanged = true;
+    }
+    return f;
+  }
   stored[rel] = {
     stamp,
     shared: f.shared,
@@ -697,6 +719,12 @@ function factsOf(abs: string): FileFacts {
   };
   storedChanged = true;
   return f;
+}
+
+/** Whether the next load takes what this file (relative to the root) shows from this one. */
+export function factsKept(file: string): boolean {
+  factsOf(join(root, file));
+  return Object.hasOwn(stored, file);
 }
 
 /** Writes the facts found in this load for the next one (a whole file at once; errors ignored). */
@@ -1027,14 +1055,20 @@ export class SlowFirstSequencer implements TestSequencer {
 }
 
 /**
- * The test workers for a machine of `cpus` CPUs: half of them; at least one. The other half stays
- * with PostgreSQL (on the same machine in `pnpm verify` and in CI), which works in several
- * processes for one worker, and with Vitest's own process. With one worker per CPU, and later with
- * one CPU left free, cases on GitHub's 4-vCPU runner went over their 5 s limit that stay under it
- * in a run with less beside them (docs/DECISIONS.md, "TVSP close" and "Half of the CPUs").
+ * The test workers for a machine of `cpus` CPUs; at least one. On GitHub half of them:
+ * the other half stays with PostgreSQL (on the same machine in `pnpm verify` and in CI), which works
+ * in several processes for one worker, and with Vitest's own process. With one worker per CPU, and
+ * later with one CPU left free, cases on GitHub's 4-vCPU runner went over their 5 s limit that stay
+ * under it in a run with less beside them. On a session's own machine all but one: one shard of
+ * GitHub's is an eighth of the files, a session runs them all (docs/DECISIONS.md, "TVSP close",
+ * "Half of the CPUs" and "All but one CPU on a session's machine").
  */
-export function workersFor(cpus: number): number {
-  return Math.max(1, Math.floor(cpus / 2));
+export function workersFor(
+  cpus: number,
+  // Not `CI`: the gates of autobuild/ab.mjs set that one on a session's machine too.
+  github = process.env.GITHUB_ACTIONS === 'true',
+): number {
+  return Math.max(1, github ? Math.floor(cpus / 2) : Math.floor(cpus) - 1);
 }
 
 export default defineConfig({
@@ -1042,8 +1076,7 @@ export default defineConfig({
     sequence: process.argv.some((a) => a.startsWith('--sequence.shuffle'))
       ? {}
       : { sequencer: SlowFirstSequencer },
-    // Half of the CPUs are left to PostgreSQL, which runs on the same machine in verify and in CI
-    // (`workersFor`; docs/DECISIONS.md, "Half of the CPUs").
+    // The CPUs left free are PostgreSQL's, which runs on the same machine (`workersFor`).
     maxWorkers: workersFor(availableParallelism()),
     projects: [
       {

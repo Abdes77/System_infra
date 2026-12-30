@@ -33,6 +33,7 @@ import { config as configProcedures } from '../../src/procedures/config.ts';
 import { csvProcedures, parseCsv } from '../../src/procedures/csv.ts';
 import { records as recordProcedures } from '../../src/procedures/records.ts';
 import { searchProcedures } from '../../src/procedures/search.ts';
+import { withoutChance } from '../without-ids.ts';
 
 const STORAGES = ['json', 'table'] as const;
 type Storage = (typeof STORAGES)[number];
@@ -43,10 +44,6 @@ const TEMPLATE = '0190f715-0000-7000-8000-00000000d7a0';
 /** The number of the record issued on 2019-07-04, region north: the first of its scope. */
 const BY_ISSUED = 'INV-2019-07-0001';
 const BY_REGION = 'R-0001';
-
-/** An answer without its ids: a random id may hold the text that is looked for (TADB-F9). */
-const withoutIds = (answer: string) =>
-  answer.replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, 'id');
 
 /** The ids and the configuration stack of one storage setting. */
 function worldOf(storage: Storage) {
@@ -218,7 +215,7 @@ describe.each(STORAGES)('number patterns over hidden fields on %s storage', (sto
     for (const r of rows) {
       for (const id of c.gone()) expect(Object.hasOwn(r?.values ?? {}, id), id).toBe(false);
     }
-    expect(withoutIds(JSON.stringify(rows))).not.toContain(
+    expect(withoutChance(JSON.stringify(rows))).not.toContain(
       numberField === f.byIssued ? '2019' : BY_REGION,
     );
     // A filter on the number is refused like one on an unknown field.
@@ -251,7 +248,7 @@ describe.each(STORAGES)('number patterns over hidden fields on %s storage', (sto
       expect(header).not.toContain(keyOf(hiddenField as string));
       expect(header).not.toContain(keyOf(numberField as string));
       expect(lines.find((l) => l[0] === recordId)?.[header.indexOf('np_title')]).toBe('first');
-      expect(withoutIds(csv)).not.toContain(numberField === f.byIssued ? '2019' : BY_REGION);
+      expect(withoutChance(csv)).not.toContain(numberField === f.byIssued ? '2019' : BY_REGION);
     },
   );
 
