@@ -653,6 +653,30 @@ describe('a subscription that Stripe says does not exist', () => {
   });
 });
 
+describe('the note of a paid invoice', () => {
+  it('is written with the end of the event or not at all: a failure told late starts no clock', async () => {
+    const { tenantId, sub } = await paidSignup();
+    const invoice = await rig.hold(() => rig.mock.renew(sub, 'paid'));
+    const event = about('invoice.paid', invoice.id);
+    const platform = new Proxy(platformApi(), {
+      get: (t, k) =>
+        k === 'billing_event_done'
+          ? () => Promise.reject(new Error('the database went away'))
+          : Reflect.get(t, k),
+    });
+    await expect(onBillingEvent(event, { stripe: rig.stripe, platform })).rejects.toThrow(
+      'went away',
+    );
+    // Not done, so it comes again, and then leaves its note.
+    expect(await recorded(event.id)).toBe(false);
+    await done(event);
+    const noted = await platformApi().billing_event_state('', sub, new Date());
+    expect(noted.paidInvoiceId).toBe(invoice.id);
+    await done(about('invoice.payment_failed', invoice.id));
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+});
+
 describe('a run that was taken over', () => {
   it('is not answered as processed: the event is the other run’s, and the sender comes again', async () => {
     const { tenantId, sub } = await paidSignup();
