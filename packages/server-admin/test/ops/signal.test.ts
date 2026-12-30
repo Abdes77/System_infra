@@ -421,7 +421,8 @@ describe('the staff API', () => {
         hangs: { role: 'off', state: 'unknown' },
       });
       const parts = body.fleet?.parts as Record<string, { detail?: { stopped?: string } }>;
-      expect(Object.keys(parts)).toHaveLength(7);
+      // Eight since main's part `automations` (TSI1).
+      expect(Object.keys(parts)).toHaveLength(8);
       expect(body.fleet?.errors).toEqual([]);
       expect(parts.rules?.detail?.stopped).toBeUndefined();
       expect(body.rollouts).toMatchObject({ errors: [] });
