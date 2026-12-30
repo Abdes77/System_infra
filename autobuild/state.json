@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-29T22:06:08Z",
   "runner": "01Mqro95wTv83u2RCH5zTywY",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TPREP1S02",
+    "phase": "review",
+    "attempt": 1,
+    "base": "b92d000ef3e0a91c64f08e5e523068b593d4575c",
+    "issued": false,
+    "issued_at": "2026-12-30T02:41:29Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TPREP1S01": {
       "status": "done",
@@ -17,7 +26,7 @@
     },
     "TPREP1S02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TPREP1S03": {
       "status": "todo",
@@ -125,6 +134,5 @@
     "TPREP1S16b"
   ],
   "watchdog": "trig_01C2rX9gfjY9kabjuxYyrVnr",
-  "runner_started_at": "2026-12-29T22:06:12Z",
-  "reason": "merge of main 79c123d8e2 between two steps"
+  "runner_started_at": "2026-12-29T22:06:12Z"
 }

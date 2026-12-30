@@ -115,6 +115,17 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // T15K: the tax setup and the tax registrations go back with the entities they describe.
   tax_entity_settings: { restore: 'restore' },
   tax_registrations: { restore: 'restore' },
+  // TPREP1: checklists, their templates, answers and photos go back with the records they hang on.
+  // What was erased meanwhile is erased again (`preparation_erasures`). Pages of at most about
+  // 10 MB: a version's document is at most 400 kB, an answer with its rival about 100 kB.
+  checklist_templates: { restore: 'restore', pageRows: 100 },
+  checklist_template_versions: { restore: 'restore', pageRows: 25 },
+  checklists: { restore: 'restore' },
+  checklist_subjects: { restore: 'restore' },
+  checklist_answers: { restore: 'restore', pageRows: 100 },
+  checklist_photos: { restore: 'restore' },
+  checklist_answer_history: { restore: 'restore', pageRows: 200 },
+  checklist_reports: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
@@ -236,6 +247,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TAS5: a share that was taken back, or a mail that was sent, must not come back with a restore.
   shared_screens: { restore: 'keep' },
   shared_screen_opens: { restore: 'keep' },
+  // TPREP1: what was erased for good must not come back with a restore.
+  preparation_erasures: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // TIMPS1: a customer's move into the workspace. Projects, runs and uploaded files go back

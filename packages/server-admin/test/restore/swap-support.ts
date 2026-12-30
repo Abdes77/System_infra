@@ -365,6 +365,9 @@ export async function appliedEntries(tenantId: string, runId: string): Promise<u
  * Named here, not read from the catalog, so a table that drops out of the step is seen.
  */
 export const VERSIONED = [
+  'checklist_answers',
+  'checklist_templates',
+  'checklists',
   'country_pack_entities',
   'import_schedules',
   'inbox_settings',

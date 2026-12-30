@@ -90,6 +90,37 @@ function ofDraftInvoice(tenantId: string): TenantRows {
   };
 }
 
+/** A checklist (TPREP1, migrations 5000 to 5002) with its template and the version it is made of. */
+function checklistRows(tenantId: string) {
+  const template = { tenant_id: tenantId, id: newId(), name: { en: 'Arrival check' } };
+  const version = {
+    tenant_id: tenantId,
+    id: newId(),
+    template_id: template.id,
+    doc: { format: 1, sections: [] },
+  };
+  const checklist = {
+    tenant_id: tenantId,
+    id: newId(),
+    template_version_id: version.id,
+    title: 'Arrival check',
+  };
+  return { template, version, checklist };
+}
+
+/** A row of a table whose rows belong to a checklist, with that checklist and its template. */
+function ofChecklist(tenantId: string, own: JsonObject): TenantRows {
+  const { template, version, checklist } = checklistRows(tenantId);
+  return {
+    row: { tenant_id: tenantId, checklist_id: checklist.id, ...own },
+    parents: [
+      { table: 'checklist_templates', row: template },
+      { table: 'checklist_template_versions', row: version },
+      { table: 'checklists', row: checklist },
+    ],
+  };
+}
+
 export const tenantRows: Record<string, TenantRowFactory> = {
   audit_log: (tenantId) => ({
     row: {
@@ -1313,5 +1344,61 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       kind: 'document',
       expires_at: '2030-01-01T00:00:00Z',
     },
+  }),
+  // Checklists on any record (TPREP1, migrations 5000 to 5008): a draft version, an open checklist.
+  checklist_templates: (tenantId) => ({ row: checklistRows(tenantId).template }),
+  checklist_template_versions: (tenantId) => {
+    const { template, version } = checklistRows(tenantId);
+    return { row: version, parents: [{ table: 'checklist_templates', row: template }] };
+  },
+  checklists: (tenantId) => {
+    const { template, version, checklist } = checklistRows(tenantId);
+    return {
+      row: checklist,
+      parents: [
+        { table: 'checklist_templates', row: template },
+        { table: 'checklist_template_versions', row: version },
+      ],
+    };
+  },
+  checklist_subjects: (tenantId) => ofChecklist(tenantId, { type_id: newId(), record_id: newId() }),
+  checklist_answers: (tenantId) =>
+    ofChecklist(tenantId, {
+      item_key: 'tyres',
+      state: 'ok',
+      answered_by: newId(),
+      answered_at: '2026-12-30T09:00:00Z',
+      version: 1,
+    }),
+  checklist_photos: (tenantId) =>
+    ofChecklist(tenantId, {
+      id: newId(),
+      item_key: 'front',
+      file_id: newId(),
+      position: 0,
+      added_by: newId(),
+    }),
+  checklist_answer_history: (tenantId) =>
+    ofChecklist(tenantId, {
+      id: newId(),
+      item_key: 'tyres',
+      answer_version: 1,
+      state: 'remark',
+      note: 'Worn',
+      answered_by: newId(),
+      answered_at: '2026-12-30T09:00:00Z',
+      why: 'replaced',
+    }),
+  checklist_reports: (tenantId) =>
+    ofChecklist(tenantId, {
+      id: newId(),
+      checklist_version: 1,
+      user_id: newId(),
+      perm_version: 1,
+      lang: 'en',
+      expires_at: '2030-01-01T00:00:00Z',
+    }),
+  preparation_erasures: (tenantId) => ({
+    row: { tenant_id: tenantId, kind: 'checklist', key: newId(), at: '2026-12-30T09:00:00Z' },
   }),
 };

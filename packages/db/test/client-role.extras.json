@@ -271,5 +271,14 @@
   "SELECT, INSERT, UPDATE on tenant.rt_invoice_tax",
   "SELECT, INSERT on tenant.document_renders",
   "SELECT, INSERT, UPDATE, DELETE on tenant.shared_screens",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.shared_screen_opens"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.shared_screen_opens",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.checklist_templates",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.checklist_template_versions",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.checklists",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.checklist_subjects",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.checklist_answers",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.checklist_photos",
+  "SELECT, INSERT, DELETE on tenant.checklist_answer_history",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.checklist_reports",
+  "SELECT, INSERT on tenant.preparation_erasures"
 ]

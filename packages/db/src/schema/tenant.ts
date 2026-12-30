@@ -4215,3 +4215,339 @@ export const sharedScreenOpens = tenantSchema.table(
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.shareId, t.userId, t.openedOn] })],
 );
+
+/**
+ * The templates of checklists (track TPREP1, migration 5000). `originKey` is null for a template
+ * of the company's own; `liveVersionId` has no foreign key, because the versions refer to it.
+ */
+export const checklistTemplates = tenantSchema.table(
+  'checklist_templates',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    name: jsonb('name').notNull(),
+    typeIds: uuid('type_ids').array().notNull().default(sql`'{}'::uuid[]`),
+    classKeys: text('class_keys').array().notNull().default(sql`'{}'::text[]`),
+    liveVersionId: uuid('live_version_id'),
+    originKey: text('origin_key'),
+    originSha256: text('origin_sha256'),
+    changedAt: at('changed_at'),
+    archivedAt: at('archived_at'),
+    version: integer('version').notNull().default(1),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('checklist_templates_name_object', sql`jsonb_typeof(${t.name}) = 'object'`),
+    check('checklist_templates_name_size', sql`octet_length(${t.name}::text) <= 65536`),
+    check('checklist_templates_origin_key_len', sql`char_length(${t.originKey}) between 1 and 200`),
+    check('checklist_templates_origin_sha256_check', sql`${t.originSha256} ~ '^[0-9a-f]{64}$'`),
+    check('checklist_templates_version_min', sql`${t.version} >= 1`),
+    uniqueIndex('checklist_templates_origin_key')
+      .on(t.tenantId, t.originKey)
+      .where(sql`${t.originKey} is not null`),
+  ],
+);
+
+/**
+ * The versions of a checklist template (migration 5001): the one draft, and the published ones,
+ * which the database never lets an app role change or delete.
+ */
+export const checklistTemplateVersions = tenantSchema.table(
+  'checklist_template_versions',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    templateId: uuid('template_id').notNull(),
+    number: integer('number'),
+    doc: jsonb('doc').notNull(),
+    sha256: text('sha256'),
+    publishedAt: at('published_at'),
+    publishedBy: uuid('published_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'checklist_template_versions_template_fkey',
+      columns: [t.tenantId, t.templateId],
+      foreignColumns: [checklistTemplates.tenantId, checklistTemplates.id],
+    }),
+    check('checklist_template_versions_number_min', sql`${t.number} >= 1`),
+    check('checklist_template_versions_doc_object', sql`jsonb_typeof(${t.doc}) = 'object'`),
+    check('checklist_template_versions_doc_size', sql`octet_length(${t.doc}::text) <= 409600`),
+    check('checklist_template_versions_sha256_check', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check(
+      'checklist_template_versions_published_check',
+      sql`(${t.publishedAt} is null) = (${t.number} is null)
+        and (${t.publishedAt} is null) = (${t.sha256} is null)
+        and (${t.publishedBy} is null or ${t.publishedAt} is not null)`,
+    ),
+    uniqueIndex('checklist_template_versions_number_key').on(t.tenantId, t.templateId, t.number),
+    uniqueIndex('checklist_template_versions_draft_key')
+      .on(t.tenantId, t.templateId)
+      .where(sql`${t.publishedAt} is null`),
+  ],
+);
+
+/**
+ * The checklists (migration 5002). `version` is their one counter: a save that changes anything
+ * raises it, and the answers it stores take that number. Once `lockedAt` is set the database lets
+ * an app role change nothing but `reportFileId`, once.
+ */
+export const checklists = tenantSchema.table(
+  'checklists',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    templateVersionId: uuid('template_version_id').notNull(),
+    title: text('title').notNull(),
+    state: text('state').notNull().default('draft'),
+    fillerId: uuid('filler_id'),
+    completedBy: uuid('completed_by'),
+    completedAt: at('completed_at'),
+    lockedAt: at('locked_at'),
+    lockedByType: uuid('locked_by_type'),
+    lockedById: uuid('locked_by_id'),
+    reportFileId: uuid('report_file_id'),
+    version: integer('version').notNull().default(1),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'checklists_template_version_fkey',
+      columns: [t.tenantId, t.templateVersionId],
+      foreignColumns: [checklistTemplateVersions.tenantId, checklistTemplateVersions.id],
+    }),
+    check('checklists_title_len', sql`char_length(${t.title}) between 1 and 200`),
+    check('checklists_state_check', sql`${t.state} in ('draft', 'complete')`),
+    check(
+      'checklists_completed_check',
+      sql`(${t.state} = 'complete') = (${t.completedAt} is not null)
+        and (${t.completedBy} is null or ${t.completedAt} is not null)`,
+    ),
+    check(
+      'checklists_locked_check',
+      sql`(${t.lockedAt} is null) = (${t.lockedByType} is null)
+        and (${t.lockedAt} is null) = (${t.lockedById} is null)
+        and (${t.lockedAt} is null or ${t.state} = 'complete')`,
+    ),
+    check('checklists_report_check', sql`${t.reportFileId} is null or ${t.lockedAt} is not null`),
+    check('checklists_version_min', sql`${t.version} >= 1`),
+    index('checklists_template_version_idx').on(t.tenantId, t.templateVersionId),
+  ],
+);
+
+/** The records a checklist hangs on (migration 5003). */
+export const checklistSubjects = tenantSchema.table(
+  'checklist_subjects',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    checklistId: uuid('checklist_id').notNull(),
+    attachedAt: at('attached_at').notNull().defaultNow(),
+    attachedBy: uuid('attached_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.typeId, t.recordId, t.checklistId] }),
+    foreignKey({
+      name: 'checklist_subjects_checklist_fkey',
+      columns: [t.tenantId, t.checklistId],
+      foreignColumns: [checklists.tenantId, checklists.id],
+    }),
+    index('checklist_subjects_checklist_idx').on(t.tenantId, t.checklistId),
+  ],
+);
+
+/**
+ * The present answer of each item (migration 5004). `version` is the number its checklist had
+ * after the save, so it has no default; `rival` is the other answer while two people disagree.
+ */
+export const checklistAnswers = tenantSchema.table(
+  'checklist_answers',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    checklistId: uuid('checklist_id').notNull(),
+    itemKey: text('item_key').notNull(),
+    state: text('state'),
+    value: jsonb('value'),
+    note: text('note'),
+    answeredBy: uuid('answered_by'),
+    linkId: uuid('link_id'),
+    answeredAt: at('answered_at').notNull(),
+    rival: jsonb('rival'),
+    version: integer('version').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.checklistId, t.itemKey] }),
+    foreignKey({
+      name: 'checklist_answers_checklist_fkey',
+      columns: [t.tenantId, t.checklistId],
+      foreignColumns: [checklists.tenantId, checklists.id],
+    }),
+    check('checklist_answers_item_key_check', sql`${t.itemKey} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check(
+      'checklist_answers_state_check',
+      sql`${t.state} in ('ok', 'remark', 'fail', 'not_applicable')`,
+    ),
+    check('checklist_answers_value_check', sql`jsonb_typeof(${t.value}) <> 'null'`),
+    check('checklist_answers_value_size', sql`octet_length(${t.value}::text) <= 32768`),
+    check('checklist_answers_note_len', sql`char_length(${t.note}) <= 2000`),
+    check('checklist_answers_by_check', sql`${t.answeredBy} is null or ${t.linkId} is null`),
+    check('checklist_answers_rival_object', sql`jsonb_typeof(${t.rival}) = 'object'`),
+    check('checklist_answers_rival_size', sql`octet_length(${t.rival}::text) <= 65536`),
+    check('checklist_answers_version_min', sql`${t.version} >= 1`),
+  ],
+);
+
+/**
+ * The photos of a checklist (migration 5005). `smallFileId` is the small picture the report
+ * prints: null until it is made, then set once, also on a locked checklist.
+ */
+export const checklistPhotos = tenantSchema.table(
+  'checklist_photos',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    checklistId: uuid('checklist_id').notNull(),
+    itemKey: text('item_key').notNull(),
+    fileId: uuid('file_id').notNull(),
+    smallFileId: uuid('small_file_id'),
+    position: integer('position').notNull(),
+    takenAt: at('taken_at'),
+    addedAt: at('added_at').notNull().defaultNow(),
+    addedBy: uuid('added_by'),
+    linkId: uuid('link_id'),
+    setAsideBy: uuid('set_aside_by'),
+    setAsideAt: at('set_aside_at'),
+    setAsideReason: text('set_aside_reason'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'checklist_photos_checklist_fkey',
+      columns: [t.tenantId, t.checklistId],
+      foreignColumns: [checklists.tenantId, checklists.id],
+    }),
+    check('checklist_photos_item_key_check', sql`${t.itemKey} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check('checklist_photos_position_min', sql`${t.position} >= 0`),
+    check('checklist_photos_by_check', sql`${t.addedBy} is null or ${t.linkId} is null`),
+    check(
+      'checklist_photos_set_aside_check',
+      sql`(${t.setAsideAt} is null) = (${t.setAsideReason} is null)
+        and (${t.setAsideBy} is null or ${t.setAsideAt} is not null)`,
+    ),
+    check(
+      'checklist_photos_set_aside_reason_len',
+      sql`char_length(${t.setAsideReason}) between 1 and 2000`,
+    ),
+    uniqueIndex('checklist_photos_file_key').on(t.tenantId, t.fileId),
+    index('checklist_photos_checklist_idx').on(t.tenantId, t.checklistId, t.position, t.id),
+  ],
+);
+
+/**
+ * Earlier and other answers of a checklist (migration 5006), only ever added. `answerVersion` is
+ * the number the answer had; it is not called `version`, which a restore raises.
+ */
+export const checklistAnswerHistory = tenantSchema.table(
+  'checklist_answer_history',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    checklistId: uuid('checklist_id').notNull(),
+    itemKey: text('item_key').notNull(),
+    answerVersion: integer('answer_version').notNull(),
+    state: text('state'),
+    value: jsonb('value'),
+    note: text('note'),
+    answeredBy: uuid('answered_by'),
+    linkId: uuid('link_id'),
+    answeredAt: at('answered_at').notNull(),
+    why: text('why').notNull(),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'checklist_answer_history_checklist_fkey',
+      columns: [t.tenantId, t.checklistId],
+      foreignColumns: [checklists.tenantId, checklists.id],
+    }),
+    check('checklist_answer_history_item_key_check', sql`${t.itemKey} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check('checklist_answer_history_answer_version_min', sql`${t.answerVersion} >= 1`),
+    check(
+      'checklist_answer_history_state_check',
+      sql`${t.state} in ('ok', 'remark', 'fail', 'not_applicable')`,
+    ),
+    check('checklist_answer_history_value_check', sql`jsonb_typeof(${t.value}) <> 'null'`),
+    check('checklist_answer_history_value_size', sql`octet_length(${t.value}::text) <= 32768`),
+    check('checklist_answer_history_note_len', sql`char_length(${t.note}) <= 2000`),
+    check('checklist_answer_history_by_check', sql`${t.answeredBy} is null or ${t.linkId} is null`),
+    check(
+      'checklist_answer_history_why_check',
+      sql`${t.why} in ('replaced', 'not_chosen', 'third')`,
+    ),
+    index('checklist_answer_history_item_idx').on(t.tenantId, t.checklistId, t.itemKey, t.at, t.id),
+  ],
+);
+
+/**
+ * What was erased for good (migration 5007): ids, and keyed hashes of e-mail addresses. A tenant
+ * restore keeps the rows and erases again what they name.
+ */
+export const preparationErasures = tenantSchema.table(
+  'preparation_erasures',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    kind: text('kind').notNull(),
+    key: text('key').notNull(),
+    at: at('at').notNull().defaultNow(),
+    by: uuid('by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.kind, t.key, t.at] }),
+    check(
+      'preparation_erasures_kind_check',
+      sql`${t.kind} in ('checklist', 'run', 'place', 'partner', 'address')`,
+    ),
+    check('preparation_erasures_key_len', sql`char_length(${t.key}) between 1 and 200`),
+  ],
+);
+
+/** The reports of checklists that are not locked (migration 5008), each of one person. */
+export const checklistReports = tenantSchema.table(
+  'checklist_reports',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    checklistId: uuid('checklist_id').notNull(),
+    checklistVersion: integer('checklist_version').notNull(),
+    userId: uuid('user_id').notNull(),
+    permVersion: integer('perm_version').notNull(),
+    lang: text('lang').notNull(),
+    state: text('state').notNull().default('making'),
+    error: text('error'),
+    fileId: uuid('file_id'),
+    size: bigint('size', { mode: 'number' }),
+    createdAt: at('created_at').notNull().defaultNow(),
+    finishedAt: at('finished_at'),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'checklist_reports_checklist_fkey',
+      columns: [t.tenantId, t.checklistId],
+      foreignColumns: [checklists.tenantId, checklists.id],
+    }),
+    check('checklist_reports_checklist_version_min', sql`${t.checklistVersion} >= 1`),
+    check('checklist_reports_lang_len', sql`char_length(${t.lang}) between 1 and 35`),
+    check('checklist_reports_state_check', sql`${t.state} in ('making', 'done', 'failed')`),
+    check('checklist_reports_error_len', sql`char_length(${t.error}) <= 60`),
+    check('checklist_reports_size_min', sql`${t.size} >= 0`),
+    index('checklist_reports_checklist_idx').on(t.tenantId, t.checklistId),
+    index('checklist_reports_expiry_idx').on(t.tenantId, t.expiresAt),
+  ],
+);

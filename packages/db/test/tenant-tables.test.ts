@@ -143,6 +143,9 @@ describe('the kinds of design part 38, 2.4', () => {
   // guard, one transient.
   // TS9BS01: the definitions of stored totals are `keep` (a staff decision is not rewound); their
   // rows and members are `transient` (derived, rebuilt from the restored records).
+  // TPREP1S02 adds eight `restore` tables of checklists (templates with their versions, checklists,
+  // subjects, answers, photos, earlier answers, reports) and `preparation_erasures` as `keep`: what
+  // was erased for good must not come back.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
   // TWS9S02b: money that moved at the provider is never rewound.
   const PAYMENTS_KEEP = ['payments', 'payment_events', 'payment_refunds'];
@@ -152,16 +155,16 @@ describe('the kinds of design part 38, 2.4', () => {
     );
   });
 
-  it('keeps the change log and the feed epoch, 74 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5)', () => {
+  it('keeps the change log and the feed epoch, 75 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TPREP1)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(74);
+    expect(of('keep')).toHaveLength(75);
   });
 
-  it('has 65 restore, 69 keep, two counters, nine transient and seven guard', () => {
-    expect(of('restore')).toHaveLength(65);
+  it('has 73 restore, 70 keep, two counters, nine transient and seven guard', () => {
+    expect(of('restore')).toHaveLength(73);
     // T06A's two tables and TWS9's three are counted by the cases before this one.
     const others = [...FEED_KEEP, ...PAYMENTS_KEEP];
-    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(69);
+    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(70);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');
@@ -198,6 +201,20 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(TENANT_TABLES.import_schedules?.restore).toBe('restore');
     expect(TENANT_TABLES.webhook_endpoints?.restore).toBe('keep');
     expect(TENANT_TABLES.webhook_deliveries?.restore).toBe('keep');
+    // A checklist with all that belongs to it goes back with the records it hangs on.
+    expect(
+      [
+        'checklist_templates',
+        'checklist_template_versions',
+        'checklists',
+        'checklist_subjects',
+        'checklist_answers',
+        'checklist_photos',
+        'checklist_answer_history',
+        'checklist_reports',
+      ].map((t) => TENANT_TABLES[t]?.restore),
+    ).toEqual(Array(8).fill('restore'));
+    expect(TENANT_TABLES.preparation_erasures?.restore).toBe('keep');
     expect(of('counter')).toEqual(['record_counters', 'record_counter_scopes']);
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
     expect(TENANT_TABLES.record_counter_scopes?.columns).toEqual(['next_value']);

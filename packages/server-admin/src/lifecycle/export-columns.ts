@@ -38,6 +38,21 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id at actor_user_id actor_staff_id action object_kind object_id detail request_id',
   change_feed_epoch: 'tenant_id epoch bumped_at',
   change_log: 'tenant_id slot id txid type_id record_id subject user_id kind version at',
+  checklist_answer_history:
+    'tenant_id id checklist_id item_key answer_version state value note answered_by link_id answered_at why at',
+  checklist_answers:
+    'tenant_id checklist_id item_key state value note answered_by link_id answered_at rival version',
+  checklist_photos:
+    'tenant_id id checklist_id item_key file_id small_file_id position taken_at added_at added_by link_id set_aside_by set_aside_at set_aside_reason',
+  checklist_reports:
+    'tenant_id id checklist_id checklist_version user_id perm_version lang state error file_id size created_at finished_at expires_at',
+  checklist_subjects: 'tenant_id type_id record_id checklist_id attached_at attached_by',
+  checklist_template_versions:
+    'tenant_id id template_id number doc sha256 published_at published_by',
+  checklist_templates:
+    'tenant_id id name type_ids class_keys live_version_id origin_key origin_sha256 changed_at archived_at version',
+  checklists:
+    'tenant_id id template_version_id title state filler_id completed_by completed_at locked_at locked_by_type locked_by_id report_file_id version created_by created_at',
   command_log:
     'tenant_id command_id actor_user_id actor_staff_id action object_kind object_id result created_at actor_principal',
   comments:
@@ -161,6 +176,7 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id enabled title session_hours remember_days version updated_at updated_by',
   portal_users:
     'tenant_id id email name status record_type_id record_id role_ids invited_by invited_at activated_at last_signin_at version updated_at',
+  preparation_erasures: 'tenant_id kind key at by',
   print_outputs:
     'tenant_id id user_id source format page_id type_id record_id lang time_zone vars perm_version state error file_id size notices created_at started_at finished_at expires_at attached_at',
   push_subscriptions: 'tenant_id id user_id created_at last_ok_at failures user_agent',

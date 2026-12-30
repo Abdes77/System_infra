@@ -66,6 +66,8 @@ export const EMPTY_FORMS: Readonly<
  * there: no save carries a person's content over one it did not see.
  */
 export const HARMLESS_KEYS: Readonly<Record<string, string>> = {
+  checklist_answers:
+    "an answer takes its version from its checklist's counter, which the restore raises, so a base read before never fits an answer given after it",
   country_pack_entities:
     'an apply sends no content: it installs the shipped pack of the country, whatever was read',
   knowledge_playbook_overrides: 'a save sends no version: the last one stands, by design',
