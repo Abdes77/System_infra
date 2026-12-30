@@ -269,6 +269,12 @@ async function giveBackUnused(ctx: TenantContext, held: { row: TurnRow; lease: L
 
 // ---------- turns that no call holds ----------
 
+/** The end of a turn that was cancelled or left alone. */
+export const leftEnd = (row: TurnRow, accessChanged = false): TurnEnd =>
+  row.state === 'cancelled'
+    ? without('cancelled')
+    : without('stopped', accessChanged ? 'access_changed' : 'left');
+
 /** Ends a turn of the user that was cancelled or left alone. */
 async function endFree(
   ctx: TenantContext,
@@ -277,10 +283,7 @@ async function endFree(
   freeForMs?: number,
 ): Promise<TurnRow> {
   const port = portOf(ctx, row, await deps.text('stopped'));
-  const end =
-    row.state === 'cancelled'
-      ? without('cancelled')
-      : without('stopped', port.accessChanged ? 'access_changed' : 'left');
+  const end = leftEnd(row, port.accessChanged);
   const free = { row, lease: null, ...(freeForMs === undefined ? {} : { freeForMs }) };
   return (await endTurn(port, free, end)).row;
 }

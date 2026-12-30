@@ -42,7 +42,8 @@
 // The archive is not complete in one point, on purpose (TAS3S05): kept voice recordings are for the
 // person who spoke alone, so neither staff nor whoever gets the archive hears or reads of them. Left
 // out are the table `voice_recordings`, the sound of every file of kind `voice_recording` and the
-// rows about one: its `file_objects` row, its audit rows and its events (`ROWS_KEPT_OUT`).
+// rows about one: its `file_objects` row, its audit rows and its events (`ROWS_KEPT_OUT`). So is a
+// proposal of the assistant that stands in no conversation yet (TAS1S03d).
 //
 // A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
 // tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
@@ -225,12 +226,15 @@ const ABOUT_RECORDING = {
   audit: `object_kind = '${VOICE_RECORDING_KIND}'`,
   event: `topic like 'voice.recording%'`,
 };
+/** By table: the rows that no archive holds. */
 const ROWS_KEPT_OUT: ReadonlyMap<string, string> = new Map([
   ['file_objects', ABOUT_RECORDING.file],
   ['audit_log', ABOUT_RECORDING.audit],
   ['audit_log_v2', ABOUT_RECORDING.audit],
   ['outbox', ABOUT_RECORDING.event],
   ['outbox_v2', ABOUT_RECORDING.event],
+  // Of a turn of the assistant that has not ended: it goes with the turn, which stays out too.
+  ['ai_proposals', 'conversation_id is null'],
 ]);
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;

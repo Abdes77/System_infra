@@ -10,6 +10,7 @@
 // Only a failed proposal gives its key up (`markFailed` of `ai/proposals.ts`).
 import { createHash } from 'node:crypto';
 import { commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
+import { enqueueJob } from '@erp/jobs';
 import { canonicalJson } from '@erp/workflow';
 import {
   type InTurn,
@@ -28,6 +29,11 @@ import { countedCalls, type ToolRun } from './tools.ts';
 
 /** The most proposals of one turn, failed ones included. */
 export const PROPOSALS_PER_TURN = 20;
+
+/** The clean-up of turns (`../../jobs/assistant-turns-expire.ts`), here for one turn by its id. */
+export const TURNS_EXPIRE_JOB = 'assistant.turns.expire';
+/** How long after its first proposal a turn that was left alone is ended. */
+export const TURN_LEFT_AFTER_MS = 15 * 60_000;
 
 /** The proposals that this turn of the user has made, the oldest first. */
 export function turnProposals(
@@ -169,6 +175,11 @@ export async function storeInTurn(
         }
         const origin = { turnId, turnKey, dependsOn, userId, decidedBy: begin?.decidedBy };
         await insertProposals(tx, origin, [draft]);
+        // From now on the user has to be told, also when nobody comes back to the turn.
+        if (rows.length === 0) {
+          const runAt = new Date(Date.now() + TURN_LEFT_AFTER_MS);
+          await enqueueJob(tx, TURNS_EXPIRE_JOB, { turnId }, { runAt });
+        }
         await begin?.also(tx, turn);
         const [row] = await proposalsOfTurn(tx, userId, turnId, turnKey);
         if (!row) throw new Error('the stored proposal was not found');
