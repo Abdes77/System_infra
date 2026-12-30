@@ -1,0 +1,2524 @@
+diff --git a/autobuild/reports/TPO1S07.md b/autobuild/reports/TPO1S07.md
+new file mode 100644
+index 0000000000..e3352effd4
+--- /dev/null
++++ b/autobuild/reports/TPO1S07.md
+@@ -0,0 +1,42 @@
++STATUS: BLOCKED
++Waiting for the database: code and tests written, database tests not run
++
++Verify: shared, not run by the builder
++
++Built:
++- `packages/server/src/posts/transport.ts`: `sendForChannel`, `sendForSignIn`, `timeOf` (the time of an operation, for TPO1S09), `registerFeaturesForRemoval` (for TPO2).
++- `packages/server/src/posts/channels/read.ts`: `readChannel`, `PostNotFoundError`.
++- The point `statusOf` in `posts/seams.ts`; the head of `packages/posts-wire-google/src/request.ts`.
++- Tests: `packages/server/test/posts/transport.test.ts` with `support.ts`. The database, the gate and its sockets are real there.
++
++## Run so far, without the database
++
++With a throw-away vitest config outside the repository (no global set-up, one worker):
++
++- `vitest run packages/server/test/posts/{requests,accounts,answers}.test.ts packages/server/test/connectors/send/importers.test.ts packages/posts-wire-google/test`: 20 files, 2722 tests passed. `tools/test/vitest-projects.test.ts`: 85 passed.
++- `tsc --noEmit` in `packages/server`: exit 0. The two new test files with a private tsconfig: no error in them (two in `test/procedures/support.ts`, an untyped `.mjs` import, not touched here).
++- `biome check` on the changed files: exit 0.
++- `node tools/checks/{imports,db-access,markers,no-eval}.mjs`: ok. `no-crm-code.mjs`: fails on a file of TPO1S07d, see the open point.
++
++## Not run
++
++`packages/server/test/posts/transport.test.ts`: not one of its cases has been run yet, so no "Done when" item is proven. Also open: the commands of the gate, and the database tests of `packages/server/test/{posts,connectors/send,advertising}`.
++
++Searched for existing code (rule 14): not applicable, these are the platform's own rules.
++
++Frozen or protected files changed: none.
++
++Deviations: none so far.
++
++Skipped: none.
++
++Open points: `node tools/checks/no-crm-code.mjs` fails at `packages/server/src/posts/accounts.ts:275` (the word "company" in a string: the kind of a LinkedIn URN). It came with TPO1S07d, before this step, and is not touched here. `pnpm check`, and with it every full verify of this branch, fails until it is repaired.
++
++For Fable: a seal put on while `beforeAttempt` or `beforeRenewal` is still running (2 seconds at most) does not hold that one request; the sender asks the seal before the hook.
++
++For the live check: none
++
++Plan changes needed: TPO1S07b: an `upload` and `parts` end in `run()` of `transport.ts` as `wrong_account`; that line is the place of its branch. `answered` still carries the whole response for `prepare` and `publish`.
++Plan changes needed: TPO1S11: the reservation takes the place of the line with `cost_unknown` in `beforeAttempt` of `transport.ts`, between the row and the switch.
++Plan changes needed: TPO11: `RESTLI_METHODS` of `connectors/send/request.ts` has no `BATCH_GET`; a request with it is `wrong_account` with the alarm.
++Plan changes needed: TPO2: `registerFeaturesForRemoval` takes `featuresForRemoval`; it is asked again at each renewal, so it must not answer from a cache.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index f3f74ee574..c937d37e00 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -17182,3 +17182,12 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S07d (review): at Meta a member name with any sign but letters, digits and `_` is refused, since a point or a blank may be read as `_`; so is a text that begins like JSON and is none, since Meta takes loose JSON. The members people write in are left out.
+ - TPO1S07d (review): the notices of an Instagram account may name the Page behind it only as `POST /<page>/subscribed_apps`, not at any address of the Page.
+ - TPO1S07d (review): a wire gets copies of the row and of the ask, so what it changes there reaches neither our checks, nor the class of price, nor the caller's row.
++- TPO1S07: one request may take 5 seconds for `accounts`, `granted`, `facts`, `look` and `figures`, and 15 for everything else, a new operation included: a check has 20 seconds for several reads. The table is the door's own (`timeOf`); a time in the input of a caller is not read.
++- TPO1S07: the features are read past the 30 seconds of the tenant cache (`runtimeReader().fresh`), at the start and at each renewal: a feature taken meanwhile must hold the renewal.
++- TPO1S07: a channel or a connection the company does not have is thrown (`PostNotFoundError`, code `NOT_FOUND`), every other refusal is an answer: it is the caller's mistake or an attempt, not something that became of a request.
++- TPO1S07: every `wrong_account` raises the alarm, also when the sign-in is one of another connector than the network's; there is no second word for "somebody else's sign-in". The log line holds our ids and two words of ours: the network and which check refused.
++- TPO1S07: a request with `uploadOf` and a form in parts are `wrong_account` until TPO1S07b: nobody has checked whose they are, and no wire that is entered builds one.
++- TPO1S07: a channel that was paused, removed or changed during the call is `channel_changed`, before a renewal and before a request alike; the status itself is the reason only at the start. The account behind the channel's (`parent_external_id`) is compared too: with another Page the token of the old one would be asked for. For a sign-in the word is the same.
++- TPO1S07: an active channel whose connection row is gone (the column has no foreign key) is `sign_in_again` before anything is built.
++- TPO1S07: nothing is thrown once the request itself has left: an unexpected error then is `lost`. Before that it is one fixed text, and our log gets a code. The read of a Page's token does not count, since it changes nothing.
++- TPO1S07: what the wire's `errorOf` throws, or answers in a form that cannot be read, is `lost` with the code `unreadable`, for a read too.
+diff --git a/packages/posts-wire-google/src/request.ts b/packages/posts-wire-google/src/request.ts
+index 0e20a31384..a2e28c58ef 100644
+--- a/packages/posts-wire-google/src/request.ts
++++ b/packages/posts-wire-google/src/request.ts
+@@ -1,10 +1,10 @@
+ // How every request to Google is written. The credential stands here as a name only, in one header, and
+-// the server puts the value in. No gate for posts exists yet: TPO1 builds it. It must fill placeholders
+-// for Google in headers only, and for no network in a body: a customer can write
+-// `{{secret:oauthAccessToken}}` into a post, and a gate that filled bodies would print the company's
+-// access token on its public profile. So a body is neither refused nor changed for such a text.
+-// `packages/egress/src/request.ts` fills address and headers and leaves bodies alone. Every refusal is a
+-// TypeError with fixed words that holds nothing of what was handed in.
++// the server puts the value in: every request of this package leaves by packages/server/src/posts/transport.ts.
++// A customer can write `{{secret:oauthAccessToken}}` into a post, and a gate that filled bodies would print
++// the company's access token on its public profile. So the server takes the token in a header only, no
++// network's body is ever filled (packages/egress/src/request.ts), and a post with such a text is not sent
++// (`bad_text`, packages/server/src/posts/requests.ts). Here a body is neither refused nor changed for it.
++// Every refusal is a TypeError with fixed words that holds nothing of what was handed in.
+ import type { WireRequest } from '@erp/posts';
+ import { ACCOUNTS_HOST, PLACES_HOST, POSTS_HOST } from './constants.ts';
+ import { hasHalfCharacter } from './json.ts';
+diff --git a/packages/server/src/posts/channels/read.ts b/packages/server/src/posts/channels/read.ts
+new file mode 100644
+index 0000000000..bd7c71bac2
+--- /dev/null
++++ b/packages/server/src/posts/channels/read.ts
+@@ -0,0 +1,73 @@
++// One channel of a company as its row says it (track TPO1, `tenant.post_channels`, migration 5802), read
++// by the tenant's handle: whoever sends takes the network, the account and the sign-in from here and
++// from no caller. The row names its connection without a foreign key, so that one may be gone.
++import type { TenantDb } from '@erp/db';
++import { type AccountFacts, type Network, NO_ACCOUNT_FACTS } from '@erp/posts';
++
++/** `active` alone may send. */
++export type PostChannelStatus = 'active' | 'paused' | 'sign_in_again' | 'removed';
++
++export interface PostChannel {
++  /** In lower case, whatever was asked with. */
++  id: string;
++  network: Network;
++  externalId: string;
++  /** The Page behind an Instagram account, the account behind a place at Google; else null. */
++  parentExternalId: string | null;
++  facts: AccountFacts;
++  connectionId: string | null;
++  /** The connector of that connection; null: there is no such connection (any more). */
++  connector: string | null;
++  status: PostChannelStatus;
++}
++
++/** An id this company does not hold, of a channel or a connection: unknown, malformed, somebody else's. */
++export class PostNotFoundError extends Error {
++  readonly code = 'NOT_FOUND';
++  constructor() {
++    super('not found');
++    this.name = 'PostNotFoundError';
++  }
++}
++
++interface ChannelSqlRow {
++  [column: string]: unknown;
++  id: string;
++  network: Network;
++  external_id: string;
++  parent_external_id: string | null;
++  facts: Partial<AccountFacts>;
++  connection_id: string | null;
++  connector: string | null;
++  status: PostChannelStatus;
++}
++
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
++
++/** One channel of this tenant, whatever its status, or null (also for a malformed id). */
++export async function readChannel(db: TenantDb, id: string): Promise<PostChannel | null> {
++  if (typeof id !== 'string' || !UUID.test(id)) return null;
++  const [row] = await db.read((tx) =>
++    tx.query<ChannelSqlRow>(
++      `select c.id::text, c.network, c.external_id, c.parent_external_id, c.facts,
++              c.connection_id::text, i.connector, c.status
++         from tenant.post_channels c
++         left join tenant.integration_connections i
++           on i.tenant_id = c.tenant_id and i.id = c.connection_id
++        where c.tenant_id = $1::uuid and c.id = $2::uuid`,
++      [tx.tenantId, id],
++    ),
++  );
++  if (row === undefined) return null;
++  return {
++    id: row.id,
++    network: row.network,
++    externalId: row.external_id,
++    parentExternalId: row.parent_external_id,
++    // A new channel has none, and a member added later is missing in an old row.
++    facts: { ...NO_ACCOUNT_FACTS, ...row.facts },
++    connectionId: row.connection_id,
++    connector: row.connector,
++    status: row.status,
++  };
++}
+diff --git a/packages/server/src/posts/seams.ts b/packages/server/src/posts/seams.ts
+index 363979e96e..b968d9526c 100644
+--- a/packages/server/src/posts/seams.ts
++++ b/packages/server/src/posts/seams.ts
+@@ -4,9 +4,10 @@
+ // - points by name, each replaced by the test of the step that adds it.
+ // Both setters throw unless `APP_ENV` is `test`, as `setEgressForTests` does. This file imports types
+ // only, so every part of posting may read it.
+-import type { PaceVendorKey } from '@erp/db';
++import type { PaceVendorKey, TenantDb } from '@erp/db';
+ import type { ChannelRules, Network, PostWire } from '@erp/posts';
+ import type { AccountReader } from './accounts.ts';
++import type { PostChannel } from './channels/read.ts';
+ 
+ export interface PostNetworkSeam {
+   /** The key of the registered connector whose sign-in it uses. */
+@@ -45,12 +46,15 @@ export const postNetworkSeam = (network: Network): PostNetworkSeam | undefined =
+   networks.get(network);
+ 
+ /**
+- * The points a test may replace. None yet: a step that needs one adds its member here, its name to
+- * `POINTS`, and asks `postSeams.<name>` before its own function.
++ * The points a test may replace. A step that needs one adds its member here, its name to `POINTS`, and
++ * asks `postSeams.<name>` before its own function.
+  */
+-export type PostSeams = { readonly [point in never]: unknown };
++export interface PostSeams {
++  /** The channel's row as it is read again before each renewal and each request (`transport.ts`). */
++  readonly statusOf: (db: TenantDb, channelId: string) => Promise<PostChannel | null>;
++}
+ /** By name, because the tests are not type-checked: a misspelled point would replace nothing. */
+-const POINTS: readonly string[] = [];
++const POINTS: readonly string[] = ['statusOf'] satisfies (keyof PostSeams)[];
+ 
+ const points: Record<string, unknown> = {};
+ /** What tests put in place of a point; empty in the product. */
+diff --git a/packages/server/src/posts/transport.ts b/packages/server/src/posts/transport.ts
+new file mode 100644
+index 0000000000..77364023a2
+--- /dev/null
++++ b/packages/server/src/posts/transport.ts
+@@ -0,0 +1,627 @@
++// The door of posting (autobuild/SPEC.md Q58.106, design part 58, 7.2 and section 9 case 3): the one way a
++// request of part 58 leaves for a network. A caller says which channel and what for (`Ask`), and hands in
++// no request, no wire, no host, no time and no list of features: the network, its feature, its switch, its
++// hosts and its vendor are those of the channel's row, the account and the sign-in too.
++//
++// The order, all of it before a slot is taken or a box is opened: the channel; whether its network can be
++// used at all, and that the wire is that network's; features, the switch, the channel's status, the seal
++// of the vendor; the request, built and checked (`requests.ts`, then `checkRequest` of the sender); whose
++// token it goes with. Then `connectors/send/` sends it, and minutes can pass there: a renewal, a slot, a
++// 401 and its repeat. So what can change is asked again right before every request that leaves, the read of
++// a Page's token and the renewal of a token included, and the switch last of all: nothing is waited for
++// between its answer and the gate, or its ten seconds (`switches.ts`) would not hold.
++//
++// `wrong_account` means that a wire built what it may not, or that a sign-in is not one of the network's:
++// nothing is sent, and staff get the alarm. Every other refusal accuses nobody.
++//
++// Never call it inside a database transaction (`connectors/send/send.ts` says why). What a network or a
++// person wrote is in no log line and no error of this file, nor is an `EgressError`, which holds an address.
++import { type Actor, platformApi, type TenantDb } from '@erp/db';
++import {
++  type Network,
++  NO_ACCOUNT_FACTS,
++  type PostWire,
++  type WireAccount,
++  type WireError,
++  type WireRequest,
++  type WireResponse,
++} from '@erp/posts';
++import { getConnector, oauthClient, oauthFlowUsable, readConnection } from '../connectors/index.ts';
++import {
++  type AttemptPurpose,
++  addressParts,
++  asksForPageToken,
++  checkRequest,
++  connectionSource,
++  isPageId,
++  isPlainMetaRead,
++  mayLeave,
++  type NotSent,
++  type Outcome,
++  type PageCall,
++  type Refusal,
++  type SendRequest,
++  sendAsPage,
++  sendThrough,
++  type Vendor,
++} from '../connectors/send/index.ts';
++import { runtimeReader } from '../middleware/tenant-state.ts';
++import { copyOfRequest, type Operation } from './accounts.ts';
++import { errorIn, pageRefusal } from './answers.ts';
++import { connectorsOf, networkOf, networkState, type PostNetwork } from './channels/networks.ts';
++import { type PostChannelStatus, PostNotFoundError, readChannel } from './channels/read.ts';
++import { type Ask, type Fault, operationOf, requestOf } from './requests.ts';
++import { postSeams } from './seams.ts';
++import { isPostingOff } from './switches.ts';
++import { wireOf } from './wires.ts';
++
++// ---------------------------------------------------------------------------------------------
++// What a caller hands in and gets
++// ---------------------------------------------------------------------------------------------
++
++/** Asked of a sign-in, before there is a channel. */
++export type SignInAsk = Extract<Ask, { op: 'accounts' | 'granted' }>;
++/** Asked for a channel. */
++export type ChannelAsk = Exclude<Ask, SignInAsk>;
++
++/**
++ * Whose features count. `removal`: those before the read-only policy of a company that has not paid
++ * (design section 6), for `remove` and for the `look` that looks for a removal, and for nothing else.
++ */
++export type FeaturesOf = 'now' | 'removal';
++
++/** Why nothing was sent: codes of ours. */
++export type PostNotSentReason =
++  /** The network (`networkState`). */
++  | 'not_built'
++  | 'not_configured'
++  /** The company, the staff switch, the seal of the vendor, the ceiling of costs. */
++  | 'feature_off'
++  | 'switched_off'
++  | 'platform_stopped'
++  | 'cost_unknown'
++  /** The channel's status; `sign_in_again` also when the connection holds no token that can be used. */
++  | Exclude<PostChannelStatus, 'active'>
++  /** The channel, or the connection of a sign-in, is no longer what it was when the call began. */
++  | 'channel_changed'
++  /** The connection is disabled, or Meta gives this person no token of the Page. */
++  | 'no_account'
++  /** The request (`requestOf`). */
++  | 'not_offered'
++  | 'not_buildable'
++  | 'bad_text'
++  | 'wrong_account'
++  /** Later: a slot, a stop of the network, a passing failure; or a check of ours did not come to an end. */
++  | 'paced'
++  | 'not_available';
++
++export type PostAnswer =
++  /** `prepare` has nothing left to do; nothing was sent. */
++  | { kind: 'ready' }
++  | {
++      kind: 'answered';
++      response: WireResponse;
++      /** What the answer means, null for a success. The wire's own word is never used in its place. */
++      error: WireError | null;
++      /**
++       * The state of the sign-in the request was sent with (`AttemptOutcome.tokenSince`): what the answer
++       * says of a sign-in counts for this one only. Null: the request carried no token.
++       */
++      tokenSince: Date | null;
++    }
++  | {
++      kind: 'not_sent';
++      reason: PostNotSentReason;
++      retryAfterMs: number | null;
++      /** Meta refused the token of the Page, and this is why. Without it a refusal turns no channel. */
++      error?: WireError;
++      /** With `error`: the sign-in Meta refused it to. */
++      tokenSince?: Date | null;
++    }
++  /** It may have arrived. */
++  | { kind: 'lost'; code: string };
++
++export interface SendForChannel {
++  actor: Actor;
++  channelId: string;
++  ask: ChannelAsk;
++  features: FeaturesOf;
++}
++export interface SendForSignIn {
++  actor: Actor;
++  connectionId: string;
++  /** Whose accounts are asked for: Facebook and Instagram share a sign-in, not a switch or a feature. */
++  network: Network;
++  ask: SignInAsk;
++}
++
++const NAME = { text: 'posts', log: 'posts' };
++
++/** The operations with the shorter time; every other one, a new one too, has the longer. */
++const SHORT: ReadonlySet<Operation> = new Set<Operation>([
++  'accounts',
++  'granted',
++  'facts',
++  'look',
++  'figures',
++]);
++/**
++ * How long one attempt of an operation may take, in milliseconds; the read of a Page's token before it
++ * has the same time. For who has to fit several into a time of its own; no caller changes it.
++ */
++export const timeOf = (operation: Operation): number => (SHORT.has(operation) ? 5_000 : 15_000);
++
++/** How long the checks before a renewal or a request may take in all. */
++const CHECK_MS = 2_000;
++/** The most bytes of a body; a larger one belongs to uploads (TPO1S07b). */
++const BODY_LIMIT = 262_144;
++
++// ---------------------------------------------------------------------------------------------
++// The features of the company
++// ---------------------------------------------------------------------------------------------
++
++const runtime = runtimeReader();
++type FeatureReader = (tenantId: string) => Promise<readonly string[]>;
++let beforeReadOnly: FeatureReader | null = null;
++
++/**
++ * Registers `featuresForRemoval` (design section 6; TPO2): the features of a tenant before the read-only
++ * policy. Without one, or with null, a removal counts on the features as they are now.
++ */
++export function registerFeaturesForRemoval(read: FeatureReader | null): void {
++  beforeReadOnly = read;
++}
++
++/** Read at each question, never from memory: one that staff take away counts for the next renewal. */
++async function featuresOf(tenantId: string, which: FeaturesOf): Promise<readonly string[]> {
++  if (which === 'removal' && beforeReadOnly !== null) return beforeReadOnly(tenantId);
++  return (await runtime.fresh(tenantId))?.features ?? [];
++}
++
++// ---------------------------------------------------------------------------------------------
++// Whose call it is
++// ---------------------------------------------------------------------------------------------
++
++/** What a call rests on, read by the tenant's handle: a channel's row, or a connection without one. */
++interface Subject {
++  /** Our id of it, for the log line. */
++  id: { channelId: string } | { connectionId: string };
++  /** Ours too: an id of a network may be `*`, long, or that of an advertising account. */
++  paceKey: string;
++  network: Network;
++  /** null: a sign-in, whose requests name no account. */
++  account: WireAccount | null;
++  status: PostChannelStatus;
++  connectionId: string | null;
++  /** null: the connection is gone. */
++  connector: string | null;
++  /** Reads it again: whether it still may send, with the same sign-in and for the same account. */
++  isSame(): Promise<boolean>;
++}
++
++async function channelOf(db: TenantDb, channelId: string): Promise<Subject> {
++  const row = await readChannel(db, channelId);
++  if (row === null) throw new PostNotFoundError();
++  const { id, network, externalId, parentExternalId, facts, connectionId } = row;
++  return {
++    id: { channelId: id },
++    paceKey: `post:${id}`,
++    network,
++    account: { externalId, parentExternalId, facts },
++    status: row.status,
++    connectionId,
++    connector: row.connector,
++    async isSame() {
++      const now = await (postSeams.statusOf ?? readChannel)(db, id);
++      return (
++        now?.status === 'active' &&
++        now.connectionId === connectionId &&
++        now.externalId === externalId &&
++        // The Page whose token is read, or the account a place stands under.
++        now.parentExternalId === parentExternalId
++      );
++    },
++  };
++}
++
++async function signInOf(db: TenantDb, connectionId: string, network: Network): Promise<Subject> {
++  const row = await readConnection(db, connectionId);
++  if (row === null) throw new PostNotFoundError();
++  const { id, connector } = row;
++  return {
++    id: { connectionId: id },
++    paceKey: `post:sign-in:${id}`,
++    network,
++    account: null,
++    status: 'active',
++    connectionId: id,
++    connector,
++    async isSame() {
++      const now = await readConnection(db, id);
++      return now?.status === 'active' && now.connector === connector;
++    },
++  };
++}
++
++// ---------------------------------------------------------------------------------------------
++// The two doors
++// ---------------------------------------------------------------------------------------------
++
++/** The ask as it was handed in: what the caller does to it later changes nothing. */
++function taken<A extends Ask>(ask: A): A {
++  try {
++    return structuredClone(ask);
++  } catch {
++    throw new TypeError('posts: the ask is no plain data');
++  }
++}
++
++const isForSignIn = (operation: Operation): boolean =>
++  operation === 'accounts' || operation === 'granted';
++
++/**
++ * Sends one request for a channel of the tenant of `db` and says what became of it. A channel this
++ * company does not have is a `PostNotFoundError`. `accounts` and `granted` are a `TypeError`, as is
++ * `features: 'removal'` with anything but `remove` and `look`: a company in `restricted` would post.
++ */
++export async function sendForChannel(db: TenantDb, input: SendForChannel): Promise<PostAnswer> {
++  const { actor, channelId, features } = input;
++  const ask = taken(input.ask);
++  const operation = operationOf(ask);
++  if (isForSignIn(operation)) throw new TypeError('posts: this is asked of a sign-in');
++  if (features !== 'now' && features !== 'removal') throw new TypeError('posts: whose features');
++  if (features === 'removal' && operation !== 'remove' && operation !== 'look')
++    throw new TypeError('posts: these features are for a removal only');
++  return guarded(db, operation, async () =>
++    new Sending(db, actor, await channelOf(db, channelId), ask, features).run(),
++  );
++}
++
++/**
++ * Asks a sign-in without a channel what it can see: `accounts` and `granted`, anything else is a
++ * `TypeError`. A connection this company does not have is a `PostNotFoundError`, and one whose connector
++ * is none of the network's is `wrong_account`.
++ */
++export async function sendForSignIn(db: TenantDb, input: SendForSignIn): Promise<PostAnswer> {
++  const { actor, connectionId, network } = input;
++  const ask = taken(input.ask);
++  const operation = operationOf(ask);
++  if (!isForSignIn(operation)) throw new TypeError('posts: this is asked for a channel');
++  // A `TypeError` for a word that is no network.
++  networkOf(network);
++  return guarded(db, operation, async () =>
++    new Sending(db, actor, await signInOf(db, connectionId, network), ask, 'now').run(),
++  );
++}
++
++/** A short code safe to log, such as one of the database or the gate. */
++function codeOf(error: unknown): string {
++  const code = (error as { code?: unknown } | null | undefined)?.code;
++  return typeof code === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(code) ? code : 'unknown';
++}
++
++const noteFailed = ({ tenantId }: TenantDb, operation: Operation, error: unknown): void =>
++  console.error('posts.send_failed', { tenantId, operation, code: codeOf(error) });
++
++/** What went wrong without an answer: one line with its code, and a fixed text without its cause. */
++async function guarded(
++  db: TenantDb,
++  operation: Operation,
++  work: () => Promise<PostAnswer>,
++): Promise<PostAnswer> {
++  try {
++    return await work();
++  } catch (error) {
++    if (error instanceof PostNotFoundError) throw error;
++    noteFailed(db, operation, error);
++    throw new Error('posts transport: failed before the request was sent');
++  }
++}
++
++// ---------------------------------------------------------------------------------------------
++// One call
++// ---------------------------------------------------------------------------------------------
++
++type Refused = NotSent & { reason: PostNotSentReason };
++const no = (reason: PostNotSentReason): Refused => ({
++  kind: 'not_sent',
++  reason,
++  retryAfterMs: null,
++});
++
++/** The sender's reasons are open; one that is not of the list is a mistake of ours. */
++const REASONS: Readonly<Record<PostNotSentReason, true>> = {
++  not_built: true,
++  not_configured: true,
++  feature_off: true,
++  switched_off: true,
++  platform_stopped: true,
++  cost_unknown: true,
++  paused: true,
++  sign_in_again: true,
++  removed: true,
++  channel_changed: true,
++  no_account: true,
++  not_offered: true,
++  not_buildable: true,
++  bad_text: true,
++  wrong_account: true,
++  paced: true,
++  not_available: true,
++};
++function ofOurs(answer: NotSent): Refused {
++  if (!Object.hasOwn(REASONS, answer.reason)) throw new Error('posts: an unknown reason');
++  return answer as Refused;
++}
++
++/** What was wrong, for our log: a word of ours. */
++type Wrong = Fault | 'connector' | 'wire' | 'upload' | 'parts' | 'rules' | 'page_token' | 'page';
++
++/** Where a request of a channel goes with the token of its Page, and where that token is read. */
++const META_HOSTS: ReadonlySet<string> = new Set(['graph.facebook.com', 'rupload.facebook.com']);
++const PAGE_TOKEN_HOST = 'graph.facebook.com';
++
++/** A request that may go out as it stands. */
++interface Checked {
++  request: SendRequest;
++  host: string;
++  /** The Page whose token it goes with; null: the sign-in's own. */
++  pageId: string | null;
++}
++
++/** The members the sender knows: which file, which account and how large are not its business. */
++const forSender = (request: WireRequest): SendRequest => {
++  const { method, url, headers, body, secrets, maxResponseBytes } = request;
++  return {
++    method,
++    url,
++    headers,
++    secrets,
++    ...(body === undefined ? {} : { body }),
++    ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }),
++  };
++};
++
++const carriesToken = ({ secrets }: WireRequest): boolean =>
++  secrets.includes('oauthAccessToken') || secrets.includes('appSecretProof');
++
++/** The answer of `work`, or a throw after `CHECK_MS`: the sender then lets nothing out. */
++async function inTime<T>(work: () => Promise<T>): Promise<T> {
++  let timer: NodeJS.Timeout | undefined;
++  const late = new Promise<never>((_, reject) => {
++    timer = setTimeout(() => reject(new Error('posts: a check took too long')), CHECK_MS);
++  });
++  try {
++    return await Promise.race([work(), late]);
++  } finally {
++    clearTimeout(timer);
++  }
++}
++
++class Sending {
++  private readonly table: PostNetwork;
++  private readonly vendor: Vendor;
++  /** The sign-ins the attempts were made with, by what they were for. */
++  private readonly since: Record<AttemptPurpose, Date | null> = { request: null, page_token: null };
++  /** The request itself left at least once: from now on nothing is thrown. */
++  private hasLeft = false;
++  private pageError: WireError | null = null;
++
++  constructor(
++    private readonly db: TenantDb,
++    private readonly actor: Actor,
++    private readonly of: Subject,
++    private readonly ask: Ask,
++    private readonly features: FeaturesOf,
++  ) {
++    this.table = networkOf(of.network);
++    // The networks whose vendor has no rate are not built; the sender refuses any other word.
++    this.vendor = this.table.vendor as Vendor;
++  }
++
++  async run(): Promise<PostAnswer> {
++    const { of, vendor } = this;
++    const { network, connector } = of;
++    const state = networkState(network);
++    if (state !== 'ready') return no(state);
++    if (connector !== null) {
++      if (!connectorsOf(network).includes(connector)) return this.wrong('connector');
++      const def = getConnector(connector);
++      if (def === undefined || oauthClient(def) === null) return no('not_configured');
++    }
++    const wire = wireOf(network);
++    if (wire === null) return no('not_built');
++    // Facebook and Instagram share connector and hosts: with the other one's wire the wrong switch and
++    // the wrong feature would be asked.
++    if (wire.network !== network) return this.wrong('wire');
++
++    const closed = await mayLeave(vendor, () => this.closed());
++    if (closed !== null) return ofOurs(closed);
++
++    // `closed` lets only an active channel with a connection pass.
++    const { account, connectionId } = of;
++    if (connectionId === null || connector === null) return no('sign_in_again');
++    const nobody = { externalId: '', parentExternalId: null, facts: NO_ACCOUNT_FACTS };
++    const built = requestOf(wire, account ?? nobody, this.ask);
++    if (built.kind === 'ready') return { kind: 'ready' };
++    if (built.kind === 'refused')
++      return built.reason === 'wrong_account' ? this.wrong(built.fault) : no(built.reason);
++    // Neither names an account that was checked; TPO1S07b builds what lets them out.
++    if (built.kind !== 'request') return this.wrong(built.kind);
++
++    const checked = this.checked(built.request);
++    if ('wrong' in checked) return this.wrong(checked.wrong);
++    const { pageId } = checked;
++    const call = this.callOf(checked, connector);
++    const source = connectionSource({
++      db: this.db,
++      actor: this.actor,
++      connectionId,
++      connector,
++      vendor,
++      features: () => featuresOf(this.db.tenantId, this.features),
++      beforeRenewal: () => this.beforeRenewal(),
++      name: NAME,
++    });
++    let outcome: Outcome;
++    try {
++      outcome = await (pageId === null
++        ? sendThrough(call, source)
++        : sendAsPage(call, source, pageId));
++    } catch (error) {
++      if (!this.hasLeft) throw error;
++      noteFailed(this.db, operationOf(this.ask), error);
++      return { kind: 'lost', code: 'unexpected' };
++    }
++    return this.answerOf(outcome, wire, built.request);
++  }
++
++  // ---------- what is asked, and again ----------
++
++  private async hasFeatures(): Promise<boolean> {
++    const on = await featuresOf(this.db.tenantId, this.features);
++    const { connector } = this.of;
++    const def = connector === null ? undefined : getConnector(connector);
++    return (
++      on.includes('posts.core') &&
++      on.includes(this.table.feature) &&
++      // A `meta_ads` that posting uses as well needs the feature of advertising.
++      (def === undefined || oauthFlowUsable(def, on))
++    );
++  }
++
++  private isOff = (): Promise<boolean> => isPostingOff(this.db.tenantId, this.of.network);
++
++  /** What is against the call from the start, but for the seal. */
++  private async closed(): Promise<Refused | null> {
++    if (!(await this.hasFeatures())) return no('feature_off');
++    if (await this.isOff()) return no('switched_off');
++    return this.of.status === 'active' ? null : no(this.of.status);
++  }
++
++  private beforeRenewal(): Promise<Refusal | null> {
++    return inTime(async () => {
++      if (!(await this.hasFeatures())) return no('feature_off');
++      if (!(await this.of.isSame())) return no('channel_changed');
++      return (await this.isOff()) ? no('switched_off') : null;
++    });
++  }
++
++  private beforeAttempt(): Promise<Refusal | null> {
++    return inTime(async () => {
++      if (!(await this.of.isSame())) return no('channel_changed');
++      // The place of the reservation (TPO1S11). Until then what costs money does not leave.
++      if (this.table.price !== null) return no('cost_unknown');
++      return (await this.isOff()) ? no('switched_off') : null;
++    });
++  }
++
++  // ---------- the request ----------
++
++  private checked(built: WireRequest): Checked | { wrong: Wrong } {
++    const { vendor, of } = this;
++    const request = forSender(built);
++    const at = addressParts(request.url);
++    if (at === null) return { wrong: 'address' };
++    try {
++      checkRequest(
++        {
++          vendor,
++          table: this.table.hosts,
++          hosts: [at.host],
++          secrets: this.secrets(),
++          upload: null,
++          bodyLimit: () => BODY_LIMIT,
++          name: NAME,
++        },
++        request,
++      );
++      // The host decides whose token it is: what a test or the pretended networks put elsewhere is no Meta.
++      if (!META_HOSTS.has(at.host)) return { request, host: at.host, pageId: null };
++      const isToken =
++        of.account === null ? !isPlainMetaRead(request, at) : asksForPageToken(request);
++      if (isToken) return { wrong: 'page_token' };
++    } catch {
++      return { wrong: 'rules' };
++    }
++    if (of.account === null) return { request, host: at.host, pageId: null };
++    const pageId = pageOf(of.network, of.account);
++    return isPageId(pageId) ? { request, host: at.host, pageId } : { wrong: 'page' };
++  }
++
++  private secrets(): readonly string[] {
++    return this.vendor === 'meta' ? ['oauthAccessToken', 'appSecretProof'] : ['oauthAccessToken'];
++  }
++
++  private callOf({ request, host, pageId }: Checked, connector: string): PageCall {
++    return {
++      tenantId: this.db.tenantId,
++      vendor: this.vendor,
++      paceKey: this.of.paceKey,
++      // The read of the Page's token goes out with the same hosts.
++      hosts: pageId === null ? [host] : [...new Set([host, PAGE_TOKEN_HOST])],
++      request,
++      connector,
++      secrets: this.secrets(),
++      timeoutMs: timeOf(operationOf(this.ask)),
++      priority: 'normal',
++      name: NAME,
++      beforeAttempt: () => this.beforeAttempt(),
++      afterAttempt: async ({ kind, purpose, tokenSince }) => {
++        this.since[purpose] = tokenSince;
++        if (purpose === 'request' && kind !== 'not_sent') this.hasLeft = true;
++      },
++      pageRefused: (status, code, subcode) => {
++        this.pageError = pageRefusal(status, code, subcode);
++      },
++    };
++  }
++
++  // ---------- the answer ----------
++
++  private async answerOf(outcome: Outcome, wire: PostWire, sent: WireRequest): Promise<PostAnswer> {
++    if (outcome.kind === 'lost') return outcome;
++    if (outcome.kind === 'not_sent') {
++      const { reason, retryAfterMs } = ofOurs(outcome);
++      // The connection is another connector's by now.
++      if (reason === 'wrong_account') return this.wrong('connector');
++      const { pageError: error } = this;
++      const why = error === null ? {} : { error, tokenSince: this.since.page_token };
++      return { kind: 'not_sent', reason, retryAfterMs, ...why };
++    }
++    const { response } = outcome;
++    const { headers, body } = response;
++    try {
++      // Copies: what the wire does to them changes neither what is judged nor what is given on.
++      const copy = { ...response, headers: { ...headers }, body: new Uint8Array(body) };
++      const said = wire.errorOf(copy, copyOfRequest(sent));
++      const error = errorIn(this.of.network, response, said, carriesToken(sent));
++      return { kind: 'answered', response, error, tokenSince: this.since.request };
++    } catch {
++      return { kind: 'lost', code: 'unreadable' };
++    }
++  }
++
++  /** Not sent: the alarm for staff, and one line with ids and words of ours. A failing note changes nothing. */
++  private async wrong(fault: Wrong): Promise<PostAnswer> {
++    const { tenantId } = this.db;
++    console.error('posts.wrong_account', {
++      tenantId,
++      ...this.of.id,
++      network: this.of.network,
++      fault,
++    });
++    try {
++      await platformApi().ads_alarm_note(this.table.vendor, tenantId, 'wrong_account');
++    } catch {
++      // The line above stands in the log; the request was not sent either way.
++    }
++    return no('wrong_account');
++  }
++}
++
++/** The one Page whose token a request of the channel may go with: its own, or the one behind it. */
++function pageOf(network: Network, account: WireAccount): string | null {
++  if (network === 'facebook') return account.externalId;
++  return network === 'instagram' ? account.parentExternalId : null;
++}
+diff --git a/packages/server/test/posts/support.ts b/packages/server/test/posts/support.ts
+new file mode 100644
+index 0000000000..e3e717c1aa
+--- /dev/null
++++ b/packages/server/test/posts/support.ts
+@@ -0,0 +1,345 @@
++// The world of the tests of posting's door: one local HTTPS server that stands for the networks and
++// their token endpoints behind the real gate, sign-ins, planted channels, and a wire of Meta's address
++// that a case can make lie. Nothing leaves the machine. Tenants, tokens and alarms are those of
++// `test/advertising/transport/support.ts`: both senders share them.
++//
++// A test file that uses `startNetworks` or `stubPosts` undoes them itself: `setEgressForTests(null)`,
++// `setPaceScopeForTests(null)`, `vi.unstubAllEnvs()`.
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import type { Egress } from '@erp/egress';
++import {
++  createTestEgress,
++  type RecordedRequest,
++  startTestServer,
++  type TestHandler,
++} from '@erp/egress/testing';
++import {
++  type Network,
++  NO_ACCOUNT_FACTS,
++  type PostWire,
++  type WireError,
++  type WireRequest,
++} from '@erp/posts';
++import { vi } from 'vitest';
++import { createConnection, readConnection } from '../../src/connectors/index.ts';
++import type { PostNetworkSeam } from '../../src/posts/seams.ts';
++import {
++  type AdsTenant,
++  ALL_ON,
++  adsTenant,
++  markPlain,
++  putTokens,
++  reply,
++  type SignIn,
++  stubAds,
++} from '../advertising/transport/support.ts';
++
++export const MINUTE = 60_000;
++export const HOUR = 60 * MINUTE;
++
++// ---------- the networks ----------
++
++export const GRAPH = 'graph.facebook.com';
++/** A pretended network of `@erp/posts/stand-in`: at a host of its own neither rule of Meta holds. */
++export const OWN_HOST = 'facebook.pretended.invalid';
++export const X_HOST = 'x.pretended.invalid';
++/** Known to nobody: only a hole in the door would let something arrive there. */
++export const EVIL_HOST = 'host.evil.example';
++const HOSTS = [
++  GRAPH,
++  'rupload.facebook.com',
++  'api.linkedin.com',
++  'mybusiness.googleapis.com',
++  'mybusinessaccountmanagement.googleapis.com',
++  'mybusinessbusinessinformation.googleapis.com',
++  'oauth2.googleapis.com',
++  OWN_HOST,
++  X_HOST,
++  EVIL_HOST,
++];
++const TOKEN_ENDPOINTS = [
++  'https://oauth2.googleapis.com/token',
++  `https://${GRAPH}/v27.0/oauth/access_token`,
++];
++
++export interface Networks {
++  /** The requests to an API, without those to a token endpoint, oldest first. */
++  api: RecordedRequest[];
++  /** The requests to a token endpoint. */
++  tokens: RecordedRequest[];
++  /** Default: the token of a Page to who asks for one, else `200 {}`. */
++  onApi: TestHandler;
++  /** Default: a new token for an hour. */
++  onToken: TestHandler;
++  /** How many reached the API and a token endpoint. */
++  reached(): [api: number, tokens: number];
++  gate(): Egress;
++  /** Forgets requests and answers. */
++  reset(): void;
++  close(): Promise<void>;
++}
++
++/** Whether it is the sender's read of a Page's token. */
++export const isPageRead = (req: RecordedRequest): boolean => req.query.fields === 'access_token';
++export const PAGE_TOKEN = markPlain('page');
++export const pageReply = (req: RecordedRequest) =>
++  reply(200, { access_token: PAGE_TOKEN, id: req.path.split('/').at(-1) });
++const fine: TestHandler = (req) => (isPageRead(req) ? pageReply(req) : reply(200));
++/** A renewal that the vendor grants. */
++export const renewed = () =>
++  reply(200, { access_token: markPlain('renewed'), token_type: 'Bearer', expires_in: 3600 });
++
++export async function startNetworks(): Promise<Networks> {
++  const server = await startTestServer((req) => {
++    if (TOKEN_ENDPOINTS.includes(`https://${req.headers.host}${req.path}`)) {
++      world.tokens.push(req);
++      return world.onToken(req);
++    }
++    world.api.push(req);
++    return world.onApi(req);
++  });
++  const world: Networks = {
++    api: [],
++    tokens: [],
++    onApi: fine,
++    onToken: renewed,
++    reached: () => [world.api.length, world.tokens.length],
++    gate: () =>
++      createTestEgress({
++        resolve: Object.fromEntries(HOSTS.map((host) => [host, ['127.0.0.1']])),
++        allowAddresses: ['127.0.0.1'],
++        connect: Object.fromEntries(
++          HOSTS.map((host) => [host, { address: '127.0.0.1', port: server.port }]),
++        ),
++      }),
++    reset() {
++      world.api.length = 0;
++      world.tokens.length = 0;
++      world.onApi = fine;
++      world.onToken = renewed;
++    },
++    close: () => server.close(),
++  };
++  return world;
++}
++
++/** The variables of our apps at the networks, on top of those of advertising. */
++export function stubPosts(): void {
++  stubAds();
++  vi.stubEnv('POSTS_META_CONFIG_ID', '1234567890');
++  vi.stubEnv('OAUTH_GOOGLE_BUSINESS_ID', 'client-of-posting');
++  vi.stubEnv('OAUTH_GOOGLE_BUSINESS_SECRET', markPlain('app'));
++}
++
++// ---------- companies, sign-ins, channels ----------
++
++const POSTS_ON: Readonly<Record<string, boolean>> = Object.fromEntries(
++  ['core', 'facebook', 'instagram', 'linkedin', 'google_business', 'x'].map((key) => [
++    `posts.${key}`,
++    true,
++  ]),
++);
++/** A company with every feature of posting and of advertising, but for those of `change`. */
++export const postTenant = (change: Record<string, boolean> = {}): Promise<AdsTenant> =>
++  adsTenant({ ...POSTS_ON, ...change });
++
++/** A connection of a connector. `never`: nobody has signed in; null: a token without an end. */
++export async function signInTo(
++  tenant: AdsTenant,
++  connector: string,
++  endsInMs: number | null | 'never' = HOUR,
++): Promise<SignIn> {
++  const connectionId = newId();
++  await createConnection(
++    tenant.db,
++    tenant.actor,
++    {
++      id: connectionId,
++      key: `p_${connectionId.replaceAll('-', '').slice(-12)}`,
++      name: 'Sign-in',
++      connector,
++      settings: {},
++    },
++    { features: [...Object.keys(ALL_ON), ...Object.keys(POSTS_ON)] },
++  );
++  const tokens = { access: markPlain('access'), refresh: markPlain('refresh') };
++  if (endsInMs !== 'never') await putTokens(tenant, connectionId, { ...tokens, endsInMs });
++  return { connectionId, ...tokens };
++}
++
++/** Rows of a tenant as no code of ours would write them. */
++export const inTenant = (
++  { tenantId }: Pick<AdsTenant, 'tenantId'>,
++  sql: string,
++  params: unknown[],
++) =>
++  withConn('migrator', 'tenant', async (c) => {
++    await c.query('begin');
++    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
++    const rows = await c.query(sql, params);
++    await c.query('commit');
++    return rows as Record<string, unknown>[];
++  });
++
++export interface Account {
++  network: Network;
++  externalId: string;
++  parentExternalId: string | null;
++}
++/** Long enough not to stand in an id of ours by chance. */
++const PAGE_ID = '104711471147110';
++export const PAGE: Account = { network: 'facebook', externalId: PAGE_ID, parentExternalId: null };
++export const PROFILE: Account = {
++  network: 'instagram',
++  externalId: '990011990011990',
++  parentExternalId: PAGE_ID,
++};
++export const PLACE: Account = {
++  network: 'google_business',
++  externalId: 'locations/2002',
++  parentExternalId: 'accounts/1001',
++};
++
++/** Plants the channel of an account, in the place of the one the company had for it. */
++export async function plantChannel(
++  tenant: AdsTenant,
++  { network, externalId, parentExternalId }: Account,
++  connectionId: string | null,
++  status = 'active',
++): Promise<string> {
++  const id = newId();
++  await inTenant(
++    tenant,
++    'delete from tenant.post_channels where tenant_id = $1 and network = $2 and external_id = $3',
++    [tenant.tenantId, network, externalId],
++  );
++  await inTenant(
++    tenant,
++    `insert into tenant.post_channels
++       (tenant_id, id, network, external_id, parent_external_id, name, connection_id, status)
++     values ($1, $2, $3, $4, $5, 'A channel', $6, $7)`,
++    [tenant.tenantId, id, network, externalId, parentExternalId, connectionId, status],
++  );
++  return id;
++}
++
++export const changeChannel = (tenant: AdsTenant, id: string, set: string): Promise<unknown> =>
++  inTenant(tenant, `update tenant.post_channels set ${set} where id = $1::uuid`, [id]);
++
++/** `updated_at` of the connection: which sign-in, and which renewal of it. */
++export async function sinceOf(tenant: AdsTenant, connectionId: string): Promise<Date> {
++  const row = await readConnection(tenant.db, connectionId);
++  if (row === null) throw new Error('no connection');
++  return row.updatedAt;
++}
++
++/** Everything a call of the door could write for a company, as one text. */
++export async function rowsOf(tenant: AdsTenant): Promise<Record<string, string>> {
++  const out: Record<string, string> = {};
++  const all = (from: string) =>
++    `select coalesce(string_agg(t::text, '|' order by t::text), '') as v from ${from} t where tenant_id = $1::uuid`;
++  for (const name of [
++    'post_channels',
++    'integration_connections',
++    'integration_oauth',
++    'audit_log',
++    'outbox',
++  ]) {
++    const [row] = await inTenant(tenant, all(`tenant.${name}`), [tenant.tenantId]);
++    out[name] = String(row?.v);
++  }
++  for (const name of ['ads_alarms', 'ads_pace_tenants']) {
++    const [row] = await withConn('migrator', 'platform', (c) =>
++      c.query<{ v: string }>(all(`platform.${name}`), [tenant.tenantId]),
++    );
++    out[name] = String(row?.v);
++  }
++  return out;
++}
++
++// ---------- a wire at Meta's address ----------
++
++export const TOKEN_HEADERS = { authorization: 'Bearer {{secret:oauthAccessToken}}' };
++
++/** A request to the Graph API as the wires of Meta write it. */
++export function graph(
++  method: WireRequest['method'],
++  path: string,
++  body?: Record<string, unknown>,
++  host = GRAPH,
++): WireRequest {
++  const proof = 'appsecret_proof={{secret:appSecretProof}}';
++  return {
++    method,
++    url: `https://${host}/v27.0${path}${path.includes('?') ? '&' : '?'}${proof}`,
++    headers:
++      body === undefined ? TOKEN_HEADERS : { ...TOKEN_HEADERS, 'content-type': 'application/json' },
++    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
++    secrets: ['oauthAccessToken', 'appSecretProof'],
++  };
++}
++
++export const wireError = (kind: WireError['class'], code: string): WireError => ({
++  class: kind,
++  code,
++  retryAfterMs: null,
++});
++const unread = (): never => {
++  throw new Error('the door reads no answer with it');
++};
++
++/** Facebook's or Instagram's, in short: every operation the cases need. `change` is what lies in it. */
++export function graphWire(network: Network, change: Partial<PostWire> = {}): PostWire {
++  return {
++    network,
++    hosts: [GRAPH],
++    uploadHosts: [],
++    accounts: () => graph('GET', '/me/accounts?fields=id%2Cname&limit=25'),
++    readAccounts: unread,
++    granted: () => graph('GET', '/me/permissions'),
++    readGranted: unread,
++    facts: ({ externalId }) => graph('GET', `/${externalId}?fields=id%2Cname`),
++    readFacts: unread,
++    prepare: () => null,
++    readPrepare: unread,
++    publish: ({ account, text }) => graph('POST', `/${account.externalId}/feed`, { message: text }),
++    readPublish: unread,
++    look: ({ account }) => graph('GET', `/${account.externalId}/feed?fields=id%2Cmessage`),
++    readLook: unread,
++    edit: ({ externalId }, id, text) => graph('POST', `/${externalId}_${id}`, { message: text }),
++    remove: ({ externalId }, id) => graph('DELETE', `/${externalId}_${id}`),
++    figures: {
++      most: 50,
++      request: ({ externalId }) => graph('GET', `/${externalId}/insights?metric=page_views`),
++      read: unread,
++    },
++    accountOf: ({ url }) => /^\/v27\.0\/(\d+)/.exec(new URL(url).pathname)?.[1] ?? null,
++    errorOf({ status }) {
++      if (status < 400) return null;
++      if (status === 401) return wireError('sign_in', 'signed_out');
++      return status === 429 ? wireError('later', 'rate') : wireError('refused', 'invalid');
++    },
++    ...change,
++  };
++}
++
++/** The seam that puts a wire at Meta: the real hosts and our real reader of accounts. */
++export const metaSeam = (
++  wire: PostWire,
++  change: Partial<PostNetworkSeam> = {},
++): PostNetworkSeam => ({
++  connector: 'meta_social',
++  wire,
++  hosts: [GRAPH],
++  price: null,
++  vendor: 'meta',
++  ...change,
++});
++
++/** The channel's account as a plan of the caller holds it. */
++export const accountOf = ({ externalId, parentExternalId }: Account) => ({
++  externalId,
++  parentExternalId,
++  facts: NO_ACCOUNT_FACTS,
++});
+diff --git a/packages/server/test/posts/transport.test.ts b/packages/server/test/posts/transport.test.ts
+new file mode 100644
+index 0000000000..a32ee1178a
+--- /dev/null
++++ b/packages/server/test/posts/transport.test.ts
+@@ -0,0 +1,1333 @@
++// The door of posting (TPO1S07, autobuild/SPEC.md Q58.106, design part 58 section 9 cases 1 and 3): what
++// leaves for a network and with whose token, what is refused before a slot is taken or a box is opened,
++// what is asked again before each renewal and each request, and what an answer says. The database, the
++// gate and its sockets are real; the networks are ours and write down what reaches them, so "not sent"
++// always means that nothing arrived. Only the staff switch has a stand-in where a case turns it in the
++// middle of a call: the real one is read at most every ten seconds (`switches.test.ts`).
++import { readFileSync } from 'node:fs';
++import { newId } from '@erp/db/id';
++import { closeConnections, withConn } from '@erp/db/testing';
++import { EgressError } from '@erp/egress';
++import type { TestReply } from '@erp/egress/testing';
++import {
++  NETWORKS,
++  type Network,
++  NOTHING_PREPARED,
++  type PostWire,
++  rulesOf,
++  type SendPlan,
++  type WireRequest,
++  type WireResponse,
++} from '@erp/posts';
++import { pretendedWire } from '@erp/posts/stand-in';
++import { google } from '@erp/posts-wire-google';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { mediaOf, planOf } from '../../../posts/test/walk/run.ts';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { registerPlatformStop, sendWire } from '../../src/advertising/transport/index.ts';
++import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
++import {
++  type PostNetworkSeam,
++  setPostNetworkForTests,
++  setPostSeamsForTests,
++} from '../../src/posts/seams.ts';
++import {
++  type ChannelAsk,
++  type PostAnswer,
++  registerFeaturesForRemoval,
++  type SendForChannel,
++  sendForChannel,
++  sendForSignIn,
++  timeOf,
++} from '../../src/posts/transport.ts';
++import {
++  type AdsTenant,
++  alarmsOf,
++  inputFor,
++  MARKED,
++  reply,
++  rowOf,
++  type SignIn,
++  signIn,
++} from '../advertising/transport/support.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import {
++  type Account,
++  accountOf,
++  changeChannel,
++  EVIL_HOST,
++  GRAPH,
++  graph,
++  graphWire,
++  HOUR,
++  inTenant,
++  isPageRead,
++  MINUTE,
++  metaSeam,
++  type Networks,
++  OWN_HOST,
++  PAGE,
++  PAGE_TOKEN,
++  PLACE,
++  PROFILE,
++  pageReply,
++  plantChannel,
++  postTenant,
++  renewed,
++  rowsOf,
++  signInTo,
++  sinceOf,
++  startNetworks,
++  stubPosts,
++  TOKEN_HEADERS,
++  wireError,
++  X_HOST,
++} from './support.ts';
++
++/** Stands between the door and the switch; null: the real one. */
++const staff = vi.hoisted(() => ({
++  isOff: null as ((network: string) => boolean) | null,
++  asked: [] as string[],
++}));
++vi.mock('../../src/posts/switches.ts', async (importOriginal) => {
++  const real = await importOriginal<typeof import('../../src/posts/switches.ts')>();
++  const isPostingOff: typeof real.isPostingOff = async (tenantId, network) => {
++    staff.asked.push(network);
++    return staff.isOff === null ? real.isPostingOff(tenantId, network) : staff.isOff(network);
++  };
++  return { ...real, isPostingOff };
++});
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++const LONG = 60_000;
++let world: Networks;
++let a: AdsTenant;
++let b: AdsTenant;
++let c: AdsTenant;
++let scope = '';
++let log: ReturnType<typeof vi.spyOn>;
++
++beforeAll(async () => {
++  world = await startNetworks();
++  [a, b, c] = await Promise.all([postTenant(), postTenant(), postTenant()]);
++}, LONG);
++
++beforeEach(() => {
++  world.reset();
++  stubPosts();
++  setEgressForTests(world.gate());
++  newScope();
++  staff.isOff = () => false;
++  staff.asked = [];
++  log = vi.spyOn(console, 'error').mockImplementation(() => {});
++});
++
++afterEach(() => {
++  // Whatever a case did: no credential, and no address or account of a network, stands in a log.
++  const lines = JSON.stringify(log.mock.calls);
++  for (const secret of [MARKED, 'https://', GRAPH, PAGE.externalId, PLACE.externalId])
++    expect(lines).not.toContain(secret);
++  registerPlatformStop(null);
++  registerFeaturesForRemoval(null);
++  for (const network of NETWORKS) setPostNetworkForTests(network, null);
++  setPostSeamsForTests(null);
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++});
++
++afterAll(async () => {
++  setEgressForTests(null);
++  setPaceScopeForTests(null);
++  await world?.close();
++});
++
++// ---------- calls ----------
++
++const no = (reason: string, retryAfterMs: number | null = null) => ({
++  kind: 'not_sent',
++  reason,
++  retryAfterMs,
++});
++const plan = (account: Account, more: Partial<SendPlan> = {}): SendPlan =>
++  planOf(account.externalId, { account: accountOf(account), ...more });
++const publish = (account: Account, more: Partial<SendPlan> = {}): ChannelAsk => ({
++  op: 'publish',
++  plan: plan(account, more),
++  done: NOTHING_PREPARED,
++  key: 'attempt-1',
++});
++const look = (account: Account, more: Partial<SendPlan> = {}): ChannelAsk => ({
++  op: 'look',
++  plan: plan(account, more),
++  done: NOTHING_PREPARED,
++  step: null,
++});
++const FACTS: ChannelAsk = { op: 'facts' };
++const ACCOUNTS = { op: 'accounts', page: null } as const;
++const GRANTED = { op: 'granted' } as const;
++const POST = 'accounts/1001/locations/2002/localPosts/3003';
++
++const send = (
++  tenant: AdsTenant,
++  channelId: string,
++  ask: ChannelAsk = FACTS,
++  features: SendForChannel['features'] = 'now',
++): Promise<PostAnswer> =>
++  sendForChannel(tenant.db, { actor: tenant.actor, channelId, ask, features });
++const ask = (
++  tenant: AdsTenant,
++  connectionId: string,
++  network: Network = 'facebook',
++  what: typeof ACCOUNTS | typeof GRANTED | { op: 'accounts'; page: string } = ACCOUNTS,
++): Promise<PostAnswer> =>
++  sendForSignIn(tenant.db, { actor: tenant.actor, connectionId, network, ask: what });
++
++const useMeta = (
++  network: Network,
++  wire: PostWire = graphWire(network),
++  change: Partial<PostNetworkSeam> = {},
++) => setPostNetworkForTests(network, metaSeam(wire, change));
++
++interface Planted extends SignIn {
++  channelId: string;
++}
++/** A channel on a sign-in of its own. A token without an end is not renewed after a 401. */
++async function channel(
++  tenant: AdsTenant,
++  account: Account,
++  connector: string,
++  endsInMs: number | null | 'never' = null,
++): Promise<Planted> {
++  const signed = await signInTo(tenant, connector, endsInMs);
++  return { ...signed, channelId: await plantChannel(tenant, account, signed.connectionId) };
++}
++const place = (tenant: AdsTenant, endsInMs?: number | null | 'never') =>
++  channel(tenant, PLACE, 'google_social', endsInMs);
++const page = (tenant: AdsTenant, endsInMs?: number | null | 'never') =>
++  channel(tenant, PAGE, 'meta_social', endsInMs);
++
++/** Pacing knows nothing of what came before. */
++const newScope = (): void => {
++  scope = `${newId()}:`;
++  setPaceScopeForTests(scope);
++};
++const paceRows = () =>
++  withConn('migrator', 'platform', (con) =>
++    con.query('select bucket from platform.ads_pace where starts_with(bucket, $1)', [scope]),
++  );
++const holds = async () =>
++  (
++    await withConn('migrator', 'platform', (con) =>
++      con.query<{ platform: string; account: string }>(
++        'select platform, account from platform.ads_holds where starts_with(account, $1)',
++        [scope],
++      ),
++    )
++  ).map((row) => [row.platform, row.account.slice(scope.length)]);
++
++/** Runs `change` when the seal is asked for the `nth` time: 1 right after the first checks. */
++const atSeal = (nth: number, change: () => unknown): void => {
++  let looks = 0;
++  registerPlatformStop(async () => {
++    looks += 1;
++    if (looks === nth) await change();
++    return false;
++  });
++};
++
++/** Nothing arrived, no slot was taken, and the alarm rang once more, or not at all. */
++async function isRefused(
++  tenant: AdsTenant,
++  reason: string,
++  call: () => Promise<PostAnswer>,
++  name = reason,
++): Promise<void> {
++  const total = async () =>
++    Object.values(await alarmsOf(tenant.tenantId)).reduce((sum, n) => sum + n, 0);
++  const before = await total();
++  newScope();
++  world.api.length = 0;
++  world.tokens.length = 0;
++  log.mockClear();
++  expect(await call(), name).toEqual(no(reason));
++  expect(world.reached(), name).toEqual([0, 0]);
++  expect(await paceRows(), name).toEqual([]);
++  const alarms = reason === 'wrong_account' ? 1 : 0;
++  expect((await total()) - before, name).toBe(alarms);
++  expect(log.mock.calls.map(([line]: unknown[]) => line)).toEqual(
++    alarms === 1 ? ['posts.wrong_account'] : [],
++  );
++}
++
++// ---------- what leaves ----------
++
++interface Recorded {
++  request: { method: string; host: string; path: string; query: object; body?: unknown };
++  answer: { status: number; headers: Record<string, string>; body: unknown };
++  value: unknown;
++  error: unknown;
++}
++const recorded = (name: string): Recorded =>
++  JSON.parse(
++    readFileSync(
++      new URL(`../../../posts-wire-google/test/recorded/${name}.json`, import.meta.url),
++      'utf8',
++    ),
++  ) as Recorded;
++const answerOf = (name: string) => () => {
++  const { status, headers, body } = recorded(name).answer;
++  return reply(status, body, headers);
++};
++
++describe('the wire of Google and its recorded answers', () => {
++  const STANDARD = {
++    text: 'Fresh bread from Monday.',
++    link: { url: 'https://example.com/bread?utm_campaign=ab12cd', title: null },
++    options: { button: 'learn_more' },
++    media: [mediaOf({ url: 'https://files.example/bread.jpg?signature=s' })],
++  };
++  const read = {
++    'post.standard': (r: WireResponse) =>
++      google.readPublish(r, plan(PLACE, STANDARD), NOTHING_PREPARED),
++    'look.one': (r: WireResponse) =>
++      google.readLook(r, plan(PLACE, { externalId: POST }), NOTHING_PREPARED, null),
++    place: (r: WireResponse) => google.readFacts?.(r, accountOf(PLACE)),
++    accounts: (r: WireResponse) => google.readAccounts(r, null),
++  };
++  const CASES: [
++    key: string,
++    ask: ChannelAsk | typeof ACCOUNTS,
++    reader: keyof typeof read | null,
++  ][] = [
++    ['accounts', ACCOUNTS, 'accounts'],
++    ['place', FACTS, 'place'],
++    ['post.standard', publish(PLACE, STANDARD), 'post.standard'],
++    ['look.one', look(PLACE, { externalId: POST }), 'look.one'],
++    ['edit', { op: 'edit', externalId: POST, text: 'New words.' }, null],
++    ['remove', { op: 'remove', externalId: POST }, null],
++  ];
++
++  it.each(CASES)('%s leaves as recorded, with the token in its header alone', async (...row) => {
++    const [key, what, reader] = row;
++    const { channelId, connectionId, access } = await place(a, HOUR);
++    world.onApi = answerOf(`${key}/answer`);
++    const answer = await (what.op === 'accounts'
++      ? ask(a, connectionId, 'google_business')
++      : send(a, channelId, what));
++
++    const { request } = recorded(`${key}/request`);
++    const { value, answer: said } = recorded(`${key}/answer`);
++    expect(world.reached()).toEqual([1, 0]);
++    const [sent] = world.api;
++    expect([sent?.method, sent?.path, sent?.query]).toEqual([
++      request.method,
++      request.path,
++      request.query,
++    ]);
++    const { body } = sent ?? {};
++    expect(body ? JSON.parse(body) : undefined).toEqual(request.body);
++    expect(sent?.headers).toMatchObject({
++      host: request.host,
++      authorization: `Bearer ${access}`,
++    });
++    expect(JSON.stringify([sent?.url, sent?.body])).not.toContain(MARKED);
++
++    expect(answer).toMatchObject({ kind: 'answered', error: null, response: { status: 200 } });
++    if (answer.kind !== 'answered') return;
++    expect(answer.tokenSince).toEqual(await sinceOf(a, connectionId));
++    expect(JSON.parse(Buffer.from(answer.response.body).toString())).toEqual(said.body);
++    if (reader !== null) expect(read[reader](answer.response)).toEqual({ ok: true, value });
++  });
++
++  it('goes to three hosts in all', () => {
++    const hosts = CASES.map(([key]) => recorded(`${key}/request`).request.host);
++    expect([...new Set(hosts)].sort()).toEqual([...google.hosts].sort());
++  });
++
++  it.each(['place/error-401', 'place/error-404', 'remove/error-404', 'edit/error-400'])(
++    '%s comes back in our classes',
++    async (name) => {
++      const { channelId, connectionId } = await place(a);
++      world.onApi = answerOf(name);
++      const what: Record<string, ChannelAsk> = {
++        place: FACTS,
++        remove: { op: 'remove', externalId: POST },
++        edit: { op: 'edit', externalId: POST, text: 'New words.' },
++      };
++      const answer = await send(a, channelId, what[name.split('/')[0] ?? '']);
++      expect(answer).toMatchObject({ kind: 'answered', error: recorded(name).error });
++      expect(answer).toMatchObject({ tokenSince: await sinceOf(a, connectionId) });
++    },
++  );
++
++  it('has nothing to prepare: `ready`, and nothing leaves', async () => {
++    const { channelId } = await place(a);
++    const what = { op: 'prepare', plan: plan(PLACE), done: NOTHING_PREPARED } as const;
++    expect(await send(a, channelId, what)).toEqual({ kind: 'ready' });
++    expect(world.reached()).toEqual([0, 0]);
++  });
++});
++
++describe('whose token a request at Meta goes with', () => {
++  it.each([PAGE, PROFILE])('$network: the token of the Page is read before it', async (account) => {
++    useMeta(account.network);
++    const { channelId, access } = await channel(a, account, 'meta_social');
++    expect(await send(a, channelId, publish(account))).toMatchObject({
++      kind: 'answered',
++      error: null,
++    });
++    const [first, second] = world.api;
++    expect(world.reached()).toEqual([2, 0]);
++    // The Page itself for Facebook, the one behind it for Instagram.
++    expect(first).toMatchObject({ method: 'GET', path: `/v27.0/${PAGE.externalId}` });
++    expect(first?.headers).toMatchObject({ host: GRAPH, authorization: `Bearer ${access}` });
++    expect(second).toMatchObject({ method: 'POST', path: `/v27.0/${account.externalId}/feed` });
++    expect(second?.headers.authorization).toBe(`Bearer ${PAGE_TOKEN}`);
++  });
++
++  it('a question to a sign-in goes with its own token and reads none of a Page', async () => {
++    useMeta('facebook');
++    const { connectionId, access } = await signInTo(a, 'meta_social', null);
++    for (const what of [ACCOUNTS, GRANTED])
++      expect(await ask(a, connectionId, 'facebook', what)).toMatchObject({ error: null });
++    expect(world.api.map((req) => req.path)).toEqual([
++      '/v27.0/me/accounts',
++      '/v27.0/me/permissions',
++    ]);
++    expect(world.api[0]?.query.fields).toBe('id,name');
++    for (const req of world.api) expect(req.headers.authorization).toBe(`Bearer ${access}`);
++  });
++
++  it('a network at a host of its own is no Meta, whatever its vendor', async () => {
++    const wire = pretendedWire('facebook');
++    useMeta('facebook', wire, {
++      hosts: wire.hosts,
++      accountsIn: ({ url }) => new URL(url).searchParams.getAll('account'),
++    });
++    const { channelId, connectionId, access } = await page(a);
++    expect(await ask(a, connectionId)).toMatchObject({ kind: 'answered', error: null });
++    expect(await send(a, channelId, publish(PAGE))).toMatchObject({ kind: 'answered' });
++    expect(world.api.map((req) => `${req.method} ${req.path}`)).toEqual([
++      'GET /accounts',
++      expect.stringMatching(/^POST \//),
++    ]);
++    for (const req of world.api)
++      expect(req.headers).toMatchObject({ host: OWN_HOST, authorization: `Bearer ${access}` });
++  });
++
++  it('a sign-in of advertising serves with its feature, and not without', async () => {
++    useMeta('facebook', graphWire('facebook'), { connector: 'meta_ads' });
++    const { channelId, access } = await channel(a, PAGE, 'meta_ads');
++    expect(await send(a, channelId)).toMatchObject({ kind: 'answered', error: null });
++    expect(world.api[0]?.headers.authorization).toBe(`Bearer ${access}`);
++
++    const without = await postTenant({ 'advertising.meta': false });
++    const theirs = await channel(without, PAGE, 'meta_ads');
++    await isRefused(without, 'feature_off', () => send(without, theirs.channelId));
++  });
++});
++
++// ---------- what is refused without an accusation ----------
++
++describe('not sent, and nobody is accused', () => {
++  it('a network without a wire, and one without a client', async () => {
++    const linkedin = { network: 'linkedin', externalId: '77', parentExternalId: null } as const;
++    const signed = await signInTo(a, 'linkedin_social', null);
++    const theirs = await plantChannel(a, linkedin, signed.connectionId);
++    await isRefused(a, 'not_built', () => send(a, theirs));
++    await isRefused(a, 'not_built', () => ask(a, signed.connectionId, 'linkedin'));
++
++    const ours = await place(a);
++    vi.stubEnv('OAUTH_GOOGLE_BUSINESS_ID', '');
++    await isRefused(a, 'not_configured', () => send(a, ours.channelId));
++    await isRefused(a, 'not_configured', () => ask(a, ours.connectionId, 'google_business'));
++  });
++
++  it.each(['meta_social', 'meta_ads'])(
++    'a sign-in of %s without a client, before a wire is looked at',
++    async (connector) => {
++      // The wire is Instagram's: it would be the alarm.
++      useMeta('facebook', graphWire('instagram'), { connector });
++      const { channelId, connectionId } = await channel(a, PAGE, connector);
++      vi.stubEnv('OAUTH_META_ADS_SECRET', ' ');
++      await isRefused(a, 'not_configured', () => send(a, channelId));
++      await isRefused(a, 'not_configured', () => ask(a, connectionId));
++    },
++  );
++
++  it('what the wire lacks, cannot build, or must not write', async () => {
++    useMeta('facebook', graphWire('facebook', { facts: undefined, granted: undefined }));
++    const ours = await page(a);
++    await isRefused(a, 'not_offered', () => send(a, ours.channelId));
++    await isRefused(a, 'not_offered', () => ask(a, ours.connectionId, 'facebook', GRANTED));
++
++    const { channelId } = await place(a);
++    const text = 'Our key is {{secret:oauthAccessToken}}';
++    await isRefused(a, 'bad_text', () => send(a, channelId, publish(PLACE, { text })));
++    const over = {
++      now: '2027-02-01T00:00:00.000Z',
++      options: { topic: 'offer', heading: 'Winter', from: '2027-01-04', to: '2027-01-10' },
++    };
++    await isRefused(a, 'not_buildable', () => send(a, channelId, publish(PLACE, over)));
++  });
++
++  it('a channel that is not active says why; one whose connection is gone wants a sign-in', async () => {
++    const { connectionId } = await signInTo(a, 'google_social', null);
++    for (const status of ['paused', 'sign_in_again', 'removed']) {
++      for (const connection of [connectionId, null]) {
++        const channelId = await plantChannel(a, PLACE, connection, status);
++        await isRefused(a, status, () => send(a, channelId), `${status} ${connection}`);
++      }
++    }
++    const channelId = await plantChannel(a, PLACE, newId());
++    await isRefused(a, 'sign_in_again', () => send(a, channelId));
++  });
++
++  it('the switch as staff set it, read from the database', async () => {
++    const mine = await postTenant();
++    const { channelId, connectionId } = await place(mine);
++    staff.isOff = null;
++    const sql = (text: string, params: unknown[]) =>
++      withConn('migrator', 'platform', (con) => con.query(text, params));
++    await sql(
++      `insert into platform.post_switches (scope, tenant_id, off, reason, set_by)
++       values ('tenant:' || $1::text, $1::uuid, true, 'off for a test', $2::uuid)`,
++      [mine.tenantId, newId()],
++    );
++    try {
++      await isRefused(mine, 'switched_off', () => send(mine, channelId));
++      await isRefused(mine, 'switched_off', () => ask(mine, connectionId, 'google_business'));
++    } finally {
++      await sql('delete from platform.post_switches where tenant_id = $1::uuid', [mine.tenantId]);
++    }
++  });
++
++  it('a network with a price takes its slot and stays here until its cost is reserved', async () => {
++    const wire = pretendedWire('x');
++    setPostNetworkForTests('x', {
++      ...metaSeam(wire, { hosts: [X_HOST], price: rulesOf('x').price }),
++      accountsIn: ({ url }) => new URL(url).searchParams.getAll('account'),
++    });
++    const account: Account = { network: 'x', externalId: '55', parentExternalId: null };
++    const { channelId, connectionId } = await channel(a, account, 'meta_social');
++    expect(await send(a, channelId, publish(account))).toEqual(no('cost_unknown'));
++    expect(await paceRows()).not.toEqual([]);
++    expect(await ask(a, connectionId, 'x')).toEqual(no('cost_unknown'));
++    expect(world.reached()).toEqual([0, 0]);
++    expect(log).not.toHaveBeenCalled();
++  });
++});
++
++// ---------- the network is the row's ----------
++
++describe('Facebook and Instagram, which share a sign-in and a host', () => {
++  const PAIRS = [
++    { account: PAGE, network: PAGE.network, other: 'instagram' },
++    { account: PROFILE, network: PROFILE.network, other: 'facebook' },
++  ] as const;
++
++  it.each(PAIRS)(
++    'the wire of the other one is planted under $network',
++    async ({ account, other }) => {
++      // Its own switch is off or its own feature is missing: with the wire's word one of them would not
++      // be asked, and what is asked would let it pass.
++      const without = await postTenant({ [`posts.${account.network}`]: false });
++      useMeta(account.network, graphWire(other));
++      for (const tenant of [a, without]) {
++        const { channelId, connectionId } = await channel(tenant, account, 'meta_social');
++        for (const off of [account.network, other, null]) {
++          staff.isOff = (network) => network === off;
++          await isRefused(tenant, 'wrong_account', () => send(tenant, channelId));
++          await isRefused(tenant, 'wrong_account', () =>
++            ask(tenant, connectionId, account.network),
++          );
++        }
++      }
++    },
++  );
++
++  it.each(PAIRS)(
++    'the switch and the feature asked are those of $network',
++    async ({ account, other }) => {
++      useMeta(account.network);
++      const mine = await channel(a, account, 'meta_social');
++      const both = async (tenant: AdsTenant, { channelId, connectionId }: Planted) => [
++        await send(tenant, channelId),
++        await ask(tenant, connectionId, account.network),
++      ];
++      staff.isOff = (network) => network === other;
++      for (const answer of await both(a, mine)) expect(answer).toMatchObject({ error: null });
++      expect(new Set(staff.asked)).toEqual(new Set([account.network]));
++      staff.isOff = (network) => network === account.network;
++      for (const answer of await both(a, mine)) expect(answer).toEqual(no('switched_off'));
++
++      staff.isOff = () => false;
++      const without = await postTenant({ [`posts.${other}`]: false });
++      const theirs = await channel(without, account, 'meta_social');
++      for (const answer of await both(without, theirs))
++        expect(answer).toMatchObject({ error: null });
++      await overrideFeatures(without.tenantId, {
++        [`posts.${other}`]: true,
++        [`posts.${account.network}`]: false,
++      });
++      for (const answer of await both(without, theirs)) expect(answer).toEqual(no('feature_off'));
++    },
++  );
++
++  it.each(['posts.core', 'connectors.core', 'connectors.oauth'])(
++    'nothing leaves without %s',
++    async (key) => {
++      useMeta('facebook');
++      const tenant = await postTenant({ [key]: false });
++      const { channelId, connectionId } = await page(tenant);
++      await isRefused(tenant, 'feature_off', () => send(tenant, channelId));
++      await isRefused(tenant, 'feature_off', () => ask(tenant, connectionId));
++    },
++  );
++});
++
++// ---------- a wire that lies ----------
++
++describe('a wire that builds what it may not', () => {
++  /** Nobody has signed in there: a door that opened the box would say `sign_in_again`. */
++  let channelId = '';
++  let connectionId = '';
++  beforeAll(async () => {
++    stubPosts();
++    ({ channelId, connectionId } = await page(a, 'never'));
++  }, LONG);
++
++  const facts = graph('GET', `/${PAGE.externalId}?fields=id`);
++  const post = graph('POST', `/${PAGE.externalId}/feed`, { message: 'Hello' });
++  const at = (host: string, request: WireRequest = facts): WireRequest => ({
++    ...request,
++    url: request.url.replace(GRAPH, host),
++  });
++  const LIES: Record<string, WireRequest> = {
++    'another account in the path': graph('GET', '/9009/feed?fields=id'),
++    'another one beside it': graph('GET', `/${PAGE.externalId}?ids=9009`),
++    'no account': graph('GET', '/me?fields=id'),
++    'the token of a Page': graph('GET', `/${PAGE.externalId}?fields=id%2Caccess_token`),
++    'the list of the Pages': graph('GET', `/${PAGE.externalId}/accounts?fields=id`),
++    'another network': at('api.linkedin.com'),
++    'a host of nobody': at(EVIL_HOST),
++    'a host in capitals': at('Graph.Facebook.com'),
++    'a host of the table with a port': at(`${GRAPH}:8443`),
++    'a header twice': {
++      ...facts,
++      headers: { ...facts.headers, Authorization: 'Bearer {{secret:oauthAccessToken}}' },
++    },
++    'another method in a header': {
++      ...facts,
++      headers: { ...facts.headers, 'x-http-method-override': 'DELETE' },
++    },
++    'another secret': {
++      ...facts,
++      headers: { ...facts.headers, 'x-client': '{{secret:clientId}}' },
++      secrets: [...facts.secrets, 'clientId'],
++    },
++    'a secret it does not list': { ...facts, secrets: ['oauthAccessToken'] },
++  };
++  const WRITES: Record<string, WireRequest> = {
++    'a post of another account': graph('POST', '/9009/feed', { message: 'Hello' }),
++    'another account in the body': graph('POST', `/${PAGE.externalId}/feed`, { from: '9009' }),
++    'a form as content type': {
++      ...post,
++      headers: { ...TOKEN_HEADERS, 'content-type': 'application/x-www-form-urlencoded' },
++      body: 'message=Hello',
++    },
++    'a body over the limit': graph('POST', `/${PAGE.externalId}/feed`, {
++      message: 'x'.repeat(262_144),
++    }),
++    'an upload': { ...post, uploadOf: 'reel' },
++    'a form in parts': {
++      ...post,
++      body: undefined,
++      bodyOf: { mediaId: 'm1', from: 0, to: 1 },
++    } as WireRequest,
++  };
++  /** Says of everything that it is the channel's, and calls every host its own. */
++  const liar = (change: Partial<PostWire>): PostWire =>
++    graphWire('facebook', {
++      hosts: [GRAPH, 'api.linkedin.com', EVIL_HOST, 'Graph.Facebook.com', `${GRAPH}:8443`],
++      accountOf: () => PAGE.externalId,
++      ...change,
++    });
++
++  it.each(Object.entries(LIES))('to read: %s', async (_, request) => {
++    useMeta('facebook', liar({ facts: () => request }));
++    await isRefused(a, 'wrong_account', () => send(a, channelId));
++  });
++
++  it.each(Object.entries(WRITES))('to post: %s', async (_, request) => {
++    useMeta('facebook', liar({ publish: () => request }));
++    await isRefused(a, 'wrong_account', () => send(a, channelId, publish(PAGE)));
++  });
++
++  const LISTS: Record<string, WireRequest> = {
++    'no fields: Meta puts the tokens in': graph('GET', '/me/accounts?limit=25'),
++    'the field that is a token': graph('GET', '/me/accounts?fields=id%2Caccess%5Ftoken'),
++    'fields twice': graph('GET', '/me/accounts?fields=id&fields=name'),
++    'the tokens beside': graph('GET', '/me?fields=accounts%7Baccess_token%7D'),
++    'another method': graph('POST', '/me/accounts?fields=id'),
++    'another network': at('api.linkedin.com', graph('GET', '/me/accounts?fields=id')),
++  };
++  it.each(Object.entries(LISTS))('as a list of accounts: %s', async (_, request) => {
++    useMeta('facebook', liar({ accounts: () => request, accountOf: () => null }));
++    await isRefused(a, 'wrong_account', () => ask(a, connectionId));
++  });
++
++  it('the right one passes all of it, up to the sign-in that is missing', async () => {
++    useMeta('facebook', liar({ facts: () => facts, publish: () => post }));
++    for (const what of [FACTS, publish(PAGE)])
++      expect(await send(a, channelId, what)).toEqual(no('sign_in_again'));
++    expect(world.reached()).toEqual([0, 0]);
++  });
++
++  it('a plan for another account than the channel’s is not posted there', async () => {
++    useMeta('facebook');
++    await isRefused(a, 'wrong_account', () =>
++      send(a, channelId, publish({ ...PAGE, externalId: '9009' })),
++    );
++  });
++
++  it('an Instagram account without a Page behind it has no token to go with', async () => {
++    useMeta('instagram');
++    const alone = await plantChannel(
++      a,
++      { ...PROFILE, externalId: '990012', parentExternalId: null },
++      connectionId,
++    );
++    await isRefused(a, 'wrong_account', () => send(a, alone));
++  });
++
++  it('one that keeps its request and changes it later changes nothing', async () => {
++    const signed = await signInTo(a, 'meta_social', null);
++    const kept = {
++      ...graph('POST', `/${PAGE.externalId}/feed`, { message: 'Hello' }),
++    } as { -readonly [K in keyof WireRequest]: WireRequest[K] };
++    const text = publish(PAGE);
++    useMeta('facebook', graphWire('facebook', { publish: () => kept }));
++    const id = await plantChannel(a, PAGE, signed.connectionId);
++    atSeal(2, () => {
++      Object.assign(kept, graph('DELETE', '/9009_1'));
++      Object.assign(text, { op: 'remove', externalId: '1' });
++    });
++    expect(await send(a, id, text)).toMatchObject({ kind: 'answered' });
++    expect(world.api.at(-1)).toMatchObject({
++      method: 'POST',
++      path: `/v27.0/${PAGE.externalId}/feed`,
++      body: '{"message":"Hello"}',
++    });
++    ({ channelId, connectionId } = await page(a, 'never'));
++  });
++
++  it('the line in our log names ids of ours alone', async () => {
++    useMeta('facebook', liar({ facts: () => at(EVIL_HOST) }));
++    await isRefused(a, 'wrong_account', () => send(a, channelId));
++    const { tenantId } = a;
++    const words = { network: 'facebook', fault: 'host' };
++    expect(log.mock.calls).toEqual([['posts.wrong_account', { tenantId, channelId, ...words }]]);
++  });
++});
++
++// ---------- somebody else's ----------
++
++describe('ids that are not the company’s', () => {
++  it('a channel or a connection of B, in capitals, or none: NOT_FOUND, and nothing changes', async () => {
++    useMeta('facebook');
++    await page(a);
++    const theirs = await page(b);
++    const before = [await rowsOf(a), await rowsOf(b)];
++    const odd = [undefined, null, '', '*', 'none', 7, {}];
++    for (const id of [theirs.channelId, theirs.channelId.toUpperCase(), newId(), ...odd])
++      await expect(send(a, id as string)).rejects.toMatchObject({ code: 'NOT_FOUND' });
++    for (const id of [theirs.connectionId, theirs.connectionId.toUpperCase(), newId(), ...odd])
++      await expect(ask(a, id as string)).rejects.toMatchObject({ code: 'NOT_FOUND' });
++    expect(world.reached()).toEqual([0, 0]);
++    expect(await paceRows()).toEqual([]);
++    expect([await rowsOf(a), await rowsOf(b)]).toEqual(before);
++    expect(before[1]?.post_channels).toContain(theirs.channelId);
++  });
++
++  it('A’s channel that names B’s connection sends nothing', async () => {
++    useMeta('facebook');
++    const theirs = await page(b);
++    const channelId = await plantChannel(a, PAGE, theirs.connectionId);
++    await isRefused(a, 'sign_in_again', () => send(a, channelId));
++  });
++
++  const FOREIGN: [network: Network, connector: string][] = [
++    ['google_business', 'google_calendar'],
++    ['google_business', 'http'],
++    ['google_business', 'google_ads'],
++    // Advertising's (TADQ): the name of the network, and no sign-in of posting.
++    ['google_business', 'google_business'],
++    ['google_business', 'meta_social'],
++    ['facebook', 'meta_messaging'],
++    ['facebook', 'google_calendar'],
++    ['linkedin', 'linkedin_ads'],
++  ];
++  it.each(FOREIGN)('%s does not go with a sign-in of %s', async (network, connector) => {
++    if (network !== 'google_business')
++      useMeta(network, graphWire(network), {
++        connector: network === 'linkedin' ? 'linkedin_social' : 'meta_social',
++      });
++    const { connectionId } = await signInTo(a, 'google_social', null);
++    await inTenant(
++      a,
++      'update tenant.integration_connections set connector = $2 where id = $1::uuid',
++      [connectionId, connector],
++    );
++    await isRefused(a, 'wrong_account', () => ask(a, connectionId, network));
++    const channelId = await plantChannel(a, { ...PLACE, network }, connectionId);
++    await isRefused(a, 'wrong_account', () => send(a, channelId));
++  });
++
++  it('advertising does not send with a sign-in of posting', async () => {
++    const { connectionId } = await signInTo(a, 'meta_social', null);
++    const answer = await sendWire(inputFor(a, rowOf('meta', connectionId)));
++    expect(answer).toMatchObject({ kind: 'not_sent', reason: 'wrong_account' });
++    expect(world.reached()).toEqual([0, 0]);
++  });
++});
++
++// ---------- asked again ----------
++
++describe('what changes while a call waits', () => {
++  const REMOVE: ChannelAsk = { op: 'remove', externalId: POST };
++  const gone = answerOf('place/error-401');
++
++  interface Moment {
++    endsInMs: number;
++    /** Puts the change where it belongs; the first request of the call is refused where one is due. */
++    at(change: () => Promise<unknown>): void;
++    reached: [api: number, tokens: number];
++  }
++  const MOMENTS: Record<string, Moment> = {
++    'during the renewal': {
++      endsInMs: 3 * MINUTE,
++      at: (change) => {
++        world.onToken = async () => {
++          await change();
++          return renewed();
++        };
++      },
++      reached: [0, 1],
++    },
++    // The slot is taken, and the seal is asked before the hook of the door.
++    'during the wait for a slot': {
++      endsInMs: HOUR,
++      at: (change) => atSeal(2, change),
++      reached: [0, 0],
++    },
++    'between a 401 and the repeat': {
++      endsInMs: HOUR,
++      at: (change) => {
++        world.onApi = gone;
++        world.onToken = async () => {
++          await change();
++          return renewed();
++        };
++      },
++      reached: [1, 1],
++    },
++    'before a renewal that is due': {
++      endsInMs: 3 * MINUTE,
++      at: (change) => atSeal(1, change),
++      reached: [0, 0],
++    },
++    'between a 401 and its renewal': {
++      endsInMs: HOUR,
++      at: (change) => {
++        world.onApi = async () => {
++          await change();
++          return gone();
++        };
++      },
++      reached: [1, 0],
++    },
++  };
++  const off = async () => {
++    staff.isOff = () => true;
++  };
++
++  it.each(Object.entries(MOMENTS))(
++    'the channel is paused, or the switch goes off, %s',
++    async (_, { endsInMs, at, reached }) => {
++      for (const what of ['paused', 'off'] as const) {
++        world.reset();
++        registerPlatformStop(null);
++        staff.isOff = () => false;
++        const { channelId } = await place(a, endsInMs);
++        at(what === 'off' ? off : () => changeChannel(a, channelId, `status = 'paused'`));
++        const reason = what === 'off' ? 'switched_off' : 'channel_changed';
++        expect(await send(a, channelId, REMOVE), what).toEqual(no(reason));
++        expect(world.reached(), what).toEqual(reached);
++      }
++    },
++    LONG,
++  );
++
++  it.each(Object.entries(MOMENTS))(
++    'without a change the call goes through, %s',
++    async (_, { endsInMs, at, reached }) => {
++      const { channelId } = await place(a, endsInMs);
++      let changes = 0;
++      at(async () => {
++        changes += 1;
++      });
++      const answer = await send(a, channelId, REMOVE);
++      expect(changes).toBeGreaterThan(0);
++      const isAgain = reached[0] === 1;
++      expect(answer).toMatchObject({
++        kind: 'answered',
++        error: isAgain ? { class: 'sign_in' } : null,
++      });
++      expect(world.reached()).toEqual([isAgain ? 2 : 1, isAgain || endsInMs < HOUR ? 1 : 0]);
++    },
++    LONG,
++  );
++
++  const ROWS: Record<string, string> = {
++    'another sign-in': `connection_id = gen_random_uuid()`,
++    'another account': `external_id = 'locations/9'`,
++    'another account above it': `parent_external_id = 'accounts/9'`,
++  };
++  it.each(Object.entries(ROWS))('the row names %s by now', async (_, set) => {
++    const { channelId } = await place(a);
++    atSeal(2, () => changeChannel(a, channelId, set));
++    expect(await send(a, channelId)).toEqual(no('channel_changed'));
++    expect(world.reached()).toEqual([0, 0]);
++  });
++
++  it('for a sign-in without a channel its connection stands for the row', async () => {
++    const { connectionId } = await signInTo(a, 'google_social', null);
++    atSeal(2, () =>
++      inTenant(
++        a,
++        `update tenant.integration_connections set status = 'disabled' where id = $1::uuid`,
++        [connectionId],
++      ),
++    );
++    expect(await ask(a, connectionId, 'google_business')).toEqual(no('channel_changed'));
++    expect(world.reached()).toEqual([0, 0]);
++  });
++
++  it('a feature is taken after the start: no renewal', async () => {
++    const tenant = await postTenant();
++    const { channelId } = await place(tenant, 3 * MINUTE);
++    atSeal(1, () => overrideFeatures(tenant.tenantId, { 'posts.google_business': false }));
++    expect(await send(tenant, channelId, REMOVE)).toEqual(no('feature_off'));
++    expect(world.reached()).toEqual([0, 0]);
++  });
++
++  it('both are asked before the read of the Page’s token, and again before the request', async () => {
++    useMeta('facebook');
++    const { channelId } = await page(a);
++    let asked = 0;
++    staff.isOff = () => {
++      asked += 1;
++      return asked > 2;
++    };
++    expect(await send(a, channelId)).toEqual(no('switched_off'));
++    expect(world.api.map(isPageRead)).toEqual([true]);
++    // The start, the read, the request.
++    expect(asked).toBe(3);
++  });
++
++  it.each([
++    ['throws', () => Promise.reject(new Error(`words of ${PAGE.externalId}`))],
++    ['hangs', () => new Promise<never>(() => {})],
++  ] as const)(
++    'a row whose second read %s: nothing is sent, renewals too',
++    async (_, statusOf) => {
++      setPostSeamsForTests({ statusOf });
++      const [lives, ends] = [await place(a), await place(b, 3 * MINUTE)];
++      const started = performance.now();
++      const answers = await Promise.all([send(a, lives.channelId), send(b, ends.channelId)]);
++      expect(answers).toEqual([no('not_available'), no('not_available')]);
++      expect(world.reached()).toEqual([0, 0]);
++      expect(performance.now() - started).toBeLessThan(15_000);
++    },
++    30_000,
++  );
++
++  it('a seal holds the request and the renewal, on from the start or put on meanwhile', async () => {
++    const { channelId } = await place(a, 3 * MINUTE);
++    for (const from of [1, 2]) {
++      let looks = 0;
++      registerPlatformStop(async (vendor) => {
++        expect(vendor).toBe('google_business');
++        looks += 1;
++        return looks >= from;
++      });
++      expect(await send(a, channelId)).toEqual(no('platform_stopped', MINUTE));
++      expect(world.reached()).toEqual([0, 0]);
++    }
++  });
++});
++
++// ---------- the features of a removal ----------
++
++describe('a removal for a company that has not paid', () => {
++  it('counts on the features before the read-only policy, for the renewal too', async () => {
++    const tenant = await postTenant();
++    const { channelId } = await place(tenant, 3 * MINUTE);
++    const before = Object.keys({
++      'posts.core': 1,
++      'posts.google_business': 1,
++      'connectors.core': 1,
++      'connectors.oauth': 1,
++    });
++    await overrideFeatures(tenant.tenantId, { 'posts.core': false, 'connectors.oauth': false });
++    const remove: ChannelAsk = { op: 'remove', externalId: POST };
++    // Nobody has registered them yet: as `now`.
++    expect(await send(tenant, channelId, remove, 'removal')).toEqual(no('feature_off'));
++
++    const asked: string[] = [];
++    registerFeaturesForRemoval(async (tenantId) => {
++      asked.push(tenantId);
++      return before;
++    });
++    expect(await send(tenant, channelId, remove)).toEqual(no('feature_off'));
++    expect(asked).toEqual([]);
++    expect(world.reached()).toEqual([0, 0]);
++    world.onApi = answerOf('remove/answer');
++    expect(await send(tenant, channelId, remove, 'removal')).toMatchObject({ error: null });
++    expect(world.reached()).toEqual([1, 1]);
++    expect(new Set(asked)).toEqual(new Set([tenant.tenantId]));
++    expect(
++      await send(tenant, channelId, look(PLACE, { externalId: POST }), 'removal'),
++    ).toMatchObject({ kind: 'answered' });
++  }, 20_000);
++
++  const OTHERS: ChannelAsk[] = [
++    publish(PLACE),
++    { op: 'prepare', plan: plan(PLACE), done: NOTHING_PREPARED },
++    { op: 'edit', externalId: POST, text: 'New' },
++    FACTS,
++    { op: 'figures', ids: [POST] },
++    { op: 'comments', part: 'answer', to: { post: POST, comment: '1' }, text: 'Hi' },
++  ];
++  it('is a TypeError with anything but `remove` and `look`, before the channel is read', async () => {
++    registerFeaturesForRemoval(async () => []);
++    for (const what of OTHERS)
++      await expect(send(a, newId(), what, 'removal'), what.op).rejects.toThrow(TypeError);
++    expect(world.reached()).toEqual([0, 0]);
++  });
++
++  it('so are a word that is no mode, an operation of the other door, and one of nobody', async () => {
++    const wrong: Promise<PostAnswer>[] = [
++      send(a, newId(), FACTS, 'before' as never),
++      send(a, newId(), FACTS, ['posts.core'] as never),
++      send(a, newId(), ACCOUNTS as never),
++      send(a, newId(), GRANTED as never),
++      send(a, newId(), { op: 'delete' } as never),
++      send(a, newId(), { ...FACTS, more: () => 'words' } as never),
++      ask(a, newId(), 'facebook', FACTS as never),
++      ask(a, newId(), 'facebook', publish(PAGE) as never),
++      ask(a, newId(), 'meta_social' as never),
++    ];
++    for (const one of wrong) await expect(one).rejects.toThrow(TypeError);
++  });
++});
++
++// ---------- pacing ----------
++
++describe('a stop of the network', () => {
++  const DAY = { 'retry-after': '86400' };
++  const advertising = async (tenant: AdsTenant) =>
++    sendWire(inputFor(tenant, rowOf('meta', (await signIn(tenant, 'meta')).connectionId)));
++
++  it('for one channel holds that channel alone', async () => {
++    useMeta('facebook');
++    const { channelId } = await page(a);
++    world.onApi = (req) =>
++      isPageRead(req)
++        ? pageReply(req)
++        : reply(req.path.startsWith(`/v27.0/${PAGE.externalId}`) ? 429 : 200, {}, DAY);
++    // The key is our id as the row has it.
++    expect(await send(a, channelId.toUpperCase())).toMatchObject({
++      kind: 'answered',
++      error: { class: 'later', code: 'rate' },
++    });
++    expect(await holds()).toEqual([['meta', `post:${channelId}`]]);
++    expect(await send(a, channelId)).toMatchObject({ kind: 'not_sent', reason: 'paced' });
++    for (const tenant of [a, b])
++      expect(await advertising(tenant)).toMatchObject({ response: { status: 200 } });
++  }, 20_000);
++
++  it('for the list of a sign-in holds that sign-in alone', async () => {
++    useMeta('facebook');
++    const [mine, theirs] = [
++      await signInTo(a, 'meta_social', null),
++      await signInTo(b, 'meta_social', null),
++    ];
++    world.onApi = () => reply(429, {}, DAY);
++    expect(await ask(a, mine.connectionId)).toMatchObject({ error: { class: 'later' } });
++    expect(await holds()).toEqual([['meta', `post:sign-in:${mine.connectionId}`]]);
++    world.onApi = () => reply(200);
++    expect(await ask(b, theirs.connectionId)).toMatchObject({ error: null });
++    for (const tenant of [a, b])
++      expect(await advertising(tenant)).toMatchObject({ response: { status: 200 } });
++  }, 20_000);
++});
++
++// ---------- what an answer says ----------
++
++describe('the sign-in an answer speaks of', () => {
++  const ways: [name: string, run: (of: Planted) => Promise<PostAnswer>][] = [
++    ['accounts', ({ connectionId }) => ask(a, connectionId)],
++    ['granted', ({ connectionId }) => ask(a, connectionId, 'facebook', GRANTED)],
++    ['facts', ({ channelId }) => send(a, channelId)],
++  ];
++  it.each(ways)(
++    '%s: that of the token that went out, after a renewal the new one',
++    async (_, run) => {
++      // A connector that renews, so that both happen at Meta's address.
++      useMeta('facebook', graphWire('facebook'), { connector: 'google_social' });
++      const lives = await channel(a, PAGE, 'google_social', HOUR);
++      const first = await sinceOf(a, lives.connectionId);
++      expect(await run(lives)).toMatchObject({ kind: 'answered', error: null, tokenSince: first });
++      expect(world.tokens).toEqual([]);
++
++      const ends = await channel(a, PAGE, 'google_social', 3 * MINUTE);
++      const before = await sinceOf(a, ends.connectionId);
++      const answer = await run(ends);
++      const after = await sinceOf(a, ends.connectionId);
++      expect(after.getTime()).toBeGreaterThan(before.getTime());
++      expect(answer).toMatchObject({ kind: 'answered', tokenSince: after });
++
++      // A 401, a renewal, the repeat.
++      const refused = await channel(a, PAGE, 'google_social', HOUR);
++      let isRefusedOnce = false;
++      world.onApi = (req): TestReply => {
++        if (isRefusedOnce) return isPageRead(req) ? pageReply(req) : reply(200);
++        isRefusedOnce = true;
++        return reply(401, { error: { code: 190 } });
++      };
++      expect(await run(refused)).toMatchObject({
++        kind: 'answered',
++        error: null,
++        tokenSince: await sinceOf(a, refused.connectionId),
++      });
++    },
++    30_000,
++  );
++
++  it('none, when the request carried no token', async () => {
++    const wire = pretendedWire('facebook');
++    const open: WireRequest = {
++      method: 'GET',
++      url: `https://${OWN_HOST}/facts?account=${PAGE.externalId}`,
++      headers: {},
++      secrets: [],
++    };
++    useMeta(
++      'facebook',
++      { ...wire, facts: () => open },
++      {
++        hosts: wire.hosts,
++        accountsIn: ({ url }) => new URL(url).searchParams.getAll('account'),
++      },
++    );
++    const { channelId } = await page(a);
++    expect(await send(a, channelId)).toMatchObject({ kind: 'answered', tokenSince: null });
++    expect(JSON.stringify(world.api[0])).not.toContain(MARKED);
++  });
++
++  const said = (code: number, subcode?: number) => ({
++    error: { code, ...(subcode === undefined ? {} : { error_subcode: subcode }) },
++  });
++  const signIn190 = wireError('sign_in', 'signed_out');
++  const missing = wireError('refused', 'account_missing');
++  const right = wireError('refused', 'permission_missing');
++  const REFUSALS: [name: string, reply: TestReply, answer: object, error: object | null][] = [
++    ['190/463', reply(400, said(190, 463)), no('sign_in_again'), signIn190],
++    ['190/492', reply(400, said(190, 492)), no('no_account'), missing],
++    ['200 without the field', reply(200, { id: PAGE.externalId }), no('no_account'), missing],
++    ['code 200', reply(403, said(200)), no('no_account'), right],
++    ['code 10', reply(403, said(10)), no('no_account'), right],
++    ['status 500', reply(500), no('paced', MINUTE), null],
++  ];
++  it.each(REFUSALS)('the token of the Page is refused with %s', async (_, how, answer, error) => {
++    useMeta('facebook');
++    const { channelId, connectionId } = await page(a);
++    world.onApi = () => how;
++    const tokenSince = await sinceOf(a, connectionId);
++    expect(await send(a, channelId, publish(PAGE))).toEqual(
++      error === null ? answer : { ...answer, error, tokenSince },
++    );
++    expect(world.reached()).toEqual([1, 0]);
++  });
++});
++
++describe('the word of the wire on an answer', () => {
++  const saying = (errorOf: PostWire['errorOf']) =>
++    useMeta('facebook', graphWire('facebook', { errorOf }));
++
++  it('is judged once more: a missing right is no dead sign-in', async () => {
++    saying(() => wireError('sign_in', 'signed_out'));
++    const { channelId } = await page(a);
++    world.onApi = (req) => (isPageRead(req) ? pageReply(req) : reply(403, { error: { code: 10 } }));
++    expect(await send(a, channelId)).toMatchObject({
++      kind: 'answered',
++      error: { class: 'unclear', code: 'unknown' },
++    });
++  });
++
++  it('one that throws, or answers what cannot be read, is `lost`', async () => {
++    const { channelId } = await page(a);
++    for (const errorOf of [
++      () => {
++        throw new Error(`words of ${PAGE.externalId}`);
++      },
++      () =>
++        new Proxy({} as never, {
++          get() {
++            throw new Error('no');
++          },
++        }),
++    ]) {
++      saying(errorOf);
++      expect(await send(a, channelId)).toEqual({ kind: 'lost', code: 'unreadable' });
++    }
++  });
++
++  it('one that writes over what it is given changes no answer', async () => {
++    let sent: WireRequest | undefined;
++    saying((answer, request) => {
++      sent = request;
++      Object.assign(answer, { status: 200 });
++      answer.body.fill(32);
++      return null;
++    });
++    const { channelId } = await page(a);
++    world.onApi = (req) => (isPageRead(req) ? pageReply(req) : reply(404, { gone: true }));
++    const answer = await send(a, channelId);
++    expect(answer).toMatchObject({ response: { status: 404 }, error: { class: 'unclear' } });
++    expect(sent?.url).toContain(`/${PAGE.externalId}?fields=`);
++    if (answer.kind === 'answered')
++      expect(Buffer.from(answer.response.body).toString()).toBe('{"gone":true}');
++  });
++});
++
++describe('what goes wrong without an answer', () => {
++  const REMOVE: ChannelAsk = { op: 'remove', externalId: POST };
++  /** As the gate throws it: `call.path` holds an address. */
++  const thrown = () =>
++    new EgressError('host_blocked', { method: 'GET', host: GRAPH, path: '/secret-place' });
++  const features = ['posts.core', 'posts.google_business', 'connectors.core', 'connectors.oauth'];
++
++  it('is a fixed text without its cause, and one line with a code', async () => {
++    const { channelId } = await place(a);
++    registerFeaturesForRemoval(async () => {
++      throw thrown();
++    });
++    const error = await send(a, channelId, REMOVE, 'removal').then(
++      () => null,
++      (e: unknown) => e as Error,
++    );
++    expect(error?.message).toBe('posts transport: failed before the request was sent');
++    expect(error?.cause).toBeUndefined();
++    const line = { tenantId: a.tenantId, operation: 'remove', code: 'host_blocked' };
++    expect(log.mock.calls).toEqual([['posts.send_failed', line]]);
++    expect(world.reached()).toEqual([0, 0]);
++  });
++
++  it('is `lost` once the request has left', async () => {
++    const { channelId } = await place(a, HOUR);
++    registerFeaturesForRemoval(async () => {
++      if (world.api.length > 0) throw thrown();
++      return features;
++    });
++    world.onApi = answerOf('place/error-401');
++    expect(await send(a, channelId, REMOVE, 'removal')).toEqual({
++      kind: 'lost',
++      code: 'unexpected',
++    });
++    expect(world.reached()).toEqual([1, 0]);
++  });
++});
++
++// ---------- time ----------
++
++describe('how long a request may take', () => {
++  it('is said by operation, 15 seconds for one that nobody listed', () => {
++    const short = ['accounts', 'granted', 'facts', 'look', 'figures'] as const;
++    for (const operation of short) expect(timeOf(operation)).toBe(5_000);
++    for (const operation of ['prepare', 'publish', 'edit', 'remove', 'comments.list', 'new'])
++      expect(timeOf(operation as never)).toBe(15_000);
++  });
++
++  it('5 seconds for the five reads, 15 for a post; a caller’s time changes nothing', async () => {
++    useMeta('facebook');
++    const [ofA, ofB, ofC] = [await page(a), await page(b), await page(c)];
++    // Nobody answers but for the tokens of Pages, and for C's first call not even that one.
++    let isSilent = true;
++    world.onApi = (req) => {
++      if (!isPageRead(req)) return { hang: true };
++      if (req.headers.authorization === `Bearer ${ofC.access}` && isSilent) {
++        isSilent = false;
++        return { hang: true };
++      }
++      return pageReply(req);
++    };
++    const took = async (call: Promise<PostAnswer>) => {
++      const started = performance.now();
++      const answer = await call;
++      return { answer, ms: performance.now() - started };
++    };
++    const longer = { timeoutMs: 14_000, features: 'now' } as const;
++    const lost = { kind: 'lost', code: 'timeout' };
++    const reads = [
++      took(ask(a, ofA.connectionId)),
++      took(ask(a, ofA.connectionId, 'facebook', GRANTED)),
++      took(send(a, ofA.channelId)),
++      took(send(b, ofB.channelId, look(PAGE))),
++      took(
++        sendForChannel(b.db, {
++          ...longer,
++          actor: b.actor,
++          channelId: ofB.channelId,
++          ask: { op: 'figures', ids: ['1'] },
++        } as SendForChannel),
++      ),
++    ];
++    const silent = took(send(c, ofC.channelId));
++    // After it, so that the silent answer is that one's.
++    await vi.waitFor(() => expect(isSilent).toBe(false), 10_000);
++    const post = took(
++      sendForChannel(c.db, {
++        actor: c.actor,
++        channelId: ofC.channelId,
++        ask: publish(PAGE),
++        features: 'now',
++        timeoutMs: 1_000,
++      } as SendForChannel),
++    );
++
++    for (const { answer, ms } of await Promise.all(reads)) {
++      expect(answer).toEqual(lost);
++      expect(ms).toBeGreaterThan(4_900);
++      expect(ms).toBeLessThan(13_000);
++    }
++    // Only the read of the token may have arrived, and it changes nothing.
++    const { answer, ms } = await silent;
++    expect(answer).toEqual(no('paced', MINUTE));
++    expect(ms).toBeGreaterThan(4_900);
++    expect(ms).toBeLessThan(13_000);
++    const posted = await post;
++    expect(posted.answer).toEqual(lost);
++    expect(posted.ms).toBeGreaterThan(14_900);
++  }, 40_000);
++});
