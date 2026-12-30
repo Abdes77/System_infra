@@ -4,6 +4,7 @@
 
 - Closed: S01a to S12b (`runs.md`). S11a and S11b are one step, TPO11S11b: built, gated, reviewed (eb62b7863e). `main` 79c123d8e2 is merged right after it, reviewed (`autobuild/reports/TPO11-merge-main2.review.md`).
 - Running: `prove TPO11S11b` on that merge (`.tmp/prove/TPO11S11b.log`); beside it S13 is written (its brief says what is left to the session).
+- S13 is written, not gated: `autobuild/handoff/TPO11/S13.patch` until its own commit.
 - Then the session: `closed TPO11S11b` into `runs.md` and into the report of S13 under `Closing runs:`; the full verify of S13 in this tree (`TPO11-COMMON.md`, section 4), `Verify: exit 0` into the report; gate; review; `ab.mjs finish`; closing (CHAIN.md step 6 a to c). If `main` moved: merge it before S13's full verify, so that this run can stand for the closing too.
 - At the closing look whether `main` has `tools/checks/neutral-words-allow.json` by then.
 
