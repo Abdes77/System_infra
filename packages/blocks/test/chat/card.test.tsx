@@ -77,6 +77,10 @@ describe('the card of a proposal', () => {
     await show(page, [proposal()], world(), null);
     expect(card(page)).not.toBeNull();
     expect(page.host.querySelector('button')).toBeNull();
+    // Nor does it wait for a Confirm that nobody can press.
+    const line = page.host.querySelector('[data-slot="proposal-state"] p');
+    expect(line?.textContent).toBe('Not confirmed. Nothing was changed.');
+    expect(text()).not.toMatch(/Waiting for you|Can be confirmed until|until you confirm/);
   });
 
   it('a create has the proposed values only', async () => {
@@ -321,6 +325,25 @@ describe('the card of a proposal', () => {
         workflowName: 'Pay\u202Eroll',
       }),
     ]);
+    // Accents piled on one letter are one blot: from the sixth on they are named.
+    const piled = `x${'\u0336'.repeat(7)}`;
+    await show(page, [proposal({ values: { [TITLE]: `Việt e\u0323\u0302 ${piled}` } })], w);
+    expect(cells(page)[0]?.[2]).toBe(`Việt e\u0323\u0302 x${'\u0336'.repeat(5)}[U+0336][U+0336]`);
+    // What Unicode draws as nothing without calling it a control or a format character: fillers,
+    // variation selectors, a joiner, the empty braille cell; and the two separators of lines.
+    const nothing = ['\u3164', '\u115F', '\uFE01', '\u{E0101}', '\u034F', '\u2800', '\u2028'];
+    await show(page, [proposal({ values: { [TITLE]: `a${nothing.join('')}b❤️` } })], w);
+    expect(cells(page)[0]?.[2]).toBe(
+      'a[U+3164][U+115F][U+FE01][U+E0101][U+034F][U+2800][U+2028]b❤️',
+    );
+    await show(page, [
+      proposal({
+        action: 'workflow',
+        values: undefined,
+        recordId: undefined,
+        workflowName: 'Pay\u202Eroll',
+      }),
+    ]);
     expect(page.host.querySelector('h3')?.textContent).toBe('Start Pay[U+202E]roll');
     expect(text()).toContain('This starts the workflow Pay[U+202E]roll.');
     expect(text()).not.toContain('\u202E');
@@ -393,6 +416,54 @@ describe('the card of a proposal', () => {
     await show(page, [proposal({ values: { [field.date.id]: long } })], w);
     expect(cells(page)[0]?.[2]).toContain('410 characters');
     expect(button(page, 'Show all')).toBeDefined();
+  });
+
+  it('a number, an amount or a time that is none cannot be confirmed', async () => {
+    const field = {
+      date: extraField(1, 'date', 'Due'),
+      dateTime: extraField(2, 'dateTime', 'At'),
+      money: extraField(3, 'money', 'Price'),
+      number: extraField(4, 'number', 'Count'),
+    };
+    const w = world({ type: typeWith(...Object.values(field)) });
+    const cases: [keyof typeof field, unknown, string | null][] = [
+      ['date', 'next Friday', 'next Friday'],
+      ['date', '2027-02-30', null],
+      ['dateTime', 'soon', 'soon'],
+      // A browser reads both as some time; the record store takes neither.
+      ['dateTime', '1/2/2027', null],
+      ['dateTime', '2027-01-15', null],
+      ['money', { amount: 1.5, currency: 'EUR' }, null],
+      ['money', { amount: 100, currency: 'euro' }, null],
+      ['number', Number.POSITIVE_INFINITY, null],
+    ];
+    for (const [kind, value, words] of cases) {
+      const values = { [TITLE]: 'New', [field[kind].id]: value } as Values;
+      await show(page, [proposal({ values })], w);
+      const what = `${kind} ${JSON.stringify(value)}`;
+      if (words !== null) expect(cells(page)[1]?.[2], what).toBe(words);
+      expect(text(), what).toContain(INCOMPLETE);
+      expect(buttons(), what).toEqual(['Dismiss']);
+    }
+    // Taken away, or one that is: it can.
+    for (const value of [null, '2027-02-28']) {
+      await show(page, [proposal({ values: { [field.date.id]: value } })], w);
+      expect(buttons()).toEqual(['Dismiss', 'Confirm']);
+    }
+  });
+
+  it('two times of one minute do not read alike', async () => {
+    const at = extraField(1, 'dateTime', 'At');
+    const record = row(1);
+    Object.assign(record.values, { [at.id]: '2030-01-02T12:00:00.000Z' });
+    const w = world({ type: typeWith(at), rows: [record] });
+    for (const value of ['2030-01-02T12:00:30.000Z', '2030-01-02T12:00:00.250Z']) {
+      await show(page, [proposal({ values: { [at.id]: value } })], w);
+      const [, before, after] = cells(page)[0] ?? [];
+      expect(before).toBe(formatDateTime('2030-01-02T12:00:00.000Z', 'en'));
+      expect(after).not.toBe(before);
+      expect(after).toMatch(/:30 |:00\.250 /);
+    }
   });
 
   it('a link stays text', async () => {

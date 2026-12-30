@@ -220,8 +220,9 @@ function Shown({
   const ask = askAgain && question && mayAsk ? () => askAgain(question) : null;
   const main = conflict || clashes ? 'ask' : changed ? null : 'confirm';
 
-  // Nobody can confirm it here, so the card neither waits for that nor says until when it could be.
-  const barred = known && !confirmable;
+  // Nobody can confirm it here (nor anywhere, once the workspace has no proposals any more), so the
+  // card neither waits for that nor says until when it could be.
+  const barred = decisions === null || (known && !confirmable);
   const stateKey =
     instead ??
     (busy

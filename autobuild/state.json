@@ -4,7 +4,16 @@
   "started_at": "2026-12-24T03:32:33Z",
   "runner": "016VpDmkeaQk1P8XREQY5huu",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI16S13",
+    "phase": "review",
+    "attempt": 1,
+    "base": "94d2873b46071c9c2a596b8d056bdc24552ee7c6",
+    "issued": false,
+    "issued_at": "2026-12-30T07:20:43Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI16S01": {
       "status": "todo",
@@ -105,7 +114,10 @@
     },
     "TUI16S13": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tui16-checks.mjs seconds TUI16S13 60 e2e/ai-chat.spec.ts e2e/ai-actions.spec.ts e2e/a11y/ai-chat.spec.ts"
+      ]
     },
     "TUI16S14": {
       "status": "todo",

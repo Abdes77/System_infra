@@ -67,7 +67,7 @@ export async function typeOf(user: ApiSession, key: string): Promise<TypeOf> {
 }
 
 /** `values` by the keys of the fields of `type`, as the API takes them: by field id. */
-export const byField = (type: TypeOf, values: Record<string, unknown>): Record<string, unknown> =>
+export const byField = <V>(type: TypeOf, values: Record<string, V>): Record<string, V> =>
   Object.fromEntries(Object.entries(values).map(([key, v]) => [type.field(key), v]));
 
 /** Makes a record; `values` by the keys of its fields. */

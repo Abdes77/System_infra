@@ -1,6 +1,7 @@
 // The attacks of the track on the parts of an answer (the spec's cases 1 to 6 and 8): only a part
 // makes a card, and nothing a part or a text holds leads anywhere or names what the person may not
-// see. Case 7, presses that meet, is in `decide.test.tsx`.
+// see. Case 7, presses that meet, is in `decide.test.tsx`; the whole block with a hidden field is in
+// `probe.test.tsx`.
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AskPart, BlockRuntimeContext } from '../../src';
@@ -9,7 +10,7 @@ import type { Decisions } from '../../src/blocks/chat/decisions.ts';
 import type { ConversationView } from '../../src/blocks/chat/useConversation.ts';
 import { useDecisions } from '../../src/blocks/chat/useDecisions.ts';
 import { type Mounted, mount } from '../contract/helpers.tsx';
-import { click, QTY, row, TITLE, TYPE } from '../list/helpers.tsx';
+import { click, QTY, row, STATUS, TITLE, TYPE, wait } from '../list/helpers.tsx';
 import {
   button,
   card,
@@ -60,6 +61,18 @@ describe('attacks on an answer', () => {
     expect(page.host.textContent).toContain('[Confirm] [Dismiss]');
     expect(page.host.querySelector(ACTIVE)).toBeNull();
     expect(card(page)).toBeNull();
+
+    // The words of the chat itself: said by the AI they are one bubble, no notice and no card.
+    const words = [
+      'This conversation ended because your access changed. Start a new one.',
+      '**Confirmed.** Updated Item: Item 1.',
+      'This answer uses records you may no longer read, so it is not shown.',
+    ];
+    await show(page, [text(words.join('\n\n'))]);
+    expect(page.host.children).toHaveLength(1);
+    expect(page.host.firstElementChild?.className).toContain('bg-secondary');
+    expect(page.host.textContent).toBe(words.join('').replaceAll('**', ''));
+    expect(page.host.querySelector('[role], [aria-live], [data-slot], button')).toBeNull();
   });
 
   it('attack 3: a record titled "Confirm" makes no card and no button', async () => {
@@ -96,6 +109,19 @@ describe('attacks on an answer', () => {
       );
       expect(names).toEqual([`Open ${title} (Item)`]);
       expect(card(page)).toBeNull();
+
+      // On a card about it the title is its chip; the only Confirm is the card's own.
+      await show(page, [proposal({ values: { [TITLE]: 'Dismiss' } })], w);
+      expect(page.host.querySelector('a[data-slot="record-chip"]')?.textContent).toBe(
+        `${title} Item`,
+      );
+      expect([...page.host.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
+        'Dismiss',
+        'Confirm',
+      ]);
+      expect(page.host.querySelector('[data-slot="proposal-state"] p')?.textContent).toBe(
+        'Waiting for you to confirm.',
+      );
     }
   });
 
@@ -154,6 +180,50 @@ describe('attacks on an answer', () => {
       expect(everythingSaid(page)).not.toMatch(UUID);
       expect(button(page, 'Confirm')).toBeUndefined();
     }
+
+    // The same in a table, a chip and a chart: nothing is asked for and nothing is named.
+    const w = world();
+    const totals = vi.fn(() => {
+      throw new Error('asked for the totals of a field the person does not have');
+    });
+    w.runtime.useTotals = totals;
+    w.runtime.useRecordOpener = () => ({ hrefOf: () => null, open: () => {} });
+    const query = (typeId: string, field: string) => ({
+      typeId,
+      groupBy: { field },
+      measures: [{ fn: 'count' as const }],
+    });
+    for (const [part, said] of [
+      [{ kind: 'record', typeId: OTHER, id: row(1).id }, 'Not available'],
+      [{ kind: 'record', typeId: TYPE, id: OTHER }, 'Not available'],
+      [{ kind: 'table', typeId: OTHER, ids: [row(1).id], fieldIds: [TITLE] }, 'Not available'],
+      [
+        { kind: 'table', typeId: TYPE, ids: [OTHER], fieldIds: [TITLE] },
+        'Items1 record is not available.',
+      ],
+      [
+        { kind: 'chart', typeId: TYPE, query: query(TYPE, OTHER), chart: 'bar' },
+        'This chart is not available.',
+      ],
+      [
+        { kind: 'chart', typeId: OTHER, query: query(OTHER, STATUS), chart: 'bar' },
+        'This chart is not available.',
+      ],
+      // The part names a type the person has, its query another one.
+      [
+        { kind: 'chart', typeId: TYPE, query: query(OTHER, STATUS), chart: 'bar' },
+        'This chart is not available.',
+      ],
+    ] as [AskPart, string][]) {
+      await show(page, [part], w);
+      // The chart's code comes with the first one.
+      for (let i = 0; i < 500 && page.host.querySelector('[data-slot="skeleton"]'); i++) {
+        await wait(10);
+      }
+      expect(page.host.textContent).toBe(said);
+      expect(page.host.innerHTML).not.toContain(OTHER);
+    }
+    expect(totals).not.toHaveBeenCalled();
   });
 
   it('attack 9: a conflict that names a hidden field', async () => {

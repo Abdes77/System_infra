@@ -9,15 +9,26 @@ import { formatNumber, type WidgetField } from '../../../fields/format.ts';
 /** A text longer than this shows its beginning first. */
 export const LONG_TEXT = 300;
 
-// Controls and format characters (the direction marks and the zero-width ones among them), and the
-// one unassigned place between them. Line ends stay.
-const UNSEEN = /(?![\n\r])[\p{Cc}\p{Cf}\u2065]/gu;
+// Controls, format characters (the direction marks and the zero-width ones among them), the line and
+// paragraph separators, all that Unicode says to draw as nothing (fillers, joiners, variation
+// selectors) and the empty braille cell. Line ends stay, and so does the selector that belongs to
+// the picture before it.
+const UNSEEN =
+  /\p{Extended_Pictographic}\uFE0F|(?![\n\r])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+
+/** Accents and vowel signs piled on one letter cannot be read; up to `MOST_MARKS` a script sets. */
+const PILED = /\p{M}{6,}/gu;
+const MOST_MARKS = 5;
+
+const codeOf = (c: string): string =>
+  `[U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}]`;
 
 export const visibleText = (text: string): string =>
-  text.replace(
-    UNSEEN,
-    (c) => `[U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}]`,
-  );
+  text
+    .replace(UNSEEN, (found) => (Array.from(found).length > 1 ? found : codeOf(found)))
+    .replace(PILED, (marks) =>
+      Array.from(marks, (mark, i) => (i < MOST_MARKS ? mark : codeOf(mark))).join(''),
+    );
 
 const FORMATTED: ReadonlySet<WidgetField['type']> = new Set([
   'number',

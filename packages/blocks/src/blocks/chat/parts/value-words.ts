@@ -19,16 +19,26 @@ import {
   useMoney,
   usePeopleNames,
 } from '../../../hooks.ts';
+import { isFormatted } from './visible-text.tsx';
 
 export interface ValueWords {
   status: 'pending' | 'ready';
   /** Null when the value cannot be said. */
   text: string | null;
-  /** False when the words do not say which (a number of files, a list with an unreadable record). */
+  /**
+   * False when the words do not say which (a number of files, a list with an unreadable record), or
+   * when the value is no number, amount or time of its field and only stands there as it was given.
+   */
   exact: boolean;
 }
 
 const said = (text: string): ValueWords => ({ status: 'ready', text, exact: true });
+/** The words of a number, an amount or a time: they say it only when it is one. */
+const written = (field: WidgetField, value: unknown, text: string): ValueWords => ({
+  status: 'ready',
+  text,
+  exact: isFormatted(field, value),
+});
 const unsaid: ValueWords = { status: 'ready', text: null, exact: false };
 const waiting: ValueWords = { status: 'pending', text: null, exact: false };
 const NONE: readonly string[] = [];
@@ -52,6 +62,21 @@ function referredIds(field: WidgetField, value: StoredValue | null | undefined):
 
 const personId = (field: WidgetField, value: StoredValue | null | undefined): string | null =>
   field.type === 'user' && string(value) && value !== '' ? value : null;
+
+/** An instant as everywhere, with its seconds where it has any: two of one minute are not the same. */
+function momentText(iso: string, lang: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime()) || at.getTime() % 60_000 === 0) return formatDateTime(iso, lang);
+  return new Intl.DateTimeFormat(lang, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+    ...(at.getUTCMilliseconds() === 0 ? {} : { fractionalSecondDigits: 3 }),
+  }).format(at);
+}
 
 /** What was read to say a value: names of records, of people and of companies. */
 interface Sources {
@@ -138,13 +163,13 @@ function wordsOf(
     case 'url':
       return string(value) ? said(value) : unsaid;
     case 'number':
-      return typeof value === 'number' ? said(formatNumber(value, lang)) : unsaid;
+      return typeof value === 'number' ? written(field, value, formatNumber(value, lang)) : unsaid;
     case 'money':
-      return isMoney(value) ? said(formatMoney(value, lang)) : unsaid;
+      return isMoney(value) ? written(field, value, formatMoney(value, lang)) : unsaid;
     case 'date':
-      return string(value) ? said(formatDate(value, lang)) : unsaid;
+      return string(value) ? written(field, value, formatDate(value, lang)) : unsaid;
     case 'dateTime':
-      return string(value) ? said(formatDateTime(value, lang)) : unsaid;
+      return string(value) ? written(field, value, momentText(value, lang)) : unsaid;
     case 'boolean':
       return typeof value === 'boolean' ? said(t(value ? 'field.yes' : 'field.no')) : unsaid;
     case 'choice': {

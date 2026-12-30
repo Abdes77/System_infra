@@ -23,7 +23,14 @@ import {
   typeOf,
   workflowNamed,
 } from './ai';
-import { auditOfProposal, beginProposal, expireProposal, runsOfProposal, runsOnRecord } from './db';
+import {
+  auditOfProposal,
+  beginProposal,
+  expireProposal,
+  forgeProposal,
+  runsOfProposal,
+  runsOnRecord,
+} from './db';
 import { type ApiSession, apiSignIn, signIn, unique } from './helpers';
 
 /** What a Confirm that was carried out leaves in the audit log. */
@@ -111,9 +118,9 @@ test('a person confirms, dismisses and is refused what the AI proposes', async (
   const dealType = await typeOf(user, 'deal');
   deal = dealType;
   const workflowId = await workflowNamed(user, CLOSE_TASK);
-  const [priority, done] = [type.field('priority'), type.field('done')];
-  const make = async (title: string, values: Record<string, unknown> = {}) => {
-    const row = await makeRecord(user, type, { title, priority: 'low', ...values });
+  const [title, priority, done] = [type.field('title'), type.field('priority'), type.field('done')];
+  const make = async (name: string, values: Record<string, unknown> = {}) => {
+    const row = await makeRecord(user, type, { title: name, priority: 'low', ...values });
     tasks.push(row);
     return row;
   };
@@ -383,6 +390,67 @@ test('a person confirms, dismisses and is refused what the AI proposes', async (
     await expect(answer.getByRole('link', { name: 'Confirm', exact: true })).toHaveCount(0);
     await expect(card.getByRole('button', { name: 'Confirm', exact: true })).toBeVisible();
     await isAsBefore(confirm);
+  });
+
+  await test.step('a title without a space at 320 px', async () => {
+    const wide = await make('W'.repeat(120));
+    const question = unique('Is the long one done?');
+    const proposed = 'M'.repeat(120);
+    answer = await ask(page, question, [proposesUpdate(type, wide, { title: proposed })]);
+    const { card, button } = cardIn(answer, 'Update Task', 'W'.repeat(120));
+    const desktop = page.viewportSize() ?? { width: 1280, height: 720 };
+    await page.setViewportSize({ width: 320, height: 800 });
+    // All of the title is on the narrow card, its button is in reach, and the page keeps its width.
+    await expect(card.locator('dl')).toContainText(proposed);
+    await expect(button('Confirm')).toBeEnabled();
+    const [beyond, right] = await Promise.all([
+      page.evaluate(() => {
+        const { scrollWidth, clientWidth } = document.documentElement;
+        return scrollWidth - clientWidth;
+      }),
+      card.evaluate((el) =>
+        Math.max(
+          ...[...el.querySelectorAll('dl *, button')].map((x) => x.getBoundingClientRect().right),
+        ),
+      ),
+    ]);
+    expect(beyond).toBe(0);
+    expect(right).toBeLessThanOrEqual(320);
+    await page.setViewportSize(desktop);
+  });
+
+  await test.step('attack: a date that is no date', async () => {
+    const winch = await make(unique('Fix the winch'), { due: '2027-03-01' });
+    const question = unique('When is the winch due?');
+    answer = await ask(page, question, [
+      proposesUpdate(type, winch, { due: 'next Friday' }),
+      proposesUpdate(type, winch, { due: '2027-02-30' }),
+      proposesUpdate(type, winch, { due: '2027-04-15' }),
+    ]);
+    // The server refuses the first two when they are proposed: neither is kept, neither has a card.
+    await expect(answer.getByRole('article')).toHaveCount(1);
+    const { cells, state, buttons } = cardIn(answer, 'Update Task', String(winch.values[title]));
+    await expect(cells).toHaveText(['Due', day('2027-03-01'), day('2027-04-15')]);
+    const proposalId = await openFor(winch);
+
+    // One that came past that check: the card has no Confirm for it.
+    await forgeProposal('fjord', proposalId, byField(type, { due: 'next Friday' }));
+    await pressAndRead(page, chat.entry(first));
+    await expect(cells).toHaveText(['Due', day('2027-03-01'), 'next Friday']);
+    await expect(state).toHaveText('Not confirmed. Nothing was changed.');
+    await expect(buttons).toHaveText(['Dismiss', 'Ask again']);
+    // And a Confirm sent without the card is refused before anything of the record is written.
+    const { status, data } = await user.call('ai.actionConfirm', { proposalId });
+    expect({ status, code: data.code }).toEqual({ status: 422, code: 'VALIDATION' });
+    await isAsBefore(winch);
+    expect(await auditOfProposal('fjord', proposalId)).toEqual([
+      'ai.action_start',
+      'ai.action_fail',
+    ]);
+    await pressAndRead(page, chat.entry(first));
+    await expect(state).toHaveText(
+      'Failed. This change is not valid, so it was not made. Ask again.',
+    );
   });
 
   await test.step('a person who may not change it', async () => {

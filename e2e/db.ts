@@ -232,6 +232,24 @@ export async function beginProposal(subdomain: string, id: string): Promise<void
   });
 }
 
+/**
+ * Puts `values` (by field id) in the place of those of the open proposal `id`, past every check of
+ * the server: what an attacker with the database, or a changed configuration, would leave.
+ */
+export async function forgeProposal(
+  subdomain: string,
+  id: string,
+  values: Record<string, string>,
+): Promise<void> {
+  await inTenant(subdomain, async (tx, tenantId) => {
+    const rows = await tx`
+      update tenant.ai_proposals set "values" = ${tx.json(values)}
+       where tenant_id = ${tenantId}::uuid and id = ${id}::uuid and state = 'proposed'
+      returning id`;
+    if (rows.length === 0) throw new Error(`e2e/db.ts: ${subdomain} has no open proposal ${id}`);
+  });
+}
+
 /** What the audit log holds of the proposal `id`: the actions, oldest first. */
 export async function auditOfProposal(subdomain: string, id: string): Promise<string[]> {
   return inTenant(subdomain, async (tx, tenantId) => {

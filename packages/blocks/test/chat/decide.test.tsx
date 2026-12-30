@@ -212,6 +212,22 @@ describe('one press', () => {
   });
 
   it('attack 7: presses that meet', async () => {
+    // Every button of the card in one frame, twice: one call, and one more changes nothing.
+    await start();
+    const all = [button('Confirm'), button('Dismiss'), button('Confirm'), button('Dismiss')];
+    await act(async () => {
+      for (const b of all) b?.click();
+    });
+    expect([fake.confirmed.length, fake.dismissed.length]).toEqual([1, 0]);
+    await last(fake.confirmed).resolve(DONE);
+    await act(async () => {
+      for (const b of all) b?.click();
+    });
+    expect([fake.confirmed.length, fake.dismissed.length]).toEqual([1, 0]);
+    page.unmount();
+    page = mount();
+    fake = decideRunner();
+
     // The other tab confirmed: a dismiss is refused and the card turns to what is.
     await start();
     await click(button('Dismiss'));
@@ -248,6 +264,35 @@ describe('one press', () => {
     await last(fake.got).resolve(conversation('c1', [], true));
     expect(card(page)).toBeNull();
     expect(text()).toContain('This conversation ended because your access changed.');
+
+    // After the record was deleted: refused, and nothing says that it was done.
+    page.unmount();
+    page = mount();
+    fake = decideRunner();
+    await start();
+    await click(button('Confirm'));
+    w.rows = [];
+    w.labels = {};
+    await last(fake.confirmed).fail('FORBIDDEN');
+    await reads({ state: 'failed', code: 'not_found' });
+    expect(line()?.textContent).toBe(
+      'Failed. You may not make this change, or what it is about no longer exists.',
+    );
+    expect(cardText()).not.toContain('Item 1');
+    expect(buttons()).toEqual(['Ask again']);
+
+    // After the conversation was deleted, in another tab: the card goes, whatever was pressed.
+    page.unmount();
+    page = mount();
+    fake = decideRunner();
+    w = world();
+    await start();
+    await click(button('Confirm'));
+    await last(fake.confirmed).fail('NOT_FOUND');
+    await last(fake.got).fail('NOT_FOUND');
+    expect(card(page)).toBeNull();
+    expect(text()).toContain('This conversation no longer exists.');
+    expect(fake.confirmed).toHaveLength(1);
   });
 });
 

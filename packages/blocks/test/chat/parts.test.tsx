@@ -416,6 +416,16 @@ const to = { targetTypeId: TYPE };
 const ok = (text: string | null, exact = true): ValueWords => ({ status: 'ready', text, exact });
 const no = ok(null, false);
 
+const atSecond = (iso: string) =>
+  new Intl.DateTimeFormat('en', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+  }).format(new Date(iso));
+
 type Case = [WidgetField, unknown, ValueWords];
 const CASES: Record<string, Case[]> = {
   text: [
@@ -431,7 +441,10 @@ const CASES: Record<string, Case[]> = {
   date: [[field('date'), '2030-01-02', ok('Jan 2, 2030')]],
   dateTime: [
     [field('dateTime'), WHEN, ok(formatDateTime(WHEN, 'en'))],
-    [field('dateTime'), 'not a date', ok('not a date')],
+    // Two instants of one minute do not read alike.
+    [field('dateTime'), '2030-01-02T12:00:07.000Z', ok(atSecond('2030-01-02T12:00:07.000Z'))],
+    // It stands there as it was given, and that says no time.
+    [field('dateTime'), 'not a date', ok('not a date', false)],
   ],
   boolean: [
     [field('boolean'), true, ok('Yes')],
