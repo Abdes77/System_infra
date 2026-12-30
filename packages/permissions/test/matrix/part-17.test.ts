@@ -47,6 +47,7 @@ import {
   inputOf,
   linesShown,
   matrixWorkspace,
+  nothing,
   type Res,
   refusal,
   rolesOf,
@@ -73,6 +74,9 @@ const m = matrixWorkspace([
   'no state of receipts, no supplier on orders',
   'no order status or supplier, a reader of receipts with a note alone',
   'no order closing time, new receipt lines at position 99 alone, no unit on them',
+  'no state, post on drafts alone',
+  'no state, no post',
+  'no order closing time',
 ]);
 const { byAdmin, byMember, hold, send } = m;
 let w: PurchasingWorkspace;
@@ -86,7 +90,7 @@ beforeAll(async () => {
     new Map([
       ['open ok', 1],
       ['draft ok', 11],
-      ['placed ok', 16],
+      ['placed ok', 17],
       ['receipt ok', 10],
       ['posted ok', 5],
     ]),
@@ -702,89 +706,125 @@ describe('part 17 K2: what a caller is not told, and what they do not make', () 
     },
   );
 
-  // Reviews of T17OS08 (N1), T17OS10 (N8) and T17OS14 (S5). §6.2: a refusal that rests on a hidden
-  // value says only `hidden_field`. A wrong version is told after the state was judged, so for who may
-  // not see `status` the two answers differ. ACCEPTED, as for invoices (docs/DECISIONS.md, T17OS14):
-  // one bit, a wrong version tells a draft from the rest. No more: a placed order and a cancelled one,
-  // a posted receipt and a reversed one answer alike, and closing a line that is none says the same of
-  // an order in any state.
-  it('part 17 K2 case 4: a wrong version tells who may not see the state a draft from the rest, and nothing tells the rest apart', async () => {
-    const [draft, placed, cancelled] = [
-      await m.take('draft', 'ok'),
-      await m.take('placed', 'ok'),
-      await m.take('placed', 'ok'),
-    ];
-    await cancelOrder(w.admin, { id: cancelled.id, commandId: newId() });
-    const [receipt, posted, taken] = [
-      await m.take('receipt', 'ok'),
-      await m.take('posted', 'ok'),
-      await m.take('posted', 'ok'),
-    ];
-    await reversed(w.admin, taken.id);
-    const wrong = async (call: Call, doc: Doc) =>
-      refusal(
-        await byMember(`purchasing.${call}`, {
-          ...inputOf(call, doc, 'none'),
-          expectedVersion: 999,
-        }),
-      );
-    /** Closes a line that is none. */
-    const close = async (doc: Doc) => refusal(await m.send('orders.close', doc, 'wrong'));
-    const asked = async () => ({
-      place: [
-        await wrong('orders.place', draft),
-        await wrong('orders.place', placed),
-        await wrong('orders.place', cancelled),
-      ],
-      post: [
-        await wrong('receipts.post', receipt),
-        await wrong('receipts.post', posted),
-        await wrong('receipts.post', taken),
-      ],
-      close: [await close(draft), await close(placed), await close(cancelled)],
+  // Reviews of T17OS08 (N1), T17OS10 (N8) and T17OS14 (S5), and board 1153. §6.2: only a draft is asked
+  // for its version, its total or its lines, and only the rest for more, so for who may not see
+  // `status` any second answer would tell the two apart. Every refusal is one answer: the right that
+  // is missing on this record too, for a rule may name the state its holder does not see. Without the
+  // right on any record it is FORBIDDEN, whatever the document is.
+  describe('of a document in each of its states', () => {
+    /** A draft, a placed and a cancelled order; a draft, a posted and a reversed receipt. */
+    let orders: Doc[] = [];
+    let receipts: Doc[] = [];
+    /** Neither can be cancelled nor reversed: something was received of the order, and invoiced. */
+    let invoiced = { order: nothing(), receipt: nothing() };
+    beforeAll(async () => {
+      orders = [
+        await m.take('draft', 'ok'),
+        await m.take('placed', 'ok'),
+        await m.take('placed', 'ok'),
+      ];
+      await cancelOrder(w.admin, { id: orders[2]?.id as string, commandId: newId() });
+      receipts = [
+        await m.take('receipt', 'ok'),
+        await m.take('posted', 'ok'),
+        await m.take('posted', 'ok'),
+      ];
+      await reversed(w.admin, receipts[2]?.id as string);
+      const { order, receipt } = await receivedOrder();
+      await invoiceBySystem(w, order.id, order.line, 1, 'partial');
+      invoiced = { order, receipt: { ...nothing(), id: receipt } };
+    }, 60_000);
+
+    const each = async (call: Call, docs: readonly Doc[], over: (doc: Doc) => object) => {
+      const said: Expected[] = [];
+      for (const doc of docs) {
+        const input = { ...inputOf(call, doc, 'none'), ...over(doc) };
+        said.push(refusal(await byMember(`purchasing.${call}`, input)));
+      }
+      return said;
+    };
+    /** What is refused in every state, by what is wrong with it; and nothing stays of it. */
+    async function asked() {
+      const before = await leftIn(tenantId);
+      const [draft, , cancelled] = orders as [Doc, Doc, Doc];
+      const [receipt, , taken] = receipts as [Doc, Doc, Doc];
+      const said = {
+        version: await each('orders.place', orders, () => ({ expectedVersion: 999 })),
+        total: await each('orders.place', orders, () => ({ expectedTotal: SEK(60_001) })),
+        // A line that is none.
+        close: await each('orders.close', orders, () => ({ lineIds: [newId()] })),
+        cancel: await each('orders.cancel', [draft, invoiced.order, cancelled], () => ({})),
+        versionOfReceipt: await each('receipts.post', receipts, () => ({ expectedVersion: 999 })),
+        lines: await each('receipts.post', receipts, (doc) => ({
+          expectedLines: linesShown(doc, '2'),
+        })),
+        reverse: await each('receipts.reverse', [receipt, invoiced.receipt, taken], () => ({})),
+      };
+      expect(await leftIn(tenantId)).toEqual(before);
+      return said;
+    }
+
+    it.each([
+      ['no state', HIDDEN],
+      ['no state, post on drafts alone', HIDDEN],
+      ['no state, no post', FORBIDDEN],
+    ] as const)(
+      'part 17 K2 case 4: who may not see the state gets one answer to every refusal, whatever the state is (%s)',
+      async (holder, want) => {
+        await hold(holder);
+        for (const [what, answers] of Object.entries(await asked())) {
+          expect(answers, what).toEqual([want, want, want]);
+        }
+      },
+    );
+
+    it('part 17 K2 case 4: who sees the state is told it', async () => {
+      await hold('admin');
+      const [notDraft, notPlaced] = [issue('id', 'not_draft'), issue('id', 'not_placed')];
+      const alreadyInvoiced = expect.objectContaining({ code: 'already_invoiced', available: '5' });
+      expect(await asked()).toEqual({
+        version: [STALE, notDraft, notDraft],
+        total: [STALE, notDraft, notDraft],
+        close: [notPlaced, issue('lineIds.0', 'unknown_line'), notPlaced],
+        cancel: [notPlaced, issue('id', 'has_receipts'), notPlaced],
+        versionOfReceipt: [STALE, notDraft, notDraft],
+        lines: [STALE, notDraft, notDraft],
+        reverse: [
+          issue('id', 'not_posted'),
+          expect.objectContaining({ data: { issues: [alreadyInvoiced] } }),
+          issue('id', 'already_reversed'),
+        ],
+      });
     });
 
-    const before = await leftIn(tenantId);
-    await hold('no state');
-    expect(await asked()).toEqual({
-      place: [STALE, HIDDEN, HIDDEN],
-      post: [STALE, HIDDEN, HIDDEN],
-      close: [HIDDEN, HIDDEN, HIDDEN],
-    });
-    // Nor does a total or a line they may not see tell a draft, by a refusal the others do not get.
-    await hold('no state, no order total, no received quantity');
-    for (const doc of [draft, placed, cancelled]) {
-      expect(refusal(await send('orders.place', doc, 'right'))).toEqual(HIDDEN);
-    }
-    for (const doc of [receipt, posted, taken]) {
-      expect(refusal(await send('receipts.post', doc, 'right'))).toEqual(HIDDEN);
-    }
-    // Nor do goods or a supplier a posting would show them.
-    for (const holder of [
-      'no state of receipts, no unit of their lines',
-      'no state of receipts, no supplier on orders',
-    ] as const) {
-      await hold(holder);
-      const model = expectedOf('receipts.post', rolesOf(holder), w.types, factsOf('ok'));
-      expect(model, holder).toEqual(HIDDEN);
-      for (const doc of [receipt, posted, taken]) {
-        expect(refusal(await send('receipts.post', doc)), holder).toEqual(HIDDEN);
+    it('part 17 K2 case 4: nor does a total, a line, goods or a supplier they may not see tell them a draft', async () => {
+      const before = await leftIn(tenantId);
+      await hold('no state, no order total, no received quantity');
+      for (const doc of orders) {
+        expect(refusal(await send('orders.place', doc, 'right'))).toEqual(HIDDEN);
       }
-    }
-    // The control: who sees the state is told it.
-    await hold('admin');
-    const [notDraft, notPlaced] = [issue('id', 'not_draft'), issue('id', 'not_placed')];
-    expect(await asked()).toEqual({
-      place: [STALE, notDraft, notDraft],
-      post: [STALE, notDraft, notDraft],
-      close: [notPlaced, issue('lineIds.0', 'unknown_line'), notPlaced],
+      for (const doc of receipts) {
+        expect(refusal(await send('receipts.post', doc, 'right'))).toEqual(HIDDEN);
+      }
+      // Goods or a supplier a posting would show them.
+      for (const holder of [
+        'no state of receipts, no unit of their lines',
+        'no state of receipts, no supplier on orders',
+      ] as const) {
+        await hold(holder);
+        const model = expectedOf('receipts.post', rolesOf(holder), w.types, factsOf('ok'));
+        expect(model, holder).toEqual(HIDDEN);
+        for (const doc of receipts) {
+          expect(refusal(await send('receipts.post', doc)), holder).toEqual(HIDDEN);
+        }
+      }
+      expect(await leftIn(tenantId)).toEqual(before);
     });
-    expect(await leftIn(tenantId)).toEqual(before);
   });
 
   // §6.2, as T17OS10 has it: what only an open order gets as far as rests on the state of the order, its
-  // status and its closing time. What still tells an open one from the rest is a command that succeeds,
-  // and `CONFLICT` `stale_version` for lines of a receipt that are not the ones they saw.
+  // status and its closing time, `stale_version` for lines of a receipt that are not the ones they saw
+  // among it. What still tells an open one from the rest is a command that succeeds.
   it('part 17 K2 case 4: who may not see the state of an order is not told by a refusal of a receipt whether it is open', async () => {
     const [draft, placed, closed, cancelled] = [
       await m.take('draft', 'ok'),
@@ -817,14 +857,20 @@ describe('part 17 K2: what a caller is not told, and what they do not make', () 
     for (const doc of [ofOpen, ofClosed]) {
       expect(await post(doc)).toEqual(HIDDEN);
     }
-    // The accepted rest of it: lines that are not the ones they saw. Of a closed order they are told
-    // no more than for the right ones; that the lines are wrong is said of an open one alone.
-    await hold('no state');
+    // Nor by the lines: that they are not the ones they saw is found of an open order alone.
+    const another = async (doc: Doc) => {
+      const input = { ...inputOf('receipts.post', doc, 'none'), expectedVersion: 999 };
+      return refusal(await byMember('purchasing.receipts.post', input));
+    };
+    await hold('no order closing time');
     expect(refusal(await send('receipts.post', ofClosed, 'wrong'))).toEqual(HIDDEN);
     expect(refusal(await send('receipts.post', ofClosed, 'right'))).toEqual(HIDDEN);
-    expect(refusal(await send('receipts.post', ofOpen, 'wrong'))).toEqual(STALE);
+    expect(refusal(await send('receipts.post', ofOpen, 'wrong'))).toEqual(HIDDEN);
+    // Another version of a receipt whose state they see is said before the order is looked at.
+    for (const doc of [ofOpen, ofClosed]) expect(await another(doc)).toEqual(STALE);
     // The control: who sees the state is told it.
     await hold('admin');
+    expect(refusal(await send('receipts.post', ofOpen, 'wrong'))).toEqual(STALE);
     for (const doc of [draft, closed, cancelled]) {
       expect(await make(doc)).toEqual(issue('orderId', 'order_not_open'));
     }

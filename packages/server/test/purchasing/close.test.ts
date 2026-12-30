@@ -422,6 +422,8 @@ describe('closing and cancelling', () => {
       );
     }
     expect(await refused('cancel', id, {}, noReceived)).toEqual(HIDDEN);
+    // Nor of the counters they do see: a draft is not refused for them.
+    expect(await refused('cancel', id, {}, noStatus)).toEqual(HIDDEN);
     const noPrice = await cannot({ orderLine: ['unit_price'] });
     expect(await refused('cancel', id, {}, noPrice)).toEqual(issue('id', 'has_receipts'));
     // A hidden counter stops no closing.

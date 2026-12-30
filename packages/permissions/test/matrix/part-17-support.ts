@@ -274,6 +274,22 @@ export const CALLERS = {
   'no state': {
     roles: [admin({ order: hide('order', 'status'), receipt: hide('receipt', 'status') })],
   },
+  // The right is missing on this record alone, which might be for its state: they are not told so.
+  'no state, post on some documents': {
+    rows: ['ok', 'other'],
+    roles: [
+      admin({
+        order: {
+          actions: { post: where('order', 'supplier_reference', 'ok') },
+          ...hide('order', 'status'),
+        },
+        receipt: {
+          actions: { post: where('receipt', 'delivery_note', 'ok') },
+          ...hide('receipt', 'status'),
+        },
+      }),
+    ],
+  },
   // A total or lines they may not see are refused for a draft alone, which would tell the state.
   'no state, no order total, no received quantity': {
     roles: [
@@ -332,6 +348,20 @@ export const HIDES = {
     order: hide('order', 'supplier'),
     receipt: hide('receipt', 'status'),
   }),
+  // A condition reads the state although its holder may not (§1.5).
+  'no state, post on drafts alone': admin({
+    order: { actions: { post: where('order', 'status', 'draft') }, ...hide('order', 'status') },
+    receipt: {
+      actions: { post: where('receipt', 'status', 'draft') },
+      ...hide('receipt', 'status'),
+    },
+  }),
+  'no state, no post': admin({
+    order: { ...NO_ACTIONS, ...hide('order', 'status') },
+    receipt: { ...NO_ACTIONS, ...hide('receipt', 'status') },
+  }),
+  // Half of the state of an order, for the commands on receipts; that of a receipt they see.
+  'no order closing time': admin({ order: hide('order', 'closed_at') }),
   'what an order line says': admin({
     orderLine: hide('orderLine', 'description', 'product', 'unit'),
   }),

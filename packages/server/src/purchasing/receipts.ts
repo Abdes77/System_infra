@@ -48,6 +48,7 @@ import {
   MAX_LINES,
   moved,
   NO_NUMBER,
+  NO_RIGHT,
   NOTHING,
   numberIssues,
   type OrderCommand,
@@ -122,12 +123,22 @@ const READ = {
 /**
  * A refusal that only a receipt or an order in one state gets as far as tells that state, whatever it
  * says. So everything after `not_draft` rests on the state of the receipt too, and everything after
- * `order_not_open` on that of the order.
+ * `order_not_open` on that of the order: lines that are others than they were shown, but not another
+ * version.
  */
 const restsOn = (issue: Parameters<Told['restsOn']>[0]): Rests | null => {
   const { code, path } = issue;
   if (isBeside(issue)) return null;
-  const ofState = ['not_draft', 'not_posted', 'already_reversed'].includes(code);
+  if (code === 'stale_version' && path === 'expectedLines') {
+    return { receipt: ['status'], order: OPEN.order };
+  }
+  const ofState = [
+    'not_draft',
+    'not_posted',
+    'already_reversed',
+    'stale_version',
+    NO_RIGHT,
+  ].includes(code);
   if (ofState || path === 'expectedLines') return { receipt: ['status'] };
   if (code === 'unknown_order') return { receipt: ['status', 'order_id'] };
   const open: Rests = { receipt: ['status', 'order_id'], order: OPEN.order };
@@ -176,7 +187,7 @@ const RECEIPT: Subject = {
 
 /** Making a receipt: the caller reads the order, and what it takes over is judged by `seesOpen`. */
 const FROM_ORDER: Told = {
-  // Only an open order gets as far as any other refusal.
+  // Only an open order gets as far as any other refusal, one of a right among them.
   restsOn: (issue) => (isBeside(issue) ? null : { order: OPEN.order }),
   rowsHidden: async () => false,
 };
@@ -316,11 +327,7 @@ export async function receiptFromOrder(
     );
     return { id: made };
   } catch (error) {
-    // `draft` asks for rights after the order's state: a refusal of them would tell that it is open.
-    const blind = hides(effectivePolicy(ctx.policy, ctx.schema), types.order, OPEN.order);
-    const told =
-      blind && error instanceof ForbiddenError ? refused('orderId', 'hidden_field') : error;
-    throw await forMember(ctx, types, FROM_ORDER, id, told, 'orderId');
+    throw await forMember(ctx, types, FROM_ORDER, id, error, 'orderId');
   }
 }
 
@@ -516,7 +523,7 @@ async function post(
   );
   refuse(numberIssues(receipt));
   // Not the goods the caller was shown; it is not said which they are.
-  if (expectedLines !== undefined && !sameLines(expectedLines, plain)) throw stale();
+  if (expectedLines !== undefined && !sameLines(expectedLines, plain)) throw stale('expectedLines');
   const entityId = cellsOf(order, held.header).text('legal_entity_id') as string;
   await assertPeriodOpen(c.tx, entityId, 'purchases', date as string, 'receipt_date');
 
@@ -596,7 +603,8 @@ async function post(
  * that stands against it: `unknown_order` when its order is gone or they may not read it,
  * `hidden_field` at a line whose goods they may not see, or at `order` when the receipt would show
  * them its company or supplier, `over_receipt` with what is still `available`, and the rest of
- * `receiptIssues`.
+ * `receiptIssues`. From whom the status of the receipt is hidden, they are masked as for
+ * `placeOrder`; so is what only an open order gets as far as, where the state of the order is hidden.
  */
 export const postReceipt = (ctx: PurchasingContext, input: PostReceiptInput): Promise<RecordRow> =>
   command(

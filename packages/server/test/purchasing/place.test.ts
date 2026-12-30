@@ -688,7 +688,13 @@ describe('the total the caller was shown', () => {
     await cancelOrder(w.admin, { id: gone.id, commandId: newId() });
     const noTotal = await as(adminWithout(w.types, { order: ['net_total'] }));
     const neither = await as(adminWithout(w.types, { order: ['net_total', 'status'] }));
+    const noStatus = await as(adminWithout(w.types, { order: ['status'] }));
     for (const { id } of [draft, open, gone]) {
+      // Another version or total is found of a draft alone.
+      for (const over of [{ expectedVersion: 99 }, { expectedTotal: SEK(59_999) }]) {
+        expect(await refused(id, over, noStatus)).toEqual(HIDDEN);
+        expect(await refused(id, over)).toEqual(id === draft.id ? STALE : issue('id', 'not_draft'));
+      }
       for (const amount of [60_000, 59_999]) {
         const seen = { expectedTotal: SEK(amount) };
         expect(await refused(id, seen, neither)).toEqual(HIDDEN);
@@ -789,8 +795,12 @@ describe('what changes between the reading and the lock', () => {
     expect((await orderOf(id)).status).toBe('draft');
   });
 
-  it('the right: it is asked of the locked order again', async () => {
-    const role = adminWithout(w.types, {});
+  // A rule may name the state, so who may not see the state is not told that the right is missing.
+  it.each([
+    ['', [], 'FORBIDDEN'],
+    [', and is not named where the state is hidden', ['status'], HIDDEN],
+  ])('the right: it is asked of the locked order again%s', async (_, order, said) => {
+    const role = adminWithout(w.types, { order });
     const rule = role.rules[w.types.order.id];
     if (!rule) throw new Error('no rule');
     const root = {
@@ -804,9 +814,9 @@ describe('what changes between the reading and the lock', () => {
       await to.order({ supplier_reference: 'theirs' }),
       await to.order({ supplier_reference: 'mine' }),
     ];
-    expect(await refused(theirs.id, {}, ctx)).toBe('FORBIDDEN');
+    expect(await refused(theirs.id, {}, ctx)).toEqual(said);
     const taken = () => plant('order', mine.id, "supplier_reference = 'theirs'");
-    expect(refusal(await errorOf(() => place(during(taken, ctx), mine.id)))).toBe('FORBIDDEN');
+    expect(refusal(await errorOf(() => place(during(taken, ctx), mine.id)))).toEqual(said);
     expect((await orderOf(mine.id)).status).toBe('draft');
     await plant('order', mine.id, "supplier_reference = 'mine'");
     await place(ctx, mine.id);

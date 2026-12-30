@@ -14,7 +14,9 @@
 //
 // WHAT THE CALLER MAY SEE. The right `post` decides, so the order is read as the system and a hidden
 // field never stops a command. A refusal that rests on a value hidden from the caller tells nothing
-// about it: it is `hidden_field` alone (`forMember`).
+// about it: it is `hidden_field` alone (`forMember`). Every refusal of a document rests on its state,
+// another version and a right that is missing on this record alone too: some are reached by a draft
+// only and others by the rest, so any second answer would tell the two apart.
 //
 // LOCK ORDER (`packages/records/src/store/documents.ts`): documents in the order of their ids, their
 // lines, the company, the number counter. `lockEntityCurrency` is not called: an order stores no
@@ -226,7 +228,13 @@ export interface CloseInput extends OrderCommand {
 }
 
 export const refused = (path: string, code: string) => new ValidationError([{ path, code }]);
-export const stale = () => new InvoicingConflict('stale_version');
+/** `stale_version`; `at`, the member of the input that is right no more, is for `Told` alone. */
+class Stale extends InvoicingConflict {
+  constructor(readonly at: string) {
+    super('stale_version');
+  }
+}
+export const stale = (at = 'expectedVersion') => new Stale(at);
 /** Refuses with every issue of one group together; none refuses nothing. */
 export const refuse = (issues: Issue[]): void => {
   if (issues.length > 0) throw new ValidationError(issues);
@@ -458,13 +466,15 @@ export async function command<T>(
   };
   // As stored: the claim, the audit and the events name the row as it is kept.
   const { id } = await shown();
-  await assertMayPost(ctx.store, type, id);
   try {
+    await assertMayPost(ctx.store, type, id);
     const prepared = await prepare(types, id);
     const { commandId } = input;
     await carryOut(ctx, types, action, { id, commandId }, (c) => act(c, types, id, prepared));
   } catch (error) {
-    throw await forMember(ctx, types, subject, id, error);
+    // Who has the right on no record at all is told so: that says nothing of this one.
+    const never = error instanceof ForbiddenError && !(await ctx.store.allows(type.id, 'post'));
+    throw never ? error : await forMember(ctx, types, subject, id, error);
   }
   return shown();
 }
@@ -494,13 +504,19 @@ const COLUMN: Readonly<Record<string, string>> = {
   product: 'product_id',
 };
 
+/** The code of a `ForbiddenError` where `Told` judges it. */
+export const NO_RIGHT = 'forbidden';
+
 /**
  * The refusals that say nothing of a value and still tell the state, for only an order in one state
- * gets as far: a line that is none of a placed one, a total that is hidden and a missing numbering of
- * a draft. In another state `not_draft` or `not_placed` stands in their place.
+ * gets as far: a line that is none of a placed one; another version or total, a total that is hidden
+ * and a missing numbering of a draft. In another state `not_draft` or `not_placed` stands in their
+ * place. The right on a record may itself be a rule about the state.
  */
 const tellsState = ({ path, code }: Issue): boolean =>
-  ['not_draft', 'not_placed', 'unknown_line', NO_NUMBER].includes(code) || path === 'expectedTotal';
+  ['not_draft', 'not_placed', 'unknown_line', 'stale_version', NO_RIGHT, NO_NUMBER].includes(
+    code,
+  ) || path === 'expectedTotal';
 
 /** The column an issue's path ends with. */
 export const columnAt = ({ path }: Issue): string => {
@@ -546,9 +562,12 @@ const ORDER: Subject = {
     const { code } = issue;
     if (isBeside(issue)) return null;
     if (tellsState(issue)) return { order: ['status'] };
-    if (code === 'has_receipts') return { orderLine: ['order_id', 'received_quantity'] };
+    if (code === 'has_receipts') {
+      return { order: ['status'], orderLine: ['order_id', 'received_quantity'] };
+    }
     if (code === 'has_invoices') {
-      return { orderLine: ['order_id', 'received_quantity', 'invoiced_quantity'] };
+      const counters = ['order_id', 'received_quantity', 'invoiced_quantity'];
+      return { order: ['status'], orderLine: counters };
     }
     const column = columnAt(issue);
     return { order: [...READ.order, column], orderLine: [...READ.orderLine, column] };
@@ -556,6 +575,16 @@ const ORDER: Subject = {
   rowsHidden: async (tx, ctx, types, id, kinds) =>
     kinds.has('orderLine') && (await linesHidden(tx, ctx, types, 'orderLine', id)),
 };
+
+/** The issues of a refusal, for `Told`; null of an error that is none, or of a record not there. */
+function issuesOf(error: unknown): readonly Issue[] | null {
+  if (error instanceof ValidationError) return error.issues;
+  if (error instanceof ForbiddenError) return [{ path: 'id', code: NO_RIGHT }];
+  if (error instanceof InvoicingConflict) {
+    return [{ path: error instanceof Stale ? error.at : 'expectedVersion', code: error.reason }];
+  }
+  return null;
+}
 
 /**
  * What the caller is told in place of `error`. When something the refusal rests on is hidden from
@@ -570,10 +599,11 @@ export async function forMember(
   error: unknown,
   path = 'id',
 ): Promise<unknown> {
-  if (!(error instanceof ValidationError)) return error;
+  const issues = issuesOf(error);
+  if (issues === null) return error;
   // As the store applies it: a computed field over a hidden one is hidden too.
   const policy = effectivePolicy(ctx.policy, ctx.schema);
-  const rests = error.issues.flatMap((issue) => Object.entries(restsOn(issue) ?? {})) as [
+  const rests = issues.flatMap((issue) => Object.entries(restsOn(issue) ?? {})) as [
     DocumentKind,
     readonly string[],
   ][];
@@ -584,6 +614,7 @@ export async function forMember(
         rowsHidden(tx, ctx, types, id, new Set(rests.map(([kind]) => kind))),
       )));
   if (masked) return refused(path, 'hidden_field');
+  if (!(error instanceof ValidationError)) return error;
   // A refusal of the system's write names its field even when the caller may not see it.
   const caller = {
     db: ctx.db,
@@ -843,7 +874,9 @@ async function place(
  * see it. `InvoicingNotFound` for an order they may not read, `ForbiddenError` without the right
  * `post` on it, `InvoicingConflict` when it is not the version they saw, comes to another total than
  * the one they were shown (when they name it) or names another supplier or other products by now,
- * `ValidationError` for everything that stands against the order.
+ * `ValidationError` for everything that stands against the order. From whom the status is hidden,
+ * all but the first are the one issue `hidden_field` at `id`, except what is said of the command id
+ * and that they have the right `post` on no order.
  */
 export const placeOrder = (ctx: PurchasingContext, input: PlaceInput): Promise<RecordRow> =>
   command(

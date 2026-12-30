@@ -223,16 +223,21 @@ export function expectedOf(
 ): Expected {
   const { allowsSome, mayPost, reads, sees } = judge(roles, types, rowsOf(types, facts));
   /**
-   * §6.2: "a refusal that rests on a value or a line hidden from them says only `hidden_field`", and a
-   * `ValidationError` "that only a document in one state can get rests on that state too, whatever it
-   * says and whatever place it names; when the state is hidden it is `hidden_field` at the id of the
-   * document". "`CONFLICT` `stale_version` stays as it is".
+   * §6.2: "a refusal that rests on a value or a line hidden from them says only `hidden_field`", and
+   * "every refusal of a document they may read rests on its state too, whatever it says and whatever
+   * place it names [...]; when the state is hidden it is `hidden_field` at the id of the document".
+   * "That holds for `CONFLICT` `stale_version` [...] and for the right `post` that is missing on this
+   * record".
    */
+  const HIDDEN = invalid('id', 'hidden_field');
   const told = (known: boolean, path: string, code: string): Expected =>
-    known ? invalid(path, code) : invalid('id', 'hidden_field');
+    known ? invalid(path, code) : HIDDEN;
 
   /** The caller sees the state of the document. */
   const seesState = (of: 'order' | 'receipt'): boolean => sees(of, ['status']);
+  /** "Who has it on no record of the type at all gets `FORBIDDEN`", who has it on another as above. */
+  const noRight = (of: 'order' | 'receipt'): Expected =>
+    seesState(of) || !allowsSome(of, 'post') ? FORBIDDEN : HIDDEN;
 
   const kind = call.startsWith('orders.') || call === 'receipts.fromOrder' ? 'order' : 'receipt';
   // What a member may not read does not exist for them, whatever else their roles say.
@@ -243,7 +248,7 @@ export function expectedOf(
         ? { ok: true }
         : FORBIDDEN;
     case 'orders.place':
-      if (!mayPost('order')) return FORBIDDEN;
+      if (!mayPost('order')) return noRight('order');
       // Said before the total is known, so right and wrong are one answer.
       if (shown !== 'none' && !sees('order', ['net_total'])) {
         return told(seesState('order'), 'expectedTotal', 'hidden_field');
@@ -256,9 +261,10 @@ export function expectedOf(
         const known = seesState('order') && reads('orderLine') && sees('orderLine', ['product']);
         return told(known, `lines.${line}.product`, 'unknown_product');
       }
-      return shown === 'wrong' ? STALE : { ok: true };
+      if (shown !== 'wrong') return { ok: true };
+      return seesState('order') ? STALE : HIDDEN;
     case 'orders.close':
-      if (!mayPost('order')) return FORBIDDEN;
+      if (!mayPost('order')) return noRight('order');
       // A line they may not read is none for them. That it is none is said of a placed order only, so
       // the refusal rests on the state.
       if (shown === 'wrong' || (shown === 'right' && !reads('orderLine'))) {
@@ -266,7 +272,7 @@ export function expectedOf(
       }
       return { ok: true };
     case 'orders.cancel':
-      return mayPost('order') ? { ok: true } : FORBIDDEN;
+      return mayPost('order') ? { ok: true } : noRight('order');
     case 'receipts.fromOrder': {
       const all = (['order', 'orderLine', 'receipt', 'receiptLine'] as const).every((k) =>
         sees(k, TAKEN[k]),
@@ -293,7 +299,7 @@ export function expectedOf(
       return sees('order', ORDER_STATE) ? FORBIDDEN : invalid('orderId', 'hidden_field');
     }
     case 'receipts.post': {
-      if (!mayPost('receipt')) return FORBIDDEN;
+      if (!mayPost('receipt')) return noRight('receipt');
       // The caller sees the lines of the receipt, and of each the fields `keys`.
       const seesLines = (keys: readonly string[]) =>
         reads('receiptLine') && sees('receiptLine', keys);
@@ -319,10 +325,12 @@ export function expectedOf(
       if (PARTIES.some((key) => !sees('order', [key]) && sees('receipt', [key]))) {
         return told(open, 'order', 'hidden_field');
       }
-      return shown === 'wrong' ? STALE : { ok: true };
+      if (shown !== 'wrong') return { ok: true };
+      // Only a draft on an open order has its lines compared.
+      return seesState('receipt') && sees('order', ORDER_STATE) ? STALE : HIDDEN;
     }
     case 'receipts.reverse':
       // §6.2: a reversal does not ask whether they may read the order or its lines.
-      return mayPost('receipt') ? { ok: true } : FORBIDDEN;
+      return mayPost('receipt') ? { ok: true } : noRight('receipt');
   }
 }

@@ -1164,9 +1164,18 @@ describe('what is hidden from the caller', () => {
         );
       }
     }
+    // Another version, or other lines than they saw, is found of a draft alone.
+    const noStatus = await as(adminWithout(w.types, { receipt: ['status'] }));
+    for (const over of [{ expectedVersion: 99 }, { expectedLines: [nowhere()] }]) {
+      for (const { state, receipt } of three) {
+        expect(await refused(id, () => postDraft(noStatus, receipt, over)), state).toEqual(HIDDEN);
+        expect(await refused(id, () => postDraft(w.admin, receipt, over)), state).toEqual(
+          state === 'draft' ? STALE : issue('id', 'not_draft'),
+        );
+      }
+    }
     // The reversal: also what only a posted one gets as far as.
     await invoiceBySystem(w, id, line, 1, 'full');
-    const noStatus = await as(adminWithout(w.types, { receipt: ['status'] }));
     for (const { state, receipt, own } of three) {
       expect(await refused(id, () => reversed(noStatus, receipt)), state).toEqual(HIDDEN);
       const said = await refused(id, () => reversed(w.admin, receipt));
@@ -1197,6 +1206,16 @@ describe('what is hidden from the caller', () => {
         for (const { order: held, receipt } of [open, closed]) {
           expect(await refused(held.id, () => postDraft(ctx, receipt.id)), key).toEqual(HIDDEN);
         }
+      }
+    }
+    // Other lines than they saw are found of an open order alone; another version before it is read.
+    for (const key of ['status', 'closed_at']) {
+      const ctx = await as(adminWithout(w.types, { order: [key] }));
+      for (const { order: held, receipt } of [open, closed]) {
+        const said = (over: Parameters<typeof postDraft>[2]) =>
+          refused(held.id, () => postDraft(ctx, receipt.id, over));
+        expect(await said({ expectedLines: [nowhere()] }), key).toEqual(HIDDEN);
+        expect(await said({ expectedVersion: 99 }), key).toEqual(STALE);
       }
     }
     // Making a receipt: what is hidden, what may not be created and what is not there any more.

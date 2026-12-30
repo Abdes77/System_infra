@@ -42,8 +42,9 @@ const orders = {
    * saw, and when `expectedTotal` is given and is not what the order comes to now: a line changed by
    * somebody else shows only there, unless the total stays the same. Else `VALIDATION` with every
    * issue of one kind together, `hidden_field` alone when a refusal rests on what is hidden from the
-   * caller, and `hidden_field` at `expectedTotal` when the total is and the state is not. A refused
-   * placing uses no number up.
+   * caller, and `hidden_field` at `expectedTotal` when the total is and the state is not. Who may not
+   * see the state gets `hidden_field` at `id` for every refusal of the order, another version or total
+   * and a right that is missing on this order alone too. A refused placing uses no number up.
    */
   place: procedure({ ...core, effect: 'change' })
     .input(purchasingOrdersPlaceInputSchema)
@@ -55,8 +56,7 @@ const orders = {
    * changes, and the same `commandId` sent again closes nothing that is open by then. The event
    * `purchasing.order.closed` names in `lineIds` the lines this call closed; when it is empty none
    * was, and only `closed_at` of the order says that the order ended. Refused as `place`, with
-   * `not_placed`, and `unknown_line` at `lineIds.<i>`; both are `hidden_field` at `id` for who may not
-   * see the state, for only a placed order gets as far as its lines.
+   * `not_placed`, and `unknown_line` at `lineIds.<i>`.
    */
   close: procedure({ ...core, effect: 'change' })
     .input(purchasingOrdersCloseInputSchema)
@@ -94,8 +94,10 @@ const receipts = {
    * the version of the receipt. `hidden_field` at `expectedLines` when any of them is hidden from
    * the caller, and at `lines.<id>.order_line` when the goods of the order line are, which a posting
    * copies onto the receipt line, or at `order` when the receipt would show the company or supplier
-   * that is hidden from the caller on the order; all three are `hidden_field` at `id` for who may not
-   * see the state of the receipt, for only a draft gets as far. A refused posting uses no number up.
+   * that is hidden from the caller on the order. Who may not see the state of the receipt gets
+   * `hidden_field` at `id` for every refusal of it, as for an order; who may not see that of the order,
+   * for every one that only an open order gets as far as, other lines than shown too. A refused posting
+   * uses no number up.
    */
   post: procedure({ ...core, effect: 'change' })
     .input(purchasingReceiptsPostInputSchema)
