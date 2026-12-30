@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-30T04:12:40.691Z",
+   "beat": "2026-12-30T04:40:05.132Z",
    "slots": 25,
    "read": 1066
   },
@@ -615,14 +615,6 @@
    "deploy": "nothing",
    "at": "2026-12-30T03:52:27.473Z",
    "repair": true
-  },
-  {
-   "pr": 297,
-   "track": "TSI1",
-   "branch": "claude/final-build-tsi1-a-e-a",
-   "chain": "a",
-   "deploy": "platform migrations 4400 and 4401 and tenant migration 4402, additive; no variable, no start-up check; nothing behaves differently",
-   "at": "2026-12-30T03:52:44.788Z"
   },
   {
    "pr": 299,
