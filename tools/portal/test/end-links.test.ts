@@ -126,13 +126,14 @@ describe('portal:end-links', () => {
     const r = await run(dry);
     expect([r.code, r.err]).toEqual([0, []]);
     expect(r.out[0]).toContain(`database main: ${place}`);
-    expect(r.out.slice(1, 4)).toEqual(
+    expect(r.out[1]).toBe('tenant databases that hold workspaces: main, other');
+    expect(r.out.slice(2, 5)).toEqual(
       [first, second, closed].map((id) => `workspace ${id}: 2 open`),
     );
-    expect(r.out[4]).toBe(
+    expect(r.out[5]).toBe(
       'portal:end-links: 6 links of 3 workspaces (3 looked at) would end; nothing was changed',
     );
-    expect(r.out[5]).toContain(`--confirm ${place} `);
+    expect(r.out[6]).toContain(`--confirm ${place} `);
     expect(r.out.join('\n')).not.toMatch(/postgres:|_pw|erp_migrator/);
     expect(changed(before, prints(tenantDb))).toEqual([]);
     expect(changed(platform, prints(platformDb))).toEqual([]);

@@ -163,6 +163,11 @@ export async function main(argv, io = {}, env = process.env) {
     if (tenants.length === 0) {
       throw new Error(`the platform database knows no workspace in the database ${database}`);
     }
+    // One run is one database; this line says for which others it has to be run as well.
+    const databases = await platform.unsafe(
+      'select distinct lower(database_id) as id from platform.tenants order by id',
+    );
+    out(`tenant databases that hold workspaces: ${databases.map(({ id }) => id).join(', ')}`);
     if (!(await holdsLinks(url, database, variable))) {
       out('portal:end-links: this database is older than public links; it holds none');
       return 0;

@@ -80,3 +80,46 @@ notes, and one severity to raise (T20D-F10) with a gate before `portal.links` go
   command with an audit row, tested), or keeps `portal.links` off for all until that is done; the same
   list should name the other credentials revoked since (API keys, hook secrets, sessions).
 - Findings 1 and 2 repaired, so the two properties this change rests on are pinned by tests.
+
+## Second review: f4e9740608 and c49b0ff627 (T20D-F10, `pnpm portal:end-links`)
+
+Verdict: **approve**. Ran `tools/portal/test/end-links.test.ts`: 8 of 8 pass. The five small findings of
+the first review are repaired as said (`links.ts`, `swap.test.ts`, `portal-links.test.ts`, RUNBOOK).
+
+- Wrong database or tenant: no. The address comes from the two `MIGRATOR_*` variables alone
+  (`tools/portal/end-links.mjs:145-149`), a real run needs `--confirm <host>/<database>` equal to it
+  (`:151`), a database whose `hosting.settings` names another id is refused (`:128`), only workspaces the
+  platform places in that id are taken (`:159`), and a workspace of another id has no address in `vars`,
+  so it cannot be reached. Every statement names the tenant; `erp_migrator` is bound by forced RLS.
+- Closed and read-only workspaces: ended (the migrator skips `hosting.enter`,
+  `packages/db/src/tenant-db.ts:1073`; tests at `end-links.test.ts:141, 250`).
+- Stop and run again: one transaction a workspace, nothing kept; a second run finds none, rolls back and
+  writes no audit row (`:89`). Dry run: `db.read` only. Output: `placeOf` prints host and path, errors
+  print `message` only; no address with a name or password.
+- Runbook: all three places stand before the portal project gets the address, and only `apps/portal`
+  mounts `createPortalApp`, so "only the portal project opens links" is true. FINDINGS says honestly
+  that nothing forces the step and that it ran on local databases only.
+
+Findings (all low, none blocks):
+1. `end-links.mjs:93`: a new outbox topic `portal.links.revoked` that no document or catalog names
+   (`docs/design/part-20.md:651` lists `portal.link.revoked` only) and the swap's step does not write.
+   Drop it or record it.
+2. `end-links.mjs:159-165`: it does not say which other database ids the platform knows, so step 4 of
+   the runbook ("for every tenant database") rests on the operator's memory. Print the ids not named.
+   Its header "exit 0 when no open link is left" holds for workspaces the platform places there; rows of
+   a workspace placed elsewhere or deleted stay, unserved.
+3. A workspace that was being moved at the restored moment is not tested: its platform row names one
+   database, rows already copied to the other are not ended there. Say in the runbook to finish or undo
+   such a move before the portal gets the database, then count again.
+4. `--staff` is an address typed by whoever holds the migrator's address (DECISIONS says so): the audit
+   row names a claimed person. Acceptable; the runbook could say "your own".
+
+T20D-F11: medium is right and not lower: a revoked API key or webhook secret that works again gives
+write access, where a link gives one record to read; rarity (a whole-database restore, by staff) keeps
+it from high. Smallest honest answer, recommended and not built: do not end all of them (that breaks
+every customer's integrations). Where the damaged or old database can still be read (a point-in-time
+restore keeps the old branch a week; a returned primary), one staff command re-applies by id every
+revocation and ending the old one holds and the new one lacks, for links, keys, secrets, sessions and
+tokens alike: it only narrows, needs no customer, and would replace "end all links" there. Where the
+old database is gone, the runbook sentence that exists plus a fixed notice to each company is all that
+is true; keep F11 open until the command exists.

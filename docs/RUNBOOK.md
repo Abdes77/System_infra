@@ -4527,7 +4527,7 @@ A restored database, a nightly copy and a standby that was behind hold the publi
    ```
 
    Each workspace is one transaction with one audit row `portal.link.revoke` (the number of links, and you). When the run stops or the last line says that workspaces failed (exit 1), mend the cause and run the same command again: what ended stays ended.
-4. Do steps 2 and 3 for every tenant database (`--database <id>`). Go on only when each ended with exit 0 and step 2 counts 0 links.
+4. Do steps 2 and 3 for every tenant database (`--database <id>`); the second line of the output names all that hold workspaces. If a workspace was being moved between two databases at the restored moment, finish or undo that move first: until then its links stand in both, and the command ends only those of the database the platform names for it. Go on only when each ended with exit 0 and step 2 counts 0 links.
 5. Tell the companies the command named that shared addresses must be made anew.
 
 What else was revoked since that moment works again as well and has no such command: API keys, secrets of webhooks and workflow hooks, sessions, directory tokens. Ask the companies to look through theirs and revoke again what they had revoked (finding T20D-F11).
