@@ -4,16 +4,7 @@
   "started_at": "2026-12-29T22:06:38Z",
   "runner": "01Mqro94x5LaWcbWrp9BeANg",
   "lean": true,
-  "current": {
-    "id": "TIMPSS05",
-    "phase": "review",
-    "attempt": 2,
-    "base": "b8f0be9a1b6880db1e280ea7b2ec1061d57934e8",
-    "issued": false,
-    "issued_at": "2026-12-30T07:02:47Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPSS01": {
       "status": "done",
@@ -72,8 +63,12 @@
       "review": "applied"
     },
     "TIMPSS05": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T07:26:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPSS08b": {
       "status": "todo",
@@ -143,13 +138,5 @@
   ],
   "watchdog": "trig_01Qs526rWaqzk2uXKLfu5HGG",
   "runner_started_at": "2026-12-29T22:06:47Z",
-  "taken_over_at": "2026-12-30T03:20:00Z",
-  "last_failure": {
-    "id": "TIMPSS05",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/SPEC.md (protected, and the default branch changed it in conflict with this branch: it is as it was before that merge, so the change of the default branch is missing and has to be merged by the coordinator). They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-30T07:02:47Z"
-  }
+  "taken_over_at": "2026-12-30T03:20:00Z"
 }

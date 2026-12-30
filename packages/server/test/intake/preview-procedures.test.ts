@@ -431,6 +431,33 @@ describe('a right taken away between the run and the answer', () => {
     expect(after.examples[2]?.clears).toEqual(['x_firm', 'x_payer']);
   });
 
+  it('names no field of a table whose type is not theirs any more', async () => {
+    const kept = await d.create('me', 'person', { x_name: 'Stored' });
+    const project = await d.project('me', {
+      firms: [],
+      people: [
+        ['1', 'Ann', 'told', '12.50', '', ''],
+        ['2', 'Bo', '', '', '', ''],
+      ],
+    });
+    await d.link(project, 'people', '2', 'person', kept);
+    await d.previewed('me', project);
+    const before = JSON.stringify(await get(project.projectId));
+    const named = ['x_name', 'x_note', 'x_salary', 'told', '1250'];
+    for (const field of named) expect(before, 'before').toContain(field);
+
+    const no = { allow: false };
+    await d.publish('me', { person: { read: no, create: no, update: no, delete: no } });
+    const after = await get(project.projectId);
+    for (const field of named) expect(JSON.stringify(after), 'a field').not.toContain(field);
+    const lost = { object: 'people', outcome: 'skip', reason: 'forbidden' };
+    const nothing = { issues: [], values: {}, clears: [] };
+    expect(after.examples).toEqual([
+      { ...lost, ...nothing, rowNo: 1 },
+      { ...lost, ...nothing, rowNo: 2 },
+    ]);
+  });
+
   it('says the same of a record that is gone as of one that cannot be read', async () => {
     const [closed, gone] = [
       await d.create('boss', 'firm', { x_name: 'Stored closed' }),
