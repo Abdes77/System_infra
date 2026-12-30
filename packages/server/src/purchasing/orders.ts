@@ -155,14 +155,26 @@ function assertVisible(ctx: PurchasingContext, types: PurchasingTypes): void {
   }
 }
 
-/** The lines of the order `id` that `store` shows, by position (none last) and then id. */
+/**
+ * The lines of the order `id` that `store` shows, by position (none last) and then id. The reading
+ * ends with the page that passes `most`: who gives it refuses more lines than that, however many.
+ */
 async function linesOf(
   { store }: { store: Pick<RecordStore, 'list'> },
   types: PurchasingTypes,
   id: string,
+  most = Number.POSITIVE_INFINITY,
 ): Promise<RecordRow[]> {
   const { orderLine } = types;
-  const rows = await everyRow(store, orderLine, ofDocument(types, 'orderLine', id));
+  let read = 0;
+  const upTo: Pick<RecordStore, 'list'> = {
+    list: async (query) => {
+      const page = await store.list(query);
+      read += page.rows.length;
+      return read > most ? { ...page, nextCursor: null } : page;
+    },
+  };
+  const rows = await everyRow(upTo, orderLine, ofDocument(types, 'orderLine', id));
   const at = (row: RecordRow) => cellsOf(orderLine, row).number('position');
   return inOrder(rows.map((row) => ({ id: row.id, position: at(row), row }))).map((l) => l.row);
 }
@@ -179,8 +191,10 @@ export async function calculateOrder(ctx: PurchasingContext, id: string): Promis
   const [header] = await ctx.store.getMany(types.order.id, [id]);
   if (header === undefined) throw new InvoicingNotFound();
   assertVisible(ctx, types);
-  const lines = await linesOf(ctx, types, header.id);
-  return cellsOf(types.order, header).text('status') === 'draft'
+  const draft = cellsOf(types.order, header).text('status') === 'draft';
+  // A draft may have any number of lines, and no figures above `MAX_LINES`.
+  const lines = await linesOf(ctx, types, header.id, draft ? MAX_LINES : undefined);
+  return draft
     ? draftFigures(ctx.schema, types, header, lines)
     : storedFigures(types, header, lines);
 }
