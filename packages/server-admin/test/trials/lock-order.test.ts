@@ -348,8 +348,11 @@ describe('staff, payment events and the AI meter on one tenant', () => {
       { timeout: 4_000, interval: 20 },
     );
 
-  /** A payment event: it takes no lock on the tenant before its own row. */
-  const saveSubscription = (tenantId: string) =>
+  /**
+   * A payment event. One that is `active` takes no lock on the tenant before its own row; the end of a
+   * subscription locks the tenant first (migration 5990), so it stands behind the staff changes.
+   */
+  const saveSubscription = (status: 'active' | 'canceled') => (tenantId: string) =>
     sql(`${tag('event', tenantId)} select platform_api.auth_subscription_save($1::jsonb)`, [
       JSON.stringify({
         id: newId(),
@@ -357,7 +360,7 @@ describe('staff, payment events and the AI meter on one tenant', () => {
         reference_id: tenantId,
         stripe_customer_id: `cus_${newId()}`,
         stripe_subscription_id: `sub_${newId()}`,
-        status: 'canceled',
+        status,
         period_start: new Date().toISOString(),
       }),
     ]);
@@ -402,9 +405,15 @@ describe('staff, payment events and the AI meter on one tenant', () => {
   it.each([
     {
       name: 'an extension, a saved subscription',
-      event: saveSubscription,
+      event: saveSubscription('active'),
       staffToo: extend,
       readsTrial: true,
+    },
+    {
+      name: 'an extension, the end of a subscription',
+      event: saveSubscription('canceled'),
+      staffToo: extend,
+      readsTrial: false,
     },
     {
       name: 'a grace period, a payment overdue',
