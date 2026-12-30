@@ -2,7 +2,7 @@
 // every picture in its full size each time it draws the page, and that of one large scan takes more
 // memory than all else: four bytes a pixel, several times over.
 import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import type { Picture } from './glyphs.ts';
+import type { Matrix } from './glyphs.ts';
 
 /** The pixels of a picture as pdf.js gives them; `kind` 1 is one bit, 2 three bytes, 3 four. */
 export interface PicturePixels {
@@ -94,20 +94,24 @@ function shrunk(picture: PicturePixels, across: number, down: number): PicturePi
  * the memory there is. */
 const MAX_LEFT = 12_000_000;
 
-/** Gives the pictures of a page no larger than the largest of them is drawn at `scale` pixels a point.
- * Which of them one is cannot be told: pdf.js names them anew each time it reads the page. */
+/** Gives the pictures of a page no larger than the largest of them is drawn at `scale` pixels a point:
+ * `places` has the place of each. Which of them one is cannot be told: pdf.js names them anew each time
+ * it reads the page. */
 export class Smaller {
   readonly #page: PDFPageProxy;
   readonly #across: number;
   readonly #down: number;
   readonly #made = new Map<unknown, PicturePixels | 'large' | null>();
 
-  constructor(page: PDFPageProxy, pictures: readonly Picture[], scale: number) {
+  constructor(page: PDFPageProxy, places: readonly Matrix[], scale: number) {
     this.#page = page;
-    const most = (sideOf: (picture: Picture) => number) =>
-      pictures.reduce((large, picture) => Math.max(large, Math.ceil(sideOf(picture) * scale)), 1);
-    this.#across = most(({ matrix: [a, b] }) => Math.hypot(a, b));
-    this.#down = most(({ matrix: [, , c, d] }) => Math.hypot(c, d));
+    const most = (sideOf: (place: Matrix) => number) => {
+      const side = places.reduce((large, place) => Math.max(large, Math.ceil(sideOf(place))), 1);
+      // One whose size is not known is drawn as it is.
+      return Number.isNaN(side) ? Number.POSITIVE_INFINITY : side;
+    };
+    this.#across = most(([a, b]) => Math.hypot(a, b) * scale);
+    this.#down = most(([, , c, d]) => Math.hypot(c, d) * scale);
   }
 
   /** `data`: the name of a picture, or the picture. Null when it is to be drawn as it is, and `large`

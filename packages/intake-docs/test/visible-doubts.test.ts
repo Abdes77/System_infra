@@ -123,6 +123,22 @@ describe('a page on which it stays open for one letter', () => {
     expect(await look(pdf)).toMatchObject({ texts: ['Seen(?)', 'Quizmark(?)'], doubt: OPEN });
   });
 
+  it('is so when a picture is drawn whose size is not known', async () => {
+    const pdf = await open(`${SEEN}${COVERED}q 20 0 0 20 300 20 cm /P Do Q`, (writer) => ({
+      resources: `/XObject << /P ${writer.picture([9, 9, 9])} >>`,
+    }));
+    const page = await pdf.document.getPage(1);
+    const getOperatorList = page.getOperatorList.bind(page);
+    const { OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    page.getOperatorList = async (options) => {
+      const list = await getOperatorList(options);
+      const isKept = (_: unknown, i: number) => list.fnArray[i] !== OPS.paintImageXObject;
+      const [fnArray, argsArray] = [list.fnArray.filter(isKept), list.argsArray.filter(isKept)];
+      return { ...list, fnArray, argsArray };
+    };
+    expect(await look(pdf)).toMatchObject({ texts: ['Seen(?)', 'Quizmark(?)'], doubt: OPEN });
+  });
+
   /** What the walk finds on a page, and its letters as if the ink of each were but the lower part. */
   async function shrunk(content: string) {
     const page = await (await open(content)).document.getPage(1);

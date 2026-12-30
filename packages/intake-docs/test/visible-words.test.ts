@@ -489,6 +489,78 @@ describe('text on a picture', () => {
     expect(doubt).toBe('it cannot be told whether all letters of the page are seen');
   });
 
+  it('is told beside a pattern whose picture is read twice', async () => {
+    const make: Make = (writer) => ({
+      content: `${SEEN}${FILLED}${write('Quizmark', 100, 200, '1 g')}`,
+      resources: `/Pattern << /T ${tiled(writer, inline(120))} >>`,
+    });
+    const { texts, doubt, why } = await look(make);
+    expect({ texts, doubt, why }).toEqual({ texts: ['Seen'], doubt: undefined, why: 'Quizmark' });
+  });
+
+  describe('with a picture as the mask', () => {
+    const TOTAL = write('Total 378.00 kr', 100, 100);
+    const OVER = 'q /M gs 1 g 0 0 400 300 re f Q\n';
+    const DRAWN = 'q 100 0 0 14 100 96 cm /P Do Q';
+    const UNIT = '/BBox [0 0 1 1]';
+    /** White on the left and black on the right, or the other way round. */
+    const halves = (writer: PdfWriter, isTurned = false) =>
+      image(
+        writer,
+        '/Width 8 /Height 8 /ColorSpace /DeviceGray',
+        Array.from({ length: 64 }, (_, i) => (i % 8 < 4 === isTurned ? 0 : 255)),
+      );
+    const form = (writer: PdfWriter, content: string, resources: string, entries = '') =>
+      writer.stream(
+        `/Type /XObject /Subtype /Form ${entries || '/BBox [0 0 400 300]'} /Resources << ${resources} >> ` +
+          '/Group << /S /Transparency /CS /DeviceGray >>',
+        content,
+      );
+    const maskOf = (group: string, name = 'M') =>
+      `/ExtGState << /${name} << /SMask << /S /Luminosity /G ${group} >> >> >>`;
+    const drawnBy =
+      (content: string, entries?: string, isTurned?: boolean) => (writer: PdfWriter) =>
+        maskOf(form(writer, content, `/XObject << /P ${halves(writer, isTurned)} >>`, entries));
+
+    const HALF = ['Seen', '378.00(?)', 'kr'];
+    it.each<[string, string, (writer: PdfWriter) => string, string[]]>([
+      ['over the text', TOTAL + OVER, drawnBy(DRAWN), HALF],
+      ['of the text', `q /M gs ${TOTAL}Q`, drawnBy(DRAWN, '', true), HALF],
+      [
+        'of one digit',
+        `q /M gs ${TOTAL}Q`,
+        drawnBy('1 g 0 0 400 300 re f q 13.4 0 0 14 130 96 cm /P Do Q', '', true),
+        ['Seen', 'Total', '378.00(?)', 'kr'],
+      ],
+      [
+        'with a matrix of its own',
+        TOTAL + OVER,
+        drawnBy('/P Do', `${UNIT} /Matrix [100 0 0 14 100 96]`),
+        HALF,
+      ],
+      [
+        'in two sizes',
+        `${TOTAL}q 100 0 0 14 100 96 cm /M gs 1 g 0 0 1 1 re f Q ` +
+          'q 2 0 0 2 300 200 cm /M gs 0 g 0 0 1 1 re f Q',
+        drawnBy('/P Do', UNIT),
+        HALF,
+      ],
+      [
+        'in another mask',
+        TOTAL + OVER,
+        (writer) => {
+          const inner = form(writer, DRAWN, `/XObject << /P ${halves(writer)} >>`);
+          return maskOf(form(writer, '/I gs 1 g 0 0 400 300 re f', maskOf(inner, 'I')));
+        },
+        HALF,
+      ],
+    ])('is told by what the mask lets through: %s', async (_title, content, ground, expected) => {
+      const make: Make = (writer) => ({ content: SEEN + content, resources: ground(writer) });
+      const { texts, doubt } = await look(make);
+      expect({ texts, doubt }).toEqual({ texts: expected, doubt: undefined });
+    });
+  });
+
   it('is read on what lets a little through, whatever other pictures the file has', async () => {
     const make: Make = (writer) => {
       const [turned, masked] = [
@@ -680,6 +752,24 @@ describe('what a file says of its pictures', () => {
     ['its short name', (writer) => writer.stream(`${IMAGE} /D [1 0]`, 'x'), true],
     ['a string', (writer) => writer.stream(`${IMAGE} /D (10)`, 'x'), true],
     ['the place of one', (writer) => writer.stream(`${IMAGE} /D %\n5 % 0\n0 R`, 'x'), true],
+    ['a list with a word in it', (writer) => writer.stream(`${IMAGE} /D [1 0e0]`, 'x'), true],
+    ['before a word', (writer) => writer.stream(`${IMAGE} /D [1 0] /X foo`, 'x'), true],
+    [
+      'before what is no value',
+      (writer) => writer.stream(`${IMAGE} /D [1 0] /X >> /Y 1`, 'x'),
+      true,
+    ],
+    [
+      'before a list in brackets',
+      (writer) => writer.stream(`${IMAGE} /D [1 >> >> 0] /X [[1] 2]`, 'x'),
+      true,
+    ],
+    ['before a comment', (writer) => writer.stream(`${IMAGE} /D [1 0] % >> ) (\n /X 1`, 'x'), true],
+    [
+      'before a dictionary with data',
+      (writer) => writer.add(`<< ${IMAGE} /D [1 0] /X << >>\nstream\n) >>`),
+      true,
+    ],
     [
       'before a string at the end',
       (writer) => writer.add(`<< ${IMAGE} /D [1 0] /X <0a>>>\nstream\nx\nendstream`),
@@ -697,12 +787,14 @@ describe('what a file says of its pictures', () => {
       true,
     ],
     ['a number', (writer) => writer.stream(`${IMAGE} /D 1`, 'x'), false],
+    ['before what ends the reading', (writer) => writer.stream(`${IMAGE} /D [1 0] )`, 'x'), false],
     ['a place to go to', (writer) => writer.add('<< /S /GoTo /D [1 0 R /Fit] >>'), false],
     [
       'the layers of a file',
       (writer) => writer.add(`<< /OCGs [] /D << /ON [] /Name (${'x'.repeat(900)}) >> >>`),
       false,
     ],
+    ['a place among words', (writer) => writer.stream('', '<< /D [1 0 R /Fit] foo >> ID'), false],
     [
       'the name of something else',
       (writer) => writer.stream('', 'q /D gs 1 0 0 1 0 0 cm Q BI ID x EI'),
@@ -714,10 +806,21 @@ describe('what a file says of its pictures', () => {
     expect((await opening(writer.page('').bytes())).hasDecode()).toBe(expected);
   });
 
+  it.each<[string, string, boolean]>([
+    ['after a word', 'BI /D [1 0] /X foo ID x EI', true],
+    ['after what is no value', 'BI /D [1 0] /X >> ID x EI', true],
+    ['in one with others', 'BI /D [1 0] /X /D/Y<0a>/Z(ID)ID x EI', true],
+    ['in a list', '<< /D [1 0] /X [ID] >> x', false],
+  ])('tells whether it stands between the operators: %s', async (_title, content, expected) => {
+    const writer = new PdfWriter();
+    writer.stream('', content);
+    expect((await opening(writer.page('').bytes())).hasInlineDecode()).toBe(expected);
+  });
+
   /** So many lists among others, none of them a picture's. */
   const listsOf = async (count: number, times = 1) => {
     const writer = new PdfWriter();
-    writer.stream('', `<< ${'/D [ '.repeat(count)}>> x\n`.repeat(times));
+    writer.stream('', `<< ${'/D [0] '.repeat(count)}>> x\n`.repeat(times));
     return opening(writer.page('').bytes());
   };
 
@@ -726,6 +829,10 @@ describe('what a file says of its pictures', () => {
     expect([few.hasDecode(), few.hasInlineDecode()]).toEqual([false, false]);
     const many = await listsOf(3_000);
     expect([many.hasDecode(), many.hasInlineDecode()]).toEqual([true, true]);
+    const names = new PdfWriter();
+    names.stream('', `<< ${'/D '.repeat(70_000)}>> x`);
+    const other = await opening(names.page('').bytes());
+    expect([other.hasDecode(), other.hasInlineDecode()]).toEqual([true, true]);
   });
 
   it('is told in a moment, however much there is to follow', async () => {

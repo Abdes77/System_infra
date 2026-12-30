@@ -105,8 +105,11 @@ function placesOf(glyphs: Iterable<Glyph>): Map<number, Set<number>> {
 /** What is done with an operator: left out, or drawn with other values, or as another. */
 type Instead = false | true | { fn?: number; args: unknown[] };
 
-/** What the walk over the operators found of text. */
-export type Texts = Pick<Drawn, 'glyphs' | 'pictures' | 'shows' | 'ends' | 'cutAt' | 'thin'>;
+/** What the walk over the operators found of text, and of pictures. */
+export type Texts = Pick<
+  Drawn,
+  'glyphs' | 'pictures' | 'places' | 'shows' | 'ends' | 'cutAt' | 'thin'
+>;
 
 export class Drawer {
   readonly #page: PDFPageProxy;
@@ -120,7 +123,7 @@ export class Drawer {
     this.#drawn = drawn;
     this.#view = view;
     this.#isLate = isLate;
-    this.#smaller = new Smaller(page, drawn.pictures, view.scale);
+    this.#smaller = new Smaller(page, drawn.places, view.scale);
     for (const { kind, matrix } of drawn.pictures) {
       const [a, b, c, d] = matrix;
       // It is as large as the upright box around it.
@@ -186,7 +189,7 @@ export class Drawer {
     // pdf.js keeps the list for the next drawing, so what was changed in it is put back.
     const before: (() => void)[] = [];
     // One pixel wide is what pdf.js draws for a line without a width.
-    let widths = 0;
+    let [widths, pictures] = [0, 0];
     const widened = (width: unknown) => (this.#drawn.thin.has(widths++) ? 0 : width);
     let stopped = false;
     try {
@@ -207,6 +210,8 @@ export class Drawer {
             ];
           let other = instead(fn, own);
           const isPicture = fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject;
+          // The size of each must be known: none is made smaller than it is drawn.
+          if (isPicture && ++pictures > this.#drawn.places.length) throw new Unsettled();
           const picture = other === true && isPicture ? this.#smaller.of(own[0]) : null;
           if (picture === 'large') throw new Unsettled('large');
           if (picture) other = { fn: OPS.paintInlineImageXObject, args: [picture] };

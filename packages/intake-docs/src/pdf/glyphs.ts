@@ -313,6 +313,8 @@ const moved = (m: Matrix, x: number, y: number): Matrix => [m[0], m[1], m[2], m[
 export interface Drawn {
   glyphs: Glyph[];
   pictures: Picture[];
+  /** Where every picture with pixels of its own is drawn, also one that only masks something. */
+  places: Matrix[];
   /** Filled areas and lines, thin ones too: many beside each other cover a text. */
   shapes: Shape[];
   /** The box around everything painted that is no text; null when there is nothing. */
@@ -363,6 +365,7 @@ export function walk(
   const out: Drawn = {
     glyphs: [],
     pictures: [],
+    places: [],
     shapes: [],
     ink: null,
     colored: false,
@@ -499,6 +502,7 @@ export function walk(
   const picture = (kind: Picture['kind'], data: unknown, order: number) => {
     const box = boxThrough(s.ctm, [0, 0, 1, 1]);
     inked(box);
+    if (kind === 'image') out.places.push(s.ctm);
     if (s.inMask) return;
     if (kind !== 'image') shape(box, s.fill, s.fillAlpha, order);
     out.pictures.push({
