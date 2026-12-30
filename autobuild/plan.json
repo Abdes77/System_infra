@@ -38,43 +38,43 @@
       "id": "KU1",
       "name": "Browser time added by the track",
       "target": "<= 74 s (staff journey <= 52 s, staff workspace <= 22 s); test:a11y < 600 s; the whole test:e2e: not run whole locally, GitHub e2e on the pull request (closing)",
-      "how": "the JSON record of Playwright for the two specs in one run (TUI19S14); pnpm accept:run --only test:a11y --strict (TUI19S15)",
-      "step": "TUI19S15"
+      "how": "the JSON record of Playwright for the two specs in one run (TUI19S14); pnpm accept:run --only test:a11y --strict (TUI19S15b)",
+      "step": "TUI19S15b"
     },
     {
       "id": "KU2",
       "name": "Accessibility findings",
       "target": "0 serious or critical in the 13 named states of SPEC section 8",
-      "how": "tui19-checks.mjs scans on the record of the two specs (TUI19S14), test:a11y (TUI19S15)",
-      "step": "TUI19S15"
+      "how": "tui19-checks.mjs scans on the record of the two specs (TUI19S14), test:a11y (TUI19S15b)",
+      "step": "TUI19S15b"
     },
     {
       "id": "KU3",
       "name": "Staff code outside its bundle",
       "target": "0 STAFF_ONLY in the workspace app, 0 STAFF_WORKSPACE in the client app, >= 1 in the workspace app",
       "how": "pnpm check:markers and pnpm check:selftest",
-      "step": "TUI19S15"
+      "step": "TUI19S15b"
     },
     {
       "id": "KU4",
       "name": "Honest progress",
       "target": "100 % of 12 restore states and 7 wave states follow from the answer alone",
       "how": "apps/admin/test/waves-control.test.tsx and tenant-restore-run.test.tsx",
-      "step": "TUI19S15"
+      "step": "TUI19S15b"
     },
     {
       "id": "K1",
       "name": "Isolation between tenants",
       "target": "0 leaks",
       "how": "pnpm kpi:k1 --gate",
-      "step": "TUI19S15"
+      "step": "TUI19S15b"
     },
     {
       "id": "K6",
       "name": "First load and navigation",
       "target": "< 350 kB, p95 <= 150 ms",
-      "how": "K6_STEP=TUI19S15 pnpm kpi:k6 --gate",
-      "step": "TUI19S15"
+      "how": "K6_STEP=TUI19S15b pnpm kpi:k6 --gate",
+      "step": "TUI19S15b"
     }
   ],
   "milestones": [
@@ -2156,14 +2156,248 @@
       "skip_verify": true
     },
     {
-      "id": "TUI19S15",
-      "title": "Acceptance: full verify, the suites this track can reach, the KPIs",
+      "id": "TUI19S15a",
+      "title": "Payment alerts: close with a note",
+      "milestone": "M6",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Money: an alert that is closed too early leaves a customer charged and tells nobody again, and the note can never be erased; it joins the contract of TUI08 to the page of S14b: opus at high; an opus review.",
+      "depends_on": [
+        "TUI19S14",
+        "TUI19S10c",
+        "TUI19S14b"
+      ],
+      "covers": [
+        "QU19.22",
+        "QU19.1",
+        "QU19.13",
+        "QU19.14",
+        "QU19.15",
+        "QU19.16",
+        "QU19.17",
+        "QU19.18",
+        "QU19.20"
+      ],
+      "checks": [
+        "node autobuild/steps/tui19-checks.mjs report TUI19S15a",
+        {
+          "cmd": "pnpm test --project browser --project browser-isolated apps/admin/test/alerts.test.tsx apps/admin/test/alerts-real-client.test.tsx apps/admin/test/billing-alert.test.tsx apps/admin/test/care-confirm.test.tsx apps/admin/test/tenant-health.test.tsx apps/admin/test/tenants-health.test.tsx apps/admin/src/views/shell.test.tsx packages/i18n",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/tui19-checks.mjs views apps/admin/src/routes/alerts",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S15a-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts --reporter=list,json",
+          "timeout_s": 1800
+        },
+        "node autobuild/steps/tui19-checks.mjs seconds 52 .tmp/TUI19S15a-browser.json e2e/a11y/staff-care.spec.ts",
+        "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S15a-browser.json alerts change-sets change-set waves waves-new wave tenants health restore restore-start restore-run catalogue",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && CARE_FULL=1 PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S15a-full-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts --reporter=list,json",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S15a-full-browser.json alerts-full alerts-close-full",
+        "node autobuild/steps/tui19-checks.mjs pictures 3000 alerts alerts-close",
+        {
+          "cmd": "node autobuild/steps/tui19-checks.mjs lazy alerts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "templates",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "e2e/a11y/scan.ts",
+        "apps/admin/src/views/tenants/plan.tsx",
+        "autobuild/UI_DEFERRED.md",
+        "apps/client",
+        ".dependency-cruiser.cjs",
+        ".env.e2e",
+        "e2e/admin",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx",
+        "packages/ads",
+        "packages/ads-signals",
+        "packages/ads-text",
+        "packages/ads-wire-google",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-microsoft",
+        "packages/ads-wire-tiktok",
+        "packages/ai-evals",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/automations",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/config",
+        "packages/country-packs",
+        "packages/db",
+        "packages/egress",
+        "packages/einvoice",
+        "packages/experiment-rules",
+        "packages/experiments",
+        "packages/finder",
+        "packages/formula",
+        "packages/inbox-widget-client",
+        "packages/intake",
+        "packages/intake-docs",
+        "packages/intake-files",
+        "packages/jobs",
+        "packages/knowledge",
+        "packages/ledger",
+        "packages/money",
+        "packages/permissions",
+        "packages/posts",
+        "packages/posts-wire-google",
+        "packages/print",
+        "packages/purchasing",
+        "packages/records",
+        "packages/regions",
+        "packages/runtime",
+        "packages/scheduling",
+        "packages/script-sandbox",
+        "packages/script-sdk",
+        "packages/server",
+        "packages/server-admin",
+        "packages/settings-registry",
+        "packages/site",
+        "packages/stock",
+        "packages/tax",
+        "packages/ui",
+        "packages/units",
+        "packages/workflow",
+        "packages/i18n/.turbo",
+        "packages/i18n/package.json",
+        "packages/i18n/scripts",
+        "packages/i18n/src",
+        "packages/i18n/test",
+        "packages/i18n/tsconfig.json",
+        "apps/portal",
+        "apps/worker",
+        "apps/workspace",
+        "e2e/assistant-files.spec.ts",
+        "e2e/blocks-actions.spec.ts",
+        "e2e/blocks-board.spec.ts",
+        "e2e/blocks-calendar.spec.ts",
+        "e2e/blocks-form.spec.ts",
+        "e2e/blocks-list.spec.ts",
+        "e2e/builder-flow.spec.ts",
+        "e2e/builder-gates.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-permissions.spec.ts",
+        "e2e/builder-preview.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-theme.spec.ts",
+        "e2e/connections.spec.ts",
+        "e2e/crm.spec.ts",
+        "e2e/data-from-outside.spec.ts",
+        "e2e/design-pickers.spec.ts",
+        "e2e/device",
+        "e2e/dialog-place.spec.ts",
+        "e2e/egress.ts",
+        "e2e/email-settings.spec.ts",
+        "e2e/email.ts",
+        "e2e/extras",
+        "e2e/fixtures",
+        "e2e/helpers.ts",
+        "e2e/home.spec.ts",
+        "e2e/inbox-session.ts",
+        "e2e/inbox.spec.ts",
+        "e2e/jobs.spec.ts",
+        "e2e/journey.ts",
+        "e2e/live-data.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/modal.spec.ts",
+        "e2e/money-settings.spec.ts",
+        "e2e/navigation.spec.ts",
+        "e2e/nonpayment.spec.ts",
+        "e2e/org-units.spec.ts",
+        "e2e/perf",
+        "e2e/picker.spec.ts",
+        "e2e/pictures",
+        "e2e/pictures.ts",
+        "e2e/plan-pages.ts",
+        "e2e/plan.ts",
+        "e2e/print",
+        "e2e/pwa",
+        "e2e/rtl.spec.ts",
+        "e2e/seats.spec.ts",
+        "e2e/second-factor",
+        "e2e/signin.spec.ts",
+        "e2e/signup.spec.ts",
+        "e2e/skeleton.spec.ts",
+        "e2e/smoke.spec.ts",
+        "e2e/support.spec.ts",
+        "e2e/two-users.spec.ts",
+        "e2e/ui.ts",
+        "e2e/a11y/admin.spec.ts",
+        "e2e/a11y/calendar.spec.ts",
+        "e2e/a11y/client.spec.ts",
+        "e2e/a11y/connections.spec.ts",
+        "e2e/a11y/data-in.spec.ts",
+        "e2e/a11y/email-settings.spec.ts",
+        "e2e/a11y/inbox.spec.ts",
+        "e2e/a11y/org-units.spec.ts",
+        "e2e/a11y/role-apps.spec.ts",
+        "e2e/a11y/scan.spec.ts",
+        "e2e/a11y/search.spec.ts",
+        "e2e/a11y/shared-screens.spec.ts",
+        "e2e/a11y/shell.spec.ts",
+        "e2e/a11y/voice.spec.ts",
+        "e2e/a11y/workspace.spec.ts",
+        "tools",
+        "docs/acceptance",
+        "docs/KPI_LOG.md",
+        "docs/RUNBOOK.md",
+        "autobuild/kpi.json",
+        "apps/admin/src/views/page-parts.tsx"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI19S15b",
+      "title": "Acceptance: the suites this track can reach, the KPIs",
       "milestone": "M6",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
       "why": "It runs listed commands and writes down what they say, repairing nothing, so sonnet at medium; commands prove it, so it has no review, and the reviewer of TUI19S16 holds its tables against the records.",
       "depends_on": [
+        "TUI19S15a",
         "TUI19S14",
         "TUI19S10c",
         "TUI19S14b"
@@ -2187,23 +2421,26 @@
         "QU19.16",
         "QU19.17",
         "QU19.18",
-        "QU19.20"
+        "QU19.20",
+        "QU19.21",
+        "QU19.22"
       ],
       "checks": [
-        "node autobuild/steps/tui19-checks.mjs report TUI19S15",
+        "node autobuild/steps/tui19-checks.mjs report TUI19S15b --if-code",
+        "c=$(git log -1 --format=%H --grep='^TUI19S15a:'); test -n \"$c\" || { echo 'no commit of TUI19S15a'; exit 1; }; ! grep -qxF 'Verify: not run, no code changed' autobuild/reports/TUI19S15b.md || git diff --quiet \"$c\" HEAD -- . ':!autobuild' ':!docs' ':!*.md' ':!tools/accept' || { echo 'code changed since TUI19S15a was verified: the full verify is owed'; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S15-care-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts --reporter=list,json",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S15b-care-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts --reporter=list,json",
           "timeout_s": 600
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S15-workspace-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/workspace.spec.ts --reporter=list,json",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S15b-workspace-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/workspace.spec.ts --reporter=list,json",
           "timeout_s": 600
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; flock /tmp/erp-e2e.lock pnpm test:e2e e2e/admin e2e/device e2e/smoke.spec.ts e2e/signin.spec.ts e2e/support.spec.ts e2e/builder-page.spec.ts",
           "timeout_s": 1800
         },
-        "grep -qF 'Browser suite: not run whole locally' autobuild/reports/TUI19S15.md || { echo 'the report lacks the line Browser suite: not run whole locally'; exit 1; }",
+        "grep -qF 'Browser suite: not run whole locally' autobuild/reports/TUI19S15b.md || { echo 'the report lacks the line Browser suite: not run whole locally'; exit 1; }",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:a11y --strict",
           "timeout_s": 900
@@ -2226,13 +2463,13 @@
           "timeout_s": 600
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K6_STEP=TUI19S15 pnpm kpi:k6 --gate",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K6_STEP=TUI19S15b pnpm kpi:k6 --gate",
           "timeout_s": 900
         },
         "node autobuild/steps/tui19-checks.mjs catalog",
         "node tools/checks/frozen.mjs --reviewed",
         "node tools/checks/e2e-gate.mjs --reviewed",
-        "node autobuild/steps/tui19-checks.mjs pictures 3000 alerts change-sets change-set waves waves-new wave tenants health restore restore-start restore-run wave-take-back catalogue workspace-sign-in workspace-note"
+        "node autobuild/steps/tui19-checks.mjs pictures 3000 alerts alerts-close change-sets change-set waves waves-new wave tenants health restore restore-start restore-run wave-take-back catalogue workspace-sign-in workspace-note"
       ],
       "review": null,
       "protect": [
@@ -2299,7 +2536,7 @@
       "effort": "medium",
       "why": "Writing from reports with every place named, so sonnet at medium; an opus review compares the text with the code and the acceptance with its records.",
       "depends_on": [
-        "TUI19S15"
+        "TUI19S15b"
       ],
       "covers": [
         "QU19.19"
