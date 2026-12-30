@@ -8,7 +8,7 @@
 
 ## Outcome
 
-The start of the members' app gets lighter: at least 0.5 kB under the figure of `TUI23S-base.json` (it stands 0.16 kB over it now), because code that is needed only for one feature or one button is loaded then. Nothing looks or works differently. The next steps of this track have room, and no limit is raised.
+The start of the members' app gets lighter: at least 0.5 kB under the figure of `TUI23S-base.json` (it stands 0.15 kB over it now), because code that is needed only for one feature or one button is loaded then. Nothing looks or works differently. The next steps of this track have room, and no limit is raised.
 
 ## Read
 
