@@ -7,7 +7,7 @@
 **Full runs so far** (none counts): 5 red of 146,054 on af9c92ed0 (`revenue/deletion`, since repaired in main; T17O-F1); stopped at a red one on 9197e91d9 (T17O-F2); a third on 9197e91d9 with `packages/ads-wire-google/test/media.test.ts`, a limit in time (order 1043, repaired in pull request 304). No failure in this track's code.
 
 **To close the three steps, when pull request 304 is in main:**
-1. Merge main (lists: theirs first, ours last; `tools/test/count-baseline.json` as JSON, key by key, indent 1, `tests` = sum), typecheck, lint, check, `pnpm db:migrate` and `--target test`, push.
+1. Merge main (since e7da8fba17 it carries TUI08's own run files: keep our `autobuild/plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md` whole and our lines of `FABLE_OWED.md`, and look at them after the merge even without a conflict, order 1079; lists: theirs first, ours last; `tools/test/count-baseline.json` as JSON, key by key, indent 1, `tests` = sum), typecheck, lint, check, `pnpm db:migrate` and `--target test`, push.
 2. `node autobuild/steps/t17o-checks.mjs verify T17OS02`, `wait T17OS02`; or GitHub's run on a draft pull request and `t17o-checks.mjs github T17OS02` (orders 1031, 1038).
 3. Exit 0: write `Verify: exit 0 in <n> s` in `autobuild/reports/T17OS02.md`, `verified T17OS02`, `node autobuild/ab.mjs gate --wait 540`. For the review action the independent review is done: its report is `autobuild/reviews-pending/T17OS02.review.md`; copy it to `autobuild/reports/`, then the gate.
 4. The same for T17OS03 and T17OS06b: their code is on the branch, their reports and review reports lie in `autobuild/reviews-pending/` (`verify <step>` takes over the green run of the same code). Delete that folder at the end.
