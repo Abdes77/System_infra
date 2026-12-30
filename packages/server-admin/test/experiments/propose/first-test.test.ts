@@ -365,6 +365,27 @@ describe.each(HOMES)('the first test of a kind of the home %s', (scope) => {
     }
   });
 
+  it('has the age of its figures from the end of the goal’s window, not from now', async () => {
+    const goals = () => [goal('chosen_30d', { afterHours: 720, baseline: 0.1 })];
+    const ago = (days: number) => day(NOW, -days).toISOString();
+    const worthOf = async (from: number, until: number) => {
+      const { kind } = kindWith(
+        scope,
+        async (_read, _subject, asked, window) => ({
+          ...pastOf(asked, window),
+          ...{ from: ago(from), until: ago(until) },
+        }),
+        { goals, maxDays: 365 },
+      );
+      return worthAt(where(), kind);
+    };
+    // The newest units with a result came 30 days ago, and 30 more are still fresh.
+    expect(await worthOf(80, 60)).toMatchObject({ go: true, basis: 'past' });
+    expect(await worthOf(80, 60.01)).toMatchObject({ go: false, basis: 'tests' });
+    // Units of yesterday have no result yet.
+    expect(await worthOf(21, 1)).toMatchObject({ go: false, basis: 'tests' });
+  });
+
   it('cannot change what is decided with through what it is given', async () => {
     const goal = goalOf(newKind(scope));
     const { kind } = kindWith(
@@ -443,6 +464,13 @@ describe('revenue that the platform measures', () => {
     const own = kindWith('platform', 'good', { goals: () => [goal] });
     await worthAt(null, own.kind, now);
     expect(own.past).toHaveBeenCalledTimes(1);
+    // Nor does it measure anything for a tenant's kind, whoever measures there.
+    const ofTenant = kindWith('tenant', 'good', {
+      ...{ goals: () => [goal], maxDays: 365 },
+      measure: async () => new Map(),
+    });
+    expect(await worthAt(mine, ofTenant.kind)).toMatchObject({ basis: 'past', n: 4_000 });
+    expect(ofTenant.past).toHaveBeenCalledTimes(1);
   });
 });
 

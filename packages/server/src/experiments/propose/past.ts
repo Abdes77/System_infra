@@ -41,6 +41,7 @@ export interface PastFigures {
   /** The results that are not 0. */
   hits: number;
   from: string;
+  /** When the newest of these units came, not the end of the window: it tells their age. */
   until: string;
 }
 
