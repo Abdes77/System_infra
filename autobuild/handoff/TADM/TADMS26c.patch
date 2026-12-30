@@ -935,10 +935,10 @@ index 0000000000..e5e7114c6d
 +}
 diff --git a/packages/server-admin/test/advertising/account-views.test.ts b/packages/server-admin/test/advertising/account-views.test.ts
 new file mode 100644
-index 0000000000..dcaed05d0a
+index 0000000000..442fc9d58b
 --- /dev/null
 +++ b/packages/server-admin/test/advertising/account-views.test.ts
-@@ -0,0 +1,528 @@
+@@ -0,0 +1,529 @@
 +// What staff are told about accounts and about one customer (TADMS26c): each state of a request against
 +// its schema, who is waited for, the pause, the Page, what may be done, and what must never come out.
 +import {
@@ -1315,7 +1315,8 @@ index 0000000000..dcaed05d0a
 +    const member = (name: string) => out.details.find((d) => d.member === name);
 +    expect(member('trade')).toMatchObject({ value: 'locksmith', sourceText: expect.any(String) });
 +    expect(member('trade')?.valueText).not.toBe('locksmith');
-+    expect(member('phone')).toMatchObject({ value: null, source: null, needed: true });
++    expect(member('phone')).toMatchObject({ value: null, source: null, needed: false });
++    expect(member('city')).toMatchObject({ value: null, needed: true });
 +    expect(member('postal_code')?.needed).toBe(false);
 +    expect(out.deposits).toHaveLength(1);
 +    expect(detail({ mayManage: false }).changeDetails.whyNot).toBe('no_right');
@@ -1669,10 +1670,10 @@ index 0000000000..f7ba736e1d
 +});
 diff --git a/packages/server-admin/test/advertising/money-views.test.ts b/packages/server-admin/test/advertising/money-views.test.ts
 new file mode 100644
-index 0000000000..572b77d114
+index 0000000000..64938a40e8
 --- /dev/null
 +++ b/packages/server-admin/test/advertising/money-views.test.ts
-@@ -0,0 +1,348 @@
+@@ -0,0 +1,351 @@
 +// What staff are told about the money at a TikTok account (TADMS26c): each state of a deposit against
 +// its schema, what is left and what may be written off along the table of contract section 7, and what
 +// must never come out.
@@ -1764,8 +1765,11 @@ index 0000000000..572b77d114
 +  it('settle: a done deposit takes the entry of an outside row', () => {
 +    const own = row(100);
 +    const found = row(100, { id: uuid(90), cause: 'outside', sentAt: time(5 * H) });
-+    const facts = moneyFacts({ deposits: [own, found], now: time(30 * D) });
++    const balance = balanceOf({ transfersLongReadAt: time(20 * D) });
++    const facts = moneyFacts({ deposits: [own, found], balance, now: time(30 * D) });
 +    expect(depositRowOf(facts, own).settle.mayAct).toBe(true);
++    // Without that entry there is nothing to settle.
++    expect(depositRowOf({ ...facts, deposits: [own] }, own).settle.whyNot).toBe('not_open');
 +  });
 +
 +  it('an unclear entry waits for staff', () => {
@@ -2023,7 +2027,7 @@ index 0000000000..572b77d114
 +});
 diff --git a/packages/server-admin/test/advertising/view-facts.ts b/packages/server-admin/test/advertising/view-facts.ts
 new file mode 100644
-index 0000000000..99f58603d7
+index 0000000000..3feb13b7e8
 --- /dev/null
 +++ b/packages/server-admin/test/advertising/view-facts.ts
 @@ -0,0 +1,163 @@
@@ -2183,7 +2187,7 @@ index 0000000000..99f58603d7
 +  timeZone: 'Europe/Berlin',
 +  stops: [],
 +  openTasks: [],
-+  money: moneyFacts(),
++  money: moneyFacts({ spentMinor: 30_00 }),
 +  spentMinor: 30_00,
 +  mayManage: true,
 +  mayMoney: true,

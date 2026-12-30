@@ -62,10 +62,10 @@ index 0000000000..d8cc71ee52
 +- TADMS25b (open, low, for TADM2): lines of other months that were stored as `tax_unusual` before a rate was accepted stay wrong until they are put again; the screen should say so beside "accept".
 diff --git a/packages/server-admin/src/advertising/invoices.ts b/packages/server-admin/src/advertising/invoices.ts
 new file mode 100644
-index 0000000000..06904cbf73
+index 0000000000..d09ac9e106
 --- /dev/null
 +++ b/packages/server-admin/src/advertising/invoices.ts
-@@ -0,0 +1,551 @@
+@@ -0,0 +1,557 @@
 +// The platforms' invoices, compared (Q41.1262, Q41.1260; TADM contract section 6, points 16, 30 and 37,
 +// and section 7). Staff put in what a platform charged us for each account in a month. Each line is
 +// stored with its verdict (`judgeInvoice` of @erp/server) in one transaction; after it the staff task
@@ -456,8 +456,9 @@ index 0000000000..06904cbf73
 +
 +/**
 + * What the tasks of one account need. `fresh` is the line that was just compared and is wrong: it asks
-+ * for the task each time. A line that was wrong before asks only when nobody was told of it: neither is
-+ * the task open, nor did a person end it since that line was compared.
++ * for the task each time, and names its month unless the open task waits for a month without a line. A
++ * line that was wrong before asks only when nobody was told of it: neither is the task open, nor did a
++ * person end it since that line was compared.
 + */
 +function taskSteps({ wrong, tasks }: Standing, fresh: TaskStep | undefined): TaskStep[] {
 +  const open = tasks.filter((task) => task.open);
@@ -466,7 +467,12 @@ index 0000000000..06904cbf73
 +    const lines = wrong.filter((line) => line.tenantId === tenantId);
 +    const task = open.find((one) => one.tenantId === tenantId);
 +    const named = (month: string | null) => lines.some((line) => line.month === month);
-+    if (fresh?.tenantId === tenantId && named(fresh.month)) return [fresh];
++    if (fresh?.tenantId === tenantId && named(fresh.month)) {
++      // A task for a month that has no line keeps that month, which is still open: with the month of
++      // this line it would end when this line fits.
++      const kept = task && !task.ours && MONTH.test(task.month ?? '') ? task.month : null;
++      return [kept === null ? fresh : { tenantId, month: kept }];
++    }
 +    if (task) {
 +      if (named(task.month) || !task.ours) return [];
 +      return [{ tenantId, month: lines[0]?.month ?? null }];
@@ -548,7 +554,7 @@ index 0000000000..06904cbf73
 +    throw new RangeError('invoices: an account stands twice');
 +  }
 +
-+  const ids = lines.map((line) => line.externalId);
++  const ids = lines.map((line) => line.externalId).filter((id) => EXTERNAL_ID.test(id));
 +  const tenants = await tenantsOf(authDb('admin'), platform, ids);
 +  const touched: string[] = [];
 +  const fresh = new Map<string, TaskStep>();
@@ -662,15 +668,16 @@ index 41f610fee2..da2aaeaf63 100644
      });
 diff --git a/packages/server-admin/test/advertising/invoice-compare.test.ts b/packages/server-admin/test/advertising/invoice-compare.test.ts
 new file mode 100644
-index 0000000000..ef16bb47a5
+index 0000000000..ef02e53556
 --- /dev/null
 +++ b/packages/server-admin/test/advertising/invoice-compare.test.ts
-@@ -0,0 +1,799 @@
+@@ -0,0 +1,942 @@
 +// The platforms' invoices, compared on a stand-in ledger (TADMS25b, Q41.1262, Q41.1260): what is stored
 +// and answered for each line, the task of an account and its end, the tax that staff accept, and what
 +// happens when two do it at once, a customer leaves, or the run breaks off. The cases that any ledger
 +// must pass are in stand-in-ledger.ts. The file works in a scratch database, because it writes places,
 +// lines and tasks of whole platforms and takes a right away from the server's role.
++import { newId } from '@erp/db/id';
 +import { withConn } from '@erp/db/testing';
 +import { putAdsTask, TASKS } from '@erp/server';
 +import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -757,13 +764,14 @@ index 0000000000..ef16bb47a5
 +
 +const compare = (
 +  lines: readonly InvoiceLine[],
-+  { month = FEB, now = NOW, platform = 'google', source = world.source }: Over = {},
-+) => compareInvoices(source, { platform, month, lines, setBy: STAFF, now });
++  { month = FEB, now = NOW, platform = 'google', source = world.source, setBy = STAFF }: Over = {},
++) => compareInvoices(source, { platform, month, lines, setBy, now });
 +type Over = {
 +  month?: string;
 +  now?: string;
 +  platform?: Account['platform'];
 +  source?: StandInLedger['source'];
++  setBy?: string;
 +};
 +/** One line of an account; its answer. */
 +const put = async (
@@ -879,6 +887,14 @@ index 0000000000..ef16bb47a5
 +    expect((await put(of, { version: 2 }, { month: MAR })).answer).toBe('conflict');
 +    expect(await storedLine(sql, of)).toEqual(second);
 +    expect(await storedLine(sql, of, MAR)).toBeUndefined();
++  });
++
++  it('names who put the line in last, not who put it in first', async () => {
++    const of = await account();
++    await put(of);
++    const second = newId();
++    expect((await put(of, { version: 1 }, { setBy: second, now: later(1) })).answer).toBe('stored');
++    expect(await storedLine(sql, of)).toMatchObject({ set_by: second, version: 2 });
 +  });
 +
 +  it('500 lines are answered in their order, one that is wrong and one unknown among them', async () => {
@@ -997,6 +1013,8 @@ index 0000000000..ef16bb47a5
 +        expect(answer).toMatchObject({ answer: 'stored', verdict: { ok: false, why } });
 +      }
 +      expect(await tasksOf(sql, of)).toEqual([task(of, FEB, 'open', 1)]);
++      // Without the account nothing else is asked: no figure is read for a place nobody named.
++      if ('accountOf' in over) expect(world.asked).toEqual([]);
 +      // Ids and codes: nothing of what was read or said.
 +      expect(warn).toHaveBeenCalledTimes(2);
 +      for (const [message, detail] of warn.mock.calls) {
@@ -1037,6 +1055,16 @@ index 0000000000..ef16bb47a5
 +
 +describe('the task of an account', () => {
 +  const WRONG = { invoicedMinor: 20_000 };
++  /** The line is stored and the call fails, because the server's role may not ask for a task meanwhile. */
++  async function killedBeforeTheTask(call: () => Promise<unknown>): Promise<void> {
++    const RIGHT = `execute on function platform_api.ads_task_put(text, uuid, text, text, jsonb, text, timestamptz)`;
++    await sql(`revoke ${RIGHT} from erp_client, erp_admin`);
++    try {
++      await expect(call()).rejects.toThrow();
++    } finally {
++      await sql(`grant ${RIGHT} to erp_client, erp_admin`);
++    }
++  }
 +
 +  it('is asked for again each time the line is wrong, and ends when it fits', async () => {
 +    const of = await account();
@@ -1108,6 +1136,46 @@ index 0000000000..ef16bb47a5
 +    expect(await tasksOf(sql, of)).toEqual([task(of, JAN, 'done', 1)]);
 +  });
 +
++  it('for a month without a line keeps that month while another month is wrong, and does not end when that one fits', async () => {
++    const of = await account();
++    await putAdsTask({
++      tenantId: of.tenantId,
++      platform: 'google',
++      code: 'invoice_mismatch',
++      subject: of.externalId,
++      params: { month: JAN },
++      now: NOW,
++    });
++    await put(of, WRONG, { now: later(1) });
++    expect(await tasksOf(sql, of)).toEqual([task(of, JAN, 'open', 2)]);
++    // February fits: January still has no line, so nothing ends.
++    await put(of, { version: 1 }, { now: later(2) });
++    expect(await tasksOf(sql, of)).toEqual([task(of, JAN, 'open', 2)]);
++    // February is wrong again and January gets a line that fits: the same task goes on with February.
++    await put(of, { ...WRONG, version: 2 }, { now: later(3) });
++    await put(of, {}, { month: JAN, now: later(4) });
++    expect(await tasksOf(sql, of)).toEqual([task(of, FEB, 'open', 4)]);
++  });
++
++  it('the same number at another platform is another account: lines, task and accepted tax are its own', async () => {
++    const google = await account();
++    const meta = await account({ platform: 'meta', externalId: google.externalId });
++    // Meta's tax is accepted, and its March is wrong.
++    await put(meta, { taxMinor: 1_900 });
++    expect(await accept(meta)).toBe(true);
++    await put(meta, WRONG, { month: MAR, now: later(6) });
++    const metas = [task(meta, FEB, 'done', 1), task(meta, MAR, 'open', 1)];
++    expect(await tasksOf(sql, meta)).toEqual(metas);
++    // Google's line is measured against no rate, and has and ends a task of its own.
++    expect((await put(google, { taxMinor: 1_900 }, { month: APR })).verdict?.why).toEqual([
++      'tax_unusual',
++    ]);
++    expect(await tasksOf(sql, google)).toEqual([task(google, APR, 'open', 1)]);
++    await put(google, { version: 1 }, { month: APR, now: later(1) });
++    expect(await tasksOf(sql, google)).toEqual([task(google, APR, 'done', 1)]);
++    expect(await tasksOf(sql, meta)).toEqual(metas);
++  });
++
 +  it('is one that the list has, for staff, and holds the month and nothing else', async () => {
 +    expect(TASKS.invoice_mismatch).toMatchObject({ for: 'staff', subject: 'external_id' });
 +    const of = await account();
@@ -1123,17 +1191,49 @@ index 0000000000..ef16bb47a5
 +    ['another month, which fits', (of: Account) => put(of, {}, { month: MAR })],
 +  ])('killed between line and task: put right by %s', async (_name, again) => {
 +    const of = await account();
-+    const RIGHT = `execute on function platform_api.ads_task_put(text, uuid, text, text, jsonb, text, timestamptz)`;
-+    await sql(`revoke ${RIGHT} from erp_client, erp_admin`);
-+    try {
-+      await expect(put(of, WRONG)).rejects.toThrow();
-+    } finally {
-+      await sql(`grant ${RIGHT} to erp_client, erp_admin`);
-+    }
++    await killedBeforeTheTask(() => put(of, WRONG));
 +    expect(await storedLine(sql, of)).toMatchObject({ ok: false, version: 1 });
 +    expect(await tasksOf(sql, of)).toEqual([]);
 +    await again(of);
 +    expect(await tasksOf(sql, of)).toEqual([task(of, FEB, 'open', 1)]);
++  });
++
++  it('that staff ended for a customer tells nobody of the account once it is nobody’s', async () => {
++    const of = await account();
++    await put(of, WRONG);
++    await endByHand(of, later(1));
++    await sql('update platform.ads_slots set tenant_id = null where external_id = $1', [
++      of.externalId,
++    ]);
++    // Put again at the same instant of the decision clock, and the run breaks off before the task.
++    await killedBeforeTheTask(() => put(of, { ...WRONG, version: 1 }));
++    expect(await storedLine(sql, of)).toMatchObject({ tenant_id: null, ok: false, version: 2 });
++    expect(await tasksOf(sql, of)).toEqual([task(of, FEB, 'done', 1)]);
++    await put(of, WRONG, { now: later(2) });
++    expect(await tasksOf(sql, of)).toEqual([
++      task(of, FEB, 'done', 1),
++      { ...task(of, FEB, 'open', 1), tenant_id: null },
++    ]);
++  });
++
++  it('a line that cannot be written fails the call, after the others were stored and have their task', async () => {
++    const [bad, good] = [await account(), await account()];
++    await sql(`create function platform.refuse_line() returns trigger language plpgsql as
++      $$ begin raise exception 'this line is refused'; end $$`);
++    await sql(`create trigger refuse_line before insert on platform.ads_invoice_lines for each row
++      when (new.external_id = '${bad.externalId}') execute function platform.refuse_line()`);
++    try {
++      await expect(compare([lineOf(bad, WRONG), lineOf(good, WRONG)])).rejects.toThrow(
++        'this line is refused',
++      );
++    } finally {
++      await sql('drop trigger refuse_line on platform.ads_invoice_lines');
++      await sql('drop function platform.refuse_line()');
++    }
++    expect(await storedLine(sql, bad)).toBeUndefined();
++    expect(await tasksOf(sql, bad)).toEqual([]);
++    expect(await storedLine(sql, good)).toMatchObject({ ok: false, version: 1 });
++    expect(await tasksOf(sql, good)).toEqual([task(good, FEB, 'open', 1)]);
 +  });
 +
 +  it('one task that fails keeps no other back, and the call fails', async () => {
@@ -1177,6 +1277,28 @@ index 0000000000..ef16bb47a5
 +    expect((await put(await account(), VAT)).verdict?.why).toEqual(['tax_unusual']);
 +  });
 +
++  it('is the rate of the line accepted last by the clock, whatever its month, to the nearest basis point', async () => {
++    const of = await account();
++    await put(of, { taxMinor: 3_000 }, { month: APR });
++    expect(await accept(of, { month: APR })).toBe(true);
++    await put(of, { taxMinor: 1_000 });
++    expect(await accept(of, { now: later(6) })).toBe(true);
++    // 10 % from then on, although April with its 30 % is the later month.
++    expect((await put(of, { taxMinor: 1_050 }, { month: MAR })).verdict?.ok).toBe(true);
++    expect((await put(of, { taxMinor: 3_000 }, { month: JAN })).verdict?.why).toEqual([
++      'tax_unusual',
++    ]);
++    // 2 of 3 are 6667 basis points and not 6666: one point more than that of a million still fits.
++    const million = { counted: 1_000_000, booked: 1_000_000 };
++    const small = await account({}, { [FEB]: { counted: 3, booked: 3 }, [MAR]: million });
++    await put(small, { invoicedMinor: 3, taxMinor: 2 });
++    expect(await accept(small)).toBe(true);
++    const march = { invoicedMinor: 1_000_000, taxMinor: 676_700 };
++    expect((await put(small, march, { month: MAR })).verdict?.ok).toBe(true);
++    const more = { ...march, taxMinor: 676_701, version: 1 };
++    expect((await put(small, more, { month: MAR })).verdict?.why).toEqual(['tax_unusual']);
++  });
++
 +  it('a line that was right without tax lets no tax pass', async () => {
 +    const of = await account();
 +    await put(of);
@@ -1207,6 +1329,16 @@ index 0000000000..ef16bb47a5
 +    expect(await accept(of)).toBe(true);
 +    expect(await storedLine(sql, of)).toMatchObject({ why: ['more'], ok: false });
 +    expect(await tasksOf(sql, of)).toEqual([task(of, FEB, 'open', 1)]);
++  });
++
++  it('ends no task while another month of the account is wrong: the task goes on with that month', async () => {
++    const of = await account();
++    await put(of, { invoicedMinor: 20_000 }, { month: MAR });
++    await put(of, VAT);
++    expect(await tasksOf(sql, of)).toEqual([task(of, FEB, 'open', 2)]);
++    expect(await accept(of)).toBe(true);
++    expect(await storedLine(sql, of)).toMatchObject({ why: [], ok: true });
++    expect(await tasksOf(sql, of)).toEqual([task(of, MAR, 'open', 3)]);
 +  });
 +
 +  it('is refused for another version, another place, and a line that has no rate', async () => {
@@ -1286,29 +1418,46 @@ index 0000000000..ef16bb47a5
 +    }
 +  });
 +
-+  it('a line that gets wrong while the task ends has its alarm all the same', async () => {
-+    const of = await account();
-+    await put(of, { invoicedMinor: 20_000 });
-+    await put(of, {}, { month: MAR });
-+    await withConn('migrator', 'platform', async (holder) => {
-+      const pid = await pidOf(holder.query);
-+      await holder.query('begin');
-+      await holder.query('select 1 from platform.ads_tasks where subject = $1 for update', [
-+        of.externalId,
-+      ]);
-+      // February fits now, so the task is about to end; meanwhile March is stored as wrong by another.
-+      const mended = put(of, { version: 1 }, { now: later(1) });
-+      await waitedFor(pid);
-+      await sql(
-+        `update platform.ads_invoice_lines set ok = false, why = '{more}', compared_at = $2
++  it.each([
++    ['stores it', false],
++    ['stores it and asks for the task', true],
++  ])(
++    'a line that gets wrong while the task ends has its alarm all the same: another %s',
++    async (_name, asked) => {
++      const of = await account();
++      await put(of, { invoicedMinor: 20_000 });
++      await put(of, {}, { month: MAR });
++      await withConn('migrator', 'platform', async (holder) => {
++        const pid = await pidOf(holder.query);
++        await holder.query('begin');
++        await holder.query('select 1 from platform.ads_tasks where subject = $1 for update', [
++          of.externalId,
++        ]);
++        // February fits now, so the task is about to end; meanwhile March is stored as wrong by another.
++        const mended = put(of, { version: 1 }, { now: later(1) });
++        await waitedFor(pid);
++        await sql(
++          `update platform.ads_invoice_lines set ok = false, why = '{more}', compared_at = $2
 +          where external_id = $1 and month = '${MAR}'`,
-+        [of.externalId, later(1)],
-+      );
-+      await holder.query('commit');
-+      expect((await mended).verdict?.ok).toBe(true);
-+    });
-+    expect(await tasksOf(sql, of)).toEqual([task(of, FEB, 'done', 1), task(of, MAR, 'open', 1)]);
-+  });
++          [of.externalId, later(1)],
++        );
++        // The other's asking came before this end, so the task that ends has heard of March: that it
++        // ended by itself must not count as somebody having been told.
++        if (asked) {
++          await holder.query(
++            `update platform.ads_tasks
++              set count = count + 1, last_at = $2::text::timestamptz, params = '{"month": "${MAR}"}'
++            where subject = $1`,
++            [of.externalId, later(1)],
++          );
++        }
++        await holder.query('commit');
++        expect((await mended).verdict?.ok).toBe(true);
++      });
++      const ended = asked ? task(of, MAR, 'done', 2) : task(of, FEB, 'done', 1);
++      expect(await tasksOf(sql, of)).toEqual([ended, task(of, MAR, 'open', 1)]);
++    },
++  );
 +
 +  /** Nothing of the customer is left, and the account's line, if any, names nobody. */
 +  async function expectGone(of: Account): Promise<void> {
@@ -1466,7 +1615,7 @@ index 0000000000..ef16bb47a5
 +  });
 +});
 diff --git a/packages/server-admin/test/advertising/managed.test.ts b/packages/server-admin/test/advertising/managed.test.ts
-index 3040ab8df7..29ef63c4e9 100644
+index 3040ab8df7..e80783a788 100644
 --- a/packages/server-admin/test/advertising/managed.test.ts
 +++ b/packages/server-admin/test/advertising/managed.test.ts
 @@ -20,6 +20,7 @@ import {
@@ -1485,7 +1634,7 @@ index 3040ab8df7..29ef63c4e9 100644
  import { REDACTED } from '../../src/audit.ts';
  import { setStaffTenantAccessForTests } from '../../src/tenant-access.ts';
  import { adminTestApp, createStaffUser } from '../../src/testing.ts';
-@@ -735,6 +737,16 @@ describe('the settings', () => {
+@@ -735,6 +737,20 @@ describe('the settings', () => {
      expect(on.spendingRefused?.code).toBe('no_invoice_comparison');
    });
  
@@ -1497,6 +1646,10 @@ index 3040ab8df7..29ef63c4e9 100644
 +      resetInvoiceComparisonForTests();
 +    }
 +    expect((await settings()).spendingRefused?.code).toBe('no_invoice_comparison');
++  });
++
++  it('why no money may go in is told to whoever may read the settings, without the right to money too', async () => {
++    expect((await settings([READ])).spendingRefused?.code).toBe('no_invoice_comparison');
 +  });
 +
    it.each(KEYS)('%s is set, read again and refused on an old version', async (key) => {
@@ -2033,14 +2186,15 @@ index 0f404995cb..4d528bfcc8 100644
        "title": "manage reaches money by a side door",
 diff --git a/packages/server/test/advertising/managed/spending-gate.test.ts b/packages/server/test/advertising/managed/spending-gate.test.ts
 new file mode 100644
-index 0000000000..0f3d53621e
+index 0000000000..bfbed68a09
 --- /dev/null
 +++ b/packages/server/test/advertising/managed/spending-gate.test.ts
-@@ -0,0 +1,179 @@
+@@ -0,0 +1,226 @@
 +// The gate before managed spending (Q41.1273; contract section 6, point 37): shut until a comparison of
 +// the invoices is registered, by nothing else, and in this version registered by no production code.
-+import { readdirSync, readFileSync } from 'node:fs';
-+import { join, relative } from 'node:path';
++import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { dirname, join, relative } from 'node:path';
 +import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 +import {
 +  managedSpendingRefusal,
@@ -2136,27 +2290,39 @@ index 0000000000..0f3d53621e
 +const ROOT = new URL('../../../../../', import.meta.url).pathname;
 +const GATE = 'packages/server/src/advertising/managed/spending-gate.ts';
 +const INDEX = 'packages/server/src/index.ts';
-+const SKIPPED = new Set(['node_modules', 'test', 'tests', 'e2e', 'dist', 'coverage']);
++/** Beside `src` at the top of a package or an app: its tests and what a build left there. */
++const BESIDE_SOURCE = new Set(['test', 'tests', 'e2e', 'dist', 'coverage']);
 +
 +interface Source {
 +  file: string;
 +  text: string;
 +}
-+/** Every source file of `packages/` and `apps/` outside tests. */
-+function productionSources(): Source[] {
-+  const walk = (dir: string): string[] =>
++/**
++ * Every source file of `packages/` and `apps/` outside tests. A folder named `test` further down is
++ * production code like any other (`packages/server/src/inbox/channels/test/`): only the one at the
++ * top of a package is passed over.
++ */
++function productionSources(root = ROOT): Source[] {
++  /** `inPackage`: `dir` is the top of a package or an app. */
++  const walk = (dir: string, inPackage: boolean): string[] =>
 +    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
 +      const path = join(dir, entry.name);
 +      if (entry.isDirectory()) {
-+        return SKIPPED.has(entry.name) || entry.name.startsWith('.') ? [] : walk(path);
++        const passedOver =
++          entry.name === 'node_modules' ||
++          entry.name.startsWith('.') ||
++          (inPackage && BESIDE_SOURCE.has(entry.name));
++        return passedOver
++          ? []
++          : walk(path, dir === join(root, 'packages') || dir === join(root, 'apps'));
 +      }
 +      return /\.[cm]?[jt]sx?$/.test(entry.name) && !/\.test\.[cm]?[jt]sx?$/.test(entry.name)
 +        ? [path]
 +        : [];
 +    });
 +  return ['packages', 'apps'].flatMap((dir) =>
-+    walk(join(ROOT, dir)).map((path) => ({
-+      file: relative(ROOT, path),
++    walk(join(root, dir), false).map((path) => ({
++      file: relative(root, path),
 +      text: readFileSync(path, 'utf8'),
 +    })),
 +  );
@@ -2187,6 +2353,7 @@ index 0000000000..0f3d53621e
 +      GATE,
 +      INDEX,
 +      'packages/server-admin/src/procedures/advertising/managed.ts',
++      'packages/server/src/inbox/channels/test/adapter.ts',
 +    ]) {
 +      expect(files).toContain(file);
 +    }
@@ -2200,6 +2367,39 @@ index 0000000000..0f3d53621e
 +    expect(files.length).toBeGreaterThan(1000);
 +    expect(namesOf(sources)).toEqual([]);
 +  }, 30_000);
++
++  it('reads production code in a folder named like a folder of tests, and no test', () => {
++    const root = mkdtempSync(join(tmpdir(), 'spending-gate-'));
++    const call = "registerInvoiceComparison('platform-invoices');\n";
++    const read = [
++      'apps/b/index.cjs',
++      'apps/b/server/tests/start.tsx',
++      'packages/a/src/channels/test/adapter.ts',
++      'packages/a/src/dist/e2e/run.mjs',
++    ];
++    const passedOver = [
++      'apps/b/e2e/a.ts',
++      'apps/b/dist/a.js',
++      'packages/a/test/a.ts',
++      'packages/a/tests/helpers/a.ts',
++      'packages/a/coverage/a.js',
++      'packages/a/src/a.test.ts',
++      'packages/a/src/.cache/a.ts',
++      'packages/a/src/node_modules/x/index.js',
++      'packages/a/src/a.md',
++    ];
++    try {
++      for (const file of [...read, ...passedOver]) {
++        mkdirSync(dirname(join(root, file)), { recursive: true });
++        writeFileSync(join(root, file), call);
++      }
++      const sources = productionSources(root);
++      expect(sources.map((source) => source.file).sort()).toEqual(read);
++      expect(namesOf(sources)).toHaveLength(read.length);
++    } finally {
++      rmSync(root, { recursive: true, force: true });
++    }
++  });
 +
 +  it('would find a call, another name for it and the reset', () => {
 +    const planted = [
