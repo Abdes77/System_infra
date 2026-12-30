@@ -74,19 +74,6 @@ index b414c71fdd..05271e80e7 100644
  /** A short code safe to log, such as one of the database or the gate. */
  export function codeOf(error: unknown): string {
    const code = (error as { code?: unknown } | null | undefined)?.code;
-diff --git a/packages/server/src/posts/transport.ts b/packages/server/src/posts/transport.ts
-index c8d80d2258..98e7e5c7c0 100644
---- a/packages/server/src/posts/transport.ts
-+++ b/packages/server/src/posts/transport.ts
-@@ -485,7 +485,7 @@ async function guarded(
-   } catch (error) {
-     if (error instanceof PostNotFoundError || error instanceof CallerMistake) throw error;
-     noteFailed(db, operation, error);
--    throw new Error('posts transport: failed before the request was sent');
-+    throw Object.defineProperty(new Error('posts transport: failed before the request was sent'), 'why', { value: error });
-   }
- }
- 
 diff --git a/packages/server/src/posts/upload-box.ts b/packages/server/src/posts/upload-box.ts
 index 5bc04e854d..9d500b6d1b 100644
 --- a/packages/server/src/posts/upload-box.ts
@@ -517,10 +504,43 @@ index d01dc80bc4..49256953d3 100644
    });
    for (const [name, value] of Object.entries({ query: sql, parameters: params, args: params })) {
 diff --git a/packages/server/test/posts/leak.test.ts b/packages/server/test/posts/leak.test.ts
-index 364b8b14ce..3d551b2fb3 100644
+index 364b8b14ce..017814e458 100644
 --- a/packages/server/test/posts/leak.test.ts
 +++ b/packages/server/test/posts/leak.test.ts
-@@ -739,7 +739,9 @@ describe('the jobs about the sign-ins', () => {
+@@ -14,7 +14,7 @@ import { closeConnections, withConn } from '@erp/db/testing';
+ import type { RecordedRequest, TestHandler, TestReply } from '@erp/egress/testing';
+ import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+ import { createRoleCache } from '@erp/permissions/server';
+-import type { Network } from '@erp/posts';
++import { NETWORKS, type Network } from '@erp/posts';
+ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { setEgressForTests } from '../../src/adapters/egress.ts';
+ import { onConnectionDown } from '../../src/connectors/down.ts';
+@@ -32,6 +32,7 @@ import { registerServerJobs } from '../../src/index.ts';
+ import { wantCheckNow } from '../../src/posts/channels/turn.ts';
+ import { checkSignIns, takeUnusedSignIns, UNUSED_SIGN_INS_JOB } from '../../src/posts/jobs.ts';
+ import { registerPosts } from '../../src/posts/register.ts';
++import { setPostNetworkForTests } from '../../src/posts/seams.ts';
+ import { testApp } from '../../src/testing.ts';
+ import {
+   type AdsTenant,
+@@ -51,6 +52,7 @@ import {
+   CODES,
+   freshPace,
+   healRows,
++  heardWire,
+   hostileNetworks,
+   isTokenCall,
+   ORGANIZATION,
+@@ -270,6 +272,7 @@ beforeEach(async () => {
+ afterEach(() => {
+   Object.assign(refuse, { at: null, count: 0 });
+   onConnectionDown.length = 0;
++  for (const network of NETWORKS) setPostNetworkForTests(network, null);
+   setEgressForTests(null);
+   vi.unstubAllEnvs();
+ });
+@@ -739,7 +742,9 @@ describe('the jobs about the sign-ins', () => {
      for (const status of STATUSES) {
        await isDue();
        answers((req) => talk.refusal(status, req));
@@ -530,7 +550,7 @@ index 364b8b14ce..3d551b2fb3 100644
      }
      await isDue();
      answers(talk.good);
-@@ -753,8 +755,14 @@ describe('the jobs about the sign-ins', () => {
+@@ -753,8 +758,32 @@ describe('the jobs about the sign-ins', () => {
    ])('the check, whatever the gate says: %s', async (_, codes) => {
      for (const code of codes) {
        await isDue();
@@ -543,10 +563,28 @@ index 364b8b14ce..3d551b2fb3 100644
 +      );
        await run(code);
 +      expect(failed, code).toBeGreaterThan(0);
++    }
++  });
++
++  it('the check with a wire that throws in each function it goes through', async () => {
++    for (const [network] of NETS) {
++      const heard = new Set<string>();
++      setPostNetworkForTests(network, heardWire(network, heard));
++      await isDue();
++      await run(`the wire of ${network} heard`);
++      for (const name of ['accounts', 'readAccounts']) expect([...heard], network).toContain(name);
++      for (const name of heard) {
++        const again = new Set<string>();
++        setPostNetworkForTests(network, heardWire(network, again, name));
++        await isDue();
++        await run(`${name} of ${network} throws`);
++        expect([...again], `${network}, ${name}`).toContain(name);
++      }
++      setPostNetworkForTests(network, null);
      }
    });
  
-@@ -951,6 +959,10 @@ it('nothing leaked: every answer, error, report, line and row, and each sink was
+@@ -951,6 +980,10 @@ it('nothing leaked: every answer, error, report, line and row, and each sink was
    );
    const read = [...live].filter(([table]) => /^audit_log/.test(table));
    expect(read.reduce((sum, [, rows]) => sum + rows, 0)).toBeGreaterThanOrEqual(Number(audited?.n));

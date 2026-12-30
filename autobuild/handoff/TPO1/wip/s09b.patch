@@ -1,5 +1,17 @@
 On: TPO1S09b: review (uncommitted work, not checked)
 
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index e47b9799f0..fa93c2a32a 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18407,6 +18407,7 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S09b (review): a sign-in the product itself has marked as dead has to be told of, however soon it lives again; and a notice about a whole connection (`connections.oauth.failed`) while the sign-in lives counts as told for nothing. It never stands in for the notice of the channels.
+ - TPO1S09b (review): a step of KPO15 that throws and a run of a job of KPO11 that fails turn the gate red, because what broke asked for nothing and would read 0. The floors of KPO15 were raised to about half of what its histories ask for.
+ - TPO1S09b (review): in KPO15 a ceiling lowered amid requests is said again once the round is quiet, so the later rounds are held to it alone.
++- TPO1S09b (review): KPO11 and KPO15 take what a vendor allows in a second out of their own databases (`withoutPace` in `lib.mjs`). It is real time: a company may send Google one request a second, so most of a run was waiting, and in KPO11, where hours pass in milliseconds, a call held back by it would have said nothing of the door. The stops a vendor asks for stay.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
 diff --git a/tools/kpi/posts/child.ts b/tools/kpi/posts/child.ts
 index 9f63859c7a..2cf936d19b 100644
 --- a/tools/kpi/posts/child.ts
@@ -148,6 +160,36 @@ index 2d67a9ec38..eb80e01396 100644
  /**
   * Runs the histories 0 to `count` - 1, each lane one after the other; `isOver()` ends it early. The first
   * that breaks ends all of them.
+diff --git a/tools/kpi/test/posts-costs.test.ts b/tools/kpi/test/posts-costs.test.ts
+index 8af5527312..34833ceb88 100644
+--- a/tools/kpi/test/posts-costs.test.ts
++++ b/tools/kpi/test/posts-costs.test.ts
+@@ -25,7 +25,7 @@ import {
+   SEED,
+   writeRecord,
+ } from '../posts/kpo15.mjs';
+-import { childEnv, clearing, databaseOf, rewritten } from '../posts/lib.mjs';
++import { childEnv, clearing, databaseOf, rewritten, withoutPace } from '../posts/lib.mjs';
+ import { runAll } from '../posts.mjs';
+ 
+ // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+@@ -549,6 +549,16 @@ describe('what a signal leaves', () => {
+   });
+ });
+ 
++describe('what a vendor allows in a second', () => {
++  it('is taken from the app and from the company', async () => {
++    const said: string[] = [];
++    await withoutPace({ unsafe: async (text: string) => said.push(text) } as never);
++    for (const table of ['ads_pace', 'ads_pace_tenants']) {
++      expect(said.join()).toMatch(new RegExp(`before update on platform\\.${table}\\n`));
++    }
++  });
++});
++
+ describe('the environment of a child', () => {
+   it('names the database of the measurement and no other', () => {
+     const name = databaseOf('KPO15', 2);
 diff --git a/tools/kpi/test/posts-signin-model.ts b/tools/kpi/test/posts-signin-model.ts
 index eb871025ed..6987656abc 100644
 --- a/tools/kpi/test/posts-signin-model.ts
