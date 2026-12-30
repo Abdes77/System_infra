@@ -158,8 +158,11 @@ Further rules, each enforced by a check in `pnpm verify`:
 - Browser code imports from server packages only the isomorphic subpaths named above.
 - Every staff-only package (`blocks-staff`, `api-contract-admin`, `server-admin`, `apps/admin`)
   has `src/marker.ts` exporting a unique string `STAFF_ONLY::<package>::7f3a` that its entry
-  file re-exports. `pnpm check:markers` builds the client and fails if any marker is in
-  `apps/client/dist`.
+  file re-exports. `pnpm check:markers` builds the client and the staff workspace app and fails if
+  a `STAFF_ONLY::` marker is in `apps/client/dist` or `apps/workspace/dist` (section "Staff care
+  pages and the staff workspace app (track TUI19)"). A marker nobody reads is dropped from a
+  bundle, so the import rules (`.dependency-cruiser.cjs`) are the firm border and the marker the
+  second line.
 - No `eval`, `new Function`, or `import()` whose argument is not a string literal.
 - No physical direction in styles (`ml-`, `mr-`, `pl-`, `pr-`, `left-`, `right-`, `text-left`,
   `text-right`, `rounded-l`, `border-l` and their `r` twins, and CSS `left`/`right` properties):
@@ -2988,8 +2991,8 @@ Browser side, `packages/runtime/src/device/` (the files `format.ts`, `crypto.ts`
 - `warmApp` (`packages/runtime/src/nav/warm.ts`) prefetches the home page and at most eight
   top-level navigation targets once per start, when idle, not on data saver or 2G, only with
   `device.copy`.
-- Boot order of `apps/client/src/device.ts` (`startDevice`, awaited in `main.tsx` with the
-  catalogs): (1) open the profile; (2) `device.open`; (3) seed the app's query client with `me`,
+- Boot order of `apps/client/src/device.ts` (`startDevice`, awaited with the catalogs in
+  `apps/client/src/app.tsx` (`mountClientApp`), which `main.tsx` awaits): (1) open the profile; (2) `device.open`; (3) seed the app's query client with `me`,
   the configuration and the branding, so the router's loaders ask nothing; (4) first render, with
   the boot handed to `AppRuntime` by `TenantShell`, which hydrates the rows; (5) the background
   read of `['config']` and `['branding']`, then `warmApp`. Without a profile the app starts as
@@ -3938,7 +3941,7 @@ preview). The admin preview shows no tenant records, and no staff procedure exce
 `tenants.export` returns record data.
 
 The boundary is proved by: `check:imports` (`apps/client` reaches no staff package),
-`check:markers` (no staff marker in `apps/client/dist`), `server-admin/test/coverage.test.ts`
+`check:markers` (no staff marker in `apps/client/dist` or `apps/workspace/dist`), `server-admin/test/coverage.test.ts`
 (every procedure has a handler; `support` is refused each procedure outside its permissions),
 `server-admin/test/overrides/no-record-data.test.ts` (the whole contract is called on a tenant
 whose record holds a sentinel; only the export archive contains it) and `e2e/admin/`.
@@ -7895,9 +7898,9 @@ no screen.
 ## Staff workspace host (track T19W)
 
 `createApp` takes the option `workspace: { host, tenantHost }` (`AppDeps.workspace`, type `WorkspaceOption`
-in `packages/server/src/middleware/workspace.ts`). Only the future workspace deployment sets it, from
-`WORKSPACE_HOST` and `WORKSPACE_TENANT_HOST`. No code reads those two variables yet: `apps/workspace`
-is deferred, the client and admin deployments never set the option, and `.env.example` has no line for them.
+in `packages/server/src/middleware/workspace.ts`). Only the workspace app sets it
+(`apps/workspace/server/index.ts`, track TUI19), from `WORKSPACE_HOST` and `WORKSPACE_TENANT_HOST`,
+which have their lines in `.env.example`; the client and admin deployments never set the option.
 Unset, nothing changes. `workspaceAlias` normalises both names and throws for a blank or non-hostname value,
 equal names, or a platform address as `host`.
 
@@ -7923,8 +7926,85 @@ The K1 self-test fault `workspace-host` (`tools/kpi/k1-selftest.mjs`) removes th
 be caught. Tests: `packages/server/test/workspace/host.test.ts`, `packages/server/test/workspace/session.test.ts`
 and `packages/server/test/isolation/workspace.test.ts`.
 
-Deferred (`autobuild/UI_DEFERRED.md`): the client app entry, the workspace blocks, `apps/workspace` and the
-bundle boundary.
+The client app entry, the workspace blocks, `apps/workspace` and the bundle border are built (track TUI19,
+next section).
+
+## Staff care pages and the staff workspace app (track TUI19)
+
+Screens over staff procedures that existed already; no procedure, permission, feature key, migration or
+frozen contract was added.
+
+The sentences of the sections on T11D and T11E (and of "Fleet, alerts and isolation procedures") that call
+the screens of their procedures deferred are from before this track: the screens are the ones below.
+
+**Pages of the staff console** (`apps/admin`). The pages under `/alerts`, `/upgrades/waves`,
+`/upgrades/change-sets` and `/catalogue`, the figures above the customer list and the two tabs of a customer
+are chunks of their own; the customer list and the customer's page around them are in the first load. The
+server refuses whatever the role may not do.
+
+| Address | Screen | Sees | Does |
+| --- | --- | --- | --- |
+| `/alerts?state=&severity=&id=` | alerts, the isolation check, closing a payment alert with a note | `fleet.read` | `alerts.manage` |
+| `/tenants` | health and figures above and in the customer list | `tenants.read`, `fleet.read` | |
+| `/tenants/$tenantId?tab=health&days=30\|90` | health of a customer | `fleet.read`, `jobs.read` | |
+| `/tenants/$tenantId?tab=restore&run=` | restore one customer to a past moment | `tenants.read` | `tenants.restore`; the switch: `plans.write` |
+| `/upgrades/waves` | upgrades in waves: list, create | `upgrades.run` | `upgrades.run` |
+| `/upgrades/waves/$rolloutId` | report, control, progress, taking back | `upgrades.run` | `upgrades.run` |
+| `/upgrades/change-sets`, `/upgrades/change-sets/$changeSetId` | change sets | `templates.read` | `templates.write`; the link to new waves: `upgrades.run` |
+| `/catalogue?part=` | the catalogue of businesses | `advertising.read` | `advertising.manage` |
+
+- **Where they are wired.** Routes: `views/care/routes.tsx` (`careRoutes`, one line in `router.tsx`); menu:
+  `views/care/nav.ts` (`careNav`, filtered by permission in `shell.tsx`; new entries of pages for looking
+  after customers go there, "Personal changes" of TUP5 stands there too); tabs of a customer:
+  `views/care/tenant-tabs.tsx`; tabs of "Upgrades": `views/care/upgrade-tabs.tsx`. The open tab of a customer
+  is `?tab=`, so a long restore survives a reload.
+- **Container and view.** A page is a container (`page.tsx` or `tab.tsx`: queries, changes, address) and a
+  view (`*-view.tsx`) that gets data, callbacks and link targets by props and imports neither the staff API
+  nor the router, the query library or oRPC. A link in a view is an `<a href>` with `onNavigate(href)`.
+  `node autobuild/archive/TUI19/steps/tui19-checks.mjs views <folder>` checks it. This is what TUI22 turns into blocks.
+- **Before a change is sent** each asks whether the same person is still signed in (`useSameStaff` of
+  `views/same-staff.ts`).
+- **Parts of `@erp/blocks-staff`** (props only, no fetching; not registered block types, because a block
+  type reads data through hooks and the console has none yet): `@erp/blocks-staff/progress`
+  (`PhaseProgress`: what the server reported, no percentage, no estimate), `/parts` (`HealthBadge`,
+  `FigureStrip`), `/chart` (`MetricChart`). The main entry exports none of them, so each comes with the
+  page that uses it; only `HealthBadge` is in the console's first load, because the customer list draws it. `MetricChart` draws like the private `Chart` of `views/tenants/usage.tsx`.
+- **Reading again.** Alerts every 60 s; an open upgrade in waves every 5 s; an open restore run every 3 s.
+- **Restore switched off.** `tenantRestore.get`, `list` and `cancel` then answer `feature_off`; the tab says
+  so and, for a reader with `audit.read`, shows the last entry of each run from the customer's audit log.
+- **What the restore tab asks before a start.** `views/care/restore/report-read.ts` reads the run's report
+  (the contract hands it on as it is) and holds the two rules by which the server asks, each named with its
+  place there: `accessToReview` (`packages/server-admin/src/restore/review.ts`) and `deletedChoice`
+  (`deleted.ts`). Deleted records and comments: they stay (`keepDeleted: 'all'`) or come back
+  (`confirmDeleted: true`); nothing is chosen beforehand and nothing is sent without an answer. Files taken off
+  a record come back whatever is chosen and have a tick of their own (`confirmDeleted: true`). The tick for
+  access (`confirmAccessChanges`) is there only when the server asks for it. Single records by their ids are
+  the command's (`--keep-deleted <ids>`). `refusal.ts` has the words of a refused preview or start; a code
+  without words is shown with its code. `apps/admin/test/tenant-restore-start.test.tsx` reads the refusal codes,
+  the parts of the report and both rules from the server's files: a change there turns it red.
+
+**The staff workspace app.** `@erp/client/app` exports `mountClientApp({ root, register?, kind? })`, once
+per page: `register` adds block types to the app's one registry before the first render; `kind: 'workspace'`
+registers no service worker and adds one sentence to the sign-in page. `apps/client/src/main.tsx` and
+`apps/workspace/src/main.tsx` call it. `@erp/blocks-staff/workspace` exports `registerWorkspaceBlocks`
+(block `staffws.note`, feature `staff`; the console registers it too, so staff can edit those pages there).
+`apps/workspace` holds `src/{main.tsx,index.ts,marker.ts}`, the client's build taken from
+`apps/client/vite.config.ts` (no manifest, no service worker) and `server/{index,hosted}.ts`: the client's
+API with the option `workspace`. Without both names a hosted function answers 503 on every path and the
+local server does not start. Locally: `pnpm dev:workspace` (`work.localhost:5175`, API 3005).
+
+**What each bundle may contain.** `pnpm check:markers` builds both apps: no `STAFF_ONLY::` marker in either,
+no `STAFF_WORKSPACE::` marker in `apps/client/dist`, both `STAFF_WORKSPACE::` markers (of the blocks and of
+the app) in `apps/workspace/dist`, and nothing but its three files in `apps/workspace/src`.
+`check:deploy-build` fails when the workspace's server function holds a file of one of the four staff
+packages. The import rules hold the border: `packages/blocks-staff/src/workspace` imports nothing else of
+`blocks-staff`, and `apps/workspace` reaches `@erp/server` and `@erp/db` from `server/` only.
+
+**What the browser suites read** (`e2e/a11y/staff-care.spec.ts`, `e2e/a11y/workspace.spec.ts`). Of the 14
+named states only `workspace-note` and `workspace-sign-in` are read in all four combinations of size and
+language; `alerts`, `change-sets`, `change-set`, `waves`, `waves-new`, `wave`, `tenants`, `health`,
+`restore`, `restore-start`, `restore-run` and `catalogue` in two (desktop in English, phone in `ar-XB`).
+`alerts-close` and `wave-take-back` are read by the full run only. `CARE_FULL=1` reads all.
 
 ## The fleet tick, health and alerts (track T11D)
 
