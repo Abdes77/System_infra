@@ -15,6 +15,7 @@ import { markOf } from './known.ts';
 import { addIssues, type RowPlace, setRefused } from './settle.ts';
 import {
   change,
+  endingOf,
   IntakeConflictError,
   LOAD_JOB,
   type RunAtWork,
@@ -32,9 +33,9 @@ const PLACE = 'place';
 export const placeOf = (cursor: JsonObject): LoadPlace | null =>
   (cursor[PLACE] as LoadPlace | undefined) ?? null;
 
-/** The member that says that the load waited for an import of an earlier run. */
-const WAITED = 'waited';
-export const hasWaited = (cursor: JsonObject): boolean => cursor[WAITED] === true;
+/** The member that says that rows of an earlier run had no end yet when the load began. */
+const EARLIER = 'earlier';
+export const foundEarlier = (cursor: JsonObject): boolean => cursor[EARLIER] === true;
 
 interface Step {
   object: PlanObject;
@@ -114,7 +115,8 @@ export class Overtaken extends Error {
 
 /**
  * Locks project and run, and throws `Overtaken` unless the batch and the cursor are those the turn
- * read. The cursor holds the end that was decided (`ENDING`): from then on nothing is handed over.
+ * read. The cursor holds the end that was decided (`ENDING`): from then on nothing is handed over, also
+ * by a turn that read it there.
  */
 async function lockAsRead(
   tx: TenantWriteTx,
@@ -129,18 +131,18 @@ async function lockAsRead(
     [tx.tenantId, run.id, JSON.stringify(cursor), batchImportId],
   );
   if (!now) throw new IntakeConflictError('run_ended');
-  if (!now.same) throw new Overtaken();
+  if (!now.same || endingOf(cursor) !== null) throw new Overtaken();
 }
 
-/** Keeps in the cursor that the load waits for an import of an earlier run. */
-export async function rememberWait(ctx: JobContext, at: RunAtWork): Promise<void> {
+/** Keeps in the cursor that rows of an earlier run have to be settled, before any of them is. */
+export async function rememberEarlier(ctx: JobContext, at: RunAtWork): Promise<void> {
   const ids = { projectId: at.run.projectId, runId: at.run.id };
   await commitInSlice(ctx, {
-    ...change(ctx.actor, 'run.wait', 'run', ids.runId),
+    ...change(ctx.actor, 'run.earlier', 'run', ids.runId),
     authorize: async () => {},
     apply: async (tx) => {
       await lockAsRead(tx, at);
-      await saveCursor(tx, { ...ids, cursor: { ...at.cursor, [WAITED]: true } });
+      await saveCursor(tx, { ...ids, cursor: { ...at.cursor, [EARLIER]: true } });
     },
     audit: () => ids,
     events: () => [runChanged(ids.projectId, ids.runId, 'running')],

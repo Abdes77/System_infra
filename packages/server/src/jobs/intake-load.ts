@@ -22,13 +22,13 @@ import { knownOf } from '../intake/known.ts';
 import {
   atPlace,
   commitTurn,
-  hasWaited,
+  foundEarlier,
   isWritten,
   loadWith,
   nextBatch,
   Overtaken,
   placeOf,
-  rememberWait,
+  rememberEarlier,
 } from '../intake/load.ts';
 import { endOfImport, finishLoad, LOAD_WAIT_SECONDS } from '../intake/load-end.ts';
 import {
@@ -39,7 +39,7 @@ import {
   verifyCursorOf,
   verifySlice,
 } from '../intake/report.ts';
-import { settleEarlier, settleImport } from '../intake/settle.ts';
+import { hasEarlier, settleEarlier, settleImport } from '../intake/settle.ts';
 import {
   endingOf,
   LOAD_JOB,
@@ -175,13 +175,14 @@ async function turn(
     const settled = await settleBatch(ctx, at, batchImportId);
     if (settled) return settled.answer;
   } else if (placeOf(cursor) === null) {
+    // Kept before the first row gets its end: whoever settles them, a turn that is cut off or the
+    // sweep, the next turn finds nothing left to settle and must not go on for that.
+    const isKept = foundEarlier(cursor);
+    const isBehind = isKept || (await hasEarlier(ctx.db, at.project.id));
+    if (isBehind && !isKept) await rememberEarlier(ctx, at);
     const earlier = await settleEarlier(ctx.db, ctx.actor, at.project.id, { clock, sliceMs });
-    if (earlier === 'wait') {
-      if (!hasWaited(cursor)) await rememberWait(ctx, at);
-      return LATER;
-    }
-    // After a wait the rows were settled, by this call, by the one before or by the sweep.
-    if (earlier === 'settled' || hasWaited(cursor)) return endLoad(ctx, at, failed('outdated'));
+    if (earlier === 'wait') return LATER;
+    if (isBehind || earlier === 'settled') return endLoad(ctx, at, failed('outdated'));
   }
 
   const writeWith = await ctx.db.read((tx) => loadWith(tx, at.run.id, cursor));

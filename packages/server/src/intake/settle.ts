@@ -875,6 +875,10 @@ const endedUnsettled = (db: TenantDb, projectId: string): Promise<{ id: string }
     ),
   );
 
+/** Whether `settleEarlier` has something to do, now or later. */
+export const hasEarlier = async (db: TenantDb, projectId: string): Promise<boolean> =>
+  UUID.test(projectId) && (await endedUnsettled(db, projectId)).length > 0;
+
 /**
  * Settles the runs of the project that ended before, for a preview or a load that begins: what they
  * wrote must have its link, or it would be created a second time. `wait`: some rows cannot be settled
@@ -882,7 +886,8 @@ const endedUnsettled = (db: TenantDb, projectId: string): Promise<{ id: string }
  * seconds. `settled`: rows got their end in this call. `none`: there was nothing to do.
  *
  * A caller that decided on something before it (a load, by its preview) takes whatever follows a
- * `wait` for `settled`: that call, or the sweep, may have settled the rows meanwhile.
+ * `wait` for `settled`: that call, or the sweep, may have settled the rows meanwhile. So may a call
+ * that was cut off: such a caller asks `hasEarlier` first and keeps the answer.
  *
  * The links get no hash and no owner, so the next import writes these records once more. A run may
  * have ended days ago: what a hash would be made of today (rights, members, options of a field) need

@@ -19,6 +19,7 @@ import { addOrganizationMember, removeOrganizationMember } from '../../src/auth/
 import { accessFor } from '../../src/context.ts';
 import { cancelImport } from '../../src/imports/start.ts';
 import { registerServerJobs } from '../../src/index.ts';
+import { commitTurn, Overtaken } from '../../src/intake/load.ts';
 import { finishLoad } from '../../src/intake/load-end.ts';
 import { startLoad as start } from '../../src/intake/load-start.ts';
 import { VERIFY } from '../../src/intake/report.ts';
@@ -879,6 +880,22 @@ describe('a turn', () => {
     await expectNoLater(load, 'stalled');
   }, 60_000);
 
+  it('commits nothing of a turn that has read the end that was decided', async () => {
+    const load = await betweenBatches();
+    const ctx = contextOf(LOAD_JOB, ws.db, { runId: load.runId });
+    const at = async () => {
+      const found = await runAtWork(ws.db, load.runId, 'load');
+      if (!found) throw new Error('no run');
+      return found;
+    };
+    await finishLoad(ctx, await at(), { state: 'failed', code: 'stalled' });
+    const before = await runOf(load.runId);
+    expect(before.cursor[ENDING]).toEqual({ state: 'failed', code: 'stalled' });
+    const more = { phase: 'write', members: { place: { step: 1, after: 0 } } } as const;
+    await expect(commitTurn(ctx, await at(), more)).rejects.toBeInstanceOf(Overtaken);
+    expect(await runOf(load.runId)).toEqual(before);
+  }, 60_000);
+
   it('hands nothing over once its person cancelled it while it prepared, and tells nobody', async () => {
     const load = await betweenBatches();
     commits.before = {
@@ -899,6 +916,25 @@ describe('a turn', () => {
     expect(answers.filter((answer) => answer === undefined).length).toBeGreaterThan(0);
     await toEnd(load);
     await expectTwo(load);
+  }, 60_000);
+
+  it('is overtaken by one that handed the same rows over again, where only the batch differs', async () => {
+    const load = await begun({ firms: TWO.firms as string[][] });
+    await turn(load);
+    const { importId, cursor } = await runOf(load.runId);
+    // Gone before it wrote a row: all of them go again, and the load stands where it stood.
+    await sql(ws, 'delete from tenant.imports where tenant_id = $1::uuid and id = $2::uuid', [
+      importId,
+    ]);
+    commits.before = { action: 'intake.run.batch', run: () => turn(load) };
+    expect(await turn(load)).toEqual({ again: { afterSeconds: 0 } });
+    const now = await runOf(load.runId);
+    expect(now.cursor).toEqual(cursor);
+    expect(now.importId).not.toBe(importId);
+    await toEnd(load);
+    expect(await namesOf(load)).toEqual(['Firm one', 'Firm two']);
+    await expectOnce(load);
+    expect(await importsOf(load)).toHaveLength(1);
   }, 60_000);
 
   it('ends without sums rather than fill the cursor, where its end has to fit', async () => {
@@ -1127,8 +1163,7 @@ describe('every end leaves what a new preview goes on from', () => {
 
 describe('beside others', () => {
   /** A load whose preview knows nothing of what an ended run handed over: its import still waits. */
-  async function overAnOlderOne(): Promise<{ old: Load; load: Load }> {
-    const of = await project(TWO);
+  async function behindAnOlderOne(of: Project): Promise<{ old: Load; load: Load }> {
     const previewRunId = await previewed(of);
     const old = await startOf(of, previewRunId);
     await turn(old);
@@ -1144,7 +1179,11 @@ describe('beside others', () => {
         where tenant_id = $1::uuid and id = $2::uuid`,
       [of.projectId, previewRunId],
     );
-    const load = await startOf(of, previewRunId);
+    return { old, load: await startOf(of, previewRunId) };
+  }
+  /** The same, and the load has waited. */
+  async function overAnOlderOne(): Promise<{ old: Load; load: Load }> {
+    const { old, load } = await behindAnOlderOne(await project(TWO));
     expect(await turn(load)).toEqual({ again: { afterSeconds: 10 } });
     expect((await runOf(load.runId)).cursor).toMatchObject({ mark: { options: {} } });
     expect(await turn(load), 'as long as it takes').toEqual({ again: { afterSeconds: 10 } });
@@ -1166,6 +1205,26 @@ describe('beside others', () => {
     },
     60_000,
   );
+
+  it('is `outdated` also when the turn that settled an older import stopped before the end', async () => {
+    const first = await begun(TWO);
+    await toEnd(first);
+    // Updates: nothing but what the load has kept says that they were decided without the older run.
+    const people = TWO.people?.map(([id, name, , ...more]) => [id, name, '9', ...more]);
+    await stage(first, { ...TWO, people } as Sheets);
+    const { old, load } = await behindAnOlderOne(first);
+    await write(old);
+    commits.refuse = 'intake.run.stop';
+    await expect(turn(load)).rejects.toThrow('refused');
+    commits.refuse = null;
+    expect((await ledgerOf(ws.db, old.runId)).map(({ state }) => state)).toEqual([
+      'written',
+      'written',
+    ]);
+    await toEnd(load);
+    expect(await endOf(load)).toEqual(['failed', 'outdated']);
+    expect(await importsOf(load)).toEqual([]);
+  }, 60_000);
 
   it('an ordinary import moves no run', async () => {
     const load = await begun(TWO);
