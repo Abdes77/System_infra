@@ -5,7 +5,7 @@
 // places it (`placedType`), so a write asks them inside its transaction.
 import { FIELD_TYPES, type FieldDef, type RecordTypeDef, type ValuesPatch } from '../contract.ts';
 import { isLongText } from '../sql/field-sql.ts';
-import { placedType } from './placement.ts';
+import { isFilling, movedPlacement, placedType } from './placement.ts';
 
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
 const CASTS: Readonly<Record<string, string>> = {
@@ -36,7 +36,11 @@ export interface ColumnPart {
 /** A values patch by the places it goes to. */
 export interface RowValues {
   columns: ColumnPart[];
-  /** What lives in `jsonColumn`; a `null` clears a key. */
+  /**
+   * What lives in `jsonColumn`; a `null` clears a key. On a moved type every field with a column is in
+   * here too: its value while the column is `filling`, `null` once it is `live`, so that no write
+   * leaves an older value of it in `extra`. A new row takes `newRowValues`.
+   */
   json: Record<string, unknown>;
   jsonColumn: 'data' | 'extra';
   /** Split layout: the long-text values, which go to `data_long`. */
@@ -86,10 +90,13 @@ export function rowValues(
   const json: Record<string, unknown> = {};
   const long: Record<string, unknown> = {};
   const cleared: string[] = [];
+  const moved = movedPlacement(configured.id) !== undefined;
   const fields = new Map(type.fields.map((f) => [f.id, f]));
   for (const [id, value] of Object.entries(patch)) {
     const field = fieldById(fields, type, id);
     const column = columnIn(type, field);
+    // The second place of a value of a moved type, for every write of the store (records.md §1.10).
+    if (moved && column !== null) json[id] = isFilling(field) ? value : null;
     if (split && isLongText(type, field)) {
       if (value === null) cleared.push(id);
       else long[id] = value;
@@ -115,6 +122,24 @@ export function rowValues(
     }
   }
   return { columns, json, jsonColumn: type.storage === 'json' ? 'data' : 'extra', long, cleared };
+}
+
+/**
+ * `rowValues` for a row that is inserted: there is no older value in `extra` to take away, and a
+ * `null` would stay there as a key.
+ */
+export function newRowValues(
+  configured: RecordTypeDef,
+  values: ValuesPatch,
+  split: boolean,
+): RowValues {
+  const row = rowValues(configured, values, split);
+  if (movedPlacement(configured.id)) {
+    for (const field of placedType(configured).fields) {
+      if (field.column !== undefined && row.json[field.id] === null) delete row.json[field.id];
+    }
+  }
+  return row;
 }
 
 /** `SET` items `<column> = $n::<cast>`; the values are pushed onto `params` in the same order. */

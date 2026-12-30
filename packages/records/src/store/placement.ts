@@ -46,6 +46,16 @@ export function movedPlacements(): Map<string, MovedPlacement> {
 }
 
 /**
+ * Marks a placed field whose column is `filling`: not every record has its value there yet, the others
+ * have it in `extra`. A symbol, so no configuration can carry it.
+ */
+const FILLING = Symbol('filling');
+
+/** True for a field of a placed type that is written to its column and to `extra` alike. */
+export const isFilling = (field: FieldDef): boolean =>
+  (field as FieldDef & { [FILLING]?: true })[FILLING] === true;
+
+/**
  * The placed types already built. By placement first: that object is made for one tenant, type and
  * `rev` and never changes, so a new revision and another tenant never find an older answer. Then by
  * the type it was asked for: the type of a schema, or the one a reader sees, without hidden fields.
@@ -55,9 +65,9 @@ const built = new WeakMap<TypePlacement, WeakMap<RecordTypeDef, RecordTypeDef>>(
 /**
  * The type as its records are stored for the running tenant transaction. A `json` type whose
  * placement is `moved` or `reverting` is a `table` type here: its table is the generated one, each
- * field with a `live` column has that column, and every other field is in `extra`. In every other
- * case, and outside a tenant transaction, it is the very object given. Asking again with the answer
- * gives the answer.
+ * field with a `live` column has that column, one whose column is `filling` has it too and is marked
+ * (`isFilling`), and every other field is in `extra`. In every other case, and outside a tenant
+ * transaction, it is the very object given. Asking again with the answer gives the answer.
  */
 export function placedType(type: RecordTypeDef): RecordTypeDef {
   if (type.storage !== 'json') return type;
@@ -73,8 +83,10 @@ export function placedType(type: RecordTypeDef): RecordTypeDef {
   if (!placed) {
     const fields = type.fields.map((field): FieldDef => {
       const row = Object.hasOwn(columns, field.id) ? columns[field.id] : undefined;
-      // A column that is `added` or `filling` does not hold every value yet.
-      return row?.state === 'live' ? { ...field, column: row.column } : field;
+      if (row?.state === 'live') return { ...field, column: row.column };
+      if (row?.state !== 'filling') return field;
+      const filling = { ...field, column: row.column, [FILLING]: true };
+      return filling;
     });
     placed = { ...type, storage: 'table', table, fields };
     byType.set(type, placed);

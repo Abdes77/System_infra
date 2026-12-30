@@ -3,13 +3,14 @@ import { currentTenantStorage } from '@erp/db';
 import {
   ExprError,
   FIELD_TYPES,
+  type FieldDef,
   type FieldRef,
   type FieldSql,
   type RecordTypeDef,
   SYSTEM_FIELDS,
   type SystemFieldName,
 } from '../contract.ts';
-import { placedType } from '../store/placement.ts';
+import { isFilling, placedType } from '../store/placement.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
@@ -40,9 +41,25 @@ function splitTransaction(): boolean {
   }
 }
 
+/** SQL of the column of a field that names one, whatever `extra` holds of the field. */
+export function columnSql(field: FieldDef, column: string): FieldSql {
+  if (!UUID.test(field.id)) throw new ExprError('unknown_field', 'unknown field');
+  if (!IDENT.test(column)) throw new ExprError('unknown_field', 'invalid column name');
+  if (FIELD_TYPES[field.type].kind === 'money') {
+    return {
+      type: field.type,
+      sql: `r."${column}"`,
+      currencySql: `r."${column}_currency"`,
+      field,
+    };
+  }
+  return { type: field.type, sql: `r."${column}"`, field };
+}
+
 /**
  * SQL over the row alias `r` for a custom field or a system field of the type, as the running tenant
- * transaction places the type (`placedType`).
+ * transaction places the type (`placedType`). A field whose column is `filling` is its column, or
+ * `extra` while the column is empty: every write clears both, so a cleared value stays cleared.
  */
 export function fieldSql(configured: RecordTypeDef, ref: FieldRef): FieldSql {
   const type = placedType(configured);
@@ -53,20 +70,23 @@ export function fieldSql(configured: RecordTypeDef, ref: FieldRef): FieldSql {
   }
   const field = type.fields.find((f) => f.id === ref);
   if (!field || !UUID.test(field.id)) throw new ExprError('unknown_field', 'unknown field');
-  const kind = FIELD_TYPES[field.type].kind;
   const column = type.storage === 'table' ? field.column : undefined;
-  if (column !== undefined) {
-    if (!IDENT.test(column)) throw new ExprError('unknown_field', 'invalid column name');
-    if (kind === 'money') {
-      return {
-        type: field.type,
-        sql: `r."${column}"`,
-        currencySql: `r."${column}_currency"`,
-        field,
-      };
-    }
-    return { type: field.type, sql: `r."${column}"`, field };
-  }
+  if (column === undefined) return jsonSql(type, field);
+  const own = columnSql(field, column);
+  if (!isFilling(field)) return own;
+  const extra = jsonSql(type, field);
+  return {
+    ...own,
+    sql: `coalesce(${own.sql}, ${extra.sql})`,
+    ...(own.currencySql
+      ? { currencySql: `coalesce(${own.currencySql}, ${extra.currencySql})` }
+      : {}),
+  };
+}
+
+/** SQL of a field of the placed type `type` in `data` or `extra`. */
+function jsonSql(type: RecordTypeDef, field: FieldDef): FieldSql {
+  const kind = FIELD_TYPES[field.type].kind;
   const data = type.storage === 'table' ? 'r.extra' : 'r.data';
   switch (kind) {
     case 'text':

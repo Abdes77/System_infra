@@ -72,7 +72,9 @@ describe('progressOf', () => {
       emptying: 'yes',
       cleanCursor: 0,
       strip: 'a',
+      stripping: { fields: ['a'] },
       fillCursor: false,
+      filled: 'a',
       unfit: [],
       configVersion: '3',
       answered: { confirmedAt: 1, cancelAt: 'no', retryAt: null },
@@ -81,8 +83,17 @@ describe('progressOf', () => {
     };
     expect(progressOf(damaged)).toStrictEqual(DEFAULTS);
     expect(
-      progressOf({ strip: ['a', 1], unfit: { a: { recordId: 'r', at: AT }, b: { at: AT }, c: 1 } }),
-    ).toEqual({ ...DEFAULTS, strip: ['a'], unfit: { a: { recordId: 'r', at: AT } } });
+      progressOf({
+        strip: ['a', 1],
+        filled: [2, 'b'],
+        unfit: { a: { recordId: 'r', at: AT }, b: { at: AT }, c: 1 },
+      }),
+    ).toEqual({
+      ...DEFAULTS,
+      strip: ['a'],
+      filled: ['b'],
+      unfit: { a: { recordId: 'r', at: AT } },
+    });
   });
 
   it('keeps every member of the right kind', () => {
@@ -110,7 +121,9 @@ describe('progressOf', () => {
       emptying: false,
       cleanCursor: 'd',
       strip: ['f'],
+      stripping: { fields: ['f'], cursor: 's' },
       fillCursor: 'g',
+      filled: ['h'],
       unfit: { f: { recordId: 'r', at: AT } },
       configVersion: 4,
       answered: { confirmedAt: AT, cancelAt: AT, retryAt: AT },

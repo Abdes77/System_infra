@@ -37,6 +37,7 @@ import {
   seedPlanned,
   underGeneratedLock,
 } from '../../../db/test/generated/support.ts';
+import { formulaHash, plansOf } from '../../src/formula/server.ts';
 import {
   type AccessPolicy,
   type AccessRule,
@@ -569,3 +570,23 @@ export async function fillIndex(db: TenantDb, schema: SchemaView): Promise<void>
   );
   if (!done.done) throw new Error('the index is not filled');
 }
+
+/** Marks the computed fields of a type as calculated with their formulas of now. */
+export const setComputedReady = (
+  db: TenantDb,
+  type: RecordTypeDef,
+  keys: readonly string[],
+  schema: SchemaView = { types: [type] },
+): Promise<unknown> =>
+  asMigrator(db, async (c) => {
+    for (const key of keys) {
+      const id = fid(type, key);
+      await c.query(
+        `insert into tenant.computed_fields (tenant_id, field_id, type_id, formula_hash, state)
+         values ($1::uuid, $2::uuid, $3::uuid, $4, 'ready')
+         on conflict (tenant_id, field_id)
+         do update set formula_hash = excluded.formula_hash, state = 'ready'`,
+        [db.tenantId, id, type.id, formulaHash(plansOf(schema), id)],
+      );
+    }
+  });

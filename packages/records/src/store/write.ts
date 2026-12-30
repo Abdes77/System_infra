@@ -71,7 +71,7 @@ import { mergePlan, needsHistory, sameValue } from './merge.ts';
 import { assignNumbers, dropNumbered, withoutNumberedRequired } from './numbering.ts';
 import { checkOrgUnitValues, fillDefaultOrgUnit } from './org-units.ts';
 import { placedType, refuseWhileMoving } from './placement.ts';
-import { columnSets, rowValues } from './row-values.ts';
+import { columnSets, newRowValues, rowValues } from './row-values.ts';
 import {
   checkParents,
   databaseRefusal,
@@ -138,7 +138,7 @@ export async function insertRows(
   };
   const time = at === null ? 'now()' : mark(at, 'timestamptz');
   const marks = rows.map(({ id, values }): Map<string, string> => {
-    const { columns, json, long, jsonColumn } = rowValues(type, values, split);
+    const { columns, json, long, jsonColumn } = newRowValues(type, values, split);
     const row = new Map([
       ['tenant_id', '$1::uuid'],
       ['id', id === first.id ? '$2::uuid' : mark(id, 'uuid')],

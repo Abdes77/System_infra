@@ -22,6 +22,7 @@ import {
   type TenantReadTx,
   type TenantWriteTx,
   TransactionTimeoutError,
+  type TypeTablePlan,
 } from '@erp/db';
 import {
   type ColumnKind,
@@ -31,7 +32,7 @@ import {
   type RecordTypeDef,
 } from '../contract.ts';
 import type { FillBudget } from '../index-fill.ts';
-import type { PlacementState } from './decide.ts';
+import type { ColumnState, PlacementState } from './decide.ts';
 import { type MoveProgress, progressOf } from './progress.ts';
 import { type MovePair, movePair } from './sql.ts';
 
@@ -95,6 +96,8 @@ export interface MoveWrite {
   /** The states the placement passes in this change, in order; the last one stays. */
   to?: readonly PlacementState[];
   progress?: MoveProgress;
+  /** The plan with the columns that were asked for. */
+  plan?: TypeTablePlan;
   /** Null clears it; absent leaves it. */
   lastError?: MoveError | null;
   /** Sets `copy_started_at`. */
@@ -197,6 +200,25 @@ export function liveColumns(tx: TenantReadTx, typeId: string): Promise<LiveColum
   );
 }
 
+export interface ColumnRow extends LiveColumn {
+  state: ColumnState;
+  indexState: 'none' | 'requested' | 'ready' | 'failed';
+  /** When the row last changed, ISO 8601. */
+  updatedAt: string;
+}
+
+/** Every column row of the type. */
+export function columnRows(tx: TenantReadTx, typeId: string): Promise<ColumnRow[]> {
+  return tx.query<ColumnRow & Record<string, unknown>>(
+    `select c.field_id::text as "fieldId", c.kind, c.state, c.index_state as "indexState",
+            to_char(c.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "updatedAt"
+       from tenant.record_type_columns c
+      where c.tenant_id = $1::uuid and c.type_id = $2::uuid
+      order by c.field_id`,
+    [tx.tenantId, typeId],
+  );
+}
+
 /** True when every column of the plan is among `live`; a plan that cannot be read is never whole. */
 export function planIsLive(plan: unknown, live: readonly LiveColumn[]): boolean {
   const have = new Set(live.map((c) => c.fieldId));
@@ -292,11 +314,13 @@ async function writePlacement(
     ...at,
     state: states.at(-1) ?? at.state,
     progress: write.progress ?? at.progress,
+    plan: write.plan ?? at.plan,
     lastError: write.lastError === undefined ? at.lastError : write.lastError,
     failedWindows: write.failedWindows ?? at.failedWindows,
   };
   const same =
     next.state === at.state &&
+    write.plan === undefined &&
     write.copyStarted === undefined &&
     write.ready === undefined &&
     write.switchStarted === undefined &&
@@ -330,7 +354,7 @@ async function writePlacement(
                                      else switch_started_at end,
             moved_at = case when $10::boolean then coalesce($7::timestamptz, now())
                             else moved_at end,
-            failed_windows = $11::int
+            failed_windows = $11::int, plan = coalesce($12::jsonb, plan)
       where tenant_id = $1::uuid and type_id = $2::uuid
       returning ${SWITCH_STARTED}`,
     [
@@ -344,6 +368,7 @@ async function writePlacement(
       write.switchStarted === true,
       write.moved === true,
       next.failedWindows,
+      write.plan ? JSON.stringify(write.plan) : null,
     ],
   );
   if (!written) throw new Error('writePlacement: the locked placement is gone');

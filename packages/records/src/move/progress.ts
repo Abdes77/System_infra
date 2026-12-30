@@ -48,7 +48,12 @@ export interface MoveProgress {
   cleanCursor?: string;
   /** Field ids whose key is still to be taken out of `extra`. */
   strip?: string[];
+  /** Those of `strip` the pass that is under way takes out, and the last record it passed. */
+  stripping?: { fields: string[]; cursor: string };
+  /** The last record the backfill passed; absent between two passes. */
   fillCursor?: string;
+  /** Field ids whose backfill has passed the last record and whose column only settles. */
+  filled?: string[];
   /** Keyed by field id. */
   unfit?: Record<string, UnfitValue>;
   configVersion?: number;
@@ -74,6 +79,16 @@ const sequence = (v: unknown): string | undefined =>
 /** The members of `v` that have a value. */
 function present<T extends object>(v: T): Partial<T> {
   return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)) as Partial<T>;
+}
+
+/** The texts of a list; undefined for anything else. */
+const texts = (v: unknown): string[] | undefined =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : undefined;
+
+function strippingOf(v: unknown): MoveProgress['stripping'] {
+  if (!isObject(v)) return undefined;
+  const [fields, cursor] = [texts(v.fields), text(v.cursor)];
+  return fields === undefined || cursor === undefined ? undefined : { fields, cursor };
 }
 
 function unfitOf(v: unknown): MoveProgress['unfit'] {
@@ -118,10 +133,10 @@ export function progressOf(json: unknown): MoveProgress {
       sliceAt: time(v.sliceAt),
       emptying: typeof v.emptying === 'boolean' ? v.emptying : undefined,
       cleanCursor: text(v.cleanCursor),
-      strip: Array.isArray(v.strip)
-        ? v.strip.filter((x): x is string => typeof x === 'string')
-        : undefined,
+      strip: texts(v.strip),
+      stripping: strippingOf(v.stripping),
       fillCursor: text(v.fillCursor),
+      filled: texts(v.filled),
       unfit: unfitOf(v.unfit),
       configVersion: count(v.configVersion),
       withdrawn: withdrawnOf(v.withdrawn),

@@ -29,7 +29,7 @@ import {
   type SchemaView,
   type Values,
 } from '../contract.ts';
-import { fieldSql, hasLongText } from '../sql/field-sql.ts';
+import { columnSql, fieldSql, hasLongText } from '../sql/field-sql.ts';
 import { overlayFilling } from './computed.ts';
 import { compileRule } from './condition.ts';
 import { placedType } from './placement.ts';
@@ -132,8 +132,9 @@ function valuesSql(type: RecordTypeDef): string {
   const parts = ['r.extra'];
   for (const field of type.fields) {
     if (!field.column) continue;
-    // fieldSql refuses a field id that is not a UUID, so the id is safe as a literal.
-    const f = fieldSql(type, field.id);
+    // columnSql refuses a field id that is not a UUID, so the id is safe as a literal. The column
+    // alone, also of a field that is `filling`: without a value there the key in `extra` stands.
+    const f = columnSql(field, field.column);
     parts.push(
       `case when ${f.sql} is null then '{}'::jsonb else jsonb_build_object('${field.id}', ${storedJson(f)}) end`,
     );

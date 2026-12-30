@@ -14,7 +14,7 @@ import type {
 import { indexTableOf, tableOf } from './store/get.ts';
 import { indexColumnOf, maintainIndex } from './store/index-entries.ts';
 import { movedPlacement } from './store/placement.ts';
-import { rowValues } from './store/row-values.ts';
+import { newRowValues } from './store/row-values.ts';
 
 const FIELDS: [key: string, type: FieldTypeKey, column?: string][] = [
   ['text', 'text', 'c_text'],
@@ -223,7 +223,7 @@ async function writeRawRows(
       ['deleted_at', 'timestamptz', deletedAt],
     ];
     // A long text goes to `data` with the rest, never to `data_long` (`split` false).
-    const placed = rowValues(type, row.values, false);
+    const placed = newRowValues(type, row.values, false);
     for (const c of placed.columns) cells.push([c.column, c.cast, c.value]);
     cells.push([placed.jsonColumn, 'jsonb', JSON.stringify(placed.json)]);
     const columns = cells.map(([column]) => column).join(', ');

@@ -63,9 +63,13 @@ export async function fieldsWithValues(
   const table = tableOf(type);
   const placed = placedType(type);
   // On a moved type a field with a `live` column has its value there, also when the configuration no
-  // longer knows the field; every other value is in `extra`.
+  // longer knows the field, and one with a `filling` column has it there or in `extra`; every other
+  // value is in `extra`.
   const columns = Object.entries(movedPlacement(type.id)?.columns ?? {})
-    .filter(([id, column]) => column.state === 'live' && fieldIds.includes(id))
+    .filter(
+      ([id, column]) =>
+        (column.state === 'live' || column.state === 'filling') && fieldIds.includes(id),
+    )
     .map(([id, { column }]) => ({ id, column }));
   const stores =
     placed.storage !== 'json'

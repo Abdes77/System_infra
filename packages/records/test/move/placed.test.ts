@@ -200,7 +200,8 @@ describe('placedType', () => {
           { column: col(type, 'long_text'), cast: 'text', value: 'long' },
           { column: col(type, 'text'), cast: 'text', value: null },
         ],
-        json: { [NOTE]: 'n' },
+        // A write takes the key of a field with a live column out of `extra` (TS10BS23).
+        json: { [NOTE]: 'n', [LONG.id]: null, [TEXT.id]: null },
         jsonColumn: 'extra',
         long: {},
         cleared: [],
@@ -718,6 +719,10 @@ describe('a moved type and the store', () => {
     // A column that is added or being filled does not hold every value yet: `extra` answers.
     for (const state of ['added', 'filling']) {
       await asMigrator(db, async (c) => {
+        // The phase makes the column before its row leaves `requested`.
+        await c.query(
+          `alter table tenant."${table}" add column if not exists ${col(type, 'loose')} text`,
+        );
         await c.query(
           'delete from tenant.record_type_columns where type_id = $1::uuid and field_id = $2::uuid',
           [type.id, fid(type, 'loose')],

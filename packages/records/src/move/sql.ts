@@ -146,20 +146,40 @@ function batchSql(tx: TenantReadTx, pair: MovePair, rows: Rows): string {
        ${rows(sideTable(pair, 'source'))}`;
 }
 
-/** The field columns of a row of `batch`, in the order of `fieldColumns`. */
-function castFields(pair: MovePair, guarded: boolean): string[] {
+/** Where the values of a row stand as JSON before they go into columns. */
+interface ValueSource {
+  /** The JSON of a row, keyed by field id. */
+  json: 'r.data' | 'r.extra';
+  /** The type whose `fieldSql` reads that JSON. */
+  type: RecordTypeDef;
+}
+/** The rows of `batch`: all values in `data`. */
+const sharedValues = (pair: MovePair): ValueSource => ({ json: 'r.data', type: pair.source });
+/** `extra` of the generated table alone: the type without a column, as `fieldSql` reads it there. */
+const extraValues = (pair: MovePair): ValueSource => ({
+  json: 'r.extra',
+  type: {
+    ...pair.target,
+    fields: pair.target.fields.map(({ column: _, ...field }): FieldDef => field),
+  },
+});
+
+/** The field columns of a row of `from`, in the order of `fieldColumns`. */
+function castFields(pair: MovePair, guarded: boolean, from = sharedValues(pair)): string[] {
   return placedFields(pair.target).flatMap((field) => {
-    const f = fieldSql(pair.source, field.id);
+    const f = fieldSql(from.type, field.id);
     const kind = FIELD_TYPES[f.type].kind;
     let sql = f.sql;
     if (guarded && kind !== 'text' && kind !== 'jsonb') {
       // `fieldSql` refuses a field id that is not a UUID, so the id is safe as a literal.
       const [raw, type] =
         kind === 'money'
-          ? [`r.data->'${field.id}'->>'amount'`, 'bigint']
-          : [`r.data->>'${field.id}'`, kind];
+          ? [`${from.json}->'${field.id}'->>'amount'`, 'bigint']
+          : [`${from.json}->>'${field.id}'`, kind];
       sql = `case when pg_input_is_valid(${raw}, '${type}') then ${f.sql} end`;
     }
+    // In `extra` a key may hold the JSON `null`, which is no value.
+    if (kind === 'jsonb' && from.json === 'r.extra') sql = `nullif(${sql}, 'null')`;
     return f.currencySql ? [sql, f.currencySql] : [sql];
   });
 }
@@ -186,13 +206,15 @@ function digestSql(tx: TenantReadTx, pair: MovePair, side: MoveSide, rows: Rows)
  */
 const rangeSql = (tx: TenantReadTx, pair: MovePair): string =>
   digestsSql(tx, pair, nextRows(3, 4), 'order by u.id limit $4::int');
-/** The same for every id after the cursor ($3) up to the last one ($4). */
+/** Every id after the cursor ($3) up to the last one ($4). */
+const UP_TO = `r.id > coalesce($3::uuid, '${NIL}'::uuid) and r.id <= $4::uuid`;
+/** The same as `rangeSql` for the ids of `UP_TO`. */
 const upToSql = (tx: TenantReadTx, pair: MovePair): string =>
   digestsSql(
     tx,
     pair,
     (table) => `from ${table} r where ${OF_TYPE}
-        and r.id > coalesce($3::uuid, '${NIL}'::uuid) and r.id <= $4::uuid`,
+        and ${UP_TO}`,
   );
 
 function digestsSql(tx: TenantReadTx, pair: MovePair, rows: Rows, end = ''): string {
@@ -341,6 +363,107 @@ async function unfitIn(
   const keys = placedFields(pair.target).map((f) => f.id);
   const params = [tx.tenantId, pair.source.id, keys, ...more];
   return (await tx.query<UnfitField & Record<string, unknown>>(text, params))[0] ?? null;
+}
+
+// ---------- `extra` to the columns of the same row ----------
+//
+// The backfill of fields added after the move. Here the target of the pair has a column for the fields
+// that are filled and for no other, and its source is not read. `r` is always the row of the generated
+// table itself, never a copy of it: a save that commits between the look and the update is then what
+// the update works on.
+
+/** The next ids of the type in its generated table after the cursor, soft-deleted ones too. */
+export async function nextIds(
+  tx: TenantReadTx,
+  pair: MovePair,
+  after: string | null,
+  limit: number,
+): Promise<string[]> {
+  const text = `select r.id::text as id ${nextRows(3, 4)(sideTable(pair, 'target'))}`;
+  return idsOf(await tx.query<{ id: string }>(text, [tx.tenantId, pair.target.id, after, limit]));
+}
+
+/**
+ * Sets the columns of the pair from `extra` where they differ, in the rows after the cursor up to `last`;
+ * how many rows. A row without the key keeps its column: a save may have put the value there alone.
+ * `version` and the times stay. By a range and not by a list of ids, as `emptyTarget` of copy.ts.
+ */
+export async function fillColumns(
+  tx: TenantWriteTx,
+  pair: MovePair,
+  after: string | null,
+  last: string,
+): Promise<number> {
+  const values = castFields(pair, true, extraValues(pair));
+  // One per column, so money has it twice; `fieldSql` has checked the ids as UUIDs.
+  const parts = placedFields(pair.target).flatMap((field) => {
+    const held = `r.extra ? '${field.id}'`;
+    return FIELD_TYPES[field.type].kind === 'money' ? [held, held] : [held];
+  });
+  const columns = fieldColumns(pair.target);
+  const sets = columns.map(
+    (c, i) => `${c} = case when ${parts[i]} then ${values[i]} else r.${c} end`,
+  );
+  const differs = columns.map((c, i) => `(${parts[i]} and r.${c} is distinct from ${values[i]})`);
+  const rows = await tx.query(
+    `update ${sideTable(pair, 'target')} r set ${sets.join(', ')}
+      where ${OF_TYPE} and ${UP_TO}
+        and (${differs.join(' or ')})
+     returning r.id`,
+    [tx.tenantId, pair.target.id, after, last],
+  );
+  return rows.length;
+}
+
+/**
+ * Each field of the pair with a value in `extra` that would not come back unchanged through its column
+ * (as `findUnfit` says it), with the first such record among `ids`.
+ */
+export function unfitExtra(
+  tx: TenantReadTx,
+  pair: MovePair,
+  ids: readonly string[],
+): Promise<UnfitField[]> {
+  const columns = fieldColumns(pair.target);
+  const row = [
+    ...pair.system.map((c) => `r.${quoted(c)}`),
+    ...castFields(pair, true, extraValues(pair)).map((sql, i) => `${sql} as ${columns[i]}`),
+    `'{}'::jsonb as extra`,
+    'r.extra as stored',
+  ];
+  const text = `with read as materialized (
+    select r.stored, r.id as row_id, ${rowColumns(pair.target)}
+      from (select ${row.join(', ')} ${rowsOfIds(idList(4))(sideTable(pair, 'target'))}) r
+  )
+  select distinct on (v.key) x.id as "recordId", v.key as "fieldId"
+    from read x cross join lateral jsonb_each(x.stored) v
+   where v.key = any($3::text[]) and v.value <> 'null'::jsonb
+     and (x.vals->v.key)::text is distinct from v.value::text
+   order by v.key, x.row_id`;
+  const keys = placedFields(pair.target).map((f) => f.id);
+  return tx.query<UnfitField & Record<string, unknown>>(text, [
+    tx.tenantId,
+    pair.target.id,
+    keys,
+    ids,
+  ]);
+}
+
+/** Takes the keys of `fieldIds` out of `extra` in the rows of such a range; how many had one. */
+export async function stripKeys(
+  tx: TenantWriteTx,
+  pair: MovePair,
+  fieldIds: readonly string[],
+  after: string | null,
+  last: string,
+): Promise<number> {
+  const rows = await tx.query(
+    `update ${sideTable(pair, 'target')} r set extra = r.extra - $5::text[]
+      where ${OF_TYPE} and ${UP_TO} and r.extra ?| $5::text[]
+     returning r.id`,
+    [tx.tenantId, pair.target.id, after, last, fieldIds],
+  );
+  return rows.length;
 }
 
 // ---------- comparing ----------

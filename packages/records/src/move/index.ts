@@ -15,6 +15,7 @@ export {
   type MoveOutcome,
   type MoveSlice,
 } from './engine.ts';
+export { fillSlice, requestFields, stripSlice } from './fields.ts';
 export {
   resetStaleWindow,
   runWindow,

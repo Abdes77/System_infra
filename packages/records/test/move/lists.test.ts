@@ -10,19 +10,21 @@ import type { TenantDb, TenantReadTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { generatedTableName } from '../../../db/src/generated/plan.ts';
-import { formulaHash, plansOf } from '../../src/formula/server.ts';
+import { movedPlatformRow } from '../../../db/test/generated/support.ts';
 import {
   type AccessPolicy,
   countLiveByType,
   ensureRecordIndexFields,
   fieldsWithValues,
   fillRecordIndex,
+  fillSlice,
   type ListQuery,
   planList,
   type RecordStore,
   type RecordTypeDef,
   recalcComputed,
   recordTables,
+  requestFields,
   type SchemaView,
   type Sort,
   suggestIndex,
@@ -39,13 +41,14 @@ import {
   resetIndexPlanLimits,
   setIndexPlanLimits,
 } from '../../src/store/index-plan.ts';
-import { insertRawRecord } from '../../src/testing.ts';
+import { insertRawRecord, insertRawRecords } from '../../src/testing.ts';
 import { write } from './sql-support.ts';
 import {
   asMigrator,
   cleanUpAfterAll,
   cmp,
   col,
+  contextOf,
   emptyShared,
   expr,
   fid,
@@ -55,7 +58,9 @@ import {
   newTenant,
   rawRows,
   rules,
+  runPhase,
   SHARED,
+  setComputedReady,
   setState,
   storeOf,
   vals,
@@ -217,25 +222,6 @@ const isIn = (field: string, values: readonly unknown[]) =>
   expr({ op: 'in', left: { field }, right: values.map((value) => ({ value })) });
 const and = (...args: unknown[]) => expr({ op: 'and', args });
 const by = (field: string, dir: 'asc' | 'desc'): Sort[] => [{ field, dir }];
-
-/** Marks the computed fields of a type as calculated with their formulas of now. */
-const setComputedReady = (
-  db: TenantDb,
-  type: RecordTypeDef,
-  keys: readonly string[],
-): Promise<unknown> =>
-  asMigrator(db, async (c) => {
-    for (const key of keys) {
-      const id = fid(type, key);
-      await c.query(
-        `insert into tenant.computed_fields (tenant_id, field_id, type_id, formula_hash, state)
-         values ($1::uuid, $2::uuid, $3::uuid, $4, 'ready')
-         on conflict (tenant_id, field_id)
-         do update set formula_hash = excluded.formula_hash, state = 'ready'`,
-        [db.tenantId, id, type.id, formulaHash(plansOf({ types: [type] }), id)],
-      );
-    }
-  });
 
 /** The live count of the type, as the job `records.counts` writes it. */
 const setLiveCount = (db: TenantDb, type: RecordTypeDef, n: number): Promise<unknown> =>
@@ -1369,6 +1355,44 @@ describe('the jobs of the shared tables', () => {
     const held = ['note', 'price', 'tags', 'aside', 'gone'].map((key) => fid(type, key)).sort();
     expect(await db.read((tx) => fieldsWithValues(tx, bare, asked))).toEqual(held);
     expect(await db.read((tx) => fieldsWithValues(tx, bare, [fid(type, 'never')]))).toEqual([]);
+  }, 60_000);
+
+  it('a field in filling is asked for in its column too, where a row may have its value alone', async () => {
+    const db = await newTenant();
+    const type = jsonType('asked', [
+      ['name', 'text'],
+      ['alone', 'text'],
+      ['aside', 'money'],
+      ['never', 'text'],
+    ]);
+    const added = ['alone', 'aside', 'never'];
+    const table = await moveType(db, type, { leaveOut: added.map((key) => fid(type, key)) });
+    await requestFields(contextOf(db, type), { types: [type] });
+    await movedPlatformRow(db.tenantId, type.id, 'moved');
+    expect((await runPhase(db)).failed).toEqual([]);
+    const ended = { remainingMs: () => 60_000, expired: () => asked++ > 0 };
+    let asked = 0;
+    await fillSlice(contextOf(db, type, { budget: ended }));
+    const [row] = await insertRawRecords(
+      db,
+      type.id,
+      [{ values: vals(type, { aside: { amount: 5, currency: 'EUR' } }) }],
+      { types: [type] },
+    );
+    await asMigrator(db, (c) =>
+      c.query(
+        `update tenant."${table}" r set ${col(type, 'alone')} = 'x' where r.tenant_id = $1::uuid and r.id = $2::uuid`,
+        [db.tenantId, row?.id],
+      ),
+    );
+    const held = await db.read((tx) =>
+      fieldsWithValues(
+        tx,
+        type,
+        added.map((key) => fid(type, key)),
+      ),
+    );
+    expect(held).toEqual([fid(type, 'alone'), fid(type, 'aside')].sort());
   }, 60_000);
 
   it('whether a record is untouched is asked of the own table, never of the row left behind', async () => {
