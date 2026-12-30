@@ -7,3 +7,17 @@ Why a check of the gates changed: order 1031 (last section of `origin/claude/fin
 - The old way (`Verify: exit 0` with the step's log) is unchanged, and so is every other check. TUI02S18's gate still names the local `pnpm verify`.
 - Section 8 of `autobuild/steps/TUI02-DESIGN.md` says the same to builder and reviewer.
 - To be read by the independent reviewer of the merge of main that follows.
+
+## Repairs after an independent review (30 December 2026)
+
+The review found ways to close a step without a proof. Changed in `autobuild/steps/tui02-checks.mjs`, with a test for each in `autobuild/steps/tui02-checks.test.mjs` (`node --test`, no database); each refusal it names was accepted by the script before:
+
+- **B1, the review's own changes.** The gate of the review compares every file outside `autobuild/`, untracked ones included, with the commit of the build's gate (`current.built` in `state.json`). Any difference, a missing commit, or a build that was judged on `Verify: GitHub` needs a proof, whatever the reports say. The build's report is read as it was committed. `report` answers only for the step under way.
+- **B2, an old local log.** No file time is read any more (`begunAfterCode` is gone). `run-verify <step>` runs `pnpm verify` on a commit and writes the commit and the state of the tree at start and end. The log counts only when both are the same clean commit and the working tree does not differ from it. This replaces "the old way is unchanged" above; a log made without `run-verify` no longer counts.
+- **B3, red until green.** Each failed run and each earlier attempt on the same code needs `Red before green: <run id> <job>: <cause>` in the report or review report, one line per red job (`verify` and `e2e` only repeat the others). Runs that a later push took off the branch count too. Cancelled runs are ignored.
+- **B4.** Every job is asked for by its exact name, `tests (1)` to `(8)` and `browser (1)` to `(3)`; the test compares the parts with `.github/workflows/ci.yml`.
+- **B5.** The green run stands on the plan's branch.
+- **B6.** The open briefs TUI02S07b to TUI02S19 ask for `Verify: GitHub` as section 8 does; TUI02S19 changes no code and keeps its own proof. The gate of TUI02S18 runs `report TUI02S18` in place of the whole `pnpm verify`: `github` cannot pass in the gate of a build, whose readings are committed only after it.
+- Section 8 of `autobuild/steps/TUI02-DESIGN.md` tells the session how to give the proof. TUI02S09 got one item more: units on answer and shared screens (`AnswerScreen.tsx`), found by the same review.
+
+Known and not repairable here: `ab.mjs` keeps a build without a gate after three failed tries of its review; the session then runs `github <step>` by hand (section 8).

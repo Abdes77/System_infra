@@ -2,7 +2,7 @@
 
 Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens. Rule 17, "Blocks first", holds too (section 9 of the design file).
 
-Track TUI02, plan `autobuild/plan.json`, spec `autobuild/SPEC.md`. First read `autobuild/steps/TUI02-DESIGN.md`, at least the sections named under "Read" (look, texts, rights, states, browser tests, how a step ends). Report: `autobuild/reports/TUI02S12b.md`, with the line `Verify: exit 0` after one full `pnpm verify` whose log the gate reads.
+Track TUI02, plan `autobuild/plan.json`, spec `autobuild/SPEC.md`. First read `autobuild/steps/TUI02-DESIGN.md`, at least the sections named under "Read" (look, texts, rights, states, browser tests, how a step ends). Report: `autobuild/reports/TUI02S12b.md`, with the line `Verify: GitHub` (section 8, "The full verify runs on GitHub").
 
 ## Outcome
 
@@ -41,7 +41,7 @@ A part of the existing general block `detail`, so every page with a record has i
 
 - `pnpm test packages/blocks packages/runtime apps/client/test packages/builder/test/preview` passes; the button is absent without the runtime member, in the builder's preview, in an answer of the assistant (and so on a shared screen, which `AnswerScreen` draws too) and in a printed page (a test each)
 - `pnpm test:e2e e2e/access-explain.spec.ts e2e/crm.spec.ts` passes with the picture; `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 2.7` pass (at most 347.55 kB). In the first load are only the member and hook in `hooks.ts`, the prop through `AppRuntime` and the condition in `shell.tsx`; the button is imported by the detail's component alone, which is loaded on demand
-- `Verify: exit 0` from one full run
+- `Verify: GitHub` stands alone on a line of the report (section 8)
 
 ## Out of scope
 
@@ -51,4 +51,4 @@ A part of the existing general block `detail`, so every page with a record has i
 
 Run independent suites at the same time in one command where they share no port, database or build output. Keep any measuring script you write near one minute unless a longer run is needed for a reliable reading. Never drop, shorten or skip a test or a check to save time, and never raise a limit. A command over ten minutes runs detached (section 8).
 Do not change: any frozen contract file (`packages/*/test/contract`, `docs/contracts`), `packages/ui`, migrations, `tools/checks`, the runners' configurations, the plan and the briefs. The shell's registry is in main: how a page gets its address and its entry stands in section 3 of the design file, and no route is written.
-Reviewer: changed nothing, run only what a doubt needs; changed files, run the tests they touch and one full verify (section 8, "For the reviewer").
+Reviewer: changed nothing, run only what a doubt needs; changed files, run the tests they touch and write `Verify: GitHub` (section 8, "For the reviewer").

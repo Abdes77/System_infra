@@ -15,7 +15,7 @@
     "Until then fable is not in models, so no retry, no third review and no rescue climbs to it. After it a third attempt of TUI02S17 to S19 could; that is accepted.",
     "Agents that refresh or replan run on opus at high (COORDINATION.md section 13).",
     "SHELL: settled on 29 December 2026. Main 5067f0a71, merged into the track that day (bf88ec572), has TUI01 part A with packages/server/src/shell/registry.ts. S11 to S14 add their pages as files of apps/client/src/screens/, S13 and S14 register their entries (registerShellEntries in procedures/signin.ts and procedures/audit.ts), and TUI02S15a proves all three pages on the real router. No pause before TUI02S15a, no autobuild/reports/TUI02-shell-moves.md, no moves for the closing merge.",
-    "GATES: no build step's gate runs the full pnpm verify (CHAIN_C.md, difference 8); tui02-checks report reads the log of the builder's run. The gate of TUI02S18 runs it, with 3,600 s for the gate; the suite's limit of 1,000 s in tools/accept/suites.json stays.",
+    "GATES: no build step's gate runs the full pnpm verify (CHAIN_C.md, difference 8); tui02-checks report asks for its proof, a complete green run on GitHub or the log of the session's run-verify on a commit of exactly this code (order 1031; section 8 of autobuild/steps/TUI02-DESIGN.md). TUI02S18 follows the same rule: its report says \"Verify: GitHub\", its build's gate passes on that and the gate of its review asks for the run, since a build is committed only after its gate and the local run takes about 8,700 s here. The suite's limit of 1,000 s in tools/accept/suites.json stays.",
     "SHELL SIZE: the merge base is 13d894911, which measures 344.85 kB (its autobuild/kpi.json says the same); that number is in MEASURED of tui02-checks.mjs. The track after the merge measures 345.63 kB, the allowances count from 344.85, the largest (3) ends at 347.85, and the limit of K6 is 350 kB: 2.15 kB are left for what main brings. Whenever main is merged again, before \"resume\": \"pnpm bundle:report\" in a clean worktree of the merged main commit (\"git merge-base HEAD origin/main\"); when it differs from K6 in that commit's kpi.json by more than 0.05 kB, add its full id with the measured kB to MEASURED, higher or lower, and one line with both numbers to docs/DECISIONS.md, in the commit of the merge. The allowances and the limit stay. Where main alone comes to more than 347 kB, the check takes 350 as the bound: tell the chain session at once, since the track cannot make main smaller.",
     "BLOCKS FIRST (rule 17, order 935): the choice per screen stands in section 9 of autobuild/steps/TUI02-DESIGN.md and in each brief; the gate asks each step with a coded screen for its line NOT FROM BLOCKS. When a merge of main brings TBLK2, TBLK4 or TBLK5 before TUI02S13 or TUI02S14 is issued, correct the brief first (part 60, section 11, rule R-B)."
   ],
@@ -3098,7 +3098,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs commands and writes their readings with all code protected, so sonnet at medium; the gate itself runs the full verify, both browser suites and K1, K2, K6, and an opus review checks what is claimed about requirements and unmet targets.",
+      "why": "Runs commands and writes their readings with all code protected, so sonnet at medium; the gate asks for the full verify on GitHub and itself runs both browser suites and K1, K2, K6, and an opus review checks what is claimed about requirements and unmet targets.",
       "depends_on": [
         "TUI02S17"
       ],
@@ -3120,10 +3120,7 @@
         "node autobuild/steps/tui02-checks.mjs lines TUI02S18 'Verify seconds:' 'Requirements:' 'Pictures:' 'Room:' 'Not met:' 'Deploy:' 'For the chain session:'",
         "node autobuild/steps/tui02-checks.mjs requirements TUI02S18",
         "node autobuild/steps/tui02-checks.mjs fable",
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm verify",
-          "timeout_s": 3600
-        },
+        "node autobuild/steps/tui02-checks.mjs report TUI02S18",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:e2e,test:a11y --strict",
           "timeout_s": 7200

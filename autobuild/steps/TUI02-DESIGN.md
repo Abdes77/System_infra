@@ -77,14 +77,24 @@ Phone: at 390 px no sideways scroll of the page, controls at least 36 px high; a
 
 ## 8. How a step ends
 
-The gate runs the step's checks, `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check`; it does not run the whole `pnpm verify` (TUI02S18's gate does). One full run per step is still required, see "The full verify" below.
+The gate runs the step's checks, `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check`; it does not run the whole `pnpm verify`. One full run per step is still required, see "The full verify" below.
 
 **A command over ten minutes** (`<name>`, `<command>`): start it detached, then wait for it. Never in the foreground: a killed call leaves servers and half a reading behind.
 
 1. `mkdir -p .tmp && rm -f .tmp/<name>.log && setsid nohup bash -c 's=$(date +%s); <command> > .tmp/<name>.log 2>&1; c=$?; echo "exit $c in $(( $(date +%s) - s )) s" >> .tmp/<name>.log' >/dev/null 2>&1 &`
 2. Until it prints `exit <code> in <n> s`: `for i in $(seq 1 8); do tail -n 1 .tmp/<name>.log | grep -qE '^exit [0-9]+ in [0-9]+ s$' && break; sleep 28; done; tail -n 1 .tmp/<name>.log`
 
-**The full verify runs on GitHub** (order 1031; it replaces every older sentence of a brief that asks you to run the whole `pnpm verify`). Do not start one. Run the tests of every package you touched, the step's browser specs, `pnpm typecheck`, `pnpm lint` and `pnpm check`; then write `Verify: GitHub`, alone on a line, into the report. Do not commit and do not push: the gate does. The session starts the run and reads it; the step closes only when every job is green on exactly its code (`node autobuild/steps/tui02-checks.mjs github`). When GitHub has no machine for 20 minutes the session runs `pnpm verify` here. Red is repaired by cause, by a fresh agent with the failing part of the log.
+**The full verify runs on GitHub** (order 1031; it replaces every older sentence of a brief that asks you to run the whole `pnpm verify`). Do not start one. Run the tests of every package you touched, the step's browser specs, `pnpm typecheck`, `pnpm lint` and `pnpm check`; then write `Verify: GitHub`, alone on a line, into the report. Do not commit and do not push: the gate does. The session starts the run and reads it; the step closes only when every job is green on exactly its code. Red is repaired by cause, by a fresh agent with the failing part of the log.
+
+**For the session: how the proof is given** (`tui02-checks.mjs`; "the code" is every file outside `autobuild/`, untracked ones included).
+
+- The build's gate passes on `Verify: GitHub`, commits, and writes that commit into `state.json` (`current.built`). The review's gate then asks for a proof of the code as it is; it asks for none only when the build was proven by a local run and nothing differs from `current.built`, commits of the session included. TUI02S18 follows the same rule.
+- **On GitHub.** The run stands on a commit of the plan's branch with exactly this code, with every job by name. Commit and push what the review changed, let it run, then `node autobuild/steps/tui02-checks.mjs github <step>`; start the gate only when that passes, since a gate that fails uses up a try. A run that is repeated until it is green proves nothing: for each red run and each earlier attempt on this code the session writes into the report, or into the review report while a review is judged, one line per red job, `Red before green: <run id> <job>: <cause>`, with the cause from the log. Cancelled runs need none.
+- **Here**, when GitHub has no machine for 20 minutes. The session (never the builder) commits, with a message that does not begin with the step's id, and starts:
+  `pg_ctlcluster 16 main start; mkdir -p .tmp; setsid nohup node autobuild/steps/tui02-checks.mjs run-verify <step> > .tmp/run-verify.out 2>&1 &`
+  It writes `.tmp/<step>-verify.log`: the commit and the state of the tree at the start, the output, both again at the end, and `exit <n> in <s> s`, the line to wait for (step 2 above; also after a refusal). It refuses a tree with uncommitted code. During the run nothing outside `autobuild/` is touched and nothing is committed in that worktree; it may be another worktree of the same commit, whose log is then copied here under the same name. Green: before the build's gate the session replaces `Verify: GitHub` in the report by `Verify: exit 0`; after it, it writes `Verify: exit 0`, alone on a line, into the review report.
+- Readings a gate's own check wrote outside `autobuild/` (`docs/acceptance/suites.json`, `docs/KPI_LOG.md`) count as code when that gate then fails: put them back, or commit and prove them, before the next try.
+- After three failed tries of a review `ab.mjs` keeps the build without another gate. Then run `github <step>` by hand before `next`: the step is not proven otherwise.
 
 The lines a `Done when` item names (`Browser seconds:`, `Seams repaired:` and the like) each begin a line of the report, with "none" when there is nothing to say. No brief of this track expects `STATUS: BLOCKED`: a fault outside your files goes under `Review items:` with its evidence, and TUI02S17 owns those files.
 

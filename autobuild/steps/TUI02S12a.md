@@ -2,7 +2,7 @@
 
 Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens. Rule 17, "Blocks first", holds too (section 9 of the design file).
 
-Track TUI02, plan `autobuild/plan.json`, spec `autobuild/SPEC.md`. First read `autobuild/steps/TUI02-DESIGN.md`, at least the sections named under "Read" (look, texts, rights, states, browser tests, how a step ends). Report: `autobuild/reports/TUI02S12a.md`, with the line `Verify: exit 0` after one full `pnpm verify` whose log the gate reads.
+Track TUI02, plan `autobuild/plan.json`, spec `autobuild/SPEC.md`. First read `autobuild/steps/TUI02-DESIGN.md`, at least the sections named under "Read" (look, texts, rights, states, browser tests, how a step ends). Report: `autobuild/reports/TUI02S12a.md`, with the line `Verify: GitHub` (section 8, "The full verify runs on GitHub").
 
 ## Outcome
 
@@ -38,7 +38,7 @@ A coded part of the coded page of TUI02S11. The block `list` reads records throu
 - `pnpm test apps/client/test` passes, with cases for `visible` true, false and null, no role, several roles, two pages, a member who left between two pages, a refused call, a hidden name of the record; no text holds a UUID
 - "Load more" answered `VALIDATION` `invalid_cursor` (path `cursor`): the page reads the list again from its first page, once, and shows no error; a second refusal in a row, or any other refusal, is shown as an error with "Try again". A case for each (order 644 of the board)
 - `pnpm test:e2e e2e/access-explain.spec.ts e2e/a11y/access.spec.ts` passes with the picture; `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 2.5` pass (the list is in the page's chunk: this step adds nothing to the first load)
-- `Verify: exit 0` from one full run
+- `Verify: GitHub` stands alone on a line of the report (section 8)
 
 ## Out of scope
 
@@ -48,4 +48,4 @@ A coded part of the coded page of TUI02S11. The block `list` reads records throu
 
 Run independent suites at the same time in one command where they share no port, database or build output. Keep any measuring script you write near one minute unless a longer run is needed for a reliable reading. Never drop, shorten or skip a test or a check to save time, and never raise a limit. A command over ten minutes runs detached (section 8).
 Do not change: any frozen contract file (`packages/*/test/contract`, `docs/contracts`), `packages/ui`, migrations, `tools/checks`, the runners' configurations, the plan and the briefs. The shell's registry is in main: how a page gets its address and its entry stands in section 3 of the design file, and no route is written.
-Reviewer: changed nothing, run only what a doubt needs; changed files, run the tests they touch and one full verify (section 8, "For the reviewer").
+Reviewer: changed nothing, run only what a doubt needs; changed files, run the tests they touch and write `Verify: GitHub` (section 8, "For the reviewer").

@@ -2,7 +2,7 @@
 
 Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens. Rule 17, "Blocks first", holds too (section 9 of the design file).
 
-Track TUI02, plan `autobuild/plan.json`, spec `autobuild/SPEC.md`. First read `autobuild/steps/TUI02-DESIGN.md`, at least the sections named under "Read" (look, texts, rights, states, browser tests, how a step ends). Report: `autobuild/reports/TUI02S08b.md`, with the line `Verify: exit 0` after one full `pnpm verify` whose log the gate reads.
+Track TUI02, plan `autobuild/plan.json`, spec `autobuild/SPEC.md`. First read `autobuild/steps/TUI02-DESIGN.md`, at least the sections named under "Read" (look, texts, rights, states, browser tests, how a step ends). Report: `autobuild/reports/TUI02S08b.md`, with the line `Verify: GitHub` (section 8, "The full verify runs on GitHub").
 
 ## Outcome
 
@@ -52,7 +52,7 @@ No new screen. Existing blocks and an existing coded page say more: `list` and t
 - cases: one role, several, a removed one, `last_admin`, an unknown code, a refusal emptied by the next success and kept by a reload; the same on rollback; the PDF with allow false, a condition that admits and one that does not, `opaque`, absent
 - `pnpm test:e2e e2e/access-rules.spec.ts e2e/a11y/access.spec.ts e2e/members.spec.ts e2e/builder-roles.spec.ts e2e/extras/pdf.spec.ts e2e/extras/csv.spec.ts` passes with the pictures
 - `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 1.5` pass: at most 345.74 kB, of which the track had used 0.96 kB before TUI02S07a. `OpenPageProvider.tsx` is in the first load, so it gets the check and the toast's key only; `refusals.ts` is in the builder's chunk, the members page and the list block are chunks of their own, and none of them is imported from a file the first load has
-- `Verify: exit 0` from one full run
+- `Verify: GitHub` stands alone on a line of the report (section 8)
 
 ## Out of scope
 
@@ -64,4 +64,4 @@ Run independent suites at the same time in one command where they share no port,
 Do not change: any frozen contract file (`packages/*/test/contract`, `docs/contracts`), `packages/ui`, migrations, `tools/checks`, the runners' configurations, the plan and the briefs. The shell's registry is in main: how a page gets its address and its entry stands in section 3 of the design file, and no route is written.
 No new dependency, workspace packages included: it changes the protected pnpm-lock.yaml and the whole attempt is lost.
 Tailwind classes used in packages/builder are built like those of every package the app draws with (`packages/ui/tailwind.ts`), and the stylesheet is part of the first load: use classes that exist where one does the job, and leave both `tailwind.ts` files alone.
-Reviewer: changed nothing, run only what a doubt needs; changed files, run the tests they touch and one full verify (section 8, "For the reviewer").
+Reviewer: changed nothing, run only what a doubt needs; changed files, run the tests they touch and write `Verify: GitHub` (section 8, "For the reviewer").

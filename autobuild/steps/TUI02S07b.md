@@ -2,7 +2,7 @@
 
 Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens. Rule 17, "Blocks first", holds too (section 9 of the design file).
 
-Track TUI02, plan `autobuild/plan.json`, spec `autobuild/SPEC.md`. First read `autobuild/steps/TUI02-DESIGN.md`, at least the sections named under "Read" (look, texts, rights, states, browser tests, how a step ends). Report: `autobuild/reports/TUI02S07b.md`, with the line `Verify: exit 0` after one full `pnpm verify` whose log the gate reads.
+Track TUI02, plan `autobuild/plan.json`, spec `autobuild/SPEC.md`. First read `autobuild/steps/TUI02-DESIGN.md`, at least the sections named under "Read" (look, texts, rights, states, browser tests, how a step ends). Report: `autobuild/reports/TUI02S07b.md`, with the line `Verify: GitHub` (section 8, "The full verify runs on GitHub").
 
 ## Outcome
 
@@ -58,7 +58,7 @@ A coded screen, kept as it is planned: the editors of roles and their conditions
 - cases: a kept rule with a link that asks for `update`, in words and left as it is; each choice written and read back, no unit field, one, several, units that do not load, the key missing with a governed rule, a kept rule replaced and left, 20 links and the 21st
 - `pnpm test:e2e e2e/access-rules.spec.ts e2e/a11y/access.spec.ts e2e/builder-roles.spec.ts` passes with the pictures `role-reach`, `role-condition`, `role-condition-kept`
 - `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 1.5` pass: the builder is loaded on demand and stays so, only its classes are in the first load's stylesheet
-- `Verify: exit 0` from one full run
+- `Verify: GitHub` stands alone on a line of the report (section 8)
 
 ## Out of scope
 
@@ -70,4 +70,4 @@ Run independent suites at the same time in one command where they share no port,
 Do not change: any frozen contract file (`packages/*/test/contract`, `docs/contracts`), `packages/ui`, migrations, `tools/checks`, the runners' configurations, the plan and the briefs. The shell's registry is in main: how a page gets its address and its entry stands in section 3 of the design file, and no route is written.
 No new dependency, workspace packages included: it changes the protected pnpm-lock.yaml and the whole attempt is lost.
 Tailwind classes used in packages/builder are built like those of every package the app draws with (`packages/ui/tailwind.ts`), and the stylesheet is part of the first load: use classes that exist where one does the job, and leave both `tailwind.ts` files alone.
-Reviewer: changed nothing, run only what a doubt needs; changed files, run the tests they touch and one full verify (section 8, "For the reviewer").
+Reviewer: changed nothing, run only what a doubt needs; changed files, run the tests they touch and write `Verify: GitHub` (section 8, "For the reviewer").

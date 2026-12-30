@@ -1,13 +1,18 @@
 #!/usr/bin/env node
 // Checks of the gates of track TUI02 (autobuild/plan.json). Plain Node, no dependency; no builder edits it.
 //   lines <step> 'Line:' ...       the builder's report has a line that begins with each
-//   report <step> ['Line:' ...]    the same, and one full pnpm verify is proven: the report says "Verify: exit 0" and
-//                                  .tmp/<step>-verify.log ends "exit 0 in <n> s", shows the tests passed and is newer than
-//                                  every changed file of code; a reviewer who changed code proves it again. Order 1031: the
-//                                  report may say "Verify: GitHub" instead; the step then closes (its review's gate, or its
-//                                  own where it has no review) only on what `github` below asks for
-//   github                         every job of a ci run of a pull request is green on a commit that differs from the working
-//                                  tree in nothing outside autobuild/
+//   report <step> ['Line:' ...]    the same, and one full verify of exactly this code is proven. "This code" is every file outside
+//                                  autobuild/, untracked ones included; no file time is ever read.
+//                                  Build gate: the report says "Verify: exit 0" and the step's log (run-verify) proves it, or it
+//                                  says "Verify: GitHub": then the gate of the review asks (a step without a review: this gate).
+//                                  Review gate: nothing more is asked only when the build was proven by its log and nothing
+//                                  differs from the commit of its gate (state.json, current.built). Else, whatever the reports
+//                                  say: the log when the review report says "Verify: exit 0", if not a run on GitHub
+//   github [<step>]                a complete green run of ci of a pull request of the plan's branch on a commit with this code;
+//                                  each red run or earlier attempt on this code needs in the report or review report (of the step
+//                                  under way when none is named) a line "Red before green: <run id> <job>: <cause>"
+//   run-verify <step>              the local full run, for the session: pnpm verify on a commit, into .tmp/<step>-verify.log, with
+//                                  the commit and the state of the tree at its start and its end
 //   pictures <name> ... | all [--stored]  each picture at desktop and phone width: stored for the owner's page, and made by
 //                                  this gate's own browser run (.tmp/gate-pictures, not older than three hours) unless --stored
 //   budget <json> <max s> <spec> ...  Playwright's JSON report: the seconds of these spec files together
@@ -21,8 +26,8 @@
 //   requirements <step>            the report's table names for QU02.1 to QU02.12 an existing file as proof
 //   changed-since <step>           exit 0 when code changed after that step's last commit, 1 when not, 2 when unknown
 //   fable                          TUI02S17 was reviewed on fable, or autobuild/FABLE_OWED.md has its line
-import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, writeSync } from 'node:fs';
 
 const [what, ...args] = process.argv.slice(2);
 const stop = (message, code = 1) => {
@@ -31,6 +36,11 @@ const stop = (message, code = 1) => {
 };
 const read = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : stop(`${file} is missing`));
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 1 << 28 }).trim();
+/** The same, or null when git refuses. */
+const tryGit = (...a) => {
+  const r = spawnSync('git', a, { encoding: 'utf8', maxBuffer: 1 << 28 });
+  return r.status === 0 ? r.stdout.trim() : null;
+};
 const plain = (text) => text.replace(/\u001b\[[0-9;]*m/g, '');
 /** Where the track left main; still right after main was merged into it. */
 const base = () => git('merge-base', 'HEAD', 'origin/main');
@@ -44,8 +54,18 @@ const dirty = () =>
 const VERIFIED = /^Verify: exit 0\s*$/m;
 const ON_GITHUB = /^Verify: GitHub\s*$/m;
 const REPO = 'abdes77/system_infra';
-const NOT_AUTOBUILD = ['--', '.', ':!autobuild'];
+const NOT_AUTOBUILD = ['--', ':(top)', ':(top,exclude)autobuild'];
 const reportOf = (step) => `autobuild/reports/${step}.md`;
+const reviewOf = (step) => `autobuild/reports/${step}.review.md`;
+const logOf = (step) => `.tmp/${step}-verify.log`;
+const current = () => JSON.parse(read('autobuild/state.json')).current;
+const few = (files) => files.slice(0, 5).join(', ') + (files.length > 5 ? ` and ${files.length - 5} more` : '');
+const isCommit = (sha) => /^[0-9a-f]{40}$/.test(sha ?? '') && tryGit('cat-file', '-e', `${sha}^{commit}`) !== null;
+/** The files outside autobuild/ in which the working tree differs from a commit: changed, deleted, staged and untracked ones. */
+const differs = (commit) =>
+  [git('diff', '--name-only', '--no-renames', commit, ...NOT_AUTOBUILD), git('ls-files', '--others', '--exclude-standard', ...NOT_AUTOBUILD)]
+    .flatMap((x) => x.split('\n'))
+    .filter(Boolean);
 
 const PICTURES = [
   'unit-field', 'unit-filter', 'field-editor-unit', 'field-editor-tags',
@@ -61,17 +81,50 @@ function lines(step, wanted) {
   for (const l of wanted) if (!have.some((x) => x.startsWith(l))) stop(`${reportOf(step)} has no line that begins with "${l}"`);
 }
 
-/** The step's log proves a full green verify of the code as it is. */
+const MARK = 'tui02 run-verify';
+const mark = (when) => {
+  const open = differs('HEAD');
+  return { open, line: `${MARK} ${when}: commit ${git('rev-parse', 'HEAD')}, outside autobuild/ ${open.length ? `changed: ${few(open)}` : 'clean'}` };
+};
+
+/** The one local full run. It always ends its log with "exit <code> in <n> s", so whoever waits for that line is told of a refusal. */
+function runVerify(step) {
+  if (!/^TUI02S\w+$/.test(step ?? '')) stop('name the step: run-verify <step>');
+  mkdirSync('.tmp', { recursive: true });
+  const log = openSync(logOf(step), 'w');
+  const from = Date.now();
+  const end = (code) => {
+    writeSync(log, `exit ${code} in ${Math.round((Date.now() - from) / 1000)} s\n`);
+    closeSync(log);
+    process.exit(code);
+  };
+  const start = mark('start');
+  writeSync(log, `${start.line}\n`);
+  if (start.open.length) {
+    writeSync(log, 'refused: the run proves a commit; commit these files first\n');
+    end(2);
+  }
+  const r = spawnSync('pnpm', ['verify'], { stdio: ['ignore', log, log] });
+  writeSync(log, `\n${r.error ? `${r.error.message}\n` : ''}${mark('end').line}\n`);
+  end(r.status ?? 1);
+}
+
+/** The step's log proves a full green verify of the code as it is: one commit from start to end, and nothing differs from it now. */
 function proven(step, file) {
   if (!VERIFIED.test(read(file))) stop(`${file} has no line "Verify: exit 0"`);
-  const log = `.tmp/${step}-verify.log`;
-  const text = plain(read(log)).trimEnd();
-  if (!/^exit 0 in \d+ s$/.test(text.split('\n').pop())) stop(`${log} does not end with "exit 0 in <n> s"`);
-  const tests = text.split('\n').filter((l) => /^\s*Test Files\s/.test(l)).pop() ?? '';
+  const log = logOf(step);
+  const text = plain(read(log)).trimEnd().split('\n');
+  if (!/^exit 0 in \d+ s$/.test(text.at(-1))) stop(`${log} does not end with "exit 0 in <n> s"`);
+  const tests = text.filter((l) => /^\s*Test Files\s/.test(l)).pop() ?? '';
   if (!/\d+ passed/.test(tests) || /failed/.test(tests)) stop(`${log} does not show that all tests passed (not a full pnpm verify)`);
-  const at = statSync(log).mtimeMs;
-  const later = dirty().filter((f) => existsSync(f) && statSync(f).isFile() && statSync(f).mtimeMs > at);
-  if (later.length) stop(`changed after the verify run ended: ${later.slice(0, 5).join(', ')}`);
+  const marked = (line, when) => (line ?? '').match(new RegExp(`^${MARK} ${when}: commit ([0-9a-f]{40}), outside autobuild/ clean$`))?.[1];
+  const [start, end] = [marked(text[0], 'start'), marked(text.at(-2), 'end')];
+  if (!start || !end) stop(`${log} does not name a commit with a clean tree at its start and its end (made by run-verify?)`);
+  if (start !== end) stop(`${log}: the run began on ${start.slice(0, 9)} and ended on ${end.slice(0, 9)}`);
+  if (!isCommit(start)) stop(`${log}: its commit ${start} is not in this repository`);
+  const other = differs(start);
+  if (other.length) stop(`${log} proves ${start.slice(0, 9)}, and this code differs from it: ${few(other)}`);
+  console.log(`${log} proves this code (${start.slice(0, 9)})`);
 }
 
 const api = (path) => {
@@ -82,35 +135,97 @@ const api = (path) => {
   }
 };
 
-/** Order 1031: a green run of ci on the head of the track's pull request is the full verify of exactly this code. */
-function onGithub() {
-  const open = git('status', '--porcelain', '-uall', ...NOT_AUTOBUILD);
-  if (open) stop(`not committed, so no run on GitHub can hold it: ${open.split('\n').slice(0, 5).join(', ')}`);
-  const seen = [];
-  for (const sha of git('rev-list', '--first-parent', '-n', '30', 'HEAD').split('\n')) {
-    if (git('diff', '--name-only', sha, 'HEAD', ...NOT_AUTOBUILD)) break;
-    for (const run of api(`actions/workflows/ci.yml/runs?head_sha=${sha}&event=pull_request&per_page=20`).workflow_runs) {
-      seen.push(`${run.id} on ${sha.slice(0, 9)}: ${run.conclusion ?? run.status}`);
-      if (run.conclusion !== 'success') continue;
-      const { jobs, total_count: total } = api(`actions/runs/${run.id}/jobs?per_page=100`);
-      // migrate and deploy run on main only; everything else must be there and green.
-      const mine = jobs.filter((j) => !/^(migrate|deploy)\b/.test(j.name));
-      const red = mine.filter((j) => j.conclusion !== 'success').map((j) => `${j.name} ${j.conclusion}`);
-      const missing = ['static', 'tests', 'verify', 'browser', 'second-factor', 'e2e'].filter((n) => !mine.some((j) => j.name === n || j.name.startsWith(`${n} `)));
-      if (total > jobs.length || red.length || missing.length) stop(`run ${run.id}: ${[...red, ...missing.map((n) => `no job ${n}`)].join(', ') || 'too many jobs to read'}`);
-      console.log(`GitHub run ${run.id} is green on ${sha} (${mine.length} jobs), the same code as here`);
-      return;
+// The jobs of .github/workflows/ci.yml by their exact names: a run without one of them is not a whole verify, also when the
+// workflow was changed to have fewer parts. More parts than these are held by "every job is green". tui02-checks.test.mjs
+// compares the parts with the workflow.
+const JOBS = ['static', ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `tests (${n})`), 'verify', ...[1, 2, 3].map((n) => `browser (${n})`), 'second-factor', 'e2e'];
+const RED = (conclusion) => Boolean(conclusion) && !['success', 'cancelled', 'skipped', 'neutral'].includes(conclusion);
+
+const jobsOf = (path) => {
+  const { jobs, total_count: total } = api(`${path}/jobs?per_page=100`);
+  return total > jobs.length ? stop(`${path}: too many jobs to read`) : jobs;
+};
+
+/** Every ci run for a pull request on a commit with exactly this code, on whatever branch; `known: false` when git lacks the commit. */
+function runsOfThisCode(branch) {
+  const found = new Map();
+  const list = (query, take) => {
+    for (let page = 1; ; page += 1) {
+      const runs = api(`actions/workflows/ci.yml/runs?${query}&event=pull_request&per_page=100&page=${page}`).workflow_runs;
+      for (const run of runs) take(run);
+      if (runs.length < 100) return;
     }
+  };
+  for (const sha of git('rev-list', '--first-parent', '-n', '30', 'HEAD').split('\n')) {
+    if (git('diff', '--name-only', '--no-renames', sha, 'HEAD', ...NOT_AUTOBUILD)) break;
+    list(`head_sha=${sha}`, (run) => found.set(run.id, { ...run, known: true }));
   }
-  stop(`no green run of ci holds this code (${seen.join('; ') || 'no run at all'})`);
+  // The same code can also stand on a commit further back, or on one that a later push took off the branch.
+  list(`branch=${encodeURIComponent(branch)}`, (run) => {
+    if (found.has(run.id)) return;
+    const known = isCommit(run.head_sha);
+    if (!known || !git('diff', '--name-only', '--no-renames', run.head_sha, 'HEAD', ...NOT_AUTOBUILD)) found.set(run.id, { ...run, known });
+  });
+  return [...found.values()];
 }
 
-/** A local full run in place of the one on GitHub: it began after the last commit of code, so it held all of it. */
-function begunAfterCode(step) {
-  const log = `.tmp/${step}-verify.log`;
-  const seconds = Number(plain(read(log)).trimEnd().match(/exit 0 in (\d+) s$/)?.[1]);
-  const code = Number(git('log', '-1', '--format=%ct', ...NOT_AUTOBUILD));
-  if (!(statSync(log).mtimeMs / 1000 - seconds >= code)) stop(`${log}: the run began before the last commit of code`);
+/** Order 1031: a green run of ci of the track's pull request is the full verify of exactly this code. */
+function onGithub(step) {
+  const open = differs('HEAD');
+  if (open.length) stop(`not committed, so no run on GitHub can hold it: ${few(open)}`);
+  const { branch } = JSON.parse(read('autobuild/plan.json'));
+  const runs = runsOfThisCode(branch);
+  const seen = [];
+  let green = null;
+  for (const run of runs.filter((r) => r.known)) {
+    let why = run.conclusion ?? run.status;
+    if (run.conclusion === 'success' && run.head_branch !== branch) why = `green on branch ${run.head_branch}, not ${branch}`;
+    else if (run.conclusion === 'success') {
+      // migrate and deploy run on main only; everything else must be there and green.
+      const mine = jobsOf(`actions/runs/${run.id}`).filter((j) => !/^(migrate|deploy)\b/.test(j.name));
+      const bad = mine.filter((j) => j.conclusion !== 'success').map((j) => `${j.name} ${j.conclusion}`);
+      bad.push(...JOBS.filter((n) => !mine.some((j) => j.name === n)).map((n) => `no job ${n}`));
+      if (bad.length === 0) green ??= { run, jobs: mine.length };
+      why = bad.join(', ') || 'green';
+    }
+    seen.push(`${run.id} on ${run.head_sha.slice(0, 9)}: ${why}`);
+  }
+  if (!green) stop(`no complete green run of ci holds this code (${seen.join('; ') || 'no run at all'})`);
+
+  // A red that went away by itself is explained by cause, never passed over.
+  const files = step ? [reportOf(step), reviewOf(step)].filter((f) => existsSync(f)) : [];
+  const told = files.flatMap((f) => readFileSync(f, 'utf8').split('\n')).map((l) => l.replace(/^[-*]\s+/, ''));
+  const untold = [];
+  for (const run of runs) {
+    const last = run.run_attempt ?? 1;
+    for (let n = 1; n <= last; n += 1) {
+      if (n === last && !RED(run.conclusion)) continue;
+      const red = jobsOf(`actions/runs/${run.id}/attempts/${n}`).filter((j) => RED(j.conclusion)).map((j) => j.name);
+      // `verify` and `e2e` only repeat what another job said.
+      const own = red.filter((name) => name !== 'verify' && name !== 'e2e');
+      for (const name of own.length ? own : red.length ? red : ['ci']) {
+        const line = `Red before green: ${run.id} ${name}:`;
+        if (!told.some((l) => l.startsWith(line) && l.slice(line.length).trim())) {
+          untold.push(`"${line} <cause>" (attempt ${n}${run.known ? '' : `; its commit is not in this clone, "git fetch origin ${run.head_sha}" tells whether it is this code`})`);
+        }
+      }
+    }
+  }
+  if (untold.length) stop(`run ${green.run.id} is green, but this code was red before; the report or the review report needs a line ${[...new Set(untold)].join(' and ')}`);
+  console.log(`GitHub run ${green.run.id} is green on ${green.run.head_sha} (${green.jobs} jobs), the same code as here`);
+}
+
+/** Why the review's gate has to see a proof; empty when the build's gate saw one of exactly this code. */
+function unprovenSince(step, built) {
+  if (!isCommit(built)) return ['autobuild/state.json names no commit of the build (current.built)'];
+  // The report as its gate judged it: a later edit of it proves nothing.
+  const judged = tryGit('show', `${built}:${reportOf(step)}`) ?? '';
+  const why = [];
+  if (!VERIFIED.test(judged) || ON_GITHUB.test(judged)) why.push('the build was not proven by a local run');
+  if ([reportOf(step), reviewOf(step)].some((f) => ON_GITHUB.test(read(f)))) why.push('a report says "Verify: GitHub"');
+  const other = differs(built);
+  if (other.length) why.push(`changed since the build's gate (${built.slice(0, 9)}): ${few(other)}`);
+  return why;
 }
 
 /** The seconds and the number of tests per spec file of Playwright's JSON report. */
@@ -151,22 +266,25 @@ const testCount = (text) => (text.match(/^\s*test\(/gm) ?? []).length;
 
 const commands = {
   lines: ([step, ...wanted]) => lines(step, wanted),
-  github: () => onGithub(),
+  github: ([step]) => onGithub(step ?? current()?.id),
+  'run-verify': ([step]) => runVerify(step),
   report: ([step, ...wanted]) => {
     lines(step, wanted);
-    const review = `autobuild/reports/${step}.review.md`;
-    // A review report exists only while the review is judged: the build is committed then, so what differs is the reviewer's.
-    const reviewed = existsSync(review);
-    if (ON_GITHUB.test(read(reportOf(step))) || (reviewed && ON_GITHUB.test(read(review)))) {
-      const planned = JSON.parse(read('autobuild/plan.json')).steps.find((s) => s.id === step);
-      if (!planned) stop(`${step} is not in autobuild/plan.json`);
-      if (!reviewed && planned.review) console.log('the full verify runs on GitHub; the gate of the review asks for it');
-      else if (reviewed && VERIFIED.test(read(review))) {
-        proven(step, review);
-        if (dirty().length === 0) begunAfterCode(step);
-      } else onGithub();
-    } else if (!reviewed) proven(step, reportOf(step));
-    else if (dirty().length > 0) proven(step, review);
+    const planned = JSON.parse(read('autobuild/plan.json')).steps.find((s) => s.id === step);
+    if (!planned) stop(`${step} is not in autobuild/plan.json`);
+    const now = current();
+    if (now?.id !== step) stop(`${step} is not the step under way in autobuild/state.json (${now?.id ?? 'none'})`);
+    if (now.phase !== 'review') {
+      if (!ON_GITHUB.test(read(reportOf(step)))) proven(step, reportOf(step));
+      else if (planned.review) console.log('the full verify runs on GitHub; the gate of the review asks for it');
+      else onGithub(step);
+      return;
+    }
+    const why = unprovenSince(step, now.built);
+    if (why.length === 0) return console.log(`the build was proven, and nothing outside autobuild/ changed since (${now.built.slice(0, 9)})`);
+    console.log(`a proof is needed: ${why.join('; ')}`);
+    if (VERIFIED.test(read(reviewOf(step)))) proven(step, reviewOf(step));
+    else onGithub(step);
   },
   pictures: (given) => {
     const stored = given.includes('--stored');

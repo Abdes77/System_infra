@@ -1,0 +1,437 @@
+// Tests of the proof of a full verify in tui02-checks.mjs (`report`, `github`, `run-verify`), each in a throwaway git repository
+// with a fake `gh` and a fake `pnpm`. Run: node --test autobuild/steps/tui02-checks.test.mjs
+// TUI02_CHECKS=<file> runs them against another version of the script.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, dirname, join } from 'node:path';
+import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const script = process.env.TUI02_CHECKS ?? join(here, 'tui02-checks.mjs');
+const BRANCH = 'track/one';
+const STEP = 'TUI02S08a';
+const REPORT = `autobuild/reports/${STEP}.md`;
+const REVIEW = `autobuild/reports/${STEP}.review.md`;
+const LOG = `.tmp/${STEP}-verify.log`;
+const RUN = 'tui02 run-verify';
+const JOBS = [
+  'static', 'tests (1)', 'tests (2)', 'tests (3)', 'tests (4)', 'tests (5)', 'tests (6)', 'tests (7)', 'tests (8)',
+  'verify', 'browser (1)', 'browser (2)', 'browser (3)', 'second-factor', 'e2e', 'migrate', 'deploy',
+];
+const made = [];
+after(() => made.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+const GH = `#!/usr/bin/env node
+const { runs, jobs } = JSON.parse(require('fs').readFileSync(process.env.FAKE_GH, 'utf8'));
+const url = new URL('https://x/' + process.argv[3]);
+const q = url.searchParams;
+const m = url.pathname.match(/runs\\/(\\d+)(?:\\/attempts\\/(\\d+))?\\/jobs$/);
+if (m) {
+  const run = runs.find((r) => r.id === Number(m[1]));
+  const list = jobs[m[1] + '/' + (m[2] ?? run.run_attempt)] ?? [];
+  console.log(JSON.stringify({ total_count: list.length, jobs: list }));
+} else if (url.pathname.endsWith('/actions/workflows/ci.yml/runs')) {
+  const all = runs.filter((r) => (!q.get('head_sha') || r.head_sha === q.get('head_sha')) && (!q.get('branch') || r.head_branch === q.get('branch')));
+  const [per, page] = [Number(q.get('per_page') ?? 30), Number(q.get('page') ?? 1)];
+  console.log(JSON.stringify({ total_count: all.length, workflow_runs: all.slice((page - 1) * per, page * per) }));
+} else process.exit(1);
+`;
+const PNPM = `#!/usr/bin/env node
+if (process.argv[2] !== 'verify') process.exit(9);
+console.log(' Test Files  12 passed (12)');
+const during = process.env.FAKE_DURING;
+if (during) require('child_process').execSync(during);
+process.stdout.write('last words without a line end');
+process.exit(Number(process.env.FAKE_EXIT ?? 0));
+`;
+
+/** A repository in which STEP is under way, in its build. */
+function repo({ review = { model: 'x', effort: 'high' } } = {}) {
+  const top = mkdtempSync(join(tmpdir(), 'tui02-checks-'));
+  made.push(top);
+  const dir = join(top, 'repo');
+  const bin = join(top, 'bin');
+  mkdirSync(dir);
+  mkdirSync(bin);
+  for (const [name, text] of [['gh', GH], ['pnpm', PNPM]]) {
+    writeFileSync(join(bin, name), text);
+    chmodSync(join(bin, name), 0o755);
+  }
+  const git = (...a) => execFileSync('git', a, { cwd: dir, encoding: 'utf8' }).trim();
+  const write = (file, text) => {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), text);
+  };
+  const add = (file, text) => appendFileSync(join(dir, file), text);
+  const commit = (message) => {
+    git('add', '-A');
+    git('commit', '-q', '--allow-empty', '-m', message);
+    return git('rev-parse', 'HEAD');
+  };
+  const db = { runs: [], jobs: {} };
+  const run = (args, env = {}) => {
+    writeFileSync(join(top, 'gh.json'), JSON.stringify(db));
+    const r = spawnSync(process.execPath, ['autobuild/steps/tui02-checks.mjs', ...args], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, ...env, FAKE_GH: join(top, 'gh.json'), PATH: `${bin}${delimiter}${process.env.PATH}` },
+    });
+    return { code: r.status, out: r.stdout + r.stderr };
+  };
+  const state = (current) => write('autobuild/state.json', JSON.stringify({ current: { id: STEP, ...current } }));
+  git('init', '-q', '-b', BRANCH);
+  git('config', 'user.email', 'test@example.com');
+  git('config', 'user.name', 'test');
+  git('config', 'commit.gpgsign', 'false');
+  mkdirSync(join(dir, 'autobuild/steps'), { recursive: true });
+  copyFileSync(script, join(dir, 'autobuild/steps/tui02-checks.mjs'));
+  write('.gitignore', '.tmp/\n');
+  write('autobuild/plan.json', JSON.stringify({ branch: BRANCH, steps: [{ id: STEP, ...(review && { review }) }] }));
+  write('packages/a/index.ts', 'export const a = 1;\n');
+  write('packages/a/old.ts', 'export const old = 1;\n');
+  write('vitest.config.ts', 'export default {};\n');
+  state({ phase: 'build' });
+  commit('start');
+  const t = {
+    dir, git, write, add, commit, run, state,
+    report: (...lines) => write(REPORT, ['STATUS: DONE', 'Browser seconds: 3', ...lines, ''].join('\n')),
+    review: (...lines) => write(REVIEW, ['Read it all.', ...lines, ''].join('\n')),
+    gate: () => run(['report', STEP, 'Browser seconds:']),
+    /** What the build's gate does when it passes: it commits, then writes that commit into the state. */
+    built: () => {
+      state({ phase: 'review' });
+      const sha = commit(`${STEP}: a title`);
+      state({ phase: 'review', built: sha });
+      return sha;
+    },
+    /** A log as a green run writes it, dated an hour ahead, so that file times speak for it. */
+    log: (sha, { start = `commit ${sha}, outside autobuild/ clean`, end = `commit ${sha}, outside autobuild/ clean`, tests = '12 passed (12)', last = 'exit 0 in 1 s' } = {}) => {
+      write(LOG, `${RUN} start: ${start}\n Test Files  ${tests}\n\n${RUN} end: ${end}\n${last}\n`);
+      const later = Date.now() / 1000 + 3600;
+      utimesSync(join(dir, LOG), later, later);
+    },
+    /** A ci run of the pull request; `jobs` changes conclusions, null takes the job out; `before` are earlier attempts. */
+    ci: (id, sha, { conclusion = 'success', branch = BRANCH, jobs = {}, before = [] } = {}) => {
+      const list = (change) => JOBS.filter((n) => change[n] !== null)
+        .map((name) => ({ name, conclusion: change[name] ?? (/^(migrate|deploy)$/.test(name) ? 'skipped' : 'success') }));
+      db.runs.unshift({ id, head_sha: sha, head_branch: branch, event: 'pull_request', status: 'completed', conclusion, run_attempt: before.length + 1 });
+      [...before, jobs].forEach((change, i) => { db.jobs[`${id}/${i + 1}`] = list(change); });
+    },
+  };
+  return t;
+}
+const passes = (r) => assert.equal(r.code, 0, r.out);
+const refuses = (r, why) => {
+  assert.equal(r.code, 1, `expected a refusal, got ${r.code}: ${r.out}`);
+  assert.match(r.out, why);
+};
+/** The build was proven by a local run on a commit of the session, and its gate passed. */
+function provenBuild(t) {
+  t.write('packages/a/index.ts', 'export const a = 2;\n');
+  t.report('Verify: exit 0');
+  t.log(t.commit('autobuild: for the full verify'));
+  passes(t.gate());
+  const sha = t.built();
+  rmSync(join(t.dir, LOG));
+  return sha;
+}
+/** The build said "Verify: GitHub", and its gate passed. */
+function githubBuild(t) {
+  t.write('packages/a/index.ts', 'export const a = 2;\n');
+  t.report('Verify: GitHub');
+  passes(t.gate());
+  return t.built();
+}
+
+// ---------- the good paths ----------
+
+test('GitHub: the build waits, the review closes on a green run, also after commits of autobuild/ only', () => {
+  const t = repo();
+  const sha = githubBuild(t);
+  t.review('No changes needed.');
+  refuses(t.gate(), /no run at all/);
+  t.commit('autobuild: taken over');
+  t.ci(11, sha);
+  passes(t.gate());
+  passes(t.run(['github', STEP]));
+  passes(t.run(['github']));
+});
+test('GitHub: a repaired review closes on the run of the repaired code only', () => {
+  const t = repo();
+  t.ci(11, githubBuild(t));
+  t.review('Verify: GitHub');
+  t.write('packages/a/index.ts', 'export const a = 3;\n');
+  refuses(t.gate(), /not committed/);
+  const sha = t.commit('autobuild: repairs of the review');
+  refuses(t.gate(), /no run at all/);
+  t.ci(12, sha);
+  passes(t.gate());
+});
+test('GitHub: a step without a review asks in its own gate', () => {
+  const t = repo({ review: null });
+  t.report('Verify: GitHub');
+  const sha = t.commit('build');
+  refuses(t.gate(), /no run at all/);
+  t.ci(11, sha);
+  passes(t.gate());
+});
+test('local: the build is proven by its log, and an unchanged review needs no line and no second run', () => {
+  const t = repo();
+  provenBuild(t);
+  t.review('No changes needed.');
+  t.commit('autobuild: taken over');
+  passes(t.gate());
+});
+test('local: a repaired review is proven by a new run; so is a build that waited for GitHub', () => {
+  for (const build of [provenBuild, githubBuild]) {
+    const t = repo();
+    build(t);
+    t.write('packages/a/index.ts', 'export const a = 3;\n');
+    t.review('Verify: exit 0');
+    t.log(t.commit('autobuild: repairs of the review'));
+    t.commit('autobuild: a note');
+    passes(t.gate());
+  }
+});
+test('a report without the lines of the plan or without a proof is refused as before', () => {
+  const t = repo();
+  t.report();
+  refuses(t.gate(), /no line "Verify: exit 0"/);
+  t.report('Verify: exit 0');
+  refuses(t.gate(), /is missing/);
+  refuses(t.run(['report', STEP, 'Acts:']), /no line that begins with "Acts:"/);
+});
+
+// ---------- B1: what the review changed ----------
+
+test('B1: a change committed before the gate of the review, without a Verify line', () => {
+  const t = repo();
+  provenBuild(t);
+  t.write('packages/a/index.ts', 'export const a = 3;\n');
+  t.review('Repaired one thing.');
+  t.commit('autobuild: before the gate');
+  refuses(t.gate(), /changed since the build's gate .*packages\/a\/index\.ts[\s\S]*no run at all/);
+});
+test('B1: an uncommitted change outside the folders of code', () => {
+  const t = repo();
+  provenBuild(t);
+  t.write('vitest.config.ts', 'export default { test: {} };\n');
+  t.review('Repaired one thing.');
+  refuses(t.gate(), /changed since the build's gate .*vitest\.config\.ts/);
+});
+test('B1: an untracked file outside the folders of code', () => {
+  const t = repo();
+  provenBuild(t);
+  t.write('new.config.ts', 'export default {};\n');
+  t.review('Repaired one thing.');
+  refuses(t.gate(), /changed since the build's gate .*new\.config\.ts/);
+});
+test('B1: a build that said "Verify: GitHub" is asked for its proof when the reviewer rewrote its report', () => {
+  const t = repo();
+  githubBuild(t);
+  t.report('Verify: exit 0');
+  t.review('No changes needed.');
+  refuses(t.gate(), /the build was not proven by a local run/);
+});
+test('B1: without the commit of the build in the state nothing passes unproven', () => {
+  const t = repo();
+  provenBuild(t);
+  t.review('No changes needed.');
+  t.state({ phase: 'review' });
+  refuses(t.gate(), /names no commit of the build/);
+});
+test('B1: a step that is not under way', () => {
+  const t = repo();
+  provenBuild(t);
+  t.review('No changes needed.');
+  t.state({ id: 'TUI02S09', phase: 'build' });
+  refuses(t.gate(), /not the step under way/);
+});
+
+// ---------- B2: the log of a local run ----------
+
+const later = {
+  'code committed after the run': (t) => {
+    t.write('packages/a/index.ts', 'export const a = 3;\n');
+    t.commit('more');
+  },
+  'code deleted after the run': (t) => rmSync(join(t.dir, 'packages/a/old.ts')),
+  'code deleted and committed after the run': (t) => {
+    rmSync(join(t.dir, 'packages/a/old.ts'));
+    t.commit('less');
+  },
+  'a configuration changed after the run': (t) => t.write('vitest.config.ts', 'export default { test: {} };\n'),
+  'an untracked file after the run': (t) => t.write('new.config.ts', 'export default {};\n'),
+};
+for (const [name, change] of Object.entries(later)) {
+  test(`B2: ${name}, in the build`, () => {
+    const t = repo();
+    t.report('Verify: exit 0');
+    t.log(t.commit('for the full verify'));
+    passes(t.gate());
+    change(t);
+    t.log(t.git('rev-list', '--max-parents=1', '--reverse', 'HEAD').split('\n')[0]);
+    refuses(t.gate(), /differs from it/);
+  });
+  test(`B2: ${name}, in the review`, () => {
+    const t = repo();
+    githubBuild(t);
+    t.write('packages/a/index.ts', 'export const a = 9;\n');
+    t.review('Verify: exit 0');
+    const sha = t.commit('repairs');
+    t.log(sha);
+    passes(t.gate());
+    change(t);
+    t.log(sha);
+    refuses(t.gate(), /differs from it/);
+  });
+}
+test('B2: a log of another worktree, of an unknown commit, without marks, of two commits or of a tree with changes', () => {
+  const t = repo();
+  const first = t.git('rev-parse', 'HEAD');
+  t.write('packages/a/index.ts', 'export const a = 2;\n');
+  t.report('Verify: exit 0');
+  const sha = t.commit('for the full verify');
+  t.log(first);
+  refuses(t.gate(), /differs from it: packages\/a\/index\.ts/);
+  t.log('1'.repeat(40));
+  refuses(t.gate(), /not in this repository/);
+  t.log(sha, { start: 'nothing' });
+  refuses(t.gate(), /names? a commit with a clean tree/);
+  t.log(sha, { end: `commit ${sha}, outside autobuild/ changed: vitest.config.ts` });
+  refuses(t.gate(), /names? a commit with a clean tree/);
+  t.log(sha, { start: `commit ${first}, outside autobuild/ clean` });
+  refuses(t.gate(), /began on .* and ended on/);
+  t.log(sha);
+  passes(t.gate());
+});
+test('a red log, one with failed tests and one without tests are refused as before', () => {
+  const t = repo();
+  t.report('Verify: exit 0');
+  const sha = t.commit('for the full verify');
+  t.log(sha, { last: 'exit 1 in 1 s' });
+  refuses(t.gate(), /does not end with/);
+  t.log(sha, { tests: '1 failed | 11 passed (12)' });
+  refuses(t.gate(), /all tests passed/);
+  t.log(sha, { tests: 'none' });
+  refuses(t.gate(), /all tests passed/);
+});
+test('run-verify: its log proves the commit it ran on, copied from another worktree too', () => {
+  const t = repo();
+  t.report('Verify: exit 0');
+  const sha = t.commit('for the full verify');
+  assert.equal(t.run(['run-verify', STEP]).code, 0);
+  const log = readFileSync(join(t.dir, LOG), 'utf8');
+  assert.match(log, new RegExp(`^${RUN} start: commit ${sha}, outside autobuild/ clean\\n`));
+  assert.match(log, new RegExp(`\\n${RUN} end: commit ${sha}, outside autobuild/ clean\\nexit 0 in \\d+ s\\n$`));
+  passes(t.gate());
+  const old = new Date('2020-01-01');
+  utimesSync(join(t.dir, LOG), old, old);
+  passes(t.gate());
+});
+test('run-verify: refuses a tree with changes, and says so on the line the session waits for', () => {
+  const t = repo();
+  t.write('new.config.ts', 'export default {};\n');
+  assert.equal(t.run(['run-verify', STEP]).code, 2);
+  const log = readFileSync(join(t.dir, LOG), 'utf8');
+  assert.match(log, /changed: new\.config\.ts\nrefused: .*\nexit 2 in 0 s\n$/);
+  assert.doesNotMatch(log, /Test Files/);
+});
+test('run-verify: a red run, a change or a commit during the run prove nothing', () => {
+  for (const [env, why] of [
+    [{ FAKE_EXIT: '3' }, /does not end with/],
+    [{ FAKE_DURING: 'echo x > new.config.ts' }, /names? a commit with a clean tree/],
+    [{ FAKE_DURING: 'git commit -q --allow-empty -m x' }, /began on/],
+  ]) {
+    const t = repo();
+    t.report('Verify: exit 0');
+    t.commit('for the full verify');
+    assert.equal(t.run(['run-verify', STEP], env).code, Number(env.FAKE_EXIT ?? 0));
+    assert.ok(existsSync(join(t.dir, LOG)));
+    refuses(t.gate(), why);
+  }
+});
+
+// ---------- B3: red before green ----------
+
+/** A step whose review waits for GitHub, on the commit of its build. */
+function waiting() {
+  const t = repo();
+  const sha = githubBuild(t);
+  t.review('No changes needed.');
+  return { t, sha };
+}
+test('B3: a second attempt that is green', () => {
+  const { t, sha } = waiting();
+  t.ci(21, sha, { before: [{ 'tests (3)': 'failure', verify: 'failure' }] });
+  refuses(t.gate(), /"Red before green: 21 tests \(3\): <cause>" \(attempt 1\)$/m);
+  t.review('Red before green: 21 tests (3):');
+  refuses(t.gate(), /Red before green: 21 tests \(3\)/);
+  t.review('- Red before green: 21 tests (3): the image of the database was not there, log line 40');
+  passes(t.gate());
+});
+test('B3: another run that failed on a commit with the same code; each red job needs its line', () => {
+  const { t, sha } = waiting();
+  t.ci(21, sha, { conclusion: 'failure', jobs: { static: 'failure', 'browser (2)': 'timed_out', verify: 'failure', e2e: 'failure' } });
+  t.ci(22, t.commit('autobuild: a note'));
+  refuses(t.gate(), /21 static:.* and .*21 browser \(2\):/);
+  t.add(REPORT, 'Red before green: 21 static: a cause\n');
+  refuses(t.gate(), /line "Red before green: 21 browser \(2\):/);
+  t.review('Red before green: 21 browser (2): another cause');
+  passes(t.gate());
+  passes(t.run(['github']));
+});
+test('B3: a failed run on the same code that is no ancestor any more, or whose commit this clone lacks', () => {
+  const { t, sha } = waiting();
+  t.git('checkout', '-q', '-b', 'aside');
+  t.git('commit', '-q', '--allow-empty', '-m', 'taken off the branch');
+  const aside = t.git('rev-parse', 'HEAD');
+  t.git('checkout', '-q', BRANCH);
+  t.ci(22, sha);
+  passes(t.gate());
+  t.ci(21, aside, { conclusion: 'failure', jobs: { static: 'failure' } });
+  refuses(t.gate(), /Red before green: 21 static:/);
+  t.review('Red before green: 21 static: a cause');
+  passes(t.gate());
+  t.ci(20, '2'.repeat(40), { conclusion: 'failure', jobs: { e2e: 'failure' } });
+  refuses(t.gate(), /Red before green: 20 e2e:.*git fetch origin 2222/);
+});
+test('B3: a cancelled run and a red run of other code are nothing to explain', () => {
+  const { t, sha } = waiting();
+  t.ci(20, t.git('rev-parse', `${sha}~1`), { conclusion: 'failure', jobs: { static: 'failure' } });
+  t.ci(21, sha, { conclusion: 'cancelled', jobs: { 'tests (1)': 'cancelled' } });
+  t.ci(22, sha);
+  passes(t.gate());
+});
+
+// ---------- B4 and B5: the jobs and the branch ----------
+
+test('B4: a run without one of the jobs by its exact name', () => {
+  for (const name of JOBS.filter((n) => !/^(migrate|deploy)$/.test(n))) {
+    const { t, sha } = waiting();
+    t.ci(21, sha, { jobs: { [name]: null } });
+    refuses(t.gate(), new RegExp(`no job ${name.replace(/[()]/g, '\\$&')}`));
+  }
+});
+test('B4: a job that is not green', () => {
+  const { t, sha } = waiting();
+  t.ci(21, sha, { jobs: { 'second-factor': 'skipped' } });
+  refuses(t.gate(), /second-factor skipped/);
+});
+test('B4: the parts are those of the workflow', () => {
+  const ci = readFileSync(join(here, '../../.github/workflows/ci.yml'), 'utf8');
+  for (const job of ['tests', 'browser']) {
+    const parts = ci.match(new RegExp(`^ {2}${job}:\\n(?: {4}.*\\n|\\n)*? {8}shard: \\[([\\d, ]+)\\]`, 'm'))[1].split(',').map((n) => `${job} (${n.trim()})`);
+    assert.deepEqual(JOBS.filter((n) => n.startsWith(`${job} (`)), parts);
+  }
+});
+test('B5: a green run of the same commit on another branch', () => {
+  const { t, sha } = waiting();
+  t.ci(21, sha, { branch: 'track/other' });
+  refuses(t.gate(), /green on branch track\/other, not track\/one/);
+  t.ci(22, sha);
+  passes(t.gate());
+});
