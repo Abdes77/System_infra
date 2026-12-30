@@ -72,6 +72,7 @@ import {
   type ReceiptLine,
   receiptIssues,
   reversalIssues,
+  sameLines,
 } from './rules.ts';
 import { type PurchasingChangeCtx, receiptStock, reverseReceiptStock } from './stock-hooks.ts';
 
@@ -88,6 +89,13 @@ export interface FromOrderInput {
 export interface PostReceiptInput extends OrderCommand {
   /** The version of the receipt the caller saw. */
   expectedVersion: number;
+  /**
+   * The lines the caller was shown, all of them, with their quantities. A line saved, added or
+   * removed by somebody else does not raise the version of the header, so this is what tells that
+   * other goods would be counted. It does not tell of a change that leaves every quantity as it was:
+   * a line that names another line of the order, a note.
+   */
+  expectedLines?: readonly { id: string; quantity: string }[] | undefined;
   /** The rate of the order's currency to the company's; only the stock hook uses it. */
   exchangeRate?: string | undefined;
 }
@@ -109,7 +117,7 @@ const READ = {
 
 const restsOn = (issue: Parameters<Told['restsOn']>[0]): Rests | null => {
   const { code } = issue;
-  if (isBeside(issue)) return null;
+  if (isBeside(issue) || issue.path === 'expectedLines') return null;
   if (code === 'not_draft' || code === 'not_posted' || code === 'already_reversed') {
     return { receipt: ['status'] };
   }
@@ -379,17 +387,37 @@ const FIXED = {
   receiptLine: ['order_line_id', 'quantity'],
 } as const;
 
-async function post(
+/** Whether a line of the receipt `id`, or what is received on it, is kept from the caller. */
+async function quantitiesHidden(
   c: PurchasingChangeCtx,
+  ctx: PurchasingContext,
   types: PurchasingTypes,
   id: string,
-  { expectedVersion, exchangeRate }: PostReceiptInput,
+): Promise<boolean> {
+  // As the store applies it: a computed field over a hidden one is hidden too.
+  const policy = effectivePolicy(ctx.policy, ctx.schema);
+  return (
+    hides(policy, types.receiptLine, ['receipt_id', 'quantity']) ||
+    linesHidden(c.tx, ctx, types, 'receiptLine', id)
+  );
+}
+
+async function post(
+  c: PurchasingChangeCtx,
+  ctx: PurchasingContext,
+  types: PurchasingTypes,
+  id: string,
+  { expectedVersion, expectedLines, exchangeRate }: PostReceiptInput,
   found: Found,
 ): Promise<Outcome> {
   const { order, orderLine, receipt, receiptLine } = types;
   const { status, header: before, order: orderId } = await lockReceipt(c, types, id);
   if (status !== 'draft') throw refused('id', 'not_draft');
   if (before.version !== expectedVersion) throw stale();
+  // Before anything is compared, so right and wrong lines get one answer.
+  if (expectedLines !== undefined && (await quantitiesHidden(c, ctx, types, id))) {
+    throw refused('expectedLines', 'hidden_field');
+  }
   // An order nobody asked the caller's store about takes no goods.
   if (orderId !== found.order) throw stale();
   const held =
@@ -429,6 +457,8 @@ async function post(
     ),
   );
   refuse(numberIssues(receipt));
+  // Not the goods the caller was shown; it is not said which they are.
+  if (expectedLines !== undefined && !sameLines(expectedLines, plain)) throw stale();
   const entityId = cellsOf(order, held.header).text('legal_entity_id') as string;
   await assertPeriodOpen(c.tx, entityId, 'purchases', date as string, 'receipt_date');
 
@@ -503,8 +533,9 @@ async function post(
 /**
  * Posts the draft `id` for a member, or refuses and changes nothing; answers the receipt as they may
  * see it. `InvoicingNotFound` for a receipt they may not read, `ForbiddenError` without the right
- * `post` on it, `InvoicingConflict` when it is not the version they saw, `ValidationError` for
- * everything that stands against it: `unknown_order` when its order is gone or they may not read it,
+ * `post` on it, `InvoicingConflict` when it is not the version they saw or has other lines or
+ * quantities than they were shown (when they name them), `ValidationError` for everything that stands
+ * against it: `unknown_order` when its order is gone or they may not read it,
  * `over_receipt` with what is still `available`, and the rest of `receiptIssues`.
  */
 export const postReceipt = (ctx: PurchasingContext, input: PostReceiptInput): Promise<RecordRow> =>
@@ -514,7 +545,7 @@ export const postReceipt = (ctx: PurchasingContext, input: PostReceiptInput): Pr
     POST_RECEIPT_ACTION,
     input,
     (types, id) => foundOf(ctx, types, id),
-    (c, types, id, found) => post(c, types, id, input, found),
+    (c, types, id, found) => post(c, ctx, types, id, input, found),
   );
 
 async function reverse(c: PurchasingChangeCtx, types: PurchasingTypes, id: string) {

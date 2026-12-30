@@ -120,6 +120,35 @@ describe('purchasing lineIds and exchangeRate', () => {
     }
   });
 
+  it('takes the lines shown, 1 to 1,000, none twice, and may do without them', () => {
+    const post = (expectedLines: unknown) =>
+      purchasingReceiptsPostInputSchema.safeParse({
+        id: 'a',
+        expectedVersion: 1,
+        commandId,
+        expectedLines,
+      }).success;
+    const lines = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ id: `line-${i}`, quantity: '1.5' }));
+    expect(post(undefined)).toBe(true);
+    expect(post(lines(1))).toBe(true);
+    expect(post(lines(1000))).toBe(true);
+    for (const wrong of [
+      null,
+      [],
+      lines(1001),
+      [...lines(1), ...lines(1)],
+      [{ id: 'a' }],
+      [{ quantity: '1' }],
+      [{ id: 'a', quantity: 1 }],
+      [{ id: 'a', quantity: '1.0000001' }],
+      [{ id: 'a', quantity: '1', more: 1 }],
+      ['a'],
+    ]) {
+      expect(post(wrong), JSON.stringify(wrong)?.slice(0, 80)).toBe(false);
+    }
+  });
+
   it('takes the exchange rate as a string only', () => {
     const post = (exchangeRate: unknown) =>
       purchasingReceiptsPostInputSchema.safeParse({

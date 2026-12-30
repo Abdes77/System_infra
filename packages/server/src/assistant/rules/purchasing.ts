@@ -1,6 +1,8 @@
 // The rows of `purchasing` (packages/api-contract/src/contract/purchasing.ts): what a purchase order
 // comes to, its placing, closing and cancelling, and the receipts of its goods.
+import { schemas } from '@erp/api-contract';
 import { defineRules } from './registry.ts';
+import type { CardRow } from './types.ts';
 
 /** The money in a member of the input, or null when the call names none that can be read. */
 function moneyIn(input: unknown, member: string): { amount: number; currency: string } | null {
@@ -11,6 +13,10 @@ function moneyIn(input: unknown, member: string): { amount: number; currency: st
     ? { amount: money.amount, currency: money.currency }
     : null;
 }
+
+/** The most lines of a receipt a card shows; it says how many more there are. */
+export const RECEIPT_LINES_SHOWN = 20;
+const { expectedLines: linesSchema } = schemas.purchasingReceiptsPostInputSchema.shape;
 
 defineRules('purchasing', {
   // It names lines by their id and not by their type, and holds amounts of the order.
@@ -66,14 +72,35 @@ defineRules('purchasing', {
     repeat: 'command',
     ids: { orderId: 'purchaseOrder' },
   },
-  // A posted receipt has its number and is counted on its order; only a reversal corrects it.
+  // A posted receipt has its number and is counted on its order; only a reversal corrects it. As a
+  // placing: refused when the lines or their quantities are others by then, and without them there is
+  // no card, so nobody confirms goods they did not see.
   'receipts.post': {
     class: 'always',
     about:
-      'Posts a draft goods receipt for good: it gets its number, and its goods count as received on the order.',
+      'Posts a draft goods receipt for good: its goods count as received on the order. Needs expectedLines: read all its lines first, each with its quantity.',
     words: ['book the delivery', 'confirm the receipt', 'goods received', 'bokför inleverans'],
     repeat: 'command',
-    ids: { id: 'purchaseReceipt' },
+    ids: { id: 'purchaseReceipt', 'expectedLines[].id': 'purchaseReceiptLine' },
+    card: async (_ctx, input, tools) => {
+      const { id, expectedLines } = input as { id?: unknown; expectedLines?: unknown };
+      const lines = linesSchema.safeParse(expectedLines).data ?? tools.hide();
+      const rows: CardRow[] = [];
+      for (const [index, line] of lines.slice(0, RECEIPT_LINES_SHOWN).entries()) {
+        if (lines.length > 1) rows.push({ labelKey: 'assistant:card.item', value: index + 1 });
+        rows.push(
+          {
+            labelKey: 'assistant:card.purchaseReceiptLine',
+            value: await tools.name('purchaseReceiptLine', line.id, { id }),
+          },
+          // As it is sent: a number would be rounded to what a language prints.
+          { labelKey: 'assistant:card.quantity', value: line.quantity },
+        );
+      }
+      const more = lines.length - RECEIPT_LINES_SHOWN;
+      if (more > 0) rows.push({ labelKey: 'assistant:card.moreLines', value: more });
+      return { rows, used: ['expectedLines'] };
+    },
   },
   'receipts.reverse': {
     class: 'always',

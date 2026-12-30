@@ -56,11 +56,23 @@ export const purchasingOrdersCancelOutputSchema = recordRowSchema;
 export const purchasingReceiptsFromOrderInputSchema = z.strictObject({ orderId: id, commandId });
 export const purchasingReceiptsFromOrderOutputSchema = z.object({ id: z.string() });
 
-/** `receipts.post`: `exchangeRate` is a decimal string, as a manual rate is. */
+/**
+ * `receipts.post`. `expectedLines`: every line the person was shown with its quantity, 1 to 1,000 of
+ * them, none twice. A screen always sends it; a call of the assistant without it is refused.
+ * `exchangeRate` is a decimal string, as a manual rate is.
+ */
 export const purchasingReceiptsPostInputSchema = z.strictObject({
   id,
   expectedVersion,
   commandId,
+  expectedLines: z
+    .array(z.strictObject({ id, quantity: purchasingQuantitySchema }))
+    .min(1)
+    .max(1000)
+    .refine((lines) => new Set(lines.map((line) => line.id)).size === lines.length, {
+      message: 'duplicate',
+    })
+    .optional(),
   exchangeRate: rateSetInputSchema.shape.rate.optional(),
 });
 export const purchasingReceiptsPostOutputSchema = recordRowSchema;
