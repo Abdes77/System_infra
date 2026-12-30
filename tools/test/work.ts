@@ -7,14 +7,17 @@
 // 2. Its regular expressions: each match is done again by a small backtracking matcher that counts
 //    every step, those of failed tries too. It must find what the engine found; an expression it
 //    does not know is an error here, never a zero.
-// 3. The built-in methods of strings and arrays: the characters or entries they run over, or make.
+// 3. The built-in methods of strings, arrays and typed arrays: the characters or entries they run
+//    over, or make. A typed array and an `ArrayBuffer` count here when they are made, entry by entry:
+//    V8 keeps their contents outside of its heap, so that the fourth count does not see them.
 // 4. The memory it takes, in bytes, freed or not, in a run of its own (V8's allocation profile, every
 //    object). What copies without a method of its own shows here: `{ ...all }`, `new Set(all)`,
 //    `JSON.stringify`, and a string built with `+=`, which V8 copies whole once it is read.
 //
 // The methods are wrapped only while the function runs. The counts are the same on every machine
 // and beside every load. Not seen: a built-in that is not wrapped, runs over much and makes
-// nothing, such as `===` of two long strings or a search in a typed array, and `structuredClone`.
+// nothing, such as `===` of two long strings, and what fills memory outside of V8's heap by itself:
+// `structuredClone`, `TextEncoder` and the methods `Buffer` has of its own.
 import { Session } from 'node:inspector';
 import { isDeepStrictEqual } from 'node:util';
 import { setFlagsFromString } from 'node:v8';
@@ -43,6 +46,8 @@ type Step =
 /** The places noted by `save`, the last one first: a try that fails goes on with those it had. */
 type Saved = { slot: number; at: number; before: Saved } | undefined;
 const LONGEST_STRING = 16;
+/** What stands for whole strings where a character may stand. */
+const STRING_PARTS = /\\p\{(?:RGI_|Basic_|Emoji_K)|\\q/;
 /** No literal: the language level of the project has none with the flag `v`. */
 const STRINGS = '^\\p{RGI_Emoji}$';
 
@@ -77,6 +82,8 @@ function compile(re: RegExp): Step[] {
   const flags = re.flags.replace(/[gyd]/g, '');
   if (flags.replace(/[iuv]/g, '') !== '') throw new Error(`work: flags of ${id} are not known`);
   const steps: Step[] = [];
+  const sets = flags.includes('v');
+  const wide = sets || flags.includes('u');
   /** Groups are noted only where one is referred to. */
   const refers = /\\[1-9]/.test(source);
   let groups = 0;
@@ -95,18 +102,28 @@ function compile(re: RegExp): Step[] {
   /** The source of one character's expression: a class, an escape, `.` or the character itself. */
   const single = (): ((char: string) => boolean) => {
     const from = at;
+    // With the flag `v` a class may hold another one, and one "character" may be a whole string.
+    const inside = /^\[((?:\\.|[^\]\\])*)/.exec(source.slice(at))?.[1];
+    if (
+      sets &&
+      (inside === undefined
+        ? source.slice(at).search(STRING_PARTS) === 0
+        : /(?<!\\)\[/.test(inside) || STRING_PARTS.test(inside))
+    )
+      unknown();
     if (take('[')) {
       while (at < source.length && !peek(']')) at += peek('\\') ? 2 : 1;
       at += 1;
     } else if (take('\\')) {
       if (/[1-9kbB]/.test(source[at] as string)) unknown();
-      const long = /^(?:[pP]\{[^}]*\}|u\{[^}]*\}|u[\da-fA-F]{4}|x[\da-fA-F]{2}|.)/.exec(
-        source.slice(at),
-      );
+      const pair = /^u[dD][89abAB][\da-fA-F]{2}\\u[dD][c-fC-F][\da-fA-F]{2}/.exec(source.slice(at));
+      const long =
+        (wide && pair) ||
+        /^(?:[pP]\{[^}]*\}|u\{[^}]*\}|u[\da-fA-F]{4}|x[\da-fA-F]{2}|.)/.exec(source.slice(at));
       at += long ? long[0].length : unknown();
     } else {
       if (/[)*+?{|^$]/.test(source[at] as string)) unknown();
-      at += 1;
+      at += wide && isPair(source, at) ? 2 : 1;
     }
     const one = new RegExp(`^(?:${source.slice(from, at)})$`, flags);
     const seen = new Map<string, boolean>();
@@ -148,7 +165,7 @@ function compile(re: RegExp): Step[] {
       at += side === -1 ? 3 : 2;
       const negative = take('!') || !take('=');
       const from = at;
-      const test = /^(?:[)*+?{|^$(]|\\[1-9bB])/.test(source.slice(at)) ? null : single();
+      const test = /^(?:[)*+?{|^$(]|\\[1-9bB]|\\p\{RGI_)/.test(source.slice(at)) ? null : single();
       if (test && take(')')) steps.push({ op: 'look', side, negative, test });
       else {
         at = from;
@@ -174,7 +191,7 @@ function compile(re: RegExp): Step[] {
       steps.push({ op: 'again', group: Number(source[at + 1]) });
       at += 2;
       return true;
-    } else if (take('\\p{RGI_Emoji}')) {
+    } else if (sets && take('\\p{RGI_Emoji}')) {
       if (back) unknown();
       steps.push({ op: 'strings', test: new RegExp(STRINGS, 'v') });
       return true;
@@ -216,6 +233,8 @@ function compile(re: RegExp): Step[] {
         : count[3]
           ? Number(count[4] || Infinity)
           : least;
+      // The engine forgets at every turn what the groups of the turn before found; here they stay.
+      if (refers && most > 1 && part.some(notes)) unknown();
       const either = (on: number, off: number): Step =>
         lazy ? { op: 'split', first: off, second: on } : { op: 'split', first: on, second: off };
       for (let i = 0; i < least; i += 1) paste(part);
@@ -255,10 +274,13 @@ function compile(re: RegExp): Step[] {
   return steps;
 }
 
+/** Whether a step, or one in its look, notes a group. */
+const notes = (step: Step): boolean =>
+  step.op === 'save' || (step.op === 'around' && step.steps.some(notes));
 const isWord = (char: string | undefined) => char !== undefined && /\w/.test(char);
 
 /** The first match of `re` in `text` from `from` on, each step told to `spend`. */
-function matchOf(
+export function matchOf(
   re: RegExp,
   text: string,
   from: number,
@@ -274,6 +296,8 @@ function matchOf(
   let spent = 0;
   /** Whether the try looked at more than its first character and the one before it. */
   let looked = false;
+  /** What the last match of `tryAt` had noted. */
+  let kept: Saved;
   /** Where a match of `steps` that starts at `start` ends; -1 for none. */
   const tryAt = (steps: Step[], start: number, noted: Saved): number => {
     // Written by hand: `push` and `pop` are wrapped while the counter runs, and that takes longer.
@@ -317,6 +341,7 @@ function matchOf(
             on = at === 0;
             break;
           case 'end':
+            if (at !== start) looked = true;
             on = at === text.length;
             break;
           case 'boundary':
@@ -330,10 +355,13 @@ function matchOf(
             on = holds !== step.negative;
             break;
           }
-          case 'around':
+          case 'around': {
             looked = true;
-            on = tryAt(step.steps, at, saved) < 0 === step.negative;
+            const found = tryAt(step.steps, at, saved) >= 0;
+            on = found !== step.negative;
+            if (found && on) saved = kept;
             break;
+          }
           case 'save':
             saved = { slot: step.slot, at, before: saved };
             break;
@@ -368,6 +396,7 @@ function matchOf(
             break;
           }
           case 'match':
+            kept = saved;
             return at;
         }
       }
@@ -434,8 +463,44 @@ const ARRAY_COST: Record<string, (list: unknown[], args: unknown[], result: unkn
   pop: () => 1,
   slice: (_list, _args, result) => (result as unknown[]).length + 1,
 };
+const TYPED = Object.getPrototypeOf(Uint8Array.prototype) as Uint8Array;
+const isTyped = (value: unknown): value is Uint8Array =>
+  ArrayBuffer.isView(value) && !(value instanceof DataView);
+const TYPED_COST: Record<string, (list: Uint8Array, args: unknown[], result: unknown) => number> = {
+  at: () => 1,
+  subarray: () => 1,
+  entries: (list) => list.length + 1,
+  slice: (_list, _args, result) => (result as Uint8Array).length + 1,
+  set: (_list, args) => ((args[0] as { length?: number }).length ?? 0) + 1,
+  fill: ({ length }, [, from, to]) => {
+    const place = (at: unknown, none: number) => {
+      const n = at === undefined ? none : Math.trunc(Number(at)) || 0;
+      return n < 0 ? Math.max(length + n, 0) : Math.min(n, length);
+    };
+    return Math.max(place(to, length) - place(from, 0), 0) + 1;
+  },
+};
+/** What making one costs: its entries; one over a buffer that is there makes none. */
+const madeCost = (args: unknown[], made: Uint8Array | ArrayBuffer): number =>
+  args[0] instanceof ArrayBuffer || args[0] instanceof SharedArrayBuffer
+    ? 1
+    : (made instanceof ArrayBuffer ? made.byteLength : made.length) + 1;
+const MADE = [
+  ArrayBuffer,
+  Int8Array,
+  Uint8Array,
+  Uint8ClampedArray,
+  Int16Array,
+  Uint16Array,
+  Int32Array,
+  Uint32Array,
+  Float32Array,
+  Float64Array,
+  BigInt64Array,
+  BigUint64Array,
+];
 const sizeOf = (value: unknown): number =>
-  typeof value === 'string' || Array.isArray(value) ? value.length : 0;
+  typeof value === 'string' || Array.isArray(value) || isTyped(value) ? value.length : 0;
 /** Any other method: over the whole of what it is called on, what it is given and what it makes. */
 const wholeCost = (self: unknown, args: unknown[], result: unknown): number =>
   Math.max(sizeOf(self), sizeOf(result)) + args.reduce<number>((sum, arg) => sum + sizeOf(arg), 1);
@@ -694,6 +759,33 @@ export class WorkCounter {
 
     let result: T;
     try {
+      // First, while the methods this uses itself are not counted yet.
+      for (const name of methodsOf(TYPED)) {
+        // `toString` is the very function of arrays, counted there.
+        if (name !== 'toString') wrap(TYPED, name, (TYPED_COST[name] ?? wholeCost) as never);
+      }
+      for (const type of MADE) {
+        const was = Object.getOwnPropertyDescriptor(globalThis, type.name) as PropertyDescriptor;
+        undo.push(() => Object.defineProperty(globalThis, type.name, was));
+        const counted: object = new Proxy(type, {
+          construct(target, args, from) {
+            const made = Reflect.construct(target, args, from === counted ? target : from);
+            if (!inside) {
+              builtIn += madeCost(args, made);
+              guard();
+            }
+            return made;
+          },
+        });
+        // A browser's page in a test may have it as an accessor.
+        Object.defineProperty(globalThis, type.name, {
+          value: counted,
+          writable: true,
+          configurable: true,
+          enumerable: was.enumerable ?? false,
+        });
+      }
+      wrap(TYPED, Symbol.iterator, ((self: Uint8Array) => self.length + 1) as never);
       const names = methodsOf(String.prototype);
       const listNames = methodsOf(Array.prototype);
       for (const name of names) {

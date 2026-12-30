@@ -102,7 +102,7 @@ describe('uploadImage', () => {
 // says nothing of the build. The name keeps the second, which the build is far from at any time.
 describe('uploadImage', () => {
   /** The counts of the largest image in millions; each has room for twice as much. */
-  const TODAY: Room = { code: 0.0474, matching: 0.0001, builtIn: 4.71, memory: 377 };
+  const TODAY: Room = { code: 0.0474, matching: 0.0001, builtIn: 9.41, memory: 377 };
   const MOST_STEPS = 100_000_000;
   const counter = new WorkCounter();
   let counted: typeof uploadImage;

@@ -542,13 +542,13 @@ describe('fields, kinds and what is planted in them', () => {
 describe('100,000 characters within 200 ms', () => {
   const LENGTH = 100_000;
   const LIMIT_MS = 200;
-  const RUNS = 5;
+  const RUNS = 2;
   /**
    * The most work of one check, in millions (`tools/test/work.ts`): a quarter more than the most today
-   * of all shapes, which is 1,105 ("letters of another script"), 82.5 and 4.9 ("fractions"), and 106.
+   * of all shapes, which is 1,105 ("letters of another script"), 82.5 and 9.2 ("fractions"), and 106.
    * A check of these takes about 60 ms on an idle machine.
    */
-  const MOST: Room = { code: 1_400, matching: 105, builtIn: 6.2, memory: 135 };
+  const MOST: Room = { code: 1_400, matching: 105, builtIn: 11.6, memory: 135 };
   const MOST_STEPS = 1_000_000 * (MOST.matching + MOST.builtIn);
   const SHAPES: [name: string, piece: string][] = [
     ['a man and a joiner', '\u{1f468}\u200d'],
@@ -648,11 +648,18 @@ describe('100,000 characters within 200 ms', () => {
 
   const lineOf = (piece: string) => piece.repeat(Math.ceil(LENGTH / piece.length)).slice(0, LENGTH);
 
-  it.each(SHAPES)('%s', { timeout: 30_000 }, async (_, piece) => {
-    const line = lineOf(piece);
-    expect(await slow('google', { descriptions: [line] }), 'a description').toEqual({});
-    expect(await slow('google', { businessName: line }), 'a name').toEqual({});
-    expect(await slow('meta', { primaryTexts: [line] }), 'a primary text').toEqual({});
+  // Each field is a case, so that a machine that is slow for all of them counts one within its time.
+  const FIELDS: [where: string, AdsPlatform, (line: string) => Partial<AdText>][] = [
+    ['', 'google', (line) => ({ descriptions: [line] })],
+    [', in a name', 'google', (line) => ({ businessName: line })],
+    [', in a primary text', 'meta', (line) => ({ primaryTexts: [line] })],
+  ];
+  it.each(
+    SHAPES.flatMap(([name, piece]) =>
+      FIELDS.map(([where, platform, put]) => ({ title: `${name}${where}`, piece, platform, put })),
+    ),
+  )('$title', { timeout: 30_000 }, async ({ piece, platform, put }) => {
+    expect(await slow(platform, put(lineOf(piece)))).toEqual({});
   });
 
   it('thousands of lines', { timeout: 30_000 }, async () => {
@@ -690,6 +697,25 @@ describe('100,000 characters within 200 ms', () => {
     // From every space on over the next 500 and back; without a bound it would take minutes.
     const search = tooMuch((check) => [run(check), / {1,500}x/.test(lineOf(' '))]);
     await expect(search).rejects.toThrow(WorkLimitError);
+  });
+
+  // The contents of typed arrays are not in the memory that is counted; to make and to fill them is.
+  it('the count finds typed arrays that grow by little and are copied', {
+    timeout: 60_000,
+  }, async () => {
+    const run = shape('line breaks');
+    const grown = () => {
+      let units = new Uint16Array(16);
+      while (units.length < LENGTH / 4) {
+        const more = new Uint16Array(units.length + 8);
+        more.set(units);
+        units = more;
+      }
+      return units.length;
+    };
+    expect(await tooMuch((check) => [run(check), grown()])).toEqual({
+      builtIn: expect.any(Number),
+    });
   });
 
   it('is more than any platform takes', () => {
