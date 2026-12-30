@@ -1,4 +1,5 @@
 // @vitest-environment node
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   findOf,
@@ -222,5 +223,90 @@ describe('matches', () => {
     }
     expect(fitting).toBeGreaterThan(100);
     expect(fitting).toBeLessThan(1_900);
+  });
+
+  // `matches` asks `whyMatch`, so the two agree by construction: this compares both with the rule
+  // written a second time, as a list of what speaks against a listing.
+  it('answers as a second writing of the rule, over 2,000 pairs close to each other', async () => {
+    const against = (w: WantedFind, l: MarketFind): boolean[] => {
+      const inEuro = w.currency !== l.currency;
+      const [price, most] = inEuro
+        ? [l.priceEurMinor, w.priceMaxEurMinor]
+        : [l.priceMinor, w.priceMaxMinor];
+      return [
+        w.classKeys.length + w.modelNorms.length === 0 && w.makerNorm === null,
+        w.classKeys.length > 0 && !w.classKeys.some((key) => key === l.classKey),
+        w.makerNorm !== null && w.makerNorm !== l.makerNorm,
+        w.modelNorms.length > 0 &&
+          !w.modelNorms.some((model) => l.modelNorm?.slice(0, model.length) === model),
+        l.modelYear !== null && l.modelYear < (w.yearFrom ?? 0),
+        l.modelYear !== null && l.modelYear > (w.yearTo ?? 9_999),
+        w.usageMeasure === l.usageMeasure &&
+          (l.usageBase ?? 0) > (w.usageMaxBase ?? Number.POSITIVE_INFINITY),
+        w.priceMaxMinor !== null && price !== null && most !== null && price > most,
+        w.countries.length > 0 && !w.countries.some((country) => country === l.country),
+      ];
+    };
+    const named = (w: WantedFind) =>
+      [
+        w.classKeys.length > 0,
+        w.makerNorm !== null,
+        w.modelNorms.length > 0,
+        w.yearFrom !== null || w.yearTo !== null,
+        w.usageMaxBase !== null,
+        w.priceMaxMinor !== null,
+        w.countries.length > 0,
+      ].filter(Boolean).length;
+
+    const small = fc.option(fc.integer({ min: 1, max: 4 }), { freq: 3 });
+    const measure = fc.constantFrom('distance' as const, 'hours' as const);
+    const currency = fc.constantFrom('SEK', 'NOK');
+    const some = (...values: string[]) => fc.subarray(values);
+    const wantedColumns = fc
+      .record({
+        classKeys: some('k1', 'k2'),
+        makerNorm: fc.constantFrom(null, null, 'acme', 'acme', 'other'),
+        modelNorms: some('x', 'x20', 'y1'),
+        yearFrom: small,
+        yearTo: small,
+        usageMaxBase: small,
+        usageMeasure: measure,
+        priceMaxMinor: small,
+        currency,
+        priceMaxEurMinor: small,
+        countries: some('SE', 'DE'),
+      })
+      .map((w) =>
+        w.priceMaxMinor === null ? { ...w, currency: null, priceMaxEurMinor: null } : w,
+      );
+    const listingColumns = fc
+      .record({
+        classKey: fc.constantFrom('k1', 'k1', 'k2', 'k2', null),
+        makerNorm: fc.constantFrom('acme', 'acme', 'acm', null),
+        modelNorm: fc.constantFrom('x200', 'x200', 'x20', 'y', null),
+        modelYear: small,
+        usageBase: small,
+        usageMeasure: measure,
+        priceMinor: small,
+        currency,
+        priceEurMinor: small,
+        country: fc.constantFrom('SE', 'DE'),
+        region: fc.constant('North'),
+        words: fc.constant(''),
+      })
+      .map((l) => (l.priceMinor === null ? { ...l, currency: null, priceEurMinor: null } : l));
+
+    let fitting = 0;
+    await fc.assert(
+      fc.asyncProperty(wantedColumns, listingColumns, async (w, l) => {
+        const fits = !against(w, l).includes(true);
+        expect(matches(w, l)).toBe(fits);
+        expect(whyMatch(w, l)).toHaveLength(fits ? named(w) : 0);
+        if (fits) fitting += 1;
+      }),
+      { numRuns: 2_000, seed: 18 },
+    );
+    expect(fitting).toBeGreaterThan(200);
+    expect(fitting).toBeLessThan(1_800);
   });
 });

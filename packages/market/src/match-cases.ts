@@ -145,9 +145,11 @@ export const MATCH_CASES: readonly MatchCase[] = [
   one(false, 'same currency above, euro not looked at', priceMax(499_999, 'SEK', 99_999_999)),
   one(true, 'same currency without euro', priceMax(500_000, 'SEK', null), { priceEurMinor: null }),
   one(true, 'other currency, euro equal', priceMax(1, 'NOK', 45_000)),
+  one(true, 'other currency, euro below', priceMax(1, 'NOK', 45_001)),
   one(false, 'other currency, euro above', priceMax(99_999_999, 'NOK', 44_999)),
   one(true, 'other currency, listing without euro', priceMax(1, 'NOK', 1), { priceEurMinor: null }),
   one(true, 'other currency, wanted without euro', priceMax(1, 'NOK', null)),
+  one(true, 'other currency, neither in euro', priceMax(1, 'NOK', null), { priceEurMinor: null }),
   one(true, 'no price said', priceMax(1), {
     priceMinor: null,
     currency: null,
