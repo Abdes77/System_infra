@@ -3,6 +3,7 @@
 // autobuild/SPEC.md D2, D11, D13, D15). Through the whole app and the events of Stripe; Stripe is the
 // stand-in, no live call. Days pass by moving back every time known of the workspace (`ended-support.ts`).
 import { Socket } from 'node:net';
+import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
 import type Stripe from 'stripe';
@@ -20,6 +21,7 @@ import {
   daysPass,
   endOf,
   holdOf,
+  inFourteenDays,
   rowOf,
   stateOf,
 } from './ended-support.ts';
@@ -116,6 +118,12 @@ async function workspace() {
 }
 type Workspace = Awaited<ReturnType<typeof workspace>>;
 
+/** Its period ends in `days`, here and at Stripe. */
+async function endsIn(ws: Workspace, days: number): Promise<void> {
+  const end = now() + days * 86_400;
+  Object.assign(atStripe(rig, ws.id).items.data[0] ?? {}, { current_period_end: end });
+  await rig.mock.setQuantity(ws.id, 2);
+}
 const periodEnd = (id: string) => atStripe(rig, id).items.data[0]?.current_period_end as number;
 /** The day `billing.status` offers. */
 async function offered(ws: Workspace): Promise<string> {
@@ -508,7 +516,160 @@ describe('more than one subscription', () => {
   });
 });
 
+// The payment clock is one for the workspace, and beside a subscription that was paid the debt of one that is
+// over counts no more (`nothingOwed`): so one that may hold the debt is not ended at once.
+describe('a debt of one left behind, while the workspace runs on another that is paid', () => {
+  /** Shut for the debt of `old`, whose payment failed 40 days ago. */
+  async function shutForDebt(oldPeriodEnd?: number) {
+    const ws = await workspace();
+    const old = await ws.beside({});
+    await rig.hold(() => rig.mock.renew(old, 'failed'));
+    rig.held.splice(0);
+    const sub = Object.assign(atStripe(rig, old), { status: 'unpaid' });
+    if (oldPeriodEnd) {
+      Object.assign(sub.items.data[0] ?? {}, { current_period_end: oldPeriodEnd });
+    }
+    await saveSubscription(ws.tenantId, 'standard', subscriptionFields(sub as never));
+    await platformApi('migrator').billing_set_past_due(
+      ws.tenantId,
+      new Date(Date.now() - 40 * DAY),
+    );
+    expect(await stateOf(ws.tenantId)).toMatchObject({ stage: 'shut' });
+    return { ws, old, day: await offered(ws), since: await clockOf(ws.tenantId) };
+  }
+  const invoiceOf = (id: string) =>
+    [...rig.mock.state.invoices.values()].find(
+      (i) => i.parent?.subscription_details?.subscription === id && i.status === 'open',
+    );
+
+  it('cancelling and taking it back opens nothing: the debt stays, and both are as they were', async () => {
+    const { ws, old, day, since } = await shutForDebt();
+    const cancel = onStripe('cancel', (real) => real());
+    expect(heard(await ws.cancel(day))).toBe('done');
+    expect(cancel).not.toHaveBeenCalled();
+    // It ends after the last day, so that whoever pays it then is not charged every month again.
+    const after = Date.parse(day) / 1000 + 3600;
+    expect(atStripe(rig, old)).toMatchObject({ status: 'unpaid', cancel_at: after });
+    expect((await ws.status()).endsAt).toBe(day);
+    expect((await ws.audits())[0]?.detail).toMatchObject({
+      subscriptionIds: [ws.id, old],
+      endedSubscriptionIds: [],
+    });
+    for (const press of [() => ws.resume(), () => ws.cancel(day), () => ws.resume()]) {
+      expect(await clockOf(ws.tenantId)).toEqual(since);
+      expect(await stateOf(ws.tenantId)).toMatchObject({ stage: 'shut' });
+      expect(heard(await press())).toBe('done');
+    }
+    for (const id of [ws.id, old]) {
+      expect(atStripe(rig, id)).toMatchObject({ cancel_at: null, cancel_at_period_end: false });
+    }
+    expect(await clockOf(ws.tenantId)).toEqual(since);
+    expect(invoiceOf(old)).toBeDefined();
+  });
+
+  it('after the last day it is still owed, also once the one left behind ends', async () => {
+    const { ws, old, day } = await shutForDebt();
+    await ws.cancel(day);
+    await ws.passes((Date.parse(day) - Date.now()) / DAY + 0.01);
+    for (const id of [ws.id, old]) await rig.mock.endPeriod(id);
+    expect(await clockOf(ws.tenantId)).not.toBeNull();
+    expect(await stateOf(ws.tenantId)).toMatchObject({ stage: 'shut' });
+    expect(await ws.status()).toMatchObject({ payOpensDays: 14 });
+    expect(await endOf(ws.tenantId)).toMatchObject({ cancelled: true, goneAt: null });
+  });
+
+  it('one of a longer period keeps it: who pays that debt has what he paid for', async () => {
+    const { ws, old, day } = await shutForDebt(now() + 300 * 86_400);
+    const end = periodEnd(old);
+    expect(heard(await ws.cancel(day))).toBe('done');
+    expect(atStripe(rig, old)).toMatchObject({ status: 'unpaid', cancel_at_period_end: true });
+    expect(periodEnd(old)).toBe(end);
+  });
+
+  it('it is asked last, and taken back first: it never ends beside one that goes on', async () => {
+    const { ws, old, day } = await shutForDebt();
+    quiet();
+    const asked: string[] = [];
+    let broken = ws.id;
+    onStripe('update', async (real, id) => {
+      asked.push(id);
+      if (id === broken) throw noAnswer();
+      return real();
+    });
+    expect((await ws.cancel(day)).status).toBe(500);
+    expect(asked).toEqual([ws.id]);
+    broken = old;
+    expect((await ws.cancel(day)).status).toBe(500);
+    broken = '';
+    expect(heard(await ws.cancel(day))).toBe('done');
+    expect(asked.slice(1)).toEqual([ws.id, old, old]);
+    expect(heard(await ws.resume())).toBe('done');
+    expect(asked.slice(4)).toEqual([old, ws.id]);
+  });
+});
+
+describe('less than 14 days before the last day: nobody gets 14 days for his own press', () => {
+  it('Stripe did it and its answer was lost', async () => {
+    const ws = await workspace();
+    await endsIn(ws, 5);
+    const day = await offered(ws);
+    onStripe('update', async (real) => {
+      await rig.hold(real);
+      throw noAnswer();
+    });
+    expect(heard(await ws.cancel(day))).toBe('done');
+    expect(await holdOf(ws.tenantId)).toBeNull();
+    expect(await ws.status()).not.toHaveProperty('openUntil');
+    await endsOn(ws, day, [ws.id]);
+  });
+
+  it('another press finds it at Stripe before the first one saved it', async () => {
+    const ws = await workspace();
+    await endsIn(ws, 5);
+    const day = await offered(ws);
+    let second: Answer | undefined;
+    onStripe('update', async (real) => {
+      const answer = await rig.hold(real);
+      second ??= await ws.cancel(day);
+      return answer;
+    });
+    expect(heard(await ws.cancel(day))).toBe('done');
+    expect(heard(second as Answer)).toBe('done');
+    expect(await ws.audits()).toHaveLength(1);
+    expect(await holdOf(ws.tenantId)).toBeNull();
+    await endsOn(ws, day, [ws.id]);
+  });
+
+  it('but one that ended at Stripe, which nobody told him, gives them', async () => {
+    const ws = await workspace();
+    await endsIn(ws, 5);
+    const day = await offered(ws);
+    await rig.hold(() => rig.mock.cancel(ws.id));
+    expect(heard(await ws.cancel(day))).toBe('done');
+    expect(inFourteenDays(await holdOf(ws.tenantId))).toBe(true);
+  });
+});
+
 describe('presses that meet', () => {
+  it('each did a part: both parts are on record', async () => {
+    const ws = await workspace();
+    const other = await ws.beside({}, periodEnd(ws.id) + 5 * 86_400);
+    const day = await offered(ws);
+    let second: Answer | undefined;
+    let updates = 0;
+    onStripe('update', async (real) => {
+      updates += 1;
+      const first = updates === 1;
+      const answer = await real();
+      if (first) second = await ws.cancel(day);
+      return answer;
+    });
+    expect(heard(await ws.cancel(day))).toBe('done');
+    expect(heard(second as Answer)).toBe('done');
+    const ids = (await ws.audits()).flatMap((r) => r.detail.subscriptionIds as string[]);
+    expect([...new Set(ids)].sort()).toEqual([ws.id, other].sort());
+  });
+
   it('two at once: both hear that it is done, Stripe did it once, and it is on record once', async () => {
     const ws = await workspace();
     const day = await offered(ws);

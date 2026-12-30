@@ -4,16 +4,7 @@
   "started_at": "2026-12-30T02:27:50Z",
   "runner": "01Mqro98wq4veWER5seYkyRG",
   "lean": true,
-  "current": {
-    "id": "TUI26S03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "9bb8bb0e55310ffcbc602956f358d91fd3a3f838",
-    "issued": false,
-    "issued_at": "2026-12-30T18:26:47Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI26S01a": {
       "status": "done",
@@ -50,11 +41,15 @@
       "review": "applied"
     },
     "TUI26S03": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/api-contract tools/stripe-mock"
-      ]
+      ],
+      "done_at": "2026-12-30T20:00:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI26S04a": {
       "status": "todo",

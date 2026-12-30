@@ -11,14 +11,20 @@
 //     Stripe is asked our row notes that the end was asked for (`cancel_at_period_end`): the database tells by
 //     it that Stripe did not give the workspace up, which would open it for 14 days (D13, D15), and it does so
 //     whoever hears of the end first, this request or the event.
+//     Not an `unpaid` one while the payment clock runs: once a subscription is over, its debt counts no more
+//     beside one that was paid (`nothingOwed` in ./events.ts), so a workspace shut for that debt would open by
+//     cancelling and taking it back. That one is left for 5.
 //  4. Each one that runs is set to end with its period. None of these is ever ended at once.
+//  5. An `unpaid` one that may hold the debt is set to end after the last day (`endAfter`), when nothing runs
+//     beside it: the debt stays owed, and who pays it later is not charged anew every month. After 4, so
+//     that it never ends beside one that goes on; taking back clears it first, for the same reason.
 // What Stripe answers is saved over the token read before it was asked, as an event does it
 // (`keepSubscription`); when something was written meanwhile, Stripe is asked what it has now. The idempotency
 // key is that token: of two presses at once Stripe does one, and the other finds it done. A failure proves
 // nothing: what Stripe has afterwards counts. When it is not done, the failure is thrown, so nobody reads that
 // it was; what was done before it is on record, and a second press does the rest.
 //
-// `resumeWorkspace` clears, on each one that runs, whichever of Stripe's two fields is set.
+// `resumeWorkspace` clears, on each one that runs and on those of 5, whichever of Stripe's two fields is set.
 // Tests: test/billing/cancel.test.ts.
 import type { BillingCancelRefusal } from '@erp/api-contract';
 import { type PlatformApi, platformApi, type WorkspaceEnd } from '@erp/db';
@@ -33,6 +39,7 @@ import {
   END_CALL,
   type EndWanted,
   readSubscription,
+  seatItem,
   setSubscriptionEnd,
   stripeClient,
 } from './stripe.ts';
@@ -56,7 +63,7 @@ export interface EndChanged {
   /** The last paid day the workspace was cancelled to before, and now; null: it goes on. */
   before: Date | null;
   after: Date | null;
-  /** The Stripe ids whose end was set or taken back; all that run when this call did nothing. */
+  /** The Stripe ids whose end was set or taken back; those that run when this call did nothing. */
   subscriptionIds: string[];
   /** Those left behind that were ended at once. */
   endedSubscriptionIds: string[];
@@ -71,6 +78,8 @@ const KEY_IN_USE = 'idempotency_key_in_use';
 const KEY_WAIT_MS = 300;
 /** The most subscriptions the database names (migration 0648). */
 const SUBSCRIPTIONS_MAX = 100;
+/** So long after the last day one that may hold a debt ends: Stripe has ended the others by then. */
+const AFTER_LAST_DAY_S = 3600;
 
 interface Work {
   tenantId: string;
@@ -91,8 +100,9 @@ const read = ({ deps }: Work, id: string, customerOf: () => Promise<string | nul
 
 /**
  * A subscription as Stripe has it now, our row brought up to it; null when it is over. One whose row runs is
- * asked about as the sweep does it, so an end nobody told gets its 14 days. For one that was left behind there
- * is no such end: the workspace does not run on it.
+ * asked about as the sweep does it, so an end nobody told gets its 14 days; not the one he asks for himself,
+ * which Stripe may have already by another press or one whose answer was lost. For one that was left behind
+ * there is no such end: the workspace does not run on it.
  */
 async function look(work: Work, id: string): Promise<Stripe.Subscription | null> {
   const { api, deps, tenantId } = work;
@@ -102,6 +112,7 @@ async function look(work: Work, id: string): Promise<Stripe.Subscription | null>
     let sub: Stripe.Subscription | 'missing' | undefined;
     if (isCurrent(row)) {
       const asked = await askAboutSubscription(api, deps, id, {
+        byCustomer: true,
         read: async (...question) => {
           sub = await read(work, ...question);
           return sub;
@@ -128,12 +139,13 @@ const answered = (stripe: Stripe, error: unknown): error is Stripe.errors.Stripe
 /**
  * Asks Stripe for the end of one subscription, or to take it back, until it has what is `wanted`. Answers
  * whether this call did it (another press may have). One that is over by now is left as it is: the caller
- * looks at the workspace afterwards.
+ * looks at the workspace afterwards. `end`: which end is asked for, by default that of the period.
  */
 async function setEnd(
   work: Work,
   seen: Stripe.Subscription,
   wanted: 'end' | 'go_on',
+  end: EndWanted = 'with_period',
 ): Promise<boolean> {
   const { api, stripe, deps, tenantId } = work;
   const reached = (sub: Stripe.Subscription) => hasEnd(sub) === (wanted === 'end');
@@ -143,11 +155,12 @@ async function setEnd(
   for (let round = 0; round < ROUNDS; round += 1) {
     if (!now || ENDED.has(now.status) || reached(now)) return made;
     const field: EndWanted =
-      wanted === 'end' ? 'with_period' : now.cancel_at_period_end ? 'not_with_period' : 'no_day';
+      wanted === 'end' ? end : now.cancel_at_period_end ? 'not_with_period' : 'no_day';
+    const what = typeof field === 'string' ? field : `day_${field.day}`;
     const token = await tokenOf(api, id);
     let replayed: boolean;
     try {
-      const answer = await setSubscriptionEnd(id, field, `end:${field}:${id}:${token}`, deps);
+      const answer = await setSubscriptionEnd(id, field, `end:${what}:${id}:${token}`, deps);
       replayed = answer.lastResponse?.headers['idempotent-replayed'] === 'true';
       if (!replayed) {
         made = true;
@@ -227,6 +240,13 @@ async function endLeftBehind(work: Work, seen: Stripe.Subscription): Promise<boo
   return made || failure !== null;
 }
 
+/** The end of one that may hold a debt (step 5 above): its own period's, or a day of its own after `day`. */
+function endAfter(day: Date, sub: Stripe.Subscription): EndWanted {
+  const after = Math.max(Math.ceil(day.getTime() / 1000), Math.floor(Date.now() / 1000));
+  const period = seatItem(sub)?.current_period_end ?? 0;
+  return period >= after + AFTER_LAST_DAY_S ? 'with_period' : { day: after + AFTER_LAST_DAY_S };
+}
+
 /** The own subscriptions that are not over, as Stripe has them now. */
 async function lookAtAll(work: Work): Promise<Stripe.Subscription[]> {
   const subs: Stripe.Subscription[] = [];
@@ -237,17 +257,27 @@ async function lookAtAll(work: Work): Promise<Stripe.Subscription[]> {
   return subs;
 }
 
+/** The subscriptions of a workspace, by what is done with them (see the top of this file). */
+interface Parts {
+  /** Ended at once (step 3). */
+  behind: Stripe.Subscription[];
+  running: Stripe.Subscription[];
+  /** Those that may hold a debt (step 5). */
+  owing: Stripe.Subscription[];
+}
+
 /**
- * Sets what is `wanted` on each of `running`, ends those `behind` first, and records it, also when a part was
+ * Asks for the end of the workspace on `day`, or takes it back (null), and records it, also when a part was
  * done and the rest failed; the failure is then the one to tell. Answers what the workspace is afterwards.
  */
 async function changeEnds(
   work: Work,
-  subs: { behind: Stripe.Subscription[]; running: Stripe.Subscription[] },
-  wanted: 'end' | 'go_on',
+  subs: Parts,
+  day: Date | null,
   before: Date | null,
   record: RecordEnd,
 ): Promise<WorkspaceEnd> {
+  const wanted = day ? 'end' : 'go_on';
   const { api, tenantId } = work;
   const set: string[] = [];
   const ended: string[] = [];
@@ -269,7 +299,15 @@ async function changeEnds(
   };
   try {
     for (const sub of subs.behind) if (await endLeftBehind(work, sub)) ended.push(sub.id);
+    const owing = async () => {
+      for (const sub of subs.owing) {
+        const end = day ? endAfter(day, sub) : undefined;
+        if (await setEnd(work, sub, wanted, end)) set.push(sub.id);
+      }
+    };
+    if (!day) await owing();
     for (const sub of subs.running) if (await setEnd(work, sub, wanted)) set.push(sub.id);
+    if (day) await owing();
   } catch (error) {
     if (made()) {
       await write().catch((other) =>
@@ -312,8 +350,14 @@ export async function cancelWorkspace(
   if (!isDay(found.endsAt ?? found.wouldEndAt)) {
     throw new EndRefused('changed_meanwhile', 'endsAt');
   }
-  const parts = { behind: subs.filter(leftBehind), running };
-  const end = await changeEnds(work, parts, 'end', before, record);
+  const clockRuns = !!(await work.api.tenant_runtime(tenantId))?.pastDueSince;
+  const mayOwe = (sub: Stripe.Subscription) => clockRuns && sub.status === 'unpaid';
+  const parts = {
+    behind: subs.filter((sub) => leftBehind(sub) && !mayOwe(sub)),
+    running,
+    owing: subs.filter(mayOwe),
+  };
+  const end = await changeEnds(work, parts, day, before, record);
   // The day came while this ran: it is over by Stripe's own moment, some seconds later.
   const endsAt = end.endsAt ?? end.endedAt;
   if (!endsAt || (end.endsAt && !isDay(endsAt))) {
@@ -340,8 +384,10 @@ export async function resumeWorkspace(
       : 'no_subscription';
   const runs = async () => (await api.billing_current_subscriptions(tenantId)).length > 0;
   if (!(await runs())) throw new EndRefused(over(await api.workspace_end(tenantId)));
-  const running = (await lookAtAll(work)).filter(isCurrent);
-  const end = await changeEnds(work, { behind: [], running }, 'go_on', before, record);
+  const subs = await lookAtAll(work);
+  const owing = subs.filter((sub) => sub.status === 'unpaid' && hasEnd(sub));
+  const parts = { behind: [], running: subs.filter(isCurrent), owing };
+  const end = await changeEnds(work, parts, null, before, record);
   if (!(await runs())) throw new EndRefused(over(end));
   // Cancelled again meanwhile.
   if (end.endsAt) throw new EndRefused('changed_meanwhile');

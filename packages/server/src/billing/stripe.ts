@@ -353,6 +353,8 @@ async function askPreview(
  * - `no_day`: `cancel_at` empty, for a day of its own (that page, "Set a custom cancel date": such a day is
  *   changed, added or removed by `cancel_at`; docs.stripe.com/api/subscriptions/update; an empty value unsets
  *   a field, as the type of the installed SDK has it).
+ * - `{ day }`: `cancel_at`, a day of its own (seconds). Setting one makes a proration when it cuts a period
+ *   short, unless `proration_behavior` is `none` (docs.stripe.com/api/subscriptions/update).
  * The two fields are never sent together.
  */
 const END_PARAMS = {
@@ -360,7 +362,7 @@ const END_PARAMS = {
   not_with_period: { cancel_at_period_end: false },
   no_day: { cancel_at: '' },
 } as const satisfies Record<string, Stripe.SubscriptionUpdateParams>;
-export type EndWanted = keyof typeof END_PARAMS;
+export type EndWanted = keyof typeof END_PARAMS | { day: number };
 
 /**
  * How long somebody who cancels waits for one answer. No retry: what Stripe has is read after a failure, and
@@ -376,10 +378,11 @@ export async function setSubscriptionEnd(
   deps: Pick<BillingDeps, 'stripe'> = {},
 ): Promise<Stripe.Response<Stripe.Subscription>> {
   const stripe = deps.stripe ?? stripeClient();
-  return stripe.subscriptions.update(subscriptionId, END_PARAMS[wanted], {
-    ...END_CALL,
-    idempotencyKey,
-  });
+  const params: Stripe.SubscriptionUpdateParams =
+    typeof wanted === 'string'
+      ? END_PARAMS[wanted]
+      : { cancel_at: wanted.day, proration_behavior: 'none' };
+  return stripe.subscriptions.update(subscriptionId, params, { ...END_CALL, idempotencyKey });
 }
 
 /** What a cancellation came to: Stripe's answers for a cancelled or unknown subscription are not errors here. */

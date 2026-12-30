@@ -76,8 +76,10 @@ describe('the day a subscription is cancelled to', () => {
   it('a day of its own: moved, a period shortened to it, and whole again once it is taken back', async () => {
     const id = await subscribe();
     const before = await at(id);
-    await stripe.subscriptions.update(id, { cancel_at: seconds(80) });
-    expect(await at(id)).toMatchObject({ cancel_at_period_end: false, cancel_at: seconds(80) });
+    // Read once: the clock may turn to the next second between the request and the comparison.
+    const late = seconds(80);
+    await stripe.subscriptions.update(id, { cancel_at: late });
+    expect(await at(id)).toMatchObject({ cancel_at_period_end: false, cancel_at: late });
     expect(periodEnd(await at(id))).toBe(periodEnd(before));
     const day = seconds(5);
     await stripe.subscriptions.update(id, { cancel_at: day });

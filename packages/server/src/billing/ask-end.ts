@@ -6,7 +6,8 @@
 // a plan staff set. Anything new is saved the way an event does it (`keepSubscription`), never over a
 // newer state. An end the row did not hold, which nobody told its customer, gets the hold first: open for
 // 14 days, or until that end when it is later (`billing_end_hold`). A process that dies in between leaves
-// a hold and a row that still runs, which is asked about again.
+// a hold and a row that still runs, which is asked about again. No hold for the end of the very period the
+// row names while the customer himself is at it (`byCustomer`, ./cancel.ts): it is his own press.
 //
 // `askAboutEnds` is the sweep's part, after its notices, so a silent Stripe holds up none of them:
 //   * the ends and renewals that are late (`billing_ends_to_check`), one at a time, since each one that is
@@ -94,6 +95,10 @@ function saysTheSame(row: Fields, told: Fields): boolean {
   );
 }
 
+/** Cancelled to the end of the period the row names: the day the customer read. */
+const endsWithPeriodOf = (row: Fields, told: Fields): boolean =>
+  isCurrent(told) && told.cancelAtPeriodEnd && sameTime(told.periodEnd, row.periodEnd);
+
 /** Nobody told us an end of it: the row runs and holds none. */
 const holdsNoEnd = (row: Fields): boolean =>
   !ENDED.has(row.status) && !row.cancelAtPeriodEnd && !row.cancelAt && !row.endedAt;
@@ -118,14 +123,15 @@ function endNamedBy(told: Fields): Date | null {
 
 /**
  * Asks Stripe about one subscription that has a row here, and brings the row up to date (see the top of
- * this file). `onlyIfOver`: one that is not over at Stripe is left as it is. Throws what the question or
- * the save throws; nothing was saved then.
+ * this file). `onlyIfOver`: one that is not over at Stripe is left as it is. `byCustomer`: asked while the
+ * customer cancels or takes that back, so Stripe may hold what he pressed a moment ago, and he read the day.
+ * Throws what the question or the save throws; nothing was saved then.
  */
 export async function askAboutSubscription(
   api: PlatformApi,
   deps: BillingDeps,
   subscriptionId: string,
-  how: { onlyIfOver?: boolean; read?: Read } = {},
+  how: { onlyIfOver?: boolean; byCustomer?: boolean; read?: Read } = {},
 ): Promise<Asked> {
   const read: Read = how.read ?? ((id, customerOf) => readSubscription(id, customerOf, deps));
   const stored = () => storedSubscription(subscriptionId, deps.db);
@@ -151,7 +157,8 @@ export async function askAboutSubscription(
     if (how.onlyIfOver && !ENDED.has(sub.status)) return 'nothing_new';
     const told = subscriptionFields(sub);
     if (saysTheSame(row, told)) return 'nothing_new';
-    const end = holdsNoEnd(row) ? endNamedBy(told) : null;
+    const his = how.byCustomer === true && endsWithPeriodOf(row, told);
+    const end = holdsNoEnd(row) && !his ? endNamedBy(told) : null;
     if (end) {
       const until = await api.billing_end_hold(row.tenantId, end);
       // One to come can still come some moments later or be moved by a day. The hold counts for ends up to

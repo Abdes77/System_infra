@@ -20,6 +20,8 @@ interface Last {
   id: string;
   action: string;
   after: string | null;
+  /** The subscriptions it names. */
+  ids: string[];
 }
 /** The last of these rows of the workspace. */
 async function lastOf(
@@ -27,7 +29,8 @@ async function lastOf(
   tenantId: string,
 ): Promise<Last | null> {
   const [row] = await tx.query(
-    `select a.id::text as id, a.action, a.detail -> 'after' ->> 'endsAt' as after
+    `select a.id::text as id, a.action, a.detail -> 'after' ->> 'endsAt' as after,
+            coalesce(a.detail -> 'subscriptionIds', '[]') || coalesce(a.detail -> 'endedSubscriptionIds', '[]') as ids
        from ${AUDIT_LOG_SOURCE} a
       where a.tenant_id = $1::uuid and a.action in ($2, $3)
       order by a.at desc, a.id desc limit 1`,
@@ -69,7 +72,12 @@ export async function endRecorder(
           ]);
           const last = await lastOf(tx, tenantId);
           const says = last?.action === action && last.after === endsAt;
-          if (says && (!changed.made || last.id !== first?.id)) throw new AlreadyWritten();
+          // Two presses can each have done a part: only what the other row names is on record.
+          const named = [...changed.subscriptionIds, ...changed.endedSubscriptionIds].every((id) =>
+            last?.ids.includes(id),
+          );
+          if (says && (!changed.made || (last.id !== first?.id && named)))
+            throw new AlreadyWritten();
           if (!changed.made && !last && action === END_TAKEN_BACK) throw new AlreadyWritten();
         },
         apply: async () => detail,
