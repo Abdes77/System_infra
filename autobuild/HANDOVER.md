@@ -72,3 +72,6 @@ GitHub's `e2e` and `verify` on the head of the pull request are the remaining pr
   1. `packages/server/test/security/F-03-rate-limit.test.ts`, "the 6th code requested from one address": the test drew an address `C-1-client-address.test.ts` had used four minutes and 39 seconds before. Proven by the
      row of that address in `auth.verification` (count 7, not 6). The limiter is right, the random draw of the tests is at fault. In `autobuild/FINDINGS.md` with the repair; not repaired here (not the track's files).
   The next run is on new content: main 5656e4d24a or later.
+- `verify-TAS12S01b-20261230T082118727` (main 5656e4d24a merged), exit 1 in 4,982 s, 1 failed of 162,324; outside the track:
+  1. `packages/server-admin/test/trials/lock-order.test.ts`, "... an extension, a saved subscription ..." (422 for 200): the test accepts one of two right orders. Shown on main's code by forcing the other order: the same failure
+     (`autobuild/FINDINGS.md`, last TAS12 line). Main has no newer commit, so the same content runs again with `--again` and this cause.
