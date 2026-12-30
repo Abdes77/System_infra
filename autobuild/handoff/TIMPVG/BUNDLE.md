@@ -63,4 +63,10 @@ The full verify, the browser suite, the touched tests and K1 were NOT run again 
 - `tools/test/count-baseline.json`: the total is the sum of its files.
 - TIMPVM, the points of the second look and the review of them. The review found a HIGH fault that the code before had too: in a whole read, somebody who was moved away and back into the default folder, already read, was named as deleted and came as a row nowhere. Whoever is held is now looked up again at the end of the walk. A random trial against a vendor that never contradicts itself (about 14,400 whole and partial reads for each version): 23 such reads before, 0 after; it ran before the review's second, smaller repair was finished. Five expectations of older tests are stricter now: people living in a listed folder are never named as deleted (before: named, and corrected by a later row).
 
-@@CHECKS2@@
+| Check | On | Result |
+| --- | --- | --- |
+| typecheck, lint, check; frozen and e2e-gate --reviewed | eaba0e7962, main 13d894911d in it | 0 each |
+| tests of egress, config, api-contract, i18n, server connectors and intake, the fleet of server-admin, sw-navigate of the client | the same | exit 0: 11,274 passed, 3 skipped, 0 failed |
+| `pnpm kpi:k1 --gate` | the same | exit 0 at the first run: 0 leaks, 4,643 cases; tables 157 of 157, procedures 354 of 354, jobs 79 of 79 |
+
+After these runs only documents changed. Not run on this head by the track: the full `pnpm verify`, `pnpm test:e2e`, K6 and every other KPI, the live tests, `test:a11y`. The last full verify was on 2ceb8a7a9 (main of 25 December), the last browser suite on a34641293.
