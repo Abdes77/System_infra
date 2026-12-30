@@ -730,3 +730,4 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
 | TIMPVM | TIMPVMS03 (review) | independent review of the connector `microsoft_contacts`: the sign-in to Microsoft (addresses, scopes, refresh and rotation), only GET, only the fixed host, links cut to their token (runs on Opus at high) | 3e3fb9aa2, 9cfa0ae61 |
+- TPREP1 TPREP1S04: the independent review of the new rule for who may read, change, fill in and start a checklist (`packages/server/src/checklists/access.ts`, `can.ts`) (ran on opus high) — commits: git log --oneline --grep '^TPREP1S04'; report autobuild/archive/TPREP1/reports/TPREP1S04.review.md

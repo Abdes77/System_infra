@@ -197,6 +197,33 @@ describe('the rights on a checklist', () => {
     });
     expect((await second)?.version).toBe(7);
   });
+
+  it('are asked again once the checklist is held: the record is off it, or another fills it in', async () => {
+    for (const [who, right, sql] of [
+      [
+        'owner',
+        'change',
+        'delete from tenant.checklist_subjects where tenant_id = $1::uuid and checklist_id = $2::uuid',
+      ],
+      [
+        'viewer',
+        'fill',
+        'update tenant.checklists set filler_id = null where tenant_id = $1::uuid and id = $2::uuid',
+      ],
+    ] as const) {
+      const id = await begin(await newCar(callers.owner));
+      await giveTo(office.tenantId, id, office.users.viewer);
+      let waiting: Promise<string> | undefined;
+      await inChange(callers.owner, async ({ tx, actor }) => {
+        await holdChecklist(tx, { actor, access: callers.owner.access }, id, 'change');
+        // It saw the record and the person it was given to, and now waits for the checklist.
+        waiting = outcomeOf(hold(who, id, right));
+        await blockedBy(tx);
+        await tx.query(sql, [tx.tenantId, id]);
+      });
+      expect(await waiting, who).toBe(who === 'owner' ? 'not_found' : 'forbidden');
+    }
+  });
 });
 
 describe('who fills it in without the right to change the record', () => {

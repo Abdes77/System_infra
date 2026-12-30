@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T22:06:08Z",
   "runner": "01Mqro95wTv83u2RCH5zTywY",
   "lean": true,
-  "current": {
-    "id": "TPREP1S04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "a7a25947f047d83805d616b251b62cb23471de60",
-    "issued": false,
-    "issued_at": "2026-12-30T10:02:56Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPREP1S01": {
       "status": "done",
@@ -41,8 +32,12 @@
       "review": "applied"
     },
     "TPREP1S04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T12:58:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TPREP1S07": {
       "status": "todo",
@@ -142,5 +137,6 @@
     "TPREP1S16b"
   ],
   "watchdog": "trig_01C2rX9gfjY9kabjuxYyrVnr",
-  "runner_started_at": "2026-12-29T22:06:12Z"
+  "runner_started_at": "2026-12-29T22:06:12Z",
+  "reason": "Step 4 closes; merge of main and the rest until Tuesday 21:00 UTC"
 }

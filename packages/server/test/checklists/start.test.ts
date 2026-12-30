@@ -7,6 +7,7 @@ import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
 import { NEUTRAL_CHECKLISTS } from '@erp/preparation';
 import { NotFoundError } from '@erp/records';
+import { testRecordTable } from '@erp/records/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   archiveTemplate,
@@ -171,6 +172,24 @@ describe('a start', () => {
       expect([status, (data as { code: string }).code]).toEqual([403, 'FORBIDDEN']);
     }
     expect(await checklistCount(office.tenantId)).toBe(before);
+  });
+
+  it('starts nothing on a record whose removal is under way', async () => {
+    const leaving = await newCar(owner);
+    const input = startOf({ templateId: template }, leaving);
+    let late: Promise<unknown> | undefined;
+    await inChange(owner, async ({ tx }) => {
+      // As the record store removes: the row `for update`, then its `deleted_at`.
+      const table = testRecordTable();
+      const where = 'where tenant_id = $1::uuid and id = $2::uuid';
+      await tx.query(`select 1 from ${table} ${where} for update`, [tx.tenantId, leaving.id]);
+      late = startOnRecord(owner, input).catch((error: unknown) => error);
+      // The record was still there when the start asked, and now it waits for it.
+      await blockedBy(tx);
+      await tx.query(`update ${table} set deleted_at = now() ${where}`, [tx.tenantId, leaving.id]);
+    });
+    expect(await late).toBeInstanceOf(NotFoundError);
+    expect(await rowOf(input.id)).toBeUndefined();
   });
 
   it('is `not_found` for a template that is not there, a draft and an unknown origin', async () => {
@@ -414,6 +433,27 @@ describe('where a template is offered', () => {
     expect(versions).toHaveLength(1);
     const pinned = await Promise.all(inputs.map(async ({ id }) => (await rowOf(id))?.versionId));
     expect(new Set(pinned)).toEqual(new Set([versions[0]?.id]));
+  });
+
+  it('waits for the start that writes the origin first, and takes its template', async () => {
+    // Eight calls at once meet at the unique index only mostly; here the others surely do.
+    const key = 'chk_first.van';
+    const origin = { key, name: { en: 'Van' }, doc: docOf(point('doors')) };
+    undo.push(registerChecklistSource('chk_first', { list: () => [origin] }));
+    const inputs = Array.from({ length: 3 }, () => startOf({ originKey: key }, car));
+    const first = newId();
+    let late: Promise<unknown> | undefined;
+    await inChange(owner, async (change) => {
+      const c = { ...change, access: owner.access };
+      await startChecklist(c, { id: first, subject: car, originKey: key });
+      late = Promise.all(inputs.map((input) => startOnRecord(owner, input))).catch((e) => e);
+      // One of them at least saw no template and is held up by ours.
+      await blockedBy(change.tx);
+    });
+    expect(await late).toEqual(inputs.map(({ id }) => ({ id, repeated: false })));
+    const ids = [first, ...inputs.map(({ id }) => id)];
+    const pinned = new Set(await Promise.all(ids.map(async (id) => (await rowOf(id))?.versionId)));
+    expect(pinned.size).toBe(1);
   });
 });
 
