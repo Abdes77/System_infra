@@ -4,7 +4,14 @@
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016VpDmp4CZjarB4QvfcVe9H",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6BS15a",
+    "phase": "build",
+    "attempt": 1,
+    "base": "2c493a88059448bbbf72ff16a14f2c90153d21d6",
+    "issued": true,
+    "issued_at": "2026-12-30T17:22:14Z"
+  },
   "steps": {
     "TS6BS01": {
       "status": "done",
@@ -218,6 +225,14 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TS6BS15a": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TS6BS16a": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -259,5 +274,5 @@
     "log": null,
     "at": "2026-12-30T17:07:13Z"
   },
-  "reason": "TS6BS15 and TS6BS16 are replaced by TS6BS15a and TS6BS16a"
+  "reason": "order 1206: chain A stops until 5 January; TS6BS15a waits for its gate"
 }
