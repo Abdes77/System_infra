@@ -937,7 +937,7 @@ export const ALONE_FILES: Record<string, string> = {
   // Eight pictures of up to 40 million pixels, each in a process of its own whose memory (at most
   // 512 MB) and time (under 10 s) are measured (TWS18S03): 2.7 to 6.0 s a test alone, the slowest
   // ("progressive JPEG, turned") 9.0 to 9.6 s beside the whole suite, 0 of 5 under 5 s
-  // (`under-load.mjs --runs 5`). The file takes about 20 s alone, two pictures at a time.
+  // (`under-load.mjs --runs 5`). One picture at a time: about 40 s alone.
   'packages/server/test/images/memory.test.ts':
     'measures time and memory, over 5 s a test in a full run',
   // 500 hostile files, 70 of them in a process of its own each, four at a time, whose memory and

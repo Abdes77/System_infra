@@ -49,7 +49,14 @@ const projects = (config as { test: { projects: Project[] } }).test.projects;
 const maxWorkers = (config as { test: { maxWorkers?: number } }).test.maxWorkers;
 const project = (name: string) => projects.find((p) => p.test.name === name)?.test;
 
+const known = new Map<string, string[]>();
+/** The projects that collect `file`; asked again for the same file by several cases. */
 function projectsOf(file: string): string[] {
+  const names = known.get(file) ?? matchingProjects(file);
+  known.set(file, names);
+  return [...names];
+}
+function matchingProjects(file: string): string[] {
   return projects
     .filter(
       ({ test }) =>
@@ -164,9 +171,10 @@ describe('the node side: shared and isolated files', () => {
     expect(shared.length).toBeGreaterThan(100);
     for (const file of shared) {
       const text = readFileSync(file, 'utf8');
-      const hooks = scanTopLevel(text)?.afterHooks.join('\n') ?? '';
-      for (const [why, re] of Object.entries(ISOLATION_PATTERNS)) {
-        if (!re.test(text)) continue;
+      const shown = Object.entries(ISOLATION_PATTERNS).filter(([, re]) => re.test(text));
+      // Reading the hooks takes the longest; most files show no pattern and need none.
+      const hooks = shown.length > 0 ? (scanTopLevel(text)?.afterHooks.join('\n') ?? '') : '';
+      for (const [why] of shown) {
         // only a reason the file undoes itself (TVSPS05a), with each of its causes undone in a
         // top-level after hook of the file; every other reason never in a shared file
         expect(nodeUndoneReasons(file), `${file}: ${why}`).toContain(why);
@@ -584,19 +592,27 @@ describe('a file that undoes what it changes', () => {
   });
 
   it('finds the job options put back in the shared files that call the cron route of the staff API', () => {
-    // the route registers the staff jobs in product code, which the detector does not search
+    // the route registers the staff jobs in product code, which the detector does not search; with
+    // them comes a replay hook of the restore that nothing takes back but fresh modules
     const callers = nodeTestFiles().filter((f) => {
       const text = readFileSync(f, 'utf8');
       return (
-        projectsOf(f)[0] === 'node' &&
-        text.includes('createAdminApp') &&
+        ['node', 'node-fresh'].includes(projectsOf(f)[0] ?? '') &&
+        /createAdminApp|adminTestApp|staffApp/.test(text) &&
         text.includes('/api/internal/cron')
       );
     });
-    expect(callers).toContain('packages/server-admin/test/cron/cron.test.ts');
+    const cronFiles = ['cron', 'parts'].map((n) => `packages/server-admin/test/cron/${n}.test.ts`);
+    expect(callers).toEqual(expect.arrayContaining(cronFiles));
     for (const f of callers) {
-      const hooks = scanTopLevel(readFileSync(f, 'utf8'))?.afterHooks.join('\n') ?? '';
-      expect(hooks, f).toMatch(/resetJobs\(\)[\s\S]*configureJobs\(\{\}\)/);
+      const text = readFileSync(f, 'utf8');
+      // One that only names the route's app (a check of the code) may share its modules.
+      if (/^import[^;]*\b(createAdminApp|adminTestApp|staffApp)\b[^;]*;/m.test(text))
+        expect(projectsOf(f), f).toEqual(['node-fresh']);
+      if (projectsOf(f)[0] === 'node' || cronFiles.includes(f)) {
+        const hooks = scanTopLevel(text)?.afterHooks.join('\n') ?? '';
+        expect(hooks, f).toMatch(/resetJobs\(\)[\s\S]*configureJobs\(\{\}\)/);
+      }
     }
   });
 
