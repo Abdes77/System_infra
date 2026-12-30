@@ -219,6 +219,21 @@ describe('the networks that are never asked', () => {
     'pin.it',
     'redd.it',
     'g.co',
+    'eniro.dk',
+    'www.krak.dk',
+    '1881.no',
+    'www.gulesider.no',
+    'www.proff.se',
+    'proff.no',
+    'www.proff.dk',
+    'proff.fi',
+    'wa.me',
+    'api.whatsapp.com',
+    't.me',
+    'www.xing.com',
+    'trustpilot.se',
+    'dk.trustpilot.com',
+    'www.trustpilot.co.uk',
     'se.linkedin.com',
     'mobile.x.com',
     'youtu.be',
@@ -252,6 +267,18 @@ describe('the networks that are never asked', () => {
     'box.com',
     'rabbit.ly',
     'hitta.example',
+    'eproff.se',
+    'proff-bygg.se',
+    'proff.example',
+    'krak.example',
+    '21881.no',
+    'mygulesider.no',
+    'trustpilot.example.net',
+    'mytrustpilot.se',
+    'boxing.com',
+    'at.me',
+    'howa.me',
+    'eniro.example.org',
     'example.com',
   ])('takes %s', (host) => {
     expect(isRefusedNetwork(host)).toBe(false);
@@ -434,6 +461,26 @@ describe('confirming', () => {
     expect(race.map((one) => one.status).sort()).toEqual(['fulfilled', 'rejected']);
     const listed = (await listPublicPages(t.db)).some(({ id }) => id === second.id);
     expect(listed).toBe(race[0].status === 'fulfilled');
+  });
+
+  it('two at once cannot pass a limit that was lowered', async () => {
+    const t = await tenant();
+    const pages = [];
+    for (const n of [0, 1, 2]) pages.push(await add(t, `https://${PLACES}/l${n}`));
+    const both = await Promise.allSettled(
+      pages.map(({ id, version }) =>
+        confirmPublicPage(t.db, t.actor(), { id, expectedVersion: version, max: 1 }),
+      ),
+    );
+    expect(both.map((one) => one.status).sort()).toEqual(['fulfilled', 'rejected', 'rejected']);
+    for (const one of both) {
+      if (one.status === 'rejected') {
+        expect(await codeOf(Promise.reject(one.reason))).toBe('id:knowledge_public_page_limit');
+      }
+    }
+    const listed = await listPublicPages(t.db);
+    expect(listed.filter((page) => page.confirmedAt !== null)).toHaveLength(1);
+    expect(await topics(t, 'job.knowledge.crawl')).toHaveLength(1);
   });
 
   it('looks at the address again: a network of a longer list and the own website are refused', async () => {
@@ -895,6 +942,15 @@ describe('the mail address on a public page', () => {
   it.each([
     ['anna.andersson@mail.example.com', null],
     ['Anna_Andersson@places.example.org', null],
+    ['a.andersson@mail.example.com', null],
+    ['andersson.a@mail.example.com', null],
+    ['anna.m.andersson@mail.example.com', null],
+    ['anna-lisa.berg@mail.example.com', null],
+    ['anna.berg-lund@mail.example.com', null],
+    ['anna.andersson2@mail.example.com', null],
+    ['anna.andersson+tak@mail.example.com', null],
+    ['e-post@exempeltak.example.com', 'e-post@exempeltak.example.com'],
+    ['tak24@mail.example.com', 'tak24@mail.example.com'],
     ['info.lund@exempeltak.example.com', 'info.lund@exempeltak.example.com'],
     ['exempeltak@mail.example.com', 'exempeltak@mail.example.com'],
   ])('%s: a person’s is neither kept with the page nor told', async (email, kept) => {

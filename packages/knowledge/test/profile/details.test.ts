@@ -713,6 +713,146 @@ describe("somebody else's details", () => {
   });
 });
 
+describe('what the page calls private', () => {
+  const MOBILE = '070-174 06 11';
+  /** A page that gives the number as the business's own wherever it can. */
+  const everywhere = (text: string) =>
+    swedish({
+      text: `${text}\nTelefon: 08-465 004 12\nMobil: ${MOBILE}`,
+      contacts: [tel(MOBILE), tel('+46701740611', 'Ring')],
+      structured: [shop({ telephone: MOBILE })],
+    }).phone;
+
+  it.each([
+    `Privat mobil ${MOBILE}`,
+    `Privat: ${MOBILE}`,
+    `privat ${MOBILE}`,
+    `Privat – ${MOBILE}`,
+    `Privat mobil till Anna Exempel: ${MOBILE}`,
+    `Anna Exempel, privat ${MOBILE}`,
+    `Privattelefon: ${MOBILE}`,
+    `Privatnummer ${MOBILE}`,
+    `Mobil (privat): ${MOBILE}`,
+    `Telefon privat: ${MOBILE}`,
+    `Tel. privat mobil: ${MOBILE}`,
+    `Hem ${MOBILE}`,
+    `Hem: ${MOBILE}`,
+    `Tel hem: ${MOBILE}`,
+    `Hemtelefon ${MOBILE}`,
+    `Hemnr: ${MOBILE}`,
+    `Tel bostad: ${MOBILE}`,
+    `Arbete 08-465 004 12 Hem ${MOBILE}`,
+    `Växel: 08-465 004 12 | Hem: ${MOBILE}`,
+    `Private: ${MOBILE}`,
+    `Private mobile: ${MOBILE}`,
+    `Personal mobile ${MOBILE}`,
+    `Home: ${MOBILE}`,
+    `Home phone ${MOBILE}`,
+    `Her home number: ${MOBILE}`,
+    `Phone (home) ${MOBILE}`,
+    `Hjem: ${MOBILE}`,
+    `Hjemmetelefon: ${MOBILE}`,
+    `${MOBILE} (privat)`,
+    `${MOBILE} (home)`,
+    `${MOBILE} privat`,
+    `Mobil: ${MOBILE}, privat`,
+    `Privat\n${MOBILE}`,
+    `Privat mobil:\n${MOBILE}`,
+    `Home:\n${MOBILE}`,
+    `هاتف المنزل: ${MOBILE}`,
+    `الجوال الخاص: ${MOBILE}`,
+    `رقم شخصي ${MOBILE}`,
+    `المنزل: ${MOBILE}`,
+  ])('%s: never the business’s, whatever else says it', (text) => {
+    expect(everywhere(text)).toEqual([['+46 8 465 004 12', 2]]);
+  });
+
+  it.each([
+    'Privatkunder: #',
+    'Privatkund # och företag 08-465 004 13',
+    'Privat och företag: #',
+    'Företag & privat: #',
+    'Företag och privat #',
+    'Privat vård #',
+    'Private dining: #',
+    'Private hire #',
+    'Boka på vår hemsida eller #',
+    'Hemsida #',
+    'Hemtjänst #',
+    'Hemleverans: #',
+    'Hemstädning #',
+    'Vi kommer hem till dig: #',
+    'Hem Tjänster Kontakt #',
+    '# | Hem | Om oss',
+    '# Hem Tjänster',
+    'Hem\n#',
+    'Home\n#',
+    'Home repairs: #',
+    'Home phone repairs: #',
+    'Home delivery #',
+    'Example Care Home #',
+    'Example Nursing Home: #',
+    'Example Mobile Home #',
+    'Homemade bread #',
+    'Personal: #',
+    'Telefon: # (home delivery every day)',
+    'عرض خاص: #',
+  ])('%s: keeps its number', (text) => {
+    const number = '08-465 004 12';
+    const contacts = [tel('+46 8 465 004 12')];
+    expect(swedish({ text: text.replace('#', number), contacts }).phone).toContainEqual([
+      '+46 8 465 004 12',
+      3,
+    ]);
+  });
+
+  it('takes the one number the word belongs to', () => {
+    const text =
+      'Arbete: 08-465 004 12, hem: 08-465 004 13\nTelefon: 08-465 004 14 (privat) 08-465 004 15';
+    const contacts = ['12', '13', '14', '15'].map((end) => tel(`08-465 004 ${end}`));
+    expect(swedish({ text, contacts }).phone).toEqual([
+      ['+46 8 465 004 12', 3],
+      ['+46 8 465 004 15', 3],
+    ]);
+  });
+
+  it('knows the word in a link, and a number without a country', () => {
+    const contacts = [
+      tel('+442079460012', 'Call us'),
+      tel('+442079460031', 'Home'),
+      tel('+442079460032', 'Private mobile, Anna'),
+      tel('+442079460033', '020 7946 0033 (private)'),
+      tel('+442079460034'),
+      tel('+442079460035', 'Private dining'),
+    ];
+    const text = 'Private: 020 7946 0034';
+    expect(short(page({ text, contacts })).phone).toEqual([
+      ['+44 20 7946 0012', 3],
+      ['+44 20 7946 0035', 3],
+    ]);
+  });
+
+  it('knows it of a mail address too, and leaves a role’s', () => {
+    const at = (name: string) => `${name}@bageriet.example.se`;
+    const text = [
+      `Privat mejl: ${at('anna')}`,
+      `E-post (privat): ${at('berit')}`,
+      `${at('cilla')} (privat)`,
+      `Home: ${at('doris')}`,
+      `Privat: ${at('info')}`,
+      `Privatkunder: ${at('elsa')}`,
+      `E-post: ${at('anna')}`,
+    ].join('\n');
+    const names = ['anna', 'berit', 'cilla', 'doris', 'info', 'elsa'];
+    const contacts = names.map((name) => mail(at(name)));
+    const structured = [shop({ email: at('berit') })];
+    expect(swedish({ text, contacts, structured }).email).toEqual([
+      [at('info'), 3],
+      [at('elsa'), 2],
+    ]);
+  });
+});
+
 describe('address lines', () => {
   it.each([
     'Bageri sedan 1998\nStorgatan 12\n123 45 Exempelstad',
@@ -788,6 +928,18 @@ const HOSTILE: readonly (readonly [string, (size: number) => Partial<ProfilePage
   ],
   ['plus signs and spaces', (size) => ({ text: fill('+ ', 200_000 * size) })],
   ['labels without end', (size) => ({ text: fill(`${'tel '.repeat(400)}\n`, 100_000 * size) })],
+  [
+    'private words without end',
+    (size) => ({ text: fill(`${'privat mobil hem '.repeat(115)}\n`, 200_000 * size) }),
+  ],
+  [
+    'private numbers on short lines',
+    (size) => ({ text: fill('Privat Anna Anna: 070-174 06 11 (hem)\n', 100_000 * size) }),
+  ],
+  [
+    'names behind a private word',
+    (size) => ({ text: fill(`Privat mobil ${'Aa '.repeat(600)}\n`, 100_000 * size) }),
+  ],
   ['many short lines', (size) => ({ text: fill('1 AB ©\n', 100_000 * size) })],
   ['commas and codes', (size) => ({ text: fill(`${'123 45 Aa, '.repeat(30)}\n`, 100_000 * size) })],
   ['names of many words', (size) => ({ text: fill(`© ${'A '.repeat(900)}AB\n`, 100_000 * size) })],

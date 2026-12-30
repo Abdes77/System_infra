@@ -32,6 +32,10 @@ const NAMES: ReadonlySet<string> = new Set([
   'snapchat.com',
   'reddit.com',
   'redd.it',
+  'xing.com',
+  'whatsapp.com',
+  'wa.me',
+  't.me',
   // Search, maps and reviews.
   'google.com',
   'goo.gl',
@@ -47,6 +51,10 @@ const NAMES: ReadonlySet<string> = new Set([
   'merinfo.se',
   'hitta.se',
   'eniro.se',
+  'eniro.dk',
+  'krak.dk',
+  '1881.no',
+  'gulesider.no',
   'birthday.se',
   'mrkoll.se',
   // Link shorteners: nobody can tell where they lead.
@@ -62,6 +70,9 @@ const IN_COUNTRIES: ReadonlySet<string> = new Set([
   'yelp',
   'pinterest',
   'glassdoor',
+  'trustpilot',
+  // A register of firms and who runs them.
+  'proff',
 ]);
 
 const COUNTRY = /^[a-z]{2}$/;

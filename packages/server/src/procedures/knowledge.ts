@@ -378,7 +378,7 @@ export const knowledge = {
         // Nothing would read it: the page stays as it is.
         if (!reads(t)) throw new ValidationError([{ path: 'id', code: 'feature_off' }]);
         await countCrawl(t.db.tenantId, host, 'id');
-        return changedPage(t, await confirmPublicPage(t.db, t.actor, input));
+        return changedPage(t, await confirmPublicPage(t.db, t.actor, { ...input, max }));
       });
     }),
 

@@ -272,6 +272,8 @@ export async function requestCrawl(
     mustConfirm?: boolean;
     kind?: KnowledgeSourceKind;
     expectedVersion?: number;
+    /** Runs first in the change, before the source is locked; what it throws refuses the request. */
+    first?: (tx: TenantWriteTx) => Promise<void>;
   },
 ): Promise<KnowledgeSource> {
   const id = idOf(input?.id);
@@ -282,6 +284,7 @@ export async function requestCrawl(
     object: { kind: 'knowledge_source', id },
     authorize: async () => {},
     validate: async (tx) => {
+      await input.first?.(tx);
       const source = await lockSource(tx, id, input.kind ?? 'website');
       if (input.expectedVersion !== undefined && Number(source.version) !== input.expectedVersion) {
         throw new KnowledgeConflictError();

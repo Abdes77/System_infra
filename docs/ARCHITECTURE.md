@@ -8588,6 +8588,8 @@ Taking a page back takes back what it gave, in one change: its page rows, its fa
 
 The reading needs the feature `knowledge.crawl` too. Without it `confirm` is refused (`feature_off`) and the page stays a proposal, and a page that was queued before is given out as `failed`; so is, after 30 minutes, every reading that nothing goes on with.
 
+What a page calls private is not the business's: a telephone number or mail address behind or before a word such as "privat", "home phone" or "hem" is no value of the profile, whatever else gives it, on the own website too (`details-private.ts` of `@erp/knowledge`). From a public page a person's mail address (`first.last@` and the like) is not kept either.
+
 `pnpm knowledge:drop-public-pages [--tenant <id>] [--apply]` deletes all these rows (a build from before this track takes one for the tenant's website). It is needed before such a build goes live again, with the feature `knowledge.profile` off.
 
 **Pictures of the website** (track TWS11; `packages/server/src/knowledge/brand-pictures.ts` brings them in, `pictures.ts` hides, removes and clears them). A picture is a row of `tenant.knowledge_images` and, with the same id, a file of kind `knowledge_image` in the object store with its row of `tenant.file_objects`; so the stored bytes (`storage_bytes`, the quota `storage.bytes`), the staff export and the tenant's deletion cover it. No reader of files gives one out by its id.

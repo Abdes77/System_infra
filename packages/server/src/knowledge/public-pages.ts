@@ -313,12 +313,16 @@ export async function confirmablePage(
     throw new ValidationError([{ path: 'id', code: 'knowledge_crawl_running' }]);
   }
   allowedOrRefuse(row.url, website?.url ?? null, 'id');
-  const { max = Number.POSITIVE_INFINITY } = input;
+  placeOrRefuse(rows, row, input.max);
+  return toPage(row);
+}
+
+/** Refuses the reading of a page the limit of today has no place for. */
+function placeOrRefuse(rows: readonly Row[], row: Row, max = Number.POSITIVE_INFINITY): void {
   const confirmed = rows.filter((one) => isListed(one) && one.confirmed_at !== null).length;
   if (max <= 0 || (row.confirmed_at === null && confirmed >= max)) {
     throw new ValidationError([{ path: 'id', code: PUBLIC_PAGE_LIMIT }]);
   }
-  return toPage(row);
 }
 
 /**
@@ -326,12 +330,13 @@ export async function confirmablePage(
  * a page that is confirmed, it asks for another reading and the first confirmation stands. An
  * unknown, declined or other tenant's id is `KnowledgeNotFoundError`, a stale version
  * `KnowledgeConflictError`, a reading under way `knowledge_crawl_running`, an address that is not
- * allowed (any more) the code of `publicPageAllowed`.
+ * allowed (any more) the code of `publicPageAllowed`. With `max` the places are counted again inside
+ * the change, under the tenant's source lock, so two confirmations at once cannot pass it.
  */
 export async function confirmPublicPage(
   db: TenantDb,
   actor: Actor,
-  input: { id: string; expectedVersion: number },
+  input: { id: string; expectedVersion: number; max?: number },
 ): Promise<PublicPage> {
   // Whatever changes the row after this, a removal too, gives it another version.
   const { id, foundBy } = await confirmablePage(db, input);
@@ -341,6 +346,11 @@ export async function confirmPublicPage(
     own: true,
     mustConfirm: true,
     expectedVersion: input.expectedVersion,
+    first: async (tx) => {
+      await lockSources(tx);
+      const rows = await readRows(tx);
+      placeOrRefuse(rows, listedAt(rows, input), input.max);
+    },
   });
   return toPage({
     id: source.id,

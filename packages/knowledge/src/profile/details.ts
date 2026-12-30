@@ -1,7 +1,8 @@
 // The details of the business one page gives: names, legal name, numbers, address, phone, mail and
 // languages. A wrong value is worse than a missing one, so what can be read two ways is left out or
 // given with `sure: 1`, and nothing that is a person's is given: no number of a person, no phone or
-// mail of a staff member, a reviewer or the maker of the website, no fax.
+// mail of a staff member, a reviewer or the maker of the website, no fax, and no phone or mail the
+// page calls private (details-private.ts), whatever else says it.
 //
 // Bounds: the text is read to 200,000 characters and a line to 2,000 (details-text.ts), JSON-LD to
 // 8 objects deep and 2,000 values (details-jsonld.ts), `contacts` to 40, the title to 500. At most
@@ -12,6 +13,7 @@ import { type CountryCode, parsePhoneNumberFromString } from 'libphonenumber-js/
 
 import { comparable, looksLikeInstruction } from '../text.ts';
 import { type Business, type Businesses, businessesIn, own, values } from './details-jsonld.ts';
+import { privateIn } from './details-private.ts';
 import {
   addressesIn,
   clean,
@@ -31,6 +33,8 @@ import { personalNumber } from './personal-number.ts';
 const MAX_ENTRIES = 5;
 const MAX_CANDIDATES = 60;
 const MAX_LINKS_READ = 40;
+/** Private numbers of a text that are read; a page of more is no page of one business. */
+const MAX_PRIVATE = 200;
 
 /** Values of one field: one of each key, with the best of what is said of it. */
 class Bag<T> {
@@ -40,6 +44,12 @@ class Bag<T> {
     const item = this.items.get(key);
     if (item === undefined) this.items.set(key, { value, sure });
     else if (sure > item.sure) item.sure = sure;
+  }
+
+  /** Without the values whose key is one of these. */
+  without(isOne: (key: string) => boolean): this {
+    for (const key of this.items.keys()) if (isOne(key)) this.items.delete(key);
+    return this;
   }
 
   /** For a field a business has one of: two readings are both a guess, unless one is surer. */
@@ -407,6 +417,48 @@ function namesIn(
   }
 }
 
+/** Which numbers (by `Phone.key`) and mail addresses the page calls private, in its text or a link. */
+function privateOf(
+  lines: readonly Line[],
+  links: ProfilePage['contacts'],
+  read: (candidate: string) => Phone | null,
+  host: string,
+): { phone(key: string): boolean; mail(value: string): boolean } {
+  const phones = new Set<string>();
+  const mails = new Set<string>();
+  /** The same as digits, for a page whose country, and with it the number, is not known. */
+  const digits = new Set<string>();
+  const add = (text: string, isStart: boolean) => {
+    const word = text.slice(0, 254).split(' ', 1)[0] ?? '';
+    if (word.includes('@')) {
+      // "Private: info@": whom the address is for, not whose it is.
+      const mail = mailOf(word, host);
+      if (mail !== null && !mail.role) mails.add(mail.value);
+      return;
+    }
+    const list = isStart ? phonesAt(text, read) : [phoneIn(plainDashes(text), read)];
+    for (const phone of list) if (phone !== null) phones.add(phone.key);
+    const run = /^\+?[\d(][\d ()./-]{4,40}/.exec(plainDashes(text))?.[0].replace(/\D/g, '') ?? '';
+    if (run.length >= 8 && run.length <= 15) digits.add(run.slice(-8));
+  };
+  const { starts, whole } = privateIn(lines);
+  for (const text of starts.slice(0, MAX_PRIVATE)) add(text, true);
+  for (const text of whole.slice(0, MAX_PRIVATE)) add(text, false);
+  for (const { value, label } of links) {
+    // The words of the link itself, as if its number stood behind them.
+    const words = clean((label ?? '').slice(0, 200));
+    if (words === '') continue;
+    const shown = value.slice(0, 80);
+    const said = privateIn([{ text: `${words}: ${shown}` }]);
+    for (const text of said.starts) add(text, true);
+    for (const text of said.whole) add(text, false);
+  }
+  return {
+    phone: (key) => phones.has(key) || digits.has(key.slice(-8)),
+    mail: (value) => mails.has(value),
+  };
+}
+
 export function contactFrom(
   page: ProfilePage,
 ): Pick<
@@ -462,6 +514,8 @@ export function contactFrom(
   }
   const readPhone = phoneReader(guess);
 
+  const links = page.contacts.slice(0, MAX_LINKS_READ);
+
   // What the page shows as somebody else's: a fax, or what stands under staff, reviews or others.
   const notPhones = new Set<string>();
   const notMails = new Set<string>();
@@ -482,6 +536,9 @@ export function contactFrom(
       }
     }
   }
+
+  // What the page calls private is nobody's business number, also where it stands a second time.
+  const isPrivate = privateOf(lines, links, readPhone, host);
 
   const faxes = new Set<string>();
   /** The same as digits, for a page whose country, and with it the number, is not known. */
@@ -529,7 +586,6 @@ export function contactFrom(
     }
   }
 
-  const links = page.contacts.slice(0, MAX_LINKS_READ);
   for (const link of links) {
     if (link.kind !== 'phone' || !/fax|faks|فاكس/i.test((link.label ?? '').slice(0, 200))) continue;
     const fax = link.value.length <= 40 ? readPhone(link.value) : null;
@@ -657,8 +713,8 @@ export function contactFrom(
     registerNumber: registers.oneOnly().list(page.url),
     vatNumber: vats.oneOnly().list(page.url),
     address: addresses.list(page.url),
-    phone: phones.list(page.url),
-    email: mails.list(page.url),
+    phone: phones.without(isPrivate.phone).list(page.url),
+    email: mails.without(isPrivate.mail).list(page.url),
     languages: languageOf(page),
   };
   return Object.fromEntries(

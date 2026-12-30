@@ -112,12 +112,20 @@ function accepted(name: FoundFieldName, finds: readonly Found<unknown>[], addres
 }
 
 /**
- * Whether a mail address is a person's: `first.last@`, and no role by the rule for facts
- * (`personalFact`), which reads a fact of the team so. "info.lund@" is a role.
+ * The forms of a person's address: `first.last@`, with more names or an initial (`a.b.last@`,
+ * `anna-lisa.last@`, `last.a@`), a number or a tag at the end.
+ */
+const NAMES_MAIL =
+  /^(?!e-(?:post|mail)@)(?:\p{L}{2,}|\p{L}(?=[._]))(?:[._]\p{L}+|-\p{L}{2,}){1,3}\d{0,4}(?:\+[^@]*)?@/u;
+
+/**
+ * Whether a mail address is a person's: by its form, and no role by the rule for facts
+ * (`personalFact`), which reads a fact of the team so. "info.lund@" is a role. One name alone
+ * (`anna@`) is not told from the name of a business.
  */
 function isPersonsMail({ value }: Found<unknown>): boolean {
   const content = String(value);
-  if (!/^\p{L}{2,}[._-]\p{L}{2,}@/u.test(content)) return false;
+  if (!NAMES_MAIL.test(content)) return false;
   return personalFact({ category: 'team', title: '', content, quote: '' }, 'website') !== null;
 }
 
