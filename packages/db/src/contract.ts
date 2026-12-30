@@ -1256,6 +1256,8 @@ export interface PlatformApi {
    * every tenant, the oldest window first.
    */
   tenant_moves_due_notices(limit: number): Promise<DueMoveNotice[]>;
+  /** As `tenant_moves_due_notices`, only of the tenants the region serves. `INVALID_LIMIT`. */
+  tenant_moves_due_notices_region(region: string, limit: number): Promise<DueMoveNotice[]>;
   /**
    * Marks a move's notice as sent, once, and only while the move still has the window that was
    * announced (`windowAt` as `tenant_moves_due_notices` gave it).

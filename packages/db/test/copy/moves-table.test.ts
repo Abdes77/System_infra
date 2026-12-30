@@ -1,5 +1,5 @@
 // The moves of tenants between databases (TS6DS01b, docs/design/part-30.md 3.5): the checks and
-// grants of `platform.tenant_moves` (migration 3030), the three functions the client API announces
+// grants of `platform.tenant_moves` (migration 3030), the functions the client API announces
 // a move through, and the owner tools that leave a moving tenant alone (`src/move-guard.ts`):
 // `pnpm db:logs switch`, `pnpm db:storage revert` and `pnpm feed:reset` (`pnpm db:online` is in
 // ../migrate/online.test.ts). Everything runs in one scratch database, which is platform and tenant
@@ -51,15 +51,15 @@ const codeOf = (p: Promise<unknown>): Promise<string> =>
     (e: { code?: string; message?: string }) => String(e.code ?? e.message),
   );
 
-/** A new active tenant of the scratch database. */
-async function newTenant(): Promise<string> {
+/** A new active tenant of the scratch database, in `databaseId` and its region. */
+async function newTenant(databaseId = 'main'): Promise<string> {
   const id = newId();
   await as('migrator', (c) =>
     c.query(
       `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
        select $1::uuid, 'Move', $2, 'active', region, id, 'moves'
-         from platform.databases where id = 'main'`,
-      [id, `m${id.replaceAll('-', '').slice(-20)}`],
+         from platform.databases where id = $3`,
+      [id, `m${id.replaceAll('-', '').slice(-20)}`, databaseId],
     ),
   );
   return id;
@@ -209,6 +209,7 @@ describe('platform.tenant_moves (migration 3030)', () => {
       ['tenant_move_notice', ['erp_admin', 'erp_client']],
       ['tenant_move_notice_sent', ['erp_admin', 'erp_client']],
       ['tenant_moves_due_notices', ['erp_admin', 'erp_client']],
+      ['tenant_moves_due_notices_region', ['erp_admin', 'erp_client']],
     ]);
   });
 });
@@ -308,6 +309,46 @@ describe('platform_api.tenant_moves_due_notices and tenant_move_notice_sent', ()
       const call = api().tenant_moves_due_notices(limit);
       await expect(call, String(limit)).rejects.toBeInstanceOf(PlatformApiError);
       expect(await codeOf(api().tenant_moves_due_notices(limit)), String(limit)).toBe(
+        'INVALID_LIMIT',
+      );
+    }
+  });
+
+  it('for one region: the same rows, order and limit, only of the tenants that region serves', async () => {
+    db.psql(
+      `insert into platform.databases (id, region) values ('na1', 'na'), ('ca1', 'ca')
+       on conflict (id) do nothing`,
+    );
+    const [e1, e2, n, c, sent] = [
+      await newTenant(),
+      await newTenant(),
+      await newTenant('na1'),
+      await newTenant('ca1'),
+      await newTenant('na1'),
+    ];
+    const near = await plant(n, { windowIn: HOUR });
+    const nearer = await plant(c, { windowIn: HOUR / 2, minutes: null, age: HOUR + 60_000 });
+    const far = await plant(e1, { windowIn: 3 * DAY, minutes: 9 });
+    const middle = await plant(e2, { windowIn: 2 * DAY });
+    await plant(sent, { sent: true });
+    for (const role of ['client', 'admin'] as const) {
+      const of = (region: string, limit = 100) =>
+        api(role).tenant_moves_due_notices_region(region, limit);
+      expect(await of('eu')).toEqual([
+        { id: middle.id, tenantId: e2, windowAt: middle.windowAt, expectedMinutes: 5 },
+        { id: far.id, tenantId: e1, windowAt: far.windowAt, expectedMinutes: 9 },
+      ]);
+      expect((await of('eu', 1)).map((d) => d.id)).toEqual([middle.id]);
+      // `na` serves `ca`; `ca` itself serves nobody, and neither does a region nobody has.
+      expect((await of('na')).map((d) => d.id)).toEqual([nearer.id, near.id]);
+      expect(await of('ca')).toEqual([]);
+      expect(await of('nowhere')).toEqual([]);
+      expect(await of(null as unknown as string)).toEqual([]);
+    }
+    // The old one, which a release that still runs calls, has them all.
+    expect(await dueIds()).toEqual([nearer.id, near.id, middle.id, far.id]);
+    for (const limit of [0, 101, null as unknown as number]) {
+      expect(await codeOf(api().tenant_moves_due_notices_region('eu', limit)), String(limit)).toBe(
         'INVALID_LIMIT',
       );
     }

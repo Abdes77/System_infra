@@ -11,6 +11,7 @@ import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { type Budget, jobs, outboxHandlers } from '../../src/cron.ts';
 import {
   HOSTING_MOVE_SCHEDULED,
+  HOSTING_NOTICE_BATCH,
   HOSTING_NOTICE_CURSOR,
   HOSTING_NOTICE_EVERY_MS,
   HOSTING_NOTICE_JOB,
@@ -180,16 +181,16 @@ describe('hostingNoticeSweepJob', () => {
         calls.push(`set ${name}`);
         return real.job_cursor_set(name, value);
       },
-      tenant_moves_due_notices: (limit) => {
-        calls.push(`due ${limit}`);
-        return real.tenant_moves_due_notices(limit);
+      tenant_moves_due_notices_region: (region, limit) => {
+        calls.push(`due ${region} ${limit}`);
+        return real.tenant_moves_due_notices_region(region, limit);
       },
       tenant_move_notice_sent: (id, at) => real.tenant_move_notice_sent(id, at),
     };
     const [get, set] = [`get ${HOSTING_NOTICE_CURSOR}`, `set ${HOSTING_NOTICE_CURSOR}`];
     const p = sweeper({ platform });
     await p.run();
-    expect(calls).toEqual([get, set, 'due 50']);
+    expect(calls).toEqual([get, set, 'due eu 50']);
     await p.run();
     later(HOSTING_NOTICE_EVERY_MS - 1);
     await p.run();
@@ -200,7 +201,7 @@ describe('hostingNoticeSweepJob', () => {
     expect(calls.slice(3)).toEqual([get]);
     later(1);
     await p.run();
-    expect(calls.slice(4)).toEqual([get, set, 'due 50']);
+    expect(calls.slice(4)).toEqual([get, set, 'due eu 50']);
     // Too little time left: nothing is asked.
     later();
     await p.run(budget(1_000));
@@ -331,6 +332,44 @@ describe('hostingNoticeSweepJob', () => {
     }
   });
 
+  it('fifty nearer moves of another region, which its own deployment does not take, hold back no notice of this one', async () => {
+    // 50 tenants that `na` serves, each with a due move whose window is before the one of A.
+    world.db.psql(
+      `insert into platform.databases (id, region, accepts_new) values ('far', 'na', true);
+       insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
+         select gen_random_uuid(), 'Far', 'far' || n, 'active', 'na', 'far', 'standard'
+           from generate_series(1, ${HOSTING_NOTICE_BATCH}) n;
+       insert into platform.tenant_moves
+           (id, tenant_id, from_database_id, to_database_id, window_at, expected_minutes, reason)
+         select gen_random_uuid(), id, 'far', 'other', now() + interval '1 hour', 5, 'a test'
+           from platform.tenants where database_id = 'far'`,
+    );
+    const move = await plantMove(world.a.tenantId, 63 * HOUR);
+    const p = sweeper();
+    try {
+      await p.run();
+      expect(p.lines).toEqual([]);
+      expect(eventsOf(move)).toHaveLength(1);
+      expect(await marked(move)).toBe(true);
+      expect(await mails(world.a, move.windowAt)).toEqual(ONCE.a);
+      // Those of the other region wait for their own deployment.
+      expect(
+        await onPlatform((c) =>
+          c.query(
+            `select count(*)::int as due from platform.tenant_moves
+              where from_database_id = 'far' and notice_sent_at is null`,
+          ),
+        ),
+      ).toEqual([{ due: HOSTING_NOTICE_BATCH }]);
+    } finally {
+      world.db.psql(
+        `delete from platform.tenant_moves where from_database_id = 'far';
+         delete from platform.tenants where database_id = 'far';
+         delete from platform.databases where id = 'far'`,
+      );
+    }
+  });
+
   it('two runs at once: one of a process does the work, two processes send one mail', async () => {
     const first = await plantMove(world.a.tenantId, 61 * HOUR);
     const p = sweeper();
@@ -359,9 +398,9 @@ describe('hostingNoticeSweepJob', () => {
     const p = sweeper({
       platform: {
         ...real,
-        tenant_moves_due_notices: async (limit) => {
+        tenant_moves_due_notices_region: async (region, limit) => {
           if (fails) throw new Error('no answer');
-          return real.tenant_moves_due_notices(limit);
+          return real.tenant_moves_due_notices_region(region, limit);
         },
       },
     });

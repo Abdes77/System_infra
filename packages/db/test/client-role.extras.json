@@ -46,6 +46,7 @@
   "EXECUTE on platform_api.databases_list",
   "EXECUTE on platform_api.tenant_move_notice",
   "EXECUTE on platform_api.tenant_moves_due_notices",
+  "EXECUTE on platform_api.tenant_moves_due_notices_region",
   "EXECUTE on platform_api.tenant_move_notice_sent",
   "EXECUTE on platform_api.database_endpoint",
   "EXECUTE on platform_api.database_region",

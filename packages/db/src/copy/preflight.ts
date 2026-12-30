@@ -238,6 +238,10 @@ async function tablesAbove(
 ): Promise<TableName[]> {
   const names = await readable(tx, side, tables);
   if (names.length === 0) return [];
+  // By the primary key, as `tablesWithRows` (bulk.ts): the planner may prefer to read a whole table of the
+  // neighbours to find that it has no row of the tenant. It holds until the end of the transaction, whose
+  // other statements read the catalog and single rows.
+  await tx.query(`select set_config('enable_seqscan', 'off', true)`);
   // One statement for all tables, which are many: a run asks this more than once.
   const looks = names.map(
     (name, at) =>

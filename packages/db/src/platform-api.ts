@@ -20,6 +20,7 @@ import type {
   DatabaseEntry,
   DbRole,
   DueDomain,
+  DueMoveNotice,
   EmailDomain,
   EmailDomainPatch,
   EmailPauseReason,
@@ -362,6 +363,13 @@ const paymentAccountOf = (r: Row): PaymentAccountRow => ({
 });
 
 /** A row of `experiments_open`. An open test has its `intake_until` (a check of the table). */
+const dueMoveNoticeOf = (r: Row): DueMoveNotice => ({
+  id: r.id as string,
+  tenantId: r.tenant_id as string,
+  windowAt: r.window_at as Date,
+  expectedMinutes: r.expected_minutes as number | null,
+});
+
 const experimentOf = (r: Row): ExperimentRow => ({
   id: r.id as string,
   kind: r.kind as string,
@@ -1612,12 +1620,14 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       const result = await rows('select * from platform_api.tenant_moves_due_notices($1::int)', [
         limit,
       ]);
-      return result.map((r) => ({
-        id: r.id as string,
-        tenantId: r.tenant_id as string,
-        windowAt: r.window_at as Date,
-        expectedMinutes: r.expected_minutes as number | null,
-      }));
+      return result.map(dueMoveNoticeOf);
+    },
+    async tenant_moves_due_notices_region(region, limit) {
+      const result = await rows(
+        'select * from platform_api.tenant_moves_due_notices_region($1::text, $2::int)',
+        [region, limit],
+      );
+      return result.map(dueMoveNoticeOf);
     },
     async tenant_move_notice_sent(moveId, windowAt) {
       await rows('select platform_api.tenant_move_notice_sent($1::uuid, $2::timestamptz)', [

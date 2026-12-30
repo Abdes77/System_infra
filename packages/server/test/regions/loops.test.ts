@@ -392,7 +392,8 @@ describe('the notices of moves', () => {
         memory: hostingNoticeMemory(),
         platform: {
           ...platformApi(),
-          tenant_moves_due_notices: async () => due,
+          // Both, as if they had changed their region since the list was read.
+          tenant_moves_due_notices_region: async () => due,
           tenant_move_notice_sent: async (id) => void sent.push(id),
         },
         log: (line) => void lines.push(line),

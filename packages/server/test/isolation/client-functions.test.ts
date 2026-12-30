@@ -362,6 +362,8 @@ const SURFACE: Record<string, Surface> = {
   // to be announced; and the mark of one that was.
   tenant_move_notice: at('CF-TS6D-1'),
   tenant_moves_due_notices: at('CF-TS6D-1', 'recommended'),
+  // ... and the same of the tenants one region serves (migration 3031).
+  tenant_moves_due_notices_region: at('CF-TS6D-1', 'recommended'),
   tenant_move_notice_sent: at('CF-TS6D-1', 'recommended'),
   // ... and the region of a database by its id, a retired one included (TS7BS17, migration 3113;
   // pg_temp last): nothing else of the row, and no tenant.

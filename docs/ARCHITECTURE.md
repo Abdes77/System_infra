@@ -733,7 +733,8 @@ Moves of tenants between databases (track TS6D, platform `3030_tenant_moves.sql`
 `scheduled`, `copying`, `ready`, `read_only`, `verifying`, `switching`, `switched`, `cleaning`,
 then `done`, `aborted` or `failed`; a partial unique index allows one open move per tenant.
 `erp_admin` holds the table, `erp_client` only `platform_api.tenant_move_notice`,
-`tenant_moves_due_notices` and `tenant_move_notice_sent` (tenancy.md §3). `deleteTenant` deletes
+`tenant_moves_due_notices`, `tenant_moves_due_notices_region` (`3031`) and
+`tenant_move_notice_sent` (tenancy.md §3). `deleteTenant` deletes
 the rows of its tenant. The migrator passes `hosting.enter`, so its tools look for a move
 themselves (`packages/db/src/move-guard.ts`): `pnpm db:online` starts no step while any move is
 between `copying` and `switching` (a step that is done is skipped without a look), `pnpm
@@ -767,8 +768,8 @@ beats there. The switch sets its `touched_at` in the same transaction as the rou
 `accepts_new`, which that look sets at 90 %, and by `max_tenants`; the move has no rule of its own beside them.
 
 A move is announced by the cron entry `hosting-notice` (`packages/server/src/hosting/notice-sweep.ts`; the
-whole deployment, at most once a minute, cursor `hosting.notice` of its region; a move of a tenant that another
-region serves is passed by): for each of `tenant_moves_due_notices(50)` one `commitChange` in that move's tenant (audit action and event
+whole deployment, at most once a minute, cursor `hosting.notice` of its region; it asks only for the moves of
+tenants its region serves): for each of `tenant_moves_due_notices_region(appRegion(), 50)` one `commitChange` in that move's tenant (audit action and event
 `hosting.move_scheduled`, `{ moveId, windowAt, expectedMinutes }`), then `tenant_move_notice_sent` with the
 window that was announced, so a stop repeats the event and a reschedule stays due. The handler
 `move-notice.ts` mails each admin once per move and window. A tenant that fails is one log line and comes
