@@ -1,6 +1,8 @@
-Verdict: approved after the repair ffdd3a335b, by reading; no must is left. Two shoulds are open (part two): the new function `rightTells` misses a rule that goes by another hidden field of the order, and three cases got a limit of 30 s that nobody measured. No test ran, so the approval holds only once the report's test list is green.
+Verdict: approved after the second repair 856e2afd92, by reading; no must is left. Both shoulds of part two are closed. One small should is open (part three): a closed order is no longer asked for a wrong command id of `receipts.fromOrder`. No test ran, so the approval holds only once the report's test list is green.
 
 First round (f819e8f3ec, e832208b60): changes needed, one must and three shoulds. All four are closed, see part two.
+
+Second round (ffdd3a335b): approved, two shoulds. Both are closed, see part three.
 
 # T17Ohidden, no refusal of an order or a receipt tells its state · Review
 
@@ -154,3 +156,44 @@ Without any database: `tsc --noEmit` of `packages/server`, `packages/permissions
 - The type check of the test files; the builder reports one.
 
 Open: shoulds 1 and 2 of part two; then the test list of the report; then the answers of `operational-lines.test.ts` once T15IS17a is merged
+
+# Part three: the second repair 856e2afd92
+
+Code changed: no. Judged: only what changed since ffdd3a335b.
+
+## Must
+
+None.
+
+## Should
+
+1. `packages/permissions/test/matrix/part-17.test.ts:877` (the case "fromOrder says of a wrong command id what it is"): one assertion was lost in the split. At ffdd3a335b both roles asked `receipts.fromOrder` with a command id in capitals of a draft, a placed, a closed and a cancelled order. The new case asks it of `orders`: a draft, a placed and a cancelled one. The closed order is missing, and one of the two roles is the one that does not see the closing time.
+   Scenario: a later change that looks at the closing time before the command id gives another answer for a closed order only, and no case here fails.
+   Repair: ask it of a closed order as well, for example in the case at `:945`, which has all four. The sentence "Nothing asked before is left out" in the report is wrong until then. The code itself is right today: the id is judged before the order is read.
+
+## Notes
+
+1. `packages/server/src/purchasing/orders.ts:589`: `rightTells` now masks more than it must. A member with a state hidden, whose `post` rule names a hidden field that has nothing to do with the state, gets `hidden_field` in place of `FORBIDDEN` or the reason. Acceptable: the code cannot know which field follows the state, the answer is not false, nothing more is told, and a command that is allowed still succeeds. It takes three things together: a hidden state, a conditional right, and a hidden field in that condition. Contract 6.2 says it ("whichever it is"), and so do TPO-4, `docs/DECISIONS.md` and the comment of `orders.place`.
+2. The same function counts the state of either kind: an order whose state is wholly seen is masked too when receipts are not readable, or their state is hidden, and the rule names a hidden field. 6.2 covers it ("or such documents are"). `context.test.ts` tries the hidden state of a receipt for a command on an order, but only through a link. It does not try a caller who cannot read receipts at all. One more line there would hold it.
+3. The documents of the split cases are made in `beforeAll` hooks (`part-17.test.ts:753`, `:1004`) without a limit of their own, so the default of a hook holds. That is the right form, but it is not measured; item 9 of the report's list names the cases only. Watch the hooks in the same run.
+
+## What was judged and found right
+
+- Should 1 of part two is closed. With `status` and `number` hidden and a rule "without a number", `byHidden` finds the hidden `number`, on the document itself or through the link, and every refusal is `hidden_field` at `id`. A formula over a hidden field counts as hidden, and the target of a link is found by its type, so a link the tenant added counts as well.
+- It does not mask for who sees the whole state, for a rule on visible fields or on one's own records only, or where another role gives the right without a condition. No statement is spent on it.
+- Should 2 of part two is closed: the cases are split by role and by kind, and the limits this step had brought are gone. Those from before the step stay. Compared one by one, every other assertion is kept, and some are stronger: the answers on orders are now held against the model too.
+- The oracle follows 6.2 and imports nothing of the product. The operator `empty` in the shared model is an addition only.
+- The three new cases on `rightTells` ask both ways, masked and not masked.
+- The words of 6.2, TPO-4, `docs/DECISIONS.md` and the comment in the api contract agree with the code. `NOT_FOUND` and `unknown_order` by a rule for reading are now named (note 1 of part two).
+- The hash of `docs/contracts/permissions.md` is the same in the file, in `tools/contract-frozen.json` and in the `- CONTRACT` line (`e535b06b...`), and the line names the clause.
+
+Run: `tsc` of `packages/server`, `packages/permissions` and `packages/api-contract` (no error), biome on the seven code files of the commit (clean), `frozen` and `imports` (ok).
+
+## Not checked
+
+- Every behaviour: no vitest, K1, K2, `pnpm check` or `pnpm verify` ran, by order. That the new cases pass, and how long they and their hooks take, is not proven.
+- The type check of the test files; the report names eleven older errors in `context.test.ts` under that configuration.
+
+Open: should 1 of part three; then the test list of the report; then the answers of `operational-lines.test.ts` once T15IS17a is merged
+
+The should of part three was repaired by the coordinator right after: the case on the state of an order asks the wrong command id of the closed order again, for both roles. Not run.

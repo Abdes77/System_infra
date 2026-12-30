@@ -969,6 +969,11 @@ describe('part 17 K2: what a caller is not told, and what they do not make', () 
       for (const doc of [draft, placed, closed, cancelled]) {
         expect(await make(doc), holder).toEqual(issue('orderId', 'hidden_field'));
       }
+      // The id of the command is judged before the order, of a closed one too.
+      const input = { ...inputOf('receipts.fromOrder', closed, 'none'), ...inCapitals() };
+      expect(refusal(await byMember('purchasing.receipts.fromOrder', input)), holder).toEqual(
+        issue('commandId', 'invalid_format'),
+      );
     }
     await hold(blind);
     for (const doc of [ofOpen, ofClosed]) {
