@@ -27,6 +27,7 @@ import {
   refusePlanChange,
   savePlan,
   saveToAsk,
+  settledWithTable,
   startPropose,
   tablesToAsk,
 } from '../../intake/store.ts';
@@ -36,16 +37,14 @@ import { moduleSettingsFor } from '../../settings-module/resolver.ts';
 import { impl } from '../base.ts';
 import { answered, changing } from './projects.ts';
 
-/**
- * What a person settled, without who and when. `withType`: by the same save as the type of its table,
- * which `savePlan` tells by one time for all it stamps.
- */
+/** What a person settled, without who and when. `withType`: by the same save as the type of its table. */
 function settledOut(settled: PlanState['settled']) {
-  const types = new Map(settled.flatMap((one) => (one.column === null ? [[one.table, one]] : [])));
-  return settled.map(({ table, column, by, at }) => {
-    const type = types.get(table);
-    return { table, column, withType: column !== null && type?.at === at && type.by === by };
-  });
+  const isWithType = settledWithTable(settled);
+  return settled.map((one) => ({
+    table: one.table,
+    column: one.column,
+    withType: isWithType(one),
+  }));
 }
 
 /** The plan of a project of the caller, held against its tables and the caller's rights of now. */

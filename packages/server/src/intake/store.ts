@@ -1722,14 +1722,28 @@ function freedByType(plan: IntakePlan, before: IntakePlan | null): (one: PlanPar
 }
 
 /**
+ * Whether a column was settled by the same save as the entry of its table, so by the choice of its type
+ * or by leaving the table out, not by itself: `savePlan` stamps all entries of a save with one time.
+ */
+export function settledWithTable(
+  settled: PlanState['settled'],
+): (one: PlanState['settled'][number]) => boolean {
+  const tables = new Map(settled.flatMap((one) => (one.column === null ? [[one.table, one]] : [])));
+  return ({ table, column, by, at }) => {
+    const whole = tables.get(table);
+    return column !== null && whole?.at === at && whole.by === by;
+  };
+}
+
+/**
  * What a person settles with a save of `plan` in the place of `before`: what changed, but for the
  * columns a new type of their table freed, and what they looked at: a column, or a table, also one
  * without a type. Only of `tables`, the ones that can be imported now. `isKept`: whether something
- * settled earlier stays so.
+ * settled earlier (`settled`) stays so.
  *
  * What they left open for the model (`leaves`) is not settled, nor does it stay so: a turn may change
  * nothing settled, so it could not answer. In a table without a type that is the type, with what this
- * save took out of its columns.
+ * save took out of its columns, or an earlier one that settled them with the table.
  */
 function settledNow(
   plan: IntakePlan,
@@ -1737,7 +1751,8 @@ function settledNow(
   checked: readonly PlanPart[],
   tables: PlanState['ready'],
   leaves: readonly OpenItem[],
-): { now: PlanPart[]; isKept: (one: PlanPart) => boolean } {
+  settled: PlanState['settled'],
+): { now: PlanPart[]; isKept: (one: PlanState['settled'][number]) => boolean } {
   const parts = tables.flatMap(({ key: table, columns }): PlanPart[] => [
     { table, column: null },
     ...columns.map((column) => ({ table, column })),
@@ -1751,14 +1766,17 @@ function settledNow(
   const typeless = new Set(leaves.map(({ table }) => table).filter((table) => !planned.has(table)));
   const isLeft = (one: PlanPart) =>
     isNamed(one) || (typeless.has(one.table) && (one.column === null || isChanged(one)));
-  const settled = [
+  const isWithTable = settledWithTable(settled);
+  const settles = [
     ...changed.filter((part) => !isFreed(part) && !isLeft(part)),
     ...checked.filter((part) => isKnown(part) && !isNamed(part)),
   ];
   // Once each: a header may be repeated, and a changed column may be in `checked` too.
-  const now = [...new Map(settled.map((part) => [partId(part), part])).values()];
+  const now = [...new Map(settles.map((part) => [partId(part), part])).values()];
   const isNow = amongOf(now);
-  return { now, isKept: (one) => isKnown(one) && !isFreed(one) && !isLeft(one) && !isNow(one) };
+  const isLeftNow = (one: PlanState['settled'][number]) =>
+    isLeft(one) || (typeless.has(one.table) && isWithTable(one));
+  return { now, isKept: (one) => isKnown(one) && !isFreed(one) && !isLeftNow(one) && !isNow(one) };
 }
 
 // ---------- what a person leaves open ----------
@@ -2199,7 +2217,14 @@ export async function savePlan(
       let own: ReturnType<typeof leftByPerson> | undefined;
       if (!turn && !ends && actor.userId !== null) {
         own = leftByPerson(was, { plan, checked, leavesOpen: input.leavesOpen ?? [] }, tables);
-        const { now, isKept } = settledNow(plan, was.plan, checked, tables, own.leaves);
+        const { now, isKept } = settledNow(
+          plan,
+          was.plan,
+          checked,
+          tables,
+          own.leaves,
+          was.settled,
+        );
         const by = { by: actor.userId, at: new Date().toISOString() };
         // An entry of a table that is gone goes too, so the list never outgrows the tables.
         settled = [...was.settled.filter(isKept), ...now.map((part) => ({ ...part, ...by }))];

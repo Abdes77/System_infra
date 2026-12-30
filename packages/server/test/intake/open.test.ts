@@ -398,6 +398,36 @@ describe('another try of what is open already', () => {
   });
 });
 
+describe('another try of a table that was left out whole', () => {
+  it('its columns are not settled any more either, but for one left out by itself', async () => {
+    const { projectId, plan } = await askedOut();
+    const blip = { table: 'sales', column: 'Blip' };
+    await save(projectId, 1, plan, { checked: [blip] });
+    const out = without(plan, 'sales');
+    const open = [typeless('sales')];
+    await save(projectId, 2, out, { open, checked: [{ table: 'sales', column: null }] });
+    expect(await settledOf(projectId)).toEqual([
+      'sales',
+      'sales.Amount',
+      'sales.Blip',
+      'sales.Currency',
+      'sales.Name',
+      'sales.Stage',
+    ]);
+    await save(projectId, 3, out, { open });
+    expect(await settledOf(projectId)).toEqual(['sales.Blip']);
+
+    turns = [answer(about('sales', [], 'deal'))];
+    const answered = await goOn(projectId, 4);
+    expect(answered.taken).toContainEqual({ table: 'sales', column: null });
+    expect(tableOf(answered.plan, 'sales').fields.length).toBeGreaterThan(0);
+    const back = answered.dropped.filter(({ code }: { code: string }) =>
+      ['settled_by_person', 'table_kept'].includes(code),
+    );
+    expect(back.filter(({ column }: { column: string | null }) => column !== 'Blip')).toEqual([]);
+  });
+});
+
 // ---------- refusals ----------
 
 describe('refuses what is no question of the save, and saves nothing', () => {

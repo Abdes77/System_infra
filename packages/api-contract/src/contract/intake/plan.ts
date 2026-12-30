@@ -214,6 +214,7 @@ export const plan = {
    * is `VALIDATION` `unknown_open` with the path `open.<n>`, and nothing is saved. They join `open`, the
    * model may be asked about their tables again, and none is settled, also when it was before, but for a
    * `date_order` whose column is in `checked`, and a table left out by `checked`, which stays left out.
+   * With the type of a table go the columns that were settled with it (`withType` of the answer).
    *
    * What the save changes of a column or table, and every column in `checked`, is settled by the person:
    * no later turn of the model changes it. Also what is not in the plan any more: a column left out, a
