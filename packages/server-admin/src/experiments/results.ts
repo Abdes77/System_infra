@@ -128,6 +128,12 @@ async function reasonsOf(
 /** What the row of a test says beside what the list found. */
 type Told = Pick<ResultRow, 'state' | 'outcome' | 'endedAt' | 'lines' | 'leads'>;
 
+/** The one line of a test that cannot be told, whatever failed. */
+const notKnown = (text: string): Pick<Told, 'lines' | 'leads'> => ({
+  lines: [{ code: 'not_known', text }],
+  leads: {},
+});
+
 async function told(db: TenantDb | null, test: Listed, now: Date, lang?: string): Promise<Told> {
   try {
     const [input, apply] = await Promise.all([
@@ -135,13 +141,15 @@ async function told(db: TenantDb | null, test: Listed, now: Date, lang?: string)
       applyOf(db, test.id),
     ]);
     const { state, outcome, endedAt } = input.test;
+    const lines = resultText({ ...input, apply, unit: unitOf(test.kind) }, lang);
+    // In use `resultText` does not throw: it has reported the fault and answers this one sentence.
+    const untold = lines.find((line) => line.code === 'done.unknown');
     return {
       // Of the reading, not of the list: the test may have ended since.
       state,
       outcome,
       endedAt,
-      lines: resultText({ ...input, apply, unit: unitOf(test.kind) }, lang),
-      leads: (input.decided ?? input.report).leads,
+      ...(untold ? notKnown(untold.text) : { lines, leads: (input.decided ?? input.report).leads }),
     };
   } catch (error) {
     // One test that cannot be read hides no other. The code alone: a message could hold a figure or a name.
@@ -156,8 +164,7 @@ async function told(db: TenantDb | null, test: Listed, now: Date, lang?: string)
       state: test.state,
       outcome: test.outcome,
       endedAt: test.endedAt?.toISOString() ?? null,
-      lines: [{ code: 'not_known', text: fillText('done.unknown', { code }, lang ?? 'en') }],
-      leads: {},
+      ...notKnown(fillText('done.unknown', { code }, lang ?? 'en')),
     };
   }
 }

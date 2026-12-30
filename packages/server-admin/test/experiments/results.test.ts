@@ -607,6 +607,26 @@ describe.each(HOMES)('the results of the home %s', (home) => {
     }
   });
 
+  it('say `not_known` in use too of a test whose figures are read but cannot be told', async () => {
+    const kind = newKind(home);
+    // It left for a second goal the test does not have. Only a software test throws here.
+    const versions = (THREE.versions ?? []).map((v) =>
+      v.key === 'c' ? { ...v, droppedAt: daysAgo(2), dropCode: 'worse:1' } : v,
+    );
+    await plant(home, { kind, ...ended(1), versions }, AHEAD);
+    const inTest = (await ok({ ...where(home), kind })).rows[0];
+    vi.stubEnv('VITEST', '');
+    vi.stubEnv('NODE_ENV', 'production');
+    const inUse = (await ok({ ...where(home), kind })).rows[0];
+    vi.unstubAllEnvs();
+    for (const row of [inTest, inUse]) {
+      expect(row).toMatchObject({ state: 'ended', outcome: 'stopped' });
+      expect(codesOf(row)).toEqual(['not_known']);
+      expect(row?.leads).toEqual({});
+    }
+    expect(textOf(inUse?.lines ?? [])).toContain('The code of the fault is guard.');
+  });
+
   it('are told in English for a language nobody has written, and empty for a kind without tests', async () => {
     const kind = newKind(home);
     expect(await ok({ ...where(home), kind })).toEqual({ rows: [], nextCursor: null });
