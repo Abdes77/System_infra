@@ -346,6 +346,26 @@ function whole() {
   const [step] = args;
   const least = JSON.parse(read('tools/accept/suites.json')).suites.find((s) => s.id === 'test:e2e').minPassed;
   const reviewing = state().current?.phase === 'review';
+  // Order 1031: GitHub's run holds the whole browser suite in its jobs `browser (1)` to `(3)`; `report` has asked for the run itself.
+  if (ON_GITHUB.test(read(reportOf(step)))) {
+    if (!reviewing) return 'the three parts run on GitHub; the gate of the review counts them';
+    greenOnGitHub(step);
+    const [, id] = GREEN.exec(read(reportOf(step, true)));
+    const { jobs } = JSON.parse(run('gh', ['api', `repos/Abdes77/System_infra/actions/runs/${id}/jobs?per_page=100`]).stdout);
+    let sum = 0;
+    for (const n of [1, 2, 3]) {
+      const job = jobs.find((j) => j.name === `browser (${n})`);
+      const log = job && run('gh', ['api', `repos/Abdes77/System_infra/actions/jobs/${job.id}/logs`]);
+      if (!log || log.status !== 0) stop(`run ${id}: the log of browser (${n}) cannot be read`);
+      const lines = log.stdout.replace(/\u001b\[[0-9;]*m/g, '').split('\n').map((l) => l.replace(/^\S+Z /, ''));
+      const count = (word) => lines.reduce((s, l) => s + Number(new RegExp(`^\\s*(\\d+) ${word}\\b`).exec(l)?.[1] ?? 0), 0);
+      if (!count('passed')) stop(`run ${id}: browser (${n}) has no "<n> passed"`);
+      for (const word of ['failed', 'flaky', 'skipped', 'did not run', 'interrupted']) if (count(word)) stop(`run ${id}, browser (${n}): ${count(word)} ${word}`);
+      sum += count('passed');
+    }
+    if (sum <= least) stop(`${sum} passed in all, more than ${least} expected (this track adds tests)`);
+    return `${sum} passed in the three parts on GitHub`;
+  }
   const files = git('status', '--porcelain', '--no-renames', '--', ...PRODUCT, 'e2e', 'tools/seed', 'tools/dev').split('\n').map((l) => l.slice(3));
   const last = Math.max(0, ...files.filter((f) => f && existsSync(at(f)) && statSync(at(f)).isFile()).map((f) => statSync(at(f)).mtimeMs));
   let passed = 0;
