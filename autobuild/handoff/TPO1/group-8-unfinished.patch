@@ -2665,30 +2665,31 @@ index dc0e4c7507..faef82d2a1 100644
 2.43.0
 
 
-From 1092ba7c75cab51d66c29f5d5f3ca673b37adc9a Mon Sep 17 00:00:00 2001
+From 0cf0a7ae55c1dcc4c9f267e36920ddaad8423523 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 14:47:05 +0000
+Date: Wed, 30 Dec 2026 15:43:32 +0000
 Subject: [PATCH 3/6] TPO1S09: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S09.md                 |   85 +
- docs/DECISIONS.md                            |   11 +
- packages/server/src/connectors/send/token.ts |   24 +-
- packages/server/src/posts/channels/answer.ts |  100 +-
- packages/server/src/posts/channels/check.ts  |  397 ++++
- packages/server/src/posts/channels/down.ts   |   40 +
- packages/server/src/posts/channels/found.ts  |   50 +-
- packages/server/src/posts/channels/read.ts   |    8 +-
- packages/server/src/posts/channels/store.ts  |   66 +-
- packages/server/src/posts/channels/turn.ts   |  253 +++
- packages/server/src/posts/seams.ts           |    6 +
- packages/server/src/posts/transport.ts       |  102 +-
- packages/server/test/posts/health.test.ts    | 1709 ++++++++++++++++++
- packages/server/test/posts/transport.test.ts |    8 +-
- packages/server/test/posts/uploads.test.ts   |    5 +-
- 15 files changed, 2769 insertions(+), 95 deletions(-)
+ autobuild/reports/TPO1S09.md                  |   99 +
+ docs/DECISIONS.md                             |   12 +
+ packages/server/src/connectors/send/token.ts  |   24 +-
+ packages/server/src/posts/channels/answer.ts  |  100 +-
+ packages/server/src/posts/channels/check.ts   |  403 ++++
+ packages/server/src/posts/channels/down.ts    |   40 +
+ packages/server/src/posts/channels/found.ts   |   50 +-
+ .../server/src/posts/channels/networks.ts     |   15 +-
+ packages/server/src/posts/channels/read.ts    |    8 +-
+ packages/server/src/posts/channels/store.ts   |   66 +-
+ packages/server/src/posts/channels/turn.ts    |  253 +++
+ packages/server/src/posts/seams.ts            |    6 +
+ packages/server/src/posts/transport.ts        |  102 +-
+ packages/server/test/posts/health.test.ts     | 1896 +++++++++++++++++
+ packages/server/test/posts/transport.test.ts  |    8 +-
+ packages/server/test/posts/uploads.test.ts    |    5 +-
+ 16 files changed, 2991 insertions(+), 96 deletions(-)
  create mode 100644 autobuild/reports/TPO1S09.md
  create mode 100644 packages/server/src/posts/channels/check.ts
  create mode 100644 packages/server/src/posts/channels/turn.ts
@@ -2696,17 +2697,17 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 
 diff --git a/autobuild/reports/TPO1S09.md b/autobuild/reports/TPO1S09.md
 new file mode 100644
-index 0000000000..da013a975b
+index 0000000000..8a6395027c
 --- /dev/null
 +++ b/autobuild/reports/TPO1S09.md
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,99 @@
 +STATUS: BLOCKED
 +
 +Waiting for the database
 +
 +Verify: shared, not run by the builder
 +
-+First half: the code and all tests are written, and what needs no database has run. No SQL of this step and none of its 101 cases "with the database" has met PostgreSQL yet, so no "Done when" item that names a row, a notice or a race is proven. BLOCKED means only that.
++First half: the code and all tests are written, and what needs no database has run. No SQL of this step and none of its 117 cases "with the database" (101 when this was first written, 6 from the review, 10 from the addition below) has met PostgreSQL yet, so no "Done when" item that names a row, a notice or a race is proven. BLOCKED means only that.
 +
 +Built, in `packages/server/src/`:
 +
@@ -2724,7 +2725,7 @@ index 0000000000..da013a975b
 +
 +## Owed (the second half)
 +
-+- `packages/server/test/posts/health.test.ts`, the group "with the database" (101 cases): it has never run. Expect corrections to the cases, and perhaps to the code.
++- `packages/server/test/posts/health.test.ts`, the group "with the database" (117 cases): it has never run. Expect corrections to the cases, and perhaps to the code.
 +- The changed cases of `transport.test.ts` and `uploads.test.ts` (below), and every other file of `test/posts`: `channels.test.ts`, `remove.test.ts`, `fake.test.ts`, `tell.test.ts`, `down.test.ts` and `reuse.test.ts` go through the changed `test` and door.
 +- The gate's commands: `pnpm test packages/server/test/posts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/notifications packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts`; `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; `pnpm test tools/test/vitest-projects.test.ts`.
 +- Faults planted one at a time, to see that a case catches each: the comparison with `tokenSince` left out; the comparison of `connected_at` left out; `isAsBefore` left out of `writeLook`; `version` not raised in the others; `granted` not asked before a `not_found` of Meta counts; the member given to every sender; the second question left out of `test`.
@@ -2756,7 +2757,9 @@ index 0000000000..da013a975b
 +| one network off; both columns after each outcome; `accounts` 190/492 | group "each network of a sign-in by itself" | owed |
 +| `until` before page two, a call still out, 6 s left | group "the time of a look" | owed |
 +| `tokenSince` null and `address_gone` | "an answer whose token is no stored one ..." and `uploads.test.ts`, "without a token speaks of the address" | owed |
-+| a wire with `accounts` has `facts`; `checkPeriod` | "the wires", "the time between two rounds" | passed |
++| a wire with `accounts` has `facts` (all three wires, LinkedIn's real one since TPO1S07g); `checkPeriod` | "the wires", "the time between two rounds" | passed |
++| LinkedIn, whole list of others, `facts` answers well: turned, told; at Google or Meta, an empty list, a second page lost, `facts` 403 or 500: unchanged | "a whole list of others: ..." and "LinkedIn's own list" (real wire) | the judging passed |
++| the same with rows and notices | the rows "LinkedIn ... names others", and "LinkedIn's own list no longer names an organisation that stands ..." (real wire) | owed |
 +
 +## Existing tests changed, and why
 +
@@ -2764,6 +2767,15 @@ index 0000000000..da013a975b
 +- `transport.test.ts`, "a request that is refused with ..., by a 400 or a 401", and `uploads.test.ts`, "with the token speaks of the sign-in it was sent with": the first answer now turns the channel, which is what this step is for, so a second call needs a channel that is up. Every assertion on the answers stays; `uploads.test.ts` checks besides that the channel went down.
 +
 +Searched under rule 14: nothing. The step is made of our own sign-ins, channels and locks; there is no generic part.
++
++## Addition after the review: a whole list of LinkedIn is proof
++
++`listProves` stands in the row of each network in `posts/channels/networks.ts`, true for LinkedIn alone; `lookForLost` in `check.ts` reads it and names no network. `facts` is still asked first: 401 ends the look, `not_found` is lost, no answer turns nothing and asks again in an hour, a good answer is a loss when the list holds at least one account. An empty list leaves the note.
++
++- Without a database: `health.test.ts`, `channels.test.ts`, `requests.test.ts`, `accounts.test.ts`: 626 passed, 169 left out; of `health.test.ts` 46 passed, 117 left out. A planted fault (an empty list counts as proof) was caught by "a whole list of others: an empty list, and it exists".
++- `tsc --noEmit -p packages/server`: exit 0. `biome check` on `src/posts/channels` and `health.test.ts`: no findings. `tools/checks` no-crm-code, imports, literal-text, neutral-words, frozen, markers: exit 0 each.
++- Out of date since TPO1S07g and corrected in `health.test.ts`: the comments that LinkedIn has no wire, the test over `wireOf` (it now names all three wires' networks exactly), and "a network without a wire", which used LinkedIn and would have asked its real wire; it uses X now. An organisation without a name (`''`) is shown by its number: a case with the real wire says so.
++- For the second half, faults to plant besides: `listProves` true for Google; false for LinkedIn.
 +
 +Open points: a refused renewal that is marked counts as a miss of the check (the door does not say whether the stored token was asked), so channels that are down would be asked for every hour; TPO1S09d decides whether they are due.
 +Open points: a dead sign-in whose channels are all down already is written again at each look: `version` rises and one audit row `posts.sign_in.refused` without channels stands there.
@@ -2774,6 +2786,9 @@ index 0000000000..da013a975b
 +For Fable: `Clock.within` in `check.ts` leaves a call running that is still out; its late answer can still turn channels through the door, which is meant, and can write nothing else.
 +
 +For the live check: what Meta, LinkedIn and Google each answer for a page or place the person has lost, asked by its id, and whether Meta's 492 comes with 190.
++For Fable: LinkedIn's roles are read by position, 50 a page: a row that moves between two pages while they are read is missing in a list that counts as whole, and turns a good channel. Only a person with more than 50 roles can meet it.
++
++For the live check: whether LinkedIn's list of roles always names every organisation of the person, in more than one page too.
 +For the live check: how many accounts of one Google sign-in a check can ask in its time; it is one call an account, so with dozens it may stay a miss every hour. A dead sign-in is still seen by the first call.
 +
 +Plan changes needed: TPO1S09d: `wantCheck` stands in `posts/channels/turn.ts` and is exported on by `check.ts`; what queues the job belongs into it there. `checkPeriod()` of `posts/seams.ts` gives seconds. The two waits are `CHECK_AGAIN` (2 hours) and `CHECK_SOON` (1 hour) in `turn.ts`, counted from the moment before the question.
@@ -2786,10 +2801,10 @@ index 0000000000..da013a975b
 +
 +Skipped: none by lack of an account. The networks have no account here, so the live questions stand above under "For the live check".
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 08454f1693..8e700e5a88 100644
+index 08454f1693..344f1be3db 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18338,6 +18338,17 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18338,6 +18338,18 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S08b: `usableConnections` offers only active, signed-in connections without a refused renewal, and asks with the function `add` asks with (`askRights`), so the offer and the answer cannot differ in what they judge.
  - TPO1S08b: (review) when only the connection of a channel changed between the look and the locks of `add` (`elsewhere`), the change begins anew up to 20 times, as a removal does, without asking the network again: its answer still holds, and version and status are those it was asked for. Before, the second time was answered `not_answered`, so with three presses at once a person could be refused although the channel stood on his own sign-in.
  - TPO1S08b: (review) a press on a sign-in that was taken away meanwhile, because the channel went from it to another one, is refused with `sign_in_again`; one on the sign-in that stays never is.
@@ -2804,6 +2819,7 @@ index 08454f1693..8e700e5a88 100644
 +- TPO1S09: `account_missing` in answer to a question for a sign-in (`accounts`, `granted`) names no channel: it turns nothing and counts as not answered.
 +- TPO1S09: a `sign_in` whose renewal was refused and marked counts as a miss of the check, although the hook has turned the channels: the door says only that a new sign-in is needed, not whether the stored token was asked. TPO1S09d decides whether channels that are down are due at all.
 +- TPO1S09: a hook that always throws at a refused renewal keeps the mark from being written, so each run asks the vendor again (`markRefreshFailed`, `connectors/oauth`, protected here). Not mended: the check writes its miss in a change of its own, so posting asks at most once an hour. The hourly renewal job of the connectors is not held back by that.
++- TPO1S09: at LinkedIn a whole list is proof (`listProves` in `posts/channels/networks.ts`, false for every other network), an exception to "a list that is short proves nothing": `facts` there says only that the organisation exists, so a person who lost the role would never be noticed. The channel goes down when every page of roles and of names was read, the list names somebody else, and `facts` answered in the same run. An empty list looks like a fault at LinkedIn, so it leaves the note `account_missing` alone; that look counts as answered, since a question in an hour would say the same. The price: roles are read by position, so a row that moves between two pages while they are read could turn a good channel; "Test" or the next look brings it back.
  
  ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
  
@@ -3125,17 +3141,18 @@ index 2d703ca65e..a6297ef65a 100644
    return written;
 diff --git a/packages/server/src/posts/channels/check.ts b/packages/server/src/posts/channels/check.ts
 new file mode 100644
-index 0000000000..b8679d7b67
+index 0000000000..2d9cd2467d
 --- /dev/null
 +++ b/packages/server/src/posts/channels/check.ts
-@@ -0,0 +1,397 @@
+@@ -0,0 +1,403 @@
 +// The look at one network of one connection (autobuild/SPEC.md Q58.107, design part 58, 7.3, "Token"), and
 +// what a whole list leaves open: which of the channels it does not name are lost. `test` (`store.ts`) asks
 +// the second question by the same function, so both turn the same channels.
 +//
 +// A dead sign-in and an account the network itself calls lost are turned by the door, whoever asks
 +// (`turn.ts`). Here goes only what a list says: an account it names as blocked, or one it leaves out and that
-+// the network does not find when it is asked for by its id. A list that is short proves nothing.
++// the network does not find when it is asked for by its id. A list that is short proves nothing, but at a
++// network whose row says otherwise (`listProves`).
 +//
 +// Whatever was found out is written through `answer.ts`. Beside it stand `checked_at` and `check_due_at`: a
 +// look writes them after every outcome, for each channel of its network that names the connection then.
@@ -3156,6 +3173,7 @@ index 0000000000..b8679d7b67
 +} from './answer.ts';
 +import { channelsDown, lockChannels } from './down.ts';
 +import { earliest, type NoAnswer, readBy, type SignIn } from './found.ts';
++import { networkOf } from './networks.ts';
 +import { readChannel } from './read.ts';
 +import type { Tell } from './tell.ts';
 +import { ACCOUNT_MISSING, CHECK_AGAIN, CHECK_SOON, readTellOn } from './turn.ts';
@@ -3222,6 +3240,8 @@ index 0000000000..b8679d7b67
 +/**
 + * Holds every channel against a whole list, and asks for each active one it does not name by its id. At Meta
 + * "not found" can also mean a missing right, so there it counts only beside every permission that is needed.
++ * Where the list proves a loss, a good answer only says that the account exists: it is lost all the same. An
++ * empty list proves nothing even there: a fault at the network looks the same. No loss without that answer.
 + */
 +export async function lookForLost(db: TenantDb, signIn: SignIn, whole: Asked): Promise<Look> {
 +  const notes = new Map<string, string | null>();
@@ -3230,6 +3250,7 @@ index 0000000000..b8679d7b67
 +  const sinces = [whole.since];
 +  let asked = whole;
 +  let isOpen = false;
++  const { listProves } = networkOf(signIn.network);
 +  const look = (): Look => ({
 +    asked: { ...asked, since: earliest(sinces) },
 +    ...{ notes, facts, lost, isOpen },
@@ -3257,7 +3278,8 @@ index 0000000000..b8679d7b67
 +    if (answer.said === 'there') {
 +      sinces.push(answer.since);
 +      facts.set(id, answer.facts);
-+      notes.set(id, null);
++      if (!listProves) notes.set(id, null);
++      else if (asked.accounts.size > 0) lost.add(id);
 +      continue;
 +    }
 +    if (answer.said === 'gone' && !answer.isSure && asked.hasRights === undefined) {
@@ -3725,6 +3747,46 @@ index f65d1a2111..975c3b2fab 100644
      items.push(...reply.value.items);
      sinces.push(reply.since);
      const next: string | null = reply.value.next;
+diff --git a/packages/server/src/posts/channels/networks.ts b/packages/server/src/posts/channels/networks.ts
+index 6062e879ba..8d33a4a639 100644
+--- a/packages/server/src/posts/channels/networks.ts
++++ b/packages/server/src/posts/channels/networks.ts
+@@ -36,6 +36,11 @@ export interface PostNetwork {
+   hosts: readonly string[];
+   /** Whether a request may name the account behind the channel's (`parent_external_id`) beside it. */
+   parent: boolean;
++  /**
++   * Whether a whole list of accounts proves that the sign-in lost one it does not hold: where the question
++   * for an account by its id says only that it exists, nothing else would ever tell (`check.ts`).
++   */
++  listProves: boolean;
+   /**
+    * The only names a query may have on its real hosts, each with the one method it goes with (`GET`), or
+    * the method and the one operation (`POST comments.hide`), then without a body; null for any method.
+@@ -48,7 +53,13 @@ export interface PostNetwork {
+ 
+ type Row = Omit<PostNetwork, 'price'>;
+ 
+-const NONE = { reuses: [], needs: null, parent: false, query: null } as const;
++const NONE = {
++  reuses: [],
++  needs: null,
++  parent: false,
++  listProves: false,
++  query: null,
++} as const;
+ 
+ /** What the wires of Meta write in a query. An account or a thing is named in none of them. */
+ const META_QUERY = {
+@@ -110,6 +121,8 @@ const ROWS: Readonly<Record<Network, Row>> = Object.freeze({
+     vendor: 'linkedin',
+     feature: 'posts.linkedin',
+     hosts: ['api.linkedin.com'],
++    // The address of an organisation asks for no role in it.
++    listProves: true,
+     query: LINKEDIN_QUERY,
+   },
+   google_business: {
 diff --git a/packages/server/src/posts/channels/read.ts b/packages/server/src/posts/channels/read.ts
 index d2469904c7..f1613d94c5 100644
 --- a/packages/server/src/posts/channels/read.ts
@@ -4433,17 +4495,18 @@ index 5eccca79e3..c43535f010 100644
      let outcome: Outcome;
 diff --git a/packages/server/test/posts/health.test.ts b/packages/server/test/posts/health.test.ts
 new file mode 100644
-index 0000000000..7b9647e070
+index 0000000000..9f82bd84e3
 --- /dev/null
 +++ b/packages/server/test/posts/health.test.ts
-@@ -0,0 +1,1709 @@
+@@ -0,0 +1,1896 @@
 +// What an answer turns (TPO1S09, autobuild/SPEC.md Q58.107, design part 58, 7.3, "Token", and case 16a): a
 +// dead sign-in takes down every channel of its connection, a lost page its own, and nothing else a living one,
 +// whichever call hears of it: a call for a channel, the check, or "Test".
 +//
 +// The first half needs no database: a stand-in for the door answers. In the second the door, the gate with its
 +// sockets, the sign-ins, the renewals, the people and the database are real; the networks are ours, so
-+// "nothing more leaves" always means that no request arrived. LinkedIn has no wire yet: this file has one.
++// "nothing more leaves" always means that no request arrived. LinkedIn's wire is mostly one of
++// this file, whose pages are the body itself; the cases of its list of roles use the real one.
 +import { commitVersion } from '@erp/config/server';
 +import { type Actor, commitChange, type TenantDb } from '@erp/db';
 +import { newId } from '@erp/db/id';
@@ -4482,7 +4545,12 @@ index 0000000000..7b9647e070
 +  onCommentsWanted,
 +  wantCheck,
 +} from '../../src/posts/channels/check.ts';
-+import { factsOf, type ListedAccount } from '../../src/posts/channels/found.ts';
++import {
++  askAccounts,
++  factsOf,
++  type ListedAccount,
++  nameOf,
++} from '../../src/posts/channels/found.ts';
 +import { META_NEEDS } from '../../src/posts/channels/needs.ts';
 +import { networkOf } from '../../src/posts/channels/networks.ts';
 +import { pause } from '../../src/posts/channels/set.ts';
@@ -4670,12 +4738,18 @@ index 0000000000..7b9647e070
 +    const lists = NETWORKS.filter(
 +      (network) => networkOf(network).connector !== null && wireOf(network)?.accounts !== undefined,
 +    );
-+    // Without these three the loop would prove nothing. LinkedIn comes with its wire.
-+    expect(lists).toEqual(expect.arrayContaining(['facebook', 'instagram', 'google_business']));
++    // Without these the loop would prove nothing.
++    expect(lists).toEqual(['facebook', 'instagram', 'linkedin', 'google_business']);
 +    for (const network of lists) {
 +      const { facts, readFacts } = wireOf(network) ?? {};
 +      expect([network, typeof facts, typeof readFacts]).toEqual([network, 'function', 'function']);
 +    }
++  });
++});
++
++describe('the networks whose whole list proves a loss', () => {
++  it('LinkedIn alone', () => {
++    expect(NETWORKS.filter((network) => networkOf(network).listProves)).toEqual(['linkedin']);
 +  });
 +});
 +
@@ -4727,6 +4801,8 @@ index 0000000000..7b9647e070
 +      ...more,
 +    };
 +  };
++  /** A list that names another account alone. */
++  const OTHERS = new Map([['1', listed({ externalId: '1' })]]);
 +  /** The one row that is read: that of the channel. */
 +  const dbOf = (network: Network) =>
 +    ({
@@ -4859,8 +4935,110 @@ index 0000000000..7b9647e070
 +
 +  it('a wire without `facts`: a note, and nothing to ask again', async () => {
 +    useLinkedIn({ facts: undefined, readFacts: undefined });
-+    const { look, ops, ...found } = await lookAt('linkedin', {});
-+    expect([found, ops]).toEqual([{ ...gone, isLost: false }, []]);
++    for (const accounts of [new Map(), OTHERS]) {
++      const asked = askedOf('linkedin', undefined, { accounts });
++      const { look, ops, ...found } = await lookAt('linkedin', {}, asked);
++      expect([found, ops]).toEqual([{ ...gone, isLost: false }, []]);
++    }
++  });
++
++  /** What LinkedIn says of organisations asked for by their numbers. */
++  const named = (names: Record<string, string | null>) =>
++    answered({
++      results: Object.fromEntries(
++        Object.entries(names).map(([id, localizedName]) => [
++          id,
++          { id: Number(id), ...(localizedName === null ? {} : { localizedName }) },
++        ]),
++      ),
++      statuses: {},
++      errors: {},
++    });
++  const absent = answered({
++    ...{ results: {}, statuses: { 4711: 404 } },
++    errors: { 4711: { status: 404, message: 'Not found' } },
++  });
++  const stands = named({ 4711: 'A' });
++
++  it.each<[name: string, network: Network, facts: unknown, others: boolean, end: object]>([
++    ['it exists', 'linkedin', stands, true, gone],
++    ['it does not exist', 'linkedin', absent, true, gone],
++    ['a right is missing', 'linkedin', refused('refused', 'no_right'), true, open],
++    ['throttled', 'linkedin', refused('later', 'rate'), true, open],
++    ['its servers fail', 'linkedin', refused('unclear', 'unknown'), true, open],
++    ['no answer', 'linkedin', { kind: 'lost', code: 'timeout' }, true, open],
++    ['not sent', 'linkedin', unsent('paced'), true, open],
++    ['an empty list, and it exists', 'linkedin', stands, false, { ...gone, isLost: false }],
++    ['an empty list, and it does not exist', 'linkedin', absent, false, gone],
++    ['Facebook', 'facebook', answered({ id: '4711', name: 'A' }), true, there],
++    ['Google', 'google_business', answered({ name: 'locations/4711', title: 'A' }), true, there],
++  ])('a whole list of others: %s', async (_, network, facts, others, end) => {
++    const asked = askedOf(network, undefined, others ? { accounts: OTHERS } : {});
++    const { look, ops, ...found } = await lookAt(network, { facts, granted: ALL }, asked);
++    expect(found).toEqual(end);
++    expect(ops[0]).toBe('facts');
++  });
++
++  it('a whole list proves nothing against a refused token', async () => {
++    const dead = { error: wireError('sign_in', 'signed_out'), tokenSince: later, stored: true };
++    const asked = askedOf('linkedin', undefined, { accounts: OTHERS });
++    const { look } = await lookAt('linkedin', { facts: answered({}, dead) }, asked);
++    expect(look.asked).toMatchObject({ why: 'sign_in_again', isDead: true });
++    expect(look.lost.size).toBe(0);
++  });
++
++  describe("LinkedIn's own list", () => {
++    const role = (id: number, word = 'ADMINISTRATOR') => ({
++      ...{ organization: `urn:li:organization:${id}`, role: word, state: 'APPROVED' },
++    });
++    const roles = (elements: unknown[], isLast: boolean) =>
++      answered({
++        elements,
++        paging: { start: 0, count: 50, links: [{ rel: isLast ? 'prev' : 'next', href: '/' }] },
++      });
++    const broken = refused('unclear', 'unknown');
++    /** Asks with the real wire, one answer after the other. */
++    async function listOf(...answers: unknown[]) {
++      const left = [...answers];
++      door.answer = () => left.shift();
++      const signIn = { actor: JOB, connectionId, network: 'linkedin' as const };
++      const list = await askAccounts(dbOf('linkedin'), signIn);
++      return { list, left: left.length };
++    }
++
++    it('is whole after the last page of roles and of names, and is proof then', async () => {
++      const { list, left } = await listOf(
++        roles([role(1)], false),
++        roles([role(2, 'ANALYST')], true),
++        named({ 1: null, 2: 'B' }),
++      );
++      expect([list.why, left]).toEqual([null, 0]);
++      // One without a name is shown by its number.
++      const [one, two] = [...list.accounts.values()] as [ListedAccount, ListedAccount];
++      expect([nameOf(one), one.blocked, two.blocked]).toEqual(['1', null, 'role_missing']);
++      const asked = askedOf('linkedin', undefined, { accounts: list.accounts });
++      expect(await lookAt('linkedin', { facts: stands }, asked)).toMatchObject(gone);
++    });
++
++    it.each([
++      ['a page of roles', [roles([role(1)], false), broken]],
++      ['the names', [roles([role(1)], true), broken]],
++      [
++        'a second page of names',
++        [
++          roles(
++            Array.from({ length: 51 }, (_, i) => role(i + 1)),
++            true,
++          ),
++          named(Object.fromEntries(Array.from({ length: 50 }, (_, i) => [i + 1, 'A']))),
++          broken,
++        ],
++      ],
++      ['a name that is not answered', [roles([role(1), role(2)], true), named({ 1: 'A' })]],
++    ])('is not whole without %s', async (_, answers) => {
++      const { list, left } = await listOf(...answers);
++      expect([list.why, left]).toEqual(['not_answered', 0]);
++    });
 +  });
 +
 +  it('what the list names is not asked for', async () => {
@@ -5635,6 +5813,13 @@ index 0000000000..7b9647e070
 +      (answer: TestReply): Plan =>
 +      (id) =>
 +        net.token.set(id, answer);
++    /** LinkedIn's whole list names somebody else; and what it says of the one asked for, if not that it is there. */
++    const others =
++      (answer?: TestReply): Plan =>
++      (id) => {
++        net.lists = [{ items: [row(newNumber())], next: null }];
++        if (answer !== undefined) net.facts.set(id, answer);
++      };
 +    const but = (name: string) => ALL_RIGHTS.filter((one) => one !== name);
 +    const ROWS: [name: string, network: Kind, plan: Plan, end: End][] = [
 +      ['Facebook has it', 'facebook', () => {}, there],
@@ -5645,6 +5830,40 @@ index 0000000000..7b9647e070
 +      ['190/492', 'facebook', token(NO_ROLE), gone],
 +      ['Google has none', 'google_business', facts(google(404, 'NOT_FOUND')), gone],
 +      ['LinkedIn has none', 'linkedin', facts(reply(404)), gone],
++      ['LinkedIn has it, but names only others', 'linkedin', others(), gone],
++      ['LinkedIn has none, and names others', 'linkedin', others(reply(404)), gone],
++      ['LinkedIn 403, and names others', 'linkedin', others(reply(403)), open],
++      ['LinkedIn 500, and names others', 'linkedin', others(reply(500)), open],
++      [
++        'LinkedIn has it, and an empty list',
++        'linkedin',
++        () => {},
++        { ...there, note: 'account_missing' },
++      ],
++      [
++        'LinkedIn names others, and page two is lost',
++        'linkedin',
++        () => {
++          net.lists = [{ items: [row(newNumber())], next: '1' }, reply(500)];
++        },
++        unread,
++      ],
++      [
++        'Facebook has it, but names only others',
++        'facebook',
++        () => {
++          net.pages = [page(newNumber())];
++        },
++        there,
++      ],
++      [
++        'Google has it, but names only others',
++        'google_business',
++        () => {
++          net.places = [place(`locations/${newNumber()}`)];
++        },
++        there,
++      ],
 +      [
 +        '803, and a permission is missing',
 +        'facebook',
@@ -5765,6 +5984,35 @@ index 0000000000..7b9647e070
 +      ]);
 +      expect(await told(t)).toEqual(t.people);
 +    });
++
++    it.each(['the check', '"Test"'])(
++      "LinkedIn's own list no longer names an organisation that stands: turned and told, by %s",
++      async (way) => {
++        const t = await company();
++        const { connectionId, channelId, externalId } = await plant(t, 'linkedin');
++        // The real wire.
++        setPostNetworkForTests('linkedin', null);
++        const other = newNumber();
++        net.first = (req) => {
++          if (req.path === '/rest/organizationAcls') {
++            const organization = `urn:li:organization:${other}`;
++            const elements = [{ organization, role: 'ADMINISTRATOR', state: 'APPROVED' }];
++            return reply(200, { elements, paging: { start: 0, count: 50, links: [] } });
++          }
++          const ids = /^List\((.*)\)$/.exec(String(req.query.ids))?.[1]?.split(',') ?? [];
++          const results = ids.map((id) => [id, { id: Number(id), localizedName: TITLE }]);
++          return reply(200, { results: Object.fromEntries(results), statuses: {}, errors: {} });
++        };
++        if (way === 'the check') expect(await look(t, connectionId, 'linkedin')).toBe('answered');
++        else await testing(t, channelId);
++        expect(world.api.at(-1)?.query.ids).toBe(`List(${externalId})`);
++        expect(await channel(t, channelId)).toMatchObject({
++          ...{ status: 'sign_in_again', error_code: 'account_missing' },
++        });
++        expect(await told(t)).toEqual(t.people);
++        await isSilent(t, channelId);
++      },
++    );
 +
 +    it('what it can do is read when it is asked for by its id, and a number of today goes', async () => {
 +      const { connectionId, channelId, externalId } = await plant(a, 'linkedin');
@@ -6008,9 +6256,10 @@ index 0000000000..7b9647e070
 +    });
 +
 +    it('a network without a wire', async () => {
-+      const { connectionId, channelId } = await plant(a, 'linkedin');
-+      setPostNetworkForTests('linkedin', null);
-+      expect(await look(a, connectionId, 'linkedin')).toBe('answered');
++      const { connectionId } = await signInTo(a, 'meta_social', null);
++      const account: Account = { network: 'x', externalId: newNumber(), parentExternalId: null };
++      const channelId = await plantChannel(a, account, connectionId);
++      expect(await look(a, connectionId, 'x')).toBe('answered');
 +      expect([await dueIn(a, channelId), world.api.length]).toEqual([2, 0]);
 +    });
 +
@@ -6207,9 +6456,9 @@ index 2823f4a1e9..4e806b96fd 100644
 2.43.0
 
 
-From acb82f5dd844f38c6c9b774cd0b9bea45cb28985 Mon Sep 17 00:00:00 2001
+From 9dd01f4a8ec785865579df271384c6523fffa1fa Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 14:58:25 +0000
+Date: Wed, 30 Dec 2026 15:43:32 +0000
 Subject: [PATCH 4/6] TPO1S09: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
@@ -6305,7 +6554,7 @@ index 0000000000..bb3e4239e6
 +Deviations: number 2 counts a written look with an unturned lost page as a miss, where the brief counts every written answer as answered.
 +The builder's deviations are right: equality instead of "not later" keeps living channels up, and `turn.ts` is needed because of the imports.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 8e700e5a88..f6f5193bd3 100644
+index 344f1be3db..2a3f0c6b48 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
 @@ -18349,6 +18349,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
@@ -6316,9 +6565,9 @@ index 8e700e5a88..f6f5193bd3 100644
 +- TPO1S09: (review) a lost page that a look may not turn, because somebody wrote the channel's row meanwhile, leaves the look open: it is asked again in an hour and not after the ordinary time. Who wrote may only have saved a setting.
 +- TPO1S09: (review) who writes several channels of a connection holds the sign-in first, also for a miss and for a wanted look: a look locks the channels it asked about and then those that came since, whatever their ids, so in the order of the ids alone two of them could wait for each other.
 +- TPO1S09: (review) a refused token is written also when no channel is active: `version` has to rise, or a good list that was asked for before the refusal and not yet written would bring a channel back. Nothing in the rows tells whether such a list is out, so leaving the write out would be a guess. It is one audit row a look, beside the look's own; TPO1S09d decides how often such a sign-in is looked at.
+ - TPO1S09: at LinkedIn a whole list is proof (`listProves` in `posts/channels/networks.ts`, false for every other network), an exception to "a list that is short proves nothing": `facts` there says only that the organisation exists, so a person who lost the role would never be noticed. The channel goes down when every page of roles and of names was read, the list names somebody else, and `facts` answered in the same run. An empty list looks like a fault at LinkedIn, so it leaves the note `account_missing` alone; that look counts as answered, since a question in an hour would say the same. The price: roles are read by position, so a row that moves between two pages while they are read could turn a good channel; "Test" or the next look brings it back.
  
  ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
- 
 diff --git a/packages/server/src/connectors/send/token.ts b/packages/server/src/connectors/send/token.ts
 index e13dfdb819..09cd4fbc50 100644
 --- a/packages/server/src/connectors/send/token.ts
@@ -6345,11 +6594,11 @@ index e13dfdb819..09cd4fbc50 100644
  
  /** A tenant's own connection as the source. A vendor without a rate is a `TypeError`: it has no seal. */
 diff --git a/packages/server/src/posts/channels/check.ts b/packages/server/src/posts/channels/check.ts
-index b8679d7b67..6c2d6f5ded 100644
+index 2d9cd2467d..49388675cc 100644
 --- a/packages/server/src/posts/channels/check.ts
 +++ b/packages/server/src/posts/channels/check.ts
-@@ -27,7 +27,7 @@ import { channelsDown, lockChannels } from './down.ts';
- import { earliest, type NoAnswer, readBy, type SignIn } from './found.ts';
+@@ -29,7 +29,7 @@ import { earliest, type NoAnswer, readBy, type SignIn } from './found.ts';
+ import { networkOf } from './networks.ts';
  import { readChannel } from './read.ts';
  import type { Tell } from './tell.ts';
 -import { ACCOUNT_MISSING, CHECK_AGAIN, CHECK_SOON, readTellOn } from './turn.ts';
@@ -6357,7 +6606,7 @@ index b8679d7b67..6c2d6f5ded 100644
  
  export { SOON_SECONDS, wantCheck } from './turn.ts';
  
-@@ -170,6 +170,17 @@ export async function writeLook(
+@@ -176,6 +176,17 @@ export async function writeLook(
    return written;
  }
  
@@ -6375,7 +6624,7 @@ index b8679d7b67..6c2d6f5ded 100644
  /** For the audit row: ids and words of ours alone. */
  export const auditOf = (network: Network, written: readonly Written[]) => ({
    network,
-@@ -262,7 +273,10 @@ interface Asking {
+@@ -268,7 +279,10 @@ interface Asking {
    isAnswered: boolean;
  }
  
@@ -6387,7 +6636,7 @@ index b8679d7b67..6c2d6f5ded 100644
  async function noteAsked(
    tx: TenantWriteTx,
    { connectionId, network, askedAt, isAnswered }: Asking,
-@@ -290,6 +304,7 @@ async function commitAsked(db: TenantDb, actor: Actor, asking: Asking): Promise<
+@@ -296,6 +310,7 @@ async function commitAsked(db: TenantDb, actor: Actor, asking: Asking): Promise<
        authorize: async () => {},
        validate: async () => {},
        apply: async (tx) => {
@@ -6395,7 +6644,7 @@ index b8679d7b67..6c2d6f5ded 100644
          if ((await noteAsked(tx, asking)) === 0) throw new NoChannel();
        },
        audit: () => ({ network, isAnswered }),
-@@ -351,7 +366,7 @@ export async function checkConnection(db: TenantDb, input: CheckConnection): Pro
+@@ -357,7 +372,7 @@ export async function checkConnection(db: TenantDb, input: CheckConnection): Pro
      return isAnswered ? 'answered' : 'missed';
    };
    let written: readonly Written[];
@@ -6404,7 +6653,7 @@ index b8679d7b67..6c2d6f5ded 100644
    try {
      for (let again = false; ; again = true) {
        if (!clock.hasTimeFor('accounts')) return await end(false);
-@@ -372,16 +387,19 @@ export async function checkConnection(db: TenantDb, input: CheckConnection): Pro
+@@ -378,16 +393,19 @@ export async function checkConnection(db: TenantDb, input: CheckConnection): Pro
          object: { kind: 'connection', id: connectionId },
          apply: async (tx) => {
            const channels = await writeLook(tx, look, { actor, tell });
@@ -6430,7 +6679,7 @@ index b8679d7b67..6c2d6f5ded 100644
          break;
        }
        // Another sign-in than the one that was asked: once more, with its token.
-@@ -393,5 +411,5 @@ export async function checkConnection(db: TenantDb, input: CheckConnection): Pro
+@@ -399,5 +417,5 @@ export async function checkConnection(db: TenantDb, input: CheckConnection): Pro
      throw error;
    }
    await callForComments(db, input, written);
@@ -6499,10 +6748,10 @@ index 1057bebe73..7b1ee7992d 100644
      events: () => [{ topic: 'posts.channel.check_wanted', payload: { connectionId, network } }],
    });
 diff --git a/packages/server/test/posts/health.test.ts b/packages/server/test/posts/health.test.ts
-index 7b9647e070..285d490f57 100644
+index 9f82bd84e3..6d592ff86d 100644
 --- a/packages/server/test/posts/health.test.ts
 +++ b/packages/server/test/posts/health.test.ts
-@@ -35,10 +35,11 @@ import {
+@@ -36,10 +36,11 @@ import {
    sendThrough,
    setPaceScopeForTests,
  } from '../../src/connectors/send/index.ts';
@@ -6515,7 +6764,7 @@ index 7b9647e070..285d490f57 100644
    lookForLost,
    onCommentsWanted,
    wantCheck,
-@@ -48,7 +49,7 @@ import { META_NEEDS } from '../../src/posts/channels/needs.ts';
+@@ -54,7 +55,7 @@ import { META_NEEDS } from '../../src/posts/channels/needs.ts';
  import { networkOf } from '../../src/posts/channels/networks.ts';
  import { pause } from '../../src/posts/channels/set.ts';
  import { test } from '../../src/posts/channels/store.ts';
@@ -6524,7 +6773,7 @@ index 7b9647e070..285d490f57 100644
  import { registerPosts } from '../../src/posts/register.ts';
  import {
    checkPeriod,
-@@ -452,6 +453,26 @@ describe('a channel that a whole list does not name', () => {
+@@ -568,6 +569,26 @@ describe('a channel that a whole list does not name', () => {
      expect([found, ops]).toEqual([open, []]);
    });
  
@@ -6551,7 +6800,7 @@ index 7b9647e070..285d490f57 100644
    it('its facts and the time of its token go with the answer', async () => {
      const early = new Date(later.getTime() - 1000);
      useLinkedIn();
-@@ -848,6 +869,27 @@ describe('with the database', () => {
+@@ -964,6 +985,27 @@ describe('with the database', () => {
        expect(await isMarked(a, connectionId)).toBe(false);
      });
  
@@ -6579,7 +6828,7 @@ index 7b9647e070..285d490f57 100644
      it('an answer whose token is no stored one says nothing of the stored one', async () => {
        const { connectionId, channelId, externalId } = await plant(a, 'linkedin');
        const refusal = { actor: a.actor, connectionId };
-@@ -1085,6 +1127,33 @@ describe('with the database', () => {
+@@ -1201,6 +1243,33 @@ describe('with the database', () => {
          response: { status: 401 },
        });
      });
@@ -6613,7 +6862,7 @@ index 7b9647e070..285d490f57 100644
    });
  
    // ---------- one call ----------
-@@ -1452,6 +1521,67 @@ describe('with the database', () => {
+@@ -1638,6 +1707,67 @@ describe('with the database', () => {
        }
      });
  
@@ -6685,7 +6934,7 @@ index 7b9647e070..285d490f57 100644
 2.43.0
 
 
-From 7269afb39ff480a514f95e1e580b57db3c7c8ee4 Mon Sep 17 00:00:00 2001
+From b2151a68799443cf85339ae6fd2776cb79145ff6 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:26:42 +0000
 Subject: [PATCH 5/6] TPO1S09d: build
@@ -6702,7 +6951,7 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  packages/server/src/jobs/index.ts             |    2 +
  packages/server/src/posts/channels/check.ts   |    5 +-
  packages/server/src/posts/channels/list.ts    |   34 +-
- .../server/src/posts/channels/networks.ts     |    8 +-
+ .../server/src/posts/channels/networks.ts     |    7 +
  packages/server/src/posts/channels/remove.ts  |   65 +-
  packages/server/src/posts/channels/turn.ts    |  114 +-
  packages/server/src/posts/jobs.ts             |  450 +++++++
@@ -6712,7 +6961,7 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  packages/server/test/posts/check-job.test.ts  | 1200 +++++++++++++++++
  packages/server/test/posts/check-support.ts   |  127 ++
  packages/server/test/posts/unused.test.ts     |  512 +++++++
- 19 files changed, 2710 insertions(+), 39 deletions(-)
+ 19 files changed, 2710 insertions(+), 38 deletions(-)
  create mode 100644 autobuild/reports/TPO1S09d.md
  create mode 100644 packages/server/src/posts/jobs.ts
  create mode 100644 packages/server/test/isolation-jobs/posts.ts
@@ -6807,13 +7056,13 @@ index 0000000000..99f40a87e3
 +
 +Skipped: none by lack of an account; the questions stand under "For the live check".
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index f6f5193bd3..6c26fe13ea 100644
+index 2a3f0c6b48..e0fadadcc6 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18353,6 +18353,14 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
- - TPO1S09: (review) a lost page that a look may not turn, because somebody wrote the channel's row meanwhile, leaves the look open: it is asked again in an hour and not after the ordinary time. Who wrote may only have saved a setting.
+@@ -18354,6 +18354,14 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S09: (review) who writes several channels of a connection holds the sign-in first, also for a miss and for a wanted look: a look locks the channels it asked about and then those that came since, whatever their ids, so in the order of the ids alone two of them could wait for each other.
  - TPO1S09: (review) a refused token is written also when no channel is active: `version` has to rise, or a good list that was asked for before the refusal and not yet written would bring a channel back. Nothing in the rows tells whether such a list is out, so leaving the write out would be a guess. It is one audit row a look, beside the look's own; TPO1S09d decides how often such a sign-in is looked at.
+ - TPO1S09: at LinkedIn a whole list is proof (`listProves` in `posts/channels/networks.ts`, false for every other network), an exception to "a list that is short proves nothing": `facts` there says only that the organisation exists, so a person who lost the role would never be noticed. The channel goes down when every page of roles and of names was read, the list names somebody else, and `facts` answered in the same run. An empty list looks like a fault at LinkedIn, so it leaves the note `account_missing` alone; that look counts as answered, since a question in an hour would say the same. The price: roles are read by position, so a row that moves between two pages while they are read could turn a good channel; "Test" or the next look brings it back.
 +- TPO1S09d: `posts.channels.check` runs every 10 hours, not daily as design 7.3 and Q58.107 say: a claim of a schedule is lost for good when its process dies before it has sent the jobs (H-P2), and with one claim lost the longest gap is then two periods and the 2 hours an answer holds, 22 hours, within the 24 that are promised; 12 hours would give 26
 +- TPO1S09d: the check asks nobody for a sign-in that is marked, disabled, signed out or gone, but turns its active channels without a request. A mark `oauth_refresh_refused` that a renewal takes away makes the connection due at the next round, 10 hours later at most and 20 with a lost claim; nothing is sent meanwhile, because no channel is active while the mark stands
 +- TPO1S09d: a LinkedIn sign-in whose access token has ended and whose renewals LinkedIn itself has refused for 20 hours with `oauth_invalid_request` counts as over (`sign_in_ended`), without a request: the mark of the connectors needs 24 hours and can come 24 and a half after the end. Never for a refusal of our own client, nor when LinkedIn could not be reached since; the code stands in LinkedIn's row of `posts/channels/networks.ts` (`deadRenewal`)
@@ -6923,19 +7172,19 @@ index e6ac4e2252..3ab8d849ac 100644
    registerTotalsCheckJob();
    registerTotalsPlanJob();
 diff --git a/packages/server/src/posts/channels/check.ts b/packages/server/src/posts/channels/check.ts
-index 6c2d6f5ded..a40c4efd09 100644
+index 49388675cc..d338472561 100644
 --- a/packages/server/src/posts/channels/check.ts
 +++ b/packages/server/src/posts/channels/check.ts
-@@ -26,7 +26,7 @@ import {
- import { channelsDown, lockChannels } from './down.ts';
+@@ -28,7 +28,7 @@ import { channelsDown, lockChannels } from './down.ts';
  import { earliest, type NoAnswer, readBy, type SignIn } from './found.ts';
+ import { networkOf } from './networks.ts';
  import { readChannel } from './read.ts';
 -import type { Tell } from './tell.ts';
 +import { type Tell, tellEndsSoon } from './tell.ts';
  import { ACCOUNT_MISSING, CHECK_AGAIN, CHECK_SOON, lockSignInRows, readTellOn } from './turn.ts';
  
  export { SOON_SECONDS, wantCheck } from './turn.ts';
-@@ -218,7 +218,7 @@ export interface CheckConnection {
+@@ -224,7 +224,7 @@ export interface CheckConnection {
  export type Checked = 'answered' | 'missed' | 'not_asked';
  
  /** What is kept of the time to write the outcome. */
@@ -6944,7 +7193,7 @@ index 6c2d6f5ded..a40c4efd09 100644
  
  /** The time of one look. */
  class Clock {
-@@ -389,6 +389,7 @@ export async function checkConnection(db: TenantDb, input: CheckConnection): Pro
+@@ -395,6 +395,7 @@ export async function checkConnection(db: TenantDb, input: CheckConnection): Pro
            const channels = await writeLook(tx, look, { actor, tell });
            const isDone = isSettled(look, channels);
            await noteAsked(tx, { connectionId, network, askedAt, isAnswered: isDone });
@@ -7006,10 +7255,10 @@ index 935056e118..32e068348d 100644
      caller,
      channels.flatMap(({ row }) => row.org_unit_ids),
 diff --git a/packages/server/src/posts/channels/networks.ts b/packages/server/src/posts/channels/networks.ts
-index 6062e879ba..2d635953df 100644
+index 8d33a4a639..03ea0bcd41 100644
 --- a/packages/server/src/posts/channels/networks.ts
 +++ b/packages/server/src/posts/channels/networks.ts
-@@ -44,11 +44,16 @@ export interface PostNetwork {
+@@ -49,6 +49,11 @@ export interface PostNetwork {
    query: Readonly<Record<string, string | null>> | null;
    /** Millionths of a US dollar; null: free. */
    price: ChannelRules['price'];
@@ -7021,15 +7270,17 @@ index 6062e879ba..2d635953df 100644
  }
  
  type Row = Omit<PostNetwork, 'price'>;
- 
--const NONE = { reuses: [], needs: null, parent: false, query: null } as const;
-+const NONE = { reuses: [], needs: null, parent: false, query: null, deadRenewal: null } as const;
+@@ -59,6 +64,7 @@ const NONE = {
+   parent: false,
+   listProves: false,
+   query: null,
++  deadRenewal: null,
+ } as const;
  
  /** What the wires of Meta write in a query. An account or a thing is named in none of them. */
- const META_QUERY = {
-@@ -111,6 +116,7 @@ const ROWS: Readonly<Record<Network, Row>> = Object.freeze({
-     feature: 'posts.linkedin',
-     hosts: ['api.linkedin.com'],
+@@ -124,6 +130,7 @@ const ROWS: Readonly<Record<Network, Row>> = Object.freeze({
+     // The address of an organisation asks for no role in it.
+     listProves: true,
      query: LINKEDIN_QUERY,
 +    deadRenewal: 'oauth_invalid_request',
    },
@@ -9774,7 +10025,7 @@ index 0000000000..1b247b75e1
 2.43.0
 
 
-From 0b12f42941f4472e79e96694638beca1e7b6ec0b Mon Sep 17 00:00:00 2001
+From 0b76f74eb547cad8b41c4ab300438dbcbdbb4dbe Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:39:07 +0000
 Subject: [PATCH 6/6] TPO1S09d: review
@@ -9864,10 +10115,10 @@ index 0000000000..7f0c17ecf5
 +
 +Deviations: a sign-in unused for seven days stays a day longer when somebody has just begun to sign in on it (finding 1; DECISIONS). All of the builder's deviations were read, and each is right.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 6c26fe13ea..9511995be5 100644
+index e0fadadcc6..69121645f3 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18361,6 +18361,7 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18362,6 +18362,7 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S09d: a channel that is due again right after its question (somebody signed in while it was out) is asked after 60 seconds, not at once, so that no order of two clocks can make a chain without a wait
  - TPO1S09d: unused sign-ins of posting are taken away 7 days after somebody signed in, when no channel names them, whatever its status; design 7.3 names no time. Long enough to come back to a choice that was left half done, short enough that no unused right lies about for long. Asked again under the lock (`unusedSince`), and never one of another module or one that never got a token
  - TPO1S09d: how long the job waits for a revoke is decided in `posts/channels/remove.ts` (`revokeUntil`), not in `endGrant`: `packages/server/src/connectors` is protected in this step. The request goes on for its own 10 seconds and nobody waits for it; the answer is `timeout`
