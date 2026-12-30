@@ -12,6 +12,7 @@ import { setUserRoles } from '@erp/permissions/server';
 import type { Values, ValuesPatch } from '@erp/records';
 import { call as callProcedure } from '@orpc/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { insertSql } from '../../../db/test/contract/support.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { setMockFixtures, setModelTurnListenerForTests } from '../../src/adapters/model.ts';
@@ -29,6 +30,7 @@ import { permitOf } from '../../src/assistant/turns/permit.ts';
 import { storeInTurn, turnProposals } from '../../src/assistant/turns/proposals.ts';
 import { resumeTurn } from '../../src/assistant/turns/resume.ts';
 import { cancelTurn, readTurn, takeLease } from '../../src/assistant/turns/store.ts';
+import { registerAssistantTools } from '../../src/assistant/turns/tools.ts';
 import { answerYes } from '../../src/assistant/turns/yes.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
@@ -598,6 +600,38 @@ describe('one step', () => {
       action: 'records.update',
       input: { ...of.input, expectedVersion: 2 },
     });
+    await isSaved(of.turnId);
+    // Beside the save or after it a model can still have the version from before: no conflict either.
+    const { id } = await rowOf(of.turnId);
+    expect(await of.call('propose_update', of.input)).toMatchObject({ proposalId: id });
+    const again = { action: 'records.update', input: of.input };
+    expect(await of.call('use_action', again)).toMatchObject({ proposalId: id });
+    await isSaved(of.turnId);
+    // Another change with that version is one.
+    const { typeId: ofType, id: recordId, expectedVersion } = of.input;
+    const other = { typeId: ofType, id: recordId, expectedVersion, values: { [STAGE]: 'won' } };
+    expect(await of.call('propose_update', other)).toMatchObject({ error: 'version_conflict' });
+  });
+
+  it('a repeat after the save rests on what its tool read', async () => {
+    const read = { typeId: typeId('company'), id: await world.add('company', fresh()) };
+    registerAssistantTools({
+      name: 'x_autosave_probe',
+      description: 'Proposes the change it is given, from another record.',
+      input: z.object({ change: z.unknown() }),
+      kind: 'proposal',
+      execute: async (_ctx, input) => ({
+        propose: { kind: 'update', ...(input as { change: object }).change } as never,
+        read: [read],
+      }),
+    });
+    const of = await lost();
+    await propose(of);
+    const { id } = await rowOf(of.turnId);
+    expect(await of.call('x_autosave_probe', { change: of.input })).toMatchObject({
+      proposalId: id,
+    });
+    expect(of.run.waiting.at(-1)?.answer.grounds).toContainEqual(read);
     await isSaved(of.turnId);
   });
 

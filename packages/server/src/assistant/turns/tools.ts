@@ -285,6 +285,50 @@ const readTooMuch = () =>
     'too many records were read to propose a change from them: propose it in a new conversation, where you read only the few records it needs, and tell the user so',
   );
 
+/** The proposals of the turn as they are now, and what the checks of the chat make of this one. */
+async function draftedIn(ctx: TenantContext, turnId: string, propose: ProposalRequest) {
+  const rows = await turnProposals(ctx.db, ctx.user.id, turnId);
+  // A failed one is not answered again: the change may be proposed anew.
+  const made = rows
+    .filter(({ state }) => state !== 'failed')
+    .map((row) => ({ id: row.id, commandId: row.commandId, action: actionOf(row) }));
+  const turn = inTurn(ctx, rows);
+  return { rows, drafted: await draftOf(ctx, propose, { made, max: PROPOSALS_PER_TURN, turn }) };
+}
+
+/**
+ * The answer of the first proposal to a change that comes again with the version from before the turn's
+ * own save, beside that save or after it: the version is not part of what makes two changes the same
+ * (`turnKeyOf`), so it is no conflict. Null when the turn has not begun to save the change; nothing is
+ * proposed.
+ */
+async function repeatOfSaved(
+  ctx: TenantContext,
+  turnId: string,
+  { propose, read }: Proposing,
+  { refusal }: { refusal: unknown },
+): Promise<ToolAnswer | null> {
+  if ((refusal as { error?: string }).error !== 'version_conflict') return null;
+  // The two ways to ask for an update; nothing else has a version that a save of the turn moves on.
+  const isAction = propose.kind === 'action';
+  if (isAction ? propose.procedure !== 'records.update' : propose.kind !== 'update') return null;
+  const { typeId, id } = (isAction ? propose.input : propose) as { typeId: string; id: string };
+  const record = await ctx.store.get(typeId, id);
+  if (!record) return null;
+  const { version: expectedVersion } = record;
+  const now = (
+    isAction
+      ? { ...propose, input: { ...propose.input, expectedVersion } }
+      : { ...propose, expectedVersion }
+  ) as ProposalRequest;
+  const { rows, drafted } = await draftedIn(ctx, turnId, now);
+  if ('refusal' in drafted || drafted.draft) return null;
+  const first = rows.find((row) => row.id === drafted.proposalId) as ProposalRow;
+  // While it waits for the user, somebody else changed the record: that is a conflict.
+  if (first.state !== 'running' && first.state !== 'confirmed') return null;
+  return { ...proposalAnswer(first, NOTE), grounds: [...read, ...drafted.read] };
+}
+
 /**
  * The one path of every proposal of a turn: checked as the chat checks it, with a card the user can be
  * shown, and stored at once; `saveOrPropose` says whether the user is asked. The same change is proposed
@@ -294,19 +338,14 @@ async function proposeInTurn(
   ctx: TenantContext,
   run: ToolRun,
   call: { name: string; input: unknown },
-  { propose, read }: Proposing,
+  wanted: Proposing,
 ): Promise<ToolAnswer> {
-  const rows = await turnProposals(ctx.db, ctx.user.id, run.held.lease.turnId);
-  // A failed one is not answered again: the change may be proposed anew.
-  const made = rows
-    .filter(({ state }) => state !== 'failed')
-    .map((row) => ({ id: row.id, commandId: row.commandId, action: actionOf(row) }));
-  const drafted = await draftOf(ctx, propose, {
-    made,
-    max: PROPOSALS_PER_TURN,
-    turn: inTurn(ctx, rows),
-  });
-  if ('refusal' in drafted) return refused(drafted.refusal);
+  const { propose, read } = wanted;
+  const { turnId } = run.held.lease;
+  const { rows, drafted } = await draftedIn(ctx, turnId, propose);
+  if ('refusal' in drafted) {
+    return (await repeatOfSaved(ctx, turnId, wanted, drafted)) ?? refused(drafted.refusal);
+  }
   const { proposalId, draft, dependsOn } = drafted;
   const grounds = [...read, ...drafted.read];
   if (!draft) {
