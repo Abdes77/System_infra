@@ -255,12 +255,35 @@ member who sees only their own invoices cannot give a customer every invoice.
 **2.18 Portal requests count like member requests.** Every request of the portal API is charged
 to the tenant bucket (`rate.tenant`) and, when it has a subject, to the subject's bucket
 `rate.portal` (T06C: default 120 a minute) with `chargeRate(c, { tenantId, limits, subject: {
-kind: 'portal', id } })`; the subject is `u:<portal user id>` for a session and `l:<link id>` for
-a link (T20D). The sign-in routes are charged to the tenant bucket only; codes are throttled by
-2.5. New limit keys in `packages/config/src/fair-use.ts`: `portal.users` (portal users of a
+kind: 'portal', id } })`; the subject is `u:<portal user id>` for a session. A link request (T20D)
+is charged to neither of the two, but as the paragraph after this one says. The sign-in routes are
+charged to the tenant bucket only; codes are throttled by 2.5. New limit keys in
+`packages/config/src/fair-use.ts`: `portal.users` (portal users of a
 tenant, default 1,000, checked by `portalUsers.invite`) and `portal.links` (unexpired, unrevoked
 links, default 1,000, checked by `portalLinks.create`), both through T06C's `over` in `observe`
 mode and refused with `QUOTA_EXCEEDED` in `enforce` mode.
+
+A *link request* (a path under `/api/rpc/` with the header `x-portal-link`, whatever its value) can
+be sent by anyone, so it is charged to buckets of its own **in place of** `rate.tenant` and never
+uses up that of members and portal users. The three act in every mode, whatever `limits.enforce` and
+`LIMITS_ENFORCE` say (`chargeAlways`); an empty one is `429 RATE_LIMITED`, scope `portal`:
+
+| Key | Default a minute | Bucket |
+| --- | ---: | --- |
+| `rate.links` | 600 | the tenant and the client address (an IPv6 address by its /64); requests without an address share one |
+| `rate.linksTenant` | 6,000 | all link requests of the tenant, the ceiling behind the first |
+| `rate.perLink` | 120 | one link (`l:<link id>`), charged once its row is read; in the `RateLimit-*` headers of its own refusal only |
+
+Before anything is read about the link, the ceiling is looked at, then the address's bucket is
+charged, then the ceiling: a refused address does not use up the ceiling, and an empty ceiling lets
+no new address into the store. What a flood can still do: from ten addresses or more it empties the
+ceiling, and then no link of that tenant opens for up to a minute, while its members, its portal
+users and other tenants are served; people behind one address share its 600; the buckets are per
+process, so each process admits as much again; and a flood of 17 tenants or more at once can fill the
+store of 100,000 buckets, which then forgets the least recently used ones. The address is a key in
+memory only. The look at the ceiling and the two charges run without a pause on the store in memory,
+so link requests that arrive together cannot all pass the look and each add an address; a shared
+store, when one comes, has to keep that in one call of its own.
 
 ### Public links (T20D)
 
@@ -270,10 +293,13 @@ link names a record, a portal role, a page with an `id` parameter, and an expiry
 needs no sign-in. Its access is the portal role's policy built with `user = { id: <link id>,
 portalRecord: <record id> }`, then narrowed: `restrictRecord(policy, typeId, recordId)` (new pure
 function, `packages/permissions/src/portal.ts`) adds `and id eq <record id>` to every action of
-the record's own type, and `readOnlyPolicy` (part 4) removes every write. Other types are reached
-only through the role's own rules, which for a portal role are written relative to
-`user.portalRecord`. So a link role is written for the record it shares ("shared quote": quote
-read `id eq user.portalRecord`, quote lines read `via quote`).
+the record's own type, and `readOnlyPolicy` (part 4) removes every write. Another type stays
+readable only when every way its `read` allows is tied to that record: a condition that names the
+record in a field, or a link rule, which leads to the record or to rows of a type that is tied
+itself. Of any other type a link shows nothing, so labels of untied types disappear, and a type
+read `via` an untied one, the linked type included, shows nothing (a quote read `via` a project
+that is read by a condition of its own). So a link role is written for the record it shares
+("shared quote": quote read `id eq user.portalRecord`, quote lines read `via quote`).
 
 **2.20 Who may create a link.** Any member, feature `portal.links`, when all hold: they can read
 the record (`store.get`), the record type's named action `export` allows it (T12D:
@@ -282,15 +308,31 @@ the record (`store.get`), the record type's named action `export` allows it (T12
 named by the role's pages (it would be kept by 2.12 for that role), and has an `id` parameter
 (`paramName`: given, else the first required `id` parameter, else the first `id` parameter;
 none: `page_has_no_record_param`). The expiry lies between 1 hour and `portal.linkMaxDays` days
-ahead (limit key, default 90). A link is revoked by its creator or a holder of `manageMembers`.
+ahead by the database's clock, with 30 seconds of tolerance at both ends (limit key, default 90). A
+link is revoked by its creator or a holder of `manageMembers`. Nobody makes a link in a support
+session or in a preview (a link outlives both), nor while the portal is off or has no domain
+(`portal_off`), nor through a role whose rule does not admit this very record once the link stands
+for it (`role_cannot_read`: a role that reads an invoice `via` its account shows nothing of a link to
+the invoice). The rights are judged again inside the write, under the lock of role assignments. A role
+that reads types a link does not is not refused: the answer names them (`leftOutTypeIds`).
 
 **2.21 The token.** 32 random bytes, base64url; stored `token_hash` (SHA-256 hex); shown once,
-in the URL `https://<portal host>/l/<token>`. The portal page moves the token from the address
-into `sessionStorage` and replaces the address with `/l` (`history.replaceState`), and sends it
-as header `x-portal-link` on each call. Each call checks the row (`expires_at > now()`,
+in the URL `https://<portal host>/l#<token>`: a fragment is sent to no server. The portal page moves
+the token from the fragment into `sessionStorage`, removes it from the address
+(`history.replaceState`), and sends it as header `x-portal-link` on each call. Each call checks the row (`expires_at > now()`,
 `revoked_at is null`) with one indexed read, never cached, so an expired or revoked link stops at
-the next request. A link request ignores the `erp_portal` cookie. Opening a link writes nothing
-(counted only in usage: metric `portal_link_opens`). Rejected: the token in a query string
+the next request. The same statement asks whether the portal is switched on, because the gate keeps
+that answer for 30 seconds and the switch ends no link, and reads the member roles the creator holds
+now. Every call then asks `loadLinkAccess` and reads the record through the link's own policy, and
+needs the feature `portal.links`, whichever procedure it calls. The presence of the header alone
+makes a link request, also when it is empty, malformed or sent twice: the `erp_portal` cookie is
+neither read nor set, and nothing falls back to it. Whatever is missing, the answer is one and the
+same `404 NOT_FOUND`. Its time is not made equal (no statement for a malformed token, one for an
+unknown one, several for a live row that lacks its ground): only whoever holds a token of 256 random
+bits could tell the last from the others. No change made in a link's name is ever committed,
+whatever its policy says. Opening a link writes nothing
+(counted only in usage: metric `portal_link_opens`, one for each `portal.linkOpen` that is answered).
+Rejected: the token in a query string
 (logged by proxies), a signed token without a row (cannot be revoked).
 
 **2.22 No server-side rendering.** Decision 002 ("When to revisit") suggested a small
@@ -471,10 +513,10 @@ platform one replaces one function body with the same signature.
 | `session.ts` | `readPortalSession(db, cookie)`: one read: `select s.id, s.portal_user_id, s.expires_at, u.name, u.email, u.status, u.record_type_id, u.record_id, u.role_ids, u.version from tenant.portal_sessions s join tenant.portal_users u on u.tenant_id = s.tenant_id and u.id = s.portal_user_id where s.tenant_id = $1 and s.token_hash = $2 and s.expires_at > now() and u.status = 'active'`; `PORTAL_COOKIE = 'erp_portal'`; cookie writer and clearer |
 | `signin.ts` | 2.5: `startSignIn`, `verifySignIn`, constants `PORTAL_CODE_TTL_S`, `PORTAL_CODE_TRIES` (5), `PORTAL_CODES_PER_HOUR` (5), `PORTAL_TENANT_CODES_PER_HOUR` (200), `PORTAL_START_MIN_MS` (800) |
 | `emails.ts` | `sendPortalCode({ tenantId, to, code, portalName })`, `sendPortalInvitation({ tenantId, to, inviterName, portalName, url })` through `sendEmail`; templates `packages/server/src/emails/portal-code.tsx`, `portal-invitation.tsx`; texts `portalCode.*`, `portalInvitation.*` in `packages/server/src/emails/locales/en.json` |
-| `context.ts` | `PortalContext = { requestId, host, tenant, runtime, features, limits, db, portalUser: PortalUserInfo \| null, link: PortalLinkInfo \| null, subject: { kind: 'user' \| 'link'; id: string } \| null, actor, config, schema, policy, store, configVersion, usage }` (T20A fills up to `actor`; T20B the rest; T20D `link`) |
+| `context.ts` | `PortalContext = { requestId, host, tenant, runtime, features, limits, db, portalUser: PortalUserInfo \| null, link: PortalLinkInfo \| null, subject: { kind: 'user' \| 'link'; id: string } \| null, actor, config, schema, policy, store, configVersion, usage }` (T20A fills up to `actor`; T20B the rest; T20D `link`: `{ id, expiresAt, typeId, recordId, roleId, pageId, paramName }`) |
 | `access.ts` (T20B) | `withPortalAccess(ctx)`: `loadPortalAccess`, the store, `permissionsVersion` (2.13) |
-| `link.ts` (T20D) | `readPortalLink(db, token)`, `withLinkAccess(ctx)` (2.19) |
-| `rpc.ts` | `portalRpcStage(deps)`: the meta of 4.3 per path; access `session`: no valid cookie `401 UNAUTHENTICATED`; `session-or-link`: a link header makes it a link request, else as `session`; `none`; tenant state; `effect`; then the oRPC router with the `PortalContext` |
+| `link.ts` (T20D) | `readPortalLink(db, token)`: the one read of 2.21, null for a value that is no token without a query; `withLinkAccess(ctx, link)` (2.19): `loadLinkAccess`, the link's store, the read of its record; null when a ground is missing |
+| `rpc.ts` | `portalRpcStage(deps)`: the meta of 4.3 per path; access `session`: no valid cookie `401 UNAUTHENTICATED`; `session-or-link`: a link header makes it a link request, else as `session`; `none`; tenant state; `effect`; then the oRPC router with the `PortalContext`. A link request, in this order: `session` `401` and `none` `404`, nothing read; `portal.links` or the procedure's feature off `404`; `readPortalLink` null `404`; `rate.perLink`; tenant state; `effect`; `withLinkAccess` null `404` |
 | `routes/index.ts` | `portalRoutes: PortalRouteModule[]` (`stage: 'open' \| 'host'`, like `RouteModule`): `GET /api/health`, `GET /api/portal/bootstrap`, `GET /api/portal/logo`, the three sign-in routes |
 | `app.ts` | `createPortalApp(deps?)`: request id `p-<newId()>`, the security headers plus `x-robots-tag: noindex, nofollow` and `cache-control: private, no-store` on every answer, the origin check (F-08), the 2 MB body limit, the build check, open routes, `portalHostStage`, usage (`usageStage`), host routes, `portalStateStage`, `/api/rpc/*` to `portalRpcStage`, everything else `404`. The helpers it shares with `createApp` (request id, security headers, origin check, body limit) move to `packages/server/src/middleware/common.ts` and both apps use them |
 | `index.ts` | exports `createPortalApp`, `portalRoutes`, `portalUrlFor`, `resolvePortalHost` |
@@ -505,14 +547,17 @@ Routes of the portal API (no session):
 | --- | --- | --- | --- | --- |
 | `portal.me` | T20A | `portal`, `session-or-link`, read | none | `{ portalUser: { id, name, email } \| null, link: { id, expiresAt } \| null, tenant: { id, name }, record: { typeId, id, label: string \| null } \| null, features: string[], permissionsVersion: number, configVersion: number, locked: boolean }` |
 | `portal.profileSet` | T20A | `portal`, `session`, change | `{ name }` (1 to 100) | `{ name }`; `commitChange` action `portal.user.profile` |
-| `portal.config` | T20B | `portal`, `session-or-link`, read | none | the `ResolvedConfig` schema of `config.resolved` |
-| `portal.records.list`, `.get`, `.totals`, `.labels` | T20B | `portal`, `session-or-link`, read | as `records.*` | as `records.*` |
+| `portal.config` | T20B | `portal`, `session-or-link`, read | none | the `ResolvedConfig` schema of `config.resolved`; for a link its page and the record types it reads only (permissions.md §5.9, `packages/config/src/link-config.ts`) |
+| `portal.records.list`, `.get`, `.totals`, `.labels`, `.computed` | T20B | `portal`, `session-or-link`, read | as `records.*` | as `records.*` |
 | `portal.records.create`, `.update`, `.remove` | T20B | `portal`, `session`, change | as `records.*` | as `records.*` |
 | `portal.files.info`, `.download` | T20B | `portal`, `session-or-link`, read | as T03's `files.info`, `files.download` | as those |
-| `portal.linkOpen` | T20D | `portal.links`, `session-or-link`, read | none (the header) | `{ link: { id, expiresAt, typeId, recordId, pageId, paramName } }`; `NOT_FOUND` without a valid link |
+| `portal.linkOpen` | T20D | `portal.links`, `session-or-link`, read | none (the header) | `{ link: { id, expiresAt, typeId, recordId, pageId, paramName } }`; `NOT_FOUND` without a valid link, for a signed-in portal user too |
 
 Each handler is one call of `ctx.store` (or the T03 file helpers on top of it), as in the member
 API. In T20A `portal.me` answers `record.label` null and `configVersion` 0; T20B fills them.
+For a link `portal.me` answers `portalUser` null, the `link`, its record with the label the link's
+store gives, and a `permissionsVersion` of the role, the configuration version, the link and the
+record.
 `pnpm contract:export` also writes `contracts/<date>-<build id>-portal.json`, and `pnpm
 check:contract` compares the portal contract with the portal exports of the last 30 days
 (`tools/contract/current.mjs` returns `{ tenant, admin, portal }`).
@@ -536,13 +581,20 @@ it).
 | `portalUsers.resendInvitation` | T20A | same | `{ id }` | `{ sent: true }`; only `invited`; at most 5 in 24 hours per user (counted in the audit rows of the tenant: action `portal.user.resend`) |
 | `portalUsers.resetSignIn` | C-3 | same | `{ id }` | `{ reset: true }`; the open codes go, the sessions stay; the hour's codes may be issued once more; at most 3 in 60 minutes per user (event `portal.user.signin_reset`) |
 | `portalUsers.sessionsEnd` | T20A | same | `{ id }` | `{ ended: number }` |
-| `portalLinks.create` | T20D | `portal.links`, member, change | `{ typeId, recordId, roleId, pageId?, paramName?, expiresAt, note? }` | `{ link: PortalLinkRow, url }` (the token only here). Rules 2.20; `VALIDATION` codes `unknown_record`, `not_portal_role`, `role_cannot_read`, `exceeds_own_rights`, `unknown_page`, `page_has_no_record_param`, `expiry_out_of_range`; `FORBIDDEN` without `export` |
-| `portalLinks.list` | T20D | `portal.links`, member, read | `{ typeId?, recordId?, includeEnded?, cursor? }` | `{ links: PortalLinkRow[], nextCursor }`: all links for `manageMembers`, else the caller's own |
-| `portalLinks.revoke` | T20D | `portal.links`, member, change | `{ id }` | the row; creator or `manageMembers`, else `NOT_FOUND` |
+| `portalLinks.options` | T20D | `portal.links`, member, read | `{ typeId, recordId }` | `{ roles: { id, name, shownTypeIds, leftOutTypeIds, pages: { id, title, paramNames, home }[] }[], unusable: { id, name, fault }[], minHours: 1, maxDays, portalOn }`: what `create` accepts for this caller and record, and why each other portal role that reads the type cannot be used; `unknown_record` and `FORBIDDEN` as `create` |
+| `portalLinks.create` | T20D | `portal.links`, member, change | `{ typeId, recordId, roleId, pageId?, paramName?, expiresAt, note? }` | `{ link: PortalLinkRow, url, shownTypeIds, leftOutTypeIds }` (the token only here). Rules 2.20; `VALIDATION` codes `portal_off`, `unknown_record`, `not_portal_role`, `role_cannot_read`, `exceeds_own_rights`, `unknown_page`, `page_has_no_record_param`, `expiry_out_of_range`, `note` `invalid`, `too_long`; `FORBIDDEN` without `export`, in a support session and in a preview; `QUOTA_EXCEEDED` at `portal.links` |
+| `portalLinks.list` | T20D | `portal.links`, member, read | `{ typeId?, recordId?, includeEnded?, cursor?, limit? (1-100, default 50) }` | `{ links: PortalLinkRow[], nextCursor }`: all links for `manageMembers`, else the caller's own; expired and revoked ones only with `includeEnded`; newest first by `id`, `cursor` the last id (one that is no id: `VALIDATION` `cursor` `invalid_cursor`). Expired is what the database's clock says |
+| `portalLinks.revoke` | T20D | `core`, member, change | `{ id }` | the row, `state` `revoked`; creator or `manageMembers`, else `NOT_FOUND`; a second time the row and no write. `lockExempt`: it answers in every payment stage, with `portal` and `portal.links` off, in a support session and in a preview. Action `portal.link.revoke`, event `portal.link.revoked` `{ linkId }` |
 | `portalDomains.list`, `.request`, `.verify`, `.remove` | T20E | `portal.domains`, `customize`, as `domains.*` | as `domains.*` | as `domains.*`, on `portal_domain_*` and the portal hosting project |
 
-`PortalLinkRow = { id, typeId, recordId, roleId, pageId, paramName, note, expiresAt, revokedAt,
-createdBy, createdAt, state: 'active' | 'expired' | 'revoked' }`.
+`PortalLinkRow = { id, typeId, recordId, label: string | null, roleId, roleName: LocalizedText |
+null, pageId, pageTitle: LocalizedText | null, paramName, note, expiresAt, revokedAt, createdBy,
+createdAt, state: 'active' | 'expired' | 'revoked' | 'suspended', suspendedBy: LinkFault |
+'record_gone' | 'portal_off' | null }` (`label` as in `PortalUserRow`). `state` is `revoked`, else
+`expired`, else `suspended` when the link does not open now, else `active`; `suspendedBy` is the
+first cause: `portal_off` (not switched on, or no portal domain), the fault of `loadLinkAccess` with
+the roles the creator holds now, `record_gone` (not readable through the link's own access). A tenant with `portal.links`
+but without `portal` gets `NOT_FOUND` from `portalLinks.options`, `.create` and `.list`.
 
 T20B also changes `members.setRoles` and the member invitation (`members.invite`): a portal role
 is refused with `{ path: 'roleIds', code: 'portal_role' }`.
@@ -562,9 +614,34 @@ is refused with `{ path: 'roleIds', code: 'portal_role' }`.
   For the type, each action whose rule allows becomes: `when` = `X` when it had none, else
   `{ op: 'and', args: [when.root, X] }` (version 1); each `via` branch's own `when` likewise.
   Since a rule allows the rows where `when` holds or a branch holds (part 12, 2.10), every allowed
-  row then has that id. An action that did not allow stays `{ allow: false }`; other types and the
-  `hidden` and `readonly` lists are unchanged. A combined condition that grows past the limits of
-  records.md §4.1 is refused and allows nothing (permissions §2.6).
+  row then has that id. A rule with `via` and no `when` gets the false `when`, not `X`: it admits
+  through its branches only. "Each action" includes the named ones; a type that only `all` allows
+  gets an entry of its own. An action that did not allow stays `{ allow: false }`. A combined
+  condition that grows past the limits of records.md §4.1 is refused and allows nothing
+  (permissions §2.6). A branch whose condition is refused, alone or once `X` is joined to it,
+  refuses the whole rule, as the store does (permissions §3.2).
+  Every other type, and `all`: when the `when` of its `read` is not tied to the record, every
+  action is `{ allow: false }`. Tied is a node that compares a field with `recordId` (`eq`; `in`
+  and `hasAny` with that value alone; `hasAll` whose list holds it), an `and` with a tied argument
+  and an `or` whose arguments are all tied (the empty one is false); nothing else, `not` and `ne`
+  included. A `via` branch needs no test: the store follows it one step under this same policy.
+  Each other action of a tied type is judged alone in the same way. A `recordId` that is no
+  lower-case UUID allows nothing at all; the `hidden` and `readonly` lists are unchanged.
+- `packages/config/src/server/portal-link.ts` (T20D): `loadLinkAccess` gives the whole access of a
+  link, or the first fault of `not_portal_role`, `role_cannot_read`, `exceeds_own_rights`,
+  `unknown_page`, `page_has_no_record_param`; creating, listing and every link request call it. The
+  policy, in this order: `buildAccessPolicy`, `restrictRecord`, a type or action whose rule the store
+  refuses in the policy before `restrictRecord` stays refused (narrowing takes parts away, and what
+  is left could compile; the caller gives the question, `ruleAllows`), what cannot be reached is closed (a
+  `via` branch that is false as written or leads to no type or to one that admits no row by itself;
+  the rule and the type left with nothing), the fields that name members are hidden (`user` and
+  `orgUnit` fields; computed and default formulas over them, `owner`, `created_by`, `updated_by` or
+  `CURRENT_USER`), `portalPolicy`, `readOnlyPolicy`; the store adds `effectivePolicy`. No rule sees a
+  member's name that somebody typed, a workflow wrote or an earlier default left in an ordinary field.
+  The creator is judged by the roles held now, per request: `creatorCoversLinkRole` asks `covers`
+  with `linked`, once of the role and once with `export` as its `read`. `linkChoices` says by the same
+  functions which roles and pages a record can be shared through (a role needs one page with an `id`
+  parameter, its home page or not) and why the others cannot be used.
 
 ### 4.6 Jobs and events
 
@@ -572,8 +649,19 @@ No job, no outbox handler, no schedule. Events (no handler; they let the change 
 the writes): `portal.settings.changed`, `portal.user.invited`, `portal.user.updated`,
 `portal.user.disabled`, `portal.user.enabled`, `portal.user.removed`, `portal.user.signin_reset`, `portal.signin.code_issued`,
 `portal.signin.verified`, `portal.session.ended`, `portal.link.created`, `portal.link.revoked`,
-`portal.domain.removed`. Expired codes and sessions are deleted on the next sign-in of the same
+`portal.links.revoked` (all open links of a workspace at once, by `pnpm portal:end-links` after a
+restore; `{ links }`, their number), `portal.domain.removed`. Expired codes and sessions are deleted on the next sign-in of the same
 portal user (2.5); expired links stay listed as `expired`.
+
+What ends a link for good besides its expiry: `portalLinks.revoke`, and the removal of its creator
+from the workspace. `revokeLinksOf` (`packages/server/src/auth/left-roles.ts`) revokes the links of
+the person that are neither revoked nor expired, under the lock of role assignments and once they are
+seen to be no member: in `clearLeftRoles` (`members.remove`, the directory feed, an accepted
+invitation, a single sign-on without default roles) and in the role write of a single sign-on with
+default roles, so a removal cut short gives nobody a link back. Their number is in one audit row
+`portal.link.revoke` on the person, `{ userId, links }`; the event is the `roles.assigned` of that
+write. Everything else only suspends: a role changed or taken, a publish, the record deleted, the
+portal or a feature switched off. The link opens again once its ground is back.
 
 ### 4.7 Client: `apps/portal` (new)
 
@@ -593,8 +681,9 @@ React). No `@erp/builder`, no staff package, no service worker, no manifest.
 - Routes (`src/router.tsx`): `/signin` (email, then code; "Stay signed in" when `remember`),
   `/` (T20A: "Nothing has been shared with you yet" with the person's name; T20B: redirect to
   `homePageId`, else the first navigation page, else that text), `/p/$pageId` (T20B:
-  `AppRuntime` with `config` from `portal.config`), `/profile` (name, sign out), `/l/$token` and
-  `/l` (T20D: the link page, no navigation, the page named by the link opened with `paramName`
+  `AppRuntime` with `config` from `portal.config`), `/profile` (name, sign out), `/l`
+  (T20D: the link page reads the token from the fragment, keeps it in `sessionStorage` and removes
+  it from the address; no navigation, the page named by the link opened with `paramName`
   = the record id), a not-found page and the "portal unavailable" page (`locked`).
 - `src/views/shell.tsx`: the tenant's logo and title, the navigation of `portal.config` as a top
   bar that folds into a menu on a narrow screen, the person's menu. Logical directions only;
@@ -690,8 +779,10 @@ field; a portal role with `OWN_RECORDS` on update; a member role holding `user.p
 (allows nothing through it); each pair with the frozen four roles. Subjects: portal users of two
 linked records and none. Actions: `get`, `list` with a filter, `update`, `create`, `remove`, on
 both storage settings. T20D adds the link: `restrictRecord` plus `readOnlyPolicy` over the same
-role sets, for the linked record, another record of the type and a line through `via`. At least
-300 cases (T20B) and 150 more (T20D).
+role sets, for the linked record, another record of the type, a line through `via`, a line of
+another record, a record that names the linked one in a `multiReference` and a record of an untied
+type; every write is refused. The model reads by itself, from the roles, which rules are tied. At
+least 300 cases (T20B) and 150 more (T20D).
 
 ### 5.4 What each independent reviewer must examine
 
@@ -733,7 +824,7 @@ configuration); below it is named `§6.x` and so on, with its title.
 | T20B | `docs/contracts/configuration.md` | §5.5 | the held roles of the default audience leave out portal roles | 2.10 |
 | T20B | `docs/contracts/configuration.md` | §5.6, §5.7 | "with audience `portal`, a page or an item without `roles` is dropped" | 2.12 |
 | T20B | `docs/contracts/configuration.md` | new §5.x "The portal audience" | `resolveConfig(input, roles, user, { audience: 'portal' })`: the held roles are the live portal roles among `roles`; §5.6 and §5.7 as amended; `roles` of the result lists the held roles only | 2.12 |
-| T20D | `docs/contracts/permissions.md` | new §5.x "Public links" | "A public link's policy is `readOnlyPolicy(restrictRecord(buildAccessPolicy([role], { id: <link id>, portalRecord: <record id> }), typeId, recordId))`. `restrictRecord` adds `id eq <record id>` to every action of that type, around its `when` and its `via` branches alike, and changes no other type." | 2.19 |
+| T20D | `docs/contracts/permissions.md` | new §5.9 "Public links" | the policy of a link in its order (`buildAccessPolicy`, `restrictRecord`, closing, hiding what names members, the stored fields of §3.10, `readOnlyPolicy`, and `effectivePolicy` in the store); another type only where every way in is tied to the record; no member in an answer; the creator covers the role by the roles held now and holds `export`; read-only everywhere; the six conditions on every request, each failure the same `NOT_FOUND`; no answer shared with a session | 2.19, 2.20 |
 | T20E | `docs/contracts/tenancy.md` | §3 | six function rows of 3.3; `domain_request` also refuses a hostname of `portal_domains` | 2.23 |
 | T20E | `packages/db/test/contract/client-role.allow.json` | tenancy §1.2 | six `EXECUTE` lines | 3.3 |
 
@@ -955,6 +1046,36 @@ check (part 4, part 12), `packages/blocks/src/contract.ts` (one optional member)
   T06C: the true needs are per track above. Part 12's remark that part 20 "passes `kind: 'portal'`
   to the network check" does not apply: the portal API never runs that check (portal users are not
   members; 2.2).
+- **2.19, 4.5, 5.3 (T20DS02a):** `restrictRecord` was to change no other type than the linked one. A
+  role may read another type by a condition of its own, or without one, and a link would then show
+  all of it: another type stays readable only where it is tied to the record.
+- **4.5, section 6 (T20DS02b):** the policy of a link was to be `readOnlyPolicy` of `restrictRecord`
+  alone. Stored totals over the linked type, types reached through an untied one and fields that name
+  members would then have been shown, and a creator without `export` could have shared through a role
+  that refuses `export`: closing, hiding, `portalPolicy` and the second question to `covers` stand in it.
+- **2.20, 2.21, 4.4, 4.7 (T20DS03a):** the token stood in the path of a link's address, which the
+  first load would write into the host's access log: it stands in the fragment, and the portal has one
+  route for links. `portalLinks.options` is added, because a member's own configuration names no page
+  of the portal and the form of 4.8 could offer neither pages nor the longest expiry; the row says
+  what a list shows.
+- **4.4, 4.6 (T20DS03b):** `portalLinks.revoke` stood under the feature `portal.links`: with the
+  feature off or in a read-only workspace, whose portal still answers reads, a leaked address could
+  not have been closed. It is `core` and `lockExempt`. A link ends with its creator's membership, and
+  the portal switched off only suspends; neither was said.
+- **2.18 (T20DS04a):** a link request was to be charged to `rate.tenant` and then to `rate.portal` of
+  its link. An unknown token has no link, so a stranger could have used up the bucket of the members,
+  and in `observe` nothing would have held them off: link requests have three buckets of their own
+  that always act.
+- **2.21, 4.2, 4.3 (T20DS04b):** a link request was to check its row only. The portal's switch stands
+  in the gate's cache of 30 seconds and ends no link, so the row's statement asks it; the role, the
+  creator, the page and the record are judged on every request too; `portal.links` is needed for every
+  procedure; the header alone decides, and what the time of a `404` tells is written down.
+- **4.3 (T20DS04c):** the table left out `portal.records.computed`, which came with T20B.
+- **4.3 (T20DS04d):** `portal.config` was to answer a link as it answers a portal user. A link is told
+  what a list allows: its page and the record types it reads, with no member and no id of anything else.
+- **4.5 (T20DS05):** a branch that grew past the limits was to go alone, and nothing was said of a rule
+  the store refuses whole before it is narrowed. A link could then have read through a rule that
+  allows its portal users nothing: such a rule stays refused.
 - **Later, in no track:** passkeys for portal users; uploads and public forms in the portal; a
   record's PDF through a link; a portal user's own language; portal content in the CRM template.
 

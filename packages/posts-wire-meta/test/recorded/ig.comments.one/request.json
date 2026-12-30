@@ -1,0 +1,15 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-comment.md",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "request": {
+    "method": "GET",
+    "path": "/17870000000000001",
+    "query": {
+      "fields": "id,text,timestamp,username,from{id,username},user,hidden,parent_id,media{id}"
+    },
+    "headers": {},
+    "account": "17841400000000001"
+  }
+}

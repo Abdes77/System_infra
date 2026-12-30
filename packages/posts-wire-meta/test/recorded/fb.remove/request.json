@@ -1,0 +1,12 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/page-post",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "request": {
+    "method": "DELETE",
+    "path": "/3001_9001",
+    "query": {},
+    "headers": {}
+  }
+}

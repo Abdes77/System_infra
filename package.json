@@ -136,6 +136,7 @@
     "dev:workspace": "node tools/dev/workspace.mjs",
     "worker": "node --import tsx apps/worker/src/main.ts",
     "worker:staff": "node --import tsx apps/admin/server/worker.ts",
+    "portal:end-links": "tsx tools/portal/end-links.mjs",
     "print:renderer": "node tools/print/renderer.mjs",
     "print:samples": "tsx tools/print/samples.mjs",
     "einvoice:samples": "tsx tools/einvoice/samples.ts",

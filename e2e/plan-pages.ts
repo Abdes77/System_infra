@@ -1,5 +1,6 @@
-// The scans of the staff pages (autobuild/specs/TUI08, section 8, and through `care-pages.ts` the
-// pages that look after customers and the staff workspace, track TUI19): accessibility readings at desktop and phone width, in English and in the right-to-left test language, without loading
+// The scans of the plan and billing pages (autobuild/archive/TUI08, section 8) and, through
+// `care-pages.ts`, of the pages that look after customers and the staff workspace (track TUI19):
+// accessibility readings at desktop and phone width, in English and in the right-to-left test language, without loading
 // the page again. The language is chosen at desktop width, where the header always shows the
 // switch. At phone width each reading also fails when the page scrolls sideways and for a control
 // under 44 px high. Findings are soft, as in `a11y/scan.ts`: the test goes on and fails at its end
