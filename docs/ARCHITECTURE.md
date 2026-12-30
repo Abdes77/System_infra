@@ -15488,10 +15488,10 @@ back. `shownProfile` gives the name, country and region alone. `normName` is the
 
 **Free text.** `textIssues` answers each identifier given, telephone number, e-mail address, web address and given
 name, with its place in the text as given; `listingTextIssues` looks at every string of a listing and adds the path;
-`hiddenNames` gives the names of a profile to look for. It does not promise: a number in words, also behind a
-numero sign or joined to a price, a postal address, any other name, a lookalike letter of another script, an
-identifier spread over two members, or a name without its legal form. A long part number or a price of nine digits
-can be marked. A wanted list has no function of its own: run `textIssues` over its `words` and `text`.
+`hiddenNames` gives the names of a profile to look for. It does not promise: a number in words, a number written
+directly behind a letter or a numero sign, a number behind a price that does not itself begin with `+` or `0`, a
+postal address, any other name, a lookalike letter of another script, an identifier spread over two members, or a
+name without its legal form. A long part number or a price of nine digits can be marked. A wanted list has no function of its own: run `textIssues` over its `words` and `text`.
 
 **Searching and matching.** `findOf` and `findOfWanted` make the columns searched, `matches` and `whyMatch` are the
 one rule. All that is named must fit; what a listing does not say leaves it out only for class, maker and model.

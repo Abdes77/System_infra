@@ -17087,10 +17087,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TSHO18: `libphonenumber-js` is not used: it bundles to 144,557 bytes against 40,000 allowed for the whole package, whose size is measured over the whole index, minified, without `zod`, not compressed.
 - TSHO18: Form of text: what a reader cannot see is taken out, a tab or line feed becomes a space (a line feed stays where lines are allowed), half a surrogate pair is refused, characters are counted as code points, only free text is cleaned while codes must be exact, and an empty string is refused.
 - TSHO18: The limit of 65,536 bytes holds for all four documents; at most 100 issues are told, and a foreign member name in a path is cut to 40 characters.
-- TSHO18: A profile that is not whole is refused by the parser; only the fee's amount may be 0.
+- TSHO18: A profile that is not whole is refused by the parser; of the amounts of money only the fee's may be 0.
 - TSHO18: Identifiers and names are compared by letters and digits alone, marks dropped, which finds more than the spec asks.
 - TSHO18: Telephone numbers: up to 3 signs may stand between digit groups of a number that begins with `+`, `00` or `0`, 2 where nine digits are enough; one exact date and a row of years are no number; a run of over 15 digits is searched for a number inside it; a price of nine digits is a hit. A letter glued in front excuses its own digit group, because the spec tells people to write a letter before a part number, but never a `+` or a word for calling.
-- TSHO18: Web endings may also be followed by a sign that ends a sentence, `(dot)` counts there too, and a web hit inside an e-mail hit is left out.
+- TSHO18: A web ending counts before any sign but a letter, a digit, a dash or a low line (the spec names a space, a slash and the end), `(dot)` counts there too, and a web hit inside an e-mail hit is left out.
 - TSHO18: Every string of a listing is searched, the usage amount too.
 - TSHO18: Usage: pieces count whatever is counted; a unit that does not belong to its measure has no base.
 - TSHO18: Matching: a usage in another measure, or a price in another currency without a euro amount, counts as not said; a wanted search without class, maker and model matches nothing.
@@ -17106,7 +17106,7 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TSHO18: An open offer may be accepted by time too, because time ends an auction; the spec's table names the seller only.
 - TSHO18: `DealTerms.tax` is never null although a listing's price may be: the server asks for the tax word before an agreement.
 - TSHO18: Lookalike letters of another script, and an identifier spread over two members, are not found; the screen has to say so.
-- TSHO18: A refused document tells `too_large` or `not_readable` as its only issue; `classKeys` and `email` must be written exactly; `maker` and every model of a wanted list need a letter or a digit.
+- TSHO18: A document refused as `too_large` or `not_readable` tells that as its only issue; `classKeys` and `email` must be written exactly; `maker` and every model of a wanted list need a letter or a digit.
 - TSHO18: `textIssues` does not promise a name without its legal form: `hiddenNames` gives the names as the profile writes them and the domain of its e-mail address; a wanted list has no function over all its strings.
 - TSHO18: A bytes writer is not a check: `bytesOf` writes any object, so only what a parser gave back is hashed.
 - TSHO18: `dealState` remembers nothing: the server keeps the first `done` or `cancelled`. After a hand-over, 14 quiet days end an agreement as done even where the buyer said `cancel`, which the draft terms do not say; the lawyer should see it.
