@@ -1882,10 +1882,15 @@
         "read": "Read",
         "create": "Create",
         "update": "Update",
-        "delete": "Delete"
+        "delete": "Delete",
+        "export": "Export (CSV and PDF)"
       },
       "actionLabel": "{{action}}: {{type}}",
+      "named_one": "Export and other actions ({{count}} rule)",
+      "named_other": "Export and other actions ({{count}} rules)",
+      "namedHint": "This never reaches further than reading: nobody exports a record they may not read.",
       "mode": {
+        "asRead": "As reading",
         "none": "Not allowed",
         "all": "Every record",
         "own": "Own records",
@@ -1894,6 +1899,56 @@
       "condition": "Condition for {{action}} on {{type}}",
       "notStored": "Not stored yet: finish the condition.",
       "fields": "Fields ({{limited}} limited)",
+      "tags": {
+        "title": "Fields by tag, in every record type",
+        "inType": "Fields by tag in {{type}}",
+        "hint": "A rule holds for every field with the tag, also for one that gets the tag later. Where a field has a choice of its own too, the stricter one counts.",
+        "unused": "No field has a tag yet. Add tags to fields under Data.",
+        "rule": "Tag {{tag}} in every record type",
+        "ruleIn": "Tag {{tag}} in {{type}}",
+        "none": "No rule",
+        "words": "{{tag}}: {{access}}",
+        "locked": "Your plan does not include tag rules. These rules hold, but they cannot be changed here.",
+        "notIncluded": "Your plan does not include tag rules.",
+        "full": "There are already {{max}} tag rules here, the most allowed. Remove one first.",
+        "fieldOf": "{{field}} ({{type}})",
+        "seen": "The role will see these fields again: {{fields}}.",
+        "writable": "The role will be able to change these fields again: {{fields}}.",
+        "apply": "Change the rule"
+      },
+      "why": {
+        "visible": "Visible",
+        "computed": "Read-only, because it is calculated",
+        "portal": "Hidden, because it is calculated from records a customer may not all see",
+        "recordsOf": "records of {{type}}",
+        "goneType": "a record type that no longer exists",
+        "hidden": {
+          "own": "Hidden by the choice for this field",
+          "tags_one": "Hidden by the tag {{tags}}",
+          "tags_other": "Hidden by the tags {{tags}}",
+          "both_one": "Hidden by the choice for this field and by the tag {{tags}}",
+          "both_other": "Hidden by the choice for this field and by the tags {{tags}}"
+        },
+        "readonly": {
+          "own": "Read-only by the choice for this field",
+          "tags_one": "Read-only by the tag {{tags}}",
+          "tags_other": "Read-only by the tags {{tags}}",
+          "both_one": "Read-only by the choice for this field and by the tag {{tags}}",
+          "both_other": "Read-only by the choice for this field and by the tags {{tags}}"
+        },
+        "source": {
+          "computed": "Hidden, because it is calculated from {{names}}",
+          "default": "Hidden, because its starting value comes from {{names}}",
+          "number": "Hidden, because its number is made from {{names}}",
+          "unclear": "Hidden, because we cannot tell what it is calculated from"
+        }
+      },
+      "refused": {
+        "access_tags": "Your plan no longer includes tag rules, so the change was not saved.",
+        "access_rules": "Your plan no longer includes rules by unit, colleague or link, so the change was not saved.",
+        "builder_role_apps": "Your plan no longer includes a home page and an order per role, so the change was not saved.",
+        "other": "Your plan no longer includes a part of this change, so it was not saved."
+      },
       "noFields": "This record type has no fields.",
       "fieldAccess": "{{field}} in {{type}}",
       "access": {
@@ -1926,6 +1981,8 @@
         "full_other": "{{count}} lists already hold the most roles allowed ({{max}}); the new role is not added to them.",
         "size": "{{changes}} changes in {{batches}} batches.",
         "make": "Copy the app",
+        "needsTags": "This role has tag rules, and your plan does not include them. It cannot be copied: a copy without them would see more.",
+        "needsRules": "This role has rules by unit, colleague or link, and your plan does not include them. It cannot be copied: a copy without them would reach other records.",
         "refusedAll": "The draft refused the changes. Nothing more was applied.",
         "stopped": "The copy stopped: {{applied}} of {{total}} changes were applied and the rest were not. The new role has part of its app. Copy again to finish it, or discard the draft."
       },
@@ -1948,7 +2005,8 @@
           "read": "The role sees a {{type}} when it can see its {{field}}.",
           "create": "The role may create a {{type}} when it can see its {{field}}.",
           "update": "The role may change a {{type}} when it can see its {{field}}.",
-          "delete": "The role may delete a {{type}} when it can see its {{field}}."
+          "delete": "The role may delete a {{type}} when it can see its {{field}}.",
+          "named": "The role may do this with a {{type}} when it can see its {{field}}."
         },
         "linksMax": "At most {{max}} links.",
         "pickUnit": "Not stored yet: choose the unit field.",

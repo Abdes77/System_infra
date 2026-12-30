@@ -158,6 +158,31 @@ export function setFieldAccess(
   return withTypeRule(rules, typeId, rest);
 }
 
+/** Whether the server takes what `access.rules` governs from this role (`config-edit-rules.ts`). */
+export function rulesKeyOn(features: readonly string[], portal: boolean): boolean {
+  return features.includes('access.rules') || (portal && features.includes('portal'));
+}
+
+/** The keys a refusal has a name for (`builder:roles.refused.<key, its dots as underscores>`). */
+const NAMED_FEATURES: readonly string[] = ['access.rules', 'access.tags', ROLE_APPS_FEATURE];
+
+/**
+ * The catalog key of the sentence for a change the draft refused because a feature is off by now
+ * (`VALIDATION`, `feature_off` at `ops.<i>`, the feature's key as `message`); undefined for every
+ * other refusal. A key without a name here gets the general sentence: no key is ever shown.
+ */
+export function featureRefusal(error: unknown): string | undefined {
+  const e = error as { code?: unknown; data?: { issues?: unknown } | null } | null;
+  const issues: unknown = e?.code === 'VALIDATION' ? e.data?.issues : undefined;
+  if (!Array.isArray(issues)) return undefined;
+  const issue = issues.find(
+    (i) => i?.code === 'feature_off' && typeof i.path === 'string' && /^ops\.\d+$/.test(i.path),
+  );
+  if (issue === undefined) return undefined;
+  const known = NAMED_FEATURES.find((key) => key === issue.message);
+  return `roles.refused.${known?.replaceAll('.', '_') ?? 'other'}`;
+}
+
 export function setGrant(body: RoleBody, key: GrantKey, on: boolean): RoleBody {
   const { [key]: _old, ...rest } = body.grants;
   return { ...body, grants: on ? { ...rest, [key]: true } : rest };

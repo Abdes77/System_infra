@@ -1,6 +1,8 @@
 // The roles editor (S062): the roles of the workspace, a new role, and for one role its name,
 // its grants, a rule per record type (read, create, update, delete, each what the role reaches
 // (`ReachPicker.tsx`)) and a choice per field (visible, read-only, hidden).
+// Rules by tag stand for the whole role and per type (`TagRules.tsx`), named actions beside the
+// four (`NamedActions.tsx`), and each field says what holds in the end and why (`effective.ts`).
 // Every change is one `draftApply` of the whole role; the screen shows it at once. A rule nobody
 // changed goes back as it was, and a choice that is not finished is never sent: it holds
 // publishing back until it is finished or left (`ReachPicker.tsx`).
@@ -18,13 +20,15 @@ import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { LocalizedTextEditor } from '../forms/index.ts';
 import { selectClass } from '../forms/parts.tsx';
 import { draftModes } from '../page-editor/lookups.ts';
-import { textValid } from '../schema-editor/model.ts';
+import { tagsInUse, textValid } from '../schema-editor/model.ts';
 import type { BuilderApi } from '../source.ts';
 import { CopyRole } from './CopyRole.tsx';
 import { batchOps } from './copy.ts';
+import { expandedRules, fieldStates, schemaOf } from './effective.ts';
 import {
   addRoleOps,
   type FieldAccess,
+  featureRefusal,
   fieldAccess,
   GRANT_KEYS,
   type GrantKey,
@@ -34,13 +38,16 @@ import {
   type RoleObject,
   RULE_ACTIONS,
   rolesOf,
+  rulesKeyOn,
   setFieldAccess,
   setGrant,
   updateRoleOps,
   withHomePage,
 } from './model.ts';
+import { NamedActions, namedKeys } from './NamedActions.tsx';
 import { ReachPicker, type ReachType, type ReachWords, useKept } from './ReachPicker.tsx';
 import { ruleAt, withRule } from './reach.ts';
+import { type RoleNames, TagRules, useSeen, useStateWords } from './TagRules.tsx';
 
 /** The most ids one `people.list` takes (the contract's limit). */
 const PEOPLE_AT_ONCE = 100;
@@ -215,6 +222,8 @@ function useRoleBody(role: RoleObject) {
   const { store } = useBuilder();
   const [body, setBody] = useState<RoleBody>(role.body);
   const [refused, setRefused] = useState(0);
+  /** The sentence for a change refused because its feature is off by now. */
+  const [problem, setProblem] = useState<string | null>(null);
   const sent = useRef(JSON.stringify(role.body));
   const inflight = useRef(0);
   const latest = useRef(role);
@@ -241,14 +250,20 @@ function useRoleBody(role: RoleObject) {
       if (!send) return;
       sent.current = JSON.stringify(next);
       inflight.current += 1;
-      void store.applyOps(updateRoleOps(role, next)).then((ok) => {
+      setProblem(null);
+      const refusal = (error: unknown) => {
+        const key = featureRefusal(error);
+        if (key === undefined) return false;
+        setProblem(key);
+      };
+      void store.applyOps(updateRoleOps(role, next), refusal).then((ok) => {
         inflight.current -= 1;
         if (!ok && inflight.current === 0) setRefused((n) => n + 1);
       });
     },
     [store, role],
   );
-  return [body, change] as const;
+  return [body, change, problem] as const;
 }
 
 function RoleDetail({
@@ -263,14 +278,28 @@ function RoleDetail({
   onCopied(id: string): void;
 }) {
   const { t } = useTranslation('builder');
-  const { features } = useBuilder();
-  const [body, change] = useRoleBody(role);
+  const { store, features } = useBuilder();
+  const [body, change, problem] = useRoleBody(role);
   const portal = isPortalRole(body);
-  // With `portal` on, the server takes these rules from a portal role without the key.
-  const rulesOn = features.includes('access.rules') || (portal && features.includes('portal'));
+  const rulesOn = rulesKeyOn(features, portal);
+  const tagsOn = features.includes('access.tags');
   const names = useRoleNames(body.rules, types);
+  const schema = useMemo(() => schemaOf(store.objects), [store.objects]);
+  const tags = useSeen(useMemo(() => tagsInUse(store.objects), [store.objects])).sort();
+  const labels = useLabels(types);
+  // Only their number is read, for the button of each record type: tags count as entries do.
+  const expanded = useMemo(
+    () => (schema ? expandedRules(schema, role.id, body) : body.rules),
+    [schema, role.id, body],
+  );
+  const bodies = [...roles.filter((r) => r.id !== role.id).map((r) => r.body), body];
   return (
     <div data-slot="role-work" data-role-key={role.key} className="flex flex-col gap-4">
+      {problem ? (
+        <p role="alert" data-slot="role-refused" className="m-0 text-sm text-destructive">
+          {t(problem)}
+        </p>
+      ) : null}
       <section className="flex flex-col gap-3 rounded-md border p-3">
         <LocalizedTextEditor
           label={t('roles.name')}
@@ -297,6 +326,17 @@ function RoleDetail({
         </fieldset>
       </section>
       <RoleApp role={role} roles={roles} body={body} change={change} onCopied={onCopied} />
+      <section className="flex flex-col gap-2 rounded-md border p-3">
+        <TagRules
+          roleId={role.id}
+          body={body}
+          tags={tags}
+          schema={schema}
+          names={labels}
+          editable={tagsOn}
+          onBody={change}
+        />
+      </section>
       <h3 className="m-0 text-base font-medium">{t('roles.rules')}</h3>
       <p className="m-0 text-sm text-muted-foreground">{t('roles.rulesHint')}</p>
       {names.unitsFailed ? (
@@ -318,13 +358,35 @@ function RoleDetail({
           type={type}
           portal={portal}
           rulesOn={rulesOn}
+          tagsOn={tagsOn}
           names={names}
-          rules={body.rules}
-          onRules={(rules) => change({ ...body, rules })}
+          labels={labels}
+          body={body}
+          schema={schema}
+          tags={tags}
+          limited={Object.keys(expanded[type.id]?.fields ?? {}).length}
+          actionKeys={namedKeys(bodies, type.id)}
+          onBody={change}
         />
       ))}
     </div>
   );
+}
+
+/** The names of the fields and record types, for the words about them. */
+function useLabels(types: readonly TypeView[]): RoleNames {
+  const { t, i18n } = useTranslation('builder');
+  const lang = i18n.language;
+  return useMemo(() => {
+    const type = new Map(types.map((x) => [x.id, text(x.name, lang) || x.key]));
+    const field = new Map(
+      types.flatMap((x) => x.fields.map((f) => [f.id, text(f.name, lang) || f.key] as const)),
+    );
+    return {
+      field: (id) => field.get(id) ?? t('condition.gone.field'),
+      type: (id) => type.get(id) ?? t('roles.why.goneType'),
+    };
+  }, [types, lang, t]);
 }
 
 /**
@@ -649,22 +711,44 @@ function TypeRules({
   type,
   portal,
   rulesOn,
+  tagsOn,
   names,
-  rules,
-  onRules,
+  labels,
+  body,
+  schema,
+  tags,
+  limited,
+  actionKeys,
+  onBody,
 }: {
   roleId: string;
   type: TypeView;
   portal: boolean;
   rulesOn: boolean;
+  tagsOn: boolean;
   names: ReturnType<typeof useRoleNames>;
-  rules: RoleBody['rules'];
-  onRules(rules: RoleBody['rules']): void;
+  labels: RoleNames;
+  body: RoleBody;
+  schema: ReturnType<typeof schemaOf>;
+  /** The workspace's own tags. */
+  tags: readonly string[];
+  /** How many fields the role's entries and tag rules limit. */
+  limited: number;
+  /** The named actions besides `export` that a role has for this type. */
+  actionKeys: readonly string[];
+  onBody(body: RoleBody): void;
 }) {
   const { t, i18n } = useTranslation('builder');
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const name = text(type.name, i18n.language) || type.key;
-  const hiddenCount = Object.keys(rules[type.id]?.fields ?? {}).length;
+  const base = useId();
+  const { rules } = body;
+  const onRules = (next: RoleBody['rules']) => onBody({ ...body, rules: next });
+  const states = useMemo(
+    () => (fieldsOpen && schema ? fieldStates(schema, roleId, body, type.id) : undefined),
+    [fieldsOpen, schema, roleId, body, type.id],
+  );
+  const wordsOf = useStateWords(labels);
   const words = useConditionNames(type, portal, rulesOn, names.unitNames, names.peopleNames);
   return (
     <section
@@ -678,6 +762,7 @@ function TypeRules({
           <ReachPicker
             key={action}
             action={action}
+            actionName={t(`roles.action.${action}`)}
             typeName={name}
             roleId={roleId}
             type={type}
@@ -703,25 +788,50 @@ function TypeRules({
           aria-expanded={fieldsOpen}
           onClick={() => setFieldsOpen(!fieldsOpen)}
         >
-          {t('roles.fields', { limited: hiddenCount })}
+          {t('roles.fields', { limited })}
         </Button>
       </div>
       {fieldsOpen ? (
-        <ul data-slot="role-fields" className="m-0 flex list-none flex-col gap-1 p-0">
+        <TagRules
+          type={{ id: type.id, name }}
+          roleId={roleId}
+          body={body}
+          tags={tags}
+          schema={schema}
+          names={labels}
+          editable={tagsOn}
+          onBody={onBody}
+        />
+      ) : null}
+      {fieldsOpen ? (
+        <ul data-slot="role-fields" className="m-0 flex list-none flex-col gap-2 p-0">
           {type.fields.length === 0 ? (
             <li className="text-sm text-muted-foreground">{t('roles.noFields')}</li>
           ) : null}
           {type.fields.map((f) => {
             const fieldName = text(f.name, i18n.language) || f.key;
+            const state = states?.get(f.id);
             return (
               <li
                 key={f.id}
                 data-field-key={f.key}
-                className="flex items-center justify-between gap-2"
+                className="flex flex-col gap-1 sm:flex-row sm:items-center"
               >
-                <span className="text-sm">{fieldName}</span>
+                <span className="flex min-w-0 flex-1 flex-col text-sm">
+                  <span className="break-words">{fieldName}</span>
+                  {state ? (
+                    <span
+                      id={`${base}-${f.id}`}
+                      data-slot="role-field-state"
+                      className="text-xs text-muted-foreground"
+                    >
+                      {wordsOf(state)}
+                    </span>
+                  ) : null}
+                </span>
                 <select
-                  className={`${selectClass} w-auto`}
+                  className={`${selectClass} sm:w-auto`}
+                  aria-describedby={state ? `${base}-${f.id}` : undefined}
                   aria-label={t('roles.fieldAccess', { field: fieldName, type: name })}
                   value={fieldAccess(rules, type.id, f.id)}
                   onChange={(e) =>
@@ -744,6 +854,18 @@ function TypeRules({
           })}
         </ul>
       ) : null}
+      <NamedActions
+        roleId={roleId}
+        type={type}
+        typeName={name}
+        words={words}
+        lookups={names.lookups}
+        portal={portal}
+        rulesOn={rulesOn}
+        rules={rules}
+        keys={actionKeys}
+        onRules={onRules}
+      />
     </section>
   );
 }

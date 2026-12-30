@@ -14,6 +14,7 @@ import {
   COMPANY,
   chooseReach,
   HOME_PAGE,
+  inDraft,
   live,
   mayPublish,
   memorySource,
@@ -466,5 +467,83 @@ describe("Copy this role's app", () => {
     expect(dialog().textContent).toContain('You may not edit pages and navigation');
     await fillAndCopy('Sales Berlin');
     expect(source.calls.at(-1)).toHaveLength(1);
+  });
+
+  describe('of a role whose rules need a key', () => {
+    const UNITS = {
+      allow: true,
+      when: {
+        v: 1,
+        root: { op: 'in', left: { field: 'ownerId' }, right: [{ var: 'user.colleagues' }] },
+      },
+    };
+    const rules = { read: UNITS, tags: { personal: 'hidden' } };
+    async function openCopy(typeRule: unknown, features: string[], role = {}) {
+      const source = await ruleSource(typeRule);
+      await inDraft(source, { role });
+      const opened = await openSection('Roles', source, ['core', 'builder', ...features]);
+      view = opened.view;
+      await openRuleRole(opened.host);
+      const button = named(opened.host, "Copy this role's app") as HTMLButtonElement;
+      const why = opened.host.querySelector('[data-slot="role-copy-missing"]');
+      return { ...opened, button, why };
+    }
+
+    it('copies all of them with both keys', async () => {
+      const tagRules = { secret: 'readonly' };
+      const { source, button, why } = await openCopy(rules, ['access.rules', 'access.tags'], {
+        tagRules,
+      });
+      expect(why).toBeNull();
+      await click(button);
+      await fillAndCopy('Second');
+      const made = live(source).find((o) => o.kind === 'role' && o.key === 'x_second');
+      expect(made?.body).toMatchObject({ rules: { [TYPE_ID]: rules }, tagRules });
+    });
+
+    it.each([
+      ['access.tags', ['access.rules'], 'This role has tag rules', 'by unit'],
+      ['access.rules', ['access.tags'], 'This role has rules by unit', 'has tag rules'],
+    ])('is off without %s, and says why before the copy', async (_key, on, says, not) => {
+      const { source, button, why } = await openCopy(rules, on);
+      expect(button.disabled).toBe(true);
+      expect(button.getAttribute('aria-describedby')).toBe(why?.id);
+      expect(why?.textContent).toContain(says);
+      expect(why?.textContent).not.toContain(not);
+      await click(button);
+      expect(dialog()).toBeNull();
+      expect(source.calls).toEqual([]);
+    });
+
+    it('is off for tag rules of the whole role, and for a named action by unit', async () => {
+      const whole = await openCopy({ read: { allow: true } }, [], {
+        tagRules: { personal: 'hidden' },
+      });
+      expect(whole.button.disabled).toBe(true);
+      whole.view.unmount();
+      const action = await openCopy({ actions: { export: UNITS } }, []);
+      expect(action.why?.textContent).toContain('This role has rules by unit');
+    });
+
+    it('stays on without a key that the role does not need, and for a portal role', async () => {
+      const plain = await openCopy({ read: { allow: true, when: OWN_RECORDS } }, []);
+      expect(plain.button.disabled).toBe(false);
+      plain.view.unmount();
+      const portal = await openCopy({ read: UNITS }, ['portal'], { audience: 'portal' });
+      expect(portal.button.disabled).toBe(false);
+    });
+
+    it('says in words that a key went off while the dialog was open', async () => {
+      const { host, source, button } = await openCopy(rules, ['access.rules', 'access.tags']);
+      await click(button);
+      source.apply = async () => {
+        const issues = [{ path: 'ops.0', code: 'feature_off', message: 'access.tags' }];
+        throw Object.assign(new Error('refused'), { code: 'VALIDATION', data: { issues } });
+      };
+      await fillAndCopy('Second');
+      const stopped = dialog().querySelector('[data-slot="role-copy-stopped"]')?.textContent;
+      expect(stopped).toContain('Your plan no longer includes tag rules');
+      expect(`${stopped}${host.textContent}`).not.toContain('access.tags');
+    });
   });
 });

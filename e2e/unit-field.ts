@@ -188,3 +188,18 @@ export async function reachSetup(publish: boolean): Promise<ReachSetup> {
     },
   };
 }
+
+/** The phone of a company, in the template. */
+export const COMPANY_PHONE = '0190f200-0000-7000-8000-000000011103';
+
+/** Gives a field these tags in the draft (TUI02S08a); nothing is published. */
+export async function tagField(admin: ApiSession, fieldId: string, tags: string[]): Promise<void> {
+  const { draft, layers } = await ok(admin, 'builder.draftGet');
+  const own = draft.doc?.objects.find((o: Json) => o.id === fieldId && o.body);
+  const field =
+    own ?? layers.flatMap((l: Json) => l.doc.objects).find((o: Json) => o.id === fieldId);
+  await ok(admin, 'builder.draftApply', {
+    expectedRev: draft.rev,
+    ops: [{ op: 'update', id: fieldId, body: { ...field.body, tags } }],
+  });
+}

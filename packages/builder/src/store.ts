@@ -72,10 +72,11 @@ export interface DraftStore {
    * `draftApply`, after the page edits that wait. Resolves to false when the draft refused them,
    * or one of the writes before them: they were made on what it held then. The draft is shown as
    * it is then. With `onRefused` the caller gets the error of these operations and says it itself;
-   * `error` then only says when unsent page edits went with it. When a write before them was
+   * `error` then only says when unsent page edits went with it. A caller that has no words for it
+   * answers `false`, and `error` says it as without `onRefused`. When a write before them was
    * refused, `onRefused` is not called and `error` says why.
    */
-  applyOps(ops: DraftOp[], onRefused?: (error: unknown) => void): Promise<boolean>;
+  applyOps(ops: DraftOp[], onRefused?: (error: unknown) => unknown): Promise<boolean>;
   /**
    * Asks the source for a proposal: sends the waiting edits, makes sure the state is the stored
    * draft, asks. A `CONFLICT` loads the draft and asks once more; any other error, and a second
@@ -319,15 +320,15 @@ export function useDraftStore(
 
   /** After a refused write: its reason is said (by `say`, when the caller does it), and the draft is shown as it is. */
   const afterRefusal = useCallback(
-    async (e: unknown, say?: (error: unknown) => void) => {
+    async (e: unknown, say?: (error: unknown) => unknown) => {
       refusals.current += 1;
-      if (say) say(e);
-      else setError(describeError(e));
+      const said = say !== undefined && say(e) !== false;
+      if (!said) setError(describeError(e));
       try {
         const gone = takeIn(await sourceRef.current.load());
         refusals.current += 1;
         // The caller speaks of its own change only, not of the page edits that went.
-        if (say && gone) setError(moved.current);
+        if (said && gone) setError(moved.current);
       } catch {
         /* the error above stays */
       }
@@ -404,7 +405,7 @@ export function useDraftStore(
   }, [adopt, dropEdits, afterRefusal]);
 
   const applyOps = useCallback(
-    async (ops: DraftOp[], onRefused?: (error: unknown) => void): Promise<boolean> => {
+    async (ops: DraftOp[], onRefused?: (error: unknown) => unknown): Promise<boolean> => {
       if (ops.length === 0) return true;
       const since = refusals.current;
       await flush();

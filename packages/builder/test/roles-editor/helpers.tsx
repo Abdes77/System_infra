@@ -126,9 +126,50 @@ export async function ruleSource(typeRule: unknown): Promise<Source> {
   return source;
 }
 
+/** Gives the role this whole body, or a field these tags, as somebody else would in the draft. */
+export async function inDraft(
+  source: Source,
+  change: {
+    role?: Partial<RoleBody>;
+    tags?: Record<string, string[]>;
+    computed?: [string, string];
+  },
+) {
+  const objects = live(source);
+  const bodyOf = (id: string) => objects.find((o) => o.id === id)?.body as object;
+  const ops: DraftOp[] = Object.entries(change.tags ?? {}).map(([id, tags]) => ({
+    op: 'update',
+    id,
+    body: { ...bodyOf(id), tags } as never,
+  }));
+  if (change.role) {
+    ops.push({
+      op: 'update',
+      id: RULE_ROLE,
+      body: { ...bodyOf(RULE_ROLE), ...change.role } as never,
+    });
+  }
+  if (change.computed) {
+    const [id, formula] = change.computed;
+    ops.push({ op: 'update', id, body: { ...bodyOf(id), computed: { formula } } as never });
+  }
+  if (ops.length > 0) await source.apply(source.state(), ops);
+  source.calls.length = 0;
+}
+
 /** The role as the draft holds it. */
 export const ruleRoleIn = (source: Source): RoleBody =>
   live(source).find((o) => o.id === RULE_ROLE)?.body as RoleBody;
+
+/** The record type of the condition cases in the open role, and the button that opens a part. */
+export const dealBox = (host: ParentNode) =>
+  host.querySelector('[data-slot="role-type"][data-type-key="x_deal"]') as HTMLElement;
+export const expand = (host: ParentNode, name: 'Fields' | 'Export') =>
+  click(
+    [...dealBox(host).querySelectorAll('button[aria-expanded="false"]')].find((b) =>
+      b.textContent?.startsWith(name),
+    ),
+  );
 
 export const openRuleRole = (host: ParentNode) => click(roleButton(host, ruleRole.key));
 

@@ -3,7 +3,8 @@
 // condition. A rule none of these stand for is shown in words and kept until it is replaced.
 // Without `access.rules` a rule that uses it is words only: the server refuses even its removal.
 // A choice that is not finished (a condition, a unit field, a link) is never sent and holds
-// publishing back (`reach.ts`, the hold of TUI02S07a).
+// publishing back (`reach.ts`, the hold of TUI02S07a). A named action (TUI02S08a) is chosen in the
+// same way; for `export` no rule at all is a choice of its own, "As reading".
 import { accessRuleUnits, parseRoleCondition } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
 import type { Expr } from '@erp/records/expr';
@@ -22,11 +23,13 @@ import type {
 import { reachAllBy, treeOf } from '../condition/words.ts';
 import { useBuilder } from '../context.tsx';
 import { selectClass } from '../forms/parts.tsx';
-import type { RuleAction } from './model.ts';
 import { type Reach, type RuleChange, reachOf, ruleOf } from './reach.ts';
 
 /** The most links one rule names (permissions.md §1.3). */
 export const LINKS_MAX = 20;
+
+/** The actions `roles.reach.linkedRule` has a sentence of its own for. */
+const LINKED_RULES: ReadonlySet<string> = new Set(['read', 'create', 'update', 'delete']);
 
 export interface UnitFieldView {
   id: string;
@@ -65,6 +68,7 @@ export interface ReachWords {
 }
 
 type Choice =
+  | 'asRead'
   | 'none'
   | 'all'
   | 'own'
@@ -105,7 +109,11 @@ const links = (via: unknown): { field?: unknown; action?: unknown }[] =>
   Array.isArray(via) ? via.map((e) => (typeof e === 'object' && e !== null ? e : {})) : [];
 
 export interface ReachPickerProps {
-  action: RuleAction;
+  /** One of the four actions, or `actions.<key>` for a named one. */
+  action: string;
+  actionName: string;
+  /** What no rule at all means: `read` for the named action `export` (permissions.md §2.2). */
+  absentMeans?: 'none' | 'read';
   typeName: string;
   roleId: string;
   type: ReachType;
@@ -128,6 +136,8 @@ export function useKept<T>(value: T): T {
 
 export function ReachPicker({
   action,
+  actionName,
+  absentMeans = 'none',
   typeName,
   roleId,
   type,
@@ -146,7 +156,7 @@ export function ReachPicker({
   // the condition editor, which goes by the text of its value, must not start over for it.
   const rule = useKept(given);
   const stored = (rule ?? {}) as Stored;
-  const reach = useMemo(() => reachOf(rule, fields, 'none'), [rule, fields]);
+  const reach = useMemo(() => reachOf(rule, fields, absentMeans), [rule, fields, absentMeans]);
   const locked = useMemo(
     () =>
       !rulesOn &&
@@ -157,6 +167,7 @@ export function ReachPicker({
   // What the choices can show of the stored rule; `kept`: none of them stands for it.
   const mode: Choice | 'kept' = useMemo(() => {
     switch (reach.kind) {
+      case 'asRead':
       case 'none':
       case 'all':
       case 'own':
@@ -221,7 +232,7 @@ export function ReachPicker({
     onRule(next === undefined ? { remove: true } : { set: next });
   };
   const sendReach = (next: Reach) => {
-    const change = ruleOf(next, 'none');
+    const change = ruleOf(next, absentMeans);
     send('remove' in change ? undefined : change.set);
   };
   const stop = () => {
@@ -276,7 +287,6 @@ export function ReachPicker({
   latest.current = onCondition;
   const onChange = useCallback((change: ConditionChange) => latest.current(change), []);
 
-  const actionName = t(`roles.action.${action}`);
   const label = t('roles.actionLabel', { action: actionName, type: typeName });
   const shown: Choice | '' =
     making?.kind === 'condition'
@@ -302,7 +312,9 @@ export function ReachPicker({
       ? reachAllBy(treeOf(stored.when), words.wordVariables).portal
       : false;
 
+  const linkedRule = LINKED_RULES.has(action) ? action : 'named';
   const options: { value: Choice; disabled?: boolean }[] = [
+    ...(absentMeans === 'read' ? [{ value: 'asRead' as const }] : []),
     { value: 'none' },
     { value: 'all' },
     { value: 'own' },
@@ -320,6 +332,7 @@ export function ReachPicker({
     { value: 'condition' },
   ];
   const optionText: Record<Choice, string> = {
+    asRead: t('roles.mode.asRead'),
     none: t('roles.mode.none'),
     all: t('roles.mode.all'),
     own: t('roles.mode.own'),
@@ -452,7 +465,7 @@ export function ReachPicker({
             const f = type.linkFields.find((x) => x.id === id);
             return f ? (
               <p key={id} className="m-0 text-sm text-muted-foreground">
-                {t(`roles.reach.linkedRule.${action}`, {
+                {t(`roles.reach.linkedRule.${linkedRule}`, {
                   type: text(type.singular, lang),
                   field: text(f.name, lang),
                 })}

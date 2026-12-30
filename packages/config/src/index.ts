@@ -14,8 +14,14 @@
 // role, a member or somebody of the customer portal (T20BS01), is in `./portal`.
 
 // The role variables and the check of a role condition, for the browser code that may not import
-// `@erp/permissions` itself (the condition editor of the builder, TUI02).
-export { parseRoleCondition, ROLE_VARIABLES, type RoleVariable } from '@erp/permissions';
+// `@erp/permissions` itself (the condition editor of the builder, TUI02), and the expansion of tag
+// rules, which the role editor's words are compared with.
+export {
+  expandTagRules,
+  parseRoleCondition,
+  ROLE_VARIABLES,
+  type RoleVariable,
+} from '@erp/permissions';
 export {
   type AccessRuleUnits,
   type AccessTagUnits,
@@ -94,6 +100,8 @@ export {
   portalRolesPerUserLimit,
   type RoleAudience,
 } from './portal.ts';
+// What a portal role is not shown of a stored calculation, for the words of the role editor.
+export { portalPolicy, type StoredRead, storedReads } from './portal-policy.ts';
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
 export {
   dataSourceKept,

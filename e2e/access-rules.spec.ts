@@ -2,11 +2,19 @@
 // units by keyboard in the form, read by its name in the detail and the list, filtered by, and
 // still read by its name once the unit is archived. The field editor (step TUI02S06): a unit field
 // with its default added in the builder, filled with the creator's unit, and a tag on a field with
-// what it does to a role whose rules name it.
+// what it does to a role whose rules name it. The role editor (steps TUI02S07b and S08a): a reach in
+// words, then a tag rule and an export of its own, as a member with the role meets them.
 import { expect, type Page, test } from '@playwright/test';
 import { picture } from './flow-picture';
 import { type ApiSession, apiSignIn, call, signIn, unique } from './helpers';
-import { NORDIC, reachSetup, type UnitSetup, unitSetup } from './unit-field';
+import {
+  COMPANY_PHONE,
+  NORDIC,
+  reachSetup,
+  tagField,
+  type UnitSetup,
+  unitSetup,
+} from './unit-field';
 
 let setup: UnitSetup | undefined;
 /** What the field editor test has to put back, last first. */
@@ -299,4 +307,94 @@ test('the role editor: a reach in words, a condition, and a rule kept as it is',
   const after = await s.roleBody(s.kept.id);
   expect(after.name.en).toBe(`${s.kept.name} renamed`);
   expect(after.rules[s.kept.typeId].update).toStrictEqual(s.kept.rule);
+});
+
+test('the role editor: a tag rule hides a field, and exporting is a right of its own', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const VIEWER = '0190f200-0000-7000-8000-000000002003';
+  const admin = await apiSignIn('admin@nordic.test', NORDIC);
+  const start = (await ok(admin, 'builder.draftGet')).draft;
+  if (start.open) await ok(admin, 'builder.draftDiscard', { expectedRev: start.rev });
+  const before = (await ok(admin, 'builder.versions')).versions[0]?.version as number;
+  undo.push(async () => {
+    const now = (await ok(admin, 'builder.draftGet')).draft;
+    if (now.open) await ok(admin, 'builder.draftDiscard', { expectedRev: now.rev });
+    const latest = (await ok(admin, 'builder.versions')).versions[0]?.version as number;
+    if (latest > before) await ok(admin, 'builder.rollback', { toVersion: before });
+  });
+  const all = (await ok(admin, 'records.list', { typeId: COMPANY })).rows;
+  expect(
+    all.some((r: { values: Record<string, unknown> }) => r.values[COMPANY_PHONE] != null),
+  ).toBe(true);
+  await tagField(admin, COMPANY_PHONE, ['personal']);
+
+  await signIn(page, 'admin@nordic.test', NORDIC);
+  await page.goto(`http://${NORDIC}/builder`);
+  await page
+    .getByRole('navigation', { name: 'Sections' })
+    .getByRole('button', { name: 'Roles', exact: true })
+    .click();
+  await page.locator('[data-slot="role-list"] [data-role-key="viewer"]').click();
+  const work = page.locator('[data-slot="role-work"]');
+  const companies = work.locator('[data-slot="role-type"][data-type-key="company"]');
+
+  // --- The tag, for every record type; the list of fields says what holds and why.
+  await companies.getByRole('button', { name: /^Fields/ }).click();
+  const phone = companies.locator('[data-field-key="phone"]');
+  await expect(phone).toContainText('Visible');
+  const whole = work.getByLabel('Tag Personal data in every record type');
+  await whole.selectOption('hidden');
+  await expect(phone.locator('[data-slot="role-field-state"]')).toHaveText(
+    'Hidden by the tag Personal data',
+  );
+  // Taking it away names the field first, and "Keep the rule" leaves it.
+  await whole.selectOption('');
+  const question = work.locator('[data-slot="role-tag-opens"]');
+  await expect(question).toContainText('The role will see these fields again: Phone (Companies).');
+  await keepInView(page, '[data-slot="role-work"] > section:has([data-slot="role-tags"])');
+  await picture(page, 'role-tags');
+  await question.getByRole('button', { name: 'Keep the rule' }).click();
+  await expect(whole).toBeFocused();
+  await expect(whole).toHaveValue('hidden');
+
+  // --- Exporting companies: not allowed, while reading stays.
+  await companies.getByRole('button', { name: /^Fields/ }).click();
+  await companies.getByRole('button', { name: /^Export and other actions/ }).click();
+  const exporting = companies.getByRole('combobox', { name: 'Export (CSV and PDF): Companies' });
+  await expect(exporting).toHaveValue('asRead');
+  await exporting.selectOption({ label: 'Not allowed' });
+  await keepInView(page, '[data-slot="role-type"][data-type-key="company"]');
+  await picture(page, 'role-export');
+  await expect(page.locator('[data-slot="draft-state"]')).toHaveText('Unpublished changes');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.locator('[data-slot="draft-state"]')).toHaveText('No unpublished changes');
+
+  // --- A member with the role: no phone in the answer and none in the list on screen.
+  const member = await (await browser.newContext()).newPage();
+  undo.push(() => member.context().close());
+  await signIn(member, 'viewer@nordic.test', NORDIC);
+  const answer = await call(member, NORDIC, 'records.list', { typeId: COMPANY });
+  expect(answer.status).toBe(200);
+  expect(answer.data.rows).toHaveLength(all.length);
+  for (const row of answer.data.rows) expect(row.values).not.toHaveProperty(COMPANY_PHONE);
+  await member.goto(`http://${NORDIC}/p/0190f200-0000-7000-8000-000000003004`);
+  const list = member.getByRole('main').locator('[data-slot="list-block"]');
+  await expect(list.getByRole('columnheader', { name: /Name/ })).toBeVisible();
+  await expect(list.locator('tbody tr').first()).toBeVisible();
+  await expect(list.getByRole('columnheader', { name: /Phone/ })).toHaveCount(0);
+
+  // --- The access page's answer says both.
+  const viewer = (await ok(admin, 'members.list')).members.find(
+    (m: { email: string }) => m.email === 'viewer@nordic.test',
+  );
+  const explained = await ok(admin, 'access.explain', { userId: viewer.userId, typeId: COMPANY });
+  const role = explained.roles.find((r: { roleId: string }) => r.roleId === VIEWER);
+  const allows = (action: string) =>
+    role.actions.find((a: { action: string }) => a.action === action).allow;
+  expect(allows('read')).toBe(true);
+  expect(allows('export')).toBe(false);
+  expect(role.hidden).toContainEqual({ field: COMPANY_PHONE, reason: 'tag', tag: 'personal' });
 });

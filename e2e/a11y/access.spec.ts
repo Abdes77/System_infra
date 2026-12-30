@@ -1,9 +1,17 @@
 // Accessibility scans of the access screens of track TUI02, in the default language and in the
 // right-to-left test language. See e2e/a11y/scan.ts. Step TUI02S04b: the form with the open unit
 // picker, and the list filtered by a unit. Step TUI02S06: the field form with units and with tags.
+// Step TUI02S08a: the role editor with tag rules, the fields and the named actions open.
 import { expect, test } from '@playwright/test';
 import { signIn } from '../helpers';
-import { NORDIC, reachSetup, type UnitSetup, unitSetup } from '../unit-field';
+import {
+  COMPANY_PHONE,
+  NORDIC,
+  reachSetup,
+  tagField,
+  type UnitSetup,
+  unitSetup,
+} from '../unit-field';
 import { scanBoth } from './scan';
 
 let setup: UnitSetup | undefined;
@@ -89,6 +97,45 @@ test('the role editor with a reach, an open condition and a kept rule', async ({
     await contacts.getByRole('checkbox').first().check();
     await expect(work.locator('[data-slot="role-kept"]')).toBeVisible();
     await scanBoth(page, 'role editor with reach, an open condition and a kept rule');
+  } finally {
+    await s.restore();
+  }
+});
+
+test('the role editor with tag rules and the named actions open', async ({ page }) => {
+  test.setTimeout(240_000);
+  const s = await reachSetup(false);
+  try {
+    await tagField(s.admin, COMPANY_PHONE, ['personal']);
+    await signIn(page, 'admin@nordic.test', NORDIC);
+    await page.goto(`http://${NORDIC}/builder`);
+    await page
+      .getByRole('navigation', { name: 'Sections' })
+      .getByRole('button', { name: 'Roles', exact: true })
+      .click();
+    await page
+      .locator('[data-slot="role-list"]')
+      .getByRole('button', { name: s.role.name })
+      .click();
+    const work = page.locator('[data-slot="role-work"]');
+    const companies = work.locator('[data-slot="role-type"][data-type-key="company"]');
+    await companies
+      .getByRole('combobox', { name: 'Read: Companies' })
+      .selectOption({ label: 'Every record' });
+    const whole = work.getByLabel('Tag Personal data in every record type');
+    await whole.selectOption('hidden');
+    await companies.getByRole('button', { name: /^Fields/ }).click();
+    await expect(companies.locator('[data-field-key="phone"]')).toContainText(
+      'Hidden by the tag Personal data',
+    );
+    await companies.getByRole('button', { name: /^Export and other actions/ }).click();
+    await companies
+      .getByRole('combobox', { name: 'Export (CSV and PDF): Companies' })
+      .selectOption({ label: 'Not allowed' });
+    // Last, since any other change of the role takes the question away.
+    await whole.selectOption('');
+    await expect(work.locator('[data-slot="role-tag-opens"]')).toBeVisible();
+    await scanBoth(page, 'role editor with tag rules, fields and named actions');
   } finally {
     await s.restore();
   }
