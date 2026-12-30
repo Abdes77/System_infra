@@ -235,11 +235,14 @@ const withoutMoney = (seen: Seen): Seen =>
     }),
   ) as Seen;
 
-/** The sum of a number or of amounts in kronor over rows, as `records.totals` gives it. */
+/**
+ * The sum of a number or of amounts in kronor over rows, as `records.totals` gives it: where no row
+ * has a value, 0 for a number and no amount for money (docs/contracts/records.md §6.7).
+ */
 function sumOf(type: Purchasing, rows: Row[], key: string): unknown {
   const found = rows.map((row) => cell(type, row, key)).filter((value) => value !== null);
-  if (found.length === 0) return null;
-  if (typeof found[0] === 'number') return (found as number[]).reduce((sum, n) => sum + n, 0);
+  if (SUMS[type].plain.includes(key)) return (found as number[]).reduce((sum, n) => sum + n, 0);
+  if (found.length === 0) return [];
   return [SEK((found as { amount: number }[]).reduce((sum, { amount }) => sum + amount, 0))];
 }
 

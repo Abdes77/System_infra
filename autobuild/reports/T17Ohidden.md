@@ -1,13 +1,27 @@
-STATUS: BLOCKED
+STATUS: DONE
 
 # T17Ohidden: no refusal of an order or a receipt tells its state to who may not see it
 
-**Blocked for one reason: tests not run.** The databases were in use by a whole run, so no vitest, no database command, no `pnpm check`, K1, K2 or `pnpm verify` ran, by order. The code and the tests are written; nothing below about behaviour is proven by a run. What ran is under "Ran".
+The tests of this step and all of purchasing have run and are green (30 December 2026, figures under "Ran"). `pnpm check`, K1, K2 and `pnpm verify` have not run, by order: they are the coordinator's, see "To run later".
+
+## The first run of the tests, and what was red
+
+The 33 cases below were red. No answer of the product was looser than contract 6.2; one text was missing. No expectation was loosened, no limit raised, nothing skipped.
+
+| Red | Cause | At fault | Repair |
+| --- | --- | --- | --- |
+| `receipt-refusals.test.ts`, 23 | `testApp()` without a role cache of its own uses the one of the process, which keeps a member's roles for 30 s (`docs/contracts/permissions.md` 7.5). The file gives one member another role in each case, so the answers were those of the role before | set-up | an app whose cache keeps nothing, as the matrix and the upgrade tests have it |
+| `hardening.test.ts`, 1: 200 in place of 403 | the same: the member had the role `purchasing` seconds before. The product gives old rights for at most 30 s, as the contract says | set-up | the same |
+| `context.test.ts`, 2 | `adminWithout` wrote the hidden fields into the rule it was given, so the next call hid them too | set-up | it copies the rule |
+| `flow.test.ts`, 1 | the sum of a number over no value was wanted as null; `docs/contracts/records.md` 6.7 says 0, and no amount for money | expectation | as the contract has it |
+| `part-17.test.ts` case 4, 4 | giving the member other roles writes an audit row and an event; the count before was taken ahead of it. The difference was one of each for every change of roles, and commands, changes, numbers and versions stayed | set-up | counted anew after each change of roles (`leavesNothing`), so each role has its own proof |
+| `part-17.test.ts` case 3, 1 | the copy of a template's type has a default value and an org unit field, whose features were off, so the draft was refused before the rule that is tested | set-up | `records.formulas` and `access.rules` are on in this file |
+| `assistant/card.test.ts`, 1 | `expectedLines` of `receipts.post` had no label. The card of that action writes its own rows, so nobody saw it | product, a text | `assistant.card.expectedLines` in the server's catalog and in its copy for the screens, the test language made anew |
 
 ## Second repair (part two of `autobuild/reports/T17Ohidden.review.md`: approved, two shoulds, three notes)
 
 - **Should 1, done.** Once a state of an order or of a receipt is hidden, `rightTells` counts any field that is hidden from the caller and that the rule of `post` names, in its own condition or in that of the record a link leads to, by the type of the target and not by the column. It asks nothing of the database. A rule that names visible fields only masks nothing. It goes a little further than the finding: hidden fields of the receipt and of other linked types count too, because a stored formula there may read the order. So a member with a state hidden, whose rule goes by a hidden field that has nothing to do with the state, now gets `hidden_field` in place of `FORBIDDEN` or the reason. Contract 6.2, hash, `- CONTRACT` line, TPO-4, `docs/DECISIONS.md` and the oracle follow. Tests: a role with `status` and `number` hidden and the rule "without a number"; and in `context.test.ts`, on copies of the schema, the function itself with a tenant's own links (order to order, receipt to order, order to receipt) and a formula, each with what must not be masked.
-- **Should 2, done.** The refusals (21 calls) and the command id (18 calls on orders, 12 on receipts) are cases of their own for each role; `receipts.fromOrder` with a wrong id has one case; the last case is one for each role and one for the controls, its documents made in a hook. The three limits of 30 s are gone, and the 60 s of the hook this step added, which was not measured either. The limits from before this step stay. Nothing asked before is left out. **Not measured**: see "To run later".
+- **Should 2, done.** The refusals (21 calls) and the command id (18 calls on orders, 12 on receipts) are cases of their own for each role; `receipts.fromOrder` with a wrong id has one case; the last case is one for each role and one for the controls, its documents made in a hook. The three limits of 30 s are gone, and the 60 s of the hook this step added, which was not measured either. The limits from before this step stay. Nothing asked before is left out. The slowest case of case 4 took 2.8 s with 21 other files beside it, the split ones up to 2.2 s; not measured beside the whole suite.
 - **Note 1, done**: `NOT_FOUND` in the second `- T17Ohidden:` line and TPO-4. **Note 3, done**: the comment of `orders.place`. **Note 2, left**, as ordered.
 
 ## First repair (part one of the review)
@@ -96,6 +110,15 @@ Read and left as they are:
 
 ## Ran
 
+Tests, 30 December 2026, after the last change:
+
+- `pnpm test` of `packages/server/test/purchasing`, both `part-17` files of the matrix, `isolation/part-17.test.ts` and `assistant/card.test.ts`: 22 files, 928 passed, none red.
+- `pnpm test` of `isolation/part-17.test.ts`, `packages/server/test/assistant`, `packages/api-contract/test`, `packages/runtime/test/purchasing` and the two purchasing files of `packages/server-admin/test`: with `packages/i18n/test`, 47 files, 1920 passed, none red.
+- By the coordinator, on what did not change since: `operational-lines.test.ts` with `purchasing-guards.test.ts` 457 passed, the contract tests of permissions 831 passed.
+- The masks were taken out for a moment, to see that a test holds each: `rightTells` (6 cases red), the command id (2), `has_invoices` (1). The file is as it was.
+
+Static:
+
 - `tsc --noEmit` of `packages/server`, `packages/permissions`, `packages/api-contract`: exit 0. These leave tests out, so the five touched test files, with the oracle and support files they import, were also checked with a configuration of their own: no error in them. It shows four errors in three files this step did not touch (`packages/records/test/documents/support.ts` 467, `packages/server/test/procedures/support.ts` 9 and 101, `packages/server/test/purchasing/support.ts` 550).
 - biome on the touched folders and files: no error; one warning in `packages/blocks/src/hooks.ts` (the unused import `Values`), which was there before.
 - After the repair: `tsc` of the four packages (`packages/blocks` too) and of the touched test files, biome, `frozen`, `neutral-words`, `markers`, `literal-text`, `imports`, `no-crm-code`, `contract` ran again, with the same results. The others of the next line ran before it only.
@@ -104,16 +127,10 @@ Read and left as they are:
 
 ## To run later
 
-1. `pnpm test packages/server/test/purchasing/context.test.ts packages/server/test/purchasing/place.test.ts packages/server/test/purchasing/close.test.ts packages/server/test/purchasing/receipts.test.ts packages/server/test/purchasing/receipt-refusals.test.ts packages/server/test/purchasing/hardening.test.ts packages/server/test/purchasing/hardening-faults.test.ts packages/server/test/purchasing/flow.test.ts packages/server/test/purchasing/consistency.test.ts`
-2. `pnpm test packages/server/test/purchasing/concurrency.test.ts`, alone
-3. `pnpm test packages/permissions/test/matrix/part-17-procedures.test.ts packages/permissions/test/matrix/part-17.test.ts`
-4. `pnpm test packages/records/test/documents/operational-lines.test.ts`
-5. `pnpm test packages/server/test/isolation/part-17.test.ts packages/server/test/assistant`
-6. `pnpm test:contract packages/permissions/test/contract`
-7. `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm verify`
-8. After track T15I's T15IS17a is merged: 2, 3 and 4 again.
-9. `node tools/test/under-load.mjs --runs 20 --file packages/permissions/test/matrix/part-17.test.ts --name '<case>'` for the split cases of case 4 (every run under 5 s).
-10. `node tools/checks/frozen.mjs --reviewed`; the reviewer found it red for the review files of T17OS07a, T17OS08 and T17OS10, which are not under `autobuild/reports`.
+1. `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm verify`.
+2. After track T15I's T15IS17a is merged: `concurrency.test.ts`, the two `part-17` files of the matrix and `operational-lines.test.ts` again.
+3. `node tools/test/under-load.mjs --runs 20 --file packages/permissions/test/matrix/part-17.test.ts --name '<case>'` for the split cases of case 4 (every run under 5 s).
+4. `node tools/checks/frozen.mjs --reviewed`; the reviewer found it red for the review files of T17OS07a, T17OS08 and T17OS10, which are not under `autobuild/reports`.
 
 ## For track T15I
 
@@ -124,7 +141,7 @@ Read and left as they are:
 
 ## Unverified
 
-- Everything about behaviour, until the list above has run. Also how long the matrix takes with the new cases.
+- How the cases do beside the whole suite. In the run above the walk of `flow.test.ts` took 34 s with 21 files beside it, of the 120 s it has had since T17OS17. Its 4.9 s in the first run were only the way to the first stage, where it was red. Some other old cases of purchasing take 5 s to 21 s there.
 - `concurrency.test.ts` after T15IS17a: a removal of a line of a placed order may then get `CONFLICT` and be sent again while receipts move that line. The test allows ten repeats; by reading that is enough, but it was not measured.
 - The review has not seen the second repair: `rightTells` as it is now, and the new words of 6.2.
 

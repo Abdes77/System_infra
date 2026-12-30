@@ -8,7 +8,7 @@ import { commitChange, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
-import { setUserRoles } from '@erp/permissions/server';
+import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import type { SystemCtx } from '@erp/records/system';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { PurchasingContext } from '../../src/purchasing/context.ts';
@@ -359,13 +359,16 @@ describe('what is taken away while a call waits', () => {
     const { id } = await to.order();
     const { version } = await storedOrder(tenantId, id);
     const next = await to.order();
-    // A new server each time: the rights of a member are kept for seconds in the one that asked.
+    // As a new server each time: one that was asked before keeps the roles of a member for 30 s
+    // (docs/contracts/permissions.md §7.5).
     const placing = (order: string) =>
-      testApp().as(member.session, w.ws.host).call('purchasing.orders.place', {
-        id: order,
-        expectedVersion: version,
-        commandId: newId(),
-      });
+      testApp({ roles: createRoleCache({ ttlMs: 0 }) })
+        .as(member.session, w.ws.host)
+        .call('purchasing.orders.place', {
+          id: order,
+          expectedVersion: version,
+          commandId: newId(),
+        });
     await roles(objectOf('role', 'purchasing').id);
     let waiting: ReturnType<typeof placing> | undefined;
     try {

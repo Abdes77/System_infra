@@ -8,7 +8,7 @@ import type { JsonObject } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant } from '@erp/db/testing';
 import type { RoleDef } from '@erp/permissions';
-import { setUserRoles } from '@erp/permissions/server';
+import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import type { RecordRow } from '@erp/records';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { lockPeriod } from '../../src/finance/periods.ts';
@@ -131,12 +131,17 @@ async function memberFor(who: Who) {
   await setUserRoles(db, w.admin.actor, mover.userId, [id as string]);
   return mover;
 }
+/**
+ * It keeps no roles: without a cache of its own an app takes the one of the process, which holds
+ * those `mover` had in the case before for 30 s (docs/contracts/permissions.md §7.5).
+ */
+const app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
 const call = async (
   { session }: Awaited<ReturnType<typeof memberFor>>,
   path: Path,
   sent: Record<string, unknown>,
 ) =>
-  (await testApp().as(session, w.ws.host).call(`purchasing.receipts.${path}`, sent)) as {
+  (await app.as(session, w.ws.host).call(`purchasing.receipts.${path}`, sent)) as {
     status: number;
     data: { code?: string; data?: unknown };
   };

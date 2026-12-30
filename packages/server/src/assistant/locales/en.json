@@ -667,6 +667,7 @@
       "createdAt": "Created",
       "invoice": "Invoice",
       "expectedTotal": "Total",
+      "expectedLines": "Lines",
       "payment": "Payment",
       "purchaseOrder": "Purchase order",
       "purchaseOrderLine": "Order lines",

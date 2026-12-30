@@ -430,7 +430,8 @@ export function adminWithout(
     RoleDef['rules'][string] | null,
   ][]) {
     if (rule === null) delete role.rules[types[kind].id];
-    else role.rules[types[kind].id] = rule;
+    // A copy: what is hidden below is not written into the caller's rule.
+    else role.rules[types[kind].id] = structuredClone(rule);
   }
   for (const [kind, keys] of Object.entries(hidden) as [DocumentKind, string[]][]) {
     const rule = role.rules[types[kind].id];
