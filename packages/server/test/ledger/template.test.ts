@@ -254,11 +254,22 @@ describe('the ledger types of the CRM template', () => {
     ]);
   });
 
-  it('no number is counted across the type: not the account number, not the entry number', () => {
-    // Two packs may use one account number (design L3); the index of 1800 is the rule. The entry
-    // gets its number when it is posted, never as a draft.
+  it('no number is counted across the type, and the entry takes its own when it is posted', () => {
+    // Two packs may use one account number (design L3); the index of 1800 is the rule.
     expect(fieldOf('ledger_account', 'number')).not.toHaveProperty('unique');
-    expect(fieldOf('ledger_entry', 'number')).not.toHaveProperty('autoNumber');
+    expect(fieldOf('ledger_account', 'number')).not.toHaveProperty('autoNumber');
+    // One series per entity and fiscal year (design D6). `at: 'post'`: a draft has no number, which
+    // the cases of a draft below hold.
+    expect(fieldOf('ledger_entry', 'number').autoNumber).toEqual({
+      pattern: 'JE-{FY}-{seq:6}',
+      perFieldId: fieldOf('ledger_entry', 'legal_entity').id,
+      dateFieldId: fieldOf('ledger_entry', 'entry_date').id,
+      at: 'post',
+    });
+    const numbered = schema.types
+      .filter((t) => t.key.startsWith('ledger_'))
+      .flatMap((t) => t.fields.filter((f) => f.autoNumber).map((f) => `${t.key}.${f.key}`));
+    expect(numbered).toEqual(['ledger_entry.number']);
   });
 
   it('their permanent ids are 18001 to 18005 with fields 18n01 and up, each used once', () => {

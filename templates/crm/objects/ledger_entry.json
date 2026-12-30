@@ -123,7 +123,13 @@
           "en": "Number"
         },
         "order": 30,
-        "column": "number"
+        "column": "number",
+        "autoNumber": {
+          "pattern": "JE-{FY}-{seq:6}",
+          "perFieldId": "0190f200-0000-7000-8000-000000018204",
+          "dateFieldId": "0190f200-0000-7000-8000-000000018205",
+          "at": "post"
+        }
       }
     },
     {
