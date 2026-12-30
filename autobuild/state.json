@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T22:16:38Z",
   "runner": "01Mqro963Z2RUtXHcKLGBV13",
   "lean": true,
-  "current": {
-    "id": "TIMPU3S05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "debd24fa420c268818fbe840e40bc8ccbc987f98",
-    "issued": false,
-    "issued_at": "2026-12-30T11:10:57Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPU3S01": {
       "status": "done",
@@ -48,8 +39,12 @@
       "review": "applied"
     },
     "TIMPU3S05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T12:35:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPU3S05B": {
       "status": "todo",
@@ -75,5 +70,6 @@
     "TIMPU3S07"
   ],
   "watchdog": "trig_01F7EjFTHh3HbzWCqCzZo63B",
-  "runner_started_at": "2026-12-29T22:16:41Z"
+  "runner_started_at": "2026-12-29T22:16:41Z",
+  "reason": "The week's usage limit: rest until the chain session wakes this track (Tuesday 21:00 UTC). Next: TIMPU3S05B from its draft in autobuild/handoff."
 }

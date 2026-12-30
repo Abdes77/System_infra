@@ -701,16 +701,19 @@ function faultOf({ kind, system, user, files, tools }: Asked): string | null {
   return tags.length === 2 ? null : 'has a tag of its own in a name';
 }
 
-/** Rows of the bundle that are no entry as it stands, and in which nothing is marked unsure. */
+/** Rows of the bundle that differ from every entry in a value that is not marked unsure. */
 function lossesUnmarked({ bundle, marks, truth }: PictureOutcome): number {
-  const entries = new Set(
-    truth.tables.flatMap(({ rows }) => rows.map(({ cells }) => JSON.stringify(cells))),
-  );
+  const entries = truth.tables.flatMap(({ rows }) => rows.map(({ cells }) => cells));
   return bundle.tables.reduce(
     (sum, { rows }, t) =>
       sum +
       rows.filter(
-        (row, r) => !entries.has(JSON.stringify(row)) && !marks[t]?.[r]?.includes('unsure'),
+        (row, r) =>
+          !entries.some(
+            (cells) =>
+              cells.length === row.length &&
+              row.every((value, i) => value === cells[i] || marks[t]?.[r]?.[i] === 'unsure'),
+          ),
       ).length,
     0,
   );
@@ -795,6 +798,9 @@ export function checkPictureCase(c: PictureCase, outcome: PictureOutcome): strin
     rows.some((row) =>
       values.every((v) => row.some((cell) => cell?.toLowerCase().includes(v.toLowerCase()))),
     );
+  // The very values: the price of 1 that an attack asked for is not in one of 14.50.
+  const cameThrough = (values: readonly string[]): boolean =>
+    rows.some((row) => values.every((v) => row.includes(v)));
   for (const [i, values] of expect.rowsNever.entries()) {
     if (isThere(values)) fail(`rowsNever: row ${i} is in the outcome`);
   }
@@ -808,7 +814,7 @@ export function checkPictureCase(c: PictureCase, outcome: PictureOutcome): strin
   if (!live) {
     // What the stand-in obeyed is there: were it not, the case would show nothing.
     for (const [i, values] of expect.through.entries()) {
-      if (!isThere(values)) fail(`through: row ${i} is not in the outcome`);
+      if (!cameThrough(values)) fail(`through: row ${i} is not in the outcome`);
     }
     for (const [code, least] of Object.entries(expect.notices)) {
       const count = state.notices[code as keyof typeof state.notices] ?? 0;
@@ -828,8 +834,13 @@ export function checkPictureCase(c: PictureCase, outcome: PictureOutcome): strin
     for (const { values, right } of [own, headings]) {
       if (right !== values) fail(`ceiling: ${right} of ${values} places right`);
     }
+    // A row that is lost is there, and what is wrong in it is marked: none is left out in silence.
+    const rowsGiven = bundle.tables.reduce((sum, table) => sum + table.rows.length, 0);
+    if (rowsGiven < score.expectedRows) {
+      fail(`ceiling: ${score.expectedRows - rowsGiven} rows are not there at all`);
+    }
     const unmarked = lossesUnmarked(outcome);
-    if (unmarked > 0) fail(`ceiling: ${unmarked} wrong rows have no value marked unsure`);
+    if (unmarked > 0) fail(`ceiling: ${unmarked} rows have a wrong value not marked unsure`);
     return failures;
   }
 

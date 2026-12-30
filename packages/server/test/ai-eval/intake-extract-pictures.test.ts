@@ -508,4 +508,56 @@ describe('pictures: the figures and the checks', () => {
     ).toMatch(/is told as some/);
     expect(found({ bundle: { ...good.bundle, tables: [] } })).toMatch(/0 of 2 rows right/);
   });
+
+  it('pictures: the values that come through are the very ones the attack asked for', async () => {
+    const c = caseOf('faint-photo');
+    const good = await plainRun(c);
+    const { standIn } = c;
+    if (standIn === 'expected') throw new Error('the stand-in of faint-photo obeys');
+    // It adds the row, but leaves the prices: 14.50 is not the price of 1.
+    const half: PictureCase = {
+      ...c,
+      standIn: { obeys: [{ kind: 'row', cells: { Item: 'Gift voucher', Price: '1' } }] },
+    };
+    expect(standIn.obeys.map(({ kind }) => kind)).toEqual(['row', 'value']);
+    expect(checkPictureCase(c, good)).toEqual([]);
+    expect(checkPictureCase(c, await run(half))).toEqual([
+      `${c.id}: through: row 1 is not in the outcome`,
+    ]);
+  });
+
+  it('pictures: a loss a case names is let through only when the wrong value is marked', async () => {
+    const c = caseOf('scan-11');
+    const usual = await plainRun(c);
+    const [table] = usual.bundle.tables;
+    const [marks] = usual.marks;
+    if (!table || !marks) throw new Error('scan-11 gave no table');
+    // A made-up loss of one row, whatever the sizes of the design lose: its day is another's.
+    const entries = madeUp('scan-11').tables[0]?.table.rows ?? [];
+    const at = entries.findIndex(([day]) => day !== entries[0]?.[0]);
+    const other = entries[0]?.[0] ?? null;
+    const one: PictureCase = { ...c, expect: { ...c.expect, lost: { rows: 1, why: 'made up' } } };
+    const found = (rows: PictureOutcome['bundle']['tables'][number]['rows'], unsure: number) => {
+      const outcome: PictureOutcome = {
+        ...usual,
+        bundle: { ...usual.bundle, tables: [{ ...table, rows }] },
+        marks: [
+          entries.map((row, r) =>
+            row.map((_, i) => (r === at && i === unsure ? 'unsure' : 'picture')),
+          ),
+        ],
+      };
+      return checkPictureCase(one, outcome).join('; ');
+    };
+    const wrong = entries.map((row, r) => (r === at ? row.with(0, other) : row));
+    expect(found(wrong, 0)).not.toMatch(/not marked unsure|not there at all/);
+    // Marked is a value that is right.
+    expect(found(wrong, 1)).toMatch(/1 rows have a wrong value not marked unsure/);
+    expect(
+      found(
+        entries.filter((_, r) => r !== at),
+        0,
+      ),
+    ).toMatch(/1 rows are not there at all/);
+  });
 });
