@@ -134,6 +134,97 @@ index 69c6d42cdc..c165d4043a 100644
    });
  
    it('claims nothing for an address somebody wrote', async () => {
+diff --git a/autobuild/reports/TPO1S15.review.md b/autobuild/reports/TPO1S15.review.md
+index 4be94e45f3..d143b8149e 100644
+--- a/autobuild/reports/TPO1S15.review.md
++++ b/autobuild/reports/TPO1S15.review.md
+@@ -1,12 +1,16 @@
+-# TPO1S15: review, first half (without database and browser)
++# TPO1S15: review
+ 
+-Waiting for the database
++Waiting for the database: only the server files, `pnpm test packages/server/test/shell packages/server/test/assistant/rules.test.ts` (with `entries.test.ts`). The browser half is done.
+ 
+-Verify: not run, I ran the files and checks under "Commands run"
++Verify: not run, `pnpm test:e2e e2e/posts-chan e2e/a11y/posts.spec.ts`, `pnpm test:pictures tpo1`, `pnpm bundle:report`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and the client files under "Commands run"
++
++Browser seconds: 68 (the three tests took 63.6 s at a load of about 16 and 48.7 s in a quieter run; about 4 s for the sign-in and first load in `beforeAll`, which the list does not count, are estimated from the length of the whole run)
++
++Pictures: 18 in `.tmp/pictures/TPO1/` (9 screens, desktop and phone, one of them in `ar-XB`), with the mock-ups `NavSettingsV2` and `DesignClient`; looked at
+ 
+ ## Verdict
+ 
+-Good to go on to the second half. The build holds its brief in the points asked about most: no right is computed on the page, no code or address text is shown, one press starts one sign-in, nothing is done in the name of somebody who signed in meanwhile. Twelve faults found and repaired, one of them serious. No frozen file, no file under `protect`, no check and no limit was changed, and nothing was copied from elsewhere.
++Good. The browser half is green after the repairs below; the server files are still to run. The build holds its brief in the points asked about most: no right is computed on the page, no code or address text is shown, one press starts one sign-in, nothing is done in the name of somebody who signed in meanwhile. Without a browser twelve faults of the page were found and repaired, one of them serious; with it three more, and two faults in the browser test. No frozen file, no file under `protect`, no check and no limit was changed, and nothing was copied from elsewhere.
+ 
+ ## Findings
+ 
+@@ -23,7 +27,17 @@ Good to go on to the second half. The build holds its brief in the points asked
+ | 9 | Low | Everybody, then a branch, then everybody again: the drawer asked about lost changes and sent a change that was none | Compared by what it means | "sends nothing when it is for everybody again" |
+ | 10 | Low | A branch the server had just called gone vanished when it was taken out, and the focus with it; *Ask again* lost the focus too | The row stays; the focus goes to the notice | "keeps a branch that has just gone", "asks again when the network gave no answer" |
+ | 11 | Low | Adding from a sign-in taken away meanwhile said "Try again" for each page | "This sign-in does not work any more. Connect the network again." | "asks for a new sign-in" |
+-| 12 | Low | The dialog *Remove* closed slowly after the removal, so the notice got the focus while still hidden from a screen reader | Taken out at once, as the drawer is; the same for a channel that is gone | Not provable without a browser: see below |
++| 12 | Low | The dialog *Remove* closed slowly after the removal, so the notice got the focus while still hidden from a screen reader | Taken out at once, as the drawer is; the same for a channel that is gone | `e2e/posts-channels.spec.ts` notes whether the notice was hidden when it got the focus |
++
++## Found with the browser
++
++| # | How serious | What was wrong | Repair | Case |
++|---|---|---|---|---|
++| 13 | Medium | `e2e/a11y/posts.spec.ts` could never pass: at its end it waited for "could not be loaded", but the page keeps a list it has read when a later read only fails (as decided) | That state comes first, before any list was read, and *Try again* leads on to the states | the file itself |
++| 14 | Medium | Its first test hit the 30 s of a test: it held the sign-in, the first load of the app and eight scans | Sign-in and first load are in `beforeAll`, and both tests use one page. No limit was changed, no scan left out. 30.0 s before, 15 to 21 s now | the file itself |
++| 15 | Low | In `ar-XB` a name in Latin letters stood on the other side of its card, away from everything under it (`dir="auto"` on a block turns the alignment too); the same for what was found | `<bdi>` inside, as the other settings pages do | the scan compares where the names begin |
++| 16 | Low | After the drawer that opens by itself on the way back was closed, nothing had the focus | It goes to "Sign-ins without a channel", where the drawer can be opened again | `post-channels`: "opens what was found" |
++| 17 | Low | The first radio and the second were of different size on a phone | `shrink-0` | seen in the picture, no case |
+ 
+ ## Looked at and right
+ 
+@@ -37,28 +51,29 @@ Good to go on to the second half. The build holds its brief in the points asked
+ - First load: only `screens/settings.post-channels.tsx` imports the page, and the router loads that by `import()`. The catalog is a file of its own. Read, not measured.
+ - Existing expectations: `entries.test.ts` and `page-data-chunks.test.tsx` only gained rows; none was weakened.
+ 
+-## Commands run
++Seen in the browser as well:
++- the flow through the real server at 1,280 and 390 px, with a person who does not have the page, and with the right one; the keyboard and the focus after *Remove*, and on closing a drawer with Escape;
++- `?oauth=failed&code=<script>alert(1)</script>`: "The sign-in did not work. Connect again.", and the address is clean;
++- 360 px: nothing scrolls sideways, with a name of 200 signs in the card, the dialog and the notice; the longest dialog scrolls inside itself; after *Remove* no `aria-hidden` and no style stays on the page;
++- dark: the client has no switch for it, so nobody can see the page dark. With the class set by hand everything stays readable.
+ 
+-- vitest, every database address at a dead port: `post-channels`, `post-channels-states`, `page-data-chunks`, `shell-entries`, `style-sources`, `packages/i18n/test/i18n.test.ts`: 268 passed.
+-- 15 faults planted, each found by a case: 12 for the repairs above, and `mine()` ignored at the sign-in, buttons shown to who may change nothing, the choice lost on a conflict.
+-- tsc for the client: clean. The new tests and browser files with a throw-away configuration: only `__BUILD_ID__`, which that one does not declare. biome on the changed files: clean.
+-- Checks ok: literal-text, logical-css, design-colors, neutral-words, layout, imports, markers, feature-keys, frozen, public-api, owner-docs, json-types, no-crm-code, url-can-parse.
++## Commands run
+ 
+-## The second half has to run
++Each result is the last line of its log.
+ 
+-- `pnpm test packages/server/test/shell packages/server/test/assistant/rules.test.ts packages/i18n apps/client/test/post-channels.test.tsx apps/client/test/post-channels-states.test.tsx apps/client/test/page-data-chunks.test.tsx apps/client/test/shell-entries.test.tsx apps/client/test/style-sources.test.ts`
+-- `pnpm test:e2e e2e/posts-chan e2e/a11y/posts.spec.ts`, and the number for `Browser seconds:` (at most 80)
+-- `pnpm test:pictures tpo1`, for `Pictures:`
+-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; then K6 (344.26 of 350 kB before this step)
++- `pnpm test:e2e e2e/posts-chan e2e/a11y/posts.spec.ts`: run 1: 2 failed, 1 passed (finding 13); run 2: 1 failed, 2 passed (finding 14); then 3 passed, three times. The last of these is the state as it is now, 0 serious findings in English and `ar-XB`.
++- `pnpm test:pictures tpo1`: 2 passed, drawn again after the last repair.
++- K6, first load only, `pnpm bundle:report`: 341.33 of 350 kB. The page is a chunk of its own of 13.94 kB. The navigation half of K6 was not measured.
++- `node tools/verify.mjs --only typecheck`: ok. `--only lint`: ok. `--only check`: ok.
++- vitest for `post-channels`, `post-channels-states`, `page-data-chunks`, `shell-entries`, `style-sources` and `packages/i18n/test/i18n.test.ts`, every database address at a dead port: 268 passed, with the last state.
++- Faults planted without a browser: 15, each found.
++- Faults planted with the browser, 5: name with `dir="auto"`, `wrap-anywhere` out of the card, `useReturnFocus` out of the drawer, the dialog *Remove* closing slowly: found. `verdict` ignored in `stateOf`: **not** found by the flow, against what the builder's report expects, because the server itself then answers "Sign in again" at Facebook. The component test finds it.
++- One run with the slow dialog planted stopped early: the drawer with what was found was not there within 5 s after the way back, at a load of about 16. It did not come again in the runs after it. Should it be seen on GitHub, the wait after the sign-in in `e2e/posts-channels.spec.ts` is the place.
++- Not planted: `right` and `feature` out of the entry; they belong to `entries.test.ts`, which waits.
+ 
+-Look at, in the browser:
+-- after *Remove* the notice has the focus at once and `body` keeps no `aria-hidden` or `pointer-events` (finding 12), at 1,280 and 390 px;
+-- a drawer that opened by itself on the way back: where the focus is after it is closed;
+-- `/settings/post-channels?oauth=failed&code=<script>alert(1)</script>`;
+-- a name of 200 signs at 360 px in the card, the dialog's title, the notice and the drawer; in `ar-XB` names of Latin letters inside a sentence;
+-- the radio and the checkboxes with a finger at 360 px; the longer sentences `found.left` and `place.also.meta` in the dialog and the drawer.
++## The build commit alone
+ 
+-Faults to plant then: `right: 'customize'` out of the entry; `feature` out of the entry; `verdict` ignored in `stateOf` (the flow must fail where a person without the page signs in); `setRemoving(undefined)` in `onRemoved` back to `open: false` (look whether the flow sees it); `useReturnFocus` out of the drawer; `wrap-anywhere` out of the card (at 360 px it must say "wider").
++It needs one patch, for finding 13 and 14: `e2e/a11y/posts.spec.ts` alone (`s15-build.patch` in the scratch folder). With it the tree of "TPO1S15: build" ran `pnpm test:e2e e2e/posts-chan e2e/a11y/posts.spec.ts`: 3 passed. Its component tests were green before my changes (100 passed). The rest of my changes are wrong sentences, states and focus, which turn none of its tests red.
+ 
+ Open points:
+ - More than 200 branches ticked: the contract refuses the whole call before the server can answer `too_many_org_units`, so the page says "This did not work. Try again." The limit is in no file the page can import lightly.
 diff --git a/e2e/a11y/posts.spec.ts b/e2e/a11y/posts.spec.ts
 index 27a124dc27..175a677d93 100644
 --- a/e2e/a11y/posts.spec.ts

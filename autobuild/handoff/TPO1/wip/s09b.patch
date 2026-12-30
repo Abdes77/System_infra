@@ -1,5 +1,153 @@
 On: TPO1S09b: review (uncommitted work, not checked)
 
+diff --git a/tools/kpi/posts/child.ts b/tools/kpi/posts/child.ts
+index 9f63859c7a..2cf936d19b 100644
+--- a/tools/kpi/posts/child.ts
++++ b/tools/kpi/posts/child.ts
+@@ -69,6 +69,12 @@ console.error = (first: unknown, ...rest: unknown[]) => {
+   if (typeof first === 'string' && OWN_LINES.test(first)) return;
+   toErrors(first, ...rest);
+ };
++/** Each round of the schedules says so on the output, where only our own lines are read. */
++const toOutput = console.log;
++console.log = (first: unknown, ...rest: unknown[]) => {
++  if (typeof first === 'string' && first.startsWith('schedules.run ')) return;
++  toOutput(first, ...rest);
++};
+ 
+ type Line = { answer: number; body: unknown } | { no: number; op: string; body: unknown };
+ 
+diff --git a/tools/kpi/posts/kpo11-child.ts b/tools/kpi/posts/kpo11-child.ts
+index f645fbeb2d..d13bcf5a71 100644
+--- a/tools/kpi/posts/kpo11-child.ts
++++ b/tools/kpi/posts/kpo11-child.ts
+@@ -193,7 +193,9 @@ serve({
+   },
+   async add({
+     tenantId,
+-    ...account
++    connectionId,
++    network,
++    externalId,
+   }: {
+     tenantId: string;
+     connectionId: string;
+@@ -202,6 +204,6 @@ serve({
+   }) {
+     newSlot();
+     const { db, actor } = companyOf(tenantId);
+-    return (await add(db, { actor, ...account })).kind;
++    return (await add(db, { actor, connectionId, network, externalId })).kind;
+   },
+ });
+diff --git a/tools/kpi/posts/kpo11.mjs b/tools/kpi/posts/kpo11.mjs
+index 590cfffd7a..90052e7d0c 100644
+--- a/tools/kpi/posts/kpo11.mjs
++++ b/tools/kpi/posts/kpo11.mjs
+@@ -36,6 +36,7 @@ import {
+   sleep,
+   whole,
+   withLanes,
++  withoutPace,
+   writeRow,
+ } from './lib.mjs';
+ 
+@@ -194,6 +195,7 @@ export const earlier = (table, rows, columns) =>
+   `update ${table} set ${columns.map((name) => `${name} = ${name} - v_passed`).join(', ')} where ${rows};`;
+ 
+ async function prepare(sql) {
++  await withoutPace(sql);
+   const statements = [];
+   for (const [schema, table, rows] of TIMES) {
+     const columns = await sql`
+diff --git a/tools/kpi/posts/kpo15.mjs b/tools/kpi/posts/kpo15.mjs
+index 50acbf3d26..dc726db635 100644
+--- a/tools/kpi/posts/kpo15.mjs
++++ b/tools/kpi/posts/kpo15.mjs
+@@ -26,6 +26,7 @@ import {
+   sleep,
+   whole,
+   withLanes,
++  withoutPace,
+   writeRow,
+ } from './lib.mjs';
+ 
+@@ -577,8 +578,7 @@ export async function runHistory(room, plan, seen, fault = null) {
+         const said = await child.call('step', {
+           ...{ op: step.op, text: step.text, link: step.link, ...company },
+           ...{ rows: fault === 'read-as-one-row' ? 1 : plan.rows, fault },
+-          // Of its own, or a fifth request of a company would wait for the next second and not for the others.
+-          scope: `kpi-${plan.index}-${number}-${side}:`,
++          scope: `kpi-${plan.index}-${number}:`,
+         });
+         barrier.leave();
+         flight.leave();
+@@ -649,6 +649,7 @@ export const plantNames = () => [
+ 
+ /** Makes the months ours: `post_month` answers what stands in a table, and may change between two reads. */
+ async function prepare(sql, fault) {
++  await withoutPace(sql);
+   await sql.unsafe(`
+     create table platform.kpi_month (month date not null);
+     insert into platform.kpi_month values ('${MONTHS[0]}');
+diff --git a/tools/kpi/posts/lib.mjs b/tools/kpi/posts/lib.mjs
+index 2d67a9ec38..eb80e01396 100644
+--- a/tools/kpi/posts/lib.mjs
++++ b/tools/kpi/posts/lib.mjs
+@@ -247,6 +247,8 @@ class Pool {
+ const crew = new Set();
+ /** The databases that stand, so that a signal can drop them. */
+ const standing = new Set();
++/** The folders of the bundled children. */
++const folders = new Set();
+ 
+ function run(file, env) {
+   return new Promise((resolve, reject) => {
+@@ -284,6 +286,7 @@ function hearSignals() {
+   isHeard = true;
+   const clear = () => {
+     for (const proc of crew) proc.kill('SIGKILL');
++    for (const folder of folders) rmSync(folder, { recursive: true, force: true });
+     const names = [...standing];
+     standing.clear();
+     if (names.length > 0) psql(clearing(names));
+@@ -331,6 +334,7 @@ export async function withLanes(
+     connected.push(sql);
+     return sql;
+   };
++  folders.add(folder);
+   try {
+     const program = await bundled(join(repoRoot, entry), folder);
+     const env = childEnv(model);
+@@ -370,9 +374,28 @@ export async function withLanes(
+     await psqlAsync(all.map(DROP));
+     for (const name of all) standing.delete(name);
+     rmSync(folder, { recursive: true, force: true });
++    folders.delete(folder);
+   }
+ }
+ 
++/**
++ * Takes from the lanes what a vendor allows in a second, for the app and for one company. It is real time: a
++ * company may send one request a second to Google, and what it may not send yet is `paced`. So most of a run
++ * would be waiting, and a call that never left says nothing of the door. The stops a vendor asks for stay.
++ */
++export const withoutPace = (sql) =>
++  sql.unsafe(`
++    create function platform.kpi_no_pace() returns trigger language plpgsql as $fn$
++    begin
++      new.used := 0;
++      return new;
++    end $fn$;
++    create trigger kpi_no_pace before update on platform.ads_pace
++      for each row execute function platform.kpi_no_pace();
++    create trigger kpi_no_pace before update on platform.ads_pace_tenants
++      for each row execute function platform.kpi_no_pace();
++  `);
++
+ /**
+  * Runs the histories 0 to `count` - 1, each lane one after the other; `isOver()` ends it early. The first
+  * that breaks ends all of them.
 diff --git a/tools/kpi/test/posts-signin-model.ts b/tools/kpi/test/posts-signin-model.ts
 index eb871025ed..6987656abc 100644
 --- a/tools/kpi/test/posts-signin-model.ts
