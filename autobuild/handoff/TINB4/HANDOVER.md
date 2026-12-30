@@ -1,65 +1,46 @@
-# TINB4: hand-over (keep current; faults not repaired in main: number, area, severity only, the repository is public)
+# TINB4: hand-over, 30 December 2026, 17:40 UTC
 
-Branch `claude/final-build-tinb4-e-f` (chain F, copy of chain E's `claude/final-build-tinb4-e`; push to neither of the older two). The state is `autobuild/state.json`; the order of work is `autobuild/plan.json`; `autobuild/ORCHESTRATOR.md` is the loop, `autobuild/CHAIN_F.md` (branch `claude/compassionate-lovelace-r7jxjf`) the chain's rules.
+Stopped by order 1206 (chain A stops until 5 January); the track is released to the chains that build on. It is **22 of 24 steps done**; S10 and S11 are open, neither is issued (`state.json`: current none), no agent works, nothing is unfinished or outside the branch. The older text of this file is in git (`git log -- autobuild/handoff/TINB4/HANDOVER.md`). The repository is public: open faults by number, area and severity only.
 
-## 29 December 2026, 20:35 UTC: chain A has the track (this section wins over the older notes)
-- Branch `claude/final-build-tinb4-e-f-a` (push only here), chain session `session_016VpDmofqeEMTHahKnhzyj4`, check-in `trig_01P1cPKEBdK54t2o34kumEiN`.
-- Done: S08i with its gate (19 of 23); main 44bf6a0d12 and then main 3e7bada168 merged, the second reviewed blind (`autobuild/reports/TINB4mergemain3.review.md`), its findings R1 to R3 repaired (`TINB4mergemain3.repair.md`); the corrected briefs and plan of `next/` applied; commit 6aaa9b1a4 (CRM import profiles) was already in the tree.
-- The full verify of the merge: exit 0 in 7,008 s (144,355 passed); the repairs' own tests: 6,701 passed. Then S08g, S08j, S09, S10, S11, the closing. Main is merged once more only at the closing.
-- 30 December, 00:25 UTC: S08g is built, reviewed and repaired (in the branch); its gate waits for a full verify (one was discarded: another tree had migrated its database). `TINB4-merge4-S08j.bundle` holds, on top of ffe2278ad3 and main 13d894911d: the third merge of main (reviewed, PASS), S08j widened , built and reviewed (holds), the plan for GitHub's run (order 1031). `git fetch autobuild/handoff/TINB4/TINB4-merge4-S08j.bundle HEAD`. One clean full verify (runs 1 and 2 red only in tests of main, all repaired in the bundle, test-only; run 3 since 03:55 UTC on 9148a4e8af in a worktree) covers S08g, the merge and S08j; then S08g's gate, the merge of the bundle's head, replan, S08j's gate, S09.
-- 30 December, 05:50 UTC: shared runs 1 to 3 were red only in tests of main (each repaired or recorded); run 4 since 05:28 UTC on 41e1fa3bda (= the bundle's head 9148a4e8af and one FINDINGS line). Red again: merge main, draft pull request, GitHub's run (order 1031). `TINB4S09.draft.patch` is S09's draft on 41e1fa3bda, written by reading only, **never run**: first typecheck, then `inbox/ai/dead-run.test.ts`, `part-36.test.ts`, `isolation/inbox.test.ts -t "TINB4 attack"`. Decided: S08i-8 is medium (F-TINB4-1); S08i-3 stays open; S08j-1 only the time of the last message in the lead list is hidden.
-- 30 December, 07:15 UTC: run 4 red too (four 5 s limits of main's tests; the container was 30 to 60 percent slower in one window). Four red runs is the limit, so the same run is not repeated. Main b7b7de539b is merged (d2d9bbe429, the bundle's head; needs origin/main; 21,409 tests green; its blind review is running). Plan, S09 on top with its review, then ONE whole run (local, or GitHub's on a draft pull request) for S08g, both merges, S08j and S09 (order 1031, steps of one package).
-- **30 December, 15:50 UTC (wins over the lines above and below):** S08g, S08j and S09 are closed (22 of 24), the whole run is green on 069ba9b5d9. Main ce3475a2dd and 44b7b2e62c are merged into this branch (26,676 tests green; blind review and the whole verify of S10 running since 16:45 UTC, locally, because six runs waited on GitHub). S10 was issued by the tool but nobody started it: `state.json` was put back, `next` issues it again after the merge. S11's documents are in the tree, reviewed and corrected; the places `TINB4S10-READING` wait for S10. The verify of S10 may be GitHub's run on a draft pull request (order 1031). TEVL2 was told S09's head.
-- No agent runs any vitest or `tools/verify.mjs` in a second worktree while a verify runs: both change the shared databases.
-- Nobody but the session waits for a full verify (`START_29DEC.md`, last section; `TINB4-common.md` section 1). It takes about two hours on this container.
+Branch `claude/final-build-tinb4-e-f-a`. The branches it was copied from (`...-e-f`, `...-e`) are not pushed to. There is no pull request yet.
+
+## What is green on which commit
+| Commit | What | Result |
+| --- | --- | --- |
+| 069ba9b5d9 | S08g, S08j, S09, S11's documents, main c504fa1d67 | **whole local verify: exit 0 in 4,867 s**, 163,378 passed, 89 skipped |
+| branch after S09 (3f57376355) | the gates of S08g, S08j and S09, K1 and K2 among them | all passed |
+| 117c4f3e86 | main ce3475a2dd and 44b7b2e62c merged | typecheck, lint, check, frozen; 26,676 tests, none red; review by reading: PASS (`TINB4mergemain7.review.md`) |
+| 7e59dfd3f3 | the same with the list of test counts | a whole verify was stopped after 54 minutes for order 1206, no test red until then: **no result** |
+
+After 7e59dfd3f3 only `docs/DECISIONS.md` and `autobuild/` changed. **Owed: one whole verify of the final tree**, local or GitHub's (below).
 
 ## To go on
-1. New container: `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:migrate --target test`; `git fetch --unshallow origin` where shallow, `git fetch origin main`.
-2. Same session: `node autobuild/ab.mjs start`. Another session: `takeover --lean` first. Do what it prints.
-3. If a build would escalate to Fable (attempt 3), start it on Opus: `COORDINATION.md` section 13.
+1. New container: `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:migrate --target test`; `git fetch --unshallow origin` where shallow; `git fetch origin main`.
+2. **Now, before S10 is issued, is the moment to merge main** (no step is in progress). Then its blind review. How the last ones were joined: `autobuild/reports/TINB4mergemain5.md` to `-7.md`.
+3. **Next command: `node autobuild/ab.mjs takeover`**, then what it prints; it issues **S10** (acceptance; brief `steps/TINB4S10.md`). Its verify may be GitHub's run on the draft pull request of this branch (order 1031), with the line `Verify: every job green, GitHub run <id> on <40-hex commit>`. K1 and K2 have to be read anew on the merged tree. The Fable rule and "attempt 3 on Opus": `COORDINATION.md` section 13.
+4. **S11** (documents): written, reviewed and corrected already. Fill the 16 rows `TINB4S10-READING` of `docs/BUILD_REPORT.md` from S10, set `autobuild/reports/TINB4S11.md` from `STATUS: DRAFT` to `STATUS: DONE` with its `Verify:` line, gate.
+5. The closing (`CHAIN.md`, step 6): `ab.mjs finish`; archive to `autobuild/archive/TINB4/` with `FABLE_OWED.TINB4.md` as `FABLE_OWED.md`, its lines also into the trunk's file; delete `autobuild/specs/TINB4/` and this folder; whole verify, `pnpm test:e2e`, `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`; pull request "Final build, TINB4: <name>", which says that it replaces the older branches and that three screens stay open for a second run (assessment panel, possible duplicates with the merge dialog, lead qualification settings); the lane; the message to the chain session.
 
-## HISTORY, all done: state on 25 December 2026, 20:45 UTC (chain F; the account opens again Thursday 31 December, 13:00 UTC)
+Deploy: tenant migrations 3630 to 3639 and 3734, additive; no variable, no start-up check. `inbox.ai.leads` starts off.
 
-<!-- S08I -->
-- **S08i** (built, 86858b625): its review is in work. WIP, not reviewed: `TINB4S08i.review.patch` holds the first and the second reviewer's repairs, made against the tree of 308991f96. If `state.json` does not say done: `git apply --binary` it when the tree lacks it, then a review agent on Opus finishes. **Read `TINB4S08i.review-note.md` first:** the full verify of 25 December ended red (two files, both green alone; one is this track's `leads/unconfirmed-facts.test.ts`, cause unknown), and the four files `unsent-meeting`, `lost-turn`, `stranger-in-thread`, `visitor-bookings` took 48.3 s of 45. Find the cause, make the set-up cheaper, a new full verify, the report with its `Verify:` line, then the gate.
-<!-- /S08I -->
-- **The merge of main 44bf6a0d1 is resolved, repaired and passed its independent review by reading; no test of it has run.** It is not in the branch: `TINB4-merge.bundle` holds it (head 54eb6efdb, on a temporary base 1b8411cbb = 308991f96 with the first reviewer's patch). Its review is `TINB4mergemain2.review.md`, its report is in it (`autobuild/reports/TINB4mergemain2.md`, with the list of tests to run).
-  Right after S08i closes, before S08g:
-  1. `git fetch autobuild/handoff/TINB4/TINB4-merge.bundle HEAD` (needs `origin/main`), then `git merge --no-commit --no-ff 44bf6a0d1`, take the tree of 54eb6efdb for every file, and put on top what S08i's review changed after 1b8411cbb (`git diff 1b8411cbb <S08i head> -- . ':!autobuild'`, three-way; `autobuild/` files of this run: ours). `send/job.ts`: main has the same repair of the held message as S08i's review took over; keep one.
-  2. `pnpm install`, databases anew; formatter; typecheck, lint, check; the tests of the report's list, first `inbox/leads/{merge,write}`, `jobs/accounts`, `server-admin/test/restore/inbox-leads`, `records/test/history/command-id`; K1 and K2; one full verify. A builder on Opus repairs, the reviewer reads what the repairs changed.
-  3. Two lines in `autobuild/FINDINGS.md`: F-TINB4-mergemain-6 (low, open) covers every merge suggestion open at the restore point, not only a merge in its first two steps; F-TINB4-mergemain-7 (inbox, merge of leads of a shut account, low, open). File the review in `autobuild/reports/`.
-- **Then the briefs:** copy `next/TINB4*.md` to `autobuild/steps/`, append the two lines of `next/DECISIONS-lines.md` to `docs/DECISIONS.md`, `node autobuild/handoff/TINB4/next/update-plan.mjs`, `node autobuild/ab.mjs replan`. They are checked against main 44bf6a0d1 (`next/NOTES.md`), hold S08j, and replace the two `draft-*` files, which are then deleted.
-- Order: S08i, the merge, S08g, S08j, S09, S10, S11, closing.
+## Traps
+- **Merge main only between two steps** until the repaired `ab.mjs` is in main. A gate also refuses a changed brief or plan during a step.
+- `ab.mjs` deletes a step's report when it issues it: `git checkout HEAD -- autobuild/reports/<file>` where work and review exist already, then gate.
+- A merge of main can move `autobuild/{plan,state}.json`, `SPEC.md` and `PLAN_REVIEW.md` into an archive of main by git's rename detection, without a conflict: compare `autobuild/archive` with main.
+- `autobuild/kpi.json`: keep every reading that only main has.
+- While a whole verify runs, no other vitest, `pnpm db:*` or `tools/verify.mjs` in any worktree; no heavy work beside it. This container was slow by spells: most red runs were 5 s limits. Build `erp_test` anew before it.
+- Run the whole folder `packages/server/test/inbox` after a change of the inbox, not single files.
+- `next/`, `TINB4-merge.bundle`, `TINB4S08i.*` in this folder are used up, history only.
 
-## Steps left (details)
-- S08g: its brief still needs one addition when S08i closes: the notice about a stranger's emergency gets a text of its own from the catalog (F-TINB4-S08f-6), and the test that pins the text, `packages/server/test/schedule/calendars-flow.test.ts`, is changed in the same commit (take that file out of the step's `protect`).
-- S08g: storage limit of files from outside, and the notice's own text (F-TINB4-S08f-6).
-- S08j: `unconfirmed: null` for a caller who may not read the messages (TEVL2-merge2-5).
-- S09: attack cases, permission matrix, the blind whole-track review. Its builder also gets F-TINB4-S08i-2 and -3 (low, inbox).
-- S10 (acceptance), S11 (documents), the closing.
+## Reviews owed
+A Fable second look at the rows of `autobuild/FABLE_OWED.TINB4.md` (S08j, S09 and the merges of main among them; all done on Opus at high, S08j to S09 blind). Main after the next merge: a blind review.
 
-How this session worked, beside `ORCHESTRATOR.md`:
-- **A step's gate refuses any change to a brief or to the plan.** Between steps: when a gate has just issued the next step and no agent was started, `git checkout -- autobuild/state.json`, change plan and briefs, `node autobuild/ab.mjs replan`.
-- **Reviews are blind.** The prompt ends the diff with `-- . ':!autobuild'` and forbids the builder's report, `FINDINGS.md` and this folder until the reviewer's own findings are written down.
-- **No Fable agent while the account is over 70 percent** (orders 871, 872). The plan names Fable for S08j and S09 (permissions, isolation): over 70 percent the review runs on Opus at high and gets a line in `autobuild/FABLE_OWED.TINB4.md`. S08e and S08f had theirs on Fable. Builders never run on Fable.
-- The full verify takes 2,050 to 2,650 s here. Red only at KINB9's time limit, or only in the clean-up hook of `packages/db/test/isolation-probe.test.ts`: run it again on the idle machine and name both.
-- Chain session: `session_016RdqYhGuzd8qWTWriut11c` (chain F). Chain E's, `session_01LiNex3EWvEKm6pVDSwp3dq` (away until 31 December), has the details of the open faults F-TINB4-S08d-3, -S08e-*, -S08f-*, -S08i-2, -S08i-3 by message; ask it for them, they are not in the repository.
-- The hourly check-in is `trig_01NecZCQ4wTPHNnKgy66r8H5` of session_016RdqYkkaU3bgKjbv57uUch, minute 23.
-- When S09 is reviewed: send the head at once, chain F's TEVL2 waits. Send every change of `extractLeadFacts`, `assessLead`, the lead settings, `decideTurn` or `ReplyContext`.
+## Open findings of the track (`autobuild/FINDINGS.md`)
+- Low: S08i-2 (its larger part, reply context), S08i-3 (notices of meetings), S09a-2, S09a-3 (merges), C-2, E-1 (list of unread leads), C-3 (AI replies), S11-1 (a small second copy), mergemain-6, mergemain-7 (merges, restore).
+- Decide before a feature is switched on: S06d-4, S06d-5 (`inbox.ai.reply`), mergemain-2 (`LIMITS_ENFORCE=1`). S08d-3 (workflows, medium) is chain E's, S08f-1 (connectors, medium) chain F's.
+- Older lines of the file say "open" for findings that later steps repaired: S08i-8, C-1, S09a-1, mergemain-3 and mergemain-8 are repaired. The closing goes through S06d-2, merge-2, S08d-4, S08e-1, S08e-2 and S08f-6 against the code.
+- For the keeper: S08j-4, S09-2 (time limits of main's tests), S08i-7 (`snapshot.test.ts`).
+- For TSI5: `inbox/leads/fields.ts` asks a model and stands in `automations/exceptions.json`.
 
-## The merge of main (at closing, by a builder on Opus, with an independent review)
-- TUI17 (226) meets this branch in `contract/inbox.ts`, `inbox/ai/drafts.ts`, `inbox/leads.ts`, `procedures/inbox.ts`. `senderProven`: keep BOTH restrictions (ours: staged, outbound, no email, a mailbox not believed; theirs: a caller from whom message text is hidden).
-- Right after it cherry-pick 6aaa9b1a4 (`claude/final-build-tevl2-f`, never merge that branch; read and found right on 25 December): CRM import profiles onto our `status` and `address`. Run `tools/seed/crm-profiles.test.ts` and `crm-exports.test.ts`.
-- K1 is stricter: tenant migrations 3630 to 3638 and 3734 are ours (3734 changes `tenant.schedule_holds` of 3721); platform 4030 to 4034 are main's. Our tables need entries in the fingerprint of `whole.ts`. `json-types` checks every `postgres(` call. Every `fc.assert` is awaited. `tracks/part-*.json`: own side, main's `priority`.
-- The restore renumbers record versions: test what an assessment does with a restored lead (`written_version`, `pending_base_version` of `tenant.inbox_lead_assessments` hold versions of the lead record).
-- `defineJob({ account })` when it is in main: `inbox.leads.assess` drops (decided after the review of the merge, not waits), `inbox.leads.merge` records. `finance.tax` stays last-but-ours in the feature list (main's keys first).
-- `pnpm install --frozen-lockfile` before `pnpm check`; `git fetch --unshallow origin main` before `frozen --reviewed`; one test run before `prune-test-tenants`. The KINB9 test file: main's side.
-- No suite is added to the core list of `tools/accept/suites.json`; no limit or cap is changed.
-- After the pull request is open, nothing is pushed until the chain session writes "at the head".
-
-- Read chain F's merge of main with this track first: 3fdb80a14 and what was repaired after its review, `autobuild/reports/TEVL2mergemain2.md` on `claude/final-build-tevl2-f` (never merge that branch).
-
-## Waits
-- F-TINB4-S08d-3 (workflows, medium): chain E repairs it after TINB4 is in main; nothing to build here.
-- Three screens (assessment panel with "Assess now", possible duplicates with the merge dialog, lead qualification settings) wait for TUI17 and TUI01: a second run of this track. The closing report names them as open.
-- `lead.address` is one line of text: a street of several lines needs joining in the future load of the import.
+## TEVL2 must know
+Take this branch's head (S09 is in it, with main 44b7b2e62c). `extractLeadFacts`, the lead settings and `decideTurn` are unchanged. `assessLead` has new reason texts without values. `unconfirmed` of `inbox.leads.assessment.get` can be null (the caller may not read the messages). `readContext` has a new optional input `answeredBefore`; the type `ReplyContext` is unchanged, but `firstReply` can be false in a long conversation. `lastInboundAt` of `inbox.leads.list` can be null for "not told". New: tenant migration 3639 (an index).
