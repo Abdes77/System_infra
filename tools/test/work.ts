@@ -653,8 +653,10 @@ export class WorkCounter {
 
   /**
    * The four counts for a large input, where `count` takes a minute: its matcher runs on V8's slow
-   * compiler. Here `work` runs for its code and its memory (a sample every 32 kB, true to about a
-   * hundredth), and `same` for the other two with the fast compilers on. `same` must do the same
+   * compiler. Here `work` runs for its code and its memory (a sample every 4 kB on average: 24 MB
+   * are true to about two hundredths; with one every 32 kB they were true to five only, and twice
+   * the work was now and then 2.2 times), and `same` for the other two with the fast compilers on.
+   * `same` must do the same
    * on a copy of the modules loaded before `start()`, and give the same answer: V8 no longer counts what they have optimized.
    */
   countLarge<T>(work: () => T, same: () => T, limit: number): Counted<T> {
@@ -671,7 +673,7 @@ export class WorkCounter {
     if (!isDeepStrictEqual(steps.result, result))
       throw new Error('work: `same` gave another answer');
     const { matching, builtIn } = steps;
-    return { result, code, matching, builtIn, memory: this.#memoryOf(work, 32_768) };
+    return { result, code, matching, builtIn, memory: this.#memoryOf(work, 4_096) };
   }
 
   /** Runs `work` and counts its steps of matching and what the built-in methods run over. */

@@ -104,6 +104,7 @@ export {
 export { QUOTA_KEYS, QUOTA_SITES, type QuotaKey } from './quota.ts';
 export * as schemas from './schemas/index.ts';
 export type { LedgerSettings } from './schemas/ledger.ts';
+export { type PersonalAnswer, personalSchema } from './schemas/personal.ts';
 export {
   SCREEN_LIMITS,
   type ScreenDoc,
