@@ -1,18 +1,14 @@
-# Track T18L: hand-over note (30 December 2026, 18:00 UTC)
+# Track T18L: hand-over note (30 December 2026, 22:15 UTC)
 
-RESTS from the end of the shared run that started at 19:10 UTC until Tuesday 5 January 2027, 21:00 UTC (the week's limit; the
-chain session calls). No new builder, reviewer or step before that. Only that run may end and the gates that need nothing else
-may close; which did is in `autobuild/state.json` and the git log ("T18LS..." commits), which win over this note.
+RESTS until Tuesday 5 January 2027, 21:00 UTC (the week's limit; the chain session calls). Nothing runs. The hourly check-in of
+this track is switched off (not deleted): switch it on again when work goes on.
 
 ## Where it stands
 
-19 of 26 steps closed, T18LS08b the last (774d3b8101). From 21:00 UTC on `helpers/chain.sh` closes T18LS14, T18LS15, T18LS18 and T18LS20
-with the proof of the shared run, and pauses the build before the last gate; the git log says how far it came (then point 4 below is next).
-The proof lies only in this container (`.tmp/`): in a new one the steps still open need a new shared run.
-Finished, reviewed, not on the branch as steps: those not closed yet, T18LS21, T18LS26.
-Not begun: T18LS25 (the acceptance).
+23 of 26 steps closed; T18LS20 the last (597a67966e). The build is PAUSED ("main and repairs join"), no step is open.
+Finished, reviewed, not on the branch as steps: T18LS21 and T18LS26 (its numbers of T18LS25 are missing). Not begun: T18LS25 (the acceptance).
 
-- `stack-on-343629aef6.patch.gz`: nine commits on 343629aef6: main's repair of two tests, T18LS08b, S14, S15, S18, S20, S21, "S21 links", S26.
+- `stack-after-T18LS20.patch.gz`: three commits on the code of 597a67966e: T18LS21, "S21 links", T18LS26.
 - `for-the-pause.patch`: two reviewed commits: the check `personal-tables` counts the ledger; `t18l-checks.mjs beside` runs its
   static checks one after another; `kept-kinds.test.ts` at the turn of a year. Protected inside a step: put them in at a pause.
 - `helpers/`: scripts of this session and the text on top of each build report. Their folders (/home/user/pg2, wt-verify,
@@ -30,20 +26,25 @@ Not begun: T18LS25 (the acceptance).
   4. stopped at 50 minutes, 1 red so far: `packages/market/test/hostile.test.ts` (main's, a limit of 5 ms under load; alone 148 of 148).
      Main had repaired it (58afd2692b); that commit is taken over unchanged (aaa472063c) and lies under the stack.
   5. GREEN: exit 0 in 5,289 s, run db11ab2a, 166,881 passed, 0 failed, on the stack's commit of T18LS20 (dd8890146e).
+- The gates of the five steps: all passed. In both gates of T18LS14 the test set was red once and green when the gate repeated it, each
+  time another test of main: `builder-access-rules.test.ts` met its limit of 5 s (all static checks beside the tests;
+  `for-the-pause.patch` runs them one after another), and `screens-hostile.test.ts` replaced the digits 7654 inside a random id (main
+  has the repair).
 - `beside` of T18LS21: see the last line of this note.
+
+NOT PROVED: a whole run of T18LS21 and T18LS26; anything together with main after 2f26226093; test:e2e, test:a11y, K2, K4, K6 and the
+restore rehearsals on the final code (T18LS25).
 
 ## Next, in this order
 
-1. `git fetch origin main`, read the board. Do not merge main into the open step.
-2. A clean worktree at 343629aef6; `gunzip -c autobuild/wip/T18L/stack-on-343629aef6.patch.gz | git am --3way`; `git checkout --detach` the
-   commit "stack: T18LS20"; `pnpm install --offline --frozen-lockfile`; test databases new; nothing else heavy on the machine; then
-   `node autobuild/steps/t18l-checks.mjs verify T18LS08b=<c> T18LS14=<c> T18LS15=<c> T18LS18=<c> T18LS20=<c>` and
-   `node autobuild/steps/t18l-checks.mjs wait T18LS20 review for=14400` (about 95 minutes).
-3. Green: `helpers/review-gate.sh T18LS08b`, then for S14, S15, S18, S20 each `helpers/gate.sh <step>` and `helpers/review-gate.sh <step>`
-   (the review report of the step's commit, unchanged, plus the line `Verify: exit 0 in <n> s, run <id>`).
-4. BEFORE the review gate of T18LS20: `node autobuild/ab.mjs pause "main and repairs join"`. In the pause: `git am` of `for-the-pause.patch`,
-   main merged (independent review; the repaired `ab.mjs` is in main from 9a262aa7a4), `commit_trailer` of the plan set to the running session, `replan`, commit, `resume`, `next`. No `takeover`.
-5. T18LS21 (order 1214 lets steps of one track that change the same files share one whole run, on the last commit); T18LS25; T18LS26 (fill `TO FILL (T18LS25)`); close.
+1. `git fetch origin main`, read the board and the messages. The build stays paused for points 2 to 4.
+2. `git am autobuild/wip/T18L/for-the-pause.patch` (an independent review has read it).
+3. Merge main (the repaired `ab.mjs` is in it from 9a262aa7a4; conflicts on 30 December only in ARCHITECTURE, BUILD_REPORT, DECISIONS and FABLE_OWED;
+   keep OUR plan.json, state.json, SPEC.md, PLAN_REVIEW.md), renumber the migration as below, independent review, `beside` of the ledger folders.
+4. `commit_trailer` in `autobuild/plan.json` set to the running session, `node autobuild/ab.mjs replan`, commit, push, `node autobuild/ab.mjs resume`,
+   `node autobuild/ab.mjs next`. No `takeover`.
+5. T18LS21 from the patch; one whole run may prove T18LS21 with later steps (order 1214: on the last commit, each with its own review and
+   its own checks green). T18LS25; T18LS26 (fill `TO FILL (T18LS25)`); close.
 
 Before landing: `platform/4174_retained_kinds.sql` holds main's list of that moment plus `ledgeraccounts` (T15I adds `payments`, T16C
 `stockledger`), under a number above the highest in main and above T15I's 4175, which runs after 4174 and writes a list without
@@ -53,7 +54,7 @@ Before landing: `platform/4174_retained_kinds.sql` holds main's list of that mom
 
 What TUI15 has to build and the texts it needs (report of T18LS20); the case `apps/admin/test/upgrade-choices.test.ts` handed on; the
 points for T18A; K6: main's shell is 348 kB against 320 at our start, so `k6 compare` needs its ceiling line with the reason;
-`e2e/README.md` lacks finance@acme.test; the connections of point 2 above; `advertising.test.ts` line 261 (main's) can go red at
+`e2e/README.md` lacks finance@acme.test; the connections of run 2 above; `advertising.test.ts` line 261 (main's) can go red at
 the turn of a year; rows of `tools/checks/report.mjs` red from main; a leftover local database `erp_s15_scratch`.
 
 `beside` of T18LS21 with its links tests, on this stack and with the script of `for-the-pause.patch` (17:59 UTC): exit 0 in 290 s, typecheck, lint,
