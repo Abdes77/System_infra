@@ -231,9 +231,10 @@ export function PortalReach({
         onChange={(e) => {
           const next = e.target.value as Reach;
           setBegun(next === 'linked' || next === 'condition' ? next : null);
-          // One field to go through is no choice.
+          // One field to go through is no choice, and links the rule is left with stay.
           const [only, second] = links;
-          const fields = only && !second ? [only.id] : [];
+          const had = stored === 'linked' ? (rule?.via ?? []).map((entry) => entry.field) : [];
+          const fields = had.length === 0 && only && !second ? [only.id] : had;
           send(setReach(rules, typeId, action, next, fields));
         }}
       >

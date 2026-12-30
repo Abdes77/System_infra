@@ -107,7 +107,7 @@ export interface RefusalIssue {
 export type IssueText = (issue: RefusalIssue) => string | undefined;
 
 /** What is refused at the draft as at publishing, in the same words: who may hold a role. */
-const ROLE_ISSUES = ['portal_role_grant', 'audience_changed'];
+export const ROLE_ISSUES: readonly string[] = ['portal_role_grant', 'audience_changed'];
 /** The codes, and the messages of `exceeds_own_rights`, that `builder.publishIssue` has a text for. */
 const PUBLISH_ISSUES = ['invalid_formula', 'exceeds_own_rights', ...ROLE_ISSUES];
 const FIELD_REFUSALS = ['field_shown', 'field_returning', 'field_hidden'];

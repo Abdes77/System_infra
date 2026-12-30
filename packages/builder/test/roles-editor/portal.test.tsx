@@ -368,6 +368,26 @@ describe('what an action reaches', () => {
     expect(select(host, read).value).toBe('condition');
   });
 
+  it('a condition taken off a rule with links leaves them, also when "linked" is chosen then', async () => {
+    const when = { v: 1, root: { op: 'empty', arg: { field: EMPLOYER } } } as never;
+    const via = [{ field: EMPLOYER }, { field: FRIENDS }];
+    const source = await customers({ [CONTACT]: { read: { allow: true, when, via } } });
+    const host = await open(source, PORTAL, 'x_customer');
+    const read = 'Read: Contacts';
+    expect(select(host, read).value).toBe('condition');
+    const action = select(host, read).closest('[data-slot="role-action"]') as HTMLElement;
+    await click(action.querySelector('.rule-remove'));
+    await settle();
+    expect(bodyOf(source).rules[CONTACT]?.read).toEqual({ allow: true, via });
+    expect(select(host, read).value).toBe('condition');
+    await choose(host, read, 'linked');
+    expect(bodyOf(source).rules[CONTACT]?.read).toEqual({ allow: true, via });
+    expect(boxes(host, read)).toEqual([
+      ['Employer', true],
+      ['Friends', true],
+    ]);
+  });
+
   it('says where somebody without a record of their own reaches every record', async () => {
     const all = 'A portal user without a record of their own';
     const not = { v: 1, root: { op: 'not', arg: PORTAL_RECORD.root } } as never;
@@ -450,6 +470,20 @@ describe('what an action reaches', () => {
 });
 
 describe('a refusal at the draft', () => {
+  it('that stops publishing is said in words in the list of problems, with the name of the role', async () => {
+    const source = await customers({}, { grants: { customize: true } });
+    const load = source.load;
+    source.load = async () => ({
+      ...(await load()),
+      issues: [{ path: `objects.${CUSTOMER}`, code: 'portal_role_grant' }],
+    });
+    const host = await open(source, PORTAL, 'x_customer');
+    const lines = [...host.querySelectorAll('[data-slot="draft-issues"] li')];
+    expect(lines.map((l) => l.textContent)).toEqual([
+      'Customer: A role for customers cannot hold permissions of members.',
+    ]);
+  });
+
   const refuse = (source: ReturnType<typeof memorySource>, code: string) => {
     source.apply = async () => {
       const issues = [{ path: `objects.${SALES}`, code }];
