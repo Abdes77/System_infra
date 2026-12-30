@@ -2968,9 +2968,6 @@
     "billingTab": {
       "state": "State",
       "states": {
-        "trialing": "Trial",
-        "active": "No payment is overdue",
-        "past_due": "Overdue, in the grace period",
         "restricted": "Read-only",
         "trialEnded": "Trial ended, read-only",
         "shut": "Shut",
@@ -2978,7 +2975,10 @@
         "ended": "No subscription any more (ended {{date}})",
         "endedNoDate": "No subscription any more",
         "paidEnds": "Paid, ends on {{date}}",
-        "trialEnds": "Trial cancelled, ends on {{date}}"
+        "trialEnds": "Trial cancelled, ends on {{date}}",
+        "trialing": "Trial",
+        "active": "No payment is overdue",
+        "past_due": "Overdue, in the grace period"
       },
       "stage": "Stage",
       "stages": {
@@ -2995,6 +2995,9 @@
       "shutAt": "Shut date",
       "shutDays": "Shut after (days)",
       "shutUntil": "Fixed shut date",
+      "shutDaysInput": "Shut after (days)",
+      "daysHelp": "Leave empty to use the policy's number.",
+      "daysMove": "With the policy chosen this becomes {{days}}, unless {{now}} is this customer's own number.",
       "pastDueSince": "Overdue since",
       "daysLeft": "Days left",
       "graceDays": "Grace period (days)",
@@ -3015,10 +3018,6 @@
       "asPlan": "As the plan ({{name}})",
       "asPlanShort": "as the plan",
       "policiesFailed": "The billing policies could not be loaded.",
-      "graceDaysInput": "Grace period (days)",
-      "shutDaysInput": "Shut after (days)",
-      "daysHelp": "Leave empty to use the policy's number.",
-      "daysMove": "With the policy chosen this becomes {{days}}, unless {{now}} is this customer's own number.",
       "extendBy": "Days to add (negative to shorten)",
       "extendHelp": "Now read-only from {{from}}.",
       "extendTo": "Read-only from {{to}} instead of {{from}}.",
@@ -3040,6 +3039,7 @@
       "newEnd": "The new end is {{end}}.",
       "notLater": "The new end must be later than the present one.",
       "noNewEnd": "Type the days to add, or the new end.",
+      "graceDaysInput": "Grace period (days)",
       "failed": "The billing of this customer could not be loaded.",
       "delay": "A change reaches the workspace within 30 seconds.",
       "issue": {
@@ -3266,6 +3266,14 @@
       "experiments.limits": {
         "label": "Set limits for tests",
         "description": "Set what tests may do and how far they may go."
+      },
+      "automations.read": {
+        "label": "Read automations",
+        "description": "See what the platform does by itself, its versions, what happened to them and the switches."
+      },
+      "automations.manage": {
+        "label": "Manage automations",
+        "description": "Write a version, put an earlier one back, and switch automations to the version of the code."
       },
       "staff.manage": {
         "label": "Manage staff",
@@ -3571,104 +3579,6 @@
           "out_of_range": "Give 0 to 9,007,199,254,740,991."
         }
       }
-    },
-    "design": "Design",
-    "designPage": {
-      "title": "Design",
-      "intro": "The platform default is what every workspace shows unless it chooses its own. A change applies at once, without a reload.",
-      "failed": "The designs could not be loaded.",
-      "saveFailed": "The platform default was not changed. Try again.",
-      "default": "Platform default",
-      "makeDefault": "Set as platform default",
-      "mode": {
-        "light": "Light",
-        "dark": "Dark"
-      },
-      "layout": {
-        "sidebar": "Side menu",
-        "topbar": "Top bar"
-      },
-      "readOnly": "Changing the platform default needs the permission to manage the design."
-    },
-    "reopen": {
-      "kept": "Closed since {{when}}. It can be opened again until its data is deleted. That happens by itself, 30 days after the closing at the earliest.",
-      "deletionStarted": "Its deletion has begun, so it cannot be opened again. The deletion goes on by itself; if it failed, delete the tenant once more.",
-      "needsRight": "Nobody has paid for it, so opening it again needs a new end of its trial. Your role may not set one: ask somebody who may change billing.",
-      "open": "Open tenant again",
-      "title": "Open {{name}} again?",
-      "text": "Its members can use the workspace again, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. If it had a subscription at Stripe, a deletion that was tried may have cancelled it: look there, the Billing tab does not show it.",
-      "textOverdue": "Its members can use the workspace again as far as its overdue payment allows, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. If it had a subscription at Stripe, a deletion that was tried may have cancelled it: look there, the Billing tab does not show it.",
-      "until": "Trial runs until",
-      "untilHelp": "Nobody has paid for this workspace, so its trial needs a new end. After that it can only be read, and later it closes again. Your time zone: {{zone}}.",
-      "reason": "Reason",
-      "said": "The tenant is open again. This reaches its members within 30 seconds.",
-      "issue": {
-        "stale": "Someone else opened or closed this tenant meanwhile, so nothing was changed. Close this and look at its state.",
-        "deletion_started": "Nothing was changed: the deletion of this tenant has begun, so it cannot be opened again.",
-        "restore_open": "Nothing was changed: the data of this tenant is being restored. Try again when that is done.",
-        "not_future": "Choose a time in the future.",
-        "invalid_date": "This is not a date and time.",
-        "until": {
-          "required": "Nothing was changed: the trial of this tenant needs a new end. Load the page again.",
-          "not_allowed": "Nothing was changed: this tenant has no trial that ends. Load the page again."
-        },
-        "unchecked": "It could not be checked whether the tenant was opened. Close this and look at its state."
-      }
-    },
-    "limitNames": {
-      "seats": "Seats",
-      "aiRequests": "AI requests per day",
-      "rate_tenant": "Requests per minute, the whole workspace",
-      "rate_user": "Requests per minute per user",
-      "rate_key": "Requests per minute per API key",
-      "rate_portal": "Requests per minute per portal visitor",
-      "db_concurrent": "Database transactions at once",
-      "records_count": "Records",
-      "storage_bytes": "Stored file bytes",
-      "ai_tokens_month": "AI tokens per month",
-      "ai_conversationDays": "Days a chat conversation is kept",
-      "import_rows": "Rows in one import",
-      "datasources_calls_month": "Calls to outside systems per month",
-      "imports_schedules": "Scheduled imports",
-      "api_calls_month": "Calls by API key per month",
-      "api_keys_max": "API keys",
-      "webhooks_deliveries_month": "Calls of outgoing webhooks per month",
-      "webhooks_endpoints": "Endpoints of outgoing webhooks",
-      "limits_enforce": "Enforce limits (1 yes, 0 only count)",
-      "config_objects": "Configuration entries",
-      "config_rolesPerItem": "Roles in one access list",
-      "config_pageNodes": "Parts of one page",
-      "config_navDepth": "Levels of the navigation",
-      "roles_perUser": "Roles per user",
-      "workflows_runsPerMonth": "Workflow runs per month",
-      "workflows_callsPerMonth": "Connector calls of workflows per month",
-      "workflows_emailsPerDay": "Emails of workflows per day",
-      "workflows_active": "Workflows switched on",
-      "email_perDay": "Emails to outside addresses per day",
-      "email_domains_max": "Sending domains",
-      "email_external": "Mail to outside addresses (0 holds it)",
-      "org_unitsMax": "Organisation units",
-      "org_groupsMax": "Groups",
-      "org_unitsPerUser": "Organisation units per user",
-      "money_entities": "Legal entities",
-      "ai_overage": "Bill AI use beyond the allowance (1 yes, 0 no)",
-      "voice_seconds_month": "Seconds of speech per month",
-      "voice_user_day_seconds": "Seconds of speech per person and day",
-      "portal_users": "Portal users",
-      "portal_links": "Public links",
-      "portal_rolesPerUser": "Roles per portal user",
-      "intake_rows": "Rows of one import project",
-      "intake_projects": "Open import projects",
-      "intake_file_bytes": "Bytes of one import file",
-      "intake_staged_bytes": "Bytes of the staged data of one import project"
-    },
-    "limitZero": {
-      "noLimit": "No limit",
-      "default": "Default: {{value}}",
-      "platform": "The platform's own limit",
-      "helpNoLimit": "0 allows none. Without a value there is no limit.",
-      "helpDefault": "0 allows none. Without a value the default of {{value}} holds.",
-      "helpPlatform": "0 allows none. Without a value the platform's own limit holds."
     },
     "pageParts": {
       "notAllowed": "Your role may not see this page.",
@@ -3994,6 +3904,381 @@
         "duplicate": "This is there twice.",
         "currency": "Choose a currency that is allowed here.",
         "unrecognized_keys": "This has parts that are not known."
+      }
+    },
+    "design": "Design",
+    "designPage": {
+      "title": "Design",
+      "intro": "The platform default is what every workspace shows unless it chooses its own. A change applies at once, without a reload.",
+      "failed": "The designs could not be loaded.",
+      "saveFailed": "The platform default was not changed. Try again.",
+      "default": "Platform default",
+      "makeDefault": "Set as platform default",
+      "mode": {
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "layout": {
+        "sidebar": "Side menu",
+        "topbar": "Top bar"
+      },
+      "readOnly": "Changing the platform default needs the permission to manage the design."
+    },
+    "reopen": {
+      "kept": "Closed since {{when}}. It can be opened again until its data is deleted. That happens by itself, 30 days after the closing at the earliest.",
+      "deletionStarted": "Its deletion has begun, so it cannot be opened again. The deletion goes on by itself; if it failed, delete the tenant once more.",
+      "needsRight": "Nobody has paid for it, so opening it again needs a new end of its trial. Your role may not set one: ask somebody who may change billing.",
+      "open": "Open tenant again",
+      "title": "Open {{name}} again?",
+      "text": "Its members can use the workspace again, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. If it had a subscription at Stripe, a deletion that was tried may have cancelled it: look there, the Billing tab does not show it.",
+      "textOverdue": "Its members can use the workspace again as far as its overdue payment allows, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. If it had a subscription at Stripe, a deletion that was tried may have cancelled it: look there, the Billing tab does not show it.",
+      "until": "Trial runs until",
+      "untilHelp": "Nobody has paid for this workspace, so its trial needs a new end. After that it can only be read, and later it closes again. Your time zone: {{zone}}.",
+      "reason": "Reason",
+      "said": "The tenant is open again. This reaches its members within 30 seconds.",
+      "issue": {
+        "stale": "Someone else opened or closed this tenant meanwhile, so nothing was changed. Close this and look at its state.",
+        "deletion_started": "Nothing was changed: the deletion of this tenant has begun, so it cannot be opened again.",
+        "restore_open": "Nothing was changed: the data of this tenant is being restored. Try again when that is done.",
+        "not_future": "Choose a time in the future.",
+        "invalid_date": "This is not a date and time.",
+        "until": {
+          "required": "Nothing was changed: the trial of this tenant needs a new end. Load the page again.",
+          "not_allowed": "Nothing was changed: this tenant has no trial that ends. Load the page again."
+        },
+        "unchecked": "It could not be checked whether the tenant was opened. Close this and look at its state."
+      }
+    },
+    "limitNames": {
+      "seats": "Seats",
+      "aiRequests": "AI requests per day",
+      "rate_tenant": "Requests per minute, the whole workspace",
+      "rate_user": "Requests per minute per user",
+      "rate_key": "Requests per minute per API key",
+      "rate_portal": "Requests per minute per portal visitor",
+      "rate_links": "Requests per minute with public links, per network address",
+      "rate_linksTenant": "Requests per minute with public links, the whole workspace",
+      "rate_perLink": "Requests per minute per public link",
+      "db_concurrent": "Database transactions at once",
+      "records_count": "Records",
+      "storage_bytes": "Stored file bytes",
+      "ai_tokens_month": "AI tokens per month",
+      "ai_conversationDays": "Days a chat conversation is kept",
+      "import_rows": "Rows in one import",
+      "datasources_calls_month": "Calls to outside systems per month",
+      "imports_schedules": "Scheduled imports",
+      "api_calls_month": "Calls by API key per month",
+      "api_keys_max": "API keys",
+      "webhooks_deliveries_month": "Calls of outgoing webhooks per month",
+      "webhooks_endpoints": "Endpoints of outgoing webhooks",
+      "limits_enforce": "Enforce limits (1 yes, 0 only count)",
+      "config_objects": "Configuration entries",
+      "config_rolesPerItem": "Roles in one access list",
+      "config_pageNodes": "Parts of one page",
+      "config_navDepth": "Levels of the navigation",
+      "roles_perUser": "Roles per user",
+      "workflows_runsPerMonth": "Workflow runs per month",
+      "workflows_callsPerMonth": "Connector calls of workflows per month",
+      "workflows_emailsPerDay": "Emails of workflows per day",
+      "workflows_active": "Workflows switched on",
+      "email_perDay": "Emails to outside addresses per day",
+      "email_domains_max": "Sending domains",
+      "email_external": "Mail to outside addresses (0 holds it)",
+      "org_unitsMax": "Organisation units",
+      "org_groupsMax": "Groups",
+      "org_unitsPerUser": "Organisation units per user",
+      "money_entities": "Legal entities",
+      "ai_overage": "Bill AI use beyond the allowance (1 yes, 0 no)",
+      "voice_seconds_month": "Seconds of speech per month",
+      "voice_user_day_seconds": "Seconds of speech per person and day",
+      "portal_users": "Portal users",
+      "portal_links": "Public links",
+      "portal_rolesPerUser": "Roles per portal user",
+      "intake_rows": "Rows of one import project",
+      "intake_projects": "Open import projects",
+      "intake_file_bytes": "Bytes of one import file",
+      "intake_staged_bytes": "Bytes of the staged data of one import project"
+    },
+    "limitZero": {
+      "noLimit": "No limit",
+      "default": "Default: {{value}}",
+      "platform": "The platform's own limit",
+      "helpNoLimit": "0 allows none. Without a value there is no limit.",
+      "helpDefault": "0 allows none. Without a value the default of {{value}} holds.",
+      "helpPlatform": "0 allows none. Without a value the platform's own limit holds."
+    },
+    "automations": {
+      "nav": "Automations",
+      "title": "Automations",
+      "intro": "What the platform does by itself, which version each automation uses, and the switches that take it back to the version of the code.",
+      "loading": "Loading the automations",
+      "failed": "The automations could not be loaded.",
+      "empty": "No automation yet",
+      "emptyText": "An automation appears here once a build of the platform brings one.",
+      "list": "Automations",
+      "all": "All automations",
+      "allTarget": "all automations",
+      "forAllBase": "Switched for all automations: every run uses the version of the code.",
+      "forAllFreeze": "Switched for all automations: nothing new is tried.",
+      "switches": "Switches",
+      "switchesOf": "Switches of {{name}}",
+      "forAutomation": "For this automation",
+      "forTenant": "For one tenant",
+      "lastSwitched": "Last switched by {{who}}, {{at}}.",
+      "switch": {
+        "freeze": {
+          "name": "Nothing new is tried",
+          "help": "No new version is tried out in runs. The automation goes on working, and a release of the platform can still bring a new version of the code.",
+          "isOn": "Nothing new is tried: on.",
+          "isOff": "Nothing new is tried: off."
+        },
+        "base": {
+          "name": "Use the version of the code",
+          "help": "From the next run on, the version that is built into the platform does the work.",
+          "isOn": "Use the version of the code: on.",
+          "isOff": "Use the version of the code: off."
+        }
+      },
+      "confirmBase": {
+        "title": "Use the version of the code?",
+        "text": "From the next run on, {{target}} will use the version that is built into the platform. The stored versions are kept; switch this off to go back to the version in use.",
+        "confirm": "Use the version of the code"
+      },
+      "saved": "Saved for {{target}}, from the next run on. {{freeze}} {{base}}",
+      "unchanged": "Nothing was changed.",
+      "staleAll": "Someone else changed these switches just now, so yours was not saved. They now show what holds; switch again if it is still needed.",
+      "tenantTarget": "{{automation}} of {{tenant}}",
+      "wider": {
+        "all": "It is already on for all automations.",
+        "automation": "It is already on for this automation.",
+        "tenant": "It is already on for every automation of this tenant."
+      },
+      "drawer": {
+        "automation": "Switches of {{name}}",
+        "tenant": "Switches of one tenant"
+      },
+      "tenant": {
+        "title": "Switches of one tenant",
+        "search": "Tenant name",
+        "id": "Tenant id",
+        "show": "Show its switches",
+        "chosen": "Tenant: {{name}}",
+        "another": "Choose another tenant",
+        "automation": "Automation",
+        "results": "Tenants found",
+        "result": "{{name}} ({{subdomain}})",
+        "none": "No open tenant has this name.",
+        "more": "More tenants match. Type more of the name.",
+        "loading": "Looking for the tenant",
+        "searchFailed": "The tenants could not be searched. Type the name again.",
+        "failed": "The tenant could not be loaded. Try again.",
+        "notFound": "No open tenant has this id.",
+        "invalidId": "This is not a tenant id.",
+        "missing": "Choose a tenant first."
+      },
+      "column": {
+        "name": "Automation",
+        "inUse": "Version in use",
+        "previous": "Before",
+        "state": "How it stands",
+        "since": "In use since",
+        "lastEvent": "Last event"
+      },
+      "version": "Version {{number}}",
+      "noVersion": "None",
+      "origin": {
+        "code": "from the code",
+        "improver": "written by the improver",
+        "staff": "written by staff"
+      },
+      "state": {
+        "inUse": "In use",
+        "frozen": "Frozen",
+        "base": "On the code's version",
+        "unregistered": "Not registered yet"
+      },
+      "notInCode": "This build of the platform does not have it.",
+      "names": {
+        "knowledge_extract": {
+          "name": "Facts from websites",
+          "purpose": "Reads a page of a tenant's website and takes the facts out of it."
+        }
+      },
+      "event": {
+        "registered": "The version of the code came into use for the first time.",
+        "code_ready": "A new version of the code is ready.",
+        "code_moved": "The new version of the code came into use.",
+        "upgraded": "The version in use was carried over to the new format.",
+        "upgrade_failed": "The version in use could not be carried over.",
+        "written": "A version was written.",
+        "put_back": "An earlier version was put back.",
+        "switched": "A switch was changed.",
+        "switched_all": "A switch for all automations was changed.",
+        "switched_automation": "A switch of the automation was changed.",
+        "switched_tenant": "A switch of one tenant was changed.",
+        "other": "Event: {{event}}.",
+        "from": "Version {{number}} was left.",
+        "reason": "Reason: {{reason}}"
+      },
+      "eventCode": {
+        "upgrade_threw": "The carrying over failed.",
+        "no_upgrade": "There is no way to carry it over.",
+        "content_refused": "The carried content was refused.",
+        "version_returned": "The carried version had been returned."
+      },
+      "byItself": "by itself",
+      "someone": "a staff member",
+      "events": {
+        "title": "Last events",
+        "loading": "Loading the events",
+        "failed": "The events could not be loaded.",
+        "none": "Nothing happened yet",
+        "noneText": "What happens to an automation is listed here.",
+        "more": "Show more",
+        "time": "Time",
+        "automation": "Automation",
+        "version": "Version",
+        "what": "What happened",
+        "who": "Who"
+      },
+      "parts": {
+        "knowledge_extract": {
+          "look_for": {
+            "name": "What to look for",
+            "purpose": "The kinds of fact to look for, one per line."
+          },
+          "wording": {
+            "name": "How to word a fact",
+            "purpose": "How each fact is worded."
+          },
+          "tool_hint": {
+            "name": "Tool description",
+            "purpose": "The description of the tool that takes the facts."
+          }
+        }
+      },
+      "versionState": {
+        "written": "Written",
+        "checking": "Being checked",
+        "refused": "Refused",
+        "ready": "Ready",
+        "trial": "On trial",
+        "in_use": "In use",
+        "kept": "Used before",
+        "returned": "Sent back",
+        "no_better": "No better",
+        "undecided": "Undecided",
+        "waits_for_staff": "Waits for staff"
+      },
+      "detail": {
+        "title": "{{name}} · Version {{number}}",
+        "intro": "One version of this automation: its parts and what differs from the version in use.",
+        "loading": "Loading the version",
+        "failed": "The version could not be loaded.",
+        "notFound": "Version not found",
+        "notFoundText": "There is no such automation or version.",
+        "toList": "All automations",
+        "about": "About this version",
+        "inUse": "In use",
+        "setAside": "Set aside by staff",
+        "switched": "\"Use the version of the code\" is switched on: every run uses the version of the code, not the version in use.",
+        "origin": "Origin",
+        "state": "State",
+        "inUseSince": "In use since",
+        "writtenAt": "Written",
+        "writtenBy": "Written by",
+        "writtenFrom": "Written from",
+        "noParent": "No earlier version",
+        "parts": "Parts",
+        "noParts": "This version has no parts.",
+        "yes": "Yes",
+        "no": "No",
+        "emptyText": "Empty",
+        "emptyList": "An empty list"
+      },
+      "differ": {
+        "title": "Differences to the version in use",
+        "loading": "Comparing with the version in use",
+        "failed": "The differences could not be loaded.",
+        "none": "No difference",
+        "otherParts": "This version has other parts than today's",
+        "noneInUse": "No version is in use, so there is nothing to compare with.",
+        "before": "Before (version {{number}}, in use)",
+        "after": "After (version {{number}}, this one)"
+      },
+      "versionList": {
+        "title": "Versions",
+        "loading": "Loading the versions",
+        "failed": "The versions could not be loaded.",
+        "none": "No version yet",
+        "noneText": "Versions of this automation are listed here.",
+        "more": "Show more",
+        "number": "Version",
+        "origin": "Origin",
+        "state": "State",
+        "when": "Written"
+      },
+      "writing": {
+        "button": "Write a version",
+        "title": "Write a version from version {{number}}",
+        "count": "{{count}} of {{max}} characters",
+        "items": "{{count}} of {{max}} items",
+        "item": "{{name}}, item {{number}}",
+        "add": "Add an item to {{name}}",
+        "remove": "Remove item {{number}} of {{name}}",
+        "removeShort": "Remove",
+        "addShort": "Add an item",
+        "range": "From {{min}} to {{max}}, with at most {{decimals}} decimal places.",
+        "written": "Version {{number}} is written. It is not in use.",
+        "existed": "Version {{number}} already has these parts. Nothing new was written.",
+        "open": "Open version {{number}}"
+      },
+      "putting": {
+        "button": "Put this version back",
+        "title": "Put version {{number}} back?",
+        "text": "Version {{number}} takes the place of version {{from}}. It holds from the next run on.",
+        "textSwitched": "Version {{number}} takes the place of version {{from}}. Runs use it only when \"Use the version of the code\" is switched off.",
+        "textNone": "Version {{number}} comes into use. It holds from the next run on.",
+        "textNoneSwitched": "Version {{number}} comes into use. Runs use it only when \"Use the version of the code\" is switched off.",
+        "reason": "Reason, at least 3 characters",
+        "confirm": "Put it back",
+        "tooShort": "Give a reason of at least 3 characters.",
+        "againTitle": "This version was sent back. Put it back anyway?",
+        "againText": "Version {{number}} was sent back before.",
+        "sentBack": "What sent it back ({{at}}): {{what}}",
+        "eventLoading": "Looking for what sent it back",
+        "eventFailed": "What sent it back could not be loaded.",
+        "eventNone": "No event says what sent it back.",
+        "again": "Put it back anyway",
+        "done": "Version {{number}} is put back. It holds from the next run on.",
+        "doneSwitched": "Version {{number}} is put back. Runs use it only when \"Use the version of the code\" is switched off."
+      },
+      "issue": {
+        "not_an_object": "The content could not be read.",
+        "too_large": "All parts together are too long.",
+        "unknown_part": "This version has a part the automation does not know.",
+        "missing_part": "This part is missing.",
+        "wrong_kind": "This is not the right kind of value.",
+        "out_of_range": "This number is outside its range.",
+        "too_many_decimals": "This number has too many decimal places.",
+        "not_a_choice": "This is not one of the choices.",
+        "too_long": "This text is too long.",
+        "too_many_items": "This list has too many items.",
+        "link": "A link is not allowed here.",
+        "email": "An email address is not allowed here.",
+        "phone": "A phone number is not allowed here.",
+        "money": "An amount of money is not allowed here.",
+        "placeholder": "This placeholder is not allowed here.",
+        "tool_name": "This names a tool or category the automation does not have.",
+        "markup": "Markup is not allowed here.",
+        "invisible": "This holds invisible characters.",
+        "direction": "This holds characters that change the writing direction.",
+        "unknown_version": "The version it was written from no longer exists.",
+        "too_short": "This reason is too short.",
+        "already_in_use": "Nothing was changed: this version is in use already.",
+        "not_used_before": "Nothing was changed: this version was never in use.",
+        "needs_confirm": "This version was sent back before, so it has to be confirmed.",
+        "other_format": "This build of the platform cannot run this version."
       }
     }
   },
@@ -6106,6 +6391,9 @@
         "request": "Add a portal domain",
         "verify": "Verify a portal domain"
       },
+      "portalLinks": {
+        "list": "List public links"
+      },
       "portalSettings": {
         "get": "Show the portal settings",
         "set": "Change the portal settings"
@@ -6614,7 +6902,7 @@
       "channel_gone": "This channel was removed. Answer on another one.",
       "channel_disabled": "This channel is switched off. Ask an administrator.",
       "channel_paused": "This channel stayed paused too long. Ask an administrator, then send again.",
-      "channel_unverified": "This mailbox was not confirmed. Ask an administrator.",
+      "channel_unverified": "This mailbox is not verified. Ask an administrator.",
       "secrets_unavailable": "The channel could not sign in. Ask an administrator to connect it again.",
       "message_gone": "The message was deleted before it could be sent.",
       "empty": "The message has no text. Write one and send it.",
@@ -7732,6 +8020,1350 @@
       "failedCopy": "It is not certain that this was taken back. Mails not yet sent may still go out.",
       "more": "Show more",
       "moreFailed": "More could not be loaded."
+    }
+  },
+  "channels": {
+    "menu": {
+      "label": "Inbox settings",
+      "channels": "Channels",
+      "ai": "AI replies",
+      "knowledge": "Knowledge"
+    },
+    "intro": "Where your customers write to you: mailboxes, messaging accounts and the chat on your website.",
+    "loading": "Loading…",
+    "tryAgain": "Try again",
+    "trying": "Trying…",
+    "saving": "Saving…",
+    "readOnly": "This workspace is read-only, so nothing can be changed here.",
+    "general": "That did not work ({{code}}). Try again.",
+    "noAnswer": "The server did not answer. Check your connection and try again.",
+    "notKnown": "It is not known whether the change was made.",
+    "errors": {
+      "FORBIDDEN": "You may not do this.",
+      "NOT_FOUND": "This no longer exists, or you may not open it.",
+      "CONFLICT": "Someone else changed this in the meantime.",
+      "UNAUTHENTICATED": "You are signed out. Sign in again.",
+      "SIGNIN_REQUIRED": "Sign in again to do this.",
+      "REFRESH_REQUIRED": "A new version is ready. Reload the page.",
+      "TENANT_LOCKED": "This workspace is closed until the payment is made.",
+      "TENANT_READ_ONLY": "This workspace is read-only. Nothing was changed.",
+      "TENANT_MOVING": "This workspace is being moved. Try again in a few minutes.",
+      "SERVICE_UNAVAILABLE": "The service is briefly unavailable. Try again in a minute.",
+      "RATE_LIMITED": "Too many requests. Try again in a few seconds.",
+      "TENANT_BUSY": "This workspace is busy. Try again in a few seconds.",
+      "QUOTA_EXCEEDED": "This workspace has reached a usage limit.",
+      "NETWORK_NOT_ALLOWED": "This workspace cannot be used from your network.",
+      "inbox_channel_limit": "A workspace can have at most 20 channels. Remove one to add another.",
+      "invalid_name": "Enter a name of at most 100 characters, on one line.",
+      "invalid_external_id": "This is not valid here. For a mailbox, enter its full email address.",
+      "invalid_setting": "This setting is not valid.",
+      "host": "This server may not be used. Enter the public name of your mail provider’s server.",
+      "secrets_unavailable": "Passwords cannot be stored or read at the moment. Try again later.",
+      "unknown_secret": "This channel takes no such password.",
+      "inbox_route_taken": "Another workspace or channel already uses this account.",
+      "inbox_not_bound": "The inbox is not connected. Connect it first, then try again.",
+      "feature_off": "Your plan does not include this kind of channel.",
+      "rate_limited": "Too many tries. Try again later.",
+      "send_failed": "The verification message could not be sent. Send it again.",
+      "inbox_binding_stale": "The inbox no longer fits your conversations, messages or leads. Connect it again, then try again.",
+      "not_test_channel": "This is not a test channel.",
+      "channel_inactive": "This channel is paused or switched off, so it takes no messages.",
+      "inbox_connection_invalid": "The connection is missing, inactive or names another account.",
+      "inbox_account_unproven": "Meta does not confirm that this token belongs to this account. Check the ids and the token.",
+      "unknown_connector": "This kind of connection is not known.",
+      "connector_off": "Your plan does not include this kind of connection.",
+      "key_taken": "Another connection has the same key. Try again.",
+      "secret_too_long": "This token is too long.",
+      "duplicate": "This is in the list already.",
+      "unknown_variable": "Only the placeholders offered here can be used between double braces.",
+      "not_storable": "This text has a character that cannot be stored. Type it again.",
+      "currency": "Choose a currency from the list.",
+      "time_zone": "Choose a time zone from the list.",
+      "too_large": "All AI settings together are too long. Shorten a text or a list, then save again.",
+      "too_small": "This is too short or too low.",
+      "too_big": "This is too long or too high.",
+      "invalid_value": "Choose one of the options.",
+      "invalid_type": "This value is not valid here.",
+      "invalid_format": "This is not written the way it has to be.",
+      "unrecognized_keys": "These settings hold something the server does not know. Reload the page and try again.",
+      "close_before_open": "Closing must be later than opening.",
+      "overlap": "This period begins before the one above it ends.",
+      "invalid_date": "This is not a date.",
+      "date_missing": "Enter a date.",
+      "time_missing": "Enter a time.",
+      "amount_invalid": "Enter an amount as a number, with no more decimals than the currency has.",
+      "whole_number": "Enter a whole number.",
+      "knowledge_invalid_title": "A title needs 1 to 200 characters.",
+      "knowledge_invalid_content": "A fact needs 1 to 4,000 characters of text.",
+      "knowledge_invalid_category": "Choose one of the categories.",
+      "knowledge_invalid_position": "This place in the list was not accepted.",
+      "knowledge_invalid_flag": "Choose yes or no.",
+      "knowledge_item_limit": "The knowledge base holds its most active facts (500). Archive some first."
+    },
+    "conflict": {
+      "reading": "Someone else changed this in the meantime. Reading the current version…",
+      "read": "Someone else changed this in the meantime. What you typed is still here. Save again to replace their change.",
+      "failed": "Someone else changed this in the meantime, and the current version could not be read. What you typed is still here."
+    },
+    "secret": {
+      "stored": "Stored",
+      "replace": "Replace",
+      "replaceNamed": "Replace: {{secret}}",
+      "keep": "Keep the stored one",
+      "keepNamed": "Keep the stored one: {{secret}}"
+    },
+    "types": {
+      "inbox_conversation": "Conversation",
+      "inbox_message": "Message",
+      "lead": "Lead"
+    },
+    "fields": {
+      "inbox_conversation": {
+        "subject": "Subject",
+        "channel": "Channel",
+        "customer_name": "Customer name",
+        "customer_email": "Customer email",
+        "customer_phone": "Customer phone",
+        "status": "Status",
+        "assignee": "Assignee",
+        "last_message_at": "Last message at",
+        "last_message_preview": "Last message",
+        "lead": "Lead",
+        "ai_state": "AI replies"
+      },
+      "inbox_message": {
+        "conversation": "Conversation",
+        "direction": "Direction",
+        "author": "Author",
+        "author_user": "Author user",
+        "body": "Body",
+        "preview": "Preview",
+        "sent_at": "Sent at",
+        "kind": "Kind",
+        "email_subject": "Email subject",
+        "template_name": "Template",
+        "template_language": "Template language",
+        "template_params": "Template values",
+        "attachments": "Attachments"
+      },
+      "lead": {
+        "name": "Name",
+        "email": "Email",
+        "phone": "Phone",
+        "channels": "Channels",
+        "last_message_at": "Last message at",
+        "last_message_preview": "Last message",
+        "last_channel": "Last channel",
+        "assignee": "Assignee"
+      }
+    },
+    "readiness": {
+      "title": "Is the inbox ready?",
+      "ready": {
+        "state": "Ready",
+        "text": "The inbox is connected to your conversations, messages and leads. Messages from your channels arrive there."
+      },
+      "notConnected": {
+        "state": "Not connected",
+        "text": "The inbox is not connected to your conversations, messages and leads yet. Until it is, no channel can be added.",
+        "action": "Connect the inbox"
+      },
+      "stale": {
+        "state": "No longer fits",
+        "text": "Conversations, messages or leads were changed, and the inbox no longer fits them. Until it is connected again, it stores no messages.",
+        "action": "Connect again"
+      },
+      "connecting": "Connecting…",
+      "connected": "The inbox is connected.",
+      "check": "Check again",
+      "checking": "Checking…",
+      "checked": "Checked again.",
+      "blocked": "Connecting cannot solve this. Correct it in Customize, publish the change, then check again.",
+      "issue": {
+        "inbox_type_missing": {
+          "type": "The record type “{{type}}” is missing."
+        },
+        "inbox_field_missing": {
+          "field": "“{{type}}” has no field “{{field}}”."
+        },
+        "inbox_field_type": {
+          "field": "The field “{{field}}” of “{{type}}” has the wrong type."
+        },
+        "inbox_binding_stale": {
+          "type": "The record type “{{type}}” was removed or replaced.",
+          "field": "The field “{{field}}” of “{{type}}” was removed or changed."
+        },
+        "unknown": "Something the inbox needs does not fit: {{key}} ({{code}})."
+      }
+    },
+    "kinds": {
+      "email": {
+        "name": "Email",
+        "text": "A mailbox your customers write to."
+      },
+      "test": {
+        "name": "Test channel",
+        "text": "Write as a customer to try the inbox."
+      },
+      "whatsapp": {
+        "name": "WhatsApp",
+        "text": "A WhatsApp Business number."
+      },
+      "messenger": {
+        "name": "Messenger",
+        "text": "Messages to your Facebook Page."
+      },
+      "instagram": {
+        "name": "Instagram",
+        "text": "Direct messages to your Instagram account."
+      },
+      "widget": {
+        "name": "Website chat",
+        "text": "A chat window on your website."
+      }
+    },
+    "list": {
+      "title": "Your channels",
+      "empty": "No channels yet.",
+      "add": "Add a channel",
+      "chooseTitle": "Add a channel",
+      "chooseText": "Choose what your customers write to.",
+      "connectFirst": "Connect the inbox first, then you can add channels.",
+      "limit": "A workspace can have at most {{max}} channels. Remove one to add another.",
+      "name": "Name",
+      "kind": "Kind",
+      "stateHead": "State",
+      "lastOk": "Last good contact",
+      "never": "Never",
+      "ai": "AI replies",
+      "actionsHead": "Actions",
+      "notInPlan": "Not in your plan.",
+      "aiMode": {
+        "off": "Off",
+        "draft": "Writes drafts",
+        "auto": "Answers by itself"
+      },
+      "state": {
+        "active": "Active",
+        "paused": "Paused",
+        "error": "Error",
+        "disabled": "Switched off",
+        "unverified": "Not verified"
+      },
+      "actions": {
+        "edit": "Edit",
+        "pause": "Pause",
+        "resume": "Resume",
+        "off": "Switch off",
+        "test": "Test",
+        "remove": "Remove",
+        "console": "Open the console",
+        "token": "New token",
+        "templates": "Templates"
+      },
+      "working": {
+        "pause": "Pausing…",
+        "resume": "Resuming…",
+        "off": "Switching off…",
+        "test": "Testing…",
+        "remove": "Removing…"
+      },
+      "actionNamed": "{{action}}: {{name}}",
+      "done": {
+        "pause": "Paused.",
+        "resume": "Resumed.",
+        "off": "Switched off."
+      },
+      "removed": "“{{name}}” was removed.",
+      "removeTitle": "Remove “{{name}}”?",
+      "removeText": "The channel and its secrets are deleted. Its conversations and messages stay.",
+      "removeWidget": "The chat snippet on your website stops working.",
+      "conflictRead": "Someone else changed this channel in the meantime. The list was read again: check it, then try once more.",
+      "refused": {
+        "NOT_FOUND": "This channel no longer exists.",
+        "feature_off": "Your plan does not include this kind of channel.",
+        "rate_limited": "This channel was tested 10 times in the last hour. Try again later.",
+        "inbox_unverified": "This mailbox is not verified yet, so it cannot be paused, resumed or switched off.",
+        "inbox_connection_invalid": "The connection of this channel is missing, inactive or names another account. Check it under Connections.",
+        "secret_required": "A password of this channel has to be entered again."
+      },
+      "testPassed": "The test passed.",
+      "testFailed": "The test failed ({{code}}).",
+      "test": {
+        "auth_failed": "The test failed: the server refused the user name or password.",
+        "tls": "The test failed: no secure connection could be made.",
+        "timeout": "The test failed: the server did not answer in time.",
+        "connect_failed": "The test failed: the server could not be reached.",
+        "secrets_unavailable": "The test failed: the stored secrets cannot be read.",
+        "inbox_connection_invalid": "The test failed: the connection is missing, inactive or names another account.",
+        "inbox_account_unproven": "The test failed: the connection does not prove that this account is yours.",
+        "inbox_route_taken": "The test failed: another workspace already uses this account.",
+        "invalid_setting": "The test failed: a setting of this channel is not valid.",
+        "server_error": "The test failed: the server answered with an error."
+      },
+      "pastError": "Last error: {{problem}}",
+      "lastError": {
+        "auth_failed": "The server refused the user name or password.",
+        "tls": "No secure connection could be made.",
+        "timeout": "The server did not answer in time.",
+        "connect_failed": "The server could not be reached.",
+        "message_too_large": "A message was too large to read.",
+        "server_error": "The server answered with an error.",
+        "secrets_unavailable": "The stored secrets cannot be read.",
+        "secrets_invalid": "The stored passwords are not complete. Enter them again.",
+        "settings_invalid": "The mail server settings are not valid.",
+        "suppressed": "No verification message was sent: this address is on the list of addresses that get no mail.",
+        "send_failed": "The verification message could not be sent.",
+        "inbox_route_taken": "Another workspace already uses this account.",
+        "connection_revoked": "The provider took the access away. Connect the account again.",
+        "meta_policy_blocked": "Meta blocks messaging for this account.",
+        "imap": "Receiving mail: {{problem}}",
+        "smtp": "Sending mail: {{problem}}",
+        "mail_host": "The address of the mail server is not allowed ({{code}}).",
+        "host_dns_failed": "The name of the mail server could not be found.",
+        "host_tls": "No secure connection to the mail server could be made.",
+        "host_timeout": "The mail server did not answer in time.",
+        "host_connect_failed": "The mail server could not be reached.",
+        "unknown": "Something went wrong on this channel (code {{code}})."
+      }
+    },
+    "errorsAt": {
+      "settings_imap_host": {
+        "invalid_setting": "Enter a server name, such as mail.example.com."
+      },
+      "settings_smtp_host": {
+        "invalid_setting": "Enter a server name, such as mail.example.com."
+      },
+      "settings_imap_username": {
+        "invalid_setting": "Enter the user name, on one line."
+      },
+      "settings_smtp_username": {
+        "invalid_setting": "Enter the user name, on one line."
+      },
+      "settings_fromName": {
+        "invalid_setting": "Enter a sender name of at most 200 characters, on one line."
+      },
+      "externalId": {
+        "rate_limited": "The daily limit of verification messages is reached. Try again tomorrow."
+      },
+      "settings": {
+        "rate_limited": "The daily limit of verification messages is reached. Try again tomorrow."
+      },
+      "id": {
+        "rate_limited": "The daily limit of verification messages is reached. Try again tomorrow.",
+        "invalid": "The connection’s id was not accepted. Close this and start again."
+      },
+      "secrets_imapPassword": {
+        "secret_required": "Enter this password.",
+        "secret_invalid": "This password is empty or too long."
+      },
+      "secrets_smtpPassword": {
+        "secret_required": "Enter this password.",
+        "secret_invalid": "This password is empty or too long."
+      },
+      "secrets_secret": {
+        "secret_required": "The channel needs a new signing secret. Try again.",
+        "secret_invalid": "The signing secret was not accepted. Try again to send a new one."
+      },
+      "test_externalId": {
+        "invalid_external_id": "Enter a label of at most 200 characters, on one line.",
+        "inbox_route_taken": "This label is already in use. Choose another."
+      },
+      "from": {
+        "invalid_from": "Say who the message is from, in at most 200 characters."
+      },
+      "text": {
+        "invalid_text": "Enter a message of at most 20,000 characters."
+      },
+      "settings_phoneNumberId": {
+        "invalid_setting": "Enter the id: 1 to 30 digits."
+      },
+      "settings_businessAccountId": {
+        "invalid_setting": "Enter the id: 1 to 30 digits."
+      },
+      "settings_pageId": {
+        "invalid_setting": "Enter the id: 1 to 30 digits."
+      },
+      "settings_instagramAccountId": {
+        "invalid_setting": "Enter the id: 1 to 30 digits."
+      },
+      "meta_account": {
+        "invalid_external_id": "Enter the id: 1 to 30 digits.",
+        "invalid_setting": "Enter the id: 1 to 30 digits."
+      },
+      "meta_business": {
+        "inbox_route_taken": "Another workspace already uses this WhatsApp Business account."
+      },
+      "secrets_accessToken": {
+        "secret_required": "Enter the access token.",
+        "secret_invalid": "This token is empty or has a line break.",
+        "secret_too_long": "This token is longer than 4,096 characters.",
+        "unknown_secret": "This connection takes no such token."
+      },
+      "secrets_pageAccessToken": {
+        "secret_required": "Enter the access token.",
+        "secret_invalid": "This token is empty or has a line break.",
+        "secret_too_long": "This token is longer than 4,096 characters.",
+        "unknown_secret": "This connection takes no such token."
+      },
+      "name": {
+        "invalid": "Enter a name of at most 100 characters, on one line."
+      },
+      "key": {
+        "invalid": "The connection’s key was not accepted. Try again."
+      },
+      "channelId": {
+        "rate_limited": "The templates were asked for 10 times in the last hour. Try again later."
+      },
+      "settings_allowedOrigins": {
+        "invalid_setting": "A site was not accepted. Give at most 10 sites, each an address that starts with https:// and has no path."
+      },
+      "settings_greeting": {
+        "invalid_setting": "Enter a greeting of at most 500 characters, or leave it empty."
+      },
+      "website_site": {
+        "http": "Only sites that start with https:// can have the chat.",
+        "wildcard": "A site with * is not possible. Add each address on its own.",
+        "path": "This is the path of a page. Enter the address of the site, such as https://www.example.com.",
+        "address": "This is not the address of a site. Enter one such as https://www.example.com.",
+        "long": "This address is longer than 300 characters.",
+        "duplicate": "This site is in the list already.",
+        "full": "A chat can have at most 10 sites. Remove one to add another."
+      },
+      "aiMode": {
+        "feature_off": "Your plan does not include AI replies."
+      },
+      "feature": {
+        "feature_off": "Your plan does not include the knowledge base."
+      },
+      "settings_persona_botName": {
+        "too_small": "Enter a name.",
+        "too_big": "Enter a name of at most 40 characters."
+      },
+      "settings_persona_roleTitle": {
+        "too_small": "Enter a role.",
+        "too_big": "Enter a role of at most 60 characters."
+      },
+      "settings_persona_description": {
+        "too_small": "Enter a description.",
+        "too_big": "Enter a description of at most 1,200 characters."
+      },
+      "settings_persona_aiDisclosureWording": {
+        "too_small": "Enter a sentence.",
+        "too_big": "Enter a sentence of at most 300 characters."
+      },
+      "settings_persona_aiQuestionAnswer": {
+        "too_small": "Enter an answer.",
+        "too_big": "Enter an answer of at most 400 characters."
+      },
+      "settings_hours_afterHoursMessage": {
+        "too_small": "Enter a message.",
+        "too_big": "Enter a message of at most 500 characters."
+      },
+      "settings_conversation_replyWaitSeconds": {
+        "too_small": "Enter 0 or more.",
+        "too_big": "Enter at most 900."
+      },
+      "settings_conversation_maxWaitSeconds": {
+        "too_small": "Enter 5 or more.",
+        "too_big": "Enter at most 1,800."
+      },
+      "settings_conversation_maxBotReplies": {
+        "too_small": "Enter 5 or more.",
+        "too_big": "Enter at most 200."
+      },
+      "settings_conversation_historyMessages": {
+        "too_small": "Enter 10 or more.",
+        "too_big": "Enter at most 30."
+      },
+      "settings_handoff_stuckAfterTurns": {
+        "too_small": "Enter 1 or more.",
+        "too_big": "Enter at most 6."
+      },
+      "settings_handoff_calmAttempts": {
+        "too_small": "Enter 0 or more.",
+        "too_big": "Enter at most 3."
+      },
+      "settings_handoff_autoReleaseMinutes": {
+        "too_small": "Enter at least 5 minutes.",
+        "too_big": "Enter at most 7 days."
+      },
+      "settings_handoff_message": {
+        "too_small": "Enter what the AI tells the customer.",
+        "too_big": "Enter at most 500 characters."
+      },
+      "settings_handoff_afterHoursMessage": {
+        "too_small": "Enter what the AI tells the customer.",
+        "too_big": "Enter at most 500 characters."
+      },
+      "settings_guardrails_forbiddenTopics": {
+        "too_small": "Enter a topic.",
+        "too_big": "At most 40 topics, each up to 120 characters."
+      },
+      "settings_guardrails_allowedLinkDomains": {
+        "too_small": "Enter a domain.",
+        "too_big": "At most 40 domains, each up to 253 characters.",
+        "invalid_format": "Enter a domain such as example.com, without https:// or a path."
+      },
+      "settings_optOut_stopWords": {
+        "too_small": "Keep at least one word.",
+        "too_big": "At most 40 words, each up to 40 characters."
+      },
+      "settings_optOut_startWords": {
+        "too_small": "Keep at least one word.",
+        "too_big": "At most 40 words, each up to 40 characters."
+      },
+      "settings_guardrails_extraRules": {
+        "too_big": "Enter at most 1,500 characters."
+      }
+    },
+    "mailbox": {
+      "addTitle": "Add a mailbox",
+      "editTitle": "Edit mailbox",
+      "description": "The mail your customers send to this address arrives in the inbox.",
+      "add": "Add",
+      "save": "Save",
+      "name": "Name",
+      "address": "Email address",
+      "addressFixed": "The address cannot be changed: another address is another channel.",
+      "fromName": "Sender name",
+      "fromNameHelp": "Shown to customers beside the address.",
+      "receiving": "Receiving (IMAP)",
+      "sending": "Sending (SMTP)",
+      "imapHost": "IMAP server",
+      "imapPort": "IMAP port",
+      "imapPortHelp": "Fixed: the encrypted port.",
+      "imapUser": "IMAP user name",
+      "imapPassword": "IMAP password",
+      "smtpHost": "SMTP server",
+      "smtpPort": "SMTP port",
+      "port": {
+        "p465": "465 (TLS)",
+        "p587": "587 (STARTTLS)"
+      },
+      "smtpUser": "SMTP user name",
+      "smtpPassword": "SMTP password",
+      "passwordAgain": "The server changed, so its password is needed again.",
+      "newProof": "After saving, this mailbox has to be verified again: until then no mail is read from it.",
+      "proven": "Verified: the address is yours.",
+      "unproven": "Not verified yet. The mailbox counts as yours once it holds the message we send to its address.",
+      "check": "Check now",
+      "send": "Send again",
+      "checking": "Checking…",
+      "answer": {
+        "verified": "Verified: the address is yours. The mailbox is read from now on.",
+        "sent": "A message was sent to the address. Check again in a minute.",
+        "pending": "The message is not in the mailbox yet. Check again in a few minutes.",
+        "taken": "The message arrived, but another workspace already holds this address.",
+        "suppressed": "No message was sent: this address refused our mail before."
+      }
+    },
+    "test": {
+      "form": {
+        "addTitle": "Add a test channel",
+        "editTitle": "Edit test channel",
+        "description": "Write to your company as a customer would, without a mail or messaging account.",
+        "add": "Add",
+        "save": "Save",
+        "done": "Done",
+        "name": "Name",
+        "label": "Label",
+        "labelHelp": "A free account name for this channel, such as demo. No two test channels share one.",
+        "labelFixed": "The label cannot be changed: another label is another channel.",
+        "secret": "Signing secret",
+        "copySecret": "Copy the signing secret",
+        "secretOnce": "Copy it now. It cannot be shown again: it is gone when you close this.",
+        "renew": "New secret",
+        "renewing": "Making a new secret…",
+        "renewHelp": "The old secret stops working at once."
+      },
+      "console": {
+        "title": "Console: {{name}}",
+        "leads": "These messages are real ones: they create real leads in this workspace.",
+        "formName": "Write as a customer",
+        "from": "From",
+        "fromHelp": "Any name or address the customer might use.",
+        "text": "Message",
+        "send": "Send",
+        "sending": "Sending…",
+        "resume": "Resume the channel",
+        "sent": "Your message was taken.",
+        "resumed": "The channel is active again. Send your message.",
+        "waiting": "Your message was taken. Waiting for it to arrive…",
+        "late": "Your message was taken, but it is not here yet. It may still be on its way, or your role may not read it.",
+        "lookAgain": "Look again",
+        "noRights": "Your role may not read leads or messages, so the conversation cannot be shown here.",
+        "notConnected": "The inbox is not connected, so no conversation can be shown.",
+        "conversation": "Conversation",
+        "empty": "No messages yet. What you send appears here.",
+        "who": {
+          "customer": "Customer",
+          "team": "Team",
+          "assistant": "AI",
+          "system": "System",
+          "other": "Unknown"
+        }
+      }
+    },
+    "meta": {
+      "addTitle": {
+        "whatsapp": "Add a WhatsApp number",
+        "messenger": "Add a Facebook Page",
+        "instagram": "Add an Instagram account"
+      },
+      "editTitle": "Edit the channel",
+      "editDescription": "Change the name of this channel.",
+      "description": "Enter the ids and the access token from Meta.",
+      "add": "Add",
+      "save": "Save",
+      "name": "Name",
+      "connection": "Connection",
+      "newConnection": "A new connection",
+      "phoneNumberId": "Phone number id",
+      "businessAccountId": "WhatsApp Business account id",
+      "pageId": "Facebook Page id",
+      "instagramAccountId": "Instagram account id",
+      "idInUse": "A channel of this connection uses this id, so it cannot be changed here.",
+      "replace": {
+        "title": "Replace what is stored?",
+        "both": "The Facebook Page id and the Instagram account id of the connection “{{name}}” are replaced by what you typed, for every channel that uses this connection. They stay replaced even if the Instagram account is refused afterwards.",
+        "pageId": "The Facebook Page id of the connection “{{name}}” is replaced by what you typed, for every channel that uses this connection. It stays replaced even if the Instagram account is refused afterwards.",
+        "instagramAccountId": "The Instagram account id of the connection “{{name}}” is replaced by what you typed, for every channel that uses this connection. It stays replaced even if the Instagram account is refused afterwards.",
+        "confirm": "Replace and add"
+      },
+      "optionalInstagram": "Only if an Instagram account is linked to this Page.",
+      "accessToken": "Access token",
+      "pageAccessToken": "Page access token",
+      "tokenKept": "The token is saved with the connection. Type one only to replace it.",
+      "accountFixed": "The account cannot be changed: another account is another channel.",
+      "kept": "The connection “{{name}}” is saved, but the channel is not added yet. Correct what is marked and press “Add” again, or cancel to remove a connection made here.",
+      "maybeKept": "The connection “{{name}}” may be saved, but the channel is not added. Press “Add” again, or cancel to remove it.",
+      "left": "A connection named “{{name}}” is left on the Connections page. Remove it there.",
+      "unavailable": "Not available: your plan does not include connections.",
+      "token": {
+        "title": "New token: {{name}}",
+        "text": "The new token replaces the stored one.",
+        "textPage": "The new token replaces the stored one, for every channel of this connection.",
+        "save": "Save the token",
+        "saved": "The new token is saved.",
+        "gone": "The connection of this channel no longer exists."
+      }
+    },
+    "templates": {
+      "title": "Templates: {{name}}",
+      "description": "Message templates as Meta knows them. They are written and approved in Meta’s WhatsApp Manager.",
+      "sync": "Sync now",
+      "syncing": "Asked for…",
+      "said": {
+        "asked": "The templates were asked for. This can take a moment.",
+        "updated": "The templates were read again.",
+        "unchanged": "Nothing changed yet. If this goes on, press “Test” on the channel, which checks the token again."
+      },
+      "empty": "No templates yet; they are written in Meta’s WhatsApp Manager.",
+      "name": "Name",
+      "language": "Language",
+      "categoryHead": "Category",
+      "statusHead": "Status",
+      "textHead": "Text",
+      "status": {
+        "draft": "Draft",
+        "pending": "Waiting for approval",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "paused": "Paused",
+        "disabled": "Switched off by Meta"
+      },
+      "category": {
+        "MARKETING": "Marketing",
+        "UTILITY": "Utility",
+        "AUTHENTICATION": "Sign-in codes"
+      },
+      "reason": "Meta’s reason: {{reason}}",
+      "buttons": "Buttons: {{labels}}",
+      "more": "Show all",
+      "less": "Show less",
+      "moreNamed": "Show all: {{name}}",
+      "lessNamed": "Show less: {{name}}"
+    },
+    "website": {
+      "addTitle": "Add a website chat",
+      "editTitle": "Edit website chat",
+      "madeTitle": "Your website chat",
+      "description": "A chat window on your own website. What visitors write arrives in the inbox.",
+      "add": "Add",
+      "save": "Save",
+      "done": "Done",
+      "added": "The chat is added. Copy the line below into your website to show it there.",
+      "name": "Name",
+      "nameHelp": "For your team only. Visitors do not see it.",
+      "sites": "Allowed sites",
+      "sitesHelp": "The chat answers only on these sites, at most {{max}}. Paste the address of any page of your website.",
+      "sitePlaceholder": "https://www.example.com",
+      "noSites": "No site is allowed yet, so the chat answers nowhere.",
+      "site": {
+        "add": "Add site",
+        "remove": "Remove",
+        "removeNamed": "Remove: {{site}}",
+        "same": "{{site}} was added.",
+        "address": "Added as {{site}}.",
+        "page": "Added as {{site}}. A site is allowed as a whole, so the rest of the address was left out.",
+        "removed": "{{site}} was removed.",
+        "refused": "This site was not accepted. Remove it.",
+        "twin": "With and without www. are two different sites. If your visitors use both, add the other one too.",
+        "addTwin": "Also allow {{site}}"
+      },
+      "greeting": "Greeting",
+      "greetingHelp": "The first thing a visitor reads. Leave it empty for the standard greeting. {{used}} of {{max}} characters.",
+      "snippet": {
+        "title": "The line for your website",
+        "text": "Copy this line into every page that should show the chat, just before the end of the page (</body>).",
+        "name": "Title of the chat window",
+        "color": "Colour",
+        "notStored": "Title and colour are part of the line only and are not stored here. To change them later, copy the new line into your website.",
+        "copy": "Copy the line for your website"
+      },
+      "help": {
+        "title": "If the chat does not connect",
+        "notActive": "This chat is paused or switched off, so it does not answer.",
+        "sites": "The chat answers only on these sites:",
+        "notTwin": "Not allowed: {{site}}",
+        "policy": "If your website has a content security policy, it must allow this address under script-src and connect-src:",
+        "files": "If visitors are to send files, the policy must also allow the address of our file store under connect-src. Without it a file could not be sent. Ask support for that address."
+      },
+      "renew": {
+        "button": "End all running chats and renew the secret",
+        "working": "Ending all chats…",
+        "help": "Use this when someone may have got into a chat that is not theirs. The line on your website stays the same.",
+        "askTitle": "End all running chats?",
+        "askBody": "Every visitor who is chatting now has to start a new chat. What was written stays in your inbox, and the line on your website stays the same.",
+        "confirm": "End all chats",
+        "done": "All running chats were ended and the secret was renewed. The line on your website stays the same."
+      }
+    },
+    "ai": {
+      "intro": "Whether an AI answers your customers, on which channels, and how it presents itself.",
+      "tabs": {
+        "onOff": "On and off",
+        "manner": "Manner",
+        "business": "Your business",
+        "hours": "Opening hours",
+        "limits": "Limits",
+        "handoff": "Hand-over",
+        "more": "More"
+      },
+      "issues_one": "{{count}} problem",
+      "issues_other": "{{count}} problems",
+      "state": {
+        "clean": "No unsaved changes.",
+        "unsaved": "You have unsaved changes.",
+        "saved": "Saved.",
+        "discarded": "Your changes were discarded.",
+        "unsure": "It is not known whether your last changes were saved."
+      },
+      "discard": "Discard",
+      "unreadable": "The stored settings could not be read, so AI replies are off. What you see here are the default settings. Saving replaces what is stored.",
+      "replace": {
+        "title": "Replace what is stored?",
+        "text": "The stored AI settings could not be read, so this page cannot show them. If you save, everything stored is replaced by what this page shows: your texts, prices, hours and limits too. This cannot be undone.",
+        "cancel": "Do not save",
+        "confirm": "Replace everything"
+      },
+      "conflict": "Someone else changed these settings in the meantime. What you changed is still here and is marked; everything else shows the current settings. Save again to store your changes.",
+      "kept": {
+        "yours": "Your change, not saved yet.",
+        "both": "Someone else changed this too. Saving replaces their change with yours."
+      },
+      "lost": {
+        "reading": "Checking whether your changes were saved…",
+        "unknown": "The settings could not be read, so it is not known whether your changes were saved.",
+        "notStored": "The settings were read again: your changes were not saved.",
+        "changed": "The settings were read again: others are stored than this page knew. What you changed is still here; everything else shows what is stored. Save again to store your changes."
+      },
+      "leave": {
+        "title": "Leave without saving?",
+        "text": "Your changes to the AI settings are not saved. If you leave this page, they are lost.",
+        "stay": "Stay on this page",
+        "leave": "Leave without saving",
+        "unsure": "It is not known whether your last changes to the AI settings were saved. If you leave this page, look at it again later."
+      },
+      "enabled": {
+        "label": "Use AI replies",
+        "help": "This is the main switch for all channels. It changes when you press “Save”.",
+        "rule": "While it is off, the AI does nothing: a channel set to “Answers by itself” sends nothing either."
+      },
+      "channels": {
+        "title": "Channels",
+        "help": "Choose what the AI does on each channel. A choice here is saved at once, without “Save”.",
+        "modeOf": "What the AI does on {{name}}",
+        "saved": "Saved."
+      },
+      "modes": {
+        "off": "The AI does nothing on this channel.",
+        "draft": "The AI prepares a draft for your team. Nothing is sent until someone on your team approves it.",
+        "draftMeetings": "A draft may name free times for a meeting, but the AI books and cancels nothing.",
+        "auto": "The AI answers by itself, without anyone looking at the answer first.",
+        "autoMeetings": "Once scheduling is set up, it may also offer, book and cancel meetings."
+      },
+      "forWhom": {
+        "title": "For whom the AI acts",
+        "forged": "A message whose sender the receiving mail server calls forged gets no automatic answer and no draft. Your team is notified, and the AI goes on in that conversation once a member of your team has answered.",
+        "certain": "The AI looks up, offers, books or cancels meetings only when it is certain who is writing: the customer record belongs to that one person alone, and no waiting message is marked as forged. When it is not certain, it leaves the meeting to your team and still answers, except where the sender is called forged.",
+        "email": "An email address is no proof of who is writing: anybody can put another person’s address into a mail. Only the check that the provider of your mailbox makes of each mail counts, and not every provider passes it on in a way we can trust. Without it, the AI leaves meetings asked for by email to your team.",
+        "visitor": "A visitor of your website chat who only typed an email address or a phone number is not taken for the person it belongs to."
+      },
+      "manner": {
+        "botName": {
+          "label": "Name",
+          "help": "What the AI calls itself. At most 40 characters."
+        },
+        "roleTitle": {
+          "label": "Role",
+          "help": "What the AI says it is in your business. At most 60 characters."
+        },
+        "description": {
+          "label": "Character",
+          "help": "What it is like and how it writes. At most 1,200 characters."
+        },
+        "speaksAs": {
+          "label": "Speaks as",
+          "team_member": {
+            "label": "One person on the team",
+            "help": "It says “I” for itself and “we” for the business."
+          },
+          "business": {
+            "label": "The business",
+            "help": "It says “we”."
+          }
+        },
+        "aiDisclosure": {
+          "label": "Says that it is an AI",
+          "upfront": {
+            "label": "At the start",
+            "help": "Its first message in a conversation has the sentence below."
+          },
+          "when_asked": {
+            "label": "When asked",
+            "help": "It does not bring it up, but tells the truth when a customer asks."
+          }
+        },
+        "aiDisclosureWording": {
+          "label": "Sentence at the start",
+          "help": "Used word for word when it says so at the start. At most 300 characters."
+        },
+        "aiQuestionAnswer": {
+          "label": "Answer to “Am I talking to a person?”",
+          "help": "The AI answers along these lines. At most 400 characters."
+        }
+      },
+      "variables": {
+        "bot_name": "Insert the AI’s name",
+        "business_name": "Insert the business name",
+        "insertNamed": "{{variable}}: {{field}}"
+      }
+    },
+    "business": {
+      "name": {
+        "label": "Business name",
+        "help": "The name the AI speaks for. At most 100 characters."
+      },
+      "description": {
+        "label": "What you do",
+        "help": "What the business does and where, in your own words. At most 1,200 characters."
+      },
+      "languages": {
+        "label": "Languages",
+        "help": "The languages your business works in. Between 1 and 10.",
+        "pick": "Choose a language",
+        "add": "Add language",
+        "remove": "Remove {{language}}",
+        "last": "At least one language stays.",
+        "full": "10 languages is the most."
+      },
+      "timeZone": {
+        "label": "Time zone",
+        "help": "Your opening hours are read in this time zone."
+      },
+      "trade": {
+        "label": "Trade",
+        "help": "It chooses the general knowledge of your kind of work that the AI has. With no trade or one not in the list, it has general knowledge.",
+        "helpPublished": "It chooses the general knowledge of your kind of work that the AI has: what is published for your trade, else what is built in for the trades of the list. With no trade or one that has neither, it has general knowledge.",
+        "none": "No particular trade",
+        "roofing": "Roofing",
+        "hvac": "Heating and cooling",
+        "plumbing": "Plumbing",
+        "electrical": "Electrical work",
+        "remodeling": "Remodeling",
+        "other": "Another trade",
+        "name": "Name of your trade"
+      },
+      "priceNorms": {
+        "label": "Let the AI quote the trade’s typical price ranges",
+        "builtIn": "The built-in knowledge of a trade holds no prices, so this switch has no effect today. Your choice is kept.",
+        "published": "Where the published knowledge of your trade has typical price ranges, the AI may quote them as general figures, not as your prices."
+      },
+      "prices": {
+        "title": "Your prices",
+        "help": "Prices the AI may quote, at most 50.",
+        "empty": "No prices yet.",
+        "row": "Price {{n}}",
+        "label": "What it is for",
+        "amount": "Amount",
+        "currency": "Currency",
+        "add": "Add price",
+        "remove": "Remove",
+        "removeNamed": "Remove price {{n}}",
+        "full": "50 prices is the most."
+      }
+    },
+    "hours": {
+      "zone": "Times are in {{zone}}.",
+      "changeZone": "Change the time zone",
+      "week": "Your week",
+      "overnight": "A period cannot run past midnight. End the day at 23:59 and begin the next day at 00:00.",
+      "closed": "Closed",
+      "closedAllDay": "Closed all day",
+      "nth": {
+        "0": "first",
+        "1": "second",
+        "2": "third",
+        "3": "fourth"
+      },
+      "open": "{{day}}, {{nth}} period, opens",
+      "close": "{{day}}, {{nth}} period, closes",
+      "removePeriod": "Remove {{day}}, {{nth}} period",
+      "addPeriod": "Add opening hours",
+      "addPeriodTo": "Add opening hours: {{day}}",
+      "fullDay": "4 periods is the most.",
+      "copy": "Copy to the other weekdays",
+      "copyFrom": "Copy to the other weekdays: {{day}}",
+      "copied": "{{day}} was copied to the other weekdays, Monday to Friday.",
+      "federal": {
+        "label": "Closed on US federal holidays",
+        "help": "A holiday you list below counts instead on its date."
+      },
+      "holidays": "Holidays and special days",
+      "holidaysHelp": "On these dates the hours here count instead of your week. With no hours the day is closed. At most 120.",
+      "holiday": "Holiday {{n}}",
+      "date": "Date",
+      "name": "Name",
+      "remove": "Remove",
+      "removeHoliday": "Remove holiday {{n}}",
+      "addHoliday": "Add holiday",
+      "fullHolidays": "120 holidays is the most.",
+      "noHolidays": "No holidays to come.",
+      "past_one": "{{count}} past holiday",
+      "past_other": "{{count}} past holidays",
+      "mode": {
+        "label": "While you are closed",
+        "normal": {
+          "label": "Answer as usual",
+          "help": "The customer gets an answer as at any other time."
+        },
+        "set_expectations": {
+          "label": "Answer and say when you reply",
+          "help": "The customer gets an answer and is told that your team responds when you open."
+        },
+        "take_message": {
+          "label": "Take a message",
+          "help": "The customer is asked for the essentials and told that your team picks it up when you open."
+        },
+        "auto_reply": {
+          "label": "Send your message only",
+          "help": "The customer gets your message below, once each time you are closed, and nothing else."
+        },
+        "silent": {
+          "label": "Stay silent",
+          "help": "The customer gets no answer while you are closed."
+        }
+      },
+      "message": {
+        "label": "Your after-hours message",
+        "help": "At most 500 characters."
+      }
+    },
+    "limits": {
+      "unknownAnswer": {
+        "label": "When the AI does not know the answer",
+        "team_will_confirm": {
+          "label": "Say the team will confirm",
+          "help": "The customer is told that your team will confirm it, and the conversation goes on."
+        },
+        "offer_handoff": {
+          "label": "Offer a person",
+          "help": "The customer is told the AI does not have that information and is offered a person."
+        }
+      },
+      "forbiddenTopics": {
+        "label": "Topics the AI leaves alone",
+        "help": "The customer gets no opinion or advice on these. At most 40, each up to 120 characters.",
+        "add": "Add a topic"
+      },
+      "competitors": {
+        "label": "When a customer mentions another business",
+        "no_comment": {
+          "label": "No comment",
+          "help": "The customer hears only about what your business offers."
+        },
+        "differentiators_only": {
+          "label": "Say what sets you apart",
+          "help": "The customer may hear what makes your business different, never a bad word about anyone."
+        }
+      },
+      "diyAdvice": {
+        "label": "Do-it-yourself tips",
+        "none": {
+          "label": "None",
+          "help": "The customer gets no tips, only help from your team. Safety instructions in an emergency are always given."
+        },
+        "safe_first_steps": {
+          "label": "Safe first steps",
+          "help": "The customer may get safe first steps while waiting, such as shutting off the water. Never gas, electrical or roof work."
+        }
+      },
+      "allowedLinkDomains": {
+        "label": "Websites the AI may link to",
+        "help": "The customer gets no other link: it is removed before sending. Enter a domain such as example.com. At most 40.",
+        "add": "Add a domain"
+      },
+      "claimsNeedKnowledge": {
+        "label": "Licenses, insurance, warranties and guarantees",
+        "knowledge_only": {
+          "label": "Only what it has been told",
+          "help": "The customer hears only what the AI has been told; your team confirms the rest."
+        },
+        "never_discuss": {
+          "label": "Never discuss them",
+          "help": "The customer is told that your team answers these questions."
+        }
+      },
+      "knows": {
+        "withKnowledge": "The AI is given the facts of your knowledge page and answers from them, but never a fact marked “Only for your team”, and none while the workspace lets nothing go to the AI.",
+        "without": "Your plan has no knowledge page: about your business the AI has only your description, opening hours and prices.",
+        "link": "Open the knowledge page"
+      },
+      "extraRules": {
+        "label": "Your own rules",
+        "help": "The AI follows these when it writes to a customer, below its safety rules. At most 1,500 characters."
+      },
+      "list": {
+        "empty": "Nothing in the list yet.",
+        "add": "Add",
+        "remove": "Remove {{item}}",
+        "last": "At least one stays.",
+        "full": "{{max}} is the most."
+      }
+    },
+    "handoff": {
+      "triggers": {
+        "label": "The AI hands a conversation to a person when",
+        "customer_asks_for_person": "The customer asks for a person.",
+        "angry_customer": "The customer is angry and stays angry.",
+        "complaint_about_past_work": "The customer complains about earlier work.",
+        "legal_threat": "The customer mentions a lawyer, a lawsuit or a regulator.",
+        "billing_dispute": "The customer disputes a charge.",
+        "bot_is_stuck": "The AI cannot make progress.",
+        "high_value_job": "The job is worth the amount below or more. With no amount, this does nothing.",
+        "none": "With none ticked, the AI hands over for none of these reasons: your team takes a conversation over by hand. The AI still hands over in an emergency and where its other rules require it, such as the most replies on the “More” tab."
+      },
+      "personRequest": {
+        "label": "When a customer asks for a person",
+        "immediately": {
+          "label": "Hand over at once",
+          "help": "The customer reaches your team without further questions."
+        },
+        "after_contact_details": {
+          "label": "Ask for contact details first",
+          "help": "The customer is asked once for name, number and subject, then handed over even without an answer."
+        }
+      },
+      "stuckAfterTurns": {
+        "label": "Replies without progress before the AI counts as stuck",
+        "help": "The customer is passed to a person after this many replies that lead nowhere, if “cannot make progress” is ticked. From 1 to 6."
+      },
+      "calmAttempts": {
+        "label": "Replies to calm an angry customer",
+        "help": "The customer is handed over if still angry after this many, if the angry customer is ticked. From 0 to 3; 0 hands over at once."
+      },
+      "highValue": {
+        "label": "A job of high value",
+        "help": "A customer with a job worth this or more reaches your team, if it is ticked above. Leave the amount empty for none.",
+        "amount": "Amount",
+        "currency": "Currency"
+      },
+      "message": {
+        "label": "What the AI tells the customer at a hand-over",
+        "help": "The customer gets this in the AI’s own words while you are open; it is not sent word for word. From 1 to 500 characters."
+      },
+      "afterHoursMessage": {
+        "label": "What it tells the customer while you are closed",
+        "help": "The customer gets this in the AI’s own words outside your opening hours. From 1 to 500 characters."
+      },
+      "meeting": "A hand-over keeps an upcoming meeting the AI booked in view: the message to the customer names it, or else your team’s notification does.",
+      "autoRelease": {
+        "label": "How long the AI stays quiet after your team steps in",
+        "help": "After someone on your team writes to a customer or takes a conversation over, the customer hears nothing from the AI for this long. From 5 minutes to 7 days, or never answering again until someone releases the conversation. After a hand-over by the AI itself, it always waits for that release.",
+        "amount": "How long",
+        "unit": "Unit",
+        "minutes": "Minutes",
+        "hours": "Hours",
+        "days": "Days",
+        "never": "Until released"
+      },
+      "providerInboxTakeover": {
+        "label": "A reply from another inbox counts too",
+        "help": "When your team answers a customer in the provider’s own inbox, such as Meta’s, the AI stays quiet as well, where the provider reports it."
+      }
+    },
+    "more": {
+      "replyWaitSeconds": {
+        "label": "Seconds to wait for more messages",
+        "help": "A customer who writes several messages gets one answer to all of them. From 0 to 900."
+      },
+      "maxWaitSeconds": {
+        "label": "Longest wait in seconds",
+        "help": "A customer who keeps writing gets an answer after this long at the latest. From 5 to 1,800."
+      },
+      "typingIndicator": {
+        "label": "Show that the AI is typing",
+        "help": "The customer sees that an answer is coming, on channels that can show it."
+      },
+      "markAsRead": {
+        "label": "Mark messages as read",
+        "help": "The customer sees that the message has been read, on channels that can show it."
+      },
+      "maxBotReplies": {
+        "label": "Most replies in one conversation",
+        "help": "A customer who reaches this many answers is handed to a person. From 5 to 200."
+      },
+      "historyMessages": {
+        "label": "Earlier messages the AI reads",
+        "help": "The customer need not repeat what is among this many latest messages. From 10 to 30."
+      },
+      "offTopic": {
+        "label": "Off-topic questions",
+        "redirect": {
+          "label": "Steer back",
+          "help": "The customer gets one friendly sentence and is led back to the job."
+        },
+        "brief_answer_then_redirect": {
+          "label": "Answer briefly, then steer back",
+          "help": "The customer gets a short answer to harmless small talk first."
+        }
+      },
+      "spam": {
+        "label": "Spam and scams",
+        "no_reply": {
+          "label": "No answer",
+          "help": "The sender gets nothing and the AI stops replying."
+        },
+        "one_polite_reply": {
+          "label": "One polite answer",
+          "help": "The sender gets one reply, then the AI stops."
+        }
+      },
+      "existingCustomerRequests": {
+        "label": "A current customer asks about something the AI cannot see",
+        "take_message": {
+          "label": "Take a message",
+          "help": "The customer is told that your team will get back."
+        },
+        "handoff": {
+          "label": "Hand over",
+          "help": "The customer is passed to a person."
+        }
+      },
+      "otherLanguage": {
+        "label": "A language your business does not work in",
+        "reply_in_english": {
+          "label": "Reply in English",
+          "help": "The customer is told once that the AI can help in English."
+        },
+        "handoff": {
+          "label": "Hand over",
+          "help": "The customer is passed to a person."
+        }
+      },
+      "profanity": {
+        "label": "Abuse aimed at the AI",
+        "stay_calm": {
+          "label": "Stay calm",
+          "help": "The customer is still offered help."
+        },
+        "warn_then_end": {
+          "label": "Warn, then end",
+          "help": "The customer is asked once to be civil; after a second time the conversation ends."
+        }
+      },
+      "optOut": {
+        "title": "Stopping and starting",
+        "stop": "A message that is a stop word silences the AI for whoever sends it, on the channel they wrote from. Your team’s own messages still reach them.",
+        "start": "A start word brings the AI back. By email it does so only when the check by the provider of your mailbox shows who sent it, which not every provider passes on; otherwise the AI stays silent and your team answers."
+      },
+      "stopWords": {
+        "label": "Stop words",
+        "help": "A customer who sends one of these hears no more from the AI. From 1 to 40 words.",
+        "add": "Add a stop word"
+      },
+      "startWords": {
+        "label": "Start words",
+        "help": "A customer who sends one of these after stopping gets answers again. From 1 to 40 words.",
+        "add": "Add a start word"
+      }
+    },
+    "knowledge": {
+      "intro": "What the AI knows about your company, by category.",
+      "always": "With AI replies on, the AI always has the pinned facts and the facts about {{basics}}, at most {{max}} of them, pinned ones first. Every other fact it looks up when a customer’s question matches it. Pinning a fact means the AI always has it.",
+      "overAlways": "{{total}} facts are pinned or in a basic category. The AI always has only {{max}} of them; the rest are only looked up.",
+      "notGiven": "The AI that answers customers never gets a fact marked “Only for your team”. It gets no fact at all while the workspace lets nothing go to the AI.",
+      "basic": "The AI always has these.",
+      "lookedUp": "The AI looks these up when a question matches. A pinned one it always has.",
+      "add": "Add a fact",
+      "empty": "No facts yet. Add what the AI should know.",
+      "noneHere": "Nothing here yet.",
+      "category": {
+        "services": "Services",
+        "service_area": "Service area",
+        "hours": "Opening hours",
+        "licenses": "Licences",
+        "warranties": "Warranties",
+        "financing": "Financing",
+        "team": "Team",
+        "brands": "Brands",
+        "reviews": "Reviews",
+        "differentiators": "What sets you apart",
+        "pricing": "Prices",
+        "policies": "Policies",
+        "faq": "Common questions",
+        "other": "Other"
+      },
+      "origin": {
+        "manual": "Written by hand",
+        "website": "From your website",
+        "import": "Imported",
+        "file": "From a file",
+        "public": "From public sources",
+        "answer": "From your answers"
+      },
+      "edited": "Edited by a person",
+      "pinned": "Pinned",
+      "internal": "Only for your team",
+      "up": "Up",
+      "down": "Down",
+      "edit": "Edit",
+      "pin": "Pin",
+      "unpin": "Unpin",
+      "archive": "Archive",
+      "restore": "Restore",
+      "named": {
+        "up": "Move {{title}} up",
+        "down": "Move {{title}} down",
+        "edit": "Edit {{title}}",
+        "pin": "Pin {{title}}",
+        "archive": "Archive {{title}}",
+        "restore": "Restore {{title}}",
+        "unpin": "Unpin {{title}}"
+      },
+      "pinnedSaid": "{{title}} is pinned.",
+      "unpinnedSaid": "{{title}} is no longer pinned.",
+      "archivedSaid": "{{title}} is archived.",
+      "restoredSaid": "{{title}} is restored.",
+      "addedSaid": "The fact is added.",
+      "savedSaid": "The fact is saved.",
+      "movedSaid": "{{title}} is now {{place}} of {{total}} in {{category}}.",
+      "moveStopped": "Moving {{title}} did not finish. {{reason}} The list was read again.",
+      "moveUnknown": "It is not known whether {{title}} was moved. {{reason}} The list could not be read again.",
+      "moveFailed": "Moving {{title}} did not finish. {{reason}} The list could not be read again.",
+      "conflictRead": "Someone else changed this fact in the meantime. The list was read again; try once more.",
+      "archivedTitle": "Archived facts",
+      "showArchived": "Show archived facts ({{total}})",
+      "hideArchived": "Hide archived facts ({{total}})",
+      "mark": {
+        "title": "Move {{title}}?",
+        "move": "Move",
+        "text_one": "This move changes {{count}} fact read from your website. It counts as edited by a person, so the next reading of the website leaves it alone.",
+        "text_other": "This move changes {{count}} facts read from your website. They count as edited by a person, so the next reading of the website leaves them alone."
+      },
+      "form": {
+        "addTitle": "Add a fact",
+        "editTitle": "Edit the fact",
+        "help": "The AI may tell customers what you write here.",
+        "internalHelp": "Only your team may know this fact: the AI that answers customers does not get it.",
+        "websiteHelp": "Saving marks this fact as edited by a person, so the next reading of the website leaves it alone.",
+        "category": "Category",
+        "title": "Title",
+        "content": "Fact",
+        "pinned": "Pinned",
+        "pinnedHelp": "The AI always has this fact",
+        "add": "Add",
+        "save": "Save"
+      }
+    },
+    "website_source": {
+      "title": "Your website",
+      "none": "Give the address of your company’s website and have it read. Facts found there are added below.",
+      "address": "Website address",
+      "help": "For example www.example.com. Only public websites can be read, one per workspace, at most 3 times a day.",
+      "add": "Add and read the site",
+      "stateLabel": "State",
+      "state": {
+        "idle": "Not read yet",
+        "queued": "Waiting to be read",
+        "crawling": "Being read",
+        "ready": "Read",
+        "failed": "The reading failed"
+      },
+      "lastRun": "Last reading finished",
+      "never": "None yet",
+      "pages_one": "{{count}} page read",
+      "pages_other": "{{count}} pages read",
+      "noPages": "No page was read. The site may refuse to be read, or it has no pages with text.",
+      "aiOff": "The website was read, but no facts were made from it: the workspace lets nothing go to the AI.",
+      "failure": {
+        "knowledge_crawl_failed": "The reading broke off before it was done. Try reading the site again.",
+        "robots_unavailable": "The site did not give its rules for automated readers (robots.txt), so it was not read. Try again later.",
+        "knowledge_url_refused": "This address cannot be read. Only public websites can.",
+        "timeout": "The site took too long to answer.",
+        "connect_failed": "The site could not be reached.",
+        "dns_failed": "No site was found under this name. Check the spelling of the address.",
+        "tls": "A secure connection to the site could not be made. Check the site’s certificate.",
+        "response_too_large": "The site’s answer was too large to read.",
+        "address_not_public": "This address does not lead to a public website.",
+        "host_not_allowed": "The site pointed to a name that may not be read.",
+        "host_blocked": "This site may not be read.",
+        "self_host": "This address belongs to this service itself, so it cannot be read.",
+        "unknown": "The site could not be read ({{code}})."
+      },
+      "refused": {
+        "knowledge_url_refused": "This address cannot be read. Give the address of a public website, at most 300 characters.",
+        "knowledge_one_source": "A website was added already. Remove it to add another.",
+        "knowledge_crawl_limit": "This site was asked to be read 3 times today already. Try again tomorrow.",
+        "feature_off": "Your plan does not include reading your website."
+      },
+      "readNow": "Read the site now",
+      "stillReading": "The site is still being read.",
+      "stalled": "The reading seems to have stopped. You can have the site read again.",
+      "unread": "It is not known whether that went through. Read the list again first.",
+      "remove": "Remove the website",
+      "removedSaid": "The website is removed.",
+      "confirm": {
+        "title": "Remove the website?",
+        "text": "The pages read from the site are deleted and the facts read from it are archived. Facts a person edited stay.",
+        "remove": "Remove"
+      }
+    },
+    "question": {
+      "title": "Try a question",
+      "help": "Ask what a customer might ask, in at most {{max}} characters, and see which facts the AI would find.",
+      "label": "A customer’s question",
+      "ask": "Ask",
+      "asking": "Looking…",
+      "empty": "Type a question first.",
+      "long": "A question can have at most {{max}} characters. Shorten it.",
+      "found_one": "{{count}} fact found.",
+      "found_other": "{{count}} facts found.",
+      "nothing": "No fact matches this question. Pinned and basic facts are still given to the AI.",
+      "factsTitle": "Facts found for this question",
+      "always": "With AI replies on, pinned and basic facts are always given to the AI as well, at most {{max}} of them. Everything else the AI looks up in the same way this field does, except that this field also finds the facts marked “Only for your team”, which the AI that answers customers never gets."
     }
   }
 }
