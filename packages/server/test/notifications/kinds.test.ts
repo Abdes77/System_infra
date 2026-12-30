@@ -105,6 +105,25 @@ describe('the kinds', () => {
     expect(notificationText(`${key}.body`)).toMatch(body);
   });
 
+  it.each(['intake.finished', 'intake.failed'])(
+    'defines %s for the inbox only, with four texts that hold no value and fit an undo too',
+    (key) => {
+      const kind = getKind(key);
+      expect(kind).toMatchObject({
+        key,
+        feature: 'intake.core',
+        defaults: { inbox: true, email: 'off', push: false },
+        titleKey: `${key}.title`,
+        bodyKey: `${key}.body`,
+      });
+      expect(kind?.authorText).toBeFalsy();
+      for (const suffix of ['title', 'title.noRecord', 'body', 'label']) {
+        expect(notificationText(`${key}.${suffix}`), suffix).not.toMatch(/[{}]/);
+      }
+      expect(notificationText(`${key}.body`)).toMatch(/or taking them back/);
+    },
+  );
+
   it('claims of no share more than is known about its mails', () => {
     const text = (key: string) => notificationText(`screens.share.${key}`);
     // `not_sent` also counts a mail that may be out (`unconfirmed`), so no text says of every

@@ -3,6 +3,7 @@
 //
 //   startPreview  the checks, then the run and the event of its job, in one commit
 //   readPreview   the newest preview that ended well, with at most `EXAMPLES` examples
+//   runsShown     any run as a procedure answers it: its counts with the rights of now
 //
 // An example is made when it is asked for, from the staged row, with `judgeRows` of the preview and the
 // store and policy of the person who asks, now: the outcome the run wrote only chooses the rows. A field
@@ -22,6 +23,7 @@ import { defaultEntity } from '@erp/records/entities';
 import type { MemberAccess } from '../context.ts';
 import { quotaLimit, RECORDS_COUNT, usageNow, usedOf } from '../limits/quota.ts';
 import type { TenantContext } from '../middleware/context.ts';
+import { policyOf } from '../procedures/csv-import.ts';
 import { checkPlan, needsOf } from './plan.ts';
 import { type JudgedRow, judgeRows, type PreviewRow, type RowJudge, rowJudge } from './preview.ts';
 import { prepareRow, rowContext } from './rows.ts';
@@ -29,14 +31,17 @@ import {
   change,
   IntakeConflictError,
   type IntakeProject,
+  type IntakeRun,
   ownPlan,
   ownProject,
   ownProjectForUpdate,
   ownRun,
   PREVIEW_JOB,
   type RunCounts,
+  type RunView,
   refusePlanChange,
   runChanged,
+  runView,
   startIntakeRun,
 } from './store.ts';
 import { targetsFor } from './targets.ts';
@@ -111,17 +116,92 @@ function showsOf(plan: IntakePlan | null, targets: readonly TargetType[]): Shows
   return (source, fieldKey) => shown.get(source)?.has(fieldKey) === true;
 }
 
-/** The counts of the tables without the fields the person cannot see. */
-const shownObjects = (objects: RunCounts['objects'], shows: Shows): RunCounts['objects'] =>
-  Object.fromEntries(
-    Object.entries(objects).map(([source, { clears = {}, ...counts }]) => [
+/** The counts without the fields the person cannot see: neither named nor set to 0. */
+const shownCounts = (counts: RunCounts, shows: Shows): RunCounts => ({
+  ...counts,
+  objects: Object.fromEntries(
+    Object.entries(counts.objects).map(([source, { clears, ...table }]) => [
       source,
       {
-        ...counts,
-        clears: Object.fromEntries(Object.entries(clears).filter(([key]) => shows(source, key))),
+        ...table,
+        ...(clears && {
+          clears: Object.fromEntries(Object.entries(clears).filter(([key]) => shows(source, key))),
+        }),
       },
     ]),
+  ),
+  totals: counts.totals.filter(({ object, fieldKey }) => shows(object, fieldKey)),
+});
+
+/** The tables of the plan whose records the person may read now. */
+function readableIn(plan: IntakePlan | null, { schema, policy }: TenantContext): Set<string> {
+  const readable = new Set(
+    schema.types.flatMap(({ id, key }) => (policyOf(policy, id)?.read.allow ? [key] : [])),
   );
+  return new Set(
+    (plan?.objects ?? []).flatMap(({ source, target }) =>
+      'typeKey' in target && readable.has(target.typeKey) ? [source] : [],
+    ),
+  );
+}
+
+/**
+ * The plan each of `runs` was made by: a load keeps its own; of a preview it is the project's while
+ * that is still the version it judged. A run that is not in the answer has none any more.
+ */
+async function plansOf(
+  { db }: TenantContext,
+  projectId: string,
+  runs: readonly IntakeRun[],
+): Promise<Map<string, IntakePlan>> {
+  const found = await db.read((tx) =>
+    tx.query<{ id: string; plan: IntakePlan }>(
+      `select r.id::text as id, case when r.kind = 'preview' then p.plan else r.plan end as plan
+         from tenant.intake_runs r
+         join tenant.intake_projects p on p.tenant_id = r.tenant_id and p.id = r.project_id
+        where r.tenant_id = $1::uuid and r.project_id = $2::uuid and r.id = any($3::uuid[])
+          and case when r.kind = 'preview' then r.plan_version = p.version and p.plan is not null
+                   else r.plan is not null end`,
+      [tx.tenantId, projectId, runs.map(({ id }) => id)],
+    ),
+  );
+  return new Map(found.map(({ id, plan }) => [id, plan]));
+}
+
+/** Whether the counts name a field of a record type. */
+const namesFields = ({ counts: { objects, totals } }: IntakeRun): boolean =>
+  totals.length > 0 || Object.values(objects).some(({ clears }) => clears !== undefined);
+
+/**
+ * Runs of a project of the caller as every procedure answers them. What a run may say is decided with
+ * the rights of now, whatever they were when it ran: a field or a type hidden since is left out of
+ * `totals` and `clears`, and the sum read back from records (`written`) is null for a type the person
+ * may still fill but no more read. Of a run whose plan is gone nobody can tell which fields its keys
+ * mean, so it names none.
+ */
+export async function runsShown(
+  t: TenantContext,
+  projectId: string,
+  runs: readonly IntakeRun[],
+): Promise<RunView[]> {
+  const naming = runs.filter(namesFields);
+  if (naming.length === 0) return runs.map(runView);
+  const plans = await plansOf(t, projectId, naming);
+  const targets = targetsFor(t);
+  return runs.map((run) => {
+    const plan = plans.get(run.id) ?? null;
+    const counts = shownCounts(run.counts, showsOf(plan, targets));
+    const readable = readableIn(plan, t);
+    const totals = counts.totals.map((total) =>
+      readable.has(total.object) ? total : { ...total, written: null },
+    );
+    return runView({ ...run, counts: { ...counts, totals } });
+  });
+}
+
+/** `runsShown` for one run. */
+export const runShown = async (t: TenantContext, run: IntakeRun): Promise<RunView> =>
+  (await runsShown(t, run.projectId, [run]))[0] as RunView;
 
 /** The amounts the plan stores in a currency it fixes, where that is not `usual`. */
 const foreignIn = (plan: IntakePlan | null, usual: string, shows: Shows) =>
@@ -153,9 +233,9 @@ export interface PreviewExample
 
 /** Where a page ended: the number of the table and of the row. */
 const POSITION = /^(\d{1,9})\.(\d{1,9})$/;
-const cursorOf = (table: number, row: number): string =>
+export const cursorOf = (table: number, row: number): string =>
   Buffer.from(`${table}.${row}`, 'latin1').toString('base64url');
-function positionOf(cursor: string | undefined): [table: number, row: number] {
+export function positionOf(cursor: string | undefined): [table: number, row: number] {
   if (cursor === undefined) return [0, 0];
   const [, table, row] = POSITION.exec(Buffer.from(cursor, 'base64url').toString('latin1')) ?? [];
   if (table === undefined || row === undefined) {
@@ -312,8 +392,9 @@ export async function readPreview(
   const { project, plan } = await ownPlan(t.db, t.user.id, projectId);
   positionOf(asked.cursor);
   const newest = await t.db.read((tx) => newestPreview(tx, project.id));
-  const { counts } = await ownRun(t.db, t.user.id, project.id, newest.id);
+  const run = await ownRun(t.db, t.user.id, project.id, newest.id);
   const shows = showsOf(plan, targetsFor(t));
+  const counts = shownCounts(run.counts, shows);
 
   const none = { examples: [] as PreviewExample[], nextCursor: null as string | null };
   let { isCurrent } = newest;
@@ -341,8 +422,8 @@ export async function readPreview(
     runId: newest.id,
     planVersion: newest.planVersion,
     outdated: !isCurrent,
-    counts: { objects: shownObjects(counts.objects, shows) },
-    totals: counts.totals.filter(({ object, fieldKey }) => shows(object, fieldKey)),
+    counts: { objects: counts.objects },
+    totals: counts.totals,
     quota: {
       create,
       used: usedOf(usage, RECORDS_COUNT),

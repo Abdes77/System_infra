@@ -565,7 +565,7 @@ function newOptionsOf(value: IntakeValue | undefined): string[] {
 /** The most fields of money a table's sums are made of. */
 const MONEY_FIELDS_MAX = 10;
 /** The first fields of the workspace the plan fills with money. */
-const moneyOf = ({ fields }: PlanObject): string[] => {
+export const moneyOf = ({ fields }: PlanObject): string[] => {
   const keys = fields.flatMap(({ to, transform }) =>
     transform.kind === 'money' && 'fieldKey' in to ? [to.fieldKey] : [],
   );
