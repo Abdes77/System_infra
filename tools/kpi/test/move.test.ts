@@ -79,10 +79,8 @@ describe('the command line', () => {
 
 describe('KDB5: rows and writes', () => {
   const ledger = (writes: Write[], found: ReturnType<typeof read>[]) => judgeLedger(writes, found);
-  const good = () => ledger([write('a', 1, 'one'), write('r', null, 'no')], [
-    read('a', 1, 'one'),
-    read('r', null),
-  ]);
+  const good = () =>
+    ledger([write('a', 1, 'one'), write('r', null, 'no')], [read('a', 1, 'one'), read('r', null)]);
   const reading = (over = {}) =>
     kdb5Reading({
       records: 1_000,
@@ -109,7 +107,9 @@ describe('KDB5: rows and writes', () => {
   });
 
   it('misses for a row of a tenant that stays', () => {
-    const r = reading({ stayed: { near: [table('tenant.x', 40)], far: [table('tenant.x', 41, 1)] } });
+    const r = reading({
+      stayed: { near: [table('tenant.x', 40)], far: [table('tenant.x', 41, 1)] },
+    });
     expect(r).toMatchObject({ pass: false, value: { differing: 0, neighbours: 1 } });
     expect(r.detail).toContain('far: tenant.x 1');
   });
@@ -139,7 +139,14 @@ describe('KDB5: rows and writes', () => {
     const there = ledger(writes, [read('a', 2, 'no')]);
     expect(there).toMatchObject({ lost: 0, refusedThere: 1 });
     expect(there.problems).toEqual([
-      { kind: 'refusedThere', tenant: 'big', id: 'a', op: 'records.update', version: null, found: 2 },
+      {
+        kind: 'refusedThere',
+        tenant: 'big',
+        id: 'a',
+        op: 'records.update',
+        version: null,
+        found: 2,
+      },
     ]);
     expect(reading({ ledger: there })).toMatchObject({ pass: false, value: { wrong: 1 } });
   });
@@ -175,7 +182,9 @@ describe('KDB6: the window', () => {
     expect(reading(20_000, 61)).toMatchObject({ pass: false, value: 61 });
     // Judged as measured, not as it is shown.
     expect(reading(20_000, 60.04)).toMatchObject({ pass: false, value: 60 });
-    expect(reading(20_000, 61).detail).toMatch(new RegExp(`^20000 records, ${START}; read-only for 61`));
+    expect(reading(20_000, 61).detail).toMatch(
+      new RegExp(`^20000 records, ${START}; read-only for 61`),
+    );
   });
 
   it('misses when the window copied a swept table again, not another one', () => {
@@ -295,7 +304,11 @@ describe('the lines of the engine', () => {
   });
 
   it('takes the last window, and says when a part was not seen', () => {
-    const event = (name: string, at: number, detail = {}) => ({ event: `db.move_${name}`, at, detail });
+    const event = (name: string, at: number, detail = {}) => ({
+      event: `db.move_${name}`,
+      at,
+      detail,
+    });
     const events = [
       event('copying', 1_000),
       event('table', 5_000),
@@ -359,12 +372,20 @@ describe('what the load keeps', () => {
     await seen.call('records.create', { typeId: 't', values: { n: 'a' } });
     await seen.call('records.update', { typeId: 't', id: 'made', values: { n: 'b' } });
     await seen.call('records.list', { typeId: 't' });
-    await expect(seen.call('records.update', { typeId: 't', id: 'made', values: {} })).rejects.toThrow(
-      'no answer',
-    );
+    await expect(
+      seen.call('records.update', { typeId: 't', id: 'made', values: {} }),
+    ).rejects.toThrow('no answer');
     expect(asked[0]).toMatchObject({ id: 'made' });
     expect(ledger).toMatchObject([
-      { tenant: 'big', id: 'made', version: 1, outcome: 'stored', values: { n: 'a' }, at: 1, end: 2 },
+      {
+        tenant: 'big',
+        id: 'made',
+        version: 1,
+        outcome: 'stored',
+        values: { n: 'a' },
+        at: 1,
+        end: 2,
+      },
       { id: 'made', version: null, outcome: 'refused', values: { n: 'b' } },
       { id: 'made', version: null, outcome: 'unknown' },
     ]);
@@ -396,8 +417,11 @@ describe('what is compared', () => {
     const audit = writtenSinceSql(catalog('tenant.audit_log_v2', { id: 'uuid', at: TIME }));
     expect(audit).toContain('t."at" between $2::timestamptz and clock_timestamp()');
     expect(audit).toContain('t."id" >= tenant_fn.uuid7_floor($2::timestamptz)');
+    const mine = '(t."record_id"::text = any($3::text[]))';
     const index = writtenSinceSql(catalog('tenant.record_index_v2', { record_id: 'uuid' }));
-    expect(index).toContain('t."record_id"::text = any($3::text[])');
+    expect(index).toContain(`and ${mine})`);
+    const version = writtenSinceSql(catalog('tenant.record_versions', { at: TIME }));
+    expect(version).toContain(`${mine} and (t."at" between $2::timestamptz`);
     expect(writtenSinceSql(catalog('tenant.org_unit_closure', { unit_id: 'uuid' }))).toBeNull();
   });
 

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "016VpDmkD8xyLyKCUfAGWwyY",
   "lean": true,
@@ -313,5 +313,6 @@
   ],
   "watchdog": "trig_01JqS6xPr9Rf8Jskt7aBmKer",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-29T19:55:18Z"
+  "taken_over_at": "2026-12-29T19:55:18Z",
+  "reason": "order 1206: chain A stops until 5 January 2027 16:00 UTC; next: finish part 13a of TS6DS13c, see autobuild/handoff/TS6D/HANDOVER.md"
 }

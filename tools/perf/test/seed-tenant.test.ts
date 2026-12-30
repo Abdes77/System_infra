@@ -157,7 +157,9 @@ describe('a tenant that follows no K3 tenant (`pnpm kpi:move`)', () => {
 
     const wrong = { ...place, databaseId: 'elsewhere', platform: sql };
     const other = { subdomain: 'move-other', records: 1 };
-    await expect(seedTenant(sql, own, other, () => {}, wrong)).rejects.toThrow('not in "elsewhere"');
+    await expect(seedTenant(sql, own, other, () => {}, wrong)).rejects.toThrow(
+      'not in "elsewhere"',
+    );
   });
 
   it('gets the rows its records leave, and an old slice whose events are gone', async () => {

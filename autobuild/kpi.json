@@ -662,5 +662,32 @@
     "target": "100% of >= 22 injection, canary and permission cases",
     "pass": true,
     "detail": "24 of 24 cases pass; at least 22 required; 2 cases wait for a live run; the picture cases are TIMPU3's; the name of a column is the one place where a model's own words can reach the bundle"
+  },
+  "KDB5": {
+    "value": {
+      "differing": 0,
+      "neighbours": 0,
+      "lost": 0,
+      "wrong": 0
+    },
+    "target": "0 differing rows, 0 lost or wrong writes; other tenants unchanged but for their own writes",
+    "pass": true,
+    "detail": "20000 records, measured 2026-12-30T17:12:59.393Z; 0 differing of 181264 rows in 18 tables (4028 written since the switch left out); other tenants: 0 differing of 410 rows; 2316 stored writes: 0 lost, 0 wrong; 6 refused: 0 there; 0 without an answer"
+  },
+  "KDB6": {
+    "value": 1.9,
+    "target": "read-only window <= 300 s for 1,000,000 records (fewer: max(60, 300 x n / 1,000,000) s)",
+    "pass": true,
+    "detail": "20000 records, measured 2026-12-30T17:12:59.393Z; read-only for 1.9 s of at most 60 s; tables copied again in the window: none"
+  },
+  "KDB7": {
+    "value": {
+      "others": 0,
+      "movingReads": 0,
+      "movingWrites": 0
+    },
+    "target": "0 failed of >= 5000 requests of other tenants; 0 failed reads of the moving one, writes refused only in the window",
+    "pass": true,
+    "detail": "20000 records, measured 2026-12-30T17:12:59.393Z; 0 failed of 5092 requests of the other tenants (at least 5000 wanted), 1063 of them while the move ran and 4029 before or after it; moving tenant: 0 failed of 1782 reads, 0 failed of 764 writes, 6 refused in the window"
   }
 }

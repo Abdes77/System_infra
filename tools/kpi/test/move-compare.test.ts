@@ -24,11 +24,17 @@ const addCommands = (side: Side, tenantId: string, from: number, to: number) =>
        from generate_series(${from}, ${to}) i`,
     { db: DATABASES[side] },
   );
-const addVersion = (side: Side, tenantId: string, recordId: string, version: number) =>
+const addVersion = (
+  side: Side,
+  tenantId: string,
+  recordId: string,
+  version: number,
+  at = 'now()',
+) =>
   psql(
     `insert into tenant.record_versions (tenant_id, type_id, record_id, version, action, at)
      values ('${tenantId}', '${tenantId}', '${recordId}', ${version}, 'update',
-             ${LONG_AGO})`,
+             ${at})`,
     { db: DATABASES[side] },
   );
 
@@ -70,11 +76,16 @@ describe('source and target', () => {
     );
     expect(totalOf(await compare())).toEqual({ tables: 1, rows: 50, leftOut: 1, differing: 0 });
 
-    // Its time does not tell: only the ledger knows of this one.
+    // A row of a record is new only when the ledger wrote that record, whatever its time says.
     const recordId = newId();
-    addVersion('b', tenantId, recordId, 1);
+    addVersion('b', tenantId, recordId, 2);
     expect(totalOf(await compare())).toMatchObject({ differing: 1 });
     expect(totalOf(await compare([recordId]))).toMatchObject({ leftOut: 2, differing: 0 });
+    // An earlier version of such a record is compared all the same.
+    addVersion('b', tenantId, recordId, 1, LONG_AGO);
+    expect(totalOf(await compare([recordId]))).toMatchObject({ leftOut: 2, differing: 1 });
+    addVersion('main', tenantId, recordId, 1, LONG_AGO);
+    expect(totalOf(await compare([recordId]))).toMatchObject({ rows: 51, differing: 0 });
   });
 
   it('wants the epoch of the change feed raised by one', async () => {

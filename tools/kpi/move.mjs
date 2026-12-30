@@ -124,7 +124,15 @@ const holds = (row, values) =>
  */
 export function judgeLedger(ledger, found) {
   const rows = new Map(found.map((f) => [`${f.tenant} ${f.id}`, f]));
-  const out = { stored: 0, refused: 0, unknown: 0, lost: 0, wrong: 0, refusedThere: 0, problems: [] };
+  const out = {
+    stored: 0,
+    refused: 0,
+    unknown: 0,
+    lost: 0,
+    wrong: 0,
+    refusedThere: 0,
+    problems: [],
+  };
   const problem = (kind, { tenant, id, op, version }, row) => {
     out[kind]++;
     if (out.problems.length < 20) {
@@ -243,7 +251,8 @@ export function kdb7Reading({ records, measuredAt, answers, during }) {
   const pass = Object.values(value).every((n) => n === 0) && others.total >= MIN_REQUESTS;
   const detail =
     `${startOf({ records, measuredAt })}; ${others.failed} failed of ${others.total} requests of the ` +
-    `other tenants (${during} of them while the move ran; at least ${MIN_REQUESTS} wanted); moving tenant: ` +
+    `other tenants (at least ${MIN_REQUESTS} wanted), ${during} of them while the move ran and ` +
+    `${others.total - during} before or after it; moving tenant: ` +
     `${movingReads.failed} failed of ${movingReads.total} reads, ${movingWrites.failed} failed of ` +
     `${movingWrites.total} writes, ${movingWrites.refused} refused in the window`;
   return { value, pass, detail };
@@ -265,7 +274,8 @@ export function eventOf(line) {
  * process: seconds, or null for a part whose lines did not come.
  */
 export function partsOf(events) {
-  const last = (name, test = () => true) => events.findLast((e) => e.event === name && test(e.detail));
+  const last = (name, test = () => true) =>
+    events.findLast((e) => e.event === name && test(e.detail));
   const between = (a, b) => (a && b ? (b.at - a.at) / 1_000 : null);
   const finalRound = last('db.move_round', (detail) => detail.final === true);
   const verified = last('db.move_verified');
@@ -341,7 +351,9 @@ function startNode(name, args, { env = process.env, onLine, file } = {}) {
   const child = track(name, proc);
   if (!file) {
     const print = (line) => {
-      console.log(`  [${name}] ${line}`);
+      // The move names every table of the product; those that held nothing are not repeated here.
+      const { event, detail } = eventOf(line) ?? {};
+      if (event !== 'db.move_table' || detail.rows > 0) console.log(`  [${name}] ${line}`);
       onLine?.(line);
     };
     createInterface({ input: proc.stdout }).on('line', print);
@@ -406,7 +418,8 @@ const freePort = () =>
     });
   });
 
-const ask = async (name, text) => JSON.parse((await psqlAsync(text, { db: DATABASES[name] })) || 'null');
+const ask = async (name, text) =>
+  JSON.parse((await psqlAsync(text, { db: DATABASES[name] })) || 'null');
 
 /** Drops, creates and migrates the three databases and registers `b`, as the tests find them. */
 async function buildDatabases() {
@@ -586,7 +599,9 @@ async function measure({ records }) {
   const before = {};
   for (const stays of staying) before[stays.name] = await run.snapshotOf(stays);
   await load.tell('start', 'started');
-  log(`the load runs at ${RATE} requests a second; every row of ${Object.keys(before)} is noted`);
+  log(
+    `the load runs at ${RATE} requests a second; every row of ${Object.keys(before).join(' and ')} is noted`,
+  );
   await sleep(AROUND_MS);
 
   // The move.
@@ -813,7 +828,7 @@ async function main(argv) {
       code = exit;
       log(`${stopped}: the processes are ended and the databases are put back`);
       // Whoever waits for one of them goes on at once.
-      stopChildren(children, GIVE_UP_MS);
+      void stopChildren(children, GIVE_UP_MS);
     });
   }
 

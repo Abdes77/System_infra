@@ -6,20 +6,21 @@
 // `skip` are not looked at. The source stays as it was when the tenant became read-only, while the
 // target is worked on after the switch. So the rows of the target that were written since the switch are
 // left out on both sides, by their primary key, and every other row must be the same. A row counts
-// as written since then when a time column of it lies between the switch and now, when it has an id of
-// that time in a column its policy goes by, or when it belongs to a record the ledger wrote since then.
-// How many were left out is in the answer, per table. One table differs on purpose: the switch raises
+// as written since then when a time column of it lies between the switch and now, or when it has an id
+// of that time in a column its policy goes by. A row that belongs to a record counts only when the
+// ledger wrote that record since then as well: so a row of a record that nobody wrote is compared
+// whatever its time, and so are the earlier versions of one that was written. How many were left out is in the answer, per table. One table differs on purpose: the switch raises
 // `change_feed_epoch` by one, which is checked as such.
 import { join } from 'node:path';
 import type postgres from 'postgres';
 import type { ConfigDoc, ConfigObject } from '../../packages/config/src/index.ts';
 import { commitVersion } from '../../packages/config/src/server/index.ts';
+import type { Row, SqlRunner } from '../../packages/db/src/contract.ts';
 import { copiedTables, tableSql, tablesToRead } from '../../packages/db/src/copy/bulk.ts';
 import { openCopySide } from '../../packages/db/src/copy/open.ts';
 import { type CatalogTable, policyOf } from '../../packages/db/src/copy/policies.ts';
 import { type CopySide, readTenant } from '../../packages/db/src/copy/session.ts';
 import { bucketSql, rowHashSql } from '../../packages/db/src/copy/verify.ts';
-import type { Row, SqlRunner } from '../../packages/db/src/contract.ts';
 import { maintainDatedPartsOn } from '../../packages/db/src/dated-parts.ts';
 import { type Env, loadDbEnv } from '../../packages/db/src/env.ts';
 import { newId } from '../../packages/db/src/id.ts';
@@ -45,7 +46,7 @@ import { instanceOf } from '../../packages/server/src/auth/instance.ts';
 import { INDEXED_KEYS, type PerfState, schemaOf, USER_COUNT } from '../perf/model.ts';
 import { HISTORY_DAYS, newState, OLD_SLICE_DAYS, seedHistory, seedTenant } from '../perf/seed.ts';
 import { connectSeed } from '../seed/connect.mjs';
-import { seedPlatform, STANDARD_PLAN } from '../seed/platform.mjs';
+import { STANDARD_PLAN, seedPlatform } from '../seed/platform.mjs';
 import { readTemplate, seedTemplate, templatesDir } from '../seed/templates.mjs';
 
 type Log = (line: string) => void;
@@ -366,12 +367,14 @@ export function writtenSinceSql(table: CatalogTable): string | null {
       terms.push(`t.${quoteIdent(name)} >= tenant_fn.uuid7_floor($2::timestamptz)`);
     }
   }
-  if (policy?.policy === 'record') {
-    for (const { id } of policy.keys) terms.push(`t.${quoteIdent(id)}::text = any($3::text[])`);
-  }
-  if (terms.length === 0) return null;
   // Both parameters are named, whatever the terms use: the server wants a type for each.
-  return `($2::timestamptz is not null and $3::text[] is not null and (${terms.join(' or ')}))`;
+  const named = '$2::timestamptz is not null and $3::text[] is not null';
+  const since = terms.length > 0 ? ` and (${terms.join(' or ')})` : '';
+  if (policy?.policy === 'record') {
+    const own = policy.keys.map(({ id }) => `t.${quoteIdent(id)}::text = any($3::text[])`);
+    return `(${named} and (${own.join(' or ')})${since})`;
+  }
+  return since ? `(${named}${since})` : null;
 }
 
 type Reader = <T extends Row>(text: string, params?: readonly string[]) => Promise<T[]>;
@@ -495,7 +498,9 @@ export async function compareSides(
             await hashesOf(there, table, without, buckets),
           );
           differing = keys.length;
-          log(`${table.name}: ${differing} differing rows, the first ${keys.slice(0, 3).join(' ')}`);
+          log(
+            `${table.name}: ${differing} differing rows, the first ${keys.slice(0, 3).join(' ')}`,
+          );
         }
         const [old] = await here<{ rows: string }>(
           `select count(*)::text as rows ${from(table)} and ${keySql(table)} = any($2::text[])`,
@@ -571,7 +576,9 @@ export const compareStaying = (
       const keys = differingKeys(old, await hashesOf(read, table, without));
       if (count === 0 && without.length === 0 && keys.length === 0) continue;
       if (keys.length > 0) {
-        log(`${table.name}: ${keys.length} differing rows, the first ${keys.slice(0, 3).join(' ')}`);
+        log(
+          `${table.name}: ${keys.length} differing rows, the first ${keys.slice(0, 3).join(' ')}`,
+        );
       }
       results.push({
         table: table.name,

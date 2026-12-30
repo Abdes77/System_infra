@@ -431,15 +431,16 @@ const idAt = (at: string, salt: string): string =>
     substr(md5(${salt}), 1, 3) || '8' || substr(md5(${salt}), 4, 15))::uuid`;
 
 /**
- * What the creation of the seeded records leaves, for the tenant of the transaction ($1): one version,
+ * What the creation of the seeded records leaves, for the tenant of the transaction ($1), as seen at
+ * the time $2, the same for every table, so that a run names the event it is of: one version,
  * one audit row, one event that is done, one run of a subscriber and one command per record, by the
  * name of the table. The commands and the runs also have an old slice (`OLD_SLICE_DAYS`), whose
  * events are gone: what the daily jobs delete.
  */
 export function historySql(state: PerfState): Record<string, string> {
   if (!UUID.test(state.typeId)) throw new Error(`not a UUID: ${state.typeId}`);
-  const at = `now() - interval '1 hour' - (r.i::float8 / r.n) * interval '${HISTORY_DAYS} days'`;
-  const old = `now() - interval '${OLD_SLICE_DAYS} days' - r.i * interval '1 millisecond'`;
+  const at = `$2::timestamptz - interval '1 hour' - (r.i::float8 / r.n) * interval '${HISTORY_DAYS} days'`;
+  const old = `$2::timestamptz - interval '${OLD_SLICE_DAYS} days' - r.i * interval '1 millisecond'`;
   const event = idAt('r.at', `'event ' || r.id`);
   const rows = `(select x.*, ${at.replaceAll('r.', 'x.')} as at from (
       select r.tenant_id, r.type_id, r.id, r.data, r.created_by, count(*) over () as n,
@@ -497,10 +498,11 @@ export async function seedHistory(
   log: (line: string) => void = () => {},
 ): Promise<Record<string, number>> {
   const written: Record<string, number> = {};
+  const now = new Date().toISOString();
   for (const [table, text] of Object.entries(historySql(state))) {
     written[table] = await sql.begin(async (tx) => {
       await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-      return (await tx.unsafe(text, [tenantId])).count;
+      return (await tx.unsafe(text, [tenantId, now])).count;
     });
     // Statistics and visibility, as after the records.
     await sql.unsafe(`vacuum (analyze) ${table}`);
