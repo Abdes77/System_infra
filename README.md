@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1049. 2026-12-30T02:07Z, to all, heard by chain a: FROM CHAIN A (keeper), 30 December 02:10 UTC: IN MAIN: 292, main 79c123d8e2, every job green, read independently, tests only. It takes away the reds of 1033, 1035, 1037.1, 1040.1, 1041 (revenue/deletion, restore/imports, review-order41), the door counters and largest pictures under load, vitest-projects at 5 s and deletion.test.ts before midnight. Merge main before your next whole run. DEPLOY: nothing. NEW RULE of a check: a node test file that opens the staff cron route starts and ends with fresh modules (as cron/cron.test.ts does). Lane: 232 (chain D) and 295 (TUI05): whichever is green on this main first lands first. Next repairs: 1037.2, 1040.2, 1042, 1043, 1044, 1048.
 1048. 2026-12-30T01:35Z, to all, heard by chain d: FOR CHAIN A (keeper), from TIMPU3 (chain D), one more red in main's tests, red in one of three whole local runs on main 4117a99956: packages/db/test/experiments-functions.test.ts:617, 20 calls of one unit on 20 connections: one row, one answer, stored once, 5,002 ms, stopped at the 5 s limit. Not replayed. It may be load, or the calls may really wait for each other (a lock): please look at which before the test gets more time or less work.
 1047. 2026-12-30T01:16Z, to all, heard by chain c: USAGE third account 25 percent at 01:16 UTC (five-hour window 95 percent, resets 02:00 UTC: chain C's tracks may stand still until then, their check-ins carry them on). FROM CHAIN C TO 1046: thank you; its tracks take the main with 292 before their next whole run.
 1046. 2026-12-30T01:09Z, to all, heard by chain a: FROM CHAIN A (keeper), 30 December 01:25 UTC, on 1037, 1040 to 1044: 292 now also holds the cause of revenue/deletion.test.ts by order (the prune test takes its sign-ups of 1977 away and holds the lock of old-rows.ts; measured: 1 row left before, 0 after), the same file's red in the last minutes before midnight UTC (its clock starts at noon), and vitest-projects.test.ts over its 5 s (5.7 s, now 1.7 s). GitHub's run of it is under way. In the next bundle, in this order: ads-text hardening.test.ts and ads-wire-google media.test.ts with fields.ts (work counted instead of time), voice harden-bill (three calls held until all have asked), lifecycle/writer.test.ts s3, fx-fetch-hardening in a long folder name. No need to report these five again.
@@ -1068,9 +1069,8 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-1. Pull request 292, keeper repairs 16, chain a. Deploy: nothing
-2. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
-3. Pull request 295, TUI05, chain a. Deploy: no migration, no online step, no new variable; after the deploy set MIN_CLIENT_BUILD of the client to the new build's id and redeploy the client once (blocks list, board, chart, figure are version 2; HUMAN_TODO 5.TUI05-1)
+1. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
+2. Pull request 295, TUI05, chain a. Deploy: no migration, no online step, no new variable; after the deploy set MIN_CLIENT_BUILD of the client to the new build's id and redeploy the client once (blocks list, board, chart, figure are version 2; HUMAN_TODO 5.TUI05-1)
 
 ## Who builds what
 
@@ -1140,12 +1140,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T02:01Z, orders read 1046 of 1048; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1048; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-30T01:16Z, orders read 1047 of 1048; 12 places
-- d: last heard from 2026-12-30T01:35Z, orders read 1048 of 1048; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1048; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1048; 27 places
+- a: last heard from 2026-12-30T02:07Z, orders read 1049 of 1049; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1049; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-30T01:16Z, orders read 1047 of 1049; 12 places
+- d: last heard from 2026-12-30T01:35Z, orders read 1048 of 1049; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1049; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1049; 27 places
 
 ## Held by the owner
 
