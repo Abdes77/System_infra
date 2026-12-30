@@ -7,6 +7,7 @@ import {
   BlockBoundary,
   BlockRuntimeContext,
   createRegistry,
+  migrateNode,
   registerStandardBlocks,
 } from '../../src';
 import { chartBlock } from '../../src/blocks/chart/definition.ts';
@@ -66,6 +67,34 @@ describe('definitions', () => {
   it('refuse sum without a field', () => {
     expect(figureBlock.settings.safeParse({ typeId: TYPE, measure: { fn: 'sum' } }).success).toBe(
       false,
+    );
+  });
+});
+
+describe('version 2', () => {
+  const scope = { user: { id: 'u' }, now: 'n' } as never;
+  const figure = { typeId: TYPE, measure: { fn: 'sum', field: QTY }, format: 'compact' };
+  const chart = { typeId: TYPE, groupBy: { field: STATUS }, measure: { fn: 'count' }, kind: 'pie' };
+
+  it('QU05.40: opens what version 1 stored, unchanged', () => {
+    expect([figureBlock.version, chartBlock.version]).toEqual([2, 2]);
+    const old = (type: string, settings: Record<string, unknown>) => ({
+      ...node(type, settings),
+      v: 1,
+    });
+    expect(migrateNode(figureBlock, old('figure', figure)).settings).toEqual(figure);
+    expect(migrateNode(chartBlock, old('chart', chart)).settings).toEqual(chart);
+  });
+
+  it('refuses a chart without a grouping and without a view', () => {
+    const viewId = '0190a2c4-0000-7000-8000-0000000000c1';
+    expect(chartBlock.settings.safeParse({ typeId: TYPE }).error?.issues[0]?.path).toEqual([
+      'groupBy',
+    ]);
+    expect(chartBlock.settings.parse({ typeId: TYPE, viewId }).measure).toEqual({ fn: 'count' });
+    expect(figureBlock.settings.parse({ typeId: TYPE }).measure).toEqual({ fn: 'count' });
+    expect(figureBlock.data?.(figureBlock.settings.parse({ typeId: TYPE, viewId }), scope)).toEqual(
+      [],
     );
   });
 });

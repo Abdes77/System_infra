@@ -7,7 +7,8 @@ import { ERRORS } from '../errors.ts';
 
 /**
  * Who may call a portal procedure: `session`, a signed-in portal user; `session-or-link`, a
- * portal user or the bearer of a public link (part 20, T20D); `none`, anyone on the portal host.
+ * portal user or whoever sends the token of a public link in the header `x-portal-link`, for `read`
+ * procedures only (a link writes nothing); `none`, anyone on the portal host, but no link request.
  */
 export const PORTAL_ACCESS = ['session', 'session-or-link', 'none'] as const;
 export type PortalAccess = (typeof PORTAL_ACCESS)[number];

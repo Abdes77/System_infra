@@ -3,7 +3,7 @@
   "hash": "sha256",
   "files": {
     "docs/contracts/configuration.md": "dcee9f62ca066aec821cb803a50791297245c813748f75a534642d99ede6cca0",
-    "docs/contracts/permissions.md": "41d8bd721de864e8a7a25752ee4d7c4bc8648f39bd19d85cdb4d4f3cca7b89d0",
+    "docs/contracts/permissions.md": "60e3fab8ee767274356e2e23c2cbdbb31b5341edc6b2cf6f54f1f13deaf27a60",
     "docs/contracts/records.md": "fc1b4edd74001a07f67f75c77a552f50f2ac12fec027a36b94f4ffc979f552c2",
     "docs/contracts/tenancy.md": "f5e389aa23d2188349049d112f3c5525bbbcae8d6939185aa7a12af1620e3998",
     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
@@ -13,7 +13,7 @@
     "packages/blocks/test/contract/migrate.test.ts": "3f37bdbbb98eea96616387d63174419dbc144c71e1817dbf2ff5fd51df5217b7",
     "packages/config/test/contract/fixtures.test.ts": "2083483ae457d97d46d260e64f476e76b7e564344745c725fe36ad3dd1e100df",
     "packages/config/test/contract/format.test.ts": "d2fe35212a10dbcb43b54dcf1b865794d6fa2e372aff06369b85111a3735acb6",
-    "packages/config/test/contract/helpers.ts": "7074fd87ec378d4393e5a54b576aea1150b39d796ff8e1f4c01d5fbc0158235b",
+    "packages/config/test/contract/helpers.ts": "6fbc3ba57c30e305fc1a4133c0db0199a528f6547f3b1245c296eb709339963d",
     "packages/config/test/contract/lifecycle.test.ts": "43f37112db016a08755dbe2db4a4aa58e56267f3f624e4b9072dd291f3caa30a",
     "packages/config/test/contract/resolve-cases.json": "7dd62a8da2241456049b74479ca559d1e490582d5690596e810ced5dab9839a4",
     "packages/config/test/contract/resolve.test.ts": "73aa6eec700ad4b93a558fa0bc79ba70ece36d34717243b0b19c5f94fcd6b673",

@@ -1,13 +1,16 @@
 // The configuration the portal tests of the loader share (T20BS04a): the "customer" role of design
 // part 20, 2.11, over three record types, a member role beside it, and small builders.
+import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { OWN_RECORDS } from '@erp/permissions';
+import { createRecordStore } from '@erp/records';
 import {
   applyDraftOps,
   type ConfigDoc,
   type DraftOp,
   getDraft,
   publish,
+  type RuleAllows,
 } from '../../src/server/index.ts';
 import { type Tenant, userActor } from '../contract/helpers.ts';
 
@@ -35,14 +38,14 @@ export const entry = (id: string, kind: string, key: string, body: Body) => ({
   rev: 1,
   body,
 });
-const type = (id: string, key: string, labelFieldId: string) =>
+export const recordType = (id: string, key: string, labelFieldId: string) =>
   entry(id, 'record_type', key, {
     name: en(key),
     pluralName: en(key),
     storage: 'json',
     labelFieldId,
   });
-const field = (id: string, typeId: string, key: string, more: Body = {}) =>
+export const field = (id: string, typeId: string, key: string, more: Body = {}) =>
   entry(id, 'field', key, { typeId, name: en(key), order: 1, type: 'text', ...more });
 export const page = (id: string, key: string, more: Body = {}) =>
   entry(id, 'page', key, {
@@ -76,13 +79,13 @@ export const customerRules: Body = {
   },
 };
 export const baseObjects = [
-  type(ACCOUNT, 'x_account', ACCOUNT_NAME),
+  recordType(ACCOUNT, 'x_account', ACCOUNT_NAME),
   field(ACCOUNT_NAME, ACCOUNT, 'x_name'),
-  type(INVOICE, 'x_invoice', INVOICE_NO),
+  recordType(INVOICE, 'x_invoice', INVOICE_NO),
   field(INVOICE_NO, INVOICE, 'x_no'),
   field(INVOICE_CUSTOMER, INVOICE, 'x_customer', { type: 'reference', targetTypeId: ACCOUNT }),
   field(INVOICE_MARGIN, INVOICE, 'x_margin', { type: 'number', tags: ['financial'] }),
-  type(TICKET, 'x_ticket', TICKET_TITLE),
+  recordType(TICKET, 'x_ticket', TICKET_TITLE),
   field(TICKET_TITLE, TICKET, 'x_title'),
   field(TICKET_FOR, TICKET, 'x_for', { type: 'reference', targetTypeId: ACCOUNT }),
   portalRole(CUSTOMER, 'x_customer', customerRules, {
@@ -116,3 +119,13 @@ export async function publishOps(t: Tenant, ...ops: DraftOp[]): Promise<number> 
   const { baseVersion, rev } = await draftOps(t, ...ops);
   return (await publish(t.db, userActor, { baseVersion, expectedRev: rev })).version;
 }
+
+/** `ruleAllows` as the server gives it: a store with that access, which reads no row to answer. */
+export const ruleAllowsIn =
+  (tenantId: string): RuleAllows =>
+  ({ schema, policy }, linkId) => {
+    const actor = { userId: linkId, staffId: null, requestId: 'portal-link' };
+    const db = getTenantDb(tenantId);
+    const store = createRecordStore({ db, schema, policy, actor, actorOrgUnitId: null });
+    return (typeId, action) => store.allows(typeId, action);
+  };

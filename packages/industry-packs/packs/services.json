@@ -1,0 +1,95 @@
+{
+  "format": 1,
+  "key": "services",
+  "prefix": "srv",
+  "name": {
+    "en": "Services",
+    "sv": "Tjänster"
+  },
+  "description": {
+    "en": "For a cleaning or installation company that does work for its customers and bills it.",
+    "sv": "För ett städ- eller installationsföretag som utför arbeten åt sina kunder och fakturerar dem."
+  },
+  "words": {
+    "seller": {
+      "en": {
+        "one": "contact person",
+        "many": "contact persons",
+        "a": "a contact person",
+        "the": "the contact person",
+        "theMany": "the contact persons"
+      },
+      "sv": {
+        "one": "kontaktperson",
+        "many": "kontaktpersoner",
+        "a": "en kontaktperson",
+        "the": "kontaktpersonen",
+        "theMany": "kontaktpersonerna"
+      }
+    },
+    "buyer": {
+      "en": {
+        "one": "customer",
+        "many": "customers",
+        "a": "a customer",
+        "the": "the customer",
+        "theMany": "the customers"
+      },
+      "sv": {
+        "one": "kund",
+        "many": "kunder",
+        "a": "en kund",
+        "the": "kunden",
+        "theMany": "kunderna"
+      }
+    },
+    "branch": {
+      "en": {
+        "one": "office",
+        "many": "offices",
+        "a": "an office",
+        "the": "the office",
+        "theMany": "the offices"
+      },
+      "sv": {
+        "one": "kontor",
+        "many": "kontor",
+        "a": "ett kontor",
+        "the": "kontoret",
+        "theMany": "kontoren"
+      }
+    },
+    "price": {
+      "en": {
+        "one": "price",
+        "many": "prices",
+        "a": "a price",
+        "the": "the price",
+        "theMany": "the prices"
+      },
+      "sv": {
+        "one": "pris",
+        "many": "priser",
+        "a": "ett pris",
+        "the": "priset",
+        "theMany": "priserna"
+      }
+    }
+  },
+  "ai": {
+    "about": {
+      "en": "They clean, install or maintain things at their customers' homes and premises. Customers ask what a job includes, when it can be done and what it costs. The work is often done as agreed visits, and is planned, carried out and billed.",
+      "sv": "De städar, installerar eller sköter underhåll hos sina kunder. Kunder frågar vad ett uppdrag omfattar, när det kan göras och vad det kostar. Arbetet planeras, utförs och faktureras, ofta som avtalade besök."
+    },
+    "avoid": {
+      "en": [],
+      "sv": []
+    }
+  },
+  "playbook": null,
+  "modules": ["work", "billing", "figures"],
+  "roleSets": [],
+  "unit": null,
+  "fields": [],
+  "sections": {}
+}

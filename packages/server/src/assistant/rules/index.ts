@@ -43,6 +43,7 @@ import './org.ts';
 import './payments.ts';
 import './people.ts';
 import './portalDomains.ts';
+import './portalLinks.ts';
 import './portalSettings.ts';
 import './portalUsers.ts';
 import './print.ts';
