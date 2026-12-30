@@ -3,12 +3,20 @@
 // statement after which the session ends; the run goes on once the driver has seen it. What a run writes
 // of the rights of erp_ops (ops-reach.ts) is held to the same lock.
 import type postgres from 'postgres';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { OnlineStep } from '../../src/contract.ts';
 import { ensureMetaTables, LockLostError, migrate } from '../../src/migrate.ts';
 import { runOnline } from '../../src/online.ts';
 import { flipToOps, giveBack, reachPass, reachState, readyInStateB } from '../../src/ops-reach.ts';
+import { closeConnections } from '../../src/testing.ts';
 import { cutHolder, dbEnv, ownDatabase, scratch } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 ownDatabase();
 

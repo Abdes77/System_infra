@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../packages/db/src/testing.ts';
 import { dropDatabase, psql } from './lib.mjs';
 import {
   APPLICATION_NAME,
@@ -24,6 +25,19 @@ import {
   TEST_FILES,
   testDatabase,
 } from './replica.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const result = (over: Record<string, unknown>) => ({
   code: 1,

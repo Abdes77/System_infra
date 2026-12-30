@@ -8,7 +8,7 @@
 import type { ConfigObject } from '@erp/config';
 import { commitChange, type JsonObject, type Row } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature, withConn } from '@erp/db/testing';
+import { closeConnections, grantTenantFeature, withConn } from '@erp/db/testing';
 import type * as Intake from '@erp/intake';
 import {
   type IntakePlan,
@@ -61,6 +61,15 @@ import {
   stageTables,
   type Tables,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The package itself; the tests count the calls of the rules. */
 vi.mock('@erp/intake', async (importOriginal) => {

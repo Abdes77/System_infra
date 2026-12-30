@@ -25,7 +25,7 @@
 // test must hold the rights this code gives.
 import type postgres from 'postgres';
 import type { ISql } from 'postgres';
-import { plainRoleProblem, roleAdministrators, unsafeRoleReason } from './role-safety.ts';
+import { plainRoleProblem, roleAdministrators, unsafeRoleReason } from './role-check.ts';
 import { requireLock, withTryLock } from './runner-lock.ts';
 
 type Tx = postgres.TransactionSql;

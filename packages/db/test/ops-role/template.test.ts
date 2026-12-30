@@ -25,8 +25,8 @@ afterAll(() => rmSync(copy, { recursive: true, force: true }));
 it('an edit of ops-reach.ts, of a file it imports or of the runner names another template', () => {
   let name = scratchTemplateNameOf(copy);
   expect(name).toBe(scratchTemplateName());
-  // `contract.ts` is imported by `role-safety.ts` alone.
-  for (const file of ['ops-reach.ts', 'role-safety.ts', 'contract.ts', 'migrate.ts']) {
+  // `contract.ts` is imported by `role-check.ts` alone.
+  for (const file of ['ops-reach.ts', 'role-check.ts', 'contract.ts', 'migrate.ts']) {
     appendFileSync(join(copy, 'src', file), '\n// edited\n');
     const edited = scratchTemplateNameOf(copy);
     expect(edited, file).toMatch(/^erp_tpl_[0-9a-f]{16}$/);
@@ -52,11 +52,11 @@ it('another gate names another template, and only the word open opens it', () =>
   expect(scratchTemplateNameOf(PACKAGE)).toBe(scratchTemplateName());
 });
 
-it('a run flips by itself only at a loopback address, one of the ten targets or a scratch database', () => {
+it('a run flips by itself only at a loopback address, one of the eleven targets or a scratch database', () => {
   const flips = (target: string, url: string, gate: 'open' | 'closed' = 'open') =>
     flipsByItself({ gate, target, url });
   const at = (host: string, name: string) => `postgres://erp_migrator:x@${host}/${name}`;
-  expect(dbTargets).toHaveLength(10);
+  expect(dbTargets).toHaveLength(11);
   for (const target of dbTargets) {
     const url = localDbEnv(target).MIGRATOR_TENANT_DATABASE_URL ?? '';
     expect(flips(target, url), target).toBe(true);

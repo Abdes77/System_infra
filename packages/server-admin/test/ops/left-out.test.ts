@@ -2,7 +2,8 @@
 // leave the claim out (T12HS04a; the claims per database of two hosts are in two-hosts.test.ts): the look
 // at the parts goes on behind it, the check of the isolation finds a defect in state B, a deletion that loses its database after the claim keeps its attempts and
 // is not past its line, the question about posted documents is asked once for all of its tenants, the
-// sign-in rule says nothing about workspaces that nobody looked at, and a restore run waits. Beside
+// sign-in rule says nothing about workspaces that nobody looked at, a deletion that has to ask for open
+// refunds goes to the host that can ask, and a restore run waits. Beside
 // them: a run whose "copy" is a live database ends with the code that says so.
 //
 // Two scratch databases (`packages/db/test/ops-role/world.ts`): `main`, always reached here, and `b`,
@@ -202,6 +203,98 @@ describe('a deletion whose database turns off after the claim', () => {
     },
     60_000,
   );
+});
+
+describe('a deletion that asks for refunds nobody knows the end of', () => {
+  /** A closed tenant of `b` with one refund that was asked for, and its deletion of staff. */
+  async function withRefund() {
+    world.prepare();
+    const { tenantId } = await createTestTenant({ database: 'b', status: 'closed' });
+    const [account, payment, refund] = [`acct_${newId().slice(-12)}`, newId(), newId()];
+    await sql(
+      `insert into platform.payment_accounts (account_id, tenant_id, provider, state, checked_at)
+       values ($1, $2::uuid, 'stripe', 'ready', now())`,
+      [account, tenantId],
+    );
+    await world.owner(
+      'b',
+      `insert into tenant.payments
+         (tenant_id, id, purpose, reference_id, command_id, amount_minor, currency, lines,
+          automatic_tax, success_url, cancel_url, account_id, pay_token_hash, pay_until, state)
+       values ($1::uuid, $2::uuid, 'test', 'order-1', $3::uuid, 1000, 'EUR',
+               '[{"name":"A thing","quantity":1,"unitMinor":1000}]', false,
+               'https://shop.example.test/ok', 'https://shop.example.test/no', $4, repeat('a', 64),
+               now() + interval '1 day', 'started')`,
+      [tenantId, payment, newId(), account],
+      tenantId,
+    );
+    await world.owner(
+      'b',
+      `update tenant.payments set received_minor = 1000, received_currency = 'EUR', paid_at = now(),
+              state = 'paid'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [tenantId, payment],
+      tenantId,
+    );
+    await world.owner(
+      'b',
+      `insert into tenant.payment_refunds
+         (tenant_id, id, payment_id, command_id, amount_minor, state)
+       values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 100, 'asked')`,
+      [tenantId, refund, payment, newId()],
+      tenantId,
+    );
+    const { id } = await createOperation(tenantId, 'delete', { requestedBy: newId() });
+    const tick = (reaches = false) =>
+      runLifecycleTick({
+        budgetMs: 60_000,
+        seams: {
+          cursorPrefix: newId(),
+          tenantIds: [tenantId],
+          runners: { delete: createDeleteRunner({ cancelSubscriptions: false }) },
+          hourly: {},
+          perTick: [],
+          // The claim is told that the database is reached.
+          ...(reaches ? { reachOf: async () => ({ role: 'ops' as const }) } : {}),
+        },
+      });
+    return { tenantId, id, refund, tick };
+  }
+
+  it('that this process cannot ask is left to another host, its attempts kept; there it waits, then ends', async () => {
+    const { tenantId, id, refund, tick } = await withRefund();
+    world.host(false);
+    const p = await tick(true);
+    expect(p.operation).toEqual({ kind: 'delete', outcome: 'unreached' });
+    expect([p.unreached, p.errors]).toEqual([['b'], {}]);
+    const left = { state: 'running', attempts: 0, lease_until: null, error_code: null };
+    expect(await operation(id)).toMatchObject({ ...left, phase: null, mark: null });
+    expect(logged.filter((l) => l.includes('refunds.unreadable'))).toEqual([]);
+
+    // The host that reaches it asks as `erp_ops`, in state B: one refund is open.
+    world.host(true);
+    expect((await tick()).operation).toEqual({ kind: 'delete', outcome: 'waiting' });
+    const [waits] = await sql(
+      `select state, progress->>'waitingFor' as waits, progress->>'refunds' as refunds
+         from platform.tenant_operations where id = $1::uuid`,
+      [id],
+    );
+    expect(waits).toEqual({ state: 'queued', waits: 'refunds', refunds: '1' });
+
+    // Settled: the deletion closes the tenant, with the question asked once more in that change.
+    await world.owner(
+      'b',
+      `update tenant.payment_refunds set state = 'failed', error_code = 'test'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [tenantId, refund],
+      tenantId,
+    );
+    await sql('update platform.tenant_operations set not_before = now() where id = $1::uuid', [id]);
+    expect((await tick()).operation).toEqual({ kind: 'delete', outcome: 'done' });
+    expect(await sql('select id from platform.tenants where id = $1::uuid', [tenantId])).toEqual(
+      [],
+    );
+  }, 60_000);
 });
 
 describe('an archive run whose database turns off after the claim', () => {

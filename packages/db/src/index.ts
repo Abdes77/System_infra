@@ -149,6 +149,7 @@ export {
   purgeOrder,
   purgeTenantBatch,
   TenantNotClosedError,
+  tenantIsOpen,
   tenantRowsLeft,
 } from './purge.ts';
 // T12HS03: as which role a tenant database is opened for background work of the staff side.
@@ -160,6 +161,25 @@ export {
   tenantReach,
   withTickReach,
 } from './reach.ts';
+// TS7BS12: the one exception to the region guard; only provisioning enters it.
+export { withCrossRegion } from './region-scope.ts';
+export {
+  type LocalDatabaseIdsOptions,
+  localDatabaseIds,
+  type SweepLocalTenantsOptions,
+  servesDatabase,
+  sweepLocalTenants,
+} from './region-sweep.ts';
+export {
+  appRegion,
+  appRegionProblem,
+  CONTROL_PLANE_REGION,
+  isRegionalDeployment,
+  REGIONS,
+  regionCursor,
+  servedDatabaseRegions,
+  servingRegion,
+} from './regions.ts';
 // The registry lookups (TS6AS04a, part 30 4.1); `databaseUrl` and the cache seams stay internal
 // (tools import them from src/registry.ts by path), so `getTenantDb` stays the way to tenant data.
 export {

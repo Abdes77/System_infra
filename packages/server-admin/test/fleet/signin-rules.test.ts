@@ -4,7 +4,7 @@
 // nothing.
 
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, withConn } from '@erp/db/testing';
 import { type AppDeps, createApp } from '@erp/server';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { evaluateRules } from '../../src/fleet/alerts.ts';
@@ -15,6 +15,15 @@ import {
   type SigninRuleSeams,
   signinRuleUnmetRule,
 } from '../../src/fleet/signin-rules.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const CURSOR = `t_signin_rules_${SUFFIX}`;

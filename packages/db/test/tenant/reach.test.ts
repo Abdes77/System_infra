@@ -30,6 +30,7 @@ import {
   staffDatabaseIds,
   type TenantReach,
   TenantReachOffError,
+  tenantIsOpen,
   tenantReach,
   tenantRowsLeft,
   withTickReach,
@@ -39,6 +40,7 @@ import { forgetReach, opsAddressed, REACH_KEEP_MS } from '../../src/reach.ts';
 import { resetRegistryCaches } from '../../src/registry.ts';
 import { credentialAad, loadSecretKeys, sealSecret } from '../../src/seal.ts';
 import { endTenantPools, tenantDbFor } from '../../src/tenant-db.ts';
+import { purgeTenant } from '../../src/testing.ts';
 import { SCRATCH_TIMEOUT_MS } from '../dated/scratch.ts';
 import {
   adminOnly,
@@ -576,7 +578,9 @@ describe('a state that changes under a running process', () => {
     for (const part of [
       async () => expect(await closeTenantUnless(gone, keep)).toBe(false),
       async () => expect(await tenantRowsLeft(gone)).not.toEqual([]),
+      async () => expect(await tenantIsOpen(gone)).toBe(true),
       async () => expect(await closeTenantToChanges(gone)).toBe(true),
+      async () => expect(await tenantIsOpen(gone)).toBe(false),
     ]) {
       await policy(env, 'without');
       forgetReach('main');
@@ -589,6 +593,18 @@ describe('a state that changes under a running process', () => {
       forgetReach('main');
     }
     expect(asked).toBe(1);
+  });
+
+  it('the purge of the test helpers follows it in both directions', async () => {
+    processEnv(env);
+    for (const turn of [flip, back]) {
+      const gone = await on(platformUrl(env), tenantIn);
+      await commitChange(tenantDbFor(gone, 'client', env), change());
+      expect(await auditRows(env, gone)).toBe(1);
+      await purgeTenant(gone); // in state A, then, with the role of the last purge, in state B
+      expect(await auditRows(env, gone)).toBe(0);
+      await turn();
+    }
   });
 
   it('asks once what may keep a tenant open, also when that meets a refusal itself', async () => {

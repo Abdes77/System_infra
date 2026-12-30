@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { credentialAad, loadSecretKeys, sealSecret } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { FailureRow, ListFailuresOptions, Queue } from '@erp/db/queue';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { type SleepNote, sleepCursor, writeSleepNote } from '@erp/jobs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resetRegistryCaches } from '../../../db/src/registry.ts';
@@ -23,6 +23,15 @@ import {
   setJobsQueueOpener,
 } from '../../src/procedures/jobs.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const MINUTE = 60_000;
 const RING = `k1:${randomBytes(32).toString('base64')}`;

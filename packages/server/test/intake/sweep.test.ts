@@ -5,7 +5,7 @@
 // another workspace changes is `isolation-jobs/intake.ts`.
 import { getTenantDb, type JsonObject, registerPreCommitCheck, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { type JobResult, registeredSchedules } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,6 +32,15 @@ import { contextOf } from '../files/jobs-support.ts';
 import { bytesOf, useLocalStore } from '../files/support.ts';
 import { DEAL, type Workspace } from '../procedures/support.ts';
 import { addRun, call, inChange, intakeWorkspace, logOf, sql } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** When the store fails to remove bytes: before they are gone, or after. */
 const store = vi.hoisted(() => ({ fails: '' as '' | 'before' | 'after' }));

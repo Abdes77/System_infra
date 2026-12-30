@@ -11,7 +11,7 @@ import {
   commitChange,
   getTenantDb,
   OUTBOX_SOURCE,
-  platformApi,
+  sweepLocalTenants,
   type TenantReadTx,
   type TenantWriteTx,
   withTickReach,
@@ -29,7 +29,7 @@ export type RebuildTopics = 'tenant' | 'staff';
 export interface RebuildOptions {
   /** One tenant only. */
   tenantId?: string;
-  /** These tenants only (default: every active tenant). */
+  /** These tenants only (default: every active tenant of `activeTenants`). */
   tenantIds?: readonly string[];
   /** The role the pointers are written as (default `client`). */
   role?: 'client' | 'admin';
@@ -46,6 +46,8 @@ export interface RebuildOptions {
   topics?: RebuildTopics;
   /** Called once per tenant that got pointers. */
   onTenant?: (tenantId: string, pointers: number) => void;
+  /** Runs the work of each tenant (default: `run()`); an error it passes on ends the rebuild. */
+  visit?: (tenantId: string, run: () => Promise<void>) => Promise<void>;
 }
 
 export interface RebuildResult {
@@ -68,13 +70,15 @@ function pending(topics: RebuildTopics): string {
              and ${topicFilter(topics)}`;
 }
 
-/** The active tenants, walked with `sweep_tenants` in pages. */
+/**
+ * The active tenants, walked with `sweepLocalTenants` in pages: as `client` those this deployment's
+ * region serves, as `admin` those of every region.
+ */
 async function activeTenants(role: 'client' | 'admin'): Promise<string[]> {
-  const api = platformApi(role);
   const out: string[] = [];
   let after: string | null = null;
   for (;;) {
-    const ids = await api.sweep_tenants(after, TENANT_PAGE);
+    const ids = await sweepLocalTenants(after, TENANT_PAGE, { role });
     out.push(...ids);
     if (ids.length < TENANT_PAGE) return out;
     after = ids[ids.length - 1] ?? null;
@@ -113,8 +117,8 @@ function rebuildChange(
 }
 
 /**
- * Writes the pointers of the active tenants (or the ones given) again. A tenant with nothing to
- * do gets no change. Throws `TypeError` for a tenant id that is not a UUID.
+ * Writes the pointers of the active tenants (as `client` of this deployment's region, as `admin`
+ * of every region; or the ones given) again. A tenant with nothing to do gets no change. Throws `TypeError` for a tenant id that is not a UUID.
  */
 export async function rebuildPointers(options: RebuildOptions = {}): Promise<RebuildResult> {
   if (options.tenantRole !== 'reach') return rebuild(options);
@@ -147,7 +151,7 @@ async function rebuild(options: RebuildOptions): Promise<RebuildResult> {
   }
   const tenants = given ?? (await activeTenants(role));
   const result: RebuildResult = { tenants: 0, pointers: 0 };
-  for (const tenantId of tenants) {
+  const rebuildTenant = async (tenantId: string): Promise<void> => {
     const db = byReach ? getTenantDb(tenantId) : getTenantDb(tenantId, role);
     const found = await db.read(async (tx: TenantReadTx) => {
       const rows = await tx.query<{ found: boolean }>(
@@ -156,12 +160,16 @@ async function rebuild(options: RebuildOptions): Promise<RebuildResult> {
       );
       return rows[0]?.found === true;
     });
-    if (!found) continue;
+    if (!found) return;
     const pointers = await commitChange(db, rebuildChange(tenantId, role, topics));
-    if (pointers === 0) continue;
+    if (pointers === 0) return;
     result.tenants++;
     result.pointers += pointers;
     options.onTenant?.(tenantId, pointers);
+  };
+  for (const tenantId of tenants) {
+    const run = () => rebuildTenant(tenantId);
+    await (options.visit ? options.visit(tenantId, run) : run());
   }
   return result;
 }

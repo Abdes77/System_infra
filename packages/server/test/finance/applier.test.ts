@@ -4,7 +4,8 @@
 // neither the new code nor the admin's list, whichever comes first.
 import { readFileSync } from 'node:fs';
 import { fixtureRegistry } from '@erp/country-packs/testing';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setSettings, settingsOf, taxCodeList, taxCodesAt } from '../../src/finance/tax.ts';
 import {
   applyPack,
@@ -33,6 +34,13 @@ import {
   useXaWith,
   xaCode,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DAY = '2027-03-01';
 const V1 = '2027-01-01';

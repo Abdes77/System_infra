@@ -14,6 +14,12 @@ import {
 } from '../../src/auth/instance.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
+
 /** How many databases the last look of the process found in which state (T12HS04b). */
 const COUNTS = { A: expect.any(Number), B: expect.any(Number), unknown: expect.any(Number) };
 

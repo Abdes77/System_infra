@@ -11,6 +11,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
+  closeConnections,
   createTestTenant,
   grantTenantFeature,
   purgeTenant,
@@ -27,6 +28,13 @@ import { ensureStaffUser } from '../../src/auth/index.ts';
 import { noteStaffRead } from '../../src/experiments/staff-read.ts';
 import { staffTestAuth } from '../../src/testing.ts';
 import { ADMIN_ROLE, crmWorkspace, SALES_ROLE, type Workspace } from '../overrides/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /**
  * Which half dies in its last statement: the tenant's after its notifications, or the staff audit.

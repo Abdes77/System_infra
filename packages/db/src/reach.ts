@@ -28,7 +28,7 @@ import {
 } from './env.ts';
 import { type ReachState, reachDifference } from './ops-reach.ts';
 import { listDatabases, SERVED_KINDS, SERVED_STATES } from './registry.ts';
-import { unsafeRoleReason } from './role-safety.ts';
+import { unsafeRoleReason } from './role-check.ts';
 import { openTenantPool, type Sql, tenantStatement } from './tenant-db.ts';
 
 /** How long `ops` and `admin` are kept, in milliseconds. */

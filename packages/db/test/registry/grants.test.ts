@@ -8,7 +8,17 @@
 import { describe, expect, it } from 'vitest';
 import { withConn } from '../../src/testing.ts';
 
-const FUNCTIONS = ['platform_api.databases_list()', 'platform_api.database_endpoint(text)'];
+const FUNCTIONS = [
+  'platform_api.databases_list()',
+  'platform_api.database_endpoint(text)',
+  'platform_api.database_region(text)',
+];
+/**
+ * What tenancy.md §1.7 leaves out for a role that holds the others: the region of a database is asked
+ * by the region guard and the lists of `region-sweep.ts`, which ask nothing of the staff side
+ * (`isStaffSide`), and `erp_ops` holds exactly the six functions that clause names.
+ */
+const LEFT_OUT = ['erp_ops: EXECUTE on platform_api.database_region(text)'];
 /** The login roles that hold neither, each by its clause of tenancy.md. */
 const NEITHER = ['erp_dispatch', 'erp_finder_import'];
 
@@ -28,7 +38,7 @@ describe('the grants of the registry functions', () => {
     const roles = [...new Set(rows.map((r) => r.role))];
     expect(roles).toEqual(expect.arrayContaining(['erp_admin', 'erp_client', 'erp_ops']));
     const missing = rows.filter((r) => !r.held).map((r) => `${r.role}: EXECUTE on ${r.fn}`);
-    expect(missing, 'grant them in a migration of the track that adds the role').toEqual([]);
+    expect(missing, 'grant them in a migration of the track that adds the role').toEqual(LEFT_OUT);
   });
 
   it('PUBLIC, erp_dispatch and erp_finder_import hold neither', async () => {

@@ -52,7 +52,13 @@ import {
   SETTLE_JOB,
   type WorkQueueName,
 } from '@erp/db/queue';
-import { ACCOUNT_WAIT_SECONDS, accountDecision, accountOpen, jobFeatures } from './account.ts';
+import {
+  ACCOUNT_WAIT_SECONDS,
+  accountDecision,
+  accountOpen,
+  goesOn,
+  jobFeatures,
+} from './account.ts';
 import { runFailedHook } from './failed.ts';
 import {
   accountOf,
@@ -322,6 +328,29 @@ async function runHandler(
   }
 }
 
+/** Whether a closed tenant still gets this job: it `settles`, and rows may still be written. */
+async function settlesNow(def: JobDef, tenantId: string, role: DbRole): Promise<boolean> {
+  if (def.queue === 'staff' || accountOf(def) !== 'settles') return false;
+  return platformApi(role).tenant_settles(tenantId);
+}
+
+/**
+ * Whether a run of a job that `settles` failed because the deletion of its closed tenant began to
+ * remove rows meanwhile: its database takes no write any more, or the rows it read are gone. The
+ * run ends quietly then, like one that came later; the next one would be passed by.
+ */
+async function overtaken(data: QueueJobData, role: DbRole): Promise<boolean> {
+  const def = jobByName(data.job);
+  if (!def || def.queue === 'staff' || accountOf(def) !== 'settles') return false;
+  try {
+    const api = platformApi(role);
+    if ((await api.tenant_runtime(data.tenantId))?.status === 'active') return false;
+    return !(await api.tenant_settles(data.tenantId));
+  } catch {
+    return false;
+  }
+}
+
 async function decide(
   fetched: QueueJob,
   data: QueueJobData,
@@ -338,7 +367,11 @@ async function decide(
     throw new RunFailure('unknown_job', `The job "${data.job}" is not known to this process.`);
   }
   const runtime = await platformApi(role).tenant_runtime(tenantId);
-  if (!runtime || runtime.status === 'closed') return { kind: 'skipped' };
+  if (!runtime) return { kind: 'skipped' };
+  // A closed tenant: only a job that `settles`, until the deletion began to remove its rows.
+  if (runtime.status === 'closed' && !(await settlesNow(def, tenantId, role))) {
+    return { kind: 'skipped' };
+  }
   setTenantWorkLimit(tenantId, tenantWorkSettingsOf(runtime.limits));
   const db = tenantOf(tenantId, role, options);
   const subscribers = options.subscribersOf ?? defaultSubscribers;
@@ -389,10 +422,9 @@ async function decide(
         on: def.queue,
       };
     }
-    // What the billing state takes away never stops a job that `records`: it reads the features
-    // the plan gives.
-    const features =
-      account === 'records' ? runtime.features : jobFeatures(runtime.features, billing);
+    // What the billing state takes away never stops a job that `records` or `settles`: it reads
+    // the features the plan gives.
+    const features = goesOn(account) ? runtime.features : jobFeatures(runtime.features, billing);
     if (decision === 'skip' || !features.includes(def.feature)) {
       // Dropped for the account: the job first ends what waits for the event (`dropped`), so
       // that nothing finds it open and sends it late. A throw fails the run, which is tried again.
@@ -456,7 +488,7 @@ async function runOnce(fetched: QueueJob, options: RunJobOptions): Promise<RunOu
     // Refused before anything is touched.
   }
   const d: Decision = data
-    ? await decide(fetched, data, role, options).catch((error): Decision => {
+    ? await decide(fetched, data, role, options).catch(async (error): Promise<Decision> => {
         // A tenant deleted meanwhile ends the job quietly, like one that was gone before; so
         // does a run that found the job done for its event by another run.
         if (error instanceof TenantNotFoundError || error instanceof DoneElsewhere) {
@@ -473,6 +505,7 @@ async function runOnce(fetched: QueueJob, options: RunJobOptions): Promise<RunOu
           const afterSeconds = REACH_OFF_WAIT_SECONDS;
           return { kind: 'again', afterSeconds, n: data.n + 1, data, on: fetched.queue };
         }
+        if (await overtaken(data, role)) return { kind: 'skipped' };
         return { kind: 'failed', ...failureOf(error), error };
       })
     : {

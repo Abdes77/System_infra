@@ -7,7 +7,8 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import {
   DEFAULT_STATE_FILE,
   kpiRow,
@@ -18,6 +19,13 @@ import {
   STAGE_FNS,
   stagesFor,
 } from '../switch.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const url = (role: string, port: number, db: string) =>
   `postgres://${role}:pw-local@127.0.0.1:${port}/${db}?connect_timeout=2`;
