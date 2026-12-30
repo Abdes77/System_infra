@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-30T11:05:59Z",
   "runner": "01Mqro985C4dLXpKpVfBjo52",
   "lean": true,
@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 2,
     "base": "de801fec10626b9633ed7c5d14b8f1f6f1131f7b",
-    "issued": false,
-    "issued_at": "2026-12-30T12:35:22Z",
+    "issued": true,
+    "issued_at": "2026-12-30T14:38:25Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "d92af5fbd60ad0c8e163b00ffbbd61bb738efea2"
   },
   "steps": {
     "TIMPVWS01": {
@@ -106,5 +107,6 @@
     "summary": "\"node autobuild/steps/timpvw-gate.mjs green A TIMPVWS02\" exited with code 1 (twice in a row). Last output:\ntimpvw-gate green failed:\n  /tmp/timpvw-A-verify.log has no last line \"exit <n>\": the run has not ended, or was killed",
     "log": "autobuild/logs/TIMPVWS02.build.1.log",
     "at": "2026-12-30T12:35:22Z"
-  }
+  },
+  "reason": "rest until the account's week comes back (Tuesday 21:00 UTC); the chain session wakes this track"
 }
