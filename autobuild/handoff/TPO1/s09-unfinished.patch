@@ -89,11 +89,90 @@ index 0000000000..da013a975b
 +Deviations: small changes outside "Owns", to wire it in: `found.ts` (`tell`, `mayAsk`, passing facts), `answer.ts` (notes and facts beside the list), `read.ts` (`connectedAt`).
 +
 +Skipped: none by lack of an account. The networks have no account here, so the live questions stand above under "For the live check".
+diff --git a/autobuild/reports/TPO1S09.review.md b/autobuild/reports/TPO1S09.review.md
+new file mode 100644
+index 0000000000..bb3e4239e6
+--- /dev/null
++++ b/autobuild/reports/TPO1S09.review.md
+@@ -0,0 +1,73 @@
++# Review of TPO1S09
++
++Waiting for the database
++
++Verify: not run, `vitest` with a throw-away configuration (every database address at a dead port) on `health.test.ts`, `channels.test.ts`, `answers.test.ts` and `connectors/send/importers.test.ts` without their groups "with the database": 421 passed, 159 left out; `tsc --noEmit -p packages/server`: exit 0; `health.test.ts` in a throw-away `tsconfig`: no error in it; `biome check` on `src/posts`, `src/connectors/send`, `health.test.ts`: no findings; `node tools/checks/<name>.mjs`, exit 0 each: no-crm-code, imports, literal-text, db-access, markers, frozen, neutral-words, no-eval, egress-only, layout, notify-only, log-tables, record-tables, pending
++
++First half. No SQL of this step has met PostgreSQL yet: it was only read against migrations 5802, 5808, 3740 and 0800.
++
++**Verdict: good after three repairs, as far as it can be judged without the database.** What turns and what does not is as the brief has it. It may not be merged before the second half is green.
++
++## Found
++
++| # | Weight | What | Done |
++| --- | --- | --- | --- |
++| 1 | medium | A dead sign-in could stay up for ever. 401, the renewal succeeds but brings the same token again: `storeTokens` gives the row a new `updated_at`, the sender does not repeat, so the 401 names the time of the row before. The comparison by equality says "not the stored one", and so at every call. The brief's comparison with `refreshed_at` has the same hole | `tokenAfter` in `connectors/send/token.ts`, only with `deadBeforeItsEnd`: asked once more with the token as it is stored now. Every other sender as before |
++| 2 | small | A lost page that the look may not turn, because its row was written meanwhile (a saved setting raises `version`), counted as answered: up to a period without a new look, while posts fail | `isSettled` in `check.ts`: such a look is open, and is asked again in an hour, by the check and by "Test" |
++| 3 | small | A deadlock was possible. A look locks the channels it asked about, then those that came to the connection since, whatever their ids. A miss and a wanted look locked several channels without the sign-in, so two could wait for each other | both hold the sign-in first (`lockSignInRows`) |
++| 4 | none | The builder's second open point, one audit row for each look at a sign-in that is dead already | not changed, see below |
++
++Cases: 1 "401, a renewal that brings the very token that was refused" (by a call, by the check) and "a renewal that brings the refused token again is no reason to ask twice, but for posting"; 2 "a look is settled unless ..." (passed) and "somebody saves a setting of a channel that is lost ..."; 3 "... holds the sign-in before any channel" (two). Six of them need the database and have not run. Repair 1 was also tried without one, with a stand-in for the connections in a file that is deleted again: same token, no new row, paused, a newer token meanwhile, past the end, busy, unavailable.
++
++**Why 4 stays.** With every channel down something still changes: `version` rises, and "Done when" asks for it (Facebook's good list not yet written when Instagram hears 401). Whether such a list is out stands in no row, so a guard "no active channel, no write" would bring back that very fault. It is no flood: one row a look at most, beside the row the look writes by the brief; none from a call, which does not leave for a channel that is down (requests already out at that moment write one each); none for a sign-in whose renewal is marked, since its token is not judged by an answer.
++
++## Read and attacked
++
++- **Writers of `integration_connections`**: `createConnection`, `updateConnection`, `storeTokens`, `recordTest`, the two deletes. No trigger, no other place. The first three set `updated_at`; `recordTest` changes neither it nor the token. So the same time is the same token, and a token cannot change without the time. The other way round (a rename, a disabling) costs one call or look. A miss for ever was only number 1. Compared are milliseconds: two changes begun in the same one would look alike, and a refused request does not fit between them.
++- **What turns**: `sign_in` as `errorIn` and `pageRefusal` let it through; `account_missing` at the door for a channel alone; `blocked` but for `not_verified`; `not_found` of the second question, at Meta only beside every permission. Not: 403, 426, 429, 5xx, no answer, HTML, `is_transient`, 104, 10 and 200 to 299, `address_gone`, a token of no row.
++- **The member**: given by the door of posting alone. A token past its stored end, a renewal under way or a vendor that is away stay `paced`; a token stored meanwhile is used.
++- **Races**: two looks at once, a look beside a new sign-in, a renewal, a removal, a disabling, a move to another connection: every write judges again under the locks. The writers of a new token take the connection `for update`, which waits for `for key share`, and the other way round.
++- **Time**: nothing is asked without its own time and 2 s; a call that is still out is not waited for, and its late answer can turn channels only through the door.
++- **No lock over a network call**: people and rows are read before each change, and nothing inside one asks a network or the platform's database.
++- **Tenants and writes**: everything through the tenant's handle, every write in a `commitChange`; joins name `tenant_id`. Audit rows, events and log lines hold ids and codes of ours.
++- **Changed existing tests**: none is weaker. `transport.test.ts` expects `stored: true` for exactly the refusals that are a dead sign-in; its other case makes a channel for each call and keeps every assertion. `uploads.test.ts` proves in addition that the channel went down.
++- Frozen contract files changed: none. Files of the `protect` list changed: none. Copied files: none.
++
++## The second half
++
++1. `pnpm test packages/server/test/posts/health.test.ts` first (107 cases have never run), then one by one in `packages/server/test/posts/`: `transport.test.ts`, `uploads.test.ts`, `channels.test.ts`, `channels-people.test.ts`, `remove.test.ts`, `reuse.test.ts`, `down.test.ts`, `tell.test.ts`, `connect.test.ts`, `fake.test.ts`.
++2. In `packages/server/test/connectors/send/`: `hooks.test.ts`, `repairs.test.ts`, `moved.test.ts` (`token.ts` changed).
++3. The gate's list in `autobuild/plan.json`, typecheck, lint and check, and `pnpm test tools/test/vitest-projects.test.ts`.
++
++Faults to plant, one at a time, each to be caught by a case. The builder's seven, and:
++
++- `tokenAfter`: `isStoredAnew` always false (number 1); without the condition on `deadBeforeItsEnd` (the other senders ask twice).
++- `isSettled`: only `!look.isOpen` (number 2).
++- `lockSignInRows` out of `commitAsked`, and out of `wantCheckNow` (number 3).
++- `turnDead`: no change when no channel is active (the guard of number 4): "neither comes back" has to fail.
++- `turnDead`: the comparison under the lock left out, only the one before kept.
++- `heard`: `account_missing` acted upon at the door for a sign-in too.
++- `lookForLost`: `not_verified` counted as lost; a class `refused` counted as `gone`.
++- `left > 0` left out of `tokenAfter`.
++
++## LinkedIn's list of roles
++
++The coming row (a list of roles read to its end without the page counts as lost, although `facts` answers) fits in one place: `lookForLost` in `posts/channels/check.ts`, after `blocked` and before `askAccount`. For a network that says so, the note and `lost.add(id)`, without the second question; `writeLook`, `isSettled`, the locks and the notice then hold as they are, for "Test" too. The property belongs into the network's row in `posts/channels/networks.ts`, not into a comparison with the name. An incomplete list never gets there, since `why` is not null. To think of: the list goes by `start` and `count`, which can skip a row; the cases of `health.test.ts` that use LinkedIn as the network whose list proves nothing need another one, or the property off.
++
++Open points: everything under "The second half".
++Open points: a save of a connection that began before a new sign-in and got the lock after it leaves `updated_at` before `connected_at`. Then every answer counts as `stale` (`isSameSignIn`, the rule of TPO1S06): looks miss, `add` is refused, a lost page is not turned, until the row is written again, and a Meta token is never renewed. A dead sign-in is still seen, by equality. It takes two changes within milliseconds; the repair is a time that never goes back, in `connectors/store.ts` and `connectors/oauth/store.ts`, both protected here. Not built.
++Open points: a wanted look that comes while a look is under way is written over by its end, so it waits for the ordinary time; the next unclear answer asks again an hour later.
++Open points: several pages lost in one look are several notices, one a page; the brief asks for one only for a dead sign-in.
++
++For Fable: number 1: is one repeat with the same token right for posting, or should the sender say the time of the row as the renewal left it?
++For Fable: the time that goes back, second open point.
++For Fable: a single 401 while our own client secret is wrong turns a sign-in. The brief says so in plain words; it is the only way found by which a fault of ours can turn a living one.
++
++Plan changes needed: TPO1S09d: `wantCheck` is to be called with the sign-in locked (`lockSignInRows` of `turn.ts`); so is every change of the job that writes several channels.
++Plan changes needed: TPO1S09d: a sign-in whose channels are all down writes two audit rows a look, one for the look and one for the refused token; so it should not be asked every hour. A dead answer to one of its networks also spares the question for the other one in the same run, if its two columns are written.
++Plan changes needed: TPO1S09d: `checkConnection` says `missed` also for a lost page it could not turn, and the hour until the next look is in the row as for every miss.
++Plan changes needed: TPO11: the row on LinkedIn's list of roles, as described above.
++
++Deviations: number 1 widens the member `deadBeforeItsEnd` beyond the paused renewal the brief names, in the one file and function the brief allows for it.
++Deviations: number 2 counts a written look with an unturned lost page as a miss, where the brief counts every written answer as answered.
++The builder's deviations are right: equality instead of "not later" keeps living channels up, and `turn.ts` is needed because of the imports.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index ce2b72ea1b..a31b3be595 100644
+index ce2b72ea1b..9ec6bb3278 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18284,6 +18284,17 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18284,6 +18284,21 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S08b: `usableConnections` offers only active, signed-in connections without a refused renewal, and asks with the function `add` asks with (`askRights`), so the offer and the answer cannot differ in what they judge.
  - TPO1S08b: (review) when only the connection of a channel changed between the look and the locks of `add` (`elsewhere`), the change begins anew up to 20 times, as a removal does, without asking the network again: its answer still holds, and version and status are those it was asked for. Before, the second time was answered `not_answered`, so with three presses at once a person could be refused although the channel stood on his own sign-in.
  - TPO1S08b: (review) a press on a sign-in that was taken away meanwhile, because the channel went from it to another one, is refused with `sign_in_again`; one on the sign-in that stays never is.
@@ -108,27 +187,32 @@ index ce2b72ea1b..a31b3be595 100644
 +- TPO1S09: `account_missing` in answer to a question for a sign-in (`accounts`, `granted`) names no channel: it turns nothing and counts as not answered.
 +- TPO1S09: a `sign_in` whose renewal was refused and marked counts as a miss of the check, although the hook has turned the channels: the door says only that a new sign-in is needed, not whether the stored token was asked. TPO1S09d decides whether channels that are down are due at all.
 +- TPO1S09: a hook that always throws at a refused renewal keeps the mark from being written, so each run asks the vendor again (`markRefreshFailed`, `connectors/oauth`, protected here). Not mended: the check writes its miss in a change of its own, so posting asks at most once an hour. The hourly renewal job of the connectors is not held back by that.
++- TPO1S09: (review) a renewal that brings the very token that was refused gives the row another `updated_at`, so the 401 spoke of a row that no longer stood, at every call anew, and a dead sign-in would have stayed up for ever. With `deadBeforeItsEnd` such a token is asked with once more: its 401 then names the row as it stands. Every other sender takes the first 401 for the answer, as before.
++- TPO1S09: (review) a lost page that a look may not turn, because somebody wrote the channel's row meanwhile, leaves the look open: it is asked again in an hour and not after the ordinary time. Who wrote may only have saved a setting.
++- TPO1S09: (review) who writes several channels of a connection holds the sign-in first, also for a miss and for a wanted look: a look locks the channels it asked about and then those that came since, whatever their ids, so in the order of the ids alone two of them could wait for each other.
++- TPO1S09: (review) a refused token is written also when no channel is active: `version` has to rise, or a good list that was asked for before the refusal and not yet written would bring a channel back. Nothing in the rows tells whether such a list is out, so leaving the write out would be a guess. It is one audit row a look, beside the look's own; TPO1S09d decides how often such a sign-in is looked at.
  
  ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
  
 diff --git a/packages/server/src/connectors/send/token.ts b/packages/server/src/connectors/send/token.ts
-index 090b06f55b..e13dfdb819 100644
+index 090b06f55b..09cd4fbc50 100644
 --- a/packages/server/src/connectors/send/token.ts
 +++ b/packages/server/src/connectors/send/token.ts
-@@ -76,6 +76,12 @@ export interface Connection {
+@@ -76,6 +76,13 @@ export interface Connection {
     * that throws, or answers anything else, is `not_available`. `beforeAttempt` comes after it.
     */
    beforeRenewal?(): Promise<Refusal | null>;
 +  /**
 +   * A token refused with a `401` before its stored end is dead whatever its renewal says: while that is
 +   * paused (`oauth_refresh_paused`) and the refused token is still the stored one, the `401` is the
-+   * answer. Left out: it is `paced`.
++   * answer. A renewal that brings the refused token again is asked with all the same, so that the
++   * `401` speaks of the row as that renewal left it. Left out: `paced`, and no second request.
 +   */
 +  deadBeforeItsEnd?: boolean;
    name: SenderName;
  }
  
-@@ -108,6 +114,9 @@ async function heldBack(call: Connection): Promise<NotSent | null> {
+@@ -108,6 +115,9 @@ async function heldBack(call: Connection): Promise<NotSent | null> {
    return askCaller(() => call.beforeRenewal?.(), at);
  }
  
@@ -138,7 +222,7 @@ index 090b06f55b..e13dfdb819 100644
  /**
   * Refreshes `held` when it ends within `within` seconds; the token to use, or why there is none.
   * With `elseHeld` a token that still lives is taken without the features, unrenewed.
-@@ -136,7 +145,9 @@ async function refresh(
+@@ -136,7 +146,9 @@ async function refresh(
      // The new token was made with the refresh token of before; the vendor may have replaced it.
      return 'kind' in next ? next : { ...next, madeFrom: [...next.madeFrom, ...held.madeFrom] };
    }
@@ -149,7 +233,7 @@ index 090b06f55b..e13dfdb819 100644
    // The token endpoint's answer was too large: our request has not left, so nothing is lost.
    if (result.code === 'response_too_large') return notSent('paced', LATER_MS);
    if (result.code === 'connector_off' && elseHeld && (await stillLives(call))) return held;
-@@ -163,7 +174,8 @@ async function stillLives(call: Connection): Promise<boolean> {
+@@ -163,7 +175,8 @@ async function stillLives(call: Connection): Promise<boolean> {
  
  /**
   * The token for the one repeat after a `401`, or null when there is none and the `401` is the
@@ -159,7 +243,7 @@ index 090b06f55b..e13dfdb819 100644
   *
   * `refreshConnection` has no force: asked for a token that lives longer than the refused one's own
   * end, it takes the refused one for run out, and a newer one that another process stores
-@@ -176,8 +188,14 @@ async function tokenAfter(call: Connection, refused: string): Promise<Token | No
+@@ -176,9 +189,17 @@ async function tokenAfter(call: Connection, refused: string): Promise<Token | No
    if ('kind' in now || now.value !== refused) return now;
    const end = status?.expiresAt ?? null;
    if (end === null) return null;
@@ -167,14 +251,18 @@ index 090b06f55b..e13dfdb819 100644
 +  const left = end.getTime() - Date.now();
 +  const within = Math.max(0, Math.ceil(left / 1000)) + 1;
    const next = await refresh(call, now, within);
+-  return 'kind' in next || next.value !== refused ? next : null;
 +  if (next === PAUSED && call.deadBeforeItsEnd === true && left > 0) {
 +    // Another process may have stored a new one meanwhile.
 +    const stored = await readToken(call);
 +    return 'kind' in stored || stored.value !== refused ? stored : null;
 +  }
-   return 'kind' in next || next.value !== refused ? next : null;
++  if ('kind' in next || next.value !== refused) return next;
++  const isStoredAnew = next.since.getTime() !== now.since.getTime();
++  return call.deadBeforeItsEnd === true && isStoredAnew ? next : null;
  }
  
+ /** A tenant's own connection as the source. A vendor without a rate is a `TypeError`: it has no seal. */
 diff --git a/packages/server/src/posts/channels/answer.ts b/packages/server/src/posts/channels/answer.ts
 index 2d703ca65e..a6297ef65a 100644
 --- a/packages/server/src/posts/channels/answer.ts
@@ -429,10 +517,10 @@ index 2d703ca65e..a6297ef65a 100644
    return written;
 diff --git a/packages/server/src/posts/channels/check.ts b/packages/server/src/posts/channels/check.ts
 new file mode 100644
-index 0000000000..b8679d7b67
+index 0000000000..6c2d6f5ded
 --- /dev/null
 +++ b/packages/server/src/posts/channels/check.ts
-@@ -0,0 +1,397 @@
+@@ -0,0 +1,415 @@
 +// The look at one network of one connection (autobuild/SPEC.md Q58.107, design part 58, 7.3, "Token"), and
 +// what a whole list leaves open: which of the channels it does not name are lost. `test` (`store.ts`) asks
 +// the second question by the same function, so both turn the same channels.
@@ -462,7 +550,7 @@ index 0000000000..b8679d7b67
 +import { earliest, type NoAnswer, readBy, type SignIn } from './found.ts';
 +import { readChannel } from './read.ts';
 +import type { Tell } from './tell.ts';
-+import { ACCOUNT_MISSING, CHECK_AGAIN, CHECK_SOON, readTellOn } from './turn.ts';
++import { ACCOUNT_MISSING, CHECK_AGAIN, CHECK_SOON, lockSignInRows, readTellOn } from './turn.ts';
 +
 +export { SOON_SECONDS, wantCheck } from './turn.ts';
 +
@@ -605,6 +693,17 @@ index 0000000000..b8679d7b67
 +  return written;
 +}
 +
++/**
++ * Whether a written look left nothing to ask again: every second question was answered, and no lost channel
++ * goes on because somebody else wrote its row meanwhile, who may only have saved a setting.
++ */
++export const isSettled = (look: Look, written: readonly Written[]): boolean =>
++  !look.isOpen &&
++  !written.some(
++    ({ channelId, status, held }) =>
++      look.lost.has(channelId) && status === 'active' && held === null,
++  );
++
 +/** For the audit row: ids and words of ours alone. */
 +export const auditOf = (network: Network, written: readonly Written[]) => ({
 +  network,
@@ -697,7 +796,10 @@ index 0000000000..b8679d7b67
 +  isAnswered: boolean;
 +}
 +
-+/** Inside a change: notes that the network was asked, in all its channels on the connection; how many. */
++/**
++ * Inside a change that holds the sign-in: notes that the network was asked, in all its channels on the
++ * connection; how many.
++ */
 +async function noteAsked(
 +  tx: TenantWriteTx,
 +  { connectionId, network, askedAt, isAnswered }: Asking,
@@ -725,6 +827,7 @@ index 0000000000..b8679d7b67
 +      authorize: async () => {},
 +      validate: async () => {},
 +      apply: async (tx) => {
++        await lockSignInRows(tx, connectionId);
 +        if ((await noteAsked(tx, asking)) === 0) throw new NoChannel();
 +      },
 +      audit: () => ({ network, isAnswered }),
@@ -786,7 +889,7 @@ index 0000000000..b8679d7b67
 +    return isAnswered ? 'answered' : 'missed';
 +  };
 +  let written: readonly Written[];
-+  let isOpen: boolean;
++  let isAnswered: boolean;
 +  try {
 +    for (let again = false; ; again = true) {
 +      if (!clock.hasTimeFor('accounts')) return await end(false);
@@ -807,16 +910,19 @@ index 0000000000..b8679d7b67
 +        object: { kind: 'connection', id: connectionId },
 +        apply: async (tx) => {
 +          const channels = await writeLook(tx, look, { actor, tell });
-+          const isAnswered = !look.isOpen;
-+          await noteAsked(tx, { connectionId, network, askedAt, isAnswered });
-+          return channels;
++          const isDone = isSettled(look, channels);
++          await noteAsked(tx, { connectionId, network, askedAt, isAnswered: isDone });
++          return { channels, isDone };
 +        },
-+        audit: (channels) => ({ ...auditOf(network, channels), isAnswered: !look.isOpen }),
++        audit: ({ channels, isDone }) => ({
++          ...auditOf(network, channels),
++          isAnswered: isDone,
++        }),
 +        events: () => [{ topic: 'posts.channel.checked', payload: { connectionId, network } }],
 +      });
 +      if ('done' in result) {
-+        written = result.done;
-+        isOpen = look.isOpen;
++        written = result.done.channels;
++        isAnswered = result.done.isDone;
 +        break;
 +      }
 +      // Another sign-in than the one that was asked: once more, with its token.
@@ -828,7 +934,7 @@ index 0000000000..b8679d7b67
 +    throw error;
 +  }
 +  await callForComments(db, input, written);
-+  return isOpen ? 'missed' : 'answered';
++  return isAnswered ? 'answered' : 'missed';
 +}
 diff --git a/packages/server/src/posts/channels/down.ts b/packages/server/src/posts/channels/down.ts
 index 444b85e16a..3f4207ccb8 100644
@@ -1073,7 +1179,7 @@ index d2469904c7..f1613d94c5 100644
    };
  }
 diff --git a/packages/server/src/posts/channels/store.ts b/packages/server/src/posts/channels/store.ts
-index 66dc70467c..cb0cdf3eee 100644
+index 66dc70467c..feccd5a567 100644
 --- a/packages/server/src/posts/channels/store.ts
 +++ b/packages/server/src/posts/channels/store.ts
 @@ -10,15 +10,8 @@ import { newId } from '@erp/db/id';
@@ -1090,7 +1196,7 @@ index 66dc70467c..cb0cdf3eee 100644
 -  writeAnswer,
 -} from './answer.ts';
 +import { type Asked, askNetwork, commitAnswer, judge, putChannel, type Verdict } from './answer.ts';
-+import { auditOf, lookForLost, SOON_SECONDS, wantCheck, writeLook } from './check.ts';
++import { auditOf, isSettled, lookForLost, SOON_SECONDS, wantCheck, writeLook } from './check.ts';
  import type { NoAnswer } from './found.ts';
  import { connectorsOf } from './networks.ts';
  import { type PostChannelStatus, PostNotFoundError, readChannel } from './read.ts';
@@ -1135,7 +1241,7 @@ index 66dc70467c..cb0cdf3eee 100644
  ): Promise<TestedChannel[]> {
    for (let again = false; ; again = true) {
      const channel = await readChannel(db, channelId);
-@@ -201,33 +208,33 @@ async function testNetwork(
+@@ -201,33 +208,34 @@ async function testNetwork(
        return [{ channelId, network, status: channel.status, said: 'sign_in_again', code: null }];
      }
      const { connectionId } = channel;
@@ -1168,7 +1274,8 @@ index 66dc70467c..cb0cdf3eee 100644
 -      }),
 +      apply: async (tx) => {
 +        const written = await writeLook(tx, look, { actor, tell });
-+        if (look.isOpen) await wantCheck(tx, { connectionId, network, afterSeconds: SOON_SECONDS });
++        if (!isSettled(look, written))
++          await wantCheck(tx, { connectionId, network, afterSeconds: SOON_SECONDS });
 +        return written;
 +      },
 +      audit: (written) => auditOf(network, written),
@@ -1182,7 +1289,7 @@ index 66dc70467c..cb0cdf3eee 100644
        continue;
      }
      const isOpen = result.done.some(
-@@ -249,7 +256,8 @@ async function testNetwork(
+@@ -249,7 +257,8 @@ async function testNetwork(
   * answers for every channel of the connection: a new sign-in can reach other pages than the one before.
   * It is the way back for those in `sign_in_again`, when they are listed and allowed. Every other status
   * stays: a pause ends only by going on with that very channel, a removal only by `add`. A network that
@@ -1192,7 +1299,7 @@ index 66dc70467c..cb0cdf3eee 100644
   */
  export async function test(
    db: TenantDb,
-@@ -259,10 +267,14 @@ export async function test(
+@@ -259,10 +268,14 @@ export async function test(
    if (channel === null) throw new PostNotFoundError();
    const { id, network, connectionId } = channel;
    const networks = connectionId === null ? [] : await networksOn(db, connectionId);
@@ -1210,16 +1317,18 @@ index 66dc70467c..cb0cdf3eee 100644
    return [...tested.values()];
 diff --git a/packages/server/src/posts/channels/turn.ts b/packages/server/src/posts/channels/turn.ts
 new file mode 100644
-index 0000000000..1057bebe73
+index 0000000000..7b1ee7992d
 --- /dev/null
 +++ b/packages/server/src/posts/channels/turn.ts
-@@ -0,0 +1,253 @@
+@@ -0,0 +1,258 @@
 +// What the answer to one request takes down at once, whoever asked (autobuild/SPEC.md Q58.107, design part
 +// 58, 7.3, "Token"): the door (`../transport.ts`) calls it for every answer. A file of its own, because the
 +// door cannot import `answer.ts`, whose questions go through the door.
 +//
 +// A sign-in is locked in one order everywhere: the connection `for key share`, then its `integration_oauth`
-+// row `for update`, then the channels by their ids (see `answer.ts`).
++// row `for update`, then the channels by their ids (see `answer.ts`). Who locks more than one channel holds
++// the sign-in first, whatever he writes: a look locks the channels it asked about, then those that came to
++// the connection since, so only the sign-in keeps two of them from waiting for each other.
 +//
 +// Whose token was refused is judged by `integration_connections.updated_at`: a token's `tokenSince` is that
 +// very time of the row it was read from. Every change of the row gives it another one, so the same time is
@@ -1426,8 +1535,8 @@ index 0000000000..1057bebe73
 +}
 +
 +/**
-+ * Inside a change: the check looks at this network of the connection after so many seconds, never later than
-+ * it would have. A channel without a time is due already.
++ * Inside a change that holds the sign-in: the check looks at this network of the connection after so many
++ * seconds, never later than it would have. A channel without a time is due already.
 + */
 +export async function wantCheck(
 +  tx: TenantWriteTx,
@@ -1462,7 +1571,10 @@ index 0000000000..1057bebe73
 +    actor,
 +    action: 'posts.channel.check_wanted',
 +    object: { kind: 'connection', id: connectionId },
-+    apply: (tx) => wantCheck(tx, { connectionId, network, afterSeconds: 0 }),
++    apply: async (tx) => {
++      await lockSignInRows(tx, connectionId);
++      await wantCheck(tx, { connectionId, network, afterSeconds: 0 });
++    },
 +    audit: () => ({ network }),
 +    events: () => [{ topic: 'posts.channel.check_wanted', payload: { connectionId, network } }],
 +  });
@@ -1737,10 +1849,10 @@ index 5eccca79e3..c43535f010 100644
      let outcome: Outcome;
 diff --git a/packages/server/test/posts/health.test.ts b/packages/server/test/posts/health.test.ts
 new file mode 100644
-index 0000000000..7b9647e070
+index 0000000000..285d490f57
 --- /dev/null
 +++ b/packages/server/test/posts/health.test.ts
-@@ -0,0 +1,1709 @@
+@@ -0,0 +1,1839 @@
 +// What an answer turns (TPO1S09, autobuild/SPEC.md Q58.107, design part 58, 7.3, "Token", and case 16a): a
 +// dead sign-in takes down every channel of its connection, a lost page its own, and nothing else a living one,
 +// whichever call hears of it: a call for a channel, the check, or "Test".
@@ -1778,10 +1890,11 @@ index 0000000000..7b9647e070
 +  sendThrough,
 +  setPaceScopeForTests,
 +} from '../../src/connectors/send/index.ts';
-+import type { Asked } from '../../src/posts/channels/answer.ts';
++import type { Asked, Written } from '../../src/posts/channels/answer.ts';
 +import {
 +  type CheckConnection,
 +  checkConnection,
++  isSettled,
 +  lookForLost,
 +  onCommentsWanted,
 +  wantCheck,
@@ -1791,7 +1904,7 @@ index 0000000000..7b9647e070
 +import { networkOf } from '../../src/posts/channels/networks.ts';
 +import { pause } from '../../src/posts/channels/set.ts';
 +import { test } from '../../src/posts/channels/store.ts';
-+import { readTellOn, turnDead } from '../../src/posts/channels/turn.ts';
++import { readTellOn, turnDead, wantCheckNow } from '../../src/posts/channels/turn.ts';
 +import { registerPosts } from '../../src/posts/register.ts';
 +import {
 +  checkPeriod,
@@ -2195,6 +2308,26 @@ index 0000000000..7b9647e070
 +    expect([found, ops]).toEqual([open, []]);
 +  });
 +
++  it('a look is settled unless a lost channel goes on, or a question is open', async () => {
++    const lost = await lookAt('google_business', { facts: refused('not_found', 'gone') });
++    const settled = (change: Partial<Written>) => {
++      const own: Written = {
++        ...{ channelId: id, status: 'sign_in_again', verdict: { said: 'not_listed' } },
++        ...{ held: null, isAsBefore: false },
++      };
++      const other: Written = { ...own, channelId: newId(), status: 'active' };
++      return isSettled(lost.look, [other, { ...own, ...change }]);
++    };
++    expect(settled({})).toBe(true);
++    // Somebody else has written its row, so this look may not turn it.
++    expect(settled({ status: 'active' })).toBe(false);
++    // Paused by a person, or on another sign-in by now.
++    expect(settled({ status: 'paused' })).toBe(true);
++    expect(settled({ status: 'active', held: 'left' })).toBe(true);
++    const isOpen = await lookAt('google_business', { facts: unsent('paced') });
++    expect(isSettled(isOpen.look, [])).toBe(false);
++  });
++
 +  it('its facts and the time of its token go with the answer', async () => {
 +    const early = new Date(later.getTime() - 1000);
 +    useLinkedIn();
@@ -2591,6 +2724,27 @@ index 0000000000..7b9647e070
 +      expect(await isMarked(a, connectionId)).toBe(false);
 +    });
 +
++    it.each(['a call', 'the check'])(
++      '401, a renewal that brings the very token that was refused, by %s',
++      async (way) => {
++        const t = await company();
++        const { connectionId, channelId } = await plant(t, 'google_business');
++        let access = '';
++        net.first = (req) => {
++          access = String(req.headers.authorization).slice('Bearer '.length);
++          return google(401, 'UNAUTHENTICATED');
++        };
++        world.onToken = () =>
++          reply(200, { access_token: access, token_type: 'Bearer', expires_in: 3600 });
++        if (way === 'a call') expect(await call(t, channelId)).toMatchObject({ stored: true });
++        else expect(await look(t, connectionId, 'google_business')).toBe('answered');
++        // One repeat and no more: the renewal gave the row another time, and the token is as dead.
++        expect(world.reached()).toEqual([2, 1]);
++        expect(await statusOf(t, channelId)).toBe('sign_in_again');
++        expect(await told(t)).toEqual(t.people);
++      },
++    );
++
 +    it('an answer whose token is no stored one says nothing of the stored one', async () => {
 +      const { connectionId, channelId, externalId } = await plant(a, 'linkedin');
 +      const refusal = { actor: a.actor, connectionId };
@@ -2827,6 +2981,33 @@ index 0000000000..7b9647e070
 +        kind: 'answered',
 +        response: { status: 401 },
 +      });
++    });
++
++    it('a renewal that brings the refused token again is no reason to ask twice, but for posting', async () => {
++      const { access, connectionId } = await signInTo(a, 'linkedin_social');
++      net.first = () => reply(401);
++      world.onToken = () =>
++        reply(200, { access_token: access, token_type: 'Bearer', expires_in: 3600 });
++      for (const [isPosting, requests] of [
++        [false, 1],
++        [true, 2],
++      ] as const) {
++        world.api.length = 0;
++        const source = connectionSource({
++          ...{ db: a.db, actor: a.actor, connectionId, connector: 'linkedin_social' },
++          ...{ vendor: 'linkedin', features: async () => FEATURES },
++          ...{ name: { text: 'posts', log: 'posts' }, deadBeforeItsEnd: isPosting },
++        });
++        const { account: _, ...request } = get('organizations/1');
++        const sent = {
++          ...{ tenantId: a.tenantId, vendor: 'linkedin', paceKey: 'one', request },
++          ...{ hosts: [LINKEDIN], secrets: ['oauthAccessToken'], priority: 'normal' },
++          ...{ connector: 'linkedin_social', name: { text: 'posts', log: 'posts' } },
++        } as Parameters<typeof sendThrough>[0];
++        expect(await sendThrough(sent, source)).toMatchObject({ response: { status: 401 } });
++        const asked = world.api.filter((req) => req.headers.host === LINKEDIN);
++        expect(asked).toHaveLength(requests);
++      }
 +    });
 +  });
 +
@@ -3194,6 +3375,67 @@ index 0000000000..7b9647e070
 +        }
 +      }
 +    });
++
++    it('somebody saves a setting of a channel that is lost: it goes on, and is asked in an hour', async () => {
++      for (const way of ['check', 'test'] as const) {
++        const { connectionId, channelId, externalId } = await plant(a, 'facebook');
++        net.pages = [];
++        net.token.set(externalId, NOT_FOUND);
++        between(() => changeChannel(a, channelId, 'version = version + 1'));
++        if (way === 'check') expect(await look(a, connectionId, 'facebook')).toBe('missed');
++        else await testing(a, channelId);
++        expect(await statusOf(a, channelId)).toBe('active');
++        expect([way, await dueIn(a, channelId)]).toEqual([way, 1]);
++        // Nobody writes this time.
++        expect(await look(a, connectionId, 'facebook')).toBe('answered');
++        expect(await statusOf(a, channelId)).toBe('sign_in_again');
++      }
++    });
++
++    // A look holds the channels it asked about, then takes those that came since, whatever their ids: with the
++    // channels alone two of these could wait for each other.
++    it.each(['a wanted look', 'a miss'])(
++      '%s holds the sign-in before any channel',
++      async (what) => {
++        const { connectionId, channelId } = await plant(a, 'facebook');
++        await changeChannel(
++          a,
++          channelId,
++          `checked_at = now() - interval '2 hours', check_due_at = now() + interval '1 hour'`,
++        );
++        net.first = () => reply(500);
++        await withConn('migrator', 'tenant', async (c) => {
++          const [own] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
++          await c.query('begin');
++          await c.query(`select set_config('app.tenant_id', $1, true)`, [a.tenantId]);
++          await c.query(
++            'select 1 from tenant.integration_oauth where connection_id = $1 for update',
++            [connectionId],
++          );
++          const writes =
++            what === 'a miss'
++              ? look(a, connectionId, 'facebook')
++              : wantCheckNow(a.db, { actor: JOB, connectionId, network: 'facebook' });
++          await vi.waitFor(
++            async () => {
++              const waiting = await c.query(
++                'select 1 from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))',
++                [own?.pid],
++              );
++              expect(waiting).toHaveLength(1);
++            },
++            { timeout: 4_000, interval: 25 },
++          );
++          const free = 'select id from tenant.post_channels where id = $1 for update nowait';
++          expect(await c.query(free, [channelId])).toHaveLength(1);
++          await c.query('commit');
++          await writes;
++        });
++        const { check_due_at: due } = await channel(a, channelId);
++        expect((due as Date).getTime() <= Date.now()).toBe(what === 'a wanted look');
++      },
++      30_000,
++    );
 +
 +    it("Facebook's good list, not yet written when Instagram hears 401: neither comes back", async () => {
 +      const t = await company();
