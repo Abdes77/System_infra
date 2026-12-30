@@ -1130,6 +1130,99 @@ describe('what is hidden from the caller', () => {
     }
   });
 
+  it('the state of the receipt: a draft, a posted and a reversed one are refused alike', async () => {
+    const { id, lines } = await placed([10]);
+    const line = lines[0] as string;
+    const three = [];
+    for (const state of ['draft', 'posted', 'reversed']) {
+      const { id: receipt, lines: own } = await to.receipt(id, [[line, 1]]);
+      if (state !== 'draft') await postDraft(w.admin, receipt);
+      if (state === 'reversed') await reversed(w.admin, receipt);
+      three.push({ state, receipt, own });
+    }
+    /** What only a draft gets as far as, by what is hidden. */
+    const cases = [
+      { hidden: { receiptLine: ['quantity'] }, sends: true, at: () => 'expectedLines' },
+      {
+        hidden: { orderLine: ['unit'] },
+        sends: false,
+        at: (own: string) => `lines.${own}.order_line`,
+      },
+      { hidden: { order: ['supplier'] }, sends: false, at: () => 'order' },
+    ];
+    for (const { hidden, sends, at } of cases) {
+      const seeing = await as(adminWithout(w.types, hidden));
+      const blind = await as(adminWithout(w.types, { ...hidden, receipt: ['status'] }));
+      for (const { state, receipt, own } of three) {
+        const over = sends ? { expectedLines: [nowhere()] } : {};
+        const said = (ctx: PurchasingContext) => refused(id, () => postDraft(ctx, receipt, over));
+        expect(await said(blind), state).toEqual(HIDDEN);
+        expect(await said(seeing), state).toEqual(
+          state === 'draft'
+            ? issue(at(own[0] as string), 'hidden_field')
+            : issue('id', 'not_draft'),
+        );
+      }
+    }
+    // The reversal: also what only a posted one gets as far as.
+    await invoiceBySystem(w, id, line, 1, 'full');
+    const noStatus = await as(adminWithout(w.types, { receipt: ['status'] }));
+    for (const { state, receipt, own } of three) {
+      expect(await refused(id, () => reversed(noStatus, receipt)), state).toEqual(HIDDEN);
+      const said = await refused(id, () => reversed(w.admin, receipt));
+      if (state === 'draft') expect(said).toEqual(issue('id', 'not_posted'));
+      if (state === 'reversed') expect(said).toEqual(issue('id', 'already_reversed'));
+      if (state === 'posted') {
+        expect(said).toMatchObject([
+          { path: `lines.${own[0]}.quantity`, code: 'already_invoiced' },
+        ]);
+      }
+    }
+    await invoiceBySystem(w, id, line, 0, 'partial');
+    await plant('order', id, "invoice_state = 'none'");
+    // It stops no receipt that nothing stands against.
+    await postDraft(noStatus, three[0]?.receipt as string);
+  }, 60_000);
+
+  it('the state of the order: an open and a closed one are refused alike', async () => {
+    const open = await drafted([10], [1]);
+    const closed = await drafted([10], [1]);
+    await close(closed.order.id);
+    for (const hidden of [
+      { orderLine: ['unit'], order: [] },
+      { orderLine: [], order: ['supplier'] },
+    ]) {
+      for (const key of ['status', 'closed_at']) {
+        const ctx = await as(adminWithout(w.types, { ...hidden, order: [...hidden.order, key] }));
+        for (const { order: held, receipt } of [open, closed]) {
+          expect(await refused(held.id, () => postDraft(ctx, receipt.id)), key).toEqual(HIDDEN);
+        }
+      }
+    }
+    // Making a receipt: what is hidden, what may not be created and what is not there any more.
+    const draft = await to.order();
+    const full = await placed([10]);
+    await postDraft(w.admin, await fromOrder(w.admin, full.id));
+    const said = (ctx: PurchasingContext, id: string) => refused(id, () => fromOrder(ctx, id));
+    const noQuantity = await as(
+      adminWithout(w.types, { order: ['status'], receiptLine: ['quantity'] }),
+    );
+    const ofOne = structuredClone(adminWithout(w.types, { order: ['status'] }));
+    const rule = ofOne.rules[w.types.receiptLine.id];
+    if (!rule) throw new Error('no rule');
+    rule.create = condition('quantity', 'receiptLine', 1) as unknown as typeof rule.create;
+    for (const ctx of [noQuantity, await as(ofOne)]) {
+      for (const { id } of [draft, open.order, closed.order, full]) {
+        expect(await said(ctx, id)).toEqual(issue('orderId', 'hidden_field'));
+      }
+    }
+    // Who sees the state is told as before.
+    const seeing = await as(adminWithout(w.types, { receiptLine: ['quantity'] }));
+    expect(await said(seeing, open.order.id)).toBe('FORBIDDEN');
+    expect(await said(seeing, closed.order.id)).toEqual(issue('orderId', 'order_not_open'));
+    expect(await said(w.admin, full.id)).toEqual(issue('orderId', 'nothing_open'));
+  }, 30_000);
+
   it('the order itself: its receipt is reversed all the same, and a refusal tells nothing of it', async () => {
     const { order, receipt } = await drafted([10], [6]);
     await postDraft(w.admin, receipt.id);

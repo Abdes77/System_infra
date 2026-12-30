@@ -22,7 +22,7 @@ import { registerServerJobs } from '../../src/index.ts';
 import { PURCHASING_RECALC_JOB, registerPurchasingJobs } from '../../src/purchasing/jobs.ts';
 import { calculateOrder } from '../../src/purchasing/orders.ts';
 import { recalcOrders } from '../../src/purchasing/recalc.ts';
-import { untilWaiting } from '../invoicing/support.ts';
+import { errorOf, refusal, untilWaiting } from '../invoicing/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { COMPANY, DEAL, objectOf } from '../procedures/support.ts';
 import {
@@ -286,6 +286,64 @@ describe('the figures of a draft order', () => {
     await to.change('orderLine', lines[1] as string, { unit_price: SEK(100) });
     expect((await same()).netTotal).toEqual(SEK(8_800));
     await expectEventPerVersion(tenantId, id);
+  }, 30_000);
+
+  it('are empty when the lines together are too large to store, however good the total before', async () => {
+    const MOST = Number.MAX_SAFE_INTEGER;
+    const { id, lines } = await to.order({}, [{}, { quantity: 1 }]);
+    await settle();
+    expect(await figures(id)).toEqual({
+      total: kronor(66_000),
+      nets: [kronor(60_000), kronor(6_000)],
+    });
+    const is = async (price: number) => {
+      await to.change('orderLine', lines[1] as string, { unit_price: SEK(price) });
+      await settle();
+      return figures(id);
+    };
+    const nets = (second: number) => [kronor(60_000), kronor(second)];
+    // The largest total there is, and one more: the old total goes, and each line has the net of now.
+    const last = MOST - 60_000;
+    expect(await is(last)).toEqual({ total: kronor(MOST), nets: nets(last) });
+    expect(await is(last + 1)).toEqual({ total: null, nets: nets(last + 1) });
+    expect(await is(MOST)).toEqual({ total: null, nets: nets(MOST) });
+    const { netTotal, issues } = await calculateOrder(w.admin, id);
+    expect(netTotal).toBeNull();
+    expect(issues).toEqual([{ path: 'net_total', code: 'out_of_range' }]);
+    // Nothing is left to write, whatever is saved now.
+    const [header = 0, ...ofLines] = await versions(id);
+    await to.change('order', id, { note: 'x' });
+    await settle();
+    expect(await versions(id)).toEqual([header + 1, ...ofLines]);
+    // From nothing back to a total, and from a good one straight past the limit.
+    expect(await is(100)).toEqual({ total: kronor(60_100), nets: nets(100) });
+    expect(await is(MOST)).toEqual({ total: null, nets: nets(MOST) });
+    await expectEventPerVersion(tenantId, id);
+  }, 30_000);
+
+  // The job computes one order for an event of a line. That rests on this refusal, which the guard of
+  // the table gives and the store does not: where a line may move, the old order needs a run too.
+  it('stay with their order: a line goes to no other draft, and the refused save starts no run', async () => {
+    const from = await to.order({}, [{}, { quantity: 1 }]);
+    const into = await to.order({}, [{ quantity: 2 }]);
+    await settle();
+    const stored = async () => [await whole(from.id), await whole(into.id)];
+    const before = await stored();
+    const line = from.lines[1] as string;
+    // Alone, and beside a change that would be saved without it.
+    for (const quantity of [1, 5]) {
+      const error = await errorOf(() => to.change('orderLine', line, { quantity, order: into.id }));
+      expect(refusal(error)).toEqual([{ path: 'id', code: 'document_parent' }]);
+    }
+    expect(await settle()).toBe(0);
+    expect(await stored()).toEqual(before);
+    // Removed, it is taken from the order it was made on.
+    await to.remove('orderLine', line);
+    await settle();
+    expect((await figures(from.id)).total).toEqual(kronor(60_000));
+    expect((await figures(into.id)).total).toEqual(kronor(12_000));
+    await expectEventPerVersion(tenantId, from.id);
+    await expectEventPerVersion(tenantId, into.id);
   }, 30_000);
 
   it('above 1,000 lines the total is empty, a net that is still true stays, and the job is done', async () => {
