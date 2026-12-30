@@ -174,7 +174,7 @@ describe('the classification of the contract', () => {
       finance.periods.list
       voice.recordingList
       payments.account.get
-      screens.sharedGet screens.sharedList`.split(/\s+/);
+      screens.sharedGet screens.sharedList hosting.notice`.split(/\s+/);
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
     // 4.3), a crawl of a website (it reads pages and asks the model), and speech.
     const spends = [

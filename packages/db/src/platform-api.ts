@@ -39,6 +39,7 @@ import type {
   MeterClaim,
   MeterDue,
   MeterMetric,
+  MoveState,
   OAuthState,
   OfferedPlan,
   PaymentAccountRow,
@@ -1597,6 +1598,32 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         databaseId,
       ]);
       return (r?.sealed as string | null | undefined) ?? null;
+    },
+    async tenant_move_notice(tenantId) {
+      const r = await first('select * from platform_api.tenant_move_notice($1::uuid)', [tenantId]);
+      if (!r) return null;
+      return {
+        windowAt: r.window_at as Date,
+        expectedMinutes: r.expected_minutes as number | null,
+        state: r.state as MoveState,
+      };
+    },
+    async tenant_moves_due_notices(limit) {
+      const result = await rows('select * from platform_api.tenant_moves_due_notices($1::int)', [
+        limit,
+      ]);
+      return result.map((r) => ({
+        id: r.id as string,
+        tenantId: r.tenant_id as string,
+        windowAt: r.window_at as Date,
+        expectedMinutes: r.expected_minutes as number | null,
+      }));
+    },
+    async tenant_move_notice_sent(moveId, windowAt) {
+      await rows('select platform_api.tenant_move_notice_sent($1::uuid, $2::timestamptz)', [
+        moveId,
+        iso(windowAt),
+      ]);
     },
     async experiments_open() {
       return (await rows('select * from platform_api.experiments_open()')).map(experimentOf);

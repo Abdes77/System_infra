@@ -68,6 +68,7 @@ function withoutStore(error: unknown): boolean {
 
 /** The conflicts of `tenants.delete` that have words of their own (`delete.refused`). */
 const NOT_DELETED = new Set([
+  'move_open',
   'no_store',
   'not_closed',
   'operation_open',

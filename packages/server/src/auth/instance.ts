@@ -35,6 +35,7 @@ import {
   securityNoticeMessage,
   signInCodeMessage,
 } from '../emails/index.ts';
+import { assertTenantWritable } from '../hosting/writable.ts';
 // A cycle (../scim/mapping.ts asks `isMember` of ./index.ts): used inside functions only.
 import { recomputeMembers, rolesOfJoining } from '../scim/mapping.ts';
 import {
@@ -213,6 +214,9 @@ const CODE_ROUTES: readonly string[] = [
 /** The route a signed-in user accepts an invitation through (allow-listed). */
 const ACCEPT_INVITATION_PATH = '/organization/accept-invitation';
 
+/** The route a member leaves a workspace through (blocked for requests; server calls only). */
+const LEAVE_PATH = '/organization/leave';
+
 /** The route the client reads its session through (allow-listed). */
 const GET_SESSION_PATH = '/get-session';
 
@@ -246,13 +250,16 @@ interface InvitationLookup {
  * the instance's tenant of a hostname. On the workspace's instance (`alias`, design part 19, 2.36)
  * only a session issued on the workspace host may accept: any other, and one the instance does not
  * show (undefined), is refused with 401 before the library reads the cookie itself.
+ *
+ * Answers the workspace that somebody with a session is about to join, or null: nobody signed in, or
+ * no such invitation, which the library refuses itself.
  */
 async function refuseForeignInvitation(
   ctx: HookContext & InvitationLookup,
   sessionOf: (ctx: HookContext) => Promise<SessionOrigin | undefined>,
   tenantOf: (host: string) => Promise<string | null>,
   alias: AuthWorkspace | null,
-): Promise<void> {
+): Promise<string | null> {
   const requestHost = hostOf(ctx);
   const issued = requestHost !== null || alias ? await sessionOf(ctx) : undefined;
   const foreign =
@@ -269,12 +276,12 @@ async function refuseForeignInvitation(
   // The id is looked up exactly as the library will look it up (the same adapter, which reads a
   // uuid in any letter case and finds nothing for another text). A narrower test here would let
   // an id the library still finds (upper case) pass both refusals below.
-  if (typeof invitationId !== 'string') return;
+  if (typeof invitationId !== 'string') return null;
   const invitation = await ctx.context.adapter.findOne<{ organizationId: string }>({
     model: 'invitation',
     where: [{ field: 'id', value: invitationId }],
   });
-  if (!invitation) return;
+  if (!invitation) return null;
   const host = hostOf(ctx);
   if (host !== null && invitation.organizationId !== (await tenantOf(host))) {
     throw new APIError('FORBIDDEN', {
@@ -287,6 +294,7 @@ async function refuseForeignInvitation(
       message: 'the workspace takes no new member until its payment is made',
     });
   }
+  return requestHost !== null && issued === undefined ? null : invitation.organizationId;
 }
 
 /** The tenant (null on app.<domain>) and normalised host a session was issued for. */
@@ -404,6 +412,22 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       requestId: headers?.get('x-request-id') || newId(),
     };
   }
+
+  /**
+   * Asked before the library changes a member: it changes its own rows first and only then
+   * `recordChange` writes the tenant's audit row, which a workspace on the move would refuse.
+   */
+  const requireRecordable = async (tenantId: string): Promise<void> =>
+    assertTenantWritable(getTenantDb(tenantId), await currentActor(null));
+
+  /**
+   * A hook of an acceptance whose failure is noted (`noting`): a move may begin after
+   * `requireRecordable` was asked, and the library answers a refusal in the hook with its own 500.
+   */
+  const noted =
+    <A extends unknown[]>(hook: (...args: A) => Promise<void>) =>
+    (...args: A): Promise<void> =>
+      noting(() => hook(...args));
 
   /** Whether the sign-in store holds a member row with these values now. */
   async function hasMember(where: Record<string, string>): Promise<boolean> {
@@ -690,14 +714,26 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           sessionUserId(ctx as unknown as SessionLookupContext),
         );
         if (ctx.path === ACCEPT_INVITATION_PATH) {
-          await noting(() =>
-            refuseForeignInvitation(
+          await noting(async () => {
+            const tenantId = await refuseForeignInvitation(
               ctx as unknown as HookContext & InvitationLookup,
               sessionOriginOf,
               tenantOf,
               alias,
-            ),
-          );
+            );
+            if (tenantId !== null) await requireRecordable(tenantId);
+          });
+          return;
+        }
+        if (ctx.path === LEAVE_PATH) {
+          await noting(async () => {
+            const { organizationId } = (ctx.body ?? {}) as { organizationId?: unknown };
+            const { userId } = await currentActor(null);
+            // Anyone else is refused by the library, and no workspace of theirs is asked.
+            if (typeof organizationId !== 'string' || userId === null) return;
+            if (await hasMember({ organizationId, userId }))
+              await requireRecordable(organizationId);
+          });
           return;
         }
         if (ctx.path !== STRIPE_WEBHOOK_PATH) return;
@@ -730,7 +766,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         socialStartAfter(ctx);
         await sendSecurityNotice(ctx, sendNotice, tenantOf);
         await passkeyAfter(ctx as unknown as PasskeyHookContext, sendNotice, tenantOf);
-        if (ctx.path !== '/organization/leave') return;
+        if (ctx.path !== LEAVE_PATH) return;
         const left = ctx.context.returned as
           | { id?: string; organizationId?: string; userId?: string }
           | undefined;
@@ -896,47 +932,41 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           // A new member starts with the roles of the invitation and no others: what an earlier
           // membership left (a removal cut short, a role given while it ran) goes first.
           // Nothing is accepted yet: a tenant database lost here is noted (./unavailable.ts).
-          beforeAcceptInvitation: ({ invitation, user }) =>
-            noting(async () => {
-              const { organizationId } = invitation;
-              const db = getTenantDb(organizationId);
-              const actor = await currentActor(user.id);
-              // Whoever made the invitation must still cover its roles as they are now (design part
-              // 12, 2.13). If not, it is cancelled and answered like any invitation that is not
-              // open any more: nobody becomes a member without the roles they were promised.
-              const roleIds = roleIdsOf(invitation.role);
-              if (roleIds.length > 0) {
-                const held = await getUserRoleIds(db, invitation.inviterId);
-                const delegation = await delegationOf(organizationId);
-                if (!(await inviterCovers(delegation, invitation, held))) {
-                  await cancelInvitation(organizationId, actor, invitation, async (from, to) => {
-                    const { adapter } = (await self.instance?.$context) ?? {};
-                    const where = [
-                      { field: 'id', value: invitation.id },
-                      { field: 'status', value: from },
-                    ];
-                    const set = { status: to };
-                    return Boolean(
-                      await adapter?.incrementOne({
-                        model: 'invitation',
-                        where,
-                        increment: {},
-                        set,
-                      }),
-                    );
-                  });
-                  throw new APIError('BAD_REQUEST', {
-                    code: 'INVITATION_NOT_FOUND',
-                    message: 'Invitation not found',
-                  });
-                }
+          beforeAcceptInvitation: noted(async ({ invitation, user }) => {
+            const { organizationId } = invitation;
+            const db = getTenantDb(organizationId);
+            const actor = await currentActor(user.id);
+            // Whoever made the invitation must still cover its roles as they are now (design part
+            // 12, 2.13). If not, it is cancelled and answered like any invitation that is not
+            // open any more: nobody becomes a member without the roles they were promised.
+            const roleIds = roleIdsOf(invitation.role);
+            if (roleIds.length > 0) {
+              const held = await getUserRoleIds(db, invitation.inviterId);
+              const delegation = await delegationOf(organizationId);
+              if (!(await inviterCovers(delegation, invitation, held))) {
+                await cancelInvitation(organizationId, actor, invitation, async (from, to) => {
+                  const { adapter } = (await self.instance?.$context) ?? {};
+                  const where = [
+                    { field: 'id', value: invitation.id },
+                    { field: 'status', value: from },
+                  ];
+                  const set = { status: to };
+                  return Boolean(
+                    await adapter?.incrementOne({ model: 'invitation', where, increment: {}, set }),
+                  );
+                });
+                throw new APIError('BAD_REQUEST', {
+                  code: 'INVITATION_NOT_FOUND',
+                  message: 'Invitation not found',
+                });
               }
-              const isMemberNow = () => hasMember({ organizationId, userId: user.id });
-              await clearLeftRoles(db, actor, user.id, isMemberNow);
-              // So do the units and groups such a removal left: role rules read them.
-              if (!(await isMemberNow())) await removeOrgMember(db, actor, user.id);
-            }),
-          async afterAcceptInvitation({ invitation, member, user }) {
+            }
+            const isMemberNow = () => hasMember({ organizationId, userId: user.id });
+            await clearLeftRoles(db, actor, user.id, isMemberNow);
+            // So do the units and groups such a removal left: role rules read them.
+            if (!(await isMemberNow())) await removeOrgMember(db, actor, user.id);
+          }),
+          afterAcceptInvitation: noted(async ({ invitation, member, user }) => {
             const actor = await currentActor(user.id);
             await recordChange(
               invitation.organizationId,
@@ -983,7 +1013,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
             }
             // What the directory gives someone it manages: nothing while they were no member.
             await recomputeMembers(db, actor, { by: 'user_id', ids: [user.id] });
-          },
+          }),
         },
       }),
       billingPlugin(deps.billing),

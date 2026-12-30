@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { TenantDb } from '../../src/contract.ts';
+import * as copyModule from '../../src/copy/index.ts';
 import * as idModule from '../../src/id.ts';
 import * as entry from '../../src/index.ts';
 import * as queueModule from '../../src/queue.ts';
@@ -87,6 +88,8 @@ const ENTRY_FUNCTIONS = [
   // TS6AS03 (part 30, 2.2): pure functions of sealed database credentials (key ring, AES-256-GCM
   // with node:crypto, the additional data); they reach no database.
   'credentialAad',
+  // TS6DS09 (part 30, 2.21): a pure rule of a move's regions; it reaches no database.
+  'crossRegionRefusal',
   'currentDbRole',
   'currentTenantStorage',
   // TS6CS07 (part 30, 2.12): one fixed read (`pg_database_size`) on the admin pool of one tenant
@@ -133,6 +136,9 @@ const ENTRY_FUNCTIONS = [
   // TS7BS13 (part 31, 2.19): the ids of the databases this region serves, from the registry's list
   // and the environment; it opens no tenant connection and no transaction.
   'localDatabaseIds',
+  // TS6DS11a (part 30, 2.23): locks two rows of `platform.databases` in the platform transaction the
+  // caller gives; no tenant database.
+  'lockMoveDatabases',
   // T11AS03 (part 11, 4.1): the tables of the flag, read with one fixed select inside the given
   // transaction; opens nothing.
   'logTables',
@@ -177,6 +183,9 @@ const ENTRY_FUNCTIONS = [
   'registerPreCommitCheck',
   // TRST1S03: adds a host suffix the snapshot host rule accepts; it reaches no database.
   'registerSnapshotHostSuffix',
+  // The SQL text of another condition there (a deletion past its line), for a caller's own read;
+  // reaches no database.
+  'removalBegunSql',
   // TS10AS05 (part 33, 2.5, 2.6): pure renderers of generated migrations from a validated plan;
   // they return text and reach no database (the migrator applies it, TS10AS06).
   'renderColumns',
@@ -190,6 +199,9 @@ const ENTRY_FUNCTIONS = [
   // TS9AS01 (part 32, 2.13): the state of a tenant database's reporting copy; fixed statements
   // outside any transaction, no tenant set, through the pools of tenant-db.ts; it writes nothing.
   'reportingState',
+  // TS6DS08b (part 30, 2.23): one fixed update of `platform.tenant_moves` through the platform
+  // connection the caller gives; no tenant database.
+  'rescheduleTenantMove',
   // T11AS03: forgets the flags this process read; reaches no database.
   'resetLogFlagCache',
   // T06CS11a: the pure part of `resolveTenant` (the hostname it would look up, or null); it
@@ -200,6 +212,9 @@ const ENTRY_FUNCTIONS = [
   // any transaction, as `purgeTenantData`; the functions check the table and the tenant.
   'restoreStageClear',
   'restoreStagePut',
+  // TS6DS08b: fixed reads and one insert into `platform.tenant_moves` through the platform
+  // connection the caller gives; no tenant database.
+  'scheduleTenantMove',
   // TS6AS03: pure (see credentialAad).
   'sealSecret',
   // TS7BS02 (part 31, 2.15): pure readings of `REGIONS` and `APP_REGION`; no database.
@@ -234,6 +249,9 @@ const ENTRY_FUNCTIONS = [
   // TS6AS04a: the ids of the tenant databases the role can reach (environment and registry); it
   // reads the registry and the role's own credentials through platformApi, opens no tenant pool.
   'tenantDatabaseIds',
+  // TS6DS09: one fixed read of the given transaction's tenant (has it stored files); opens
+  // nothing.
+  'tenantHasFiles',
   // TWS9-F1: one empty write of one tenant that is taken back; whether its database takes writes.
   'tenantIsOpen',
   // Chain F, repairs 21 (part 11, 2.10): the names of the tables that hold a row of the tenant:
@@ -273,12 +291,13 @@ const NAMES_THE_LIMIT = ['TransactionTimeoutError', 'setTransactionLimitMs'];
 // TRST1S01: the text of the swap's statement (part 38), which the swap runs in the transaction of
 // its commitChange; a string, no function. TS9BS04: the change feed's epoch and horizon as SQL
 // expressions for the select list of a caller's own read; strings too.
-// `pausedDeletionSql` answers such a text for the alias it is given.
+// `pausedDeletionSql` and `removalBegunSql` answer such a text for the alias they are given.
 const STATEMENT_TEXT = [
   'FEED_EPOCH_SQL',
   'FEED_HORIZON_SQL',
   'RESTORE_SWAP_SQL',
   'pausedDeletionSql',
+  'removalBegunSql',
 ];
 // TS10AS05: a pure check of rendered DDL text (part 33, 2.6); it parses a string and runs nothing.
 const CHECKS_TEXT = ['checkRenderedSql'];
@@ -309,6 +328,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     expect(typeof entry.FEED_EPOCH_SQL).toBe('string');
     expect(typeof entry.FEED_HORIZON_SQL).toBe('string');
     expect(typeof entry.pausedDeletionSql('o')).toBe('string');
+    expect(typeof entry.removalBegunSql('o')).toBe('string');
     expect(new entry.TransactionTimeoutError(1)).toBeInstanceOf(Error);
     // The check answers yes or no about an error, and no for any it was not given.
     expect(entry.isWriteHeldUp.length).toBe(1);
@@ -411,8 +431,12 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     // commitChange, the database default by one fixed statement each.
     // `./snapshot-fake` is the fake restore source's database work (TRST1S03, part 38 2.3): local
     // copies made as the local superuser, never exported from `.`.
+    // `./copy` is the copy engine of a tenant move (track TS6D, part 30 4.4): it writes a tenant's
+    // rows as they are, on connections of the migrator that `copy/open.ts` opens. Only `tools/`
+    // and tests import it (rule `db-copy-only-tools` of `.dependency-cruiser.cjs`).
     expect(Object.keys(exported).sort()).toEqual([
       '.',
+      './copy',
       './id',
       './queue',
       './snapshot-fake',
@@ -426,10 +450,17 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
       'tenantDbFor',
     ]) {
       expect(Object.keys(entry)).not.toContain(name);
+      expect(Object.keys(copyModule)).not.toContain(name);
       expect(Object.keys(testing)).not.toContain(name);
       expect(Object.keys(queueModule)).not.toContain(name);
       expect(Object.keys(snapshotFake)).not.toContain(name);
       expect(Object.keys(storageModule)).not.toContain(name);
+    }
+    // TS6DS07c: the opener of a tenant database as the migrator, and the purge that uses it, are for
+    // `tools/` alone.
+    for (const name of ['emptyTenant', 'openCopySide']) {
+      expect(Object.keys(entry)).not.toContain(name);
+      expect(Object.keys(copyModule)).toContain(name);
     }
     expect(Object.keys(storageModule).sort()).toEqual([
       'recordStorageDefault',
@@ -452,6 +483,14 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // T06AS03: the feed's heads (two reads of `feed.ticks`) and `feed.expire()`, outside
         // any transaction on the client pool of one tenant database (`tenantStatement`).
         'change-feed.ts',
+        // TS6DS01c: one read per side of a tenant's names in the ledger of generated migrations,
+        // as the migrator, before the replay below (only `./copy`, not exported from the entry).
+        'copy/generated.ts',
+        // TS6DS06b: the lanes of a move, connections of the migrator (only `./copy`, as above).
+        'copy/open.ts',
+        // TS6DS06d: the state of a move in `platform.tenant_moves`, stored under the lock of the owner
+        // tools, on the platform connection of the migrator it is given; no tenant row.
+        'copy/rows.ts',
         // T11AS02a: the status read on the admin pool, and the owner run of the dated parts (one
         // transaction on a migrator connection; not exported from the entry).
         'dated-parts.ts',
@@ -464,6 +503,10 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // flag of each database on the migrator pool and the tenant list on a platform connection.
         'logs-switch.ts',
         'migrate.ts',
+        // TS6DS01b: whether a tenant is being moved, for the owner tools (not exported from the
+        // entry): one read of `platform.tenant_moves` on a platform connection of the migrator,
+        // under an advisory lock of that tenant (TS6DS06d).
+        'move-guard.ts',
         'online.ts',
         'platform-api.ts',
         // T11FS01: the two owner-function calls of the batch deletion on the admin pool.

@@ -420,6 +420,8 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
     'packages/server/src/email/daily.ts': ['platform:domainFailedMessage'],
     'packages/server/src/email/reputation.ts': ['platform:sendingPausedMessage'],
     'packages/server/src/email/settings.ts': ['tenant:member'],
+    // TS6DS10a's notice of a scheduled move to the tenant's admins: the platform's own maintenance.
+    'packages/server/src/hosting/move-notice.ts': ['platform:hostingMoveNoticeMessage'],
     // TINB2S16's mailbox proof: the platform's own verification message (catalog text and a
     // token) to the one address an email channel claims, sent as platform mail as the brief
     // decides (`docs/HOWTO.md` "Send email"), within three daily limits and the tenant's

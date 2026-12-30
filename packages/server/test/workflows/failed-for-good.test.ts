@@ -84,6 +84,7 @@ const own = <T>(fn: (tx: SqlRunner) => Promise<T>) =>
   });
 const jobs = () => runJobsUntilIdle({ tenantIds: [ws.tenantId], maxPasses: 500 });
 const fakeQueue = {
+  databaseId: 'main',
   send: async () => newId(),
   complete: async () => true,
   fail: async () => true,

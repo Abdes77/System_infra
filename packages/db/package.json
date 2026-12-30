@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./copy": "./src/copy/index.ts",
     "./testing": "./src/testing.ts",
     "./queue": "./src/queue.ts",
     "./id": "./src/id.ts",

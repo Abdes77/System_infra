@@ -27,6 +27,7 @@ import './emailSuppressions.ts';
 import './files.ts';
 import './finance.ts';
 import './formulas.ts';
+import './hosting.ts';
 import './importSchedules.ts';
 import './inbox.ts';
 import './intake.ts';

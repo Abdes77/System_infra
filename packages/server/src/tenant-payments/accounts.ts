@@ -16,6 +16,7 @@ import {
 } from '@erp/db';
 import { scrubError } from '../adapters/scrub.ts';
 import { tenantOrigin } from '../domain.ts';
+import { assertTenantWritable } from '../hosting/writable.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
 import { PaymentProviderError } from './errors.ts';
 import { type PaymentProvider, paymentProvider } from './provider/index.ts';
@@ -252,6 +253,9 @@ export async function connectAccount(
     if (seen.state !== 'closed') return { state: seen.state, url: await page(current.accountId) };
   }
 
+  // The account is noted in the tenant's log when it is bound: a workspace that is moving is refused
+  // before Stripe makes one that nobody here would know.
+  await assertTenantWritable(db, actor);
   const key = accountKey(tenantId, current?.accounts ?? 0, options.now?.() ?? new Date(), input);
   const made = await asked(provider.createAccount({ tenantId, ...input, key }));
   if (!made.stripeCarriesLosses) throw refused('payments_liability');

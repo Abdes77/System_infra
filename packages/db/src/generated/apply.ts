@@ -33,6 +33,10 @@
 // same lock: system-column parity (2.5, last paragraph, TS10AS12). Each generated table of a
 // tenant with a move gets, by a `parity` migration, every column the json records table has and
 // it lacks; the tenant and type come from its placement read under `app.tenant_id`.
+//
+// A tenant that is being moved to another database (part 30) is left alone: the replay made its
+// tables in the target, and they must stay the same on both sides. The move says so before it
+// replays, and the replay takes the same lock, so a look under the lock before each item is enough.
 import { createHash } from 'node:crypto';
 import type postgres from 'postgres';
 import { commandEnv, type Env, loadDbEnv } from '../env.ts';
@@ -46,6 +50,7 @@ import {
   quoteIdent,
   withTryLock,
 } from '../migrate.ts';
+import { movesInProgress, movingReason, platformRunner } from '../move-guard.ts';
 import {
   GeneratedPlanError,
   generatedTableName,
@@ -1085,6 +1090,54 @@ async function parityTenants(
 }
 
 /**
+ * Why the phase leaves a tenant alone in the database it is working in, or null: a move of the
+ * tenant runs, or one ended since this run read its rows and the tenant lives elsewhere now.
+ * `databaseIds` are the ids naming this database.
+ */
+async function movedAway(
+  platform: postgres.Sql,
+  s: Settings,
+  tenantId: string,
+  databaseIds: string[],
+): Promise<string | null> {
+  return retrying(s, 'platform read', () =>
+    onPlatform(platform, s, async (tx) => {
+      const [move] = await movesInProgress(platformRunner(tx), tenantId);
+      if (move) return movingReason(move);
+      const [home] = await tx.unsafe(
+        'select database_id from platform.tenants where id::text = $1',
+        [tenantId],
+      );
+      return home && !databaseIds.includes(String(home.database_id))
+        ? 'it was moved to another database'
+        : null;
+    }),
+  );
+}
+
+/** The tenants a run leaves alone in one database; one left alone once waits for the next run. */
+interface Moving {
+  /** Asked before each item of a tenant: true when it is left alone, said in one line a run. */
+  waits(tenantId: string): Promise<boolean>;
+  any(): boolean;
+}
+
+function movingTenants(platform: postgres.Sql, s: Settings, databaseIds: string[]): Moving {
+  const waiting = new Set<string>();
+  return {
+    async waits(tenantId) {
+      if (waiting.has(tenantId)) return true;
+      const why = await movedAway(platform, s, tenantId, databaseIds);
+      if (why === null) return false;
+      waiting.add(tenantId);
+      s.log(`migrate: generated work of ${tenantId} waits: ${why}`);
+      return true;
+    },
+    any: () => waiting.size > 0,
+  };
+}
+
+/**
  * Parity of one placement's table, in its own transaction of the tenant: the tenant and the type
  * come from the placement row read under `app.tenant_id` (never from the table's name or comment);
  * the placement's `table_name` must be the name those two derive, else the item fails and nothing
@@ -1137,7 +1190,7 @@ async function parityOne(
  * database claims is logged (nothing to derive its tenant from); a failed item, also the read of a
  * tenant's placements, is in `failed`, and after one that met a lock the tenant's other tables
  * wait for the next run. A tenant of `metLock` (an item of it met its lock in this run) is not
- * visited: parity would wait for the same lock again.
+ * visited: parity would wait for the same lock again. Nor is one that is being moved.
  */
 async function parityDatabase(
   sql: postgres.Sql,
@@ -1146,6 +1199,7 @@ async function parityDatabase(
   base: BaseColumn[] | null,
   tenantIds: string[] | undefined,
   metLock: ReadonlySet<string>,
+  moving: Moving,
   s: Locked,
   result: ApplyGeneratedResult,
 ): Promise<void> {
@@ -1177,6 +1231,7 @@ async function parityDatabase(
     }
     for (const typeId of types) {
       if (s.signal?.aborted) return;
+      if (await moving.waits(tenantId)) break;
       try {
         const name = await parityOne(sql, s, tenantId, typeId, base, claimed);
         if (name) {
@@ -1190,7 +1245,7 @@ async function parityDatabase(
     }
   }
   // The tables of a tenant that was not visited are unknown here: none is called unclaimed then.
-  if (tenantIds || metLock.size > 0) return;
+  if (tenantIds || metLock.size > 0 || moving.any()) return;
   for (const table of tables) {
     if (!claimed.has(table)) {
       s.log(`migrate: generated parity ${table}: no placement of this database claims it; skipped`);
@@ -1219,6 +1274,7 @@ async function applyDatabase(
       }
       const base = await readBaseColumns(sql);
       const metLock = new Set<string>();
+      const moving = movingTenants(platform, s, databaseIds);
       for (const row of rows) {
         if (s.signal?.aborted) {
           s.log('migrate: generated: stopped');
@@ -1231,10 +1287,21 @@ async function applyDatabase(
           );
           continue;
         }
+        if (await moving.waits(row.tenantId)) continue;
         if (await applyOne(sql, platform, row, base, locked, result)) metLock.add(row.tenantId);
       }
       if (s.signal?.aborted) return;
-      await parityDatabase(sql, platform, databaseIds, base, tenantIds, metLock, locked, result);
+      await parityDatabase(
+        sql,
+        platform,
+        databaseIds,
+        base,
+        tenantIds,
+        metLock,
+        moving,
+        locked,
+        result,
+      );
     });
   } finally {
     await sql.end({ timeout: 5 });

@@ -41,7 +41,11 @@ import {
   type DeleteRunnerOptions,
 } from '../../src/lifecycle/delete.ts';
 import { CANCEL_SETTLES_MINUTES } from '../../src/lifecycle/open-refunds.ts';
-import { createOperation } from '../../src/lifecycle/operations.ts';
+import {
+  cancelOperation,
+  createOperation,
+  deletionRunning,
+} from '../../src/lifecycle/operations.ts';
 import type { RetainedTable } from '../../src/lifecycle/retained.ts';
 import { adminTestApp } from '../../src/testing.ts';
 import {
@@ -454,6 +458,82 @@ describe('refunds nobody knows the end of', () => {
     await setRefund(t, refundId, `updated_at = now() - interval '16 minutes'`);
     await go(w);
     await expectGone(w);
+  }, 60_000);
+
+  it('one that the line found: staff still open the tenant for it, and can stop the deletion', async () => {
+    const t = await plannedTenant(rig);
+    const p = await rig.paid(t);
+    const w = await deletionOf(t, 'staff');
+    let refundId = '';
+    await go(w, {
+      afterLine: async () => {
+        refundId = await askRefund(p);
+      },
+    });
+    await expectWaits(w, 1);
+    // Past `check`, but not past its line any more: it has not begun, whatever it waits for.
+    expect((await row(w)).cursor.phase).toBe('retain');
+    expect(await deletionRunning(t.tenantId)).toBe(false);
+    const app = adminTestApp({
+      session: { staffId, roleKey: 'owner', secondFactor: true, signedInAt: new Date() },
+    });
+    expect(await app.call('payments.refunds.open', { tenantId: t.tenantId })).toMatchObject({
+      status: 200,
+      data: { refunds: [{ id: refundId }], total: 1 },
+    });
+    expect(await cancelOperation(w.opId, 'staff_cancelled')).toMatchObject({ state: 'cancelled' });
+    // Its cleanup is owed: a lease that has ended says so to the tick.
+    const [owed] = await sql<{ ended: boolean }>(
+      'select lease_until <= now() as ended from platform.tenant_operations where id = $1::uuid',
+      [w.opId],
+    );
+    expect(owed).toEqual({ ended: true });
+  }, 60_000);
+
+  it('one that waits for a move as well says both, and has not begun: staff open it and stop it', async () => {
+    const t = await plannedTenant(rig);
+    const p = await rig.paid(t);
+    const w = await deletionOf(t, 'staff');
+    await go(w, { afterLine: async () => void (await askRefund(p)) });
+    await expectWaits(w, 1);
+    const database = `rf${newId().replaceAll('-', '').slice(-16)}`;
+    await sql(
+      `insert into platform.databases (id, region, state, accepts_new)
+       values ($1, 'eu', 'retired', false)`,
+      [database],
+    );
+    try {
+      await sql(
+        `insert into platform.tenant_moves
+           (id, tenant_id, from_database_id, to_database_id, state, window_at, reason)
+         values ($1::uuid, $2::uuid, 'main', $3, 'copying', now(), 'refunds test')`,
+        [newId(), t.tenantId, database],
+      );
+      expect(await go(w)).toBe('queued');
+      expect((await row(w)).cursor.phase).toBe('retain');
+      expect((await row(w)).progress).toMatchObject({
+        waiting: 'move_open',
+        waitingFor: 'refunds',
+        refunds: 1,
+      });
+      expect(await deletionRunning(t.tenantId)).toBe(false);
+      const app = adminTestApp({
+        session: { staffId, roleKey: 'owner', secondFactor: true, signedInAt: new Date() },
+      });
+      const opened = await app.call('payments.refunds.open', { tenantId: t.tenantId });
+      expect(opened).toMatchObject({ status: 200, data: { total: 1 } });
+      const reason = 'the tenant comes back';
+      const cancelled = await app.call('lifecycle.cancel', { operationId: w.opId, reason });
+      expect(cancelled, JSON.stringify(cancelled.data)).toMatchObject({ status: 200 });
+      const [owed] = await sql<{ ended: boolean }>(
+        'select lease_until <= now() as ended from platform.tenant_operations where id = $1::uuid',
+        [w.opId],
+      );
+      expect(owed).toEqual({ ended: true });
+    } finally {
+      await sql('delete from platform.tenant_moves where to_database_id = $1', [database]);
+      await sql('delete from platform.databases where id = $1', [database]);
+    }
   }, 60_000);
 
   it('no answer about them: nothing is removed, and it says so', async () => {

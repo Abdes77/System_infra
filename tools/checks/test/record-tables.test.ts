@@ -63,13 +63,14 @@ describe('record-tables check', () => {
       'packages/server/src/bad.ts:4: names records_v2 outside the record seam (use tableOf / indexTableOf of @erp/records)',
     );
   });
-  // The allowed places of the brief (T02BS06), exactly: each one passes, and a near miss of each
+  // The allowed places of the brief (T02BS06, and the move list of TS6DS02), exactly: each one passes, and a near miss of each
   // (a sibling file or folder) fails, so the list can neither grow nor shrink unnoticed.
   it('allows exactly the places of its brief', () => {
     const q = "export const q = 'select 1 from tenant.records';\n";
     const allowed = [
       'packages/records/src/store/x.ts',
       'packages/db/src/records-split.ts',
+      'packages/db/src/copy/policies.ts',
       'packages/db/migrations/tenant/9999_x.sql',
       'tools/perf/x.ts',
       'tools/records/x.ts',
@@ -92,6 +93,9 @@ describe('record-tables check', () => {
     const nearMisses = [
       'packages/records/test-support.ts',
       'packages/db/src/records-split-extra.ts',
+      'packages/db/src/copy/policies-extra.ts',
+      'packages/db/src/copy/bulk.ts',
+      'packages/db/src/policies.ts',
       'packages/db/src/tenant-db.ts',
       'packages/db/online/0250_x.ts',
       'tools/perfx/x.ts',

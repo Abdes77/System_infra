@@ -205,7 +205,12 @@ async function runOnce(
     lastAttempt,
     createdOn: new Date(),
   };
-  const queue = { send: async () => newId(), complete: async () => {}, fail: async () => {} };
+  const queue = {
+    databaseId: 'main',
+    send: async () => newId(),
+    complete: async () => {},
+    fail: async () => {},
+  };
   return runJob(fetched, { queue: queue as unknown as Queue });
 }
 /** The look to come of a payment, now; its pointer goes, as the dispatcher takes it. */

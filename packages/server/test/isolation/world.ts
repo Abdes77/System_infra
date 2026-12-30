@@ -2816,6 +2816,7 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.ads_pace_tenants x where x.tenant_id = $1::uuid',
     ],
     'platform.ads_alarms': ['x::text', 'platform.ads_alarms x where x.tenant_id = $1::uuid'],
+    'platform.tenant_moves': ['x::text', 'platform.tenant_moves x where x.tenant_id = $1::uuid'],
     'platform.experiment_index': [
       'x::text',
       'platform.experiment_index x where x.tenant_id = $1::uuid',

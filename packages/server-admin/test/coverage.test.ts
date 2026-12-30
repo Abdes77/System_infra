@@ -118,6 +118,8 @@ describe('support is held to its permissions', () => {
       'advertising.money',
       'config.edit',
       'credits.manage',
+      'databases.move',
+      'databases.read',
       'design.manage',
       'experiments.manage',
       'intake.profiles',

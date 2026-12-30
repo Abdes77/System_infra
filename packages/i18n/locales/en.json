@@ -2682,6 +2682,7 @@
         "no_store": "The tenant was not deleted: the storage that keeps its audit log is not set up. Ask the platform's owner to set it up, then delete the tenant again.",
         "not_closed": "The tenant was not deleted: someone opened it again. If it had subscriptions at Stripe, they may be cancelled by now: look there.",
         "operation_open": "This tenant is being deleted already. That goes on by itself.",
+        "move_open": "The tenant was not deleted: it is being moved to another database. Cancel that move, or wait until it has switched or ended, then delete the tenant again.",
         "restore_open": "The tenant was not deleted: its data is being restored. Delete it when that is done.",
         "stripe_cancel_failed": "Nothing was deleted: Stripe did not cancel the subscription {{subscription}}. Cancel it at Stripe, then delete the tenant again.",
         "tenant_gone": "This tenant is deleted already."
@@ -3270,6 +3271,14 @@
       "staff.manage": {
         "label": "Manage staff",
         "description": "Create and change staff roles and staff users."
+      },
+      "databases.read": {
+        "label": "View database moves",
+        "description": "See the moves of tenants between databases: their state, window and progress."
+      },
+      "databases.move": {
+        "label": "Move tenants between databases",
+        "description": "Schedule, reschedule and cancel the move of a tenant to another database. The tenant is read-only for a few minutes during a move."
       },
       "advertising.read": {
         "label": "Read advertising",
@@ -5926,6 +5935,9 @@
         "status": "Show the recalculation status",
         "retry": "Retry a failed recalculation"
       },
+      "hosting": {
+        "notice": "Show announced maintenance"
+      },
       "inbox": {
         "ai": {
           "settings": {
@@ -7631,6 +7643,14 @@
         "json": "JSON",
         "csv": "CSV"
       }
+    }
+  },
+  "hosting": {
+    "notice": {
+      "before_one": "Planned maintenance on {{date}} at {{time}}: this workspace will be read-only for about {{count}} minute.",
+      "before_other": "Planned maintenance on {{date}} at {{time}}: this workspace will be read-only for about {{count}} minutes.",
+      "beforeUnmeasured": "Planned maintenance on {{date}} at {{time}}: this workspace will be read-only for a few minutes.",
+      "during": "This workspace is being moved. You can read everything; saving is paused for a few minutes."
     }
   },
   "sharing": {

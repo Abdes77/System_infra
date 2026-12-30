@@ -196,7 +196,12 @@ it('G3: the daily schedule of formula.reconcile itself queues a lost recalculati
     lastAttempt: false,
     createdOn: new Date(),
   };
-  const queue = { send: async () => newId(), complete: async () => true, fail: async () => true };
+  const queue = {
+    databaseId: 'main',
+    send: async () => newId(),
+    complete: async () => true,
+    fail: async () => true,
+  };
   expect(await runJob(scheduled as never, { queue: queue as never, role: 'client' })).toBe('done');
   // A second event beside the dead one, whose own pointer may still be delivered.
   const open = await rowsOf<{ id: string }>(

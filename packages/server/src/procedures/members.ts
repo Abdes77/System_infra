@@ -29,6 +29,7 @@ import {
   writeInvitationCancelled,
 } from '../auth/index.ts';
 import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
+import { assertTenantWritable } from '../hosting/writable.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
   decidedByDirectory,
@@ -364,6 +365,10 @@ export const members = {
       }
       const today = await invitationsInLastDay(t.tenant.id);
       if (today >= room.perDay) throw full('day', today, room.perDay);
+      // The library stores the invitation before its audit row is written: a workspace on the move
+      // refuses that row, so it is asked first. So for `revokeInvitation`; `remove` and `setRoles`
+      // write to the tenant before anything else.
+      await assertTenantWritable(t.db, t.actor);
       const made = await inviteMember(
         t.headers,
         t.tenant.id,
@@ -388,6 +393,7 @@ export const members = {
   revokeInvitation: impl.members.revokeInvitation.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
+      await assertTenantWritable(t.db, t.actor);
       if (!(await revokeInvitation(t.headers, t.tenant.id, input.invitationId, t.auth))) {
         throw errors.NOT_FOUND();
       }

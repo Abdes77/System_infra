@@ -32,6 +32,8 @@ const OWNER_BY_DEFINITION: readonly string[] = [
   'intake.profiles',
   'recordTypeMoves.read',
   'recordTypeMoves.manage',
+  'databases.read',
+  'databases.move',
   'payments.refunds',
 ];
 /** The names the migrations write into the row `owner`. */

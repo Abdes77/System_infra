@@ -24,6 +24,7 @@ import {
 import { newId } from '@erp/db/id';
 import type { ClientAuth } from '../auth/index.ts';
 import { plausibleAddress } from '../emails/index.ts';
+import { assertTenantWritable } from '../hosting/writable.ts';
 import { isText } from '../sso/connections.ts';
 import { domainOfAddress, isVerifiedAddress } from '../sso/domains.ts';
 import { findOrCreatePerson, findPerson } from '../sso/identity.ts';
@@ -511,6 +512,8 @@ async function personOf(
     if (account !== undefined && account !== tombstone.userId) throw taken();
     return tombstone.userId;
   }
+  // Before anybody is made: while the workspace moves, no account stays that no row names.
+  await assertTenantWritable(ctx.db, scimActor(ctx.tokenId));
   if (active) await ctx.hooks.beforePersonMade?.(ctx, userName);
   return (await findOrCreatePerson({ email: userName, name }, ctx.auth)).userId;
 }

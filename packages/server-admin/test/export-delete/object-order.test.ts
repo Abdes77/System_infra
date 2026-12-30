@@ -71,8 +71,10 @@ vi.mock('@erp/db', async (original) => {
     }),
     authDb: () => ({
       async query(sql: string) {
-        if (sql.includes('select subdomain, region from platform.tenants')) {
-          return [{ subdomain: 'acme', region: 'eu' }];
+        // The tenant's row, as the runner and the source of the export read it (with its region, and
+        // since TS6DS06c with its database id).
+        if (/^select [^;]*\bfrom platform\.tenants where id = \$1::uuid$/.test(sql)) {
+          return [{ subdomain: 'acme', region: 'eu', databaseId: 'main', database_id: 'main' }];
         }
         return [];
       },

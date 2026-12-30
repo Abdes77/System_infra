@@ -18,6 +18,7 @@ import { ObjectStoreError, objectStore } from '../adapters/object-store.ts';
 import { SOUND_EXTENSIONS } from '../adapters/sound-extensions.ts';
 import type { SoundType } from '../adapters/speech.ts';
 import { isMember } from '../auth/index.ts';
+import { assertTenantWritable } from '../hosting/writable.ts';
 import { quotaRefusal, STORAGE_BYTES } from '../limits/quota.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { isUuid, type OutputPosition } from '../print/outputs.ts';
@@ -249,7 +250,8 @@ export async function listRecordings(
 /**
  * Removes one recording of the caller: the sound, then its rows. `NotFoundError` for any other id,
  * a colleague's too, and for one whose sound is still being written: removed now, it would leave
- * that sound without a row.
+ * that sound without a row. A workspace that is moving is refused before the sound goes, or its row
+ * would stay for a sound that is gone.
  */
 export async function removeRecording(ctx: TenantContext, id: string): Promise<void> {
   if (!isUuid(id)) throw new NotFoundError('unknown recording');
@@ -263,6 +265,7 @@ export async function removeRecording(ctx: TenantContext, id: string): Promise<v
   if (!own) throw new NotFoundError('unknown recording');
   const objects = objectStore();
   if (!objects) throw new Error('voice: no object store is configured');
+  await assertTenantWritable(ctx.db, ctx.actor);
   await objects.remove({ tenantId: ctx.tenant.id, fileId: own.file_id });
   await commitChange(ctx.db, {
     ...changeOf(ctx, own.id, 'voice.recording.removed'),

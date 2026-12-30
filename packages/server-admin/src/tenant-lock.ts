@@ -2,7 +2,9 @@
 //
 //   1. the tenant's row in `platform.tenants` (`lockTenant`),
 //   2. then everything that names the tenant: `tenant_billing`, `tenant_overrides`,
-//      `tenant_retention`, `tenant_operations`, its domains, routes and sign-in rows,
+//      `tenant_retention`, `tenant_operations`, `tenant_moves`, its domains, routes and sign-in rows;
+//      a change of a move takes the rows of `platform.databases` it needs before `tenant_moves`, as the
+//      switch of a move does,
 //   3. then the lock of the shelf of import profiles (`platform.intake_profiles_lock`), and under it
 //      offers and profiles. The deletion of a tenant and `platform_api.intake_profile_withdraw` take
 //      it after the row; the staff changes of the shelf take it alone and lock no tenant,
@@ -19,8 +21,9 @@
 // for a plain insert too: its foreign key asks for the tenant's row after the new row is there.
 //
 // Not everything goes through this function. `lifecycle/auto.ts`, `lifecycle/retained.ts`,
-// `procedures/experiments.ts` and `record-type-moves/store.ts` (`for share`, in the statement of the
-// request) lock the same row first with SQL of their own. Of `platform_api`, the
+// `procedures/experiments.ts`, `record-type-moves/store.ts` (`for share`, in the statement of the
+// request) and, in `@erp/db`, `scheduleTenantMove` and the switch of a move lock the same row first
+// with SQL of their own. Of `platform_api`, the
 // functions that claim something for a tenant take the tenant first and `billing_advance` skips
 // locked rows; `domain_request`, `handoff_create`, `signin_handoff_create`, `usage_add` and
 // `email_tenant_pause` take no lock on it: one of them during a deletion can fail, or make the

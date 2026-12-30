@@ -25,6 +25,7 @@ import {
   ensureMoved,
   generatedTablesIn,
   movedEnv,
+  movedMove,
   movedTenant,
   requestPlanChange,
   type ScratchTenantDatabase,
@@ -1093,6 +1094,89 @@ describe('the generated-migrations phase', () => {
       // The next run, with the lock, makes both.
       expect((await run([a, b], db.env)).applied.sort()).toEqual(
         [`g_${ofA.table}_create_1`, `g_${ofB.table}_create_1`].sort(),
+      );
+    });
+
+    it('looks again under the lock whether a tenant is being moved: its items wait, those of another tenant run', async () => {
+      const db = second as ScratchTenantDatabase;
+      const [moving, gone, other] = [
+        await newTenant(db.id),
+        await newTenant(db.id),
+        await newTenant(db.id),
+      ];
+      const ofMoving = [await seedThere(moving), await seedThere(moving)];
+      const ofGone = await seedThere(gone);
+      const ofOther = await seedThere(other);
+      const all = [moving, gone, other];
+      const home = (databaseId: string) =>
+        onPlatform((c) =>
+          c.query('update platform.tenants set database_id = $2 where id = $1', [gone, databaseId]),
+        );
+      const lock = "hashtextextended('erp:migrate:meta', 0)";
+      const log: string[] = [];
+      let move: Awaited<ReturnType<typeof movedMove>> | undefined;
+      try {
+        const phase = await withConn(
+          'migrator',
+          db.target,
+          async (c) => {
+            await c.query(`select pg_advisory_lock(${lock})`);
+            let running: Promise<ApplyGeneratedResult>;
+            try {
+              running = applyGeneratedMigrations({
+                env: db.env,
+                tenantIds: all,
+                log: (line) => log.push(line),
+                retryPauseMs: 50,
+              });
+              // It has read its rows when it asks for the lock; the move starts only now, and the
+              // move of `gone` is over already.
+              await pollUntil(async () => {
+                const [row] = await c.query<{ n: number }>(
+                  `select count(*)::int as n from pg_stat_activity
+                    where datname = current_database() and pid <> pg_backend_pid()
+                      and query like '%advisory_lock%'`,
+                );
+                return row?.n === 1 || undefined;
+              });
+              move = await movedMove(moving, db.id, 'main');
+              await home('main');
+            } finally {
+              await c.query(`select pg_advisory_unlock(${lock})`);
+            }
+            return { running };
+          },
+          db.env,
+        );
+        expect(await phase.running).toEqual({
+          applied: [`g_${ofOther.table}_create_1`],
+          failed: [],
+        });
+        const lines = (tenantId: string) => log.filter((line) => line.includes(tenantId));
+        expect(lines(moving)).toEqual([
+          `migrate: generated work of ${moving} waits: its move ${move?.id} is in state copying; run this again when the move has ended`,
+        ]);
+        expect(lines(gone)).toEqual([
+          `migrate: generated work of ${gone} waits: it was moved to another database`,
+        ]);
+        for (const [tenantId, typeId] of [
+          ...ofMoving.map((x) => [moving, x.typeId] as const),
+          [gone, ofGone.typeId] as const,
+        ]) {
+          expect(await platformRow(tenantId, typeId)).toEqual({
+            ddl_pending: true,
+            state: 'planned',
+            last_error: null,
+          });
+        }
+      } finally {
+        await move?.close();
+        await home(db.id);
+      }
+      const after = await run(all, db.env);
+      expect(after.failed).toEqual([]);
+      expect(after.applied.sort()).toEqual(
+        [...ofMoving, ofGone].map(({ table }) => `g_${table}_create_1`).sort(),
       );
     });
 

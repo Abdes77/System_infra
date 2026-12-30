@@ -10,6 +10,8 @@ import { domainRecheckJob } from './custom-domains.ts';
 import { domainDeactivated, domainExpired, domainFailing } from './domain-events.ts';
 import { emailDailyJob } from './email/daily.ts';
 import { feedExpireJob } from './feed/expire-job.ts';
+import { hostingMoveScheduled } from './hosting/move-notice.ts';
+import { hostingNoticeSweepJob } from './hosting/notice-sweep.ts';
 import { fxFetchJob } from './money/fx-fetch.ts';
 import { doorCleanJob } from './sites/door/clean-job.ts';
 import { SSO_METHOD } from './sso/connections.ts';
@@ -44,6 +46,8 @@ export const outboxHandlers: Record<string, OutboxHandler> = {
   'domains.expired': domainExpired,
   'domains.failing': domainFailing,
   'domains.deactivated': domainDeactivated,
+  // A move of the tenant's data was scheduled: its admins are mailed the window.
+  'hosting.move_scheduled': hostingMoveScheduled,
   // The tenant's sign-in policy changed (`signin.policySet`): applied again to its sessions, so a
   // stop between the commit and the procedure's own apply loses nothing. Only the event's tenant.
   'signin.policy_changed': async (event) => {
@@ -101,6 +105,7 @@ export const jobs: readonly CronJob[] = [
   doorCleanJob(),
   feedExpireJob(),
   adsManagersJob(),
+  hostingNoticeSweepJob(),
   // The rates fetch stays the last entry (packages/server/test/money/fx-fetch.test.ts).
   fxFetchJob(),
 ];

@@ -52,6 +52,10 @@ const EMPTY: Record<string, { lists: string[]; why: string }> = {
     why: 'the settings are those the pack writes; both lists hold codes of a pack',
   },
   'formulas.check': { lists: ['issues'], why: 'the formula is right; an issue is a code' },
+  'hosting.notice': {
+    lists: ['output'],
+    why: 'no move is announced: one planted here would be taken by the tools of other files; the answer holds a time, minutes and a state',
+  },
   'inbox.ai.settings.get': { lists: ['issues'], why: 'the stored settings are valid' },
   'inbox.conversations.replyOptions': {
     lists: ['templates'],

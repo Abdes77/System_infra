@@ -368,6 +368,7 @@ describe('two tenants of one template', () => {
 async function syncOnce(tenantId: string): Promise<unknown[]> {
   const sent: unknown[] = [];
   const queue = {
+    databaseId: 'main',
     send: async (_: string, data: unknown) => {
       sent.push(data);
       return newId();

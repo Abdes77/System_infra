@@ -727,6 +727,69 @@ definer functions of `platform_api`, granted to `erp_client`, `erp_admin` and, w
 - `database_endpoint(database_id)`: the sealed value of the row whose `role` is `session_user`
   (never `current_user`) without `erp_`, or null.
 
+Moves of tenants between databases (track TS6D, platform `3030_tenant_moves.sql`):
+`platform.tenant_moves` holds one row per move (from and to database, `window_at`, `notice_hours`,
+`expected_minutes`, the reason, progress in `cursor` and `stats`, its times) and its state:
+`scheduled`, `copying`, `ready`, `read_only`, `verifying`, `switching`, `switched`, `cleaning`,
+then `done`, `aborted` or `failed`; a partial unique index allows one open move per tenant.
+`erp_admin` holds the table, `erp_client` only `platform_api.tenant_move_notice`,
+`tenant_moves_due_notices` and `tenant_move_notice_sent` (tenancy.md §3). `deleteTenant` deletes
+the rows of its tenant. The migrator passes `hosting.enter`, so its tools look for a move
+themselves (`packages/db/src/move-guard.ts`): `pnpm db:online` starts no step while any move is
+between `copying` and `switching` (a step that is done is skipped without a look), `pnpm
+db:storage revert` refuses that tenant, `pnpm db:logs switch` leaves it out and exits 1, and
+`pnpm feed:reset` does so in `read_only`, `verifying` and `switching` only. The last three write each
+tenant under the advisory lock `erp:tenant-tools:<tenant id>` of the platform database, shared, and
+a move takes it exclusively while it stores `copying` or `read_only` (`setState` in
+`packages/db/src/copy/rows.ts`, up to 10 s, then `tool_running`), so neither begins while the other
+is at it.
+
+The end of a move (`packages/db/src/copy/clean.ts`). Before `switching`, `abortMove` of `@erp/db/copy` gives
+it up: it stores `abort_requested` in the move's cursor, then opens the source if it was `read_only`,
+empties the target, puts the target's hosting row back to what it was and stores `aborted`; `runMove`
+finishes an abort it finds before any check. Each copying connection holds `erp:copy:<move id>` of the
+target database shared, and the abort takes it exclusively first, so no batch lands behind the purge.
+From `cleanup_after` on (seven days after the switch) `runMove` empties the source (`cleaning`, then `done`);
+its `moved` row stays. Rows go only through `emptyTenant`; when it refuses, its code is in `error` and a
+person has to look.
+
+A pass over the tables of a move asks first which of them hold a row of the tenant, in one statement
+(`tablesWithRows` of `packages/db/src/copy/bulk.ts`): the copy, a round and the purge go to no other table one by
+one, so a new table costs a move of a tenant that does not use it next to nothing. The purge asks under the locks
+and conditions of a batch, and ends when that look finds every table empty at one moment. The verification does
+not use it: it reads every table on both sides, so that it would find what a wrong look had left out.
+
+A move and a database that sleeps (TS6C). The engine opens its own connections as the migrator and sends no touch
+while it copies: its rows are no activity of the tenant, so neither side is kept awake by them. A dedicated target
+that sleeps counts as served (`isServed` asks `databaseAsleep`, which `pnpm db:move` hands in), though no worker
+beats there. The switch sets its `touched_at` in the same transaction as the route: its worker wakes within
+10 seconds, and the hourly look at capacity measures it anew. Whether a shared target is full is said by
+`accepts_new`, which that look sets at 90 %, and by `max_tenants`; the move has no rule of its own beside them.
+
+A move is announced by the cron entry `hosting-notice` (`packages/server/src/hosting/notice-sweep.ts`; the
+whole deployment, at most once a minute, cursor `hosting.notice` of its region; a move of a tenant that another
+region serves is passed by): for each of `tenant_moves_due_notices(50)` one `commitChange` in that move's tenant (audit action and event
+`hosting.move_scheduled`, `{ moveId, windowAt, expectedMinutes }`), then `tenant_move_notice_sent` with the
+window that was announced, so a stop repeats the event and a reschedule stays due. The handler
+`move-notice.ts` mails each admin once per move and window. A tenant that fails is one log line and comes
+last in the next run. The procedure `hosting.notice` (feature `core`, every member) answers the caller's
+own move from 24 hours before the window until the switch, else null; its texts are the catalog namespace
+`hosting`.
+
+Staff plan moves through `moves.*` of the staff API (`packages/server-admin/src/procedures/moves.ts`, feature
+`admin.core`): `list` (`databases.read`), `schedule`, `reschedule` and `cancel` (`databases.move`); both permissions
+are held by `owner` alone. The rules are those of `pnpm db:move` (`packages/db/src/move-schedule.ts`), each a `VALIDATION`
+issue with its code. Each change is one transaction with its staff audit row, and locks the tenant's row, then
+the target's in `platform.databases`, then the move, as the switch does; so of two tenants scheduled to one target at the same
+moment the second is judged after the first (`lockMoveDatabases`, in the command too). `cancel` ends a `scheduled` move
+itself and stores `abort_requested` for one that is `copying` or `ready`; the runner ends that. Nobody is told that a move
+was cancelled. The staff API does not import `@erp/db/copy`, so it knows no hook that takes files along and refuses a move
+of a tenant with files to another region; it looks for them in the tenant's database, after the row
+`staff_access.move` in the tenant's log. A new time counts until the moment the window opens: the runner makes the
+move `read_only` in one update that also asks that its window is no later than the one it found due (`setState` with
+`still`), and else goes on with rounds (`db.move_window_changed`), as it does not open a window once
+`abort_requested` is stored.
+
 Placement (platform `3002_database_placement.sql`): the trigger `platform.tenants_place`
 (before insert on `platform.tenants`) sets `database_id` and `region`, with `r` the tenant's
 region or else that of the named database: (1) the named database when it is `shared`, `active`,
@@ -962,6 +1025,20 @@ In the client, staff and portal APIs the first three refusals answer `TENANT_MOV
 `db.mismatch {"routed":"<id>","own":"<id>"}` (database ids only). `records.exportCsv` is a read
 that writes one audit row, so it answers `TENANT_MOVING` in a read-only window.
 
+**Nothing half done while a workspace moves** (TS6DS10c). `assertTenantWritable(db, actor)`
+(`packages/server/src/hosting/writable.ts`) asks whether the tenant's database takes a write now and writes
+nothing: a `commitChange` that ends itself in `validate`. It is asked before a step elsewhere that cannot be taken
+back and whose record the tenant's database would then refuse: a change of members or invitations by the sign-in
+library (accepting, leaving, `members.invite`, `members.revokeInvitation`, `addMembership`), a person the directory
+feed makes, the provider's answer of a single sign-on, the outside call of `dataSources.rows` (rows in memory are
+answered), the model of `ai.converse`. What is refused was not called, counted or stored. `ai.conversationGet`,
+`ai.conversationList` and `ai.ask` answer in `read_only`; both exports refuse, for an export that is not recorded is not
+given. On a tenant's host the auth router reads the policy and, with `signin.network`, the network list before a
+code, a password or a second factor reaches the library, so a refusal there spends nothing and is the same for every
+address. In `read_only` signing in works. A refusal that a read of the session hook meets later is `TENANT_MOVING`
+only while the call changed nothing (`auth/unavailable.ts`); otherwise it is a reported 500, because the same request
+cannot work again.
+
 ### The region guard (track TS7B)
 
 - **Host stage.** After the `active` check, `refusedHere` (`packages/server/src/regions/guard.ts`) answers `404 NOT_FOUND`, as for an unknown host, for a tenant whose `servingRegion` is not `appRegion()`, on the client and portal APIs (hostname, preview tenant, the staff workspace's alias), before anything of the tenant is read. Staff code (role `admin`) is not guarded.
@@ -1078,6 +1155,7 @@ the platform database of `BACKUP_PLATFORM_URL` (name `platform`) and every `shar
 address of each is `BACKUP_DATABASE_URL_<ID>`, else its sealed `backup` credential.
 `pnpm backup:verify --registry` checks every day that each has a copy younger than 26 hours. While
 the platform and `main` are one database, it is copied twice.
+
 ## 5. Write path, audit, outbox
 
 ```ts
@@ -3190,6 +3268,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `resetSignIn`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
 | `portalDomains` (feature `portal.domains`, grant `customize`) | `list`, `request`, `verify`, `remove` (T20ES03a, design part 20 2.23, 3.3, 4.4: the portal on names of the tenant's own, inputs, outputs and errors as `domains.*`; one implementation with the workspace's, the surface `PORTAL_DOMAINS` of `custom-domains.ts`, on `platform_api.portal_domain_*` and the hosting project `portal` (`HOSTING_PORTAL_PROJECT_ID`); `request` and `verify` answer `NOT_FOUND` while that project is unavailable; removal drops the name from this process's resolve cache and ends the portal sessions made on it in one `commitChange` (`portal.domain.removed`), and activation ends any left on it) |
 | `limits` (grant `manageMembers`) | `status` |
+| `hosting` | `notice` (the announced move of the caller's workspace: `{ windowAt, expectedMinutes, state }` or null, §3) |
 | `shell` (feature `core`, no grant) | `module` (`packages/server/src/procedures/shell.ts`: a module that `me.shell` shows locked: what it does, the public plans with it and their prices, whether the caller may buy, else whom to ask; anything else is `NOT_FOUND`) |
 | `payments.account` (feature `payments.tenant`, grant `customize`) | `get`, `connect`, `disconnect` (track TWS9: the tenant's own Stripe account; `get` answers `{ configured, testMode, state, updatedAt }`, also to a support session, and never an account id; `connect` with `{ country }` answers `{ state, url }`, the address of Stripe's page, and needs a sign-in of the last 15 minutes: `CONFLICT` `payments_connected`, `VALIDATION` path `account`; `disconnect` answers as `get`; both are `FORBIDDEN` for a support session) |
 | `payments` (feature `core`, grant `customize`, lock-exempt) | `refund` (track TWS9: `{ paymentId, amountMinor, commandId }` gives a payment of the tenant's customer back, wholly or in part, in the currency that came in, and answers `{ paymentId, state, dispute, amountMinor, currency, receivedMinor, receivedCurrency, refundedMinor }`, where `refundedMinor` is Stripe's own total, whoever gave the money back; needs a sign-in of the last 15 minutes and is `FORBIDDEN` for a support session; the same command is the same refund; `VALIDATION` path `payment`, `amountMinor` or `commandId`; `core` and lock-exempt, so that it works while `payments.tenant` is off and while the workspace is read-only or shut: a tenant's customer may still be owed money) |
@@ -4032,7 +4111,8 @@ branch named `erp-restore-<run id>` at `parent_timestamp = at` with a read-only 
 at the end of the run and by `sweep` after 24 hours; calls go to `NEON_API_URL` with
 `NEON_API_KEY` from one file listed in `tools/checks/egress-allow.json`, and the key is sent only
 to Neon's own origin). A later `nightly` source (the AWS copy) fits the interface unchanged.
-**`snapshotTenantDb(tenantId, override)`** returns a read-only `TenantDb` on the snapshot as the
+**`snapshotTenantDb(tenantId, databaseId, override)`** returns a read-only `TenantDb` on the
+snapshot of that database (the one the snapshot was made of, never looked up again) as the
 admin role, with the tenant set as `getTenantDb` does (so the row-level policy applies on the copy
 too), in its own pool of at most 2 connections.
 
@@ -4122,7 +4202,7 @@ one row in that tenant's own audit log: action `staff_access.<access>`, object t
 staff member (no user id), detail `{ procedure, staffName }` (the procedure's path and the staff
 member's display name, left out when there is none; never an email, record value or input). One row
 per request and tenant. It fails closed: when the row cannot be written the call throws and nothing
-was read. While a deletion of the tenant is `running` it refuses with `CONFLICT` `deletion_running`
+was read. While a deletion of the tenant is `running`, or waits past its line, it refuses with `CONFLICT` `deletion_running`
 (`deletionRunning`, one lookup on `tenant_operations_open_idx`): a row written after the deletion kept
 the log's tail would be purged unkept. It looks before it writes the row and again after the row
 committed, so a database is handed out only for a row that a deletion claimed later still finds.
@@ -4144,6 +4224,7 @@ The runners open the tenant themselves (`getTenantDb`).
 | `payments_write` | `refunds.cancel` of `payments` |
 | `tests_read` | `experiments.list`, `get`, `events`, `report`, `forecast` with a tenant |
 | `tests_write` | `experiments.create`, `start`, `setShares`, `stop` with a tenant |
+| `move` | `moves.schedule` to a database in another region (whether the tenant has stored files) |
 
 `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
 that opens a tenant database. These write no such row, and why:
@@ -5273,6 +5354,15 @@ all with policy `exclusive` (`QUEUE_POLICY`):
   code checked, the message through the scrubber set by `configureJobs` (`scrubMessage`) and
   cut at 500 characters); one log line `job.failed {"job","queue","tenantId","code","attempt"}`.
   pg-boss retries it after the queue's delay.
+- **A tenant that is being moved** (track TS6D, TS6DS07e). A run that ends in `TenantMovingError`,
+  `TenantMovedError` or `TenantNotHostedError` (also as a `cause`) is `again`: queued as a new job
+  after 30 s with `n + 1`, no attempt used, no `job.failed`; `@settle` goes back to its own queue
+  with its refs. One line `job.waits {"job","tenantId","databaseId"}`, at most one a minute per tenant.
+  For 60 s after each refusal the process asks, before a handler of that tenant starts, whether the
+  tenant can be written (a change that ends itself), so an outside call is not repeated.
+- **One queue owns an event.** A job with a `ref` ends `skipped` when its queue's database is not the
+  one `tenant_runtime` names: the pointer in the tenant's new database owns the event. A job
+  without a `ref` runs, on the new database; a scheduled `loop` does not go on in the old queue.
 - **Expiry.** Every queue expires an active job after `JOB_EXPIRE_SECONDS` (30), the backstop of
   the 20-second limit. Only a supervise pass returns an expired job: the worker opens its queue
   with `supervise: true` (pg-boss's timer, every `superviseIntervalSeconds`, default 10), and
@@ -8819,9 +8909,11 @@ while rows remain.
   database in `pnpm db:parts`, `datedPartsStatus(databaseId)` hourly). To move a tenant, copy
   through the parents `tenant.audit_log_v2` and `tenant.outbox_v2` (never the parts), and copy the old
   `tenant.audit_log` and `tenant.outbox` too: they may still hold rows of a closed tenant and of
-  events not yet delivered. Remove the tenant from the old database with `purgeOrder(databaseId)` and
-  `purgeTenantBatch(tenantId, table, 1000)` (T11F), never `purge_tenant` in one call. Run the owner
-  run on the new database from the month of the oldest copied row (`--from`), so that every copied
+  events not yet delivered. Remove the tenant from the old database with `emptyTenant` of
+  `@erp/db/copy` (`packages/db/src/copy/purge.ts`), which calls the owner functions of T11F in the
+  database it is given; never with `purgeTenantBatch` of `@erp/db`, which acts in the tenant's current
+  database, after the switch the one with the live rows, and never with `purge_tenant` in one call.
+  Run the owner run on the new database from the month of the oldest copied row (`--from`), so that every copied
   audit row finds its part.
 - **Measured** (`autobuild/kpi.json`, `docs/KPI_LOG.md`): KL1 the switch under load, 0 failed of
   7,979 requests, no audit row lost or doubled, no event lost, `mismatched` 0; KL2 the p95 of a
@@ -12166,6 +12258,12 @@ the module's own `proposalHeld` (all in `proposals.ts`); and the constraints
 **The line (chain-f-lifecycle-1).** `mayDelete` is the one question whether a deletion may go on. For every deletion: the tenant is `closed`, by the same closing as the operation's own (`cursor.closing`, written with the request under the lock on the tenant's row, and replaced when staff take the operation over), and no restore run is open. For an automatic one also: the key is on, the operation is not paused, the day is reached and the notice was sent at least 7 days ago (`notice_sent_at`, the database's time after the send), all on the database's clock. In `check` a day not reached, or the key off, makes the operation wait; later either ends it. It is asked in `check` before Stripe, at the start of each slice of `retain`, and a last time by `beginRemoval`, right before the first removal: one transaction that locks the tenant's row, asks, and writes the mark `removalStartedAt` (cursor and `progress`) with the operation's lease checked (`checkpointOn`), so a holder that lost its lease stops. A change of the tenant comes either before that lock, and is seen, or after the mark. After the mark the operation asks nothing more and runs to its end, but for an automatic one before its first removal: it asks once more for posted documents while it ends the tenant's writes (below, and "Financial documents" in section 13), and takes its mark back when there is one, or when that failed and the tenant is proven to be open still. Only its own mark (or a phase past `objects`, or a file count saved by an earlier release) spares an operation the question; every later operation asks it in full. `removalBegun(tenantId, conn)` (`removalBegunSql`) says whether any deletion of the tenant that was not cancelled has crossed the line; a reopening must ask it under the same lock. It stays true after a deletion that failed half-way, also after a restore, so such a tenant can never be reopened, only deleted again; a reopening that asks it is not in the code yet (`docs/RUNBOOK.md`, "Delete a tenant").
 
 **No write past the line (chain F, repairs 22).** Right after the mark the runner calls `closeTenantToChanges`, for an automatic deletion `closeTenantUnless`, which closes and counts the posted documents in one transaction (both `packages/db/src/purge.ts`; owner function `tenant_fn.close_tenant_writes`, migration `tenant/1136`): it takes the tenant's hosting lock whole, so it waits for the writes under way (2 s at most, then the tick tries again), and sets the tenant's row of `hosting.tenants` to `read_only`. `hosting.enter`, the first statement of every write of an app role, then refuses it with `TENANT_MOVING` in every process, whatever database id that process still holds; reads go on. The tail of the audit log is written after it, so no audit row can come later. The call is repeated in each slice of `purge` and before `platform` (there a tenant that was still open goes back to the look for late rows), for a deletion that began with an earlier release. The row stays when the deletion fails and after it is done; `staffTenantDb` and the request of a restore then answer `CONFLICT` `deletion_begun`. The certificate and the entry of the deletion that ends `done` count what it and every earlier failed one past the line removed and kept (`removedInAll`). Only the owner opens it again (`docs/RUNBOOK.md`, "A deleted workspace put back").
+
+**Beside a move between databases (TS6DS06c).** A tenant may move while its export runs. An export from a branch reads the branch to the end by the database id kept in its cursor, wherever the tenant lives meanwhile. The branch counts only when the tenant still lives in that database once the branch is ready; otherwise it is deleted and the source phase begins again, and a branch left by a holder that died inside `open` is deleted, not reused. An export from the live database keeps that id too and compares it with `platform.tenants.database_id` at the start of every slice and before the manifest; when it differs, the partial file is removed and the export begins again (`progress.restarted` `moved`). It opens its source, also when it begins again, only once 2 minutes have passed since the tenant's latest `platform.tenant_moves.switched_at` (`switchSettlesAt` in `lifecycle/move-settle.ts`, shared with the deletion), because a process may read the old database for a minute by the route it keeps; until then it waits as `queued` with `progress.waiting` `move_open` (TS6DS06e). An export from a branch does not wait, nor does one beside a move that has not switched. A deletion never works on a tenant with an open move (`hasOpenMove`), nor within 2 minutes of a switch: it looks in `check` and at the start of every later slice, and waits as `queued` with `progress.waiting` `move_open`. A deletion that waits, for a move or for refunds (track TWS9-F1), counts as begun only past its line (`deletionBegunSql` in `lifecycle/operations.ts`, TS6DS11b): then staff cannot cancel it, a longer retention does not end it, no export starts beside it and staff do not open the tenant (`staffTenantDb`). Before the line nothing is removed, so all of that is allowed in whatever phase it waits; one that ends past its `check` keeps a lease, so that the tick cleans up, and a row staff leave in the tenant's log is in the tail, which is written past the line only. After the wait it purges by the table list of the database the tenant lives in then. A wait that comes after the retain tail is followed by a further tail (`-tail-2` and so on) of the audit rows written since it began. An automatic one that waits so is not paused when its key is switched off: past the line it runs to its end, before it the next look ends it. When its tenant is reopened the hourly part withdraws it and leaves a lease, so that the tick runs the cleanup.
+
+**The wait for a move ends (TS6DS11b).** In `check`, after every answer that can end the deletion (`mayDelete`, `no_store`, `restore_open`) and before the export, the refunds and Stripe, the deletion asks the open move to end (`endOpenMove`, under the lock on the tenant's row, with `mayDelete` asked once more there): before `switching` it stores `abort_requested` (a `scheduled` one is `aborted` at once), and a `switched` one gets `cleanup_after = now()`, for its old database still holds every row. The abort and the cleaning are the work of `pnpm db:move run`. `tenants.delete` answers `CONFLICT` `move_open` while a move has not switched. The runner of a move gives up by itself one whose tenant is closed before the window opens (`giveUpIfClosed` in `packages/db/src/copy/clean.ts`: `aborted`, `error` `tenant_closed`), before its checks, which would refuse to go on beside a waiting deletion for ever. A deletion that waits past its `check` and is ended there, by `lifecycle.cancel`, a longer retention, the hourly part or `tenants.reopen`, keeps a `lease_until` (`pastCheckSql`), so the tick runs its cleanup and a retained file it had half written is removed. On the staff tenant page the refusal `move_open` has words of its own (`delete.refused.move_open`).
+
+**A restore beside a move (TS6DS11b).** `requestRun` refuses a dry and a real run with `CONFLICT` `move_open` while the tenant has an open move and for 2 minutes after a switch. It asks in the transaction that writes the run, under the lock on the tenant's row; `scheduleTenantMove` takes the same lock before it looks for open operations, so of two that come at once the second finds the first. A restore never reaches back across a move: `moved_since` when a move of the tenant has a `switched_at` after the restore point, or when the snapshot's platform database has the tenant in another database (`movedSince` in `restore/replay.ts`). The past of the present database holds no rows of the tenant from then, and the swap would delete the live ones. The check phase asks it before anything is staged, for a dry run too; the swap asks it and `move_open` again, before it reads the snapshot and in its own transaction, which holds the hosting lock that a switch needs whole.
 
 ## The AI's part in mapping a file (track TIMPA)
 
