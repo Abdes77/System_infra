@@ -1,0 +1,1046 @@
+diff --git a/apps/client/src/views/workflows/Addresses.tsx b/apps/client/src/views/workflows/Addresses.tsx
+index 7fcd708c4e..8a0bf167ce 100644
+--- a/apps/client/src/views/workflows/Addresses.tsx
++++ b/apps/client/src/views/workflows/Addresses.tsx
+@@ -520,27 +520,29 @@ export function Addresses({
+       <SheetContent
+         side="end"
+         closeLabel={t('common:close')}
+-        data-slot="addresses"
+         className="w-full gap-0 sm:max-w-[480px]"
+         onCloseAutoFocus={(event) => {
+           event.preventDefault();
+           focusOpener(asked);
+         }}
+       >
+-        <SheetHeader className="border-b p-6 pe-12">
+-          <SheetTitle className="wrap-anywhere">
+-            {workflow
+-              ? t('addresses.title', { name: workflow.name || workflow.key })
+-              : t('addresses.action')}
+-          </SheetTitle>
+-          <SheetDescription>{t('addresses.help')}</SheetDescription>
+-        </SheetHeader>
+-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-6">
+-          {enabled ? (
+-            <Hooks workflowId={asked} workflow={workflow} work={work} />
+-          ) : (
+-            <p className="m-0 text-sm text-muted-foreground">{t('addresses.off')}</p>
+-          )}
++        {/* The sheet keeps its own slot, by which others know a drawer. */}
++        <div data-slot="addresses" className="flex min-h-0 min-w-0 flex-1 flex-col">
++          <SheetHeader className="border-b p-6 pe-12">
++            <SheetTitle className="wrap-anywhere">
++              {workflow
++                ? t('addresses.title', { name: workflow.name || workflow.key })
++                : t('addresses.action')}
++            </SheetTitle>
++            <SheetDescription>{t('addresses.help')}</SheetDescription>
++          </SheetHeader>
++          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-6">
++            {enabled ? (
++              <Hooks workflowId={asked} workflow={workflow} work={work} />
++            ) : (
++              <p className="m-0 text-sm text-muted-foreground">{t('addresses.off')}</p>
++            )}
++          </div>
+         </div>
+       </SheetContent>
+     </Sheet>
+diff --git a/apps/client/src/views/workflows/ApprovalPage.tsx b/apps/client/src/views/workflows/ApprovalPage.tsx
+index 4c76f5b60b..54721696b7 100644
+--- a/apps/client/src/views/workflows/ApprovalPage.tsx
++++ b/apps/client/src/views/workflows/ApprovalPage.tsx
+@@ -33,7 +33,7 @@ import {
+   useApproval,
+   useDecide,
+ } from './approvals-data';
+-import { RecordLink, StatusBadge, When } from './parts';
++import { RecordLink, StatusBadge, usePersonName, When } from './parts';
+ 
+ type Me = { id: string; name: string; email: string };
+ 
+@@ -84,40 +84,30 @@ function Outcome({ approval }: { approval: Approval }) {
+   ) : null;
+ }
+ 
+-/**
+- * The server gives no name for a member who has none and for one who has left: both are "Someone",
+- * but the reader, who is called as in the user menu.
+- */
+ function People({ approval, me }: { approval: Approval; me: Me | undefined }) {
+   const { t } = useTranslation('workflows');
++  const nameOf = usePersonName(me);
+   return (
+     <ul className="flex flex-col divide-y">
+-      {approval.assignees.map((person) => {
+-        const own = person.id === me?.id;
+-        const name =
+-          person.name || (own ? me?.name || me?.email : undefined) || t('approvals.someone');
+-        return (
+-          <li key={person.id} data-person={person.id} className="flex flex-col gap-0.5 py-2">
+-            <span className="text-sm font-semibold">
+-              {own ? t('approvals.you', { name }) : name}
+-            </span>
+-            <span className="text-sm text-muted-foreground">
+-              {person.decision
+-                ? t(`approvals.decision.${person.decision}`)
+-                : t(`approvals.decision.${approval.state === 'open' ? 'pending' : 'none'}`)}
+-              {person.decidedAt ? (
+-                <>
+-                  {' · '}
+-                  <When iso={person.decidedAt} />
+-                </>
+-              ) : null}
+-            </span>
+-            {person.comment ? (
+-              <p className="text-sm break-words whitespace-pre-wrap">{person.comment}</p>
++      {approval.assignees.map((person) => (
++        <li key={person.id} data-person={person.id} className="flex flex-col gap-0.5 py-2">
++          <span className="text-sm font-semibold">{nameOf(person)}</span>
++          <span className="text-sm text-muted-foreground">
++            {person.decision
++              ? t(`approvals.decision.${person.decision}`)
++              : t(`approvals.decision.${approval.state === 'open' ? 'pending' : 'none'}`)}
++            {person.decidedAt ? (
++              <>
++                {' · '}
++                <When iso={person.decidedAt} />
++              </>
+             ) : null}
+-          </li>
+-        );
+-      })}
++          </span>
++          {person.comment ? (
++            <p className="text-sm break-words whitespace-pre-wrap">{person.comment}</p>
++          ) : null}
++        </li>
++      ))}
+     </ul>
+   );
+ }
+diff --git a/apps/client/src/views/workflows/RunDrawer.tsx b/apps/client/src/views/workflows/RunDrawer.tsx
+index 1ecfe0eae9..a01f25ce9f 100644
+--- a/apps/client/src/views/workflows/RunDrawer.tsx
++++ b/apps/client/src/views/workflows/RunDrawer.tsx
+@@ -464,28 +464,30 @@ export function RunDrawer({
+       <SheetContent
+         side="end"
+         closeLabel={t('common:close')}
+-        data-slot="run-drawer"
+         className="w-full gap-0 sm:max-w-[480px]"
+         onCloseAutoFocus={(event) => {
+           event.preventDefault();
+           onReturn(last.current);
+         }}
+       >
+-        <SheetHeader className="border-b p-6 pe-12">
+-          <SheetTitle className="wrap-anywhere">
+-            {name ? t('runs.one', { name }) : t('runs.oneUnnamed')}
+-          </SheetTitle>
+-          <SheetDescription>{t('runs.oneHelp')}</SheetDescription>
+-        </SheetHeader>
+-        {id !== undefined ? (
+-          <Content
+-            key={id}
+-            loaded={{ ...loaded, id }}
+-            records={records}
+-            work={work}
+-            userId={userId}
+-          />
+-        ) : null}
++        {/* The sheet keeps its own slot, by which others know a drawer. */}
++        <div data-slot="run-drawer" className="flex min-h-0 min-w-0 flex-1 flex-col">
++          <SheetHeader className="border-b p-6 pe-12">
++            <SheetTitle className="wrap-anywhere">
++              {name ? t('runs.one', { name }) : t('runs.oneUnnamed')}
++            </SheetTitle>
++            <SheetDescription>{t('runs.oneHelp')}</SheetDescription>
++          </SheetHeader>
++          {id !== undefined ? (
++            <Content
++              key={id}
++              loaded={{ ...loaded, id }}
++              records={records}
++              work={work}
++              userId={userId}
++            />
++          ) : null}
++        </div>
+       </SheetContent>
+     </Sheet>
+   );
+diff --git a/apps/client/src/views/workflows/parts.tsx b/apps/client/src/views/workflows/parts.tsx
+index ed24506493..999b2868dd 100644
+--- a/apps/client/src/views/workflows/parts.tsx
++++ b/apps/client/src/views/workflows/parts.tsx
+@@ -43,6 +43,20 @@ export function StatusBadge({ status }: { status: Status }) {
+   );
+ }
+ 
++/**
++ * What a person the server names is called. It gives no name for a member who has none and for one
++ * who has left: both are "Someone", but the reader (`me`), who is called as in the user menu.
++ */
++export function usePersonName(
++  me: { id: string; name: string; email: string } | undefined,
++): (person: { id: string; name: string }) => string {
++  const { t } = useTranslation('workflows');
++  return (person) =>
++    person.id === me?.id
++      ? t('approvals.you', { name: person.name || me.name || me.email })
++      : person.name || t('approvals.someone');
++}
++
+ /** A date and time in the reader's language, the exact time as `title`. */
+ export function When({ iso }: { iso: string }) {
+   const { i18n } = useTranslation('workflows');
+diff --git a/apps/client/src/views/workflows/run-words.tsx b/apps/client/src/views/workflows/run-words.tsx
+index 7b51406617..8138df5226 100644
+--- a/apps/client/src/views/workflows/run-words.tsx
++++ b/apps/client/src/views/workflows/run-words.tsx
+@@ -3,7 +3,9 @@
+ // (`reducedOutput`): no value of a record or of an outside system, and nothing for a member it does
+ // not know. A person or a record it leaves out is left out here without a word.
+ import { useTranslation } from '@erp/i18n';
+-import type { api } from '../../api';
++import { useQuery } from '@tanstack/react-query';
++import { type api, meQuery, queryClient } from '../../api';
++import { usePersonName } from './parts';
+ 
+ export type Run = Awaited<ReturnType<typeof api.workflows.runGet>>['run'];
+ export type Step = Awaited<ReturnType<typeof api.workflows.runGet>>['steps'][number];
+@@ -121,11 +123,14 @@ export function ErrorWords({ code }: { code: string }) {
+ /** What set the run off, and the person when the server names one. */
+ export function StartedBy({ run }: { run: Pick<Run, 'triggerKind' | 'startedBy'> }) {
+   const { t } = useTranslation('workflows');
++  // The page has read who is signed in before it draws a run.
++  const me = useQuery({ ...meQuery(), refetchOnMount: false }, queryClient).data?.user;
++  const nameOf = usePersonName(me);
+   const trigger = t(`settings.trigger.${run.triggerKind}`);
+   if (run.startedBy === null) return <span data-slot="started-by">{trigger}</span>;
+   return (
+     <span data-slot="started-by">
+-      {trigger} · <bdi>{run.startedBy.name || t('approvals.someone')}</bdi>
++      {trigger} · <bdi>{nameOf(run.startedBy)}</bdi>
+     </span>
+   );
+ }
+diff --git a/apps/client/test/workflow-hooks.test.tsx b/apps/client/test/workflow-hooks.test.tsx
+index 65ab56d845..584cc7116b 100644
+--- a/apps/client/test/workflow-hooks.test.tsx
++++ b/apps/client/test/workflow-hooks.test.tsx
+@@ -230,7 +230,9 @@ async function mountApp(path = '/settings/workflows?addresses=w1') {
+ 
+ const q = <T extends HTMLElement = HTMLElement>(selector: string) =>
+   document.querySelector<T>(selector);
+-const drawer = () => q('[data-slot="addresses"]');
++/** The whole sheet, with its button "Close". */
++const drawer = () =>
++  q('[data-slot="addresses"]')?.closest<HTMLElement>('[data-slot="sheet-content"]') ?? null;
+ const card = (id: string) => q(`[data-hook="${id}"]`);
+ const inCard = (id: string, action: string) =>
+   card(id)?.querySelector<HTMLButtonElement>(`[data-action="${action}"]`) ?? null;
+diff --git a/apps/client/test/workflow-runs.test.tsx b/apps/client/test/workflow-runs.test.tsx
+index dda5ce5ed8..d4ae882992 100644
+--- a/apps/client/test/workflow-runs.test.tsx
++++ b/apps/client/test/workflow-runs.test.tsx
+@@ -288,7 +288,11 @@ const row = (n: number) => host.querySelector<HTMLElement>(`[data-run="${uuid(10
+ const rows = () => [...host.querySelectorAll('[data-run]')];
+ const opener = (n: number) =>
+   row(n)?.querySelector<HTMLButtonElement>('[data-action="open-run"]') ?? null;
+-const drawer = () => document.querySelector<HTMLElement>('[data-slot="run-drawer"]');
++/** The whole sheet, with its button "Close". */
++const drawer = () =>
++  document
++    .querySelector('[data-slot="run-drawer"]')
++    ?.closest<HTMLElement>('[data-slot="sheet-content"]') ?? null;
+ const steps = () => [...(drawer()?.querySelectorAll<HTMLElement>('ol > li') ?? [])];
+ const dialog = () => document.querySelector<HTMLElement>('[data-slot="dialog-content"]');
+ const inDrawer = (action: string) =>
+@@ -421,6 +425,19 @@ describe('the list of runs', () => {
+     expect(row(1)?.querySelectorAll('td')[2]?.textContent).toBe('');
+   });
+ 
++  it('calls the reader as the approvals do: by the e-mail without a name, and "you"', async () => {
++    fake.me = meOf({ user: { id: 'u1', email: 'a@b.c', name: '' } });
++    server.runs = [run(1, { triggerKind: 'button', startedBy: { id: 'u1', name: '' } })];
++    await opened();
++    const words = `${en.workflows.settings.trigger.button} · a@b.c (you)`;
++    const by = (within: ParentNode | null | undefined) =>
++      within?.querySelector('[data-slot="started-by"]')?.textContent;
++    expect(by(row(1))).toBe(words);
++    await click(opener(1));
++    await appears(() => by(drawer()) !== undefined, 'no run');
++    expect(by(drawer())).toBe(words);
++  });
++
+   it('says that nothing has run, and that nothing fits the filters', async () => {
+     server.runs = [];
+     await mountApp();
+diff --git a/autobuild/reports/TUI04S16.md b/autobuild/reports/TUI04S16.md
+new file mode 100644
+index 0000000000..3c8eb0bb65
+--- /dev/null
++++ b/autobuild/reports/TUI04S16.md
+@@ -0,0 +1,105 @@
++STATUS: DONE
++
++TUI04S16: the journey goes on from the editor to the finished runs, four more states are scanned, and two seams
++that the browser showed are repaired.
++
++Verify: to run
++
++Browser seconds: 43.9
++
++| | scans | journey | both |
++| --- | --- | --- | --- |
++| `journeys`, final code, first reading | 24.4 | 17.0 | 41.6 |
++| `journeys`, final code, second reading | 25.6 | 18.0 | 43.9 |
++| each file alone, on a fresh stack | 23.8 | 30.4 | |
++
++**Waiting for the worker.** The report of every run holds these times (annotations of type `worker`).
++- Scans: 14 to 17 s until the first runs are ready, because the worker first works off the events of the seed. The
++  editor's scans and that of the secret go on meanwhile; the three scans that need a run come after it.
++- Journey after the scans: 2.5 to 3.3 s for the approval (the button is pressed meanwhile) and under 1.3 s for the
++  signed call. Journey alone: 7 to 11 s for the approval, for the same reason as above.
++- Repeated on a warm stack the pair takes about 32 s.
++- An earlier version read 50 s: its failed run needed a second turn of the worker. It has one step now.
++
++## Done when
++
++1. `node autobuild/steps/tui04-checks.mjs journeys TUI04S16 60 e2e/workflows.spec.ts e2e/a11y/workflows.spec.ts`:
++   exit 0 twice, "2 tests in 41.6 s of 60" and "2 tests in 43.9 s of 60".
++2. Three times in a row, and each alone:
++   - `pnpm test:e2e e2e/workflows.spec.ts e2e/a11y/workflows.spec.ts --repeat-each=3`: exit 0, 6 passed
++   - `pnpm test:e2e e2e/workflows.spec.ts`: exit 0; `pnpm test:e2e e2e/a11y/workflows.spec.ts`: exit 0
++3. 0 serious or critical findings: nine `scanBoth`, English and `ar-XB`, nothing left out of a scan. The new four: the
++   question before "Reject", an approval decided with two comments, the dialog of a secret, the drawer of a failed run.
++4. The secret is in no output: `journeys` looks for it, and a search of the logs, JSON reports and `.tmp/test-results`
++   of the final runs found none. More under "The secret".
++5. Seams: below.
++6. The full verify was not run (spec, section 6). On the final code, all exit 0:
++   - `pnpm test apps/client/test`: 112 files, 3286 tests passed
++   - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: `verify: ok` each
++   - The three files under `e2e` belong to no package's typecheck; `tsc` by hand found no error in them.
++   - `git diff --name-only HEAD -- <each of the 55 protected paths>` shows nothing.
++
++## What the journey proves
++
++- A deal is won by API; `me.get` of `sales@flows.test` has one open approval more than at the start; the number stands at
++  the entry "Approvals", drawn and read aloud. The colleague approves with a comment, the number goes back, and the
++  comment stands in the decided approval.
++- The button is pressed on its page: the toast, and its run in Runs, "A button", by that administrator.
++- Settings, Workflows: one run in 7 days. Its run is by that administrator, its two steps are in order and done, and it
++  took the path "If true".
++- "New address": a call signed with the secret answers 202 and its run is done.
++- The colleague has no "Workflows" in Settings (an entry with a lock would show its name too); `/settings/workflows` and
++  the typed address of the administrators' approval are "Page not found".
++
++## The secret
++
++- **A trap found:** Playwright writes the page, with what its fields hold, into `error-context.md` when a test fails.
++  Tried with planted failures while the dialog was open: without a guard the secret was in that file, and with a failing
++  `expect` on the page also in the log. So no `expect` looks at the page while the dialog is open, and the `afterEach`
++  leaves the page first (`forgetSecret`). With the guard, the same planted failure left it nowhere.
++- After "I have copied it" the page is searched: markup, fields, address, history state, local and session storage, and
++  the console. Only yes or no is compared.
++- The scan of the dialog gives the browser dots in place of the secret, because a finding quotes the markup.
++
++## Seams: found and changed
++
++- **"Someone" for oneself.** Runs called an administrator without a name "Someone" beside the button he had just
++  pressed; Approvals calls the same reader by the e-mail with "(you)". Both use one function now (`usePersonName` in
++  `apps/client/src/views/workflows/parts.tsx`). Test: "calls the reader as the approvals do: by the e-mail without a
++  name, and "you"" (`workflow-runs.test.tsx`); red with the old line put back.
++- **Two drawers taken for windows off the middle** (found by the scan). The drawers of a run and of the addresses replaced
++  the slot `sheet-content`, as the editor's did before S10. They keep it now and carry their own inside. The tests of both
++  drawers find them through `sheet-content`; 40 turned red with the slot replaced again.
++
++## Seams: found and not changed
++
++- **Two spellings in the texts.** The step and Runs say "e-mail" (6 texts); Settings, the errors and the rest of the
++  product say "email" (82). Runs also says "the outside system" where Settings and the step say "connected system". This
++  step may only add a missing text; S16b may repair wording.
++- `callErrors.id_taken` says "endpoint" where the page says "address". The page tries again by itself, so it is rarely seen.
++- A button added in the builder has no label until one is typed, so it stands on the page without a name. That is main's
++  page editor; the journey types a label, as a person must.
++- `git diff --stat` since S10 and the "Deviations" of S11 to S15 (S11 and S12 have none): no further seam found.
++
++Looked at in pictures, 1440 px, English: the four new states and the drawer of the addresses; the run drawer also at
++390 px. Not looked at: dark mode.
++
++Deviations:
++- The button's workflow asks the administrators for an approval instead of waiting an hour: that is the "somebody else's"
++  approval the colleague types the address of.
++- The list under the refused publish has 5 rows instead of 2 in the scan: three published workflows were added for the
++  new states. Two are refused, as before.
++- The new scans run in a third window beside the two of S10.
++- `restore` of `e2e/workflows.ts` also removes the addresses of the test's workflows. The deal of the journey stays, under
++  its unique name.
++- The titles of both tests changed, since they cover more now.
++
++Existing code: no search was made, nothing generic was written. No package was added, nothing copied.
++
++NOT FROM BLOCKS: no new screen; the repairs keep the case of S13 and S14.
++
++Skipped: none.
++
++Plan changes needed: none. I read the brief of S16b in full and searched those of S17 to S19 for what this step touched.
++For S16b: the drawers are found by `run-drawer` and `addresses` inside the sheet, and their button "Close" stands outside
++of those slots.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index c7a8d1b828..af2deabbec 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -19143,3 +19143,7 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - S01C: `/D`, the short name of `/Decode`, counts like it, where the entries it is among are those of a picture. A picture inside of a pattern counts where text lies on the pattern or is filled with it. A page is doubtful when such a picture may be read twice for it: one between the operators that is as large as another with other pixels, one between unpacked operators of a pattern, or, as before, in a file with masks.
+ - S01C: letters printed twice are looked at together in the finer drawing.
+ - S01C: to tell whether a `/D` is a picture's `/Decode`, at most 3 million bytes are followed in one search of a file; above that the answer is yes, the careful one. It counts only where a list or a string, or the place of one, stands behind it: pdf.js takes nothing else for one. What follows is read by the rules of pdf.js, also where it is not well formed. The patterns of a page are looked through once each.
++- TUI04S16: Runs calls the person who reads as Approvals does ("name or e-mail (you)"), by one function (`usePersonName`); an administrator without a name read "Someone" beside the button they had pressed themselves.
++- TUI04S16: the drawers of a run and of the addresses keep the slot `sheet-content` and carry their own slot inside, as the editor's drawer does since S10: by that slot the scan and the run drawer's own focus rule know a drawer.
++- TUI04S16: in the journey the button asks the administrators for an approval in place of a wait of an hour: that approval is the "somebody else's" which the colleague types the address of.
++- TUI04S16: the scan of the dialog of a secret gives the browser dots in place of the secret, because a finding of axe quotes the markup; the real secret is read in the journey only, where the page is left before a failed test writes it down.
+diff --git a/e2e/README.md b/e2e/README.md
+index 9334d9d987..9a8c26f03c 100644
+--- a/e2e/README.md
++++ b/e2e/README.md
+@@ -56,7 +56,9 @@ basic is on a plan of its own, `basic`, with exactly `builder`, `core` and `org.
+ 
+ gallery has the features `assistant.voice` and `settings.module` (the page Voice with its switch, `a11y/voice.spec.ts`) by override from `tools/e2e/reset.mjs`, not from the seed; no plan has them. globex has `assistant.screens` and `assistant.share` (sharing a screen, `a11y/shared-screens.spec.ts`) the same way.
+ 
+-flows is the workspace of the workflow tests only (`workflows.spec.ts`, `a11y/workflows.spec.ts`, with the shared parts in `workflows.ts`): a published workflow starts by what other tests change, and a limit counts the ones that are on, so no other test uses it. `tools/e2e/reset.mjs` gives it `workflows.core`, `.schedule`, `.incoming`, `.approvals`, `.connectors`, `.ai`, `connectors.core` and `connectors.http` by override before any server runs, so nothing waits for the 30 s a changed feature takes; the seed gives it none, because no plan, seed or template holds a `workflows.*` key. Both files expect `me.get` to list them first. Each test there begins by discarding an open draft and ends, also after a failure, by discarding its draft, rolling back to the version it found and cancelling the open runs of its own workflows; names come from `unique()`, a trigger has a condition on such a name, and a count is compared with the count at the start, never with a fixed number.
++flows is the workspace of the workflow tests only (`workflows.spec.ts`, `a11y/workflows.spec.ts`, with the shared parts in `workflows.ts`): a published workflow starts by what other tests change, and a limit counts the ones that are on, so no other test uses it. `tools/e2e/reset.mjs` gives it `workflows.core`, `.schedule`, `.incoming`, `.approvals`, `.connectors`, `.ai`, `connectors.core` and `connectors.http` by override before any server runs, so nothing waits for the 30 s a changed feature takes; the seed gives it none, because no plan, seed or template holds a `workflows.*` key. Both files expect `me.get` to list them first. Each test there begins by discarding an open draft and ends, also after a failure, by discarding its draft, removing the addresses of its own workflows, rolling back to the version it found and cancelling their open runs, which drops the approvals they wait for; names come from `unique()`, a trigger has a condition on such a name, and a count is compared with the count at the start, never with a fixed number.
++
++What runs there is run by the worker of the stack: `runOf`, `approvalOf` and `byWorker` of `workflows.ts` ask until it has done its part and write how long that took into the report of the run (annotations of type `worker`). On a fresh stack the first wait takes up to 18 s, because the worker first works off what the seed left it; so a test puts what needs no run before it. The secret of an address stands in no message, report or picture: read it with `readSecret`, compare only yes or no (`pageHolds`), use no `expect` on the page while its dialog is open (a failed one writes the fields of the page into `error-context.md`), and call `forgetSecret` first in the `afterEach`. A scan of that dialog gives the browser dots in place of the secret, because a finding quotes the markup.
+ 
+ Ten records per record type in acme, globex, nordic and basic; acme's leads, conversations, messages and
+ bookings are those of its inbox demo only. The gallery has one page per file in
+diff --git a/e2e/a11y/workflows.spec.ts b/e2e/a11y/workflows.spec.ts
+index 5f9245c5d2..e44df798af 100644
+--- a/e2e/a11y/workflows.spec.ts
++++ b/e2e/a11y/workflows.spec.ts
+@@ -2,13 +2,18 @@
+ // in the test language (scan.ts): the list under a refused publish, a tree of three levels, and the
+ // drawers of a schedule, an approval and an AI step. They are seen by a second administrator, whom
+ // the test makes: that role reads deals under a condition, so publishing a workflow which reads
+-// every deal is refused. The tree is also seen at the width of a phone.
++// every deal is refused. The tree is also seen at the width of a phone. Beside them the pages of
++// whoever approves and watches: an approval with the question before "Reject", a decided one with
++// comments, Settings, Workflows with the dialog of a secret, and the drawer of a failed run.
+ import { expect, type Page, test } from '@playwright/test';
+ import { newId } from '../../packages/db/src/id';
+-import { signIn, unique } from '../helpers';
++import { api, call, signIn, unique } from '../helpers';
++import { goTo } from '../journey';
+ import {
++  ADMIN,
+   ADMIN_ROLE,
+   AMOUNT,
++  approvalOf,
+   type Body,
+   DEAL,
+   type DraftObject,
+@@ -19,6 +24,7 @@ import {
+   newMember,
+   openBuilder,
+   openSection,
++  runOf,
+   STAGE,
+   slot,
+   workflow,
+@@ -144,6 +150,68 @@ function workflows(asked: string): Scanned {
+   return { tree, schedule, approval, ai };
+ }
+ 
++/**
++ * What the pages of the runs show, published by the administrator: a button that asks both
++ * administrators, one that fails at once, and a workflow an incoming call starts.
++ */
++function running(asked: string[]): Record<'asks' | 'fails' | 'incoming', DraftObject> {
++  const [approval, breaks, checks] = [newId(), newId(), newId()];
++  const asks = workflow(unique('Discount'), {
++    trigger: { kind: 'button' },
++    runAs: { kind: 'trigger' },
++    start: approval,
++    steps: [
++      {
++        id: approval,
++        type: 'approval',
++        approvers: { users: asked },
++        mode: 'all',
++        title: { en: 'Approve the discount' },
++        dueHours: 24,
++      },
++    ],
++  });
++  const fails = workflow(unique('Margin'), {
++    trigger: { kind: 'button' },
++    runAs: { kind: 'trigger' },
++    // One step: until the seed is worked off, every step waits its turn anew.
++    start: breaks,
++    steps: [{ id: breaks, type: 'condition', when: { formula: '1 / 0 = 1' } }],
++  });
++  const incoming = workflow(unique('Called'), {
++    trigger: { kind: 'webhook', inputs: [{ name: 'title', type: 'text' }] },
++    runAs: { kind: 'role', roleId: ADMIN_ROLE },
++    start: checks,
++    steps: [{ id: checks, type: 'condition', when: { formula: 'ISBLANK(input.title)' } }],
++  });
++  return { asks, fails, incoming };
++}
++
++interface Started {
++  /** An approval nobody has decided. */
++  open: string;
++  /** One the first administrator has approved, with a comment. */
++  half: string;
++  /** The failed run, and its workflow. */
++  run: string;
++  fails: string;
++}
++
++/** Two runs that ask, one of them half approved, and one that fails: the worker is waited for once. */
++async function start(at: Flows, asks: string, fails: string): Promise<Started> {
++  const press = async (workflowId: string): Promise<string> =>
++    (await at.ok('workflows.start', { workflowId, commandId: newId() })).runId;
++  const [first, second, run] = await Promise.all([press(asks), press(asks), press(fails)]);
++  const [half, open] = await Promise.all([
++    approvalOf(at, first),
++    approvalOf(at, second),
++    runOf(at, fails, 'failed'),
++  ]);
++  const comment = 'Fine, the margin is still above twenty percent.';
++  await at.ok('approvals.decide', { id: half, decision: 'approve', comment, commandId: newId() });
++  return { open, half, run, fails };
++}
++
+ /** By key: that need not wait until a drawer has slid in or out. */
+ const openStep = (page: Page, id: string) =>
+   slot(slot(page, 'workflow-tree').locator(`[data-step="${id}"]`), 'step-open')
+@@ -157,7 +225,8 @@ async function fromTheRefusal(page: Page, scanned: Scanned): Promise<void> {
+   const refused = slot(page, 'refused-workflow');
+   await refused.nth(1).waitFor();
+   await expect(refused).toHaveCount(2);
+-  await expect(slot(page, 'workflow-row')).toHaveCount(2);
++  // The two that are refused and the three that are published.
++  await expect(slot(page, 'workflow-row')).toHaveCount(5);
+   await scanBoth(page, 'workflows, list with a refused publish');
+ 
+   await refused
+@@ -207,21 +276,78 @@ async function fromTheList(page: Page, scanned: Scanned): Promise<void> {
+   await expect.poll(sideways).toBeLessThanOrEqual(0);
+ }
+ 
+-test('the editor: a refused publish, the tree, the schedule, an approval, an AI step', async ({
++/** The approvals, the address with its secret and the failed run, in one window. */
++async function fromTheRuns(page: Page, incoming: string, started: Promise<Started>): Promise<void> {
++  // First what needs no run: a fresh stack's worker still works off what the seed left it.
++  // A finding quotes the markup it is about: the browser is given dots in place of the secret.
++  await page.route('**/api/rpc/workflowHooks/create', async (route) => {
++    const asked = route.request();
++    const answer = await api(FLOWS, new URL(asked.url()).pathname, {
++      method: 'POST',
++      headers: await asked.allHeaders(),
++      body: asked.postData(),
++    });
++    const body = await answer.json();
++    body.json.secret = `whsec_${'.'.repeat(body.json.secret.length - 'whsec_'.length)}`;
++    await route.fulfill({ status: answer.status, json: body });
++  });
++  const address = `/settings/workflows?addresses=${incoming}`;
++  await page.goto(`http://${FLOWS}${address}`, { waitUntil: 'commit' });
++  await page.getByRole('button', { name: 'New address' }).press('Enter');
++  const secret = page.getByRole('dialog', { name: 'Copy the secret now' });
++  await secret.waitFor();
++  await expect(secret.getByLabel('Secret', { exact: true })).toHaveValue(/^whsec_\.{43}$/);
++  await scanBoth(page, 'settings of the workflows, the dialog of a secret');
++  await secret.getByRole('button', { name: 'I have copied it' }).press('Enter');
++  await expect(secret).toHaveCount(0);
++
++  const { open, half, run, fails } = await started;
++  const comment = 'Agreed. Next time ask before the offer is sent.';
++  const own = { id: half, decision: 'approve', comment, commandId: newId() };
++  expect((await call(page, FLOWS, 'approvals.decide', own)).data).toEqual({ state: 'approved' });
++
++  await goTo(page, `/approvals/${open}`);
++  await page.getByRole('button', { name: 'Reject' }).press('Enter');
++  const question = page.getByRole('dialog', { name: 'Reject this approval?' });
++  await question.waitFor();
++  await scanBoth(page, 'an approval, the question before rejecting');
++  await question.getByRole('button', { name: 'Cancel' }).press('Enter');
++  await expect(question).toHaveCount(0);
++
++  await goTo(page, `/approvals/${half}`);
++  await page.getByText(comment, { exact: true }).waitFor();
++  await expect(page.locator('[data-person]')).toHaveCount(2);
++  await scanBoth(page, 'an approval, decided with comments');
++
++  await goTo(page, `/settings/workflows/runs?workflow=${fails}&run=${run}`);
++  const drawer = slot(page, 'run-drawer');
++  await drawer.getByRole('button', { name: 'Try again' }).waitFor();
++  await expect(drawer.locator('[data-error="invalid_formula"]')).toHaveCount(2);
++  await scanBoth(page, 'runs, the drawer of a failed run');
++}
++
++test('the editor and the pages of the runs: every state of the workflows a person meets', async ({
+   browser,
+   page,
+ }) => {
+   test.setTimeout(120_000);
+   const roleId = newId();
+   person = newMember(roleId);
+-  const made = ws.then(async (at) => {
+-    await at.add([await limitedRole(at, roleId)]);
+-    const [asked] = await Promise.all([at.userId('viewer@flows.test'), at.publish()]);
++  const { id } = person;
++  const published = ws.then(async (at) => {
++    const [asked, admin] = await Promise.all([at.userId('viewer@flows.test'), at.userId(ADMIN)]);
++    const { asks, fails, incoming } = running([admin, id]);
++    await at.add([await limitedRole(at, roleId), asks, fails, incoming]);
++    await at.publish();
++    return { at, asked, asks: asks.id, fails: fails.id, incoming: incoming.id };
++  });
++  const made = published.then(async ({ at, asked }) => {
+     const both = workflows(asked);
+     await at.add([both.tree, both.schedule]);
+     return both;
+   });
+-  ready = made;
++  const started = published.then(({ at, asks, fails }) => start(at, asks, fails));
++  ready = Promise.allSettled([made, started]);
+   // The sign-in itself asks for nothing that depends on the role.
+   await signIn(page, person.email, FLOWS);
+   await openBuilder(page, made);
+@@ -237,9 +363,13 @@ test('the editor: a refused publish, the tree, the schedule, an approval, an AI
+     await openBuilder(other, made);
+     await fromTheRefusal(other, scanned);
+   };
++  // The third window is for the pages outside the builder.
++  const third = await browser.newContext({ viewport: DESKTOP, storageState });
++  const { incoming } = await published;
++  const inThird = async () => fromTheRuns(await third.newPage(), incoming, started);
+   try {
+-    await Promise.all([fromTheList(page, scanned), inSecond()]);
++    await Promise.all([fromTheList(page, scanned), inSecond(), inThird()]);
+   } finally {
+-    await second.close();
++    await Promise.all([second.close(), third.close()]);
+   }
+ });
+diff --git a/e2e/workflows.spec.ts b/e2e/workflows.spec.ts
+index be3e5c9a46..4b15cd0b92 100644
+--- a/e2e/workflows.spec.ts
++++ b/e2e/workflows.spec.ts
+@@ -1,52 +1,127 @@
+ // An administrator builds a workflow in the browser, on `flows` (e2e/README.md): it starts when the
+ // stage of a deal changes, its condition is written wrong first, both of its paths have steps, one
+ // of them asks a person, and one is moved. A button of a page runs a second workflow. One publish
+-// brings both; the workspace is then put back as it was.
+-import { expect, test } from '@playwright/test';
++// brings both. Then they run: a deal is won, the button is pressed on its page, a colleague sees the
++// number and approves, and the administrator reads the runs. Last, a signed call to a new address
++// starts a third workflow. The workspace is then put back as it was.
++import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+ import { newId } from '../packages/db/src/id';
+-import { signIn, unique } from './helpers';
++import { SIGNATURE_HEADER, signWebhookBody } from '../packages/server/src/workflows/hook-signature';
++import { api, call, openSettings, settingsNames, signIn, unique } from './helpers';
+ import {
+   ADMIN,
++  ADMIN_ROLE,
++  approvalOf,
+   type Body,
++  byWorker,
+   DEAL,
+   drawerOf,
+   FLOWS,
+   type Flows,
+   flows,
++  forgetSecret,
++  NAME,
+   openSection,
++  pageHolds,
++  readSecret,
++  runOf,
+   STAGE,
+   slot,
+   workflow,
+ } from './workflows';
+ 
++const SALES = 'sales@flows.test';
++
+ // Begun before the browser starts, which takes as long.
+ let ws: Promise<Flows>;
++/** The window of the colleague. */
++let beside: BrowserContext | undefined;
+ test.beforeEach(() => {
+   ws = flows();
+   // Said by the test, which waits for it.
+   ws.catch(() => {});
+ });
+-test.afterEach(async () => {
++test.afterEach(async ({ page }) => {
++  await forgetSecret(page);
++  await beside?.close();
++  beside = undefined;
+   await (await ws).restore();
+ });
+ 
+-test('a workflow with a condition, two paths and an approval, and a button that runs another', async ({
++/** The colleague sees the number, opens what waits and approves; what is not theirs is not there. */
++async function colleagueApproves(
++  page: Page,
++  { title, open, others }: { title: string; open: number; others: Promise<string> },
++): Promise<void> {
++  // The number is the shell's: read aloud after the name of the entry, and drawn beside it.
++  const said = (n: number) => `Approvals ${n} ${n === 1 ? 'approval' : 'approvals'} waiting`;
++  const entry = (name: string) => page.getByRole('link', { name, exact: true });
++  await page.goto(`http://${FLOWS}/`, { waitUntil: 'commit' });
++  await entry(said(open + 1)).waitFor();
++  await expect(slot(entry(said(open + 1)), 'nav-badge')).toHaveText(String(open + 1));
++  await entry(said(open + 1)).click();
++  await page.getByRole('link', { name: title }).click();
++  await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
++  const comment = 'Fine with me.';
++  await page.getByLabel('Comment (optional)').fill(comment);
++  await page.getByRole('button', { name: 'Approve', exact: true }).click();
++  await page.getByText('You approved it.').waitFor();
++  await entry(open === 0 ? 'Approvals' : said(open)).waitFor();
++  await page.getByRole('tab', { name: 'Decided' }).click();
++  await page.getByRole('link', { name: title }).click();
++  await page.getByText(comment, { exact: true }).waitFor();
++
++  const notThere = page.getByRole('heading', { level: 1, name: 'Page not found' });
++  await page.goto(`http://${FLOWS}/approvals/${await others}`, { waitUntil: 'commit' });
++  await notThere.waitFor();
++  // An entry with a lock has its name too: there is neither.
++  expect(await settingsNames(page, FLOWS)).not.toContain('Workflows');
++  await page.goto(`http://${FLOWS}/settings/workflows`, { waitUntil: 'commit' });
++  await notThere.waitFor();
++}
++
++test('a workflow is built, runs, is approved and read; a button and a signed call run two more', async ({
++  browser,
+   page,
+ }) => {
+   test.setTimeout(120_000);
+-  const { ok, objects, add, open, userId } = await ws;
++  const at = await ws;
++  const { ok, objects, add, open, userId } = at;
+   const name = unique('Won');
+-  // What the button runs is not the point here, so it is written through the API.
+-  const wait = newId();
++  // What the button and the call run is not the point here, so it is written through the API. The
++  // button asks somebody else than the colleague.
++  const [asks, checks] = [newId(), newId()];
+   const button = workflow(unique('Press'), {
+     trigger: { kind: 'button' },
+     runAs: { kind: 'trigger' },
+-    start: wait,
+-    steps: [{ id: wait, type: 'wait', hours: 1 }],
++    start: asks,
++    steps: [
++      {
++        id: asks,
++        type: 'approval',
++        approvers: { roles: [ADMIN_ROLE] },
++        mode: 'any',
++        title: { en: 'Pressed' },
++      },
++    ],
++  });
++  const incoming = workflow(unique('Called'), {
++    trigger: { kind: 'webhook', inputs: [{ name: 'title', type: 'text' }] },
++    runAs: { kind: 'role', roleId: ADMIN_ROLE },
++    start: checks,
++    steps: [{ id: checks, type: 'condition', when: { formula: 'input.title = "From the site"' } }],
+   });
+-  const [sales] = await Promise.all([
+-    userId('sales@flows.test'),
+-    add([button]),
++  const logged: string[] = [];
++  page.on('console', (message) => logged.push(message.text()));
++  beside = await browser.newContext();
++  const colleague = await beside.newPage();
++  const openOf = async (): Promise<number> =>
++    (await call(colleague, FLOWS, 'me.get')).data.approvals.open;
++  const [sales, deal, waiting] = await Promise.all([
++    userId(SALES),
++    ok('records.create', { typeId: DEAL, values: { [NAME]: name, [STAGE]: 'lead' } }),
++    signIn(colleague, SALES, FLOWS).then(openOf),
++    add([button, incoming]),
+     signIn(page, ADMIN, FLOWS),
+   ]);
+   await page.goto(`http://${FLOWS}/builder`, { waitUntil: 'commit' });
+@@ -121,16 +196,17 @@ test('a workflow with a condition, two paths and an approval, and a button that
+   await slot(page, 'add-block').getByRole('combobox').first().selectOption('button');
+   await page.getByRole('button', { name: 'Add block' }).click();
+   const panel = slot(page, 'block-panel');
++  await panel.getByRole('textbox', { name: 'Text in en' }).fill('Ask for a discount');
+   await panel.getByRole('button', { name: 'Add an action: On click' }).click();
+   await panel.getByLabel('Action', { exact: true }).selectOption('runWorkflow');
+   await panel.getByLabel('Workflow', { exact: true }).selectOption(button.id);
+   /** What is stored of the new workflow, and what the click of the button does. */
+   const stored = async () => {
+     const all = await objects();
+-    const click = /"click":(\{[^{}]*\})/.exec(
+-      JSON.stringify(all.find((o) => o.key === 'dashboard')?.body ?? null),
+-    )?.[1];
++    const dashboard = all.find((o) => o.key === 'dashboard');
++    const click = /"click":(\{[^{}]*\})/.exec(JSON.stringify(dashboard?.body ?? null))?.[1];
+     return {
++      dashboard: dashboard?.id,
+       made: all.find((o) => o.kind === 'workflow' && o.body?.name.en === name),
+       click: click ? JSON.parse(click) : undefined,
+     };
+@@ -141,7 +217,7 @@ test('a workflow with a condition, two paths and an approval, and a button that
+   await page.getByRole('button', { name: 'Publish', exact: true }).click();
+   await slot(page, 'draft-state').getByText('No unpublished changes').waitFor();
+   expect(await open()).toBe(false);
+-  const { made, click } = await stored();
++  const { made, click, dashboard } = await stored();
+   expect(click).toEqual(runs);
+   /** The ids of the steps of a type; `''` where there is none, which no step has. */
+   const idOf = (type: string, nth = 0): string => {
+@@ -188,4 +264,89 @@ test('a workflow with a condition, two paths and an approval, and a button that
+   const { items } = await ok('workflows.list');
+   expect(items.find((w: { id: string }) => w.id === made?.id)).toMatchObject({ enabled: true });
+   expect(items.find((w: { id: string }) => w.id === button.id)).toMatchObject({ enabled: true });
++
++  // --- The deal is won. While the worker brings the approval, the button is pressed on its page.
++  const won = made?.id ?? '';
++  await ok('records.update', {
++    typeId: DEAL,
++    id: deal.id,
++    expectedVersion: deal.version,
++    values: { [STAGE]: 'won' },
++  });
++  const asked = byWorker('the colleague has one approval more', async () =>
++    (await openOf()) === waiting + 1 ? true : undefined,
++  );
++  const pressed = async () => {
++    await page.goto(`http://${FLOWS}/p/${dashboard}`, { waitUntil: 'commit' });
++    await page.getByRole('button', { name: 'Ask for a discount', exact: true }).click();
++    await page.getByText('Workflow started', { exact: true }).waitFor();
++    const [run] = (await ok('workflows.runs', { workflowId: button.id })).items;
++    return approvalOf(at, run.id);
++  };
++  const press = pressed();
++  await Promise.all([
++    asked.then(() =>
++      colleagueApproves(colleague, {
++        title: `Please approve ${name}`,
++        open: waiting,
++        others: press,
++      }),
++    ),
++    press,
++  ]);
++
++  // --- Settings, Workflows: a run in 7 days, and what it did.
++  await runOf(at, won, 'done');
++  await openSettings(page, FLOWS, 'Workflows');
++  await page.getByRole('link', { name: `Runs in 7 days: 1, ${name}` }).click();
++  const rows = page.locator('[data-run]');
++  await rows.getByText(name, { exact: true }).first().waitFor();
++  await expect(rows).toHaveCount(1);
++  await expect(slot(rows, 'started-by')).toHaveText(`A change to a record · ${ADMIN} (you)`);
++  await rows.getByRole('button', { name: `Open the run of ${name}` }).press('Enter');
++  const run = slot(page, 'run-drawer');
++  await run.getByRole('list', { name: 'Steps' }).waitFor();
++  // In the order they ran, and none of the other lane.
++  await expect(run.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveText([
++    /^Condition.*Done.*Took the path “If true”\.$/,
++    /^Ask for approval.*Done.*Approved\.$/,
++  ]);
++  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).press('Enter');
++  await expect(run).toHaveCount(0);
++
++  // --- The run of the button, started by whoever pressed it.
++  await slot(page, 'workflow-filter').selectOption(button.id);
++  await expect(slot(rows, 'started-by')).toHaveText(`A button · ${ADMIN} (you)`);
++  await expect(rows.locator('[data-status]')).toHaveText('Waiting');
++
++  // --- A new address: its secret is read once, and a call signed with it starts the third.
++  await page.getByRole('link', { name: 'All workflows' }).click();
++  const actions = `Actions for ${incoming.body.name.en}`;
++  await page.getByRole('button', { name: actions }).press('Enter');
++  await page.getByRole('menuitem', { name: 'Addresses' }).press('Enter');
++  await page.getByRole('button', { name: 'New address' }).press('Enter');
++  const { address, secret } = await readSecret(page);
++  const shown = await pageHolds(page, secret);
++  await page.getByRole('button', { name: 'I have copied it' }).press('Enter');
++  await page.locator('[data-secret-dialog]').waitFor({ state: 'detached' });
++  // Only yes or no is compared, so no message can hold it.
++  expect(shown, 'the open dialog shows the secret').toBe(true);
++  expect(await pageHolds(page, secret), 'the page still holds the secret').toBe(false);
++  expect(
++    logged.some((line) => line.includes(secret)),
++    'the console holds the secret',
++  ).toBe(false);
++  await slot(page, 'url').getByText(address, { exact: true }).waitFor();
++  const body = JSON.stringify({ title: 'From the site' });
++  const answer = await api(FLOWS, new URL(address).pathname, {
++    method: 'POST',
++    headers: {
++      'content-type': 'application/json',
++      [SIGNATURE_HEADER]: signWebhookBody(secret, body, new Date()),
++    },
++    body,
++  });
++  expect(answer.status).toBe(202);
++  const { runId } = await answer.json();
++  expect(await runOf(at, incoming.id, 'done')).toMatchObject({ id: runId, triggerKind: 'webhook' });
+ });
+diff --git a/e2e/workflows.ts b/e2e/workflows.ts
+index 4682fab1c4..13991bf677 100644
+--- a/e2e/workflows.ts
++++ b/e2e/workflows.ts
+@@ -1,6 +1,7 @@
+ // What the tests of the workflows share: the workspace `flows` (e2e/README.md) with an open and a
+-// closed end, workflows written through the API, and the way to the section of the builder.
+-import { expect, type Locator, type Page } from '@playwright/test';
++// closed end, workflows written through the API, the way to the section of the builder, the wait for
++// the worker, and the secret of an address, which stands in nothing a run leaves behind.
++import { expect, type Locator, type Page, test } from '@playwright/test';
+ import { newId } from '../packages/db/src/id';
+ import { literal, psql } from '../tools/db/lib.mjs';
+ import { type ApiSession, apiSignIn, tenantHost, unique } from './helpers';
+@@ -22,6 +23,7 @@ const KEYS = [
+ 
+ /** Ids of the CRM template (templates/crm/objects). */
+ export const DEAL = '0190f200-0000-7000-8000-000000000103';
++export const NAME = '0190f200-0000-7000-8000-000000011301';
+ export const AMOUNT = '0190f200-0000-7000-8000-000000011304';
+ export const STAGE = '0190f200-0000-7000-8000-000000011305';
+ export const ADMIN_ROLE = '0190f200-0000-7000-8000-000000002001';
+@@ -49,8 +51,8 @@ export interface Flows {
+   /** The id of a member. */
+   userId(email: string): Promise<string>;
+   /**
+-   * Puts the workspace back as the test found it, also after a failure, without the members the
+-   * test made (`newMember`).
++   * Puts the workspace back as the test found it, also after a failure: without its workflows, their
++   * addresses, open runs and open approvals, and without the members the test made (`newMember`).
+    */
+   restore(members?: readonly string[]): Promise<void>;
+ }
+@@ -93,12 +95,17 @@ export async function flows(): Promise<Flows> {
+     const { open, rev } = await draft();
+     if (open) await ok('builder.draftDiscard', { expectedRev: rev });
+   };
+-  const flowIds = async (): Promise<string[]> =>
+-    (await ok('workflows.list')).items.map((w: { id: string }) => w.id);
++  const listed = async (): Promise<{ id: string; triggerKind: string }[]> =>
++    (await ok('workflows.list')).items;
++  /** No outside system reaches the workflow any more. */
++  const closeAddresses = async (workflowId: string) => {
++    const { items } = await ok('workflowHooks.list', { workflowId });
++    for (const hook of items) if (!hook.disabled) await ok('workflowHooks.remove', { id: hook.id });
++  };
+ 
+   const [me] = await Promise.all([ok('me.get'), discard()]);
+   expect(me.features).toEqual(expect.arrayContaining(KEYS));
+-  const [found, before] = await Promise.all([newest(), flowIds()]);
++  const [found, before] = await Promise.all([newest(), listed()]);
+ 
+   return {
+     session,
+@@ -122,14 +129,15 @@ export async function flows(): Promise<Flows> {
+     },
+     async restore(members = []) {
+       const [now] = await Promise.all([
+-        flowIds(),
++        listed(),
+         discard(),
+         ...members.map((userId) => ok('members.remove', { userId })),
+       ]);
+-      const made = now.filter((id) => !before.includes(id));
++      const made = now.filter((w) => !before.some((b) => b.id === w.id));
++      for (const w of made) if (w.triggerKind === 'webhook') await closeAddresses(w.id);
+       if ((await newest()) > found) await ok('builder.rollback', { toVersion: found });
+       // After the rollback nothing starts them any more.
+-      for (const workflowId of made) await ok('workflows.cancel', { workflowId });
++      for (const { id } of made) await ok('workflows.cancel', { workflowId: id });
+     },
+   };
+ }
+@@ -171,3 +179,76 @@ export const slot = (within: Page | Locator, name: string): Locator =>
+ 
+ /** The drawer that is open. */
+ export const drawerOf = (page: Page): Locator => slot(page, 'editor-drawer');
++
++/**
++ * Asks until the worker has done its part, and gives what `ask` found then. How long it took stands
++ * in the report of the run (an annotation), so that waiting is told from the way of the person.
++ */
++export async function byWorker<T>(what: string, ask: () => Promise<T | undefined>): Promise<T> {
++  const from = Date.now();
++  let found: T | undefined;
++  const look = async () => {
++    found = await ask();
++    return found !== undefined;
++  };
++  // On a fresh stack it first works off what the seed left: up to 18 s here, more on a slower machine.
++  await expect.poll(look, { message: what, intervals: [150], timeout: 60_000 }).toBe(true);
++  const description = `${what}: ${Date.now() - from} ms`;
++  test.info().annotations.push({ type: 'worker', description });
++  return found as T;
++}
++
++/** The newest run of a workflow of the test, once the worker has brought it to this status. */
++export const runOf = ({ ok }: Flows, workflowId: string, status: string): Promise<Body> =>
++  byWorker(`a run is ${status}`, async () => {
++    const [run] = (await ok('workflows.runs', { workflowId })).items;
++    return run?.status === status ? run : undefined;
++  });
++
++/** The approval a run asks for, once the worker has got there. */
++export const approvalOf = ({ ok }: Flows, runId: string): Promise<string> =>
++  byWorker('a run asks', async () => {
++    const { steps } = await ok('workflows.runGet', { runId });
++    return steps.at(-1)?.output.approvalId as string | undefined;
++  });
++
++/** The dialog that shows the secret of an address once. */
++const secretDialog = (page: Page): Locator => page.locator('[data-secret-dialog]');
++
++/**
++ * Reads the address and its secret. While the dialog is open no `expect` looks at the page: one that
++ * fails writes what every field holds into the report, and so does the end of a failed test
++ * (`error-context.md`), which is why `forgetSecret` goes into the `afterEach`.
++ */
++export async function readSecret(page: Page): Promise<{ address: string; secret: string }> {
++  const dialog = secretDialog(page);
++  await dialog.waitFor();
++  try {
++    return {
++      address: await slot(dialog, 'address-value').inputValue(),
++      secret: await slot(dialog, 'secret-value').inputValue(),
++    };
++  } catch {
++    // The error of Playwright would quote the field.
++    throw new Error('the secret could not be read from its dialog');
++  }
++}
++
++/** Leaves the page when a test ended with that dialog open, before anything writes down the page. */
++export async function forgetSecret(page: Page): Promise<void> {
++  if ((await secretDialog(page).count()) > 0) await page.goto('about:blank');
++}
++
++/** Whether the page holds this text: in its markup, a field, its address or what the browser keeps. */
++export const pageHolds = (page: Page, text: string): Promise<boolean> =>
++  page.evaluate((asked) => {
++    const fields = [...document.querySelectorAll('input, textarea')];
++    return [
++      document.documentElement.outerHTML,
++      ...fields.map((field) => (field as HTMLInputElement).value),
++      window.location.href,
++      JSON.stringify(window.history.state),
++      JSON.stringify({ ...window.localStorage }),
++      JSON.stringify({ ...window.sessionStorage }),
++    ].some((held) => held?.includes(asked));
++  }, text);
