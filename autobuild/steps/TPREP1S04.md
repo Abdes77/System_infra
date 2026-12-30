@@ -9,6 +9,10 @@ Whoever may change a record can start a checklist on it, and whoever may read a 
 Another agent wrote this step ahead in a second work copy, by reading only, on the drafts of the steps before it: `git apply --3way --exclude='autobuild/*' autobuild/failed/TPREP1S04-ahead.patch`. It is a draft, not a finished step. Where an earlier step was changed since, the code in the tree wins. Read the draft against this brief, repair it, run everything the brief and the notes name, and judge its decisions: those you keep become `Decision:` lines.
 - From the review of S02: the database lets a checklist refer to a version that is still a draft. `startChecklist` takes published versions only, also for an exact `versionId`; test it.
 
+- S03 is finished and was changed after this draft: read "Deviations" in `autobuild/reports/TPREP1S03.md` and `TPREP1S03.review.md` first (`from` is `'own' | 'origin'`, `templateOf` takes `{ tx, actor }`, the API's `CONFLICT` gives only the reason `version`; `takeOrigin` was repaired; the "at once" tests did not race: see how the review made them race and do the same here).
+- `main` 5656e4d24a is merged. It changed files this draft changes too: `docs/ARCHITECTURE.md`, both i18n catalogs, the assistant's `en.json`, `billing-stage/matrix.test.ts`, `isolation-inputs/types.ts`, `isolation/world.ts`.
+- Known red of `main`, not of this track: `packages/server/test/billing/advance-notices.test.ts` and `ended-debt.test.ts` are green alone and red when they run together (they seem to share one cursor of the billing sweep; not proven). If the full verify is red by these only, say so and run the part again.
+
 Its notes, as written then ("System_infra", "scratchpad" and "uncommitted" there mean the second work copy):
 
 > TPREP1S04 is written in /home/user/tprep1-next (nothing committed). NOTHING WAS TESTED: no vitest, verify, check, build or database command ran.
