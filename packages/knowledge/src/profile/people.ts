@@ -673,7 +673,12 @@ const FOR_THEM = /(?<!\p{L})(?:for|för) $/iu;
 const OF_MANY = /^(?:\p{L}+(?:iker|iska|ics)|alcoholics?|missbrukare|muslims)$/u;
 /** "cancer cover", "pregnancy awareness". */
 const OF_THINGS =
-  /^[ -](?:expertise|experience|training|knowledge|qualifications?|cover|coverage|awareness|insurance|research|fund|ward|unit|cent(?:er|re)|menus?|options?|friendly|museum|cases?|class(?:es)?|congress|conference|lectures?)(?!\p{L})/iu;
+  /^[ -](?:expertise|training|qualifications?|cover|coverage|awareness|insurance|research|fund|ward|unit|cent(?:er|re)|menus?|options?|friendly|museum)(?!\p{L})/iu;
+/** Behind "our nurse has" these are of the work; "Anna has cancer experience" may be her illness. */
+const OF_STAFF =
+  /^[ -](?:experience|knowledge|cases?|class(?:es)?|congress|conference|lectures?)(?!\p{L})/iu;
+/** And of those, behind "her" and "his", what she lived through. */
+const LIVED = /^[ -](?:experience|knowledge)(?!\p{L})/iu;
 /** A word of a sentence beside the names in it; a line of capital words is a heading. */
 const PLAIN_WORD =
   /(?<![\p{L}'-])(?!(?:and|the|for|with|from|och|för|med|till|från|som|har|är)(?!\p{L}))\p{Ll}{3,}/u;
@@ -782,7 +787,9 @@ function namedIn(
     const next = firstPlace((place) => place.start >= start);
     const last = next - 1;
     const before = text.slice(Math.max(0, start - 24), start);
-    if (!anybody && HERS.test(before) && !OF_THINGS.test(text.slice(end, end + 14))) return true;
+    const thing = text.slice(end, end + 14);
+    const isWork = OF_THINGS.test(thing) || (OF_STAFF.test(thing) && !LIVED.test(thing));
+    if (!anybody && HERS.test(before) && !isWork) return true;
     const behind = places[next];
     // At most one word between, so a list of names is not asked again and again.
     if (behind !== undefined && behind.start - end <= 14 && AS_ONE.test(before)) {
@@ -791,13 +798,15 @@ function namedIn(
     if (!named && !isTitle && last < from) return false;
     if (OF_THE_READER.test(before)) return false;
     if (FOR_THEM.test(before) && OF_MANY.test(small.slice(start, end))) return false;
-    if (OF_THINGS.test(text.slice(end, end + 14))) return false;
+    if (OF_THINGS.test(thing)) return false;
     if (named) return true;
     // The nearest names before the word; a sentence with more of them is a list.
     for (let i = last; i >= from && i > last - 4; i -= 1) {
       const place = places[i];
       if (place === undefined || (place.kind === 'told' && anybody)) continue;
-      if (place.kind === 'staff' && !RIGHT_BEHIND.test(text.slice(place.end, start))) continue;
+      if (place.kind === 'staff') {
+        if (OF_STAFF.test(thing) || !RIGHT_BEHIND.test(text.slice(place.end, start))) continue;
+      }
       if (isSaidOf(text, place.end, start, end)) return true;
     }
     const begin = starts[at] ?? 0;

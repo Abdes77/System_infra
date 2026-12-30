@@ -472,6 +472,26 @@ describe('a private fact in every category', () => {
       'Her diabetes inspired the menu.',
       'If your child has asthma, his asthma nurse can help.',
     ],
+    [
+      'what she lived through',
+      'Anna Berg has cancer experience.',
+      'Our nurse has diabetes experience.',
+    ],
+    [
+      'her own experience',
+      'Anna Berg shares her own cancer experience.',
+      'Anna Berg has dementia training.',
+    ],
+    [
+      'her experience, without her name',
+      'Her cancer experience shaped the shop.',
+      'Her dementia training helps our guests.',
+    ],
+    [
+      'a class she goes to',
+      'Anna Berg attends a depression class.',
+      'Her pregnancy class is full.',
+    ],
     ['a party', 'Anna Berg votes for the Social Democrats.', 'The Democrats meet here on Mondays.'],
   ])('%s: refuses what is said of a person, keeps the business', (_, person, business) => {
     expect(reasons(person), person).toEqual(['sensitive']);
