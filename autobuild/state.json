@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T07:24:08Z",
   "runner": "01Mqro96LKLFhCFeRvy1z3Lg",
   "lean": true,
-  "current": {
-    "id": "T18LS10",
-    "phase": "review",
-    "attempt": 2,
-    "base": "244c508b806bdf1e49f0107b81e0d2e289bad67b",
-    "issued": false,
-    "issued_at": "2026-12-30T10:18:47Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T18LS01": {
       "status": "done",
@@ -138,8 +129,12 @@
       "review": "applied"
     },
     "T18LS10": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T12:09:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T18LS08b": {
       "status": "todo",
@@ -234,13 +229,5 @@
   ],
   "watchdog": "trig_01VnSaHQXuko6ydyQYqNT4x3",
   "runner_started_at": "2026-12-23T07:24:11Z",
-  "taken_over_at": "2026-12-30T10:18:42Z",
-  "last_failure": {
-    "id": "T18LS10",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: .env.example (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit f0948f04c5c76595e83ed4140aeb27df59a183ac (git show f0948f04c5c76595e83ed4140aeb27df59a183ac:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-30T10:15:38Z"
-  }
+  "taken_over_at": "2026-12-30T10:18:42Z"
 }
