@@ -46,3 +46,12 @@ Are the pages people made for themselves in a company's full download? Default b
 
 ## Deploy, so far
 One additive tenant migration, `4730_personal_pages.sql`. No variable, no start-up check. The feature key `personal.pages` starts off.
+
+## The run of 19:52 UTC, read by a script at 20:43 UTC
+
+Not ended: stopped here because nothing may be pushed after 20:50. It proves nothing as a whole; these tests were red in it so far:
+
+```
+     × is answered by the parser of a listing, 1,000 from 19000 919ms
+     × no private handler of scope tenant answers a key’s context 41ms
+```
