@@ -12,8 +12,16 @@ interface Spare {
   order: string;
   line: string;
   version: number;
+  /** What the order comes to; of the order of the world, which no `prepare` made, any amount. */
+  total: { amount: number; currency: string };
 }
-const NONE: Spare = { of: { order: '', line: '' }, order: '', line: '', version: 1 };
+const NONE: Spare = {
+  of: { order: '', line: '' },
+  order: '',
+  line: '',
+  version: 1,
+  total: { amount: 14_133, currency: 'SEK' },
+};
 /** The order `prepare` made for the next call: a draft to place, and placed ones to close or cancel. */
 let toPlace = NONE;
 let toClose = NONE;
@@ -67,14 +75,21 @@ async function draftLike(call: PrepareCall, t: TenantIds): Promise<Spare> {
     ['product', 'description', 'quantity', 'unit_price'],
     { [objectOf('field', 'order', lineType).id]: order.id },
   );
+  // As a screen does: the total shown is the one that is sent.
+  const { netTotal } = await answered<{ netTotal: Spare['total'] }>(
+    call,
+    'purchasing.orders.calculate',
+    { id: order.id },
+  );
   const of = { order: t.purchaseOrderId, line: t.purchaseOrderLineId };
-  return { of, order: order.id, line: line.id, version: order.version };
+  return { of, order: order.id, line: line.id, version: order.version, total: netTotal };
 }
 
-const place = ({ order, version }: Spare) => ({
+const place = ({ order, version, total }: Spare) => ({
   id: order,
   expectedVersion: version,
   commandId: newId(),
+  expectedTotal: total,
 });
 async function placedLike(call: PrepareCall, t: TenantIds): Promise<Spare> {
   const draft = await draftLike(call, t);
@@ -104,6 +119,8 @@ export const procedures: ProcedureInputs = {
     prepare: async (call, t) => {
       toClose = await placedLike(call, t);
     },
+    // The world's own order is a draft, of which no line is looked at.
+    prepareSwapped: true,
   },
   'purchasing.orders.cancel': {
     input: (t) => ({ id: orderIn(t, toCancel), commandId: newId() }),

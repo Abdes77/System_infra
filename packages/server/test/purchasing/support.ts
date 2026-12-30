@@ -674,8 +674,8 @@ export async function expectEventPerVersion(tenantId: string, id: string): Promi
   for (const { record, history, events } of rows) expect(events, record).toEqual(history);
 }
 
-/** Everything a refused or repeated command could leave of the order `id` and of its workspace. */
-export async function traces(tenantId: string, id: string): Promise<unknown> {
+/** What a command could leave in the logs of a workspace: how many rows, and the numbers taken. */
+export async function leftIn(tenantId: string): Promise<unknown> {
   const [left] = await asOwner(tenantId, (c) =>
     c.query(
       `select (select count(*) from tenant.command_log where tenant_id = $1::uuid)::int as commands,
@@ -690,7 +690,16 @@ export async function traces(tenantId: string, id: string): Promise<unknown> {
       [tenantId],
     ),
   );
-  return { left, header: await storedOrder(tenantId, id), lines: await storedLines(tenantId, id) };
+  return left;
+}
+
+/** Everything a refused or repeated command could leave of the order `id` and of its workspace. */
+export async function traces(tenantId: string, id: string): Promise<unknown> {
+  return {
+    left: await leftIn(tenantId),
+    header: await storedOrder(tenantId, id),
+    lines: await storedLines(tenantId, id),
+  };
 }
 
 /** The audit rows of the kind `purchasing.*` about the record `id`, the oldest first. */

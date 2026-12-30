@@ -374,6 +374,12 @@ export interface ProcedureEntry {
    * after it.
    */
   prepare?: (call: PrepareCall, ids: TenantIds) => Promise<void>;
+  /**
+   * True: `prepare` runs before each swapped call too, for a procedure that looks at the swapped id
+   * only once A's own ids name something in the right state. Without it such a call is refused for
+   * A's state and says nothing about the id of B.
+   */
+  prepareSwapped?: boolean;
 }
 /** A call of a procedure as tenant A's owner, on A's host; in `portal.ts` as A's portal user. */
 export type PrepareCall = (path: string, input?: unknown) => Promise<{ status: number }>;

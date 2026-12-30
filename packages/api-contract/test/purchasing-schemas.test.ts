@@ -98,6 +98,28 @@ describe('purchasing lineIds and exchangeRate', () => {
     expect(close(['a', 'b', 'a'])).toBe(false);
   });
 
+  it('takes the total shown as an amount with its currency, and may do without it', () => {
+    const place = (expectedTotal: unknown) =>
+      purchasingOrdersPlaceInputSchema.safeParse({
+        id: 'a',
+        expectedVersion: 1,
+        commandId,
+        expectedTotal,
+      }).success;
+    expect(place(undefined)).toBe(true);
+    expect(place({ amount: 60_000, currency: 'SEK' })).toBe(true);
+    for (const wrong of [
+      null,
+      60_000,
+      { amount: 60_000 },
+      { currency: 'SEK' },
+      { amount: '60000', currency: 'SEK' },
+      { amount: 60_000, currency: 'SEK', more: 1 },
+    ]) {
+      expect(place(wrong), JSON.stringify(wrong)).toBe(false);
+    }
+  });
+
   it('takes the exchange rate as a string only', () => {
     const post = (exchangeRate: unknown) =>
       purchasingReceiptsPostInputSchema.safeParse({

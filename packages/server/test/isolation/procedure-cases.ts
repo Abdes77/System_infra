@@ -4,7 +4,8 @@
 // A's session calls it on B's host, and a user signed in on B's host who is no member of B calls
 // it. Nothing of B may come back and nothing of B may change. The valid call as A of each
 // procedure is made too (for one without ids it is the first case): it proves the inputs are
-// valid, so a refusal of a swapped call is the boundary's and not the input's.
+// valid, so a refusal of a swapped call is the boundary's and not the input's. Where A's world holds
+// nothing in the state the call needs, the entry says `prepareSwapped`.
 //
 // The cases of one list, run by several test files at the same time (`procedures*.test.ts`), each
 // with a world of its own: one file with all of them outlasted every other file of the suite, and
@@ -16,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { testApp } from '../../src/testing.ts';
 import { ensureStandardPlan } from '../billing/support.ts';
+import type { ProcedureEntry } from '../isolation-inputs/types.ts';
 import { type Answer, callAs, REFUSED, sentIds } from './api.ts';
 import { entryOf, procedureInputs, tenantProcedures } from './registry.ts';
 import {
@@ -93,16 +95,20 @@ async function expectRefusedOnB(scope: Scope, answer: Answer, path: string, refu
   }
 }
 
+/** Brings A into the state the entry's call needs, and reads its ids again. */
+async function prepareA(entry: ProcedureEntry, scope: Scope): Promise<void> {
+  if (!entry.prepare) return;
+  await entry.prepare((p, input) => callAs(app, placeOf(scope, w.a), p, input), w.a.ids);
+  await refresh(w.a);
+}
+
 /** The valid call of the registry as A's owner: its status is valid and it holds nothing of B. */
 async function validCall(path: string, scope: Scope): Promise<void> {
   const entry = entryOf(path);
   if (!entry) throw new Error(`no isolation input for ${path}`);
   const place = placeOf(scope, w.a);
   await refresh(w.a);
-  if (entry.prepare) {
-    await entry.prepare((p, input) => callAs(app, place, p, input), w.a.ids);
-    await refresh(w.a);
-  }
+  await prepareA(entry, scope);
   const answer = await callAs(app, place, path, entry.input(w.a.ids));
   expect(entry.valid ?? [200], JSON.stringify(answer.data)).toContain(answer.status);
   expect(leaksOf(answer.data, w.b)).toEqual([]);
@@ -130,6 +136,7 @@ export function describeProcedures(part: number): void {
       for (const [from, to] of swaps) {
         it(`tenant procedure ${path}: A's member with B's ${to} in place of A's ${from}`, async () => {
           await refresh(w.a);
+          if (entry.prepareSwapped) await prepareA(entry, meta.scope);
           const ids = { ...w.a.ids, [from]: w.b.ids[to as keyof typeof w.b.ids] };
           const input = entry.input(ids);
           expect(JSON.stringify(input), 'the input carries the swapped id').toContain(

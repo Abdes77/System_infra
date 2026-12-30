@@ -2,9 +2,10 @@
 // refusal with nothing left behind, a command sent again, what the caller may learn, and placings
 // at the same time as other work. What a hook of the stock is given: `place-stock.test.ts`.
 import type { ConfigObject } from '@erp/config';
-import type { JsonObject, TenantWriteTx } from '@erp/db';
+import { commitChange, type JsonObject, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant } from '@erp/db/testing';
+import type { JobContext } from '@erp/jobs';
 import type { RoleDef } from '@erp/permissions';
 import { ConflictError, type RecordRow, type ValuesPatch } from '@erp/records';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -17,6 +18,7 @@ import {
   placeOrder,
   usePlacingFaultForTests,
 } from '../../src/purchasing/orders.ts';
+import { PURCHASING_RECALC_JOB, recalcOrders } from '../../src/purchasing/recalc.ts';
 import { testApp } from '../../src/testing.ts';
 import { errorOf, refusal, untilWaiting, whileHeld } from '../invoicing/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
@@ -644,6 +646,74 @@ describe('what is hidden from the caller', () => {
   });
 });
 
+// ---------- the total the caller was shown ----------
+
+describe('the total the caller was shown', () => {
+  it('stops a placing when somebody else changed a line, before any job has run', async () => {
+    const buyer = documentMaker(w, await as(templateRole('purchasing')));
+    const { id, lines } = await to.order();
+    const { version: expectedVersion } = await orderOf(id);
+    await buyer.change('orderLine', lines[0] as string, { quantity: 1_000 });
+    // Nothing of it shows on the header.
+    expect((await orderOf(id)).version).toBe(expectedVersion);
+    expect(await refused(id, { expectedVersion, expectedTotal: SEK(60_000) })).toEqual(STALE);
+    // Loaded again, with what it comes to now.
+    await place(w.admin, id, { expectedVersion, expectedTotal: SEK(6_000_000) });
+    expect((await orderOf(id)).net_total).toBe(6_000_000);
+  });
+
+  it('is held to the amount and to the currency', async () => {
+    const { id } = await to.order();
+    for (const expectedTotal of [EUR(60_000), SEK(59_999), SEK(-60_000), SEK(60_000.5), SEK(0)]) {
+      expect(await refused(id, { expectedTotal })).toEqual(STALE);
+    }
+    // What stands against the order is still said.
+    const bare = await to.order({ currency: null });
+    expect(await refused(bare.id, { expectedTotal: SEK(1) })).toEqual(
+      issue('currency', 'currency_required'),
+    );
+    await place(w.admin, id, { expectedTotal: SEK(60_000) });
+  });
+
+  it('is no way to ask for a hidden total', async () => {
+    const { id } = await to.order();
+    const blind = await as(adminWithout(w.types, { order: ['net_total'] }));
+    // Said of what they sent, also when more is hidden from them.
+    const blinder = await as(
+      adminWithout(w.types, { order: ['net_total'], orderLine: ['unit_price'] }),
+    );
+    for (const ctx of [blind, blinder]) {
+      for (const amount of [60_000, 59_999]) {
+        expect(await refused(id, { expectedTotal: SEK(amount) }, ctx)).toEqual(
+          issue('expectedTotal', 'hidden_field'),
+        );
+      }
+    }
+    await place(blind, id);
+  });
+
+  it('changes nothing for a command sent again', async () => {
+    const { id } = await to.order();
+    const { version: expectedVersion } = await orderOf(id);
+    const input = { id, commandId: newId(), expectedVersion, expectedTotal: SEK(60_000) };
+    const first = await placeOrder(w.admin, input);
+    const before = await traces(tenantId, id);
+    expect(await placeOrder(w.admin, { ...input, expectedTotal: SEK(1) })).toEqual(first);
+    // Not even for who may not see the total.
+    const blind = await as(adminWithout(w.types, { order: ['net_total'] }));
+    expect((await placeOrder(blind, input)).version).toBe(first.version);
+    expect(await traces(tenantId, id)).toEqual(before);
+  });
+
+  it('does not tell of a change that comes to the same total', async () => {
+    const { id, lines } = await to.order();
+    const { version: expectedVersion } = await orderOf(id);
+    await to.change('orderLine', lines[0] as string, { product: w.products[1] });
+    await place(w.admin, id, { expectedVersion, expectedTotal: SEK(60_000) });
+    expect((await linesOf(id))[0]).toMatchObject({ product_id: w.products[1], net_amount: 60_000 });
+  });
+});
+
 // ---------- at the same time ----------
 
 describe('what changes between the reading and the lock', () => {
@@ -685,6 +755,20 @@ describe('what changes between the reading and the lock', () => {
     expect(Number((await linesOf(id))[0]?.open_quantity)).toBe(3);
   });
 
+  it('a line of the same product, when the caller names the total: they look again', async () => {
+    const { id, lines } = await to.order();
+    const error = await errorOf(() =>
+      place(
+        during(() => to.change('orderLine', lines[0] as string, { quantity: 3 })),
+        id,
+        { expectedTotal: SEK(60_000) },
+      ),
+    );
+    expect(refusal(error)).toEqual(STALE);
+    expect(await orderOf(id)).toMatchObject({ status: 'draft', number: null });
+    expect(await purchasingAudit(tenantId, id)).toEqual([]);
+  });
+
   it('the company: archived meanwhile, it is refused', async () => {
     const own = await w.addEntity();
     const { id } = await to.order({ legal_entity: own.id });
@@ -719,6 +803,27 @@ describe('what changes between the reading and the lock', () => {
     expect((await orderOf(mine.id)).status).toBe('draft');
     await plant('order', mine.id, "supplier_reference = 'mine'");
     await place(ctx, mine.id);
+  });
+
+  it('the order: taken from the caller, it is not there for them', async () => {
+    const role = adminWithout(w.types, {});
+    const rule = role.rules[w.types.order.id];
+    if (!rule) throw new Error('no rule');
+    const root = {
+      op: 'eq',
+      left: { field: fieldId(w.types.order, 'supplier_reference') },
+      right: { value: 'mine' },
+    };
+    rule.read = { allow: true, when: { v: 1, root } } as typeof rule.read;
+    const ctx = await as(role);
+    const { id } = await to.order({ supplier_reference: 'mine' });
+    const taken = () => plant('order', id, "supplier_reference = 'theirs'");
+    // As the same order asked for again.
+    expect(refusal(await errorOf(() => place(during(taken, ctx), id)))).toBe('NOT_FOUND');
+    expect(await refused(id, {}, ctx)).toBe('NOT_FOUND');
+    expect((await orderOf(id)).status).toBe('draft');
+    await plant('order', id, "supplier_reference = 'mine'");
+    await place(ctx, id);
   });
 });
 
@@ -826,6 +931,48 @@ describe('placings at the same time', () => {
       await expectEventPerVersion(tenantId, id);
     }
   }, 60_000);
+
+  it('beside the job that stores the figures, 20 rounds: placed or asked to look again', async () => {
+    const run = (id: string): JobContext => {
+      const topic = `job.${PURCHASING_RECALC_JOB}`;
+      const event = {
+        id: newId(),
+        topic,
+        payload: { typeId: w.types.order.id, id },
+        createdAt: new Date(),
+      };
+      return {
+        job: PURCHASING_RECALC_JOB,
+        tenantId,
+        attempt: 1,
+        lastAttempt: false,
+        signal: new AbortController().signal,
+        db: w.ws.db,
+        actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
+        event,
+        idempotencyKey: `${PURCHASING_RECALC_JOB}:${event.id}`,
+        commit: (change) => commitChange(w.ws.db, change),
+      };
+    };
+    for (let round = 0; round < 20; round += 1) {
+      const { id } = await to.order({}, [{}, { quantity: 2 }]);
+      const { version: expectedVersion } = await orderOf(id);
+      const sent = { expectedVersion, expectedTotal: SEK(72_000) };
+      const [placing] = await Promise.all([
+        errorOf(() => place(w.admin, id, sent)),
+        recalcOrders(run(id)),
+      ]);
+      // The total the job stored is a new version of the header.
+      if (placing !== 'no error was thrown') {
+        expect(refusal(placing)).toEqual(STALE);
+        await place(w.admin, id, { expectedTotal: SEK(72_000) });
+      }
+      expect(await orderOf(id)).toMatchObject({ status: 'posted', net_total: 72_000 });
+      expect((await linesOf(id)).map((line) => line.net_amount)).toEqual([60_000, 12_000]);
+      expect(await purchasingAudit(tenantId, id)).toHaveLength(1);
+      await expectEventPerVersion(tenantId, id);
+    }
+  }, 60_000);
 });
 
 // ---------- the procedure ----------
@@ -854,6 +1001,12 @@ describe(PROCEDURE, () => {
       status: 409,
       data: { code: 'CONFLICT', data: { reason: 'stale_version' } },
     });
+    // The version is right, the total is another one.
+    expect(await call('admin', { ...first, expectedTotal: SEK(1) })).toMatchObject({
+      status: 409,
+      data: { code: 'CONFLICT', data: { reason: 'stale_version' } },
+    });
+    expect((await call('admin', { ...first, expectedTotal: 60_000 })).status).toBe(400);
     expect((await orderOf(id)).status).toBe('draft');
     const placed = await call('admin', first);
     expect(placed).toMatchObject({ status: 200, data: { id, typeId: w.types.order.id } });

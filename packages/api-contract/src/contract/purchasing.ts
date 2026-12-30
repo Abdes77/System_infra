@@ -33,8 +33,11 @@ const orders = {
    * open for receipts. Answers the record as the caller may see it; the same `commandId` again
    * answers it anew and changes nothing. `NOT_FOUND` as `calculate`; `FORBIDDEN` without the action
    * `post` of the order's type; `CONFLICT` `stale_version` when the order is not the one the caller
-   * saw; else `VALIDATION` with every issue of one kind together, and `hidden_field` alone when a
-   * refusal rests on what is hidden from the caller. A refused placing uses no number up.
+   * saw, and when `expectedTotal` is given and is not what the order comes to now: a line changed by
+   * somebody else shows only there, unless the total stays the same. Else `VALIDATION` with every
+   * issue of one kind together, `hidden_field` alone when a refusal rests on what is hidden from the
+   * caller, and `hidden_field` at `expectedTotal` when the total is. A refused placing uses no number
+   * up.
    */
   place: procedure({ ...core, effect: 'change' })
     .input(purchasingOrdersPlaceInputSchema)
@@ -42,8 +45,11 @@ const orders = {
 
   /**
    * Closes a placed order, or the lines named: what is still open on them is expected no more. It
-   * stays a placed order and ends when no line is open. Nothing open is no refusal. Refused as
-   * `place`, with `not_placed`, and `unknown_line` at `lineIds.<i>`.
+   * stays a placed order and ends when no line is open. Nothing open is no refusal: no record
+   * changes, and the same `commandId` sent again closes nothing that is open by then. The event
+   * `purchasing.order.closed` names in `lineIds` the lines this call closed; when it is empty none
+   * was, and only `closed_at` of the order says that the order ended. Refused as `place`, with
+   * `not_placed`, and `unknown_line` at `lineIds.<i>`.
    */
   close: procedure({ ...core, effect: 'change' })
     .input(purchasingOrdersCloseInputSchema)
