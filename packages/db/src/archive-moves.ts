@@ -27,7 +27,12 @@ const CAN_BE_GIVEN_UP = `('copying', 'ready', 'read_only', 'verifying')`;
 /** The tenant lives in the target, and its old copy is there or is being removed. */
 const AFTER_SWITCH = `('switched', 'cleaning')`;
 
-/** The run counts on rows of the tenant in its database: it noted them, or has their file open. */
+/**
+ * The run counts on rows of the tenant in its database: it noted them, has their file open, or is
+ * about to read them. The copy stores the last of these before it reads a row of a tenant that has a
+ * move (`lifecycle/archive.ts`), with that move's row locked, so the cleaning never empties a copy
+ * between the look of a run and its count.
+ */
 export const runNamesSql = (run: string, tenant: string): string =>
   `coalesce(${run}.expected ? (${tenant})::text or ${run}.cursor->>'tenant' = (${tenant})::text, false)`;
 

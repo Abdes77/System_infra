@@ -35,6 +35,8 @@
 // the rules). A run that the end of a move waits for goes on once every such tenant was switched, and
 // then copies the tenants whose old copy is still in its database as well. Their rows are read where
 // the tenant lives now: the switch found both copies equal, and nobody writes to a month this old.
+// A tenant with a move that has not ended is named in the run's row before a row of it is read, for
+// the end of that move asks the row alone whether a run counts on the copy it is about to empty.
 //
 // The copy is background work beside the saves of the same database (T11FS15ac): it reads a tenant
 // once, writes to the run once per page, and after each tenant and page it rests as long as that
@@ -310,20 +312,28 @@ const heldSql = (home: string, runDatabase: string): string =>
                 where m.tenant_id = t.id and m.from_database_id = ${runDatabase}
                   and m.state = 'switched'))`;
 
-/** Right before a tenant is copied: whether a move holds the run by now, and whether its rows are there. */
+/** The SQL condition that move `m` of a tenant has not ended. */
+const OPEN_MOVE = `m.state not in ('done', 'aborted', 'failed')`;
+
+/**
+ * Right before a tenant is copied: whether a move holds the run by now, whether its rows are there,
+ * and whether the tenant has a move that has not ended (`moving`).
+ */
 async function lookAgain(
   run: ClaimedRun,
   homeId: string,
   tenantId: string,
-): Promise<{ waits: boolean; held: boolean }> {
-  const [now] = await authDb('admin').query<{ waits: boolean; held: boolean }>(
+): Promise<{ waits: boolean; held: boolean; moving: boolean }> {
+  const [now] = await authDb('admin').query<{ waits: boolean; held: boolean; moving: boolean }>(
     `select ${runWaitsForMoveSql('r')} as waits,
             exists (select 1 from platform.tenants t
-                     where t.id = $4::uuid and ${heldSql('$3', '$1')}) as held
+                     where t.id = $4::uuid and ${heldSql('$3', '$1')}) as held,
+            exists (select 1 from platform.tenant_moves m
+                     where m.tenant_id = $4::uuid and ${OPEN_MOVE}) as moving
        from platform.archive_runs r where r.database_id = $1 and r.part = $2`,
     [run.databaseId, run.part, homeId, tenantId],
   );
-  return { waits: now?.waits === true, held: now?.held === true };
+  return { waits: now?.waits === true, held: now?.held === true, moving: now?.moving === true };
 }
 
 async function tenantExists(tenantId: string): Promise<boolean> {
@@ -400,6 +410,56 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
       c.after = id;
       c.tenant = null;
       c.file = null;
+    };
+
+    /**
+     * Before a row of a tenant with an open move is read: the run's row names the tenant from now on
+     * (`cursor.tenant`, with `counted` and a renewed lease, as `save`), and the answer is whether its
+     * rows still lie in the run's database. The end of a move empties no copy while an open run names
+     * the tenant, and it knows that from the row alone (`copy/clean.ts` of `@erp/db`): a tenant that
+     * was only looked at would be emptied under the copy that counts it. The move's row is locked for
+     * the write, so its cleaning either begins after the name is stored and finds it, or has begun,
+     * and then the tenant is not named and not copied.
+     */
+    const name = async (tenantId: string, homeId: string): Promise<boolean> => {
+      const lease = new Date(at().getTime() + ARCHIVE_LEASE_MS).toISOString();
+      const named = { ...c, tenant: tenantId, file: null };
+      const held = await authDb('admin').transaction(async (tx) => {
+        await tx.query(
+          `select 1 as one from platform.tenant_moves m
+            where m.tenant_id = $1::uuid and ${OPEN_MOVE} for share`,
+          [tenantId],
+        );
+        // Read committed: this statement sees the move as it is now that nobody can change it.
+        const [row] = await tx.query<{ held: boolean }>(
+          `update platform.archive_runs r
+              set cursor = case when h.held then $5::text::jsonb else r.cursor end,
+                  expected = case when h.held then r.expected || $6::text::jsonb else r.expected end,
+                  lease_until = case when h.held then $7::timestamptz else r.lease_until end
+             from (select exists (select 1 from platform.tenants t
+                                   where t.id = $8::uuid and ${heldSql('$4', '$1')}) as held) h
+            where r.database_id = $1 and r.part = $2 and r.lease_until = $3::timestamptz
+              and r.state = 'running'
+            returning h.held`,
+          [
+            run.databaseId,
+            run.part,
+            run.lease,
+            homeId,
+            JSON.stringify(named),
+            JSON.stringify(counted),
+            lease,
+            tenantId,
+          ],
+        );
+        if (!row) throw new LifecycleError('lease_lost');
+        return row.held === true;
+      });
+      if (!held) return false;
+      run.lease = lease;
+      counted = {};
+      c.tenant = tenantId;
+      return true;
     };
 
     /** The tenant's whole file, from where it stands; false when the budget ended first. */
@@ -514,7 +574,10 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
           stopped = 'move';
           break;
         }
-        if (!now.held && !c.file) {
+        // An open file names its tenant already. For a tenant with a move the look counts for nothing:
+        // what the row says under the lock of the move does.
+        const held = now.moving && !c.file ? await name(tenantId, homeId) : now.held;
+        if (!held && !c.file) {
           // Deleted, or its old copy is being removed, since the tenants were listed.
           passed(tenantId);
           ids.shift();

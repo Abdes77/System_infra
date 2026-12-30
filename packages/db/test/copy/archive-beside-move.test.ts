@@ -67,7 +67,7 @@ beforeAll(async () => {
       `insert into jobs.workers (id, kind, queues, started_at, seen_at)
        values ('${newId()}', 'worker', '{}', now(), now() + interval '1 day')`,
     );
-    await maintainDatedPartsOn(multi[db].connect(), { from: monthStart(-50) });
+    await maintainDatedPartsOn(multi[db].connect(), { from: monthStart(-70) });
   }
 }, SCRATCH_TIMEOUT_MS);
 
@@ -321,6 +321,55 @@ describe('a run of the source and one of the target', () => {
       multi.platform.psql(`delete from platform.archive_runs; delete from platform.tenant_moves`);
     }
     expect(attached('main')).toBe(true);
+  }, 15_000);
+
+  it('of the source that drops its part just as the move begins to copy loses no row: the window takes the copied ones away', async () => {
+    const moving = await tenantIn('main');
+    const ids = await plant('main', moving, 3);
+    plantRun('main');
+    expect(await slice()).toMatchObject({ detail: { copied: 1 } });
+    const id = await planMove(moving);
+    await driveTo(id, 'ready');
+    expect(live('b', moving)).toHaveLength(3);
+    // The drop looked at the moves before this one began to copy, and its count is right: nothing stops it.
+    await setMove(multi.env, id, `state = 'scheduled'`);
+    expect(await finish()).toEqual([dropped('main', 3)]);
+    await setMove(multi.env, id, `state = 'ready'`);
+    // The copies differ now; the check of the window makes the target as the source is.
+    await switchNow(id);
+    await expectOnce(moving, ids, 'retained');
+  }, 15_000);
+});
+
+describe('the check of the archived months', () => {
+  // What keeps a run of the target from ever naming a tenant that is on its way there: no move begins
+  // beside a run for a month of the tenant, whatever its state.
+  it.each(['queued', 'running', 'copied', 'done', 'failed'])(
+    'ends a move at its start beside a %s run of the target for a month of the tenant',
+    async (state) => {
+      const moving = await tenantIn('main');
+      const ids = await plant('main', moving, 1);
+      plantRun('b', state);
+      const id = await planMove(moving);
+      expect(await drive(id)).toMatchObject({ state: 'failed', error: 'archived_month' });
+      await expectOnce(moving, ids, 'main');
+    },
+  );
+
+  it('holds a move that has begun only for a run that has ended', async () => {
+    const moving = await tenantIn('main');
+    await plant('main', moving, 1);
+    const id = await planMove(moving);
+    await driveTo(id, 'ready');
+    const asked = () => drive(id, { now: true, clock: () => Date.now() - 5 * MINUTE });
+    for (const state of ['done', 'failed']) {
+      plantRun('b', state);
+      expect(await asked()).toMatchObject({ state: 'ready', error: 'archived_month' });
+      multi.platform.psql(`delete from platform.archive_runs`);
+    }
+    // One that the hourly part has made for the part of the move waits for the move, not the move for it.
+    plantRun('b', 'queued');
+    expect(await asked()).toMatchObject({ state: 'switched', error: null });
   }, 15_000);
 });
 
@@ -578,4 +627,111 @@ describe('the copy of a run', () => {
     await cleanupDue(moves[1] as string);
     for (const id of moves) expect(await drive(id)).toMatchObject(DONE);
   }, 15_000);
+
+  it('names a tenant that has a move before it reads a row of it, so a cleaning that begins meanwhile waits', async () => {
+    const { moving, id } = await plannedCopy();
+    const ids = await plant('main', moving, 3);
+    plantRun('main');
+    // The slice has looked at the tenant and reads its first page; the move goes through to its cleaning.
+    const inner = opsStore() as Extract<OpsStore, { kind: 'local' }>;
+    let met = false;
+    let named: unknown;
+    let cleaning: MoveRun | undefined;
+    const copied = await createArchiveSlice({
+      rest: async () => {},
+      store: () => ({
+        ...inner,
+        async stat(key) {
+          if (!met && key.includes(moving)) {
+            met = true;
+            named = runOf('main');
+            await begin(id);
+            await switchNow(id);
+            await cleanupDue(id);
+            cleaning = await drive(id);
+          }
+          return inner.stat(key);
+        },
+      }),
+    })({ now: new Date(), left: () => MINUTE, cursorPrefix: 'archive_move' });
+    // Before a byte of its file was written, and with nothing counted yet.
+    expect(named).toMatchObject({ state: 'running', expected: {}, cursor: { tenant: moving } });
+    expect(cleaning).toMatchObject(HELD);
+    expect(live('main', moving)).toHaveLength(3);
+    expect(copied).toMatchObject({ detail: { copied: 1 } });
+    expect(runOf('main')).toMatchObject({ state: 'copied', expected: { [moving]: 3 } });
+    expect(await finish()).toEqual([dropped('main', 3)]);
+    expect(await drive(id)).toMatchObject(DONE);
+    expect((await retained(moving)).sort()).toEqual([...ids].sort());
+    expect(live('b', moving).sort()).toEqual([...ids].sort());
+    expect(live('main', moving)).toEqual([]);
+  }, 15_000);
+
+  it('neither names nor counts a tenant whose cleaning began after the tenants were listed', async () => {
+    const [open, later] = [await tenantIn('main'), await tenantIn('main')].sort() as [
+      string,
+      string,
+    ];
+    await plant('main', open, 2);
+    const gone = await plant('main', later, 1);
+    await planMove(open, false, 'switched');
+    const cleaned = await planMove(later, false, 'switched');
+    multi.platform.psql(`update platform.tenants set database_id = 'b' where id = '${later}'`);
+    // A run that the first move needs, so it goes on beside both.
+    plantRun('main', 'running');
+    multi.platform.psql(`update platform.archive_runs set cursor = '{"tenant": "${open}"}'`);
+    const inner = opsStore() as Extract<OpsStore, { kind: 'local' }>;
+    let begun = false;
+    const copied = await createArchiveSlice({
+      rest: async () => {},
+      store: () => ({
+        ...inner,
+        async writePending(key, position, bytes) {
+          await inner.writePending(key, position, bytes);
+          if (begun) return;
+          begun = true;
+          await setMove(multi.env, cleaned, `state = 'cleaning'`);
+        },
+      }),
+    })({ now: new Date(), left: () => MINUTE, cursorPrefix: 'archive_move' });
+    expect(begun).toBe(true);
+    expect(copied).toMatchObject({ units: 1, detail: { copied: 1 } });
+    expect(runOf('main')).toMatchObject({ state: 'copied', expected: { [open]: 2 }, cursor: {} });
+    expect(runOf('main').expected).not.toHaveProperty(later);
+    expect(await retained(later)).toEqual([]);
+    // Its rows are still in the part: the drop waits until the cleaning has taken them.
+    expect(await finish()).toEqual([waits('main')]);
+    await writeTenant(lanes.main, later, (tx) =>
+      tx.query('delete from tenant.audit_log_v2 where id = any($1::uuid[])', [gone]),
+    );
+    await setMove(multi.env, cleaned, `state = 'done'`);
+    expect(await finish()).toEqual([dropped('main', 2)]);
+    multi.platform.psql(`update platform.tenants set database_id = 'main' where id = '${later}'`);
+  }, 15_000);
+
+  it('does not name a tenant without a move: its copy costs no write of its own', async () => {
+    const [first, second] = [await tenantIn('main'), await tenantIn('main')];
+    await plant('main', first, 1);
+    await plant('main', second, 1);
+    plantRun('main');
+    const inner = opsStore() as Extract<OpsStore, { kind: 'local' }>;
+    // The run's row when the copy of each tenant asks the store for the first time.
+    const cursors = new Map<string, unknown>();
+    const copied = await createArchiveSlice({
+      rest: async () => {},
+      store: () => ({
+        ...inner,
+        async stat(key) {
+          const tenantId = [first, second].find((id) => key.includes(id));
+          if (tenantId && !cursors.has(tenantId)) cursors.set(tenantId, runOf('main').cursor);
+          return inner.stat(key);
+        },
+      }),
+    })({ now: new Date(), left: () => MINUTE, cursorPrefix: 'archive_move' });
+    expect(copied).toMatchObject({ detail: { copied: 1 } });
+    // At the first tenant nothing is stored; at the second, still the file of the first.
+    const [early, late] = [first, second].sort() as [string, string];
+    expect(cursors.get(early)).toEqual({});
+    expect(cursors.get(late)).toMatchObject({ tenant: early });
+  });
 });
