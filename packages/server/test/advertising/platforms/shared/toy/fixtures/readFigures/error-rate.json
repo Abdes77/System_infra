@@ -1,0 +1,28 @@
+{
+  "confirmed": true,
+  "input": {
+    "from": "2026-12-01",
+    "to": "2026-12-07"
+  },
+  "response": {
+    "status": 429,
+    "headers": {
+      "content-type": "application/json",
+      "retry-after": "60"
+    },
+    "body": {
+      "error": {
+        "code": "TOO_MANY_CALLS",
+        "message": "Too many calls. Wait and try again."
+      }
+    }
+  },
+  "error": {
+    "class": "rate",
+    "code": "TOO_MANY_CALLS",
+    "message": "Too many calls. Wait and try again.",
+    "retryAfterMs": 60000,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

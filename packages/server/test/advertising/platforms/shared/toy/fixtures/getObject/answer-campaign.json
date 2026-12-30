@@ -1,0 +1,30 @@
+{
+  "confirmed": true,
+  "input": {
+    "kind": "campaign",
+    "id": "4001",
+    "parentId": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "id": "4001",
+      "parent_id": null,
+      "name": "Spring [k3x9m2p7q4wd]",
+      "status": "ACTIVE",
+      "daily_budget": null,
+      "currency": "USD"
+    }
+  },
+  "value": {
+    "kind": "campaign",
+    "id": "4001",
+    "parentId": null,
+    "name": "Spring [k3x9m2p7q4wd]",
+    "status": "active",
+    "dailyMinor": null
+  }
+}

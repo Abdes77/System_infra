@@ -1,0 +1,42 @@
+{
+  "confirmed": true,
+  "input": {
+    "conversionId": "8001",
+    "results": [
+      {
+        "key": "result-1",
+        "at": "2026-12-21T09:30:00.000Z",
+        "email": " Jane@Example.com",
+        "valueMinor": 125000,
+        "currency": "USD"
+      },
+      {
+        "key": "result-2",
+        "at": "2026-12-21T10:00:00.000Z",
+        "email": null,
+        "valueMinor": null,
+        "currency": "USD"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "received": 2,
+      "failed": []
+    }
+  },
+  "value": [
+    {
+      "key": "result-1",
+      "error": null
+    },
+    {
+      "key": "result-2",
+      "error": null
+    }
+  ]
+}

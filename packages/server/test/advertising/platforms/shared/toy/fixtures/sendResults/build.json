@@ -1,0 +1,46 @@
+{
+  "confirmed": true,
+  "input": {
+    "conversionId": "8001",
+    "results": [
+      {
+        "key": "result-1",
+        "at": "2026-12-21T09:30:00.000Z",
+        "email": " Jane@Example.com",
+        "valueMinor": 125000,
+        "currency": "USD"
+      },
+      {
+        "key": "result-2",
+        "at": "2026-12-21T10:00:00.000Z",
+        "email": null,
+        "valueMinor": null,
+        "currency": "USD"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://ads.toy.example/v1/datasets/8001/events",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "events": [
+        {
+          "event_id": "result-1",
+          "time": "2026-12-21T09:30:00.000Z",
+          "email_sha256": "8c87b489ce35cf2e2f39f80e282cb2e804932a56a213983eeeb428407d43b52d",
+          "value": "1250.00",
+          "currency": "USD"
+        },
+        {
+          "event_id": "result-2",
+          "time": "2026-12-21T10:00:00.000Z"
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

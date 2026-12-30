@@ -1,0 +1,30 @@
+{
+  "confirmed": true,
+  "input": {
+    "kind": "ad_group",
+    "id": "5001",
+    "parentId": "4001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "id": "5001",
+      "parent_id": "4001",
+      "name": "Spring roofs [k3x9m2p7q4wd]",
+      "status": "PAUSED",
+      "daily_budget": "15.50",
+      "currency": "USD"
+    }
+  },
+  "value": {
+    "kind": "ad_group",
+    "id": "5001",
+    "parentId": "4001",
+    "name": "Spring roofs [k3x9m2p7q4wd]",
+    "status": "paused",
+    "dailyMinor": 1550
+  }
+}

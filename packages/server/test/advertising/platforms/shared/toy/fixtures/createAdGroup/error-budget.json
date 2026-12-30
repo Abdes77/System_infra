@@ -1,0 +1,42 @@
+{
+  "confirmed": true,
+  "input": {
+    "campaignId": "4001",
+    "name": "Spring roofs [k3x9m2p7q4wd]",
+    "goal": "visits",
+    "dailyMinor": 1550,
+    "startDay": "2027-01-10",
+    "places": [
+      {
+        "id": "7001",
+        "label": "Austin"
+      },
+      {
+        "id": "7002",
+        "label": "Dallas"
+      }
+    ],
+    "requestId": "0f8b6c1d2e3f4a5b6c7d8e9f0a1b2c3d"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": "INVALID_FIELD",
+        "message": "A field has a value we do not take.",
+        "field": "daily_budget"
+      }
+    }
+  },
+  "error": {
+    "class": "invalid",
+    "code": "INVALID_FIELD",
+    "message": "A field has a value we do not take.",
+    "retryAfterMs": null,
+    "field": "daily_budget",
+    "outcome": "not_applied"
+  }
+}

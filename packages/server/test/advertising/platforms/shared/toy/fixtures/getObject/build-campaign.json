@@ -1,0 +1,16 @@
+{
+  "confirmed": true,
+  "input": {
+    "kind": "campaign",
+    "id": "4001",
+    "parentId": null
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://ads.toy.example/v1/campaigns/4001?fields=id%2Cparent_id%2Cname%2Cstatus%2Cdaily_budget%2Ccurrency",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

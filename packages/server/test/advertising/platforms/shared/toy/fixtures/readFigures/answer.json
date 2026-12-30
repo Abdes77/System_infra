@@ -1,0 +1,28 @@
+{
+  "confirmed": true,
+  "input": {
+    "from": "2026-12-01",
+    "to": "2026-12-07"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/csv"
+    },
+    "bodyText": "day,campaign_id,spend,clicks\n2026-12-01,4001,12.34,56\n2026-12-02,4001,0.00,0\n"
+  },
+  "value": [
+    {
+      "day": "2026-12-01",
+      "id": "4001",
+      "spendMinor": 1234,
+      "clicks": 56
+    },
+    {
+      "day": "2026-12-02",
+      "id": "4001",
+      "spendMinor": 0,
+      "clicks": 0
+    }
+  ]
+}

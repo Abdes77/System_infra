@@ -1,0 +1,41 @@
+{
+  "confirmed": true,
+  "input": {
+    "campaignId": "4001",
+    "name": "Spring roofs [k3x9m2p7q4wd]",
+    "goal": "visits",
+    "dailyMinor": 1550,
+    "startDay": "2027-01-10",
+    "places": [
+      {
+        "id": "7001",
+        "label": "Austin"
+      },
+      {
+        "id": "7002",
+        "label": "Dallas"
+      }
+    ],
+    "requestId": "0f8b6c1d2e3f4a5b6c7d8e9f0a1b2c3d"
+  },
+  "response": {
+    "status": 503,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": "DOWN",
+        "message": "We are working on it."
+      }
+    }
+  },
+  "error": {
+    "class": "transient",
+    "code": "DOWN",
+    "message": "We are working on it.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

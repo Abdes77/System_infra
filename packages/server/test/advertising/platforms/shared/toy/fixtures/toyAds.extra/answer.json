@@ -1,0 +1,17 @@
+{
+  "confirmed": true,
+  "input": {},
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "balance": "340.25",
+      "currency": "USD"
+    }
+  },
+  "value": {
+    "balanceMinor": 34025
+  }
+}

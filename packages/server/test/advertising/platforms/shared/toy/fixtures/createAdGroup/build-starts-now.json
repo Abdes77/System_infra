@@ -1,0 +1,31 @@
+{
+  "confirmed": true,
+  "input": {
+    "campaignId": "4002",
+    "name": "Night calls [a1b2c3d4e5f6]",
+    "goal": "calls",
+    "dailyMinor": 70000,
+    "startDay": "2026-12-22",
+    "places": [],
+    "requestId": "1a2b3c4d5e6f708192a3b4c5d6e7f809"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://ads.toy.example/v1/accounts/1001/ad_groups",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "campaign_id": "4002",
+      "identity_id": "3001",
+      "name": "Night calls [a1b2c3d4e5f6]",
+      "goal": "TRAFFIC",
+      "daily_budget": "700.00",
+      "currency": "USD",
+      "start_time": "2026-12-22T12:00:00.000Z",
+      "place_ids": []
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

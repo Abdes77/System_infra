@@ -1,0 +1,27 @@
+{
+  "confirmed": true,
+  "input": {
+    "cursor": null,
+    "marker": "k3x9m2p7q4wd"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": "TOKEN_EXPIRED",
+        "message": "The access token is no longer valid."
+      }
+    }
+  },
+  "error": {
+    "class": "auth",
+    "code": "TOKEN_EXPIRED",
+    "message": "The access token is no longer valid.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

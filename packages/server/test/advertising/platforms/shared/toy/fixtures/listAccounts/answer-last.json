@@ -1,0 +1,36 @@
+{
+  "confirmed": true,
+  "input": {
+    "cursor": "c2"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "accounts": [
+        {
+          "id": "1003",
+          "name": "Example Garage [z9y8x7w6v5u4]",
+          "currency": "JPY",
+          "time_zone": "Asia/Tokyo",
+          "state": "OPEN"
+        }
+      ],
+      "next": null
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "accountId": "1003",
+        "name": "Example Garage [z9y8x7w6v5u4]",
+        "currency": "JPY",
+        "timeZone": "Asia/Tokyo",
+        "usable": true
+      }
+    ],
+    "nextCursor": null
+  }
+}

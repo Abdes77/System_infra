@@ -1,0 +1,15 @@
+{
+  "confirmed": true,
+  "input": {
+    "cursor": null,
+    "marker": "k3x9m2p7q4wd"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://ads.toy.example/v1/accounts?limit=2",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

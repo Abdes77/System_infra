@@ -1,0 +1,15 @@
+{
+  "confirmed": true,
+  "input": {
+    "from": "2026-12-01",
+    "to": "2026-12-07"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://ads.toy.example/v1/accounts/1001/report?from=2026-12-01&to=2026-12-07",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

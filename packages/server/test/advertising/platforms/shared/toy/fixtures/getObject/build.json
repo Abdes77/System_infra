@@ -1,0 +1,16 @@
+{
+  "confirmed": true,
+  "input": {
+    "kind": "ad_group",
+    "id": "5001",
+    "parentId": "4001"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://ads.toy.example/v1/ad_groups/5001?fields=id%2Cparent_id%2Cname%2Cstatus%2Cdaily_budget%2Ccurrency",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

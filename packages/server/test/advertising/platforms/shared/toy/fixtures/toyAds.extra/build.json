@@ -1,0 +1,13 @@
+{
+  "confirmed": true,
+  "input": {},
+  "request": {
+    "method": "GET",
+    "url": "https://ads.toy.example/v1/accounts/1001/balance",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "toy-business": "2001"
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

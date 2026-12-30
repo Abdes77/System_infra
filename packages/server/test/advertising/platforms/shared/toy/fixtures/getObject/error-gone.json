@@ -1,0 +1,21 @@
+{
+  "confirmed": true,
+  "input": {
+    "kind": "ad_group",
+    "id": "5001",
+    "parentId": "4001"
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "There is no such object."
+      }
+    }
+  },
+  "value": null
+}

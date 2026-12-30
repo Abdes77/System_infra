@@ -1,0 +1,50 @@
+{
+  "confirmed": true,
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "accounts": [
+        {
+          "id": "1001",
+          "name": "Example Roofing [k3x9m2p7q4wd]",
+          "currency": "USD",
+          "time_zone": "America/New_York",
+          "state": "OPEN"
+        },
+        {
+          "id": "1002",
+          "name": "Example Dental [a1b2c3d4e5f6]",
+          "currency": "EUR",
+          "time_zone": "Europe/Berlin",
+          "state": "CLOSED"
+        }
+      ],
+      "next": "c2"
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "accountId": "1001",
+        "name": "Example Roofing [k3x9m2p7q4wd]",
+        "currency": "USD",
+        "timeZone": "America/New_York",
+        "usable": true
+      },
+      {
+        "accountId": "1002",
+        "name": "Example Dental [a1b2c3d4e5f6]",
+        "currency": "EUR",
+        "timeZone": "Europe/Berlin",
+        "usable": false
+      }
+    ],
+    "nextCursor": "c2"
+  }
+}

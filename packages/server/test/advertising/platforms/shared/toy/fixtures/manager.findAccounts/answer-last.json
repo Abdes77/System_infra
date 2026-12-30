@@ -1,0 +1,29 @@
+{
+  "confirmed": true,
+  "input": {
+    "cursor": "c2",
+    "marker": "k3x9m2p7q4wd"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "accounts": [
+        {
+          "id": "1003",
+          "name": "Example Garage [z9y8x7w6v5u4]",
+          "currency": "JPY",
+          "time_zone": "Asia/Tokyo",
+          "state": "OPEN"
+        }
+      ],
+      "next": null
+    }
+  },
+  "value": {
+    "items": [],
+    "nextCursor": null
+  }
+}

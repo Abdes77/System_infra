@@ -1,0 +1,41 @@
+{
+  "confirmed": true,
+  "ctx": {
+    "currency": "JPY",
+    "currencyDigits": 0,
+    "timeZone": "Asia/Tokyo"
+  },
+  "input": {
+    "campaignId": "4003",
+    "name": "Free quote [z9y8x7w6v5u4]",
+    "goal": "leads",
+    "dailyMinor": 2000,
+    "startDay": "2026-12-28",
+    "places": [
+      {
+        "id": "7003",
+        "label": "Tokyo"
+      }
+    ],
+    "requestId": "9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://ads.toy.example/v1/accounts/1001/ad_groups",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "campaign_id": "4003",
+      "identity_id": "3001",
+      "name": "Free quote [z9y8x7w6v5u4]",
+      "goal": "LEADS",
+      "daily_budget": "2000",
+      "currency": "JPY",
+      "start_time": "2026-12-27T15:00:00.000Z",
+      "place_ids": ["7003"]
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}
