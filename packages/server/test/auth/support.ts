@@ -5,6 +5,7 @@ import { withConn } from '@erp/db/testing';
 import { AUTH_BASE_PATH, authRouter } from '../../src/auth/index.ts';
 import { forgetCount } from '../../src/auth/rate-limit.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
+import { clientAddresses } from '../support/client-address.ts';
 
 export const unique = (prefix: string): string =>
   `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
@@ -42,6 +43,8 @@ export function codeBox() {
   };
 }
 
+const freshAddress = clientAddresses('others');
+
 /**
  * `signInAs` as it reaches a deployment, for the cases that take one's settings: the host's proxy
  * names the client, and the sign-ins of one person lie an hour apart. The limits themselves, which
@@ -49,8 +52,7 @@ export function codeBox() {
  */
 export async function signInAtDeployment(email: string, host: string): Promise<TestSession> {
   await forgetCount(authDb(), 'auth', `otp-email:${email.toLowerCase()}`);
-  const part = () => Math.floor(Math.random() * 256);
-  const address = `198.18.${part()}.${part()}`;
+  const address = freshAddress();
   return signInAs(email, host, {
     ...testApp(),
     fetch: (sent) => {
