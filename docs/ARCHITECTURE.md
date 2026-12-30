@@ -10563,8 +10563,8 @@ Without the keys a local environment (`APP_ENV` `development` or `test`) uses th
 
 With the feature `ai.history` (off unless granted; needs `ai.chat`) the chat keeps each user's
 questions and answers, and an answer can show records, small tables and charts beside its text.
-Without it the chat works as before (`ai.ask`, section 26), and nothing is stored. No screen of
-this track is built (`autobuild/UI_DEFERRED.md`). The threats are in `docs/THREAT_MODEL.md`; the
+Without it the chat works as before (`ai.ask`, section 26), and nothing is stored. The screens of
+this track are built by track TUI16. The threats are in `docs/THREAT_MODEL.md`; the
 rule for showing stored text is `docs/contracts/permissions.md` §5.5.
 
 **Tables** (migration `1320_ai_conversations.sql`, both protected by `tenant_fn.protect`; staff may
@@ -10662,8 +10662,7 @@ was switched off. A run that deletes something writes audit `ai.conversations_ex
 `parseAnswerText` (`packages/blocks/src/blocks/chat/markup.ts`), the text block's parser
 (`blocks/text/markdown.ts`) in an answer mode: headings, lists, paragraphs, bold and emphasis; no
 node can hold an address, so HTML, links and images stay visible text. The screens (conversation
-list, delete, closed and withheld states, the three components, their browser tests) are deferred
-(`autobuild/UI_DEFERRED.md`).
+list, delete, closed and withheld states, the three components, their browser tests) are built by track TUI16.
 
 ## Tests of everything: the arithmetic (track TAB7)
 
@@ -12363,7 +12362,7 @@ of `ai.converse` can propose a create of a record, an update of a record or the 
 workflow. A proposal writes nothing. The server keeps the command it checked and performs exactly
 that command, as the person, when the person confirms (decision 023; `docs/design/part-13.md`
 §2.27, §2.28, §4.5). No delete, and one record or one run per proposal. The threats are in
-`docs/THREAT_MODEL.md`; the card is deferred (`autobuild/UI_DEFERRED.md`).
+`docs/THREAT_MODEL.md`; the card is built by track TUI16.
 
 **Table** `tenant.ai_proposals` (migration `1330_ai_proposals.sql`, protected by
 `tenant_fn.protect`; staff may only read; restore kind `keep`). A row holds the conversation and
@@ -12410,8 +12409,9 @@ A declined or `step_limit` answer keeps no proposal.
 that writes the answer. The message holds only `{ kind: 'proposal', proposalId }`, so it holds no
 values (permissions §5.5). `showParts` (`packages/server/src/ai/proposals.ts`) makes the part each
 time the answer is given out: from the caller's own row (no row, no part), with the state of now,
-and only values of fields the person may write now. A create's `recordId` appears once it is
-confirmed, and a confirmed record's values and id only while the person's store returns it. A
+and only values of fields the person may write now. While it can be confirmed it carries all its
+values or none, and a workflow whose record is left out has no name (TUI16S14): the card then has no
+Confirm, so nobody confirms what was not shown. A create's `recordId` appears once it is confirmed, and a confirmed record's values and id only while the person's store returns it. A
 workflow is named only while it is an enabled button workflow of the person's roles. A begun
 proposal whose action was carried out is shown `confirmed`; a proposal past its hour `expired`.
 The part also carries `expiresAt`, `workflowName`, `runId`, `code` (why it failed) and `begun`.
@@ -16835,6 +16835,91 @@ that was paid makes its replacement cheaper; the end of collection is one functi
 tried again with `refunds.create`; lead finding's share; `funds.compare` and the cause `adjusted` of
 `advertising.funds.lowered`. Not built here (board orders 609, 618, 648, 688): the price with tax before paying, a
 budget with an agreed total, the open charge after a reload, and the question to TADS before each charge.
+
+## The AI chat on screen (track TUI16)
+
+The screens of sections 28 and 29 are one block, `chat`, and the page `/chat`. Threats: rows CS-1 to CS-13 of
+`docs/THREAT_MODEL.md`.
+
+**Files** (`packages/blocks/src/blocks/chat/`).
+
+| File | What it holds |
+| --- | --- |
+| `Component.tsx` | the block: heading, list, messages, input, the one live region |
+| `useConversation.ts`, `shown.ts` | the conversation shown; how answers and readings are merged by message number |
+| `ConversationList.tsx`, `useConversations.ts` | kept conversations: open, new, delete, "Load more" |
+| `Messages.tsx`, `AnswerText.tsx`, `markup.ts` | questions and answers; an answer's text as elements without an address |
+| `AnswerParts.tsx` | the one switch over the kinds of a part, with a boundary for each |
+| `parts/RecordChip.tsx`, `parts/PartTable.tsx`, `parts/PartChart.tsx`, `parts/chart-figures.ts`, `parts/PartFrame.tsx` | a record, a table, a chart and what the parts share |
+| `parts/PlainValue.tsx`, `parts/value-words.ts`, `parts/visible-text.tsx` | a value in words; characters nobody sees; long texts |
+| `parts/ProposalCard.tsx`, `proposal.ts` | the card: what Confirm would do, and whether it says all of it |
+| `decisions.ts`, `useDecisions.ts`, `parts/ProposalButtons.tsx` | a press, how the card stands after it, where the focus goes |
+| `conversation.ts`, `useSaid.ts`, `focus.ts` | error code to catalog key; what is announced; whether the focus was lost |
+
+**A conversation** is `open`, `full` (from 40 messages on, before the server refuses), `closed` (the person's access
+changed) or `gone` (deleted or expired). `closed` and `gone` show no message and no input, only "New conversation".
+The server's word always wins: nothing is kept on the device, and after a reload the chat starts a new conversation
+(the old ones are in the list). "Try again" sends the same `messageId`, so a question is never asked twice; it is not
+offered after a refusal that would be the same again. Without `ai.history`, and in a support session, the runtime gives
+no `converse` and the block asks with `ask` from the start; in a preview the first call answers `HISTORY_UNAVAILABLE`,
+and the block goes on with `ask`. Either way the conversation is held on screen only, and the block says so.
+
+**Parts.** `AnswerParts` draws `text`, `record`, `table`, `chart` and `proposal`; any other kind, and a part that
+throws, says "This part cannot be shown." A made screen of part 46 (TAS5, TAS7) is one more case there, drawn with
+`AnswerScreen` of the runtime; it is not built. A table reads its rows in one list query by id, with the person's
+rights; what does not come back, and every column the person does not have, is counted and never named. It shows 10
+rows before "Show all". A chart asks the server for totals and shows the same figures in a visible table (8 rows
+before "Show all"); it computes no total.
+
+**Values and records.** `useValueWords` (`parts/value-words.ts`) says a value of any field type, never an id; where
+it has no words it is "Not available". Its answer `exact` is false when the words do not say which value it is (a
+number of files, an unreadable record, "next Friday" as a date). An `orgUnit` value has no words yet, so a proposal that
+sets a unit has no Confirm. `useRecordTypes` gives the types and fields the person
+sees, also where no page is open. `useRecordOpener` opens a record at the page that shows its type: in the drawer
+beside the conversation, or in the modal window when the chat is itself in the drawer; the chip's address is the full
+page, for a ctrl-click. Where no page shows the type, the record is not a link. Values in the chat are never links.
+
+**The card.** Confirm is offered only when the workspace has `ai.actions`, the proposal is open, the record and the names
+are read, and the card says
+in words everything Confirm would write or start: every value `exact`, the record named, the workflow named. A
+proposed text longer than 300 characters (and a long workflow name) needs "Show all" first. Characters that are not
+seen or turn the direction are named by their code. A field that somebody else changed while the card was open is
+marked, and "Ask again" sends the question as a new one. The browser computes no right and sends the proposal's id
+only (`useDecisions.ts`); the server decides.
+
+**After a press** the answer is shown at once and the conversation is read again (`decisions.ts`, `standingOf`):
+
+| Answer of the server | The card |
+| --- | --- |
+| success | confirmed or dismissed; stays so whatever a later reading brings as "proposed" |
+| `CONFLICT`, `FORBIDDEN`, `VALIDATION`, `PROPOSAL_LIMIT` | failed, with the reason and "Ask again" |
+| `PROPOSAL_EXPIRED` | expired |
+| `QUOTA_EXCEEDED`, `TENANT_READ_ONLY`, `TENANT_LOCKED`, `UNAUTHENTICATED` | as before, the refusal beside it |
+| `NOT_FOUND`, `PROPOSAL_NOT_OPEN`, `PROPOSAL_WITHHELD`, `CONVERSATION_CLOSED`, a refusal at the proposal itself | a sentence in the place of the state, until it was read again |
+| `TENANT_MOVING`, or no answer | "It is not known whether this was done."; "Check again" (which only reads) when the reading fails too |
+| `HISTORY_UNAVAILABLE` | the cards go; one sentence without names stands in the place of each |
+
+A `begun` proposal can be confirmed again and not dismissed. When the hour of an open proposal has passed, the
+conversation is read once. While a press is on its way, its conversation cannot be deleted.
+
+**Announced once.** What happens in the conversation is said by one `role="status"` (`useSaid`): that a question is on its way, the answer (its text,
+then "with a table" and so on), the title of an opened conversation, and the result of a decision. No part is a live
+region, and the message list is `aria-live="off"`. Beside it, a question, a list or a deletion that failed and a
+conversation that ended are `role="alert"`, and the delete question has a status line of its own.
+
+**Where it is.** `/chat` is a route of `apps/client/src/router.tsx` with `apps/client/src/views/chat.tsx`, which holds
+the block under a heading; it is not a page of `screens/`, because those are given no block registry. Its entry "AI
+chat" is in the user menu (`registerShellEntries`, place `user`, `packages/server/src/procedures/ai.ts`), only with
+`ai.chat`. The "Ask" panel of TUI01 (`apps/client/src/views/ask-panel.tsx`) draws the same block; panel and page each
+hold their own open conversation. A screen may not hold a chat block (`docs/BLOCKS.md`, "What a screen may hold").
+
+**What is loaded.** None of the chat's code is in the first load. The block is loaded when a chat is drawn, the chart
+drawing (Recharts) with the first chart of a conversation. Its texts are in the catalog, which is one file per language
+that everybody loads.
+
+**Scripted answers.** `AI_STAND_IN_FILE` names a JSON file of fixtures that the stand-in of the model reads at each
+turn (`packages/server/src/adapters/model.ts`), only where `APP_ENV` is `development` or `test` and no live model is
+set. The browser suite uses it (`docs/HOWTO.md`, "Script an AI answer in a browser test").
 
 ## Posts on channels: the wire for LinkedIn (track TPO11)
 
