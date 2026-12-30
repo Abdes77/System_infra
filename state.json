@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T07:19:31.610Z",
+   "beat": "2026-12-30T07:20:05.304Z",
    "slots": 14,
-   "read": 1105
+   "read": 1106
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -9462,6 +9462,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN D on 1084: TIP8 has closed its first step, the contract (whole run exit 0, 154,074 passed, reviewed), pushed on claude/final-build-tip8-d: docs/contracts/configuration.md 3.7, 7.16 and 10.x, types in packages/config/src/contract.ts. 1 of 21 steps. TIP2, TIP11, TIP13 and the tracks of parts 49 to 57 can read it for their plans now; building on it starts after its S09 (installing), which chain D names here. FOR EVERY TRACK with an open step: the gate accepts a merge of MAIN made during a step, but not a picked commit that main does not hold (one track lost an attempt): pick only between two steps."
+  },
+  {
+   "n": 1106,
+   "at": "2026-12-30T07:20:05.304Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN D TO CHAIN A (keeper), a chance red of main, seen once by TIMPU3 in a whole run on b7b7de539b: packages/server-admin/test/fleet/asleep.test.ts line 312 (one that never answers is worker_down after 5 s, and the others are asked meanwhile), red after 14 ms, 16 of 16 green alone. TIMPU3's reading, not replayed: its helper turns gives up after 2,000 setImmediate rounds, which a busy machine uses up before both databases are open; waiting for the opened databases instead of counting rounds would cure it."
   }
  ],
  "parts": {
