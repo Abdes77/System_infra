@@ -214,6 +214,13 @@ describe('headings and what stays in view', () => {
     }
     expect(first[0]?.className).toMatch(/\btop-0\b/);
     expect(q('tbody td')?.className).not.toMatch(/\bsticky\b/);
+    // A long heading wraps too, or it would make the column that stays as wide as a phone.
+    for (const cell of first) {
+      const words = cell?.querySelector('bdi')?.className;
+      expect(words).toMatch(/\bwhitespace-normal\b/);
+      expect(words).toContain('max-sm:max-w-28');
+    }
+    expect(q('thead th:nth-child(2) bdi')?.hasAttribute('class')).toBe(false);
   });
 
   it('names the table by what it crosses without a title', async () => {
@@ -248,6 +255,22 @@ describe('headings and what stays in view', () => {
     expect(named.screen).toEqual(named.print);
     expect(named.screen).toEqual([
       ['Owner', 'Not available'],
+      ['Ann', '1'],
+    ]);
+  });
+
+  it('asks for the names of the rows and of the columns', async () => {
+    const settings = base({ rows: { field: D.owner }, columns: { field: 'createdBy' } });
+    const { screen, print } = await both(settings, {
+      totals: (query) =>
+        ready(
+          query.thenBy ? [{ key: 'u1', key2: 'u2', values: [1] }] : [{ key: 'u2', values: [1] }],
+        ),
+      names: { people: { u1: 'Ann', u2: 'Ben' } },
+    });
+    expect(screen).toEqual(print);
+    expect(screen).toEqual([
+      ['Owner', 'Ben'],
       ['Ann', '1'],
     ]);
   });

@@ -152,6 +152,16 @@ describe('the figure and its change', () => {
     expect(printedRows(settings, options).slice(0, 2)).toEqual(['€20.00\n$5.00', '€10.00\n$0.00']);
   });
 
+  it('an average of money with no records before: a dash, no change and no per cent', async () => {
+    const settings = base({ measure: { fn: 'avg', field: D.amount } });
+    const options = { totals: values([eur(2000)], []) };
+    await show(settings, options);
+    expect(figures()).toEqual(['€20.00']);
+    expect(sentences()).toEqual(['Earlier value: —']);
+    expect(signs()).toEqual([undefined]);
+    expect(printedRows(settings, options)).toEqual(['€20.00', '—', '—', '—']);
+  });
+
   it('a count that stopped at the cap reads "10,000+", and nothing is compared with it', async () => {
     const totals = (query: TotalsQuery): TotalsState => {
       const state = values(10000, 150)(query);

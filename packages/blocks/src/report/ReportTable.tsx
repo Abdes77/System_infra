@@ -36,6 +36,13 @@ const STUCK =
 /** The ground of the foot (`bg-muted/50` on the card), solid: what scrolls under a cell is hidden. */
 const FOOT_GROUND = 'bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))]';
 
+/**
+ * The text of a heading that may be long: as wide as it is, up to 20 rem, then it wraps. In a column
+ * that stays it leaves room for the figures beside it on a phone.
+ */
+const wrapped = (stays: boolean) =>
+  `block w-max max-w-80 whitespace-normal wrap-anywhere ${stays ? 'max-sm:max-w-28' : ''}`;
+
 /** The line under the other head cells, which stay at the top only. */
 const UNDER = 'shadow-[inset_0_-1px_0_var(--border)]';
 
@@ -52,18 +59,13 @@ export function ReportTable({
   const cells = (row: readonly string[], ground = 'bg-card') =>
     row.map((text, i) => {
       const stuck = stickFirst && i === 0 ? `${STUCK} z-[1] ${ground}` : '';
-      // On a phone the column that stays leaves room for the figures beside it.
-      const width = stickFirst ? 'max-sm:max-w-28' : '';
       return i < headers && text !== '' ? (
         <TableHead
           key={i}
           scope="row"
           className={`h-auto px-3 py-2 ${i === 0 ? 'font-semibold' : 'font-normal'} ${at(i)} ${stuck}`}
         >
-          {/* As wide as its text, up to 20 rem; what is longer wraps. */}
-          <bdi className={`block w-max max-w-80 whitespace-normal wrap-anywhere ${width}`}>
-            {text}
-          </bdi>
+          <bdi className={wrapped(stickFirst)}>{text}</bdi>
         </TableHead>
       ) : (
         // One line per currency.
@@ -92,7 +94,7 @@ export function ReportTable({
                   stickFirst && i === 0 ? `${STUCK} z-20` : `${UNDER} z-10`
                 }`}
               >
-                <bdi>{heading}</bdi>
+                <bdi className={stickFirst && i === 0 ? wrapped(true) : undefined}>{heading}</bdi>
                 {problems[i] ? (
                   <p
                     data-slot="report-problem"

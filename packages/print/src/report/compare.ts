@@ -93,8 +93,10 @@ function slotsOf(m: MeasureColumn, current: unknown, earlier: unknown): Slot[] {
   const num = (v: unknown): number | null =>
     typeof v === 'number' && Number.isFinite(v) ? v : null;
   if (isMoneyList(current) || isMoneyList(earlier)) {
+    // A currency without records sums to 0; it has no average (as a number's `avg` is null then).
+    const none = m.measure.fn === 'avg' ? null : 0;
     const amount = (v: unknown, c: string): number | null =>
-      isMoneyList(v) ? (v.find((x) => x.currency === c)?.amount ?? 0) : null;
+      isMoneyList(v) ? (v.find((x) => x.currency === c)?.amount ?? none) : null;
     const currencies = currenciesOf([current, earlier]);
     if (currencies.length > 0) {
       return currencies.map((c) => make(c, amount(current, c), amount(earlier, c)));

@@ -236,6 +236,18 @@ describe('report.compare print', () => {
     expect(rows[3]?.value).toBe('Up 50%\n—');
   });
 
+  it('has no average of money where a currency has no records: a dash, never 0', () => {
+    const s = parse({ measure: { fn: 'avg', field: D.amount }, label: { en: 'Average' } });
+    const values = (now: unknown, before: unknown) =>
+      printed(s, ctxOf(byRange(now, before))).rows.map((r) => r.value);
+    expect(values(eur(2000), [])).toEqual(['€20.00', '—', '—', '—']);
+    expect(values([], eur(2000))).toEqual(['—', '€20.00', '—', '—']);
+    expect(values(eur(2000), eur(1000))).toEqual(['€20.00', '€10.00', 'Up €10.00', 'Up 100%']);
+    expect(figures(s, ctxOf(byRange(eur(2000), [])))).toEqual([
+      ['Average', { money: 2000, currency: 'EUR', digits: 2 }, null, null, null],
+    ]);
+  });
+
   it('prints a hidden measure and a refused total empty', () => {
     const hidden = printed(
       parse({ measure: { fn: 'sum', field: D.margin } }),

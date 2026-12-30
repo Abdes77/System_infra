@@ -15859,4 +15859,4 @@ The corrections of the payment events after their required review (R14c), decide
 - TUI10S14: without both dates the comparison reads nothing and shows the frame's empty state with "Choose a period to compare." (`ReportFrame` got `emptyText`); a date field that is no date or date-time field draws nothing.
 - TUI10S14: a comparison whose count stopped at the store's cap reads "10,000+" and compares nothing with it; the corner of the cross table says the same.
 - TUI10S14: the gallery's comparison has two page variables of its own with fixed starts (16 to 30 January 2030, where the seeded items are due); its cross table is status by week due with three columns, so "Other" and the scroll show.
-
+- TUI10S14 (review): an average of money over a period without records in that currency has no value ("—", no change, no per cent), on the page, in the PDF and in the spreadsheet, as an average of numbers has; a sum there stays 0 (`packages/print/src/report/compare.ts`).
