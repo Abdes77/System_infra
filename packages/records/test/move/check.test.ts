@@ -25,6 +25,7 @@ import {
   startCopy,
   type Values,
 } from '../../src/index.ts';
+import { countRange } from '../../src/move/check.ts';
 import {
   TYPE_MOVE_CHECK_RANGE,
   TYPE_MOVE_COUNT_RANGE,
@@ -539,6 +540,32 @@ describe('a ready type', () => {
     expect((await placementOf(at.db, at.type)).state).toBe('ready');
   }, 120_000);
 
+  it('a difference that cannot be repaired fails a ready type too, by its notes and by its counts', async () => {
+    for (const stage of [keepReady, countSlice]) {
+      const at = await ready(wideType(200), 400);
+      const id = idAt(at, 399);
+      const fn = `tenant."spoil_${at.table.slice(5, 25)}"`;
+      await asMigrator(at.db, async (c) => {
+        await c.query(`create function ${fn}() returns trigger language plpgsql as
+          $f$ begin new.deleted_at := now(); return new; end $f$`);
+        await c.query(`create trigger spoil before insert or update on tenant."${at.table}"
+          for each row when (new.id = '${id}') execute function ${fn}()`);
+      });
+      try {
+        // Every record noted for the one stage; for the other a change that nothing notes.
+        if (stage === keepReady) await touchAll(at);
+        else await spoil(at, 'update $table set version = version where id = $1::uuid', [id]);
+        await runStage(at.ctx, stage);
+        expect(await placementOf(at.db, at.type), stage.name).toMatchObject({
+          state: 'failed',
+          last_error: { code: 'check_failed', recordId: id },
+        });
+      } finally {
+        await asMigrator(at.db, (c) => c.query(`drop function ${fn}() cascade`));
+      }
+    }
+  }, 120_000);
+
   it('counts that differ are found before a window, with writers beside it', async () => {
     const at = await ready(wideType(200), 600);
     await spoil(at, 'delete from $table where id = $1::uuid', [idAt(at, 599)]);
@@ -581,6 +608,30 @@ describe('a ready type', () => {
     expect(total(counts, 'copied')).toBe(missing.length);
     await expectSame(at.db, at.type, at.table, n);
   }, 180_000);
+
+  it('a range is counted in a moment beside as many notes as a window may look at', async () => {
+    const n = TYPE_MOVE_COUNT_RANGE;
+    const at = await ready(jsonType('item', [['name', 'text']]), n);
+    // Statistics that know no note of the type, as they are right after many saves.
+    await asMigrator(at.db, (c) => c.query('analyze tenant.record_type_move_dirty'));
+    await touchAll(at, TYPE_MOVE_WINDOW_ROWS);
+    const plan = await at.db.read(async (tx) => {
+      let text = '';
+      const query = (async (sql: string, params: unknown[]) => {
+        const rows = await tx.query<{ 'QUERY PLAN': string }>(`explain analyze ${sql}`, params);
+        text = rows.map((r) => r['QUERY PLAN']).join('\n');
+        return [{}];
+      }) as never;
+      const pair = await movePair(tx, at.type, targetOf(at.type, at.table));
+      await countRange({ tenantId: tx.tenantId, query } as never, pair, null, '0');
+      return text;
+    });
+    // No loop over the notes for every row; the ids are asked in a hash.
+    expect(plan).toContain('hashed SubPlan');
+    expect(plan).not.toMatch(/Join Filter: \(n\.id = x\.id\)/);
+    await runStage(at.ctx, countSlice);
+    expect(total(await auditOf(at, 'count'), 'counted')).toBe(n - TYPE_MOVE_WINDOW_ROWS);
+  }, 120_000);
 
   it('counts are fresh for ten minutes', () => {
     const at = new Date('2027-01-02T03:04:05.000Z');

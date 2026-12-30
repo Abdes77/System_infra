@@ -17701,6 +17701,7 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TS10BS21: the vacuum of generated tables is the last part of the generated phase, by measuring (`needsVacuum`) and without a mark on the placement. A lock that is not had in time is logged only; a vacuum broken off by the ten minutes of the run is a failure (`vacuum_failed`), as any other error is. With less than a second left no vacuum is begun.
 - TS10BS21: `vacuum_waiting` takes the place of whatever is in `last_error`, and `ready` clears only that code: an `index_failed` of the phase stays.
 - TS10BS21: a count begun before a window is finished where it was left, also hours later: a record without a note after the line cannot have come to differ since, so the age of the first ranges says nothing. `countedAt` is the time the last range was counted.
+- TS10BS21 (review): the count before a window leaves the noted ids out with `not in` over a hash, not with `not exists`. Without fresh statistics the planner compared each of the 20,000 rows of a range with each note: 2.8 s for 5,000 notes, near the 5 s of a transaction, so on a slower server a type could have been left without fresh counts and without a window.
 
 ## TUI05: merge of main 5067f0a71 (29 December 2026)
 

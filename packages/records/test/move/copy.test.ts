@@ -343,6 +343,13 @@ describe('changes during the copy', () => {
     const early = new Set(notes.filter((n) => BigInt(n.seq) < BigInt(copiedSeq)).map((n) => n.id));
     const { differing } = await compared(db, type, table);
     expect(differing.filter((id) => !early.has(id))).toEqual([]);
+    // And no more of them than notes the catch-up did not read: one it read and did not copy shows.
+    const { audit } = await tracesOf(db, type);
+    const read = sum(
+      audit.filter((a) => a.action === 'recordTypeMoves.catchUp'),
+      'notes',
+    );
+    expect(differing.length).toBeLessThanOrEqual(notes.length - read);
     // Nothing is lost: the check behind the fence finds those.
     for (const stage of [startCheck, checkSlice]) await runStage(ctx, stage);
     await expectSame(db, type, table, rows.length + made.length);

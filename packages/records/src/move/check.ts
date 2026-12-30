@@ -409,7 +409,7 @@ interface SideCount {
  * The rows of the next ids after the cursor on each side, all and live, without those noted after
  * the line; one statement, so both sides and the notes are of one moment. `last` as `digestRange`.
  */
-async function countRange(
+export async function countRange(
   tx: TenantReadTx,
   pair: MovePair,
   after: string | null,
@@ -421,11 +421,13 @@ async function countRange(
        and r.id > coalesce($3::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
      order by r.id limit $4::int`;
   // Each side has its own first ids, so it has every one up to the last id of both together.
+  // `not in` asks a hash of the noted ids. With `not exists` the planner, which without fresh
+  // statistics expects one note, compared every row with every note: 2.8 s for 5,000 of them.
   const counted = (side: string) => `(select jsonb_build_object('all', count(*),
            'live', count(*) filter (where x.live))
       from ${side} x
      where x.id <= (select e.id from edge e)
-       and not exists (select from noted n where n.id = x.id)) as ${side}`;
+       and x.id not in (select n.id from noted n)) as ${side}`;
   const [row] = await tx.query<{ last: string | null; source: SideCount; target: SideCount }>(
     `with source as materialized (${rows(jsonRecordTable())}
      ), target as materialized (${rows(tableOf(pair.target))}
