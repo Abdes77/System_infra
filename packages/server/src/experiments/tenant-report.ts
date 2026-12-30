@@ -12,6 +12,7 @@ import {
   type FiguresPlan,
   figuresPlan,
   refusedReading,
+  resultReading,
   type SplitCounts,
   type StoredFigures,
   splitCountsOf,
@@ -79,6 +80,15 @@ export async function tenantReportAndFigures(
   now: Date,
 ): Promise<ToldFigures> {
   return toldFigures(await db.read((tx) => figures(tx, db.tenantId, testId, now)));
+}
+
+/** What the words about a tenant's test are made from, as of one reading. As `platformResultInput` on the platform. */
+export async function tenantResultInput(
+  db: TenantDb,
+  testId: string,
+  now: Date,
+): Promise<ReturnType<typeof resultReading>> {
+  return resultReading(await db.read((tx) => figures(tx, db.tenantId, testId, now)));
 }
 
 /** Every total of a tenant's test, `<goal>:uncut` and `<goal>:missing` too, summed over sources. */

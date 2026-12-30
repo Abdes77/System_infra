@@ -132,7 +132,7 @@ describe('staff contract', () => {
     });
   });
 
-  it('the experiments procedures: seven need experiments.read, seven experiments.manage', () => {
+  it('the experiments procedures: eight need experiments.read, seven experiments.manage', () => {
     const permissionOf = Object.fromEntries(
       contractToJson(adminContract)
         .procedures.filter((p) => p.path.startsWith('experiments.'))
@@ -143,6 +143,7 @@ describe('staff contract', () => {
       'experiments.get': 'experiments.read',
       'experiments.events': 'experiments.read',
       'experiments.report': 'experiments.read',
+      'experiments.results': 'experiments.read',
       'experiments.forecast': 'experiments.read',
       'experiments.create': 'experiments.manage',
       'experiments.start': 'experiments.manage',

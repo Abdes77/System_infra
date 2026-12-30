@@ -196,6 +196,7 @@ describe('the gate', () => {
       'experiments.proposals.decide',
       'experiments.proposals.list',
       'experiments.report',
+      'experiments.results',
       'experiments.setShares',
       'experiments.start',
       'experiments.stop',

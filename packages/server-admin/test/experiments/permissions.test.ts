@@ -53,7 +53,7 @@ const MARK = `mark${RUN}`;
 const KINDS = { platform: standIns().platform.key, tenant: standIns().tenant.key };
 const SHARES = { a: 6000, b: 4000 };
 
-const READS = ['list', 'get', 'events', 'report', 'forecast'];
+const READS = ['list', 'get', 'events', 'report', 'forecast', 'results'];
 const MOVES = ['create', 'start', 'setShares', 'stop', 'switch'];
 /**
  * Those of what the AI proposes (track TAB4). Here they are refused with the others; what they answer
@@ -116,6 +116,7 @@ function inputs(home: Home, { at, draft, running }: Targets): Record<string, Jso
     events: { ...at, testId: running },
     report: { ...at, testId: running },
     forecast: { ...at, testId: running },
+    results: at,
     create: { ...test, ...at },
     start: { ...at, testId: draft, rev: 1 },
     setShares: { ...at, testId: running, shares: SHARES },
@@ -214,9 +215,9 @@ afterAll(async () => {
 
 describe('attack 9, the staff', () => {
   /** The rows of the reads after the first one. */
-  const FOUR_MORE = READS.slice(1).map(() => OPENED);
+  const MORE = READS.slice(1).map(() => OPENED);
 
-  it('TAB1 attack 9: the fourteen procedures are known here, and each names one of the two permissions', () => {
+  it('TAB1 attack 9: the fifteen procedures are known here, and each names one of the two permissions', () => {
     const own = procedures.filter((p) => p.path.startsWith('experiments.'));
     expect(Object.fromEntries(own.map((p) => [p.path, p.permission]))).toEqual(
       Object.fromEntries([
@@ -238,7 +239,7 @@ describe('attack 9, the staff', () => {
       }
       expect(await auditOf(who.staffId), home).toEqual(
         // The row of each request, and after the first one the record of the day.
-        home === 'tenant' ? { staff: [LOOK], tenant: [OPENED, LOOK, ...FOUR_MORE] } : NOTHING,
+        home === 'tenant' ? { staff: [LOOK], tenant: [OPENED, LOOK, ...MORE] } : NOTHING,
       );
       expect(await stored()).toBe(before);
     }
@@ -267,7 +268,7 @@ describe('attack 9, the staff', () => {
     await allAnswered('manageOnly', ['start', 'setShares', 'stop']);
   });
 
-  it('TAB1 attack 9: limits alone, and every permission but the three, open none of the fourteen', async () => {
+  it('TAB1 attack 9: limits alone, and every permission but the three, open none of the fifteen', async () => {
     await allRefused('limitsOnly', ALL);
     await allRefused('neither', ALL);
   });
@@ -293,13 +294,13 @@ describe('attack 9, the staff', () => {
     }
   });
 
-  // What the ten refused reads leave in the tenant: nothing without the row of the request; with
+  // What the twelve refused reads leave in the tenant: nothing without the row of the request; with
   // it, the row of each request, and the record of the day once its tenant's half can be written.
-  const NINE_MORE = Array.from({ length: 2 * READS.length - 1 }, () => OPENED);
+  const OTHERS = Array.from({ length: 2 * READS.length - 1 }, () => OPENED);
   const HALVES: readonly (readonly [keyof typeof recordFaults, readonly string[]])[] = [
     ['access', []],
-    ['tenant', [OPENED, ...NINE_MORE]],
-    ['staffAudit', [OPENED, LOOK, ...NINE_MORE]],
+    ['tenant', [OPENED, ...OTHERS]],
+    ['staffAudit', [OPENED, LOOK, ...OTHERS]],
   ];
   it.each(HALVES)(
     'TAB1 attack 9: a read whose record fails in the half "%s" answers nothing of the test',

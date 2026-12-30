@@ -39,6 +39,7 @@ import {
   experimentsAiSet,
   experimentsProposalsDecide,
   experimentsProposalsList,
+  experimentsResults,
 } from './experiment-proposals.ts';
 import {
   experimentsCreate,
@@ -369,6 +370,7 @@ export const implemented: Tree = {
     setShares: experimentsSetShares,
     stop: experimentsStop,
     switch: experimentsSwitch,
+    results: experimentsResults,
     proposals: { list: experimentsProposalsList, decide: experimentsProposalsDecide },
     ai: { get: experimentsAiGet, set: experimentsAiSet },
   },

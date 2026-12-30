@@ -112,6 +112,7 @@ export {
   type FiguresPlan,
   figuresPlan,
   refusedReading,
+  resultReading,
   type SplitCounts,
   type StoredFigures,
   splitCountsOf,
@@ -138,6 +139,7 @@ export {
   tenantFiguresOf,
   tenantReportAndFigures,
   tenantReportOf,
+  tenantResultInput,
 } from './tenant-report.ts';
 export {
   createTenantTest,

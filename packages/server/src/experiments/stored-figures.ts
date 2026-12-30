@@ -196,6 +196,52 @@ export function toldFigures(stored: StoredFigures): ToldFigures {
 }
 
 /**
+ * What the words about a test are made from, all of one reading, so that every part holds the same units. Once a
+ * winner is in use `report` covers its watch alone; `decided` is then the report as it stood in `waits` when the
+ * winner came into use, with the results that came in later for units of those stages; else null. `figures` are the
+ * totals of every stage.
+ *
+ * Which stage a waiting unit is of is not kept apart (`own.waiting`), so `decided` can say `too_early` for
+ * `undecided` while units of the watch still wait, and its `settledUntil` is that of all units.
+ */
+export function resultReading(stored: StoredFigures): {
+  test: TestRow;
+  report: TestReport;
+  decided: TestReport | null;
+  figures: readonly TotalRow[];
+} {
+  const { test, totals } = stored.input;
+  const report = storedReport(stored);
+  if (test.watchFrom === null) return { test, report, decided: null, figures: totals };
+
+  const from = Date.parse(test.watchFrom);
+  const isBefore = (time: string): boolean => Date.parse(time) < from;
+  const stages = test.stages.filter((stage) => isBefore(stage.from));
+  const before = new Set(stages.map(({ no }) => no));
+  const input: ReadingInput = {
+    ...stored.input,
+    test: {
+      ...test,
+      state: 'waits',
+      outcome: null,
+      endedAt: null,
+      watchFrom: null,
+      stages,
+      // The versions that left because the winner came into use were still in the test.
+      versions: test.versions.map((version) =>
+        version.droppedAt === null || isBefore(version.droppedAt)
+          ? version
+          : { ...version, droppedAt: null, dropCode: null },
+      ),
+    },
+    totals: totals.filter(({ stage }) => before.has(stage)),
+    closed: null,
+    now: new Date(from),
+  };
+  return { test, report, decided: storedReport({ ...stored, input }), figures: totals };
+}
+
+/**
  * What a call that keeps verdicts answers when the rules refused a figure: the refusal is reported by the kind and
  * the path, and nothing was kept. Any other error is thrown.
  */

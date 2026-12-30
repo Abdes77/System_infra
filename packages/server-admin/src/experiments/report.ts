@@ -12,6 +12,7 @@ import {
   oldUnitsBefore,
   type Reading,
   refusedReading,
+  resultReading,
   type SplitCounts,
   type StoredFigures,
   splitCountsOf,
@@ -82,6 +83,14 @@ export async function reportAndFigures(
 ): Promise<ToldFigures> {
   const { now = new Date(), db = authDb('admin') } = opts;
   return toldFigures(await figures(db, testId, now));
+}
+
+/** What the words about a test are made from (`resultText`), as of one reading. */
+export async function platformResultInput(
+  testId: string,
+  now: Date,
+): Promise<ReturnType<typeof resultReading>> {
+  return resultReading(await figures(authDb('admin'), testId, now));
 }
 
 /** Every total of a test, `<goal>:uncut` and `<goal>:missing` too, summed over sources. */

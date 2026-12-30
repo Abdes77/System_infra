@@ -4010,7 +4010,7 @@ The runners open the tenant themselves (`getTenantDb`).
 | `totals_write` | `totalsRollups.create`, `rebuild`, `setEnabled` |
 | `payments_read` | `refunds.open` of `payments` |
 | `payments_write` | `refunds.cancel` of `payments` |
-| `tests_read` | `experiments.list`, `get`, `events`, `report`, `forecast`, `proposals.list` with a tenant |
+| `tests_read` | `experiments.list`, `get`, `events`, `report`, `forecast`, `results`, `proposals.list` with a tenant |
 | `tests_write` | `experiments.create`, `start`, `setShares`, `stop`, `proposals.decide` with a tenant |
 
 `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code

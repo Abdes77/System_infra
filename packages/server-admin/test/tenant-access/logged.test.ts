@@ -400,7 +400,7 @@ const ENTRIES: readonly Entry[] = [
     expression: "await commitStaffRead(getTenantDb(tenantId, 'admin'), staff, now);",
     kind: 'logged',
     reason:
-      'noteStaffRead of experiments.list, get, events, report, forecast and proposals.list (the daily record of a look and its notification), called by lookInto after staffTenantDb committed the log row (tests_read) of the same tenant: on a later look of the day it writes nothing, and it reads the configuration and the roles of the tenant for its notification',
+      'noteStaffRead of experiments.list, get, events, report, forecast, results and proposals.list (the daily record of a look and its notification), called by lookInto after staffTenantDb committed the log row (tests_read) of the same tenant: on a later look of the day it writes nothing, and it reads the configuration and the roles of the tenant for its notification',
   },
   {
     file: 'experiments/close.ts',
@@ -508,7 +508,7 @@ const REQUEST_PATHS = [
   },
   {
     procedure:
-      'experiments.list, experiments.get, experiments.events, experiments.report, experiments.forecast, experiments.proposals.list',
+      'experiments.list, experiments.get, experiments.events, experiments.report, experiments.forecast, experiments.results, experiments.proposals.list',
     file: 'experiments/staff-read.ts',
     name: 'noteStaffRead',
     verdict: 'logged',
@@ -694,18 +694,19 @@ describe('the source guard', () => {
       "from '../experiments/figures.ts'",
       "from '../experiments/propose/alerts.ts'",
     ]);
-    // None of the four opens a tenant outside the entry above, nor do the files of the rules.
-    for (const name of ['baseline', 'figures', 'propose/alerts', 'report', 'store']) {
+    // None of the four opens a tenant outside the entry above, nor do the files of the rules and of
+    // the results.
+    for (const name of ['baseline', 'figures', 'propose/alerts', 'report', 'results', 'store']) {
       const file = files.find((f) => f.rel === `experiments/${name}.ts`);
       expect(file, name).toBeDefined();
       expect(OPENER.test(file?.text ?? ''), name).toBe(false);
     }
   });
 
-  it('experiments.proposals.* reads and changes a tenant only after the log row', () => {
+  it('experiments.proposals.* and results read and change a tenant only after the log row', () => {
     const text = files.find((f) => f.rel === 'procedures/experiment-proposals.ts')?.text ?? '';
     const code = withoutImports(text);
-    // The list through `lookInto`, the decline through `opened`: nothing of the tenant before it.
+    // The lists through `lookInto`, the decline through `opened`: nothing of the tenant before it.
     const list = code.slice(code.indexOf('experimentsProposalsList ='));
     const looked = list.indexOf('await lookInto(errors, context, tenantId)');
     expect(looked).toBeGreaterThan(0);
@@ -715,14 +716,20 @@ describe('the source guard', () => {
     const logged = decline.indexOf("await opened(context, tenantId, 'tests_write')");
     expect(logged).toBeGreaterThan(0);
     expect(decline.indexOf('tenantHome(')).toBeGreaterThan(logged);
-    expect(code.match(/\b(lookInto|opened|tenantHome)\(/g)).toHaveLength(3);
-    // Of the folder it takes the homes, the money and the settings, never the loop or what it runs.
+    const results = code.slice(code.indexOf('experimentsResults ='));
+    const lookedFirst = results.indexOf('await lookInto(errors, context, tenantId)');
+    expect(lookedFirst).toBeGreaterThan(0);
+    expect(results.indexOf('resultsPage(')).toBeGreaterThan(lookedFirst);
+    expect(code.match(/\bresultsPage\(/g)).toHaveLength(1);
+    expect(code.match(/\b(lookInto|opened|tenantHome)\(/g)).toHaveLength(4);
+    // Of the folder it takes the homes, the money, the settings and the results, never the loop or what it runs.
     expect(text.match(/from '\.\.\/experiments\/[^']+'/g)?.sort()).toEqual([
       "from '../experiments/propose/home.ts'",
       "from '../experiments/propose/money.ts'",
       "from '../experiments/propose/settings.ts'",
       "from '../experiments/propose/store.ts'",
       "from '../experiments/propose/tenant-store.ts'",
+      "from '../experiments/results.ts'",
     ]);
   });
 
@@ -1260,6 +1267,12 @@ const CASES: Case[] = [
     input: () => ({ tenantId: a.tenantId }),
   },
   {
+    procedure: 'experiments.results',
+    access: 'tests_read',
+    role: 'client',
+    input: () => ({ tenantId: a.tenantId }),
+  },
+  {
     procedure: 'experiments.proposals.decide',
     access: 'tests_write',
     role: 'client',
@@ -1507,6 +1520,7 @@ describe('the sites without a role of their own keep the process role', () => {
     ['experiments.forecast', () => ({ tenantId: a.tenantId, testId: newId() })],
     ['experiments.stop', () => ({ tenantId: a.tenantId, testId: newId(), reason: 'as admin' })],
     ['experiments.proposals.list', () => ({ tenantId: a.tenantId })],
+    ['experiments.results', () => ({ tenantId: a.tenantId })],
     [
       'experiments.proposals.decide',
       () => ({ tenantId: a.tenantId, proposalId: newId(), rev: 1, decision: 'decline' }),
@@ -1790,13 +1804,14 @@ describe('fail closed', () => {
         ['experiments.report', { tenantId: d.tenantId, testId: newId() }],
         ['experiments.forecast', { tenantId: d.tenantId, testId: newId() }],
         ['experiments.proposals.list', { tenantId: d.tenantId }],
+        ['experiments.results', { tenantId: d.tenantId }],
       ] as const) {
         expect(await call(procedure, input), procedure).toBeGreaterThanOrEqual(500);
       }
     } finally {
       setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
     }
-    expect(tried).toBe(6);
+    expect(tried).toBe(7);
     // Nothing was opened, so nothing of the look was written: no row, no notification, no staff row.
     expect(opened.slice(from)).toEqual([]);
     expect(await inTenant()).toEqual([]);

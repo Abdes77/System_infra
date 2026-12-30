@@ -409,9 +409,10 @@ describe('no record data in a staff answer', () => {
       'experiments.setShares': { testId: newId(), tenantId, shares: {} },
       'experiments.stop': { testId: newId(), tenantId, reason: 'sentinel test' },
       'experiments.switch': { scope: 'nobody', off: true, reason: 'sentinel test' },
-      // What the AI proposed is its own content too: the list and the settings are read, a proposal
+      // What the AI proposed is its own content too: the list, the results and the settings are read, a proposal
       // of that id does not exist, and an amount that is not in whole cents is refused.
       'experiments.proposals.list': { tenantId },
+      'experiments.results': { tenantId },
       'experiments.proposals.decide': {
         proposalId: newId(),
         tenantId,

@@ -22,6 +22,7 @@ export {
   figuresOf,
   keepVerdict,
   openForVerdict,
+  platformResultInput,
   reportAndFigures,
   reportOf,
 } from './report.ts';

@@ -2310,6 +2310,27 @@ export const experimentForecastSchema = z.object({
   at: z.string(),
 });
 
+/** What came of one test, in plain words. */
+export const experimentResultRowSchema = z.object({
+  scope: z.enum(['platform', 'tenant']),
+  testId: z.string(),
+  kind: z.string(),
+  subject: z.string(),
+  name: z.string(),
+  state: experimentStateSchema,
+  outcome: experimentOutcomeSchema.nullable(),
+  endedAt: z.string().nullable(),
+  /**
+   * The sentences in the order they are read, written by code from the figures. A test that cannot be
+   * told has the one line `not_known`.
+   */
+  lines: z.array(z.object({ code: z.string(), text: z.string() })),
+  /** Those the lines speak of: of a winner that came into use the leads it was decided on. */
+  leads: experimentReportSchema.shape.leads,
+  /** The AI's own words, plain text: why it proposed the test. Null for a test of somebody else. */
+  aiReason: z.string().nullable(),
+});
+
 const experimentProposalStateSchema = z.enum([
   'due',
   'asking',
@@ -2388,6 +2409,7 @@ export type ExperimentSwitch = z.infer<typeof experimentSwitchSchema>;
 export type ExperimentReport = z.infer<typeof experimentReportSchema>;
 export type ExperimentFigure = z.infer<typeof experimentFigureSchema>;
 export type ExperimentForecast = z.infer<typeof experimentForecastSchema>;
+export type ExperimentResultRow = z.infer<typeof experimentResultRowSchema>;
 export type ExperimentProposalRow = z.infer<typeof experimentProposalRowSchema>;
 export type ExperimentAiSettings = z.infer<typeof experimentAiSettingsSchema>;
 
@@ -2486,6 +2508,27 @@ const experiments = {
   switch: adminProcedure('experiments.manage')
     .input(z.object({ scope: z.string(), off: z.boolean(), reason: z.string() }))
     .output(experimentSwitchSchema),
+  /**
+   * What came of the tests that ended in the last 90 days, that wait for staff or whose winner is
+   * watched, newest first: the platform's, or with `tenantId` that tenant's own (its record of the
+   * look is written first). `lang`: the language of the lines; English where it is not known.
+   */
+  results: adminProcedure('experiments.read')
+    .input(
+      z.object({
+        tenantId: z.string().optional(),
+        kind: z.string().optional(),
+        lang: z.string().optional(),
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(20).optional(),
+      }),
+    )
+    .output(
+      z.object({
+        rows: z.array(experimentResultRowSchema),
+        nextCursor: z.string().nullable(),
+      }),
+    ),
   proposals: {
     /**
      * What the AI proposed, newest first: about the platform's things, or with `tenantId` about that

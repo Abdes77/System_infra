@@ -81,6 +81,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'experiments.report',
   'experiments.forecast',
   'experiments.proposals.list',
+  'experiments.results',
   'experiments.ai.get',
   'finder.catalogue.list',
   'finder.changes.list',

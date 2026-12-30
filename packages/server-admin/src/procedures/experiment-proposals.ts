@@ -1,12 +1,13 @@
-// `experiments.proposals.*` and `experiments.ai.*` of the staff API (track TAB4): what the AI proposed
-// to test, of the platform or of one tenant, declining it, and whether the AI may ask and for how much
-// a month. Reading needs `experiments.read`, the rest `experiments.manage`.
+// `experiments.proposals.*`, `experiments.results` and `experiments.ai.*` of the staff API (track
+// TAB4): what the AI proposed to test, of the platform or of one tenant, declining it, what came of the
+// tests in plain words, and whether the AI may ask and for how much a month. Reading needs
+// `experiments.read`, the rest `experiments.manage`.
 //
 // A tenant is opened as in experiments.ts (`opened`, which is `staffTenantDb`, and `lookInto`): its log
-// row, and for the list the record of the look, are written before anything of it is read. A decline of
-// a platform proposal and its `platform.staff_audit` row are one transaction; one of a tenant is a
-// change in the tenant, whose audit row names the staff member, and the staff audit row follows it.
-// Neither holds the content of a version or the AI's reason, and no answer of a move does.
+// row, and for the list and the results the record of the look, are written before anything of it is
+// read. A decline of a platform proposal and its `platform.staff_audit` row are one transaction; one of
+// a tenant is a change in the tenant, whose audit row names the staff member, and the staff audit row
+// follows it. Neither holds the content of a version or the AI's reason, and no answer of a move does.
 import { authDb, type TenantDb } from '@erp/db';
 import { ExperimentError, isTestId, unstorableText } from '@erp/server/experiments';
 import {
@@ -19,6 +20,7 @@ import { monthUse } from '../experiments/propose/money.ts';
 import { readAiSettings, saveAiSettings } from '../experiments/propose/settings.ts';
 import { platformHome } from '../experiments/propose/store.ts';
 import { tenantHome } from '../experiments/propose/tenant-store.ts';
+import { resultsPage } from '../experiments/results.ts';
 import { type AdminContext, impl } from './base.ts';
 import { actorOf, answered, featuresOf, lookInto, opened } from './experiments.ts';
 import { idIssues } from './fleet.ts';
@@ -27,6 +29,8 @@ import { decodeCursor, encodeCursor } from './rollouts.ts';
 
 /** The page size when none is given; the contract allows no larger one. */
 const DEFAULT_LIMIT = 50;
+/** The same of the results, whose reports are read one by one. */
+const RESULTS_LIMIT = 20;
 /** The most the AI may cost in a month: 10,000 US dollars. */
 const MONTH_MOST_MICRO_USD = 10_000_000_000;
 const CENT_MICRO_USD = 10_000;
@@ -42,16 +46,33 @@ const said = <T>(errors: unknown, work: () => Promise<T>): Promise<T> =>
     }
   });
 
-// ---- proposals ----
+// ---- lists ----
 
 /** Which list a cursor belongs to: another list refuses it. */
-type Shape = 'proposals' | 'tenant_proposals';
+type Shape = 'proposals' | 'tenant_proposals' | 'results' | 'tenant_results';
 
 /** The id a cursor names, null when it is none of this list. */
 function placeOf(shape: Shape, cursor: string): string | null {
   const place = decodeCursor(cursor);
   return place?.s === shape && typeof place.i === 'string' && isTestId(place.i) ? place.i : null;
 }
+
+/** The place a page begins after, null for the first; `VALIDATION` for what no list can be asked. */
+function askedOf(
+  errors: unknown,
+  shape: Shape,
+  { tenantId, kind, cursor }: Record<'tenantId' | 'kind' | 'cursor', string | undefined>,
+): string | null {
+  const after = cursor === undefined ? null : placeOf(shape, cursor);
+  refuse(errors, [
+    ...idIssues(tenantId, 'tenantId'),
+    ...(kind !== undefined && unstorableText(kind) ? [{ path: 'kind', code: 'format' }] : []),
+    ...(cursor !== undefined && after === null ? [{ path: 'cursor', code: 'invalid_cursor' }] : []),
+  ]);
+  return after;
+}
+
+// ---- proposals ----
 
 const rowOf =
   (scope: 'platform' | 'tenant') =>
@@ -80,14 +101,7 @@ export const experimentsProposalsList = impl.experiments.proposals.list.handler(
     const { kind, state, cursor, limit = DEFAULT_LIMIT } = input;
     const tenantId = input.tenantId?.toLowerCase();
     const shape: Shape = tenantId === undefined ? 'proposals' : 'tenant_proposals';
-    const after = cursor === undefined ? null : placeOf(shape, cursor);
-    refuse(errors, [
-      ...idIssues(tenantId, 'tenantId'),
-      ...(kind !== undefined && unstorableText(kind) ? [{ path: 'kind', code: 'format' }] : []),
-      ...(cursor !== undefined && after === null
-        ? [{ path: 'cursor', code: 'invalid_cursor' }]
-        : []),
-    ]);
+    const after = askedOf(errors, shape, { tenantId, kind, cursor });
     // By the id alone: it sorts by time and never changes, so no row moves between two pages.
     const where = `($2::text is null or kind = $2) and ($3::text is null or state = $3)
       and ($4::uuid is null or id < $4)`;
@@ -180,6 +194,30 @@ export const experimentsProposalsDecide = impl.experiments.proposals.decide.hand
           : await declineTenant(errors, context, tenantId, id, input.rev);
       return { rev };
     });
+  },
+);
+
+// ---- results ----
+
+export const experimentsResults = impl.experiments.results.handler(
+  async ({ input, errors, context }) => {
+    const { kind, lang, cursor, limit = RESULTS_LIMIT } = input;
+    const tenantId = input.tenantId?.toLowerCase();
+    const shape: Shape = tenantId === undefined ? 'results' : 'tenant_results';
+    const after = askedOf(errors, shape, { tenantId, kind, cursor });
+    const db = tenantId === undefined ? null : await lookInto(errors, context, tenantId);
+    const { rows, more } = await resultsPage(db, {
+      ...(kind === undefined ? {} : { kind }),
+      ...(lang === undefined ? {} : { lang }),
+      after,
+      limit,
+      now: new Date(),
+    });
+    const last = rows.at(-1);
+    return {
+      rows,
+      nextCursor: more && last ? encodeCursor({ s: shape, i: last.testId }) : null,
+    };
   },
 );
 
