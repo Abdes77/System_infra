@@ -25,3 +25,4 @@ State of 30 December 2026. Draft pull request 296, not in the lane. `autobuild/s
 - The full verify of S07 is asked of GitHub on draft pull request 296: `bash autobuild/steps/tblk1.sh await TBLK1S07`, then pause, gate, `autobuild/steps/TBLK1S08.md` line 31 to 350 kB, `replan`, `resume`, S08.
 - 30 December, 14:10 UTC: the local second run was red on four files of other tracks (TBLK1-F4); main 2f26226093 (bundle 15) is merged (147e97f102) and the full verify of S07 is asked of GitHub again. The rest as in the line above. S09 may share the run of S08 (orders 159 and 1123) when the code is the same.
 - 14:30 UTC: main merged once more (136 commits, a new package of the posts part); typecheck, lint, check green.
+- The run on GitHub for S07 begins with the commit that holds this line.
