@@ -1253,7 +1253,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TADV: chain e, since 2026-12-22T22:34Z
 - TAS1: chain a, since 2026-12-29T17:14Z
 - TAS12: chain c, since 2026-12-29T21:19Z
-- TEVL2: chain a, since 2026-12-29T12:12Z
 - TIMPC: chain d, since 2026-12-29T21:31Z
 - TIMPS: chain d, since 2026-12-29T21:31Z
 - TIMPS2: chain d, since 2026-12-29T21:31Z
