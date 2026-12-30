@@ -51,6 +51,8 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/posts-wire-google` | requests to Google Business Profile for a post (accounts, places, post, look, change, removal) and the reading of their answers; opens no connection and holds no token (track TPO12, section "Posts on channels: the wire for Google Business Profile") | pure (no app or package imports it yet) |
 | `packages/industry-packs` | industry packs: data that gives a company its industry's words, classes and fields; their format, check, registry and three packs (track TIP1, "Industry packs: the format" below) | pure (no app or package imports it yet) |
 | `packages/posts-wire-meta` | the two wires for posts on a Facebook Page and an Instagram account through Meta's Graph API (accounts, posts, look, change, removal, comments, notices, figures) and the reading of their answers; opens no connection and holds no token (track TPO10, section "Posts on channels: the wire for Facebook and Instagram") | pure (no app or package imports it yet) |
+| `packages/linkedin-restli` | hands on LinkedIn's way of writing values into addresses (`value`, `list`, `record`, `fields`, `literal`, type `Written`) out of `packages/ads-wire-linkedin` (`./restli`), so that the posting wire depends on no advertising wire; it does not hold the file, for that package's tests let it import nothing of the workspace (track TPO11) | pure (no app or package but the posting wire imports it) |
+| `packages/posts-wire-linkedin` | requests to LinkedIn's API for posts of an organisation (accounts, pictures, video, post, look, change, removal, comments, figures) and the reading of their answers; opens no connection and holds no token (track TPO11, "Posts on channels: the wire for LinkedIn" below) | pure (no app or package imports it yet) |
 
 ### Regions (track TS7B)
 
@@ -92,6 +94,8 @@ ads-wire-google -> (none)
 industry-packs -> (none)          (track TIP1; imports only `zod`; no package may import it yet)
 posts-wire-google -> posts         (track TPO12; no app or package imports it yet)
 posts-wire-meta -> posts           (track TPO10; no app or package imports it yet)
+linkedin-restli -> ads-wire-linkedin (/restli)   (track TPO11; one line of code that hands it on)
+posts-wire-linkedin -> posts, linkedin-restli    (track TPO11; no app or package imports it yet)
 ledger        -> (none)
 purchasing    -> (none)
 posts         -> (none)
@@ -16703,3 +16707,158 @@ that was paid makes its replacement cheaper; the end of collection is one functi
 tried again with `refunds.create`; lead finding's share; `funds.compare` and the cause `adjusted` of
 `advertising.funds.lowered`. Not built here (board orders 609, 618, 648, 688): the price with tax before paying, a
 budget with an agreed total, the open charge after a reload, and the question to TADS before each charge.
+
+## Posts on channels: the wire for LinkedIn (track TPO11)
+
+Design `docs/design/part-58.md`, sections 3.1 to 3.5, 6, 7.2 and 7.8. What LinkedIn's pages say, each fact with page,
+day and `confirmed`, is in `docs/research/posting-linkedin.md`. LinkedIn's interface was never called.
+
+**What it is.** `packages/posts-wire-linkedin` (`@erp/posts-wire-linkedin`) exports exactly `linkedin`, a `PostWire` of
+`@erp/posts` (`packages/posts/src/wire.ts`): pure functions that turn a post into requests and read the answers. It
+imports types from `@erp/posts` and the two values `rulesOf` and `NO_ACCOUNT_FACTS`; `@erp/linkedin-restli` in
+`src/request.ts` alone; `@noble/hashes` in `src/notice.ts` alone; no Node module, clock or chance
+(`test/pure.test.ts`). It has `facts`, `edit`, `remove`, `comments` and `figures`; no `granted` (no page read shows a
+request for it), no `comments.hide` and no `comments.fields`. No app and no other package imports it yet.
+
+| File in `src` | Holds |
+| --- | --- |
+| `index.ts`, `wire.ts`, `constants.ts` | the object `linkedin`; `API_VERSION` `202611`, `HOST` `api.linkedin.com`, `UPLOAD_HOST` `www.linkedin.com` |
+| `request.ts`, `ids.ts`, `read.ts`, `json.ts`, `time.ts` | the only code that writes an address of the API; the forms of the ids; JSON with long numbers kept; instants |
+| `errors.ts` | `errorOf`, `classify`, `readAnswer`, the closed list `CODES` |
+| `accounts.ts`, `account-of.ts` | `accounts`, `readAccounts`, `facts`, `readFacts`; `accountOf` |
+| `little.ts`, `picture.ts`, `video.ts`, `post.ts` | the `little` format; pictures; a video in parts; `prepare`, `readPrepare`, `publish`, `readPublish` |
+| `look.ts`, `change.ts` | `look`, `readLook`; `edit`, `remove` |
+| `comments.ts`, `notice.ts`, `names.ts` | the `CommentWire`; signature and reading of notices; names of authors |
+| `figures.ts` | `figures` |
+
+**Ids.** An account is the organisation's number (`externalId`, digits only). A post's id is its whole URN,
+`urn:li:share:<digits>` or `urn:li:ugcPost:<digits>`; a comment's `urn:li:comment:(urn:li:<activity|share|ugcPost>:<digits>,<digits>)`.
+In an address each value is percent-encoded whole, brackets and commas too.
+
+**Every request** of the API carries `authorization: Bearer {{secret:oauthAccessToken}}`,
+`x-restli-protocol-version: 2.0.0` and `linkedin-version` (not below `/v2/`). The wire fills no placeholder: the gate
+that sends does, and for LinkedIn it must do so in addresses and headers only, never in a body (a customer can write
+such a text into a post). An upload goes to an address that LinkedIn handed out; only `https://www.linkedin.com/dms-uploads/...`
+is taken.
+
+**What a post asks of LinkedIn, call by call.** `prepare` names one call at a time and depends on the plan and on what
+was done; `readPrepare` adds to `Prepared`. Nothing is public before the last call, `publish`.
+
+| Form | Calls |
+| --- | --- |
+| Words | `POST /rest/posts` (`commentary`, `visibility` `PUBLIC`, `MAIN_FEED`, `lifecycleState` `PUBLISHED`) |
+| Pictures (JPEG; 1 to 10) | for each in the order shown `POST /rest/images?action=initializeUpload`, then `PUT` of the bytes to the address given (with the token); then `GET /rest/images?ids=List(...)` until all are `AVAILABLE` (5 s, at most 24 times); then the post with `content.media` (one) or `content.multiImage.images` (several), each with its alternative text |
+| Link | the post with `content.article` (`source`, our `title`, which is required, and the uploaded picture as `thumbnail`); one picture at most, uploaded as above. LinkedIn is not asked to fetch anything from the link |
+| Video (MP4, alone, no link beside it) | `POST /rest/videos?action=initializeUpload` (the file's size); one `PUT` for each part of at most 4,194,304 bytes, **without the token**; `POST /rest/videos?action=finalizeUpload` (the parts' `etag`s); `GET /rest/videos/<urn>` until `AVAILABLE` (15 s, at most 40 times); then the post with `content.media` (`id`, `altText`, `title`) |
+
+Ten pictures are 22 calls. An upload is kept until the earliest end that LinkedIn told for it (`Prepared.keptUntil`), a
+day where none can be read.
+
+**Every post is `accepted` at its 201, never `published`** (its id stands in the header `x-restli-id`): LinkedIn's pages
+say that a post can wait and fail later. The look by the id settles it, for every form.
+
+**The words** (`toLittle`, `fromLittle`). LinkedIn's `little` format: every reserved sign `\ | { } @ [ ] ( ) < > # * _ ~`
+gets a backslash, also where it means nothing, so no mention or template comes out of a customer's words. Only a
+hashtag is written as a template, `{hashtag|\#|word}`. Nothing is counted or cut; a text that is too long is LinkedIn's
+refusal. What is read back is turned into plain words again, and a changed text is written the same way. An answer to a
+comment is plain text, not `little`.
+
+**How a lost post is looked for** (`look`, `readLook`). Known by id: `GET /rest/posts/<urn>?viewContext=AUTHOR`. Else
+the organisation's posts, newest made first (`q=author`, `sortBy=CREATED`, `viewContext=AUTHOR`, 50 asked for), page by
+page until an entry older than two minutes before the sending. `PUBLISHED` and `PUBLISHED_EDITED` are public, `PUBLISH_REQUESTED` and
+`PROCESSING` are `not_yet` (a candidate: `working`), `PUBLISH_FAILED` and `PROCESSING_FAILED` are `refused`
+(`not_published`) unless an earlier version may still stand. Anything that could hide the post looked for (a state
+nobody named, an entry that cannot be read, another author) makes the whole answer `unclear`, unless that entry is older
+than the sending. Advertisements without a place in the feed, reshares and drafts are left out. A candidate's `link` is
+read from the article or from the text (by `linkCode`), with no address opened, and its `ours` is null.
+
+**A change and a removal.** `edit`: `POST /rest/posts/<urn>` with `x-restli-method: PARTIAL_UPDATE`, `$set` of the whole
+`commentary`. `remove`: `DELETE`; a second removal is answered by 204 again. Both have no reader: `errorOf(r, sent)`
+takes 204 alone for done.
+
+**Comments, names and figures.**
+
+- **List** `GET /rest/socialActions/<post or comment urn>/comments` (50 asked for); **one**
+  `GET .../<thread urn>/comments/<number>`; **answer** `POST .../<comment urn>/comments` as the organisation, with the
+  answer as `message.text`. A comment comes without its author's name (`authorRef` is a URN). A readable 404 to the first
+  page of a post's comments is an empty list.
+- **Notices.** `hook.verify` checks `x-li-signature` (HMAC-SHA256 under the app's secret, constant time) and `hook.read`
+  turns a notice into changes; a notice never carries the comment. `notices` asks
+  `GET /rest/organizationalEntityNotifications` for those since an instant (LinkedIn keeps 60 days).
+- **Names** are asked for apart, at most 50 of each kind: organisations by `organizationsLookup`, persons by
+  `GET /v2/people`.
+- **Accounts** are read in two walks: all pages of `organizationAcls` (approved roles; an organisation once, a role that
+  may post winning), then the names by `organizationsLookup`. The list is whole only when read to `next` null. One that
+  cannot be used is listed with `blocked` (`role_missing`, `not_available`). `facts` says that the organisation stands at
+  LinkedIn, **not** that the person may still post for it: only `accounts` says that. `readFacts` is
+  `not_found` (`gone`) by LinkedIn's own 404 entry about that number alone.
+- **Figures** `GET /rest/organizationalEntityShareStatistics`, lifetime, at most 10 posts: shown, reached, clicks,
+  reactions, comments, shares. A post missing from a whole answer about one kind of id, with no row of a post nobody
+  asked for, is 0; missing from a cut or mixed
+  answer it is null.
+
+**Errors.** `errorOf` is asked first by every reader and never throws. A 4xx counts only when its body is JSON whose
+`status` is the HTTP status and whose `message` is a text; without that it is `unclear`, for it may be from something
+between us and LinkedIn. The classes (the whole table by request is in the research page, "Errors"):
+
+| Answer | Class, code |
+| --- | --- |
+| 400 | `refused`: `text`, `media` or `invalid` by the name LinkedIn gives; `not_found` `upload_gone` for an expired upload address of a video or a missing file |
+| 401 | `sign_in`, `signed_out`; `refused` `no_right` where the words speak of a missing right; `not_found` `upload_gone` for a part of a video, which carries no token |
+| 403 | `refused`, `no_right`; `unclear` for an upload |
+| 404 | by request: `unclear` `maybe_there` for a post, an answer to a comment, and the accounts (`readAccounts`, `readFacts`); `refused` for a change or removal (`gone_or_no_right`) and for the start of an upload (`no_right`); `not_found` for a look, a comment, a read (`gone`) and for a finish or file state (`upload_gone`); `unclear` else |
+| 405, 411 | `refused`, `invalid` |
+| 409 | `unclear`, `conflict` |
+| 413, 415 | `refused` `media` for an upload, else `unclear` |
+| 422 | `unclear` `maybe_there` for a post and an answer to a comment (a duplicate is answered so, and the first may be the sending whose answer was lost); `refused` else (`media` for an upload, `invalid`) |
+| 426 | `refused`, `version` |
+| 429 | `later`, `rate`; `retry-after` in whole seconds up to a day is taken |
+
+Everything else is `unclear`: 408, every 5xx, 1xx and 3xx, a 2xx that is not the one the page promises. A 409, and a 422
+or 404 in answer to a post, are `unclear` because the post may already stand there, and a `refused` there would lead a
+person to send it a second time. No word of LinkedIn's goes into an error, a code or a thrown text. Without `sent` an
+answer counts as one to a post, the most careful; so does a `sent` that `errorOf` cannot place and that is no `GET`.
+
+**Whose account** (`accountOf`). Read back from the address or body where they name the organisation (`author`, `owner`,
+`actor`, `organizationalEntity`, `organization`), else from `account`; a request that names two is a `TypeError`, a
+shape the package does not write is null, and the two lists of accounts name none. Where the id of a post, comment,
+picture or video stands in a request, **the token alone is the guard** (one person's token can serve several pages):
+`image.status`, `video.finish`, `video.status`, the posts with pictures, a link or a video, `look.one`, `edit`,
+`remove`, the three figures, `comments.list`, `comments.under`, `comments.one` and `comments.answer`
+(`TOKEN_ALONE` in `test/whole.test.ts`). `facts` and `names` also ask about numbers that nobody compares.
+
+**What the caller does himself.**
+
+- Seals `Prepared.addresses`: whoever has one can upload. Empties them when the target is final; logs none.
+- Sends a part of a video without the token: the request names no secret, and none may be added.
+- Hands `sent` to `errorOf` for `edit` and `remove`.
+- Answers LinkedIn's challenge (`challengeCode`) on the webhook, at registration and every two hours; the wire does not.
+- Asks `comments.one` for the comment of a notice. The same notice can come several times: once for each subscriber, and
+  again after a failed delivery.
+- Takes no comment for removed because `comments.one` answered `not_found` (`gone`) under an `urn:li:activity:` thread, which
+  is how a notice names it: only when `list` of the post (for an answer, `list` with the comment it answers as `under`), read
+  to its end, does not have the number at the end of its URN either. `postExternalId` of `one` can be an `activity` too.
+- Reads `list` to its end: no page of LinkedIn's promises the newest first, whatever `CommentWire` says of `list`.
+- Forgets names after 24 hours and texts of comments after 48 (`commentNameHours`, `commentTextHours` of the rule file).
+- Subscribes to notices. `CommentWire` has no place for it yet (it needs our application's id, the person's URN and the
+  webhook address; "Subscription to notices" of the research page), so **only `notices` (asking) works by itself**.
+- Asks figures of `share` and `ugcPost` ids apart, for posts not older than 365 days and not removed, and writes no 0 over
+  a number above 0.
+- Looks at every post after its 201, and again after an `unclear` with `maybe_there` to a `publish`: never offers to send
+  it anew first. A candidate that fits and is `working` is probably the post: nothing is sent anew while one is there.
+- Takes an error in answer to a look for no word about the post.
+- Takes a post's id only from a target of this very account (an id a person typed is looked at first).
+- Takes no look by the id for the proof of a change: reads the text in the list, or repeats the newest whole text.
+- Changes only a post that a look called `published`.
+- Sends no answer to a comment again before `list` with that comment as `under` was read to its end and a person decided.
+- Sets its own limit of pages for looks and comments: the wire has none.
+
+**Recorded answers.** `test/recorded/<key>/` holds, for each of the 30 keys of `test/recorded/keys.ts` (29 requests and
+the notice), `request.json`, `answer*.json` and `error*.json`, each with LinkedIn's page, the day and `confirmed`; ids,
+names and texts are invented. `test/recorded/run.ts` judges them (`test/recorded.test.ts`; KPI TPO11-K1,
+`pnpm test packages/posts-wire-linkedin`). Beside them a small LinkedIn (`test/rest/front.ts`) stands before the
+pretended network of `@erp/posts`, for the shared cases (`test/contract.test.ts`, two left out by name) and for
+histories with faults and kills (`test/pretended.test.ts`).
+
+**Live check.** `tools/posts/live-linkedin.mjs` asks the questions marked `(live tool)` of "For the live check"; it is
+written, not run (`docs/HUMAN_TODO.md`, 12.TPO-8).

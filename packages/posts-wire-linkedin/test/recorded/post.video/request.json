@@ -1,0 +1,34 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The sample of a video shows no altText; the schema page names it for a media.",
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/posts",
+    "headers": {
+      "linkedin-version": "202611",
+      "x-restli-protocol-version": "2.0.0",
+      "content-type": "application/json"
+    },
+    "body": {
+      "author": "urn:li:organization:1000001",
+      "commentary": "Example text",
+      "visibility": "PUBLIC",
+      "distribution": {
+        "feedDistribution": "MAIN_FEED",
+        "targetEntities": [],
+        "thirdPartyDistributionChannels": []
+      },
+      "lifecycleState": "PUBLISHED",
+      "isReshareDisabledByAuthor": false,
+      "content": {
+        "media": {
+          "id": "urn:li:video:EXAMPLE1",
+          "altText": "Example alternative text",
+          "title": "Example title"
+        }
+      }
+    }
+  }
+}

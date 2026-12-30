@@ -1,0 +1,15 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "The sample has count=10 and sortBy=LAST_MODIFIED; the table of the same page names the other values, start and viewContext.",
+  "request": {
+    "method": "GET",
+    "url": "https://api.linkedin.com/rest/posts?q=author&author=urn%3Ali%3Aorganization%3A1000001&count=50&sortBy=CREATED&start=0&viewContext=AUTHOR",
+    "headers": {
+      "linkedin-version": "202611",
+      "x-restli-protocol-version": "2.0.0",
+      "x-restli-method": "FINDER"
+    }
+  }
+}

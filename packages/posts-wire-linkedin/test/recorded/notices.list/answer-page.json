@@ -1,0 +1,45 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-social-action-notifications?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "elements": [
+        {
+          "generatedActivity": "urn:li:share:6441333333905633322",
+          "lastModifiedAt": 1535741320050,
+          "notificationId": 4406044,
+          "sourcePost": "urn:li:activity:92828282828282828828",
+          "action": "SHARE_MENTION",
+          "organizationalEntity": "urn:li:organization:12345"
+        },
+        {
+          "generatedActivity": "urn:li:share:6343443434841538048",
+          "lastModifiedAt": 1535741251282,
+          "notificationId": 4406005,
+          "sourcePost": "urn:li:activity:29292929292992929292",
+          "action": "SHARE",
+          "organizationalEntity": "urn:li:organization:12345"
+        }
+      ],
+      "paging": {
+        "count": 10,
+        "start": 0,
+        "links": [
+          {
+            "rel": "next",
+            "type": "application/json",
+            "href": "/organizationalEntityNotifications?q=criteria&start=10&count=10"
+          }
+        ]
+      }
+    }
+  },
+  "value": {
+    "items": [],
+    "next": "10"
+  }
+}

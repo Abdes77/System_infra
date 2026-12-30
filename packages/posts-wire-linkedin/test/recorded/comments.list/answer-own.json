@@ -1,0 +1,49 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page names an order, nor start and count, for this address.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "elements": [
+        {
+          "actor": "urn:li:organization:1000001",
+          "commentUrn": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000006)",
+          "id": "7000000000000000006",
+          "object": "urn:li:activity:7000000000000000002",
+          "created": {
+            "actor": "urn:li:organization:1000001",
+            "time": 1800000000000
+          },
+          "lastModified": {
+            "actor": "urn:li:organization:1000001",
+            "time": 1800000000000
+          },
+          "message": {
+            "attributes": [],
+            "text": "Example answer"
+          },
+          "agent": "urn:li:person:aB3dEf"
+        }
+      ]
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "externalId": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000006)",
+        "postExternalId": "urn:li:share:7000000000000000001",
+        "parentExternalId": null,
+        "authorRef": "urn:li:organization:1000001",
+        "authorName": null,
+        "text": "Example answer",
+        "at": "2027-01-15T08:00:00.000Z",
+        "own": true,
+        "hidden": null
+      }
+    ],
+    "next": null
+  }
+}
