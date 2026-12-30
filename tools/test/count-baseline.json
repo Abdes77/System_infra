@@ -1,8 +1,8 @@
 {
- "taken": "2026-12-29T20:37:26.627Z",
- "commit": "95ad8532f2",
+ "taken": "2026-12-29T22:30:40.027Z",
+ "commit": "4117a99956",
  "sources": [
-  "main's baseline (e3308caafc) and the reports of the test files of TS7B and the folders they lie in"
+  "main's baseline (4117a99956) and the report of the test files of TIMPVG and TIMPVM and the folders they lie in"
  ],
  "rerun": null,
  "rerunFiles": [],
@@ -109127,7 +109127,7 @@
      1,
      0
     ],
-    "feature keys > has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the intake key intake.core, then the tenant payments key payments.tenant, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable, intake.airtable_token, intake.notion and intake.jobber, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, then the staff-only key lifecycle.auto_delete, then the period lock key finance.periods, then the voice key assistant.voice, then the import key intake.monday, then the document intake key intake.documents, then the share key assistant.share, re-exported unchanged from @erp/config": [
+    "feature keys > has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the intake key intake.core, then the tenant payments key payments.tenant, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable, intake.airtable_token, intake.notion and intake.jobber, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, then the staff-only key lifecycle.auto_delete, then the period lock key finance.periods, then the voice key assistant.voice, then the import key intake.monday, then the document intake key intake.documents, then the share key assistant.share, then the import keys intake.google_sheets and intake.google_contacts, then the import key intake.microsoft_contacts, re-exported unchanged from @erp/config": [
      1,
      0
     ],
@@ -160600,7 +160600,7 @@
    }
   },
   "packages/egress/test/replace.test.ts": {
-   "tests": 7,
+   "tests": 8,
    "skipped": 0,
    "names": {
     "replacer > replaces every occurrence of every key, the longest that fits": [
@@ -160624,6 +160624,10 @@
      0
     ],
     "replacer > agrees with a search of every key at every place": [
+     1,
+     0
+    ],
+    "replacer > one search used for many texts, in turn with another, gives what a fresh one gives": [
      1,
      0
     ],
@@ -400994,7 +400998,7 @@
    }
   },
   "packages/server/test/connectors/account.test.ts": {
-   "tests": 80,
+   "tests": 82,
    "skipped": 0,
    "names": {
     "the hosts of an account > H01: each choice gives its listed hosts, and the policy is the api host alone on port 443": [
@@ -401170,6 +401174,14 @@
      0
     ],
     "the platform's values for the gate > V01: what a caller asks to have cleaned does not cut the value either, nor a form that JSON hides": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: a typed value of letters of the placeholder, or one reaching over its edge, leaves the value cleaned and tells nothing": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: a typed value that overlaps ours does not cut it in the record of a call that failed on its way": [
      1,
      0
     ],
@@ -401570,7 +401582,7 @@
    }
   },
   "packages/server/test/connectors/call.test.ts": {
-   "tests": 46,
+   "tests": 104,
    "skipped": 0,
    "names": {
     "readConnection > reads one row in camelCase with the box sealed, and null for a missing id": [
@@ -401729,11 +401741,231 @@
      1,
      0
     ],
+    "output cleaned at once > a secret is cleaned as a key, a value, nested, in two texts in a row and as a whole text": [
+     1,
+     0
+    ],
+    "output cleaned at once > a secret cut in two by the edge of a text is not made one, and an empty answer stays": [
+     1,
+     0
+    ],
+    "output cleaned at once > a number that holds a secret of digits is null, any other stays": [
+     1,
+     0
+    ],
+    "output cleaned at once > names that become equal lose nothing": [
+     1,
+     0
+    ],
+    "output cleaned at once > the token a request carried is cleaned when the answer wrote it in JSON escapes (all)": [
+     1,
+     0
+    ],
+    "output cleaned at once > the token a request carried is cleaned when the answer wrote it in JSON escapes (first)": [
+     1,
+     0
+    ],
+    "output cleaned at once > the token a request carried is cleaned when the answer wrote it in JSON escapes (upper)": [
+     1,
+     0
+    ],
+    "output cleaned at once > private-use characters in a text stay": [
+     1,
+     0
+    ],
+    "every kind of secret is cleaned in every place > sent in a header: what was read, as sent and in JSON escapes": [
+     1,
+     0
+    ],
+    "every kind of secret is cleaned in every place > sent in the URL: what was read, as sent and in JSON escapes": [
+     1,
+     0
+    ],
+    "every kind of secret is cleaned in every place > an OAuth access token: what was read, as sent and in JSON escapes": [
+     1,
+     0
+    ],
+    "every kind of secret is cleaned in every place > an OAuth refresh token: what was read, as sent and in JSON escapes": [
+     1,
+     0
+    ],
+    "every kind of secret is cleaned in every place > named by the connector: what was read, as sent and in JSON escapes": [
+     1,
+     0
+    ],
+    "every kind of secret is cleaned in every place > one of the caller's `clean` values: what was read, as sent and in JSON escapes": [
+     1,
+     0
+    ],
+    "every kind of secret is cleaned in every place > sent in a header: the bytes and the content type of an answer": [
+     1,
+     0
+    ],
+    "every kind of secret is cleaned in every place > sent in the URL: the bytes and the content type of an answer": [
+     1,
+     0
+    ],
+    "every kind of secret is cleaned in every place > an OAuth access token: the bytes and the content type of an answer": [
+     1,
+     0
+    ],
+    "every kind of secret is cleaned in every place > an OAuth refresh token: the bytes and the content type of an answer": [
+     1,
+     0
+    ],
+    "every kind of secret is cleaned in every place > named by the connector: the bytes and the content type of an answer": [
+     1,
+     0
+    ],
+    "every kind of secret is cleaned in every place > one of the caller's `clean` values: the bytes and the content type of an answer": [
+     1,
+     0
+    ],
+    "every kind of secret is cleaned in every place > an OAuth refresh token: the call record": [
+     1,
+     0
+    ],
+    "every kind of secret is cleaned in every place > named by the connector: the call record": [
+     1,
+     0
+    ],
+    "every kind of secret is cleaned in every place > one of the caller's `clean` values: the call record": [
+     1,
+     0
+    ],
+    "a cleaning never cleans a placeholder > the token e gives what one cleaning gives, and no text grows by the second": [
+     1,
+     0
+    ],
+    "a cleaning never cleans a placeholder > the token secret gives what one cleaning gives, and no text grows by the second": [
+     1,
+     0
+    ],
+    "a cleaning never cleans a placeholder > the token t gives what one cleaning gives, and no text grows by the second": [
+     1,
+     0
+    ],
+    "a cleaning never cleans a placeholder > the token ] gives what one cleaning gives, and no text grows by the second": [
+     1,
+     0
+    ],
+    "a cleaning never cleans a placeholder > the token e renames no declared output, and is cleaned from a name of the answer": [
+     1,
+     0
+    ],
+    "a cleaning never cleans a placeholder > the token t renames no declared output, and is cleaned from a name of the answer": [
+     1,
+     0
+    ],
+    "a cleaning never cleans a placeholder > the token note renames no declared output, and is cleaned from a name of the answer": [
+     1,
+     0
+    ],
+    "a cleaning never cleans a placeholder > the token status renames no declared output, and is cleaned from a name of the answer": [
+     1,
+     0
+    ],
+    "a cleaning never cleans a placeholder > the secrets [ ']x' ] beside or across a placeholder: a [secret]x b": [
+     1,
+     0
+    ],
+    "a cleaning never cleans a placeholder > the secrets [ 't]x' ] beside or across a placeholder: a [secret]x b": [
+     1,
+     0
+    ],
+    "a cleaning never cleans a placeholder > the secrets [ 'x[s' ] beside or across a placeholder: a x[secret] b": [
+     1,
+     0
+    ],
+    "a cleaning never cleans a placeholder > the secrets [ 'x[secret]y' ] beside or across a placeholder: a x[secret]y b": [
+     1,
+     0
+    ],
+    "a cleaning never cleans a placeholder > the secrets [ '[secret]' ] beside or across a placeholder: a [secret] b": [
+     1,
+     0
+    ],
+    "a cleaning never cleans a placeholder > the secrets [ '][' ] beside or across a placeholder: [secret][secret] ][": [
+     1,
+     0
+    ],
+    "a cleaning never cleans a placeholder > the secrets [ '[', ']' ] beside or across a placeholder: [[secret]]": [
+     1,
+     0
+    ],
+    "a cleaning never cleans a placeholder > the secrets [ 'e', 't]x', 'x[s' ] beside or across a placeholder: be x[secret]x": [
+     1,
+     0
+    ],
+    "a cleaning never cleans a placeholder > the secrets [ 'secret', 'x' ] beside or across a placeholder: [secret]x secret": [
+     1,
+     0
+    ],
+    "one search for a call > is built as often for thousands of texts as for one": [
+     1,
+     0
+    ],
+    "one search for a call > is the same one for the output and `body.read`, and one for the detail of an error": [
+     1,
+     0
+    ],
+    "one search for a call > a text of a million characters is cleaned at its start, inside it and at its end": [
+     1,
+     0
+    ],
+    "one search for a call > two calls that overlap give what each gives alone, for many texts in a row": [
+     1,
+     0
+    ],
+    "one search for a call > two connections with other secrets in calls that overlap each lose their own only": [
+     1,
+     0
+    ],
+    "one search for a call > so do the bytes and the content type of answers that overlap": [
+     1,
+     0
+    ],
+    "one search for a call > after a secret changed the next call cleans the new one": [
+     1,
+     0
+    ],
+    "one search for a call > a named value that is one private-use character is cleaned, and no other text": [
+     1,
+     0
+    ],
+    "one search for a call > a named value that ends with one is cleaned, and no other text": [
+     1,
+     0
+    ],
+    "one search for a call > a named value that starts with one is cleaned, and no other text": [
+     1,
+     0
+    ],
+    "one search for a call > with every private-use character named, other texts stay and a secret beside them is cleaned": [
+     1,
+     0
+    ],
+    "one search for a call > the detail of an error and the data of a body are cleaned so too": [
+     1,
+     0
+    ],
+    "the time of a cleaning > grows with the answer only: 1.7 million empty texts and one secret of one character": [
+     1,
+     0
+    ],
+    "the time of a cleaning > grows with the answer only: 1.7 million empty texts and three secrets of about 200 characters t…": [
+     1,
+     0
+    ],
     "callConnector: the detail of an error answer (readError) > returns the detail cleaned of the injected and the named values; the record holds no body": [
      1,
      0
     ],
     "callConnector: the detail of an error answer (readError) > cleans a secret the answer wrote in JSON escapes, also as a member name": [
+     1,
+     0
+    ],
+    "callConnector: the detail of an error answer (readError) > a number of the detail that holds a secret of digits is null, any other stays": [
      1,
      0
     ],
@@ -401749,11 +401981,23 @@
      1,
      0
     ],
+    "callConnector: byte answers (raw) > a named secret echoed in the content type is cleaned in the one handed on": [
+     1,
+     0
+    ],
     "callConnector: byte answers (raw) > reads past the default 1 MiB up to its own limit, and a larger answer is response_too_large": [
      1,
      0
     ],
     "callConnector: byte answers (raw) > gives no bytes to an operation that is not raw": [
+     1,
+     0
+    ],
+    "output cleaned at once > names made equal in the bytes of an answer are one to its parser, the last": [
+     1,
+     0
+    ],
+    "no secret of any letters is left standing beside others and placeholders": [
      1,
      0
     ]
@@ -402024,7 +402268,7 @@
    }
   },
   "packages/server/test/connectors/oauth-changed-token.test.ts": {
-   "tests": 17,
+   "tests": 19,
    "skipped": 0,
    "names": {
     "a token refreshed while a read is under way > sends the read once more with the new token; one record, no token in it": [
@@ -402048,6 +402292,10 @@
      0
     ],
     "a token refreshed while a read is under way > neither token shows in an error that names both": [
+     1,
+     0
+    ],
+    "the tokens of a second try rename no declared output": [
      1,
      0
     ],
@@ -402092,6 +402340,10 @@
      0
     ],
     "the schedule itself: a refresh at the vendor during a read leaves the connection sound": [
+     1,
+     0
+    ],
+    "a second try cleans both tokens in escapes and what the caller named, in every place": [
      1,
      0
     ]
@@ -403362,7 +403614,7 @@
    }
   },
   "packages/server/test/connectors/oauth-refusals.test.ts": {
-   "tests": 44,
+   "tests": 47,
    "skipped": 0,
    "names": {
     "a refusal that is a fault of ours > 401 invalid_client: the connection stays, and works again without a sign-in": [
@@ -403538,6 +403790,18 @@
      0
     ],
     "the scopes of a refresh answer > long ones cost only scopes, never the new tokens": [
+     1,
+     0
+    ],
+    "a refusal that is a fault of ours > a google_sheets connection works again after the secret is put right, with no new sign-in": [
+     1,
+     0
+    ],
+    "a refusal that is a fault of ours > a google_contacts connection works again after the secret is put right, with no new sign-in": [
+     1,
+     0
+    ],
+    "a refusal that is a fault of ours > a microsoft_contacts connection works again after the secret is put right, with no new sign-in": [
      1,
      0
     ]
@@ -404262,7 +404526,7 @@
    }
   },
   "packages/server/test/connectors/operation-sources.test.ts": {
-   "tests": 22,
+   "tests": 25,
    "skipped": 0,
    "names": {
     "a caller that is not listed > P01: invalid_input, with nothing sent and no call record": [
@@ -404302,6 +404566,18 @@
      0
     ],
     "the built-in connectors > P03: the connection test of jobber stays open too": [
+     1,
+     0
+    ],
+    "the built-in connectors > P03: every operation of google_sheets names its callers, its test only test": [
+     1,
+     0
+    ],
+    "the built-in connectors > P03: every operation of google_contacts names its callers, its test only test": [
+     1,
+     0
+    ],
+    "the built-in connectors > P03: every operation of microsoft_contacts names its callers, its test only test": [
      1,
      0
     ],
@@ -430657,8 +430933,3010 @@
     ]
    }
   },
+  "packages/server/test/intake/sources/google-connectors.test.ts": {
+   "tests": 64,
+   "skipped": 0,
+   "names": {
+    "tokens > a page token with every sign arrives as one parameter, unchanged, over two pages": [
+     1,
+     0
+    ],
+    "tokens > a sync token too, with a page token beside it, over two pages": [
+     1,
+     0
+    ],
+    "tokens > and the page token of the groups": [
+     1,
+     0
+    ],
+    "tokens > every printable ASCII character but the space and the braces, both ways": [
+     1,
+     0
+    ],
+    "tokens > refuses braces, a space, control characters, non-ASCII and 16,385 characters: no request": [
+     1,
+     0
+    ],
+    "tokens > and the same in an answer is bad_answer": [
+     1,
+     0
+    ],
+    "removal > google_contacts: ends that connection only, and Google hears nothing": [
+     1,
+     0
+    ],
+    "removal > google_sheets: ends that connection only, and Google hears nothing": [
+     1,
+     0
+    ],
+    "who can call > the connections were signed in by the administrator, and the runs are the seller’s": [
+     1,
+     0
+    ],
+    "who can call > a workflow step calling import_page on a colleague’s sign-in is refused, and nothing is asked": [
+     1,
+     0
+    ],
+    "who can call > the step groups (google_contacts, import_groups) is refused too": [
+     1,
+     0
+    ],
+    "who can call > the step account (google_contacts, import_account) is refused too": [
+     1,
+     0
+    ],
+    "who can call > the step count (google_contacts, import_count) is refused too": [
+     1,
+     0
+    ],
+    "who can call > the step spreadsheet (google_sheets, import_spreadsheet) is refused too": [
+     1,
+     0
+    ],
+    "who can call > no caller but the listed one: google_contacts import_page": [
+     1,
+     0
+    ],
+    "who can call > no caller but the listed one: google_contacts import_groups": [
+     1,
+     0
+    ],
+    "who can call > no caller but the listed one: google_contacts import_account": [
+     1,
+     0
+    ],
+    "who can call > no caller but the listed one: google_contacts import_count": [
+     1,
+     0
+    ],
+    "who can call > no caller but the listed one: google_contacts check_access": [
+     1,
+     0
+    ],
+    "who can call > no caller but the listed one: google_sheets import_spreadsheet": [
+     1,
+     0
+    ],
+    "who can call > no caller but the listed one: google_sheets import_heads": [
+     1,
+     0
+    ],
+    "who can call > no caller but the listed one: google_sheets import_page": [
+     1,
+     0
+    ],
+    "who can call > no caller but the listed one: google_sheets check_access": [
+     1,
+     0
+    ],
+    "who can call > another builder reads the id of a colleague’s spreadsheet in the list of calls": [
+     1,
+     0
+    ],
+    "who can call > a step cannot read cells of a sheet: headsText": [
+     1,
+     0
+    ],
+    "who can call > a step cannot read cells of a sheet: pageText": [
+     1,
+     0
+    ],
+    "who can call > a data source is refused: google_contacts import_page": [
+     1,
+     0
+    ],
+    "who can call > a data source is refused: google_contacts import_groups": [
+     1,
+     0
+    ],
+    "who can call > a data source is refused: google_contacts import_account": [
+     1,
+     0
+    ],
+    "who can call > a data source is refused: google_contacts import_count": [
+     1,
+     0
+    ],
+    "who can call > a data source is refused: google_contacts check_access": [
+     1,
+     0
+    ],
+    "who can call > a data source is refused: google_sheets import_spreadsheet": [
+     1,
+     0
+    ],
+    "who can call > a data source is refused: google_sheets import_heads": [
+     1,
+     0
+    ],
+    "who can call > a data source is refused: google_sheets import_page": [
+     1,
+     0
+    ],
+    "who can call > a data source is refused: google_sheets check_access": [
+     1,
+     0
+    ],
+    "who can call > a scheduled import is refused: google_contacts import_page": [
+     1,
+     0
+    ],
+    "who can call > a scheduled import is refused: google_contacts import_groups": [
+     1,
+     0
+    ],
+    "who can call > a scheduled import is refused: google_contacts import_account": [
+     1,
+     0
+    ],
+    "who can call > a scheduled import is refused: google_contacts import_count": [
+     1,
+     0
+    ],
+    "who can call > a scheduled import is refused: google_contacts check_access": [
+     1,
+     0
+    ],
+    "who can call > a scheduled import is refused: google_sheets import_spreadsheet": [
+     1,
+     0
+    ],
+    "who can call > a scheduled import is refused: google_sheets import_heads": [
+     1,
+     0
+    ],
+    "who can call > a scheduled import is refused: google_sheets import_page": [
+     1,
+     0
+    ],
+    "who can call > a scheduled import is refused: google_sheets check_access": [
+     1,
+     0
+    ],
+    "who can call > the test of a connection asks its one constant question and gives a status only": [
+     1,
+     0
+    ],
+    "fresh answers > google_contacts import_page: an answer that was changed changes no other": [
+     1,
+     0
+    ],
+    "fresh answers > google_contacts import_groups: an answer that was changed changes no other": [
+     1,
+     0
+    ],
+    "fresh answers > google_contacts import_account: an answer that was changed changes no other": [
+     1,
+     0
+    ],
+    "fresh answers > google_contacts import_count: an answer that was changed changes no other": [
+     1,
+     0
+    ],
+    "fresh answers > google_contacts check_access: an answer that was changed changes no other": [
+     1,
+     0
+    ],
+    "fresh answers > google_sheets import_spreadsheet: an answer that was changed changes no other": [
+     1,
+     0
+    ],
+    "fresh answers > google_sheets import_heads: an answer that was changed changes no other": [
+     1,
+     0
+    ],
+    "fresh answers > google_sheets import_page: an answer that was changed changes no other": [
+     1,
+     0
+    ],
+    "fresh answers > google_sheets check_access: an answer that was changed changes no other": [
+     1,
+     0
+    ],
+    "fresh answers > the lists of two empty pages are two lists": [
+     1,
+     0
+    ],
+    "fresh answers > google_contacts import_page: two requests share no object either": [
+     1,
+     0
+    ],
+    "fresh answers > google_contacts import_groups: two requests share no object either": [
+     1,
+     0
+    ],
+    "fresh answers > google_contacts import_account: two requests share no object either": [
+     1,
+     0
+    ],
+    "fresh answers > google_contacts import_count: two requests share no object either": [
+     1,
+     0
+    ],
+    "fresh answers > google_contacts check_access: two requests share no object either": [
+     1,
+     0
+    ],
+    "fresh answers > google_sheets import_spreadsheet: two requests share no object either": [
+     1,
+     0
+    ],
+    "fresh answers > google_sheets import_heads: two requests share no object either": [
+     1,
+     0
+    ],
+    "fresh answers > google_sheets import_page: two requests share no object either": [
+     1,
+     0
+    ],
+    "fresh answers > google_sheets check_access: two requests share no object either": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/sources/google-contacts-connector.test.ts": {
+   "tests": 44,
+   "skipped": 0,
+   "names": {
+    "registered > with three fixed hosts, no settings or secrets, and the five operations that read": [
+     1,
+     0
+    ],
+    "registered > signs in with Google for the one scope that reads the address book": [
+     1,
+     0
+    ],
+    "registered > the constants are those of the fake": [
+     1,
+     0
+    ],
+    "registered > without intake.google_contacts nothing is called": [
+     1,
+     0
+    ],
+    "registered > without connectors.oauth nothing is called": [
+     1,
+     0
+    ],
+    "import_page > reads everybody page by page; only the last page has the mark": [
+     1,
+     0
+    ],
+    "import_page > a read of changes sends the mark with every page": [
+     1,
+     0
+    ],
+    "import_page > a page token with another size is Google 400, and so is an expired mark": [
+     1,
+     0
+    ],
+    "import_page > gives the objects as they come; a missing list is no rows, an empty token none": [
+     1,
+     0
+    ],
+    "import_page > an address that fits the pattern is only ever the value of a parameter": [
+     1,
+     0
+    ],
+    "import_page > another shape, or a token that is no token, is bad_answer": [
+     1,
+     0
+    ],
+    "import_groups > asks for the groups, page by page": [
+     1,
+     0
+    ],
+    "import_groups > a missing list is no rows; other shapes and tokens are bad_answer": [
+     1,
+     0
+    ],
+    "import_account > asks who signed in": [
+     1,
+     0
+    ],
+    "import_account > takes the primary name, else the first, else none": [
+     1,
+     0
+    ],
+    "import_count > asks for one person and gives the number of all": [
+     1,
+     0
+    ],
+    "import_count > a missing number is 0; anything else than a whole number is bad_answer": [
+     1,
+     0
+    ],
+    "check_access > asks what the count asks, and gives nothing": [
+     1,
+     0
+    ],
+    "answers that cannot be read (V2) > import_page never throws: bad_answer": [
+     1,
+     0
+    ],
+    "answers that cannot be read (V2) > import_groups never throws: bad_answer": [
+     1,
+     0
+    ],
+    "answers that cannot be read (V2) > import_account never throws: bad_answer": [
+     1,
+     0
+    ],
+    "answers that cannot be read (V2) > import_count never throws: bad_answer": [
+     1,
+     0
+    ],
+    "answers that cannot be read (V2) > check_access never throws: bad_answer": [
+     1,
+     0
+    ],
+    "answers that cannot be read (V2) > import_page: an empty 204 or 304": [
+     1,
+     0
+    ],
+    "answers that cannot be read (V2) > import_groups: an empty 204 or 304": [
+     1,
+     0
+    ],
+    "answers that cannot be read (V2) > import_account: an empty 204 or 304": [
+     1,
+     0
+    ],
+    "answers that cannot be read (V2) > import_count: an empty 204 or 304": [
+     1,
+     0
+    ],
+    "answers that cannot be read (V2) > check_access: an empty 204 or 304": [
+     1,
+     0
+    ],
+    "refuses > every bad input with ConnectorInputError, naming the input and not its value": [
+     1,
+     0
+    ],
+    "refuses > each of them before anything is sent: invalid_input, no request, no call record": [
+     1,
+     0
+    ],
+    "refuses > not what is good: null as left out, and every edge of a limit": [
+     1,
+     0
+    ],
+    "errors > 400 is refused to a source, with its status": [
+     1,
+     0
+    ],
+    "errors > 401 is signed_out to a source, with its status": [
+     1,
+     0
+    ],
+    "errors > 403 is not_allowed to a source, with its status": [
+     1,
+     0
+    ],
+    "errors > 404 is not_found to a source, with its status": [
+     1,
+     0
+    ],
+    "errors > 410 is refused to a source, with its status": [
+     1,
+     0
+    ],
+    "errors > 429 is rate_limited to a source, with its status": [
+     1,
+     0
+    ],
+    "errors > 500 is unavailable to a source, with its status": [
+     1,
+     0
+    ],
+    "errors > 503 is unavailable to a source, with its status": [
+     1,
+     0
+    ],
+    "errors > no answer in time is unavailable, more than 4 MiB too_large, no JSON bad_answer": [
+     1,
+     0
+    ],
+    "secrets > no token is in an output, code, call record or audit row, also when Google echoes it": [
+     1,
+     0
+    ],
+    "secrets > what is handed to the gate holds the placeholder, in one header and nowhere else": [
+     1,
+     0
+    ],
+    "no request but GET > every operation, from every sample input: a GET to one path, within the limits": [
+     1,
+     0
+    ],
+    "no request but GET > Google receives nothing else": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/sources/google-contacts-fake.test.ts": {
+   "tests": 37,
+   "skipped": 0,
+   "names": {
+    "answers > takes only a known token": [
+     1,
+     0
+    ],
+    "answers > refuses every query but the connector’s own": [
+     1,
+     0
+    ],
+    "answers > gives a next page token on all but the last page, a sync token only there": [
+     1,
+     0
+    ],
+    "answers > takes a page token only with the query it was given for": [
+     1,
+     0
+    ],
+    "answers > takes a sync token only with the page size of its read": [
+     1,
+     0
+    ],
+    "answers > answers a sync token it takes no longer with the reason": [
+     1,
+     0
+    ],
+    "answers > writes the rows as the first list of objects of an answer": [
+     1,
+     0
+    ],
+    "answers > leaves out 0 and false": [
+     1,
+     0
+    ],
+    "people > has 1,620 people with a contact source and one without, in the order of change": [
+     1,
+     0
+    ],
+    "people > names what a complete read gives, with a cell in every column": [
+     1,
+     0
+    ],
+    "people > has exactly one name for the first person of every page": [
+     1,
+     0
+    ],
+    "people > 1: has everything filled": [
+     1,
+     0
+    ],
+    "people > 2 and 3: flags the main mail and phone, or none": [
+     1,
+     0
+    ],
+    "people > 4 to 7: has the partial and the impossible birthdays": [
+     1,
+     0
+    ],
+    "people > 8 to 11: has people with little": [
+     1,
+     0
+    ],
+    "people > 12 and 13: has a long note and a repeated key": [
+     1,
+     0
+    ],
+    "people > 14 to 16: has the memberships": [
+     1,
+     0
+    ],
+    "people > 17 to 19: has a profile source first and two equal times": [
+     1,
+     0
+    ],
+    "people > answers people/me and the sample inputs": [
+     1,
+     0
+    ],
+    "groups > has five groups, one without members and without a time": [
+     1,
+     0
+    ],
+    "groups > writes the rows as the groups are answered": [
+     1,
+     0
+    ],
+    "groups > is read by cursor in pages": [
+     1,
+     0
+    ],
+    "world > change: a sync answer holds the three rows and the two deletions": [
+     1,
+     0
+    ],
+    "world > change: a full read after it has the new data and no deletion": [
+     1,
+     0
+    ],
+    "world > change: a sync in pages takes the sync token with each page": [
+     1,
+     0
+    ],
+    "world > expireMarks and expireCursors end every token given before": [
+     1,
+     0
+    ],
+    "world > strangeTokens writes every sign into both tokens and takes only that form back": [
+     1,
+     0
+    ],
+    "world > deleteRow removes a person without moving the pages, and tells a sync": [
+     1,
+     0
+    ],
+    "world > addField does nothing, and both objects say why": [
+     1,
+     0
+    ],
+    "world > addGroup and addCustomKey reach everyone from place 201 on, between two pages": [
+     1,
+     0
+    ],
+    "edit > next is written into nextPageToken": [
+     1,
+     0
+    ],
+    "edit > noRows empties the list": [
+     1,
+     0
+    ],
+    "edit > row shows a person as id and first name, and writes both back": [
+     1,
+     0
+    ],
+    "edit > row writes back an id that is gone as gone, and null as null": [
+     1,
+     0
+    ],
+    "edit > row shows a group as itself, and leaves an account alone": [
+     1,
+     0
+    ],
+    "edit > has the names of free text and of ids": [
+     1,
+     0
+    ],
+    "asked > is the page size of a page of people or groups, else null": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/sources/google-contacts.test.ts": {
+   "tests": 75,
+   "skipped": 0,
+   "names": {
+    "source cases: google_contacts > [complete] every row of every object arrives once, with its own cells and time": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [stop-every-page] a read stopped after every page gives each row once, and nothing is asked after the last page": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [save-throws] a page that could not be saved is read again, whole, and none is lost": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [same-columns] all pages of a read have the saved columns, also when a field is added meanwhile": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [changes] a read since a time gives the changed rows, or all rows where the vendor cannot filter": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [mark] the end of a read gives a mark, and a read from it gives only the changes": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [expired-mark] a mark the vendor no longer takes is cursor_expired": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [deleted] ids the vendor names as gone are in `deleted` and not among the rows": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [lists-complete] objects, fields, pipelines, users and files are complete over all their pages": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [three-pages] the largest object gives at least three pages (V9)": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [row-deleted] a list read by offset notices that a row before the cursor is gone (V9)": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [account] the source says which account at the vendor it reads (V6)": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [notices] what is left out is counted, by codes and keys only (V8)": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [bad-text] U+0000 and broken surrogates are cleaned from cells and ids, an empty id is refused (V3)": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [only-reading] the vendor receives only GET requests and allowed constant POSTs, on known paths": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [only-reading-operations] every import_* operation builds only such requests": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [policies] every operation states its timeout and the answer size, no redirect and no host": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [secrets] no planted secret is in pages, lists, codes, call records or audit rows": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [http-401] a 401 stops with signed_out, on the first page and in the middle of a read": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [http-403] a 403 stops with not_allowed": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [http-404] a 404 stops with not_found": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [http-429] a 429 waits and goes on; after an hour it is quota_spent, after a day it stops": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [http-500] a 500 is unavailable, waits and goes on; the source sees the status (V1)": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [hang] an answer that never comes is unavailable, and the read goes on": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [too-large] an answer over 4 MiB is asked again with fewer rows, and at one row it is too_large": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [cut-off] a transfer cut short is unavailable and goes on; half a JSON text is bad_answer": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [not-json] an answer that is not JSON is bad_answer": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [deep-nesting] an answer nested 10,000 levels deep is bad_answer (V2)": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [empty-body] an empty 204 or 304 is no rows, an empty 200 is bad_answer (V2)": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [repeated-cursor] a vendor that repeats its cursor ends the read with bad_answer": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [expired-cursor] a cursor the vendor no longer takes is cursor_expired": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [switched-off] a connection disabled or removed between two pages is connection_off (V5)": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [never-ending] new cursors without rows are followed, counted, and end with bad_answer": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [hostile-cursor] a hostile cursor is refused and forms no request of its own": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [hostile-object] a hostile object key is refused and forms no request of its own": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [hostile-param] a hostile parameter stays a value and forms no request of its own": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [hostile-id] a hostile id in an answer forms no request of its own": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [foreign-next] a next address on another host is never called and never ends the read quietly": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [too-many-rows] an answer with more rows than a page may hold is bad_answer, never some of its rows": [
+     1,
+     0
+    ],
+    "source cases: google_contacts > [row-without-id] a row without an id is bad_answer, never left out quietly": [
+     1,
+     0
+    ],
+    "registered > as an address book with its pace and the four operations": [
+     1,
+     0
+    ],
+    "registered > names the account, and leaves it unnamed after a 403 only": [
+     1,
+     0
+    ],
+    "registered > lists two objects with one count": [
+     1,
+     0
+    ],
+    "registered > asks nothing for another object or for a cursor of a list": [
+     1,
+     0
+    ],
+    "columns > are fixed, with their types, and the memberships have the saved groups as options": [
+     1,
+     0
+    ],
+    "columns > hold each person of the fake as written by hand, every other cell empty": [
+     1,
+     0
+    ],
+    "main entry > is the primary one, else the source primary one, else the first with a value": [
+     1,
+     0
+    ],
+    "main entry > of the names is the first that fills a column, whichever column it is": [
+     1,
+     0
+    ],
+    "main entry > takes the id from the first entry of the address book, whatever stands before it": [
+     1,
+     0
+    ],
+    "main entry > refuses an entry of the address book without an id": [
+     1,
+     0
+    ],
+    "birthdays > are a date when whole and real, and text otherwise": [
+     1,
+     0
+    ],
+    "birthdays > write the date of an event the same way, or leave it out": [
+     1,
+     0
+    ],
+    "groups > are rows, the system ones too, and their list of fields asks nothing": [
+     1,
+     0
+    ],
+    "groups > say when there are more than one answer of options": [
+     1,
+     0
+    ],
+    "groups > refuse a group without a resource name, in the options and in the rows": [
+     1,
+     0
+    ],
+    "changes > reads from the mark, with a changed resource name and both ways of deletion": [
+     1,
+     0
+    ],
+    "changes > works with tokens that hold dots, quotes and the signs of an address": [
+     1,
+     0
+    ],
+    "changes > counts a deleted person once, lets a row of one page win and counts one without an id": [
+     1,
+     0
+    ],
+    "changes > refuses a mark of another version or form without a request": [
+     1,
+     0
+    ],
+    "changes > takes a 400 or 410 to a call with a token as an expired one, else as it is": [
+     1,
+     0
+    ],
+    "changes > sends the sync token with every page of a sync": [
+     1,
+     0
+    ],
+    "sizes > reads the changes after a full read that was lowered to 100": [
+     1,
+     0
+    ],
+    "sizes > keeps the size of the first call, and a lower one in the middle starts anew": [
+     1,
+     0
+    ],
+    "sizes > ends as expired when the runner lowers the size in the middle of a read": [
+     1,
+     0
+    ],
+    "sizes > ends when the caller starts anew with the lowered size, not with the one of the pace": [
+     1,
+     0
+    ],
+    "sizes > keeps the size of the first call in the cursor and the mark when a smaller one is taken": [
+     1,
+     0
+    ],
+    "sizes > takes no cursor that was not written here": [
+     1,
+     0
+    ],
+    "columns stay > after a new group and a new custom key, and lose nothing": [
+     1,
+     0
+    ],
+    "hostile answers > sends a next and a sync that are addresses as values only": [
+     1,
+     0
+    ],
+    "hostile answers > takes an empty 204 as no rows at first and as bad later": [
+     1,
+     0
+    ],
+    "hostile answers > takes an empty 304 as no rows at first and as bad later": [
+     1,
+     0
+    ],
+    "hostile answers > takes an answer with nothing in it after a page token as bad, never as the end": [
+     1,
+     0
+    ],
+    "hostile answers > takes a last page with only a sync token, a next page or a deletion as it is": [
+     1,
+     0
+    ],
+    "hostile answers > refuses answers of another shape, and too many rows before it looks at one": [
+     1,
+     0
+    ],
+    "hostile answers > keeps a text of the vendor as text": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/sources/google-harden.test.ts": {
+   "tests": 126,
+   "skipped": 0,
+   "names": {
+    "H1: links > a port is no link": [
+     1,
+     0
+    ],
+    "H1: links > a user name and password is no link": [
+     1,
+     0
+    ],
+    "H1: links > a host that ends with a dot is no link": [
+     1,
+     0
+    ],
+    "H1: links > a backslash for a slash is no link": [
+     1,
+     0
+    ],
+    "H1: links > no host is no link": [
+     1,
+     0
+    ],
+    "H1: links > another host behind two slashes is no link": [
+     1,
+     0
+    ],
+    "H1: links > dots in the path is no link": [
+     1,
+     0
+    ],
+    "H1: links > dots for the id is no link": [
+     1,
+     0
+    ],
+    "H1: links > an encoded slash is no link": [
+     1,
+     0
+    ],
+    "H1: links > an encoded slash in the id is no link": [
+     1,
+     0
+    ],
+    "H1: links > a letter of another script in the host is no link": [
+     1,
+     0
+    ],
+    "H1: links > letters of another script in the id is no link": [
+     1,
+     0
+    ],
+    "H1: links > full-width letters is no link": [
+     1,
+     0
+    ],
+    "H1: links > a zero-width space in the id is no link": [
+     1,
+     0
+    ],
+    "H1: links > a line break in the id is no link": [
+     1,
+     0
+    ],
+    "H1: links > a parameter in the id is no link": [
+     1,
+     0
+    ],
+    "H1: links > a second link behind it is no link": [
+     1,
+     0
+    ],
+    "H1: links > a secret for the id is no link": [
+     1,
+     0
+    ],
+    "H1: links > 100,000 characters is no link": [
+     1,
+     0
+    ],
+    "H1: links > whatever is changed in a link, an id of the known form comes out, or nothing": [
+     1,
+     0
+    ],
+    "H1: links > a list that is no list, or has more than 20 links, asks nothing": [
+     1,
+     0
+    ],
+    "H2: tab names > stay one quoted name in one range, and the rows are those of that tab": [
+     1,
+     0
+    ],
+    "H2: tab names > a line break, a broken character or 1,001 characters: said, and never asked for": [
+     1,
+     0
+    ],
+    "H2: tab names > two alike but for case are two tabs, and one that Google mixes up is no rows of the other": [
+     1,
+     0
+    ],
+    "H2: tab names > two tabs with one id are bad_answer: the rows of one would stand under the name of both": [
+     1,
+     0
+    ],
+    "H3: cursors and marks > of one tab is not taken for another, nor for the same tab of a copy": [
+     1,
+     0
+    ],
+    "H3: cursors and marks > changed by hand is expired, or reads rows of the same tab only": [
+     1,
+     0
+    ],
+    "H3: cursors and marks > valid JSON of another source or of no source is expired, without a request": [
+     1,
+     0
+    ],
+    "H3: cursors and marks > of contacts hold Google’s token and a size, whatever the texts of the people are": [
+     1,
+     0
+    ],
+    "H4: answers of the wrong kind > sheets: every member of every answer is read right, or is a code, and nothing throws": [
+     1,
+     0
+    ],
+    "H4: answers of the wrong kind > sheets: a number of rows that is missing or below those asked for never ends a read": [
+     1,
+     0
+    ],
+    "H4: answers of the wrong kind > sheets: a spreadsheet without a tab is bad_answer, not a link that gives nothing": [
+     1,
+     0
+    ],
+    "H4: answers of the wrong kind > contacts: every member of every answer too": [
+     1,
+     0
+    ],
+    "H4: answers of the wrong kind > contacts: a `deleted` that is no yes or no is bad_answer, not a person without anything": [
+     1,
+     0
+    ],
+    "H4: answers of the wrong kind > contacts: a name of a group that is no text is bad_answer, not a label left out": [
+     1,
+     0
+    ],
+    "H4: answers of the wrong kind > an empty 204 in the middle of any list is bad_answer, never its end": [
+     1,
+     0
+    ],
+    "H4: answers of the wrong kind > an empty 304 in the middle of any list is bad_answer, never its end": [
+     1,
+     0
+    ],
+    "H4: answers of the wrong kind > a million empty rows, cells, tabs or people in 4 MiB are a code or no rows, soon": [
+     1,
+     0
+    ],
+    "H4: answers of the wrong kind > a million empty rows through the gate and its cleaning are a code too": [
+     1,
+     0
+    ],
+    "H5: a sheet that does not stay > one that changes at every page ends as cursor_expired": [
+     1,
+     0
+    ],
+    "H5: a sheet that does not stay > 10,000,000 rows without content are read to the end, or end after the pages without rows": [
+     1,
+     0
+    ],
+    "H5: a sheet that does not stay > a number of rows that grows for ever ends at the rows of the first page": [
+     1,
+     0
+    ],
+    "H5: a sheet that does not stay > 429 in the middle of the objects or fields: the same cursor works later": [
+     1,
+     0
+    ],
+    "H5: a sheet that does not stay > a header that moves up among the rows a search has passed is cursor_expired, not another row": [
+     1,
+     0
+    ],
+    "H6: slow patterns > no expression of the two sources or of the connector takes 50 ms on 100,000 characters": [
+     1,
+     0
+    ],
+    "H6: slow patterns > no currency is looked for in over 1,000 characters, and that is said": [
+     1,
+     0
+    ],
+    "H6: slow patterns > the leading zeros of a number are kept, however long its shown form is": [
+     1,
+     0
+    ],
+    "H6: slow patterns > 1,000 rows of 500 columns take a time that grows with the cells, not with their square": [
+     1,
+     0
+    ],
+    "H7: row numbers and ids > sheets: every row number once and in order, at any size, with blank rows between": [
+     1,
+     0
+    ],
+    "H7: row numbers and ids > contacts: an id twice on one page is one row, the later one, and the other is counted": [
+     1,
+     0
+    ],
+    "H7: row numbers and ids > contacts: the id of a deleted person by its resource name: small, huge and none": [
+     1,
+     0
+    ],
+    "H7: row numbers and ids > contacts: 6,100 pages in a row that hold only deletions are read to the end": [
+     1,
+     0
+    ],
+    "H8: dates > day 60 is no 29 February 1900": [
+     1,
+     0
+    ],
+    "H8: dates > day 61": [
+     1,
+     0
+    ],
+    "H8: dates > the hour Stockholm skips": [
+     1,
+     0
+    ],
+    "H8: dates > the hour it has twice: the first": [
+     1,
+     0
+    ],
+    "H8: dates > 23:59:59.7 of a time": [
+     1,
+     0
+    ],
+    "H8: dates > 23:59:59.7 of a date and time": [
+     1,
+     0
+    ],
+    "H8: dates > 23:59:59.7 of a date": [
+     1,
+     0
+    ],
+    "H8: dates > a year before 1": [
+     1,
+     0
+    ],
+    "H8: dates > a year after 9999": [
+     1,
+     0
+    ],
+    "H8: dates > a number no calendar has": [
+     1,
+     0
+    ],
+    "H8: dates > minus zero": [
+     1,
+     0
+    ],
+    "H8: dates > a duration of 25 hours": [
+     1,
+     0
+    ],
+    "H8: dates > the zone GMT+14:00": [
+     1,
+     0
+    ],
+    "H8: dates > the zone GMT-12:00": [
+     1,
+     0
+    ],
+    "H8: dates > the zone Etc/GMT+7": [
+     1,
+     0
+    ],
+    "H8: dates > the zone Asia/Kathmandu": [
+     1,
+     0
+    ],
+    "H8: dates > the unknown zone \"Mars/Olympus\" is said, and the time stays as the sheet has it": [
+     1,
+     0
+    ],
+    "H8: dates > the unknown zone \"\" is said, and the time stays as the sheet has it": [
+     1,
+     0
+    ],
+    "H8: dates > the unknown zone \"GMT+24:00\" is said, and the time stays as the sheet has it": [
+     1,
+     0
+    ],
+    "H8: dates > the unknown zone \"__proto__\" is said, and the time stays as the sheet has it": [
+     1,
+     0
+    ],
+    "H8: dates > the unknown zone \"constructor\" is said, and the time stays as the sheet has it": [
+     1,
+     0
+    ],
+    "H8: dates > the unknown zone \"{{secret:oauthAccessToken}}\" is said, and the time stays as the sheet has it": [
+     1,
+     0
+    ],
+    "H8: dates > no serial number and zone gives a text that is no date of the years 1 to 9999": [
+     1,
+     0
+    ],
+    "H9: secrets and shared answers > the scope is one for each entry and reads only, and an import has only its import_* calls": [
+     1,
+     0
+    ],
+    "H9: secrets and shared answers > a Google that writes the token into names, cells, page tokens and errors gets it nowhere: sheets": [
+     1,
+     0
+    ],
+    "H9: secrets and shared answers > a Google that writes the token into names, cells, page tokens and errors gets it nowhere: contacts": [
+     1,
+     0
+    ],
+    "H9: secrets and shared answers > no two answers of a source share an object": [
+     1,
+     0
+    ],
+    "H10: nothing but a GET to its one host > whatever goes into an operation of google_sheets": [
+     1,
+     0
+    ],
+    "H10: nothing but a GET to its one host > whatever goes into an operation of google_contacts": [
+     1,
+     0
+    ],
+    "H10: nothing but a GET to its one host > an address in an answer is asked for nowhere": [
+     1,
+     0
+    ],
+    "H11: sizes > a cell of 100,000 characters is whole, a longer one is cut and counted": [
+     1,
+     0
+    ],
+    "H11: sizes > a page near 4 MiB goes through the gate and its cleaning": [
+     1,
+     0
+    ],
+    "H11: sizes > size 1 still moves on, one row at a time, also while the header is looked for": [
+     1,
+     0
+    ],
+    "H11: sizes > a header row that is too large alone ends the fields and the read as too_large": [
+     1,
+     0
+    ],
+    "H11: sizes > a contact with 500 of everything is one row": [
+     1,
+     0
+    ],
+    "H12: scopes granted in part > a scope that was not ticked is not_allowed for every question": [
+     1,
+     0
+    ],
+    "H12: scopes granted in part > an API that is switched off is not_allowed for every question": [
+     1,
+     0
+    ],
+    "H12: scopes granted in part > an administrator who blocks the app is not_allowed for every question": [
+     1,
+     0
+    ],
+    "H12: scopes granted in part > 403 on people/me alone leaves the account without a name and the rest as it is": [
+     1,
+     0
+    ],
+    "H12: scopes granted in part > a sign-in that ended is signed_out for every question": [
+     1,
+     0
+    ],
+    "H13: tenant and feature > with a feature off nothing is asked": [
+     1,
+     0
+    ],
+    "H13: tenant and feature > time zones nobody knows are not remembered for the whole process": [
+     1,
+     0
+    ],
+    "H13: tenant and feature > two connections read in turns give each their own, as each alone": [
+     1,
+     0
+    ],
+    "H14: what would look right and be wrong > a title of two cells taken as the header is said by the fields and the first page": [
+     1,
+     0
+    ],
+    "H14: what would look right and be wrong > a plain table says nothing about the header": [
+     1,
+     0
+    ],
+    "H14: what would look right and be wrong > a table with holes says nothing about the header": [
+     1,
+     0
+    ],
+    "H14: what would look right and be wrong > titles of one cell says nothing about the header": [
+     1,
+     0
+    ],
+    "H14: what would look right and be wrong > one column says nothing about the header": [
+     1,
+     0
+    ],
+    "H14: what would look right and be wrong > empty text beyond the header says nothing about the header": [
+     1,
+     0
+    ],
+    "H14: what would look right and be wrong > only the first page says it, and a fuller row further down than was asked does not": [
+     1,
+     0
+    ],
+    "H14: what would look right and be wrong > cells that change their meaning are counted for their column": [
+     1,
+     0
+    ],
+    "H14: what would look right and be wrong > 50 rows of one column in a grid of 2,000,000 take 80 calls, and one in its last row comes": [
+     1,
+     0
+    ],
+    "H14: what would look right and be wrong > a stretch that is not blank after all gives no more rows than a page, and none is lost": [
+     1,
+     0
+    ],
+    "H14: what would look right and be wrong > a stretch that is too large goes back to the plain size, and the size of the read stays": [
+     1,
+     0
+    ],
+    "H14: what would look right and be wrong > random sheets with long blank stretches read as they stand, at any size": [
+     1,
+     0
+    ],
+    "H14: what would look right and be wrong > a stretch in a cursor that was not written here is cursor_expired, without a request": [
+     1,
+     0
+    ],
+    "H15: a stretch that is too large or too late > too large over 64000 rows: 2,000,000 rows are read whole in 45 pages": [
+     1,
+     0
+    ],
+    "H15: a stretch that is too large or too late > too large over 8000 rows: 2,000,000 rows are read whole in 264 pages": [
+     1,
+     0
+    ],
+    "H15: a stretch that is too large or too late > too large over 1000 rows: 2,000,000 rows are read whole in 2003 pages": [
+     1,
+     0
+    ],
+    "H15: a stretch that is too large or too late > not answered in time by Google (503) over 64000 rows: 2,000,000 rows are read whole in 45 pages": [
+     1,
+     0
+    ],
+    "H15: a stretch that is too large or too late > not answered in time by Google (503) over 8000 rows: 2,000,000 rows are read whole in 264 pages": [
+     1,
+     0
+    ],
+    "H15: a stretch that is too large or too late > not answered in time by Google (503) over 1000 rows: 2,000,000 rows are read whole in 2003 pages": [
+     1,
+     0
+    ],
+    "H15: a stretch that is too large or too late > filled rows close behind a blank part make a stretch fail at most six times": [
+     1,
+     0
+    ],
+    "H15: a stretch that is too large or too late > through the gate, too large over 64000 rows: 300000 rows are read whole": [
+     1,
+     0
+    ],
+    "H15: a stretch that is too large or too late > through the gate, too large over 8000 rows: 100000 rows are read whole": [
+     1,
+     0
+    ],
+    "H15: a stretch that is too large or too late > through the gate, too large over 1000 rows: 40000 rows are read whole": [
+     1,
+     0
+    ],
+    "H15: a stretch that is too large or too late > through the gate, too late over 64000 rows: 300000 rows are read whole": [
+     1,
+     0
+    ],
+    "H15: a stretch that is too large or too late > through the gate, too late over 8000 rows: 100000 rows are read whole": [
+     1,
+     0
+    ],
+    "H15: a stretch that is too large or too late > through the gate, too late over 1000 rows: 40000 rows are read whole": [
+     1,
+     0
+    ],
+    "H15: a stretch that is too large or too late > when even one row is too large the read ends with too_large, never as done": [
+     1,
+     0
+    ],
+    "H15: a stretch that is too large or too late > when even one row is too late the read ends with unavailable, never as done": [
+     1,
+     0
+    ],
+    "built-in texts > every notice code in the two sources has a sentence in both languages": [
+     1,
+     0
+    ],
+    "built-in texts > the two objects of contacts have the same names in the server and for a screen": [
+     1,
+     0
+    ],
+    "built-in texts > what an import of a sheet cannot see is told beforehand": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/sources/google-sheets-cells.test.ts": {
+   "tests": 211,
+   "skipped": 0,
+   "names": {
+    "links > takes a bare id": [
+     1,
+     0
+    ],
+    "links > takes a bare id with spaces around": [
+     1,
+     0
+    ],
+    "links > takes https": [
+     1,
+     0
+    ],
+    "links > takes http": [
+     1,
+     0
+    ],
+    "links > takes no scheme": [
+     1,
+     0
+    ],
+    "links > takes the edit page with a tab": [
+     1,
+     0
+    ],
+    "links > takes a query": [
+     1,
+     0
+    ],
+    "links > takes a fragment": [
+     1,
+     0
+    ],
+    "links > takes a second account": [
+     1,
+     0
+    ],
+    "links > takes an id of 20 and of 128 characters": [
+     1,
+     0
+    ],
+    "links > refuses nothing": [
+     1,
+     0
+    ],
+    "links > refuses an id of 19 characters": [
+     1,
+     0
+    ],
+    "links > refuses an id of 129 characters": [
+     1,
+     0
+    ],
+    "links > refuses an id of 129 characters in a link": [
+     1,
+     0
+    ],
+    "links > refuses a published sheet": [
+     1,
+     0
+    ],
+    "links > refuses a Drive link": [
+     1,
+     0
+    ],
+    "links > refuses a Drive open link": [
+     1,
+     0
+    ],
+    "links > refuses a document": [
+     1,
+     0
+    ],
+    "links > refuses another host": [
+     1,
+     0
+    ],
+    "links > refuses a user name in the address": [
+     1,
+     0
+    ],
+    "links > refuses a user name before the host": [
+     1,
+     0
+    ],
+    "links > refuses a longer host": [
+     1,
+     0
+    ],
+    "links > refuses a look-alike host": [
+     1,
+     0
+    ],
+    "links > refuses a host that ends alike": [
+     1,
+     0
+    ],
+    "links > refuses the link in another": [
+     1,
+     0
+    ],
+    "links > refuses another scheme": [
+     1,
+     0
+    ],
+    "links > refuses text after the id": [
+     1,
+     0
+    ],
+    "links > never throws and is quick on long text": [
+     1,
+     0
+    ],
+    "header > finds the first row": [
+     1,
+     0
+    ],
+    "header > finds a row below a title": [
+     1,
+     0
+    ],
+    "header > finds a row with an error and a value": [
+     1,
+     0
+    ],
+    "header > finds false and 0": [
+     1,
+     0
+    ],
+    "header > finds the only column": [
+     1,
+     0
+    ],
+    "header > finds empty text is not filled": [
+     1,
+     0
+    ],
+    "header > finds no filled cell": [
+     1,
+     0
+    ],
+    "header > finds no rows": [
+     1,
+     0
+    ],
+    "header > counts the rows below that are fuller: a title of two cells": [
+     1,
+     0
+    ],
+    "header > counts the rows below that are fuller: rows as wide as the header": [
+     1,
+     0
+    ],
+    "header > counts the rows below that are fuller: empty text beyond the header": [
+     1,
+     0
+    ],
+    "header > counts the rows below that are fuller: an error beyond the header": [
+     1,
+     0
+    ],
+    "header > counts the rows below that are fuller: a header of one cell": [
+     1,
+     0
+    ],
+    "header > counts the rows below that are fuller: no rows": [
+     1,
+     0
+    ],
+    "header > reads the shown form": [
+     1,
+     0
+    ],
+    "header > reads text without a shown form": [
+     1,
+     0
+    ],
+    "header > reads a number without a shown form": [
+     1,
+     0
+    ],
+    "header > reads a boolean": [
+     1,
+     0
+    ],
+    "header > reads text to be cleaned": [
+     1,
+     0
+    ],
+    "header > reads an error": [
+     1,
+     0
+    ],
+    "header > reads nothing": [
+     1,
+     0
+    ],
+    "header > never throws": [
+     1,
+     0
+    ],
+    "fields > gives one field per column, a currency after money and the row number last": [
+     1,
+     0
+    ],
+    "fields > types booleans": [
+     1,
+     0
+    ],
+    "fields > types dates": [
+     1,
+     0
+    ],
+    "fields > types dates and times": [
+     1,
+     0
+    ],
+    "fields > types money": [
+     1,
+     0
+    ],
+    "fields > types numbers": [
+     1,
+     0
+    ],
+    "fields > types a date outside the years": [
+     1,
+     0
+    ],
+    "fields > types times of day": [
+     1,
+     0
+    ],
+    "fields > types e-mail addresses": [
+     1,
+     0
+    ],
+    "fields > types an e-mail address with a name": [
+     1,
+     0
+    ],
+    "fields > types an e-mail address as a link": [
+     1,
+     0
+    ],
+    "fields > types two e-mail addresses": [
+     1,
+     0
+    ],
+    "fields > types addresses": [
+     1,
+     0
+    ],
+    "fields > types text of 255 characters": [
+     1,
+     0
+    ],
+    "fields > types text of 256 characters": [
+     1,
+     0
+    ],
+    "fields > types a line break": [
+     1,
+     0
+    ],
+    "fields > types one long text among short ones": [
+     1,
+     0
+    ],
+    "fields > types long text and a number": [
+     1,
+     0
+    ],
+    "fields > types phone numbers": [
+     1,
+     0
+    ],
+    "fields > types a number that keeps its shown form": [
+     1,
+     0
+    ],
+    "fields > types a shown form among numbers": [
+     1,
+     0
+    ],
+    "fields > types a mix": [
+     1,
+     0
+    ],
+    "fields > types dates and numbers": [
+     1,
+     0
+    ],
+    "fields > types errors among numbers": [
+     1,
+     0
+    ],
+    "fields > types errors only": [
+     1,
+     0
+    ],
+    "fields > types no cell": [
+     1,
+     0
+    ],
+    "fields > leaves a repeated name to joinFields, which tells the two apart": [
+     1,
+     0
+    ],
+    "fields > takes the width from the header and the rows, not from empty cells": [
+     1,
+     0
+    ],
+    "fields > gives only the row number for an empty tab": [
+     1,
+     0
+    ],
+    "fields > keeps at most 500 fields and counts the columns left out": [
+     1,
+     0
+    ],
+    "fields > never parts a money column from its currency": [
+     1,
+     0
+    ],
+    "fields > never throws and types long text quickly": [
+     1,
+     0
+    ],
+    "cells > writes text": [
+     1,
+     0
+    ],
+    "cells > writes empty text": [
+     1,
+     0
+    ],
+    "cells > writes no cell": [
+     1,
+     0
+    ],
+    "cells > writes true": [
+     1,
+     0
+    ],
+    "cells > writes false": [
+     1,
+     0
+    ],
+    "cells > writes an error": [
+     1,
+     0
+    ],
+    "cells > writes a cell still loading": [
+     1,
+     0
+    ],
+    "cells > writes money": [
+     1,
+     0
+    ],
+    "cells > writes money of no clear currency": [
+     1,
+     0
+    ],
+    "cells > writes 25 %": [
+     1,
+     0
+    ],
+    "cells > writes 0 %": [
+     1,
+     0
+    ],
+    "cells > writes text in a percent column": [
+     1,
+     0
+    ],
+    "cells > writes a number": [
+     1,
+     0
+    ],
+    "cells > writes a small number": [
+     1,
+     0
+    ],
+    "cells > writes a time of day": [
+     1,
+     0
+    ],
+    "cells > writes midnight": [
+     1,
+     0
+    ],
+    "cells > writes 23:59:59.7 as a time of day": [
+     1,
+     0
+    ],
+    "cells > writes 36 hours": [
+     1,
+     0
+    ],
+    "cells > writes 24 hours": [
+     1,
+     0
+    ],
+    "cells > writes a negative time": [
+     1,
+     0
+    ],
+    "cells > writes text in a currency column": [
+     1,
+     0
+    ],
+    "cells > never throws": [
+     1,
+     0
+    ],
+    "dates and zones > reads a date": [
+     1,
+     0
+    ],
+    "dates and zones > reads day 0": [
+     1,
+     0
+    ],
+    "dates and zones > reads day 1": [
+     1,
+     0
+    ],
+    "dates and zones > reads day 60": [
+     1,
+     0
+    ],
+    "dates and zones > reads a negative day": [
+     1,
+     0
+    ],
+    "dates and zones > reads a hidden time": [
+     1,
+     0
+    ],
+    "dates and zones > reads 23:59:59.7": [
+     1,
+     0
+    ],
+    "dates and zones > reads the first day": [
+     1,
+     0
+    ],
+    "dates and zones > reads the last day": [
+     1,
+     0
+    ],
+    "dates and zones > reads the day before year 1": [
+     1,
+     0
+    ],
+    "dates and zones > reads the day after 9999": [
+     1,
+     0
+    ],
+    "dates and zones > reads a date and time in winter time": [
+     1,
+     0
+    ],
+    "dates and zones > reads a date and time in summer time": [
+     1,
+     0
+    ],
+    "dates and zones > reads a date and time in seconds": [
+     1,
+     0
+    ],
+    "dates and zones > reads a date and time in 23:59:59.7": [
+     1,
+     0
+    ],
+    "dates and zones > reads a date and time in a skipped hour": [
+     1,
+     0
+    ],
+    "dates and zones > reads a date and time in an hour that comes twice": [
+     1,
+     0
+    ],
+    "dates and zones > reads a date and time in a custom zone behind": [
+     1,
+     0
+    ],
+    "dates and zones > reads a date and time in a custom zone ahead": [
+     1,
+     0
+    ],
+    "dates and zones > reads a date and time in day 0": [
+     1,
+     0
+    ],
+    "dates and zones > reads a date and time in the first day": [
+     1,
+     0
+    ],
+    "dates and zones > reads a date and time in the last day": [
+     1,
+     0
+    ],
+    "dates and zones > says when the zone \"Mars/Olympus\" is not known": [
+     1,
+     0
+    ],
+    "dates and zones > says when the zone \"\" is not known": [
+     1,
+     0
+    ],
+    "dates and zones > says when the zone \"GMT+99:00\" is not known": [
+     1,
+     0
+    ],
+    "dates and zones > keeps the seconds where the offset of a zone has seconds": [
+     1,
+     0
+    ],
+    "dates and zones > is quick on a long zone": [
+     1,
+     0
+    ],
+    "dates and zones > keeps the number of a date and time before 0001-01-02": [
+     1,
+     0
+    ],
+    "dates and zones > keeps the number of a date and time after 9999-12-30": [
+     1,
+     0
+    ],
+    "dates and zones > keeps the number of a date and time after rounding": [
+     1,
+     0
+    ],
+    "dates and zones > keeps the number of a date and time far outside": [
+     1,
+     0
+    ],
+    "shown form > of a leading zero": [
+     1,
+     0
+    ],
+    "shown form > of a phone number": [
+     1,
+     0
+    ],
+    "shown form > of a postal code": [
+     1,
+     0
+    ],
+    "shown form > of no-break spaces": [
+     1,
+     0
+    ],
+    "shown form > of brackets, dots and slashes": [
+     1,
+     0
+    ],
+    "shown form > of a plus": [
+     1,
+     0
+    ],
+    "shown form > of a plus and 7 digits": [
+     1,
+     0
+    ],
+    "shown form > of a plus and 6 digits": [
+     1,
+     0
+    ],
+    "shown form > of two pluses": [
+     1,
+     0
+    ],
+    "shown form > of a postal code without a zero": [
+     1,
+     0
+    ],
+    "shown form > of a thousands dot": [
+     1,
+     0
+    ],
+    "shown form > of zero with decimals": [
+     1,
+     0
+    ],
+    "shown form > of a decimal": [
+     1,
+     0
+    ],
+    "shown form > of a negative number": [
+     1,
+     0
+    ],
+    "shown form > of a negative number with the minus of Swedish": [
+     1,
+     0
+    ],
+    "shown form > of a decimal point": [
+     1,
+     0
+    ],
+    "shown form > of a negative decimal": [
+     1,
+     0
+    ],
+    "shown form > of three decimals": [
+     1,
+     0
+    ],
+    "shown form > of a thousands dot behind one zero": [
+     1,
+     0
+    ],
+    "shown form > of a phone number with one dot": [
+     1,
+     0
+    ],
+    "shown form > of zero in five digits": [
+     1,
+     0
+    ],
+    "shown form > of a negative number without a zero": [
+     1,
+     0
+    ],
+    "shown form > of a small negative number": [
+     1,
+     0
+    ],
+    "shown form > of a decimal comma": [
+     1,
+     0
+    ],
+    "shown form > of thousands with commas": [
+     1,
+     0
+    ],
+    "shown form > of an exponent": [
+     1,
+     0
+    ],
+    "shown form > of a fraction": [
+     1,
+     0
+    ],
+    "shown form > of a zero the sheet does not show": [
+     1,
+     0
+    ],
+    "shown form > is not kept with a thousands comma, and the zeros are said": [
+     1,
+     0
+    ],
+    "shown form > is not kept with a thousands dot, and the zeros are said": [
+     1,
+     0
+    ],
+    "shown form > is not kept with a thousands dot and a minus, and the zeros are said": [
+     1,
+     0
+    ],
+    "shown form > is not kept with a decimal comma, and the zeros are said": [
+     1,
+     0
+    ],
+    "shown form > is not kept with letters, and the zeros are said": [
+     1,
+     0
+    ],
+    "shown form > is not kept with brackets for a minus, and the zeros are said": [
+     1,
+     0
+    ],
+    "shown form > is not kept with a rounded number, and the zeros are said": [
+     1,
+     0
+    ],
+    "shown form > is not kept with another value, and the zeros are said": [
+     1,
+     0
+    ],
+    "shown form > does not apply to a percentage or a duration": [
+     1,
+     0
+    ],
+    "shown form > is quick on long text": [
+     1,
+     0
+    ],
+    "currency > reads a code in the brackets": [
+     1,
+     0
+    ],
+    "currency > reads a code with a language": [
+     1,
+     0
+    ],
+    "currency > reads a code in quotes": [
+     1,
+     0
+    ],
+    "currency > reads a code in the shown form": [
+     1,
+     0
+    ],
+    "currency > reads a code before a shared sign": [
+     1,
+     0
+    ],
+    "currency > reads a euro": [
+     1,
+     0
+    ],
+    "currency > reads a euro in the brackets": [
+     1,
+     0
+    ],
+    "currency > reads a pound": [
+     1,
+     0
+    ],
+    "currency > reads a zloty": [
+     1,
+     0
+    ],
+    "currency > reads a rupee": [
+     1,
+     0
+    ],
+    "currency > reads a lira": [
+     1,
+     0
+    ],
+    "currency > reads a hryvnia": [
+     1,
+     0
+    ],
+    "currency > reads a shekel": [
+     1,
+     0
+    ],
+    "currency > reads a won": [
+     1,
+     0
+    ],
+    "currency > reads Swedish kronor": [
+     1,
+     0
+    ],
+    "currency > reads Norwegian kroner": [
+     1,
+     0
+    ],
+    "currency > reads Danish kroner": [
+     1,
+     0
+    ],
+    "currency > reads Danish kroner without a dot": [
+     1,
+     0
+    ],
+    "currency > reads Icelandic kronur": [
+     1,
+     0
+    ],
+    "currency > reads US dollars": [
+     1,
+     0
+    ],
+    "currency > reads yen": [
+     1,
+     0
+    ],
+    "currency > reads yuan": [
+     1,
+     0
+    ],
+    "currency > reads bare kronor": [
+     1,
+     0
+    ],
+    "currency > reads a bare dollar": [
+     1,
+     0
+    ],
+    "currency > reads a dollar of an unknown language": [
+     1,
+     0
+    ],
+    "currency > reads another dollar": [
+     1,
+     0
+    ],
+    "currency > reads a clear and an unclear shared sign": [
+     1,
+     0
+    ],
+    "currency > reads two shared signs": [
+     1,
+     0
+    ],
+    "currency > reads one shared sign twice": [
+     1,
+     0
+    ],
+    "currency > reads the pound of Egypt": [
+     1,
+     0
+    ],
+    "currency > reads a sign inside a word": [
+     1,
+     0
+    ],
+    "currency > reads two codes": [
+     1,
+     0
+    ],
+    "currency > reads one code in every place": [
+     1,
+     0
+    ],
+    "currency > reads two signs": [
+     1,
+     0
+    ],
+    "currency > reads no code that is known": [
+     1,
+     0
+    ],
+    "currency > reads a code inside a word": [
+     1,
+     0
+    ],
+    "currency > reads nothing": [
+     1,
+     0
+    ],
+    "currency > never throws and is quick on long text": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/sources/google-sheets-connector.test.ts": {
+   "tests": 61,
+   "skipped": 0,
+   "names": {
+    "registered > with three fixed hosts, no settings or secrets, and the four operations that read": [
+     1,
+     0
+    ],
+    "registered > signs in with Google for the one scope that reads sheets": [
+     1,
+     0
+    ],
+    "registered > both features of the track are off: known, granted to nobody": [
+     1,
+     0
+    ],
+    "registered > without intake.google_sheets nothing is called": [
+     1,
+     0
+    ],
+    "registered > without connectors.oauth nothing is called": [
+     1,
+     0
+    ],
+    "import_spreadsheet > asks for the name, the zone and the tabs, and gives them in order": [
+     1,
+     0
+    ],
+    "import_spreadsheet > what is left out is 0, false or empty; anything of another kind is bad_answer": [
+     1,
+     0
+    ],
+    "import_heads > asks for the first rows of several tabs, and says which have text": [
+     1,
+     0
+    ],
+    "import_heads > one text anywhere is enough; an empty text is none; other shapes are bad_answer": [
+     1,
+     0
+    ],
+    "import_page > asks for up to three blocks in order, and gives each with the row it starts at": [
+     1,
+     0
+    ],
+    "import_page > gives the value, the shown text and the format of a cell, and the kind of an error": [
+     1,
+     0
+    ],
+    "import_page > a range without anything is a block without rows": [
+     1,
+     0
+    ],
+    "import_page > the tab \"Data\" stays one name": [
+     1,
+     0
+    ],
+    "import_page > the tab \"A1\" stays one name": [
+     1,
+     0
+    ],
+    "import_page > the tab \"Q1!B2\" stays one name": [
+     1,
+     0
+    ],
+    "import_page > the tab \"it's\" stays one name": [
+     1,
+     0
+    ],
+    "import_page > the tab \"'\" stays one name": [
+     1,
+     0
+    ],
+    "import_page > the tab \"x'!A1:B2\" stays one name": [
+     1,
+     0
+    ],
+    "import_page > the tab \"två ord å\" stays one name": [
+     1,
+     0
+    ],
+    "import_page > the tab \"🎉 fest\" stays one name": [
+     1,
+     0
+    ],
+    "import_page > the tab \"a+b&fields=*#c%20\" stays one name": [
+     1,
+     0
+    ],
+    "import_page > the tab \"{{secret:x}}\" stays one name": [
+     1,
+     0
+    ],
+    "import_page > the tab \"{{secret:oauthAccessToken}}\" stays one name": [
+     1,
+     0
+    ],
+    "import_page > the tab \"🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉\" stays one name": [
+     1,
+     0
+    ],
+    "import_page > a tab with quotes in its name is found by it": [
+     1,
+     0
+    ],
+    "import_page > column 1 is A": [
+     1,
+     0
+    ],
+    "import_page > column 2 is B": [
+     1,
+     0
+    ],
+    "import_page > column 26 is Z": [
+     1,
+     0
+    ],
+    "import_page > column 27 is AA": [
+     1,
+     0
+    ],
+    "import_page > column 52 is AZ": [
+     1,
+     0
+    ],
+    "import_page > column 53 is BA": [
+     1,
+     0
+    ],
+    "import_page > column 500 is SF": [
+     1,
+     0
+    ],
+    "import_page > every column has a name of its own, counted without a zero": [
+     1,
+     0
+    ],
+    "import_page > what is left out is 0; each kind of error is known or `ERROR`": [
+     1,
+     0
+    ],
+    "import_page > anything of another kind is bad_answer, never a guess": [
+     1,
+     0
+    ],
+    "check_access > asks for a spreadsheet that does not exist, and its 404 is a test that worked": [
+     1,
+     0
+    ],
+    "answers that cannot be read (V2) > import_spreadsheet never throws: bad_answer": [
+     1,
+     0
+    ],
+    "answers that cannot be read (V2) > import_heads never throws: bad_answer": [
+     1,
+     0
+    ],
+    "answers that cannot be read (V2) > import_page never throws: bad_answer": [
+     1,
+     0
+    ],
+    "answers that cannot be read (V2) > check_access never throws: bad_answer": [
+     1,
+     0
+    ],
+    "answers that cannot be read (V2) > import_spreadsheet: an empty 204 or 304 says so, and is no empty list": [
+     1,
+     0
+    ],
+    "answers that cannot be read (V2) > import_heads: an empty 204 or 304 says so, and is no empty list": [
+     1,
+     0
+    ],
+    "answers that cannot be read (V2) > import_page: an empty 204 or 304 says so, and is no empty list": [
+     1,
+     0
+    ],
+    "answers that cannot be read (V2) > check_access: an empty 204 or 304 says so, and is no empty list": [
+     1,
+     0
+    ],
+    "refuses > every bad input with ConnectorInputError, naming the input and not its value": [
+     1,
+     0
+    ],
+    "refuses > each of them before anything is sent: invalid_input, no request, no call record": [
+     1,
+     0
+    ],
+    "refuses > not what is good: null as left out, and every edge of a limit": [
+     1,
+     0
+    ],
+    "errors > 400 is refused to a source, with its status": [
+     1,
+     0
+    ],
+    "errors > 401 is signed_out to a source, with its status": [
+     1,
+     0
+    ],
+    "errors > 403 is not_allowed to a source, with its status": [
+     1,
+     0
+    ],
+    "errors > 404 is not_found to a source, with its status": [
+     1,
+     0
+    ],
+    "errors > 429 is rate_limited to a source, with its status": [
+     1,
+     0
+    ],
+    "errors > 500 is unavailable to a source, with its status": [
+     1,
+     0
+    ],
+    "errors > 503 is unavailable to a source, with its status": [
+     1,
+     0
+    ],
+    "errors > an unknown id, no right, an Excel file and an unknown tab, as the vendor says them": [
+     1,
+     0
+    ],
+    "errors > no answer in time is unavailable, more than 4 MiB too_large, no JSON bad_answer": [
+     1,
+     0
+    ],
+    "secrets > no token is in an output, code, call record or audit row, also when Google echoes it": [
+     1,
+     0
+    ],
+    "secrets > what is handed to the gate holds the placeholder, in one header and nowhere else": [
+     1,
+     0
+    ],
+    "secrets > a name that looks like a placeholder is never filled in": [
+     1,
+     0
+    ],
+    "no request but GET > every operation, from every sample input: a GET to one path, within the limits": [
+     1,
+     0
+    ],
+    "no request but GET > Google receives nothing else": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/sources/google-sheets-fake.test.ts": {
+   "tests": 29,
+   "skipped": 0,
+   "names": {
+    "answers > takes only a known token": [
+     1,
+     0
+    ],
+    "answers > is strict about the query and keeps repeated names": [
+     1,
+     0
+    ],
+    "answers > refuses an unknown tab and a range that leaves the grid": [
+     1,
+     0
+    ],
+    "answers > answers each id as Google does": [
+     1,
+     0
+    ],
+    "answers > lists the tabs in order, leaving out what Google leaves out": [
+     1,
+     0
+    ],
+    "answers > gives the tabs asked for in tab order and the blocks in the order asked": [
+     1,
+     0
+    ],
+    "answers > writes startRow only past the first row, {} for a row between, and no trailing empties": [
+     1,
+     0
+    ],
+    "answers > writes 0 and false, and no format for a plain cell": [
+     1,
+     0
+    ],
+    "rows > has four objects, each with more than 20 rows and every column written": [
+     1,
+     0
+    ],
+    "rows > names exactly the rows that are filled below the header": [
+     1,
+     0
+    ],
+    "rows > has the title, the headers and the column without one": [
+     1,
+     0
+    ],
+    "rows > has a ragged row, blank rows and two rows alike": [
+     1,
+     0
+    ],
+    "rows > has the numbers and their shown forms": [
+     1,
+     0
+    ],
+    "rows > has one currency pattern, and one amount without a currency": [
+     1,
+     0
+    ],
+    "rows > has errors, a long note, hostile text, booleans and a typed date": [
+     1,
+     0
+    ],
+    "rows > has the languages and zones, and times in the second spreadsheet": [
+     1,
+     0
+    ],
+    "rows > writes a format for every number that is shown in another form": [
+     1,
+     0
+    ],
+    "rows > has the small tabs": [
+     1,
+     0
+    ],
+    "rows > sends samples that the fake answers, with all three query names": [
+     1,
+     0
+    ],
+    "world > deletes a grid row and lowers rowCount, in this world only": [
+     1,
+     0
+    ],
+    "world > adds one field right of those that fields finds": [
+     1,
+     0
+    ],
+    "world > does nothing for change and expiry": [
+     1,
+     0
+    ],
+    "edit > shows the data rows only and writes the text back": [
+     1,
+     0
+    ],
+    "edit > writes a changed rowNumber into startRow as it is": [
+     1,
+     0
+    ],
+    "edit > noRows answers the request with the header alone, whatever the body": [
+     1,
+     0
+    ],
+    "edit > noRows goes on below the grid, where a moved end leads the kit": [
+     1,
+     0
+    ],
+    "edit > next moves the end of the grid": [
+     1,
+     0
+    ],
+    "edit > has the names of free text and of ids": [
+     1,
+     0
+    ],
+    "asked > is the rows of the last range of a later page, else null": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/sources/google-sheets.test.ts": {
+   "tests": 90,
+   "skipped": 0,
+   "names": {
+    "source cases: google_sheets > [complete] every row of every object arrives once, with its own cells and time": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [stop-every-page] a read stopped after every page gives each row once, and nothing is asked after the last page": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [save-throws] a page that could not be saved is read again, whole, and none is lost": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [same-columns] all pages of a read have the saved columns, also when a field is added meanwhile": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [changes] a read since a time gives the changed rows, or all rows where the vendor cannot filter": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [mark] the end of a read gives a mark, and a read from it gives only the changes": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [expired-mark] a mark the vendor no longer takes is cursor_expired": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [deleted] ids the vendor names as gone are in `deleted` and not among the rows": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [lists-complete] objects, fields, pipelines, users and files are complete over all their pages": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [three-pages] the largest object gives at least three pages (V9)": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [row-deleted] a list read by offset notices that a row before the cursor is gone (V9)": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [account] the source says which account at the vendor it reads (V6)": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [notices] what is left out is counted, by codes and keys only (V8)": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [bad-text] U+0000 and broken surrogates are cleaned from cells and ids, an empty id is refused (V3)": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [only-reading] the vendor receives only GET requests and allowed constant POSTs, on known paths": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [only-reading-operations] every import_* operation builds only such requests": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [policies] every operation states its timeout and the answer size, no redirect and no host": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [secrets] no planted secret is in pages, lists, codes, call records or audit rows": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [http-401] a 401 stops with signed_out, on the first page and in the middle of a read": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [http-403] a 403 stops with not_allowed": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [http-404] a 404 stops with not_found": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [http-429] a 429 waits and goes on; after an hour it is quota_spent, after a day it stops": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [http-500] a 500 is unavailable, waits and goes on; the source sees the status (V1)": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [hang] an answer that never comes is unavailable, and the read goes on": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [too-large] an answer over 4 MiB is asked again with fewer rows, and at one row it is too_large": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [cut-off] a transfer cut short is unavailable and goes on; half a JSON text is bad_answer": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [not-json] an answer that is not JSON is bad_answer": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [deep-nesting] an answer nested 10,000 levels deep is bad_answer (V2)": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [empty-body] an empty 204 or 304 is no rows, an empty 200 is bad_answer (V2)": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [repeated-cursor] a vendor that repeats its cursor ends the read with bad_answer": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [expired-cursor] a cursor the vendor no longer takes is cursor_expired": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [switched-off] a connection disabled or removed between two pages is connection_off (V5)": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [never-ending] new cursors without rows are followed, counted, and end with bad_answer": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [hostile-cursor] a hostile cursor is refused and forms no request of its own": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [hostile-object] a hostile object key is refused and forms no request of its own": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [hostile-param] a hostile parameter stays a value and forms no request of its own": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [hostile-id] a hostile id in an answer forms no request of its own": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [foreign-next] a next address on another host is never called and never ends the read quietly": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [too-many-rows] an answer with more rows than a page may hold is bad_answer, never some of its rows": [
+     1,
+     0
+    ],
+    "source cases: google_sheets > [row-without-id] a row without an id is bad_answer, never left out quietly": [
+     1,
+     0
+    ],
+    "registered > with a parameter whose label exists in the catalog": [
+     1,
+     0
+    ],
+    "objects > one bad link among good ones does not end the list, and each notice names its link": [
+     1,
+     0
+    ],
+    "objects > none good is the last failure, and too many links is refused without a request": [
+     1,
+     0
+    ],
+    "objects > 45 tabs come in pages of 20, and hidden or empty ones are told apart": [
+     1,
+     0
+    ],
+    "objects > long names make smaller pages, each with ranges of at most 6,000 characters": [
+     1,
+     0
+    ],
+    "objects > heads that are too large give all tabs with a notice, and a 400 of them is refused": [
+     1,
+     0
+    ],
+    "objects > tabs moved, added or removed between two pages of a spreadsheet are cursor_expired": [
+     1,
+     0
+    ],
+    "objects > a tab whose name cannot be asked for is said, and the others are given": [
+     1,
+     0
+    ],
+    "objects > gives a failure that may pass as it is, and the same cursor can be asked again": [
+     1,
+     0
+    ],
+    "header search > finds the header in row 15 at size 1000, and counts the filled rows above": [
+     1,
+     0
+    ],
+    "header search > finds the header in row 15 at size 250, and counts the filled rows above": [
+     1,
+     0
+    ],
+    "header search > finds the header in row 15 at size 50, and counts the filled rows above": [
+     1,
+     0
+    ],
+    "header search > finds the header in row 15 at size 5, and counts the filled rows above": [
+     1,
+     0
+    ],
+    "header search > finds the header in row 15 at size 1, and counts the filled rows above": [
+     1,
+     0
+    ],
+    "header search > takes the first filled row of one column after row 20, at size 1000": [
+     1,
+     0
+    ],
+    "header search > takes the first filled row of one column after row 20, at size 5": [
+     1,
+     0
+    ],
+    "header search > takes the first filled row of one column after row 20, at size 1": [
+     1,
+     0
+    ],
+    "header search > asks a kept row again when a smaller chunk no longer holds it": [
+     1,
+     0
+    ],
+    "header search > is not_found without a filled cell in rows 1 to 20, and for a tab that is gone": [
+     1,
+     0
+    ],
+    "changed meanwhile > a row kept as the header that is empty when it is asked again is cursor_expired": [
+     1,
+     0
+    ],
+    "changed meanwhile > a tab longer than any sheet is bad_answer, never a cursor nobody takes": [
+     1,
+     0
+    ],
+    "changed meanwhile > a row inserted is cursor_expired": [
+     1,
+     0
+    ],
+    "changed meanwhile > a row deleted is cursor_expired": [
+     1,
+     0
+    ],
+    "changed meanwhile > the rows sorted is cursor_expired": [
+     1,
+     0
+    ],
+    "changed meanwhile > the last row handed on edited is cursor_expired": [
+     1,
+     0
+    ],
+    "changed meanwhile > the header renamed is cursor_expired": [
+     1,
+     0
+    ],
+    "changed meanwhile > the tab renamed is cursor_expired": [
+     1,
+     0
+    ],
+    "changed meanwhile > the tab shrunk is cursor_expired": [
+     1,
+     0
+    ],
+    "changed meanwhile > columns removed is cursor_expired": [
+     1,
+     0
+    ],
+    "changed meanwhile > the tab gone is cursor_expired": [
+     1,
+     0
+    ],
+    "changed meanwhile > its name taken is cursor_expired": [
+     1,
+     0
+    ],
+    "changed meanwhile > the time zone changed is cursor_expired": [
+     1,
+     0
+    ],
+    "changed meanwhile > a 400 or 404 on a later page is cursor_expired": [
+     1,
+     0
+    ],
+    "changed meanwhile > a row added at the end is said, and a row not yet handed on may change": [
+     1,
+     0
+    ],
+    "changed meanwhile > the last row handed on that only shows as another type is cursor_expired": [
+     1,
+     0
+    ],
+    "changed meanwhile > a tab shrunk, or its name taken, between the two calls of a page is said too": [
+     1,
+     0
+    ],
+    "changed meanwhile > two alike rows at the edge of a page both come": [
+     1,
+     0
+    ],
+    "changed meanwhile > a first page compares the saved columns, and a new header to their right is said": [
+     1,
+     0
+    ],
+    "changed meanwhile > another number of blocks, another first row or too many rows is bad_answer": [
+     1,
+     0
+    ],
+    "too large > fields try 220, 50, 20, 5 and 1 rows, and only at 1 give up": [
+     1,
+     0
+    ],
+    "too large > a first page halves down to one row, and then the read stops": [
+     1,
+     0
+    ],
+    "end of a tab > data to the last grid row ends there, and no range beyond it is asked": [
+     1,
+     0
+    ],
+    "end of a tab > leaves blank rows out, also at the edge of a page, and fills short rows": [
+     1,
+     0
+    ],
+    "end of a tab > says that a currency in a column that is not money was not read": [
+     1,
+     0
+    ],
+    "wide > looks at 500 columns of more, and reads them in pages of at most 20,000 cells": [
+     1,
+     0
+    ],
+    "many notices > more than a page may have are one for each code, and the rows still come": [
+     1,
+     0
+    ],
+    "hostile cursor > is cursor_expired without a request": [
+     1,
+     0
+    ],
+    "hostile cursor > no cursor of any read, search or list holds a title, header or cell": [
+     1,
+     0
+    ],
+    "empty answers > 204: a table without rows on a first page, else bad_answer": [
+     1,
+     0
+    ],
+    "empty answers > 304: a table without rows on a first page, else bad_answer": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/intake/sources/harden.test.ts": {
-   "tests": 81,
+   "tests": 83,
    "skipped": 0,
    "names": {
     "the way out of the connection > A1: another tenant cannot open the connection": [
@@ -430854,6 +434132,14 @@
      0
     ],
     "the token > A5, a known limit but for escapes: sent back as JSON escapes of plain letters": [
+     1,
+     0
+    ],
+    "the token > A5: sent back with its first letter as a JSON escape it is cleaned": [
+     1,
+     0
+    ],
+    "the token > A5: sent back with every letter as a JSON escape it is cleaned": [
      1,
      0
     ],
@@ -434682,6 +437968,2392 @@
      0
     ],
     "a long read with random stops > counts the ids that come again when rows are saved without the state": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/sources/microsoft-connector.test.ts": {
+   "tests": 126,
+   "skipped": 0,
+   "names": {
+    "registered > with two fixed hosts, no settings, no pasted secret and nine operations that read": [
+     1,
+     0
+    ],
+    "registered > signs in with these addresses, scopes and variables, and revokes nowhere": [
+     1,
+     0
+    ],
+    "registered > asks for the 37 members of a person by one constant text": [
+     1,
+     0
+    ],
+    "registered > no caller but the import reads, and none but the test asks for the account": [
+     1,
+     0
+    ],
+    "registered > its feature is off: known, granted to nobody, and without it nothing is called": [
+     1,
+     0
+    ],
+    "import_home > asks for one person of the default folder, and keeps the next link to itself": [
+     1,
+     0
+    ],
+    "import_home > a next link that is not Microsoft’s is bad_answer": [
+     1,
+     0
+    ],
+    "import_home > an empty 204 and an empty 304 are no rows, and say so": [
+     1,
+     0
+    ],
+    "import_page > reads the default folder page by page, then what changed since its end": [
+     1,
+     0
+    ],
+    "import_page > reads another folder at its own address, with its id encoded": [
+     1,
+     0
+    ],
+    "import_page > an empty 204 and an empty 304 are no rows, and say so; an empty `value` does not": [
+     1,
+     0
+    ],
+    "import_person > reads one person by id, in whatever folder": [
+     1,
+     0
+    ],
+    "import_person > an empty 204 and an empty 304 are bad_answer": [
+     1,
+     0
+    ],
+    "import_folders > reads the top folders and those below one": [
+     1,
+     0
+    ],
+    "import_folders > goes on by a number, also below a folder": [
+     1,
+     0
+    ],
+    "import_folders > goes on by a token": [
+     1,
+     0
+    ],
+    "import_folders > an empty 204 and an empty 304 are no rows, and say so": [
+     1,
+     0
+    ],
+    "import_folder > reads the name of one folder": [
+     1,
+     0
+    ],
+    "import_folder > an empty 204 and an empty 304 are bad_answer": [
+     1,
+     0
+    ],
+    "import_groups > reads the ids of the groups, and goes on by a number": [
+     1,
+     0
+    ],
+    "import_groups > goes on by a token": [
+     1,
+     0
+    ],
+    "import_groups > an empty 204 and an empty 304 are no rows, and say so": [
+     1,
+     0
+    ],
+    "import_group > reads one group with its members": [
+     1,
+     0
+    ],
+    "import_group > an empty 204 and an empty 304 are bad_answer": [
+     1,
+     0
+    ],
+    "import_account > says whose address book it is, and nothing else of the person": [
+     1,
+     0
+    ],
+    "import_account > an empty 204 and an empty 304 are bad_answer": [
+     1,
+     0
+    ],
+    "current_user > says whose address book it is, and nothing else of the person": [
+     1,
+     0
+    ],
+    "current_user > an empty 204 and an empty 304 are bad_answer": [
+     1,
+     0
+    ],
+    "links > both links of the fake are cut to a token the fake takes back": [
+     1,
+     0
+    ],
+    "links > %2B stands for a plus, and goes out again encoded": [
+     1,
+     0
+    ],
+    "links > a plus as it is stays a plus, and goes out again encoded": [
+     1,
+     0
+    ],
+    "links > one encoding is taken off, not two, and goes out again encoded": [
+     1,
+     0
+    ],
+    "links > 8,192 characters, and goes out again encoded": [
+     1,
+     0
+    ],
+    "links > the name is found encoded, in upper case and among others; the rest of the path is free": [
+     1,
+     0
+    ],
+    "links > a list goes on by a number or by a token": [
+     1,
+     0
+    ],
+    "links > another host is bad_answer": [
+     1,
+     0
+    ],
+    "links > a host below is bad_answer": [
+     1,
+     0
+    ],
+    "links > a host that begins the same is bad_answer": [
+     1,
+     0
+    ],
+    "links > the sign-in host is bad_answer": [
+     1,
+     0
+    ],
+    "links > a final dot is bad_answer": [
+     1,
+     0
+    ],
+    "links > http is bad_answer": [
+     1,
+     0
+    ],
+    "links > another scheme is bad_answer": [
+     1,
+     0
+    ],
+    "links > no scheme is bad_answer": [
+     1,
+     0
+    ],
+    "links > a path only is bad_answer": [
+     1,
+     0
+    ],
+    "links > a port is bad_answer": [
+     1,
+     0
+    ],
+    "links > port 443 is bad_answer": [
+     1,
+     0
+    ],
+    "links > a user is bad_answer": [
+     1,
+     0
+    ],
+    "links > a user and a password is bad_answer": [
+     1,
+     0
+    ],
+    "links > an empty user is bad_answer": [
+     1,
+     0
+    ],
+    "links > our host as the user is bad_answer": [
+     1,
+     0
+    ],
+    "links > a backslash is bad_answer": [
+     1,
+     0
+    ],
+    "links > another version is bad_answer": [
+     1,
+     0
+    ],
+    "links > no version is bad_answer": [
+     1,
+     0
+    ],
+    "links > the version alone is bad_answer": [
+     1,
+     0
+    ],
+    "links > a longer version is bad_answer": [
+     1,
+     0
+    ],
+    "links > a way out of the version is bad_answer": [
+     1,
+     0
+    ],
+    "links > an encoded way out is bad_answer": [
+     1,
+     0
+    ],
+    "links > no query is bad_answer": [
+     1,
+     0
+    ],
+    "links > no token is bad_answer": [
+     1,
+     0
+    ],
+    "links > another name is bad_answer": [
+     1,
+     0
+    ],
+    "links > the token after the mark of a fragment is bad_answer": [
+     1,
+     0
+    ],
+    "links > two tokens is bad_answer": [
+     1,
+     0
+    ],
+    "links > the same token twice is bad_answer": [
+     1,
+     0
+    ],
+    "links > both kinds of token is bad_answer": [
+     1,
+     0
+    ],
+    "links > an empty token is bad_answer": [
+     1,
+     0
+    ],
+    "links > a token without a value is bad_answer": [
+     1,
+     0
+    ],
+    "links > 8,193 characters is bad_answer": [
+     1,
+     0
+    ],
+    "links > a space is bad_answer": [
+     1,
+     0
+    ],
+    "links > a line break is bad_answer": [
+     1,
+     0
+    ],
+    "links > a tab as it is is bad_answer": [
+     1,
+     0
+    ],
+    "links > a letter outside ASCII is bad_answer": [
+     1,
+     0
+    ],
+    "links > half an encoding is bad_answer": [
+     1,
+     0
+    ],
+    "links > bytes that are no text is bad_answer": [
+     1,
+     0
+    ],
+    "links > a placeholder is bad_answer": [
+     1,
+     0
+    ],
+    "links > a placeholder as it is is bad_answer": [
+     1,
+     0
+    ],
+    "links > the sign \" is bad_answer": [
+     1,
+     0
+    ],
+    "links > the sign < is bad_answer": [
+     1,
+     0
+    ],
+    "links > the sign > is bad_answer": [
+     1,
+     0
+    ],
+    "links > the sign \\ is bad_answer": [
+     1,
+     0
+    ],
+    "links > the sign ^ is bad_answer": [
+     1,
+     0
+    ],
+    "links > the sign ` is bad_answer": [
+     1,
+     0
+    ],
+    "links > the sign { is bad_answer": [
+     1,
+     0
+    ],
+    "links > the sign } is bad_answer": [
+     1,
+     0
+    ],
+    "links > no address is bad_answer": [
+     1,
+     0
+    ],
+    "links > nothing is bad_answer": [
+     1,
+     0
+    ],
+    "links > a link is read up to 16,384 characters": [
+     1,
+     0
+    ],
+    "links > a page has one link, of its own kind": [
+     1,
+     0
+    ],
+    "links > no link is followed: every request goes to an address of ours": [
+     1,
+     0
+    ],
+    "refuses > every bad input with ConnectorInputError, naming the input and not its value": [
+     1,
+     0
+    ],
+    "refuses > each before anything is sent: no request and no call record": [
+     1,
+     0
+    ],
+    "refuses > not what is good: null as left out, and every edge of a limit": [
+     1,
+     0
+    ],
+    "errors > status 400 is refused for every operation, with its status": [
+     1,
+     0
+    ],
+    "errors > status 401 is signed_out for every operation, with its status": [
+     1,
+     0
+    ],
+    "errors > status 403 is not_allowed for every operation, with its status": [
+     1,
+     0
+    ],
+    "errors > status 404 is not_found for every operation, with its status": [
+     1,
+     0
+    ],
+    "errors > status 409 is refused for every operation, with its status": [
+     1,
+     0
+    ],
+    "errors > status 410 is refused for every operation, with its status": [
+     1,
+     0
+    ],
+    "errors > status 429 is rate_limited for every operation, with its status": [
+     1,
+     0
+    ],
+    "errors > status 500 is unavailable for every operation, with its status": [
+     1,
+     0
+    ],
+    "errors > status 503 is unavailable for every operation, with its status": [
+     1,
+     0
+    ],
+    "errors > status 504 is unavailable for every operation, with its status": [
+     1,
+     0
+    ],
+    "errors > status 509 is unavailable for every operation, with its status": [
+     1,
+     0
+    ],
+    "errors > a token of the vendor that ran out keeps the status the source reads": [
+     1,
+     0
+    ],
+    "errors > an answer that never comes is unavailable, one over 4 MiB too_large": [
+     1,
+     0
+    ],
+    "errors > import_home {}: an answer that cannot be read is bad_answer": [
+     1,
+     0
+    ],
+    "errors > import_page {\"size\":100}: an answer that cannot be read is bad_answer": [
+     1,
+     0
+    ],
+    "errors > import_page {\"size\":100,\"folder\":\"AAkALgAAAAAA-f000002_AnbshIaqLiuFcdvJSgahkiuZWngzknvwXvTjFFuPkBrtjFxcvEBvCTSaWyfLHLuCuVPDuPqbLmokVQcdTCULRPIOfKfJzTFJoZ=\"}: an answer that cannot be read is bad_answer": [
+     1,
+     0
+    ],
+    "errors > import_folders {}: an answer that cannot be read is bad_answer": [
+     1,
+     0
+    ],
+    "errors > import_folders {\"folder\":\"AAkALgAAAAAA-f000002_AnbshIaqLiuFcdvJSgahkiuZWngzknvwXvTjFFuPkBrtjFxcvEBvCTSaWyfLHLuCuVPDuPqbLmokVQcdTCULRPIOfKfJzTFJoZ=\"}: an answer that cannot be read is bad_answer": [
+     1,
+     0
+    ],
+    "errors > import_groups {}: an answer that cannot be read is bad_answer": [
+     1,
+     0
+    ],
+    "errors > import_person {\"person\":\"AAkALgAAAAAA-h000001_QveErcYgzicyQTupJxOGffdZnmAMUbgsEGtCig=\"}: an answer that cannot be read is bad_answer": [
+     1,
+     0
+    ],
+    "errors > import_folder {\"folder\":\"AAkALgAAAAAA-f000002_AnbshIaqLiuFcdvJSgahkiuZWngzknvwXvTjFFuPkBrtjFxcvEBvCTSaWyfLHLuCuVPDuPqbLmokVQcdTCULRPIOfKfJzTFJoZ=\"}: an answer that cannot be read is bad_answer": [
+     1,
+     0
+    ],
+    "errors > import_group {\"group\":\"AAkALgAAAAAA-g000002_qfifAjgTPSUHJzNrZBGYCnJNjSfrYrlZcovJXtrSqXUOviGcatcodHbsfhuKXtuYtlBeXLkrJAKQrDGbENIkEugXJmNzAYAWTx=\"}: an answer that cannot be read is bad_answer": [
+     1,
+     0
+    ],
+    "errors > import_account {}: an answer that cannot be read is bad_answer": [
+     1,
+     0
+    ],
+    "errors > current_user {}: an answer that cannot be read is bad_answer": [
+     1,
+     0
+    ],
+    "sign-in > the browser goes to Microsoft’s address with the scopes and the choice of account": [
+     1,
+     0
+    ],
+    "sign-in > a good token is used as it is": [
+     1,
+     0
+    ],
+    "sign-in > each refresh stores the newest refresh token, which the next one uses": [
+     1,
+     0
+    ],
+    "sign-in > a refresh token the vendor no longer takes is signed_out, and is not tried again": [
+     1,
+     0
+    ],
+    "sign-in > invalid_grant ends in signed_out, with no token and no text of the vendor": [
+     1,
+     0
+    ],
+    "sign-in > interaction_required ends in signed_out, with no token and no text of the vendor": [
+     1,
+     0
+    ],
+    "secrets > no token is in an output, code, call record or audit row, also when the vendor echoes it": [
+     1,
+     0
+    ],
+    "secrets > what is handed to the gate holds the placeholder, in one header and nowhere else": [
+     1,
+     0
+    ],
+    "secrets > a token the vendor does not know is signed_out": [
+     1,
+     0
+    ],
+    "no request but GET > every operation, from every sample input: a GET to a path that reads, within the limits": [
+     1,
+     0
+    ],
+    "no request but GET > the vendor receives nothing else, and would refuse it": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/sources/microsoft-contacts-parts.test.ts": {
+   "tests": 75,
+   "skipped": 0,
+   "names": {
+    "columns > are fixed, key, column and label alike": [
+     1,
+     0
+    ],
+    "columns > have the types of their cells": [
+     1,
+     0
+    ],
+    "person cells > shows every column of a whole row": [
+     1,
+     0
+    ],
+    "person cells > is empty for an empty row and for what is no row": [
+     1,
+     0
+    ],
+    "person cells > gives nothing for a wrong kind at every member": [
+     1,
+     0
+    ],
+    "person cells > cleans texts and cuts a folder name at 255 characters, never inside a pair": [
+     1,
+     0
+    ],
+    "main address > [{\"address\":\"a@x.test\"},{\"address\":\"b@x.test\"}]": [
+     1,
+     0
+    ],
+    "main address > [{\"address\":\"\"},{\"address\":\"b@x.test\"}]": [
+     1,
+     0
+    ],
+    "main address > [{\"name\":\"A\"},{\"address\":\"b@x.test\"}]": [
+     1,
+     0
+    ],
+    "main address > [{\"address\":\"/o=Org/ou=x\"},{\"address\":\"b@x.test\"}]": [
+     1,
+     0
+    ],
+    "main address > [{\"address\":\"/O=ORG\"}]": [
+     1,
+     0
+    ],
+    "main address > [{\"address\":5},\"c@x.test\",null]": [
+     1,
+     0
+    ],
+    "main address > []": [
+     1,
+     0
+    ],
+    "main address > \"a@x.test\"": [
+     1,
+     0
+    ],
+    "main address > keeps every entry in the list, only with what it has": [
+     1,
+     0
+    ],
+    "main address > the main number of {\"mobilePhone\":\"1\",\"businessPhones\":[\"2\"],\"homePhones\":[\"3\"]}": [
+     1,
+     0
+    ],
+    "main address > the main number of {\"mobilePhone\":\"\",\"businessPhones\":[\"\",\"2\"],\"homePhones\":[\"3\"]}": [
+     1,
+     0
+    ],
+    "main address > the main number of {\"businessPhones\":[],\"homePhones\":[\"3\"]}": [
+     1,
+     0
+    ],
+    "main address > the main number of {\"mobilePhone\":9,\"businessPhones\":\"x\"}": [
+     1,
+     0
+    ],
+    "birthdays > \"1980-05-17T11:59:00Z\"": [
+     1,
+     0
+    ],
+    "birthdays > \"1980-05-17T00:00:00Z\"": [
+     1,
+     0
+    ],
+    "birthdays > \"1605-01-01T11:59:00Z\"": [
+     1,
+     0
+    ],
+    "birthdays > \"1604-02-29T11:59:00Z\"": [
+     1,
+     0
+    ],
+    "birthdays > \"0002-12-31T11:59:00Z\"": [
+     1,
+     0
+    ],
+    "birthdays > \"0001-01-01T00:00:00Z\"": [
+     1,
+     0
+    ],
+    "birthdays > \"0000-01-01T00:00:00Z\"": [
+     1,
+     0
+    ],
+    "birthdays > \"4499-12-31T00:00:00Z\"": [
+     1,
+     0
+    ],
+    "birthdays > \"4500-08-01T00:00:00Z\"": [
+     1,
+     0
+    ],
+    "birthdays > \"4501-01-01T00:00:00Z\"": [
+     1,
+     0
+    ],
+    "birthdays > \"17 May\"": [
+     1,
+     0
+    ],
+    "birthdays > \"1980-02-30T00:00:00Z\"": [
+     1,
+     0
+    ],
+    "birthdays > \"\"": [
+     1,
+     0
+    ],
+    "birthdays > 19800517": [
+     1,
+     0
+    ],
+    "birthdays > null": [
+     1,
+     0
+    ],
+    "whole rows > every member, all null": [
+     1,
+     0
+    ],
+    "whole rows > a whole row": [
+     1,
+     0
+    ],
+    "whole rows > one missing": [
+     1,
+     0
+    ],
+    "whole rows > inherited members": [
+     1,
+     0
+    ],
+    "whole rows > empty": [
+     1,
+     0
+    ],
+    "whole rows > no row": [
+     1,
+     0
+    ],
+    "whole rows > a list": [
+     1,
+     0
+    ],
+    "whole rows > a whole row has the members of the list": [
+     1,
+     0
+    ],
+    "group cells > {\"id\":\"g1\",\"displayName\":\"Friends\",\"notes\":\"n\",\"categories\":[\"Blue\"],\"members\":[{\"type\":\"oneOff\",\"displayName\":\"A\",\"memberId\":\"m\",\"id\":\"i\",\"address\":\"left out\"},{\"displayName\":\"\"},7,{\"id\":\"j\"}],\"createdDateTime\":\"2024-01-02T03:04:05Z\",\"lastModifiedDateTime\":\"2024-01-02T03:04:05+01:00\"}": [
+     1,
+     0
+    ],
+    "group cells > {\"id\":7,\"displayName\":{},\"notes\":[],\"categories\":\"x\",\"members\":{},\"createdDateTime\":\"x\"}": [
+     1,
+     0
+    ],
+    "folder walk > reads a tree of three levels breadth first, the default folder once": [
+     1,
+     0
+    ],
+    "folder walk > ends on a tree that loops": [
+     1,
+     0
+    ],
+    "folder walk > cuts at 200 folders and says how many": [
+     1,
+     0
+    ],
+    "folder walk > keeps the list within 40,000 characters": [
+     1,
+     0
+    ],
+    "folder walk > remembers past 200 folders that folders were left out, to the end of the read": [
+     1,
+     0
+    ],
+    "folder walk > remembers past 40,000 characters that folders were left out, to the end of the read": [
+     1,
+     0
+    ],
+    "folder walk > refuses hostile ids": [
+     1,
+     0
+    ],
+    "folder walk > learns the default folder from the first usable row, once": [
+     1,
+     0
+    ],
+    "folder walk > takes the default folder from the first page of its people, unless a later one names another": [
+     1,
+     0
+    ],
+    "folder walk > walks without the default folder, and asks a root that names it": [
+     1,
+     0
+    ],
+    "folder walk > passes over the default folder when it is learned late or stands in the list": [
+     1,
+     0
+    ],
+    "folder walk > takes at most 5 folders above, and none once the default one is known": [
+     1,
+     0
+    ],
+    "folder walk > ends the walk on stop, and only the walk": [
+     1,
+     0
+    ],
+    "cursor and mark > writes and reads each stage": [
+     1,
+     0
+    ],
+    "cursor and mark > reads nothing damaged": [
+     1,
+     0
+    ],
+    "cursor and mark > refuses a member __proto__ anywhere": [
+     1,
+     0
+    ],
+    "cursor and mark > goes over a growing tree in a whole read": [
+     1,
+     0
+    ],
+    "cursor and mark > goes over it in a read of changes, the walk first": [
+     1,
+     0
+    ],
+    "cursor and mark > passes over a folder that is gone": [
+     1,
+     0
+    ],
+    "cursor and mark > gives the tokens as the mark, or none": [
+     1,
+     0
+    ],
+    "cursor and mark > queues ids once and says when they are too many": [
+     1,
+     0
+    ],
+    "limits > drops tokens of 300 characters and keeps them out": [
+     1,
+     0
+    ],
+    "limits > drops tokens of 2000 characters and keeps them out": [
+     1,
+     0
+    ],
+    "limits > keeps tokens that fit": [
+     1,
+     0
+    ],
+    "limits > gives no mark over 60,000 characters": [
+     1,
+     0
+    ],
+    "limits > always fits the largest place without tokens": [
+     1,
+     0
+    ],
+    "limits > holds people to 1,000 of them and 10,000 characters, each once, until something is said": [
+     1,
+     0
+    ],
+    "limits > a walk that holds people still fits when every token is of the longest kind": [
+     1,
+     0
+    ],
+    "limits > gives no group place over 60,000 characters": [
+     1,
+     0
+    ],
+    "holds no name, address or folder name in a place or a mark": [
+     1,
+     0
+    ],
+    "limits > after the walk, people held beside a full `q` go before a token does": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/sources/microsoft-contacts.test.ts": {
+   "tests": 145,
+   "skipped": 0,
+   "names": {
+    "source cases: microsoft_contacts > [complete] every row of every object arrives once, with its own cells and time": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [stop-every-page] a read stopped after every page gives each row once, and nothing is asked after the last page": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [save-throws] a page that could not be saved is read again, whole, and none is lost": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [same-columns] all pages of a read have the saved columns, also when a field is added meanwhile": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [changes] a read since a time gives the changed rows, or all rows where the vendor cannot filter": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [mark] the end of a read gives a mark, and a read from it gives only the changes": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [expired-mark] a mark the vendor no longer takes is cursor_expired": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [deleted] ids the vendor names as gone are in `deleted` and not among the rows": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [lists-complete] objects, fields, pipelines, users and files are complete over all their pages": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [three-pages] the largest object gives at least three pages (V9)": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [row-deleted] a list read by offset notices that a row before the cursor is gone (V9)": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [account] the source says which account at the vendor it reads (V6)": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [notices] what is left out is counted, by codes and keys only (V8)": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [bad-text] U+0000 and broken surrogates are cleaned from cells and ids, an empty id is refused (V3)": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [only-reading] the vendor receives only GET requests and allowed constant POSTs, on known paths": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [only-reading-operations] every import_* operation builds only such requests": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [policies] every operation states its timeout and the answer size, no redirect and no host": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [secrets] no planted secret is in pages, lists, codes, call records or audit rows": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [http-401] a 401 stops with signed_out, on the first page and in the middle of a read": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [http-403] a 403 stops with not_allowed": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [http-404] a 404 stops with not_found": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [http-429] a 429 waits and goes on; after an hour it is quota_spent, after a day it stops": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [http-500] a 500 is unavailable, waits and goes on; the source sees the status (V1)": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [hang] an answer that never comes is unavailable, and the read goes on": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [too-large] an answer over 4 MiB is asked again with fewer rows, and at one row it is too_large": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [cut-off] a transfer cut short is unavailable and goes on; half a JSON text is bad_answer": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [not-json] an answer that is not JSON is bad_answer": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [deep-nesting] an answer nested 10,000 levels deep is bad_answer (V2)": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [empty-body] an empty 204 or 304 is no rows, an empty 200 is bad_answer (V2)": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [repeated-cursor] a vendor that repeats its cursor ends the read with bad_answer": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [expired-cursor] a cursor the vendor no longer takes is cursor_expired": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [switched-off] a connection disabled or removed between two pages is connection_off (V5)": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [never-ending] new cursors without rows are followed, counted, and end with bad_answer": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [hostile-cursor] a hostile cursor is refused and forms no request of its own": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [hostile-object] a hostile object key is refused and forms no request of its own": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [hostile-param] a hostile parameter stays a value and forms no request of its own": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [hostile-id] a hostile id in an answer forms no request of its own": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [foreign-next] a next address on another host is never called and never ends the read quietly": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [too-many-rows] an answer with more rows than a page may hold is bad_answer, never some of its rows": [
+     1,
+     0
+    ],
+    "source cases: microsoft_contacts > [row-without-id] a row without an id is bad_answer, never left out quietly": [
+     1,
+     0
+    ],
+    "members > asked for are the members the cells read": [
+     1,
+     0
+    ],
+    "objects > are the contacts and the groups, from one call": [
+     1,
+     0
+    ],
+    "objects > leaves out the groups the account refuses with 400": [
+     1,
+     0
+    ],
+    "objects > leaves out the groups the account refuses with 403": [
+     1,
+     0
+    ],
+    "objects > leaves out the groups the account refuses with 404": [
+     1,
+     0
+    ],
+    "objects > passes every other failure on": [
+     1,
+     0
+    ],
+    "objects > refuses a cursor and an unknown object without a request": [
+     1,
+     0
+    ],
+    "objects > account: who it is, a refusal as it is, and never without an id": [
+     1,
+     0
+    ],
+    "folder tree > the default folder listed (true): every person once": [
+     1,
+     0
+    ],
+    "folder tree > the default folder listed (false): every person once": [
+     1,
+     0
+    ],
+    "folder tree > an empty default folder, listed": [
+     1,
+     0
+    ],
+    "folder tree > an empty default folder, not listed": [
+     1,
+     0
+    ],
+    "folder tree > an empty default folder, not listed, and the root cannot be asked": [
+     1,
+     0
+    ],
+    "folder tree > passes over a root that answers 400, as it is a guess": [
+     1,
+     0
+    ],
+    "folder tree > passes over a root that answers 403, as it is a guess": [
+     1,
+     0
+    ],
+    "folder tree > learns the default folder from its rows when the first question gives none": [
+     1,
+     0
+    ],
+    "folder tree > asks no folder twice when the folders form a loop": [
+     1,
+     0
+    ],
+    "folder tree > leaves out the folders over the limit and counts them": [
+     1,
+     0
+    ],
+    "folder tree > passes over a folder that goes between two pages": [
+     1,
+     0
+    ],
+    "folder tree > passes over a folder whose name is gone, and stops at a page of one that is": [
+     1,
+     0
+    ],
+    "folder tree > a 404 of the default folder, its children or the top list is not_found": [
+     1,
+     0
+    ],
+    "folder tree > gives each row the name its folder has then": [
+     1,
+     0
+    ],
+    "folder tree > tells two folders of one name apart by their id": [
+     1,
+     0
+    ],
+    "moved > from the default folder into another, at every stage of a whole read and of a read of changes": [
+     1,
+     0
+    ],
+    "moved > from a folder into the default one, at every stage of a whole read and of a read of changes": [
+     1,
+     0
+    ],
+    "moved > between two others, at every stage of a whole read and of a read of changes": [
+     1,
+     0
+    ],
+    "moved > between two others, the other way, at every stage of a whole read and of a read of changes": [
+     1,
+     0
+    ],
+    "moved > into a new folder, at every stage of a whole read and of a read of changes": [
+     1,
+     0
+    ],
+    "moved > into Deleted Items, at every stage of a whole read and of a read of changes": [
+     1,
+     0
+    ],
+    "moved > from a folder read into one to come: a row twice, the later one right": [
+     1,
+     0
+    ],
+    "moved > from a folder to come into one read: missing until the changes are read": [
+     1,
+     0
+    ],
+    "sizes > of 100 give every person once": [
+     1,
+     0
+    ],
+    "sizes > of 7 give every person once": [
+     1,
+     0
+    ],
+    "sizes > of 1 give every person once": [
+     1,
+     0
+    ],
+    "sizes > may change from page to page": [
+     1,
+     0
+    ],
+    "sizes > tokens too long to keep: all rows, and no start for changes": [
+     1,
+     0
+    ],
+    "sizes > a skip token that comes back is bad_answer": [
+     1,
+     0
+    ],
+    "sizes > a row twice on one page keeps the last": [
+     1,
+     0
+    ],
+    "sizes > a 400 to a request with a token is cursor_expired": [
+     1,
+     0
+    ],
+    "sizes > a 404 to a request with a token is cursor_expired": [
+     1,
+     0
+    ],
+    "sizes > a 410 to a request with a token is cursor_expired": [
+     1,
+     0
+    ],
+    "sizes > a 403 to a request with a token is not_allowed": [
+     1,
+     0
+    ],
+    "sizes > a 408 to a request with a token is refused": [
+     1,
+     0
+    ],
+    "sizes > a 429 to a request with a token is rate_limited": [
+     1,
+     0
+    ],
+    "sizes > a read since a time without a mark reads all; with a mark it asks nothing": [
+     1,
+     0
+    ],
+    "sizes > cells of more than 64,000,000 characters are too_large": [
+     1,
+     0
+    ],
+    "lists of folders > 150 folders, going on by skip": [
+     1,
+     0
+    ],
+    "lists of folders > 150 folders, going on by token": [
+     1,
+     0
+    ],
+    "lists of folders > one removed between two pages by number is cursor_expired": [
+     1,
+     0
+    ],
+    "lists of folders > a number that does not grow is bad_answer": [
+     1,
+     0
+    ],
+    "empty answers > a 204 at the first request of a list is no list: bad_answer": [
+     1,
+     0
+    ],
+    "empty answers > a 304 at the first request of a list is no list: bad_answer": [
+     1,
+     0
+    ],
+    "empty answers > a mailbox that answers nothing but 204 is an empty one": [
+     1,
+     0
+    ],
+    "empty answers > a mailbox that answers nothing but 304 is an empty one": [
+     1,
+     0
+    ],
+    "empty answers > a list of folders or groups without rows and without a link is an empty list": [
+     1,
+     0
+    ],
+    "empty answers > a 204 with a token or a number is bad_answer": [
+     1,
+     0
+    ],
+    "empty answers > a 304 with a token or a number is bad_answer": [
+     1,
+     0
+    ],
+    "changes > of every kind: changed, new, in a new folder, deleted; then nothing": [
+     1,
+     0
+    ],
+    "changes > a new folder, and a renamed one with its new name for those who changed": [
+     1,
+     0
+    ],
+    "changes > an empty round, and a delta link that is the token just sent": [
+     1,
+     0
+    ],
+    "changes > an empty answer to a token is bad_answer, not \"nothing changed\"": [
+     1,
+     0
+    ],
+    "changes > rows that are not whole are looked up and come whole": [
+     1,
+     0
+    ],
+    "changes > a default folder empty at first and filled later (listed: true)": [
+     1,
+     0
+    ],
+    "changes > a default folder empty at first and filled later (listed: false)": [
+     1,
+     0
+    ],
+    "changes > a default folder filled later is asked for before the walk, which then finds its folders": [
+     1,
+     0
+    ],
+    "changes > says too_many_folders": [
+     1,
+     0
+    ],
+    "lookups > 404 is deleted, and a person still there is a row": [
+     1,
+     0
+    ],
+    "lookups > a person in a folder of the list is a row with the name of that folder": [
+     1,
+     0
+    ],
+    "lookups > a second person who needs the name of a folder waits for the next page": [
+     1,
+     0
+    ],
+    "lookups > a name that is gone, of a folder of the mark, is cursor_expired and deletes nobody": [
+     1,
+     0
+    ],
+    "lookups > an answer that is not whole, or has another id, is bad_answer": [
+     1,
+     0
+    ],
+    "lookups > a person outside the folders is deleted, unless the default folder is unknown": [
+     1,
+     0
+    ],
+    "lookups > a name that is gone: folder_gone for a new folder, and the person is deleted": [
+     1,
+     0
+    ],
+    "lookups > a row and a removal of one id on one page, and a row twice: looked up once": [
+     1,
+     0
+    ],
+    "lookups > 60 removed at once, some of them moved: one deletion a page, then the mark": [
+     1,
+     0
+    ],
+    "lookups > a queue over its limit is too_large, and smaller pages read on": [
+     1,
+     0
+    ],
+    "lookups > a 429 in the middle of the lookups loses nobody": [
+     1,
+     0
+    ],
+    "lost state > 410 and 400 syncStateNotFound to a token are cursor_expired": [
+     1,
+     0
+    ],
+    "lost state > a folder gone before the walk (still listed: true)": [
+     1,
+     0
+    ],
+    "lost state > a folder gone before the walk (still listed: false)": [
+     1,
+     0
+    ],
+    "lost state > a folder gone at any stage after that (still listed: true)": [
+     1,
+     0
+    ],
+    "lost state > a folder gone at any stage after that (still listed: false)": [
+     1,
+     0
+    ],
+    "lost state > a 404 for the name, the children or the people of a folder of the mark": [
+     1,
+     0
+    ],
+    "lost state > a 404 for the default folder of the mark: its children or its people": [
+     1,
+     0
+    ],
+    "lost state > a 404 for the name when a page of its people has rows": [
+     1,
+     0
+    ],
+    "lost state > a mark of another version, no start for changes, or no mark at all": [
+     1,
+     0
+    ],
+    "groups > are read one to a page": [
+     1,
+     0
+    ],
+    "groups > passes over one gone meanwhile and counts it": [
+     1,
+     0
+    ],
+    "groups > counts a group whose members are cut": [
+     1,
+     0
+    ],
+    "groups > a group without members at all has an empty cell": [
+     1,
+     0
+    ],
+    "groups > over 100, going on by skip": [
+     1,
+     0
+    ],
+    "groups > over 100, going on by token": [
+     1,
+     0
+    ],
+    "groups > a token of the list that comes back is bad_answer, not a read without end": [
+     1,
+     0
+    ],
+    "groups > one removed before the next page of the list is cursor_expired": [
+     1,
+     0
+    ],
+    "hostile answers > a link to another host at /me/contactFolders/AAkALgAAAAAA-f000001_USDUsBOWvENjOlniqvsRaXoQfvUhJaHRcdqLKi=/contacts/delta is bad_answer and is not called": [
+     1,
+     0
+    ],
+    "hostile answers > a link to another host at /me/contactFolders is bad_answer and is not called": [
+     1,
+     0
+    ],
+    "hostile answers > a link to another host at /me/distributionLists is bad_answer and is not called": [
+     1,
+     0
+    ],
+    "hostile answers > a slash for an id of a folder or a group is bad_answer": [
+     1,
+     0
+    ],
+    "hostile answers > nothing for an id of a folder or a group is bad_answer": [
+     1,
+     0
+    ],
+    "hostile answers > a number for an id of a folder or a group is bad_answer": [
+     1,
+     0
+    ],
+    "hostile answers > an object for an id of a folder or a group is bad_answer": [
+     1,
+     0
+    ],
+    "hostile answers > more than 1,000 rows in one answer are bad_answer, whatever they are": [
+     1,
+     0
+    ],
+    "hostile answers > a person to look up whose id is no id is bad_answer": [
+     1,
+     0
+    ],
+    "hostile answers > a folder name of the wrong kind gives an empty cell": [
+     1,
+     0
+    ],
+    "hostile answers > a cursor of another shape is cursor_expired without a request": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/sources/microsoft-fake.test.ts": {
+   "tests": 38,
+   "skipped": 0,
+   "names": {
+    "answers > refuses another method, no token and a wrong token in the form of Graph": [
+     1,
+     0
+    ],
+    "answers > wants its preferences, and only them": [
+     1,
+     0
+    ],
+    "answers > refuses unknown paths and unknown, empty, repeated or changed query names": [
+     1,
+     0
+    ],
+    "answers > holds every other path to its own query, and a list token to its list": [
+     1,
+     0
+    ],
+    "answers > gives the home request, one person and one folder": [
+     1,
+     0
+    ],
+    "answers > gives a delta page with one link, the next by its token until the last": [
+     1,
+     0
+    ],
+    "answers > gives opaque tokens of 300 characters, encoded in the links": [
+     1,
+     0
+    ],
+    "answers > takes a token only at its own address and unchanged": [
+     1,
+     0
+    ],
+    "answers > gives a changed row whole and one that left as removed": [
+     1,
+     0
+    ],
+    "answers > ends skip tokens and delta tokens apart": [
+     1,
+     0
+    ],
+    "answers > gives lists of 100 and then a next link, by $skip or $skiptoken": [
+     1,
+     0
+    ],
+    "folders > lists the top folders under a root no list names, and the default one among them": [
+     1,
+     0
+    ],
+    "folders > gives the folders below, one level at a time": [
+     1,
+     0
+    ],
+    "folders > has 425 people in six folders": [
+     1,
+     0
+    ],
+    "folders > has mail at example.com and mobile numbers of the range kept for fiction only": [
+     1,
+     0
+    ],
+    "folders > has ids like those of Microsoft, apart also when case is ignored": [
+     1,
+     0
+    ],
+    "folders > keeps the first 100 rows of the default folder short and the long ones after": [
+     1,
+     0
+    ],
+    "folders > keeps a first page repeated to 3,100 rows under 4 MiB": [
+     1,
+     0
+    ],
+    "folders > reads whole in fewer than 60 pages": [
+     1,
+     0
+    ],
+    "people > has person 1 with everything filled": [
+     1,
+     0
+    ],
+    "people > has the people with odd addresses, numbers and birthdays": [
+     1,
+     0
+    ],
+    "people > has the people with little in them, much text, odd signs and equal times": [
+     1,
+     0
+    ],
+    "people > writes every column of both objects in some row, and every row the fake has": [
+     1,
+     0
+    ],
+    "groups > lists three and gives each with its members": [
+     1,
+     0
+    ],
+    "groups > adds, cuts, removes and refuses them": [
+     1,
+     0
+    ],
+    "world > changes what the object mark names, with no moved person": [
+     1,
+     0
+    ],
+    "world > moves a person, into and out of the default folder, and bins one": [
+     1,
+     0
+    ],
+    "world > removes, renames and empties folders": [
+     1,
+     0
+    ],
+    "world > makes many folders, a loop and endless ones": [
+     1,
+     0
+    ],
+    "world > gives partial rows, long tokens and repeated or removed rows": [
+     1,
+     0
+    ],
+    "world > gives empty answers when asked to": [
+     1,
+     0
+    ],
+    "world > gives one empty answer to a delta token, or the same delta link": [
+     1,
+     0
+    ],
+    "world > keeps the people of one world from another": [
+     1,
+     0
+    ],
+    "edit > writes the next place over the delta link, in the same kind of link": [
+     1,
+     0
+    ],
+    "edit > writes nothing over one group, person or folder, and empties rows": [
+     1,
+     0
+    ],
+    "edit > gives each row, but none that was removed, nor those of home, person or folder": [
+     1,
+     0
+    ],
+    "asked > says the page size of a delta request and nothing else": [
+     1,
+     0
+    ],
+    "asked > knows the paths, the names of free text and ids, and samples for every operation": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/sources/microsoft-harden.test.ts": {
+   "tests": 188,
+   "skipped": 0,
+   "names": {
+    "H1 links: no request goes to an address out of an answer > another host: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > a host that ends in ours: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > a host below ours: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > ours as the user name: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > a port: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > the usual port: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > a user name: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > .. out of the version: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > .. encoded: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > a Cyrillic letter: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > full-width letters: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > an ideographic full stop: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > a dotted capital I: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > a soft hyphen: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > a line break in the host: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > a space before it: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > two tokens: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > two tokens, one name encoded: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > %zz for a token: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > %zz for a name: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > 100,000 characters: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > 100,000 characters beside it: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > a placeholder of the gate: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > a number: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > null: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > true: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > a list: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > an object: bad_answer at every list, and nobody is asked": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > encoded slashes: only the token is taken, and goes to our own address": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > a path of somebody else: only the token is taken, and goes to our own address": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > an encoded name: only the token is taken, and goes to our own address": [
+     1,
+     0
+    ],
+    "H1 links: no request goes to an address out of an answer > more names: only the token is taken, and goes to our own address": [
+     1,
+     0
+    ],
+    "H2 ids: none leaves its place in a path > a slash for a folder, a group or a person is bad_answer and is not asked for": [
+     1,
+     0
+    ],
+    "H2 ids: none leaves its place in a path > a way up for a folder, a group or a person is bad_answer and is not asked for": [
+     1,
+     0
+    ],
+    "H2 ids: none leaves its place in a path > a longer way up for a folder, a group or a person is bad_answer and is not asked for": [
+     1,
+     0
+    ],
+    "H2 ids: none leaves its place in a path > an encoded slash for a folder, a group or a person is bad_answer and is not asked for": [
+     1,
+     0
+    ],
+    "H2 ids: none leaves its place in a path > a quote for a folder, a group or a person is bad_answer and is not asked for": [
+     1,
+     0
+    ],
+    "H2 ids: none leaves its place in a path > a placeholder for a folder, a group or a person is bad_answer and is not asked for": [
+     1,
+     0
+    ],
+    "H2 ids: none leaves its place in a path > 501 characters for a folder, a group or a person is bad_answer and is not asked for": [
+     1,
+     0
+    ],
+    "H2 ids: none leaves its place in a path > nothing for a folder, a group or a person is bad_answer and is not asked for": [
+     1,
+     0
+    ],
+    "H2 ids: none leaves its place in a path > another letter for a folder, a group or a person is bad_answer and is not asked for": [
+     1,
+     0
+    ],
+    "H2 ids: none leaves its place in a path > a line break for a folder, a group or a person is bad_answer and is not asked for": [
+     1,
+     0
+    ],
+    "H2 ids: none leaves its place in a path > the name of a list for a folder, a group or a person is bad_answer and is not asked for": [
+     1,
+     0
+    ],
+    "H2 ids: none leaves its place in a path > the name of a list in capitals for a folder, a group or a person is bad_answer and is not asked for": [
+     1,
+     0
+    ],
+    "H2 ids: none leaves its place in a path > ids that differ only in case are two folders, two people and two groups": [
+     1,
+     0
+    ],
+    "H2 ids: none leaves its place in a path > a parentFolderId that changes from row to row makes no folder the default one": [
+     1,
+     0
+    ],
+    "H2 ids: none leaves its place in a path > the default folder, page by page: a later page names another, and no folder is passed over": [
+     1,
+     0
+    ],
+    "H2 ids: none leaves its place in a path > the default folder, page by page: a later page names the first one again, and no folder is passed over": [
+     1,
+     0
+    ],
+    "H2 ids: none leaves its place in a path > the default folder, page by page: one page names two, a later one only the first, and no folder is passed over": [
+     1,
+     0
+    ],
+    "H2 ids: none leaves its place in a path > a list of folders whose rows all name other parents ends as any other": [
+     1,
+     0
+    ],
+    "H3 cursors and marks changed by hand > a cursor nobody wrote is cursor_expired without a request": [
+     1,
+     0
+    ],
+    "H3 cursors and marks changed by hand > a mark nobody wrote, and a cursor for a mark, are cursor_expired without a request": [
+     1,
+     0
+    ],
+    "H3 cursors and marks changed by hand > a cursor of the groups changed by hand is cursor_expired without a request": [
+     1,
+     0
+    ],
+    "H3 cursors and marks changed by hand > a token of another folder is refused by the vendor, and that is cursor_expired": [
+     1,
+     0
+    ],
+    "H4 answers of the wrong kind > at every member of a person: a cell is text or empty, and the others stay": [
+     1,
+     0
+    ],
+    "H4 answers of the wrong kind > at every member of a group": [
+     1,
+     0
+    ],
+    "H4 answers of the wrong kind > an id that is no text, or missing, is bad_answer wherever one is read": [
+     1,
+     0
+    ],
+    "H4 answers of the wrong kind > `value` that is no list of objects, and a body that is no object": [
+     1,
+     0
+    ],
+    "H4 answers of the wrong kind > one thing that is no object, or nested too deep, is bad_answer": [
+     1,
+     0
+    ],
+    "H4 answers of the wrong kind > members named as those of every object change nothing": [
+     1,
+     0
+    ],
+    "H5 trees and reads without end > folders that name each other are asked once each": [
+     1,
+     0
+    ],
+    "H5 trees and reads without end > a new child for every folder: the walk ends at 200 and says so": [
+     1,
+     0
+    ],
+    "H5 trees and reads without end > 5,000 folders: 200 are read, and the rest is said": [
+     1,
+     0
+    ],
+    "H5 trees and reads without end > a list of folders that grows between its pages (skip) ends the same way": [
+     1,
+     0
+    ],
+    "H5 trees and reads without end > a list of folders that grows between its pages (token) ends the same way": [
+     1,
+     0
+    ],
+    "H5 trees and reads without end > two tokens that take turns, with rows: the limit of rows stops it": [
+     1,
+     0
+    ],
+    "H5 trees and reads without end > two tokens that take turns, without rows (people): the empty pages stop it": [
+     1,
+     0
+    ],
+    "H5 trees and reads without end > two tokens that take turns, without rows (folders): the empty pages stop it": [
+     1,
+     0
+    ],
+    "H5 trees and reads without end > two tokens that take turns, without rows (groups): the empty pages stop it": [
+     1,
+     0
+    ],
+    "H5 trees and reads without end > a read of changes with more than 6,000 pages of deletions in a row is read to its end (TIMPVM-F1)": [
+     1,
+     0
+    ],
+    "H6 sizes > 200 folders with ids of 180 characters, tokens of 2,000 and 8,192 and a full queue: all fits, and it is said once": [
+     1,
+     0
+    ],
+    "H6 sizes > folders with ids of 500 characters, tokens of 2,000 and 8,192 and a full queue: all fits, and it is said once": [
+     1,
+     0
+    ],
+    "H6 sizes > through the gate: 200 folders with tokens of 2,000 characters": [
+     1,
+     0
+    ],
+    "H6 sizes > tokens of 8,192 characters go out and come back; one more is bad_answer": [
+     1,
+     0
+    ],
+    "H6 sizes > one person with 5,000 addresses, in a page of nearly 4 MB": [
+     1,
+     0
+    ],
+    "H7 slow patterns > every regular expression on 100,000 characters takes under 50 ms": [
+     1,
+     0
+    ],
+    "H7 slow patterns > everything that reads a text of the vendor takes it as quickly": [
+     1,
+     0
+    ],
+    "H7 slow patterns > a name as long as an answer is read once, not once for each of 1,000 rows": [
+     1,
+     0
+    ],
+    "H7 slow patterns > 1,000 rows that are all to be left out, and 200 folders named over and over": [
+     1,
+     0
+    ],
+    "H8 nothing is lost without a word > a folder put below another: at every stage of a whole read and of one of changes, right after the next": [
+     1,
+     0
+    ],
+    "H8 nothing is lost without a word > a folder with folders put below the def…: at every stage of a whole read and of one of changes, right after the next": [
+     1,
+     0
+    ],
+    "H8 nothing is lost without a word > a folder renamed, and a person into it: at every stage of a whole read and of one of changes, right after the next": [
+     1,
+     0
+    ],
+    "H8 nothing is lost without a word > a folder removed with the folders below…: at every stage of a whole read and of one of changes, right after the next": [
+     1,
+     0
+    ],
+    "H8 nothing is lost without a word > a person into a new folder, which is th…: at every stage of a whole read and of one of changes, right after the next": [
+     1,
+     0
+    ],
+    "H8 nothing is lost without a word > a person into a new folder, and on into…: at every stage of a whole read and of one of changes, right after the next": [
+     1,
+     0
+    ],
+    "H8 nothing is lost without a word > the default folder is empty at first an…: at every stage of a whole read and of one of changes, right after the next": [
+     2,
+     0
+    ],
+    "H8 nothing is lost without a word > a folder of the mark that answers 404, wherever it is asked: never folder_gone": [
+     1,
+     0
+    ],
+    "H8 nothing is lost without a word > a name that is gone after a page of its people was handed on: read anew, not passed over": [
+     1,
+     0
+    ],
+    "H8 nothing is lost without a word > a new folder that goes after a lookup handed on a person of it: read anew": [
+     1,
+     0
+    ],
+    "H8 nothing is lost without a word > `delta` for an id: bad_answer, never a row or a name, and nobody is asked for it": [
+     1,
+     0
+    ],
+    "H8 nothing is lost without a word > a person in the answers of two folders is there once, as the later one says": [
+     1,
+     0
+    ],
+    "H8 nothing is lost without a word > an empty 204 at every place of every list": [
+     1,
+     0
+    ],
+    "H8 nothing is lost without a word > an empty 304 at every place of every list": [
+     1,
+     0
+    ],
+    "H9 rows that are not whole > a changed row without any one of its members is looked up; null for it is a row": [
+     1,
+     0
+    ],
+    "H9 rows that are not whole > a deleted row that carries members is no row": [
+     1,
+     0
+    ],
+    "H9 rows that are not whole > a lookup that answers with another id is bad_answer, and nobody is deleted": [
+     1,
+     0
+    ],
+    "H9 rows that are not whole > a lookup that answers with the id in capitals is bad_answer, and nobody is deleted": [
+     1,
+     0
+    ],
+    "H9 rows that are not whole > a lookup that answers with no id is bad_answer, and nobody is deleted": [
+     1,
+     0
+    ],
+    "H9 rows that are not whole > a lookup that answers with no members is bad_answer, and nobody is deleted": [
+     1,
+     0
+    ],
+    "H9 rows that are not whole > a lookup that answers with a folder that is null is bad_answer, and nobody is deleted": [
+     1,
+     0
+    ],
+    "H9 rows that are not whole > a lookup that answers with a folder that is a number is bad_answer, and nobody is deleted": [
+     1,
+     0
+    ],
+    "H9 rows that are not whole > a lookup that answers with a folder that is empty is bad_answer, and nobody is deleted": [
+     1,
+     0
+    ],
+    "H9 rows that are not whole > a lookup that answers with a folder that is no id is bad_answer, and nobody is deleted": [
+     1,
+     0
+    ],
+    "H9 rows that are not whole > a lookup that answers with a folder nobody knows: deleted, until it is known": [
+     1,
+     0
+    ],
+    "H10 sign-in > a token that ends in the middle of a read is renewed, each time with the newest refresh token": [
+     1,
+     0
+    ],
+    "H10 sign-in > invalid_grant in the middle of a read is signed_out, and the read can go on after a new sign-in": [
+     1,
+     0
+    ],
+    "H10 sign-in > interaction_required in the middle of a read is signed_out, and the read can go on after a new sign-in": [
+     1,
+     0
+    ],
+    "H10 sign-in > a refresh token over the limit is taken by nobody: a code, and no part of it": [
+     1,
+     0
+    ],
+    "H10 sign-in > a 401 at any stage is signed_out ({\"error\":{\"code\":\"InvalidAuthenticationToken\",\"message\":\"AADSTS50076: a second factor is needed\"}})": [
+     1,
+     0
+    ],
+    "H10 sign-in > a 401 at any stage is signed_out ({\"error\":{\"code\":\"insufficient_claims\",\"message\":\"AADSTS50076: a second factor is needed\"}})": [
+     1,
+     0
+    ],
+    "H10 sign-in > a 403 at any stage is not_allowed ({\"error\":{\"code\":\"ErrorAccessDenied\",\"message\":\"AADSTS50076: a second factor is needed\"}})": [
+     1,
+     0
+    ],
+    "H10 sign-in > a 403 at any stage is not_allowed ({\"error\":{\"code\":\"NoLicense\",\"message\":\"AADSTS50076: a second factor is needed\"}})": [
+     1,
+     0
+    ],
+    "H10 sign-in > a mailbox that is not in the cloud: not_found at the first call, and no row": [
+     1,
+     0
+    ],
+    "H11 secrets > at each question the echo comes to the source as data, and it comes there cleaned": [
+     1,
+     0
+    ],
+    "H11 secrets > no token of the sign-in is in a page, notice, cursor, mark, code, record or log line": [
+     1,
+     0
+    ],
+    "H11 secrets > three scopes are asked for, and all of them only read": [
+     1,
+     0
+    ],
+    "H12 every request is a GET built from constants > whatever the input: a GET to a known path of ours, or refused": [
+     1,
+     0
+    ],
+    "H12 every request is a GET built from constants > a whole read and one of changes: only GET, both preferences, never two at once": [
+     1,
+     0
+    ],
+    "H13 tenant and feature > with the feature off nothing is called": [
+     1,
+     0
+    ],
+    "H13 tenant and feature > two mailboxes read page by page in turn: neither has anything of the other": [
+     1,
+     0
+    ],
+    "H13 tenant and feature > a second connection starts with nothing of the first": [
+     1,
+     0
+    ],
+    "H13 tenant and feature > groups that are refused with 400 never stop the people": [
+     1,
+     0
+    ],
+    "H13 tenant and feature > groups that are refused with 403 never stop the people": [
+     1,
+     0
+    ],
+    "H13 tenant and feature > groups that are refused with 404 never stop the people": [
+     1,
+     0
+    ],
+    "H13 tenant and feature > groups that are refused with 405 never stop the people": [
+     1,
+     0
+    ],
+    "H13 tenant and feature > groups that are refused with 410 never stop the people": [
+     1,
+     0
+    ],
+    "H13 tenant and feature > groups that are refused with 501 never stop the people": [
+     1,
+     0
+    ],
+    "H14 text of the customer > no name, address, number, note or folder name is in a cursor or a mark": [
+     1,
+     0
+    ],
+    "H15 a mailbox that answers 404 for a while > the default folder known: from every request on, for one request or more, nobody who lives is named or missing": [
+     1,
+     0
+    ],
+    "H15 a mailbox that answers 404 for a while > the default folder empty at first and not listed: from every request on, for one request or more, nobody who lives is named or missing": [
+     1,
+     0
+    ],
+    "H15 a mailbox that answers 404 for a while > the folders above the listed ones are asked for again too, so nobody below is missing": [
+     1,
+     0
+    ],
+    "H15 a mailbox that answers 404 for a while > a folder that answers again is read on as if nothing had been, page by page of two people": [
+     1,
+     0
+    ],
+    "H15 a mailbox that answers 404 for a while > a 404 for one folder is no first 404 for another, to which the person was moved meanwhile": [
+     1,
+     0
+    ],
+    "H15 a mailbox that answers 404 for a while > no group is missing after it either": [
+     1,
+     0
+    ],
+    "H15 a mailbox that answers 404 for a while > while nobody in it answers: nobody is deleted, no read ends as whole, the place stays": [
+     1,
+     0
+    ],
+    "H15 a mailbox that answers 404 for a while > when the answer of the mailbox is a 403, nobody is deleted": [
+     1,
+     0
+    ],
+    "H15 a mailbox that answers 404 for a while > when the answer of the mailbox is a 429, nobody is deleted": [
+     1,
+     0
+    ],
+    "H15 a mailbox that answers 404 for a while > when the answer of the mailbox is a 503, nobody is deleted": [
+     1,
+     0
+    ],
+    "H15 a mailbox that answers 404 for a while > when the answer of the mailbox is an empty 204, nobody is deleted": [
+     1,
+     0
+    ],
+    "H15 a mailbox that answers 404 for a while > when the answer of the mailbox has no list, nobody is deleted": [
+     1,
+     0
+    ],
+    "H15 a mailbox that answers 404 for a while > when the answer of the mailbox names another default folder, nobody is deleted": [
+     1,
+     0
+    ],
+    "H15 a mailbox that answers 404 for a while > an address book that is empty by now, its default folder never known: all are deleted": [
+     1,
+     0
+    ],
+    "H15 a mailbox that answers 404 for a while > a deletion takes three requests: the person, the mailbox, the person": [
+     1,
+     0
+    ],
+    "H15 a mailbox that answers 404 for a while > a cursor that calls a folder gone where none can be is cursor_expired": [
+     1,
+     0
+    ],
+    "H16 answers without content > an empty object, at every request of every read: never the end of a read": [
+     1,
+     0
+    ],
+    "H16 answers without content > a list without rows and without a link, at every request of every read: never the end of a read": [
+     1,
+     0
+    ],
+    "H16 answers without content > no list, at every request of every read: never the end of a read": [
+     1,
+     0
+    ],
+    "H16 answers without content > no list but a link, at every request of every read: never the end of a read": [
+     1,
+     0
+    ],
+    "H16 answers without content > an empty body, at every request of every read: never the end of a read": [
+     1,
+     0
+    ],
+    "H16 answers without content > an empty 204, at every request of every read: never the end of a read": [
+     1,
+     0
+    ],
+    "H16 answers without content > an empty 304, at every request of every read: never the end of a read": [
+     1,
+     0
+    ],
+    "H16 answers without content > a mailbox that says something after two empty 204 answers is not an empty one: read anew": [
+     1,
+     0
+    ],
+    "H16 answers without content > a mailbox that says something after two empty 304 answers is not an empty one: read anew": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > at the bound of 200 folders (200 of 10 characters), a read whole: nothing is left out, the bin is deleted": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > at the bound of 200 folders (200 of 10 characters), a read changes: nothing is left out, the bin is deleted": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > at the bound of 40,000 characters (78 of 500 characters), a read whole: nothing is left out, the bin is deleted": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > at the bound of 40,000 characters (78 of 500 characters), a read changes: nothing is left out, the bin is deleted": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > one folder over the bound of 200 folders (200 of 10 characters), a read whole: only a 404 is deleted": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > one folder over the bound of 200 folders (200 of 10 characters), a read changes: only a 404 is deleted": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > one folder over the bound of 40,000 characters (78 of 500 characters), a read whole: only a 404 is deleted": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > one folder over the bound of 40,000 characters (78 of 500 characters), a read changes: only a 404 is deleted": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > through the gate: who moved into the folder left out stays, on every page and in the next reads": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a cursor written before the place knew of it is read on, as it was then": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > somebody named before the walk of a whole read, one folder over the bound of 200 folders: spared, and the read ends": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > somebody named before the walk of a whole read, one folder over the bound of 40,000 characters: spared, and the read ends": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > of somebody who is held, the later word wins": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > an address book without other folders: who is held is named on the last page": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > held before the walk (60): nobody alive is named in a read that ends done": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > more than are held before the walk (80): nobody alive is named in a read that ends done": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > one folder over the bound of 200 folders (200 of 10 characters), a read whole: a move at any request deletes nobody alive": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > one folder over the bound of 200 folders (200 of 10 characters), a read changes: a move at any request deletes nobody alive": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > one folder over the bound of 40,000 characters (78 of 500 characters), a read whole: a move at any request deletes nobody alive": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > one folder over the bound of 40,000 characters (78 of 500 characters), a read changes: a move at any request deletes nobody alive": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a saved cursor whose default folder was taken back before the walk, and somebody was named for want of room": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a saved cursor whose default folder was taken back before the walk, and nobody was": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > who is held and moves into the default folder before the walk ends is a row, never deleted": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > who is held and moves into a folder of the list before the walk ends is a row, never deleted": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a read of changes whose default folder is taken back, with somebody named by it: nobody alive is named": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a read of changes whose default folder is taken back, with nobody named by it: nobody alive is named": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a folder of the list that answers 404 in the walk: who is held is named all the same, once": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > folders left out: a row, then held, then deleted before the folder is read: named": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > the last look believes no 404 alone: who answers again is not named, and the read is not done": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a read whole: a row of a folder still to be read, deleted before that: named, and nobody alive": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a read whole, all tokens dropped: a row of a folder still to be read, deleted before that: named, and nobody alive": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a read of changes, the folder new: a row of a folder still to be read, deleted before that: named, and nobody alive": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > the id of the default folder is taken back, with held (1): nobody alive is named": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > the id of the default folder is taken back, with more than are held (80): nobody alive is named": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/sources/microsoft-notices.test.ts": {
+   "tests": 9,
+   "skipped": 0,
+   "names": {
+    "notices > the reading of the source finds each way a notice is made, and fails on one it cannot read": [
+     1,
+     0
+    ],
+    "notices > the source has notices, with codes the runner lets through": [
+     1,
+     0
+    ],
+    "notices > every code has one sentence in en": [
+     1,
+     0
+    ],
+    "notices > every code has one sentence in ar-XB": [
+     1,
+     0
+    ],
+    "notices > the catalogs have no text of a notice that no source gives": [
+     1,
+     0
+    ],
+    "notices > NOTICES.md has the same codes, each with its key and its sentence": [
+     1,
+     0
+    ],
+    "objects > each label is the text of the server’s catalog, and stands in both locales": [
+     1,
+     0
+    ],
+    "objects > NOTICES.md has the same objects, each with its label and its key": [
+     1,
+     0
+    ],
+    "objects > without the groups the notice says so, by a code of the list": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/sources/microsoft-signin.test.ts": {
+   "tests": 6,
+   "skipped": 0,
+   "names": {
+    "a sign-in from start to finish > stores the tokens in its own connection, and import_account goes out with them": [
+     1,
+     0
+    ],
+    "a sign-in from start to finish > a refusal of the token address ends in a code, without its text and with nothing stored": [
+     1,
+     0
+    ],
+    "a state that is refused, and the token address is not asked > used twice": [
+     1,
+     0
+    ],
+    "a state that is refused, and the token address is not asked > of another tenant, whose administrator the starter is too": [
+     1,
+     0
+    ],
+    "a state that is refused, and the token address is not asked > of another person of the same tenant, with the same rights": [
+     1,
+     0
+    ],
+    "a state that is refused, and the token address is not asked > older than 10 minutes, on both hops": [
      1,
      0
     ]
@@ -466655,11 +472327,35 @@
     ]
    }
   },
+  "packages/server/test/live/intake-google.live.test.ts": {
+   "tests": 2,
+   "skipped": 2,
+   "names": {
+    "live intake-google sheets > reads the structure, the first rows and the edges of a tab": [
+     1,
+     1
+    ],
+    "live intake-google contacts > reads pages, both tokens, the account and the groups": [
+     1,
+     1
+    ]
+   }
+  },
   "packages/server/test/live/intake-jobber.live.test.ts": {
    "tests": 1,
    "skipped": 1,
    "names": {
     "live intake-jobber > reads a page of every document and settles what reading can": [
+     1,
+     1
+    ]
+   }
+  },
+  "packages/server/test/live/intake-microsoft.live.test.ts": {
+   "tests": 1,
+   "skipped": 1,
+   "names": {
+    "live intake-microsoft > reads the account, the folders, their people and the groups": [
      1,
      1
     ]
@@ -583976,6 +589672,6 @@
    }
   }
  },
- "tests": 145498,
- "skipped": 86
+ "tests": 146896,
+ "skipped": 89
 }
