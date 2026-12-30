@@ -79,3 +79,30 @@ Main runs many test files in shared workers now (`vitest.config.ts`); a file of 
 Corrected here: TS6BS14d (main's `dispatchConfigured` and `dispatchUrl` know the old ring as the queue's; two more cases seal under it), TS6BS15 (room 55 s, limits and records of main, `test:a11y` 46, K1 of main: 4565 cases, 157 tables, 353 procedures, 79 jobs), TS6BS16 (`OPENING_WAITS_FOR` has four names), `plan.json` (the baseline), ORCHESTRATOR_NOTES (the numbers, a part on this merge). `ab.mjs validate`: valid. The gate of TS6BS14c was not looked at: that step is under way in the other tree.
 
 What TS6BS14c changes after 27c620039 is not in this branch. Expect conflicts in its report, `docs/DECISIONS.md` and, when it touches the health files or `queue.ts`, there.
+
+## Tests on the joined tree
+
+Run on 29 and 30 December 2026 on 63095a2641 and the repairs below, alone on the machine. Not run here: the whole `pnpm verify` and the ordinary files outside the first two groups (GitHub's run on the pull request has them), K1 and K2 (GitHub and TS6BS15; no code of the isolation changed).
+
+| Group | Result |
+| --- | --- |
+| First group, with `drain`, `sleep`, `sleep-others` | 49 files; 683 passed, 2 failed, 1 skipped |
+| The two red files after their repair, with `queue-figures.test.ts` | 3 files, 64 passed |
+| Files joined by meaning: staff contract and roles, isolation probe, alert rules, tick, lifecycle, rollout gate, restore, tenant payments, billing `advance`, `ci-workflow`, `secrets-env`, regions and standby tools | 78 files, 1,862 passed |
+| Slow: `packages/db` migrate, hosts, regions, generated, registry | 15 files, 313 passed |
+| Slow: `packages/server-admin`, `tools/db`, `tools/neon-mock` | 15 files; 89 passed, 9 failed (main's, TS6B-F18) |
+| Slow: `tools/dev`, `tools/standby` | 14 files, 70 passed |
+| Slow: the other files of `packages/db` and `packages/server` | 26 files, 85 passed |
+| `pnpm typecheck`, `pnpm lint`, `pnpm check` whole, with `deploy-build` | exit 0 |
+
+The slow files of other packages (`ads`, `experiments`, `ledger`, `records`, `site`) are in no group and did not run.
+
+**Reds, cause and repair**
+
+1. `packages/db/test/registry/pools.test.ts`, "the reader of the queue's figures asks once more on the refetched credential". Of this track, TS6BS14c, not of the join: its early review (27c6200399) lets the reader refuse a login that is only a member of `erp_client`, and this case rotates the password of such a login. The guard is right, the case was not. It expects `QUEUE_FIGURES_LOGIN` for `client` now: that name comes from the function's answer, so the second ask was let in and answered; a refused password would be `28P01`. The rest of the case, and `admin`, stand.
+2. `packages/server-admin/test/export-delete/export-delete.test.ts`, "refuses to export or delete a tenant another region serves". The join put this track's "no operation at all" (0 rows) into main's loop over two regions, whose first round leaves two operations of its own. The case counts the operations of either kind before and compares with that after both refusals. No product code changed.
+3. `delete-all.slow.test.ts` (1 case) and `stack.slow.test.ts` (4 cases, twice). Main's own: the planted refund is `asked`, and since TWS9-F1 a deletion waits for it. With the refund settled in scratch copies, 15 of 15 pass, so nothing of the join hides behind it. Finding TS6B-F18, not repaired here.
+
+**The review's findings 1 to 5** are repaired: the three briefs on `report.mjs` (shown on a scratch copy: with a `pass` for `test:e2e` exit 1, with the added first row exit 0), the account events in TS6B-F15, the runbook and DECISIONS, the third condition before the region opens (runbook step 8, HUMAN_TODO), main at 5067f0a71 as a third baseline, `other_region` once in both places. The runbook's sentence on readiness (finding 6) went as well. TS6B-F17 is new: a race in `lock-order.test.ts`, its likely cause shown by a scratch case, no fault of this track's code.
+
+**Isolation, sign-in, roles:** no product code of these changed. In product code only the two double entries went (`lifecycle/alert-rules.ts`, `lifecycle/delete.ts`); behaviour is the same. The two repaired tests touch the area: the first is on the reader's login, the second on the refusal of another region's tenant, and neither has had an independent review.
