@@ -2143,7 +2143,10 @@ Every procedure of `packages/api-contract` has one row that says how the assista
    - `about` (all but `never`): one English line for a model, at most 160 characters: what it does
      and when to use it; no ids, no promise. `words`: synonyms that help to find it.
    - `repeat` (`write`, `always`): `command` when the input has a `commandId`, `safe` when running it
-     twice gives the same state, else `once`.
+     twice gives the same state, else `once`. `command` also needs a line in `EVIDENCE` of
+     `packages/server/src/ai/evidence.ts`: where the command id is found after the call was killed
+     (`inCommandLog` when the write claims it with `claimCommand`).
+     `test/assistant/action-confirm.test.ts` runs every such row and fails without it.
    - `grounds` (`read`): the records the output holds, by record type id, with the helpers of
      `rules/grounds.ts`. `'none'` when it can hold no record id and no record's value;
      `'overflow'` when it holds a value or an id of a record it does not name with its type
@@ -3381,7 +3384,7 @@ A proposal is a change that an answer of `ai.converse` suggests and the person c
    `confirmProposal` asks the quota `records.count` for `create` only: a kind that adds records
    must ask it too.
 5. **Storage and "carried out"** in `ai/proposals.ts`: `insertProposals`, `ProposalRow`, `actionOf`,
-   and how `allCarriedOut` finds, by the command id, that the action ran. Without that, a crash
+   and how `allCarriedOut` of `ai/evidence.ts` finds, by the command id, that the action ran. Without that, a crash
    between begin and finish cannot be told apart from an action that did not run. If the kind holds
    values copied from what the answer read, `proposalHeld` must require whole grounds for them.
    It looks at the column `values` only today; `needsGrounds` in `ai/loop.ts` must agree with it.

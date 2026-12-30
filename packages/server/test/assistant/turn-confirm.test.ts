@@ -8,10 +8,9 @@ import { newId } from '@erp/db/id';
 import { setUserRoles } from '@erp/permissions/server';
 import type { ValuesPatch } from '@erp/records';
 import { recordTablesOf } from '@erp/records/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type ConfirmedBy,
-  confirmProposal,
   dismissProposal,
   type ProposalAction,
   ProposalRefusal,
@@ -39,11 +38,16 @@ import { crmWorkspace, type Member, type Workspace } from '../procedures/support
 import {
   asOwner,
   changeRow,
+  pressConfirm as confirmProposal,
   endedOf,
+  hashSeen,
   leasedTurn,
   type TurnUser,
   toolRun,
 } from './turns-support.ts';
+
+// The switch of staff is one row for the whole platform, and another file sets it while this one runs.
+vi.mock('../../src/assistant/mode.ts', () => ({ assistantMode: async () => 'on' }));
 
 // ---------- the workspace ----------
 
@@ -864,7 +868,10 @@ describe('a workspace put back in between', () => {
 describe('through `ai.actionConfirm`', () => {
   const press = async (row: ProposalRow, member: Member = ws.members.sales) => {
     const { call } = testApp().as(member.session, ws.host);
-    return (await call('ai.actionConfirm', { proposalId: row.id })) as {
+    return (await call('ai.actionConfirm', {
+      proposalId: row.id,
+      cardHash: await hashSeen(member === ws.members.sales ? me : colleague, row.id),
+    })) as {
       status: number;
       data: unknown;
     };

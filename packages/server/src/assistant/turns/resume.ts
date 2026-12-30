@@ -87,7 +87,8 @@ export type Resumed =
 
 /**
  * The proposals of the turn as they are now. What an earlier call began is finished first, with its
- * own command id, so it is done once. One that is refused for now stays `running`.
+ * own command id, so it is done once. One that is refused for now stays `running`: staff has stopped the
+ * assistant (`confirmProposal` asks), or it is an action that may run only once.
  */
 async function settledProposals(
   ctx: TenantContext,

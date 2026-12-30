@@ -1696,6 +1696,7 @@ the tests are in `packages/server/test/ai/actions.test.ts` unless another file i
 | AP-8 (T13B) | staff in a support session, or a preview with other roles, confirms in the person's name | both procedures refuse a support session and any request with the preview header, with or without roles, before anything is read | closed | "refuse a support session and a preview request"; "refuses before anything is read" |
 | AP-9 (T13B) | a confirm gets around a read-only workspace or the record quota | the effect of both procedures is `change`, so a workspace that is read-only for payment answers `TENANT_READ_ONLY`; the functions refuse it too. A create asks the quota `records.count` first and leaves the proposal open when it is used up | closed. The quota is asked before the write, as `records.create` does, so creates at the same moment can pass it by a few | case 8; "leaves a create open while the quota of records is used up"; "confirm refuses a create while the quota of records is used up" |
 | AP-10 (T13B) | a workflow is started that the person may not start, or on a record they may not read | `list_workflows` lists only what the person may start. The proposal and the confirm go through the start path of `workflows.start`, with its checks of the roles, the state, the record and the runs of the month. All refusals of a proposal read alike. Without `workflows.core` there is no tool and no start. The part of a stored proposal names its workflow, and shows its record, only while it is an enabled button workflow whose roles the person holds | closed. Before the review of T13BS07 a part named the workflow as published, also one that had become another role's or was switched off since | case 6; "names no workflow of another role, nor one that is switched off"; "says nothing of a type the person may not read"; "refuses when the runs of the month are used up"; "without workflows.core ..."; `packages/server/test/workflows/button-start.test.ts` |
+| AP-11 (TAS1S06b) | a name or an option on the card is changed between showing and confirming, or an action that may run once is run twice, or staff has stopped the assistant meanwhile | a press on a proposal of a turn sends the hash of the card it saw and is refused when the card of now is another one; only the call whose own write began a `once` action runs it; the mode of staff is asked before every start and every repeat | stopped | `packages/server/test/assistant/action-confirm.test.ts` |
 
 What remains:
 
@@ -1740,7 +1741,8 @@ suite (`pnpm kpi:k1`) and the `part 15 K2 tax:` cases (`pnpm kpi:k2`).
 
 From design part 46, 5.3. Actors: a person who plants an order in a record, message or file that the
 assistant later reads; the user themselves; staff. Nothing in the product calls a model through these
-paths yet: TAS1 brings the turns, and `ai.actionConfirm` (T13B, above) is a way of its own.
+paths yet: TAS1 brings the turns. `ai.actionConfirm` (T13B, above) runs an action that a user confirmed through
+`runAction` (TAS1S06b).
 
 | Wall | State | Proof |
 | --- | --- | --- |

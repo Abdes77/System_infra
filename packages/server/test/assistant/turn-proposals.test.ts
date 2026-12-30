@@ -7,7 +7,7 @@ import { newId } from '@erp/db/id';
 import { setUserRoles } from '@erp/permissions/server';
 import type { ValuesPatch } from '@erp/records';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { modelHooks } from '../../src/adapters/model.ts';
 import type { ProposalAction, ProposalDraft } from '../../src/ai/actions.ts';
@@ -49,12 +49,16 @@ import {
   changeRow,
   dismissedOf,
   endedOf,
+  hashSeen,
   leasedTurn,
   storedRow,
   type TurnUser,
   toldOf,
   toolRun,
 } from './turns-support.ts';
+
+// The switch of staff is one row for the whole platform, and another file sets it while this one runs.
+vi.mock('../../src/assistant/mode.ts', () => ({ assistantMode: async () => 'on' }));
 
 // ---------- the workspace ----------
 
@@ -163,8 +167,12 @@ beforeAll(async () => {
   me = await contextOf(ws, ws.members.sales, FEATURES);
   admin = await contextOf(ws, ws.members.admin, FEATURES);
   const app = testApp();
-  confirm = (member, proposalId) =>
-    app.as(member.session, ws.host).call('ai.actionConfirm', { proposalId });
+  // A press after the card was read.
+  confirm = async (member, proposalId) =>
+    app.as(member.session, ws.host).call('ai.actionConfirm', {
+      proposalId,
+      cardHash: await hashSeen(member === ws.members.sales ? me : admin, proposalId),
+    });
   many = [];
   for (let i = 0; i < 201; i++) many.push(await add(MANY, { [MANY_NAME]: `n${i}` }));
   registerAssistantTools({

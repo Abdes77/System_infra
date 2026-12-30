@@ -4,8 +4,10 @@
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
+import { type ConfirmedBy, confirmProposal } from '../../src/ai/actions.ts';
 import { createConversation, digestOf } from '../../src/ai/conversations.ts';
 import { collectGrounds, type Grounds } from '../../src/ai/grounds.ts';
+import { showParts } from '../../src/ai/shown.ts';
 import { callClock, STEP_MS } from '../../src/assistant/turns/budget.ts';
 import { turnProposals } from '../../src/assistant/turns/proposals.ts';
 import {
@@ -225,6 +227,15 @@ export async function trailOf(user: TurnUser, turnId: string) {
     ),
   };
 }
+
+/** The fingerprint of the card of a proposal as the user of `ctx` is shown it now; none when hidden. */
+export async function hashSeen(ctx: TenantContext, proposalId: string) {
+  const [[part] = []] = await showParts(ctx, [[{ kind: 'proposal', proposalId }]]);
+  return part?.kind === 'proposal' ? part.cardHash : undefined;
+}
+/** The Confirm of a user who has just read the card; with `by` whatever that says. */
+export const pressConfirm = async (ctx: TenantContext, id: string, by?: ConfirmedBy) =>
+  confirmProposal(ctx, id, by ?? { decidedBy: 'user', cardHash: await hashSeen(ctx, id) });
 
 // ---------- the tools of a turn ----------
 

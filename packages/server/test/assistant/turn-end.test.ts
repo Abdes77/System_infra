@@ -65,6 +65,9 @@ import {
   trailOf,
 } from './turns-support.ts';
 
+// The switch of staff is one row for the whole platform, and another file sets it while this one runs.
+vi.mock('../../src/assistant/mode.ts', () => ({ assistantMode: async () => 'on' }));
+
 vi.mock('../../src/middleware/report.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof report>()),
   reportError: vi.fn(async () => {}),

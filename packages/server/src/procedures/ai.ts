@@ -145,7 +145,7 @@ type ActionErrors = Parameters<Parameters<typeof impl.ai.actionConfirm.handler>[
  * `mapped` of `./records.ts` tells it, but a record or type that is gone is `FORBIDDEN`: `NOT_FOUND`
  * is only for a proposal that is not the caller's. The start of a workflow with a command id that
  * another person used is the `CONFLICT` of `workflows.start`. Any other refusal is an issue at
- * `proposalId`.
+ * `proposalId` that holds its code only: of a changed card the client reads the answer again.
  */
 function refusalError(errors: ActionErrors, { code, data, from }: ProposalRefusal): Error {
   if (code === 'not_found') return from === 'action' ? errors.FORBIDDEN() : errors.NOT_FOUND();
@@ -378,7 +378,10 @@ export const ai = {
   actionConfirm: impl.ai.actionConfirm.handler(({ input, context, errors }) =>
     decide(errors, async () => ({
       state: 'confirmed' as const,
-      ...(await confirmProposal(tenantContext(context), input.proposalId)),
+      ...(await confirmProposal(tenantContext(context), input.proposalId, {
+        decidedBy: 'user',
+        cardHash: input.cardHash,
+      })),
     })),
   ),
 

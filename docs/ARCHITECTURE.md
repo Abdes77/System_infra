@@ -3081,7 +3081,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `records` | `computed` (`typeId`, `ids` at most 200, `fieldIds?`; the `read` fields, and unready `job` fields with `stale`, of the records the caller may read, under the caller's permissions, with `partial`) |
 | `ai` (feature `ai.chat`) | `ask` |
 | `ai` (feature `ai.history`) | `converse`, `conversationList`, `conversationGet`, `conversationRemove` (T13D. `converse`: a question inside a stored conversation of the user, `conversationId` null starts one; checks `ai.chat` in the handler; effect `spend`; refused for a support session or a preview; a `messageId` already asked answers the stored answer without the model; one `commitChange` after the model answered, the conversation row locked. `conversationList` (T13DS03b): `{ cursor?, limit? 1 to 50 }` → `{ items: { id, title, updatedAt, closed }[], nextCursor }`, the caller's own conversations by `updated_at desc, id desc` on the cursor of `email/log.ts`, `closed` as stored; effect `read`. `conversationRemove` (T13DS03b): `{ id }` → `{ ok: true }`, one `commitChange` deleting the caller's conversation and its messages, audit `ai.conversation_remove`; another user's or an unknown id is `NOT_FOUND`; effect `change`. Both new ones refuse `feature_off`, `support_session` and `preview` as `converse` does. `conversationGet` (T13DS04): `{ id }` → `{ id, title, closed, closedReason: 'access_changed' | null, messages: { seq, role, parts, stopped, withheld, createdAt }[] }`; effect `read`; refuses `feature_off`, `support_session` and `preview` before anything is read or closed; another user's or an unknown id is `NOT_FOUND`; `Get` and `converse` compare `accessDigest(heldRoleIds, policy)` with the stored one and close a conversation whose digest differs for good (`commitChange`, audit `ai.conversation_close`, no text), after which `Get` returns no messages and `converse` refuses `conversation_closed`; an answer whose grounds do not all come back from the caller's store (`getMany`, slices of 200) or that overflowed is `withheld` with no parts, and `converse` gives the model neither it nor its question) |
-| `ai` (feature `ai.actions`) | `actionConfirm`, `actionDismiss` (T13BS03B, docs/design/part-13.md §4.5; both `{ proposalId }`, effect `change`, may be sent again. `actionConfirm`: performs the change an answer of `converse` proposed to the caller, once, through the caller's own record store (`confirmProposal`) → `{ state: 'confirmed', typeId?, recordId?, version?, runId? }`, only `state` when the conversation is no longer open to the caller. `actionDismiss`: turns it down (`dismissProposal`) → `{ state: 'dismissed' }`. Another user's or an unknown id is `NOT_FOUND`; `feature_off`, `support_session`, `preview`, `conversation_closed`, `answer_withheld`, `not_open` and `expired` are `VALIDATION` issues at `proposalId`; `TENANT_READ_ONLY` in the read-only stage; `QUOTA_EXCEEDED` when `records.count` is used up (the proposal stays open); what the record store refuses is `FORBIDDEN` (also a record or type that is gone), `CONFLICT` `{ current, fields? }` or `VALIDATION` with its issues, and the proposal is then `failed`) |
+| `ai` (feature `ai.actions`) | `actionConfirm`, `actionDismiss` (T13BS03B, docs/design/part-13.md §4.5; both `{ proposalId }`, `actionConfirm` also `cardHash?`, which a proposal of a turn of the assistant needs (TAS1S06b), effect `change`, may be sent again. `actionConfirm`: performs the change an answer of `converse` proposed to the caller, once, through the caller's own record store (`confirmProposal`) → `{ state: 'confirmed', typeId?, recordId?, version?, runId? }`, only `state` when the conversation is no longer open to the caller. `actionDismiss`: turns it down (`dismissProposal`) → `{ state: 'dismissed' }`. Another user's or an unknown id is `NOT_FOUND`; `feature_off`, `support_session`, `preview`, `conversation_closed`, `answer_withheld`, `not_open` and `expired` are `VALIDATION` issues at `proposalId`; `TENANT_READ_ONLY` in the read-only stage; `QUOTA_EXCEEDED` when `records.count` is used up (the proposal stays open); what the record store refuses is `FORBIDDEN` (also a record or type that is gone), `CONFLICT` `{ current, fields? }` or `VALIDATION` with its issues, and the proposal is then `failed`) |
 | `voice` (feature `assistant.voice`, no grant) | `transcribe`, `speak`, `recordingList`, `recordingRemove` (track TAS3, design part 46, 4.4: `transcribe`: at most two minutes of sound as base64 become text; kind and length come from the bytes; counted against the member's day, `voice.user_day_seconds`, and the workspace's month, `voice.seconds_month`, before the provider is asked, and a sound the provider got but did not measure (cancelled, cut off) counts what its bytes hold at 32 kbit/s; neither sound nor text is stored or logged, except the sound in a workspace that switched `voice.keep_recordings` on: 30 days, `kept: true`, at most four seconds of storing, never the text, and nothing for a person removed from the workspace meanwhile; the workspace's administrators see in the audit log that somebody was recorded (who, when, kept or removed), never the sound, its length or its language; a removed recording is gone from the app at once, while a copy can stay in the bucket's old versions for up to 30 days more; `FORBIDDEN` in a support session and a preview; `speak`, with the same limits and refusals: at most 1,500 characters become an MP3 as base64; the text is escaped, never markup; 15 characters count as a second in the same day and month; `recordingList` and `recordingRemove`: the caller's own kept recordings only, whoever the caller is; a file row of kind `voice_recording` leads to each sound and the daily job `voice.recordings.sweep`, feature `core`, removes what is past its day, half-stored, or left on one side by a tenant restore; client page `/settings/voice` (`apps/client/src/views/settings/voice.tsx`, its own lazy chunk): the list for everyone, the switch with `settings.module` and `customize`, neither in a support session; `settings.module.set` and `reset` of `assistant` / `voice.keep_recordings` answer `FORBIDDEN` in a support session, for this one key: only the workspace itself decides it) |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
 | `files` (feature `files.attachments`) | `uploadStart`, `uploadComplete`, `pending`, `info`, `download` (track T03, design part 3 §4.4: `uploadStart` checks name, type and size, writes a `tenant.file_objects` row `uploading` and answers a 10-minute upload link signed for exactly that file, size, type and hash; `uploadComplete`, only the uploader's unfinished upload, reads size and first 4,096 bytes from the object store outside any transaction, then sets `scanning` and queues `files.scan`, or sets `failed` and removes the object; `pending` lists the caller's unattached files of up to 20 ids; T03S17: `info` and `download` read the record through the caller's store and serve only ids found in the value of an `attachment` field the caller sees, `NOT_FOUND` otherwise; `download` signs a 60-second link only for a `clean` file, inline only for PNG, JPEG, GIF, WebP and PDF, and answers `CONFLICT` `file_not_ready` or `file_blocked` otherwise) |
@@ -12024,7 +12024,7 @@ listed in the contract. Each mark is one `commitChange` with ids only; the audit
 After `read_only` from the action, or any other error, the proposal therefore stays begun. A
 workflow start without `workflows.core` is told as `forbidden` and keeps the code `feature_off`.
 
-**After a crash** between begin and finish the row is begun (`isBegun`). `carriedOut` asks the
+**After a crash** between begin and finish the row is begun (`isBegun`). `evidenceOf` (`ai/evidence.ts`) asks the
 history of the record for the version written with the proposal's `command_id`, or the workflow
 runs for the run that command started for this person. Found: the proposal is shown `confirmed`,
 and the next confirm marks it. Not found: within its hour it can be confirmed again with the same
@@ -12032,6 +12032,31 @@ and the next confirm marks it. Not found: within its hour it can be confirmed ag
 `isBegun` also holds for a `failed` row, because a call may have marked it while another, which then
 died, did the write: when the action is found it counts as `confirmed`, otherwise it stays `failed`
 (`not_open`).
+
+**A proposal of a turn of the assistant** (`turn_id`; TAS1S06a, TAS1S06b) becomes `running` when it is
+begun, and two more things are asked before that. The stop of staff: with the mode `off` or `read_only`
+the answer is `assistant_off` and the row stays as it is; a repeat asks it too, after the evidence. And
+the card: a press sends the `cardHash` the person saw, the card is made again, and without the hash or
+with another one the answer is `card_changed` and nothing is saved (`expired` when the card cannot be
+shown any more). A repeat asks no card: what was begun was confirmed with it. Dismissing asks neither.
+
+**Any other action** (kind `action`, TAS1S06b) runs through `runAction` and gives `{ done: true }`: no
+output, id or value of it is kept or answered. How it is repeated follows `repeat` of its rule:
+
+| | a press while it is `running` | the next call of the turn (`begun: 'before'` with the lease) |
+|---|---|---|
+| `command`, `safe` | `running` for 40 seconds, then it runs again (a `command` with the same id, for 13 days) | runs again at once |
+| `once` | `running` for 2 minutes, then `not_open` and shown as `unknown` | the same: never run again |
+
+Only the call whose own write made the row `running` makes a first run. What it is refused with leaves
+the row `failed`; `INTERNAL`, `TENANT_BUSY`, `TENANT_MOVING` and `SERVICE_UNAVAILABLE` leave it `running`
+(the answer is `running`); a stop between the look and the run opens it again (`reopenProposal`: only
+from `running`, without evidence, `decided_at` and `decided_by` empty again). A repeat that is refused
+first looks for the evidence: found, the row is `confirmed`; else it is stored as `unknown`, which can be
+neither confirmed nor dismissed. A first run that ends after all still makes it `confirmed`. The evidence
+of an action is only of those with `repeat: 'command'`, by the table `EVIDENCE` of `ai/evidence.ts`, and
+always of this user. Every audit row of such a proposal names the `procedure`, the one of
+`ai.action_confirm` also `decidedBy` and the record type, never a field, a name or a value.
 
 **Dismiss.** `ai.actionDismiss` calls `dismissProposal(ctx, id)`: the same first refusals; a
 dismissed one answers the same; then `conversation_closed`, `answer_withheld`, `not_open` (also a
@@ -12045,7 +12070,7 @@ cache. A confirm is not repeated by itself.
 
 **What TAS1 builds on:** `proposalTools`, `runProposalTool`, `performAction` (throws
 `ProposalRefusal` with `from: 'action'`), `confirmProposal(ctx, id)`, `dismissProposal(ctx, id)`
-(all in `actions.ts`); `scopeOf`, `isBegun`, `carriedOut`, `beginProposal`, `finishProposal` and
+(all in `actions.ts`); `scopeOf`, `isBegun`, `beginProposal`, `finishProposal` and
 the module's own `proposalHeld` (all in `proposals.ts`); and the constraints
 `ai_proposals_kind_check` and `ai_proposals_state_check`, which an additive migration replaces
 (`docs/HOWTO.md`, "Add a proposal kind").
@@ -14393,8 +14418,8 @@ moment, and is never stored; an input naming something the caller cannot read gi
 `readPermit`, `decide`, `takeCovered`, `savesKey`, `SAVES_PER_TURN`, `SAVES_PER_DAY`, `reactsTo`
 and `assistantMode`. It calls `countDailyKey(savesKey(tenantId, userId), SAVES_PER_DAY)`
 (`ai-limit.ts`) only after `decide` first said `run` with `dayAllowed: true`. Nothing in the product
-calls `runAction` before TAS1. T13B's `ai.actionConfirm` is a way of its own, not through
-`runAction`.
+calls `runAction` before TAS1. T13B's `ai.actionConfirm` saves a record or starts a workflow by a way of
+its own, not through `runAction`; any other action goes through it (TAS1S06b).
 
 **Rule for TAS1 and TAS6.** An audit row about a `personal.*` procedure names that procedure in
 `detail.procedure`, so that an admin's audit log can leave the row out (`docs/design/part-47.md`).
