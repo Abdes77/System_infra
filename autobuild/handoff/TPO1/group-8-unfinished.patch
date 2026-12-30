@@ -1,7 +1,7 @@
 From 472f668c40e363caebdcd2ec5ac7a2550bd6839b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:18:49 +0000
-Subject: [PATCH 01/11] TPO1S07g: build
+Subject: [PATCH 01/12] TPO1S07g: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -2340,7 +2340,7 @@ index aff7205ab2..e1e819dc17 100644
 From 6a4e1f81ff2f9de7cf24c578a5cb82310efe6c78 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:28:07 +0000
-Subject: [PATCH 02/11] TPO1S07g: review
+Subject: [PATCH 02/12] TPO1S07g: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -2668,7 +2668,7 @@ index dc0e4c7507..faef82d2a1 100644
 From 0cf0a7ae55c1dcc4c9f267e36920ddaad8423523 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:43:32 +0000
-Subject: [PATCH 03/11] TPO1S09: build
+Subject: [PATCH 03/12] TPO1S09: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -6459,7 +6459,7 @@ index 2823f4a1e9..4e806b96fd 100644
 From 9dd01f4a8ec785865579df271384c6523fffa1fa Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:43:32 +0000
-Subject: [PATCH 04/11] TPO1S09: review
+Subject: [PATCH 04/12] TPO1S09: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -6937,7 +6937,7 @@ index 9f82bd84e3..6d592ff86d 100644
 From b2151a68799443cf85339ae6fd2776cb79145ff6 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:26:42 +0000
-Subject: [PATCH 05/11] TPO1S09d: build
+Subject: [PATCH 05/12] TPO1S09d: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -10028,7 +10028,7 @@ index 0000000000..1b247b75e1
 From 0b76f74eb547cad8b41c4ab300438dbcbdbb4dbe Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:39:07 +0000
-Subject: [PATCH 06/11] TPO1S09d: review
+Subject: [PATCH 06/12] TPO1S09d: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -10292,7 +10292,7 @@ index 1b247b75e1..2ccc41854a 100644
 From d010e6ae7e499bc57b795365d981299051343c93 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 16:03:14 +0000
-Subject: [PATCH 07/11] TPO1S11: build
+Subject: [PATCH 07/12] TPO1S11: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -12743,7 +12743,7 @@ index 8abacbcbee..afd6366c29 100644
 From 5366604cf0d56f607f8fbf523512150cf252ee7d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 16:12:42 +0000
-Subject: [PATCH 08/11] TPO1S11: review
+Subject: [PATCH 08/12] TPO1S11: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -13000,7 +13000,7 @@ index e4befb0f05..264ac7c1b8 100644
 From ca67d09be154e0e856ccb166922b1467df72b923 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 16:28:48 +0000
-Subject: [PATCH 09/11] TPO1S13: build
+Subject: [PATCH 09/12] TPO1S13: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -15738,7 +15738,7 @@ index 0000000000..c8a84d3041
 From 4d5ebf6f167b50e4d30a20b776ca58ba2ae60534 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 16:38:07 +0000
-Subject: [PATCH 10/11] TPO1S13: review
+Subject: [PATCH 10/12] TPO1S13: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -16069,7 +16069,7 @@ index c8a84d3041..4b27a0f53a 100644
 From c93ae0871e214fa9ff3b691b1b267588974567be Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 17:12:53 +0000
-Subject: [PATCH 11/11] TPO1S15: build
+Subject: [PATCH 11/12] TPO1S15: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -21845,6 +21845,1019 @@ index 2a0475824a..e26ed4d953 100644
          to('channels', 'channels', 'channels:menu.channels', 'messages-square'),
          to('imports', 'imports', 'imports:menu', 'download'),
          to('ai-replies', 'ai-replies', 'channels:menu.ai', 'bot'),
+-- 
+2.43.0
+
+
+From f721420973d6bd0bd9de73545acfb809d857af13 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 17:26:51 +0000
+Subject: [PATCH 12/12] TPO1S15: review
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ .../src/views/settings/post-channels.tsx      |  54 +++----
+ .../settings/post-channels/BackNotice.tsx     |  12 +-
+ .../settings/post-channels/ChannelCard.tsx    |   8 +-
+ .../settings/post-channels/ChannelDrawer.tsx  |   7 +-
+ .../settings/post-channels/ConnectDrawer.tsx  |  32 ++--
+ .../settings/post-channels/RemoveDialog.tsx   |  14 +-
+ .../src/views/settings/post-channels/acts.ts  |  54 +++++--
+ .../views/settings/post-channels/branches.ts  |  12 +-
+ .../views/settings/post-channels/parts.tsx    |  28 +++-
+ .../src/views/settings/post-channels/state.ts |  20 ++-
+ .../views/settings/post-channels/way-back.ts  |   5 +-
+ .../client/test/post-channels-states.test.tsx |   6 +
+ apps/client/test/post-channels.test.tsx       | 142 ++++++++++++++++++
+ autobuild/reports/TPO1S15.review.md           |  73 +++++++++
+ docs/DECISIONS.md                             |   4 +
+ packages/i18n/locales/ar-XB.json              |   4 +-
+ packages/i18n/locales/en.json                 |   4 +-
+ 17 files changed, 384 insertions(+), 95 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S15.review.md
+
+diff --git a/apps/client/src/views/settings/post-channels.tsx b/apps/client/src/views/settings/post-channels.tsx
+index 91d3c485d2..620ff9b2c8 100644
+--- a/apps/client/src/views/settings/post-channels.tsx
++++ b/apps/client/src/views/settings/post-channels.tsx
+@@ -15,6 +15,7 @@ import { NotFound } from '../not-found';
+ import { pageAllowed, postChannelsPage } from './data-in-access';
+ import { type PageState, PageStateView } from './parts/PageFrame';
+ import {
++  type Left,
+   type PauseSaid,
+   type RemoveSaid,
+   type Subject,
+@@ -27,11 +28,10 @@ import { ChannelCard, type ChannelProblem } from './post-channels/ChannelCard';
+ import { ChannelDrawer } from './post-channels/ChannelDrawer';
+ import { type AddedSummary, ConnectDrawer, type Step } from './post-channels/ConnectDrawer';
+ import { NetworkCards } from './post-channels/NetworkCards';
+-import { ActButton, CARD, Part, Place } from './post-channels/parts';
++import { ActButton, CARD, LeftThere, Part } from './post-channels/parts';
+ import {
+   type Channel,
+   type ChannelList,
+-  type EndPlace,
+   isRefusal,
+   LIST_KEY,
+   listQuery,
+@@ -100,7 +100,7 @@ interface Notice {
+   n: number;
+   kind: 'done' | 'error';
+   lines: string[];
+-  place?: { vendorName: string; place: EndPlace } | undefined;
++  left?: Left | null | undefined;
+   focus: boolean;
+ }
+ 
+@@ -122,20 +122,14 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+   /** Counts the presses that lead to the sign-ins without a channel. */
+   const [toUnfinished, setToUnfinished] = useState(0);
+   const noticeBox = useRef<HTMLDivElement>(null);
++  const checkBox = useRef<HTMLDivElement>(null);
+   const partId = useId();
+ 
+   const say = (
+     kind: Notice['kind'],
+     lines: string[],
+-    { place, focus = true }: { place?: EndPlace | null | undefined; focus?: boolean } = {},
+-  ) =>
+-    setNotice((old) => ({
+-      n: (old?.n ?? 0) + 1,
+-      kind,
+-      lines,
+-      focus,
+-      place: place ? { place, vendorName: t(`channels.vendors.${place.vendor}`) } : undefined,
+-    }));
++    { left, focus = true }: { left?: Left | null | undefined; focus?: boolean } = {},
++  ) => setNotice((old) => ({ n: (old?.n ?? 0) + 1, kind, lines, focus, left }));
+   /** A new act: what was said of the one before goes. */
+   const begin = () => {
+     setNotice(null);
+@@ -253,13 +247,19 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+           </p>
+         ) : null}
+         {check ? (
+-          <CheckNotice
+-            check={check}
+-            channels={channels}
+-            openingId={signIn.opening}
+-            onSignIn={(channelId) => signIn.start({ channelId }, unfinished)}
+-            onAsk={ask}
+-          />
++          <div ref={checkBox} tabIndex={-1} className="outline-none">
++            <CheckNotice
++              check={check}
++              channels={channels}
++              openingId={signIn.opening}
++              onSignIn={(channelId) => signIn.start({ channelId }, unfinished)}
++              onAsk={(channelId) => {
++                ask(channelId);
++                // Its button goes while the network is asked.
++                checkBox.current?.focus();
++              }}
++            />
++          </div>
+         ) : null}
+         {notice ? (
+           <div
+@@ -273,12 +273,7 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+             {notice.lines.map((line) => (
+               <p key={line}>{line}</p>
+             ))}
+-            {notice.place ? (
+-              <>
+-                <p>{t('channels.removing.left', { vendor: notice.place.vendorName })}</p>
+-                <Place place={notice.place.place} />
+-              </>
+-            ) : null}
++            {notice.left ? <LeftThere {...notice.left} /> : null}
+           </div>
+         ) : null}
+       </div>
+@@ -418,7 +413,7 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+           onClose={(added: AddedSummary | null) => {
+             // Taken out at once when the focus goes to the notice: closing slowly, it would take it back.
+             setConnecting((old) => (old && !added ? { ...old, open: false } : undefined));
+-            if (added) say('done', added.lines, { place: added.place });
++            if (added) say('done', added.lines, { left: added.left });
+           }}
+         />
+       ) : null}
+@@ -431,7 +426,7 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+           features={me.features}
+           mark={mark}
+           onClose={(answer) => {
+-            setChanging((old) => (old ? { ...old, open: false } : old));
++            setChanging((old) => (old && answer !== 'gone' ? { ...old, open: false } : undefined));
+             const { name } = changing.channel;
+             if (answer === 'saved') {
+               say('done', [t('channels.edit.saved', { name })], { focus: false });
+@@ -448,9 +443,10 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+           mark={mark}
+           onClose={() => setRemoving((old) => (old ? { ...old, open: false } : old))}
+           onRemoved={(subject, answer) => {
+-            setRemoving((old) => (old ? { ...old, open: false } : old));
++            // Taken out at once, as above: closing slowly, it would hide the notice from a screen reader.
++            setRemoving(undefined);
+             say('done', [removedText(subject, answer)], {
+-              place: answer.kind === 'removed' ? answer.place : null,
++              left: answer.kind === 'removed' ? answer.left : null,
+             });
+           }}
+         />
+diff --git a/apps/client/src/views/settings/post-channels/BackNotice.tsx b/apps/client/src/views/settings/post-channels/BackNotice.tsx
+index ca7382fbaa..5dbbfbf3d8 100644
+--- a/apps/client/src/views/settings/post-channels/BackNotice.tsx
++++ b/apps/client/src/views/settings/post-channels/BackNotice.tsx
+@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from '@erp/ui';
+ import type { Check } from './acts';
+ import { ActButton } from './parts';
+ import type { Channel, Tested } from './queries';
++import { isNoteAlone, NOT_ASKED } from './state';
+ import { listOf, SPACES, vendorOf } from './texts';
+ 
+ /** A sign-in that failed; its code can be anything somebody wrote into the address, and is never shown. */
+@@ -39,15 +40,6 @@ export function FailedReturn({
+   );
+ }
+ 
+-/** Said of a channel by nobody but us: the network was not asked, or gave no answer. */
+-const NOT_ASKED: ReadonlySet<Tested['said']> = new Set([
+-  'not_answered',
+-  'switched_off',
+-  'feature_off',
+-  'not_built',
+-  'not_configured',
+-]);
+-
+ /** What the network said after a new sign-in, about every channel of that sign-in. */
+ export function CheckNotice({
+   check: { channelId, status, tested },
+@@ -121,7 +113,7 @@ export function CheckNotice({
+                   >
+                     {t('channels.back.askAgain')}
+                   </ActButton>
+-                ) : isOpen ? null : (
++                ) : isOpen || isNoteAlone(one) ? null : (
+                   <ActButton
+                     className="mt-1 text-foreground"
+                     named={
+diff --git a/apps/client/src/views/settings/post-channels/ChannelCard.tsx b/apps/client/src/views/settings/post-channels/ChannelCard.tsx
+index 98cdbbde9c..f5b596934f 100644
+--- a/apps/client/src/views/settings/post-channels/ChannelCard.tsx
++++ b/apps/client/src/views/settings/post-channels/ChannelCard.tsx
+@@ -52,7 +52,9 @@ function explained(channel: Channel, state: ChannelState): string[] {
+   const { errorCode, status, trouble } = channel;
+   const keys: string[] = [];
+   if (state.kind === 'signInAgain') keys.push('channels.nothingPosted');
+-  if (state.kind === 'notChecked') keys.push('channels.notChecked');
++  // Also beside a sign-in that ends soon: the end is known before anybody asked.
++  if (state.kind === 'notChecked' || (state.kind === 'ends' && channel.checkedAt === null))
++    keys.push('channels.notChecked');
+   if (state.kind === 'paused') keys.push('codes.paused');
+   if (state.kind === 'taken') keys.push('channels.takenText');
+   if (state.kind === 'off') {
+@@ -81,7 +83,7 @@ export function ChannelCard({
+   canChange,
+   busy,
+   opening,
+-  problem,
++  problem: given,
+   refusal,
+   onSignIn,
+   onChange,
+@@ -110,6 +112,8 @@ export function ChannelCard({
+   const lang = i18n.language;
+   const { id, name, network, status, trouble, signInEndsAt, branches } = channel;
+   const isClosed = branches !== 'everybody' && branches.every((branch) => branch.state === 'gone');
++  // Somebody else may have gone on with it since, or the network is off now.
++  const problem = state.kind === 'paused' ? given : undefined;
+   const canSignIn = wantsSignIn(state) || problem?.signIn === true;
+   const facts: [label: string, value: string][] = [
+     [t('channels.branches'), branchesText(t, lang, branches)],
+diff --git a/apps/client/src/views/settings/post-channels/ChannelDrawer.tsx b/apps/client/src/views/settings/post-channels/ChannelDrawer.tsx
+index aeb70f360a..94196aa300 100644
+--- a/apps/client/src/views/settings/post-channels/ChannelDrawer.tsx
++++ b/apps/client/src/views/settings/post-channels/ChannelDrawer.tsx
+@@ -1,6 +1,7 @@
+-// The form of a channel: which branches may use it, and whether automatic posts may go there. The switch for comments comes with them (TPO6). It holds the channel as it was when
+-// the drawer opened, so that a change of somebody else is refused by its `rev` and never written over: then
+-// the new state is shown and what the person chose stays.
++// The form of a channel: which branches may use it, and whether automatic posts may go there. The switch for
++// comments comes with them (TPO6). It holds the channel as it was when the drawer opened, so that a change
++// of somebody else is refused by its `rev` and never written over: then the new state is shown and what the
++// person chose stays.
+ import { useTranslation } from '@erp/i18n';
+ import { Checkbox, Label, Switch } from '@erp/ui';
+ import { useQuery } from '@tanstack/react-query';
+diff --git a/apps/client/src/views/settings/post-channels/ConnectDrawer.tsx b/apps/client/src/views/settings/post-channels/ConnectDrawer.tsx
+index abd5aebe4c..486d9e128c 100644
+--- a/apps/client/src/views/settings/post-channels/ConnectDrawer.tsx
++++ b/apps/client/src/views/settings/post-channels/ConnectDrawer.tsx
+@@ -9,16 +9,17 @@ import { useQuery } from '@tanstack/react-query';
+ import { type ReactNode, useId, useState } from 'react';
+ import { queryClient } from '../../../api';
+ import { FormDrawer } from '../parts/FormDrawer';
+-import { type Account, type Added, type Mark, pickKey, type SignIn, useAdd } from './acts';
+-import { ActButton, Place } from './parts';
+ import {
+-  type EndPlace,
+-  type Found,
+-  foundQuery,
+-  type Network,
+-  type Unfinished,
+-  usableQuery,
+-} from './queries';
++  type Account,
++  type Added,
++  type Left,
++  type Mark,
++  pickKey,
++  type SignIn,
++  useAdd,
++} from './acts';
++import { ActButton, LeftThere } from './parts';
++import { type Found, foundQuery, type Network, type Unfinished, usableQuery } from './queries';
+ import { byNetwork, networkName, SPACES } from './texts';
+ 
+ export type Step =
+@@ -29,8 +30,10 @@ export type Step =
+ /** What the drawer hands over when it closes: what was added, and where an old permission may be left. */
+ export interface AddedSummary {
+   lines: string[];
+-  place: EndPlace | null;
++  left: Left | null;
+ }
++/** The new sign-in is at the same network, so ending the old permission there can end the new one too. */
++const BEFORE = 'channels.found.left';
+ 
+ export function ConnectDrawer({
+   step,
+@@ -187,7 +190,8 @@ function useFoundStep(
+       if (isPaused) lines.push(t('channels.found.stillPaused', { name }));
+       if (before !== undefined) lines.push(t('channels.found.before', { name }));
+     }
+-    return { lines, place: added.find((one) => one.before)?.before ?? null };
++    const place = added.find((one) => one.before)?.before;
++    return { lines, left: place ? { place, textKey: BEFORE } : null };
+   };
+ 
+   const add = useAdd(mark, (said, isMine) => {
+@@ -270,7 +274,11 @@ function useFoundStep(
+           />
+         ))}
+         {[...outcomes.values()].map((one) =>
+-          one.kind === 'added' && one.before ? <Place key={one.name} place={one.before} /> : null,
++          one.kind === 'added' && one.before ? (
++            <div key={one.name} className="flex flex-col gap-2 text-sm">
++              <LeftThere textKey={BEFORE} place={one.before} />
++            </div>
++          ) : null,
+         )}
+         <span role="status" className="sr-only">
+           {add.isPending ? t('channels.found.adding') : ''}
+diff --git a/apps/client/src/views/settings/post-channels/RemoveDialog.tsx b/apps/client/src/views/settings/post-channels/RemoveDialog.tsx
+index 6d1805d1ef..2f4c170434 100644
+--- a/apps/client/src/views/settings/post-channels/RemoveDialog.tsx
++++ b/apps/client/src/views/settings/post-channels/RemoveDialog.tsx
+@@ -17,7 +17,7 @@ import { useState } from 'react';
+ import { queryClient } from '../../../api';
+ import { useReturnFocus } from '../parts/return-focus';
+ import { type Mark, type RemoveSaid, type Subject, useRemove } from './acts';
+-import { ActButton, Place, TOUCH } from './parts';
++import { ActButton, LeftThere, Place, TOUCH } from './parts';
+ import { cachedList, previewQuery, type RemovePreview } from './queries';
+ import { SPACES, vendorOf } from './texts';
+ 
+@@ -136,17 +136,11 @@ function Preview({ preview: { signIn, revoke, place } }: { preview: RemovePrevie
+   const { t } = useTranslation(SPACES);
+   if (signIn === 'none') return null;
+   if (signIn === 'kept') return <p className="text-sm">{t('channels.removing.keeps')}</p>;
+-  const said =
+-    revoke === 'after_commit' ? 'weEnd' : revoke === 'kept' ? 'stays' : ('byHand' as const);
++  const said = revoke === 'after_commit' ? 'weEnd' : revoke === 'kept' ? 'stays' : 'byHand';
+   return (
+     <div data-slot="remove-preview" className="flex flex-col gap-3 text-sm">
+       <p>{t('channels.removing.deletes')}</p>
+-      {place ? (
+-        <>
+-          <p>{t(`channels.removing.${said}`, { vendor: t(`channels.vendors.${place.vendor}`) })}</p>
+-          <Place place={place} />
+-        </>
+-      ) : null}
++      {place ? <LeftThere textKey={`channels.removing.${said}`} place={place} /> : null}
+     </div>
+   );
+ }
+@@ -160,7 +154,7 @@ function LeftOfSignIn({ vendor }: { vendor: ReturnType<typeof vendorOf> }) {
+   return (
+     <div data-slot="remove-preview" className="flex flex-col gap-3 text-sm">
+       <p>{t('channels.removing.signInMaybe', { vendor: t(`channels.vendors.${vendor}`) })}</p>
+-      <Place place={{ vendor, url: null, alsoEnds: [] }} />
++      <Place place={{ vendor, url: null, alsoEnds: [] }} mayEndMore />
+     </div>
+   );
+ }
+diff --git a/apps/client/src/views/settings/post-channels/acts.ts b/apps/client/src/views/settings/post-channels/acts.ts
+index 8202002754..6af08384da 100644
+--- a/apps/client/src/views/settings/post-channels/acts.ts
++++ b/apps/client/src/views/settings/post-channels/acts.ts
+@@ -17,7 +17,7 @@ import {
+   type Tested,
+   type Unfinished,
+ } from './queries';
+-import { seenOf, type Verdict } from './state';
++import { isNoteAlone, seenOf, type Verdict } from './state';
+ import { keepTarget, maySignInAt, type Person, type SignInTarget, signInKey } from './way-back';
+ 
+ /** The sentence of a call that failed without an answer. */
+@@ -131,17 +131,18 @@ export interface Check {
+ export function useCheck(mark: Mark) {
+   const [check, setCheck] = useState<Check | null>(null);
+   const [verdicts, setVerdicts] = useState<Readonly<Record<string, Verdict>>>({});
+-  const judged = (tested: readonly Pick<Tested, 'channelId' | 'said'>[]) => {
++  const judged = (tested: readonly Pick<Tested, 'channelId' | 'said' | 'code'>[]) => {
+     const channels = cachedList()?.channels ?? [];
+-    setVerdicts((old) => ({
+-      ...old,
+-      ...Object.fromEntries(
+-        tested.map(({ channelId, said }) => {
+-          const channel = channels.find(({ id }) => id === channelId);
+-          return [channelId, { said, seen: channel ? seenOf(channel) : '' }];
+-        }),
+-      ),
+-    }));
++    setVerdicts((old) => {
++      const now = { ...old };
++      for (const { channelId, said, code } of tested) {
++        const channel = channels.find(({ id }) => id === channelId);
++        // The list has the note, and what the channel is beside it.
++        if (isNoteAlone({ said, code })) delete now[channelId];
++        else now[channelId] = { said, seen: channel ? seenOf(channel) : '' };
++      }
++      return now;
++    });
+   };
+   const call = useMutation(
+     {
+@@ -163,7 +164,7 @@ export function useCheck(mark: Mark) {
+         mark([channelId]);
+         await refresh(cache);
+         if (!cache?.mine()) return;
+-        judged([{ channelId, said: 'not_answered' }]);
++        judged([{ channelId, said: 'not_answered', code: null }]);
+         setCheck({ channelId, status: 'failed', tested: [] });
+       },
+     },
+@@ -186,6 +187,7 @@ export interface Account {
+   externalId: string;
+   name: string;
+ }
++/** `before`: the sign-in the channel had is gone, and where its permission may be left. */
+ export type Added =
+   | { kind: 'added'; name: string; isPaused: boolean; before: EndPlace | null | undefined }
+   | { kind: 'refused'; code: string | null; limit?: number };
+@@ -231,7 +233,9 @@ export function useAdd(
+               }
+             } catch (error) {
+               // The sign-in is gone, or the right is: the rest would be refused alike.
+-              if (['NOT_FOUND', 'FORBIDDEN'].includes(errorCode(error) ?? '')) over = said;
++              const failed = errorCode(error);
++              if (failed === 'NOT_FOUND') said = { kind: 'refused', code: 'sign_in_again' };
++              if (failed === 'NOT_FOUND' || failed === 'FORBIDDEN') over = said;
+             }
+           }
+           outcomes.set(pickKey(pick), said);
+@@ -353,13 +357,28 @@ function saveSaid(answer: SetAnswer | undefined, error: unknown): SaveSaid {
+ 
+ // ---------- taking away ----------
+ 
++/**
++ * What is left at the network, and the sentence for it. Only two answers are sure: we cannot end it there, or
++ * we kept it for another sign-in. After every other one we asked, and do not know whether it ended.
++ */
++export interface Left {
++  place: EndPlace;
++  textKey: string;
++}
++const LEFT_TEXTS: Readonly<Record<string, string>> = {
++  by_hand: 'channels.removing.left',
++  kept: 'channels.removing.stays',
++};
++const leftOf = (place: EndPlace | null, revoke: string): Left | null =>
++  place && { place, textKey: LEFT_TEXTS[revoke] ?? 'channels.removing.maybeLeft' };
++
+ /** A channel, or a sign-in that no channel uses. */
+ export type Subject =
+   | { kind: 'channel'; channel: Channel }
+   | { kind: 'signIn'; signIn: Unfinished };
+ export type RemoveSaid =
+-  /** `place`: where the person ends the permission by hand; null: nothing is left there. */
+-  | { kind: 'removed'; place: EndPlace | null }
++  /** `left`: where the permission at the network is, or may be, left; null: nothing is left there. */
++  | { kind: 'removed'; left: Left | null }
+   | { kind: 'gone' }
+   | { kind: 'conflict' }
+   | { kind: 'refused'; textKey: string };
+@@ -387,7 +406,10 @@ export function useRemove(mark: Mark, onDone: (subject: Subject, said: RemoveSai
+ type RemoveAnswer = Awaited<ReturnType<typeof api.posts.channels.remove>>;
+ function removeSaid(answer: RemoveAnswer | undefined, error: unknown): RemoveSaid {
+   if (answer?.kind === 'removed') {
+-    return { kind: 'removed', place: answer.signIn === 'gone' ? answer.place : null };
++    return {
++      kind: 'removed',
++      left: answer.signIn === 'gone' ? leftOf(answer.place, answer.revoke) : null,
++    };
+   }
+   if (answer?.kind === 'refused') {
+     return { kind: 'refused', textKey: postCodeTextKey(answer.reason) };
+diff --git a/apps/client/src/views/settings/post-channels/branches.ts b/apps/client/src/views/settings/post-channels/branches.ts
+index 524bbb2eba..06127c8286 100644
+--- a/apps/client/src/views/settings/post-channels/branches.ts
++++ b/apps/client/src/views/settings/post-channels/branches.ts
+@@ -29,7 +29,8 @@ export const choiceOf = ({ branches }: Channel): BranchChoice =>
+ /**
+  * The rows of the list: every branch in use, then those the channel has and those that are ticked, whatever
+  * became of them. `units` undefined: they could not be read, so only the channel's own are known. `refused`:
+- * what the server has just said of an id, which is newer than either.
++ * what the server has just said of an id, which is newer than either; such a row stays when it is taken out,
++ * so that the focus is not lost with it.
+  */
+ export function branchRows(
+   channel: Channel,
+@@ -51,7 +52,7 @@ export function branchRows(
+     return { id, state: said, name };
+   };
+   const active = (units ?? []).filter((unit) => !unit.archived).map(({ id }) => id);
+-  return [...new Set([...active, ...own.keys(), ...ticked])].map(rowOf);
++  return [...new Set([...active, ...own.keys(), ...ticked, ...refused.keys()])].map(rowOf);
+ }
+ 
+ /** The catalog key of what keeps the choice from being saved, or null. */
+@@ -79,8 +80,11 @@ export function changesOf(channel: Channel, touched: Touched): Changes | null {
+   const { branches, automatic } = touched;
+   if (branches) {
+     const had = choiceOf(channel);
+-    if (branches.mode !== had.mode || !sameIds(branches.ids, had.ids)) {
+-      changes.orgUnitIds = branches.mode === 'everybody' ? 'everybody' : [...branches.ids];
++    // With everybody, what was ticked before is no part of the choice.
++    if (branches.mode === 'everybody') {
++      if (had.mode !== 'everybody') changes.orgUnitIds = 'everybody';
++    } else if (had.mode === 'everybody' || !sameIds(branches.ids, had.ids)) {
++      changes.orgUnitIds = [...branches.ids];
+     }
+   }
+   if (automatic !== undefined && automatic !== channel.automatic) changes.automatic = automatic;
+diff --git a/apps/client/src/views/settings/post-channels/parts.tsx b/apps/client/src/views/settings/post-channels/parts.tsx
+index 253751c44e..7b2f728b34 100644
+--- a/apps/client/src/views/settings/post-channels/parts.tsx
++++ b/apps/client/src/views/settings/post-channels/parts.tsx
+@@ -3,6 +3,7 @@
+ import { useTranslation } from '@erp/i18n';
+ import { Button, cn } from '@erp/ui';
+ import type { ComponentProps, ReactNode } from 'react';
++import type { Left } from './acts';
+ import type { EndPlace } from './queries';
+ import { SPACES } from './texts';
+ 
+@@ -37,10 +38,29 @@ export function ActButton({
+   );
+ }
+ 
+-/** Where a person ends our permission: in words, with a link only where the network names an address. */
+-export function Place({ place }: { place: Pick<EndPlace, 'vendor' | 'url' | 'alsoEnds'> }) {
++/** What became of the permission at the network, `textKey`, and where a person ends it. */
++export function LeftThere({ textKey, place }: Left) {
++  const { t } = useTranslation(SPACES);
++  return (
++    <>
++      <p>{t(textKey, { vendor: t(`channels.vendors.${place.vendor}`) })}</p>
++      <Place place={place} />
++    </>
++  );
++}
++
++/**
++ * Where a person ends our permission: in words, with a link only where the network names an address.
++ * `mayEndMore`: nobody has looked which other sign-ins there are, so what can end with it is always said.
++ */
++export function Place({
++  place: { vendor, url, alsoEnds },
++  mayEndMore = false,
++}: {
++  place: Pick<EndPlace, 'vendor' | 'url' | 'alsoEnds'>;
++  mayEndMore?: boolean;
++}) {
+   const { t } = useTranslation(SPACES);
+-  const { vendor, url, alsoEnds } = place;
+   return (
+     <div data-slot="end-place" className="flex flex-col items-start gap-1.5 text-sm">
+       <p>{t(`channels.place.${vendor}`)}</p>
+@@ -55,7 +75,7 @@ export function Place({ place }: { place: Pick<EndPlace, 'vendor' | 'url' | 'als
+         </a>
+       ) : null}
+       {/* Meta knows one app of ours, so there it always holds. */}
+-      {vendor === 'meta' || alsoEnds.length > 0 ? (
++      {vendor === 'meta' || mayEndMore || alsoEnds.length > 0 ? (
+         <p className="font-medium">{t(`channels.place.also.${vendor}`)}</p>
+       ) : null}
+     </div>
+diff --git a/apps/client/src/views/settings/post-channels/state.ts b/apps/client/src/views/settings/post-channels/state.ts
+index 615fef5ff6..ed7607a124 100644
+--- a/apps/client/src/views/settings/post-channels/state.ts
++++ b/apps/client/src/views/settings/post-channels/state.ts
+@@ -22,6 +22,23 @@ export interface Verdict {
+   said: Tested['said'] | null;
+   seen: string;
+ }
++
++/** Said of a channel by nobody but us: the network was not asked, or gave no answer. */
++export const NOT_ASKED: ReadonlySet<Tested['said'] | null> = new Set([
++  null,
++  'not_answered',
++  'switched_off',
++  'feature_off',
++  'not_built',
++  'not_configured',
++]);
++
++/**
++ * Google names the place, and lets nobody post for it at the moment: no other sign-in helps, and it is a
++ * note beside the state, as the list has it.
++ */
++export const isNoteAlone = ({ said, code }: Pick<Tested, 'said' | 'code'>): boolean =>
++  said === 'blocked' && code === 'not_verified';
+ export const seenOf = ({ rev, checkedAt }: Channel): string => `${rev} ${checkedAt}`;
+ 
+ const DAY = 86_400_000;
+@@ -38,8 +55,7 @@ export function stateOf(channel: Channel, now: number, verdict?: Verdict): Chann
+     verdict.said !== 'listed' &&
+     (verdict.said === null || verdict.seen === seenOf(channel))
+   ) {
+-    const unknown = verdict.said === null || verdict.said === 'not_answered';
+-    return { kind: unknown ? 'notChecked' : 'signInAgain' };
++    return { kind: NOT_ASKED.has(verdict.said) ? 'notChecked' : 'signInAgain' };
+   }
+   if (signInEndsAt !== null) {
+     const left = Date.parse(signInEndsAt) - now;
+diff --git a/apps/client/src/views/settings/post-channels/way-back.ts b/apps/client/src/views/settings/post-channels/way-back.ts
+index 2b02d78d18..5cc36acb5c 100644
+--- a/apps/client/src/views/settings/post-channels/way-back.ts
++++ b/apps/client/src/views/settings/post-channels/way-back.ts
+@@ -97,7 +97,9 @@ export function newSignIn(
+ 
+ /**
+  * Whether the browser may go to the address of a sign-in: one of a network, which is `https:`, or on our
+- * own shared address, where the pretended networks of a developer's machine and the browser tests lead.
++ * own shared address, where the pretended networks of a developer's machine and the browser tests lead. One
++ * that names a person before the host (`https://network@elsewhere`) reads as another host than it has, and no
++ * network has such a one.
+  */
+ export function maySignInAt(address: string): boolean {
+   let url: URL;
+@@ -106,6 +108,7 @@ export function maySignInAt(address: string): boolean {
+   } catch {
+     return false;
+   }
++  if (url.username !== '' || url.password !== '') return false;
+   if (url.protocol === 'https:') return true;
+   const { protocol, port } = window.location;
+   return url.protocol === protocol && url.port === port && isAppHost(url.hostname);
+diff --git a/apps/client/test/post-channels-states.test.tsx b/apps/client/test/post-channels-states.test.tsx
+index a84450cf9c..8c6bbb3eeb 100644
+--- a/apps/client/test/post-channels-states.test.tsx
++++ b/apps/client/test/post-channels-states.test.tsx
+@@ -152,6 +152,12 @@ describe('the state of a channel', () => {
+     );
+   });
+ 
++  it('names a channel nobody has checked yet, also when its sign-in ends soon', async () => {
++    await show({ checkedAt: null, signInEndsAt: inTime(3 * DAY) });
++    expect(badge()?.dataset.state).toBe('ends');
++    expect(text()).toContain(words.notChecked);
++  });
++
+   it('puts a note beside Connected, never in its place', async () => {
+     fake.list = listOf([
+       channel({ errorCode: 'not_verified' } as Partial<Channel>),
+diff --git a/apps/client/test/post-channels.test.tsx b/apps/client/test/post-channels.test.tsx
+index fac485e99b..69c6d42cdc 100644
+--- a/apps/client/test/post-channels.test.tsx
++++ b/apps/client/test/post-channels.test.tsx
+@@ -32,6 +32,7 @@ import {
+   notice,
+   paused,
+   press,
++  readAgain,
+   returned,
+   say,
+   sent,
+@@ -164,6 +165,9 @@ describe('connecting a network', () => {
+     'javascript:alert(1)',
+     'http://network.example/authorize',
+     'http://other.localhost/authorize',
++    'http://app.network.example/authorize',
++    'https://facebook.example@network.example/authorize',
++    'blob:https://network.example/authorize',
+     '//network.example',
+     'nonsense',
+   ])('does not follow %s', async (url) => {
+@@ -357,6 +361,32 @@ describe('the way back', () => {
+     expect(sent('connect')).toEqual([{ channelId: 'c1' }]);
+   });
+ 
++  it('says a place where Google lets nobody post as a note, and wants no other sign-in', async () => {
++    const google = { network: 'google_business' } as const;
++    fake.answers.test = tested('blocked', { ...google, code: 'not_verified' });
++    await signInOf(google);
++    fake.list = listOf([channel({ ...google, rev: 5, errorCode: 'not_verified' })]);
++    await mount();
++    expect(card()?.textContent).toContain(codes.not_verified);
++    expect(card()?.textContent).not.toContain(words.nothingPosted);
++    expect(buttons(card())).not.toContain(words.signInAgain);
++    expect(returned()?.textContent).toContain(codes.not_verified);
++    expect(buttons(returned())).toEqual([]);
++  });
++
++  it.each(['switched_off', 'feature_off', 'not_configured'])(
++    'blames no sign-in when the network was not asked: %s',
++    async (said) => {
++      fake.answers.test = tested(said);
++      await signInOf({});
++      fake.list = listOf([channel({ rev: 5 })]);
++      await mount();
++      expect(card()?.textContent).toContain(words.state.notChecked);
++      expect(card()?.textContent).not.toContain(words.state.signInAgain);
++      expect(returned()?.textContent).toContain(say(words.back.notAsked, { name: 'Bakery' }));
++    },
++  );
++
+   it('keeps a paused channel paused', async () => {
+     fake.answers.test = tested('listed', { status: 'paused' });
+     await signInOf({});
+@@ -374,7 +404,12 @@ describe('the way back', () => {
+     expect(returned()?.textContent).toContain(say(words.back.notAsked, { name: 'Bakery' }));
+     expect(card()?.textContent).toContain(words.state.notChecked);
+     fake.answers.test = tested('listed');
++    const release = hold('test');
+     await press(words.back.askAgain, returned());
++    // The button is gone, and the focus stays where it was.
++    expect(document.activeElement?.textContent).toBe(say(words.back.checking, { name: 'Bakery' }));
++    release();
++    await settle();
+     expect(sent('test')).toHaveLength(2);
+     expect(card()?.textContent).toContain(words.state.connected);
+   });
+@@ -492,6 +527,17 @@ describe('what was found', () => {
+     expect(sent('list').length).toBeGreaterThan(reads);
+   });
+ 
++  it('asks for a new sign-in when the one it adds from was taken away meanwhile', async () => {
++    fake.answers.add = failure('NOT_FOUND');
++    await open([PAGES]);
++    await click(labelled('Bakery', sheet()));
++    await click(labelled('Shop', sheet()));
++    await press(say(words.found.addSome_other, { count: 2 }), sheet());
++    expect(sent('add')).toHaveLength(1);
++    expect(sheet()?.textContent).toContain(words.found.signInGone);
++    expect(buttons(sheet())).not.toContain(words.found.add);
++  });
++
+   it('adds nothing more in the name of somebody who signed in meanwhile', async () => {
+     fake.answers.add = added('c1');
+     await open([PAGES]);
+@@ -525,6 +571,24 @@ describe('what was found', () => {
+     expect(notice()?.textContent).toContain(say(words.found.before, { name: 'Bakery' }));
+     expect(notice()?.textContent).toContain(words.place.linkedin);
+     expect(notice()?.textContent).not.toContain('server words');
++    // The new sign-in is at the same network: ending the permission there can end it too.
++    expect(notice()?.textContent).toContain(say(words.found.left, { vendor: 'LinkedIn' }));
++    expect(notice()?.textContent).not.toContain(say(words.removing.left, { vendor: 'LinkedIn' }));
++  });
++
++  it('says the same in the drawer while another one was refused', async () => {
++    const place = { vendor: 'meta', url: null, words: '-', alsoEnds: [], warning: null };
++    fake.answers.add = ({ externalId }: { externalId: string }) =>
++      externalId === '1'
++        ? added('c1', { isNew: false, before: { signIn: 'gone', revoke: 'by_hand', place } })
++        : { kind: 'refused', reason: 'not_listed' };
++    await open([PAGES]);
++    await click(labelled('Bakery', sheet()));
++    await click(labelled('Shop', sheet()));
++    await press(say(words.found.addSome_other, { count: 2 }), sheet());
++    expect(sheet()?.textContent).toContain(
++      `${say(words.found.left, { vendor: 'Meta' })}${words.place.meta}`,
++    );
+   });
+ 
+   it.each(['facebook', 'instagram', 'linkedin', 'google_business'])(
+@@ -607,6 +671,19 @@ describe('pausing', () => {
+     expect(sent('connect')).toEqual([{ channelId: 'c1' }]);
+   });
+ 
++  it('says no more that it stays paused once somebody else went on with it', async () => {
++    fake.list = listOf([channel(paused)]);
++    fake.answers.pause = { kind: 'refused', reason: 'sign_in_again' };
++    await mount();
++    await press(words.goOn, card());
++    for (const over of [{ rev: 5 }, { ...paused, trouble: 'switched_off' }] as Partial<Channel>[]) {
++      fake.list = listOf([channel(over)]);
++      await readAgain();
++      expect(card()?.textContent).not.toContain(say(words.staysPaused, { name: 'Bakery' }));
++      expect(buttons(card())).not.toContain(words.signInAgain);
++    }
++  });
++
+   it('says that somebody changed it meanwhile, and shows the new state', async () => {
+     fake.list = listOf([channel()]);
+     fake.answers.pause = failure('CONFLICT', { reason: 'rev' });
+@@ -677,6 +754,16 @@ describe('the settings of a channel', () => {
+     expect(sent('set')).toEqual([{ channelId: 'c1', rev: 4, orgUnitIds: 'everybody' }]);
+   });
+ 
++  it('sends nothing when it is for everybody again', async () => {
++    await open({ branches: 'everybody' });
++    await some();
++    await click(labelled('South', sheet()));
++    await everybody();
++    await save();
++    expect(sent('set')).toEqual([]);
++    expect(sheet()).toBeNull();
++  });
++
+   it('cannot be saved once the last branch was taken out', async () => {
+     await open({ branches: [NORTH] });
+     await click(labelled('North', sheet()));
+@@ -725,6 +812,21 @@ describe('the settings of a channel', () => {
+     expect(saveIsOff()).toBe(true);
+   });
+ 
++  it('keeps a branch that has just gone in the list when it is taken out, and the focus on it', async () => {
++    fake.answers.set = () => {
++      fake.answers['org.unitsList'] = { units: [unit('b1', 'North')] };
++      return { kind: 'refused', reason: 'unknown_org_unit', ids: ['b2'] };
++    };
++    await open({ branches: [NORTH] });
++    await click(labelled('South', sheet()));
++    await save();
++    const gone = () => sheet()?.querySelector<HTMLElement>('[data-branch="b2"]');
++    expect(gone()?.dataset.state).toBe('gone');
++    await click(labelled(words.goneBranch, sheet()));
++    expect(document.activeElement).toBe(gone()?.querySelector('[role="checkbox"]'));
++    expect(saveIsOff()).toBe(false);
++  });
++
+   it('keeps the choice when somebody changed the channel meanwhile', async () => {
+     fake.answers.set = () => {
+       fake.list = listOf([
+@@ -832,6 +934,35 @@ describe('taking away', () => {
+     expect(live()).toBe('');
+   });
+ 
++  it.each([
++    ['by_hand', 'meta', 'left'],
++    ['kept', 'google', 'stays'],
++    ['after_commit', 'google', 'maybeLeft'],
++    ['timeout', 'google', 'maybeLeft'],
++    ['http_503', 'google', 'maybeLeft'],
++  ])('says of the permission only what is known: %s', async (revoke, vendor, key) => {
++    await open();
++    const at = place(vendor);
++    fake.answers.remove = { kind: 'removed', signIn: 'gone', revoke, place: at };
++    fake.list = listOf([]);
++    await click(confirm());
++    const named = vendor === 'meta' ? 'Meta' : 'Google';
++    const lines = [...(notice()?.querySelectorAll('p') ?? [])].map((p) => p.textContent);
++    expect(lines.slice(0, 3)).toEqual([
++      say(words.removing.done, { name: 'Bakery' }),
++      say(words.removing[key], { vendor: named }),
++      words.place[vendor],
++    ]);
++  });
++
++  it('says nothing of a permission that has ended', async () => {
++    await open();
++    fake.answers.remove = { kind: 'removed', signIn: 'gone', revoke: 'ok', place: null };
++    fake.list = listOf([]);
++    await click(confirm());
++    expect(notice()?.textContent).toBe(say(words.removing.done, { name: 'Bakery' }));
++  });
++
+   it('gives the focus back to its button when nothing is removed', async () => {
+     await open();
+     await press(en.common.cancel, dialog());
+@@ -896,6 +1027,17 @@ describe('taking away', () => {
+     expect(notice()?.textContent).toBe(words.removing.signInGone);
+   });
+ 
++  it.each([
++    ['google_business', 'google'],
++    ['linkedin', 'linkedin'],
++  ] as const)('says what else can end with a sign-in of %s', async (key, vendor) => {
++    fake.list = listOf([], { unfinished: [signedIn({ networks: [key] })] });
++    await mount();
++    await press(words.unfinished.takeAway, unfinishedRow());
++    expect(dialog()?.textContent).toContain(words.place[vendor]);
++    expect(dialog()?.textContent).toContain(words.place.also[vendor]);
++  });
++
+   it('says a refusal in the dialog', async () => {
+     fake.list = listOf([], { unfinished: [signedIn()] });
+     await mount();
+diff --git a/autobuild/reports/TPO1S15.review.md b/autobuild/reports/TPO1S15.review.md
+new file mode 100644
+index 0000000000..4be94e45f3
+--- /dev/null
++++ b/autobuild/reports/TPO1S15.review.md
+@@ -0,0 +1,73 @@
++# TPO1S15: review, first half (without database and browser)
++
++Waiting for the database
++
++Verify: not run, I ran the files and checks under "Commands run"
++
++## Verdict
++
++Good to go on to the second half. The build holds its brief in the points asked about most: no right is computed on the page, no code or address text is shown, one press starts one sign-in, nothing is done in the name of somebody who signed in meanwhile. Twelve faults found and repaired, one of them serious. No frozen file, no file under `protect`, no check and no limit was changed, and nothing was copied from elsewhere.
++
++## Findings
++
++| # | How serious | What was wrong | Repair | Case |
++|---|---|---|---|---|
++| 1 | High | A channel that moved to a new sign-in: the page said "The permission at Meta is still there. To end it: ... remove this app". Whoever followed it ended the sign-in he had just made, and at Meta all posting. In the drawer the instruction stood without any sentence before it | A sentence of its own, `found.left`: leave it when the same person signed in again. The one for Meta says that all posting there ends as well as advertising | `post-channels`: "names where the old permission is ended", "says the same in the drawer" |
++| 2 | Medium | After a removal "The permission is still there. To end it:" was said for every answer. With `kept` that invites to end advertising; with a timeout, `http_503` or `after_commit` nobody knows it | Three sentences, by `revoke`: `left`, `stays`, `maybeLeft` | "says of the permission only what is known" (5), "says nothing of a permission that has ended" |
++| 3 | Medium | Taking away a sign-in without a channel named the place at Google and LinkedIn without a word on what else ends there | What can end with it is always said there | "says what else can end" (2) |
++| 4 | Medium | Google lets nobody post for a place (`not_verified`): after a new sign-in the card said "Sign in again", which cannot help, and after a reload *Connected* with a note | The state of the list with its note, and no *Try again* | "says a place where Google lets nobody post as a note" |
++| 5 | Medium | The network was not asked (switched off, not set up): the card could say "Sign in again" | "Not checked yet"; card and notice use one table | "blames no sign-in" (3) |
++| 6 | Medium | "Bakery stays paused" and *Sign in again* stayed on the card after somebody else had gone on with it, or the network was switched off | Only while the channel is paused | "says no more that it stays paused" |
++| 7 | Low | A channel nobody had checked, with a sign-in that ends soon, did not say it was unchecked | The sentence stands beside it | `states`: "names a channel nobody has checked yet" |
++| 8 | Low | `https://facebook.com@elsewhere/` was followed | An address with a name or password before the host is refused | "does not follow ..." (3 new addresses) |
++| 9 | Low | Everybody, then a branch, then everybody again: the drawer asked about lost changes and sent a change that was none | Compared by what it means | "sends nothing when it is for everybody again" |
++| 10 | Low | A branch the server had just called gone vanished when it was taken out, and the focus with it; *Ask again* lost the focus too | The row stays; the focus goes to the notice | "keeps a branch that has just gone", "asks again when the network gave no answer" |
++| 11 | Low | Adding from a sign-in taken away meanwhile said "Try again" for each page | "This sign-in does not work any more. Connect the network again." | "asks for a new sign-in" |
++| 12 | Low | The dialog *Remove* closed slowly after the removal, so the notice got the focus while still hidden from a screen reader | Taken out at once, as the drawer is; the same for a channel that is gone | Not provable without a browser: see below |
++
++## Looked at and right
++
++- Addresses: `https:` or our own shared host; `goTo` refuses `http:` elsewhere a second time. Text of `code` is never shown, and the address is cleaned.
++- Double start, *Back*, leaving the page, closing the drawer: right. The shell also makes the whole page anew for another person (`views/shell.tsx`, `key`).
++- Buttons against `can.ts`, `set.ts`, `remove.ts`, `connect.ts`: none stands there for `support`, `stage` or a preview. *Pause* and *Remove* work with the network off, *Sign in again* is not there.
++- Conflicts keep the choice and send the new `rev`; no path sends an empty list; an archived branch is left alone; a gone one closes the channel.
++- `people.list` (feature `core`, any member) gives id and name only, and is asked only for those who signed in. `org.unitsList` (feature `org.units`, any member) gives all branches, asked only when the drawer opens. Both are allowed to whoever sees the page. The second also gives code, parent and kind, which are not shown.
++- Dates and hours are in the zone of the person's device, as on the other settings pages; plurals from the catalog.
++- Blocks first: `PageHeader`, `PageStateView`, `FormDrawer`, `useReturnFocus`, parts of `@erp/ui`. The page draws its outer frame itself because the brief wants `PageHeader`, which `PageFrame` does not take. The radio is the native one, as in `member-org.tsx`; there is none in `@erp/ui`.
++- First load: only `screens/settings.post-channels.tsx` imports the page, and the router loads that by `import()`. The catalog is a file of its own. Read, not measured.
++- Existing expectations: `entries.test.ts` and `page-data-chunks.test.tsx` only gained rows; none was weakened.
++
++## Commands run
++
++- vitest, every database address at a dead port: `post-channels`, `post-channels-states`, `page-data-chunks`, `shell-entries`, `style-sources`, `packages/i18n/test/i18n.test.ts`: 268 passed.
++- 15 faults planted, each found by a case: 12 for the repairs above, and `mine()` ignored at the sign-in, buttons shown to who may change nothing, the choice lost on a conflict.
++- tsc for the client: clean. The new tests and browser files with a throw-away configuration: only `__BUILD_ID__`, which that one does not declare. biome on the changed files: clean.
++- Checks ok: literal-text, logical-css, design-colors, neutral-words, layout, imports, markers, feature-keys, frozen, public-api, owner-docs, json-types, no-crm-code, url-can-parse.
++
++## The second half has to run
++
++- `pnpm test packages/server/test/shell packages/server/test/assistant/rules.test.ts packages/i18n apps/client/test/post-channels.test.tsx apps/client/test/post-channels-states.test.tsx apps/client/test/page-data-chunks.test.tsx apps/client/test/shell-entries.test.tsx apps/client/test/style-sources.test.ts`
++- `pnpm test:e2e e2e/posts-chan e2e/a11y/posts.spec.ts`, and the number for `Browser seconds:` (at most 80)
++- `pnpm test:pictures tpo1`, for `Pictures:`
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; then K6 (344.26 of 350 kB before this step)
++
++Look at, in the browser:
++- after *Remove* the notice has the focus at once and `body` keeps no `aria-hidden` or `pointer-events` (finding 12), at 1,280 and 390 px;
++- a drawer that opened by itself on the way back: where the focus is after it is closed;
++- `/settings/post-channels?oauth=failed&code=<script>alert(1)</script>`;
++- a name of 200 signs at 360 px in the card, the dialog's title, the notice and the drawer; in `ar-XB` names of Latin letters inside a sentence;
++- the radio and the checkboxes with a finger at 360 px; the longer sentences `found.left` and `place.also.meta` in the dialog and the drawer.
++
++Faults to plant then: `right: 'customize'` out of the entry; `feature` out of the entry; `verdict` ignored in `stateOf` (the flow must fail where a person without the page signs in); `setRemoving(undefined)` in `onRemoved` back to `open: false` (look whether the flow sees it); `useReturnFocus` out of the drawer; `wrap-anywhere` out of the card (at 360 px it must say "wider").
++
++Open points:
++- More than 200 branches ticked: the contract refuses the whole call before the server can answer `too_many_org_units`, so the page says "This did not work. Try again." The limit is in no file the page can import lightly.
++- When another administrator finishes a sign-in at the same network while this one is signing a channel in again, the page opens the other's sign-in instead of testing the channel. *Sign in again* still puts it right.
++- `?oauth=ok` written by hand says "The sign-in is finished". It claims nothing about a channel and does nothing.
++- The addresses in the head comment of `apps/client/src/router.tsx` lack this page; the file is under `protect` and was left as it is.
++
++For Fable: `channels.found.left`, `channels.removing.maybeLeft` and the new `channels.place.also.meta`, beside those the builder names: true at each network, and short enough? "meanwhile" at the end of a sentence and "sign in anew" are understandable but not everyday English.
++
++Plan changes needed: none beyond the builder's.
++
++Deviations: the brief wants "this sign-in cannot post for {name}" with *Try again* for every channel that is not listed. For `not_verified` the sentence stands without the button, because the same brief calls it a note beside *Connected* and no sign-in changes it (docs/DECISIONS.md).
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index bf8efcc78e..fbffb00ef3 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18391,6 +18391,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S15: the page also calls `people.list` (who signed in) and `org.unitsList` (which branches there are). The channels' answers have ids of people, and only the branches a channel has already. Without the feature `org.units` the second is not called.
+ - TPO1S15: a later read of the list that is refused empties the page; one that only failed keeps what is shown, and the next one comes within a minute.
+ - TPO1S15: the switch for comments is not on the page: `commentsWanted: true` needs the feature `posts.comments`, which is not there before TPO6. Whether comments come in is shown.
++- TPO1S15 (review): where the test answers that Google lets nobody post for a place (`not_verified`), the state is the one of the list with its note, not "Sign in again": no other sign-in helps there. Where the network was not asked at all (switched off, not set up), the channel is "Not checked yet", whatever sign-in it has.
++- TPO1S15 (review): after a removal the page says of the permission only what is known: it is still there (`by_hand`), it stays for another sign-in (`kept`), or it may still be there (every other answer: we asked and do not know).
++- TPO1S15 (review): a channel that moved to a new sign-in has its old permission at the same network, and ending that one there can end the new sign-in too. So the page says to leave it when the same person signed in again. The sentence for Meta says that removing our app ends the posts on every page there as well as advertising.
++- TPO1S15 (review): the browser is sent to no address that names a person before the host (`https://network@elsewhere`): it reads as another host than it has.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index dc1d375e24..83fb4f8961 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -9930,6 +9930,7 @@
+         "added_other": "⟦{{count}} çĥáññéļš ŵéŕé áððéð.⟧",
+         "stillPaused": "⟦{{name}} ŵáš ĥéŕé ƀéƒöŕé áñð íš þáüšéð. Ĝö öñ ŵíţĥ íţ ţö þöšţ ţĥéŕé.⟧",
+         "before": "⟦Ţĥé šíĝñ-íñ {{name}} üšéð üñţíļ ñöŵ ŵáš ðéļéţéð ĥéŕé.⟧",
++        "left": "⟦Ţĥé þéŕɱíššíöñ áţ {{vendor}} šţáýš. Íƒ ţĥé šáɱé þéŕšöñ šíĝñéð íñ áĝáíñ, ļéáṽé íţ áš íţ íš, ƀéçáüšé ţĥé ñéŵ šíĝñ-íñ üšéš íţ ţöö. Íƒ íţ ŵáš áñöţĥéŕ þéŕšöñ, ţĥáţ þéŕšöñ çáñ éñð íţ:⟧",
+         "limit": "⟦Ţĥíš ŵöŕķšþáçé çáñ ĥáṽé {{limit}} çĥáññéļš áñð ĥáš ţĥéɱ áļļ. Ŕéɱöṽé öñé ƒíŕšţ.⟧",
+         "signInGone": "⟦Ţĥíš šíĝñ-íñ ðöéš ñöţ ŵöŕķ áñý ɱöŕé. Çöññéçţ ţĥé ñéţŵöŕķ áĝáíñ.⟧",
+         "nothing": {
+@@ -10020,6 +10021,7 @@
+         "running": "⟦Ŕéɱöṽíñĝ…⟧",
+         "done": "⟦{{name}} ŵáš ŕéɱöṽéð.⟧",
+         "left": "⟦Ţĥé þéŕɱíššíöñ áţ {{vendor}} íš šţíļļ ţĥéŕé. Ţö éñð íţ:⟧",
++        "maybeLeft": "⟦Ţĥé þéŕɱíššíöñ áţ {{vendor}} ɱáý šţíļļ ƀé ţĥéŕé. Íƒ íţ íš, éñð íţ ţĥéŕé:⟧",
+         "signInTitle": "⟦Ţáķé ţĥíš šíĝñ-íñ áŵáý?⟧",
+         "signInText": "⟦Ñö çĥáññéļ üšéš íţ, šö ñöţĥíñĝ çĥáñĝéš ƒöŕ ýöüŕ þöšţš. Íţ íš ðéļéţéð ĥéŕé.⟧",
+         "signInMaybe": "⟦Ţĥé þéŕɱíššíöñ áţ {{vendor}} çáñ šţáý. Íƒ íţ ðöéš, éñð íţ ţĥéŕé:⟧",
+@@ -10040,7 +10042,7 @@
+         "open": "⟦Öþéñ ţĥé þáĝé öƒ ýöüŕ Ĝööĝļé Åççöüñţ⟧",
+         "also": {
+           "google": "⟦Ĝööĝļé ţĥéñ éñðš éṽéŕý šíĝñ-íñ ţĥíš þéŕšöñ ĥáš ĝíṽéñ ţĥíš áþþ, ñöţ öñļý ţĥé öñé ƒöŕ þöšţš: Ĝööĝļé Åðš, Ĝööĝļé Çáļéñðáŕ, Ĝööĝļé Šĥééţš áñð Ĝööĝļé Çöñţáçţš çáñ šţöþ ţöö.⟧",
+-          "meta": "⟦Ŕéɱöṽíñĝ öüŕ áþþ ţĥéŕé éñðš áðṽéŕţíšíñĝ öñ Ƒáçéƀööķ áñð Íñšţáĝŕáɱ ţöö: þöšţš áñð áðṽéŕţíšíñĝ üšé ţĥé šáɱé áþþ áţ Ṁéţá.⟧",
++          "meta": "⟦Ŕéɱöṽíñĝ öüŕ áþþ ţĥéŕé éñðš áļļ öƒ íţ ƒöŕ ýöüŕ çöɱþáñý: þöšţš öñ éṽéŕý þáĝé áñð áççöüñţ áţ Ƒáçéƀööķ áñð Íñšţáĝŕáɱ, áñð áðṽéŕţíšíñĝ ţĥéŕé ţöö.⟧",
+           "linkedin": "⟦Ţĥé öţĥéŕ ĻíñķéðÍñ šíĝñ-íñš öƒ ţĥíš þéŕšöñ çáñ šţöþ ţöö.⟧",
+           "other": "⟦Ţĥé öţĥéŕ šíĝñ-íñš öƒ ţĥíš þéŕšöñ áţ ţĥé ñéţŵöŕķ çáñ šţöþ ţöö.⟧"
+         }
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 8632e9adf6..446b762b5b 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -9930,6 +9930,7 @@
+         "added_other": "{{count}} channels were added.",
+         "stillPaused": "{{name}} was here before and is paused. Go on with it to post there.",
+         "before": "The sign-in {{name}} used until now was deleted here.",
++        "left": "The permission at {{vendor}} stays. If the same person signed in again, leave it as it is, because the new sign-in uses it too. If it was another person, that person can end it:",
+         "limit": "This workspace can have {{limit}} channels and has them all. Remove one first.",
+         "signInGone": "This sign-in does not work any more. Connect the network again.",
+         "nothing": {
+@@ -10020,6 +10021,7 @@
+         "running": "Removing…",
+         "done": "{{name}} was removed.",
+         "left": "The permission at {{vendor}} is still there. To end it:",
++        "maybeLeft": "The permission at {{vendor}} may still be there. If it is, end it there:",
+         "signInTitle": "Take this sign-in away?",
+         "signInText": "No channel uses it, so nothing changes for your posts. It is deleted here.",
+         "signInMaybe": "The permission at {{vendor}} can stay. If it does, end it there:",
+@@ -10040,7 +10042,7 @@
+         "open": "Open the page of your Google Account",
+         "also": {
+           "google": "Google then ends every sign-in this person has given this app, not only the one for posts: Google Ads, Google Calendar, Google Sheets and Google Contacts can stop too.",
+-          "meta": "Removing our app there ends advertising on Facebook and Instagram too: posts and advertising use the same app at Meta.",
++          "meta": "Removing our app there ends all of it for your company: posts on every page and account at Facebook and Instagram, and advertising there too.",
+           "linkedin": "The other LinkedIn sign-ins of this person can stop too.",
+           "other": "The other sign-ins of this person at the network can stop too."
+         }
 -- 
 2.43.0
 
