@@ -338,27 +338,30 @@ describe('role variables and links of a portal role without access.rules', () =>
     await applied(admin(), [update(id, { ...customer, name: { en: 'Renamed' } })]);
   });
 
-  it('TUI02-F1: without the feature portal, the role variables and links of a portal role stay with its id too, known from the versions', async () => {
+  describe('TUI02-F1: a portal role with them that only the versions of the workspace know', () => {
     const id = newId();
     const customer = portal({ rules: governed });
-    await withPortal(true);
-    await applied(admin(), [add(id, customer)]);
-    expect((await publishAs(admin())).status).toBe(200);
-    await withPortal(false);
-    // Where only the versions of the workspace know the id.
-    const gone = { op: 'remove', id };
-    await applied(admin(), [gone]);
-    expect((await publishAs(admin())).status).toBe(200);
-    await refused([add(id, bodyOf())], off(0), 'a member role, known from the versions');
-    await refused([add(id, portal())], off(0), 'a portal role without them, from the versions');
-    // With `portal` a portal role is free, as before, and to a member role nothing carries over.
-    await withPortal(true);
-    await refused([add(id, bodyOf({ rules: governed }))], off(0), 'a member role with them');
-    await applied(admin(), [add(id, bodyOf())]);
-    const open = await draft();
-    await call(admin(), 'builder.draftDiscard', { expectedRev: open.rev });
-    await withPortal(false);
-    await applied(admin(), [add(id, customer)]);
+    beforeAll(async () => {
+      await withPortal(true);
+      await applied(admin(), [add(id, customer)]);
+      expect((await publishAs(admin())).status).toBe(200);
+      await withPortal(false);
+      await applied(admin(), [{ op: 'remove', id }]);
+      expect((await publishAs(admin())).status).toBe(200);
+    });
+
+    it('without the feature portal: they stay with its id too', async () => {
+      await withPortal(false);
+      await refused([add(id, bodyOf())], off(0), 'a member role, known from the versions');
+      await refused([add(id, portal())], off(0), 'a portal role without them, from the versions');
+      await applied(admin(), [add(id, customer)]);
+    });
+
+    it('with it a portal role is free, as before, and to a member role nothing carries over', async () => {
+      await withPortal(true);
+      await refused([add(id, bodyOf({ rules: governed }))], off(0), 'a member role with them');
+      await applied(admin(), [add(id, bodyOf())]);
+    });
   });
 });
 
