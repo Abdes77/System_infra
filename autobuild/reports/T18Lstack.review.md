@@ -48,3 +48,13 @@ T18LS08b, T18LS14, T18LS15, T18LS18 and T18LS20 share no file outside `autobuild
 - The tests have to run on the new base. First: `packages/server/test/ledger`, `test/isolation`, `test/assistant`, `test/billing-stage`, `packages/server-admin/test/lifecycle/ledger-accounts.test.ts`, `packages/db/test/write-path`, `tools/ledger`.
 - `tools/checks/report.mjs` is red for the rows `test:e2e`, `kpi:k1` and `kpi:k2`. The review of T18LS26 named the same three before the move; T18LS25 writes that file anew.
 - The `TO FILL (T18LS25)` values of `docs/BUILD_REPORT.md` are open, as before.
+
+## The corrected workflow test
+
+By reading only (`66b9d283a0`, `packages/server/test/workflows/harden.test.ts`). Verdict: right, nothing to change.
+
+- **As strict as before:** one expected text is replaced by the new exact text. `buildServicePolicy(roles)`, exactly one `createRecordStore(`, no record table and no store write in `role-access.ts`, and the scan of the engine's files are untouched.
+- **No new right or read for a role:** the store asks the hook only in `create`, after `writeAccess` allowed it. The hook gets a read-only transaction, reads the tenant's applied packs, and its values are not used for the access. It may set system fields only, else `InvalidChangeError`; a value the workflow sends for `pack` is still dropped. The answer goes through the same access as before, so a hidden `pack` stays hidden.
+- **What does change:** a role that may create accounts now succeeds when the workspace has one applied pack; before, the empty `pack_id` (`not null`) stopped it. That is the purpose of the step. With no or several packs the step fails with `legalEntityId:pack_required`, since a workflow names no legal entity.
+- **What the block protects holds:** effects still run through the principal's store under the role's policy; `account-pack.ts` writes nothing and builds no store.
+- **Other pinned texts:** no other wrong one found. Read against the changes: the tests that pin `csv.ts`, `csv-import.ts`, `print.ts`, `contract.ts`, `schemas/records.ts`, `write.ts`, `write-path.ts` and `tenant-config.ts`, the list of system importers, and `packs.test.ts`, which lists `role-access.ts` with the hook.

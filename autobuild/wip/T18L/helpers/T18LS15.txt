@@ -1,0 +1,6 @@
+Its heavy commands ran since, by the orchestrator, on the merged stack (main at 37dc321c4c); the gate runs them again on the final code (main at 2f26226093):
+
+- `beside ...`: typecheck, lint and `pnpm check` green; 584 tests passed and one red, the case of `ledger/procedures.test.ts` that was too large and is split now (report of T18LS14).
+- K2 (`pnpm kpi:k2 --gate`): exit 0 in 140 s. K1 with the ledger's rows, on T18LS14: 0 leaks of 4,953 cases.
+
+Files of the shared whole run (T18LS08b, T18LS14, T18LS15, T18LS18, T18LS20): checked with git, no file outside `autobuild/` and `docs/` is changed by two of the five steps.

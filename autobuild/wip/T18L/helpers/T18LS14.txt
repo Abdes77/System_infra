@@ -1,0 +1,10 @@
+Its heavy commands ran since, by the orchestrator, on the merged stack (main at 37dc321c4c); the gate runs them again on the final code (main at 2f26226093):
+
+- `beside ...`: typecheck, lint and `pnpm check` green, 5,500 tests passed. `pnpm api:openapi`: no change.
+- K1 to its end, on the final code, alone on the machine, without this step and with it. 0 leaks both times; 4,928 and 4,953 cases, 360 and 366 procedures:
+
+K1 seconds: 316 before, 291 after
+
+- Changed since the review and reviewed again (`T18Lstack.review.md`): one case of `ledger/procedures.test.ts` made 84 calls and passed its limit of 5 s beside typecheck and lint. It is one case for each procedure now, and one for the bounds: same calls, same assertions, same limit. A comment in `procedures/audit.ts` holds main's sentence too.
+
+Files of the shared whole run (T18LS08b, T18LS14, T18LS15, T18LS18, T18LS20): checked with git, no file outside `autobuild/` and `docs/` is changed by two of the five steps.

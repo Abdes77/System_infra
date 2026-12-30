@@ -1,0 +1,9 @@
+Its heavy commands ran since, by the orchestrator, on the merged stack (main at 37dc321c4c); the gate runs them again on the final code (main at 2f26226093):
+
+- `beside ...`: typecheck and `pnpm check` green; 988 tests passed, 3 red, and lint was ended by the system (exit 137). At that minute a second formatter, started by the orchestrator, had used up the machine's memory: every process stood still for about 105 s, which one transaction of 105.8 s (limit 10 s) and two cases of 106 s show. The third red case is the one split in T18LS14. Nothing of this counts as a pass; the gate's own run does.
+
+Files of the shared whole run (T18LS08b, T18LS14, T18LS15, T18LS18, T18LS20): checked with git, no file outside `autobuild/` and `docs/` is changed by two of the five steps.
+
+Not part of this step: repair 4 below, one case of `apps/admin/test/upgrade-choices.test.ts`. The plan protects that file; the change was taken back whole and the case is handed on with the closing report.
+
+Plan changes needed: the two in the section of that name below; none that stops a step.

@@ -1,0 +1,6 @@
+Its heavy commands ran since, by the orchestrator, on the merged stack (main at 37dc321c4c); the gate runs them again on the final code (main at 2f26226093):
+
+- `beside ...`: typecheck, lint and `pnpm check` green; the seed twice and `verify-balances` exit 0; 478 tests passed and one red: a case of `tools/ledger/verify-balances.test.ts` started the tool twice and passed its limit of 5 s.
+- Changed since the review and reviewed again (`T18Lstack.review.md`): that case is one for each tenant now, same assertions, same limit. Alone on the final code the 83 tests of `tools/ledger`, `ledger/procedures.test.ts` and the audit files passed.
+
+Files of the shared whole run (T18LS08b, T18LS14, T18LS15, T18LS18, T18LS20): checked with git, no file outside `autobuild/` and `docs/` is changed by two of the five steps.
