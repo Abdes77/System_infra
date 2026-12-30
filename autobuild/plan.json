@@ -21,7 +21,8 @@
     "Frozen clause: TBLK1S07 adds the cases to packages/blocks/test/contract/hooks.test.tsx, runs `pnpm contract:record` and writes the record line; its reviewer (opus, did not see the work) lists the file by full path in autobuild/reports/TBLK1S07.review.md; TBLK1S08 and TBLK1S09 run `frozen.mjs --reviewed`.",
     "Baseline, measured at 5067f0a71 on 29 December 2026 on this machine: shell 344.25 kB gzip of 350 allowed (autobuild/kpi.json still says 325.57); after main 287ac68c80 was merged on 30 December main has 348.30 kB and the merged tree 348.69, so 350 is the figure of S07 to S09; typecheck 128 s without a cache, lint 27 s, check 126 s, check:selftest 29 s; tests of packages/ui and apps/client 142 s; of blocks, runtime and both apps 286 s. The full `pnpm verify` was not measured here: a run on unchanged main was stopped unfinished after 1,707 s, because GitHub is green on that commit (run 52018885478).",
     "Closing: main will have moved. After its merge the track session runs `node tools/checks/blocks-first.mjs`, adds a line for each coded screen main brought (design section 11) and sets the ceiling, then `pnpm contract:record` as docs/HOWTO.md says.",
-    "The clone holds the whole history (29 December); `frozen.mjs --reviewed` needs it. In a new container the track session first runs `git fetch --unshallow origin` and sees that command exit 0."
+    "The clone holds the whole history (29 December); `frozen.mjs --reviewed` needs it. In a new container the track session first runs `git fetch --unshallow origin` and sees that command exit 0.",
+    "30 December: TBLK1S09 changes no code and shares the one whole run of TBLK1S08 (orders 159 and 1123 of the board): `tblk1.sh verified TBLK1S09` accepts it only when every file of the code is the same and the run was green, and its gate runs the phase `check` over the records it writes. When the code differs it needs a run of its own, as before. `tblk1.sh lanes` runs its lanes one after the other, the tests with two workers (autobuild/PLAN_REVIEW.md, last lines)."
   ],
   "requirements": {
     "Q60.1": "The check blocks-first finds hand-coded routes, blocks, panels and settings tables and needs one line with a reason for each; each kind of fault fails with a sentence that says what to do",
@@ -493,6 +494,10 @@
         {
           "cmd": "bash autobuild/steps/tblk1.sh verified TBLK1S09",
           "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
         }
       ],
       "review": null,

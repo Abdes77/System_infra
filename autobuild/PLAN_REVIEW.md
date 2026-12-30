@@ -61,3 +61,4 @@ One round, three critics (opus, high), read-only; findings worked in by the plan
 - No step of kind "harden": the track has no server code, no right and no tenant data; the reviewers of S01, S02 and S07 are told to break what they review.
 - The last step is not "accept": documents follow the acceptance, as the spec's outline orders; they change no code.
 - 30 December: the shell figure of S07 to S09 (346.25 kB) was main of 29 December plus 2 kB. Main itself is at 348.30 kB, so main plus 2 kB would be 350.30; the product's limit of 350 kB is lower and is the figure now. That limit is not changed.
+- 30 December: TBLK1S09 shares the whole run of TBLK1S08 while the code is the same (orders 159 and 1123), and its gate gets the phase `check` for the records it writes.

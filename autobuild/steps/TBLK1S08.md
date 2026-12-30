@@ -28,7 +28,7 @@ The pieces of the track work as one, and it is shown that a new hand-coded scree
 - `node tools/checks/frozen.mjs --reviewed` exits 0 (record line and review of TBLK1S07)
 - `pnpm test packages/ui packages/module-registry packages/blocks packages/runtime apps/client apps/admin tools/modules tools/autobuild tools/checks` passes
 - docs/ARCHITECTURE.md has the section, and it agrees with the code
-- the report has `Plan changes needed:` (or "none"), `For the chain session:` (lines main needs at the closing merge; that every other track must add its line when it merges main, with the four tables and three blocks the first list expects of T15I, T18L, TADS, TADC and TUI10 by name; that the check is run again after main is merged, because it compares with the main a branch holds) and `Shell:` (not over 346.25)
+- the report has `Plan changes needed:` (or "none"), `For the chain session:` (lines main needs at the closing merge; that every other track must add its line when it merges main, with the four tables and three blocks the first list expects of T15I, T18L, TADS, TADC and TUI10 by name; that the check is run again after main is merged, because it compares with the main a branch holds) and `Shell:` (not over 350, the limit of the product, with the figure of the main it is merged with beside it)
 - the gate's commands exit 0; the full verify follows (below)
 
 ## Commands
