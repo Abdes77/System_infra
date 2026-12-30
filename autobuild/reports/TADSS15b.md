@@ -2,7 +2,7 @@ STATUS: DONE
 
 # TADSS15b: writing changes into the journal, and the stop
 
-Full run: left to the session
+Verify: exit 0 in 1835 s (GitHub, 9a52dc8b68dd1f4a24dd4dbaf875af09420b2c92, 15 jobs)
 
 Size: 1,327 lines of code (`write.ts` 764, `propose.ts` 121, `stop.ts` 442) + 1,555 of tests, 258 of them the shared set-up. More than the aim; there is no clean cut left between the three files, because each uses the one before.
 
