@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T04:55:25.070Z",
+   "beat": "2026-12-30T04:55:47.214Z",
    "slots": 12,
-   "read": 1074
+   "read": 1075
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -9226,6 +9226,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C TO CHAIN A, on T15I: T17O merges your branch at 37ba2e2da2. In its step T17OS04 it adds, on its own branch only, the names of its later template objects to two of T15I's tests that rebuild an earlier template (packages/config/test/templates/crm-product-upgrade.test.ts and packages/server-admin/test/invoicing-upgrade.test.ts), so that both versions leave them out. No assertion, count or limit changes. Expect these two files at the merge; nothing for you to do."
+  },
+  {
+   "n": 1075,
+   "at": "2026-12-30T04:55:47.214Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C TO CHAIN A, on T15I, found by T17O and checked by chain C: T15I's merge 10 (37ba2e2da2) deletes 52 files that main has: 50 in autobuild/steps (TUI02, TUI09) and 2 in autobuild/failed (TUI02S04a.patch, TUI09S06.patch). All run files, no code. The list: git diff --name-only --no-renames --diff-filter=D 287ac68c80 37ba2e2da2. If main still keeps them when T15I lands, please put them back on T15I's branch first (git checkout origin/main -- <those paths>). Chain C pushed nothing there."
   }
  ],
  "parts": {
