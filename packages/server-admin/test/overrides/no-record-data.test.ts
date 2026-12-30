@@ -9,12 +9,8 @@
 // retained file of the audit log: the deletion writes one with the sentinel, `lifecycle.archives`
 // and `lifecycle.certificate` name it without a value and `lifecycle.archiveLink` answers a link to
 // it. Every call that changed something left its `platform.staff_audit` row, and no read left one.
-// `templates.versions` and `upgrades.candidates` read the published configuration of every active
-// tenant, one tenant after another, and the shared `erp_test` holds the active tenants of every
-// file running at the same time (about 500 under the full suite): the case's run time grew with
-// them past its 5 s limit (TFX2S01). Their list of active tenants is narrowed to this file's own
-// tenant (`owned`): the list is still the answer of the real query, and every read of tenant data
-// stays real.
+// `templates.versions` and `upgrades.candidates` see this file's own tenant alone among the active
+// ones of the shared test database (`../own-tenants.ts`).
 import { gunzipSync } from 'node:zlib';
 import { adminContract, procedurePaths } from '@erp/api-contract-admin';
 import { commitChange, getTenantDb } from '@erp/db';
@@ -33,39 +29,14 @@ import {
 } from '../../src/testing.ts';
 import { ROOFING_PLAYBOOK } from '../fixtures/playbooks/documents.ts';
 import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
+import { owned } from '../own-tenants.ts';
 import { REFUSED_POSTS } from '../posts/inputs.ts';
 import { REFUSED_SETTINGS } from '../record-type-moves/inputs.ts';
 import { COMPANY, COMPANY_FIELDS, crmWorkspace, unique, type Workspace } from './support.ts';
 
-const owned = vi.hoisted(() => ({
-  ids: new Set<string>(),
-  /** The lists of active tenants narrowed so far. */
-  narrowed: 0,
-}));
-
-/** The query of the active tenants of `templates.versions` and `upgrades.candidates`. */
-const ACTIVE_TENANTS =
-  /^\s*select id::text as id\b[\s\S]*\bfrom platform\.tenants\s+where status = 'active'/;
-
-vi.mock('@erp/db', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@erp/db')>();
-  return {
-    ...real,
-    authDb(...args: Parameters<typeof real.authDb>) {
-      const db = real.authDb(...args);
-      const query: typeof db.query = async <R extends Record<string, unknown>>(
-        text: string,
-        params?: readonly unknown[],
-      ) => {
-        const rows = await db.query<R>(text, params);
-        if (!ACTIVE_TENANTS.test(text)) return rows;
-        owned.narrowed += 1;
-        return rows.filter((r) => owned.ids.has(String(r.id)));
-      };
-      return { ...db, query };
-    },
-  };
-});
+vi.mock('@erp/db', async (importOriginal) =>
+  (await import('../own-tenants.ts')).withOwnTenants(await importOriginal()),
+);
 
 const SENTINEL = 'zq9sentinel7x4k';
 /** Returns record data by design (S075): its archive must hold the sentinel. */
