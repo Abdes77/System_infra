@@ -1,4 +1,4 @@
-TWS1 S08b: unfinished, not reviewed. Saved 30 December, 16:48 UTC. Apply on 4156fcf68ece: git apply --index autobuild/handoff/TWS1/wip.patch
+TWS1 S08b: unfinished, not reviewed. Saved 30 December, 19:08 UTC. Apply on b705a4660f70: git apply --index autobuild/handoff/TWS1/wip.patch
 
 # STATUS: BLOCKED
 # 
@@ -104,7 +104,7 @@ TWS1 S08b: unfinished, not reviewed. Saved 30 December, 16:48 UTC. Apply on 4156
 # - Screens owed: none built, none owed by this step.
 
 diff --git a/.dependency-cruiser.cjs b/.dependency-cruiser.cjs
-index ad9f56834b..63397ce272 100644
+index 79429590d8..20c5f01228 100644
 --- a/.dependency-cruiser.cjs
 +++ b/.dependency-cruiser.cjs
 @@ -6,6 +6,7 @@ const folders = [
@@ -113,9 +113,9 @@ index ad9f56834b..63397ce272 100644
    'apps/portal',
 +  'apps/site',
    'apps/worker',
+   'apps/workspace',
    'packages/ads',
-   'packages/ads-signals',
-@@ -68,7 +69,8 @@ const folders = [
+@@ -69,7 +70,8 @@ const folders = [
    'packages/workflow',
  ];
  
@@ -125,7 +125,7 @@ index ad9f56834b..63397ce272 100644
  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  
  // Matches a module of folder `f`, whether unresolved (`@erp/db/id`) or resolved to a file.
-@@ -296,6 +298,8 @@ const allowed = {
+@@ -310,6 +312,8 @@ const allowed = {
    'apps/client': [], // filled below
    'apps/admin': [], // filled below
    'apps/portal': [], // filled below
@@ -134,15 +134,15 @@ index ad9f56834b..63397ce272 100644
  };
  const staff = [
    'packages/blocks-staff',
-@@ -306,6 +310,7 @@ const staff = [
- // No app imports the worker entry, nor a server-only package (browser code).
+@@ -323,6 +327,7 @@ const staff = [
+ // folder is open to both until it is named.
  const serverOnly = [
    'apps/worker',
 +  'apps/site',
+   'apps/workspace',
    'packages/egress',
    'packages/einvoice',
-   'packages/script-sandbox',
-@@ -374,6 +379,16 @@ for (const f of folders) {
+@@ -392,6 +397,16 @@ for (const f of folders) {
  
  const fromPattern = (f) => (f.startsWith('apps/') ? `^${esc(f)}/` : `^${esc(f)}/(?!test/)`);
  
@@ -159,7 +159,7 @@ index ad9f56834b..63397ce272 100644
  const forbidden = [];
  for (const f of folders) {
    const rules = new Map((allowed[f] ?? []).map(([t, o]) => [t, o]));
-@@ -387,7 +402,7 @@ for (const f of folders) {
+@@ -405,7 +420,7 @@ for (const f of folders) {
        comment: `${f} may not import these folders (ARCHITECTURE section 2)`,
        severity: 'error',
        from: { path: fromPattern(f) },
@@ -168,7 +168,7 @@ index ad9f56834b..63397ce272 100644
      });
    }
    for (const t of folders) {
-@@ -639,6 +654,16 @@ forbidden.push({
+@@ -657,6 +672,16 @@ forbidden.push({
    to: { path: `^(${[...staff, 'packages/builder'].map(inFolder).join('|')})` },
  });
  
@@ -182,9 +182,9 @@ index ad9f56834b..63397ce272 100644
 +  to: { path: `^(${[...staff, 'packages/builder'].map(inFolder).join('|')})` },
 +});
 +
- // Which version a unit gets is asked through the guard (design part 43, 7.3): only `arm.ts` draws
- // and notes a unit, so nobody goes round its limits. Tests and the measurements may too.
- forbidden.push({
+ // The staff workspace takes the client app by its entry `@erp/client/app` alone. Two files take what
+ // no entry of the client exports, by its path: the Vite configuration the client's, for its catalogs
+ // and constants, and the server entry the two routes of the client's.
 diff --git a/.env.e2e b/.env.e2e
 index c05a9466d0..7135eb869c 100644
 --- a/.env.e2e
@@ -199,7 +199,7 @@ index c05a9466d0..7135eb869c 100644
  MIGRATOR_PLATFORM_DATABASE_URL=postgres://erp_migrator:erp_migrator_local@localhost:5432/erp_e2e
  MIGRATOR_TENANT_DATABASE_URL=postgres://erp_migrator:erp_migrator_local@localhost:5432/erp_e2e
 diff --git a/.env.example b/.env.example
-index c8a45f50d1..2514e1bcab 100644
+index 27f60ad5f9..ba3fb3d488 100644
 --- a/.env.example
 +++ b/.env.example
 @@ -15,9 +15,9 @@ CLIENT_PLATFORM_DATABASE_URL=postgres://erp_client:erp_client_local@localhost:54
@@ -214,7 +214,7 @@ index c8a45f50d1..2514e1bcab 100644
  TENANT_DATABASE_URL=
  # client and admin: further tenant databases: TENANT_DATABASE_URL_<ID>, for example
  # TENANT_DATABASE_URL_B=postgres://erp_client:erp_client_local@localhost:5432/erp_test_tenant_b
-@@ -72,9 +72,9 @@ DEPLOY_MODE=
+@@ -79,9 +79,9 @@ DEPLOY_MODE=
  ADMIN_HOST=
  # both: development, test, staging (the hosted test of DEPLOY_MODE=test) or production.
  APP_ENV=development
@@ -226,7 +226,7 @@ index c8a45f50d1..2514e1bcab 100644
  APP_REGION=
  # none on the hosts (the host sets it): HTTP port of each app server (client 3001, admin 3101 when empty).
  PORT=
-@@ -151,7 +151,7 @@ AUTH_SECRET=
+@@ -158,7 +158,7 @@ AUTH_SECRET=
  ADMIN_AUTH_SECRET=
  # client (and the worker): master keys of the tenant secret boxes, <kid>:<base64 of 32 bytes>, comma-separated; the first seals, all open. Make one with pnpm secrets:key. Never in the admin project. Single sign-on seals OIDC client secrets with it.
  TENANT_SECRETS_KEYS=
@@ -235,7 +235,7 @@ index c8a45f50d1..2514e1bcab 100644
  DATABASE_SECRET_KEYS=
  # client and admin: the scheduled call of each API sends it (header x-cron-secret or the host's Authorization: Bearer).
  CRON_SECRET=
-@@ -386,7 +386,7 @@ FAKE_PDF_DIR=
+@@ -393,7 +393,7 @@ FAKE_PDF_DIR=
  # none: live check only (pnpm test:live pdf): an address you watch that the renderer must never reach.
  LIVE_PDF_CANARY_URL=
  
@@ -244,7 +244,7 @@ index c8a45f50d1..2514e1bcab 100644
  # that private S3 bucket of region FILES_S3_REGION (default eu-central-1), with the access key below (a secret;
  # empty uses the host's own AWS credentials). Without a bucket, outside production, the local stand-in keeps them in
  # FILES_DIR (default .tmp/objects) behind HMAC-signed links; in production without a bucket there are no attachments.
-@@ -701,6 +701,10 @@ STANDBY_HOSTING_REGION=
+@@ -708,6 +708,10 @@ STANDBY_HOSTING_REGION=
  # when package.json has the script (default: jobs:rebuild,feed:reset -- --all).
  STANDBY_AFTER_SWITCH=
  
@@ -409,10 +409,10 @@ index 0000000000..8ab8b5c395
 +}
 diff --git a/autobuild/reports/TWS1S08b.md b/autobuild/reports/TWS1S08b.md
 new file mode 100644
-index 0000000000..3725988fc3
+index 0000000000..5e73538af7
 --- /dev/null
 +++ b/autobuild/reports/TWS1S08b.md
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,163 @@
 +STATUS: DONE
 +
 +TWS1S08b "The app apps/site: entry, build, health, local stack".
@@ -574,6 +574,8 @@ index 0000000000..3725988fc3
 +None of these is protected either.
 +
 +Besides conflicts: the merges brought main's own changes to 116 (merge 7) and 2 (merge 8) files under `apps/client`, which is protected. They are part of the merge commits, not of the step's work, and every file under a protected path equals main's byte for byte. The step's work itself changes no protected path. When it was put back after the merges, `packages/server/test/assistant/setting-card.test.ts` (merge 7) and a comment of `tools/checks/deploy-config.mjs` (merge 8) had to be joined by hand; neither is protected.
++
++**The conflict files of merge 9** (main 9a262aa7a4, commit 15f700bed7): `.env.example`, `autobuild/FINDINGS.md`, `docs/DECISIONS.md`, `packages/i18n/locales/ar-XB.json`, `packages/i18n/locales/en.json`, `tools/test/count-baseline.json`; common part with the protected list: none.
 diff --git a/autobuild/reports/TWS1S08b.reading-3.md b/autobuild/reports/TWS1S08b.reading-3.md
 new file mode 100644
 index 0000000000..e99628768c
@@ -906,10 +908,10 @@ index 0000000000..efbb93d528
 +
 +The North American region with sealed addresses that open, a role with BYPASSRLS alone, real network distance, and what Vercel does with a frozen process: there is no project.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 5af875e55e..de683a0aa6 100644
+index e171cfbede..4b42eeca3e 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -19061,3 +19061,16 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -19250,3 +19250,16 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - TWS1 merge 6: `settings.module.list` (TUI08S01) follows the rule of `staffOnly` (TWS1S08d): a setting only staff know of is not counted, and a module of nothing else is not named. TUI08's test compared the list with the whole registry and now leaves those modules out; its other test, that each listed module opens with `get`, was red without this.
  - TWS1 merge 6: the schedule `sites.clean` stands in `packages/server/src/automations/exceptions.json` as housekeeping: it removes versions nobody decided about, links that are over and addresses without a site, and no version of an automation is behind it.
  - TWS1 merge 6: the limit `sites.max` has a name and its default in the staff's list of limits (`apps/admin/src/routes/plans/limit-names.ts`), so plans, offers and the plan tab show it as a word.
@@ -2339,7 +2341,7 @@ index b5d2a67015..8a4cd74076 100644
      'strict-transport-security',
      ...(secret ? [] : ['vercel-cdn-cache-control']),
 diff --git a/packages/server/test/sites/register.test.ts b/packages/server/test/sites/register.test.ts
-index fa0a9af93e..49745f4699 100644
+index ad72722050..967281a816 100644
 --- a/packages/server/test/sites/register.test.ts
 +++ b/packages/server/test/sites/register.test.ts
 @@ -27,7 +27,7 @@ interface SeamProcess {
@@ -2351,7 +2353,7 @@ index fa0a9af93e..49745f4699 100644
  const PROCESSES: readonly SeamProcess[] = [
    {
      name: 'apps/client',
-@@ -39,6 +39,7 @@ const PROCESSES: readonly SeamProcess[] = [
+@@ -45,6 +45,7 @@ const PROCESSES: readonly SeamProcess[] = [
      app: 'worker',
      loads: `(await import('./packages/server/src/jobs/index.ts')).registerServerJobs();`,
    },
@@ -2360,10 +2362,10 @@ index fa0a9af93e..49745f4699 100644
  
  /** The apps that touch no website: a new folder under apps/ is in this list or in the one above. */
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index 1eb6529f95..00558bef1a 100644
+index b4ee0fbe7f..588748ffbf 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
-@@ -723,6 +723,31 @@ importers:
+@@ -726,6 +726,31 @@ importers:
          specifier: 'catalog:'
          version: 7.0.2
  
@@ -2635,23 +2637,28 @@ index bf5aa04b70..ac467844a6 100644
        it('applies every headers entry and the region fra1 exactly once', () => {
          const { vercel, routes, regions } = effective(app, '');
 diff --git a/tools/checks/deploy-build.mjs b/tools/checks/deploy-build.mjs
-index c818a07434..92ae63b053 100644
+index 055293a285..4e54f10733 100644
 --- a/tools/checks/deploy-build.mjs
 +++ b/tools/checks/deploy-build.mjs
-@@ -9,7 +9,11 @@
+@@ -9,10 +9,13 @@
  // CRON_SECRET 200, the session route below 500; and for the admin once more with
  // TENANT_SECRETS_KEYS set, `/api/health` 503. An app without crons (the portal, T20AS05) is
  // asked for the cron route too and must not answer 200 (404). The portal's metafile inputs must
--// hold no file of the sign-in library or of the member path (design part 20, 5.4). Fixtures pass a folder as the first argument.
+-// hold no file of the sign-in library or of the member path (design part 20, 5.4). The staff
+-// workspace (apps/workspace, docs/design/part-19.md 2.35) is started with its two names: `/api/health`
+-// is 200 at its own host and 404 at any other, and its metafile inputs hold no file of the four
+-// staff packages. Fixtures pass a folder as the first argument.
 +// hold no file of the sign-in library or of the member path (design part 20, 5.4), and neither may
 +// those of the websites (`site`, TWS1S08b), which has calls of its own (`checkSite`): a website put
 +// in the scratch database answers with its page, style, script and font, an unknown host is a 404
-+// also on the cron address, and a secret that does not belong there turns `/api/health` to 503.
-+// Fixtures pass a folder as the first argument.
++// also on the cron address, and a secret that does not belong there turns `/api/health` to 503. The
++// staff workspace (apps/workspace, docs/design/part-19.md 2.35) is started with its two names:
++// `/api/health` is 200 at its own host and 404 at any other, and its metafile inputs hold no file of
++// the four staff packages. Fixtures pass a folder as the first argument.
  // The functions reach a scratch database of their own (`erp_deploy_build_<pid>_<hex>`), created
  // as the local superuser, migrated with the repository's migrator and dropped at the end of the
  // run: the check never depends on the state of erp_test (docs/DECISIONS.md, TDEP closing).
-@@ -65,8 +69,8 @@ const BUNDLE_WARNING_TEXT =
+@@ -68,8 +71,8 @@ const BUNDLE_WARNING_TEXT =
  /** Warning texts allowed by a `- TDEPS02:` reason line in docs/DECISIONS.md. None so far. */
  const ALLOWED_WARNINGS = Object.freeze([]);
  /**
@@ -2662,16 +2669,15 @@ index c818a07434..92ae63b053 100644
   * repository root (`packages/...`) or to `node_modules`.
   */
  export const PORTAL_FORBIDDEN_INPUT =
-@@ -110,7 +114,7 @@ function scan(app, out) {
-       add(`external outside the allowed list: ${i.path}`);
-     }
-   }
--  if (app === 'portal') {
-+  if (app === 'portal' || app === 'site') {
-     // Reported once per file: the first is enough to name the import chain's entry.
-     const file = Object.keys(out.metafile.inputs).find((f) => PORTAL_FORBIDDEN_INPUT.test(f));
-     if (file) {
-@@ -349,6 +353,118 @@ const isOkBody = (body) => {
+@@ -83,6 +86,7 @@ export const WORKSPACE_FORBIDDEN_INPUT =
+ /** What an app's bundle may not hold: the files, and what the finding calls them. */
+ const FORBIDDEN_INPUTS = Object.freeze({
+   portal: [PORTAL_FORBIDDEN_INPUT, 'the sign-in library or the member path'],
++  site: [PORTAL_FORBIDDEN_INPUT, 'the sign-in library or the member path'],
+   workspace: [WORKSPACE_FORBIDDEN_INPUT, 'a staff package'],
+ });
+ const TS_SPECIFIER = /\.(ts|tsx|mts|cts)(\?.*)?$/;
+@@ -360,6 +364,118 @@ const isOkBody = (body) => {
    }
  };
  
@@ -2790,7 +2796,7 @@ index c818a07434..92ae63b053 100644
  const errors = [];
  if (noDatabase && realpathSync(root) === realpathSync(repoRoot)) {
    finish(NAME, ['--no-database is for the fixtures: the functions of the repository need one'], '');
-@@ -427,6 +543,10 @@ try {
+@@ -438,6 +554,10 @@ try {
          CRON_SECRET: cronSecret,
        };
        delete env.DISPATCH_TENANT_DATABASE_URL;
@@ -2799,18 +2805,18 @@ index c818a07434..92ae63b053 100644
 +        continue;
 +      }
        if (app === 'admin') delete env.TENANT_SECRETS_KEYS;
-       const host = `${app === 'admin' ? 'admin' : 'app'}.${domain}`;
- 
+       const host = `${{ admin: 'admin', workspace: 'work' }[app] ?? 'app'}.${domain}`;
+       if (app === 'workspace') {
 diff --git a/tools/checks/deploy-config.mjs b/tools/checks/deploy-config.mjs
-index 0c29525a44..3b73e10e3a 100644
+index aa8588babd..75662196dd 100644
 --- a/tools/checks/deploy-config.mjs
 +++ b/tools/checks/deploy-config.mjs
-@@ -13,8 +13,12 @@
- // `server/crons.json`), and every answer carries `X-Robots-Tag: noindex, nofollow` and
- // `Referrer-Policy: no-referrer`. The client alone may ask for the camera (Q48.1004) and the
- // microphone, for its own pages only, and play a sound made in the page (Q46.78); the location is
--// closed everywhere. Fixtures pass a folder as the first argument.
-+// closed everywhere. The websites (`site`, TWS1S08b) are the other way round: every path goes to the
+@@ -15,8 +15,12 @@
+ // and 4.5) is held like the client, but has no cron and no service worker, and every answer carries
+ // the same `X-Robots-Tag`. The client alone may ask for the camera (Q48.1004) and the microphone,
+ // for its own pages only, and play a sound made in the page (Q46.78); the location is closed
+-// everywhere. Fixtures pass a folder as the first argument.
++// everywhere. The websites (`site`, TWS1S08b) are the other way round: every path goes to the
 +// function, which sends each header itself, so a second set here could only contradict it. That file
 +// holds exactly what `SITE` says and nothing else, no `index.html`, no header rule and no cron.
 +// Fixtures pass a folder as the first argument.
@@ -2819,11 +2825,11 @@ index 0c29525a44..3b73e10e3a 100644
  import { CRONS_FILE, HOSTED_ENTRY, outputConfig } from '../build/functions.mjs';
  import { finish, read, repoRoot } from './lib.mjs';
  
-@@ -144,4 +148,51 @@ for (const app of ['client', 'admin', 'portal']) {
+@@ -148,4 +152,51 @@ for (const app of ['client', 'admin', 'portal', 'workspace']) {
      errors.push(`apps/${app}: the default build must have only the every-minute cron entry`);
  }
  
--finish('deploy-config', errors, 'the three vercel.json files and their builds are complete');
+-finish('deploy-config', errors, 'the four vercel.json files and their builds are complete');
 +/** All of `apps/site/vercel.json`. */
 +const SITE = {
 +  $schema: 'https://openapi.vercel.sh/vercel.json',
@@ -2871,7 +2877,7 @@ index 0c29525a44..3b73e10e3a 100644
 +}
 +checkSite();
 +
-+finish('deploy-config', errors, 'the four vercel.json files and their builds are complete');
++finish('deploy-config', errors, 'the five vercel.json files and their builds are complete');
 diff --git a/tools/checks/fixtures/deploy-build/site-imports-better-auth/apps/site/server/hosted.ts b/tools/checks/fixtures/deploy-build/site-imports-better-auth/apps/site/server/hosted.ts
 new file mode 100644
 index 0000000000..8026cce05d
@@ -3556,20 +3562,20 @@ index 0000000000..7a4d549299
 @@ -0,0 +1 @@
 +site-reaches-staff
 diff --git a/tools/checks/layout.mjs b/tools/checks/layout.mjs
-index 5a07e7121a..39894e465a 100644
+index 03966ce1c5..42ac74fd0c 100644
 --- a/tools/checks/layout.mjs
 +++ b/tools/checks/layout.mjs
 @@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
  
  const root = process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..');
  const expected = {
--  apps: ['client', 'admin', 'portal', 'worker'],
-+  apps: ['client', 'admin', 'portal', 'site', 'worker'],
+-  apps: ['client', 'admin', 'portal', 'worker', 'workspace'],
++  apps: ['client', 'admin', 'portal', 'site', 'worker', 'workspace'],
    packages: [
      'ads-signals',
      'finder',
 diff --git a/tools/dev/lib.mjs b/tools/dev/lib.mjs
-index a056b48b6c..f52a6453eb 100644
+index 921242b6ad..7d25bf0572 100644
 --- a/tools/dev/lib.mjs
 +++ b/tools/dev/lib.mjs
 @@ -9,7 +9,7 @@ import { parseEnv } from 'node:util';
@@ -3579,9 +3585,9 @@ index a056b48b6c..f52a6453eb 100644
 - * client app, admin app, client API, admin API, the Stripe stand-in (tools/stripe-mock), the PDF
 + * client app, admin app, client API, admin API, portal API, the websites (apps/site), the Stripe stand-in (tools/stripe-mock), the PDF
   * renderer stand-in (tools/print/renderer.mjs), the identity provider stand-in (tools/idp-mock), the
-  * router by region (tools/dev/region-router.mjs) and the North American client API behind it
-  */
-@@ -19,6 +19,7 @@ export const PORTS = {
+  * router by region (tools/dev/region-router.mjs) and the North American client API behind it;
+  * the staff workspace's app and API are started by tools/dev/workspace.mjs, not by the stack
+@@ -20,6 +20,7 @@ export const PORTS = {
    clientApi: 3100,
    adminApi: 3101,
    portalApi: 3102,
@@ -3589,7 +3595,7 @@ index a056b48b6c..f52a6453eb 100644
    stripeMock: 12111,
    pdfRenderer: 3120,
    idpMock: 12112,
-@@ -79,6 +80,32 @@ export function secretsEnv(name, env = process.env) {
+@@ -82,6 +83,32 @@ export function secretsEnv(name, env = process.env) {
   */
  export const NO_CLIENT_KEYS = { TENANT_SECRETS_KEYS: '', ADS_MANAGER_PRIVATE_KEY: '' };
  
@@ -3694,3 +3700,35 @@ index 65d86fdba1..f198e5d320 100644
    // The workers, after the APIs: the process itself, not a `tsx` wrapper, gets the signals.
    const worker = (name, file, extra = {}) =>
      start(name, process.execPath, ['--import', 'tsx', file], {
+diff --git a/tools/dev/workspace.mjs b/tools/dev/workspace.mjs
+index c3232fcaca..60e8c2a314 100644
+--- a/tools/dev/workspace.mjs
++++ b/tools/dev/workspace.mjs
+@@ -12,7 +12,16 @@ import { spawn } from 'node:child_process';
+ import { request } from 'node:http';
+ import { join } from 'node:path';
+ import { pathToFileURL } from 'node:url';
+-import { dbEnv, envFile, listeners, PORTS, root, secretsEnv, sleep } from './lib.mjs';
++import {
++  dbEnv,
++  envFile,
++  LOCAL_SITES_DOMAIN,
++  listeners,
++  PORTS,
++  root,
++  secretsEnv,
++  sleep,
++} from './lib.mjs';
+ 
+ /**
+  * The environment of the workspace API: what tools/dev/stack.mjs gives its client API, so that no
+@@ -25,6 +34,9 @@ export function workspaceEnv(target, base = process.env) {
+     APP_DOMAIN: `localhost:${PORTS.clientApp}`,
+     TENANT_DOMAIN: `ws.localhost:${PORTS.clientApp}`,
+     PORTAL_DOMAIN: 'portal.localhost:3002',
++    // Websites: their addresses, and the look at suspicious ones, which lets every one pass here.
++    SITES_DOMAIN: LOCAL_SITES_DOMAIN,
++    SITES_RISK_CHECK: 'stand-in',
+     APP_ENV: 'development',
+     RESEND_API_KEY: '', // the fake inbox, never a real mailbox
+     STRIPE_SECRET_KEY: '', // mock payment: tools/stripe-mock
