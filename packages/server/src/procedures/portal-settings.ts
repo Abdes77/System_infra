@@ -11,7 +11,20 @@ import { commitChange, platformApi } from '@erp/db';
 import { tenantContext } from '../middleware/context.ts';
 import { portalDomain, portalUrlFor } from '../portal/domain.ts';
 import { dropPortalSettings, readPortalSettings } from '../portal/state.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
+
+registerShellEntries({
+  key: 'portal',
+  place: 'settings',
+  labelKey: 'portalSettings:menu',
+  icon: 'handshake',
+  opens: { route: '/settings/portal' },
+  feature: 'portal',
+  right: 'manageMembers',
+  order: 72,
+  soldApart: { aboutKey: 'portalSettings:about' },
+});
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 

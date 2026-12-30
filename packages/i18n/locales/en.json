@@ -9841,5 +9841,114 @@
         "text": "Wait a moment, then try again."
       }
     }
+  },
+  "portalSettings": {
+    "menu": "Customer portal",
+    "about": "The customer portal gives a company's own customers a place to sign in, at an address of its own. Each of them sees the pages the company shares and only the records that are theirs.",
+    "title": "Customer portal",
+    "help": "Your customers sign in here with a code sent to their email address, and see what you share with them.",
+    "more": "More about the customer portal",
+    "values": {
+      "loadFailed": "The settings of the customer portal could not be loaded.",
+      "address": "Address of the portal",
+      "noAddress": "The portal has no address yet, because no address for portals is set up on this platform.",
+      "copyAddress": "Copy the address of the portal",
+      "open": "Open",
+      "openAddress": "Open the portal in a new tab",
+      "closed": "The portal is off, so nobody can open this address.",
+      "enabled": "Customers can use the portal",
+      "enabledHint": "While it is off, no customer can sign in.",
+      "title": "Title",
+      "titleHint": "Shown to customers at the top of the portal, at most {{max}} characters. Left empty, it is {{name}}.",
+      "noTitle": "no title",
+      "hours": "Hours until a customer has to sign in again",
+      "hoursHint": "From 1 to {{max}}.",
+      "remember": "Offer “Stay signed in”",
+      "rememberHint": "Customers who choose it when they sign in stay signed in for days instead of hours.",
+      "days": "Days with “Stay signed in”",
+      "daysHint": "From 1 to {{max}}.",
+      "on": "on",
+      "off": "off",
+      "rememberFor_one": "on, {{count}} day",
+      "rememberFor_other": "on, {{count}} days",
+      "stored": "Stored now: {{value}}",
+      "changed": "Somebody else changed these settings in the meantime. What you typed is still here. Where it differs, the value stored now stands below it. Save again to store yours.",
+      "saved": "Saved.",
+      "nothing": "Nothing was changed.",
+      "signsOut": {
+        "all": "When you save, every customer who is signed in is signed out.",
+        "hours_one": "When you save, customers who signed in more than {{count}} hour ago are signed out, unless they chose “Stay signed in”.",
+        "hours_other": "When you save, customers who signed in more than {{count}} hours ago are signed out, unless they chose “Stay signed in”.",
+        "hoursAll_one": "When you save, customers who signed in more than {{count}} hour ago are signed out.",
+        "hoursAll_other": "When you save, customers who signed in more than {{count}} hours ago are signed out.",
+        "days_one": "When you save, customers who chose “Stay signed in” more than {{count}} day ago are signed out.",
+        "days_other": "When you save, customers who chose “Stay signed in” more than {{count}} days ago are signed out.",
+        "remember_one": "When you save, customers who chose “Stay signed in” more than {{count}} hour ago are signed out.",
+        "remember_other": "When you save, customers who chose “Stay signed in” more than {{count}} hours ago are signed out."
+      },
+      "offTitle": "Switch the customer portal off?",
+      "offText": "Everybody who is signed in to the portal is signed out at once, and nobody can sign in until you switch it on again. The list of customers stays.",
+      "offConfirm": "Switch off",
+      "errors": {
+        "title": "Use at most 100 characters.",
+        "title_required": "Enter a title, or leave it empty to show the name of the company.",
+        "title_too_long": "Use at most 100 characters.",
+        "hours": "Enter a whole number from 1 to 720.",
+        "days": "Enter a whole number from 1 to 90.",
+        "forbidden": "Not saved: you may not change these settings any more.",
+        "not_found": "Not saved: the customer portal is not part of what your company has any more.",
+        "busy": "Not saved: there are too many requests at the moment. Wait a little, then save again.",
+        "unread": "Not saved: somebody else changed these settings in the meantime, and they could not be read. What you typed is still here. Save again.",
+        "general": "It is not certain that this was saved. What you typed is still here. Check your connection, then save again."
+      }
+    },
+    "people": {
+      "title": "Customers who may sign in",
+      "help": "The people of the portal, by email address.",
+      "search": "Search by email address or name",
+      "searching": "Searching…",
+      "state": "State",
+      "anyState": "Any state",
+      "status": {
+        "invited": "Invited",
+        "active": "Active",
+        "disabled": "Disabled"
+      },
+      "columns": {
+        "person": "Customer",
+        "record": "Linked record",
+        "roles": "Roles",
+        "state": "State",
+        "lastSignIn": "Last sign-in",
+        "actions": "Actions"
+      },
+      "noRecord": "None",
+      "recordHidden": "A record you cannot see",
+      "recordUnnamed": "A record without a name",
+      "noRole": "None",
+      "roleGone": "A role that no longer exists",
+      "roles_one": "{{count}} role",
+      "roles_other": "{{count}} roles",
+      "never": "Never",
+      "count_one": "{{count}} customer",
+      "count_other": "{{count}} customers",
+      "countMore_one": "The first {{count}} customer",
+      "countMore_other": "The first {{count}} customers",
+      "empty": "No customer has been invited to the portal yet.",
+      "nobodyFound": "No customer matches this search and state.",
+      "more": "Load more",
+      "errors": {
+        "general": "The customers could not be loaded.",
+        "forbidden": "You may not see the customers of the portal any more.",
+        "not_found": "The customer portal is not part of what your company has any more.",
+        "more": "More customers could not be loaded. Try again."
+      }
+    },
+    "links": {
+      "menu": "Public links"
+    },
+    "domain": {
+      "menu": "Portal address"
+    }
   }
 }
