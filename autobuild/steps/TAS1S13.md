@@ -31,6 +31,7 @@ Read the whole difference to `main` (`git diff $(git merge-base origin/main HEAD
   Then the table of `docs/BUILD_REPORT.md` with `--report --write`. The report has one line `Findings: <n> critical, <n> high, <n> medium, <n> low`.
 - **The two readings** (`autobuild/reviews/TAS1-security-reading.md`, `TAS1-turn-protocol.md`): a table in the report with each point S1 to S28 and P1 to P26, where it is met or why not. If the session left a draft at `autobuild/wip/TAS1-points.md`, check it point by point instead of starting from nothing. The table is the builder's work, not the reviewer's.
 - A fault in TAS8's or T13B's code: repaired here only if it is small and has its own test, else an open finding. **A frozen contract test, a clause of `docs/contracts/` or a frozen case that seems wrong is an open finding, never an edit.**
+- The notes of the earlier reviews in `autobuild/wip/TAS1S13-notes.md`: each is judged and, where it can be proved, repaired with a test.
 
 ## Read
 

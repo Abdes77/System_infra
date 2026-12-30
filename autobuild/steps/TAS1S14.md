@@ -19,6 +19,7 @@ The finished track is measured once, on its final code. **The gate of this step 
 - `For the closing merge:` what the session must still do: the text for `docs/plan/COSTS.md` (from TAS1S15), the five extra columns that `docs/design/part-46.md` section 3 does not show, the questions about acceptance suites from S10b and S12b, a line in `autobuild/FABLE_OWED.md` if there is one.
 
 **A red gate is not repaired by trying again.** You may not change product code, and a second attempt costs three hours. The session reads the gate's log, plans a repair step before this one, and runs this step again after it.
+- **KAS8** (ruling of chain A, `docs/DECISIONS.md`, "TAS1S10b and TAS1S14, the gates"): its 50 ms are missed after one repair and stay recorded as missed. Look first whether main has the keeper's change (`prepare: true` in `packages/db/src/tenant-db.ts`): if so, KAS8 has to be met. If not, read it, and say it is missed in the report.
 
 ## Read
 

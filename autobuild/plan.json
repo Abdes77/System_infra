@@ -16,7 +16,8 @@
     "TAS1S14: its gate is the one real acceptance run, about 3 hours. A red gate is not tried again: the session replans a repair step before it.",
     "After TAS1S10a and TAS1S10b the session lowers the limits of their KPI checks (2,400 s) to what was measured plus room.",
     "Side by side only in a separate worktree with its own database and its own full verify; steps run one after the other in this checkout. Pairs with disjoint files (docs/DECISIONS.md aside) and no dependency path: S01 and S01b with S02a, S02b, S09a, S11a, S12a; S02a with S02b, S02c, S02d, S09a, S11a, S12a; S02b with S02c, S09a, S12a; S09a with any step but S09b and later ones that need it; S12a with any but S12b, S13 and later; S11a with any server step (S02c to S10b, S12b) but not S11b; S07 with S04b, S03d, S05, S06b, S06c; S11b with S07, S08, S09b, S10a, S10b, S12b; S12b with S09b, S10a, S10b. (All ids begin with TAS1.) Not S09b with S10a: both repair files of the turn.",
-    "Design: five columns of tenant.assistant_turns (attempts, cut_steps, grounds, grounds_overflow, yes_statement_hash) are not in docs/design/part-46.md section 3; the session adds them there when it closes the track."
+    "Design: five columns of tenant.assistant_turns (attempts, cut_steps, grounds, grounds_overflow, yes_statement_hash) are not in docs/design/part-46.md section 3; the session adds them there when it closes the track.",
+    "KAS8 (ruling of chain A, 30 December 2026, docs/DECISIONS.md): its 50 ms are missed after one repair plan and stay recorded as missed; the gates of TAS1S10b and TAS1S14 run it, judge its other parts, and ask that the miss is named in docs/HUMAN_TODO.md. Once packages/db prepares its statements, the 50 ms decide again."
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYh99g942KikmZkmKss",
   "requirements": {
@@ -2103,7 +2104,7 @@
           "timeout_s": 1500
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KAS_STEP=TAS1S10b pnpm kpi:assistant --only KAS8 --gate",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KAS_STEP=TAS1S10b pnpm kpi:assistant --only KAS8 && node -e 'const fs=require(\"fs\"),k=JSON.parse(fs.readFileSync(\"autobuild/kpi.json\",\"utf8\")),e=(k.kpis||k).KAS8,v=(e||{}).value||{},bad=[];if(typeof v.p95Ms!==\"number\")bad.push(\"no reading\");if(v.wholeReads!==0)bad.push(\"a large table is read whole\");if(!(v.cleanUpMs<=1000))bad.push(\"clean-up over 1000 ms\");if(!(v.auditRows<=6))bad.push(\"more than 6 audit rows\");if(e&&!e.pass){if(/prepare: true/.test(fs.readFileSync(\"packages/db/src/tenant-db.ts\",\"utf8\")))bad.push(\"statements are prepared and the 50 ms are still missed\");if(!/46[.]TAS1-4.*KAS8 is MISSED/.test(fs.readFileSync(\"docs/HUMAN_TODO.md\",\"utf8\")))bad.push(\"the miss is not in docs/HUMAN_TODO.md\")}console.log(\"KAS8 \"+(e&&e.pass?\"met\":\"MISSED\")+\": send p95 \"+v.p95Ms+\" ms of 50, clean-up \"+v.cleanUpMs+\" ms\");if(bad.length){console.error(bad.join(\"; \"));process.exit(1)}'",
           "timeout_s": 2400
         },
         {
@@ -2450,8 +2451,12 @@
           "timeout_s": 600
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KAS_STEP=TAS1S14 pnpm kpi:assistant --gate",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/assistant.mjs --only NOPE 2>&1 | grep -q 'ids of KTAS8F, KAS2, KAS3, KAS1, KAS6, KAS7, KAS8, KAS10;' || { echo 'the list of KPIs changed: name each new one in this check'; exit 1; }; KAS_STEP=TAS1S14 pnpm kpi:assistant --only KTAS8F,KAS1,KAS2,KAS3,KAS6,KAS7,KAS10 --gate",
           "timeout_s": 7200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KAS_STEP=TAS1S14 pnpm kpi:assistant --only KAS8 && node -e 'const fs=require(\"fs\"),k=JSON.parse(fs.readFileSync(\"autobuild/kpi.json\",\"utf8\")),e=(k.kpis||k).KAS8,v=(e||{}).value||{},bad=[];if(typeof v.p95Ms!==\"number\")bad.push(\"no reading\");if(v.wholeReads!==0)bad.push(\"a large table is read whole\");if(!(v.cleanUpMs<=1000))bad.push(\"clean-up over 1000 ms\");if(!(v.auditRows<=6))bad.push(\"more than 6 audit rows\");if(e&&!e.pass){if(/prepare: true/.test(fs.readFileSync(\"packages/db/src/tenant-db.ts\",\"utf8\")))bad.push(\"statements are prepared and the 50 ms are still missed\");if(!/46[.]TAS1-4.*KAS8 is MISSED/.test(fs.readFileSync(\"docs/HUMAN_TODO.md\",\"utf8\")))bad.push(\"the miss is not in docs/HUMAN_TODO.md\")}console.log(\"KAS8 \"+(e&&e.pass?\"met\":\"MISSED\")+\": send p95 \"+v.p95Ms+\" ms of 50, clean-up \"+v.cleanUpMs+\" ms\");if(bad.length){console.error(bad.join(\"; \"));process.exit(1)}'",
+          "timeout_s": 2400
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k7 --gate",

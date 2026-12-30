@@ -38,7 +38,7 @@ Readings go to `docs/KPI_LOG.md` and `autobuild/kpi.json` as the script does tod
 
 ## Done when
 
-- The four readings meet their targets with `--gate`; each has a row in `docs/KPI_LOG.md` with step TAS1S10b
+- KAS3, KAS6 and KAS10 meet their targets with `--gate`; KAS8 is read and recorded: its clean-up, whole reads and audit rows meet theirs, the 50 ms of a send are missed after one repair and named in `docs/HUMAN_TODO.md` (ruling of chain A, `docs/DECISIONS.md`); each has a row in `docs/KPI_LOG.md` with step TAS1S10b
 - Each measurement can fail: a slowed statement, a sequential scan, a save after the stop and a permit asked after the stop are each reported (tests on small numbers)
 - The report has the times, the query plans of one `send` and the question for the chain session
 - The commands below pass and the report has its `Verify: exit 0` line
