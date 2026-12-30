@@ -98,3 +98,7 @@ Deviations:
 Skipped: none; no live check belongs to this step.
 
 Screens owed: none; `TWS11S10f` builds the screen on `knowledge.images.*`.
+
+## Attempt 1 at the gate
+
+The first gate (30 December 2026, 06:03 UTC) failed without judging the work: its guard was armed on 25 December, before four merges of main, and took the 29 briefs of this track for changed. `git diff` of the commit of issue against HEAD shows the plan and these briefs unchanged; the protected files that differ from main (`extract.ts`, `restore.ts`) are the join with main that the independent review read. The briefs were restored from the commit, the step was issued again, nothing was built anew. Lesson: merge main between two steps only.
