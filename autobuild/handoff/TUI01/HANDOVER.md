@@ -8,7 +8,8 @@ Branch `claude/final-build-tui01-f-a` (a copy of chain F's), session session_016
 - 30 December: S14b and S14c done (the sign-in suite now takes about 220 s, two files side by side). Verify groups 2 and 3 are proven on GitHub (order 1031): after S15's gate open the DRAFT pull request, wait once for its jobs, `tui01-checks.mjs github TUI01S15`, commit the record; meanwhile S17 is built. A gate's push while the draft is open starts a run: cancel it unless it is the one that counts.
 - 30 December, 09:00 UTC: S15 done. Main is merged twice, each merge reviewed (`MERGE_B1*.md`, `MERGE_B2*.md`). Verify groups 2 and 3 are ONE now: S13 to S20 share one whole run after S20 (orders 159, 1123; design file section 7); before it, merge main (its conflicts: api.ts, router.tsx). S17 is done.
 - S17b is new: the sign-in suite's time, before S18, S19 and S21 add to it.
-- Next: the loop, from S17b. `autobuild/state.json` says how far it is. The full verify of group 1 follows S12's review.
+- 30 December, 17:20 UTC: S17b to S20 done (14 of 17). Main 44b7b2e62c is merged and reviewed (`MERGE_B3*.md`). Paused only for the whole run of S13 to S20 (`TUI01S20-full.json` here once it is green); then `ab.mjs resume` and S21.
+- Next: the whole run, then the loop from S21. `autobuild/state.json` says how far it is. The full verify of group 1 follows S12's review.
 
 ---
 
