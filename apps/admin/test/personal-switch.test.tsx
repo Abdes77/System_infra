@@ -637,6 +637,7 @@ describe('the staff page that stops the personal layer', () => {
         'presets',
         'design',
         'credits',
+        'money',
         'staff',
       ].map((key) => admin[key] as string),
       nav('email'),
