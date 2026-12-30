@@ -1,21 +1,16 @@
 # TIMPU3: where it rests (30 December 2026)
 
-5 of 8 steps are closed and pushed; the run is paused (`node autobuild/ab.mjs resume`, then `next`: TIMPU3S05B). Its unproven draft is TIMPU3S05B.patch: after `next` run `git apply --3way autobuild/handoff/TIMPU3/TIMPU3S05B.patch && git reset -q`, add the lines below to the end of docs/DECISIONS.md, and give the builder these notes. This folder is deleted when the track closes.
+6 of 8 steps are closed, reviewed and pushed (TIMPU3S01 to TIMPU3S05B). The run is paused. This folder is deleted when the track closes.
 
-## Notes
+## Next
 
-- Assertions changed in tools/kpi/test/intake-extract.test.ts: only the brief's four (GUARD_MIN 22 -> 38: 24 text + 14 picture guard cases that are not live-only; shares 95.45 -> 97.37, 95.65 -> 97.44).
-- cli.test.ts: added tests only, and `afterAll(endReader)`: picture runs otherwise leave the reading process alive.
-- Too few picture documents: KIMP34 is null "not live", not a refusal, so KIMP33 still reads.
-- Stand-in sizes (13 s): 896 = 52 turns, 106,046 tokens, 138/142 rows; 448 = 76 turns, 127,541 tokens, 136/142. At 448: scan-03 10/14, scan-11 9/10, scan-14 10/12.
-- cli.ts has the same 4 type errors as before (the step's limit is 4).
-- Not run: vitest, typecheck/lint/check as a whole, verify, ai:eval, kpi.
-- From the review of TIMPU3S05: a live run fails scan-03 and scan-11 whatever the model does until the band overlap is raised (150 rows, track TIMPUR's commit); the loss is ours, not the model's. When it comes: LIMITS.bandOverlapRows, and `expect.lost` out of both cases, in the same merge.
-- The draft was written before that review changed intake-extract-picture-checks.ts.
+1. The run is between two steps: merge main now, if there is a newer one, never in an open step (order 1199). Then `pnpm install`, and `node autobuild/ab.mjs resume`.
+2. In autobuild/steps/TIMPU3S07.md add, then `replan`: no check covers `measureBands`, so the sizes command (`intake-extract-picture-sizes.ts`) is run once on the stand-in in the acceptance, and before a paid live run (review of TIMPU3S05B).
+3. `node autobuild/ab.mjs next` gives TIMPU3S06. Its unproven draft: `git apply --3way autobuild/handoff/TIMPU3/TIMPU3S06.patch && git reset -q`; add the lines for docs/DECISIONS.md and autobuild/FABLE_OWED.md out of TIMPU3S06-NOTES.md. Give its builder those notes: findings, probes, what was not run. Still due there: attack 3 by the letter of the brief (model-unchanged.test.ts against the old code). No vitest has run on the draft.
+4. Then TIMPU3S07, and the closing by CHAIN.md, step 6.
 
-## Lines for docs/DECISIONS.md
+## Waiting for others
 
-- TIMPU3S05B: without a key the bands of the design stay (`bandRows` 896), as Q40.439 was settled: nothing was measured with a real model, and the stand-in's seconds mean nothing. `intake-extract-picture-sizes.ts --live` compares them with 448 once a key exists (the live run belongs to TIMPU3S07).
-- TIMPU3S05B: `GUARD_MIN` of tools/kpi/intake-extract.mjs is 38, not the 36 the brief counts on: the two files hold 24 guard cases of text and 14 of pictures that are not live-only.
-- TIMPU3S05B: a live report with picture figures of fewer than 11 scans and photos, or of none of their rows, gives KIMP34 no value ("not live") and is not refused: KIMP33 of the same report is read as before. A report whose figures are not whole numbers is refused, as for KIMP33.
-- TIMPU3S05B: the picture runs are kept out of every member `reading` had before; the figures of a row (runs, share passed, tokens, price, seconds) and `cases` count them, since they are cases of the task.
+- `hiddenText`: do not switch it live until chain D's session says that the last repair is in main.
+- Band overlap of 150 rows: commit 0561ce59a9 of claude/final-build-timpur. In the merge that brings it: `LIMITS.bandOverlapRows` = 150, and `expect.lost` out of picture-scan-03 and picture-scan-11. Until then a live run fails both whatever the model does.
+- A full verify took 92 minutes here on 30 December (61 before).
