@@ -12,7 +12,7 @@ Chain A rests until Tuesday 5 January 2027, 16:00 UTC (the owner's 80 percent ru
 | Track | Branch, head | Closed | What is next |
 | --- | --- | --- | --- |
 | TBLK1 | `claude/final-build-tblk1` 5dcae2d03d | 6 of 10, S07 complete and green on GitHub | review of S08 (its gate is green), S08 and S09 in one whole run, S10. TBLK2 to TBLK6 wait for it; TBLK2 can plan on this branch |
-| TUI01 | `claude/final-build-tui01-f-a` 0e435d06fc | 14 of 17 | GitHub's run 52800768187 on this head, then the closing |
+| TUI01 | `claude/final-build-tui01-f-a` a82ce368f7 (draft 327) | 14 of 17 | Record GitHub's run 52800768187, which is on 0e435d06fc; then finish S21 (its work is pushed unfinished, unchecked, unreviewed); see its HANDOVER.md |
 | TUI02 | `claude/final-build-tui02-e-a` 65863a67a2 | 12 of 25 | S09 is wip, S10 a reviewed patch |
 | TUI04 | `claude/final-build-tui04-d-e-f-a` efd880b1c1 | 23 of 28 | S16 as two patches, review unfinished |
 | TUI09 | `claude/final-build-tui09-e-a` d4f92199a8 | 17 of 21 | S16 built, run 52800527717; its gate uses GitHub's run only when main is in the head and it is green at the first try |
