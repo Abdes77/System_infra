@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T00:46:59Z",
   "runner": "01Mqro97h7X2dv59y2fK62er",
   "lean": true,
-  "current": {
-    "id": "TADYS17",
-    "phase": "review",
-    "attempt": 2,
-    "base": "e4ec927c4645581e40c2d635c1a64b685d84b470",
-    "issued": false,
-    "issued_at": "2026-12-30T03:30:16Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADYS01": {
       "status": "done",
@@ -205,7 +196,7 @@
       "review": "none"
     },
     "TADYS17": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "merge_settled_protected": [
         "apps/admin/src/views/tenants/overview.tsx",
@@ -242,7 +233,11 @@
         "packages/server/test/isolation/client-functions.test.ts",
         "tools/checks/pins.mjs",
         "tools/stripe-mock/server.mjs"
-      ]
+      ],
+      "done_at": "2026-12-30T03:43:26Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TADYS09c": {
       "status": "done",
@@ -318,13 +313,5 @@
   ],
   "watchdog": "trig_01R5dgxgQGUGmZcGt8NVMF6b",
   "runner_started_at": "2026-12-22T00:47:01Z",
-  "taken_over_at": "2026-12-30T03:30:14Z",
-  "last_failure": {
-    "id": "TADYS17",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/TADY-contract.md; autobuild/steps/TADYS17.md; apps/admin/src/api.ts, apps/admin/src/routes/money/actions.tsx, apps/admin/src/routes/money/compare.tsx, apps/admin/src/routes/money/page.test.tsx, apps/admin/src/routes/money/queries.ts, apps/admin/src/routes/money/tenant.test.tsx, apps/admin/src/routes/money/tenant.tsx, apps/admin/src/views/tenants/overview.test.tsx, apps/admin/test/request-id.test.tsx, packages/api-contract-admin/src/advertising/funds.ts, packages/api-contract/test/contract.test.ts, packages/config/src/feature-keys.ts, packages/db/migrations/platform/4106_ads_fees.sql, packages/db/migrations/platform/4172_retained_ads.sql, packages/db/migrations/platform/4173_ads_funds_alarms.sql, packages/db/src/contract.ts, packages/db/src/platform-api.ts, packages/db/src/schema/platform.ts, packages/db/test/ads-funds-tables.test.ts, packages/db/test/ads-pace.test.ts and 81 more (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit f11abeb463baffeb907429d6d3c47edb552caf9a (git show f11abeb463baffeb907429d6d3c47edb552caf9a:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-30T03:29:39Z"
-  }
+  "taken_over_at": "2026-12-30T03:30:14Z"
 }
