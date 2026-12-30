@@ -40,10 +40,18 @@ export const alignOf = ({ align }: Pick<TableNode, 'align'>, i: number): string 
 
 /**
  * A cell of the column that stays, with its own line beside and under it: the borders of the table
- * do not stay with it, and the next cell's ground would paint over a line outside the cell.
+ * do not stay with it, and the next cell's ground would paint over a line outside the cell. The
+ * other cells of such a table draw the line under them the same way (`UNDER`), so that it is one
+ * line; the last row has none, the frame closes it.
  */
 const STUCK =
   'sticky start-0 shadow-[inset_-1px_-1px_0_var(--border)] rtl:shadow-[inset_1px_-1px_0_var(--border)]';
+const STUCK_LAST =
+  'sticky start-0 shadow-[inset_-1px_0_0_var(--border)] rtl:shadow-[inset_1px_0_0_var(--border)]';
+
+/** The ground of a row under the pointer (`hover:bg-muted/50` on the card), solid as `FOOT_GROUND`. */
+const HOVERED =
+  'transition-colors [tr:hover>&]:bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))]';
 
 /**
  * The ground of the foot (`bg-muted/50` on the card), solid: what scrolls under a cell is hidden. A
@@ -58,7 +66,7 @@ const FOOT_GROUND = { background: 'color-mix(in oklab, var(--muted) 50%, var(--c
 const wrapped = (stays: boolean) =>
   `block w-max max-w-80 whitespace-normal wrap-anywhere ${stays ? 'max-sm:max-w-28' : ''}`;
 
-/** The line under the other head cells, which stay at the top only. */
+/** The line under a cell that is not in the column that stays. */
 const UNDER = 'shadow-[inset_0_-1px_0_var(--border)]';
 
 export function ReportTable({
@@ -72,10 +80,14 @@ export function ReportTable({
   const headers = node.headerColumns ?? 0;
   const at = (i: number) => alignOf(node, i);
   /** The cells of a row; a heading names the row, and an empty one in the foot names nothing. */
-  const cells = (row: readonly string[], ground?: typeof FOOT_GROUND) =>
+  const cells = (row: readonly string[], last: boolean, ground?: typeof FOOT_GROUND) =>
     row.map((text, i) => {
       const first = stickFirst && i === 0;
-      const stuck = first ? `${STUCK} z-[1] bg-card` : '';
+      const stuck = first
+        ? `${last ? STUCK_LAST : STUCK} z-[1] bg-card ${ground ? '' : HOVERED}`
+        : stickFirst && !last
+          ? UNDER
+          : '';
       const style = first ? ground : undefined;
       return i < headers && text !== '' ? (
         <TableHead
@@ -97,7 +109,7 @@ export function ReportTable({
         </TableCell>
       );
     });
-  return (
+  const table = (
     <section
       data-slot="report-table"
       aria-label={caption}
@@ -110,7 +122,8 @@ export function ReportTable({
       <Table>
         <TableCaption className="sr-only">{caption}</TableCaption>
         <TableHeader>
-          <TableRow>
+          {/* A style: `TableHeader` gives its rows their border by a rule of its own. */}
+          <TableRow style={stickFirst ? { borderWidth: 0 } : undefined}>
             {node.columns.map((heading, i) => (
               <TableHead
                 key={i}
@@ -123,7 +136,7 @@ export function ReportTable({
                 {problems[i] ? (
                   <p
                     data-slot="report-problem"
-                    className="ms-auto w-56 pb-2 text-xs font-normal tracking-normal whitespace-normal text-destructive normal-case"
+                    className="ms-auto w-56 pb-2 text-xs font-normal tracking-normal whitespace-normal text-destructive normal-case max-sm:hidden"
                   >
                     {problems[i]}
                   </p>
@@ -136,17 +149,41 @@ export function ReportTable({
           {rows ??
             node.rows.map((row, r) => (
               // A printed row has no id: its place is all there is.
-              <TableRow key={r}>{cells(row)}</TableRow>
+              <TableRow key={r} className={stickFirst ? 'border-0' : undefined}>
+                {cells(row, !node.foot && r === node.rows.length - 1)}
+              </TableRow>
             ))}
         </TableBody>
         {node.foot ? (
-          <TableFooter>
+          <TableFooter className={stickFirst ? 'border-0' : undefined}>
             {node.foot.map((row, r) => (
-              <TableRow key={r}>{cells(row, FOOT_GROUND)}</TableRow>
+              <TableRow
+                key={r}
+                className={stickFirst ? 'border-0 hover:bg-transparent' : undefined}
+              >
+                {cells(row, r === (node.foot?.length ?? 0) - 1, FOOT_GROUND)}
+              </TableRow>
             ))}
           </TableFooter>
         ) : null}
       </Table>
     </section>
+  );
+  if (!problems.some(Boolean)) return table;
+  // On a phone the headings lie beside each other out of sight: the problems stand above the table,
+  // each with its heading, where they are read without scrolling.
+  return (
+    <>
+      <ul data-slot="report-problems" className="flex flex-col gap-1 text-sm sm:hidden">
+        {problems.map((problem, i) =>
+          problem ? (
+            <li key={i} className="wrap-anywhere text-destructive">
+              <bdi className="font-semibold">{node.columns[i]}</bdi>: {problem}
+            </li>
+          ) : null,
+        )}
+      </ul>
+      {table}
+    </>
   );
 }

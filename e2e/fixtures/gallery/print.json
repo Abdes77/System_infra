@@ -1,0 +1,100 @@
+{
+  "title": {
+    "en": "Print"
+  },
+  "params": [
+    {
+      "name": "item",
+      "type": "id"
+    }
+  ],
+  "vars": [],
+  "root": {
+    "id": "01a2c6aa-1882-716d-be73-96c3cbd52856",
+    "type": "text",
+    "v": 1,
+    "settings": {
+      "text": {
+        "en": "Choose an item, then a document to make of it."
+      }
+    },
+    "children": [
+      {
+        "id": "01a2c6aa-1882-716e-a822-ac0a172d25a3",
+        "type": "print.button",
+        "v": 1,
+        "settings": {
+          "typeId": "$id:x_item",
+          "recordId": {
+            "var": "page.item"
+          },
+          "label": {
+            "en": "Make a document"
+          }
+        }
+      },
+      {
+        "id": "01a2c6aa-1882-7170-b94e-b3173980861e",
+        "type": "detail",
+        "v": 1,
+        "settings": {
+          "typeId": "$id:x_item",
+          "recordId": {
+            "var": "page.item"
+          },
+          "sections": [
+            {
+              "fields": ["$id:x_title", "$id:x_files"]
+            }
+          ]
+        },
+        "visibleWhen": {
+          "v": 1,
+          "root": {
+            "op": "not",
+            "arg": {
+              "op": "empty",
+              "arg": {
+                "var": "page.item"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "01a2c6aa-1882-716f-9f04-0e0c1e1f9e5e",
+        "type": "list",
+        "v": 1,
+        "settings": {
+          "typeId": "$id:x_item",
+          "columns": [
+            {
+              "field": "$id:x_title"
+            },
+            {
+              "field": "$id:x_status"
+            }
+          ],
+          "sort": [
+            {
+              "field": "$id:x_quantity",
+              "dir": "asc"
+            }
+          ],
+          "pageSize": 5
+        },
+        "on": {
+          "rowClick": {
+            "do": "openPage",
+            "pageId": "$id:x_print",
+            "params": {
+              "item": {
+                "field": "id"
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

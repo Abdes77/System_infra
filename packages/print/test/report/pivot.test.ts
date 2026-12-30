@@ -355,6 +355,39 @@ describe('report.pivot print', () => {
   });
 });
 
+describe('report.pivot with as many rows as a total has groups', () => {
+  const keys = Array.from({ length: 1000 }, (_, i) => `row ${i}`);
+  const many = (need: PrintTotalsNeed): PrintTotalsResult => ({
+    groups: need.thenBy
+      ? keys.map((key) => ({ key, key2: OPEN, values: [1] }))
+      : [{ key: need.groupBy ? OPEN : null, values: [1000] }],
+    truncated: false,
+  });
+  const settings = (more: object) => parse({ rows: { field: D.name }, ...more });
+  const notes = (doc: DocNode & { kind: 'stack' }) =>
+    doc.children.flatMap((n) => (n.kind === 'text' ? [n.text] : []));
+
+  it('says on paper that the foot takes the place of a row', () => {
+    const { doc, table } = printed(settings({ columnTotals: true }), pivotCtx({ totals: many }));
+    expect(table.rows).toHaveLength(999);
+    expect(table.foot).toEqual([['Total', '1,000']]);
+    expect(notes(doc)).toEqual(['First 999 rows']);
+  });
+
+  it('prints them all without a foot, and says nothing', () => {
+    const { doc, table } = printed(settings({}), pivotCtx({ totals: many }));
+    expect(table.rows).toHaveLength(1000);
+    expect(notes(doc)).toEqual([]);
+  });
+
+  it('has every row and the foot in the sheet', () => {
+    const { rows } = sheetOf(settings({ columnTotals: true }), pivotCtx({ totals: many }));
+    expect(rows).toHaveLength(1001);
+    expect(rows[999]).toEqual(['row 999', 1]);
+    expect(rows[1000]).toEqual(['Total', 1000]);
+  });
+});
+
 describe('report.pivot sheet', () => {
   it('is the same cross table with numbers as numbers', () => {
     const sheet = sheetOf(

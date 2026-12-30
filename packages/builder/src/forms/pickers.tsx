@@ -108,6 +108,8 @@ export interface FieldPickerProps extends PickerProps {
   types?: readonly FieldTypeKey[] | undefined;
   /** Offer the system fields (`createdAt`, …) besides the custom fields. */
   system?: boolean;
+  /** Offer no field that is calculated when shown: the store is asked by the chosen one. */
+  stored?: boolean;
   /** Fields not to offer (those a list already holds), unless it is this picker's own value. */
   exclude?: readonly string[];
 }
@@ -122,6 +124,7 @@ export function FieldPicker({
   typeId,
   types,
   system = false,
+  stored = false,
   exclude = [],
 }: FieldPickerProps) {
   const { t, i18n } = useTranslation('builder');
@@ -131,7 +134,9 @@ export function FieldPicker({
   const errorId = useId();
   const type = recordTypes.find((r) => r.id === (typeId ?? scope));
   const allowed = (kind: FieldTypeKey) => !types || types.includes(kind);
-  const fields: PickerField[] = (type?.fields ?? []).filter((f) => allowed(f.type));
+  const fields: PickerField[] = (type?.fields ?? []).filter(
+    (f) => allowed(f.type) && !(stored && f.whenShown),
+  );
   const systems = system
     ? (Object.keys(SYSTEM_FIELDS) as (keyof typeof SYSTEM_FIELDS)[]).filter((n) =>
         allowed(SYSTEM_FIELDS[n].type),

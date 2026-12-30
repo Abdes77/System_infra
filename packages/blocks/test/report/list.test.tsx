@@ -438,6 +438,22 @@ describe('the states', () => {
     await act(async () => button(say.tryAgain)?.click());
     expect(refetch).toHaveBeenCalledTimes(1);
   });
+
+  it('"Try again" after a later page failed says "Loading" until the answer is here', async () => {
+    let settle = () => {};
+    const refetch = vi.fn(() => new Promise<void>((resolve) => (settle = resolve)));
+    const error = { code: 'SERVICE_UNAVAILABLE', message: 'server words' };
+    const rt = await show(base(), gives(page([row(1)], { status: 'error', error, refetch })));
+    await act(async () => button(say.tryAgain)?.click());
+    expect(state()).toBe('loading');
+    expect(q('[role="status"]')?.textContent).toBe(say.loading);
+    expect(q('[role="alert"]')).toBeNull();
+    expect(button(say.tryAgain)).toBeUndefined();
+    await rt.answer({ records: () => page([row(1), row(2)]) });
+    await act(async () => settle());
+    expect(state()).toBe('ready');
+    expect(view.host.querySelectorAll('tbody tr')).toHaveLength(2);
+  });
 });
 
 describe('a type or a field the person does not see', () => {

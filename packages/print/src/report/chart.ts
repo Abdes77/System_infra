@@ -151,6 +151,22 @@ export function chartModel(settings: ChartSettings, ctx: PrintCtx): ChartModel {
   };
 }
 
+/**
+ * What a pie "by series" is drawn of: only its first series has a place in it (design part 10, 4.3),
+ * so page and paper name that one. Undefined for every other chart.
+ */
+export function pieSeriesText(
+  settings: ChartSettings,
+  ctx: PrintCtx,
+  { seriesField, series: [first] }: ChartModel,
+): string | undefined {
+  if (settings.kind !== 'pie' || !settings.seriesBy || !first) return undefined;
+  return ctx.t('reports:chart.pieSeries', {
+    series: fieldHeading(ctx, seriesField),
+    name: first.name,
+  });
+}
+
 export function printChart(settings: ChartSettings, ctx: PrintCtx): DocNode {
   const model = chartModel(settings, ctx);
   const content: DocNode[] = [];
@@ -183,6 +199,8 @@ export function printChart(settings: ChartSettings, ctx: PrintCtx): DocNode {
       heightMm: Math.round(heightPx * MM_PER_PX * 10) / 10,
       alt: ctx.t(settings.seriesBy ? 'reports:chart.altSeries' : 'reports:chart.alt', vars),
     });
+    const drawn = pieSeriesText(settings, ctx, model);
+    if (drawn !== undefined) content.push({ kind: 'text', text: drawn, style: 'muted' });
   }
   return frame(ctx, model.title, content, model.computedAt);
 }

@@ -3,11 +3,9 @@
   "feature": "reports.pages",
   "params": [],
   "vars": [
-    { "name": "from", "type": "date" },
-    { "name": "to", "type": "date" },
-    { "name": "status", "type": "text" },
-    { "name": "since", "type": "date", "initial": "2030-01-16" },
-    { "name": "until", "type": "date", "initial": "2030-01-30" }
+    { "name": "from", "type": "date", "initial": "2030-01-16" },
+    { "name": "to", "type": "date", "initial": "2030-01-30" },
+    { "name": "status", "type": "text" }
   ],
   "root": {
     "id": "01a2c202-6b68-771f-bc88-646872d1c15b",
@@ -88,11 +86,11 @@
         "settings": {
           "typeId": "$id:x_item",
           "dateFieldId": "$id:x_due",
-          "fromVar": "since",
-          "toVar": "until",
+          "fromVar": "from",
+          "toVar": "to",
           "measure": { "fn": "sum", "field": "$id:x_price" },
           "compareWith": "previousPeriod",
-          "label": { "en": "Price of items due 16 to 30 January 2030" }
+          "label": { "en": "Price of the items due" }
         }
       },
       {
@@ -101,12 +99,13 @@
         "v": 1,
         "settings": {
           "typeId": "$id:x_item",
+          "range": { "fieldId": "$id:x_due", "fromVar": "from", "toVar": "to" },
           "rows": { "field": "$id:x_status" },
           "columns": { "field": "$id:x_due", "period": "week" },
           "measure": { "fn": "sum", "field": "$id:x_price" },
           "rowTotals": true,
           "columnTotals": true,
-          "maxColumns": 3,
+          "maxColumns": 2,
           "title": { "en": "Price by status and week due" }
         }
       },
@@ -116,6 +115,7 @@
         "v": 1,
         "settings": {
           "typeId": "$id:x_item",
+          "range": { "fieldId": "$id:x_due", "fromVar": "from", "toVar": "to" },
           "groupBy": { "field": "$id:x_due", "period": "week" },
           "seriesBy": { "field": "$id:x_status" },
           "measure": { "fn": "sum", "field": "$id:x_price" },

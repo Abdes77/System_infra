@@ -67,6 +67,13 @@ export const STANDARD_FIELD_TYPES: Readonly<Record<string, readonly FieldTypeKey
   'records:report.params.settings.items.fieldId': ['choice', 'multiChoice'],
 };
 
+/**
+ * The settings of the report blocks by which the store groups, sorts, bounds and totals: a field
+ * that is calculated when shown does not exist for it (records.md, `unknown_field`). The columns of
+ * a report list are a list of fields, which are only shown, and the bar asks for no totals.
+ */
+const ASKED_OF_THE_STORE = /^records:report\.(?!params\.)/;
+
 export interface SettingsFormProps {
   /** The block whose settings are edited; its Zod schema validates, its JSON Schema generates. */
   def: AnyBlockDefinition;
@@ -309,6 +316,7 @@ function Node(props: NodeProps) {
           optional={!required}
           types={fieldTypesOf()}
           system={systemFields(schema)}
+          stored={ASKED_OF_THE_STORE.test(String(schema['x-label']))}
           value={typeof value === 'string' ? value : undefined}
           onChange={onChange}
         />

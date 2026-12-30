@@ -31,6 +31,14 @@ async function showDocument(page: Page, host: string, name: string): Promise<voi
   await expect(sheet.getByRole('heading', { name: `Item sheet: ${name}` })).toBeVisible();
 }
 
+/** The page with the print button, for the item `name`. */
+async function showPrint(page: Page, host: string, name: string): Promise<void> {
+  await page.goto(`http://${host}/p/${await pageId(page, host, 'x_print')}`);
+  await page.getByRole('cell', { name, exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Make a document' })).toBeVisible();
+  await expect(page.locator('[data-slot="detail-block"]')).toContainText(name);
+}
+
 /** Two files of the signed-in person, made once, then "My files" with both ready. */
 async function showFiles(page: Page, host: string): Promise<void> {
   const listed = await call(page, host, 'print.outputList', {});
@@ -44,7 +52,8 @@ async function showFiles(page: Page, host: string): Promise<void> {
     }
   }
   await page.goto(`http://${host}/outputs`);
-  await expect(page.getByRole('button', { name: /^Download / })).toHaveCount(2);
+  // Other pictures of the same run make files too.
+  await expect(page.getByRole('button', { name: /^Download / }).nth(1)).toBeVisible();
 }
 
 /** Opens the report page; `totals` answers `records.totals` in the server's place. */
@@ -70,6 +79,26 @@ async function showReport(
 }
 
 export const shots: Record<string, Shot> = {
+  // The menu of the two templates, open.
+  'print-button': {
+    user: 'admin@gallery.test',
+    open: async (page, host) => {
+      await showPrint(page, host, 'Item 2');
+      await page.getByRole('button', { name: 'Make a document' }).click();
+      await expect(page.getByRole('menuitem')).toHaveCount(2);
+    },
+  },
+  'print-dialog': {
+    user: 'admin@gallery.test',
+    open: async (page, host) => {
+      await showPrint(page, host, 'Item 2');
+      await page.getByRole('button', { name: 'Make a document' }).click();
+      await page.getByRole('menuitem', { name: 'Document label' }).click();
+      await expect(page.getByRole('dialog').getByRole('status')).toHaveText('Ready', {
+        timeout: 60_000,
+      });
+    },
+  },
   report: {
     user: 'admin@gallery.test',
     open: async (page, host) => {
@@ -120,7 +149,7 @@ export const shots: Record<string, Shot> = {
       const block = page.locator('[data-slot="report-list-block"]');
       await expect(block.locator('tbody tr')).toHaveCount(10);
       await block.getByRole('button', { name: 'Load more' }).click();
-      await expect(block.locator('tbody tr')).toHaveCount(20);
+      await expect(block.locator('tbody tr')).toHaveCount(15);
       await expect(block.locator('[data-slot="skeleton"]')).toHaveCount(0);
       await block.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     },

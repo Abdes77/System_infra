@@ -25,6 +25,10 @@ A page whose root is `print.document` is a print template; its slots `header`, `
 hold print blocks (`print.text`, `print.fields`, ...), which only the server prints. `document.json`
 is one about `x_item` with an optional parameter `id`: without it the page asks for a record. The
 item with the quantity 30 ("Item 30") prints more than one page, every other item one.
+`document-label.json` is a second one about `x_item`, so that a print button has two to choose from.
+
+`print.json` has that button (`print.button`) for the item of its parameter `item`, with the item's files
+under it; a press on a row of its list opens the page with that item. Without one there is only the list.
 
 A page whose root is `email.document` is an e-mail template (`email.json`, about `x_item`): the
 page shows the subject, HTML and text of the e-mail for the record, without sending anything.
@@ -32,6 +36,7 @@ page shows the subject, HTML and text of the e-mail for the record, without send
 ## Report page
 
 `report.json` (feature `reports.pages`) has a `report.table` of the items by status with a total row and a
-calculated column. Its page variables `from` and `to` bound the due date; both start empty: all items.
+calculated column. Its page variables `from` and `to` bound the due date of every block on it; they start
+with 16 and 30 January 2030, because the seeded items are due in January 2030.
 A `report.params` above it sets the period and the status (`status`, empty: every status), and a
 `report.export` under it (feature `reports.export`) makes the PDF and the spreadsheet of what is shown.

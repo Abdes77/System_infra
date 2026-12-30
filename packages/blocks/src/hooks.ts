@@ -49,7 +49,8 @@ export interface RecordsState {
   hasMore: boolean;
   /** Loads the next page (keyset cursor); does nothing when there is none. */
   loadMore(): void;
-  refetch(): void;
+  /** Asks again. A runtime may give a promise: it settles when the answer is here. */
+  refetch(): void | Promise<void>;
 }
 export interface RecordState {
   status: LoadStatus;

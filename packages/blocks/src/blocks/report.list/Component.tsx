@@ -81,7 +81,7 @@ function Drawn({ settings, page, read: { query, columns } }: DrawnProps) {
   );
   return (
     <div ref={box} tabIndex={-1} className="min-w-0 outline-none">
-      <ReportFrame title={title} state={state} onRetry={async () => refetch()}>
+      <ReportFrame title={title} state={state} onRetry={async () => await refetch()}>
         <ReportTable
           caption={title || pickText(type?.pluralName ?? {}, ctx.lang)}
           node={node}

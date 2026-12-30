@@ -680,7 +680,9 @@ function useRecordsImpl(
         nextPage(client, listKey(tenantId, asked), fetchNextPage);
       }
     },
-    refetch: () => void refetch(),
+    refetch: async () => {
+      await refetch();
+    },
   };
 }
 

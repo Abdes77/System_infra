@@ -68,13 +68,15 @@ function Drawn({ settings, page, needs, answers }: DrawnProps) {
         <Load asks={nameAsks(keysOf(model))} got={answers}>
           {(named) => {
             const ctx = reportContext(page, named);
+            const node = tableOf(settings, ctx, needs, named);
             return (
               <Named waits={named.naming}>
-                <ReportTable
-                  stickFirst
-                  caption={captionOf(settings, ctx, model)}
-                  node={tableOf(settings, ctx, needs, named)}
-                />
+                <ReportTable stickFirst caption={captionOf(settings, ctx, model)} node={node} />
+                {node.rows.length < model.rowKeys.length ? (
+                  <p data-slot="report-first-rows" className="text-xs text-muted-foreground">
+                    {ctx.t('reports:firstRows', { count: node.rows.length })}
+                  </p>
+                ) : null}
                 {truncated ? (
                   <p data-slot="report-truncated" className="text-xs text-muted-foreground">
                     {page.i18n.t('reports:screen.truncated')}

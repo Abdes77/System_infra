@@ -1,7 +1,9 @@
 // The main button of a document's page: "Download PDF" with the progress dialog of the print
-// button. In the builder's preview no file is made (`print_preview`), which is said in its place.
+// button. It stands where the page has its main button (`MainAction`): in the title row, on a phone
+// in the bar; in a drawer, a window and the builder where it is written. In the builder's preview no
+// file is made (`print_preview`), which is said in its place.
 import { useTranslation } from '@erp/i18n';
-import { Button } from '@erp/ui';
+import { MainAction } from '@erp/ui';
 import { useEffect, useRef } from 'react';
 import ProgressDialog from '../blocks/print.button/ProgressDialog.tsx';
 import { type PrintRuntime, useBlockRuntime, usePrint } from '../hooks.ts';
@@ -39,15 +41,14 @@ function Actions({ pageId, recordId, print }: DocumentActionsProps & { print: Pr
   }
   return (
     <>
-      <Button
+      <MainAction
         type="button"
         ref={trigger}
-        className="max-sm:h-11"
         disabled={job !== null}
         onClick={() => press(pageId, recordId)}
       >
         {t('download')}
-      </Button>
+      </MainAction>
       {job ? (
         <ProgressDialog
           outputId={job.outputId}

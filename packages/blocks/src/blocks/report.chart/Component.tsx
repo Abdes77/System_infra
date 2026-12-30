@@ -10,6 +10,7 @@ import {
   keyText,
   measureHeading,
   measureText,
+  pieSeriesText,
 } from '@erp/print/report/screen';
 import { REPORT_CHART_HEIGHT_DEFAULT } from '@erp/print/report/settings';
 import { Button } from '@erp/ui';
@@ -149,6 +150,7 @@ function Chart({ settings, ctx, open, onOpen }: ChartProps) {
   // A pie has no slice for zero, a negative value or none: with nothing else the figures stand alone.
   const drawn = settings.kind !== 'pie' || (series[0]?.values.some((v) => (v ?? 0) > 0) ?? false);
   const seen = open || !drawn;
+  const ofSeries = pieSeriesText(settings, ctx, model);
   return (
     <div className="relative flex min-w-0 flex-col gap-3">
       {drawn ? (
@@ -163,6 +165,11 @@ function Chart({ settings, ctx, open, onOpen }: ChartProps) {
               valueLabel,
             }}
           />
+          {ofSeries ? (
+            <p data-slot="report-pie-series" className="text-xs text-muted-foreground">
+              {ofSeries}
+            </p>
+          ) : null}
           <Button
             type="button"
             variant="outline"

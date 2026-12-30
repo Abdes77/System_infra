@@ -153,6 +153,19 @@ describe('the drawing and its figures', () => {
     expect(q('[data-slot="report-table"]')?.closest('.sr-only')).toBeNull();
   });
 
+  it('a pie by series names the one it draws, as the PDF does; the figures have them all', async () => {
+    const settings = inSeries({ kind: 'pie' });
+    await show(settings, answer(series(2)));
+    expect(drawnValues()).toEqual(['Yes: 1', 'No: 10']);
+    const drawn = q('[data-slot="report-pie-series"]')?.textContent;
+    expect(drawn).toBe('Name: n0');
+    const doc = reportChart.print(chartSettings.parse(settings), paper(answer(series(2))), {});
+    expect(JSON.stringify(doc)).toContain(`"text":"${drawn}"`);
+    expect(shownCells(view.host)[0]).toEqual(['Won', 'n0', 'n1']);
+    await show(inSeries({ kind: 'bar' }), answer(series(2)));
+    expect(q('[data-slot="report-pie-series"]')).toBeNull();
+  });
+
   it.each(['bar', 'stackedBar', 'line'])('%s: eight series, each with its letter', async (kind) => {
     await show(inSeries({ kind }), answer(series(8)));
     expect(shownCells(view.host)[0]).toEqual([

@@ -194,7 +194,7 @@ export function RecordSearch({ typeId, recordTypes, value, onChange, label }: Re
           more={records.hasMore}
           onRetry={() => {
             input.current?.focus();
-            records.refetch();
+            void records.refetch();
           }}
           onBlur={leave}
         />

@@ -1,6 +1,7 @@
 // The document block: the record of the page or a chosen one, every state, what the frames are
 // given, the size of the sheet, the download, the builder's preview and the builder's canvas.
 import { readFileSync } from 'node:fs';
+import { AppShell, InlineActions, PageHeader } from '@erp/ui';
 import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -300,6 +301,59 @@ describe('Download PDF', () => {
     expect(dialog()).toBeNull();
     expect(document.activeElement).toBe(button('Download PDF'));
   });
+
+  it.each([
+    ['a desktop', 1200, 'main'],
+    ['a phone', 390, 'bar'],
+  ])(
+    'is the main button of the page on %s, with its dialog and the focus',
+    async (_, width, place) => {
+      const wide = window.innerWidth;
+      const setWidth = (value: number) =>
+        Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value });
+      setWidth(width);
+      try {
+        const rt = documentRuntime();
+        const page = (over: boolean) => {
+          const block = <BlockBoundary registry={registry} node={node()} />;
+          return (
+            <BlockRuntimeContext.Provider value={rt.runtime}>
+              <AppShell
+                nav={[]}
+                user={{ name: 'Sam Lee' }}
+                toggleLabel="Toggle"
+                sidebarTitle="Sidebar"
+                sidebarDescription="Sidebar"
+                closeLabel="Close"
+              >
+                <PageHeader title="Invoice" />
+                {/* A drawer, a window and the builder keep the buttons of what they show. */}
+                {over ? <InlineActions>{block}</InlineActions> : block}
+              </AppShell>
+            </BlockRuntimeContext.Provider>
+          );
+        };
+        const at = () =>
+          button('Download PDF')?.closest('[data-action-place]')?.getAttribute('data-action-place');
+        await view.render(page(false));
+        expect(at()).toBe(place);
+        await press(button('Download PDF'));
+        expect(rt.render).toHaveBeenCalledExactlyOnceWith({ pageId: INVOICE, recordId: RECORD });
+        expect(dialog()).not.toBeNull();
+        await press(button('Close', document));
+        expect(document.activeElement).toBe(button('Download PDF'));
+        expect(at()).toBe(place);
+
+        await view.render(page(true));
+        expect(at()).toBeUndefined();
+        expect(
+          button('Download PDF')?.closest('[data-slot="print-document-block"]'),
+        ).not.toBeNull();
+      } finally {
+        setWidth(wide);
+      }
+    },
+  );
 
   it('says why there is no file, and tries again', async () => {
     const rt = documentRuntime();

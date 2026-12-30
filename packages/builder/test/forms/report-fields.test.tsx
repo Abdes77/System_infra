@@ -61,7 +61,7 @@ const lookups: FormLookups = {
 let view: Mounted;
 afterEach(() => view?.unmount());
 
-async function show(type: string, initial: Record<string, unknown>) {
+async function show(type: string, initial: Record<string, unknown>, from = lookups) {
   const def = registry.get(type) as AnyBlockDefinition;
   const seen: { value: Record<string, unknown>; valid: boolean }[] = [];
   function Harness() {
@@ -70,7 +70,7 @@ async function show(type: string, initial: Record<string, unknown>) {
       <SettingsForm
         def={def}
         value={value}
-        lookups={lookups}
+        lookups={from}
         onChange={(v, { valid }) => {
           seen.push({ value: v, valid });
           setState(v);
@@ -109,6 +109,92 @@ describe('a choice of the parameter bar', () => {
     });
     expect(f.seen).toEqual([]);
     expect((byLabel(f.host, 'Field') as HTMLSelectElement).value).toBe(AMOUNT);
+  });
+});
+
+describe('a field that is calculated when shown', () => {
+  const NOW = uid(15);
+  const KEPT = uid(16);
+  const body = (type: string, formula?: string) => ({
+    typeId: DEAL,
+    type,
+    name: { en: type },
+    order: 1,
+    ...(formula ? { computed: { formula } } : {}),
+  });
+  const object = (fieldId: string, key: string, more: object) => ({
+    id: fieldId,
+    kind: 'field',
+    key,
+    rev: 1,
+    body: more,
+  });
+  /** A draft with a date that is calculated when shown and an amount that is stored. */
+  const draft = lookupsOf([
+    {
+      id: DEAL,
+      kind: 'record_type',
+      key: 'deal',
+      rev: 1,
+      body: { name: { en: 'Deal' }, pluralName: { en: 'Deals' }, storage: 'json' },
+    },
+    object(AMOUNT, 'amount', { ...body('number'), name: { en: 'Amount' } }),
+    object(KEPT, 'twice', { ...body('number', 'amount * 2'), name: { en: 'Twice' } }),
+    object(NOW, 'now', { ...body('date', 'TODAY()'), name: { en: 'Now' } }),
+  ] as never);
+  const typeId = DEAL;
+  const range = { fieldId: 'createdAt', fromVar: 'from', toVar: 'to' };
+  const measure = { fn: 'sum', field: AMOUNT };
+  const by = { field: 'createdAt' };
+  const filled: [string, Record<string, unknown>, number][] = [
+    [
+      'report.table',
+      { typeId, range, groupBy: by, thenBy: by, measures: [{ key: 'n', ...measure }], limit: 9 },
+      4,
+    ],
+    ['report.pivot', { typeId, range, rows: by, columns: by, measure, maxColumns: 9 }, 4],
+    ['report.chart', { typeId, range, groupBy: by, seriesBy: by, measure, kind: 'bar' }, 4],
+    [
+      'report.compare',
+      {
+        typeId,
+        dateFieldId: 'createdAt',
+        fromVar: 'a',
+        toVar: 'b',
+        measure,
+        compareWith: 'previousYear',
+      },
+      2,
+    ],
+  ];
+  const fieldSelects = () =>
+    [...view.host.querySelectorAll('select')].filter((s) =>
+      [...s.options].some((o) => o.value === 'createdAt'),
+    );
+
+  it.each(filled)('%s offers it for no grouping, range or measure', async (...of) => {
+    const [type, settings, count] = of;
+    await show(type, settings, draft);
+    const selects = fieldSelects();
+    expect(selects).toHaveLength(count);
+    for (const select of selects) {
+      expect(offered(select)).toEqual(expect.arrayContaining(['Amount', 'Twice']));
+      expect(offered(select)).not.toContain('Now');
+    }
+  });
+
+  it('report.list shows it as a column but neither sorts nor bounds by it', async () => {
+    const sort = [{ field: AMOUNT, dir: 'asc' }];
+    await show('report.list', { typeId, range, sort, columns: [NOW], limit: 9 }, draft);
+    const has = fieldSelects().map((s) => offered(s).includes('Now'));
+    expect(has.sort()).toEqual([false, false, true]);
+  });
+
+  it('a stored setting that names it stays visible, to be replaced', async () => {
+    const chart = { typeId, groupBy: { field: NOW }, measure: { fn: 'count' }, kind: 'bar' };
+    const f = await show('report.chart', chart, draft);
+    expect(f.seen).toEqual([]);
+    expect(fieldSelects().some((s) => s.value === NOW)).toBe(true);
   });
 });
 

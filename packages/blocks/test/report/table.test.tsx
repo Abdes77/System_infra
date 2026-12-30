@@ -309,6 +309,14 @@ describe('calculated columns', () => {
     expect(head?.querySelector('bdi')?.textContent).toBe('Wrong');
     expect(shownCells(view.host).map((row) => row.length)).toEqual([5, 5, 5, 5, 5]);
     expect(shownCells(view.host)[1]).toEqual(['Open', '3', '€10.00', '', '30%']);
+    // On a phone, where the heading is out of sight, it stands above the region that scrolls.
+    const above = q('[data-slot="report-problems"]');
+    expect([...(above?.children ?? [])].map((li) => li.textContent)).toEqual([
+      `Wrong: ${problem?.textContent}`,
+    ]);
+    expect(above?.closest('[data-slot="report-table"]')).toBeNull();
+    expect(above?.className).toMatch(/\bsm:hidden\b/);
+    expect(problem?.className).toMatch(/\bmax-sm:hidden\b/);
   });
 
   it('with a problem say it without any row only while the page is built', async () => {

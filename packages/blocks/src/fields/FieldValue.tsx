@@ -2,7 +2,14 @@
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { FieldValue as StoredValue } from '@erp/records/model';
 import { hasPeople, useLabels, usePeopleNames } from '../hooks.ts';
-import { formatDate, formatDateTime, formatNumber, type WidgetField } from './format.ts';
+import {
+  filesKey,
+  filesText,
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  type WidgetField,
+} from './format.ts';
 import { isMoney, MoneyValue } from './MoneyValue.tsx';
 
 export interface FieldValueProps {
@@ -100,6 +107,12 @@ export function FieldValue({ field, value, converted = true }: FieldValueProps) 
           ))}
         </span>
       );
+    case 'attachment': {
+      // How many, in the words of print; the ids of files are never shown.
+      const count = Array.isArray(value) ? value.length : 1;
+      const words = t(filesKey(count), { skipInterpolation: true });
+      return <span {...attrs}>{filesText(words, count, lang)}</span>;
+    }
     case 'reference':
       return (
         <span {...attrs}>

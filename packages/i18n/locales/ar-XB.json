@@ -3956,7 +3956,8 @@
     "firstRows": "⟦Ƒíŕšţ {{count}} ŕöŵš⟧",
     "chart": {
       "alt": "⟦{{measure}} ƀý {{group}}⟧",
-      "altSeries": "⟦{{measure}} ƀý {{group}} áñð {{series}}⟧"
+      "altSeries": "⟦{{measure}} ƀý {{group}} áñð {{series}}⟧",
+      "pieSeries": "⟦{{series}}: {{name}}⟧"
     },
     "compare": {
       "earlier": "⟦Éáŕļíéŕ ṽáļüé⟧",

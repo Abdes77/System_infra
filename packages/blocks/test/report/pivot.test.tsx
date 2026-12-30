@@ -193,6 +193,24 @@ describe('the cells of the PDF', () => {
   });
 });
 
+describe('as many rows as a total has groups', () => {
+  const keys = Array.from({ length: 1000 }, (_, i) => `row ${i}`);
+  const many = (query: TotalsQuery): TotalsState => {
+    if (query.thenBy) return ready(keys.map((key) => ({ key, key2: true, values: [1] })));
+    return ready([{ key: query.groupBy ? true : null, values: [1000] }]);
+  };
+
+  it('says that the foot takes the place of a row, and nothing without a foot', async () => {
+    const settings = base({ rows: { field: D.name }, columnTotals: true });
+    const { screen, print } = await both(settings, { totals: many });
+    expect(screen).toEqual(print);
+    expect(q('[data-slot="report-first-rows"]')?.textContent).toBe('First 999 rows');
+    await show(base({ rows: { field: D.name } }), { totals: many });
+    expect(view.host.querySelectorAll('tbody tr')).toHaveLength(1000);
+    expect(q('[data-slot="report-first-rows"]')).toBeNull();
+  });
+});
+
 describe('headings and what stays in view', () => {
   const all = base({ rowTotals: true, columnTotals: true, title: { en: 'Deals crossed' } });
 
@@ -221,6 +239,27 @@ describe('headings and what stays in view', () => {
       expect(words).toContain('max-sm:max-w-28');
     }
     expect(q('thead th:nth-child(2) bdi')?.hasAttribute('class')).toBe(false);
+  });
+
+  it('one line under each row, and the ground of a row under the pointer, also where it stays', async () => {
+    await show(all, { totals: totals(SMALL) });
+    /** Whether a cell draws the line under it itself; the lines of the rows are off then. */
+    const lines = (row: Element) =>
+      [...row.children].map((cell) => /_-1px_0_var\(--border\)/.test(cell.className));
+    const rows = [...view.host.querySelectorAll('tbody tr')];
+    const foot = q('tfoot tr') as Element;
+    for (const row of [...rows, foot]) expect(row.className).toMatch(/\bborder-0\b/);
+    expect(q('tfoot')?.className).toMatch(/\bborder-0\b/);
+    expect((q('thead tr') as HTMLElement).style.borderWidth).toMatch(/^0(px)?$/);
+    for (const row of rows) expect(lines(row)).toEqual([true, true, true, true, true]);
+    expect(lines(foot)).toEqual([false, false, false, false, false]);
+    for (const row of rows) expect(row.firstElementChild?.className).toContain('[tr:hover>&]:bg-');
+    expect(foot.className).toContain('hover:bg-transparent');
+    // Without a foot the frame closes the last row.
+    await show(base(), { totals: totals(SMALL) });
+    const last = q('tbody tr:last-child') as Element;
+    expect(lines(last)).toEqual([false, false, false, false]);
+    expect(last.firstElementChild?.className).toContain('rtl:shadow-');
   });
 
   it('names the table by what it crosses without a title', async () => {

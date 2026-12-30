@@ -24,6 +24,7 @@ export {
   type ChartModel,
   chartModel,
   chartNeeds,
+  pieSeriesText,
   printChart,
 } from './chart.ts';
 export {

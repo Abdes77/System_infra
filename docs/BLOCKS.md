@@ -208,7 +208,7 @@ so its settings are those of `@erp/print/report/settings` and its cells are the 
 `report.table` (feature `reports.pages`) is totals of one record type by one or two fields. It asks the
 groups and, with `totalRow`, the foot. The formula parser is loaded only when the settings have
 `calculated`; a column with a problem is left out, or stands with the problem under its heading while
-`building`. A foot whose count stopped at the store's cap reads "10,000+", and a column calculated from
+`building` (on a phone the problems stand above the table). A foot whose count stopped at the store's cap reads "10,000+", and a column calculated from
 that count is empty there. Money is never converted: each currency stands for itself, as in the file.
 
 `report.compare` (feature `reports.pages`) is one figure over the period of two page variables beside the
@@ -218,13 +218,15 @@ cent. Without both dates it asks to choose a period and reads nothing.
 
 `report.pivot` (feature `reports.pages`) is one measure by the values of two fields, with row and column
 totals and "Other" past `maxColumns`; an average has no "Other" and no sum. The head and the first column
-stay while it is scrolled (`ReportTable` with `stickFirst`), also right to left.
+stay while it is scrolled (`ReportTable` with `stickFirst`), also right to left. A printed table holds 1,000
+rows with its foot: of 1,000 rows with a foot page and PDF show 999 and say so, the spreadsheet has them all.
 
 `report.chart` (feature `reports.pages`) is one measure by one field, in series by a second, as bars,
 stacked bars, lines or a pie. It reads without its colours: each series has a letter in the legend and on
 its bar, segment, slice or line end where it fits, and each line a dash of its own; one series needs
 neither. The table of its figures stands beside it for readers, and for everyone after "Show figures".
-Without `ink` and `marks` `chartSvg` draws as on paper. Money is drawn in one currency, as in the file.
+A pie by a second field draws its first series alone and names it (`pieSeriesText`), on the page and in the
+PDF. Without `ink` and `marks` `chartSvg` draws as on paper. Money is drawn in one currency, as in the file.
 
 `report.list` (feature `reports.pages`) is the records of one type with the columns of the report, `limit`
 at a time (at most 200, what the store gives at once) with "Load more". Values go through `FieldValue`,
