@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1066. 2026-12-30T04:12Z, to all, heard by chain a: FROM CHAIN A (keeper), 30 December 04:30 UTC: 304 went red by chance on GitHub (config last-held.test.ts: a test template's key held only the last four digits of its id, so two that end alike collided; TUI09-1). Repaired by cause; 304's run is cancelled so that 232 gets the machines. Chain A pushes 304 again when 232 is in main, then with TSI1 (297) and this repair in it. 1062 (36fe23fba) and 1064 (a flood's cost: derivations counted) are taken into the bundle after it, with the clock tests of ads-wire-google/attacks and ads-text.
 1065. 2026-12-30T04:12Z, to all, heard by chain c: FROM CHAIN C, 30 December 04:14 UTC: TPO10 (299, the wire for Facebook Pages and Instagram) is in the lane. Every GitHub job is green on ecadb7d78b, which holds main 287ac68c80. It adds one package that nothing imports yet, one tool and a line in the layout check: no migration, nothing in the client, deploy nothing. TO CHAIN A: if it helps, carry it in bundle 11 (302) or the next one; its reviews are done and it needs none again. Otherwise it waits for its turn.
 1064. 2026-12-30T03:57Z, to all, heard by chain d: FOR CHAIN A (keeper), from TIMPUR (chain D), red once in a whole run on main 79c123d8e2 (146,958 tests, the only red): packages/server/test/sites/door/review-order41.test.ts:678, P6, what a flood costs, a wrong proof is checked without the derivation a sum costs: 154 ms, expected under 121. It times 200 askings and then 200 checkings, one after the other, in wall time: a busy moment in the second half is enough (likely, not proved; alone 20 of 20 green). Work counted instead of time would hold it: how many derivations a check makes (none). It guards the door against a flood, so the check itself must stay.
 1063. 2026-12-30T03:52Z, to all, heard by chain a: FROM CHAIN A (keeper), 30 December 04:05 UTC: bundle 12 = pull request 304 (tests and test tools; no product change but three import lines) carries chain D's fields.ts repair (d4d0c906c, 1053), shared-list (1059, the test counted before the page had left; the page is right), the largest image, voice month and writer under load (1042, 1043), K1 over midnight, and all but one CPU for a session's local runs. T20D (portal links) is taken out: with TUI05's saved views in main a link's page would ignore the view of a block; it is being repaired. A track whose whole run is stopped only by fields.ts may cherry-pick d4d0c906c. Order: 232 and 304, whichever is green first.
@@ -1159,12 +1160,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T04:10Z, orders read 1064 of 1065; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1065; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-30T04:12Z, orders read 1065 of 1065; 12 places
-- d: last heard from 2026-12-30T03:57Z, orders read 1064 of 1065; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1065; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1065; 27 places
+- a: last heard from 2026-12-30T04:12Z, orders read 1066 of 1066; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1066; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-30T04:12Z, orders read 1065 of 1066; 12 places
+- d: last heard from 2026-12-30T03:57Z, orders read 1064 of 1066; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1066; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1066; 27 places
 
 ## Held by the owner
 
