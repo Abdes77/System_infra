@@ -5,7 +5,7 @@ of accounts, journal entries written as drafts and posted with a gap-free number
 guarantee that a posted entry balances and never changes, monthly balances kept by the database,
 reversal, ledger settings, the entry blocks and the template content. The design is
 `docs/design/part-18.md` (D2 to D15, sections 3.1, 4.2, 5, 6, 7, 8, 9, 10 "Posting"); it holds the
-exact names and this spec points at them. Step ids are `T18LS01` to `T18LS26` (28 steps; some numbers are split, merged or gone, see "Step outline"). Migrations: tenant
+exact names and this spec points at them. Step ids are `T18LS01` to `T18LS26` (26 steps; some numbers are split, merged or gone, see "Step outline"). Migrations: tenant
 `1800_ledger_accounts.sql`, `1801_ledger_balances.sql`, `1802_ledger_journal.sql`,
 `1803_ledger_settings.sql`, `1804_ledger_guard_repair.sql` (T18LS03), `1805_rt_ledger_entry_posted_idx.sql` (the merge
 of `main`); platform `1806_retained_ledger_accounts.sql` (T18LS08c); a further repair is 1807. No online step. Branch `claude/final-build-t18l`. Needs: T15D
@@ -217,26 +217,25 @@ isolation or rights, are in `autobuild/FABLE_OWED.md`.
 | T18LS08c | A deleted tenant's kept books can be read: the chart of accounts is kept too | build | opus, high | Q18.37 |
 | T18LS09 | Posting: postEntry, createSystemEntry, postManualEntry, checkEntryFor | build | opus, high | Q18.26 |
 | T18LS12b | Ledger figures: both engines, system sums, verifyBalances, permissions.md 5.2 | build | opus, high | Q18.28 |
-| T18LS10 | Reversal of an entry | build | opus, high | Q18.27 |
+| T18LS10 | Reversal of an entry; balances (KL1), gap-free numbers (KL3) and posting latency (KL4) | build | opus, high | Q18.21, Q18.26, Q18.27 |
 | T18LS08b | Charts per pack: which pack an account saved by a person belongs to | build | opus, high | Q18.36 |
-| T18LS11 | Balances (KL1), gap-free numbers (KL3) and posting latency (KL4) | test | opus, high | Q18.21, Q18.26 |
 | T18LS14 | The six ledger procedures joined to the API, with their isolation inputs | build | opus, high | Q18.23, Q18.25, Q18.26, Q18.27, Q18.30 |
 | T18LS15 | Isolation cases 1 to 5 and permission cases 1 to 4 of part 18 | test | opus, high | Q18.33 |
-| T18LS18 | Upgrade test: a tenant on the previous CRM template takes the ledger | test | sonnet, medium | Q18.34 |
-| T18LS23 | tools/ledger/verify-balances.mjs with its runbook entry, and the seed: the demo tenant keeps books | build | sonnet, medium | Q18.25, Q18.28, Q18.35 |
+| T18LS18 | Upgrade test: a tenant on the previous CRM template takes the ledger; tools/ledger/verify-balances.mjs with its runbook entry; the seed: the demo tenant keeps books | build | sonnet, medium | Q18.25, Q18.28, Q18.34, Q18.35 |
 | T18LS20 | Integration: the whole flow with period locks and numbering; repairs | integrate | opus, high | Q18.21, Q18.25, Q18.26, Q18.27, Q18.28, Q18.30, Q18.33 |
 | T18LS21 | Harden: attacks across the track, open review points, threat model | harden | opus, high | Q18.20, Q18.21, Q18.26, Q18.33, Q18.36, Q18.37 |
-| T18LS25 | Acceptance run of track T18L (full verify by the builder; suites and KPIs by the gate) | accept | sonnet, medium | Q18.20, Q18.21, Q18.22, Q18.23, Q18.24, Q18.25, Q18.26, Q18.27, Q18.28, Q18.29, Q18.30, Q18.32, Q18.33, Q18.34, Q18.36, Q18.37 |
+| T18LS25 | Acceptance run of track T18L (one full verify, started by the orchestrator; suites and KPIs by the gate) | accept | sonnet, medium | Q18.20, Q18.21, Q18.22, Q18.23, Q18.24, Q18.25, Q18.26, Q18.27, Q18.28, Q18.29, Q18.30, Q18.32, Q18.33, Q18.34, Q18.36, Q18.37 |
 | T18LS26 | Documents: architecture, runbook, human to-do, build report | docs | sonnet, medium | Q18.31, Q18.35 |
 
 Changed against the first outline: T18LS07 is split into S07a (pure rules) and S07b (writes), T18LS08 into the
 vocabulary proof (in S07a) and S08b (saves), T18LS12 into S12a (reader rule) and S12b (figures); new are S04a (dots in
 option ids) and S04b (system reads), and S08c (29 December 2026: found by the review of the merge of `main`); T18LS19 went into S23, T18LS22 (K4) into S02's gate, T18LS24 (K6) into S25's gate. T18LS16 (the hook) went to TUI15 on
-29 December 2026 (Q18.31).
+29 December 2026 (Q18.31). On 30 December 2026 T18LS11 was joined to T18LS10 and T18LS23 to T18LS18: one build, one review and one whole
+`pnpm verify` for each pair, with the checks and tests of both.
 
 T18LS25 runs `pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6
 --strict` (split over gate commands), KL1 to KL4 and `node tools/accept/run.mjs --floor`. The suite `verify` is **not** in
-that list (its limit there is 1,000 s, shorter than a full run; no limit is raised): the builder's own full run is named
+that list (its limit there is 1,000 s, shorter than a full run; no limit is raised): the step's own full run, started by the orchestrator, is named
 in the report and in the build report, and the track is ready only after one more full `pnpm verify` after the last merge
 of `main` (`docs/DECISIONS.md`, "Final build, track T18L").
 
