@@ -16,7 +16,10 @@ export type ReadNode = {
 
 const DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>';
 const NAME = /^[A-Za-z_][A-Za-z0-9_.-]*(:[A-Za-z_][A-Za-z0-9_.-]*)?$/;
+/** The names `NAME` has passed: a document repeats its few. */
+const goodNames = new Set<string>();
 const NAME_START = /[A-Za-z_]/;
+const NAME_REST = /[A-Za-z0-9_.:-]*/y;
 const BLANK = /^[ \t\n\r]*$/;
 const NAMED: Record<string, string> = {
   amp: '&',
@@ -37,8 +40,13 @@ function allowedCode(c: number): boolean {
   );
 }
 
+// What `checkRaw` lets through, in one look: the loop below only runs to name what is wrong.
+const CLEAN_TEXT = /^[\t\n\x20-\x3b=\x3f-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]*$/u;
+const CLEAN_VALUE = /^[\x20-\x3b=\x3f-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]*$/u;
+
 /** Checks the raw characters of a piece of text; `noWhite` also refuses raw tab, line feed, carriage return. */
 function checkRaw(raw: string, where: string, noWhite: boolean): void {
+  if ((noWhite ? CLEAN_VALUE : CLEAN_TEXT).test(raw)) return;
   for (const ch of raw) {
     const c = ch.codePointAt(0) as number;
     if (!allowedCode(c))
@@ -60,11 +68,11 @@ function decode(raw: string, where: string, noWhite: boolean): string {
   let out = '';
   let i = 0;
   while (i < raw.length) {
-    const ch = raw[i] as string;
-    if (ch !== '&') {
-      out += ch;
-      i += 1;
-      continue;
+    const amp = raw.indexOf('&', i);
+    if (amp !== i) {
+      out += amp < 0 ? raw.slice(i) : raw.slice(i, amp);
+      if (amp < 0) break;
+      i = amp;
     }
     const end = raw.indexOf(';', i);
     if (end < 0) throw new Error(`raw & in ${where}`);
@@ -98,8 +106,9 @@ class Reader {
   }
 
   skipWhite(): void {
-    while (this.pos < this.s.length && ' \t\n\r'.includes(this.s[this.pos] as string))
+    while (this.pos < this.s.length && ' \t\n\r'.includes(this.s[this.pos] as string)) {
       this.pos += 1;
+    }
   }
 
   /** Reads `<name attr="v" ...>` at the position; `<` must be there. */
@@ -139,10 +148,14 @@ class Reader {
   name(): string {
     const start = this.pos;
     if (!NAME_START.test(this.s[this.pos] ?? '')) this.fail('name expected');
-    while (this.pos < this.s.length && /[A-Za-z0-9_.:-]/.test(this.s[this.pos] as string))
-      this.pos += 1;
+    NAME_REST.lastIndex = start;
+    NAME_REST.test(this.s);
+    this.pos = NAME_REST.lastIndex;
     const name = this.s.slice(start, this.pos);
-    if (!NAME.test(name)) this.fail(`invalid name ${name}`);
+    if (!goodNames.has(name)) {
+      if (!NAME.test(name)) this.fail(`invalid name ${name}`);
+      goodNames.add(name);
+    }
     return name;
   }
 }

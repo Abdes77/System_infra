@@ -1,7 +1,6 @@
 // The tab "Your business" (TUI18S09): each field's limits, the trade and what is said about price
 // ranges, the prices and the money typed into them. The server of the tests refuses what the
 // server's own schema refuses.
-import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PLACEHOLDER_PLAYBOOK_SLUGS } from '../../../../packages/knowledge/src/playbooks/placeholders.ts';
 import {
@@ -16,6 +15,7 @@ import {
   typedAmount,
 } from '../../src/views/settings/inbox-setup/ai/BusinessTab';
 import {
+  act,
   callsOf,
   describedBy,
   en,

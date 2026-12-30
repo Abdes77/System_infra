@@ -12,7 +12,7 @@ import {
   createRouter,
   RouterContextProvider,
 } from '@tanstack/react-router';
-import { act, type ReactNode } from 'react';
+import { type ReactNode, act as reactAct } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { vi } from 'vitest';
 import { withShell } from '../shell-of';
@@ -89,6 +89,23 @@ export const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: asy
 
 let mounted: { root: Root; host: HTMLElement } | null = null;
 
+/** The last `act` a case began, settled when it ended either way, and whether its page is going. */
+let doing: Promise<unknown> = Promise.resolve();
+let closing = false;
+
+/**
+ * React's `act`, known to `unmount`. A case over its time is left by the runner in the middle of
+ * one: two that overlap leave React's queue behind, and no later case of the file draws anything.
+ */
+export async function act(run: () => Promise<unknown>): Promise<void> {
+  if (closing) throw new Error('the page of this case is taken away: the case is over its time');
+  const now = (async () => {
+    await reactAct(run);
+  })();
+  doing = now.catch(() => undefined);
+  await now;
+}
+
 export async function settle(): Promise<void> {
   for (let i = 0; i < 6; i++) {
     await act(async () => {
@@ -133,14 +150,24 @@ export async function mount(
 
 /** Takes the page away and forgets the answers and calls. */
 export async function unmount(): Promise<void> {
-  if (mounted) {
-    const { root, host } = mounted;
-    await act(async () => root.unmount());
-    host.remove();
-    mounted = null;
+  closing = true;
+  try {
+    await doing;
+    await takeAway();
+  } finally {
+    closing = false;
   }
   fake.answers = {};
   fake.calls = [];
+}
+
+async function takeAway(): Promise<void> {
+  if (mounted) {
+    const { root, host } = mounted;
+    await reactAct(async () => root.unmount());
+    host.remove();
+    mounted = null;
+  }
 }
 
 /** The button with this text or name, anywhere on the screen (a drawer is not inside the page). */

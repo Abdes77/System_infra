@@ -56,12 +56,15 @@ const ALPHABET: readonly string[] = [
   '.',
 ];
 
+/** The code points of each piece, taken apart once. */
+const LETTERS = ALPHABET.map((piece) => Array.from(piece));
+
 /** A text of 0 to 40 characters (code points) from `ALPHABET`. */
 function randomText(rnd: () => number): string {
   const target = Math.floor(rnd() * 41);
-  let out: string[] = [];
+  const out: string[] = [];
   while (out.length < target) {
-    out = out.concat(Array.from(ALPHABET[Math.floor(rnd() * ALPHABET.length)] as string));
+    out.push(...(LETTERS[Math.floor(rnd() * LETTERS.length)] as string[]));
   }
   return out.slice(0, target).join('');
 }
@@ -162,12 +165,17 @@ function set(doc: unknown, path: Path, value: unknown): void {
   parent[path[path.length - 1] as string | number] = value;
 }
 
+/** The members with their paths taken apart, once and not for each document. */
+const STEPS = Object.entries(MEMBERS).map(([p, { kind }]) => ({
+  kind,
+  parts: p.split('.').flatMap((s) => (s.endsWith('[]') ? [s.slice(0, -2), '[]'] : [s])),
+}));
+
 /** The concrete paths of the members of `kinds` in `doc`, where their aggregate exists. */
 function targets(doc: EInvoice, kinds: readonly Kind[]): Path[] {
   const out: Path[] = [];
-  for (const [p, m] of Object.entries(MEMBERS)) {
-    if (!kinds.includes(m.kind)) continue;
-    const parts = p.split('.').flatMap((s) => (s.endsWith('[]') ? [s.slice(0, -2), '[]'] : [s]));
+  for (const { kind, parts } of STEPS) {
+    if (!kinds.includes(kind)) continue;
     let paths: Path[] = [[]];
     for (const part of parts) {
       const next: Path[] = [];
@@ -273,15 +281,12 @@ function readValues(node: ReadNode, out: string[] = []): string[] {
 
 /** True when `xml` holds a raw C0 control character other than a line feed (tab and carriage return included). */
 function rawControl(xml: string): boolean {
-  for (let i = 0; i < xml.length; i++) {
-    const c = xml.charCodeAt(i);
-    if (c < 0x20 && c !== 0x0a) return true;
-  }
-  return false;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is looked for.
+  return /[\x00-\x09\x0b-\x1f]/.test(xml);
 }
 
 /** Writes `doc`, reads it back and checks every emitted text; returns how many texts were checked. */
-function roundTrip(doc: EInvoice): number {
+function roundTrip(doc: EInvoice, texts = emitted(doc)): number {
   const xml = toUbl(doc);
   expect(rawControl(xml)).toBe(false);
   const values = readValues(readXml(xml).root);
@@ -289,7 +294,7 @@ function roundTrip(doc: EInvoice): number {
   // A text of white space only leaves no element and no attribute.
   expect(values.filter((v) => BLANK.test(v))).toEqual([]);
   let checked = 0;
-  for (const [path, text] of emitted(doc)) {
+  for (const [path, text] of texts) {
     if (!given(text)) continue;
     if (!found.has(text)) throw new Error(`${path} ${JSON.stringify(text)} not read back`);
     checked += 1;
@@ -344,8 +349,10 @@ describe('toUbl fuzz: escaping', () => {
     let blanks = 0;
     for (let n = 0; n < COUNT; n++) {
       const doc = fuzzed(n, rnd);
-      blanks += emitted(doc).filter(([, t]) => !given(t)).length;
-      checked += roundTrip(doc);
+      const texts = emitted(doc);
+      const read = roundTrip(doc, texts);
+      blanks += texts.length - read;
+      checked += read;
     }
     // Every document has dozens of texts; white-space-only and empty texts occur too.
     expect(checked).toBeGreaterThan(COUNT * 20);
