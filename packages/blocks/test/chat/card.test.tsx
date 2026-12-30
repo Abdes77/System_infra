@@ -432,6 +432,8 @@ describe('the card of a proposal', () => {
       ['می\u200C می\u200Ca', 'می[U+200C] می[U+200C]a'],
       ['क\u200Cष क\u094D\u200D\u200Dष', 'क[U+200C]ष क\u094D\u200D[U+200D]ष'],
       ['👨\u200D 👨\u200D\u200D👩 👨\u200Da', '👨[U+200D] 👨[U+200D][U+200D]👩 👨[U+200D]a'],
+      // It does not part the accents piled on one letter, so that more of them stand there unnamed.
+      ['क\u0301\u094D\u200D\u0301', 'क\u0301\u094D[U+200D]\u0301'],
       ['1\uFE0F 1\uFE0F2 a\uFE0F', '1[U+FE0F] 1[U+FE0F]2 a[U+FE0F]'],
       ['می\u202Eخ 👨\u202E👩', 'می[U+202E]خ 👨[U+202E]👩'],
     ];

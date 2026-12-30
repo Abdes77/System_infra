@@ -29,7 +29,7 @@ const INDIC = 'Deva Beng Guru Gujr Orya Taml Telu Knda Mlym Sinh'
     const letter = letterOf(script);
     const next = String.raw`(?=\p{L})(?=\p{Script=${script}})`;
     return [
-      String.raw`(?<=${letter}(?<=${NO_VOWEL}))(?:\u200D|\u200C${next})`,
+      String.raw`(?<=${letter}(?<=${NO_VOWEL}))(?:\u200D(?!\p{M})|\u200C${next})`,
       String.raw`(?<=${letter})\u200D(?=${NO_VOWEL}${next})`,
     ];
   })

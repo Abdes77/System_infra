@@ -12289,8 +12289,9 @@ A declined or `step_limit` answer keeps no proposal.
 that writes the answer. The message holds only `{ kind: 'proposal', proposalId }`, so it holds no
 values (permissions §5.5). `showParts` (`packages/server/src/ai/proposals.ts`) makes the part each
 time the answer is given out: from the caller's own row (no row, no part), with the state of now,
-and only values of fields the person may write now. A create's `recordId` appears once it is
-confirmed, and a confirmed record's values and id only while the person's store returns it. A
+and only values of fields the person may write now. While it can be confirmed it carries all its
+values or none, and a workflow whose record is left out has no name (TUI16S14): the card then has no
+Confirm, so nobody confirms what was not shown. A create's `recordId` appears once it is confirmed, and a confirmed record's values and id only while the person's store returns it. A
 workflow is named only while it is an enabled button workflow of the person's roles. A begun
 proposal whose action was carried out is shown `confirmed`; a proposal past its hour `expired`.
 The part also carries `expiresAt`, `workflowName`, `runId`, `code` (why it failed) and `begun`.

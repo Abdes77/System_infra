@@ -223,8 +223,14 @@ function Shown({
   const lost = instead !== null && decision?.unread === true;
   const known = !loading && !naming && retry === null;
   const confirmable = card.complete && known && !lost;
-  // What the model wrote below the beginning of a long text is not confirmed unseen.
-  const toRead = open && confirmable && decisions !== null && cut.some((key) => !opened.has(key));
+  // What the model wrote below the beginning of a long text is not confirmed unseen. One whose
+  // Confirm is on its way was: a card that is drawn anew meanwhile does not ask for it again.
+  const toRead =
+    open &&
+    confirmable &&
+    decisions !== null &&
+    busy !== 'confirm' &&
+    cut.some((key) => !opened.has(key));
   // Its own write may be what changed the record: then only the server's word counts.
   const changed = touched.length > 0 && open && !begun && !busy && instead === null && !reading;
   const conflict = part.state === 'failed' && part.code === 'conflict';

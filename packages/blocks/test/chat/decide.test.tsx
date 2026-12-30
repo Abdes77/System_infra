@@ -1062,6 +1062,30 @@ describe('a card that goes', () => {
     }
   });
 
+  it('a long text is not asked for again while its Confirm is on its way', async () => {
+    const READ = 'Show the whole text first. Then you can confirm.';
+    const long = { values: { [TITLE]: `${'a'.repeat(400)} THE END` } };
+    await start(long);
+    expect(cardText()).toContain(READ);
+    await click(button('Show all'));
+    await click(button('Confirm'));
+    // The person looks at another conversation and comes back: the card is drawn anew.
+    await open('c2');
+    await last(fake.got).resolve(conversation('c2', [question(1, 'Two?'), reply(2, words('x'))]));
+    await open('c1');
+    await reads(long);
+    expect(line()?.textContent).toBe('Sent. Waiting for the answer.');
+    expect(cardText()).not.toContain(READ);
+    expect(button('Confirm')).toBeUndefined();
+    expect(button('Confirming…')?.disabled).toBe(true);
+    // Refused, it can be pressed again: then all of it is shown first, as on any new card.
+    await last(fake.confirmed).fail('TENANT_READ_ONLY');
+    await reads(long);
+    expect(cardText()).toContain(READ);
+    expect(new Set(buttons())).toEqual(new Set(['Show all', 'Dismiss']));
+    expect(fake.confirmed).toHaveLength(1);
+  });
+
   it('a conversation is not deleted while a press on one of its cards waits for its answer', async () => {
     const remove = vi.fn(async () => {});
     const items = ['c1', 'c2'].map((id) => ({
