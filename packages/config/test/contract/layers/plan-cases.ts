@@ -353,8 +353,8 @@ const titleItem = (more: Partial<ChangeItem> = {}, take: 'tenant' | 'template' =
 const visit = type(T.visit, 'visit', 'Visit');
 const visitDay = field(F.visitDay, 'day', T.visit, 'Day', 10);
 const withVisits = plus(u, visit, visitDay);
-const adopted = (of: ConfigObject): ConfigObject =>
-  ({ ...of, rev: 1, base: base(UNIT, of.rev) }) as ConfigObject;
+const adopted = (of: ConfigObject, from = UNIT): ConfigObject =>
+  ({ ...of, rev: 1, base: base(from, of.rev) }) as ConfigObject;
 
 /** The layer of units as the pack `lending`, and as `music`, words it. */
 const wordsOf = (one: string, many: string): ConfigDoc =>
@@ -482,6 +482,26 @@ export const planCases: readonly LayerCase<PlanLayers>[] = [
       issues: [issue('pins.work', 'requires')],
     },
     { issues: [] },
+  ),
+  plans(
+    'a module that lacks two others: each is in requires, by key, and the module has one issue',
+    {
+      layers: [start(), unit()],
+      next: [start(), unit(), work(1, workDoc(), { unit: 2, buying: 1 })],
+      targets: [add(work())],
+    },
+    {
+      from: null,
+      to: pinOf(work()),
+      added: [refOf(work())],
+      items: WORK_ADDED,
+      requires: [
+        { module: 'work', needs: 'buying', version: 1 },
+        { module: 'work', needs: 'unit', version: 2 },
+      ],
+      issues: [issue('pins.work', 'requires')],
+    },
+    { issues: [issue('pins.work', 'requires'), issue('pins.work', 'requires')] },
   ),
   {
     title: 'plan: the message of a broken requires names both modules',
@@ -711,6 +731,26 @@ export const planCases: readonly LayerCase<PlanLayers>[] = [
       ],
       doc: tenant(adopted(visit), ownField(T.visit)),
     },
+  ),
+  plans(
+    'what is adopted while two layers are upgraded names the layer it came from, not the first target',
+    {
+      layers: [start(), unit(1, withVisits), work()],
+      doc: tenant(ownField(T.visit)),
+      next: [start(), unit(2), work(2, raise(w, F.workTitle, { name: text('Subject') }))],
+      targets: [upgrade(work(2)), upgrade(unit(2))],
+    },
+    {
+      from: pinOf(work()),
+      to: pinOf(work(2)),
+      items: [
+        item(visit, 'kept', { reason: 'extended', fromRev: 1 }),
+        item(visitDay, 'kept', { reason: 'extended', fromRev: 1 }),
+        changed(at(w, F.workTitle)),
+      ],
+      doc: tenant(adopted(visit), adopted(visitDay), ownField(T.visit)),
+    },
+    { doc: tenant(adopted(visit, WORK), adopted(visitDay, WORK), ownField(T.visit)) },
   ),
   // ---------- packs ----------
   plans(

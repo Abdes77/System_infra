@@ -134,6 +134,13 @@ export const pinsCases: readonly LayerCase<PinsAfter>[] = [
     [start(), unit(), lending(), music()],
     [start(), unit(), music(), lending()],
   ),
+  gives(
+    'packs added in one call stand in the order of the targets, the last one active',
+    [start(), unit(), music()],
+    [add(stage()), add(lending())],
+    [start(), unit(), music(), stage(), lending()],
+    [start(), unit(), music(), lending(), stage()],
+  ),
   givesInAnyOrder(
     'a pack that is added beside an activate lies below the one activated',
     [start(), unit(), lending()],

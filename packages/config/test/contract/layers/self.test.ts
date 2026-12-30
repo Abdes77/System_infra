@@ -31,10 +31,13 @@ function thrownBy(call: () => void): unknown {
 
 function failsWhenWrong<I>(name: string, least: number, cases: readonly LayerCase<I>[]): void {
   describe(name, () => {
-    it.each(cases)('fails when wrong: $title', (c) => {
-      expect(thrownBy(() => c.run(c.wrong))).toBeInstanceOf(chai.AssertionError);
-      if (c.right) c.run(c.right);
-    });
+    // Not `it.each`: its `$title` cuts a long title off.
+    for (const c of cases) {
+      it(`fails when wrong: ${c.title}`, () => {
+        expect(thrownBy(() => c.run(c.wrong))).toBeInstanceOf(chai.AssertionError);
+        if (c.right) c.run(c.right);
+      });
+    }
     it(`has at least ${least} cases, each with a title of its own`, () => {
       expect(cases.length).toBeGreaterThanOrEqual(least);
       expect(new Set(cases.map((c) => c.title)).size).toBe(cases.length);
