@@ -17850,3 +17850,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TIP10S06: KIP10 counts as wrong every code of an answer that is not the picture's, also behind the right one. What a camera would let count from the 40 pictures without a code stands in the detail, as the brief says, not in `wrong`; the scene goes on until the frame after attempt 23, so that a bar code seen there first is still looked at twice.
 - TIP10S06: when the reader is in the start of the client, both builds of KIP10 hold it and their difference says nothing (tried: 3 bytes for about 22,600). `startBytes` is then the size of the file that holds it, as an upper limit, and the detail names the file.
 - TIP10S06 (review): a QR code that does not name its letters is also no reading when it holds the `l’é` of `l’école` in windows-1252 (a letter, 0x92, an accented letter, then ASCII): the rule above did not see it, since `é` is beyond ASCII too, and it came out as `l帝cole`. Known limit: in real Shift-JIS a kanji that begins with 0x92 and stands alone right behind a Latin letter (`A低`) is refused too.
+
+## TIP10S08: acceptance and documents of the code reader (30 December 2026)
+
+- TIP10S08: the limits of a picture in bytes and pixels (20 MB, 64 million pixels, 16,384 per side, scaled to 1,280) are chosen, not measured, like the limits in seconds of the lines above.
+- TIP10S08: "the start of the app", to which the reader may add 0 bytes, is the client's entry with everything it imports statically, as K6 counts it (`tools/bundle/report.mjs`), its JavaScript and CSS; the texts of `en.json` are counted on their own and are not part of it (KIP10).
+- TIP10S08: the track adds no acceptance suite and no time limit to `tools/accept/suites.json`, because the core budget is full; its tests run inside `verify` and `test:e2e`.
+- TIP10S08: the brief says a GS1 code gives no separator at its end. That holds for a Code 128 only; a QR code and a Data Matrix printed with a separator at the end keep it (tried with the package on drawn pictures). The documents say what the code does; the reader was not changed.

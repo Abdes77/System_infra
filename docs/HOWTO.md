@@ -4203,6 +4203,45 @@ of modules on a record's page"). Adding one changes no page.
    `holdingsOn`); never add up an absent member as zero (it is hidden, so the sum is unknown); never use the stand-in
    outside tests.
 
+
+## Read a code with the camera
+
+(Track TIP10; `docs/ARCHITECTURE.md`, "The code reader (track TIP10)".) No setting is needed: `apps/client` already
+sends `camera=(self)`.
+
+1. **Import it lazily, by name**, since there is no default export, and never from the index of `@erp/ui`
+   (`pnpm bundle:report` fails when it is in the start):
+
+   ```tsx
+   const CodeReader = lazy(async () => ({ default: (await import('@erp/ui/code-reader')).CodeReader }));
+   ```
+
+2. **Give it its props**, inside a `Suspense`:
+
+   ```tsx
+   <CodeReader
+     label={t('serialNumber')}              // from your catalog
+     onCode={(text, format) => find(text)}  // format: 'qr', ..., or 'typed'
+     formats={['code_128', 'qr']}           // optional; default all seven (SUPPORTED_FORMATS)
+     continuous                             // optional; default false
+   />
+   ```
+
+   Without `continuous` the first code closes the camera. With it the dialog stays open and each new code reaches
+   `onCode`; a code that stays in view counts once, and the 60 s of the camera start anew at each code.
+3. **What to do with the text:** it is foreign. Look it up through a procedure. Never put it into an address, HTML or a
+   log. It can hold characters that nobody sees or that turn the direction of a line: your screen must show it safely.
+4. **GS1 codes:** the fields come with U+001D between them, without the `]C1` of a Code 128 and without a leading
+   U+001D. A separator printed at the very end of a Code 128 is left out; a QR code or a Data Matrix keeps it. So split
+   at U+001D and drop an empty last field. What the browser's own reader gives for GS1 codes is not known. A typed or
+   scanned text is handed on as it arrived, apart from white space at its ends.
+5. **A hand scanner must be set to end with Enter, not Tab**: Tab only leaves the field and no code is given. It may
+   send U+001D as Ctrl+], which the field takes as U+001D (not tried with a real scanner).
+6. **A browser test:** `const camera = await pretendCamera(page, codePicture('SN-0001', 'code_128'))` of
+   `e2e/camera.ts`, before `page.goto`; more in `e2e/README.md`, "A camera".
+7. **A frame in the client** that shows foreign content needs `sandbox` without `allow-same-origin`, or it has our origin
+   and may use the camera.
+
 ## Keep pnpm verify under its limit: second pass (track TVSP2)
 
 - **The limit** of a whole `pnpm verify` is 1,000 s and is never raised; this track aimed for 850 s to leave room. On this kind of machine neither holds since December 2026 (over 90 minutes for about 145,000 tests; `docs/KPI_LOG.md`, "Track TVSP2"). What decides whether a change may land is GitHub's run: `static`, eight shards `tests (<n>)` and `verify`. Here, run the phases one at a time and the test files you touched.

@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 94,
-      "shellKb": 348.26
+      "navP95Ms": 89.6,
+      "shellKb": 350.03
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
-    "pass": true,
-    "detail": "navigation p95 94 ms (visited 91.1 ms over 60, hovered 94 ms over 20, 10 pages); shell 348.26 kB gzip (production build)"
+    "pass": false,
+    "detail": "navigation p95 89.6 ms (visited 80.5 ms over 60, hovered 89.6 ms over 20, 10 pages); shell 350.03 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -667,7 +667,7 @@
     "value": 98.3,
     "target": "pictures read at least 95 %; read wrongly at most 0; bytes added to the start exactly 0",
     "pass": true,
-    "detail": "pictures read 98.3 %; read wrongly 0; bytes added to the start 0; 59 of 60; without a target: one camera frame reads 50 of 60, the 40 pictures standing still give 0 codes, stylesheet 0 bytes, texts 488 bytes gzip"
+    "detail": "pictures read 98.3 %; read wrongly 0; bytes added to the start 0; 59 of 60; without a target: one camera frame reads 50 of 60, the 40 pictures standing still give 0 codes, stylesheet 0 bytes, texts 506 bytes gzip"
   },
   "TIP1-KIP1": {
     "value": 0,

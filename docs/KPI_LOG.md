@@ -3336,3 +3336,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TIP1S14 | TIP1-KIP2 | places with an industry word that no exception names 0 | target met; 3226 files, 19 exceptions |
 | 2026-12-30 | TIP1-closing | TIP1-KIP1 | broken packs accepted of 200 0; good packs refused 0; refused with another answer than expected 0 | target met; 40 from attempts, 80 from vehicles, 55 from boats, 25 from services; 3 good packs |
 | 2026-12-30 | TIP1-closing | TIP1-KIP2 | places with an industry word that no exception names 0 | target met; 3341 files, 19 exceptions |
+| 2026-12-30 | TIP10S08 | TIP10-KIP10 | pictures read 98.3 %; read wrongly 0; bytes added to the start 0 | target met; 59 of 60; without a target: one camera frame reads 50 of 60, the 40 pictures standing still give 0 codes, stylesheet 0 bytes, texts 506 bytes gzip |
+| 2026-12-30 | TIP10S08 | K6 | navigation p95 89.6 ms; shell 350.03 kB gzip | target missed; visited p95 80.5 ms, hovered p95 89.6 ms; browser test e2e/perf/navigation.spec.ts |
