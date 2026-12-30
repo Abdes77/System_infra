@@ -254,7 +254,7 @@ describe('templates', () => {
     ).toEqual(['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost']);
   });
 
-  it('crm navigation: Today, dashboard, Sales with Deals (board, list), companies, contacts, quotes, tasks, notes, admin-only Settings', () => {
+  it('crm navigation: Today, dashboard, Sales with Deals (board, list), companies, contacts, quotes, calendar, tasks, notes, admin-only Settings', () => {
     const t = readTemplate(folders.find((f) => f.endsWith('/crm')) as string);
     const doc = parseConfigDoc(t.doc);
     const items = doc.objects.filter((o) => o.kind === 'nav_item');
@@ -279,7 +279,7 @@ describe('templates', () => {
       'Today',
       'Dashboard',
       'Inbox',
-      { Sales: [{ Deals: ['Board', 'List'] }, 'Companies', 'Contacts', 'Quotes'] },
+      { Sales: [{ Deals: ['Board', 'List'] }, 'Companies', 'Contacts', 'Quotes', 'Calendar'] },
       'Tasks',
       'Meetings',
       'Notes',
@@ -297,6 +297,19 @@ describe('templates', () => {
       order: 40,
       parentId: sales?.id,
       pageId: list?.id,
+      roles: body(sales as { body: unknown }).roles,
+    });
+    // Calendar: the same, of the page that goes with the calendar's key.
+    const month = doc.objects.find((o) => o.kind === 'page' && o.key === 'calendar');
+    expect(month?.body).toMatchObject({
+      feature: 'calendar.view',
+      roles: body(sales as { body: unknown }).roles,
+    });
+    expect(items.find((o) => o.key === 'nav_calendar')?.body).toEqual({
+      label: { en: 'Calendar' },
+      order: 50,
+      parentId: sales?.id,
+      pageId: month?.id,
       roles: body(sales as { body: unknown }).roles,
     });
     const nested = items.filter((o) => (o.body as { parentId?: string }).parentId);

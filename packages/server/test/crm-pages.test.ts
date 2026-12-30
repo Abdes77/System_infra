@@ -1,27 +1,36 @@
 // The pages of the CRM template around a logged call, meeting or e-mail (step TUI09S13, QU09.13,
-// QU09.14, QU09.19) and around a quote (step TUI09S14, QU09.15 to QU09.17), as `config.resolved`
-// gives them to admin, sales and viewer, with the keys of acme's timeline and print templates and
-// without them: what each page holds, that every action finds its page and its parameters, that
-// `interaction_new` shows one form for each origin, what a new interaction, quote and line start
-// with, that no `cancelled` action and no `create` action of a list reads a payload it never gets,
-// and that a page of a quote stays whole for a role that does not see its money.
+// QU09.14, QU09.19) and around a quote (step TUI09S14, QU09.15 to QU09.17), and the calendar of tasks
+// and meetings (step TUI09S15, QU09.18), as `config.resolved` gives them to admin, sales and viewer,
+// with the keys of acme's timeline, print templates and calendar and without them: what each page
+// holds, that every action finds its page and its parameters, that `interaction_new` shows one form
+// for each origin, what a new interaction, quote and line start with, that no `cancelled` action and
+// no `create` action of a list reads a payload it never gets, that a page of a quote stays whole for
+// a role that does not see its money, and that the calendar opens the entry it was asked for and is
+// absent, with its place in the menu, without its key.
 import { join } from 'node:path';
 import {
   type Action,
   type BlockNode,
   type ConfigDoc,
   type ConfigObject,
+  effectiveConfig,
   nodesOf,
   type PageBody,
   parseConfigDoc,
   type ResolvedConfig,
   type ResolvedPage,
   resolveConfig,
+  toSchemaView,
 } from '@erp/config';
 import { evaluate, type Scope } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
 import { describe, expect, it } from 'vitest';
 import { readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
+import { sourceQuery, visibleSources } from '../../blocks/src/blocks/calendar/query.ts';
+import {
+  type CalendarSettings,
+  calendarSettings,
+} from '../../blocks/src/blocks/calendar/settings.ts';
 import { copiedValues, startingValues } from '../../blocks/src/blocks/form/copy.ts';
 import { resolveDefaults } from '../../blocks/src/blocks/form/model.ts';
 import { type FormSettings, formSettings } from '../../blocks/src/blocks/form/settings.ts';
@@ -32,6 +41,9 @@ import {
 } from '../../blocks/src/blocks/timeline/settings.ts';
 import { createRegistry } from '../../blocks/src/registry.ts';
 import { registerStandardBlocks } from '../../blocks/src/standard.ts';
+import { resolveOperand } from '../../runtime/src/actions.ts';
+import { coerceParam } from '../../runtime/src/render/location.ts';
+import { openablePages } from '../../runtime/src/render/reach.ts';
 
 const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
 const doc = parseConfigDoc(crm.doc);
@@ -41,9 +53,10 @@ registerStandardBlocks(registry);
 const ROLES = ['admin', 'sales', 'viewer'] as const;
 type Role = (typeof ROLES)[number];
 const USER = '018f3c00-0000-7000-8000-00000000e001';
-/** Every workspace has `core`; acme has the keys of the timeline and the print templates too. */
+/** Every workspace has `core`; acme has the keys of the timeline, print templates and calendar too. */
 const WITHOUT = ['core', 'records.pdf'];
-const WITH = [...WITHOUT, 'records.comments', 'records.history', 'print.templates'];
+const CALENDAR = 'calendar.view';
+const WITH = [...WITHOUT, 'records.comments', 'records.history', 'print.templates', CALENDAR];
 const KEYS = [
   { name: 'with the keys', features: WITH },
   { name: 'without the keys', features: WITHOUT },
@@ -186,6 +199,7 @@ describe('the actions', () => {
   it.each(CASES)('$role $name: each finds its page and its parameters', ({ role, features }) => {
     const config = configOf(role, features);
     let seen = 0;
+    const absent: string[] = [];
     for (const page of config.pages) {
       for (const node of nodesOf(page.root)) {
         for (const [event, action] of Object.entries(node.on ?? {})) {
@@ -195,7 +209,10 @@ describe('the actions', () => {
           seen += 1;
           const at = `${page.key} ${node.type}.${event}`;
           const target = config.pages.find((p) => p.id === action.pageId);
-          expect(target, at).toBeDefined();
+          if (!target) {
+            absent.push(`${at} ${doc.objects.find((o) => o.id === action.pageId)?.key}`);
+            continue;
+          }
           const given = Object.keys(action.params ?? {});
           const names = target?.params.map((p) => p.name) ?? [];
           for (const name of given) expect(names, at).toContain(name);
@@ -212,6 +229,8 @@ describe('the actions', () => {
       }
     }
     expect(seen).toBeGreaterThan(40);
+    // Only the calendar goes with its key, and only the form nobody is led to without it names it.
+    expect(absent).toEqual(features === WITH ? [] : ['interaction_new form.cancelled calendar']);
   });
 
   it('no `cancelled` and no `create` of a list reads a member of a payload', () => {
@@ -297,6 +316,7 @@ describe('the form of a new interaction', () => {
             pageId: pageId('interaction_detail'),
             params: { item: { field: 'id' } },
           },
+          cancelled: { do: 'openPage', pageId: pageId('calendar') },
         });
         continue;
       }
@@ -438,7 +458,7 @@ describe('the pages of a quote', () => {
     expect(typesOf('quote_line_detail')).toEqual(['detail']);
   });
 
-  it.each(CASES)('$role $name: the menu has the quotes in Sales after the contacts', (c) => {
+  it.each(CASES)('$role $name: the menu has quotes, then the calendar, in Sales', (c) => {
     const { navigation } = configOf(c.role, c.features);
     const sales = navigation.find((n) => n.key === 'nav_sales');
     expect(sales?.children.map((n) => n.key)).toEqual([
@@ -446,8 +466,11 @@ describe('the pages of a quote', () => {
       'nav_companies',
       'nav_contacts',
       'nav_quotes',
+      ...(c.features === WITH ? ['nav_calendar'] : []),
     ]);
-    expect(sales?.children.at(-1)).toMatchObject({ pageId: pageId('quote_list') });
+    expect(sales?.children.find((n) => n.key === 'nav_quotes')).toMatchObject({
+      pageId: pageId('quote_list'),
+    });
   });
 
   it.each(ROLES)('%s: the lists, their columns, order and buttons', (role) => {
@@ -728,6 +751,192 @@ describe('the pages of a quote', () => {
       ['quote_line_detail', 'detail'],
     ] as const) {
       expect(new Set(fieldsOf(nodeOf(config, key, type))), key).toEqual(new Set(others));
+    }
+  });
+});
+
+describe('the calendar of tasks and meetings', () => {
+  const TASK = typeId('task');
+  const ID = '018f3c00-0000-7000-8000-00000000e301';
+  const calendarOf = (config: ResolvedConfig): BlockNode => pageOf(config, 'calendar').root;
+  const typeOf = (config: ResolvedConfig, id: string) => {
+    const type = config.recordTypes.find((t) => t.id === id);
+    if (!type) throw new Error(`no type ${id}`);
+    return type;
+  };
+  /** The page an action opens and its parameters, as the page reads them from the address. */
+  function opened(config: ResolvedConfig, action: Action | undefined, payload = {}) {
+    if (action?.do !== 'openDrawer' && action?.do !== 'openPage') throw new Error('opens no page');
+    const page = config.pages.find((p) => p.id === action.pageId);
+    if (!page) throw new Error('its page is absent');
+    const given = Object.entries(action.params ?? {}).map(([name, operand]) => {
+      const type = page.params.find((p) => p.name === name)?.type;
+      if (!type) throw new Error(`${page.key} has no parameter ${name}`);
+      const value = resolveOperand(operand, payload, scopeOf());
+      return [name, coerceParam(type, value === null ? null : String(value))] as const;
+    });
+    return { page, params: Object.fromEntries(given) as Record<string, string | null> };
+  }
+
+  it.each(CASES)('$role $name: the page and its place in the menu', ({ role, features }) => {
+    const config = configOf(role, features);
+    const on = features === WITH;
+    const links = JSON.stringify(config.navigation);
+    expect(config.pages.some((p) => p.key === 'calendar')).toBe(on);
+    expect(links.includes(pageId('calendar'))).toBe(on);
+    expect(links.includes('nav_calendar')).toBe(on);
+    // Without the page nothing leads to an entry of it, so the drawer does not open either.
+    const open = openablePages(config);
+    expect(open.has(pageId('calendar'))).toBe(on);
+    expect(open.has(pageId('calendar_entry'))).toBe(on);
+    if (!on) return;
+    const [item] = config.navigation
+      .flatMap((n) => n.children)
+      .filter((n) => n.key === 'nav_calendar');
+    expect(item).toMatchObject({ label: { en: 'Calendar' }, pageId: pageId('calendar') });
+    expect(drawn(calendarOf(config), features, scopeOf()).map((n) => n.type)).toEqual(['calendar']);
+  });
+
+  it.each(ROLES)('%s: a month of tasks by due date and of meetings from start to end', (role) => {
+    const config = configOf(role, WITH);
+    const settings: CalendarSettings = calendarSettings.parse(calendarOf(config).settings);
+    expect(settings).toMatchObject({ view: 'month', weekStart: 'locale', allowMove: true });
+    const sources = visibleSources(settings, config.recordTypes);
+    expect(
+      sources.map((s) => [s.type.key, s.kind, s.source.startFieldId, s.end?.key, s.title?.key]),
+    ).toEqual([
+      ['task', 'date', field('task', 'due'), undefined, 'title'],
+      ['interaction', 'dateTime', field('interaction', 'happened_at'), 'ends_at', 'subject'],
+    ]);
+    // Coloured by none.
+    expect(sources.map((s) => s.color)).toEqual([undefined, undefined]);
+    // Every task counts; of the interactions only the meetings, also by the query the block sends.
+    expect(settings.sources[0]).not.toHaveProperty('filter');
+    const meetings = sources[1];
+    if (!meetings) throw new Error('no meetings');
+    const bounds = { start: '2027-01-01T00:00:00.000Z', end: '2027-02-01T00:00:00.000Z' };
+    const { filter } = sourceQuery(meetings, bounds, scopeOf());
+    const layers = [{ templateId: crm.id, version: 1, doc }];
+    const stack = { layers, doc: { schemaVersion: doc.schemaVersion, objects: [] } };
+    const { types } = toSchemaView(effectiveConfig(stack));
+    const stored = types.find((t) => t.id === INTERACTION);
+    if (!stored) throw new Error('no type interaction');
+    const shows = (kind: string | null, at = '2027-01-15T09:00:00.000Z') => {
+      const values = { [field('interaction', 'kind')]: kind, [meetings.source.startFieldId]: at };
+      const row = { id: ID, typeId: INTERACTION, version: 1, values } as unknown as RecordRow;
+      return filter ? evaluate(filter, { type: stored, row }, scopeOf()) : true;
+    };
+    expect([shows('meeting'), shows('call'), shows('email'), shows(null)]).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+    expect(shows('meeting', '2027-02-15T09:00:00.000Z')).toBe(false);
+  });
+
+  it.each(ROLES)('%s: a press on an entry opens the detail of its type, and no other', (role) => {
+    const config = configOf(role, WITH);
+    const open = calendarOf(config).on?.open;
+    expect(open).toEqual({
+      do: 'openDrawer',
+      pageId: pageId('calendar_entry'),
+      params: { item: { field: 'id' }, type: { field: 'typeId' } },
+    });
+    for (const [type, key, like, form] of [
+      [TASK, 'task', 'task_detail', 'task_form'],
+      [INTERACTION, 'interaction', 'interaction_detail', 'interaction_form'],
+    ] as const) {
+      const { page, params } = opened(config, open, { id: ID, typeId: type });
+      expect(page.key).toBe('calendar_entry');
+      expect(params).toEqual({ item: ID, type });
+      const nodes = drawn(page.root, WITH, scopeOf(params));
+      expect(
+        nodes.map((n) => n.type),
+        key,
+      ).toEqual(['text', 'detail']);
+      // The entry reads as the record does elsewhere, and goes to the same form.
+      const { root } = pageOf(config, like);
+      expect(nodes[1]?.settings, key).toEqual(root.settings);
+      expect(nodes[1]?.settings, key).toMatchObject({
+        typeId: type,
+        recordId: { var: 'page.item' },
+      });
+      expect(nodes[1]?.on, key).toEqual({
+        edit: { do: 'openDrawer', pageId: pageId(form), params: { item: { field: 'id' } } },
+      });
+      const deletes = JSON.stringify(nodes[1]?.settings).includes('"showDelete":true');
+      expect(deletes, key).toBe(key === 'interaction');
+    }
+    // An address with another type, or none, draws no record.
+    for (const type of [typeId('deal'), '', null]) {
+      const page = pageOf(config, 'calendar_entry');
+      const types = drawn(page.root, WITH, scopeOf({ item: ID, type })).map((n) => n.type);
+      expect(types, String(type)).toEqual(['text']);
+    }
+  });
+
+  it('an empty day opens the form of a meeting on that day, whose Cancel leads back', () => {
+    const config = configOf('sales', WITH);
+    const { create } = calendarOf(config).on ?? {};
+    expect(create).toEqual({
+      do: 'openDrawer',
+      pageId: pageId('interaction_new'),
+      params: { date: { field: 'start' }, kind: { value: 'meeting' } },
+    });
+    // The payload of the block: the day, and the instant of its midnight in the browser's zone.
+    const start = '2027-01-14T23:00:00.000Z';
+    const { page, params } = opened(config, create, { date: '2027-01-15', start });
+    expect(page.key).toBe('interaction_new');
+    const [form, ...others] = drawn(page.root, WITH, scopeOf(params)).filter(
+      (n) => n.type === 'form',
+    );
+    expect(others).toEqual([]);
+    const settings = formSettings.parse(form?.settings);
+    const type = typeOf(config, INTERACTION);
+    expect(resolveDefaults(settings.defaults, type, scopeOf(params))).toEqual({
+      [field('interaction', 'kind')]: 'meeting',
+      [field('interaction', 'happened_at')]: start,
+    });
+    expect(opened(config, form?.on?.cancelled).page.key).toBe('calendar');
+    expect(opened(config, form?.on?.saved, { id: ID })).toMatchObject({
+      page: { key: 'interaction_detail' },
+      params: { item: ID },
+    });
+  });
+
+  it('without the calendar no page leads to a new interaction without a record', () => {
+    /** The actions of the pages that open which lead to the form without naming a record. */
+    const bareWays = (role: Role, features: readonly string[]) => {
+      const config = configOf(role, features);
+      const open = openablePages(config);
+      const bare: string[] = [];
+      let ways = 0;
+      for (const page of config.pages.filter((p) => open.has(p.id))) {
+        for (const node of nodesOf(page.root)) {
+          for (const [event, action] of Object.entries(node.on ?? {})) {
+            if (!('pageId' in action) || action.pageId !== pageId('interaction_new')) continue;
+            ways += 1;
+            const params = ('params' in action ? action.params : undefined) ?? {};
+            // The record is the page's own, a parameter every action that opens the page gives.
+            const named = ['deal', 'contact', 'company'].some((name) => {
+              const operand = params[name];
+              if (!operand || !('var' in operand)) return false;
+              return page.params.some((p) => p.required && operand.var === `page.${p.name}`);
+            });
+            if (!named) bare.push(`${page.key} ${node.type}.${event}`);
+          }
+        }
+      }
+      return { ways, bare };
+    };
+    for (const role of ROLES) {
+      for (const features of [WITHOUT, WITH.filter((key) => key !== CALENDAR)]) {
+        const { ways, bare } = bareWays(role, features);
+        expect(bare, role).toEqual([]);
+        expect(ways, role).toBeGreaterThan(2);
+      }
+      expect(bareWays(role, WITH).bare, role).toEqual(['calendar calendar.create']);
     }
   });
 });

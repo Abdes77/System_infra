@@ -3,8 +3,8 @@
 // a field of its own on `deal` and its own change to the dashboard page, is offered the new
 // version through the staff API. Its change list holds exactly the additions, the three roles and the
 // eight pages that change with interactions and quotes (TUI09S13: three details with the timeline,
-// five edit forms whose Cancel names its record; TUI09S14: the deal's tab "Quotes"), with no issue,
-// conflict or choice; after `upgrades.apply` the pages are those of the folder, and the tenant's
+// five edit forms whose Cancel names its record; TUI09S14: the deal's tab "Quotes"; TUI09S15 adds the
+// calendar and its entry), with no issue, conflict or choice; after `upgrades.apply` the pages are those of the folder, and the tenant's
 // users get the three record types with their fields, the role rules on them (each role's answers on
 // the new types are its answers on `deal`; `viewer` does not see quote money) and the quote print
 // template, and the tenant's own field and page change are kept. The template is the test's own,
@@ -50,7 +50,10 @@ const QUOTE_PAGES = ['301c', '301d', '301e', '301f', '3020', '3021', '3022'].map
   (end) => `${P}00000000${end}`,
 );
 const NAV_QUOTES = `${P}00000000400c`;
-const NEW_PAGES = [...INTERACTION_PAGES, ...QUOTE_PAGES];
+/** The calendar and the drawer of an entry of it (TUI09S15), and its entry in the menu. */
+const CALENDAR_PAGES = [`${P}000000003023`, `${P}000000003024`];
+const NAV_CALENDAR = `${P}00000000400d`;
+const NEW_PAGES = [...INTERACTION_PAGES, ...QUOTE_PAGES, ...CALENDAR_PAGES];
 /** The pages that show the timeline since then, and the forms whose Cancel read an empty payload. */
 const DETAILS = ['company_detail', 'contact_detail', 'deal_detail'];
 const FORMS = ['company_form', 'contact_form', 'deal_form', 'note_form', 'task_form'];
@@ -62,7 +65,7 @@ const MONEY = {
   [QUOTE]: [`${P}000000011609`],
   [QUOTE_LINE]: [`${P}000000011706`, `${P}000000011708`],
 } as Record<string, string[]>;
-const FEATURES = ['core', 'print.templates'];
+const FEATURES = ['core', 'print.templates', 'calendar.view'];
 const provisioner = { userId: null, staffId: null, requestId: 'crm-upgrade-test' };
 const tenantUser = { userId: newId(), staffId: null, requestId: 'crm-upgrade-test' };
 
@@ -72,6 +75,7 @@ const isNew = (o: ConfigObject): boolean =>
   NEW_TYPES.includes(typeIdOf(o) ?? '') ||
   o.id === QUOTE_PRINT ||
   o.id === NAV_QUOTES ||
+  o.id === NAV_CALENDAR ||
   NEW_PAGES.includes(o.id);
 
 /** The ids of a page's blocks; the store does not keep the order of its slots. */
@@ -221,7 +225,7 @@ afterAll(async () => {
 describe('a tenant on the CRM version before quotes moves to the new one', () => {
   it('"before" is a sound earlier version of the CRM template', () => {
     expect(removedIds).toEqual(
-      expect.arrayContaining([...NEW_TYPES, QUOTE_PRINT, NAV_QUOTES, ...NEW_PAGES]),
+      expect.arrayContaining([...NEW_TYPES, QUOTE_PRINT, NAV_QUOTES, NAV_CALENDAR, ...NEW_PAGES]),
     );
     expect(before.objects.length).toBe(after.objects.length - removedIds.length);
     // No object, rule or reference of "before" names a removed id.
@@ -301,13 +305,12 @@ describe('a tenant on the CRM version before quotes moves to the new one', () =>
         if (name === 'admin') expect(got, o.key).toEqual(want);
         else expect(got && idsOf(got), o.key).toEqual(idsOf(want));
       }
-      // The menu has the quotes, last in Sales.
+      // The menu has the quotes and the calendar, last in Sales.
       const sales = config.navigation.find((n) => n.key === 'nav_sales');
-      expect(sales?.children.at(-1), name).toMatchObject({
-        id: NAV_QUOTES,
-        label: { en: 'Quotes' },
-        pageId: QUOTE_PAGES[0],
-      });
+      expect(sales?.children.slice(-2), name).toMatchObject([
+        { id: NAV_QUOTES, label: { en: 'Quotes' }, pageId: QUOTE_PAGES[0] },
+        { id: NAV_CALENDAR, label: { en: 'Calendar' }, pageId: CALENDAR_PAGES[0] },
+      ]);
       for (const typeId of NEW_TYPES) {
         const type = typeOf(typeId);
         expect(type, `${name} ${typeId}`).toBeTruthy();
