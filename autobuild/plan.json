@@ -1,0 +1,1073 @@
+{
+  "version": 1,
+  "project": "erp-final-tup1",
+  "branch": "claude/final-build-tup1",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro95qnMcr5mbrPkFTDby",
+  "requirements": {
+    "Q47.101": "The lists: PERSONAL_LISTS, a closed table of the lists inside the settings of blocks, and a test over the standard registry",
+    "Q47.102": "Laying together: applyPersonalNav and applyPersonalPage by the three rules, in one pass, never throwing; an empty layout returns the input object itself",
+    "Q47.103": "What a layout can add: only the user's own pages to the menu and own fields of the block's record type to list columns and detail fields, never past a block's largest number",
+    "Q47.104": "Cutting: reconcileLayout drops what is not in the present app of the user and hidden marks of what must stay, on the server before the answer",
+    "Q47.105": "Changing: applyPersonalOps gives the new layout or an issue; the same operations twice give the same layout",
+    "Q47.106": "What must stay: the tenant's keepVisible with everything that holds it, a required form field without a default, the last visible tab, column and field",
+    "Q47.107": "The table tenant.personal_layouts (migration 4710) with its limits, in every list a tenant table enters",
+    "Q47.108": "The procedures personal.layout.change, undo and reset, for the signed-in user alone",
+    "Q47.109": "The admin's reset personal.admin.reset, which never tells whether there was an arrangement",
+    "Q47.110": "In force: the part layout is loaded and forgotten; the runtime draws menu, page, drawer and modal by it, everything else keeps the configuration of the role; other browsers of the user follow",
+    "Q47.111": "Fields in sections: one order and one hidden list for a block, each section sorts its own fields"
+  },
+  "kpis": [
+    {
+      "id": "KUP1",
+      "name": "Never wider",
+      "target": "10,000 generated apps, roles and layers: 0 members in the result that were not in the app of the role or the own things of the user; every block of the result passes its own settings schema; 0 exceptions, hostile layouts included",
+      "how": "pnpm test packages/config/test/personal-never-widens.test.ts",
+      "step": "TUP1S04"
+    },
+    {
+      "id": "KUP9",
+      "name": "Follows the admin",
+      "target": "5,000 generated pairs before and after a change: every new thing visible, nothing hidden back on screen, the relative order of the user kept; with sections added, removed and emptied by a role",
+      "how": "pnpm test packages/config/test/personal-follows.test.ts",
+      "step": "TUP1S04"
+    },
+    {
+      "id": "KUP4",
+      "name": "Cost, second half",
+      "target": "largest layer: config.resolved at most 15 ms more at p95; the shell at most 2 kB gzip more; K3, K5, K6 at their gates",
+      "how": "node tools/kpi/personal.mjs --only KUP4 --gate; pnpm bundle:report; pnpm kpi:k3, k5, k6 --gate",
+      "step": "TUP1S08"
+    },
+    {
+      "id": "KUP5",
+      "name": "Drawing",
+      "target": "2,000 blocks and the menu at most 10 ms p95",
+      "how": "node tools/kpi/personal.mjs --only KUP5 --gate",
+      "step": "TUP1S08"
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation",
+      "target": "pass, with the table and the procedures of this track",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TUP1S10"
+    },
+    {
+      "id": "K2",
+      "name": "Permissions",
+      "target": "pass, with the cases of this track",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TUP1S10"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The rules: lists, laying together, changing, and their generated proofs"
+    },
+    {
+      "id": "M2",
+      "title": "The table, the part and the procedures"
+    },
+    {
+      "id": "M3",
+      "title": "Drawing it, the whole path and its cost"
+    },
+    {
+      "id": "M4",
+      "title": "Independent review, hardening and acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TUP1S01",
+      "title": "The lists of blocks",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One closed table over written settings schemas, in one package, with fixed cases and a test over the whole registry that names every gap, so the cheaper model is enough. Shares the whole run that closes TUP1S04.",
+      "depends_on": [],
+      "covers": [
+        "Q47.101"
+      ],
+      "checks": [
+        "node autobuild/steps/tup1-checks.mjs lines TUP1S01 'Rule 14:' 'Interfaces kept:'",
+        "node autobuild/steps/tup1-checks.mjs surface TUP1S01",
+        "node autobuild/steps/tup1-checks.mjs reviewed TUP1S01",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/config/test/personal-lists.test.ts 'lists=9'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/blocks/test/personal-lists.test.ts 'registry=4'",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "packages/jobs/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "autobuild/UI_DEFERRED.md",
+        "docs/HUMAN_TODO.md",
+        "apps",
+        "packages/blocks/src",
+        "packages/builder",
+        "packages/db",
+        "packages/runtime",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/i18n",
+        "tools",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP1S02",
+      "title": "Laying together",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The rules of the merge: a mistake here shows a user the wrong app without an error. Shares the whole run that closes TUP1S04.",
+      "depends_on": [
+        "TUP1S01"
+      ],
+      "covers": [
+        "Q47.102",
+        "Q47.103",
+        "Q47.111"
+      ],
+      "checks": [
+        "node autobuild/steps/tup1-checks.mjs lines TUP1S02 'Rule 14:' 'Interfaces kept:'",
+        "node autobuild/steps/tup1-checks.mjs surface TUP1S02",
+        "node autobuild/steps/tup1-checks.mjs reviewed TUP1S02",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/config/test/personal-apply.test.ts 'nav=8' 'page=8' 'own=8' 'sections=8' 'hostile=6'",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "packages/jobs/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "autobuild/UI_DEFERRED.md",
+        "docs/HUMAN_TODO.md",
+        "apps",
+        "packages/builder",
+        "packages/db",
+        "packages/runtime",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/i18n",
+        "tools",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "packages/blocks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP1S03",
+      "title": "Changing, cutting and what must stay",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides what a request may write and what can never be hidden (attacks 1, 2 and 7). Shares the whole run that closes TUP1S04.",
+      "depends_on": [
+        "TUP1S02"
+      ],
+      "covers": [
+        "Q47.104",
+        "Q47.105",
+        "Q47.106"
+      ],
+      "checks": [
+        "node autobuild/steps/tup1-checks.mjs lines TUP1S03 'Rule 14:' 'Interfaces kept:'",
+        "node autobuild/steps/tup1-checks.mjs surface TUP1S03",
+        "node autobuild/steps/tup1-checks.mjs reviewed TUP1S03",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/config/test/personal-ops.test.ts 'ops=12' 'issues=8' 'stay=10' 'cut=6'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/config/test/personal-apply.test.ts",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "packages/jobs/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "autobuild/UI_DEFERRED.md",
+        "docs/HUMAN_TODO.md",
+        "apps",
+        "packages/builder",
+        "packages/db",
+        "packages/runtime",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/i18n",
+        "tools",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "packages/blocks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP1S04",
+      "title": "Generated proofs: never wider, follows the admin",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "KUP1 and KUP9 judge steps 1 to 3 by an oracle of their own. It closes the first group: after its review and before its gate the track session starts the one whole run for TUP1S01 to TUP1S04 (tup1-checks.mjs verify TUP1S04), which are pure functions of packages/config and one test of packages/blocks.",
+      "depends_on": [
+        "TUP1S03"
+      ],
+      "covers": [
+        "Q47.102",
+        "Q47.103",
+        "Q47.104",
+        "Q47.105",
+        "Q47.106",
+        "Q47.111"
+      ],
+      "checks": [
+        "node autobuild/steps/tup1-checks.mjs lines TUP1S04 'Rule 14:' 'Interfaces kept:' 'Seeds:' 'Oracle:'",
+        "node autobuild/steps/tup1-checks.mjs surface TUP1S04",
+        "node autobuild/steps/tup1-checks.mjs reviewed TUP1S04",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/config/test/personal-never-widens.test.ts 'never wider=6'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/config/test/personal-follows.test.ts 'follows=5'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/config/test/personal-lists.test.ts packages/config/test/personal-apply.test.ts packages/config/test/personal-ops.test.ts packages/blocks/test/personal-lists.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs whole TUP1S04",
+          "timeout_s": 10800
+        }
+      ],
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "packages/jobs/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "autobuild/UI_DEFERRED.md",
+        "docs/HUMAN_TODO.md",
+        "apps",
+        "packages/builder",
+        "packages/db",
+        "packages/runtime",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/i18n",
+        "tools",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "packages/blocks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP1S05",
+      "title": "The table, the part, and the mark of the leaver taken off",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new tenant table and a change of markPersonal, whose lock order every part depends on; with the finding TUP5-F6. Shares the whole run that closes TUP1S06.",
+      "depends_on": [
+        "TUP1S04"
+      ],
+      "covers": [
+        "Q47.107",
+        "Q47.110"
+      ],
+      "checks": [
+        "node autobuild/steps/tup1-checks.mjs lines TUP1S05 'Rule 14:' 'Interfaces kept:' 'Red before:' 'Lists entered:'",
+        "node autobuild/steps/tup1-checks.mjs surface TUP1S05",
+        "node autobuild/steps/tup1-checks.mjs reviewed TUP1S05",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/db/test/personal-layouts-table.test.ts 'table=6'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/server/test/personal/layout-part.test.ts 'load=6' 'store=9' 'forget=4' 'limits=4'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/db/test/personal-users-table.test.ts 'back=2'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/server/test/personal/sweep.test.ts 'back=1'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/db/test/tenant-tables.test.ts packages/db/test/contract packages/server/test/isolation/client-role.test.ts packages/server/test/isolation/tables.test.ts packages/server/test/personal/load.test.ts packages/server/test/personal/forget.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server-admin/test/restore/record-version.test.ts packages/server-admin/test/restore/swap.test.ts packages/server-admin/test/export-delete tools/checks/test/personal-tables.test.ts",
+          "timeout_s": 1200
+        }
+      ],
+      "protect": [
+        "packages/server/test/isolation/tables.test.ts",
+        "packages/server/test/isolation/whole.ts",
+        "packages/server/test/isolation/platform-api.test.ts",
+        "tools/checks/lib.mjs",
+        "tools/checks/frozen.mjs",
+        "tools/checks/run.mjs",
+        "tools/checks/e2e-gate.mjs",
+        "tools/kpi/lib.mjs",
+        "tools/kpi/jobs.mjs",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "e2e",
+        "templates",
+        ".github",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        "packages/db/online",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "packages/jobs/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "autobuild/UI_DEFERRED.md",
+        "docs/HUMAN_TODO.md",
+        "apps",
+        "packages/blocks",
+        "packages/builder",
+        "packages/runtime",
+        "packages/api-contract",
+        "packages/i18n",
+        "packages/server/src/procedures",
+        "packages/server/src/personal/makers.ts",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/parts.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/src/personal/sweep.ts",
+        "packages/config",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP1S06",
+      "title": "The procedures, and the admin's reset",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Whose rows a request may write (attacks 1, 5, 7, 13, 16). It closes the second group: after its review and before its gate the track session starts the one whole run for TUP1S05 and TUP1S06 (tup1-checks.mjs verify TUP1S06).",
+      "depends_on": [
+        "TUP1S05"
+      ],
+      "covers": [
+        "Q47.108",
+        "Q47.109"
+      ],
+      "checks": [
+        "node autobuild/steps/tup1-checks.mjs lines TUP1S06 'Rule 14:' 'Interfaces kept:' 'Attack rows:'",
+        "node autobuild/steps/tup1-checks.mjs surface TUP1S06",
+        "node autobuild/steps/tup1-checks.mjs reviewed TUP1S06",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/server/test/personal/layout.test.ts 'change=8' 'undo=5' 'reset=4' 'attack=7' 'race=2'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/server/test/personal/admin-reset.test.ts 'admin reset=7'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server/test/personal/matrix.test.ts packages/server/test/personal/audit-quiet.test.ts packages/server/test/personal/makers.test.ts packages/server/test/personal/layout-part.test.ts packages/api-contract",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts packages/server/test/assistant/rules.test.ts packages/server/test/assistant/texts.test.ts packages/i18n/test/i18n.test.ts tools/checks/test/personal-tables.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs whole TUP1S06",
+          "timeout_s": 10800
+        }
+      ],
+      "protect": [
+        "packages/server/test/isolation/tables.test.ts",
+        "packages/server/test/isolation/whole.ts",
+        "packages/server/test/isolation/platform-api.test.ts",
+        "tools/checks/lib.mjs",
+        "tools/checks/frozen.mjs",
+        "tools/checks/run.mjs",
+        "tools/checks/e2e-gate.mjs",
+        "tools/kpi/lib.mjs",
+        "tools/kpi/jobs.mjs",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "e2e",
+        "templates",
+        ".github",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "packages/jobs/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "autobuild/UI_DEFERRED.md",
+        "docs/HUMAN_TODO.md",
+        "apps",
+        "packages/blocks",
+        "packages/builder",
+        "packages/runtime",
+        "packages/config",
+        "packages/db",
+        "packages/server-admin",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/parts.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP1S07",
+      "title": "Drawing it: menu, page, drawer, modal, and the other browser",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first change a user sees, in the shell of every user; what decides access must not see the layer. A whole run of its own: after its review and before its gate the track session starts it (tup1-checks.mjs verify TUP1S07).",
+      "depends_on": [
+        "TUP1S06"
+      ],
+      "covers": [
+        "Q47.110"
+      ],
+      "checks": [
+        "node autobuild/steps/tup1-checks.mjs lines TUP1S07 'Rule 14:' 'Interfaces kept:' 'Shell before:' 'Shell after:' 'Readers of config:'",
+        "node autobuild/steps/tup1-checks.mjs surface TUP1S07",
+        "node autobuild/steps/tup1-checks.mjs reviewed TUP1S07",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/tup1-checks.mjs shell TUP1S07",
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/runtime/test/personal/personal.test.tsx 'root=5' 'drawn=6' 'unchanged=6'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases apps/client/test/personal-layout.test.tsx 'client=6'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/server/test/personal/layout-feed.test.ts 'feed=3'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/render packages/runtime/test/nav packages/runtime/test/print apps/client/test/shell-personal.test.tsx apps/client/test/another-user.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs whole TUP1S07",
+          "timeout_s": 10800
+        }
+      ],
+      "protect": [
+        "packages/server/test/isolation/tables.test.ts",
+        "packages/server/test/isolation/whole.ts",
+        "packages/server/test/isolation/platform-api.test.ts",
+        "e2e",
+        "templates",
+        ".github",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "packages/jobs/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "autobuild/UI_DEFERRED.md",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/api-contract",
+        "packages/server/src",
+        "packages/server-admin",
+        "packages/i18n",
+        "tools",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP1S08",
+      "title": "The whole path, and what it costs",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Tests and two measures after written patterns; no product code. Its review and the numbers catch a mistake, and the whole run of TUP1S10 answers for it.",
+      "depends_on": [
+        "TUP1S07"
+      ],
+      "covers": [
+        "Q47.108",
+        "Q47.110"
+      ],
+      "checks": [
+        "node autobuild/steps/tup1-checks.mjs lines TUP1S08 'Rule 14:' 'Interfaces kept:' 'Readings:'",
+        "node autobuild/steps/tup1-checks.mjs surface TUP1S08",
+        "node autobuild/steps/tup1-checks.mjs reviewed TUP1S08",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/server/test/personal/layout-path.test.ts 'path=6'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test tools/kpi/test/personal.test.ts tools/kpi/test/personal-measures.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/kpi/personal.mjs --only KUP4,KUP5 --gate",
+          "timeout_s": 1200
+        },
+        "node autobuild/steps/tup1-checks.mjs readings KUP4 KUP5"
+      ],
+      "protect": [
+        "packages/server/test/isolation/tables.test.ts",
+        "packages/server/test/isolation/whole.ts",
+        "packages/server/test/isolation/platform-api.test.ts",
+        "tools/kpi/lib.mjs",
+        "tools/kpi/jobs.mjs",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "e2e",
+        "templates",
+        ".github",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "packages/jobs/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "autobuild/UI_DEFERRED.md",
+        "docs/HUMAN_TODO.md",
+        "apps",
+        "packages/blocks",
+        "packages/builder",
+        "packages/config/src",
+        "packages/db",
+        "packages/api-contract",
+        "packages/server/src",
+        "packages/server-admin",
+        "packages/runtime/src",
+        "packages/i18n",
+        "tools/checks",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP1S09",
+      "title": "The independent review of the whole track, and hardening",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The review that section 12 of docs/REQUIREMENTS.md asks before a change of permissions ships, by an agent that has not seen the work, over the whole range of the track; a step of its own, before acceptance. The track session sends the chain session a message before it starts. Its repairs are reviewed by another agent; the whole run of TUP1S10 answers for it.",
+      "depends_on": [
+        "TUP1S08"
+      ],
+      "covers": [
+        "Q47.103",
+        "Q47.104",
+        "Q47.105",
+        "Q47.106",
+        "Q47.108",
+        "Q47.109",
+        "Q47.110"
+      ],
+      "checks": [
+        "node autobuild/steps/tup1-checks.mjs lines TUP1S09 'Findings:' 'Existing case:' 'Callers:' 'Range read:' 'For the chain session:'",
+        "node autobuild/steps/tup1-checks.mjs reviewed --control TUP1S01 TUP1S02 TUP1S03 TUP1S04 TUP1S05 TUP1S06 TUP1S07 TUP1S08",
+        "node autobuild/steps/tup1-checks.mjs surface track",
+        "node autobuild/steps/tup1-checks.mjs surface TUP1S09",
+        "node autobuild/steps/tup1-checks.mjs owed",
+        "node autobuild/steps/tup1-checks.mjs reviewed TUP1S09",
+        "node tools/checks/frozen.mjs --reviewed",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/server/test/personal/layout-attacks.test.ts 'attack 2=2' 'attack 4=2' 'attack 5=2' 'attack 7=2'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/config/test/personal-lists.test.ts packages/config/test/personal-apply.test.ts packages/config/test/personal-ops.test.ts packages/config/test/personal-never-widens.test.ts packages/config/test/personal-follows.test.ts packages/blocks/test/personal-lists.test.ts packages/runtime/test/personal apps/client/test/personal-layout.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/personal packages/db/test/personal-layouts-table.test.ts packages/db/test/personal-users-table.test.ts packages/db/test/tenant-tables.test.ts packages/server-admin/test/restore/record-version.test.ts tools/checks/test/personal-tables.test.ts",
+          "timeout_s": 1200
+        }
+      ],
+      "protect": [
+        "packages/server/test/isolation/tables.test.ts",
+        "packages/server/test/isolation/whole.ts",
+        "packages/server/test/isolation/platform-api.test.ts",
+        "tools/checks/lib.mjs",
+        "tools/checks/frozen.mjs",
+        "tools/checks/run.mjs",
+        "tools/checks/e2e-gate.mjs",
+        "tools/kpi/lib.mjs",
+        "tools/kpi/jobs.mjs",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "e2e",
+        "templates",
+        ".github",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        "packages/db/online",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "packages/jobs/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "autobuild/UI_DEFERRED.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP1S10",
+      "title": "Acceptance and the documents",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Documents after a written list, then the full set of measures, which judge by themselves. After its review and before its gate the track session starts the full set once (tup1-checks.mjs verify TUP1S10); it answers for the whole track, TUP1S08 and TUP1S09 included.",
+      "depends_on": [
+        "TUP1S09"
+      ],
+      "covers": [
+        "Q47.101",
+        "Q47.102",
+        "Q47.103",
+        "Q47.104",
+        "Q47.105",
+        "Q47.106",
+        "Q47.107",
+        "Q47.108",
+        "Q47.109",
+        "Q47.110",
+        "Q47.111"
+      ],
+      "checks": [
+        "node autobuild/steps/tup1-checks.mjs lines TUP1S10 'Rule 14:' 'Documents:' 'Requirements:' 'Not from the spec:'",
+        "node autobuild/steps/tup1-checks.mjs docs",
+        "node autobuild/steps/tup1-checks.mjs owed",
+        "node autobuild/steps/tup1-checks.mjs surface TUP1S10",
+        "node autobuild/steps/tup1-checks.mjs surface track",
+        "node autobuild/steps/tup1-checks.mjs reviewed --control TUP1S01 TUP1S02 TUP1S03 TUP1S04 TUP1S05 TUP1S06 TUP1S07 TUP1S08 TUP1S09",
+        "node autobuild/steps/tup1-checks.mjs reviewed TUP1S10",
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/e2e-gate.mjs --reviewed",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs whole TUP1S10",
+          "timeout_s": 10800
+        },
+        {
+          "cmd": "pnpm test packages/config/test/personal-never-widens.test.ts packages/config/test/personal-follows.test.ts",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/tup1-checks.mjs readings TUP1S10 K1 K2 K3 K5 K6 KUP4 KUP5"
+      ],
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "packages/jobs/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "apps",
+        "packages/blocks",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/runtime",
+        "packages/api-contract",
+        "packages/server-admin",
+        "packages/server",
+        "tools"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    }
+  ]
+}
