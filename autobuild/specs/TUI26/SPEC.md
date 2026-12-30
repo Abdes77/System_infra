@@ -265,6 +265,8 @@ that does not pay, not about one that left. So:
 had been asked for on the last of them (the one that ended last). Asked for: `cancel_at_period_end` or `cancel_at` was set while it still ran. Stripe's pages do not settle whether the event of the end
 still carries the two (report of S02a's review), and each save writes over ours, so `auth_subscription_save` notes it at the moment the row turns to
 `canceled`, in `platform.billing_end_checks.end_asked`; the two columns of the row stay what Stripe says. Rows that ended before have only the two columns.
+Ruled on 30 December: only who CANCELLED loses the website on the last paid day. So while a subscription that Stripe gave up (`unpaid`, `paused`, or `canceled` from one of these)
+is the one that was over last and nobody asked for its end, `cancelled` is false, also where an older one ended because it was cancelled and `ended_at` is not null by it. Asked for the end of that one too: true.
 It says nothing about access. Known limit: an end staff make at once at Stripe while a debt is open carries neither mark; there `keep` holds until staff close the workspace or stop the site.
 Who reads it: TWS1's gate, only where the stage is `shut` and the choice `keep`: `cancelled` true is off, reason `closed`. Whichever track lands second adds that question with a test.
 
@@ -278,6 +280,9 @@ and what holds it for that money takes the closing back as the other holds do (D
 **D15. Stripe gave up (`unpaid`, `paused`) and we never heard of the debt.** The row turns from a current status to `unpaid` or `paused`, no debt clock runs, and an older
 subscription had ended: the old day would shut the workspace in that moment, told by nobody. It is open for 14 days by the hold of D6, whoever writes the row: the sweep (S02a's review)
 and an event alike, so it stands in `auth_subscription_save`. A debt clock that starts later decides as always.
+The same 14 days where there is no older subscription and the one given up turns `canceled`, nobody asked for that end and no debt clock ever ran for it: the first we hear of the debt is the end (ruled on 30 December: who does not pay
+gets the same 14 days as every other customer with a debt, however late we hear of it). Once per debt: counted from the moment we first hear of it, here `unpaid`, `paused` or the end, whichever comes first; a repeat, a late event or a second end
+never starts them anew; only a subscription that was paid again and is given up again is a new debt. A debt we knew of keeps its first day. An end that the customer or staff asked for gets none of them. A payment within them opens all as before.
 
 ## What the spec had wrong
 
@@ -333,10 +338,10 @@ and an event alike, so it stands in `auth_subscription_save`. A debt clock that 
 
 ## Size
 
-Twelve steps. S02c, added on 30 December: D13 and D15 in the database. S01a the rule in the database, S01b the sweep and the notices in the database, S02a what Stripe says (events, asking), S02b what
+Fourteen steps. Added on 30 December: S02c (D13 and D15 in the database), S02d (the two rulings on them), S04c (D14, advertising money). S01a the rule in the database, S01b the sweep and the notices in the database, S02a what Stripe says (events, asking), S02b what
 the customer is told, S03 what the customer presses. S04a the ninety days and staff's procedures, S05 the customer's pages, S06 staff's page,
 S04b the deletion's line (after the pages, so that nothing waits for it), S07 the two walks with the repairs they ask for, S08 KPIs, documents
-and the release list. Each has a review of its own. Four whole runs, all on GitHub: S01a, S01b | S02a, S02c, S02b, S03 | S04a, S05, S06, S04b |
+and the release list. Each has a review of its own. Four whole runs, all on GitHub: S01a, S01b | S02a, S02c, S02b, S02d, S03 | S04a, S05, S06, S04c, S04b |
 S07, S08, the last one after the closing merge of main (`autobuild/handoff/TUI26/WHOLE_RUNS.md`).
 
 ## For the owner
