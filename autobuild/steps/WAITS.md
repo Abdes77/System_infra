@@ -1,7 +1,7 @@
 # T16C: what each step waits for
 
 Read on 29 December 2026 at `73076e7491` (this branch, with `main` `4117a99956` merged: all of T15D, and of T15I the steps T15IS01a and T15IS05b, which this branch had before).
-Done: T16CS01a, T16CS02a, T16CS04a, T16CS04b, T16CS05, T16CS05b, T16CS06a.
+Done: see `node autobuild/ab.mjs status`.
 
 **Now, in plan order: T16CS02b, 03, 17, 06b, 15, 01b, 07a, 07b, 08, 09, 10, 11, 12, 13.** They wait only for one another (`depends_on`). T16CS02b starts from `autobuild/wip/T16CS02b.patch`; its brief says how.
 
@@ -33,6 +33,13 @@ Need A16-54-1 (stock held for a work order): part 54 (TWRK4S04) adds `registerSt
 
 No builder and no reviewer runs a full `pnpm verify` or waits for one. When a builder's work is ready, the orchestrator runs **one** on a commit of exactly that content (on a rebuilt `erp_test`, one run at a time, not across midnight UTC) and writes the
 line `Verify: exit <n>` into `autobuild/reports/<id>.md` before `gate`: each step's checks ask for `Verify: exit 0` there. A reviewer who changed product code makes one more run needed. T16CS22 changes documents only and quotes the line of T16CS21.
+
+## Open for the orchestrator
+
+- `tools/test/count-baseline.json`: after a green full verify write the entries of our files anew (five names no longer exist, the cases of T16CS02b are missing; `autobuild/reports/T16Cmerge5.review.md`), and `taken` with the true time: the
+  merge of 30 December has 03:00 UTC there, a value typed by hand that is later than its commit.
+- An open step is saved as a patch in `autobuild/wip/<id>-open.patch` ("WIP, not reviewed") while its verify runs; the patch goes with the gate.
+- `main` 79c123d8e2 is merged (merge 5, reviewed).
 
 ## Which spec step became which plan step
 
