@@ -40,3 +40,38 @@ kpi posts (99). Not run: `pnpm verify`, the slow suites.
 ## After the review (the keeper)
 
 Both points are repaired as asked: the case "settles the events" has 60 jobs and is red again without the `if (drained)` guard (60 events, 40 open); the endless job has a second case that goes on inside its queue. Both endless cases end what they started.
+
+## Second review (e81cabcd8e and a435dd6f8b)
+
+Verdict: e81cabcd8e approved. a435dd6f8b: repair first (one small finding).
+
+1. **Should, before merging. `packages/server/test/support/client-address.ts:22-30`: two runs of C-1 still meet.**
+   C-1 draws about 144 addresses a run and now takes them as one block out of 16,256, so two runs within the
+   ten-minute window (several chains use one database) overlap often. Worked out from a hand-made model of the
+   file's order of draws, not measured: about 1.6 % of such pairs meet a count that turns a case red, against
+   about 0.9 % when it drew from the whole /16. The meetings with F-03 (about 0.5 % by the same model) are
+   gone, so this moves the fault more than it ends it. The comments (`client-address.ts:19-20`, C-1 lines 4-5) say that it cannot happen.
+   Repair: a much larger space per part, for example 100.64.0.0/10 split in four (a million addresses each:
+   about 0.03 %), and comments that say "unlikely" for two runs.
+2. **Minor. `packages/jobs/test/delivery.test.ts`:** the 60-job case and the endless in-queue case take about
+   1.5 s each, with no time limit of their own; the last case of the file has 30 s. The same would suit them.
+3. **Note.** `tools/kpi/billing-worker.ts:146` still draws from all of 198.18.0.0/16, the parts of F-03 and C-1
+   included: one address a run, no code asked with it, so harmless. Branches without this commit draw from
+   the whole range too until they have it.
+
+Checked:
+- No case proves less: the changes only replace where addresses come from. The addresses are now neighbours,
+  which makes "another client has a count of its own" slightly stricter.
+- Different files do not meet: F-03, C-1 and the rest have separate quarters. Files in `others` can meet each
+  other, but none asserts a limit per client address there (signup-code and trial-cardless assert limits per
+  email address, which is unique).
+- Others in these ranges: `server-admin/test/security/F-03-staff-rate-limit.test.ts` asserts a limit on random
+  198.18 addresses, but counts in `staff.verification`, which no other file shares; only two of its own runs
+  can meet, rarely. `network/support.ts` and `signup/region.test.ts` use 198.19, apart from all of these.
+  `signin-code-order` (198.18.77.77) has a fake database.
+- Run, each alone, all pass: delivery (13), C-1 (46), F-03 (7), signup-code (16), trial-cardless (6).
+- Frozen contract files changed: none.
+
+## After the second reading (the keeper)
+
+Repaired as asked: about a million addresses for each part (100.64.0.0/10 in four), the comments say what is true, and the two cases of delivery.test.ts have the 30 s of the last one.

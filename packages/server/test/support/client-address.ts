@@ -1,30 +1,32 @@
 // Client addresses for tests that meet the limits per address. The counts are kept in the database
 // for ten minutes and every test file shares them, so two files must never use the same address: one
-// would find the other's count. 198.18.0.0/16 is split by its third number, one part per user.
-// (198.19.0.0/16 belongs to `../network/support.ts`.)
+// would find the other's count. 100.64.0.0/10 is split into four parts by its second number.
+// (198.18.0.0/15 is where a test writes an address by hand, and `../network/support.ts` its ranges.)
 import { randomInt } from 'node:crypto';
 
-/** Which quarter of 198.18.0.0/16 (64 of its third numbers) belongs to whom. */
+/** The first of the 16 second numbers of 100.64.0.0/10 that belong to a part. */
 const PARTS = {
   /** security/F-03-rate-limit.test.ts */
-  'F-03': 0,
-  /** Any number written out in a test (198.18.77.77), one address each. */
-  fixed: 64,
+  'F-03': 64,
   /** security/C-1-client-address.test.ts */
-  'C-1': 128,
+  'C-1': 80,
   /** Every other file: a few addresses each, none used up to a limit. */
-  others: 192,
+  others: 96,
 } as const;
 
+/** The addresses of one part: about a million. */
+const SIZE = 16 * 256 * 254;
+
 /**
- * Gives fresh addresses of one part, never one twice: counted up from a random place, so that a run
- * soon after another does not meet its counts either.
+ * Gives addresses of one part, never one twice in a run: counted up from a random place. Two runs of
+ * the same file on one database within ten minutes meet only if they start within a few hundred
+ * addresses of each other, which is a matter of some hundredths of a per cent.
  */
-export function clientAddresses(part: Exclude<keyof typeof PARTS, 'fixed'>): () => string {
-  const size = 64 * 254;
-  let next = randomInt(size);
+export function clientAddresses(part: keyof typeof PARTS): () => string {
+  let next = randomInt(SIZE);
   return () => {
-    const place = next++ % size;
-    return `198.18.${PARTS[part] + Math.floor(place / 254)}.${(place % 254) + 1}`;
+    const place = next++ % SIZE;
+    const net = Math.floor(place / 254);
+    return `100.${PARTS[part] + Math.floor(net / 256)}.${net % 256}.${(place % 254) + 1}`;
   };
 }

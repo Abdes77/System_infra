@@ -286,32 +286,36 @@ describe('delivery through the job queue', () => {
   it.each([
     ['with an event it writes', false],
     ['inside its queue', true],
-  ])('gives up on a job that queues itself for ever, %s', async (_, inQueue) => {
-    let runs = 0;
-    let stop = false;
-    const job = defineJob({
-      name: `deliverytest.${unique()}`,
-      queue: 'interactive',
-      feature: 'core',
-      async handler() {
-        runs++;
-        if (stop) return undefined;
-        if (inQueue) return { again: { afterSeconds: 0, loop: true } };
-        await write(a, topic, {});
-        return undefined;
-      },
-    });
-    const topic = `deliverytest.${unique()}.forever`;
-    onEvent(topic, job);
-    await write(a, topic, {});
-    await expect(runJobsUntilIdle({ tenantIds: [a.tenantId], maxPasses: 6 })).rejects.toThrow(
-      'still busy after 6 passes',
-    );
-    expect(runs).toBeGreaterThan(1);
-    // Told to stop, it leaves nothing for the next case.
-    stop = true;
-    await runJobsUntilIdle({ tenantIds: [a.tenantId] });
-  });
+  ])(
+    'gives up on a job that queues itself for ever, %s',
+    async (_, inQueue) => {
+      let runs = 0;
+      let stop = false;
+      const job = defineJob({
+        name: `deliverytest.${unique()}`,
+        queue: 'interactive',
+        feature: 'core',
+        async handler() {
+          runs++;
+          if (stop) return undefined;
+          if (inQueue) return { again: { afterSeconds: 0, loop: true } };
+          await write(a, topic, {});
+          return undefined;
+        },
+      });
+      const topic = `deliverytest.${unique()}.forever`;
+      onEvent(topic, job);
+      await write(a, topic, {});
+      await expect(runJobsUntilIdle({ tenantIds: [a.tenantId], maxPasses: 6 })).rejects.toThrow(
+        'still busy after 6 passes',
+      );
+      expect(runs).toBeGreaterThan(1);
+      // Told to stop, it leaves nothing for the next case.
+      stop = true;
+      await runJobsUntilIdle({ tenantIds: [a.tenantId] });
+    },
+    30_000,
+  );
 
   it('gives each of two tenants that commit the same topic a job with its own tenant and event', async () => {
     const topic = `deliverytest.${unique()}.shared`;
@@ -409,7 +413,7 @@ describe('delivery through the job queue', () => {
       ]),
     );
     expect(pointers).toEqual([]);
-  });
+  }, 30_000);
 
   it('records a job that throws on every attempt as one failure, with attempts 10 on its event', async () => {
     let runs = 0;
