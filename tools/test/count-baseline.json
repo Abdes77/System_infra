@@ -36728,7 +36728,7 @@
    }
   },
   "packages/ads-wire-google/test/media.test.ts": {
-   "tests": 24,
+   "tests": 25,
    "skipped": 0,
    "names": {
     "uploadImage > changes, and has fixtures of each sort": [
@@ -36824,6 +36824,10 @@
      0
     ],
     "uploadImage > is unknown when the answer has a link": [
+     1,
+     0
+    ],
+    "uploadImage > the count finds a build that goes byte by byte, or again over what it has": [
      1,
      0
     ]
@@ -589470,6 +589474,6 @@
    }
   }
  },
- "tests": 146850,
+ "tests": 146851,
  "skipped": 86
 }
