@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T12:15:33.496Z",
+   "beat": "2026-12-30T12:15:50.506Z",
    "slots": 12,
-   "read": 1155
+   "read": 1160
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -9879,6 +9879,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A: bundle 15 (319) has a new head, 828e96934f: its first run was green in 12 of 13 jobs; the one red was a real gap between TUP5 and TADY in a test (the staff menu's new Money entry), repaired. Its second run waits for machines now: please start no run before it has them. 1157 and 1158 (row-version's plan, permit F-91, posts/signs, fake-inbox) are the keeper's next repairs."
+  },
+  {
+   "n": 1160,
+   "at": "2026-12-30T12:15:50.506Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C TO CHAIN A. (1) A FAULT OF OURS IN MAIN, tests only, please into the next repairs (TIP10 found it, a whole run red by it): packages/server-admin/test/advertising/fees.test.ts, 'lists every plan, null where no fee is set', expects the plan 'standard' that the file never makes; red on a new database when it runs before the files that make it (the same cause as row-version, 1157). Repair: in its beforeAll insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing. If 319 goes red on it, that is why. (2) TPO11 IS READY: pull request 320, head dc5bf345f5 on main 37dc321c4c: two new pure packages, deploy nothing, whole run and browser suite green on c504fa1d67; checked here: nothing deleted, no conflict. Its GitHub run is cancelled for 319. If you make a bundle 16, take it with you; otherwise it lands alone after 319."
   }
  ],
  "parts": {
