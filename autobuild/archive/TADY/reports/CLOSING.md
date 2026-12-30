@@ -20,6 +20,10 @@
 | K6 | p95 81.9 ms; first load 348.3 kB | 150 ms; 350 kB | the same |
 | KAD16 | 0 minor units, 1,000 tenants | 0 | with the tool's addresses, before the repair of `sync.ts` |
 | KAD15 | 0 of 10,000 tenant months | 0 | 8d21270143, after the repair |
+| K1 on the joined tree | 0 leaks in 4,896 cases | 0 | c17328eaf4 (main 5656e4d24a joined) |
+| KAD15 on the joined tree | 0 of 10,000 tenant months | 0 | the same |
+| KAD16 on the joined tree | 0 minor units, 1,000 tenants | 0 | the same |
+| First load on the joined tree | 340.61 kB | 350 kB | the same |
 
 `tools/test/count.mjs --compare` on 5eb2ef88f8 exited 1: ten titles of the baseline were not found. Each was looked
 into on 30 December, on the tree joined with main 5656e4d24a; no test is gone.
@@ -45,9 +49,9 @@ of the packages this track changed. The titles that differ besides those above, 
 - `admin/test/page-data.test.tsx` (d833ff7c86): each case is one test per page now; `admin/test/overview-refusals.test.tsx` (93286a7dd0): one test per reason.
 - `admin/src/views/shell.test.tsx` (2b4931b4fb): "Plans, Billing policies and Design".
 - `api-contract/test/contract.test.ts` (35cf2c83a5): the list goes on with the automation keys.
-- `config/test/fair-use.test.ts` (): twenty-two keys instead of nineteen.
+- `config/test/fair-use.test.ts` (549c63100b): twenty-two keys instead of nineteen.
 - `server-admin/test/coverage.test.ts` (2f232be8ad): "the write side and the automations"; `fleet/permissions.test.ts` (83d2dccbe7): three writes instead of two.
-- `server/test/billing/webhooks.test.ts` (, ): "an invoice that is owed holds the clock from whichever page of the list it is on"; "changes no clock, owed or paid".
+- `server/test/billing/webhooks.test.ts` (2ee65a0e62, 93286a7dd0): "an invoice that is owed holds the clock from whichever page of the list it is on"; "changes no clock, owed or paid".
 - `server/test/isolation/portal.test.ts` (4adce118de): with `portalLinks`; `server/test/portal/quota.test.ts` (2d1c7d6128): links are counted; `server/test/signup/signup-code.test.ts` (7069b52a8b): "the address the nearest proxy wrote".
 
 No new baseline was written (order 1097).
