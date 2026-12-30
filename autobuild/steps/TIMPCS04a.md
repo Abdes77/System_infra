@@ -36,6 +36,9 @@ The person can change each item (add, use an existing one, leave out, rename) an
 - After it `reviseSetup` with `chosen`; a chosen item that comes back with another `choice` or `mapTo` leaves `chosen`. No loop on `stale`. A map without the builder is saved without `order`.
 - **Look** (Q40.523): `{ appName?, logoFileId? } | null`; the file must be of kind `logo` (`readFile`), else `VALIDATION` `unknown_file`. `appName` is cleaned as a label. It is an item of kind `look`: `map` to
   the published theme when there is one (D35), else `create`. `look: null` alone removes it; `propose` keeps it.
+- Found in TIMPCS04 (its two reports): (1) the look counts as one of the 500 items, which the check of the table enforces. A `save` that adds a look to a full set-up lets the last item nobody chose
+  go to `more`, as `propose` does; when every item is chosen, `VALIDATION` with path `look` and `too_many`. One test each. (2) `withoutLostOptions` of `intake/setup.ts` stands before every
+  `reviseSetup`, so in `save` too: a test maps to a field with options, takes the right away and saves.
 - Country, currency and zone go through `intake.projects.update`, which exists: one test shows it, nothing is built.
 - One commit, `change(actor, 'setup.save', 'project', id)`, the project row locked before the set-up row, a new `revision`; ids and numbers in audit and event, never a label.
 

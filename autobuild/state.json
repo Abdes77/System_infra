@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-29T22:05:53Z",
+  "runner": "01Mqro96Lnrfpbmp6mnL7drF",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TIMPCS01": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T02:18:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/steps/timpc-checks.mjs"
+      ]
+    },
+    "TIMPCS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T04:23:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/steps/timpc-checks.mjs"
+      ]
+    },
+    "TIMPCS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T06:44:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPCS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T08:25:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPCS04a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPCS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPCS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPCS06a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPCS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPCS07a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPCS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPCS09": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
+  "known": [
+    "TIMPCS01",
+    "TIMPCS02",
+    "TIMPCS03",
+    "TIMPCS04",
+    "TIMPCS04a",
+    "TIMPCS05",
+    "TIMPCS06",
+    "TIMPCS06a",
+    "TIMPCS07",
+    "TIMPCS07a",
+    "TIMPCS08",
+    "TIMPCS09"
+  ],
+  "watchdog": "trig_01GMj2dGKbaWUKkcwg8hSepx",
+  "runner_started_at": "2026-12-29T22:05:56Z",
+  "taken_over_at": "2026-12-30T06:59:02Z"
+}
