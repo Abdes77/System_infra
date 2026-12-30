@@ -22,6 +22,7 @@ import {
   dayOf,
   daysAgo,
   FULL_BUDGET,
+  holdSweep,
   narrowedPlatform,
   noticesOf,
   platformSql,
@@ -78,9 +79,16 @@ beforeAll(async () => {
   ]);
   own = tenants.map((t) => t.tenantId);
   await usePolicy(own);
+}, 120_000);
+
+// Seeded first: the other files that sweep wait only for this one's sweeps.
+let release: (() => Promise<void>) | undefined;
+beforeAll(async () => {
+  release = await holdSweep();
   clock = await sweepClock();
   started = Date.now();
 }, 120_000);
+afterAll(() => release?.());
 
 afterAll(async () => {
   await closeJobsHarness();
