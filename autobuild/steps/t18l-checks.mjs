@@ -266,12 +266,59 @@ function reviewFollows(id) {
   }
 }
 
+/** The jobs of .github/workflows/ci.yml that together are a whole verify and the browser suites. */
+const JOBS = ['static', ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `tests (${n})`), 'verify', ...[1, 2, 3].map((n) => `browser (${n})`), 'second-factor', 'e2e'];
+/** The code tree (as `codeTree`) of a commit. */
+function codeTreeOf(commit) {
+  const index = join(root, `.tmp/t18l-index-of-${process.pid}`);
+  const git = (...a) => {
+    const r = spawnSync('git', a, { cwd: root, env: { ...process.env, GIT_INDEX_FILE: index }, encoding: 'utf8' });
+    if (r.status !== 0) stop(`git ${a[0]} failed: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  try {
+    git('read-tree', commit);
+    git('rm', '-r', '-q', '-f', '--cached', '--ignore-unmatch', '--', 'autobuild', 'docs');
+    return git('write-tree');
+  } finally {
+    rmSync(index, { force: true });
+  }
+}
+/**
+ * GitHub's run in place of a local one (order 1031 of the board). A report names it in the line
+ * `Verify: GitHub, every job green on <commit>`. It counts only when that commit holds exactly the code of
+ * this tree, is on the pushed branch, and the newest run of each job of JOBS on it ended `success`.
+ * Null: no report names one. Otherwise `{ commit }`, or `{ why }`.
+ */
+function onGithub(id, now) {
+  const lines = [`${id}.review.md`, `${id}.md`].flatMap((f) => (read(`autobuild/reports/${f}`) ?? '').split('\n'));
+  const commit = lines.map((l) => /^Verify: GitHub, every job green on ([0-9a-f]{40})$/.exec(l)?.[1]).find(Boolean);
+  if (!commit) return null;
+  const run = (c, ...a) => spawnSync(c, a, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 });
+  const { branch } = JSON.parse(text('autobuild/plan.json'));
+  if (run('git', 'fetch', '-q', 'origin', branch).status !== 0) return { why: `cannot fetch ${branch}` };
+  if (run('git', 'merge-base', '--is-ancestor', commit, 'FETCH_HEAD').status !== 0) return { why: `${commit} is not on the pushed ${branch}` };
+  if (codeTreeOf(commit) !== now) return { why: `${commit} holds other code than this tree` };
+  const repo = /([^/:]+\/[^/]+?)(?:\.git)?\/?$/.exec(run('git', 'remote', 'get-url', 'origin').stdout.trim())?.[1];
+  const r = run('gh', 'api', `repos/${repo}/commits/${commit}/check-runs?per_page=100&filter=latest`);
+  if (r.status !== 0) return { why: `GitHub did not answer for ${commit}: ${r.stderr.slice(0, 200)}` };
+  const jobs = JSON.parse(r.stdout).check_runs.filter((j) => j.app?.slug === 'github-actions');
+  const bad = JOBS.filter((name) => {
+    const mine = jobs.filter((j) => j.name === name);
+    return mine.length === 0 || mine.some((j) => j.status !== 'completed' || j.conclusion !== 'success');
+  });
+  return bad.length ? { why: `not green on ${commit}: ${bad.join(', ')}` } : { commit };
+}
+
 function verified() {
   const { id } = stepArgs();
   runsFolder();
   if (reviewFollows(id)) return console.log('full verify due after the review');
   const now = codeTree();
   const why = [];
+  const hub = onGithub(id, now);
+  if (hub?.commit) return ok(`GitHub's run of this code is green in all ${JOBS.length} jobs (${hub.commit})`);
+  if (hub) why.push(hub.why);
   for (const [name, report] of [
     [id, `autobuild/reports/${id}.md`],
     [`${id}-review`, `autobuild/reports/${id}.review.md`],
