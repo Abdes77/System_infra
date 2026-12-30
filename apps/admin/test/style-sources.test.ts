@@ -28,7 +28,7 @@ describe('the style build of the admin app', async () => {
   const built = await builtStyles();
 
   it('knows the packages the app draws with', () => {
-    expect(drawing).toEqual(['blocks', 'builder', 'runtime', 'ui']);
+    expect(drawing).toEqual(['blocks', 'blocks-staff', 'builder', 'runtime', 'ui']);
   });
 
   it.each(drawing)('has every class of @erp/%s', async (name) => {
