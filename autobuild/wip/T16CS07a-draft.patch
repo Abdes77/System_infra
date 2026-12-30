@@ -116,13 +116,13 @@ index 37fc710ed7..384bf3c39b 100644
  | `signin` (feature `signin.policy`, grant `manageMembers`) | `policySet` (saves the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: it needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again. T12ES09: `policyGet` and `policySet` also carry `ssoRequired` and `breakGlassUserId` (docs/design/part-12.md 2.20, docs/contracts/tenancy.md §6.5; absent in `policySet`: false and null), `policyGet` `available.ssoRequired`, and `policySet` refuses with `VALIDATION` `sso_unavailable` (no `signin.sso`, active connection or verified domain), `unknown_member`, or `no_method` on `policy.breakGlassUserId` (a break-glass member while `sso` is the only method). While it holds, `mustUseSso` (`packages/server/src/auth/signin-policy.ts`) says of whom: the people of the verified domains, the break-glass member excepted. The session hook refuses them any session without `sso` (`sso_required`), a hand-off is refused with `policy`, and `signin_sessions_sso_required` ends their other sessions, after `policySet` and on the events `sso.domain.verify` and `sso.connection.activated` (`applySsoRequired`)) |
  | `signin` (grant `manageMembers`; T12ES05) | `domainAdd`, `domainCheck`, `domainRemove` (the verified email domains of company sign-on and SCIM, `tenant.sso_domains`, docs/design/part-12.md 2.17: `meta.feature` is `core` and the handler answers `NOT_FOUND` unless the tenant holds `signin.sso` or `signin.scim`; a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`; `domainAdd` gives the TXT record `_vanyre-verify.<domain>` to create, else `VALIDATION` `invalid_domain`, `platform_domain`, `tenant_domain`, `too_many_domains` or `duplicate`; `domainCheck` looks the record up and sets `verifiedAt`; the job `sso.domains.recheck` looks again daily and unverifies a domain whose record was not found for 7 days, with an email to the tenant's admins) |
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 97a6940f65..761ce80c34 100644
+index b698b0df88..d03351fffa 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18392,3 +18392,21 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
- - T16CS01b: a change names all its rows by key in one call of `lockSystemRowsByKey`. A second call, or `lockSystemRowByKey` key by key, is out of order whatever the order of the keys: a missing lower key is made after a stored higher one is locked. Part 17, when it posts several moves in one change, has to know this.
- - T16CS01b: two ways to write one key (an id in capitals) are one key: keys are compared in stored form, before the first statement. An `init` list has one entry per key, else it is refused.
- - T16CS01b: `lockSystemRowsByKey` takes up to 2,000 keys (`KEYS_MAX`, for this function alone; before, 1,000 as every other list): a transfer of 1,000 lines touches 2,000 balances and one call has to name them all. 2,000 new balances with every column given are 28,003 bound parameters of the 65,535 a statement may have; a test counts them.
+@@ -18395,3 +18395,21 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - T16CS15 (review): a transfer needs the right on the warehouse it leaves alone, for its draft and for `post` (design 4.6), so a member with `warehouse` can send stock into a warehouse that is not theirs and does not see what arrives there. The rule stays as the design has it; tests pin both directions.
+ - T16CS15 (review): a tenant that gave a role of the template its own rule on a stock type before the upgrade keeps that rule, costs shown among it, and the plan of the upgrade lists it as a choice (`both`). It is the tenant's own earlier decision, nobody sees more than before, and staff can take the template's rule there.
+ - T16CS06b: (review) a line planned at cost 0 because a cost of its balance is not told keeps the refusal of its own negative unit cost (`out_of_range`) when the caller sees that cost: posting refuses it, and the answer tells only what they see.
 +- CONTRACT 2026-12-30 | file: `docs/contracts/permissions.md` | sha256: fb0f995b528afb2d4639ffa0c52dc32466915319d222890f391e7c0e5f7e50f0 | clause: permissions.md §6.1, §6.2 | reason: posting a stock move writes entries, balances, lines and the move with the system's writes and asks the caller's rights itself: `packages/server/src/inventory/post.ts` becomes the tenth importer of `@erp/records/system` | review: autobuild/reports/T16CS07a.review.md
 +- CONTRACT 2026-12-30 | file: `packages/permissions/test/contract/system-importers.allow.json` | sha256: 63deeded2885620e0998660aa6f95be4bfff69ba724669067eed04e302678ffa | clause: permissions.md §6.1, §6.2 | reason: posting a stock move writes entries, balances, lines and the move with the system's writes and asks the caller's rights itself: `packages/server/src/inventory/post.ts` becomes the tenth importer of `@erp/records/system` | review: autobuild/reports/T16CS07a.review.md
 +- CONTRACT 2026-12-30 | file: `packages/permissions/test/contract/system-importers.test.ts` | sha256: bfab3785e7e4186c21fba0447880e2c0a59ac705ce6321977e6f8ab4169dec6c | clause: permissions.md §6.1, §6.2 | reason: posting a stock move writes entries, balances, lines and the move with the system's writes and asks the caller's rights itself: `packages/server/src/inventory/post.ts` becomes the tenth importer of `@erp/records/system` | review: autobuild/reports/T16CS07a.review.md
@@ -1503,7 +1503,7 @@ index 0000000000..effa5c5264
 +  return { row, events };
 +}
 diff --git a/packages/server/src/inventory/preview.ts b/packages/server/src/inventory/preview.ts
-index 356032a86a..6edeb8d586 100644
+index 0dcb74e95d..a654af9e53 100644
 --- a/packages/server/src/inventory/preview.ts
 +++ b/packages/server/src/inventory/preview.ts
 @@ -379,7 +379,8 @@ async function draftPreview(call: Call, header: Header, rows: RecordRow[]): Prom
@@ -1634,18 +1634,10 @@ index 4b22f66793..1518a505dc 100644
      const holdsGrant = vi.fn(async () => true);
      const { runtime } = contexts.admin;
 diff --git a/packages/server/test/crm-template.test.ts b/packages/server/test/crm-template.test.ts
-index 49fd41cd10..661930b31a 100644
+index c557ddc2a4..b79f8db8a7 100644
 --- a/packages/server/test/crm-template.test.ts
 +++ b/packages/server/test/crm-template.test.ts
-@@ -18,6 +18,7 @@ import {
-   toSchemaView,
- } from '@erp/config';
- import { ForbiddenError, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
-+import { newId } from '@erp/db/id';
- import { createTestTenant, purgeTenant } from '@erp/db/testing';
- import {
-   buildAccessPolicy,
-@@ -37,6 +38,7 @@ import {
+@@ -38,6 +38,7 @@ import {
    ValidationError,
    type Values,
  } from '@erp/records';
@@ -1653,7 +1645,7 @@ index 49fd41cd10..661930b31a 100644
  import { formulaIssues, plansOf } from '@erp/records/formula/server';
  import { typedTableOf } from '@erp/records/model';
  import { systemPolicy } from '@erp/records/system';
-@@ -45,6 +47,8 @@ import { readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
+@@ -46,6 +47,8 @@ import { readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
  import { insertSql, inTenant } from '../../db/test/contract/support.ts';
  import { postMoveOutcome, stockRow } from '../../db/test/documents/stock-support.ts';
  import { DAY, documentWrite, must, newEntity, OK } from '../../db/test/documents/support.ts';
@@ -1662,7 +1654,7 @@ index 49fd41cd10..661930b31a 100644
  
  const P = '0190f200-0000-7000-8000-';
  const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
-@@ -965,10 +969,22 @@ describe('the stock types', () => {
+@@ -966,10 +969,22 @@ describe('the stock types', () => {
        ['stock_move.kind', '"receipt"'],
        ['stock_move.move_date', 'TODAY()'],
      ]);
@@ -1688,7 +1680,7 @@ index 49fd41cd10..661930b31a 100644
    });
  
    describe('a draft move', () => {
-@@ -1010,6 +1026,44 @@ describe('the stock types', () => {
+@@ -1011,6 +1026,44 @@ describe('the stock types', () => {
          issues: [{ path: f('warehouse'), code: 'required' }],
        });
      });

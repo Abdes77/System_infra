@@ -108,10 +108,10 @@ index 0fc9bfab14..247da1d04e 100644
  | `workflows` | `jobs/workflows-trigger.ts` | a record trigger, or an open run that may read the type |
  
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 560b9c5e6d..8b85dddb46 100644
+index 27ff8626f0..faf64d7e27 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18438,3 +18438,14 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -18441,3 +18441,14 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS08: the copy of a line keeps the unit the original was posted with, not the product's of today: the quantity was counted in it. The given value is copied on receipts only, and then without the unit cost, because the posting books the given value; on another kind it books nothing and the creation refuses it. The note of the header is not copied; the reference is the original's number.
  - T16CS08: a count that found nothing changed can be reversed: the new move is posted and numbered, with no entry.
  - T16CS08: the audit row of a reversal is one, at the original: `{ typeId, version, changes, reversalId }`. `reversalId` is an id and no value, so it stays for every reader of the original, as every other member beside `changes` does.
