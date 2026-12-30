@@ -1,4 +1,4 @@
-TWS1 S08b: unfinished, not reviewed. Saved 30 December, 11:40 UTC. Apply on ef19f18a1938: git apply --index autobuild/handoff/TWS1/wip.patch
+TWS1 S08b: unfinished, not reviewed. Saved 30 December, 12:31 UTC. Apply on e0c32bae7220: git apply --index autobuild/handoff/TWS1/wip.patch
 
 # STATUS: BLOCKED
 # 
@@ -286,16 +286,17 @@ index 0000000000..bad66c6440
 +}
 diff --git a/apps/site/server/hosted.ts b/apps/site/server/hosted.ts
 new file mode 100644
-index 0000000000..66988ee50b
+index 0000000000..ea7825c540
 --- /dev/null
 +++ b/apps/site/server/hosted.ts
-@@ -0,0 +1,7 @@
+@@ -0,0 +1,8 @@
 +// The one Node function of the hosting project of the websites: every address of every host
 +// (vercel.json sends `/(.*)` to `/api/index`). `node ../../tools/build/functions.mjs site` bundles
 +// this file into `.vercel/output/functions/api/index.func/index.mjs`, with the browser script and
 +// the fonts in `site/` beside it; the host's Node launcher calls the default export as a
 +// `(req, res)` listener. Loading `index.ts` sets the limits of the database and registers the seams.
-+// Nothing here can stop it: what is missing or does not belong here is said by `/api/health`.
++// Nothing here can stop it: what is missing or does not belong here is said by `/api/health`. An
++// unsafe database role makes every address a 503 (`siteEntry`), for nothing here calls `start`.
 +export { listener as default } from './index.ts';
 diff --git a/apps/site/server/index.ts b/apps/site/server/index.ts
 new file mode 100644
@@ -514,11 +515,89 @@ index 0000000000..f5c17007b3
 +- A new secret in `.env.example` needs a line in `packages/server/src/sites/secrets.json`; `health.test.ts` is red without it.
 +- Hosting: one project for each region; variables `SITES_DOMAIN`, `APP_ENV`, `APP_REGION`, the plain database addresses of `erp_client`, `DATABASE_SECRET_KEYS`, `FILES_S3_*`, `SITES_SIGNING_KEY`. `vercel.json` names `fra1`.
 +- Screens owed: none built, none owed by this step.
+diff --git a/autobuild/reports/TWS1S08b.review.md b/autobuild/reports/TWS1S08b.review.md
+new file mode 100644
+index 0000000000..bb48adff97
+--- /dev/null
++++ b/autobuild/reports/TWS1S08b.review.md
+@@ -0,0 +1,72 @@
++# Review of TWS1S08b "The app apps/site: entry, build, health, local stack"
++
++Reviewed on 30 December 2026, the working tree against ef19f18a19. Three faults found and repaired in code, two of them in the list of foreign secrets. **No full verify covers this code yet**: I ran none, as ordered, and I changed code after the builder's fourth run. The step's status stays as the builder's report says until the verify after the merge of main.
++
++## Found and changed
++
++1. **A hosted function with an unsafe database role went on serving pages** (medium). Interface 2 and tenancy.md 4.3 name that as the one reason to refuse. Only `start()` did, and a hosted function never calls it. The built bundle under `erp_migrator` or `erp_admin` answered `/` and a private link with 200; only `/api/health` was a 503. Now every address is a 503 once the role is found unsafe. The first request of a process starts the check and does not wait for it, **so the first answer of each new process still goes out**: seen on the bundle with owner, admin and superuser, 200 first and 503 afterwards. Once found safe, no visitor's request asks again; while the database is away it is asked at most once a minute. If the chain wants the first answer held back too, each cold start pays for the check. The client and portal functions do not refuse either; I left them alone.
++   Changed: `packages/server/src/sites/health.ts`, a comment in `apps/site/server/hosted.ts`. New case in `health.test.ts`, which goes red when the refusal is taken out. This touches tenant isolation (it only adds a refusal), so by CLAUDE.md it is owed a look by someone who did not write it.
++2. **Three secrets of `.env.example` were not refused** (medium): `OAUTH_AIRTABLE_CLIENT_SECRET`, `OAUTH_GOOGLE_CLIENT_SECRET`, `OAUTH_JOBBER_CLIENT_SECRET`. They stand there as comments, and the test read only lines without `#`. Health was 200 with all three set. Added to `secrets.json`; the test now reads commented lines too.
++3. **Addresses of the operator's roles were not refused** (medium): `BACKUP_DATABASES`, `BACKUP_PLATFORM_URL`, `BACKUP_SCRATCH_URL`, `STANDBY_URLS`, `STANDBY_SOURCE_URLS`, `STANDBY_REPLICATOR_URLS`, `BACKUP_DATABASE_URL_<ID>`. They hold passwords, of a role with BYPASSRLS among others, and no word in the name says so. The first six are in `secrets.json` (group `operators`), the last in `foreignDbUrls` (`packages/db/src/env.ts`); both tests extended.
++4. **Tests and erp_dev** (small). `health.test.ts` gives its process the plain names of the test database. Had those been missing, `commandEnv` would again have taken `erp_dev` without a word; the file now stops with an error instead. That guards this file, not every future test: the silent fallback in `@erp/db` is still there.
++
++Also added: a case in `packages/server/test/assistant/setting-card.test.ts` (see below) and two lines at the end of `docs/DECISIONS.md`. No frozen contract file changed, no test or limit loosened, no file of TWS7 or TWS18 touched.
++
++## What I ran
++
++| What | Exit | Result |
++|---|---|---|
++| The four files of the step, as handed over | 0 | 4 files, 54 tests |
++| The same four, with my changes 1 to 3 and an earlier wording of 4 | 0 | 4 files, 55 tests |
++| `test/sites`, `tools/build/test`, the two `@erp/db` files, as handed over | 0 | passed |
++| Those, plus tests naming the health route or `databaseKeysMissing`, `test/automations`, `tools/checks`, both settings files | 0 | 81 files, 1,703 tests |
++| Final code: `test/sites`, `tools/build/test`, the two `@erp/db` files, both settings files | 0 | 43 files, 736 tests |
++| `verify.mjs --only typecheck`, `--only lint`, final code | 0, 0 | lint shows warnings and infos, no errors |
++| `verify.mjs --only check`, final code | 0 | deploy-build among it; self-test 294 fixtures of 48 checks |
++
++All vitest runs were without `--project`. `erp_dev` had 5 tenants and no row written before and after a run of the four files.
++
++## The built function, in an empty folder under plain node
++
++- **Nothing set:** starts, every page 503 `no-store`, health `sites_domain_missing`. On this machine it then asked `erp_dev` a harmless question (the fallback above); no row was written.
++- **Payment, sign-in, advertising, finder, admin address:** health 503 naming each; no value in any answer. Pages go on.
++- **Wrong password, unreadable address, database away:** 500 or 503, `no-store`, health `database`.
++- **Hosts:** two `Host` headers, an empty one, none with HTTP/1.0, a second host in the address, `user@host`, `host/x`, `host#x`, a port that is none: 400, `no-store`. None with HTTP/1.1 is Node's own bare 400. `X-Forwarded-Host` changes nothing.
++- **Addresses:** `.`, `..`, `%2e` as a part of the path and a backslash: 400, `no-store`. `%2f..` and `%252e` are a plain 404.
++- **Files with `?x=1`, a bare `?`, `#` or `%73`:** 404, kept by the network for a minute under that address.
++- **One website under another:** not possible in what I tried. A's style and private link are a 404 on B; 200 requests at once to two hosts and two on one connection never mixed. The script is the same file for all by design. What Vercel's network does was not tried: there is no project.
++- **Bundle:** no file of `auth`, `billing`, `procedures`, the sign-in library, staff or admin packages. It does hold the schemas of `@erp/api-contract` (through `middleware/hosting.ts`, from before this step): shapes only, no handler.
++
++## The checks of the three other apps
++
++I read the diffs. deploy-config: the loop of the three is untouched. deploy-build: only `site` was added to the portal's rule. functions.test.ts: the cases of the three are the same, `site` is taken out of the loop. dependency-cruiser: the same closed folders, with `apps/site` named beside them. I ran each of the 19 new fixtures by hand: each is caught for the reason it names. `public/` and `vite.config.ts` in `apps/site` are refused but have no fixture (small, left).
++
++`databaseKeysMissing`: moved word for word; its two callers are the client's health route and the website's. Order and answers of the client's route are unchanged.
++
++## The separate piece: f6cfbebd33 (`settings.module.list` and staff-only settings)
++
++**Right as it stands.** I found no way for a member to read the value.
++
++- `list`, `get`, `set` and `reset` share one rule; a module of nothing else answers as an unknown one, also for a value that is none.
++- **Tried:** a temporary test (removed) called 342 procedures of the member contract as an administrator with four inputs each, with the setting chosen by staff and a row planted in the tenant's table. 284 answers were 200, 903 were 400 because the inputs did not fit, so many procedures were not reached in depth; names that sign, delete, leave, close, cancel or revoke were skipped. No answer named the setting, its values or the preset.
++- **The assistant:** its card is hidden exactly as for a setting that does not exist. That had no test; it has one now.
++- **Read only:** the audit list, the staff procedures, the tenant export.
++- **Two traces remain, neither the value** (small, older than this commit, not changed): the client app serves the whole text catalog, so `/locales/en.json` holds the label and help of `admin:siteUnpaid`; and a tenant export holds `setting_preset`, the name staff gave the preset.
++
++**`sites.clean`** stands in `packages/server/src/automations/exceptions.json` exactly once, under "housekeeping: decides nothing about a customer". That fits: the job only deletes by date, daily, for tenants with `sites.core`, and has one `defineSchedule`. It came with ce681d6a1a; `automations-registered` passes.
++
++## Not done
++
++- No full verify, and `pnpm dev:stack` not started: it writes to `erp_dev`. Instead I started the app with `siteEnv` and 87 made-up secrets and addresses set: health 200.
++- The numbers of item 9 were not measured again by hand; its test passed.
++- The builder's red tests of other tracks: neither run nor judged.
++
++## For the chain session:
++
++- The next full verify must cover the changes above.
++- Decide whether the client and portal functions should refuse an unsafe role as well, and who looks at change 1.
++- `commandEnv` of `@erp/db` falls back to `erp_dev` silently; a refusal there would end this for every test.
++- Decide whether staff texts belong in the catalog the client app serves, and whether a customer's export should name the preset.
++- Nothing to report in the files of TWS7 or TWS18.
++
++Every server I started was stopped; port 3103 is free.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index f71b316825..603edfbedd 100644
+index f71b316825..9407c009b7 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17872,3 +17872,12 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -17872,3 +17872,14 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TWS1 merge 6: `settings.module.list` (TUI08S01) follows the rule of `staffOnly` (TWS1S08d): a setting only staff know of is not counted, and a module of nothing else is not named. TUI08's test compared the list with the whole registry and now leaves those modules out; its other test, that each listed module opens with `get`, was red without this.
  - TWS1 merge 6: the schedule `sites.clean` stands in `packages/server/src/automations/exceptions.json` as housekeeping: it removes versions nobody decided about, links that are over and addresses without a site, and no version of an automation is behind it.
  - TWS1 merge 6: the limit `sites.max` has a name and its default in the staff's list of limits (`apps/admin/src/routes/plans/limit-names.ts`), so plans, offers and the plan tab show it as a word.
@@ -531,16 +610,19 @@ index f71b316825..603edfbedd 100644
 +- TWS1S08b: an unfit `APP_REGION` is a 503 on every address like a missing `SITES_DOMAIN`: without it each website would be a 404, which a search engine believes.
 +- TWS1S08b: `apps/site` is the package `@erp/site-app`, since `@erp/site` is the package of the pages.
 +- TWS1S08b: `pnpm dev:stack` builds the browser script of the websites before it starts them.
++- TWS1S08b: the hosted function of the websites answers 503 on every address once its database role is found unsafe (tenancy.md 4.3), for it has no `start()` that would end. The first request of a process has the role checked and does not wait for it, so no visitor pays for the check: that one answer may still go out. One that could not be checked is asked again a minute later at the earliest.
++- TWS1S08b: `secrets.json` also names the addresses of the operator's roles (`BACKUP_*`, `STANDBY_*`), which hold a password, and the secrets that `.env.example` has as comments only (`OAUTH_*_CLIENT_SECRET` of three connectors); `foreignDbUrls` also refuses `BACKUP_DATABASE_URL_<ID>`.
 diff --git a/packages/db/src/env.ts b/packages/db/src/env.ts
-index 77da82a2a9..82b00b4e11 100644
+index 77da82a2a9..6984ab5c92 100644
 --- a/packages/db/src/env.ts
 +++ b/packages/db/src/env.ts
-@@ -289,6 +289,19 @@ function holdsRegionalUrls(env: Env): boolean {
+@@ -289,6 +289,20 @@ function holdsRegionalUrls(env: Env): boolean {
    );
  }
  
 +/** The addresses of a role with more rights than the client's, and of the owner's import. */
-+const FOREIGN_URL = /^(?:ADMIN|MIGRATOR|DISPATCH|FINDER_IMPORT)_(?:[A-Z]+_)?DATABASE_URL(?:_|$)/;
++const FOREIGN_URL =
++  /^(?:ADMIN|MIGRATOR|DISPATCH|BACKUP|FINDER_IMPORT)_(?:[A-Z]+_)?DATABASE_URL(?:_|$)/;
 +
 +/**
 + * The names of the database addresses set in `env` that a process of the role `client` has no use
@@ -569,7 +651,7 @@ index e087a79fb4..2306e5bdb9 100644
    type ApplyGeneratedOptions,
    type ApplyGeneratedResult,
 diff --git a/packages/db/test/env-urls.test.ts b/packages/db/test/env-urls.test.ts
-index 2f9b50ddc2..6a6d2c66d5 100644
+index 2f9b50ddc2..c2551fd8dc 100644
 --- a/packages/db/test/env-urls.test.ts
 +++ b/packages/db/test/env-urls.test.ts
 @@ -4,7 +4,7 @@
@@ -581,7 +663,7 @@ index 2f9b50ddc2..6a6d2c66d5 100644
  import { tenantPool } from '../src/tenant-db.ts';
  
  afterEach(() => {
-@@ -139,3 +139,30 @@ describe('database URLs read by name', () => {
+@@ -139,3 +139,31 @@ describe('database URLs read by name', () => {
      expect(platformUrlOf('admin', env)).toBe(u('p2'));
    });
  });
@@ -592,6 +674,7 @@ index 2f9b50ddc2..6a6d2c66d5 100644
 +      'ADMIN_PLATFORM_DATABASE_URL',
 +      'ADMIN_TENANT_DATABASE_URL',
 +      'ADMIN_TENANT_DATABASE_URL_B',
++      'BACKUP_DATABASE_URL_NA1',
 +      'DISPATCH_TENANT_DATABASE_URL',
 +      'FINDER_IMPORT_DATABASE_URL',
 +      'MIGRATOR_PLATFORM_DATABASE_URL',
@@ -751,10 +834,10 @@ index c650ff231d..a413bebe90 100644
    const ours = sites !== '' && domainOf(hostname).endsWith(`.${sites}`);
 diff --git a/packages/server/src/sites/health.ts b/packages/server/src/sites/health.ts
 new file mode 100644
-index 0000000000..df6bac706b
+index 0000000000..94d9e2a00c
 --- /dev/null
 +++ b/packages/server/src/sites/health.ts
-@@ -0,0 +1,169 @@
+@@ -0,0 +1,205 @@
 +// What stands before the website server in its process (track TWS1, apps/site; autobuild/SPEC.md
 +// Q45.106, Q45.112): `/api/health`, the 503 while the settings are unfit, and the plain refusal of a
 +// request whose address or host is written in a way no browser writes it.
@@ -828,34 +911,68 @@ index 0000000000..df6bac706b
 +  ping(): Promise<void>;
 +}
 +
-+/** Whether the database answers and the role is safe; many questions at once are one. */
-+function databaseCheck({ role, ping }: SiteDatabase): () => Promise<boolean> {
++interface DatabaseCheck {
++  /** Whether the database answers and the role is safe; many questions at once are one. */
++  answers(): Promise<boolean>;
++  /**
++   * Whether the role was found unsafe. Nobody waits for that: the first request of a process has it
++   * checked beside its own answer, and one that could not be checked is asked again a minute later.
++   */
++  refused(): boolean;
++}
++
++function databaseCheck({ role, ping }: SiteDatabase): DatabaseCheck {
 +  const roles = ttlCache<boolean>(ROLE_TTL_MS);
++  /** What the last check that came to an end found. */
++  let safe: boolean | undefined;
++  let checking: Promise<boolean> | undefined;
 +  let asking: Promise<boolean> | undefined;
++  let requestsAskFrom = 0;
++
++  const check = async (): Promise<boolean> => {
++    try {
++      await role();
++      safe = true;
++    } catch (error) {
++      if (!(error instanceof UnsafeDbRoleError)) throw error;
++      console.error(`site app: unsafe database role (${error.reason})`);
++      safe = false;
++    }
++    roles.set('', safe);
++    return safe;
++  };
++  const roleIsSafe = async (): Promise<boolean> => {
++    const kept = roles.get('');
++    if (kept !== undefined) return kept;
++    checking ??= check().finally(() => {
++      checking = undefined;
++    });
++    return checking;
++  };
 +  const ask = async (): Promise<boolean> => {
 +    try {
-+      if (roles.get('') === undefined) {
-+        try {
-+          await role();
-+          roles.set('', true);
-+        } catch (error) {
-+          if (!(error instanceof UnsafeDbRoleError)) throw error;
-+          console.error(`site app: unsafe database role (${error.reason})`);
-+          roles.set('', false);
-+        }
-+      }
-+      if (roles.get('') === false) return false;
++      if (!(await roleIsSafe())) return false;
 +      await ping();
 +      return true;
 +    } catch {
 +      return false;
 +    }
 +  };
-+  return () => {
-+    asking ??= ask().finally(() => {
-+      asking = undefined;
-+    });
-+    return asking;
++  return {
++    answers() {
++      asking ??= ask().finally(() => {
++        asking = undefined;
++      });
++      return asking;
++    },
++    refused() {
++      if (safe !== true && Date.now() >= requestsAskFrom) {
++        requestsAskFrom = Date.now() + ROLE_TTL_MS;
++        // A database that is away is no reason to refuse: the app says so itself.
++        roleIsSafe().catch(() => {});
++      }
++      return safe === false;
++    },
 +  };
 +}
 +
@@ -891,14 +1008,14 @@ index 0000000000..df6bac706b
 +    ping: () => pingDb('client'),
 +  },
 +): (request: Request, sent?: SentMessage) => Promise<Response> {
-+  const databaseAnswers = databaseCheck(database);
++  const { answers, refused } = databaseCheck(database);
 +
 +  async function health(): Promise<Response> {
 +    const problems = [
 +      ...settingsProblems(),
 +      ...(appRegionProblem() === null && databaseKeysMissing() ? ['database_keys_missing'] : []),
 +      ...foreignSecrets().map((name) => `foreign_key:${name}`),
-+      ...((await databaseAnswers()) ? [] : ['database']),
++      ...((await answers()) ? [] : ['database']),
 +    ];
 +    const ok = problems.length === 0;
 +    const told: SiteHealth = {
@@ -918,7 +1035,9 @@ index 0000000000..df6bac706b
 +    if (path === SITE_HEALTH_PATH && (request.method === 'GET' || request.method === 'HEAD')) {
 +      return sealed(await health(), true);
 +    }
-+    if (settingsProblems().length > 0) {
++    // An unsafe role is the one thing a hosted function refuses for, which has no `start()` that
++    // would end (tenancy.md 4.3): from there row security would no longer keep the tenants apart.
++    if (settingsProblems().length > 0 || refused()) {
 +      return sealed(plainAnswer(503), path.startsWith(PREVIEW_PATH));
 +    }
 +    return app.fetch(request);
@@ -957,10 +1076,10 @@ index fd8802cfbb..d2b4fc7e94 100644
    isActiveSiteAddress,
 diff --git a/packages/server/src/sites/secrets.json b/packages/server/src/sites/secrets.json
 new file mode 100644
-index 0000000000..426eb83881
+index 0000000000..a7a365bc76
 --- /dev/null
 +++ b/packages/server/src/sites/secrets.json
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,95 @@
 +{
 +  "allowed": [
 +    "DATABASE_SECRET_KEYS",
@@ -1000,7 +1119,10 @@ index 0000000000..426eb83881
 +      "META_LIVE_ACCESS_TOKEN",
 +      "META_WEBHOOK_VERIFY_TOKEN",
 +      "MICROSOFT_CALENDAR_LIVE_TOKEN",
++      "OAUTH_AIRTABLE_CLIENT_SECRET",
 +      "OAUTH_GOOGLE_ADS_SECRET",
++      "OAUTH_GOOGLE_CLIENT_SECRET",
++      "OAUTH_JOBBER_CLIENT_SECRET",
 +      "OAUTH_LINKEDIN_ADS_SECRET",
 +      "OAUTH_META_ADS_SECRET",
 +      "OAUTH_MICROSOFT_ADS_SECRET",
@@ -1034,6 +1156,14 @@ index 0000000000..426eb83881
 +      "NEON_API_KEY",
 +      "SCRIPT_DISPATCH_SECRET"
 +    ],
++    "operators": [
++      "BACKUP_DATABASES",
++      "BACKUP_PLATFORM_URL",
++      "BACKUP_SCRATCH_URL",
++      "STANDBY_REPLICATOR_URLS",
++      "STANDBY_SOURCE_URLS",
++      "STANDBY_URLS"
++    ],
 +    "files": [
 +      "FILES_SIGNING_SECRET",
 +      "FINDER_S3_ACCESS_KEY_ID",
@@ -1045,6 +1175,32 @@ index 0000000000..426eb83881
 +    ]
 +  }
 +}
+diff --git a/packages/server/test/assistant/setting-card.test.ts b/packages/server/test/assistant/setting-card.test.ts
+index 77aa88b137..48ab1965fb 100644
+--- a/packages/server/test/assistant/setting-card.test.ts
++++ b/packages/server/test/assistant/setting-card.test.ts
+@@ -144,6 +144,21 @@ describe('the card of a module setting', () => {
+     expect(await setCard(MEMBERS, nobody)).toEqual(HIDDEN);
+   });
+ 
++  it('is the same for a setting only staff know of as for one that is not there', async () => {
++    const unpaid = { module: 'sites', key: 'unpaid.website' };
++    await putPreset(PRESET, 'sites', { 'unpaid.website': 'keep' });
++    await assignPreset(t.tenantId, PRESET);
++    // A row of the workspace's own, written past the store, changes nothing.
++    await store(unpaid, 'keep');
++    expect(await setCard(unpaid, 'until_shut')).toEqual(HIDDEN);
++    expect(await setCard(unpaid, 'never')).toEqual(HIDDEN);
++    expect(await resetCard(unpaid)).toEqual(HIDDEN);
++    const none = { module: 'nothing', key: 'unpaid.website' };
++    for (const setting of [unpaid, none]) {
++      expect(JSON.stringify(await setCard(setting, 'keep'))).toBe(JSON.stringify(HIDDEN));
++    }
++  });
++
+   it('is hidden for what the action refuses and for whoever may not read the settings', async () => {
+     expect(await setCard(SENDS, 'everything')).toEqual(HIDDEN);
+     expect(await setCard({ module: 'knowledge', key: 'ai.nothing' }, 'off')).toEqual(HIDDEN);
 diff --git a/packages/server/test/sites/headers.test.ts b/packages/server/test/sites/headers.test.ts
 index 8fbfe4ab2c..6162e579f6 100644
 --- a/packages/server/test/sites/headers.test.ts
@@ -1085,10 +1241,10 @@ index 0000000000..4d56464054
 +});
 diff --git a/packages/server/test/sites/health.test.ts b/packages/server/test/sites/health.test.ts
 new file mode 100644
-index 0000000000..d2e5290e58
+index 0000000000..7a59080c4b
 --- /dev/null
 +++ b/packages/server/test/sites/health.test.ts
-@@ -0,0 +1,612 @@
+@@ -0,0 +1,667 @@
 +// The process of apps/site (step TWS1S08b, packages/server/src/sites/health.ts; autobuild/SPEC.md
 +// Q45.106, Q45.112): it starts whatever is missing and says in `/api/health` what is wrong, holds no
 +// secret that does not belong there, and answers a request nobody's browser sends without reading
@@ -1158,6 +1314,12 @@ index 0000000000..d2e5290e58
 +    /^CLIENT_.*_URL(_|$)/.test(name) ? [[name.slice('CLIENT_'.length), url]] : [],
 +  ),
 +);
++// Without these the entry would work on the local development database, and say nothing of it.
++for (const kind of ['PLATFORM', 'TENANT']) {
++  if (!Object.keys(DATABASE).some((name) => name.startsWith(`${kind}_`))) {
++    throw new Error(`the environment of the tests has no address of the client, ${kind}`);
++  }
++}
 +/** The names of every address in the environment of the tests, of whatever role. */
 +const URLS = Object.keys(process.env).filter((name) => /DATABASE.URL/.test(name));
 +
@@ -1330,7 +1492,8 @@ index 0000000000..d2e5290e58
 +
 +  it('every secret of .env.example is in one of the two lists, and none in both', () => {
 +    const example = readFileSync(resolve(root, '.env.example'), 'utf8');
-+    const secret = [...example.matchAll(/^([A-Z_][A-Z0-9_]*)=/gm)]
++    // Also one that stands there as a comment, as the secrets of some connectors do.
++    const secret = [...example.matchAll(/^(?:# *)?([A-Z_][A-Z0-9_]*)=/gm)]
 +      .map(([, name = '']) => name)
 +      .filter((name) => /KEY|SECRET|TOKEN|PASSWORD/.test(name));
 +    expect(secret.length).toBeGreaterThan(50);
@@ -1344,6 +1507,12 @@ index 0000000000..d2e5290e58
 +    for (const name of ['WITHDRAW_LINK_KEY', 'FILES_SIGNING_SECRET', 'CRON_SECRET']) {
 +      expect(FOREIGN_SECRETS).toContain(name);
 +    }
++    // The addresses of the operator's roles hold a password too, and no word in the name says so.
++    const addresses = [...example.matchAll(/^((?:BACKUP|STANDBY)_[A-Z_]*(?:URLS?|DATABASES))=/gm)]
++      .map(([, name = '']) => name)
++      .filter((name) => !name.endsWith('_HEARTBEAT_URL'));
++    expect(addresses).toHaveLength(6);
++    for (const name of addresses) expect(FOREIGN_SECRETS).toContain(name);
 +  });
 +
 +  it('the database: away, back again, an unsafe role; many questions at once are one', async () => {
@@ -1377,6 +1546,48 @@ index 0000000000..d2e5290e58
 +    }
 +    expect([unsafe.mock.calls.length, unasked.mock.calls.length]).toEqual([1, 0]);
 +    expect(said.mock.calls).toEqual([['site app: unsafe database role (superuser)']]);
++  });
++
++  it('an unsafe role is refused on every address; a database that is away is not', async () => {
++    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
++    vi.useFakeTimers({ toFake: ['Date'] });
++    try {
++      const ping = vi.fn(async () => {});
++      const role = vi.fn(async (): Promise<void> => {
++        throw new Error('connect ECONNREFUSED 10.0.0.1');
++      });
++      const ask = entry({ role, ping });
++      // Away: the websites answer for themselves, and it is asked once a minute, not by each visitor.
++      for (let i = 0; i < 3; i += 1) expect(await (await ask(get('/'))).text()).toBe('a page');
++      expect(role).toHaveBeenCalledTimes(1);
++
++      role.mockImplementation(async () => {
++        throw new UnsafeDbRoleError('bypassrls');
++      });
++      vi.setSystemTime(Date.now() + 60_000);
++      await ask(get('/'));
++      expect(role).toHaveBeenCalledTimes(2);
++      await vi.waitFor(() => expect(said).toHaveBeenCalledTimes(1));
++      served.mockClear();
++      for (const path of ['/', '/legal', '/_s/style/x.css', `${PREVIEW_PATH}x`]) {
++        const answer = await ask(get(path));
++        expect([answer.status, await answer.text()], path).toEqual([503, '503']);
++        expect(answer.headers.get('cache-control'), path).toBe('no-store');
++      }
++      expect(await problemsOf(await ask(get()))).toEqual(['database']);
++      // Still refused while it is asked again, and until that says it is safe.
++      role.mockImplementation(async () => {});
++      vi.setSystemTime(Date.now() + 60_000);
++      expect((await ask(get('/'))).status).toBe(503);
++      expect(served).not.toHaveBeenCalled();
++      await vi.waitFor(async () => expect((await ask(get('/'))).status).toBe(200));
++      // Once safe, no visitor's request asks again.
++      vi.setSystemTime(Date.now() + 600_000);
++      await ask(get('/'));
++      expect(role).toHaveBeenCalledTimes(3);
++    } finally {
++      vi.useRealTimers();
++    }
 +  });
 +
 +  it('what names two hosts or an address with dots in its path is not read', async () => {
