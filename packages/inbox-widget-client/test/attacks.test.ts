@@ -892,15 +892,8 @@ describe('floods', () => {
 
   /** Most calls of any 60 seconds, the sends of the visitor left out. */
   const mostPerMinute = (calls: Call[]): number => {
-    const times = calls.flatMap((c) => (c.kind === 'post' ? [] : [c.at])).sort((a, b) => a - b);
-    // The window that ends with each call: `first` is its first one.
-    let first = 0;
-    let most = 0;
-    for (const [i, at] of times.entries()) {
-      while ((times[first] as number) <= at - 60) first += 1;
-      most = Math.max(most, i - first + 1);
-    }
-    return most;
+    const times = calls.filter((c) => c.kind !== 'post').map((c) => c.at);
+    return Math.max(...times.map((t) => times.filter((u) => u >= t && u < t + 60).length));
   };
 
   /**
