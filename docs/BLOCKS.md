@@ -16,7 +16,8 @@ packages/blocks/test/<type>/   unit tests
 ```
 
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
-`packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
+`packages/blocks-staff` instead (so far `staffws.note`, in `src/workspace/`).
+The standard set is `board`, `button`, `calendar`, `chart`,
 `chat`, `datasource.table`, `detail`, `figure`, `form`, `inboxConversation`, `inboxLeads`, `list`, `meetings`,
 `module_panels`, `tabs`, `text` and `timeline`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
@@ -53,7 +54,8 @@ no literal text), so a new block passes it before anything else.
 Every property gets `.meta()` for the generated settings form: `title` (English), `x-label`
 (the catalog key the form shows, `records:list.settings.<key>`), and `x-widget` where the type
 alone is not enough: `recordType`, `field`, `expression`, `operand` (a value or a page
-variable, as the record id of `form` and `detail`), `markdown`, `dataSource` (on a text the source
+variable, as the record id of `form` and `detail`), `markdown` (on a language map a text per language,
+on a plain text one field of several lines), `dataSource` (on a text the source
 itself, on an object the values of its parameters, on a list its columns; the form reads the source
 from the setting `dataSourceId`), and on the items of a list `recordPanel` (a panel of the place that
 the setting `on` names). A list of numbers (`z.literal([10, 25, 50])`) is a select. Label the inner properties of
