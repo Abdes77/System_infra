@@ -195,8 +195,6 @@ export const functions: PlatformInputs = {
   },
   // Takes no id (ACROSS_TENANTS): its own case in platform-api.test.ts.
   plans_public: { args: [] },
-  // B's own id answers the key, the seat bounds and the feature keys of B's plan (migration 5988): the
-  // key and more of it `tenant_runtime` answers too. B's ids of another kind name no tenant: no row.
   // The end of a workspace (migration 5990): B's own id answers B's days, as `billing_state` does; B's
   // ids of another kind name no tenant and are refused with TENANT_NOT_FOUND. It changes nothing.
   workspace_end: {
@@ -213,6 +211,8 @@ export const functions: PlatformInputs = {
       { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
     ],
   },
+  // B's own id answers the key, the seat bounds and the feature keys of B's plan (migration 5988): the
+  // key and more of it `tenant_runtime` answers too. B's ids of another kind name no tenant: no row.
   tenant_own_plan: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },

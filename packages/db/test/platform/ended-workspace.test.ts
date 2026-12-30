@@ -55,6 +55,8 @@ interface Verdict {
   cancelled: boolean;
   /** The last paid day, of an ended workspace or as if the running ones had ended. */
   day: Time;
+  /** The day a hold must reach: to give up what was left behind is no new end. */
+  reach: Time;
   /** The debt's rule decides. */
   debt: boolean;
   /** When access ends; Infinity: not before its customer was told. */
@@ -71,18 +73,21 @@ function judge(w: World): Verdict {
     running.length === 0 && gone.length > 0 && gone.length + behind.length === began.length;
 
   let day: Time = null;
+  let reach: Time = null;
   for (const s of gone) {
     const end = s.ended === null ? s.cancelAt : s.ended;
     // Nobody paid the period in which it was given up; it counts only for want of any other day.
     const period = s.unpaid && end !== null ? null : s.periodEnd;
     day = latest(day, end, period);
+    if (!s.unpaid) reach = latest(reach, end, period);
   }
   const ends = running.map((s) =>
     s.cancelAt !== null && !s.atPeriodEnd ? latest(s.cancelAt, s.periodEnd) : s.periodEnd,
   );
   day = ends.includes(null) ? null : latest(day, ...ends);
+  reach = day === null ? null : (latest(reach, ...ends) ?? day);
 
-  const held = day !== null && w.hold !== null && day <= w.hold.for ? w.hold : null;
+  const held = reach !== null && w.hold !== null && reach <= w.hold.for ? w.hold : null;
   const untold = held !== null && held.until === Infinity;
   let debt = w.since !== null;
   if (w.since !== null && over && behind.length === 0 && day !== null && w.since >= day) {
@@ -106,6 +111,7 @@ function judge(w: World): Verdict {
     over,
     cancelled: running.length > 0 && running.every((s) => s.atPeriodEnd || s.cancelAt !== null),
     day,
+    reach,
     debt,
     open,
     own,
@@ -216,9 +222,9 @@ function holdTurn(w: World, end: Time): Time {
     if (w.closedAt !== null || !before.over || !before.debt) return null;
     for (const s of w.subs) s.unpaid = false;
   }
-  const day = judge(w).day;
+  const { day, reach } = judge(w);
   const wanted = end ?? day ?? 0;
-  const counted = [wanted, day, end === null ? before.day : null].filter((d) => d !== null);
+  const counted = [wanted, reach, end === null ? before.reach : null].filter((d) => d !== null);
   const stands: Hold | null =
     w.hold !== null && counted.some((d) => w.hold !== null && d <= w.hold.for) ? w.hold : null;
   w.hold = {
@@ -985,6 +991,22 @@ describe('a debt paid after the end (D6)', () => {
         null,
         null,
       ]);
+    });
+  });
+
+  it('a leftover that is cancelled within the 14 days takes none of them back', async () => {
+    await rolledBack(async (c) => {
+      for (const status of LEFT_BEHIND) {
+        const left = sub(status, { periodEnd: days(-60) });
+        const w = await put(c, [ended(), left], { since: days(-110) });
+        expect(await pay(c, w)).toBe(days(14));
+        await pass(c, [[w, days(2)]]);
+        await save(c, [[w, { ...left, status: 'canceled', ended: 0, periodEnd: days(-62) }]]);
+        expect(await about(c, w), status).toMatchObject({ ...OPEN, openUntil: days(12) });
+        // Nor does a second debt that is paid: the hold that stands is the least.
+        await clock(c, [[w, days(-9)]]);
+        expect(await pay(c, w)).toBe(days(14));
+      }
     });
   });
 

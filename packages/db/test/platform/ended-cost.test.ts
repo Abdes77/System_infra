@@ -59,8 +59,8 @@ it(`billing_state costs at most ${LIMIT} times what it cost before, over ${WORKS
     if (!body) throw new Error('0641 has no billing_state');
     await c.query('create schema ended_cost');
     await c.query(body.replace('platform_api.billing_state', 'ended_cost.billing_state'));
-    // As 0645 left it.
-    await c.query('alter function ended_cost.billing_state(uuid) stable');
+    // As 0645 left it, and with the `rows 1` of 5990: the bodies are compared, not the plans.
+    await c.query('alter function ended_cost.billing_state(uuid) stable rows 1');
     for (const table of [
       'platform.tenants',
       'platform.tenant_billing',
@@ -110,3 +110,20 @@ it(`billing_state costs at most ${LIMIT} times what it cost before, over ${WORKS
   expect(figures.all.ratio).toBeLessThanOrEqual(LIMIT);
   expect(figures.paying.ratio).toBeLessThanOrEqual(LIMIT);
 }, 120_000);
+
+it('the functions of one row say so to the planner, which reckons with 1,000 rows a workspace otherwise', async () => {
+  const functions = await rolledBack((c) =>
+    c.query(
+      `select p.oid::regprocedure::text as name, p.prorows::int as rows from pg_proc p
+        where p.oid in ('platform_api.billing_state(uuid)'::regprocedure,
+                        'platform_api.workspace_end(uuid)'::regprocedure,
+                        'platform.subscription_end(uuid)'::regprocedure)
+        order by 1`,
+    ),
+  );
+  expect(functions).toEqual([
+    { name: 'platform.subscription_end(uuid)', rows: 1 },
+    { name: 'platform_api.billing_state(uuid)', rows: 1 },
+    { name: 'platform_api.workspace_end(uuid)', rows: 1 },
+  ]);
+});

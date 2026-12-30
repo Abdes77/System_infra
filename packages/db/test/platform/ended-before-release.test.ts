@@ -165,10 +165,10 @@ describe('the data part', () => {
         'ended, owes a last invoice': untold(days(-40)),
         'ended beside a leftover, owes': untold(days(-9)),
         'ended and closed': untold(days(-20)),
-        'cancelled to a day soon': dated(days(3), days(14)),
+        'cancelled to a day soon': dated(days(14), days(14)),
         'cancelled to a day far off': dated(days(300), days(300)),
-        'cancelled, its end never told': dated(days(-5), days(14)),
-        'a trial with a card, cancelled': dated(days(5), days(14)),
+        'cancelled, its end never told': dated(days(14), days(14)),
+        'a trial with a card, cancelled': dated(days(14), days(14)),
         'cancelled, on a day we do not hold': dated(days(14), days(14)),
         runs: null,
         'runs beside an ended one': null,
@@ -228,6 +228,38 @@ describe('the data part', () => {
       expect((await read(c, [w]))[0]).toMatchObject({ state: 'active', openUntil: 1 });
       await pass(c, [[w, 1]]);
       expect((await read(c, [w]))[0]).toMatchObject({ state: 'shut', shut: 0 });
+    });
+  });
+
+  it('a leftover that is cancelled after it takes nothing back: open until it was told', async () => {
+    await rolledBack(async (c) => {
+      for (const status of ['unpaid', 'paused']) {
+        const left = sub(status, { periodEnd: days(-30) });
+        const w = world([ended(days(-20)), left]);
+        await seed(c, [w]);
+        await release(c, [w]);
+        await pass(c, [[w, days(2)]]);
+        await save(c, [[w, { ...left, status: 'canceled', ended: 0, periodEnd: days(-32) }]]);
+        const [now] = await read(c, [w]);
+        expect(open(now), status).toEqual({ state: 'active', openUntil: null, held: true });
+      }
+    });
+  });
+
+  it('cancelled to a day, and ended later than that by our own clock: open for the 14 days all the same', async () => {
+    await rolledBack(async (c) => {
+      // Stripe has no such subscription any more, so the server writes the end when it learns of it.
+      const s = sub('active', { periodEnd: days(3), atPeriodEnd: true });
+      const w = world([s]);
+      await seed(c, [w]);
+      await release(c, [w]);
+      await pass(c, [[w, days(4)]]);
+      await save(c, [[w, { ...s, status: 'canceled', ended: 0, periodEnd: days(-1) }]]);
+      expect(open((await read(c, [w]))[0])).toEqual({
+        state: 'active',
+        openUntil: days(10),
+        held: false,
+      });
     });
   });
 

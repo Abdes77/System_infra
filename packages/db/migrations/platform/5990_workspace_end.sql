@@ -13,6 +13,10 @@
 -- The rule behind each choice: a workspace shut wrongly is worse than a day of free access. What is not
 -- known (no day, a status Stripe adds one day) leaves it open.
 --
+-- `rows 1`: `billing_state`, `workspace_end` and `subscription_end` answer one row. PostgreSQL otherwise
+-- reckons with 1,000 for each workspace, and compiles the statement of a sweep over all of them (0644) for
+-- 0.6 s before it runs it. A later `create or replace` has to say it again.
+--
 -- Locks, in the order of packages/server-admin/src/tenant-lock.ts: the row of `tenants`, that of
 -- `auth.subscription`, that of `tenant_billing`, that of `billing_end_checks`, the lock of the AI meter last,
 -- which the write of a subscription takes (0670). Days are 24 hours, whatever the session's time zone.
@@ -102,7 +106,10 @@ revoke all on function platform.subscription_last_day(
 --   open_until   the day access ends after `last_day`; infinity while the hold is without a day;
 --   own_until    the same without the dates staff gave: the last paid day and a dated hold;
 --   left_until   the end of the period of one that was left behind. It is no day that was paid, but the
---                workspace was in use until then at the latest: it counts for how long the data is kept.
+--                workspace was in use until then at the latest: it counts for how long the data is kept;
+--   hold_day     the day a hold is measured by: the last paid day, without the rows that were given up while
+--                `unpaid` or `paused` when there is another. To cancel what was left behind is no new end, so
+--                it takes back no hold that stands.
 create function platform.subscription_end(p_tenant_id pg_catalog.uuid)
 returns table (
   subscribed pg_catalog.bool,
@@ -113,10 +120,12 @@ returns table (
   last_day pg_catalog.timestamptz,
   open_until pg_catalog.timestamptz,
   own_until pg_catalog.timestamptz,
-  left_until pg_catalog.timestamptz
+  left_until pg_catalog.timestamptz,
+  hold_day pg_catalog.timestamptz
 )
 language plpgsql
 stable
+rows 1
 set search_path = pg_catalog, platform, pg_temp
 as $fn$
 declare
@@ -137,10 +146,12 @@ begin
          coalesce(bool_and(d.at_period_end or d.cancel_at is not null) filter (where d.is_current), false),
          -- One that runs and has no day: the day of the whole is not known.
          case when not coalesce(bool_or(d.is_current and d.day is null), false) then max(d.day) end,
-         max(d.period_end) filter (where d.status in ('unpaid', 'paused'))
-    into subscribed, running, all_over, v_all_canceled, planned, last_day, left_until
+         max(d.period_end) filter (where d.status in ('unpaid', 'paused')),
+         max(d.day) filter (where not d.given_up)
+    into subscribed, running, all_over, v_all_canceled, planned, last_day, left_until, hold_day
     from (select s.status, s.cancel_at, s.period_end, coalesce(s.cancel_at_period_end, false) as at_period_end,
                  s.status in ('active', 'trialing', 'past_due') as is_current,
+                 s.status = 'canceled' and coalesce(c.period_unpaid, false) as given_up,
                  case when s.status in ('active', 'trialing', 'past_due', 'canceled') then
                    platform.subscription_last_day(s.status, s.ended_at, s.cancel_at, s.period_end,
                                                   s.cancel_at_period_end, c.period_unpaid)
@@ -157,7 +168,8 @@ begin
     left join platform.tenant_billing b on b.tenant_id = t.id
     left join platform.tenant_overrides o on o.tenant_id = t.id;
 
-  if v_hold_for is null or last_day is null or last_day > v_hold_for then
+  hold_day := case when last_day is not null then coalesce(hold_day, last_day) end;
+  if v_hold_for is null or hold_day is null or hold_day > v_hold_for then
     v_hold_until := null;
   end if;
   owes := v_since is not null
@@ -207,6 +219,7 @@ returns table (
 )
 language plpgsql
 stable
+rows 1
 security definer
 set search_path = pg_catalog, platform, pg_temp
 as $$
@@ -388,6 +401,7 @@ returns table (
 )
 language plpgsql
 stable
+rows 1
 security definer
 set search_path = pg_catalog, platform, pg_temp
 as $fn$
@@ -528,7 +542,7 @@ revoke all on function platform.billing_clock_turned() from public;
 
 -- Writes the hold for an end on `p_end` (null: the last paid day): open until that end or 14 days from now,
 -- whichever is later, never less than the hold that stands. One that belongs to an earlier end no longer
--- stands (`p_was`: the last paid day before the caller changed it). An infinite one stays so and is counted
+-- stands (`p_was`: the `hold_day` before the caller changed it). An infinite one stays so and is counted
 -- from now: a date staff gave before gives nobody less than 14 days. It belongs to the last paid day of the
 -- whole workspace, for `p_end` may lie inside a period that was paid. The caller holds the row of `tenants`.
 create function platform.billing_end_hold_write(
@@ -543,13 +557,14 @@ declare
   v_for pg_catalog.timestamptz;
   v_until pg_catalog.timestamptz;
   v_last pg_catalog.timestamptz;
+  v_day pg_catalog.timestamptz;
   v_end pg_catalog.timestamptz;
 begin
   select b.end_hold_for, b.end_hold_until into v_for, v_until
     from platform.tenant_billing b where b.tenant_id = p_tenant_id for update;
-  select e.last_day into v_last from platform.subscription_end(p_tenant_id) e;
+  select e.last_day, e.hold_day into v_last, v_day from platform.subscription_end(p_tenant_id) e;
   v_end := coalesce(p_end, v_last, now());
-  if v_until is null or v_for < least(v_end, v_last, p_was) then
+  if v_until is null or v_for < least(v_end, v_day, p_was) then
     v_for := null;
     v_until := null;
   end if;
@@ -594,7 +609,7 @@ begin
     if (select e.pay_opens_days from platform_api.workspace_end(p_tenant_id) e) is null then
       return null;
     end if;
-    select e.last_day into v_was from platform.subscription_end(p_tenant_id) e;
+    select e.hold_day into v_was from platform.subscription_end(p_tenant_id) e;
     update platform.billing_end_checks c
        set period_unpaid = false
       from auth.subscription s
@@ -726,29 +741,26 @@ grant execute on function platform_api.auth_subscription_save(pg_catalog.jsonb)
 
 -- DATA: what is there when the rule comes, in its transaction, so nobody's state changes in this moment.
 -- Over already: open until told, also when a debt decides today (it can be forgiven tomorrow) or the
--- workspace is closed (it can be opened again). Cancelled to a day: that day, at least 14 days from now.
+-- workspace is closed (it can be opened again). Cancelled to a day: that day, at least 14 days from now,
+-- for an end up to then: our own clock may write it later than the day (Stripe has it no more).
 -- A cancellation that has a time but no end in our row may be one to a day we never stored: 14 days, if it
 -- ends within them; the pass finds the later ones.
 insert into platform.tenant_billing as b (tenant_id, end_hold_for, end_hold_at, end_hold_until)
 select h.id, h.hold_for, now(), h.hold_until
   from (select t.id,
-               case when e.all_over then coalesce(e.last_day, now())
-                    when e.planned then e.last_day
-                    else now() + platform.billing_end_days() * '24 hours'::pg_catalog.interval
-               end as hold_for,
-               case when e.all_over then 'infinity'::pg_catalog.timestamptz
-                    else greatest(case when e.planned then e.last_day end,
-                                  now() + platform.billing_end_days() * '24 hours'::pg_catalog.interval)
-               end as hold_until
+               case when e.all_over then coalesce(e.last_day, now()) else d.day end as hold_for,
+               case when e.all_over then 'infinity'::pg_catalog.timestamptz else d.day end as hold_until
           from platform.tenants t
           cross join lateral platform.subscription_end(t.id) e
+          cross join lateral (
+            select greatest(case when e.planned then e.last_day end,
+                            now() + platform.billing_end_days() * '24 hours'::pg_catalog.interval) as day) d
          where e.all_over or e.planned
             or exists (select 1 from auth.subscription s
                         where s.reference_id = t.id
                           and s.status in ('active', 'trialing', 'past_due')
                           and s.canceled_at is not null
                           and not coalesce(s.cancel_at_period_end, false))) h
- where h.hold_for is not null
 on conflict (tenant_id) do update
   set end_hold_for = excluded.end_hold_for, end_hold_at = excluded.end_hold_at,
       end_hold_until = excluded.end_hold_until;
