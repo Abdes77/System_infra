@@ -1,7 +1,7 @@
 // The readers of a company's layers in the staff app get the composed text (Q48.804; docs/design/
 // part-48.md D3): the plan of an upgrade in its three places, the roles a restore compares, and the
-// names an import profile is judged by. Each tenant is pinned to a sample module, whose texts hold
-// placeholders for words; a store takes one pin until TIP8S06, so the words are the neutral ones.
+// names an import profile is judged by. The tenant is pinned to a base and a sample module, whose texts
+// hold placeholders for words; it has no pack, so the words are the neutral ones.
 // Version 2 changes one text: a plan against the raw version would list every object with a word.
 import type { ChangeItem, Pin } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
@@ -11,6 +11,7 @@ import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   changed,
+  emptyBase,
   objectOf,
   ownSamples,
   pinOf,
@@ -24,6 +25,7 @@ import { bodyWith, newSignature, plantOffer } from '../intake-profiles/support.t
 
 const app = staffApp();
 const actor = { userId: null, staffId: newId(), requestId: 'layers-readers-test' };
+const base = emptyBase();
 const { alpha } = ownSamples();
 const next = changed(alpha, 2, (copy) => {
   objectOf(copy, 'alpha_units').body.title.en = 'Every $t(words:unit.one)';
@@ -42,13 +44,14 @@ const platform = (text: string, params: unknown[]) =>
 
 beforeAll(async () => {
   owner = await signInStaff('owner');
+  await publishLayer(base);
   await publishLayer(alpha);
   await publishLayer(next);
   ({ tenantId } = await createTestTenant());
   await commitVersion(getTenantDb(tenantId), actor, {
     source: 'provision',
     expectedVersion: null,
-    pins: [pinOf(alpha)],
+    pins: [pinOf(base), pinOf(alpha)],
     doc: { schemaVersion: 2, objects: [] },
   });
 });
@@ -71,7 +74,7 @@ describe('the readers of the staff app', () => {
     expect(shown).toContain('All units');
     expect(shown).not.toContain('$t(words:');
     expect(plan.items).toMatchObject([PAGE]);
-    expect(plan.pins).toEqual([target]);
+    expect(plan.pins).toEqual([pinOf(base), target]);
     expect(plan.issues).toEqual([]);
   });
 

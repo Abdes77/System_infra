@@ -11,7 +11,7 @@
 // calls the cases. The objects are those of `builder-rollback-features.test.ts` too, which
 // holds `builder.rollback`.
 import type { ConfigObject } from '@erp/config';
-import { commitVersion, getDraft, loadConfigInput } from '@erp/config/server';
+import { commitVersion, getDraft } from '@erp/config/server';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -28,6 +28,7 @@ import { seedTenant, testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { unique } from '../request-path/support.ts';
 import {
+  crmDoc,
   crmWorkspace,
   DEAL,
   type Member,
@@ -630,11 +631,8 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
     }
 
     beforeAll(async () => {
-      ws = await crmWorkspace();
-      // The workspace's template with two more objects, which have governed parts of their own.
-      const crm = (await loadConfigInput(ws.tenantId)).layers[0]?.doc;
-      const view = await getDraft(ws.db);
-      if (!crm || !view) throw new Error('the workspace has no template');
+      // The CRM template with more objects, which have governed parts of their own.
+      const crm = await crmDoc();
       const objects = [
         ...crm.objects,
         ...below.map(({ id, kind, key, held }) => ({ id, kind, key, rev: 1, body: held })),
@@ -653,12 +651,7 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
           [TEMPLATE, JSON.stringify({ ...crm, objects })],
         );
       });
-      await commitVersion(ws.db, actor, {
-        source: 'upgrade',
-        expectedVersion: view.baseVersion,
-        pins: [{ templateId: TEMPLATE, version: 1 }],
-        doc: view.doc,
-      });
+      ws = await crmWorkspace(undefined, undefined, { templateId: TEMPLATE, version: 1 });
       if (storage === 2) await toRows(ws.db);
       expect(await storageOf(ws.db)).toBe(storage);
       // With every key, the tenant publishes its own objects and its change of a template object.

@@ -2,41 +2,29 @@
 // come from the composed layers (Q48.804): the field for the class of a unit has the classes of the
 // industry pack beside the neutral one.
 import { commitVersion } from '@erp/config/server';
-import { getTenantDb, type TenantReadTx } from '@erp/db';
+import { getTenantDb } from '@erp/db';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { ownSamples, pinOf, publishLayer } from '../../../config/test/layers/publish.ts';
+import { emptyBase, ownSamples, pinOf, publishLayer } from '../../../config/test/layers/publish.ts';
 import { publishedSchemaIn } from '../../src/packs/index.ts';
 
+const base = emptyBase();
 const { alpha, pack } = ownSamples();
+const actor = { userId: null, staffId: null, requestId: 'packs-layers-test' };
+const doc = { schemaVersion: 2, objects: [] };
 let tenantId = '';
 
 beforeAll(async () => {
-  await publishLayer(alpha);
-  await publishLayer(pack);
+  for (const layer of [base, alpha, pack]) await publishLayer(layer);
   ({ tenantId } = await createTestTenant());
-  await commitVersion(
-    getTenantDb(tenantId),
-    { userId: null, staffId: null, requestId: 'packs-layers-test' },
-    {
-      source: 'provision',
-      expectedVersion: null,
-      pins: [pinOf(alpha)],
-      doc: { schemaVersion: 2, objects: [] },
-    },
-  );
+  await commitVersion(getTenantDb(tenantId), actor, {
+    source: 'provision',
+    expectedVersion: null,
+    pins: [pinOf(base), pinOf(alpha)],
+    doc,
+  });
 });
 afterAll(() => purgeTenant(tenantId));
-
-/** `tx` where the published version pins the pack too: a store takes one pin until TIP8S06. */
-const withPack = (tx: TenantReadTx): TenantReadTx =>
-  ({
-    tenantId: tx.tenantId,
-    query: async (text: string, params?: unknown[]) =>
-      (await tx.query(text, params)).map((row) =>
-        Object.hasOwn(row, 'pins') ? { ...row, pins: [pinOf(alpha), pinOf(pack)] } : row,
-      ),
-  }) as unknown as TenantReadTx;
 
 it('reader: the schema for a country pack has the options of the class', async () => {
   const optionsIn = (schema: Awaited<ReturnType<typeof publishedSchemaIn>>) =>
@@ -46,6 +34,15 @@ it('reader: the schema for a country pack has the options of the class', async (
       ?.options?.map((option) => option.id);
   const db = getTenantDb(tenantId);
   expect(optionsIn(await db.read(publishedSchemaIn))).toEqual(['other']);
-  const composed = await db.read((tx) => publishedSchemaIn(withPack(tx)));
-  expect(optionsIn(composed)).toEqual(['sam_transporter', 'sam_lift', 'other']);
+  await commitVersion(db, actor, {
+    source: 'upgrade',
+    expectedVersion: 1,
+    pins: [pinOf(base), pinOf(alpha), pinOf(pack)],
+    doc,
+  });
+  expect(optionsIn(await db.read(publishedSchemaIn))).toEqual([
+    'sam_transporter',
+    'sam_lift',
+    'other',
+  ]);
 });

@@ -195,7 +195,7 @@ const created = { createdAt: expect.stringMatching(ISO_UTC) };
 // The store part runs once per storage (1 whole documents, 2 rows per object), with the same
 // cases and the same expected results.
 describe.each([1, 2] as const)('the tenant store (§7, §8.1), storage %i', (storage) => {
-  beforeAll(() => publishFixtures('crm-template-v1', 'crm-template-v2'));
+  beforeAll(() => publishFixtures('crm-template-v1', 'crm-template-v2', 'nested-nav-template'));
   afterAll(() => purgeTenants());
 
   it('before the first version there is nothing to read or change (§7.10 to §7.14, §7.16)', async () => {
@@ -262,7 +262,8 @@ describe.each([1, 2] as const)('the tenant store (§7, §8.1), storage %i', (sto
       [{ source: 'provision', expectedVersion: 1 }, invalid(['source', 'invalid_shape'])],
       [{ source: 'provision', expectedVersion: null }, conflict('stale_base')],
       [{ expectedVersion: 2 }, conflict('stale_base')],
-      [{ pins: [P2, { templateId: NAV, version: 1 }] }, invalid(['pins', 'out_of_range'])],
+      [{ pins: Array.from({ length: 41 }, () => P2) }, invalid(['pins', 'out_of_range'])],
+      [{ pins: [P2, { templateId: NAV, version: 1 }] }, invalid(['pins', 'two_bases'])],
       [{ pins: [{ templateId: CRM, version: 99 }] }, invalid(['pins', 'unknown_template_version'])],
       [{ note: 'x'.repeat(501) }, invalid(['note', 'too_long'])],
       [{ doc: { schemaVersion: 1, objects: 'none' } }, invalid(['objects', 'invalid_shape'])],

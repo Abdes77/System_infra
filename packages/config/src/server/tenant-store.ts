@@ -25,12 +25,14 @@ import {
   changeIssues,
   ID_PATTERN,
   isPatchEntry,
+  type LayerRef,
   type LiveObject,
   NOTE_MAX,
   type PatchEntry,
   PINS_MAX,
   type Pin,
   parseConfigDoc,
+  pinIssues,
   rebaseDraft,
   stackIssues,
   type VersionSource,
@@ -49,7 +51,7 @@ import type {
   VersionInfo,
 } from './contract.ts';
 import { lastFieldsIn } from './last-fields.ts';
-import { layersOf, MissingLayerError } from './layers.ts';
+import { layerRefsOf, layersOf, MissingLayerError } from './layers.ts';
 import { takeConfigTurn } from './turn.ts';
 import { ConfigStorageMoved, ROWS_MARKER, readVersionDoc, type TenantTx } from './version-doc.ts';
 
@@ -123,14 +125,28 @@ async function loadVersion(q: TenantTx, version: number): Promise<PublishedConfi
 
 // ---------- template layers ----------
 
-/** The layers of the pins a version is written with: one that names no published version is refused. */
-export async function layersToPin(pins: readonly Pin[]): Promise<ConfigLayer[]> {
+/**
+ * The layers of the pins a version is written with, once nothing is wrong with the list (§7.16).
+ * `published` are the pins of the version it takes the place of, read under the lock of the state
+ * row; null for a first version.
+ */
+export async function layersToPin(
+  pins: readonly Pin[],
+  published: readonly Pin[] | null,
+): Promise<ConfigLayer[]> {
+  // `pinIssues` says this too, but a list that is too long is not even looked up.
+  if (pins.length > PINS_MAX) throw invalid('pins', 'out_of_range');
+  let next: LayerRef[];
   try {
-    return await layersOf(pins);
+    next = await layerRefsOf(pins);
   } catch (error) {
     if (error instanceof MissingLayerError) throw invalid('pins', 'unknown_template_version');
     throw error;
   }
+  // Outside the `try`: a published pin that names no version is a broken store, not a bad list.
+  const issues = pinIssues(next, published ? await layerRefsOf(published) : undefined);
+  if (issues.length > 0) throw new ValidationError(issues);
+  return layersOf(pins);
 }
 
 // ---------- the view ----------
@@ -824,8 +840,7 @@ export function commitVersion(
       if ((current?.state.publishedVersion ?? null) !== expectedVersion)
         throw conflict('stale_base');
       const pins = Array.isArray(input.pins) ? [...input.pins] : [];
-      if (pins.length > PINS_MAX) throw invalid('pins', 'out_of_range');
-      const layers = await layersToPin(pins);
+      const layers = await layersToPin(pins, current?.published.pins ?? null);
       checkNote(input.note);
       let doc: ConfigDoc;
       try {

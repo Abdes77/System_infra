@@ -2,7 +2,7 @@
 // with one user per role, each signed in, and a client per user.
 import { join } from 'node:path';
 import type { ConfigDoc, ConfigObject, Pin } from '@erp/config';
-import { commitVersion } from '@erp/config/server';
+import { commitVersion, layersOf } from '@erp/config/server';
 import { getTenantDb, type TenantDb } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
@@ -107,15 +107,25 @@ export function crmVersion(): Promise<number> {
   return seededVersion;
 }
 
+const crmPin = async (): Promise<Pin> => ({ templateId: crm.id, version: await crmVersion() });
+/** The document of the seeded CRM template, for a test that publishes a template made of it. */
+export async function crmDoc(): Promise<ConfigDoc> {
+  const [layer] = await layersOf([await crmPin()]);
+  if (!layer) throw new Error('the CRM template is not published');
+  return layer.doc as ConfigDoc;
+}
+
 /**
  * A tenant provisioned on the seeded CRM template, with one member per role, on plan `plan`;
- * `extra` objects of the tenant's own are published with the role `limited`.
+ * `extra` objects of the tenant's own are published with the role `limited`. `on`: a template of the
+ * test that holds the CRM's objects, in its place; no later version may take a pinned one out.
  */
 export async function crmWorkspace(
   plan = 'standard',
   extra: ConfigObject[] = [],
+  on?: Pin,
 ): Promise<Workspace> {
-  const pin: Pin = { templateId: crm.id, version: await crmVersion() };
+  const pin = on ?? (await crmPin());
   const emails = Object.fromEntries(
     [...ROLE_NAMES, 'mover'].map((r) => [r, `${unique(r)}@example.test`]),
   ) as Record<RoleName | 'mover', string>;

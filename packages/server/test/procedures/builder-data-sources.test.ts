@@ -3,7 +3,7 @@
 // manages connections, and the feature `datasources.core`; `config.resolved` gives one to the
 // holders of its roles only, and to nobody with the feature off.
 import type { ConfigObject } from '@erp/config';
-import { applyDraftOps, commitVersion, getDraft, loadConfigInput } from '@erp/config/server';
+import { applyDraftOps, getDraft } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -11,7 +11,7 @@ import { DATA_SOURCES_FEATURE, featureIssue } from '../../src/procedures/builder
 import { testApp } from '../../src/testing.ts';
 import { type GrantWorkspace, grantWorkspace, overrideFeatures } from '../permissions/support.ts';
 import { unique } from '../request-path/support.ts';
-import { answer, crmWorkspace, type Member, ROLE_IDS, type Workspace } from './support.ts';
+import { answer, crmDoc, crmWorkspace, type Member, ROLE_IDS, type Workspace } from './support.ts';
 
 const sourceBody = (name = 'Orders') => ({
   name: { en: name },
@@ -45,9 +45,8 @@ const seedActor = { userId: null, staffId: null, requestId: 'builder-data-source
 /** The CRM template with one data source more, published for this file. */
 const TEMPLATE = newId();
 const FROM_TEMPLATE = newId();
-async function publishTemplate(g: GrantWorkspace): Promise<void> {
-  const crm = (await loadConfigInput(g.ws.tenantId)).layers[0]?.doc;
-  if (!crm) throw new Error('the workspace has no template');
+async function publishTemplate(): Promise<void> {
+  const crm = await crmDoc();
   const doc = {
     ...crm,
     objects: [
@@ -67,17 +66,6 @@ async function publishTemplate(g: GrantWorkspace): Promise<void> {
        values ($1::uuid, 1, 'published', $2::jsonb, now())`,
       [TEMPLATE, JSON.stringify(doc)],
     );
-  });
-}
-/** Moves the workspace to that template (a tenant has one pin); its own objects stay. */
-async function pinTemplate(g: GrantWorkspace): Promise<void> {
-  const view = await getDraft(g.ws.db);
-  if (!view || view.open) throw new Error('the workspace has no configuration, or an open draft');
-  await commitVersion(g.ws.db, seedActor, {
-    source: 'upgrade',
-    expectedVersion: view.baseVersion,
-    pins: [{ templateId: TEMPLATE, version: 1 }],
-    doc: view.doc,
   });
 }
 
@@ -128,13 +116,13 @@ function on(g: GrantWorkspace) {
 let off: GrantWorkspace;
 let keyed: GrantWorkspace;
 beforeAll(async () => {
-  off = await grantWorkspace({ features: { 'workflows.core': true } });
+  await publishTemplate();
+  const on = { templateId: TEMPLATE, version: 1 };
+  off = await grantWorkspace({ features: { 'workflows.core': true }, on });
   keyed = await grantWorkspace({
     features: { 'workflows.core': true, [DATA_SOURCES_FEATURE]: true },
+    on,
   });
-  await publishTemplate(off);
-  await pinTemplate(off);
-  await pinTemplate(keyed);
 }, 180_000);
 afterAll(async () => {
   await off?.discard();

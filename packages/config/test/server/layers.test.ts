@@ -168,13 +168,13 @@ describe('layersOf', () => {
   });
 
   it('memory: two companies share one text', async () => {
-    const list = pins(own.alpha);
+    const list = pins(plain, own.alpha);
     const [a, b] = [await tenantWith(EMPTY, list), await tenantWith(EMPTY, list, 2)];
     asked();
     const [mine, theirs] = [await loadConfigInput(a.tenantId), await loadConfigInput(b.tenantId)];
     expect(asked()).toEqual([]);
-    expect(text(mine.layers[0])).toContain('All units');
-    expect(mine.layers[0]).toBe(theirs.layers[0]);
+    expect(text(mine.layers[1])).toContain('All units');
+    expect(mine.layers[1]).toBe(theirs.layers[1]);
   });
 
   it('memory: another version of the pack gives another text', async () => {

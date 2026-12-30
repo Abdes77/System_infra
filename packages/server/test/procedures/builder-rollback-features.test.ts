@@ -5,14 +5,13 @@
 // VALIDATION `feature_off` at `objects.<id>`, the key as its `message`, and writes nothing. Parts that
 // only come back pass, and so does an object the target version does not have. `builder.role_apps`,
 // which governs layout, is not asked. Everyone is asked, staff without a user too (TUI02-F3). Through the API in both storages, and on `rollbackFeatureIssues`.
-import type { ConfigDoc, EffectiveConfig } from '@erp/config';
+import type { EffectiveConfig } from '@erp/config';
 import {
   applyDraftOps,
   commitVersion,
   getDraft,
   getPublished,
   listVersions,
-  loadConfigInput,
   publish,
   rollback,
 } from '@erp/config/server';
@@ -44,7 +43,7 @@ import {
   restore,
   update,
 } from './builder-last-known.cases.ts';
-import { crmWorkspace, DEAL, type Member, type Workspace } from './support.ts';
+import { crmDoc, crmWorkspace, DEAL, type Member, type Workspace } from './support.ts';
 
 const ACCESS_KEYS = [ACCESS_RULES_FEATURE];
 const actor = { userId: null, staffId: null, requestId: 'builder-rollback-features' };
@@ -261,9 +260,7 @@ describe.each(PLACES)('builder.rollback without %s, storage %i', (feature, stora
   const others = Object.fromEntries(GOVERNING_KEYS.map((k) => [k, k !== feature]));
 
   beforeAll(async () => {
-    ws = await crmWorkspace();
-    const crm = (await loadConfigInput(ws.tenantId)).layers[0]?.doc as ConfigDoc | undefined;
-    if (!crm) throw new Error('the workspace has no template');
+    const crm = await crmDoc();
     const laid = (all: typeof grown, body: (o: Governed) => Body) =>
       all.map((o) => ({ id: o.id, kind: o.kind, key: o.key, rev: 1, body: body(o) }));
     const bare = laid(spare, (o) => o.bare);
@@ -288,7 +285,7 @@ describe.each(PLACES)('builder.rollback without %s, storage %i', (feature, stora
         );
       }
     });
-    await upgrade(1);
+    ws = await crmWorkspace(undefined, undefined, { templateId: TEMPLATE, version: 1 });
     if (storage === 2) await toRows(ws.db);
     expect(await storageOf(ws.db)).toBe(storage);
     await withFeatures(others);

@@ -37,7 +37,6 @@ import {
   changeIssues,
   isPatchEntry,
   type PatchEntry,
-  PINS_MAX,
   type Pin,
   parseConfigDoc,
   rebaseDraft,
@@ -694,8 +693,7 @@ export function commitVersion(
       if ((current?.state.publishedVersion ?? null) !== expectedVersion)
         throw conflict('stale_base');
       const pins = Array.isArray(input.pins) ? [...input.pins] : [];
-      if (pins.length > PINS_MAX) throw invalid('pins', 'out_of_range');
-      const layers = await layersToPin(pins);
+      const layers = await layersToPin(pins, current?.published.pins ?? null);
       checkNote(input.note);
       let doc: ConfigDoc;
       try {

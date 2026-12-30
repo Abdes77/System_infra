@@ -1,6 +1,7 @@
 // Helpers of the builder permission tests: the CRM workspace of the procedure tests with one
 // published tenant role per grant set (none, and each of the seven keys alone), and the `mover`
 // member, whose role a test sets to one of them.
+import type { Pin } from '@erp/config';
 import { getDraft } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -99,12 +100,13 @@ export async function overrideFeatures(
 
 /**
  * The CRM workspace with the roles of `GRANT_SETS` published (by the admin, through the API).
- * `features`: overrides set before the app is made (a feature added later starts off).
+ * `features`: overrides set before the app is made (a feature added later starts off). `on`: the
+ * template it starts on, when not the CRM's.
  */
 export async function grantWorkspace(
-  options: { features?: Record<string, boolean> } = {},
+  options: { features?: Record<string, boolean>; on?: Pin } = {},
 ): Promise<GrantWorkspace> {
-  const ws = await crmWorkspace();
+  const ws = await crmWorkspace(undefined, undefined, options.on);
   if (options.features) await overrideFeatures(ws.tenantId, options.features);
   // The tenant-state cache's clock stands still: without it the state is read again 30 s after
   // the first request, and what a test changed meanwhile (a limit override) would reach the

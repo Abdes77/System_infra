@@ -4,7 +4,16 @@
   "started_at": "2026-12-29T22:42:23Z",
   "runner": "01Mqro97LF9DHkkWMMnYEmSh",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIP8S06b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "159a9c8a64cb2c992724e98ba5ca5078edf9edcb",
+    "issued": false,
+    "issued_at": "2026-12-30T17:03:06Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIP8S01": {
       "status": "done",
@@ -115,7 +124,7 @@
     },
     "TIP8S06b": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true
     }
   },

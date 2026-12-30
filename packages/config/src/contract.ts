@@ -74,7 +74,8 @@ export const PAGE_NODES_MAX = 500;
 export const PAGE_DEPTH_MAX = 12;
 /** @deprecated A fair-use limit per plan now (`config.navDepth`, §6.7); nothing enforces this. */
 export const NAV_DEPTH_MAX = 4;
-export const PINS_MAX = 1;
+/** The most pins of a tenant (§3.1); as many versions as one query for layers takes. */
+export const PINS_MAX = 40;
 export const DRAFT_OPS_MAX = 200;
 export const NOTE_MAX = 500;
 

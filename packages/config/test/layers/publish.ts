@@ -54,6 +54,19 @@ export function objectOf(raw: { doc: unknown }, key: string) {
   return found as unknown as Record<string, any>;
 }
 
+/** A base without objects under a key of its own: what every list with a module or a pack starts with. */
+export function emptyBase(): RawLayer {
+  return {
+    templateId: newId(),
+    version: 1,
+    kind: 'base',
+    key: `base_${newId().replaceAll('-', '').slice(-10)}`,
+    doc: { schemaVersion: 2, objects: [] },
+    manifest: null,
+    pack: null,
+  };
+}
+
 export interface OwnSamples {
   alpha: RawLayer;
   beta: RawLayer;
