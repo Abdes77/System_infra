@@ -8601,7 +8601,9 @@
       }
     },
     "hidden": {
-      "notice": "The role it runs with chooses records by something you may not see. Publishing a change to this workflow, even only of its name, can be refused; somebody who may see it can publish it."
+      "notice": "The role it runs with chooses records by something you may not see. Publishing a change to this workflow, even only of its name, can be refused; somebody who may see it can publish it.",
+      "field": "a field you may not see",
+      "notLoaded": "a field whose name could not be loaded"
     }
   },
   "sharing": {

@@ -220,9 +220,7 @@ describe('a refused publish', () => {
 
     const open = () => button('Open the workflow Weekly summary', host);
     await press(open(), 'Enter');
-    await act(async () => {
-      await vi.waitFor(() => expect(q(host, 'workflow-page')).toBeTruthy(), { timeout: 10_000 });
-    });
+    await appears(() => q(host, 'workflow-page'), 'no page of a workflow');
     await settle();
     const title = () => q(host, 'workflow-page')?.querySelector('h2');
     expect(title()?.textContent).toBe('Weekly summary');
@@ -304,9 +302,7 @@ describe('a refused publish', () => {
     expect(q(host, 'publish-refusal')).toBeNull();
     expect(q(host, 'builder-error')).toBeNull();
     await click(opened.tab('Workflows'));
-    await act(async () => {
-      await vi.waitFor(() => expect(q(host, 'workflows')).toBeTruthy(), { timeout: 10_000 });
-    });
+    await appears(() => q(host, 'workflows'), 'no list of workflows');
     await settle();
     expect(q(host, 'publish-refusal')).toBeNull();
     expect(q(host, 'workflow-refused')).toBeNull();
@@ -510,9 +506,7 @@ describe('a refused rollback', () => {
     await rollBack(host);
     expect(q(host, 'publish-refusal')?.getAttribute('role')).toBe('alert');
     await press(button('Open the workflow Weekly summary', host), 'Enter');
-    await act(async () => {
-      await vi.waitFor(() => expect(q(host, 'workflow-page')).toBeTruthy(), { timeout: 10_000 });
-    });
+    await appears(() => q(host, 'workflow-page'), 'no page of a workflow');
     await settle();
     const title = q(host, 'workflow-page')?.querySelector('h2');
     expect(title?.textContent).toBe('Weekly summary');

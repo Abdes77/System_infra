@@ -252,7 +252,7 @@ function LanguageRow({
 
 export function TemplateInput({ stepId, ...props }: TemplateInputProps) {
   const { t, i18n } = useTranslation(['workflowEditor', 'records']);
-  const objects = useOffered();
+  const { objects } = useOffered();
   const { body } = useWorkflowEditor();
 
   const read: LanguageTextsProps['read'] = (written, issues) => {

@@ -17,6 +17,7 @@ import {
 } from '@erp/ui';
 import { type RefObject, useRef, useSyncExternalStore } from 'react';
 import type { FormLookups } from '../forms/index.ts';
+import { useToldLookups } from './inputs/offered.tsx';
 import type { WorkflowListRow } from './list.ts';
 import { triggerWords } from './trigger-words.ts';
 
@@ -51,7 +52,13 @@ export interface WorkflowListProps {
 }
 
 export function WorkflowList(props: WorkflowListProps) {
-  const { rows, lookups } = props;
+  const { rows } = props;
+  const lookups = useToldLookups(
+    props.lookups,
+    rows.flatMap(({ trigger }) =>
+      trigger.kind === 'record' && trigger.fieldIds.length > 0 ? [trigger.typeId] : [],
+    ),
+  );
   const { t, i18n } = useTranslation('workflowEditor');
   const narrow = useNarrow();
   const lang = i18n.language;

@@ -1,15 +1,17 @@
 // One step in the drawer: its name, then the form of its type, on a copy. The check reads the
 // body with the copy in it.
+import type { LiveObject } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import { Skeleton } from '@erp/ui';
 import { canonicalJson, type Step, type WorkflowBody, workflowBodySchema } from '@erp/workflow';
 import type { WorkflowTreeLaneMember } from '@erp/workflow/editor';
 import { type ComponentType, Suspense, useState } from 'react';
+import { useBuilder } from '../context.tsx';
 import { type FormLookups, FormLookupsProvider, LocalizedTextEditor } from '../forms/index.ts';
 import { DrawerCheck, DrawerCheckNote } from './DrawerCheck.tsx';
 import { EditorDrawer } from './EditorDrawer.tsx';
 import { OfferedNames } from './inputs/offered.tsx';
-import { coveredText, issueText } from './issue-text.ts';
+import { problemText } from './issue-text.ts';
 import { workflowNameOk } from './NewWorkflow.tsx';
 import { stepForms } from './steps/index.ts';
 import type { StepFormProps } from './steps/types.ts';
@@ -25,6 +27,21 @@ const isBlank = (name: Record<string, string>) => Object.values(name).every((v) 
 function named(step: Step, name: Record<string, string>): Step {
   const { name: _old, ...rest } = step;
   return isBlank(name) ? rest : { ...rest, name };
+}
+
+/** The record types whose fields the form of a step lists: of the record it writes, and of its values. */
+function writtenTypes(step: Step, objects: readonly LiveObject[]): string[] {
+  if (step.type !== 'createRecord' && step.type !== 'updateRecord') return [];
+  const own =
+    step.type === 'createRecord'
+      ? [step.typeId]
+      : step.target.kind === 'formula'
+        ? [step.target.typeId]
+        : [];
+  const values = objects.flatMap((o) =>
+    o.kind === 'field' && Object.hasOwn(step.values, o.id) ? [o.body.typeId] : [],
+  );
+  return [...own, ...values];
 }
 
 /** The members that say which step follows: the tree's, never a form's. */
@@ -70,6 +87,7 @@ function Open({
   onClose,
 }: Omit<StepDrawerProps, 'stepId'> & { stored: Step }) {
   const { t } = useTranslation('workflowEditor');
+  const { store } = useBuilder();
   const { id, body, locked, save } = useWorkflowEditor();
   const [copy, setCopy] = useState<Step>(stored);
   const draft = placed(copy, stored);
@@ -106,7 +124,7 @@ function Open({
             errors={nameOk ? [] : [t('new.problem.name')]}
           />
           {/* The names come from the saved body, as in `FormulaInput`. */}
-          <OfferedNames body={body} stepId={draft.id}>
+          <OfferedNames body={body} stepId={draft.id} also={writtenTypes(draft, store.objects)}>
             <Suspense fallback={<Skeleton className="h-5" />}>
               <Form key={draft.type} step={draft} onChange={setCopy} body={next} />
             </Suspense>
@@ -126,7 +144,7 @@ function Problems({ stepId, body }: { stepId: string; body: WorkflowBody }) {
     <ul data-slot="drawer-issues" className="m-0 text-sm text-destructive" style={LIST}>
       {issues.map((issue) => (
         <li key={`${issue.path} ${issue.code} ${issue.from ?? ''}`} data-code={issue.code}>
-          {issueText(t, issue, coveredText(body, issue))}
+          {problemText(t, body, issue)}
         </li>
       ))}
     </ul>

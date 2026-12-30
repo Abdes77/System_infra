@@ -124,7 +124,8 @@ function comparisonWords(
   const field = lookups.recordTypes
     .find((r) => r.id === trigger.typeId)
     ?.fields.find((f) => lookups.fieldKeys?.get(f.id) === key);
-  if (!field) return undefined;
+  // The name of a field the person may not see is not told; the formula says what it says.
+  if (!field || field.hidden) return undefined;
   const written = quoted.replaceAll('""', '"');
   // A formula names an option by its id or by its label in any language.
   const option = field.options?.find(

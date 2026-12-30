@@ -26,7 +26,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useBuilder } from '../context.tsx';
 import type { FormLookups } from '../forms/index.ts';
 import { AddStep, AskStep, type StepAnswer, TARGET, useFreshStep } from './AddStep.tsx';
-import { coveredText, issueText } from './issue-text.ts';
+import { problemText } from './issue-text.ts';
 import { RefusedNote } from './RefusedNote.tsx';
 import { type CardActions, StepCard } from './StepCard.tsx';
 import { StepDrawer } from './StepDrawer.tsx';
@@ -52,6 +52,8 @@ interface Asking {
 
 export interface StepTreeProps {
   lookups: FormLookups;
+  /** The lookups with the names the cards may tell. */
+  told: FormLookups;
   offId: string | undefined;
   /** A refusal is of a change of the tree: said here and nowhere else. */
   saysRefusal: boolean;
@@ -59,7 +61,7 @@ export interface StepTreeProps {
   onSave(body: WorkflowBody): Promise<boolean>;
 }
 
-export function StepTree({ lookups, offId, saysRefusal, onSave }: StepTreeProps) {
+export function StepTree({ lookups, told, offId, saysRefusal, onSave }: StepTreeProps) {
   const { t, i18n } = useTranslation('workflowEditor');
   const { store, features } = useBuilder();
   const { body, locked } = useWorkflowEditor();
@@ -81,10 +83,10 @@ export function StepTree({ lookups, offId, saysRefusal, onSave }: StepTreeProps)
   const top = useMemo(() => workflowTreeLanes(body), [body]);
   const stepLookups = useMemo(
     (): StepLookups => ({
-      ...lookups,
+      ...told,
       fieldKeys: new Map(store.objects.flatMap((o) => (o.kind === 'field' ? [[o.id, o.key]] : []))),
     }),
-    [lookups, store.objects],
+    [told, store.objects],
   );
   const byId = new Map(body.steps.map((s) => [s.id, s]));
   const drawn = stepIdsOf(top);
@@ -383,7 +385,7 @@ export function StepTree({ lookups, offId, saysRefusal, onSave }: StepTreeProps)
             <li key={`${issue.path} ${issue.code} ${issue.from ?? ''}`} data-code={issue.code}>
               {t('editor.stepProblem', {
                 number,
-                problem: issueText(t, issue, coveredText(body, issue)),
+                problem: problemText(t, body, issue),
               })}
             </li>
           ))}

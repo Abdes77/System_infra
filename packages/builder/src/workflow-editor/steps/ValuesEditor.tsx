@@ -1,6 +1,6 @@
 // The values a step writes into a record: rows of a field and its formula. Fields the record store
 // gives a value by itself (computed, numbered) are not offered. A field that is gone stays with
-// its value until the person removes the row.
+// its value until the person removes the row, and so does one the person may not see, unnamed.
 import type { LiveObject } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
 import {
@@ -18,6 +18,7 @@ import { useBuilder } from '../../context.tsx';
 import { ErrorList } from '../../forms/parts.tsx';
 import { FieldPicker } from '../../forms/pickers.tsx';
 import { FormulaInput, type FormulaInputProps } from '../inputs/FormulaInput.tsx';
+import { useOffered } from '../inputs/offered.tsx';
 import { issueText } from '../issue-text.ts';
 import { useIssues } from '../use-workflow-check.ts';
 
@@ -82,6 +83,7 @@ export function ValuesEditor(props: ValuesEditorProps) {
   const { typeId, value, onChange, pathOf, stepId, creating = false } = props;
   const { t, i18n } = useTranslation('workflowEditor');
   const fields = useFields();
+  const { objects, waiting, unnamed } = useOffered();
   const root = useRef<HTMLFieldSetElement>(null);
   /** The row the focus goes to after one was removed. */
   const [focusRow, setFocusRow] = useState<number | null>(null);
@@ -89,14 +91,18 @@ export function ValuesEditor(props: ValuesEditorProps) {
 
   const entries = Object.entries(value);
   const own = typeId ? fields.of(typeId) : [];
-  const free = own.find((f) => writable(f) && !Object.hasOwn(value, f.id));
+  const shown = new Set(objects.map((o) => o.id));
+  const free = own.find((f) => shown.has(f.id) && writable(f) && !Object.hasOwn(value, f.id));
   const full = entries.length >= VALUES_MAX;
   const canAdd = free !== undefined && !full;
   const excluded = [...Object.keys(value), ...own.filter((f) => !writable(f)).map((f) => f.id)];
-  const nameOf = (f: FieldObject) => text(f.body.name, i18n.language) || f.key;
-  const missing = creating
-    ? own.filter((f) => needed(f) && !value[f.id]?.formula.trim()).map(nameOf)
-    : [];
+  const nameOf = (f: FieldObject) =>
+    shown.has(f.id) ? text(f.body.name, i18n.language) || f.key : unnamed;
+  const missing = new Set(
+    creating && !waiting
+      ? own.filter((f) => needed(f) && !value[f.id]?.formula.trim()).map(nameOf)
+      : [],
+  );
   const max = new Intl.NumberFormat(i18n.language).format(VALUES_MAX);
 
   useEffect(() => {
@@ -200,7 +206,7 @@ export function ValuesEditor(props: ValuesEditorProps) {
           {t('steps.values.full', { max })}
         </p>
       ) : null}
-      {missing.length > 0 ? (
+      {missing.size > 0 ? (
         <p data-slot="values-missing" className="m-0 text-sm text-muted-foreground">
           {t('steps.values.missing', {
             fields: new Intl.ListFormat(i18n.language).format(missing),

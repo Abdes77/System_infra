@@ -1,9 +1,9 @@
 // The code of a step's form cannot be loaded: the drawer says so in the form's place and stays, and
 // opening the step again asks anew. A file of its own: the form must not have been loaded before.
-import { act } from 'react';
 import { expect, it, vi } from 'vitest';
 import { click } from '../forms/helpers.tsx';
 import { button, dialog, openMenu, openWorkflows, press, settle } from './helpers.tsx';
+import { appears } from './wait.ts';
 
 const loads = vi.hoisted(() => ({ count: 0 }));
 vi.mock('../../src/workflow-editor/steps/Wait.tsx', () => {
@@ -18,7 +18,7 @@ it('says that the form of a step could not be loaded, and loads it when it is op
   const slot = (name: string) => dialog()?.querySelector(`[data-slot="${name}"]`);
   const openStep = async (shows: string) => {
     await press(host.querySelector<HTMLElement>('[data-slot="step-open"]'), 'Enter');
-    await act(() => vi.waitFor(() => expect(slot(shows)).toBeTruthy()));
+    await appears(() => slot(shows), `no ${shows}`);
   };
   await openStep('section-not-loaded');
   expect(slot('section-not-loaded')?.getAttribute('role')).toBe('alert');

@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { type Ref, useId, useRef } from 'react';
 import { TARGET } from './AddStep.tsx';
-import { coveredText, issueText } from './issue-text.ts';
+import { problemText } from './issue-text.ts';
 
 const ICONS: Record<Step['type'], LucideIcon> = {
   condition: GitBranch,
@@ -138,7 +138,7 @@ export function StepCard(props: StepCardProps) {
           <ul data-slot="step-issues" className="m-0 text-sm text-destructive" style={LIST}>
             {issues.map((issue) => (
               <li key={`${issue.path} ${issue.code} ${issue.from ?? ''}`} data-code={issue.code}>
-                {issueText(t, issue, coveredText(props.body, issue))}
+                {problemText(t, props.body, issue)}
               </li>
             ))}
           </ul>

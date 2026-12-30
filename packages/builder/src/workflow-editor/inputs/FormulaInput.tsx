@@ -48,7 +48,7 @@ function useFunctions(): readonly FormulaFunction[] {
 export function FormulaInput(props: FormulaInputProps) {
   const { label, hint, value, onChange, path, stepId = 'trigger', required = false } = props;
   const { t, i18n } = useTranslation('workflowEditor');
-  const objects = useOffered();
+  const { objects } = useOffered();
   const editor = useWorkflowEditor();
   const body = useContext(FormulaBody) ?? editor.body;
   const id = useId();

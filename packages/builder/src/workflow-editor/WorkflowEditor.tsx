@@ -19,7 +19,8 @@ import { rolesOf } from '../roles-editor/model.ts';
 import { EditorDrawer } from './EditorDrawer.tsx';
 import { FeatureOff } from './FeatureOff.tsx';
 import { HiddenNotice } from './HiddenNotice.tsx';
-import { coveredText, issueText } from './issue-text.ts';
+import { useToldLookups } from './inputs/offered.tsx';
+import { problemText } from './issue-text.ts';
 import type { WorkflowListRow } from './list.ts';
 import { workflowNameOk } from './NewWorkflow.tsx';
 import { workflowUpdateOps } from './ops.ts';
@@ -84,6 +85,13 @@ export function WorkflowEditor({ row, body, lookups, ...props }: WorkflowEditorP
   const [said, setSaid] = useState('');
   /** The last change was one of the tree, which says a refusal at its place. */
   const [byTree, setByTree] = useState(false);
+  // The fields that what starts it watches, and those a condition is said with.
+  const { trigger } = body;
+  const names =
+    (trigger.kind === 'record' && (trigger.fields?.length ?? 0) > 0) ||
+    body.steps.some((s) => s.type === 'condition');
+  const type = 'typeId' in trigger ? trigger.typeId : undefined;
+  const told = useToldLookups(lookups, names && type ? [type] : []);
   const heading = useRef<HTMLHeadingElement>(null);
   const off = check.features.length > 0;
   const locked = props.locked || off;
@@ -197,7 +205,7 @@ export function WorkflowEditor({ row, body, lookups, ...props }: WorkflowEditorP
           />
           <div className="grid min-w-0 gap-4" style={CARDS}>
             <StartsCard
-              words={triggerWords(t, row.trigger, lookups, i18n.language)}
+              words={triggerWords(t, row.trigger, told, i18n.language)}
               onEdit={() => edit('trigger')}
               {...editProps}
             />
@@ -205,6 +213,7 @@ export function WorkflowEditor({ row, body, lookups, ...props }: WorkflowEditorP
           </div>
           <StepTree
             lookups={lookups}
+            told={told}
             offId={off ? offId : undefined}
             saysRefusal={byTree}
             onSave={(next) => save(next, true)}
@@ -325,7 +334,7 @@ function IssueList({
 }) {
   const { t } = useTranslation('workflowEditor');
   return issues.map((issue) => {
-    const words = issueText(t, issue, coveredText(body, issue));
+    const words = problemText(t, body, issue);
     return (
       <li key={`${issue.path} ${issue.code} ${issue.from ?? ''}`} data-code={issue.code}>
         {stepNumber === undefined

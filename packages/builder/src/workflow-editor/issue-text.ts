@@ -17,6 +17,22 @@ export function issueText(t: Translate, issue: WorkflowIssue, covered = ''): str
   return t([...keys, 'workflowEditor:issue.general'], { name: covered });
 }
 
+/** What the list of the record's people writes: a name, or a name and one below it. */
+const CHOSEN = /^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)?$/;
+
+/**
+ * A problem of `body`, with the text its positions cover. Somebody from the record is chosen by
+ * words and not written: a name there that does not answer may be one the person may not see, and
+ * is not quoted.
+ */
+export function problemText(t: Translate, body: unknown, issue: WorkflowIssue): string {
+  if (issue.code === 'unknown_name' && /\.userFields\.\d+$/.test(issue.path)) {
+    const formula = coveredText(body, { ...issue, from: 0, to: Number.POSITIVE_INFINITY });
+    if (CHOSEN.test(formula)) return issueText(t, { path: issue.path, code: 'missing_ref' });
+  }
+  return issueText(t, issue, coveredText(body, issue));
+}
+
 const firstCovered = new WeakMap<WorkflowIssue, string>();
 
 /**

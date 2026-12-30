@@ -24,7 +24,7 @@ import {
   setWidth,
   TITLE,
 } from './helpers.tsx';
-import { sectionTab } from './wait.ts';
+import { appears, sectionTab } from './wait.ts';
 
 let view: Mounted | undefined;
 afterEach(async () => {
@@ -123,11 +123,7 @@ async function openPage({
   );
   const host = view.host;
   await click(await sectionTab(host, 'Workflows'));
-  await act(async () => {
-    await vi.waitFor(() => expect(host.querySelector('[data-slot="workflows"]')).toBeTruthy(), {
-      timeout: 10_000,
-    });
-  });
+  await appears(() => host.querySelector('[data-slot="workflows"]'), 'no list of workflows');
   await settle();
   await press((await openMenu(host, workflow))('Open'), 'Enter');
   await settle(50);

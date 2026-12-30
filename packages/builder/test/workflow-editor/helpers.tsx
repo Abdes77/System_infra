@@ -21,7 +21,7 @@ import {
 import type { DraftIssue } from '../../src/source.ts';
 import { type Mounted, mount } from '../forms/helpers.tsx';
 import { ALL_FEATURES, FOUR, layerOf } from './fixtures.ts';
-import { sectionTab } from './wait.ts';
+import { appears, sectionTab } from './wait.ts';
 // The section loads the rest lazily; loaded here, the first test does not wait for its transform.
 import '../../src/workflow-editor/Workflows.tsx';
 
@@ -147,14 +147,7 @@ export async function openWorkflows({
   const tab = await sectionTab(view.host, 'Workflows');
   await act(async () => tab.click());
   // The section loads when it is first opened.
-  await act(async () => {
-    await vi.waitFor(
-      () => expect(view.host.querySelector('[data-slot="workflows"]')).toBeTruthy(),
-      {
-        timeout: 10_000,
-      },
-    );
-  });
+  await appears(() => view.host.querySelector('[data-slot="workflows"]'), 'no list of workflows');
   await settle();
   return { view, host: view.host, source };
 }

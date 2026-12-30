@@ -29,6 +29,7 @@ import {
 } from '../forms/index.ts';
 import { ErrorList, selectClass } from '../forms/parts.tsx';
 import { rolesOf } from '../roles-editor/model.ts';
+import { OfferedFields } from './inputs/offered.tsx';
 import { workflowAddOps, workflowTakenKeys } from './ops.ts';
 import { RefusedNote } from './RefusedNote.tsx';
 
@@ -168,13 +169,15 @@ export function NewWorkflow({ lookups, onClose, onCreated, onCloseAutoFocus }: N
               ) : null}
 
               {kind === 'fieldChanged' && typeId !== undefined ? (
-                <FieldListPicker
-                  label={t('new.fields')}
-                  typeId={typeId}
-                  value={fieldIds}
-                  onChange={setFieldIds}
-                  errors={errorsOf('fields')}
-                />
+                <OfferedFields typeId={typeId}>
+                  <FieldListPicker
+                    label={t('new.fields')}
+                    typeId={typeId}
+                    value={fieldIds}
+                    onChange={setFieldIds}
+                    errors={errorsOf('fields')}
+                  />
+                </OfferedFields>
               ) : null}
 
               {kind === 'schedule' ? (

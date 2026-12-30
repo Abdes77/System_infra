@@ -474,13 +474,13 @@ function PeopleSearch({
 
 /**
  * The names at this place that give a person, as "Insert a value" words them: those to offer, and
- * all of the draft, for the words of what is stored already.
+ * all of the draft: what is stored already of a name the person may not see is said without it.
  */
 function useUserNames(stepId: string) {
   const { t, i18n } = useTranslation(['workflowEditor', 'records']);
   const { store } = useBuilder();
   const { body } = useWorkflowEditor();
-  const shown = useOffered();
+  const { objects, unnamed } = useOffered();
   return useMemo(() => {
     const scope = scopeAt(body, stepId);
     const namesIn = (objects: readonly LiveObject[]) => {
@@ -492,8 +492,8 @@ function useUserNames(stepId: string) {
           0,
       );
     };
-    return { offered: namesIn(shown), all: namesIn(store.objects) };
-  }, [shown, store.objects, body, stepId, t, i18n.language]);
+    return { offered: namesIn(objects), all: namesIn(store.objects), unnamed };
+  }, [objects, unnamed, store.objects, body, stepId, t, i18n.language]);
 }
 
 /** People the record itself names: a user field picked from the list, or a formula. */
@@ -514,13 +514,16 @@ function FromRecord({
 }) {
   const { t } = useTranslation('workflowEditor');
   const stepId = path.split('.')[1] ?? '';
-  const { offered, all } = useUserNames(stepId);
+  const { offered, all, unnamed } = useUserNames(stepId);
   const root = useRef<HTMLDivElement>(null);
   const choose = useRef<HTMLSelectElement>(null);
   const select = useId();
   const nextKey = useRef(value.length);
   const focusAt = useRef<number | null>(null);
-  const wordsOf = (formula: string) => all.find((v) => v.path === formula)?.labels.join(' / ');
+  const wordsOf = (formula: string) => {
+    const named = offered.find((v) => v.path === formula)?.labels.join(' / ');
+    return named ?? (all.some((v) => v.path === formula) ? unnamed : undefined);
+  };
   // Which rows are typed: fixed when a row appears, so that typing a name does not change the row.
   const [rows, setRows] = useState(() =>
     value.map((f, key) => ({ key, typed: wordsOf(f.formula) === undefined })),
@@ -577,7 +580,11 @@ function FromRecord({
                       errors={[
                         ...new Set(
                           issues.map((issue) =>
-                            issueText(t, issue, f.formula.slice(issue.from, issue.to)),
+                            offered.some((v) => v.path === f.formula)
+                              ? issueText(t, issue, f.formula.slice(issue.from, issue.to))
+                              : issue.code === 'unknown_name'
+                                ? issueText(t, { path: issue.path, code: 'missing_ref' })
+                                : issueText(t, issue, unnamed),
                           ),
                         ),
                       ]}

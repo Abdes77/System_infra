@@ -132,9 +132,7 @@ describe('the draft problems of workflows', () => {
     const host = opened.host;
     await press(button('Data', host), 'Enter');
     await press(button('Open the workflow Weekly summary', host), 'Enter');
-    await act(async () => {
-      await vi.waitFor(() => expect(q(host, 'workflow-page')).toBeTruthy(), { timeout: 10_000 });
-    });
+    await appears(() => q(host, 'workflow-page'), 'no page of a workflow');
     await settle();
     const title = q(host, 'workflow-page')?.querySelector('h2');
     expect(title?.textContent).toBe('Weekly summary');
