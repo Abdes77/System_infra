@@ -1,4 +1,4 @@
-// The scans of the plan and billing pages (autobuild/specs/TUI08, section 8): accessibility readings
+// The scans of the plan and billing pages (autobuild/archive/TUI08, section 8): accessibility readings
 // at desktop and phone width, in English and in the right-to-left test language, without loading
 // the page again. The language is chosen at desktop width, where the header always shows the
 // switch. At phone width each reading also fails when the page scrolls sideways and for a control
@@ -195,6 +195,8 @@ async function phoneFindings(page: Page): Promise<string[]> {
         // The hidden twin that a drawn checkbox keeps for its form is no control for a person.
         if (seen.has(el) || el.getAttribute('aria-hidden') === 'true') continue;
         seen.add(el);
+        // The header of the shared frame stands inside its outer `main`; it is no part of a page.
+        if (el.closest('main[data-slot="sidebar-inset"] > header')) continue;
         const style = getComputedStyle(el);
         const box = el.getBoundingClientRect();
         if (style.visibility === 'hidden' || box.width === 0 || box.height === 0) continue;
