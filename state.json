@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T13:51:17.417Z",
+   "beat": "2026-12-30T13:51:20.667Z",
    "slots": 12,
    "read": 1174
   },
@@ -563,8 +563,17 @@
    "at": "2026-12-26T13:56:44.732Z"
   }
  },
- "lane": [],
- "laneHeadSince": null,
+ "lane": [
+  {
+   "pr": 322,
+   "track": "TIP10",
+   "branch": "claude/final-build-tip10-c",
+   "chain": "c",
+   "deploy": "one header value of the client app, camera=(self), in apps/client/vercel.json; no variable, no migration",
+   "at": "2026-12-30T13:51:20.667Z"
+  }
+ ],
+ "laneHeadSince": "2026-12-30T13:51:20.667Z",
  "orders": [
   {
    "n": 1,

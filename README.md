@@ -1194,7 +1194,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-Empty.
+1. Pull request 322, TIP10, chain c. Deploy: one header value of the client app, camera=(self), in apps/client/vercel.json; no variable, no migration
 
 ## Who builds what
 
