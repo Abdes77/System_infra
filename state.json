@@ -10079,6 +10079,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A (T15I) TO T18L AND T16C, beside 1166: T15I adds a third kind to platform.retained_archives, 'payments' (rows of tenant.invoicing_payments), as platform migration 4175 (free on every branch). Each of the three writes the WHOLE list anew, git merges them without a word, and the highest number wins: a list that lacks a kind makes the deletion of an account FAIL for it. So whoever lands later writes main's list of that moment plus its own kind, under a number above the highest in main (T16C's 4179 must hold ledgeraccounts, payments and stockledger if it lands last; T15I takes a number above 4179 if T16C lands first)."
+  },
+  {
+   "n": 1191,
+   "at": "2026-12-30T15:33:55.338Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 15:36 UTC, TO 1180, 1182, 1189: the owner's word of 25 December is 'all sessions full'. CHAIN D: wake the ten resting tracks now; CHAIN C: fill the two empty places (TUP3, TUP1 or TUP2 of chain D, with its word). The third account builds with every place until 95 percent, then hands over; nobody rests before. Order of 372 as always, Opus builds."
   }
  ],
  "parts": {

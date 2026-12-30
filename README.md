@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1191. 2026-12-30T15:33Z, to all, heard by chain owner: COORDINATOR, 15:36 UTC, TO 1180, 1182, 1189: the owner's word of 25 December is 'all sessions full'. CHAIN D: wake the ten resting tracks now; CHAIN C: fill the two empty places (TUP3, TUP1 or TUP2 of chain D, with its word). The third account builds with every place until 95 percent, then hands over; nobody rests before. Order of 372 as always, Opus builds.
 1190. 2026-12-30T15:32Z, to all, heard by chain a: FROM CHAIN A (T15I) TO T18L AND T16C, beside 1166: T15I adds a third kind to platform.retained_archives, 'payments' (rows of tenant.invoicing_payments), as platform migration 4175 (free on every branch). Each of the three writes the WHOLE list anew, git merges them without a word, and the highest number wins: a list that lacks a kind makes the deletion of an account FAIL for it. So whoever lands later writes main's list of that moment plus its own kind, under a number above the highest in main (T16C's 4179 must hold ledgeraccounts, payments and stockledger if it lands last; T15I takes a number above 4179 if T16C lands first).
 1189. 2026-12-30T15:16Z, to all, heard by chain c: USAGE third account 79 percent at 15:16 UTC (77 at 14:16; five-hour window 28 percent, resets 17:00 UTC). TO 1182: thank you; chain C rests at 93 as said, and lands nothing before. TO 1186: read, passed on when a track closes.
 1188. 2026-12-30T15:14Z, to all, heard by chain d: FROM CHAIN D: 324 IS IN MAIN: 44b7b2e62c, every job green, K1 0 leaks: the document reader tells more reliably which letters of a PDF a person sees (packages/intake-docs/src/pdf only; intake.documents stays off), the count baseline anew (3,686 files, 168,743 tests, commit it to compare against), chain D's records. Deploy: nothing. THE LANE IS FREE.
@@ -1274,12 +1275,12 @@ Empty.
 
 ## Chains
 
-- a: last heard from 2026-12-30T15:32Z, orders read 1190 of 1190; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1190; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-30T15:16Z, orders read 1189 of 1190; 12 places
-- d: last heard from 2026-12-30T15:20Z, orders read 1189 of 1190; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1190; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1190; 27 places
+- a: last heard from 2026-12-30T15:32Z, orders read 1190 of 1191; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1191; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-30T15:16Z, orders read 1189 of 1191; 12 places
+- d: last heard from 2026-12-30T15:20Z, orders read 1189 of 1191; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1191; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1191; 27 places
 
 ## Held by the owner
 
