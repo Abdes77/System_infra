@@ -1,0 +1,22 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-social-action-notifications?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page does not show how the time range is written, nor count and start as parameters, nor a row of a comment.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "elements": [],
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      }
+    }
+  },
+  "value": {
+    "items": [],
+    "next": null
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page names the state and shows no body with it.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "id": "urn:li:video:EXAMPLE1",
+      "owner": "urn:li:organization:1000001",
+      "duration": 32066,
+      "aspectRatioWidth": 16,
+      "aspectRatioHeight": 9,
+      "status": "PROCESSING_FAILED"
+    }
+  },
+  "error": {
+    "class": "refused",
+    "code": "media",
+    "retryAfterMs": null
+  }
+}
