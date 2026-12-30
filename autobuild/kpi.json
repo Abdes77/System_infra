@@ -728,5 +728,14 @@
     "target": "<= 60 s",
     "pass": true,
     "detail": "e2e/admin/automations.spec.ts, e2e/a11y/automations.spec.ts"
+  },
+  "KAS7": {
+    "value": {
+      "lost": 0,
+      "double": 0
+    },
+    "target": "0 lost, 0 double: 200 turns with 60 saves, killed and sent twice",
+    "pass": true,
+    "detail": "0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 348 s"
   }
 }

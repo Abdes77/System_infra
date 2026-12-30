@@ -30,6 +30,7 @@ import { resolveName, resolvePerson, twinOf } from '../resolve.ts';
 import type { CardRow } from '../rules/index.ts';
 import { assistantText, hasAssistantText } from '../text.ts';
 import type { CallClock } from './budget.ts';
+import { atPoint } from './points.ts';
 import { addCalls, type Lease, type NewCall, readTurn, type TurnRow } from './store.ts';
 import { isYes } from './yes-words.ts';
 
@@ -354,6 +355,7 @@ export async function answerYes(
     if (!(error instanceof ProposalRefusal)) throw error;
     return answerIn(lang, refusedKey(error.code), [id]);
   }
+  await atPoint('yes');
   return answerIn(lang, 'saved', [id]);
 }
 

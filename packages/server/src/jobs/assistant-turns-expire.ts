@@ -25,6 +25,7 @@ import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName }
 import { conversationDaysOf } from '../ai/history.ts';
 import { assistantText } from '../assistant/text.ts';
 import { endTurn } from '../assistant/turns/end.ts';
+import { atPoint } from '../assistant/turns/points.ts';
 import { TURNS_EXPIRE_JOB } from '../assistant/turns/proposals.ts';
 import {
   deleteExpired,
@@ -104,6 +105,7 @@ async function expireBatch(ctx: JobContext, options: TurnsExpireOptions): Promis
     }
     try {
       await end?.(turn);
+      await atPoint('cleanup');
     } catch (error) {
       // No fault of this turn: there is no room for the others either, and the runner tries again.
       if (reasonOf(error) === 'busy') throw error;

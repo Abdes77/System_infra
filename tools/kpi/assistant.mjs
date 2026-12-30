@@ -4,11 +4,16 @@
 // other in one run of Vitest with `KAS_FULL=1` (a test may then measure in full), so nothing else
 // of the suite competes with a measurement.
 //
+// A KPI of `RUNS` is a run of its own, with a database and processes of its own (`assistant/kas7.mjs`:
+// ten minutes). It runs when `--only` names it. `--turns <n>` makes it short and `--seed <n>` gives it
+// another plan, for development: nothing is recorded then, and `--gate` takes neither.
+//
 // Each reading goes to autobuild/kpi.json and as a row to docs/KPI_LOG.md (step from `KAS_STEP`,
 // default `manual`). A failed run, and a line that is missing, printed twice or not readable,
 // records `value: null, pass: false` in place of an older reading and exits 1. Exit 1 too with
 // `--gate` when a target is missed; else 0.
 import { spawnSync } from 'node:child_process';
+import { TARGET as KAS7_TARGET, measureKas7 } from './assistant/kas7.mjs';
 import { logRow } from './k3.mjs';
 import { isMain, kpiVerdict, record, repoRoot } from './lib.mjs';
 
@@ -70,24 +75,40 @@ export const KPIS = {
   },
 };
 
-/** `--gate` and `--only <ids>` (or `--only=<ids>`); anything else throws. */
-export function parseArgs(argv, kpis = KPIS) {
+/** `measure` answers `{ value, pass, detail }`, from its own count. */
+export const RUNS = { KAS7: { target: KAS7_TARGET, measure: measureKas7 } };
+
+const wholeNumber = (name, text) => {
+  if (!/^[1-9]\d{0,5}$/.test(text ?? '')) throw new Error(`${name} takes a number above 0`);
+  return Number(text);
+};
+
+/** `--gate`, `--only <ids>` (or `--only=<ids>`), `--turns <n>` and `--seed <n>`; else it throws. */
+export function parseArgs(argv, kpis = KPIS, runs = RUNS) {
   let only = null;
   let gate = false;
+  const short = {};
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--') continue;
     if (arg === '--gate') gate = true;
     else if (arg === '--only') only = argv[++i] ?? '';
-    else if (arg.startsWith('--only=')) only = arg.slice('--only='.length);
+    else if (arg === '--turns' || arg === '--seed') {
+      short[arg.slice(2)] = wholeNumber(arg, argv[++i]);
+    } else if (arg.startsWith('--only=')) only = arg.slice('--only='.length);
     else throw new Error(`unknown argument "${arg}"`);
   }
-  if (only === null) return { gate, ids: Object.keys(kpis) };
-  const ids = [...new Set(only.split(',').map((id) => id.trim()))].filter(Boolean);
-  if (ids.length === 0 || !ids.every((id) => Object.hasOwn(kpis, id))) {
-    throw new Error(`--only takes KPI ids of ${Object.keys(kpis).join(', ')}; got "${only}"`);
+  if (gate && Object.keys(short).length > 0) {
+    throw new Error('--gate measures the whole plan: no --turns and no --seed');
   }
-  return { gate, ids };
+  const isShort = Object.keys(short).length > 0 ? { short } : {};
+  if (only === null) return { gate, ids: Object.keys(kpis), ...isShort };
+  const ids = [...new Set(only.split(',').map((id) => id.trim()))].filter(Boolean);
+  const known = { ...kpis, ...runs };
+  if (ids.length === 0 || !ids.every((id) => Object.hasOwn(known, id))) {
+    throw new Error(`--only takes KPI ids of ${Object.keys(known).join(', ')}; got "${only}"`);
+  }
+  return { gate, ids, ...isShort };
 }
 
 /** The reading of one KPI from what the run printed; without one, `value` null and why. */
@@ -118,36 +139,71 @@ function runTests(files) {
   return { status: r.status ?? r.error?.message ?? r.signal, stdout: r.stdout ?? '' };
 }
 
+/** Records one reading and prints it; the exit code. */
+function recorded(id, reading, target, { argv, root, env, gate }) {
+  const { entry } = record(id, { ...reading, target }, argv, root);
+  const verdict = { pass: 'target met', missed: 'target missed', none: 'not measured' }[
+    kpiVerdict(entry)
+  ];
+  const detail = reading.detail.replace(/\s+/g, ' ').replaceAll('|', '/');
+  const date = new Date().toISOString().slice(0, 10);
+  logRow(
+    root,
+    `| ${date} | ${env.KAS_STEP || 'manual'} | ${id} | ${detail} | ${verdict}; ${target} |`,
+  );
+  console.log(`${id}: ${detail}; ${verdict}`);
+  return reading.value === null || (gate && !reading.pass) ? 1 : 0;
+}
+
 /** Runs the test files of the asked KPIs, records every reading and answers the exit code. */
 export function measure(
   argv,
   { run = runTests, kpis = KPIS, root = repoRoot, env = process.env } = {},
 ) {
-  const { gate, ids } = parseArgs(argv, kpis);
+  const { gate, ids } = parseArgs(argv, kpis, {});
   const result = run([...new Set(ids.map((id) => kpis[id].file))]);
-  const date = new Date().toISOString().slice(0, 10);
+  const codes = ids.map((id) =>
+    recorded(id, readingOf(kpis[id], result), kpis[id].target, { argv, root, env, gate }),
+  );
+  return Math.max(...codes);
+}
+
+/** The runs of their own that are asked for, one after the other; one that breaks is no reading. */
+export async function measureRuns(argv, { runs = RUNS, root = repoRoot, env = process.env } = {}) {
+  const { gate, ids, short } = parseArgs(argv, {}, runs);
   let exitCode = 0;
   for (const id of ids) {
-    const { target } = kpis[id];
-    const reading = readingOf(kpis[id], result);
-    const { entry } = record(id, { ...reading, target }, argv, root);
-    const verdict = { pass: 'target met', missed: 'target missed', none: 'not measured' }[
-      kpiVerdict(entry)
-    ];
-    const detail = reading.detail.replace(/\s+/g, ' ').replaceAll('|', '/');
-    logRow(
-      root,
-      `| ${date} | ${env.KAS_STEP || 'manual'} | ${id} | ${detail} | ${verdict}; ${target} |`,
-    );
-    console.log(`${id}: ${detail}; ${verdict}`);
-    if (reading.value === null || (gate && !reading.pass)) exitCode = 1;
+    const { target, measure: take } = runs[id];
+    let reading;
+    try {
+      reading = await take(short);
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      reading = { value: null, pass: false, detail: `no reading: ${why}` };
+    }
+    if (short) {
+      console.log(`${id}: ${reading.detail}; for development, not recorded`);
+      exitCode = 1;
+    } else exitCode = Math.max(exitCode, recorded(id, reading, target, { argv, root, env, gate }));
   }
   return exitCode;
 }
 
+/** All that is asked for: first the test files, then the runs of their own. */
+export async function measureAll(argv) {
+  const { gate, ids, short } = parseArgs(argv);
+  const only = (table) => ids.filter((id) => Object.hasOwn(table, id));
+  const more = [...(gate ? ['--gate'] : [])];
+  for (const [name, n] of Object.entries(short ?? {})) more.push(`--${name}`, String(n));
+  const [files, runs] = [only(KPIS), only(RUNS)];
+  const first = files.length > 0 ? measure(['--only', files.join(','), ...more]) : 0;
+  const second = runs.length > 0 ? await measureRuns(['--only', runs.join(','), ...more]) : 0;
+  return Math.max(first, second);
+}
+
 if (isMain(import.meta.url)) {
   try {
-    process.exitCode = measure(process.argv.slice(2));
+    process.exitCode = await measureAll(process.argv.slice(2));
   } catch (error) {
     console.error(`kpi:assistant: ${error instanceof Error ? error.message : error}`);
     process.exitCode = 1;

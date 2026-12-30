@@ -25,6 +25,7 @@ import { insertProposals, type ProposalRow, proposalsOfTurn } from '../../ai/pro
 import { cardOfAction } from '../../ai/shown.ts';
 import type { TenantContext } from '../../middleware/context.ts';
 import { checkAction } from '../propose.ts';
+import { atPoint } from './points.ts';
 import { addCalls, lockTurn, type TurnRow, turnEvent } from './store.ts';
 import { countedCalls, type ToolRun } from './tools.ts';
 
@@ -209,6 +210,7 @@ export async function storeInTurn(
     if (!(error instanceof StoredBefore)) throw error;
     return { row: error.row, created: false };
   }
+  await atPoint('proposed');
   run.held = { lease, row: stored.turn };
   // The two go together, and only what was written: a call beside this one may have added to them.
   run.waiting = run.waiting.filter((w) => !waiting.includes(w));

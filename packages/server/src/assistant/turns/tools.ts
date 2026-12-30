@@ -42,6 +42,7 @@ import { actionTools } from './action-tools.ts';
 import { saveOrPropose } from './autosave.ts';
 import { type CallClock, TURN_LIMITS } from './budget.ts';
 import type { TurnDeps } from './call.ts';
+import { atPoint } from './points.ts';
 import { inTurn, NotStoredError, PROPOSALS_PER_TURN, turnProposals } from './proposals.ts';
 import {
   type Lease,
@@ -623,6 +624,7 @@ async function answerCall(
     // The tool, or another one beside it, may have ended the run meanwhile.
     if (run.ended) return null;
     answer = settled(run, step, given);
+    if (answer.outcome === 'read') await atPoint('read');
   } catch (error) {
     run.end(reasonOf(error), error);
     return null;

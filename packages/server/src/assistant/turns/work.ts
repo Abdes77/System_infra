@@ -32,6 +32,7 @@ import {
   type TurnDeps,
 } from './call.ts';
 import { type Ended, type EndPort, endTurn, type TurnEnd, type WrittenAnswer } from './end.ts';
+import { atPoint } from './points.ts';
 import { type Resumed, resumeTurn } from './resume.ts';
 import {
   cancelTurn,
@@ -134,6 +135,7 @@ export async function startTurn(
     counting: true,
   });
   if (!created) return { row, lease };
+  await atPoint('inserted');
   const refused = await counted();
   if (refused === null) {
     if (!waits || !lease) return { row, lease };
@@ -190,6 +192,7 @@ export async function workOn(
   startedAt: number,
   deps: WorkDeps,
 ): Promise<Worked> {
+  await atPoint('leased');
   const clock = callClock(startedAt, deps.now);
   const now = async (busy?: unknown): Promise<Worked> => ({
     row: await rowNow(ctx, row),
@@ -202,7 +205,9 @@ export async function workOn(
     for (let tries = 1; ; tries += 1) {
       try {
         const port = portOf(ctx, row, await deps.text('stopped'), accessChanged);
-        return await endTurn(port, { row, lease }, end);
+        const ended = await endTurn(port, { row, lease }, end);
+        await atPoint('ended');
+        return ended;
       } catch (error) {
         if (isLost(error)) return now();
         if (reasonOf(error) === 'busy') {
@@ -256,6 +261,7 @@ export async function workOn(
     case 'cancelled':
       return now();
     case 'answer': {
+      await atPoint('answered');
       const { kind: _, ...answer } = outcome;
       return finish({ ...answer, state: 'done' });
     }
@@ -317,6 +323,7 @@ export async function cancelAndEnd(
 ): Promise<TurnRow | null> {
   const row = await cancelTurn(ctx.db, actorOf(ctx), turnId);
   if (row?.state !== 'cancelled' || (await hasEnded(ctx.db, row.id))) return row;
+  await atPoint('cancelled');
   for (let tries = 1; ; tries += 1) {
     try {
       return await endFree(ctx, row, deps);
