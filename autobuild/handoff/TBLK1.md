@@ -8,3 +8,8 @@ State of 30 December 2026. Draft pull request 296, not in the lane. `autobuild/s
 - Then: `node autobuild/ab.mjs pause`, the gate of S06, the correction below, `replan`, `resume`, S07.
 - **Correction due before S07:** the plan's shell figure 346.25 kB was main's 344.25 kB of 29 December plus 2 kB (KB4). Main itself is now 348.30 kB, the merged tree 348.69 kB. The figure has to follow main; the product's limit of 350 kB stays and leaves S07 about 1.3 kB.
 - Not checked in a browser since the merge: `/settings/shared` (its import of `useReturnFocus` moved).
+
+## 30 December 2026, 05:50 UTC
+
+- The first full verify of S06 was red on one test out of time (TBLK1-F1 of `autobuild/FINDINGS.md`); the reviewer repaired its cause in `vitest.config.ts`. The second full verify runs on the build machine.
+- Main conflicts again (six files, among them `autobuild/plan.json`, `state.json`, `SPEC.md` and `PLAN_REVIEW.md`, which another track left at these paths in main). GitHub starts no run on a conflicting pull request, so the steps verify locally; main is merged once more at the closing, after this track's run is archived.
