@@ -12,7 +12,7 @@ chunk groups `settings` and `contracts` were reviewed on Opus (accept with repai
 load 346.02 of 349.25 kB, tight for S14 and S15. Who continues: copy the branch, `branch` in `plan.json`,
 `node autobuild/ab.mjs takeover --lean`, `resume`, `start`. What stands below is of 25 December.
 
-**30 December: S12, S13a (in place of S13), S14 S15 and S16 closed, built, reviewed, full verify exit 0: 20 of 24; S17 is next, with the low findings of S14 to S16. First load 349.0 of 349.25 kB; reserve: part two of `room-S15.md`. `documents-flow.test.ts` "flow race" was red once by two equal company codes (S15's report): a second time it is a fault to look into.** No agent waits for a
+**30 December: S12, S13a (in place of S13), S14 to S17 closed, built, reviewed, full verify exit 0: 21 of 24; S18 is next, then the rights review (S06d's files, the merge 9b112884d4, S18's own). At the next merge of main keep the case `attachment` of `FieldValue.tsx`. First load 349.14 of 349.25 kB; reserve: part two of `room-S15.md`. `documents-flow.test.ts` "flow race" was red once by two equal company codes (S15's report): a second time it is a fault to look into.** No agent waits for a
 full verify: the session does and enters the result (gate notes). The shared context, loader,
 frame and table for S13 to S15 (also for TS9C and TUI15, which reuse `ReportFrame`) stand in `packages/blocks/src/report/`. A full verify
 takes about 105 minutes here.
