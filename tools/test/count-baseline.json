@@ -193486,7 +193486,7 @@
    }
   },
   "packages/intake-docs/test/hostile.test.ts": {
-   "tests": 50,
+   "tests": 51,
    "skipped": 0,
    "names": {
     "an attack > PDF: 10 million text operators on a page": [
@@ -193686,6 +193686,10 @@
      0
     ],
     "a document of the kind an attack is made of > a text longer than one piece comes whole, whatever stands where it is cut": [
+     1,
+     0
+    ],
+    "an attack > PDF: 2 million lines, drawn without a clock": [
      1,
      0
     ]
@@ -589972,6 +589976,6 @@
    }
   }
  },
- "tests": 146974,
+ "tests": 146975,
  "skipped": 86
 }
