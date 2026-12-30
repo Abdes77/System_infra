@@ -365,6 +365,38 @@ describe("the control plane's deployment", () => {
     },
   );
 
+  it.each([
+    ['client', 'takes the connection and says nothing', false],
+    ['client', 'lets the client in and answers no statement', true],
+    ['admin', 'takes the connection and says nothing', false],
+    ['admin', 'lets the client in and answers no statement', true],
+  ] as const)('%s: an unsafe role is told although a database %s', async (kind, _, signsIn) => {
+    const hangs = `postgres://erp_client:x@127.0.0.1:${await port(true, signsIn)}/x`;
+    const name = `${kind.toUpperCase()}_TENANT_DATABASE_URL`;
+    for (const [key, value] of Object.entries(regions.stubWithHelpers('eu')))
+      vi.stubEnv(key, value);
+    vi.stubEnv(name, hangs);
+    vi.stubEnv(`${name}_EU2`, owner(regions.euDatabase));
+    const start = performance.now();
+    expect(await outcome(kind)).toBe('owns-tenant-table');
+    // Before the readiness route gives up at 5 s.
+    expect(performance.now() - start).toBeLessThan(4_500);
+    // Signed in, the connection is given back at once; one that still opens, by the driver after 30 s.
+    if (!signsIn) return;
+    const server = servers.at(-1) as Server;
+    await vi.waitFor(async () =>
+      expect(await new Promise((done) => server.getConnections((_, n) => done(n)))).toBe(0),
+    );
+  });
+
+  it('a database that refuses is said at once although another one hangs', async () => {
+    deploy('eu', {
+      CLIENT_TENANT_DATABASE_URL: `postgres://erp_client:x@127.0.0.1:${await port(false)}/x`,
+      CLIENT_TENANT_DATABASE_URL_EU2: `postgres://erp_client:x@127.0.0.1:${await port(true)}/x`,
+    });
+    expect(await outcome()).toMatch(/^other: .*ECONNREFUSED/);
+  });
+
   it('when several cannot be reached, the first of them is said', async () => {
     const urls = await Promise.all(
       [1, 2].map(async (n) => `postgres://erp_client:x@127.0.0.1:${await port(false)}/x${n}`),
