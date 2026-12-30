@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T22:06:22Z",
   "runner": "01Mqro95Fyd13YuDFmZJbw8j",
   "lean": true,
-  "current": {
-    "id": "TIMPUS01b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "bacbc0c9415457f7e5cfd7790588e82389ce8c34",
-    "issued": false,
-    "issued_at": "2026-12-30T04:47:10Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPUS01a": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TIMPUS01b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T08:52:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPUS02": {
       "status": "todo",
@@ -103,5 +98,6 @@
     "TIMPUS13"
   ],
   "watchdog": "trig_01LD3KVSffP3wB3HF1KJKMoY",
-  "runner_started_at": "2026-12-29T22:06:25Z"
+  "runner_started_at": "2026-12-29T22:06:25Z",
+  "reason": "merge of main and brief corrections between S01b and S02"
 }

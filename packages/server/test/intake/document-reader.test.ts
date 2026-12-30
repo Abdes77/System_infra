@@ -3,7 +3,7 @@
 // reads a document. The stand-ins are in document-stand-in.ts.
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DocResult, DocResume, ReadDocument } from '@erp/intake-docs';
 import { documentBytes, madeUpDocuments } from '@erp/intake-docs/testing';
@@ -438,13 +438,18 @@ describe('no production code reaches the parsers', () => {
   const root = fileURLToPath(new URL('../../../../', import.meta.url));
   const PORT = 'packages/server/src/intake/document-reader.ts';
 
-  /** Apps, packages without their tests, and what builds the hosted servers, as
-   * `autobuild/steps/timpu-gate.mjs outside` walks them. Lines that are only a comment do not count. */
+  /** The test folder of a package, an app or a tool. A folder named so anywhere else is
+   * production code (`src/inbox/channels/test/`), as `isTestPath` of tools/checks/lib.mjs has it. */
+  const TESTS = /^(packages|apps|tools)\/[^/]+\/(test|tests|__tests__|e2e)\//;
+
+  /** Apps, packages without their tests, and what builds the hosted servers: all that
+   * `autobuild/steps/timpu-gate.mjs outside` walks, and folders of `src` that are only named so.
+   * Lines that are only a comment do not count. */
   function* production(folder: string): Generator<[file: string, text: string]> {
     for (const entry of readdirSync(join(root, folder), { withFileTypes: true })) {
       const file = `${folder}/${entry.name}`;
       if (entry.isDirectory()) {
-        if (/^(node_modules|dist|test|tests|fixtures|\..*)$/.test(entry.name)) continue;
+        if (/^(node_modules|dist|\..*)$/.test(entry.name) || TESTS.test(`${file}/`)) continue;
         if (file !== 'packages/intake-docs') yield* production(file);
       } else if (/(?<!\.test)\.[mc]?[jt]sx?$/.test(entry.name)) {
         const text = readFileSync(join(root, file), 'utf8');
@@ -468,6 +473,17 @@ describe('no production code reaches the parsers', () => {
       if (typed.length > 0) taking.push(file);
     }
     expect(taking).toContain(PORT);
+  });
+
+  it('no test code is imported, so the stand-in, which does read, is out of reach', () => {
+    expect(files.has('packages/server/src/inbox/channels/test/adapter.ts')).toBe(true);
+    const intoTests = (file: string, text: string) =>
+      [...text.matchAll(/['"`](\.{1,2}\/[^'"`\n]*)['"`]/g)]
+        .map(([, to = '']) => join(dirname(file), to))
+        .filter((to) => TESTS.test(to));
+    const standIn = "export { realReader } from '../../test/intake/document-stand-in.ts';";
+    expect(intoTests(PORT, standIn)).toEqual(['packages/server/test/intake/document-stand-in.ts']);
+    expect([...files].flatMap(([file, text]) => intoTests(file, text))).toEqual([]);
   });
 
   it('nothing fills the port', () => {
