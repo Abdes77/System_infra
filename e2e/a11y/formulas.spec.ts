@@ -731,7 +731,14 @@ test('QU05.28: without the feature the builder on acme has no formula section', 
   // Nor a tab for saved views.
   await expect(section(page, 'Views')).toHaveCount(0);
   await section(page, 'Data').click();
+  // A rule that is stored stays in sight without the feature: the template gives `company` one.
   await page.locator('[data-slot="type-list"] [data-type-key="company"]').click();
+  const stored = page.locator('[data-slot="rules-editor"]');
+  await expect(stored.locator('[data-slot="rule"]')).toHaveCount(1);
+  // It is only shown: no button to add, edit or remove one.
+  await expect(stored.getByRole('button')).toHaveCount(0);
+  // A type without a rule has nothing to show.
+  await page.locator('[data-slot="type-list"] [data-type-key="contact"]').click();
   await page.getByRole('button', { name: 'Add a field' }).click();
   const form = page.locator('[data-slot="field-form"]');
   await expect(form.getByLabel('Type', { exact: true })).toBeVisible();
