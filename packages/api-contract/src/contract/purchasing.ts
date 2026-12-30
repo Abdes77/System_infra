@@ -36,8 +36,8 @@ const orders = {
    * saw, and when `expectedTotal` is given and is not what the order comes to now: a line changed by
    * somebody else shows only there, unless the total stays the same. Else `VALIDATION` with every
    * issue of one kind together, `hidden_field` alone when a refusal rests on what is hidden from the
-   * caller, and `hidden_field` at `expectedTotal` when the total is. A refused placing uses no number
-   * up.
+   * caller, and `hidden_field` at `expectedTotal` when the total is and the state is not. A refused
+   * placing uses no number up.
    */
   place: procedure({ ...core, effect: 'change' })
     .input(purchasingOrdersPlaceInputSchema)
@@ -49,7 +49,8 @@ const orders = {
    * changes, and the same `commandId` sent again closes nothing that is open by then. The event
    * `purchasing.order.closed` names in `lineIds` the lines this call closed; when it is empty none
    * was, and only `closed_at` of the order says that the order ended. Refused as `place`, with
-   * `not_placed`, and `unknown_line` at `lineIds.<i>`.
+   * `not_placed`, and `unknown_line` at `lineIds.<i>`; both are `hidden_field` at `id` for who may not
+   * see the state, for only a placed order gets as far as its lines.
    */
   close: procedure({ ...core, effect: 'change' })
     .input(purchasingOrdersCloseInputSchema)

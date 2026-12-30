@@ -13,6 +13,7 @@ import { lockPeriod } from '../../src/finance/periods.ts';
 import { setEntityArchived } from '../../src/money/entities.ts';
 import type { PurchasingContext } from '../../src/purchasing/context.ts';
 import {
+  cancelOrder,
   PLACE_ACTION,
   type PlaceInput,
   placeOrder,
@@ -490,6 +491,9 @@ describe('a field the tenant defined otherwise', () => {
     expect(said).toEqual(issue(fieldId(own.types.order, 'number'), 'no_number_at_posting'));
     const blind = await memberOf(own.ws, adminWithout(own.types, { order: ['number'] }));
     expect(await refused(id, {}, blind)).toEqual(issue('', 'no_number_at_posting'));
+    // Only a draft gets as far, so it is not said where the state is hidden.
+    const noStatus = await memberOf(own.ws, adminWithout(own.types, { order: ['status'] }));
+    expect(await refused(id, {}, noStatus)).toEqual(HIDDEN);
   }, 60_000);
 });
 
@@ -691,6 +695,25 @@ describe('the total the caller was shown', () => {
     }
     await place(blind, id);
   });
+
+  it('nor for a hidden state: a draft, a placed and a cancelled order answer alike', async () => {
+    const draft = await to.order();
+    const open = await to.order();
+    const gone = await to.order();
+    for (const { id } of [open, gone]) await place(w.admin, id);
+    await cancelOrder(w.admin, { id: gone.id, commandId: newId() });
+    const noTotal = await as(adminWithout(w.types, { order: ['net_total'] }));
+    const neither = await as(adminWithout(w.types, { order: ['net_total', 'status'] }));
+    for (const { id } of [draft, open, gone]) {
+      for (const amount of [60_000, 59_999]) {
+        const seen = { expectedTotal: SEK(amount) };
+        expect(await refused(id, seen, neither)).toEqual(HIDDEN);
+        expect(await refused(id, seen, noTotal)).toEqual(
+          id === draft.id ? issue('expectedTotal', 'hidden_field') : issue('id', 'not_draft'),
+        );
+      }
+    }
+  }, 30_000);
 
   it('changes nothing for a command sent again', async () => {
     const { id } = await to.order();

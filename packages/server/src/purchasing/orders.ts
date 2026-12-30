@@ -434,11 +434,19 @@ const COLUMN: Readonly<Record<string, string>> = {
   product: 'product_id',
 };
 
-/** What a refusal rests on; null when only on what the caller sent and on the configuration. */
-function restsOn({ path, code }: Issue): { order: string[]; orderLine: string[] } | null {
-  const sent = path === 'commandId' || path === 'expectedTotal' || code === 'unknown_line';
-  if (sent || code === NO_NUMBER) return null;
-  if (code === 'not_draft' || code === 'not_placed') return { order: ['status'], orderLine: [] };
+/**
+ * The refusals that say nothing of a value and still tell the state, for only an order in one state
+ * gets as far: a line that is none of a placed one, a total that is hidden and a missing numbering of
+ * a draft. In another state `not_draft` or `not_placed` stands in their place.
+ */
+const tellsState = ({ path, code }: Issue): boolean =>
+  ['not_draft', 'not_placed', 'unknown_line', NO_NUMBER].includes(code) || path === 'expectedTotal';
+
+/** What a refusal rests on; null when only on the id of the command, judged before the order is. */
+function restsOn(issue: Issue): { order: string[]; orderLine: string[] } | null {
+  const { path, code } = issue;
+  if (path === 'commandId') return null;
+  if (tellsState(issue)) return { order: ['status'], orderLine: [] };
   if (code === 'has_receipts') return { order: [], orderLine: ['order_id', 'received_quantity'] };
   if (code === 'has_invoices') {
     return { order: [], orderLine: ['order_id', 'received_quantity', 'invoiced_quantity'] };

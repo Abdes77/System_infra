@@ -472,6 +472,36 @@ describe('closing and cancelling', () => {
     expect((await orderOf(id)).receipt_state).toBe('full');
   });
 
+  it('tell the state by a line that is none only to who may see it', async () => {
+    const draft = await to.order();
+    const open = await placed(10);
+    const gone = await placed(10);
+    await run('cancel', gone.id);
+    const another = await placed(1);
+    const noStatus = await as(adminWithout(w.types, { order: ['status'] }));
+    // A line of another order, an id that is none, and what is no id.
+    for (const line of [another.lines[0] as string, newId(), 'no id']) {
+      for (const { id, lines } of [draft, open, gone]) {
+        for (const lineIds of [[line], [lines[0] as string, line]]) {
+          expect(await refused('close', id, { lineIds }, noStatus)).toEqual(HIDDEN);
+        }
+        expect(await refused('close', id, { lineIds: [line] })).toEqual(
+          id === open.id ? issue('lineIds.0', 'unknown_line') : issue('id', 'not_placed'),
+        );
+      }
+    }
+    // Who sees the state is told of the line, whatever else is hidden from them.
+    const noFigure = await as(
+      adminWithout(w.types, { order: ['net_total'], orderLine: ['open_quantity', 'quantity'] }),
+    );
+    expect(await refused('close', open.id, { lineIds: [newId()] }, noFigure)).toEqual(
+      issue('lineIds.0', 'unknown_line'),
+    );
+    // A hidden state stops no closing of a line that is one.
+    await run('close', open.id, { lineIds: open.lines }, noStatus);
+    expect((await orderOf(open.id)).closed_at).not.toBeNull();
+  }, 30_000);
+
   it('take a line the caller may not read for no line, and close it with the whole order', async () => {
     const { id, lines } = await to.order({}, [{}, { description: 'Secret' }]);
     await place(w.admin, id);
