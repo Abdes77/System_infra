@@ -8,6 +8,12 @@ defineRules('settings', {
     words: ['configuration', 'options', 'preferences'],
     grounds: 'none',
   },
+  'module.list': {
+    class: 'read',
+    about: 'Lists the modules that have settings, with how many each has.',
+    words: ['configuration', 'options', 'preferences', 'modules'],
+    grounds: 'none',
+  },
   'module.reset': {
     class: 'always',
     about: 'Resets one module setting to its default for the whole workspace.',

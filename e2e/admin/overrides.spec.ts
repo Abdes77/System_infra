@@ -50,6 +50,17 @@ async function overdueFor(tenantId: string, days: number): Promise<void> {
   }
 }
 
+/** Opens the drawer with the customer's rules on the billing tab. */
+const openRules = async (page: Page) => {
+  await page.getByRole('button', { name: 'Change the rules' }).click();
+};
+
+/** Types a reason, without which nothing is sent, and saves the drawer. */
+const saveWithReason = async (page: Page) => {
+  await page.getByLabel('Reason').fill('Agreed with the customer');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+};
+
 const openTab = async (page: Page, tenantId: string, tab: string) => {
   await page.goto(`http://${ADMIN}/tenants/${tenantId}`);
   await page.getByRole('tab', { name: tab, exact: true }).click();
@@ -145,16 +156,19 @@ test('extending the grace period from the billing tab lifts the lock', async ({ 
   await expect(page.locator('[data-slot="billing-state"]')).toHaveText('Read-only');
   await expect(page.locator('[data-slot="billing-stage"]')).toHaveText('Read-only');
   await expect(page.locator('[data-slot="billing-days-left"]')).toHaveText('0');
-  const lockBefore = await page.locator('[data-slot="billing-lock-at"]').textContent();
+  const lockBefore = await page.locator('[data-slot="billing-restricted-at"]').textContent();
 
   // Seven more days: the lock date moves, there is a day left, and the workspace opens again.
+  await openRules(page);
   await page.getByLabel('Days to add').fill('7');
-  await page.getByRole('button', { name: 'Extend', exact: true }).click();
+  await saveWithReason(page);
   await expect(page.locator('[data-slot="billing-state"]')).toHaveText(
     'Overdue, in the grace period',
   );
   await expect(page.locator('[data-slot="billing-days-left"]')).toHaveText('1');
-  expect(await page.locator('[data-slot="billing-lock-at"]').textContent()).not.toBe(lockBefore);
+  expect(await page.locator('[data-slot="billing-restricted-at"]').textContent()).not.toBe(
+    lockBefore,
+  );
   const billing = (await call(page, ADMIN, 'overrides.get', { tenantId: tenant.id })).data.billing;
   expect(billing.daysLeft).toBe(1);
   expect(new Date(billing.lockAt).getTime() - new Date(billing.pastDueSince).getTime()).toBe(
@@ -179,8 +193,9 @@ test('staff set shutDays from the billing tab and see the new shut date', async 
   await expect(page.locator('[data-slot="billing-shut-days"]')).toHaveText('30');
   const shutBefore = await page.locator('[data-slot="billing-shut-at"]').textContent();
 
+  await openRules(page);
   await page.getByLabel('Shut after (days)', { exact: true }).fill('45');
-  await page.getByRole('button', { name: 'Save the shut period' }).click();
+  await saveWithReason(page);
   await expect(page.locator('[data-slot="billing-shut-days"]')).toHaveText('45');
   await expect
     .poll(async () => page.locator('[data-slot="billing-shut-at"]').textContent())
@@ -193,8 +208,10 @@ test('staff set shutDays from the billing tab and see the new shut date', async 
   );
 
   // A shorter period than the days already overdue shuts the workspace.
+  await openRules(page);
   await page.getByLabel('Shut after (days)', { exact: true }).fill('18');
-  await page.getByRole('button', { name: 'Save the shut period' }).click();
+  await saveWithReason(page);
+  await page.getByRole('button', { name: 'Make the change' }).click();
   await expect(page.locator('[data-slot="billing-stage"]')).toHaveText('Shut');
 });
 
@@ -258,8 +275,9 @@ test('support may extend a grace period and may not change a plan or a feature',
 
   await openTab(page, tenant.id, 'Billing');
   await expect(page.locator('[data-slot="billing-days-left"]')).toHaveText('11');
+  await openRules(page);
   await page.getByLabel('Days to add').fill('4');
-  await page.getByRole('button', { name: 'Extend', exact: true }).click();
+  await saveWithReason(page);
   await expect(page.locator('[data-slot="billing-days-left"]')).toHaveText('15');
 
   await openTab(page, tenant.id, 'Configuration');
