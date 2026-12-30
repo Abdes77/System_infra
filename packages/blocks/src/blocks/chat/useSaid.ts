@@ -1,5 +1,6 @@
 // What the block's one live region says: that a question is on its way, the answer that arrived
-// (once: its text, then what else it holds), and the title of a conversation that was opened.
+// (once: its text, then what else it holds), the title of a conversation that was opened, and what
+// became of a proposal that was decided.
 import { useTranslation } from '@erp/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { type AnswerInline, parseAnswerText } from './markup.ts';
@@ -36,7 +37,10 @@ function sentence(message: ShownMessage, t: Translate): string {
     .join(' ');
 }
 
-export function useSaid({ arrived, pending, status, title }: ConversationView): string {
+export function useSaid(
+  { arrived, pending, status, title }: ConversationView,
+  told: string,
+): string {
   const { t } = useTranslation('records');
   const [said, setSaid] = useState('');
   const before = useRef(status);
@@ -50,5 +54,15 @@ export function useSaid({ arrived, pending, status, title }: ConversationView): 
     else if (answer !== null) setSaid(answer);
     else setSaid(opened ? title : '');
   }, [pending, answer, status, title, thinking]);
+
+  // After the effect above: a decision whose reading takes the answer away is the newer word.
+  const toldBefore = useRef(told);
+  useEffect(() => {
+    if (toldBefore.current === told) return;
+    const before = toldBefore.current;
+    toldBefore.current = told;
+    // One that is over is taken away, but not what was said after it.
+    setSaid((now) => (told !== '' || now === before ? told : now));
+  }, [told]);
   return said;
 }

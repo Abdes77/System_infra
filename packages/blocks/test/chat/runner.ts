@@ -1,6 +1,7 @@
 // A runner of the chat that keeps conversations as the server does: every call waits until the
 // test settles it, so that a test says which answer comes first.
 import { act } from 'react';
+import { vi } from 'vitest';
 import type {
   AskAnswer,
   AskMessage,
@@ -11,13 +12,14 @@ import type {
   ConversationPage,
   ConverseAnswer,
   ConverseInput,
+  ProposalOutcome,
 } from '../../src';
 
 export interface Call<I, O> {
   input: I;
   resolve(value: O): Promise<void>;
   /** Fails with a code; the message holds the marker no screen may show. */
-  fail(code?: string, issues?: { path: string; code: string }[]): Promise<void>;
+  fail(code?: string, issues?: { path: string; code: string }[], more?: object): Promise<void>;
 }
 
 /** Stands in the message of every error; no screen may show it. */
@@ -30,13 +32,14 @@ function queue<I, O>() {
       calls.push({
         input,
         resolve: (value) => act(async () => resolve(value)),
-        fail: (code, issues) =>
+        fail: (code, issues, more = {}) =>
           act(async () =>
             reject(
               Object.assign(
                 new Error(`${MARKER} ${code}`),
                 code ? { code } : {},
                 issues ? { issues } : {},
+                more,
               ),
             ),
           ),
@@ -59,6 +62,18 @@ export function listRunner() {
   const removed = queue<string, void>();
   fake.runner = { ...fake.runner, list: listed.call, remove: removed.call };
   return { ...fake, listed: listed.calls, removed: removed.calls };
+}
+
+/** As `fakeRunner`, where a proposal can be decided; both calls wait for the test. */
+export function decideRunner() {
+  const fake = fakeRunner();
+  const confirmed = queue<string, ProposalOutcome>();
+  const dismissed = queue<string, void>();
+  // Spies, so that a test reads everything the block passes along.
+  const confirm = vi.fn(confirmed.call);
+  const dismiss = vi.fn(dismissed.call);
+  fake.runner = { ...fake.runner, confirm, dismiss };
+  return { ...fake, confirm, dismiss, confirmed: confirmed.calls, dismissed: dismissed.calls };
 }
 
 export function fakeRunner(): FakeRunner {

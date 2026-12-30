@@ -869,7 +869,9 @@
           "dismissed": "Dismissed. Nothing was changed.",
           "failed": "Failed.",
           "expired": "Expired. Ask again.",
-          "begun": "Confirm was pressed and the result is not known. Confirm again to find out; it is done once at most."
+          "begun": "Confirm was pressed and the result is not known. Confirm again to find out; it is done once at most.",
+          "begunUnsure": "Confirm was pressed and the result is not known.",
+          "sent": "Sent. Waiting for the answer."
         },
         "error": {
           "conflict": "The record changed in the meantime. Ask again.",
@@ -898,7 +900,20 @@
         "length_other": "{{value}} characters in all.",
         "showAll": "Show all",
         "loading": "Loading the record…",
-        "recordFailed": "The record could not be loaded."
+        "recordFailed": "The record could not be loaded.",
+        "confirming": "Confirming…",
+        "dismissing": "Dismissing…",
+        "unknown": "It is not known whether this was done.",
+        "check": "Check again",
+        "askAgain": "Ask again",
+        "changedSince": "This record changed after the proposal was made.",
+        "changed": "Changed",
+        "begunIncomplete": "This proposal cannot be shown in full, so it cannot be confirmed again here.",
+        "said": {
+          "create": "Created {{type}}: {{name}}.",
+          "update": "Updated {{type}}: {{name}}.",
+          "workflow": "Started {{name}}."
+        }
       },
       "settings": {
         "title": "Title",

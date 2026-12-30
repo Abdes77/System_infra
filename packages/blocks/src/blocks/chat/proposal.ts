@@ -34,11 +34,19 @@ export interface ProposalCardContent {
   /** A key under `records:chat.` and the name it takes; a null name is not available. */
   title: { key: string; name: string | null };
   chip?: { typeId: string; id: string };
+  /** The name of the record; null while or when it is not known. */
+  label: string | null;
   lines: CardLine[];
   /** Keys under `records:chat.`. */
   notes: string[];
   complete: boolean;
 }
+
+/** What is said only once all that can be read was read. */
+export const INCOMPLETE_KEYS: readonly string[] = [
+  'proposal.incomplete',
+  'proposal.begunIncomplete',
+];
 
 /** Whether a proposal can still be confirmed. */
 export const isOpen = (part: ProposalPart): boolean => part.state === 'proposed';
@@ -48,10 +56,28 @@ export const showsNow = (part: ProposalPart): boolean =>
   part.action === 'update' &&
   (isOpen(part) || (part.state === 'failed' && part.code === 'conflict'));
 
+/** The reason of a failed proposal, by the code the server stored; any other has the last one. */
+const REASONS: Readonly<Record<string, string>> = {
+  conflict: 'proposal.error.conflict',
+  forbidden: 'proposal.error.forbidden',
+  not_found: 'proposal.error.forbidden',
+  invalid: 'proposal.error.invalid',
+  limit_runs: 'proposal.error.limit',
+  quota: 'proposal.error.limit',
+  command_used: 'proposal.error.failed',
+};
+/** The catalog key (under `records:chat.`) of why a proposal failed. */
+export const reasonKey = (code = ''): string =>
+  (Object.hasOwn(REASONS, code) ? REASONS[code] : undefined) ?? 'proposal.error.failed';
+
+/** Why a card that does not say all has no Confirm. Of a begun one nobody is told to ask again. */
+const incompleteKey = (part: ProposalPart): string =>
+  part.begun ? 'proposal.begunIncomplete' : 'proposal.incomplete';
+
 const isEmptyValue = (v: unknown): boolean =>
   v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
 
-function sameValue(a: unknown, b: unknown): boolean {
+export function sameValue(a: unknown, b: unknown): boolean {
   if (isEmptyValue(a) || isEmptyValue(b)) return isEmptyValue(a) && isEmptyValue(b);
   if (a === b) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
@@ -84,8 +110,9 @@ export function cardOf(
     return {
       title: { key: 'proposal.workflow', name },
       ...(chip ? { chip } : {}),
+      label: words.label,
       lines: [],
-      notes: open && !complete ? ['proposal.incomplete'] : [],
+      notes: open && !complete ? [incompleteKey(part)] : [],
       complete,
     };
   }
@@ -117,10 +144,11 @@ export function cardOf(
   // Said without saying which.
   if (lines.length < values.length) notes.push('parts.notAvailable');
   if (open && part.action === 'create') notes.push('proposal.defaults');
-  if (open && !complete) notes.push('proposal.incomplete');
+  if (open && !complete) notes.push(incompleteKey(part));
   return {
     title: { key: `proposal.${part.action}`, name: type ? pickText(type.name, words.lang) : null },
     ...(chip ? { chip } : {}),
+    label: words.label,
     lines,
     notes,
     complete,

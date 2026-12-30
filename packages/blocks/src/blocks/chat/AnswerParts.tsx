@@ -18,6 +18,7 @@ import type { PartChartProps } from './parts/PartChart.tsx';
 import { PartTable } from './parts/PartTable.tsx';
 import { ProposalCard } from './parts/ProposalCard.tsx';
 import { RecordChip } from './parts/RecordChip.tsx';
+import type { ProposalPart } from './proposal.ts';
 import { answerNotice, type ShownMessage, textOf } from './shown.ts';
 
 // The chart library comes with the first chart of a conversation, not with the chat. The lazy
@@ -38,9 +39,11 @@ export interface AnswerPartsProps {
   question: string | null;
   /** Null as long as nothing can be decided, and always without `confirm` in the runner. */
   decisions: Decisions | null;
+  /** False once the conversation is kept no more: nothing can be decided, so no card is drawn. */
+  kept?: boolean;
 }
 
-export function AnswerParts({ message, question, decisions }: AnswerPartsProps) {
+export function AnswerParts({ message, question, decisions, kept = true }: AnswerPartsProps) {
   const { t } = useTranslation('records');
   const notice = answerNotice(message);
   const text = textOf(message.parts);
@@ -56,7 +59,11 @@ export function AnswerParts({ message, question, decisions }: AnswerPartsProps) 
       {others.map((part, i) => (
         // The parts of an answer keep their order.
         <PartBoundary key={`${i}`}>
-          <Part part={part} seq={message.seq} question={question} decisions={decisions} />
+          {part.kind === 'proposal' && !kept ? (
+            <CardGone state={decisions?.of(part.proposalId)?.settled ?? part.state} />
+          ) : (
+            <Part part={part} seq={message.seq} question={question} decisions={decisions} />
+          )}
         </PartBoundary>
       ))}
     </>
@@ -66,6 +73,17 @@ export function AnswerParts({ message, question, decisions }: AnswerPartsProps) 
 function Unknown() {
   const { t } = useTranslation('records');
   return <p className="text-muted-foreground text-sm">{t('chat.parts.unknown')}</p>;
+}
+
+/** In the place of a card in a session that keeps nothing any more; it names nothing. */
+function CardGone({ state }: { state: ProposalPart['state'] }) {
+  const { t } = useTranslation('records');
+  const decided = state === 'confirmed' || state === 'dismissed';
+  return (
+    <p data-slot="proposal-decided" className="text-sm">
+      {t(decided ? `chat.proposal.state.${state}` : 'chat.proposal.error.notOpen')}
+    </p>
+  );
 }
 
 // Part 46 (TAS5, TAS7): a part of the kind of a screen is drawn here with `AnswerScreen` of the

@@ -3,7 +3,7 @@
 import { useTranslation } from '@erp/i18n';
 import { useEffect, useRef } from 'react';
 import { AnswerParts } from './AnswerParts.tsx';
-import type { Decisions } from './decisions.ts';
+import { type Decisions, UNKNOWN_KEY } from './decisions.ts';
 import { textOf } from './shown.ts';
 import type { ConversationView } from './useConversation.ts';
 
@@ -12,9 +12,16 @@ export interface MessagesProps {
   decisions: Decisions | null;
 }
 
+/** What was decided in an answer that is withheld since; it names nothing. */
+const DECIDED = {
+  confirmed: 'proposal.state.confirmed',
+  dismissed: 'proposal.state.dismissed',
+  unknown: UNKNOWN_KEY,
+} as const;
+
 export function Messages({ view, decisions }: MessagesProps) {
   const { t } = useTranslation('records');
-  const { messages, arrived, pending, status, state } = view;
+  const { messages, arrived, kept, pending, status, state } = view;
   const newest = useRef<HTMLLIElement>(null);
 
   useEffect(() => {
@@ -53,15 +60,24 @@ export function Messages({ view, decisions }: MessagesProps) {
                 </li>
               );
             }
+            const decided = m.withheld && m.seq !== null ? (decisions?.settledIn(m.seq) ?? []) : [];
             return (
               <li
                 key={m.key}
+                // A card that goes with its answer leaves the focus here.
+                tabIndex={-1}
                 ref={m.key === arrived?.key ? newest : undefined}
                 data-role="assistant"
                 className="relative flex flex-col items-start gap-2"
               >
                 <span className="sr-only">{t('chat.assistant')}</span>
-                <AnswerParts message={m} question={question} decisions={decisions} />
+                <AnswerParts message={m} question={question} decisions={decisions} kept={kept} />
+                {decided.map((what, i) => (
+                  // One for each decided proposal, in the order they were decided.
+                  <p key={`${i}`} data-slot="proposal-decided" className="text-sm font-medium">
+                    {t(`chat.${DECIDED[what]}`)}
+                  </p>
+                ))}
               </li>
             );
           })}

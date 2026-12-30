@@ -1,10 +1,15 @@
 // The attacks of the track on the parts of an answer (the spec's cases 1 to 6 and 8): only a part
 // makes a card, and nothing a part or a text holds leads anywhere or names what the person may not
-// see. Cases 7 and 9 need the presses (TUI16S10).
+// see. Case 7, presses that meet, is in `decide.test.tsx`.
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AskPart } from '../../src';
+import { type AskPart, BlockRuntimeContext } from '../../src';
+import { AnswerParts } from '../../src/blocks/chat/AnswerParts.tsx';
+import type { Decisions } from '../../src/blocks/chat/decisions.ts';
+import type { ConversationView } from '../../src/blocks/chat/useConversation.ts';
+import { useDecisions } from '../../src/blocks/chat/useDecisions.ts';
 import { type Mounted, mount } from '../contract/helpers.tsx';
-import { click, row, TITLE, TYPE } from '../list/helpers.tsx';
+import { click, QTY, row, TITLE, TYPE } from '../list/helpers.tsx';
 import {
   button,
   card,
@@ -18,6 +23,7 @@ import {
   UUID,
   world,
 } from './proposal-helpers.tsx';
+import { decideRunner } from './runner.ts';
 
 let page: Mounted;
 beforeEach(() => {
@@ -148,6 +154,60 @@ describe('attacks on an answer', () => {
       expect(everythingSaid(page)).not.toMatch(UUID);
       expect(button(page, 'Confirm')).toBeUndefined();
     }
+  });
+
+  it('attack 9: a conflict that names a hidden field', async () => {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <BlockRuntimeContext.Provider value={{ ...world().runtime, useAsk: () => fake.runner }}>
+        {children}
+      </BlockRuntimeContext.Provider>
+    );
+    const fake = decideRunner();
+    const part = proposal();
+    const seen: Decisions[] = [];
+    const view = {
+      id: 'c1',
+      kept: true,
+      state: 'open',
+      status: 'ready',
+      messages: [
+        {
+          key: 'm',
+          seq: 2,
+          role: 'assistant',
+          parts: [part],
+          stopped: 'done',
+          withheld: false,
+        },
+      ],
+      pending: false,
+      send: () => {},
+      // Still on its way: the answer of the server is what the card shows.
+      reread: () => new Promise(() => {}),
+      notKept: () => {},
+    } as unknown as ConversationView;
+    function Deciding() {
+      const { decisions, told } = useDecisions(view);
+      if (decisions) seen.push(decisions);
+      const [message] = view.messages;
+      if (!message) return null;
+      return (
+        <>
+          <AnswerParts message={message} question="q" decisions={decisions} />
+          <p>{told}</p>
+        </>
+      );
+    }
+    await page.render(wrapper({ children: <Deciding /> }));
+    await click(button(page, 'Confirm'));
+    await fake.confirmed.at(-1)?.fail('CONFLICT', undefined, { fields: [OTHER, QTY] });
+    const decision = seen.at(-1)?.of(part.proposalId);
+    // It is dropped where the answer comes in, so nothing later can name or count it.
+    expect(decision?.changedFields).toEqual([QTY]);
+    expect(JSON.stringify(decision)).not.toContain(OTHER);
+    expect(everythingSaid(page)).not.toContain(OTHER);
+    expect(everythingSaid(page)).not.toContain('SERVERWORDS');
+    expect(cells(page).map((c) => c[1])).toEqual(['Item 1', '1Changed', 'Open']);
   });
 
   it('attack 8: a part of an unknown kind breaks nothing', async () => {

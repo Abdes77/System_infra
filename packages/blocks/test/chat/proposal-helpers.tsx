@@ -11,7 +11,7 @@ import {
   type RecordState,
 } from '../../src';
 import { AnswerParts } from '../../src/blocks/chat/AnswerParts.tsx';
-import type { Decisions } from '../../src/blocks/chat/decisions.ts';
+import type { Decision, Decisions } from '../../src/blocks/chat/decisions.ts';
 import type { ProposalPart } from '../../src/blocks/chat/proposal.ts';
 import type { Mounted } from '../contract/helpers.tsx';
 import { itemType, QTY, row, STATUS, TITLE, TYPE } from '../list/helpers.tsx';
@@ -98,11 +98,12 @@ export function world(options: { type?: ResolvedRecordType; rows?: RecordRow[] }
 
 export function fakeDecisions() {
   return {
-    of: vi.fn(() => undefined),
+    of: vi.fn((_id: string): Decision | undefined => undefined),
     confirm: vi.fn(),
     dismiss: vi.fn(),
     checkAgain: vi.fn(),
-    askAgain: null,
+    askAgain: null as Decisions['askAgain'],
+    say: vi.fn(),
     settledIn: vi.fn(() => []),
   } satisfies Decisions;
 }

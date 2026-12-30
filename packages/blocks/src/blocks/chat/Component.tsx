@@ -11,6 +11,7 @@ import { focusIsLost } from './focus.ts';
 import { Messages } from './Messages.tsx';
 import type { ChatSettings } from './settings.ts';
 import { useConversation } from './useConversation.ts';
+import { useDecisions } from './useDecisions.ts';
 import { useSaid } from './useSaid.ts';
 
 /** What the states without an input say, under `records:chat.`. */
@@ -20,7 +21,8 @@ export default function ChatBlock({ id, settings }: BlockProps<ChatSettings>) {
   const { t, i18n } = useTranslation('records');
   const available = useAsk() !== null;
   const view = useConversation();
-  const said = useSaid(view);
+  const { decisions, told } = useDecisions(view);
+  const said = useSaid(view, told);
   const [draft, setDraft] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const wayOn = useRef<HTMLButtonElement>(null);
@@ -94,7 +96,7 @@ export default function ChatBlock({ id, settings }: BlockProps<ChatSettings>) {
             <h2 className="min-w-0 text-base font-bold wrap-anywhere">{heading}</h2>
             <Badge variant="signal">{t('chat.badge')}</Badge>
           </div>
-          <Messages view={view} decisions={null} />
+          <Messages view={view} decisions={decisions} />
           {failed && failed.errorKey !== ended ? (
             <div className="flex flex-wrap items-center gap-2">
               <p role="alert" className="text-destructive text-sm">
