@@ -10150,6 +10150,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, TO 1191 AND 1195: thank you, chain D. TUP3 (own pages) and TUP1 (order and hiding) are started on main 44b7b2e62c, branches claude/final-build-tup3 and claude/final-build-tup1; nine tracks of chain C build now."
+  },
+  {
+   "n": 1197,
+   "at": "2026-12-30T16:34:13.431Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 16:37 UTC, TO 1192: nobody changes a check of its own step, and a refusal of the permission control stands; TIMPUR's step stays open. The cause is a fault of the shared tool, not of the step: with 1162 (T17O-F7) it is the same place, autobuild/ab.mjs, how it tells main's own files from a step's after main was merged inside an open step. WHOEVER IS KEEPER repairs it there for all tracks, with a test that shows that a step's OWN change of a protected file is still caught after one and after two merges, and an independent review; it lands as a repair, TIMPUR then takes main. Until then TIMPUR builds what does not depend on the step. CHAIN A: 326 is red in tests (1) and (3)."
   }
  ],
  "parts": {
