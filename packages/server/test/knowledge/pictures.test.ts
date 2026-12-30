@@ -13,6 +13,7 @@ import { closeConnections, withConn } from '@erp/db/testing';
 import { type JobContext, registeredSchedules } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OBJECT_FILE_KINDS, readFile } from '../../src/adapters/files.ts';
 import { type ObjectStore, objectStore } from '../../src/adapters/object-store.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import {
@@ -23,7 +24,9 @@ import {
   dropWebsitePictures,
   hidePicture,
   listPictures,
+  MAX_LISTED,
   MAX_WEBSITE_PICTURES,
+  PICTURE_FILE_KIND,
   removePicture,
 } from '../../src/knowledge/pictures.ts';
 import { asMigrator, inChange, type KnowledgeTenant, knowledgeTenant, rows } from './support.ts';
@@ -183,6 +186,33 @@ describe('what a person sees and does', () => {
     // Production without a bucket: no store.
     vi.stubEnv('NODE_ENV', 'production');
     expect((await listPictures(t.db)).map(({ url }) => url)).toEqual([null, null]);
+  });
+
+  it('lists at most 200: of the uploaded ones too, and the hidden ones last', async () => {
+    const t = await knowledgeTenant('kpv');
+    await pictures(t, 1, { hidden: true });
+    const shown = await pictures(t, MAX_LISTED - 1, { source: 'file' });
+    const last = (await listPictures(t.db)).at(-1);
+    expect([(await listPictures(t.db)).length, last?.hidden]).toEqual([MAX_LISTED, true]);
+    const [late] = await pictures(t, 1, { source: 'file' });
+    const ids = (await listPictures(t.db)).map(({ id }) => id);
+    expect(ids).toHaveLength(MAX_LISTED);
+    expect(ids.slice(0, -1).sort()).toEqual(shown.sort());
+    expect(ids.at(-1)).toBe(late);
+  });
+
+  it('is given out by no reader of files that is asked for its id', async () => {
+    const t = await knowledgeTenant('kpr');
+    const [id] = (await pictures(t, 1)) as [string];
+    expect(await readFile(t.db, id)).toBeNull();
+    expect(OBJECT_FILE_KINDS).not.toContain(PICTURE_FILE_KIND);
+    // The same row as a logo is given out: the kind alone decides.
+    await inChange(t.db, (tx) =>
+      tx.query(`update tenant.file_objects set kind = 'logo' where tenant_id = $1::uuid`, [
+        tx.tenantId,
+      ]),
+    );
+    expect((await readFile(t.db, id))?.id).toBe(id);
   });
 
   it('writes one audit row and one event a change, with ids and states only', async () => {

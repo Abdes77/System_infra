@@ -2,8 +2,9 @@
 // repository (THIRD_PARTY.md).
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { type Counted, WorkCounter } from '../../../tools/test/work.ts';
 import { extractPage, type PageContent } from '../src/index.ts';
 
 const HOME = `<!doctype html>
@@ -237,25 +238,18 @@ describe('extractPage, for the business profile', () => {
   });
 });
 
+/** One flat string of `size` characters. */
+const fill = (unit: string, size = 2_097_152) =>
+  Buffer.from(unit.repeat(Math.ceil(size / unit.length)).slice(0, size)).toString();
+/** The four things a page says of itself, each a run of `size` blanks and a letter. */
+function blankPage(size: number): string {
+  const blanks = fill(' ', size);
+  return `<title>${blanks}x</title><meta name="description" content="${blanks}x">
+      <meta property="og:site_name" content="${blanks}x"><a href="tel:1234567">${blanks}x</a>`;
+}
+
 describe('extractPage, hostile pages', () => {
   const at = 'https://bakery.example.com/';
-  const SIZE = 2_097_152;
-  /** One flat string of `size` characters. */
-  const fill = (unit: string, size = SIZE) =>
-    Buffer.from(unit.repeat(Math.ceil(size / unit.length)).slice(0, size)).toString();
-  /** Processor time of the fastest of three runs, in milliseconds, after one to warm up. */
-  function cost(html: string): number {
-    let best = Number.POSITIVE_INFINITY;
-    extractPage(html, at);
-    for (let run = 0; run < 3; run += 1) {
-      const start = process.cpuUsage();
-      extractPage(html, at);
-      const used = process.cpuUsage(start);
-      best = Math.min(best, (used.user + used.system) / 1000);
-    }
-    return best;
-  }
-
   it('stops at 512 open elements and keeps what was read until then', () => {
     const deep = (count: number): PageContent =>
       extractPage(
@@ -290,25 +284,107 @@ describe('extractPage, hostile pages', () => {
   });
 
   it('cuts a title, a description, a name and a link text of 1 MiB of blanks', () => {
-    const blanks = fill(' ', 1_048_576);
-    const html = `<title>${blanks}x</title><meta name="description" content="${blanks}x">
-      <meta property="og:site_name" content="${blanks}x"><a href="tel:1234567">${blanks}x</a>`;
-    expect(extractPage(html, at)).toMatchObject({
+    expect(extractPage(blankPage(1_048_576), at)).toMatchObject({
       title: null,
       description: '',
       siteName: null,
       contacts: [{ kind: 'phone', value: '1234567', label: null }],
     });
-    expect(cost(html)).toBeLessThan(1_000);
   });
+});
 
-  it.each([
-    ['open elements', fill('<b>')],
-    ['end tags of paragraphs, deep down', `${'<b>'.repeat(505)}${fill('</p>', SIZE - 2_000)}`],
-    ['list entries', fill('<li>a')],
-    ['short lines', fill('a\r\n')],
-    ['phone links that cannot be decoded', fill('<a href=tel:%>x</a>')],
-  ])('reads 2 MiB of %s in under 1,000 ms', { timeout: 30_000 }, (_name, html) => {
-    expect(cost(html)).toBeLessThan(1_000);
+// The proof is the work, counted (`tools/test/work.ts`), not the time: a clock says as much of the
+// machine as of the code, and "under 1,000 ms" was red at 1,044 ms on a busy one with a reading that
+// is linear. What the parser (htmlparser2) does is counted where it calls a method of a string or an
+// array: every character it reads, and every search and move of its open elements. Not counted are
+// `URL`, `JSON.parse` and `decodeURIComponent`: each runs once over the text of one link or one block
+// of data.
+type Work = Omit<Counted<unknown>, 'result'>;
+const KINDS_OF_WORK = ['code', 'matching', 'builtIn', 'memory'] as const;
+/**
+ * Two sizes, both past every limit `extractPage` has of its own (65,536 characters of text, 100,000
+ * of data, 2,000 links). A part of the work that takes the square of the page can then be, at 2 MiB,
+ * the most a website's answer may hold, at most a ninth of the rest by GROWTH; where the small page is
+ * dearer a character (what is done once, or up to a limit), about as much as the rest by its bound.
+ */
+const SMALL = 131_072;
+const LARGE = 524_288;
+/** How much more work a character may be in the larger page; today at most 1.01, the memory 1.18. */
+const GROWTH: Work = { code: 1.02, matching: 1.02, builtIn: 1.02, memory: 1.25 };
+/** The memory is a sample every 32 kB: this many bytes a character are chance. */
+const MEMORY_BY_CHANCE = 2;
+
+describe('extractPage, the work of hostile pages', () => {
+  const at = 'https://bakery.example.com/';
+  const counter = new WorkCounter();
+  let counted: typeof extractPage;
+  beforeAll(async () => {
+    counter.start();
+    vi.resetModules();
+    ({ extractPage: counted } = await import('../src/html.ts'));
   });
+  afterAll(() => counter.stop());
+
+  // Behind each page: the most work a character of the larger one may be, about a quarter over today.
+  it.each<[string, (size: number) => string, Work]>([
+    [
+      'a title, a description, a name and a link text of blanks',
+      (size) => blankPage(size / 4),
+      { code: 0.05, matching: 1, builtIn: 4.5, memory: 2 },
+    ],
+    [
+      'open elements',
+      (size) => fill('<b>', size),
+      { code: 1, matching: 0.01, builtIn: 1.6, memory: 2 },
+    ],
+    [
+      'end tags of paragraphs, deep down',
+      (size) => `${'<b>'.repeat(505)}${fill('</p>', size - 1_515)}`,
+      { code: 510, matching: 6.2, builtIn: 480, memory: 135 },
+    ],
+    [
+      'list entries',
+      (size) => fill('<li>a', size),
+      { code: 460, matching: 1.6, builtIn: 8.4, memory: 145 },
+    ],
+    [
+      'short lines',
+      (size) => fill('a\r\n', size),
+      { code: 65, matching: 12, builtIn: 14, memory: 110 },
+    ],
+    [
+      'phone links that cannot be decoded',
+      (size) => fill('<a href=tel:%>x</a>', size),
+      { code: 165, matching: 2.1, builtIn: 6.5, memory: 60 },
+    ],
+  ])(
+    'reads %s in work that grows no faster than the page',
+    { timeout: 30_000 },
+    (_, build, most) => {
+      const [small, large] = [SMALL, LARGE].map((size) => {
+        const html = build(size);
+        const { result, ...work } = counter.countLarge(
+          () => counted(html, at),
+          () => extractPage(html, at),
+          1_000 * size,
+        );
+        // The counted run is the reading a website gets.
+        expect(result).toEqual(extractPage(html, at));
+        const perChar = (kind: keyof Work) => work[kind] / html.length;
+        return {
+          code: perChar('code'),
+          matching: perChar('matching'),
+          builtIn: perChar('builtIn'),
+          memory: perChar('memory'),
+        };
+      }) as [Work, Work];
+      for (const kind of KINDS_OF_WORK) {
+        const chance = kind === 'memory' ? MEMORY_BY_CHANCE : 0;
+        expect(large[kind], `${kind}, growth`).toBeLessThanOrEqual(
+          GROWTH[kind] * small[kind] + chance,
+        );
+        expect(large[kind], `${kind}, at most`).toBeLessThanOrEqual(most[kind]);
+      }
+    },
+  );
 });

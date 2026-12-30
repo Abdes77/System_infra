@@ -117,7 +117,9 @@ const ZERO_FONT_SIZE = new RegExp(
 function isHidden(attributes: Readonly<Record<string, string>>): boolean {
   if ('hidden' in attributes) return true;
   if ((attributes['aria-hidden'] ?? '').toLowerCase() === 'true') return true;
-  const style = (attributes['style'] ?? '').toLowerCase().replaceAll(/\s+/g, '');
+  // Most elements have no style: nothing to read then.
+  if (!attributes['style']) return false;
+  const style = attributes['style'].toLowerCase().replaceAll(/\s+/g, '');
   return (
     style.includes('display:none') ||
     style.includes('visibility:hidden') ||
