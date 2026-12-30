@@ -36,3 +36,9 @@ No protected path and no frozen contract file was changed, by the build or by th
 - `pnpm test:e2e e2e/access-rules.spec.ts e2e/a11y/access.spec.ts e2e/builder-roles.spec.ts`: 7 passed.
 - `node tools/verify.mjs --only typecheck`, `pnpm lint`, `pnpm check`: exit 0.
 - Not run: `pnpm bundle:report` (the repairs are in the builder's own chunk and add no class); the full verify (GitHub).
+
+## Full runs (written by the session)
+
+Red before green: local 1: two tests of main's own files, which this track never changed. (a) `packages/ads-wire-google/test/media.test.ts`, "builds the largest image in under a second": stack overflow in the regular expression of the test helper `jsonBody`; the product code is not in the trace; repaired by cause in chain A's pull request 302. (b) `packages/server/test/intake/sources/monday-connector.test.ts`, "a hostile answer does not hold the thread": 5,250 ms against the limit of 5 s; 2,885 and 3,128 ms in the two whole runs before, 1.9 s alone. Both files passed alone three times of three. The other 147,432 tests passed.
+
+The second local run of the same code (351a4a24c5) was stopped after 5,596 s because it was red as well: the images test (a) again, `tools/test/verify-no-browser.test.ts` over its 5 s limit, and four cases of `packages/server-admin/test/revenue/deletion.test.ts`. All of main's own files, unchanged here, and all green when run alone right after. Main's bundle 12 (pull request 304) repairs these three by cause. So this step is proven together with the merge of main that follows, on code that holds those repairs.
