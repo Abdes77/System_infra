@@ -362,7 +362,7 @@ const paymentAccountOf = (r: Row): PaymentAccountRow => ({
   updatedAt: r.updated_at as Date,
 });
 
-/** A row of `experiments_open`. An open test has its `intake_until` (a check of the table). */
+/** A row of `tenant_moves_due_notices` or `tenant_moves_due_notices_region`. */
 const dueMoveNoticeOf = (r: Row): DueMoveNotice => ({
   id: r.id as string,
   tenantId: r.tenant_id as string,
@@ -370,6 +370,7 @@ const dueMoveNoticeOf = (r: Row): DueMoveNotice => ({
   expectedMinutes: r.expected_minutes as number | null,
 });
 
+/** A row of `experiments_open`. An open test has its `intake_until` (a check of the table). */
 const experimentOf = (r: Row): ExperimentRow => ({
   id: r.id as string,
   kind: r.kind as string,
