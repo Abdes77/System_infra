@@ -1001,7 +1001,9 @@ function compareWithMain(root, allow, exceptionOpen) {
   const exception = exceptionOpen
     ? `, or (until ${LAST_TRACK} is finished) "track": "${LAST_TRACK}" with "added": "<your track id>"`
     : '';
-  const convert = base.file ? exception : ', or the "track" that converts it';
+  // Only a main without the file takes any track; one that cannot be read may have it.
+  const anyTrack = !base.file && base.why === undefined;
+  const convert = anyTrack ? ', or the "track" that converts it' : exception;
   if (base.why !== undefined)
     return { errors, convert, note: `; not compared with main (${base.why})`, warning: null };
   if (base.file) {

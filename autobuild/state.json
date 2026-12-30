@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T13:22:19Z",
   "runner": "016VpDmoc4SEMTermKBAcQhi",
   "lean": true,
@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "14d3b3045c218de99a7e6507960d7afd98a78fdf",
-    "issued": false,
-    "issued_at": "2026-12-30T16:45:19Z",
+    "issued": true,
+    "issued_at": "2026-12-30T17:24:57Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "66edc48835b39678fef143dd36ea681f6b086c13"
   },
   "steps": {
     "TBLK1S01": {
@@ -100,5 +101,6 @@
     "TBLK1S10"
   ],
   "watchdog": "trig_016XhwkLuNmYWjPi4VNpdq7h",
-  "runner_started_at": "2026-12-29T13:22:22Z"
+  "runner_started_at": "2026-12-29T13:22:22Z",
+  "reason": "board order 1206: chain A stops until 5 January 2027; track released"
 }

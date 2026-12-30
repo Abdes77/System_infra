@@ -558,9 +558,13 @@ describe('blocks-first: only down, compared with main', () => {
     expect(says()).toEqual(['its reason and "stays": true, or the "track" that converts it']);
     commit('the first list');
     git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-    expect(says()).toEqual([
-      'its reason and "stays": true, or (until TBLK12 is finished) "track": "TBLK12" with "added": "<your track id>"',
-    ]);
+    const exception =
+      'its reason and "stays": true, or (until TBLK12 is finished) "track": "TBLK12" with "added": "<your track id>"';
+    expect(says()).toEqual([exception]);
+    // A main that cannot be read may have the file: what the merge gate takes is said here too.
+    git('update-ref', '-d', 'refs/remotes/origin/main');
+    expect(says()).toEqual([exception]);
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
     put('autobuild/archive/TBLK12/SUMMARY.md', '# TBLK12\n');
     expect(says()).toEqual(['its reason and "stays": true']);
   });
