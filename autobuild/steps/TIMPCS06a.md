@@ -54,6 +54,10 @@ A set-up can be taken back with the plan of before, never while imported records
 
 **Ids are never used twice.** `propose` on a row whose `made` holds ids that are no longer live gives those items fresh ids too: publishing refuses an id that an older version held (D15).
 
+**Found in TIMPCS06** (read autobuild/reports/TIMPCS06.review.md): (1) `withFreshIds` of `intake/setup.ts` exists: use it for the fresh ids, write no second one. (2) When a person proposes again after publishing and before settling,
+the options that round added to fields that existed already are not in `made`, so `revert` alone would leave them unsaid. Find out whether the published versions tell which options were new (`base_version` against `published_version`,
+`readVersionDoc`); then `made` gets them at settling, with a test. If they do not, leave it, say it in the contract's comment and in the report. Never guess an option into `made`.
+
 What a client does: `get`; `next: 'rollback'` → `builder.rollback(toVersion)`; `next: 'revert'` → `setup.revert`; after each call, whatever it answered, `get` again; `null` → finished, or the reason to show. A repeated `revert` that answers
 `nothing_settled` is therefore finished too. Say this in the contract's comment.
 
