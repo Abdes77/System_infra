@@ -1,0 +1,15 @@
+{
+  "page": "https://developers.facebook.com/documentation/video-api/guides/reels-publishing.md",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "request": {
+    "method": "GET",
+    "path": "/8001",
+    "query": {
+      "fields": "status"
+    },
+    "headers": {},
+    "account": "3001"
+  }
+}

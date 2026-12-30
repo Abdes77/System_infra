@@ -2,26 +2,65 @@
 // site a refusal cannot be told from being offline (autobuild/archive/TWEM/steps/TWEM-wire.md, section 3), so
 // failed lists lead to a session check, whose answer says whether the session still lives.
 //
+// Resuming goes through `POST session`, and with an ended token the server starts a new session
+// instead, without a name; a name can only be given when a session begins. A page that wants one
+// (`nameRequired`) therefore pays such a visitor twice: the empty session, thrown away, and the one
+// with the start form. That is two of the 10 new sessions an hour an address has.
+//
 // Ported from the owner's repository Abdes77/customer-support, branch claude/autobuild, commit
 // 5e75fe36b576617e6b0c1c77781239d5c18196c1, packages/widget-embed/src/browser/main.ts
 // (`startSession`, `schedule`, `poll`, `post` and `sendText` in `boot`).
 
-import { WidgetClientError, type WidgetErrorCode } from './errors.ts';
+import { WidgetClientError } from './errors.ts';
+import { checkFile, type FileFacts } from './files.ts';
 import {
   checkProfile,
   checkText,
+  fault,
   isWidgetKey,
   lengthOf,
   parseBaseUrl,
   type WidgetProfile,
 } from './input.ts';
-import { createMessageList, type OwnMessage, type WidgetMessage } from './messages.ts';
+import {
+  createMessageList,
+  type OwnMessage,
+  type WidgetMessage,
+  type WidgetMessageFile,
+} from './messages.ts';
+import {
+  CHECK_APART,
+  CHECK_BACKOFF_FIRST,
+  CHECK_BACKOFF_MOST,
+  HIDDEN_PAUSE,
+  LIST_BACKOFF_FIRST,
+  LIST_BACKOFF_MOST,
+  PAGES_AT_ONCE,
+  RENEW_AFTER,
+  VISIBLE_PAUSE,
+} from './pace.ts';
 import type { ClockPort, FetchPort, StoragePort } from './ports.ts';
 import { createTokenStore } from './store.ts';
-import { createTransport, type Outcome } from './transport.ts';
-import { AFTER_MAX, type ListResponse, type PostResponse, type SessionResponse } from './wire.ts';
+import { createTransport, errorOf, type Failure, type Outcome } from './transport.ts';
+import { createUploads, type Upload, type UploadPorts } from './upload.ts';
+import {
+  AFTER_MAX,
+  LIST_LIMIT,
+  type ListResponse,
+  type PostResponse,
+  type SessionResponse,
+  TOKEN_TTL_MS,
+} from './wire.ts';
 
-export type WidgetStatus = 'idle' | 'starting' | 'live' | 'reconnecting' | 'refused' | 'stopped';
+/** `profile`: only with `nameRequired`; the conversation waits for a `start` with a name. */
+export type WidgetStatus =
+  | 'idle'
+  | 'starting'
+  | 'live'
+  | 'reconnecting'
+  | 'profile'
+  | 'refused'
+  | 'stopped';
 
 export interface WidgetClientOptions {
   /** The origin of the API. */
@@ -33,6 +72,19 @@ export interface WidgetClientOptions {
   clock: ClockPort;
   /** 0 to 1: spreads each backoff by 20 % either way. Without it nothing is spread. */
   random?: () => number;
+  /**
+   * No conversation begins without a name: where a new session would, the status is `profile` and
+   * everything waits for `start` with one.
+   */
+  nameRequired?: boolean;
+  /** What sending a file takes. Without it, as on a page that is not secure, none can be sent. */
+  upload?: UploadPorts;
+}
+
+/** A file to send. The browser's `File` has all but `bytes`. */
+export interface WidgetFile extends FileFacts {
+  /** Read once for each attempt, and let go of after it. */
+  bytes(): Promise<Uint8Array>;
 }
 
 export interface WidgetStart {
@@ -42,14 +94,41 @@ export interface WidgetStart {
   profileTaken: boolean;
 }
 
-export type WidgetListener = (messages: readonly WidgetMessage[], status: WidgetStatus) => void;
+export interface WidgetPeek {
+  /** The stored session answered. A refusal and a lost connection look alike: both are false. */
+  alive: boolean;
+  /** Something by the team or the assistant came that the visitor was not shown. */
+  unread: boolean;
+}
+
+/**
+ * `whole`: the list has been read to its end, so what comes later is new and no history. A list
+ * that is empty or ends with a full page shows it in no other way.
+ */
+export type WidgetListener = (
+  messages: readonly WidgetMessage[],
+  status: WidgetStatus,
+  whole: boolean,
+) => void;
 
 export interface WidgetClient {
+  /** This visitor was here before, as far as the storage knows. Makes no call. */
+  hasStoredSession(): boolean;
+  /** Looks once whether something new came in, and never makes a session. It never rejects. */
+  peek(): Promise<WidgetPeek>;
+  /** With `nameRequired` it may end in the status `profile`: then it is called again with a name. */
   start(profile?: WidgetProfile): Promise<WidgetStart>;
   send(text: string): Promise<{ messageId: string }>;
+  /** Sends one file, with a text or alone. Files go one after another, beside the texts. */
+  sendFile(file: WidgetFile, text?: string): Promise<{ messageId: string }>;
+  /**
+   * Stops a file on its way: it is then `failed`. Once its message is under way it is too late, and
+   * the answer tells what became of it.
+   */
+  cancelFile(id: string): void;
   /** Sends a `failed` message again, as a new send in its place. */
   retry(id: string): Promise<{ messageId: string }>;
-  /** Takes a `failed` message out of the list. */
+  /** Takes a `failed` or `unknown` message out of the list. */
   discard(id: string): void;
   /** The listener is called at once, then on each change. Returns the way to end it. */
   onMessages(listener: WidgetListener): () => void;
@@ -58,47 +137,30 @@ export interface WidgetClient {
   stop(): void;
 }
 
-const SECOND = 1000;
-const VISIBLE_PAUSE = 3 * SECOND;
-const HIDDEN_PAUSE = 30 * SECOND;
-const LIST_BACKOFF = { first: 3 * SECOND, most: 60 * SECOND };
-const CHECK_BACKOFF = { first: 6 * SECOND, most: 300 * SECOND };
-/** A send asks for a session check no sooner than this after the last one. */
-const CHECK_APART = 3 * SECOND;
-/** Pages of a long conversation asked for without a pause: a cursor that moves for ever is no loop. */
-const PAGES_AT_ONCE = 50;
-const RENEW_AFTER = 12 * 60 * 60 * SECOND;
+const nothing = (): WidgetPeek => ({ alive: false, unread: false });
 
 /** One pause of its own length, never a comparison of two readings of the clock. */
-class Timer {
-  private handle: { id?: unknown } | null = null;
-  private readonly clock: ClockPort;
-
-  constructor(clock: ClockPort) {
-    this.clock = clock;
-  }
-
-  get running(): boolean {
-    return this.handle !== null;
-  }
-
-  set(ms: number, run: () => void): void {
-    this.clear();
-    const handle: { id?: unknown } = {};
-    this.handle = handle;
-    handle.id = this.clock.setTimeout(() => {
-      if (this.handle !== handle) return;
-      this.handle = null;
-      run();
-    }, ms);
-  }
-
-  clear(): void {
-    if (this.handle) this.clock.clearTimeout(this.handle.id);
-    this.handle = null;
-  }
+function createTimer(clock: ClockPort) {
+  let current: { id?: unknown } | null = null;
+  const clear = (): void => {
+    if (current) clock.clearTimeout(current.id);
+    current = null;
+  };
+  return {
+    running: () => current !== null,
+    set(ms: number, run: () => void): void {
+      clear();
+      const mine: { id?: unknown } = {};
+      current = mine;
+      mine.id = clock.setTimeout(() => {
+        if (current !== mine) return;
+        current = null;
+        run();
+      }, ms);
+    },
+    clear,
+  };
 }
-
 /** A message waiting for its turn or its answer. */
 interface Job {
   own: OwnMessage;
@@ -108,17 +170,33 @@ interface Job {
   reject(error: WidgetClientError): void;
 }
 
-/** Everything between one `start` and its end. An answer for a run that is over changes nothing. */
+/** A file and its message. It leaves `files` when it was sent, failed or was given up. */
+interface FileJob extends Job {
+  abort: AbortController;
+}
+
+/**
+ * Everything between one `start` and its end; an absent member is false. An answer for a run that is
+ * over changes nothing.
+ */
 interface Run {
   /** The first session call was good. */
-  started: boolean;
+  started?: boolean;
+  /** Nothing goes out until `start` is called with a name. */
+  held?: boolean;
   abort: AbortController;
   jobs: Job[];
-  posting: boolean;
+  posting?: boolean;
+  /** The files that wait or are under way; the message of the first also stands in `jobs`. */
+  files: FileJob[];
+  /** The first of them is brought to the server, or the end of its last call is waited for. */
+  bringing?: boolean;
+  /** Tells a file that waits for its turn to look again. */
+  wake?: () => void;
   /** The list under way. */
-  listing: AbortController | null;
+  listing?: AbortController | null;
   /** Ask again as soon as the list under way, or its `retry-after`, is over. */
-  askAgain: boolean;
+  askAgain?: boolean;
   /** Lists in a row that said there is more. */
   pages: number;
   /** The first list of a new session went out without a pause: the next check waits for it. */
@@ -128,23 +206,18 @@ interface Run {
   unreachable: number;
   /** No list was answered or failed since the last good session call. */
   unlisted: boolean;
-  pollPause: Timer;
-  /** Runs during a `retry-after` of the list. */
-  pollHold: Timer;
   /** A session call is under way. */
-  checking: boolean;
+  checking?: boolean;
   /** Sends and lists wait for a good session call. */
   recovering: boolean;
   /** The session call stands before a poll or send that was due. */
   renewing: boolean;
   checks: number;
   checkedAt: number;
-  /** The wait after a session check. */
-  checkPause: Timer;
-  /** That wait is a `retry-after`. */
-  checkLimited: boolean;
+  /** The wait after it is a `retry-after`. */
+  checkLimited?: boolean;
   /** Someone asked during the session call under way: if it fails, the next one comes soon. */
-  checkSoon: boolean;
+  checkSoon?: boolean;
 }
 
 /** What the last session call left to answer `start` from. */
@@ -155,36 +228,28 @@ interface SessionInfo {
   stored: WidgetProfile | null;
 }
 
+const same = <T>(a: T, b: T, members: readonly (keyof T)[]): boolean =>
+  members.every((member) => a[member] === b[member]);
+
+/** Without `file`: it never changes while the id stays. */
 const sameMessages = (a: readonly WidgetMessage[], b: readonly WidgetMessage[]): boolean =>
   a.length === b.length &&
-  a.every((m, i) => {
-    const n = b[i] as WidgetMessage;
-    return (
-      m.id === n.id &&
-      m.state === n.state &&
-      m.body === n.body &&
-      m.at === n.at &&
-      m.author === n.author
-    );
-  });
+  a.every((m, i) => same(m, b[i] as WidgetMessage, ['id', 'state', 'body', 'at', 'author']));
+
+/** What a run knows of trouble before there was any. */
+const FRESH = {
+  recovering: false,
+  renewing: false,
+  owed: false,
+  failures: 0,
+  unreachable: 0,
+  checks: 0,
+};
 
 const isEmpty = (p: WidgetProfile): boolean => Object.keys(p).length === 0;
-const sameProfile = (a: WidgetProfile, b: WidgetProfile): boolean =>
-  a.name === b.name && a.email === b.email && a.phone === b.phone;
-
-function errorOf(
-  outcome: Exclude<Outcome<unknown>, { kind: 'ok' }>,
-  localId?: string,
-): WidgetClientError {
-  const code: WidgetErrorCode = outcome.kind === 'aborted' ? 'stopped' : outcome.kind;
-  return new WidgetClientError(code, {
-    ...(outcome.kind === 'limited' ? { retryAfterMs: outcome.retryAfterMs } : {}),
-    ...(localId === undefined ? {} : { localId }),
-  });
-}
 
 export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
-  const { key, clock, random = () => 0.5 } = options;
+  const { key, clock, random = () => 0.5, nameRequired = false } = options;
   const origin = parseBaseUrl(options.baseUrl);
   if (!isWidgetKey(key)) throw new TypeError('invalid_key');
   const store = createTokenStore({ storage: options.storage, origin, key });
@@ -194,21 +259,48 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
   let status: WidgetStatus = 'idle';
   let visible = true;
   let run: Run | null = null;
+  // The pauses of the run; its end ends them.
+  const pollPause = createTimer(clock);
+  /** Runs during a `retry-after` of the list. */
+  const pollHold = createTimer(clock);
+  /** The wait after a session check. */
+  const checkPause = createTimer(clock);
   let starting: Promise<SessionInfo> | null = null;
   let info: SessionInfo | null = null;
   /** The start form, for this and any later new session. */
   let profile: WidgetProfile = {};
   let token: string | null = null;
   let cursor = '';
+  /** The walk through the list has reached its end at `cursor`; a new conversation is all read. */
+  let caughtUp = false;
+  /** The stored entry of that moment: when it differs, another tab may have been further since. */
+  let storedThen = '';
+  /** The last page held something: behind a message on its way, `cursor` does not cover it. */
+  let beyond = false;
   /** When the last session call was good. */
   let sessionAt = 0;
+  /** The token of this browser, and since when it is known here: it lives no longer than a day. */
+  let met: string | null = null;
+  let metAt = 0;
+  /** By how much the visitor's clock was ahead of the server's then. */
+  let ahead = 0;
   /** A new session no messages call has worked with yet: until one does, no check may make another. */
   let unproven = false;
+  let peeking: { answer: Promise<WidgetPeek>; abort: AbortController } | null = null;
+
+  const uploads = createUploads(
+    // Without them no file comes in.
+    options.upload as UploadPorts,
+    transport,
+    clock,
+    list,
+    () => clock.now() - ahead,
+  );
 
   // --- The listeners ---------------------------------------------------------------------------
 
   const listeners = new Set<{ listener: WidgetListener }>();
-  let told: { messages: WidgetMessage[]; status: WidgetStatus } = { messages: [], status };
+  let told = { messages: [] as WidgetMessage[], status: status as WidgetStatus, whole: false };
   let telling = false;
   let changed = false;
 
@@ -217,6 +309,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
       listener(
         told.messages.map((m) => ({ ...m })),
         told.status,
+        told.whole,
       );
     } catch {
       // The page's own fault; the others and the conversation go on.
@@ -232,8 +325,9 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
       while (changed) {
         changed = false;
         const messages = list.view();
-        if (status === told.status && sameMessages(messages, told.messages)) continue;
-        told = { messages, status };
+        const as = { messages, status, whole: caughtUp };
+        if (same(as, told, ['status', 'whole']) && sameMessages(messages, told.messages)) continue;
+        told = as;
         for (const entry of [...listeners]) {
           // What a listener changed is told next, to all, instead of the older state.
           if (changed) break;
@@ -245,9 +339,15 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     }
   };
 
+  const meet = (): void => {
+    const now = store.read() ?? token;
+    if (now !== met) metAt = now === token ? sessionAt : clock.now();
+    met = now;
+  };
+
   // --- Pauses ----------------------------------------------------------------------------------
 
-  const backoff = ({ first, most }: { first: number; most: number }, times: number): number =>
+  const backoff = (first: number, most: number, times: number): number =>
     Math.min(first * 2 ** times, most) * (0.8 + 0.4 * random());
 
   const usualPause = (): number => (visible ? VISIBLE_PAUSE : HIDDEN_PAUSE);
@@ -255,9 +355,12 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
   const listPause = (r: Run): number =>
     r.failures === 0
       ? usualPause()
-      : Math.max(backoff(LIST_BACKOFF, r.failures - 1), visible ? 0 : HIDDEN_PAUSE);
+      : Math.max(
+          backoff(LIST_BACKOFF_FIRST, LIST_BACKOFF_MOST, r.failures - 1),
+          visible ? 0 : HIDDEN_PAUSE,
+        );
 
-  const pollAfter = (r: Run, ms: number): void => r.pollPause.set(ms, () => poll(r));
+  const pollAfter = (r: Run, ms: number): void => pollPause.set(ms, () => poll(r));
 
   /** The session ends 24 hours after its last call; a clock that went backwards counts as due. */
   const renewDue = (): boolean => {
@@ -265,30 +368,81 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     return age < 0 || age >= RENEW_AFTER;
   };
 
+  /** A message leaves the queues without a good answer; the server may have it if that was lost. */
+  const lose = (r: Run, job: Job, failure: Failure, answerLost?: boolean): void => {
+    leave(r, job);
+    list.fail(job.own, answerLost);
+    job.reject(errorOf(failure, job.own.id));
+  };
+
+  const leave = (r: Run, job: Job): void => {
+    r.jobs = r.jobs.filter((j) => j !== job);
+    r.files = r.files.filter((j) => j !== job);
+  };
+
+  /** No list and no message may go out. */
+  const blocked = (r: Run) => run !== r || r.held || r.recovering || r.checking;
+
   // --- The end of a run ------------------------------------------------------------------------
 
   const end = (r: Run, code: 'stopped' | 'refused'): void => {
     run = null;
     starting = null;
     status = code;
-    for (const timer of [r.pollPause, r.pollHold, r.checkPause]) timer.clear();
-    r.jobs.forEach((job, index) => {
-      // Only the first can be under way; the server may have it.
-      list.fail(job.own, r.posting && index === 0);
-      job.reject(new WidgetClientError(code, { localId: job.own.id }));
-    });
-    r.jobs = [];
+    for (const timer of [pollPause, pollHold, checkPause]) timer.clear();
+    for (const file of r.files) file.abort.abort();
+    // Only the first can be under way; the server may have it.
+    const underWay = r.posting ? r.jobs[0] : null;
+    if (underWay) uploads.answered(underWay.own, 'aborted');
+    for (const job of new Set([...r.jobs, ...r.files])) {
+      lose(r, job, { kind: code }, job === underWay);
+    }
+    r.wake?.();
     r.listing?.abort();
     r.abort.abort();
   };
 
   // --- The session -----------------------------------------------------------------------------
 
-  const askSession = (r: Run, offered: string | null): Promise<Outcome<SessionResponse>> =>
-    transport.session(
-      { key, ...(offered === null ? {} : { token: offered }), ...profile },
+  interface Asked {
+    outcome: Outcome<SessionResponse>;
+    /** The start form that went with it. */
+    sent: WidgetProfile;
+    /** A new session without the name the page wants. */
+    nameless: boolean;
+  }
+
+  async function askSession(r: Run, offered: string | null): Promise<Asked> {
+    const sent = profile;
+    const outcome = await transport.session(
+      { key, ...(offered && { token: offered }), ...sent },
       r.abort.signal,
     );
+    const nameless =
+      nameRequired && outcome.kind === 'ok' && !outcome.value.resumed && sent.name === undefined;
+    // The name came during the call.
+    if (nameless && profile.name !== undefined) return askSession(r, null);
+    return { outcome, sent, nameless };
+  }
+
+  const storedNow = (): string => `${store.read()} ${store.seen()}`;
+
+  /** Nothing of a nameless new session is used: everything waits for a `start` with a name. */
+  const hold = (r: Run, greeting: string, offered: string | null): SessionInfo => {
+    // The token offered is dead; one another tab has stored since is not ours to take away.
+    if (store.read() === offered) store.clear();
+    // A send under way with the old token must not lead to a session check.
+    token = null;
+    info = null;
+    list.forget();
+    cursor = '';
+    caughtUp = false;
+    // The other two pauses ended with the check.
+    pollHold.clear();
+    Object.assign(r, FRESH, { held: true });
+    status = 'profile';
+    return { greeting, resumed: false, stored: null };
+  };
 
   /** A good session call: which conversation goes on, and from where. */
   const accept = (
@@ -301,60 +455,84 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     if (!resumed) {
       list.forget();
       cursor = '';
+      caughtUp = true;
       unproven = true;
     } else if (offered !== token) {
       list.doubt();
       cursor = '';
+      caughtUp = false;
     }
     token = value.token;
-    store.write(token);
+    store.write(token, resumed ? store.seen() : null);
+    r.held = false;
     sessionAt = clock.now();
+    ahead = sessionAt + TOKEN_TTL_MS - Date.parse(value.expiresAt);
     r.unlisted = true;
     status = 'live';
-    if (!resumed) info = { greeting, resumed, stored: sent };
-    else if (!r.started || !info) info = { greeting, resumed, stored: null };
-    else info = { ...info, greeting };
+    const goesOn = resumed && r.started ? info : null;
+    info = goesOn ? { ...goesOn, greeting } : { greeting, resumed, stored: resumed ? null : sent };
     return info;
   };
 
-  /** The first session call of a run. */
+  /** The first session call of a run, and the one that ends the wait for a name. */
   async function open(r: Run): Promise<SessionInfo> {
     const offered = store.read();
-    const sent = profile;
-    const outcome = await askSession(r, offered);
+    const { outcome, sent, nameless } = await askSession(r, offered);
     if (run !== r) throw new WidgetClientError('stopped');
     starting = null;
+    if (r.held) status = 'profile';
     if (outcome.kind !== 'ok') {
-      run = null;
-      status = outcome.kind === 'refused' ? 'refused' : 'idle';
+      if (outcome.kind === 'refused') end(r, 'refused');
+      else if (!r.held) {
+        run = null;
+        status = 'idle';
+      }
       publish();
       throw errorOf(outcome);
     }
-    const answer = accept(r, outcome.value, offered, sent);
+    const answer = nameless
+      ? hold(r, outcome.value.greeting, offered)
+      : accept(r, outcome.value, offered, sent);
     r.started = true;
     poll(r);
+    pump(r);
     publish();
     return answer;
   }
 
   /** No list runs or waits beside a session check. */
   const endList = (r: Run): void => {
-    r.pollPause.clear();
+    pollPause.clear();
     r.listing?.abort();
     r.listing = null;
     r.askAgain = false;
   };
 
+  /**
+   * Its session has ended, and the next one needs a name nobody here can be asked for now. Every tab
+   * that slept for a day, or had no network for one, would else spend one of the new sessions an
+   * address has.
+   */
+  const asleep = (): boolean => {
+    meet();
+    return !visible && nameRequired && !profile.name && clock.now() - metAt >= TOKEN_TTL_MS;
+  };
+
   /** One session call of a running conversation. */
   async function check(r: Run): Promise<void> {
     if (r.checking) return;
+    if (asleep()) {
+      // Until it is seen, or another tab has a newer session. The wait of a 429 is over by now.
+      r.checkLimited = false;
+      checkPause.set(HIDDEN_PAUSE, () => void check(r));
+      return;
+    }
     r.checking = true;
-    r.checkPause.clear();
+    checkPause.clear();
     endList(r);
     // Another tab may have a newer session.
     const offered = store.read() ?? token;
-    const sent = profile;
-    const outcome = await askSession(r, offered);
+    const { outcome, sent, nameless } = await askSession(r, offered);
     if (run !== r) return;
     r.checking = false;
     r.checkedAt = clock.now();
@@ -365,13 +543,17 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     }
     const soon = r.checkSoon && outcome.kind !== 'ok';
     r.checkSoon = false;
+    if (outcome.kind === 'ok' && nameless) {
+      hold(r, outcome.value.greeting, offered);
+      return publish();
+    }
     let wait: number;
-    if (outcome.kind === 'limited') wait = Math.max(outcome.retryAfterMs, CHECK_BACKOFF.first);
+    if (outcome.kind === 'limited') wait = Math.max(outcome.retryAfterMs, CHECK_BACKOFF_FIRST);
     else {
-      wait = backoff(CHECK_BACKOFF, r.checks++);
+      wait = backoff(CHECK_BACKOFF_FIRST, CHECK_BACKOFF_MOST, r.checks++);
       if (soon) wait = CHECK_APART;
     }
-    r.checkPause.set(wait, () => {
+    checkPause.set(wait, () => {
       if (r.recovering) void check(r);
     });
     if (outcome.kind === 'ok') {
@@ -398,7 +580,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     // Sessions that end again and again make no more calls than a healthy page.
     r.owed = false;
     endList(r);
-    r.checkPause.set(CHECK_BACKOFF.first, () => void check(r));
+    checkPause.set(CHECK_BACKOFF_FIRST, () => void check(r));
   };
 
   const renew = (r: Run): void => {
@@ -416,21 +598,20 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     if (r.checkLimited) return;
     const since = clock.now() - r.checkedAt;
     if (since < 0 || since >= CHECK_APART) void check(r);
-    else r.checkPause.set(CHECK_APART - since, () => void check(r));
+    else checkPause.set(CHECK_APART - since, () => void check(r));
   };
 
   // --- The list --------------------------------------------------------------------------------
 
   /** Asks for the list now, or as soon as it may. */
   function poll(r: Run): void {
-    if (run !== r || r.recovering || r.checking) return;
-    if (r.listing || r.pollHold.running) {
+    if (blocked(r)) return;
+    if (r.listing || pollHold.running()) {
       r.askAgain = true;
       return;
     }
-    r.pollPause.clear();
-    if (renewDue()) renew(r);
-    else void ask(r, token as string);
+    pollPause.clear();
+    if (ready(r)) void ask(r, token as string);
   }
 
   async function ask(r: Run, bearer: string): Promise<void> {
@@ -451,13 +632,23 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     r.unreachable = 0;
     r.unlisted = false;
     r.checks = 0;
-    r.checkPause.clear();
+    checkPause.clear();
     unproven = false;
     status = 'live';
+    meet();
     // With a longer one every later list would be refused.
     cursor = lengthOf(given) > AFTER_MAX ? asked : given;
     const moved = cursor !== asked;
     const news = list.take(items, moved);
+    caughtUp = !moved || items.length < LIST_LIMIT;
+    beyond = items.length > 0;
+    // At the stored place with nothing beyond it: this page or another has shown all of it.
+    if (visible || (!beyond && cursor === store.seen())) list.show();
+    // A page closed on the way must not leave an older place than the one stored.
+    if (caughtUp) {
+      store.see(cursor, visible);
+      storedThen = storedNow();
+    }
     // Repeats behind a message that is stuck are no reason to ask without a pause.
     r.pages = moved && (items.length === 0 || news) ? r.pages + 1 : 0;
     if (r.askAgain || (r.pages > 0 && r.pages <= PAGES_AT_ONCE)) poll(r);
@@ -474,7 +665,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     r.unreachable = outcome.kind === 'unreachable' ? r.unreachable + 1 : 0;
     if (outcome.kind === 'limited') {
       const wait = outcome.retryAfterMs;
-      r.pollHold.set(wait, () => {
+      pollHold.set(wait, () => {
         if (r.askAgain) poll(r);
       });
       pollAfter(r, Math.max(wait, usualPause()));
@@ -483,7 +674,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     r.failures++;
     if (r.unreachable >= 2) {
       if (unproven) status = 'reconnecting';
-      else if (!r.checkPause.running) {
+      else if (!checkPause.running()) {
         recover(r);
         return;
       }
@@ -494,90 +685,154 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
 
   // --- Sending ---------------------------------------------------------------------------------
 
+  /** Whether a message may go out now; a session that is due is renewed first. */
+  const ready = (r: Run): boolean => {
+    if (blocked(r)) return false;
+    if (!renewDue()) return true;
+    renew(r);
+    return false;
+  };
+
   /** Sends the first waiting message, unless one is under way or the session has to come first. */
   function pump(r: Run): void {
+    r.wake?.();
     const job = r.jobs[0];
-    if (run !== r || !job || r.posting || r.recovering || r.checking) return;
-    if (renewDue()) renew(r);
+    if (!job || r.posting || !ready(r)) return;
+    const link = job.own.upload?.link;
+    // A new session cannot send what another one brought up.
+    if (link && !list.reaches(link.session)) dropFile(r, job, { kind: 'expired' });
     else void post(r, job, token as string);
   }
 
   async function post(r: Run, job: Job, bearer: string): Promise<void> {
     r.posting = true;
     list.begin(job.own);
-    const outcome = await transport.post(bearer, job.own.body, r.abort.signal);
+    const { body, upload } = job.own;
+    const outcome = await transport.post(bearer, body, r.abort.signal, upload?.link?.fileId);
     if (run !== r) return;
     r.posting = false;
-    // A refusal proves that nothing was stored. A second try needs a session that can differ.
-    if (outcome.kind === 'refused' && !job.second && (bearer !== token || !unproven)) {
+    // A refusal proves that nothing was stored. A second try needs a session that can differ. A
+    // file has none: no other session can send it, and its bytes may be what was refused.
+    if (outcome.kind === 'refused' && !upload && !job.second && (bearer !== token || !unproven)) {
       job.second = true;
       if (bearer === token) recover(r);
       pump(r);
       return publish();
     }
-    r.jobs.shift();
+    uploads.answered(job.own, outcome.kind);
     if (outcome.kind === 'ok') {
       if (bearer === token) {
         unproven = false;
         if (!r.recovering) status = 'live';
       }
+      leave(r, job);
       list.answered(job.own, outcome.value.messageId);
       job.resolve(outcome.value);
     } else {
       const answerLost = outcome.kind === 'unreachable' || outcome.kind === 'server';
-      list.fail(job.own, answerLost);
-      job.reject(errorOf(outcome, job.own.id));
+      lose(r, job, outcome, answerLost);
       if (answerLost) poll(r);
     }
+    next(r);
+  }
+
+  /** Brings the first file to the server; its message then takes its place among the texts. */
+  async function carry(r: Run): Promise<void> {
+    const job = r.files[0];
+    if (!job || r.bringing || r.jobs.includes(job)) return;
+    const { signal } = job.abort;
+    r.bringing = true;
+    const outcome = await uploads.bring(job.own, signal, r.abort.signal, async (go) => {
+      while (!signal.aborted) {
+        if (ready(r)) return go(token as string);
+        await new Promise<void>((resolve) => {
+          r.wake = resolve;
+        });
+      }
+      return { kind: 'aborted' };
+    });
+    if (run !== r) return;
+    r.bringing = false;
+    // Given up meanwhile: the next one.
+    if (signal.aborted) return carry(r);
+    if (outcome.kind !== 'ok') return dropFile(r, job, outcome);
+    r.jobs.push(job);
     pump(r);
     publish();
   }
+
+  /** A file goes no further for now. Nothing of its message was sent. */
+  function dropFile(r: Run, job: Job, failure: Failure): void {
+    lose(r, job, failure);
+    next(r);
+  }
+
+  const next = (r: Run): void => {
+    pump(r);
+    void carry(r);
+    publish();
+  };
 
   const running = (): Run => {
     if (!run?.started) throw new WidgetClientError('not_started');
     return run;
   };
 
+  const compose = (body: string, file?: WidgetMessageFile, upload?: Upload): OwnMessage =>
+    list.add(body, new Date(clock.now()).toISOString(), file, upload);
+
   const enqueue = (r: Run, own: OwnMessage): Promise<PostResponse> =>
     new Promise((resolve, reject) => {
-      r.jobs.push({ own, second: false, resolve, reject });
+      const job: Job = { own, second: false, resolve, reject };
+      if (own.upload) {
+        r.files.push({ ...job, abort: new AbortController() });
+        void carry(r);
+      } else r.jobs.push(job);
       if (r.recovering || r.checking) hurry(r);
       else pump(r);
       publish();
     });
 
+  // --- A look without a session ----------------------------------------------------------------
+
+  /** During a conversation; null without one. */
+  const remembered = (): WidgetPeek | null =>
+    run?.started && !run.held
+      ? { alive: true, unread: (beyond || store.seen() !== cursor) && list.unread() }
+      : null;
+
+  async function look(signal: AbortSignal): Promise<WidgetPeek> {
+    const bearer = store.read();
+    if (bearer === null) return nothing();
+    const outcome = await transport.list(bearer, store.seen() ?? '', signal);
+    // A conversation that began meanwhile knows better.
+    const known = remembered();
+    if (known) return known;
+    if (outcome.kind !== 'ok') return nothing();
+    return { alive: true, unread: outcome.value.items.some((i) => i.author !== 'customer') };
+  }
+
   // --- What the page calls ---------------------------------------------------------------------
 
   async function begin(given: WidgetProfile | undefined): Promise<WidgetStart> {
     const checked = checkProfile(given);
+    if (run?.held && !starting && checked.name === undefined) {
+      throw fault('name');
+    }
     if (!isEmpty(checked)) profile = checked;
     const mine = profile;
-    let answer = run?.started ? info : null;
+    let answer = run?.started && !run.held ? info : null;
     if (!answer) {
       let shared = starting;
       if (!shared) {
-        run = {
-          started: false,
+        run ??= {
           abort: new AbortController(),
           jobs: [],
-          posting: false,
-          listing: null,
-          askAgain: false,
+          files: [],
           pages: 0,
-          owed: false,
-          failures: 0,
-          unreachable: 0,
+          ...FRESH,
           unlisted: true,
-          pollPause: new Timer(clock),
-          pollHold: new Timer(clock),
-          checking: false,
-          recovering: false,
-          renewing: false,
-          checks: 0,
-          checkedAt: Number.NEGATIVE_INFINITY,
-          checkPause: new Timer(clock),
-          checkLimited: false,
-          checkSoon: false,
+          checkedAt: -Infinity,
         };
         shared = open(run);
         starting = shared;
@@ -587,11 +842,30 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
       answer = await shared;
     }
     const { greeting, resumed, stored } = answer;
-    const profileTaken = stored !== null && !isEmpty(mine) && sameProfile(mine, stored);
+    const profileTaken =
+      stored !== null && !isEmpty(mine) && same(mine, stored, ['name', 'email', 'phone']);
     return { greeting, resumed, profileTaken };
   }
 
   return {
+    hasStoredSession: () => store.read() !== null,
+    async peek() {
+      const known = remembered();
+      if (known) return known;
+      if (!peeking) {
+        const abort = new AbortController();
+        const mine = {
+          abort,
+          answer: look(abort.signal)
+            .catch(nothing)
+            .finally(() => {
+              if (peeking === mine) peeking = null;
+            }),
+        };
+        peeking = mine;
+      }
+      return peeking.answer;
+    },
     async start(given) {
       const before = run;
       try {
@@ -611,17 +885,33 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     async send(text) {
       const r = running();
       const body = checkText(text);
-      return enqueue(r, list.add(body, new Date(clock.now()).toISOString()));
+      return enqueue(r, compose(body));
+    },
+    async sendFile(file, text = '') {
+      const r = running();
+      const { name, type, size } = checkFile(file);
+      // An empty field beside the file is no text.
+      const body = `${text}`.trim() && checkText(text);
+      if (!options.upload) throw fault('file');
+      const upload = { type, read: () => file.bytes() };
+      return enqueue(r, compose(body, Object.freeze({ name, size }), upload));
+    },
+    cancelFile(id) {
+      const r = run;
+      const job = r?.files.find((file) => file.own.id === id);
+      if (!r || !job || (r.posting && r.jobs[0] === job)) return;
+      job.abort.abort();
+      dropFile(r, job, { kind: 'aborted' });
     },
     async retry(id) {
       const r = running();
-      const own = list.failed(id);
+      const own = list.find(id, 'failed');
       if (!own) throw new WidgetClientError('invalid_input');
       list.again(own);
       return enqueue(r, own);
     },
     discard(id) {
-      const own = list.failed(id);
+      const own = list.find(id, 'failed') ?? list.find(id, 'unknown');
       if (!own) return;
       list.remove(own);
       publish();
@@ -640,13 +930,17 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
       const r = run;
       if (!r?.started) return;
       if (value) {
+        list.show();
+        if (caughtUp && storedNow() === storedThen) store.see(cursor);
         if (r.recovering || r.checking) hurry(r);
         else poll(r);
-      } else if (!same && r.pollPause.running) {
+      } else if (!same && pollPause.running()) {
         pollAfter(r, listPause(r));
       }
     },
     stop() {
+      peeking?.abort.abort();
+      peeking = null;
       if (run) end(run, 'stopped');
       status = 'stopped';
       publish();
