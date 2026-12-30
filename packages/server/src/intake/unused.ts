@@ -56,6 +56,10 @@ const BLANK = `E' \\t\\n\\u000b\\f\\r\\u00a0\\ufeff'`;
 /**
  * How many cells of the columns at `places` hold something, by place; one without any is not there.
  * Of the whole table, or of the rows after `after` up to `last` (null: to the end).
+ *
+ * The cells of a wide row are stored apart, and `r.cells->>place` reads all of them again for each
+ * place: a page of 5,000 rows with 500 columns then runs past the limit of a transaction. So `c` holds
+ * them read once a row; `offset 0` keeps the planner from putting the two together again.
  */
 export async function filledOf(
   tx: TenantReadTx,
@@ -66,10 +70,13 @@ export async function filledOf(
   if (places.length === 0) return new Map();
   const counted = await tx.query<{ place: number; filled: number }>(
     `select w.place, count(*)::int as filled
-       from tenant.intake_rows r cross join unnest($4::int[]) as w(place)
+       from tenant.intake_rows r
+      cross join lateral (select r.cells || '[]' as cells offset 0) c
+      cross join lateral (
+        select p.place from unnest($4::int[]) as p(place)
+         where btrim(c.cells->>p.place, ${BLANK}) <> '' offset 0) w
       where r.tenant_id = $1::uuid and r.project_id = $2::uuid and r.object_no = $3::int
         and r.row_no > $5::int and ($6::int is null or r.row_no <= $6::int)
-        and btrim(r.cells->>w.place, ${BLANK}) <> ''
       group by w.place`,
     [tx.tenantId, projectId, objectNo, places, after, last],
   );

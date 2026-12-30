@@ -6,7 +6,7 @@
 // Slices are cut by `sliceMs: 0` (a page a run); nothing here waits.
 import type { ConfigDoc } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
-import { getTenantDb, type JsonObject, type TenantDb } from '@erp/db';
+import { getTenantDb, type JsonObject, type TenantDb, type TenantReadTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, grantTenantFeature } from '@erp/db/testing';
 import { type IntakePlan, loadOrder, type PlanField, type Transform } from '@erp/intake';
@@ -21,7 +21,7 @@ import { knownOf, LOAD_MARK, loadMark } from '../../src/intake/known.ts';
 import { previewCursorOf } from '../../src/intake/preview.ts';
 import { settleImport } from '../../src/intake/settle.ts';
 import { PREVIEW_JOB, type RunCounts } from '../../src/intake/store.ts';
-import { unusedOf } from '../../src/intake/unused.ts';
+import { filledOf, unusedOf } from '../../src/intake/unused.ts';
 import {
   type IntakePreviewOptions,
   PREVIEW_WAIT_SECONDS,
@@ -46,7 +46,9 @@ afterAll(async () => {
 
 // ---------- the workspace ----------
 
-const [FIRM, PERSON] = [newId(), newId()];
+const [FIRM, PERSON, BILL] = [newId(), newId(), newId()];
+/** One field of money more than a table's sums are made of. */
+const AMOUNTS = Array.from({ length: 11 }, (_, i) => `x_m${i}`);
 const options = ['won', 'lost'].map((id) => ({ id, label: { en: id } }));
 const FIELDS: Record<string, Record<string, object>> = {
   [FIRM]: {
@@ -65,6 +67,7 @@ const FIELDS: Record<string, Record<string, object>> = {
     x_stage: { type: 'choice', options },
     x_firm: { type: 'reference', targetTypeId: FIRM },
   },
+  [BILL]: Object.fromEntries(AMOUNTS.map((key) => [key, { type: 'money' }])),
 };
 const FIELD_IDS = Object.fromEntries(
   Object.entries(FIELDS).map(([type, fields]) => [
@@ -98,7 +101,7 @@ const docOf = (parent: object = {}, rev = 1) =>
   ({
     schemaVersion: 1,
     objects: [
-      ...Object.entries({ x_firm: FIRM, x_person: PERSON }).map(([key, id]) => ({
+      ...Object.entries({ x_firm: FIRM, x_person: PERSON, x_bill: BILL }).map(([key, id]) => ({
         ...{ id, kind: 'record_type', key, rev: 1 },
         body: { name: en(key), pluralName: en(key), storage: 'json' },
       })),
@@ -117,7 +120,11 @@ const docOf = (parent: object = {}, rev = 1) =>
         body: {
           name: en(key),
           grants: {},
-          rules: { [PERSON]: { fields: {}, ...people }, [FIRM]: { fields: {}, ...firms } },
+          rules: {
+            [PERSON]: { fields: {}, ...people },
+            [FIRM]: { fields: {}, ...firms },
+            [BILL]: { fields: {}, ...firms },
+          },
         },
       })),
     ],
@@ -598,6 +605,31 @@ describe('a workbook', () => {
     });
   });
 
+  it('sums at most ten fields of money of a table', async () => {
+    const amount: Transform = { kind: 'money', decimal: '.', currency: { fixed: 'EUR' } };
+    const projectId = await project(
+      [
+        object(
+          'bills',
+          'x_bill',
+          AMOUNTS.map((key) => field(key, key, amount)),
+        ),
+      ],
+      {
+        bills: [
+          ['Id', ...AMOUNTS],
+          ['1', ...AMOUNTS.map((_, i) => `${i + 1}`)],
+        ],
+      },
+    );
+    const { totals } = await preview(projectId);
+    expect(totals).toEqual(
+      AMOUNTS.slice(0, 10).map((fieldKey, i) => ({
+        ...{ object: 'bills', fieldKey, currency: 'EUR', source: 100 * (i + 1), written: null },
+      })),
+    );
+  });
+
   it('writes nothing outside staging, its run and the log', async () => {
     const projectId = await loaded(BOTH, BOOK);
     await stage(projectId, NEW_BOOK);
@@ -983,6 +1015,65 @@ describe('what has no home', () => {
     expect(await unused()).toEqual({ columns: [], tables });
   });
 
+  it('does not name a column by which another table finds its rows', async () => {
+    const people = object('people', 'x_person', [
+      NAME,
+      field('x_firm', 'Firm', to('firms', { column: 'Code' })),
+    ]);
+    const projectId = await project([people, object('firms', 'x_firm', [NAME])], {
+      people: [
+        ['Id', 'Name', 'Firm'],
+        ['1', 'Ann', 'ac'],
+      ],
+      firms: [
+        ['Id', 'Name', 'Code', 'Town'],
+        ['f1', 'Acme', 'AC', 'Breda'],
+      ],
+    });
+    const { noHome } = await preview(projectId);
+    expect(await told(projectId, 'people')).toEqual(['1 create']);
+    const town = { object: 'firms', column: 'Town', filled: 1 };
+    expect(noHome.columns).toEqual([{ ...town, reason: 'not_in_plan' }]);
+    const left = await ws.db.read((tx) => unusedOf(tx, { id: projectId }));
+    expect(left.columns).toEqual([town]);
+  });
+
+  it('is counted with the cells of a row read once, however many columns there are', async () => {
+    const columns = Array.from({ length: 200 }, (_, i) => `C${i}`);
+    // Long enough, and too mixed to be pressed small, for the cells to be stored apart from their row.
+    const rows = Array.from({ length: 20 }, () => columns.map((_, i) => (i % 2 ? newId() : ' ')));
+    const projectId = await project([], { wide: [columns, ...rows] });
+    const at = { projectId, objectNo: 1 };
+    const places = columns.map((_, place) => place);
+    const filled = await ws.db.read((tx) => filledOf(tx, at, places));
+    expect(filled).toEqual(new Map(places.filter((i) => i % 2).map((place) => [place, 20])));
+
+    /** The pages of the database the statement of `filledOf` asks for. */
+    const pagesRead = (of: number[]): Promise<number> =>
+      ws.db.read(async (tx) => {
+        let pages = 0;
+        const explained = {
+          tenantId: tx.tenantId,
+          query: async (text: string, params: unknown[]) => {
+            const [row] = await tx.query<Record<string, unknown>>(
+              `explain (analyze, buffers, format json) ${text}`,
+              params,
+            );
+            const told = row?.['QUERY PLAN'];
+            const [{ Plan }] = typeof told === 'string' ? JSON.parse(told) : told;
+            pages = Plan['Shared Hit Blocks'] + Plan['Shared Read Blocks'];
+            return [];
+          },
+        } as unknown as TenantReadTx;
+        await filledOf(explained, at, of);
+        return pages;
+      });
+    const [few, many] = [await pagesRead([1]), await pagesRead(places)];
+    // More than one page a row: the cells do stand apart.
+    expect(few).toBeGreaterThan(rows.length);
+    expect(many).toBeLessThan(2 * few);
+  });
+
   it('names a table of a new type, whose rows are skipped', async () => {
     const products = {
       ...object('products', 'x', [
@@ -1100,6 +1191,14 @@ describe('the run', () => {
     expect(progress.at(-1)).toBe(40);
     expect(byPage).toMatchObject({ state: 'done', version: 1, cursor: { done: 40, total: 40 } });
     expect(await previewOf(projectId)).toBe(cut);
+    // A key that stays would lead a reference to whatever row stands in its place now.
+    const old = await sql(
+      ws,
+      `select 1 from tenant.intake_keys
+        where tenant_id = $1::uuid and project_id = $2::uuid and key_hash = 'left'`,
+      [projectId],
+    );
+    expect(old).toEqual([]);
 
     expect(await preview(projectId)).toEqual(byPage.counts);
     expect(await decided()).toEqual(rows);
