@@ -22,6 +22,7 @@ import { windDown } from '../../../src/advertising/funds/stop.ts';
 import { syncInvoice } from '../../../src/advertising/funds/sync.ts';
 import { closeTenant } from '../../request-path/support.ts';
 import {
+  aroundList,
   Crash,
   change,
   chargesOf,
@@ -215,6 +216,41 @@ describe('sync: a paid invoice', () => {
     });
     expect(await ledgerRows(db)).toEqual([]);
     expect(alarms).toEqual([]);
+  });
+
+  it('a draft deleted while it is read is gone: nothing changes and nothing fails', async () => {
+    const { tenant, db, charge } = await invoiced();
+    const draft = await rig.stripe.invoices.create({
+      customer: tenant.customer,
+      currency: 'eur',
+      metadata: { kind: 'advertising_funds', tenantId: tenant.tenantId, chargeId: charge.id },
+    });
+    const before = await rowOf(db, charge.id);
+    const stripe = aroundList(rig.stripe, 'invoicePayments.list', {
+      before: () => rig.stripe.invoices.del(draft.id),
+    });
+    expect(await sync(draft.id, { ...rig.deps(), stripe })).toEqual({
+      tenantId: null,
+      chargeId: null,
+      booked: 0,
+      state: null,
+    });
+    expect(await rowOf(db, charge.id)).toEqual(before);
+    expect(alarms).toEqual([]);
+  });
+
+  it('an invoice that is no draft is never taken for gone: the sync fails', async () => {
+    const { db, charge, id } = await invoiced();
+    await payOnPage(id);
+    const before = await rowOf(db, charge.id);
+    const stripe = aroundList(rig.stripe, 'invoicePayments.list', {
+      before: () => rig.stripe.invoicePayments.list({ invoice: 'in_gone' }),
+    });
+    await expect(sync(id, { ...rig.deps(), stripe })).rejects.toMatchObject({
+      code: 'resource_missing',
+    });
+    expect(await rowOf(db, charge.id)).toEqual(before);
+    expect(await sync(id)).toMatchObject({ booked: 1, state: 'paid' });
   });
 
   it('another invoice that names the charge, voided at Stripe, does not end the charge', async () => {

@@ -66,3 +66,15 @@ export async function each(items, limit, work) {
   };
   await Promise.all(Array.from({ length: Math.min(limit, waiting.length) }, run));
 }
+
+let senders = 0;
+/**
+ * The address an event is sent from, another one for each (198.18.0.0/15, kept for measurements).
+ * The sign-in limits count the webhook by address, 100 a minute, and events without one share one
+ * count. These measures are about the money, not about that limit: a refused event would only come
+ * again later, as Stripe sends it.
+ */
+export function senderAddress() {
+  const n = senders++ % 65_536;
+  return `198.18.${n >> 8}.${n & 255}`;
+}

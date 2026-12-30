@@ -33,7 +33,15 @@ import {
 } from './charges.ts';
 import { changeFunds, type FundsDeps, fundsActor, fundsOn, nowOf } from './deps.ts';
 import { type LossStage, readLossFacts, StaleFacts, syncLosses } from './dispute.ts';
-import { customerIdOf, INVOICE_KIND, invoiceAt, isRefusal, isRight, markVoid } from './invoice.ts';
+import {
+  customerIdOf,
+  INVOICE_KIND,
+  invoiceAt,
+  isMissing,
+  isRefusal,
+  isRight,
+  markVoid,
+} from './invoice.ts';
 import { splitLoss } from './loss.ts';
 import { continueRefund } from './refund.ts';
 import {
@@ -104,17 +112,24 @@ export async function readInvoiceFacts(
   if (!invoice) return null;
   let paidMinor = 0;
   const payments: PaymentSource[] = [];
-  for await (const { payment, amount_paid } of stripe.invoicePayments.list({
-    invoice: invoiceId,
-    status: 'paid',
-    limit: 100,
-  })) {
-    // The third type, `payment_record`, is money that did not go through Stripe.
-    if (payment.type !== 'payment_intent' && payment.type !== 'charge') continue;
-    paidMinor += amount_paid ?? 0;
-    const { payment_intent: intent, charge } = payment;
-    if (intent) payments.push({ payment_intent: typeof intent === 'string' ? intent : intent.id });
-    else if (charge) payments.push({ charge: typeof charge === 'string' ? charge : charge.id });
+  try {
+    for await (const { payment, amount_paid } of stripe.invoicePayments.list({
+      invoice: invoiceId,
+      status: 'paid',
+      limit: 100,
+    })) {
+      // The third type, `payment_record`, is money that did not go through Stripe.
+      if (payment.type !== 'payment_intent' && payment.type !== 'charge') continue;
+      paidMinor += amount_paid ?? 0;
+      const { payment_intent: intent, charge } = payment;
+      if (intent)
+        payments.push({ payment_intent: typeof intent === 'string' ? intent : intent.id });
+      else if (charge) payments.push({ charge: typeof charge === 'string' ? charge : charge.id });
+    }
+  } catch (error) {
+    // A draft that another try deleted since it was read. Only a draft can be deleted.
+    if (invoice.status === 'draft' && isMissing(stripe, error)) return null;
+    throw error;
   }
   return { invoice, customer: customerIdOf(invoice), paidMinor, payments };
 }

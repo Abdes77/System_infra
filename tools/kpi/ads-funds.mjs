@@ -64,6 +64,7 @@ import {
   PARALLEL,
   rngOf,
   SEED,
+  senderAddress,
   shareUp,
   startOf,
   sum,
@@ -914,6 +915,7 @@ export async function runLane({
         payload: event.payload,
         headers: {
           'content-type': 'application/json',
+          'x-forwarded-for': senderAddress(),
           'stripe-signature': signature(event.payload, DEFAULT_WEBHOOK_SECRET),
         },
       });

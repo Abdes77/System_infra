@@ -53,7 +53,8 @@ export const isRefusal = (
 ): error is Stripe.errors.StripeInvalidRequestError =>
   error instanceof stripe.errors.StripeInvalidRequestError;
 
-const isMissing = (stripe: Stripe, error: unknown): boolean =>
+/** What the request names does not exist (any more). */
+export const isMissing = (stripe: Stripe, error: unknown): boolean =>
   isRefusal(stripe, error) && error.code === 'resource_missing';
 
 /**

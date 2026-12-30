@@ -36,6 +36,7 @@ import {
   monthOf,
   PARALLEL,
   rngOf,
+  senderAddress,
   startOf,
   sum,
 } from './ads-funds-base.mjs';
@@ -761,6 +762,7 @@ export async function runLedgerLane({ histories, standIn, worker, log = () => {}
         payload,
         headers: {
           'content-type': 'application/json',
+          'x-forwarded-for': senderAddress(),
           'stripe-signature': signature(payload, DEFAULT_WEBHOOK_SECRET),
         },
       });
