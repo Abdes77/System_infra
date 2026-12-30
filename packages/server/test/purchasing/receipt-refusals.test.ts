@@ -435,12 +435,13 @@ const POST: Row[] = [
       ['another quantity on a line', 'changed'],
       ['a line more', 'added'],
       ['a line less', 'removed'],
+      ['another line of the order on a line', 'other'],
     ] as const
   ).map(
     ([what, how]): Row => [
       `${what} than the caller was shown`,
       async () => {
-        const { order, orderLines, receipt, lines } = await drafted([4, 4], [1]);
+        const { order, orderLines, receipt, lines } = await drafted([4, 4, 4], [1]);
         const more = await to.make('receiptLine', {
           receipt,
           position: 2,
@@ -448,11 +449,14 @@ const POST: Row[] = [
           quantity: 2,
         });
         const shown = [
-          { id: lines[0] as string, quantity: '1' },
-          { id: more, quantity: '2' },
+          { id: lines[0] as string, orderLineId: orderLines[0] as string, quantity: '1' },
+          { id: more, orderLineId: orderLines[1] as string, quantity: '2' },
         ];
         const sent = { ...(await post(receipt)), expectedLines: shown };
         if (how === 'changed') await to.change('receiptLine', more, { quantity: 3 });
+        if (how === 'other') {
+          await to.change('receiptLine', more, { order_line: orderLines[2] as string });
+        }
         if (how === 'removed') await to.remove('receiptLine', more);
         if (how === 'added') sent.expectedLines = shown.slice(0, 1);
         return { order, sent, said: STALE };
@@ -463,8 +467,9 @@ const POST: Row[] = [
     (quantity): Row => [
       `the lines shown, to who may not see their quantity (${quantity === '1' ? 'right' : 'wrong'})`,
       async () => {
-        const { order, receipt, lines } = await drafted([4], [1]);
-        const expectedLines = [{ id: lines[0] as string, quantity }];
+        const { order, orderLines, receipt, lines } = await drafted([4], [1]);
+        const [id, orderLineId] = [lines[0] as string, orderLines[0] as string];
+        const expectedLines = [{ id, orderLineId, quantity }];
         const sent = { ...(await post(receipt)), expectedLines };
         return { order, sent, said: issue('expectedLines', 'hidden_field'), who: 'noQuantity' };
       },
@@ -661,16 +666,18 @@ const POST: Row[] = [
       return { order, sent: await post(receipt), said, who: 'noState' };
     },
   ],
-  [
-    'what stands against it, to who may not see a line of the order',
-    async () => {
-      const { id, lines } = await to.order({}, [{}, { description: 'Secret' }]);
-      await place(w.admin, id);
-      const receipt = await to.receipt(id, [[lines[1] as string, 99]]);
-      const said = issue('id', 'hidden_field');
-      return { order: id, sent: await post(receipt.id), said, who: 'onlyPaper' };
-    },
-  ],
+  ...([1, 99] as const).map(
+    (quantity): Row => [
+      `a line of the order the caller may not see (${quantity === 1 ? 'sound' : 'too much'})`,
+      async () => {
+        const { id, lines } = await to.order({}, [{}, { description: 'Secret' }]);
+        await place(w.admin, id);
+        const receipt = await to.receipt(id, [[lines[1] as string, quantity]]);
+        const said = issue(`lines.${receipt.lines[0]}.order_line`, 'hidden_field');
+        return { order: id, sent: await post(receipt.id), said, who: 'onlyPaper' };
+      },
+    ],
+  ),
   [
     'a command id used for another receipt',
     async () => {
@@ -834,7 +841,7 @@ describe('the three of purchasing.receipts', () => {
       ['post', { ...(await post(receipt)), commandId: 'x' }],
       ['post', { ...(await post(receipt)), exchangeRate: 1.5 }],
       ['post', { ...(await post(receipt)), expectedLines: [] }],
-      ['post', { ...(await post(receipt)), expectedLines: [{ id: receipt, quantity: 1 }] }],
+      ['post', { ...(await post(receipt)), expectedLines: [{ id: receipt, quantity: '1' }] }],
       ['post', reverse(receipt)],
       ['reverse', { ...reverse(receipt), expectedVersion: 1 }],
     ] as [Path, Record<string, unknown>][]) {

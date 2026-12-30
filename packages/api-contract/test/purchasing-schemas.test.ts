@@ -129,7 +129,7 @@ describe('purchasing lineIds and exchangeRate', () => {
         expectedLines,
       }).success;
     const lines = (n: number) =>
-      Array.from({ length: n }, (_, i) => ({ id: `line-${i}`, quantity: '1.5' }));
+      Array.from({ length: n }, (_, i) => ({ id: `line-${i}`, orderLineId: 'o', quantity: '1.5' }));
     expect(post(undefined)).toBe(true);
     expect(post(lines(1))).toBe(true);
     expect(post(lines(1000))).toBe(true);
@@ -138,11 +138,12 @@ describe('purchasing lineIds and exchangeRate', () => {
       [],
       lines(1001),
       [...lines(1), ...lines(1)],
-      [{ id: 'a' }],
-      [{ quantity: '1' }],
-      [{ id: 'a', quantity: 1 }],
-      [{ id: 'a', quantity: '1.0000001' }],
-      [{ id: 'a', quantity: '1', more: 1 }],
+      [{ id: 'a', orderLineId: 'o' }],
+      [{ id: 'a', quantity: '1' }],
+      [{ orderLineId: 'o', quantity: '1' }],
+      [{ id: 'a', orderLineId: 'o', quantity: 1 }],
+      [{ id: 'a', orderLineId: 'o', quantity: '1.0000001' }],
+      [{ id: 'a', orderLineId: 'o', quantity: '1', more: 1 }],
       ['a'],
     ]) {
       expect(post(wrong), JSON.stringify(wrong)?.slice(0, 80)).toBe(false);

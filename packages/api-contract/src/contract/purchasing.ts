@@ -88,9 +88,10 @@ const receipts = {
    * answers it anew and changes nothing. Refused as `orders.place`, with `unknown_order` when its
    * order is gone or the caller may not read it, `order_not_open`, and `over_receipt` with what is
    * still `available`. `CONFLICT` `stale_version` also when `expectedLines` is given and the receipt
-   * has other lines or other quantities by now: a line saved by somebody else does not raise the
-   * version of the receipt. `hidden_field` at `expectedLines` when a quantity or a line is hidden
-   * from the caller. A refused posting uses no number up.
+   * has other lines, order lines or quantities by now: a line saved by somebody else does not raise
+   * the version of the receipt. `hidden_field` at `expectedLines` when any of them is hidden from
+   * the caller, and at `lines.<id>.order_line` when the goods of the order line are, which a posting
+   * copies onto the receipt line. A refused posting uses no number up.
    */
   post: procedure({ ...core, effect: 'change' })
     .input(purchasingReceiptsPostInputSchema)
