@@ -1,7 +1,8 @@
 // The error of a data call as a block sees it: the API error code and message, and on
 // `CONFLICT` the server's current row and, when it names them, the clashing `fields` and the
-// `reason`, and on `VALIDATION` the `path`, `code` and `ruleId` of its issues (docs/ARCHITECTURE.md
-// section 9 and 10; design part 03 section 4.9; design part 10 section 4.2).
+// `reason`, on `NOT_FOUND` the `reason` when the server gives one, and on `VALIDATION` the `path`,
+// `code`, `ruleId` and `available` of its issues (docs/ARCHITECTURE.md section 9 and 10; design part
+// 03 section 4.9; design part 10 section 4.2; design part 17 section 4.2).
 import type { BlockDataError } from '@erp/blocks';
 import type { RecordRow } from '@erp/records/model';
 
@@ -63,13 +64,15 @@ export function toDataError(error: unknown): RuntimeDataError {
   const data = (error as { data?: unknown } | null)?.data;
   const conflict =
     code === 'CONFLICT' && data && typeof data === 'object'
-      ? (data as { current?: RecordRow; fields?: unknown; reason?: unknown })
+      ? (data as { current?: RecordRow; fields?: unknown })
       : undefined;
   const fields =
     Array.isArray(conflict?.fields) && conflict.fields.every((f) => typeof f === 'string')
       ? (conflict.fields as string[])
       : undefined;
-  const reason = typeof conflict?.reason === 'string' ? conflict.reason : undefined;
+  const said =
+    code === 'CONFLICT' || code === 'NOT_FOUND' ? (data as { reason?: unknown } | null) : null;
+  const reason = typeof said?.reason === 'string' ? said.reason : undefined;
   const issues = code === 'VALIDATION' ? issuesOf(data) : undefined;
   return new RuntimeDataError(code, message, conflict?.current, {
     ...(fields ? { fields } : {}),
@@ -79,16 +82,23 @@ export function toDataError(error: unknown): RuntimeDataError {
 }
 
 /**
- * The `path` and `code` of each issue of a `VALIDATION` answer, and the `ruleId` of a rule that
- * did not hold; nothing else of them is kept.
+ * The `path` and `code` of each issue of a `VALIDATION` answer, the `ruleId` of a rule that did not
+ * hold and the quantity that is `available`; nothing else of them is kept.
  */
 function issuesOf(data: unknown): Issues | undefined {
   const raw = (data as { issues?: unknown } | null | undefined)?.issues;
   if (!Array.isArray(raw)) return undefined;
   const issues = raw.flatMap((issue: unknown) => {
-    const { path, code, ruleId } = (issue ?? {}) as Record<string, unknown>;
+    const { path, code, ruleId, available } = (issue ?? {}) as Record<string, unknown>;
     if (typeof path !== 'string' || typeof code !== 'string') return [];
-    return [{ path, code, ...(typeof ruleId === 'string' ? { ruleId } : {}) }];
+    return [
+      {
+        path,
+        code,
+        ...(typeof ruleId === 'string' ? { ruleId } : {}),
+        ...(typeof available === 'string' ? { available } : {}),
+      },
+    ];
   });
   return issues.length > 0 ? issues : undefined;
 }
