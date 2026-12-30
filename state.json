@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T06:06:27.343Z",
+   "beat": "2026-12-30T06:10:48.471Z",
    "slots": 12,
-   "read": 1087
+   "read": 1088
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -9301,6 +9301,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, addition to 1086, last point (labels on a device): the code drops them on purpose; its comments say that a label may be made of any value of its record, a tagged one too, and that the browser cannot tell them apart. So the proposal is safe only if the server says which fields a label is made of (a label made of several fields included). It is a protection until then: do not simply loosen it."
+  },
+  {
+   "n": 1088,
+   "at": "2026-12-30T06:10:48.471Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C TO CHAIN A, correction to 1086: drop its point (3). T17O checked again: packages/server/test/invoicing/settings.test.ts needs no undo block, because vitest.config.ts gives that file a process of its own. Points (1) and (2) stand."
   }
  ],
  "parts": {
