@@ -1,52 +1,16 @@
-From cb9a2ca11a84e031bd4d40dcd5668792fadc5ea4 Mon Sep 17 00:00:00 2001
-From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 11:33:16 +0000
-Subject: [PATCH 1/2] TPO1S17: build
-
-Co-Authored-By: Claude <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
----
- apps/admin/src/router.tsx                     |  10 +-
- .../admin/src/routes/automations/switches.tsx | 111 +--
- apps/admin/src/routes/posts/ceiling.tsx       | 220 ++++++
- apps/admin/src/routes/posts/dollars.ts        |  37 +
- apps/admin/src/routes/posts/page.tsx          | 300 +++++++
- apps/admin/src/routes/posts/queries.ts        |  75 ++
- .../src/routes/posts/switch-question.tsx      | 171 ++++
- apps/admin/src/views/shell.test.tsx           |  10 +-
- apps/admin/src/views/shell.tsx                |   5 +-
- apps/admin/test/posts.test.tsx                | 747 ++++++++++++++++++
- autobuild/reports/TPO1S17.md                  |  52 ++
- docs/DECISIONS.md                             |   6 +
- e2e/a11y/admin.spec.ts                        |  22 +
- e2e/admin/posts.spec.ts                       | 119 +++
- e2e/pictures/tpo1.shots.ts                    |  54 ++
- packages/i18n/locales/ar-XB.json              | 143 ++++
- packages/i18n/locales/en.json                 | 143 ++++
- 17 files changed, 2175 insertions(+), 50 deletions(-)
- create mode 100644 apps/admin/src/routes/posts/ceiling.tsx
- create mode 100644 apps/admin/src/routes/posts/dollars.ts
- create mode 100644 apps/admin/src/routes/posts/page.tsx
- create mode 100644 apps/admin/src/routes/posts/queries.ts
- create mode 100644 apps/admin/src/routes/posts/switch-question.tsx
- create mode 100644 apps/admin/test/posts.test.tsx
- create mode 100644 autobuild/reports/TPO1S17.md
- create mode 100644 e2e/admin/posts.spec.ts
- create mode 100644 e2e/pictures/tpo1.shots.ts
-
 diff --git a/apps/admin/src/router.tsx b/apps/admin/src/router.tsx
-index 2b46793f91..fe7cc94b67 100644
+index c62b62c00c..3bfc4c2872 100644
 --- a/apps/admin/src/router.tsx
 +++ b/apps/admin/src/router.tsx
 @@ -1,6 +1,6 @@
  // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
  // `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
--// `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/automations`, `/automations/<key>/<number>`, `/money`, `/money/<tenant id>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
-+// `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/posts`, `/automations`, `/automations/<key>/<number>`, `/money`, `/money/<tenant id>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
+-// `/personal-switch`, `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/automations`, `/automations/<key>/<number>`, `/money`, `/money/<tenant id>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
++// `/personal-switch`, `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/posts`, `/automations`, `/automations/<key>/<number>`, `/money`, `/money/<tenant id>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
  import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
  import {
    createRootRoute,
-@@ -318,6 +318,13 @@ const moneyTenantRoute = createRoute({
+@@ -325,6 +325,13 @@ const moneyTenantRoute = createRoute({
    },
  });
  
@@ -60,7 +24,7 @@ index 2b46793f91..fe7cc94b67 100644
  const automationsRoute = createRoute({
    getParentRoute: () => authRoute,
    path: '/automations',
-@@ -388,6 +395,7 @@ export const router = createRouter({
+@@ -396,6 +403,7 @@ export const router = createRouter({
        operationsRoute,
        creditsRoute,
        creditsMonthRoute,
@@ -206,16 +170,18 @@ index d4a0a6e32c..052cd59c82 100644
  }
 diff --git a/apps/admin/src/routes/posts/ceiling.tsx b/apps/admin/src/routes/posts/ceiling.tsx
 new file mode 100644
-index 0000000000..c0a68f851c
+index 0000000000..7ff924616a
 --- /dev/null
 +++ b/apps/admin/src/routes/posts/ceiling.tsx
-@@ -0,0 +1,220 @@
+@@ -0,0 +1,236 @@
 +// The ceiling of what posting may cost the owner's company, one per purpose and month (UTC), and the
-+// drawer that sets it. No ceiling and a ceiling of 0 both mean that nothing that costs is sent.
++// drawer that sets it; a new month carries it on. No ceiling and a ceiling of 0 both mean that nothing
++// that costs is sent.
 +import { useTranslation } from '@erp/i18n';
 +import { Button, Input } from '@erp/ui';
 +import { useQueryClient } from '@tanstack/react-query';
 +import { useState } from 'react';
++import { errorCode } from '../../api';
 +import {
 +  conflictReason,
 +  Field,
@@ -223,6 +189,7 @@ index 0000000000..c0a68f851c
 +  type IssueText,
 +  issueText,
 +  ProblemText,
++  REFUSALS,
 +} from '../../views/page-parts';
 +import { type AmountIssue, dollarsText, formatDollars, readDollars } from './dollars';
 +import {
@@ -287,9 +254,9 @@ index 0000000000..c0a68f851c
 +            <h3 className="m-0 text-base font-bold">{t(`postsPage.purpose.${cost.purpose}`)}</h3>
 +            <Figures cost={cost} />
 +            {cost.ceilingMicroUsd === null ? (
-+              <p className="m-0 text-sm">{t('postsPage.nothingSent')}</p>
++              <p className="m-0 text-sm">{t(`postsPage.nothingSent.${cost.purpose}`)}</p>
 +            ) : cost.ceilingMicroUsd <= cost.usedMicroUsd ? (
-+              <p className="m-0 text-sm font-semibold">{t('postsPage.reached')}</p>
++              <p className="m-0 text-sm font-semibold">{t(`postsPage.reached.${cost.purpose}`)}</p>
 +            ) : null}
 +            {onChange ? (
 +              <Button
@@ -315,7 +282,10 @@ index 0000000000..c0a68f851c
 +  onSaid,
 +}: {
 +  open: boolean;
-+  /** The figures of the page when the drawer opens; what comes later is taken after a conflict. */
++  /**
++   * The figures of the page. Its month, ceiling and `rev` are taken as the drawer opens and again
++   * after a refusal; what is used is always the newest the page has.
++   */
 +  cost: Cost;
 +  onClose: () => void;
 +  onSaid: (said: string) => void;
@@ -326,7 +296,8 @@ index 0000000000..c0a68f851c
 +  const { typedBy, onKey } = useTypedBy();
 +  const { purpose } = cost;
 +  /** What the person sees, whose month and `rev` go along with the change. */
-+  const [shown, setShown] = useState(cost);
++  const [taken, setShown] = useState(cost);
++  const shown = cost.month === taken.month && cost.rev === taken.rev ? cost : taken;
 +  const [opened] = useState(() =>
 +    cost.ceilingMicroUsd === null ? '' : dollarsText(cost.ceilingMicroUsd),
 +  );
@@ -335,15 +306,28 @@ index 0000000000..c0a68f851c
 +  const [problem, setProblem] = useState<IssueText | string | null>(null);
 +  const money = (micro: number) => formatDollars(micro, i18n.language);
 +
-+  /** A refused change, in words, after the page was read again. */
++  const saidOf = (micro: number, month: string) =>
++    t(`postsPage.saidCeiling.${purpose}`, {
++      amount: money(micro),
++      month: monthText(month, i18n.language),
++    });
++
++  /** A change that failed, in words, after the page was read again. */
 +  const explain = (error: unknown) => {
 +    const reason = conflictReason(error);
++    const page = client.getQueryState(statusQuery().queryKey);
++    // Still invalidated: the page could not be read again.
++    const now = page?.isInvalidated
++      ? undefined
++      : page?.data?.costs.find((other) => other.purpose === purpose);
 +    if (reason !== 'stale' && reason !== 'month_over') {
++      // Perhaps it was saved: the drawer lies over the page and has to show what holds now.
++      if (!REFUSALS.has(errorCode(error) ?? '')) {
++        if (!now) return setProblem(t('postsPage.unread.lost'));
++        setShown(now);
++      }
 +      return setProblem(issueText('postsPage', error, []));
 +    }
-+    const now = client
-+      .getQueryData(statusQuery().queryKey)
-+      ?.costs.find((other) => other.purpose === purpose);
 +    const values = { before: monthText(shown.month, i18n.language) };
 +    if (!now || (now.month === shown.month && now.rev === shown.rev)) {
 +      return setProblem(t(`postsPage.unread.${reason}`, values));
@@ -357,7 +341,8 @@ index 0000000000..c0a68f851c
 +    const read = readDollars(typed);
 +    if ('issue' in read) return setRefused(read.issue);
 +    if (read.micro === shown.ceilingMicroUsd) {
-+      onSaid(t('postsPage.unchanged'));
++      // Typed and there already: somebody else set the same, or an answer was lost.
++      onSaid(typed === opened ? t('postsPage.unchanged') : saidOf(read.micro, shown.month));
 +      return onClose();
 +    }
 +    setProblem(null);
@@ -371,12 +356,7 @@ index 0000000000..c0a68f851c
 +      },
 +      {
 +        onSuccess: (stored) => {
-+          onSaid(
-+            t(`postsPage.saidCeiling.${purpose}`, {
-+              amount: money(read.micro),
-+              month: monthText(stored.month, i18n.language),
-+            }),
-+          );
++          onSaid(saidOf(read.micro, stored.month));
 +          onClose();
 +        },
 +        onError: explain,
@@ -425,7 +405,7 @@ index 0000000000..c0a68f851c
 +      </Field>
 +      {/* There before the sentence is, so that it is read out when it comes. */}
 +      <p role="status" className="m-0 text-sm font-semibold">
-+        {stops ? t('postsPage.stopsNow', { used: money(shown.usedMicroUsd) }) : ''}
++        {stops ? t(`postsPage.stopsNow.${purpose}`, { used: money(shown.usedMicroUsd) }) : ''}
 +      </p>
 +    </FormDrawer>
 +  );
@@ -475,10 +455,10 @@ index 0000000000..bfcf7244ac
 +  }).format(dollarsText(micro) as `${number}`);
 diff --git a/apps/admin/src/routes/posts/page.tsx b/apps/admin/src/routes/posts/page.tsx
 new file mode 100644
-index 0000000000..45cfdbe241
+index 0000000000..fd2e5f61ba
 --- /dev/null
 +++ b/apps/admin/src/routes/posts/page.tsx
-@@ -0,0 +1,300 @@
+@@ -0,0 +1,302 @@
 +// `/posts`: what posting on social networks may do and may cost, for all companies together
 +// (docs/design/part-58.md, 14.3, screen 8). Reads need `posts.read`; whoever lacks `posts.manage`
 +// sees words where the others have a switch or a button.
@@ -544,13 +524,12 @@ index 0000000000..45cfdbe241
 +    what: { kind: 'switch'; question: Question } | { kind: 'ceiling'; purpose: Purpose },
 +  ) => {
 +    onSaid('');
++    // The question names a number of companies and the drawer what is used: those of now, not of
++    // when the page was opened.
++    void status.refetch();
 +    setOpened((last) => ({ ...what, id: (last?.id ?? 0) + 1, open: true }));
 +  };
-+  const ask = (question: Question) => {
-+    // The question names a number of companies: that of now, not of when the page was opened.
-+    void status.refetch();
-+    show({ kind: 'switch', question });
-+  };
++  const ask = (question: Question) => show({ kind: 'switch', question });
 +  const close = () => setOpened((last) => (last ? { ...last, open: false } : last));
 +  return (
 +    <PageState query={status} loading={t('postsPage.loading')} failed={t('postsPage.failed')}>
@@ -707,13 +686,16 @@ index 0000000000..45cfdbe241
 +  onAsk: ((question: Question) => void) | undefined;
 +}) {
 +  const { t } = useTranslation('admin');
++  // The search is that of the companies: without the right to see them it would find none.
++  const mayFind = useMay('tenants.read');
 +  const off = switches.filter((held) => held.tenantId !== null);
-+  const add = onAsk
-+    ? {
-+        label: t('postsPage.addTenant'),
-+        onSelect: () => onAsk({ scope: null, name: '', off: true }),
-+      }
-+    : undefined;
++  const add =
++    onAsk && mayFind
++      ? {
++          label: t('postsPage.addTenant'),
++          onSelect: () => onAsk({ scope: null, name: '', off: true }),
++        }
++      : undefined;
 +  return (
 +    <section
 +      aria-labelledby="posts-tenants"
@@ -781,10 +763,10 @@ index 0000000000..45cfdbe241
 +}
 diff --git a/apps/admin/src/routes/posts/queries.ts b/apps/admin/src/routes/posts/queries.ts
 new file mode 100644
-index 0000000000..b8ad2696d4
+index 0000000000..928385c99d
 --- /dev/null
 +++ b/apps/admin/src/routes/posts/queries.ts
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,83 @@
 +// The query of `/posts`, its two changes (`posts.*` of the staff API) and who made them. After a
 +// change, and after a refused one, the page is read again; no answer is written into the cache.
 +import type { PostCost, PostsStatus } from '@erp/api-contract-admin';
@@ -833,6 +815,10 @@ index 0000000000..b8ad2696d4
 +  );
 +  useEffect(() => {
 +    refusedAt = null;
++    // Gone to another page before it was known who is signed in: a later visit does not say it.
++    return () => {
++      refusedAt = null;
++    };
 +  }, []);
 +  return { refused, forget: () => setRefused(false) };
 +}
@@ -843,7 +829,11 @@ index 0000000000..b8ad2696d4
 +  const readAgain = () => client.invalidateQueries({ queryKey: statusQuery().queryKey });
 +  return useMutation({
 +    mutationFn: call,
-+    onMutate: sameSession,
++    onMutate: () => {
++      // A new try: what was refused before is no longer what a next staff member is told.
++      refusedAt = null;
++      return sameSession();
++    },
 +    onSuccess: async (_answer, _input, isMine) => {
 +      if (isMine()) await readAgain();
 +    },
@@ -1038,7 +1028,7 @@ index 0000000000..fe95e5a346
 +  );
 +}
 diff --git a/apps/admin/src/views/shell.test.tsx b/apps/admin/src/views/shell.test.tsx
-index 1e0c374e11..cd8d3ab861 100644
+index ee2f77a5d0..36dcd2dbd3 100644
 --- a/apps/admin/src/views/shell.test.tsx
 +++ b/apps/admin/src/views/shell.test.tsx
 @@ -124,6 +124,7 @@ describe('the sidebar of the admin app', () => {
@@ -1049,16 +1039,16 @@ index 1e0c374e11..cd8d3ab861 100644
      ['automations.read', '/automations'],
      ['staff.manage', '/staff'],
    ])('offers the entry of %s, and only that one, to a role that holds it', async (name, href) => {
-@@ -131,7 +132,7 @@ describe('the sidebar of the admin app', () => {
-   });
+@@ -132,7 +133,7 @@ describe('the sidebar of the admin app', () => {
  
    it('does not take the manage names for the read names', async () => {
--    expect(await entries(['jobs.manage', 'credits.manage'])).toEqual(ALWAYS);
-+    expect(await entries(['jobs.manage', 'credits.manage', 'posts.manage'])).toEqual(ALWAYS);
-   });
- 
-   it('offers all eight, in order, to a role that holds the three', async () => {
-@@ -173,6 +174,13 @@ describe('the sidebar of the admin app', () => {
+     // `jobs.manage` is the permission of an entry of its own (track TUP5), and of no other.
+-    expect(await entries(['jobs.manage', 'credits.manage'])).toEqual([
++    expect(await entries(['jobs.manage', 'credits.manage', 'posts.manage'])).toEqual([
+       ...ALWAYS,
+       '/personal-switch',
+     ]);
+@@ -195,6 +196,13 @@ describe('the sidebar of the admin app', () => {
      expect(permissionOf('limits.report')).toBe('usage.read');
    });
  
@@ -1073,18 +1063,18 @@ index 1e0c374e11..cd8d3ab861 100644
      await entries(['jobs.read', 'credits.read', 'staff.manage'], 'owner');
      const label = (href: string) =>
 diff --git a/apps/admin/src/views/shell.tsx b/apps/admin/src/views/shell.tsx
-index fe057bebc8..71e8a6f376 100644
+index c1d3a6142c..1a817533e4 100644
 --- a/apps/admin/src/views/shell.tsx
 +++ b/apps/admin/src/views/shell.tsx
 @@ -1,6 +1,6 @@
  // The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades, Email, Connectors,
- // Plans, Billing policies, Trials, Setting presets and Design for roles that hold `tenants.read`, Limits for roles that hold `usage.read`, Operations for roles that hold `jobs.read`, Service credits for roles that hold `credits.read`,
+ // Plans, Billing policies, Trials, Setting presets and Design for roles that hold `tenants.read`, Limits for roles that hold `usage.read`, Personal changes for roles that hold `jobs.manage`, Operations for roles that hold `jobs.read`, Service credits for roles that hold `credits.read`,
 -// Automations for roles that hold `automations.read`, Money for roles that hold `advertising.read`, and Staff for staff holding `staff.manage`), the user menu with sign-out, and the content area. Staff
 +// Posting for roles that hold `posts.read`, Automations for roles that hold `automations.read`, Money for roles that hold `advertising.read`, and Staff for staff holding `staff.manage`), the user menu with sign-out, and the content area. Staff
  // roles are rows that staff edit, so a role may hold neither `jobs.read` nor `credits.read`.
  import { LanguageSwitch, useTranslation } from '@erp/i18n';
  import { AppShell, BrandWordmark, useDesign } from '@erp/ui';
-@@ -118,6 +118,9 @@ export function StaffShell() {
+@@ -128,6 +128,9 @@ export function StaffShell() {
              ...(me.data.permissions.includes('advertising.read')
                ? [{ key: 'money', label: t('money'), href: '/money', active: section('/money') }]
                : []),
@@ -1096,10 +1086,10 @@ index fe057bebc8..71e8a6f376 100644
                    {
 diff --git a/apps/admin/test/posts.test.tsx b/apps/admin/test/posts.test.tsx
 new file mode 100644
-index 0000000000..52d1950349
+index 0000000000..49e809fb6b
 --- /dev/null
 +++ b/apps/admin/test/posts.test.tsx
-@@ -0,0 +1,747 @@
+@@ -0,0 +1,872 @@
 +// `/posts` (TPO1S17) against a fake staff API: what each role sees, the states, the question before
 +// a switch, the ceiling typed in dollars and sent in millionths, and the refusals `month_over`,
 +// `stale` and `other_staff`. The last runs under the console's real `Root`, which draws the page anew
@@ -1298,7 +1288,7 @@ index 0000000000..52d1950349
 +    for (const part of ['December 2026', '$5.00', '$1.25', '$0.25']) {
 +      expect(card('x').textContent).toContain(part);
 +    }
-+    expect(card('pictures').textContent).toContain(text('nothingSent'));
++    expect(card('pictures').textContent).toContain(text('nothingSent.pictures'));
 +    expect(accessProblems(page.host)).toEqual([]);
 +  });
 +
@@ -1333,8 +1323,8 @@ index 0000000000..52d1950349
 +    const list = page.host.querySelector('[data-slot="post-tenants"]') as HTMLElement;
 +    expect(list.textContent).toContain(text('noneOff'));
 +    expect(buttonsIn(list, text('addTenant'))).toHaveLength(1);
-+    expect(card('pictures').textContent).toContain(text('nothingSent'));
-+    expect(card('x').textContent).not.toContain(text('nothingSent'));
++    expect(card('pictures').textContent).toContain(text('nothingSent.pictures'));
++    expect(card('x').textContent).not.toContain('No ceiling');
 +    expect(accessProblems(page.host)).toEqual([]);
 +  });
 +
@@ -1497,6 +1487,13 @@ index 0000000000..52d1950349
 +    });
 +  });
 +
++  it('who may not see the companies is offered no search that would find none', async () => {
++    server.switches = [acmeOff];
++    await draw(['posts.read', 'posts.manage']);
++    expect(buttonsIn(page.host, text('addTenant'))).toHaveLength(0);
++    expect(buttonsIn(page.host, text('switchOnFor', { name: 'Acme' }))).toHaveLength(1);
++  });
++
 +  it('a refusal and a lost answer: the reason stays, and the page is read again', async () => {
 +    await draw();
 +    await click(toggle('network:x'));
@@ -1555,6 +1552,15 @@ index 0000000000..52d1950349
 +    ['0x10', 'format'],
 +    ['.5', 'format'],
 +    ['5.', 'format'],
++    // Pasted: a currency, a group of digits, two amounts, digits of another script.
++    ['$12.34', 'format'],
++    ['1 000', 'format'],
++    ['12.34\n5', 'format'],
++    ['12.3.4', 'format'],
++    ['\u0661\u0662', 'format'],
++    ['\uff11\uff12', 'format'],
++    ['-0', 'negative'],
++    ['9'.repeat(400), 'too_large'],
 +    ['NaN', 'format'],
 +    ['Infinity', 'format'],
 +    ['9007199254.740992', 'too_large'],
@@ -1623,7 +1629,7 @@ index 0000000000..52d1950349
 +  it('not above what is used: a sentence says that everything stops now', async () => {
 +    await draw();
 +    await openCeiling();
-+    const stops = text('stopsNow', { used: '$1.25' });
++    const stops = text('stopsNow.x', { used: '$1.25' });
 +    for (const [typed, now] of [
 +      ['1.250001', false],
 +      ['1.25', true],
@@ -1639,7 +1645,7 @@ index 0000000000..52d1950349
 +  it('a ceiling that is used up says so on the page', async () => {
 +    (server.costs[0] as { usedMicroUsd: number }).usedMicroUsd = 5_000_000;
 +    await draw();
-+    expect(card('x').textContent).toContain(text('reached'));
++    expect(card('x').textContent).toContain(text('reached.x'));
 +  });
 +
 +  it('month_over: the page shows the new month, says so and keeps the amount for it', async () => {
@@ -1707,6 +1713,81 @@ index 0000000000..52d1950349
 +    },
 +  );
 +
++  it('pictures: each sentence is about pictures, never about X or about all of posting', async () => {
++    Object.assign(server.costs[1] as object, {
++      ceilingMicroUsd: 2_000_000,
++      usedMicroUsd: 2_000_000,
++    });
++    await draw();
++    expect(card('pictures').textContent).toContain(text('reached.pictures'));
++    await openCeiling('pictures');
++    await type(amount(), '0');
++    expect(dialog().textContent).toContain(text('stopsNow.pictures', { used: '$2.00' }));
++    expect(dialog().textContent).not.toContain('Everything');
++  });
++
++  it('what is used is that of now, not of when the page was opened', async () => {
++    await draw();
++    // Hours later: posts to X went out meanwhile, and nobody loaded the page again.
++    (server.costs[0] as { usedMicroUsd: number }).usedMicroUsd = 4_000_000;
++    await openCeiling();
++    expect(dialog().querySelector('[data-figure="used"] dd')?.textContent).toBe('$4.00');
++    await type(amount(), '3');
++    expect(dialog().textContent).toContain(text('stopsNow.x', { used: '$4.00' }));
++    await save();
++    expect(sentCeilings()).toMatchObject([{ ceilingMicroUsd: 3_000_000, rev: 3 }]);
++  });
++
++  it('a lost answer to a change that was saved: the drawer shows what holds, and does not set it twice', async () => {
++    await draw();
++    await openCeiling();
++    await type(amount(), '7.5');
++    fake.api.posts.costs.set.mockImplementationOnce(async () => {
++      Object.assign(server.costs[0] as object, { ceilingMicroUsd: 7_500_000, rev: 4 });
++      throw new Error('connection reset');
++    });
++    await save();
++    expect(problem()).toBe(text('issue.unknown'));
++    expect(dialog().querySelector('[data-figure="ceiling"] dd')?.textContent).toBe('$7.50');
++    await save();
++    expect(sentCeilings()).toHaveLength(1);
++    expect(dialogs()).toBe(0);
++    expect(said()).toBe(text('saidCeiling.x', { amount: '$7.50', month: 'December 2026' }));
++  });
++
++  it('a lost answer, and the page cannot be read again: it says that nobody knows', async () => {
++    await draw();
++    await openCeiling();
++    await type(amount(), '7.5');
++    fake.api.posts.costs.set.mockRejectedValueOnce(new Error('connection reset'));
++    fake.api.posts.status.mockRejectedValueOnce(new Error('down'));
++    await save();
++    expect(problem()).toBe(text('unread.lost'));
++    expect(amount().value).toBe('7.5');
++    await save();
++    expect(sentCeilings()).toHaveLength(2);
++    expect(dialogs()).toBe(0);
++  });
++
++  it('pressed twice at once is sent once: the ceiling and a switch', async () => {
++    await draw();
++    await openCeiling();
++    await type(amount(), '7.5');
++    const twice = (el: HTMLElement) =>
++      act(async () => {
++        el.click();
++        el.click();
++      });
++    await twice(button(dialog(), 'Save'));
++    await settle();
++    expect(sentCeilings()).toHaveLength(1);
++    await click(toggle('network:x'));
++    await type(reasonField(), 'Too dear');
++    await twice(button(dialog(), text('switchOff')));
++    await settle();
++    expect(sentSwitches()).toHaveLength(1);
++  });
++
 +  it('what the page reads while the drawer is open does not go along unseen', async () => {
 +    await draw();
 +    await openCeiling();
@@ -1770,6 +1851,40 @@ index 0000000000..52d1950349
 +    await before.unmount();
 +    signedIn = 's1';
 +    await draw();
++    expect(refusedBefore()).toBeUndefined();
++  });
++
++  it('refused, then away before it is known who is signed in: a later visit does not say it', async () => {
++    await drawUnderRoot();
++    await openCeiling();
++    await type(amount(), '7.5');
++    signedIn = 's2';
++    fake.api.staff.me.mockRejectedValueOnce(new Error('down'));
++    await save();
++    await page.unmount();
++    // Elsewhere in the console the page learns it, and the next one opens this page.
++    const known = new QueryClient();
++    followStaff(known);
++    known.setQueryData(['me'], { staffId: 's2' });
++    await draw();
++    expect(refusedBefore()).toBeUndefined();
++  });
++
++  it('refused, then saved by the same one after all: the next staff member is told nothing', async () => {
++    await drawUnderRoot();
++    await openCeiling();
++    await type(amount(), '7.5');
++    signedIn = 's2';
++    fake.api.staff.me.mockRejectedValueOnce(new Error('down'));
++    await save();
++    expect(problem()).toBe(theirs);
++    signedIn = 's1';
++    await save();
++    expect(dialogs()).toBe(0);
++    signedIn = 's2';
++    await act(async () => page.client.refetchQueries({ queryKey: ['me'] }));
++    await settle();
++    expect(page.client.getQueryData(['me'])).toMatchObject({ staffId: 's2' });
 +    expect(refusedBefore()).toBeUndefined();
 +  });
 +
@@ -1905,11 +2020,56 @@ index 0000000000..ca272e3df6
 +For Fable: is it right that 0 and an empty field are told apart (0 is stored, empty is refused), and that the page has no way to take a ceiling away?
 +For the live check: none
 +Plan changes needed: none
+diff --git a/autobuild/reports/TPO1S17.review.md b/autobuild/reports/TPO1S17.review.md
+new file mode 100644
+index 0000000000..8918a07148
+--- /dev/null
++++ b/autobuild/reports/TPO1S17.review.md
+@@ -0,0 +1,39 @@
++# Review of TPO1S17, first half
++
++Waiting for the database
++
++Read: the brief, the whole diff, `docs/design/part-58.md` 14.3, the procedures `posts.*` of the staff API, the migrations 5800 and 5804, the shared page parts and `staff-session.ts`. Nothing below has been seen in a browser.
++
++## Found and repaired
++
++1. **Serious (a sentence about money was untrue).** The page said a ceiling is "for one month", and after a save "The ceiling for X is $12.34 in December 2026". The server carries a ceiling on into every following month until it is changed (migration 5804, `costsNow`, `setCeiling`). A high one set for one month would have gone on unseen. The intro, the answer after a save and the sentence at the month's end now say so. "Nothing ... any more this month" is gone too: a ceiling of 0 also holds next month, and a settled reservation can make room in this one.
++2. **Serious (untrue).** In the part for pictures the page said "Everything that costs money stops now" and "nothing that costs money is sent". Each purpose has its own ceiling: a low one for pictures stops nothing at X. The sentences are now one per purpose, and the help says "With 0 nothing is spent".
++3. **Medium.** The drawer took "used" from the last load of the page. On a page open for hours the sentence "stops now" was missing although the new ceiling was below what was used. The page is read again as the drawer opens, and "used" is always the newest it has. The month and `rev` sent stay those the drawer shows.
++4. **Medium.** After a save whose answer was lost, the sentence was "Look at what the page shows now", but the drawer lies over the page and kept the old ceiling. If the save had gone through, the next try said that somebody else had changed it. Now the drawer shows what the server holds, and the same amount is not sent twice. When the page cannot be read either, it says that nobody knows whether it was saved.
++5. **Small.** The mark behind "Another staff member is signed in now, so nothing was changed" could outlive its refusal, when `me` could not be read just then: a later staff member would have read it without having been refused anything. It ends with the page and with the next try.
++6. **Small.** A role with `posts.manage` and without `tenants.read` was offered a search that always failed with "Type the name again". It is no longer offered.
++
++New cases in `apps/admin/test/posts.test.tsx`: the six above, a double press on "Save" and on "Switch off", and pasted amounts (currency sign, grouped digits, two lines, two dots, digits of other scripts, -0, 400 digits). Nine faults planted in the repairs, one at a time: each made a case fail. No case was removed or loosened; in the component test and in `e2e/admin/posts.spec.ts` the sentences that changed are the new ones.
++
++## Looked at and left
++
++- **No way to take a ceiling away.** Right as it is. 14.3 asks for a ceiling that can be set and for words where there is none, not for removing one. For the server null and 0 have the same effect (`post_cost_begin` refuses both), an empty field is refused, and 0 is explained at the field. The only loss is the words "No ceiling" after one was set.
++- **The three questions on forms.** Opened and saved untouched: nothing is sent; without a ceiling the empty field is refused. An empty or missing ceiling is never read as "no limit", neither by the page nor by the server.
++- **The page's requests** hold no figure of a single company, no token and no name of a variable: only the names of the companies that are off, with reason, who and when.
++- **Another's sign-in, a late answer, the month's end:** `staffId` is that of the opening or the first key; an answer after a change of staff lands nowhere; `month_over` keeps the amount and sends the new month and `rev`.
++- **TenantResults**, taken out of the picker of the automation pages: same markup, same order of states; that page's tests pass unchanged.
++
++Frozen files changed: none
++Files of the `protect` list changed: none
++
++Verify: not run, component tests named one by one without a database (`apps/admin/test/posts.test.tsx`: 70 passed; shell, shell navigation, automations page, page data, typed-by, staff catalog and `packages/i18n/test/i18n.test.ts`: 184 passed), `tsc --noEmit` in apps/admin (exit 0) and over the browser files (two messages, both on `tools/e2e/sign-in-code.mjs`, which has no types and is not of this step), `biome check` (no error), single checks literal-text, design-colors, imports, no-crm-code
++
++## Owed in the second half
++
++- `pnpm test:e2e e2e/admin/posts.spec.ts e2e/a11y/admin.spec.ts`: never run so far, by the builder neither; with it 12.34 as stored, what the server refuses, the scan in both languages, and the browser seconds (at most 40).
++- The page opened as owner and as support: 360 px, keyboard, `ar-XB`, the question and the drawer.
++- Two staff members one after the other in one browser: that the sentence after `other_staff` survives the real frame of the console (the component test has `Root`, not the sidebar).
++- `pnpm test:pictures tpo1`, `pnpm test apps/admin`, and typecheck, lint and check as the gate runs them.
++
++Open points: two staff members who switch the same network off one after the other: the second reason replaces the first on the page (the staff audit keeps both). The server takes no `rev` for a switch, so the page cannot refuse it; a company that is off already is not switched off a second time.
++For Fable: none
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 51224e5cce..2387e0f6d5 100644
+index 2674807db1..16fb1af68a 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18256,6 +18256,12 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18382,6 +18382,16 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S12b: (review) a company the walk passes by because another one of its database gave no answer has its turn at the next tick, not in the next round: the walk goes by id, so one company that hangs in every round would else keep all behind it in that database for ever. A new round begins after ten minutes all the same.
  - TPO1S12b: (review) a round of the walk that ended and began later than now (a process whose clock was ahead) counts as none; the lease stays as `experiments` has it.
  - TPO1S12b: (review) `packages/server-admin/test/tenant-access/logged.test.ts` names `posts/expire.ts` and `onFeatureOff` as exempt from the row `staff_access.*` (Q12.119): the staff member asks for no data of the company and is shown none, the emptying writes an audit row of its own in the company's log, and a look that finds nothing to empty writes none. The sweep waits for a slice with a timer of its own instead of `answerOf` of `experiments/walk.ts`, since that guard keeps the folder to the fleet and its own staff procedures.
@@ -1919,6 +2079,10 @@ index 51224e5cce..2387e0f6d5 100644
 +- TPO1S17: after `month_over` and `stale` the drawer says that the newest is shown only when the page could be read again; else it says that it could not. The month and `rev` sent are those the drawer shows, never what the page read meanwhile unseen.
 +- TPO1S17: the question before a switch reads `posts.status` again as it opens, so that the number of companies in it is that of now.
 +- TPO1S17: the list of found companies is the one of the automation pages (`TenantResults`, taken out of the picker there, same markup), with words of its own; not a second search.
++- TPO1S17: (review) the page says that a ceiling holds in the next months too, until somebody changes it: the server carries it on (migration 5804), and "for one month" would let a high one for December go on unseen.
++- TPO1S17: (review) the sentences on a missing, a reached and a lowered ceiling are of the purpose they stand at (X, or pictures made by AI): each purpose has its own ceiling, and a low one for pictures stops nothing at X.
++- TPO1S17: (review) after a save without an answer the drawer shows what the server holds now, or says that nobody knows when that cannot be read; the same amount is then not sent a second time.
++- TPO1S17: (review) without `tenants.read` the page offers no "Switch a company off", because the search answers only who may see companies; a company that is off can still be switched on from its row. The roles we deliver are not concerned: `support` may change nothing, the owner holds both.
  
  ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
  
@@ -1954,7 +2118,7 @@ index 6cfa7b27bc..0167327e84 100644
 +});
 diff --git a/e2e/admin/posts.spec.ts b/e2e/admin/posts.spec.ts
 new file mode 100644
-index 0000000000..af56817c78
+index 0000000000..aa88cf5754
 --- /dev/null
 +++ b/e2e/admin/posts.spec.ts
 @@ -0,0 +1,119 @@
@@ -2022,7 +2186,7 @@ index 0000000000..af56817c78
 +
 +    // --- The ceiling: none, a text that is no amount, then 12.34.
 +    const card = page.locator('[data-purpose="x"]');
-+    await expect(card).toContainText('No ceiling: nothing that costs money is sent.');
++    await expect(card).toContainText('No ceiling: nothing that costs money is sent to X.');
 +    const open = card.getByRole('button', { name: 'Set the ceiling for X' });
 +    await open.click();
 +    const amount = dialog.getByLabel('Ceiling in US dollars');
@@ -2040,7 +2204,7 @@ index 0000000000..af56817c78
 +    for (const refused of [0.1, -1, 'a lot']) expect(await setCeiling(page, refused)).toBe(400);
 +    await amount.fill('12.34');
 +    await save.click();
-+    await expect(said).toContainText('The ceiling for X is $12.34 in ');
++    await expect(said).toContainText('The ceiling for X is $12.34 from ');
 +    await expect(card).toContainText('$12.34');
 +    expect((await costOfX(page)).ceilingMicroUsd).toBe(12_340_000);
 +
@@ -2053,7 +2217,7 @@ index 0000000000..af56817c78
 +    await expect(dialog).toContainText('$15.00');
 +    await expect(amount).toHaveValue('20');
 +    await save.click();
-+    await expect(said).toContainText('The ceiling for X is $20.00 in ');
++    await expect(said).toContainText('The ceiling for X is $20.00 from ');
 +    expect((await costOfX(page)).ceilingMicroUsd).toBe(20_000_000);
 +
 +    // --- Support reads all of it and has nothing to press.
@@ -2138,10 +2302,10 @@ index 0000000000..21f64f0736
 +  await shoot(page, '04-staff-ceiling');
 +});
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index 27e9967ca2..9e7e4449d1 100644
+index 31820c256a..207f1a27e1 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
-@@ -3477,6 +3477,149 @@
+@@ -3556,6 +3556,159 @@
          "unknown": "⟦Ţĥíš çöüļð ñöţ ƀé ðöñé. Ţŕý áĝáíñ.⟧"
        }
      },
@@ -2238,7 +2402,7 @@ index 27e9967ca2..9e7e4449d1 100644
 +        "tenant": "⟦Þöšţíñĝ íš šŵíţçĥéð öñ áĝáíñ ƒöŕ {{name}}.⟧"
 +      },
 +      "ceilings": "⟦Ŵĥáţ þöšţíñĝ ɱáý çöšţ⟧",
-+      "ceilingsText": "⟦Ţĥé çéíļíñĝš áŕé ƒöŕ áļļ çöɱþáñíéš ţöĝéţĥéŕ áñð ƒöŕ öñé ɱöñţĥ, íñ ÛŢÇ. Ŵĥáţ íš ŕéšéŕṽéð ƒöŕ á ŕéɋüéšţ çöüñţš áš üšéð.⟧",
++      "ceilingsText": "⟦Ţĥé çéíļíñĝš áŕé ƒöŕ áļļ çöɱþáñíéš ţöĝéţĥéŕ. Å ɱöñţĥ, íñ ÛŢÇ, ƀéĝíñš ŵíţĥ ñöţĥíñĝ üšéð; á çéíļíñĝ ĥöļðš íñ ţĥé ñéẋţ ɱöñţĥš ţöö, üñţíļ šöɱéƀöðý çĥáñĝéš íţ. Ŵĥáţ íš ŕéšéŕṽéð ƒöŕ á ŕéɋüéšţ çöüñţš áš üšéð.⟧",
 +      "purpose": {
 +        "x": "⟦Ŕéɋüéšţš ţö Ẋ⟧",
 +        "pictures": "⟦Þíçţüŕéš ɱáðé ƀý ÅÍ⟧"
@@ -2250,34 +2414,44 @@ index 27e9967ca2..9e7e4449d1 100644
 +        "unsettled": "⟦Öƒ íţ ñöţ šéţţļéð⟧"
 +      },
 +      "noCeiling": "⟦Ñö çéíļíñĝ⟧",
-+      "nothingSent": "⟦Ñö çéíļíñĝ: ñöţĥíñĝ ţĥáţ çöšţš ɱöñéý íš šéñţ.⟧",
-+      "reached": "⟦Ţĥé çéíļíñĝ íš ŕéáçĥéð: ñöţĥíñĝ ţĥáţ çöšţš ɱöñéý íš šéñţ áñý ɱöŕé ţĥíš ɱöñţĥ.⟧",
++      "nothingSent": {
++        "x": "⟦Ñö çéíļíñĝ: ñöţĥíñĝ ţĥáţ çöšţš ɱöñéý íš šéñţ ţö Ẋ.⟧",
++        "pictures": "⟦Ñö çéíļíñĝ: ñö þíçţüŕé íš ɱáðé ƀý ÅÍ.⟧"
++      },
++      "reached": {
++        "x": "⟦Ţĥé çéíļíñĝ íš ŕéáçĥéð: ñöţĥíñĝ ɱöŕé ţĥáţ çöšţš ɱöñéý íš šéñţ ţö Ẋ.⟧",
++        "pictures": "⟦Ţĥé çéíļíñĝ íš ŕéáçĥéð: ñö ɱöŕé þíçţüŕéš áŕé ɱáðé ƀý ÅÍ.⟧"
++      },
 +      "setCeiling": {
 +        "x": "⟦Šéţ ţĥé çéíļíñĝ ƒöŕ Ẋ⟧",
 +        "pictures": "⟦Šéţ ţĥé çéíļíñĝ ƒöŕ þíçţüŕéš⟧"
 +      },
 +      "amountLabel": "⟦Çéíļíñĝ íñ ÛŠ ðöļļáŕš⟧",
-+      "amountHelp": "⟦Ŵíţĥ á ðöţ áñð áţ ɱöšţ šíẋ ðéçíɱáļš, ƒöŕ éẋáɱþļé 12.34. 0 šţöþš éṽéŕýţĥíñĝ ţĥáţ çöšţš ɱöñéý.⟧",
++      "amountHelp": "⟦Ŵíţĥ á ðöţ áñð áţ ɱöšţ šíẋ ðéçíɱáļš, ƒöŕ éẋáɱþļé 12.34. Ŵíţĥ 0 ñöţĥíñĝ íš šþéñţ.⟧",
 +      "amount": {
-+        "required": "⟦Ţýþé áñ áɱöüñţ. 0 šţöþš éṽéŕýţĥíñĝ ţĥáţ çöšţš ɱöñéý.⟧",
++        "required": "⟦Ţýþé áñ áɱöüñţ. Ŵíţĥ 0 ñöţĥíñĝ íš šþéñţ.⟧",
 +        "negative": "⟦Ţĥé çéíļíñĝ çáññöţ ƀé ƀéļöŵ 0.⟧",
 +        "decimals": "⟦Åţ ɱöšţ šíẋ ðéçíɱáļš.⟧",
 +        "format": "⟦Ţĥíš íš ñö áɱöüñţ. Ţýþé ðíĝíţš áñð á ðöţ, ƒöŕ éẋáɱþļé 12.34.⟧",
 +        "too_large": "⟦Ţĥíš áɱöüñţ íš ţöö ļáŕĝé.⟧"
 +      },
-+      "stopsNow": "⟦Éṽéŕýţĥíñĝ ţĥáţ çöšţš ɱöñéý šţöþš ñöŵ: {{used}} íš áļŕéáðý üšéð.⟧",
++      "stopsNow": {
++        "x": "⟦Éṽéŕýţĥíñĝ áţ Ẋ ţĥáţ çöšţš ɱöñéý šţöþš ñöŵ: {{used}} íš áļŕéáðý üšéð.⟧",
++        "pictures": "⟦ÅÍ ɱáķéš ñö ɱöŕé þíçţüŕéš ƒŕöɱ ñöŵ öñ: {{used}} íš áļŕéáðý üšéð.⟧"
++      },
 +      "saidCeiling": {
-+        "x": "⟦Ţĥé çéíļíñĝ ƒöŕ Ẋ íš {{amount}} íñ {{month}}.⟧",
-+        "pictures": "⟦Ţĥé çéíļíñĝ ƒöŕ þíçţüŕéš íš {{amount}} íñ {{month}}.⟧"
++        "x": "⟦Ţĥé çéíļíñĝ ƒöŕ Ẋ íš {{amount}} ƒŕöɱ {{month}} öñ.⟧",
++        "pictures": "⟦Ţĥé çéíļíñĝ ƒöŕ þíçţüŕéš íš {{amount}} ƒŕöɱ {{month}} öñ.⟧"
 +      },
 +      "unchanged": "⟦Ñöţĥíñĝ ŵáš çĥáñĝéð.⟧",
 +      "conflict": {
 +        "stale": "⟦Šöɱéƀöðý çĥáñĝéð ţĥé çéíļíñĝ ɱéáñŵĥíļé, šö ñöţĥíñĝ ŵáš šáṽéð. Ýöü šéé ţĥé ñéŵéšţ ƒíĝüŕéš ñöŵ, áñð ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Šáṽé áĝáíñ ţö šéţ íţ.⟧",
-+        "month_over": "⟦{{before}} íš öṽéŕ, šö ñöţĥíñĝ ŵáš šáṽéð. Ýöü šéé {{now}} ñöŵ, áñð ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Šáṽé áĝáíñ ţö šéţ íţ ƒöŕ {{now}}.⟧"
++        "month_over": "⟦{{before}} íš öṽéŕ, šö ñöţĥíñĝ ŵáš šáṽéð. Ýöü šéé {{now}} ñöŵ, áñð ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Šáṽé áĝáíñ ţö šéţ íţ ƒŕöɱ {{now}} öñ.⟧"
 +      },
 +      "unread": {
 +        "stale": "⟦Šöɱéƀöðý çĥáñĝéð ţĥé çéíļíñĝ ɱéáñŵĥíļé, šö ñöţĥíñĝ ŵáš šáṽéð, áñð ţĥé ñéŵéšţ ƒíĝüŕéš çöüļð ñöţ ƀé ļöáðéð. Ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Ţŕý áĝáíñ.⟧",
-+        "month_over": "⟦{{before}} íš öṽéŕ, šö ñöţĥíñĝ ŵáš šáṽéð, áñð ţĥé ñéŵ ɱöñţĥ çöüļð ñöţ ƀé ļöáðéð. Ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Ţŕý áĝáíñ.⟧"
++        "month_over": "⟦{{before}} íš öṽéŕ, šö ñöţĥíñĝ ŵáš šáṽéð, áñð ţĥé ñéŵ ɱöñţĥ çöüļð ñöţ ƀé ļöáðéð. Ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Ţŕý áĝáíñ.⟧",
++        "lost": "⟦Ñö áñšŵéŕ çáɱé, šö íţ íš ñöţ ķñöŵñ ŵĥéţĥéŕ ţĥíš ŵáš šáṽéð, áñð ţĥé ñéŵéšţ ƒíĝüŕéš çöüļð ñöţ ƀé ļöáðéð. Ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Ţŕý áĝáíñ.⟧"
 +      },
 +      "issue": {
 +        "other_staff": "⟦Åñöţĥéŕ šţáƒƒ ɱéɱƀéŕ íš šíĝñéð íñ ñöŵ, šö ñöţĥíñĝ ŵáš çĥáñĝéð.⟧",
@@ -2292,10 +2466,10 @@ index 27e9967ca2..9e7e4449d1 100644
      "connectorsPage": {
        "name": "⟦Çöññéçţöŕ⟧",
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index 695e166579..c6c22db9af 100644
+index 8d7fa607ed..eb97ecafb7 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
-@@ -3477,6 +3477,149 @@
+@@ -3556,6 +3556,159 @@
          "unknown": "This could not be done. Try again."
        }
      },
@@ -2392,7 +2566,7 @@ index 695e166579..c6c22db9af 100644
 +        "tenant": "Posting is switched on again for {{name}}."
 +      },
 +      "ceilings": "What posting may cost",
-+      "ceilingsText": "The ceilings are for all companies together and for one month, in UTC. What is reserved for a request counts as used.",
++      "ceilingsText": "The ceilings are for all companies together. A month, in UTC, begins with nothing used; a ceiling holds in the next months too, until somebody changes it. What is reserved for a request counts as used.",
 +      "purpose": {
 +        "x": "Requests to X",
 +        "pictures": "Pictures made by AI"
@@ -2404,34 +2578,44 @@ index 695e166579..c6c22db9af 100644
 +        "unsettled": "Of it not settled"
 +      },
 +      "noCeiling": "No ceiling",
-+      "nothingSent": "No ceiling: nothing that costs money is sent.",
-+      "reached": "The ceiling is reached: nothing that costs money is sent any more this month.",
++      "nothingSent": {
++        "x": "No ceiling: nothing that costs money is sent to X.",
++        "pictures": "No ceiling: no picture is made by AI."
++      },
++      "reached": {
++        "x": "The ceiling is reached: nothing more that costs money is sent to X.",
++        "pictures": "The ceiling is reached: no more pictures are made by AI."
++      },
 +      "setCeiling": {
 +        "x": "Set the ceiling for X",
 +        "pictures": "Set the ceiling for pictures"
 +      },
 +      "amountLabel": "Ceiling in US dollars",
-+      "amountHelp": "With a dot and at most six decimals, for example 12.34. 0 stops everything that costs money.",
++      "amountHelp": "With a dot and at most six decimals, for example 12.34. With 0 nothing is spent.",
 +      "amount": {
-+        "required": "Type an amount. 0 stops everything that costs money.",
++        "required": "Type an amount. With 0 nothing is spent.",
 +        "negative": "The ceiling cannot be below 0.",
 +        "decimals": "At most six decimals.",
 +        "format": "This is no amount. Type digits and a dot, for example 12.34.",
 +        "too_large": "This amount is too large."
 +      },
-+      "stopsNow": "Everything that costs money stops now: {{used}} is already used.",
++      "stopsNow": {
++        "x": "Everything at X that costs money stops now: {{used}} is already used.",
++        "pictures": "AI makes no more pictures from now on: {{used}} is already used."
++      },
 +      "saidCeiling": {
-+        "x": "The ceiling for X is {{amount}} in {{month}}.",
-+        "pictures": "The ceiling for pictures is {{amount}} in {{month}}."
++        "x": "The ceiling for X is {{amount}} from {{month}} on.",
++        "pictures": "The ceiling for pictures is {{amount}} from {{month}} on."
 +      },
 +      "unchanged": "Nothing was changed.",
 +      "conflict": {
 +        "stale": "Somebody changed the ceiling meanwhile, so nothing was saved. You see the newest figures now, and the amount you typed is still here. Save again to set it.",
-+        "month_over": "{{before}} is over, so nothing was saved. You see {{now}} now, and the amount you typed is still here. Save again to set it for {{now}}."
++        "month_over": "{{before}} is over, so nothing was saved. You see {{now}} now, and the amount you typed is still here. Save again to set it from {{now}} on."
 +      },
 +      "unread": {
 +        "stale": "Somebody changed the ceiling meanwhile, so nothing was saved, and the newest figures could not be loaded. The amount you typed is still here. Try again.",
-+        "month_over": "{{before}} is over, so nothing was saved, and the new month could not be loaded. The amount you typed is still here. Try again."
++        "month_over": "{{before}} is over, so nothing was saved, and the new month could not be loaded. The amount you typed is still here. Try again.",
++        "lost": "No answer came, so it is not known whether this was saved, and the newest figures could not be loaded. The amount you typed is still here. Try again."
 +      },
 +      "issue": {
 +        "other_staff": "Another staff member is signed in now, so nothing was changed.",
@@ -2445,648 +2629,3 @@ index 695e166579..c6c22db9af 100644
      "connectors": "Connectors",
      "connectorsPage": {
        "name": "Connector",
--- 
-2.43.0
-
-
-From 4d94554b31fd5ed89214e9a28a81c433ff6ce5ee Mon Sep 17 00:00:00 2001
-From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 11:41:29 +0000
-Subject: [PATCH 2/2] TPO1S17: review
-
-Co-Authored-By: Claude <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
----
- apps/admin/src/routes/posts/ceiling.tsx |  50 ++++++---
- apps/admin/src/routes/posts/page.tsx    |  24 +++--
- apps/admin/src/routes/posts/queries.ts  |  10 +-
- apps/admin/test/posts.test.tsx          | 135 +++++++++++++++++++++++-
- autobuild/reports/TPO1S17.review.md     |  39 +++++++
- docs/DECISIONS.md                       |   4 +
- e2e/admin/posts.spec.ts                 |   6 +-
- packages/i18n/locales/ar-XB.json        |  30 ++++--
- packages/i18n/locales/en.json           |  30 ++++--
- 9 files changed, 271 insertions(+), 57 deletions(-)
- create mode 100644 autobuild/reports/TPO1S17.review.md
-
-diff --git a/apps/admin/src/routes/posts/ceiling.tsx b/apps/admin/src/routes/posts/ceiling.tsx
-index c0a68f851c..7ff924616a 100644
---- a/apps/admin/src/routes/posts/ceiling.tsx
-+++ b/apps/admin/src/routes/posts/ceiling.tsx
-@@ -1,9 +1,11 @@
- // The ceiling of what posting may cost the owner's company, one per purpose and month (UTC), and the
--// drawer that sets it. No ceiling and a ceiling of 0 both mean that nothing that costs is sent.
-+// drawer that sets it; a new month carries it on. No ceiling and a ceiling of 0 both mean that nothing
-+// that costs is sent.
- import { useTranslation } from '@erp/i18n';
- import { Button, Input } from '@erp/ui';
- import { useQueryClient } from '@tanstack/react-query';
- import { useState } from 'react';
-+import { errorCode } from '../../api';
- import {
-   conflictReason,
-   Field,
-@@ -11,6 +13,7 @@ import {
-   type IssueText,
-   issueText,
-   ProblemText,
-+  REFUSALS,
- } from '../../views/page-parts';
- import { type AmountIssue, dollarsText, formatDollars, readDollars } from './dollars';
- import {
-@@ -75,9 +78,9 @@ export function Ceilings({
-             <h3 className="m-0 text-base font-bold">{t(`postsPage.purpose.${cost.purpose}`)}</h3>
-             <Figures cost={cost} />
-             {cost.ceilingMicroUsd === null ? (
--              <p className="m-0 text-sm">{t('postsPage.nothingSent')}</p>
-+              <p className="m-0 text-sm">{t(`postsPage.nothingSent.${cost.purpose}`)}</p>
-             ) : cost.ceilingMicroUsd <= cost.usedMicroUsd ? (
--              <p className="m-0 text-sm font-semibold">{t('postsPage.reached')}</p>
-+              <p className="m-0 text-sm font-semibold">{t(`postsPage.reached.${cost.purpose}`)}</p>
-             ) : null}
-             {onChange ? (
-               <Button
-@@ -103,7 +106,10 @@ export function CeilingDrawer({
-   onSaid,
- }: {
-   open: boolean;
--  /** The figures of the page when the drawer opens; what comes later is taken after a conflict. */
-+  /**
-+   * The figures of the page. Its month, ceiling and `rev` are taken as the drawer opens and again
-+   * after a refusal; what is used is always the newest the page has.
-+   */
-   cost: Cost;
-   onClose: () => void;
-   onSaid: (said: string) => void;
-@@ -114,7 +120,8 @@ export function CeilingDrawer({
-   const { typedBy, onKey } = useTypedBy();
-   const { purpose } = cost;
-   /** What the person sees, whose month and `rev` go along with the change. */
--  const [shown, setShown] = useState(cost);
-+  const [taken, setShown] = useState(cost);
-+  const shown = cost.month === taken.month && cost.rev === taken.rev ? cost : taken;
-   const [opened] = useState(() =>
-     cost.ceilingMicroUsd === null ? '' : dollarsText(cost.ceilingMicroUsd),
-   );
-@@ -123,15 +130,28 @@ export function CeilingDrawer({
-   const [problem, setProblem] = useState<IssueText | string | null>(null);
-   const money = (micro: number) => formatDollars(micro, i18n.language);
- 
--  /** A refused change, in words, after the page was read again. */
-+  const saidOf = (micro: number, month: string) =>
-+    t(`postsPage.saidCeiling.${purpose}`, {
-+      amount: money(micro),
-+      month: monthText(month, i18n.language),
-+    });
-+
-+  /** A change that failed, in words, after the page was read again. */
-   const explain = (error: unknown) => {
-     const reason = conflictReason(error);
-+    const page = client.getQueryState(statusQuery().queryKey);
-+    // Still invalidated: the page could not be read again.
-+    const now = page?.isInvalidated
-+      ? undefined
-+      : page?.data?.costs.find((other) => other.purpose === purpose);
-     if (reason !== 'stale' && reason !== 'month_over') {
-+      // Perhaps it was saved: the drawer lies over the page and has to show what holds now.
-+      if (!REFUSALS.has(errorCode(error) ?? '')) {
-+        if (!now) return setProblem(t('postsPage.unread.lost'));
-+        setShown(now);
-+      }
-       return setProblem(issueText('postsPage', error, []));
-     }
--    const now = client
--      .getQueryData(statusQuery().queryKey)
--      ?.costs.find((other) => other.purpose === purpose);
-     const values = { before: monthText(shown.month, i18n.language) };
-     if (!now || (now.month === shown.month && now.rev === shown.rev)) {
-       return setProblem(t(`postsPage.unread.${reason}`, values));
-@@ -145,7 +165,8 @@ export function CeilingDrawer({
-     const read = readDollars(typed);
-     if ('issue' in read) return setRefused(read.issue);
-     if (read.micro === shown.ceilingMicroUsd) {
--      onSaid(t('postsPage.unchanged'));
-+      // Typed and there already: somebody else set the same, or an answer was lost.
-+      onSaid(typed === opened ? t('postsPage.unchanged') : saidOf(read.micro, shown.month));
-       return onClose();
-     }
-     setProblem(null);
-@@ -159,12 +180,7 @@ export function CeilingDrawer({
-       },
-       {
-         onSuccess: (stored) => {
--          onSaid(
--            t(`postsPage.saidCeiling.${purpose}`, {
--              amount: money(read.micro),
--              month: monthText(stored.month, i18n.language),
--            }),
--          );
-+          onSaid(saidOf(read.micro, stored.month));
-           onClose();
-         },
-         onError: explain,
-@@ -213,7 +229,7 @@ export function CeilingDrawer({
-       </Field>
-       {/* There before the sentence is, so that it is read out when it comes. */}
-       <p role="status" className="m-0 text-sm font-semibold">
--        {stops ? t('postsPage.stopsNow', { used: money(shown.usedMicroUsd) }) : ''}
-+        {stops ? t(`postsPage.stopsNow.${purpose}`, { used: money(shown.usedMicroUsd) }) : ''}
-       </p>
-     </FormDrawer>
-   );
-diff --git a/apps/admin/src/routes/posts/page.tsx b/apps/admin/src/routes/posts/page.tsx
-index 45cfdbe241..fd2e5f61ba 100644
---- a/apps/admin/src/routes/posts/page.tsx
-+++ b/apps/admin/src/routes/posts/page.tsx
-@@ -63,13 +63,12 @@ function Posting({ onSaid }: { onSaid: (said: string) => void }) {
-     what: { kind: 'switch'; question: Question } | { kind: 'ceiling'; purpose: Purpose },
-   ) => {
-     onSaid('');
--    setOpened((last) => ({ ...what, id: (last?.id ?? 0) + 1, open: true }));
--  };
--  const ask = (question: Question) => {
--    // The question names a number of companies: that of now, not of when the page was opened.
-+    // The question names a number of companies and the drawer what is used: those of now, not of
-+    // when the page was opened.
-     void status.refetch();
--    show({ kind: 'switch', question });
-+    setOpened((last) => ({ ...what, id: (last?.id ?? 0) + 1, open: true }));
-   };
-+  const ask = (question: Question) => show({ kind: 'switch', question });
-   const close = () => setOpened((last) => (last ? { ...last, open: false } : last));
-   return (
-     <PageState query={status} loading={t('postsPage.loading')} failed={t('postsPage.failed')}>
-@@ -226,13 +225,16 @@ function Tenants({
-   onAsk: ((question: Question) => void) | undefined;
- }) {
-   const { t } = useTranslation('admin');
-+  // The search is that of the companies: without the right to see them it would find none.
-+  const mayFind = useMay('tenants.read');
-   const off = switches.filter((held) => held.tenantId !== null);
--  const add = onAsk
--    ? {
--        label: t('postsPage.addTenant'),
--        onSelect: () => onAsk({ scope: null, name: '', off: true }),
--      }
--    : undefined;
-+  const add =
-+    onAsk && mayFind
-+      ? {
-+          label: t('postsPage.addTenant'),
-+          onSelect: () => onAsk({ scope: null, name: '', off: true }),
-+        }
-+      : undefined;
-   return (
-     <section
-       aria-labelledby="posts-tenants"
-diff --git a/apps/admin/src/routes/posts/queries.ts b/apps/admin/src/routes/posts/queries.ts
-index b8ad2696d4..928385c99d 100644
---- a/apps/admin/src/routes/posts/queries.ts
-+++ b/apps/admin/src/routes/posts/queries.ts
-@@ -46,6 +46,10 @@ export function useRefusedBefore(): { refused: boolean; forget: () => void } {
-   );
-   useEffect(() => {
-     refusedAt = null;
-+    // Gone to another page before it was known who is signed in: a later visit does not say it.
-+    return () => {
-+      refusedAt = null;
-+    };
-   }, []);
-   return { refused, forget: () => setRefused(false) };
- }
-@@ -56,7 +60,11 @@ function useChange<Input, Answer>(call: (input: Input) => Promise<Answer>) {
-   const readAgain = () => client.invalidateQueries({ queryKey: statusQuery().queryKey });
-   return useMutation({
-     mutationFn: call,
--    onMutate: sameSession,
-+    onMutate: () => {
-+      // A new try: what was refused before is no longer what a next staff member is told.
-+      refusedAt = null;
-+      return sameSession();
-+    },
-     onSuccess: async (_answer, _input, isMine) => {
-       if (isMine()) await readAgain();
-     },
-diff --git a/apps/admin/test/posts.test.tsx b/apps/admin/test/posts.test.tsx
-index 52d1950349..49e809fb6b 100644
---- a/apps/admin/test/posts.test.tsx
-+++ b/apps/admin/test/posts.test.tsx
-@@ -196,7 +196,7 @@ describe('what a role sees', () => {
-     for (const part of ['December 2026', '$5.00', '$1.25', '$0.25']) {
-       expect(card('x').textContent).toContain(part);
-     }
--    expect(card('pictures').textContent).toContain(text('nothingSent'));
-+    expect(card('pictures').textContent).toContain(text('nothingSent.pictures'));
-     expect(accessProblems(page.host)).toEqual([]);
-   });
- 
-@@ -231,8 +231,8 @@ describe('the states', () => {
-     const list = page.host.querySelector('[data-slot="post-tenants"]') as HTMLElement;
-     expect(list.textContent).toContain(text('noneOff'));
-     expect(buttonsIn(list, text('addTenant'))).toHaveLength(1);
--    expect(card('pictures').textContent).toContain(text('nothingSent'));
--    expect(card('x').textContent).not.toContain(text('nothingSent'));
-+    expect(card('pictures').textContent).toContain(text('nothingSent.pictures'));
-+    expect(card('x').textContent).not.toContain('No ceiling');
-     expect(accessProblems(page.host)).toEqual([]);
-   });
- 
-@@ -395,6 +395,13 @@ describe('a switch', () => {
-     });
-   });
- 
-+  it('who may not see the companies is offered no search that would find none', async () => {
-+    server.switches = [acmeOff];
-+    await draw(['posts.read', 'posts.manage']);
-+    expect(buttonsIn(page.host, text('addTenant'))).toHaveLength(0);
-+    expect(buttonsIn(page.host, text('switchOnFor', { name: 'Acme' }))).toHaveLength(1);
-+  });
-+
-   it('a refusal and a lost answer: the reason stays, and the page is read again', async () => {
-     await draw();
-     await click(toggle('network:x'));
-@@ -453,6 +460,15 @@ describe('an amount', () => {
-     ['0x10', 'format'],
-     ['.5', 'format'],
-     ['5.', 'format'],
-+    // Pasted: a currency, a group of digits, two amounts, digits of another script.
-+    ['$12.34', 'format'],
-+    ['1 000', 'format'],
-+    ['12.34\n5', 'format'],
-+    ['12.3.4', 'format'],
-+    ['\u0661\u0662', 'format'],
-+    ['\uff11\uff12', 'format'],
-+    ['-0', 'negative'],
-+    ['9'.repeat(400), 'too_large'],
-     ['NaN', 'format'],
-     ['Infinity', 'format'],
-     ['9007199254.740992', 'too_large'],
-@@ -521,7 +537,7 @@ describe('the ceiling', () => {
-   it('not above what is used: a sentence says that everything stops now', async () => {
-     await draw();
-     await openCeiling();
--    const stops = text('stopsNow', { used: '$1.25' });
-+    const stops = text('stopsNow.x', { used: '$1.25' });
-     for (const [typed, now] of [
-       ['1.250001', false],
-       ['1.25', true],
-@@ -537,7 +553,7 @@ describe('the ceiling', () => {
-   it('a ceiling that is used up says so on the page', async () => {
-     (server.costs[0] as { usedMicroUsd: number }).usedMicroUsd = 5_000_000;
-     await draw();
--    expect(card('x').textContent).toContain(text('reached'));
-+    expect(card('x').textContent).toContain(text('reached.x'));
-   });
- 
-   it('month_over: the page shows the new month, says so and keeps the amount for it', async () => {
-@@ -605,6 +621,81 @@ describe('the ceiling', () => {
-     },
-   );
- 
-+  it('pictures: each sentence is about pictures, never about X or about all of posting', async () => {
-+    Object.assign(server.costs[1] as object, {
-+      ceilingMicroUsd: 2_000_000,
-+      usedMicroUsd: 2_000_000,
-+    });
-+    await draw();
-+    expect(card('pictures').textContent).toContain(text('reached.pictures'));
-+    await openCeiling('pictures');
-+    await type(amount(), '0');
-+    expect(dialog().textContent).toContain(text('stopsNow.pictures', { used: '$2.00' }));
-+    expect(dialog().textContent).not.toContain('Everything');
-+  });
-+
-+  it('what is used is that of now, not of when the page was opened', async () => {
-+    await draw();
-+    // Hours later: posts to X went out meanwhile, and nobody loaded the page again.
-+    (server.costs[0] as { usedMicroUsd: number }).usedMicroUsd = 4_000_000;
-+    await openCeiling();
-+    expect(dialog().querySelector('[data-figure="used"] dd')?.textContent).toBe('$4.00');
-+    await type(amount(), '3');
-+    expect(dialog().textContent).toContain(text('stopsNow.x', { used: '$4.00' }));
-+    await save();
-+    expect(sentCeilings()).toMatchObject([{ ceilingMicroUsd: 3_000_000, rev: 3 }]);
-+  });
-+
-+  it('a lost answer to a change that was saved: the drawer shows what holds, and does not set it twice', async () => {
-+    await draw();
-+    await openCeiling();
-+    await type(amount(), '7.5');
-+    fake.api.posts.costs.set.mockImplementationOnce(async () => {
-+      Object.assign(server.costs[0] as object, { ceilingMicroUsd: 7_500_000, rev: 4 });
-+      throw new Error('connection reset');
-+    });
-+    await save();
-+    expect(problem()).toBe(text('issue.unknown'));
-+    expect(dialog().querySelector('[data-figure="ceiling"] dd')?.textContent).toBe('$7.50');
-+    await save();
-+    expect(sentCeilings()).toHaveLength(1);
-+    expect(dialogs()).toBe(0);
-+    expect(said()).toBe(text('saidCeiling.x', { amount: '$7.50', month: 'December 2026' }));
-+  });
-+
-+  it('a lost answer, and the page cannot be read again: it says that nobody knows', async () => {
-+    await draw();
-+    await openCeiling();
-+    await type(amount(), '7.5');
-+    fake.api.posts.costs.set.mockRejectedValueOnce(new Error('connection reset'));
-+    fake.api.posts.status.mockRejectedValueOnce(new Error('down'));
-+    await save();
-+    expect(problem()).toBe(text('unread.lost'));
-+    expect(amount().value).toBe('7.5');
-+    await save();
-+    expect(sentCeilings()).toHaveLength(2);
-+    expect(dialogs()).toBe(0);
-+  });
-+
-+  it('pressed twice at once is sent once: the ceiling and a switch', async () => {
-+    await draw();
-+    await openCeiling();
-+    await type(amount(), '7.5');
-+    const twice = (el: HTMLElement) =>
-+      act(async () => {
-+        el.click();
-+        el.click();
-+      });
-+    await twice(button(dialog(), 'Save'));
-+    await settle();
-+    expect(sentCeilings()).toHaveLength(1);
-+    await click(toggle('network:x'));
-+    await type(reasonField(), 'Too dear');
-+    await twice(button(dialog(), text('switchOff')));
-+    await settle();
-+    expect(sentSwitches()).toHaveLength(1);
-+  });
-+
-   it('what the page reads while the drawer is open does not go along unseen', async () => {
-     await draw();
-     await openCeiling();
-@@ -671,6 +762,40 @@ describe('another staff member signed in meanwhile', () => {
-     expect(refusedBefore()).toBeUndefined();
-   });
- 
-+  it('refused, then away before it is known who is signed in: a later visit does not say it', async () => {
-+    await drawUnderRoot();
-+    await openCeiling();
-+    await type(amount(), '7.5');
-+    signedIn = 's2';
-+    fake.api.staff.me.mockRejectedValueOnce(new Error('down'));
-+    await save();
-+    await page.unmount();
-+    // Elsewhere in the console the page learns it, and the next one opens this page.
-+    const known = new QueryClient();
-+    followStaff(known);
-+    known.setQueryData(['me'], { staffId: 's2' });
-+    await draw();
-+    expect(refusedBefore()).toBeUndefined();
-+  });
-+
-+  it('refused, then saved by the same one after all: the next staff member is told nothing', async () => {
-+    await drawUnderRoot();
-+    await openCeiling();
-+    await type(amount(), '7.5');
-+    signedIn = 's2';
-+    fake.api.staff.me.mockRejectedValueOnce(new Error('down'));
-+    await save();
-+    expect(problem()).toBe(theirs);
-+    signedIn = 's1';
-+    await save();
-+    expect(dialogs()).toBe(0);
-+    signedIn = 's2';
-+    await act(async () => page.client.refetchQueries({ queryKey: ['me'] }));
-+    await settle();
-+    expect(page.client.getQueryData(['me'])).toMatchObject({ staffId: 's2' });
-+    expect(refusedBefore()).toBeUndefined();
-+  });
-+
-   it('a form that stays when the page knows another one is still sent as the first one’s', async () => {
-     // The forms alone: the page takes them away with everything the first one read.
-     const nothing = () => {};
-diff --git a/autobuild/reports/TPO1S17.review.md b/autobuild/reports/TPO1S17.review.md
-new file mode 100644
-index 0000000000..8918a07148
---- /dev/null
-+++ b/autobuild/reports/TPO1S17.review.md
-@@ -0,0 +1,39 @@
-+# Review of TPO1S17, first half
-+
-+Waiting for the database
-+
-+Read: the brief, the whole diff, `docs/design/part-58.md` 14.3, the procedures `posts.*` of the staff API, the migrations 5800 and 5804, the shared page parts and `staff-session.ts`. Nothing below has been seen in a browser.
-+
-+## Found and repaired
-+
-+1. **Serious (a sentence about money was untrue).** The page said a ceiling is "for one month", and after a save "The ceiling for X is $12.34 in December 2026". The server carries a ceiling on into every following month until it is changed (migration 5804, `costsNow`, `setCeiling`). A high one set for one month would have gone on unseen. The intro, the answer after a save and the sentence at the month's end now say so. "Nothing ... any more this month" is gone too: a ceiling of 0 also holds next month, and a settled reservation can make room in this one.
-+2. **Serious (untrue).** In the part for pictures the page said "Everything that costs money stops now" and "nothing that costs money is sent". Each purpose has its own ceiling: a low one for pictures stops nothing at X. The sentences are now one per purpose, and the help says "With 0 nothing is spent".
-+3. **Medium.** The drawer took "used" from the last load of the page. On a page open for hours the sentence "stops now" was missing although the new ceiling was below what was used. The page is read again as the drawer opens, and "used" is always the newest it has. The month and `rev` sent stay those the drawer shows.
-+4. **Medium.** After a save whose answer was lost, the sentence was "Look at what the page shows now", but the drawer lies over the page and kept the old ceiling. If the save had gone through, the next try said that somebody else had changed it. Now the drawer shows what the server holds, and the same amount is not sent twice. When the page cannot be read either, it says that nobody knows whether it was saved.
-+5. **Small.** The mark behind "Another staff member is signed in now, so nothing was changed" could outlive its refusal, when `me` could not be read just then: a later staff member would have read it without having been refused anything. It ends with the page and with the next try.
-+6. **Small.** A role with `posts.manage` and without `tenants.read` was offered a search that always failed with "Type the name again". It is no longer offered.
-+
-+New cases in `apps/admin/test/posts.test.tsx`: the six above, a double press on "Save" and on "Switch off", and pasted amounts (currency sign, grouped digits, two lines, two dots, digits of other scripts, -0, 400 digits). Nine faults planted in the repairs, one at a time: each made a case fail. No case was removed or loosened; in the component test and in `e2e/admin/posts.spec.ts` the sentences that changed are the new ones.
-+
-+## Looked at and left
-+
-+- **No way to take a ceiling away.** Right as it is. 14.3 asks for a ceiling that can be set and for words where there is none, not for removing one. For the server null and 0 have the same effect (`post_cost_begin` refuses both), an empty field is refused, and 0 is explained at the field. The only loss is the words "No ceiling" after one was set.
-+- **The three questions on forms.** Opened and saved untouched: nothing is sent; without a ceiling the empty field is refused. An empty or missing ceiling is never read as "no limit", neither by the page nor by the server.
-+- **The page's requests** hold no figure of a single company, no token and no name of a variable: only the names of the companies that are off, with reason, who and when.
-+- **Another's sign-in, a late answer, the month's end:** `staffId` is that of the opening or the first key; an answer after a change of staff lands nowhere; `month_over` keeps the amount and sends the new month and `rev`.
-+- **TenantResults**, taken out of the picker of the automation pages: same markup, same order of states; that page's tests pass unchanged.
-+
-+Frozen files changed: none
-+Files of the `protect` list changed: none
-+
-+Verify: not run, component tests named one by one without a database (`apps/admin/test/posts.test.tsx`: 70 passed; shell, shell navigation, automations page, page data, typed-by, staff catalog and `packages/i18n/test/i18n.test.ts`: 184 passed), `tsc --noEmit` in apps/admin (exit 0) and over the browser files (two messages, both on `tools/e2e/sign-in-code.mjs`, which has no types and is not of this step), `biome check` (no error), single checks literal-text, design-colors, imports, no-crm-code
-+
-+## Owed in the second half
-+
-+- `pnpm test:e2e e2e/admin/posts.spec.ts e2e/a11y/admin.spec.ts`: never run so far, by the builder neither; with it 12.34 as stored, what the server refuses, the scan in both languages, and the browser seconds (at most 40).
-+- The page opened as owner and as support: 360 px, keyboard, `ar-XB`, the question and the drawer.
-+- Two staff members one after the other in one browser: that the sentence after `other_staff` survives the real frame of the console (the component test has `Root`, not the sidebar).
-+- `pnpm test:pictures tpo1`, `pnpm test apps/admin`, and typecheck, lint and check as the gate runs them.
-+
-+Open points: two staff members who switch the same network off one after the other: the second reason replaces the first on the page (the staff audit keeps both). The server takes no `rev` for a switch, so the page cannot refuse it; a company that is off already is not switched off a second time.
-+For Fable: none
-diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 2387e0f6d5..921d794442 100644
---- a/docs/DECISIONS.md
-+++ b/docs/DECISIONS.md
-@@ -18262,6 +18262,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
- - TPO1S17: after `month_over` and `stale` the drawer says that the newest is shown only when the page could be read again; else it says that it could not. The month and `rev` sent are those the drawer shows, never what the page read meanwhile unseen.
- - TPO1S17: the question before a switch reads `posts.status` again as it opens, so that the number of companies in it is that of now.
- - TPO1S17: the list of found companies is the one of the automation pages (`TenantResults`, taken out of the picker there, same markup), with words of its own; not a second search.
-+- TPO1S17: (review) the page says that a ceiling holds in the next months too, until somebody changes it: the server carries it on (migration 5804), and "for one month" would let a high one for December go on unseen.
-+- TPO1S17: (review) the sentences on a missing, a reached and a lowered ceiling are of the purpose they stand at (X, or pictures made by AI): each purpose has its own ceiling, and a low one for pictures stops nothing at X.
-+- TPO1S17: (review) after a save without an answer the drawer shows what the server holds now, or says that nobody knows when that cannot be read; the same amount is then not sent a second time.
-+- TPO1S17: (review) without `tenants.read` the page offers no "Switch a company off", because the search answers only who may see companies; a company that is off can still be switched on from its row. The roles we deliver are not concerned: `support` may change nothing, the owner holds both.
- 
- ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
- 
-diff --git a/e2e/admin/posts.spec.ts b/e2e/admin/posts.spec.ts
-index af56817c78..aa88cf5754 100644
---- a/e2e/admin/posts.spec.ts
-+++ b/e2e/admin/posts.spec.ts
-@@ -62,7 +62,7 @@ test('the owner stops LinkedIn and sets the ceiling; support reads', async ({ pa
- 
-     // --- The ceiling: none, a text that is no amount, then 12.34.
-     const card = page.locator('[data-purpose="x"]');
--    await expect(card).toContainText('No ceiling: nothing that costs money is sent.');
-+    await expect(card).toContainText('No ceiling: nothing that costs money is sent to X.');
-     const open = card.getByRole('button', { name: 'Set the ceiling for X' });
-     await open.click();
-     const amount = dialog.getByLabel('Ceiling in US dollars');
-@@ -80,7 +80,7 @@ test('the owner stops LinkedIn and sets the ceiling; support reads', async ({ pa
-     for (const refused of [0.1, -1, 'a lot']) expect(await setCeiling(page, refused)).toBe(400);
-     await amount.fill('12.34');
-     await save.click();
--    await expect(said).toContainText('The ceiling for X is $12.34 in ');
-+    await expect(said).toContainText('The ceiling for X is $12.34 from ');
-     await expect(card).toContainText('$12.34');
-     expect((await costOfX(page)).ceilingMicroUsd).toBe(12_340_000);
- 
-@@ -93,7 +93,7 @@ test('the owner stops LinkedIn and sets the ceiling; support reads', async ({ pa
-     await expect(dialog).toContainText('$15.00');
-     await expect(amount).toHaveValue('20');
-     await save.click();
--    await expect(said).toContainText('The ceiling for X is $20.00 in ');
-+    await expect(said).toContainText('The ceiling for X is $20.00 from ');
-     expect((await costOfX(page)).ceilingMicroUsd).toBe(20_000_000);
- 
-     // --- Support reads all of it and has nothing to press.
-diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index 9e7e4449d1..f75ad6517e 100644
---- a/packages/i18n/locales/ar-XB.json
-+++ b/packages/i18n/locales/ar-XB.json
-@@ -3570,7 +3570,7 @@
-         "tenant": "⟦Þöšţíñĝ íš šŵíţçĥéð öñ áĝáíñ ƒöŕ {{name}}.⟧"
-       },
-       "ceilings": "⟦Ŵĥáţ þöšţíñĝ ɱáý çöšţ⟧",
--      "ceilingsText": "⟦Ţĥé çéíļíñĝš áŕé ƒöŕ áļļ çöɱþáñíéš ţöĝéţĥéŕ áñð ƒöŕ öñé ɱöñţĥ, íñ ÛŢÇ. Ŵĥáţ íš ŕéšéŕṽéð ƒöŕ á ŕéɋüéšţ çöüñţš áš üšéð.⟧",
-+      "ceilingsText": "⟦Ţĥé çéíļíñĝš áŕé ƒöŕ áļļ çöɱþáñíéš ţöĝéţĥéŕ. Å ɱöñţĥ, íñ ÛŢÇ, ƀéĝíñš ŵíţĥ ñöţĥíñĝ üšéð; á çéíļíñĝ ĥöļðš íñ ţĥé ñéẋţ ɱöñţĥš ţöö, üñţíļ šöɱéƀöðý çĥáñĝéš íţ. Ŵĥáţ íš ŕéšéŕṽéð ƒöŕ á ŕéɋüéšţ çöüñţš áš üšéð.⟧",
-       "purpose": {
-         "x": "⟦Ŕéɋüéšţš ţö Ẋ⟧",
-         "pictures": "⟦Þíçţüŕéš ɱáðé ƀý ÅÍ⟧"
-@@ -3582,34 +3582,44 @@
-         "unsettled": "⟦Öƒ íţ ñöţ šéţţļéð⟧"
-       },
-       "noCeiling": "⟦Ñö çéíļíñĝ⟧",
--      "nothingSent": "⟦Ñö çéíļíñĝ: ñöţĥíñĝ ţĥáţ çöšţš ɱöñéý íš šéñţ.⟧",
--      "reached": "⟦Ţĥé çéíļíñĝ íš ŕéáçĥéð: ñöţĥíñĝ ţĥáţ çöšţš ɱöñéý íš šéñţ áñý ɱöŕé ţĥíš ɱöñţĥ.⟧",
-+      "nothingSent": {
-+        "x": "⟦Ñö çéíļíñĝ: ñöţĥíñĝ ţĥáţ çöšţš ɱöñéý íš šéñţ ţö Ẋ.⟧",
-+        "pictures": "⟦Ñö çéíļíñĝ: ñö þíçţüŕé íš ɱáðé ƀý ÅÍ.⟧"
-+      },
-+      "reached": {
-+        "x": "⟦Ţĥé çéíļíñĝ íš ŕéáçĥéð: ñöţĥíñĝ ɱöŕé ţĥáţ çöšţš ɱöñéý íš šéñţ ţö Ẋ.⟧",
-+        "pictures": "⟦Ţĥé çéíļíñĝ íš ŕéáçĥéð: ñö ɱöŕé þíçţüŕéš áŕé ɱáðé ƀý ÅÍ.⟧"
-+      },
-       "setCeiling": {
-         "x": "⟦Šéţ ţĥé çéíļíñĝ ƒöŕ Ẋ⟧",
-         "pictures": "⟦Šéţ ţĥé çéíļíñĝ ƒöŕ þíçţüŕéš⟧"
-       },
-       "amountLabel": "⟦Çéíļíñĝ íñ ÛŠ ðöļļáŕš⟧",
--      "amountHelp": "⟦Ŵíţĥ á ðöţ áñð áţ ɱöšţ šíẋ ðéçíɱáļš, ƒöŕ éẋáɱþļé 12.34. 0 šţöþš éṽéŕýţĥíñĝ ţĥáţ çöšţš ɱöñéý.⟧",
-+      "amountHelp": "⟦Ŵíţĥ á ðöţ áñð áţ ɱöšţ šíẋ ðéçíɱáļš, ƒöŕ éẋáɱþļé 12.34. Ŵíţĥ 0 ñöţĥíñĝ íš šþéñţ.⟧",
-       "amount": {
--        "required": "⟦Ţýþé áñ áɱöüñţ. 0 šţöþš éṽéŕýţĥíñĝ ţĥáţ çöšţš ɱöñéý.⟧",
-+        "required": "⟦Ţýþé áñ áɱöüñţ. Ŵíţĥ 0 ñöţĥíñĝ íš šþéñţ.⟧",
-         "negative": "⟦Ţĥé çéíļíñĝ çáññöţ ƀé ƀéļöŵ 0.⟧",
-         "decimals": "⟦Åţ ɱöšţ šíẋ ðéçíɱáļš.⟧",
-         "format": "⟦Ţĥíš íš ñö áɱöüñţ. Ţýþé ðíĝíţš áñð á ðöţ, ƒöŕ éẋáɱþļé 12.34.⟧",
-         "too_large": "⟦Ţĥíš áɱöüñţ íš ţöö ļáŕĝé.⟧"
-       },
--      "stopsNow": "⟦Éṽéŕýţĥíñĝ ţĥáţ çöšţš ɱöñéý šţöþš ñöŵ: {{used}} íš áļŕéáðý üšéð.⟧",
-+      "stopsNow": {
-+        "x": "⟦Éṽéŕýţĥíñĝ áţ Ẋ ţĥáţ çöšţš ɱöñéý šţöþš ñöŵ: {{used}} íš áļŕéáðý üšéð.⟧",
-+        "pictures": "⟦ÅÍ ɱáķéš ñö ɱöŕé þíçţüŕéš ƒŕöɱ ñöŵ öñ: {{used}} íš áļŕéáðý üšéð.⟧"
-+      },
-       "saidCeiling": {
--        "x": "⟦Ţĥé çéíļíñĝ ƒöŕ Ẋ íš {{amount}} íñ {{month}}.⟧",
--        "pictures": "⟦Ţĥé çéíļíñĝ ƒöŕ þíçţüŕéš íš {{amount}} íñ {{month}}.⟧"
-+        "x": "⟦Ţĥé çéíļíñĝ ƒöŕ Ẋ íš {{amount}} ƒŕöɱ {{month}} öñ.⟧",
-+        "pictures": "⟦Ţĥé çéíļíñĝ ƒöŕ þíçţüŕéš íš {{amount}} ƒŕöɱ {{month}} öñ.⟧"
-       },
-       "unchanged": "⟦Ñöţĥíñĝ ŵáš çĥáñĝéð.⟧",
-       "conflict": {
-         "stale": "⟦Šöɱéƀöðý çĥáñĝéð ţĥé çéíļíñĝ ɱéáñŵĥíļé, šö ñöţĥíñĝ ŵáš šáṽéð. Ýöü šéé ţĥé ñéŵéšţ ƒíĝüŕéš ñöŵ, áñð ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Šáṽé áĝáíñ ţö šéţ íţ.⟧",
--        "month_over": "⟦{{before}} íš öṽéŕ, šö ñöţĥíñĝ ŵáš šáṽéð. Ýöü šéé {{now}} ñöŵ, áñð ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Šáṽé áĝáíñ ţö šéţ íţ ƒöŕ {{now}}.⟧"
-+        "month_over": "⟦{{before}} íš öṽéŕ, šö ñöţĥíñĝ ŵáš šáṽéð. Ýöü šéé {{now}} ñöŵ, áñð ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Šáṽé áĝáíñ ţö šéţ íţ ƒŕöɱ {{now}} öñ.⟧"
-       },
-       "unread": {
-         "stale": "⟦Šöɱéƀöðý çĥáñĝéð ţĥé çéíļíñĝ ɱéáñŵĥíļé, šö ñöţĥíñĝ ŵáš šáṽéð, áñð ţĥé ñéŵéšţ ƒíĝüŕéš çöüļð ñöţ ƀé ļöáðéð. Ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Ţŕý áĝáíñ.⟧",
--        "month_over": "⟦{{before}} íš öṽéŕ, šö ñöţĥíñĝ ŵáš šáṽéð, áñð ţĥé ñéŵ ɱöñţĥ çöüļð ñöţ ƀé ļöáðéð. Ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Ţŕý áĝáíñ.⟧"
-+        "month_over": "⟦{{before}} íš öṽéŕ, šö ñöţĥíñĝ ŵáš šáṽéð, áñð ţĥé ñéŵ ɱöñţĥ çöüļð ñöţ ƀé ļöáðéð. Ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Ţŕý áĝáíñ.⟧",
-+        "lost": "⟦Ñö áñšŵéŕ çáɱé, šö íţ íš ñöţ ķñöŵñ ŵĥéţĥéŕ ţĥíš ŵáš šáṽéð, áñð ţĥé ñéŵéšţ ƒíĝüŕéš çöüļð ñöţ ƀé ļöáðéð. Ţĥé áɱöüñţ ýöü ţýþéð íš šţíļļ ĥéŕé. Ţŕý áĝáíñ.⟧"
-       },
-       "issue": {
-         "other_staff": "⟦Åñöţĥéŕ šţáƒƒ ɱéɱƀéŕ íš šíĝñéð íñ ñöŵ, šö ñöţĥíñĝ ŵáš çĥáñĝéð.⟧",
-diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index c6c22db9af..b8ad9a9f3b 100644
---- a/packages/i18n/locales/en.json
-+++ b/packages/i18n/locales/en.json
-@@ -3570,7 +3570,7 @@
-         "tenant": "Posting is switched on again for {{name}}."
-       },
-       "ceilings": "What posting may cost",
--      "ceilingsText": "The ceilings are for all companies together and for one month, in UTC. What is reserved for a request counts as used.",
-+      "ceilingsText": "The ceilings are for all companies together. A month, in UTC, begins with nothing used; a ceiling holds in the next months too, until somebody changes it. What is reserved for a request counts as used.",
-       "purpose": {
-         "x": "Requests to X",
-         "pictures": "Pictures made by AI"
-@@ -3582,34 +3582,44 @@
-         "unsettled": "Of it not settled"
-       },
-       "noCeiling": "No ceiling",
--      "nothingSent": "No ceiling: nothing that costs money is sent.",
--      "reached": "The ceiling is reached: nothing that costs money is sent any more this month.",
-+      "nothingSent": {
-+        "x": "No ceiling: nothing that costs money is sent to X.",
-+        "pictures": "No ceiling: no picture is made by AI."
-+      },
-+      "reached": {
-+        "x": "The ceiling is reached: nothing more that costs money is sent to X.",
-+        "pictures": "The ceiling is reached: no more pictures are made by AI."
-+      },
-       "setCeiling": {
-         "x": "Set the ceiling for X",
-         "pictures": "Set the ceiling for pictures"
-       },
-       "amountLabel": "Ceiling in US dollars",
--      "amountHelp": "With a dot and at most six decimals, for example 12.34. 0 stops everything that costs money.",
-+      "amountHelp": "With a dot and at most six decimals, for example 12.34. With 0 nothing is spent.",
-       "amount": {
--        "required": "Type an amount. 0 stops everything that costs money.",
-+        "required": "Type an amount. With 0 nothing is spent.",
-         "negative": "The ceiling cannot be below 0.",
-         "decimals": "At most six decimals.",
-         "format": "This is no amount. Type digits and a dot, for example 12.34.",
-         "too_large": "This amount is too large."
-       },
--      "stopsNow": "Everything that costs money stops now: {{used}} is already used.",
-+      "stopsNow": {
-+        "x": "Everything at X that costs money stops now: {{used}} is already used.",
-+        "pictures": "AI makes no more pictures from now on: {{used}} is already used."
-+      },
-       "saidCeiling": {
--        "x": "The ceiling for X is {{amount}} in {{month}}.",
--        "pictures": "The ceiling for pictures is {{amount}} in {{month}}."
-+        "x": "The ceiling for X is {{amount}} from {{month}} on.",
-+        "pictures": "The ceiling for pictures is {{amount}} from {{month}} on."
-       },
-       "unchanged": "Nothing was changed.",
-       "conflict": {
-         "stale": "Somebody changed the ceiling meanwhile, so nothing was saved. You see the newest figures now, and the amount you typed is still here. Save again to set it.",
--        "month_over": "{{before}} is over, so nothing was saved. You see {{now}} now, and the amount you typed is still here. Save again to set it for {{now}}."
-+        "month_over": "{{before}} is over, so nothing was saved. You see {{now}} now, and the amount you typed is still here. Save again to set it from {{now}} on."
-       },
-       "unread": {
-         "stale": "Somebody changed the ceiling meanwhile, so nothing was saved, and the newest figures could not be loaded. The amount you typed is still here. Try again.",
--        "month_over": "{{before}} is over, so nothing was saved, and the new month could not be loaded. The amount you typed is still here. Try again."
-+        "month_over": "{{before}} is over, so nothing was saved, and the new month could not be loaded. The amount you typed is still here. Try again.",
-+        "lost": "No answer came, so it is not known whether this was saved, and the newest figures could not be loaded. The amount you typed is still here. Try again."
-       },
-       "issue": {
-         "other_staff": "Another staff member is signed in now, so nothing was changed.",
--- 
-2.43.0
-
