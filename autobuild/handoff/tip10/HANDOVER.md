@@ -17,6 +17,8 @@ steps are and `node autobuild/ab.mjs start` gives the next action; this file hol
     (pull request 304). Take `main` when it holds 304, then ONE whole run on the content of S07, S06 and S08 together, then the gates one after the other.
     `ab.mjs next` deletes the review report of a step when it issues the review: keep a copy and put it back.
   - A builder starts its full `pnpm verify` detached in a worktree of its commit and ends; the session waits for it and writes `Verify: exit <n>`.
+  - `main` has another track's `autobuild/plan.json`, `state.json`, `SPEC.md` and `PLAN_REVIEW.md`; here ours are kept. After ours went to the archive, take
+    main's back (`git checkout origin/main -- <the four>`), so that the reading of deleted files prints nothing.
   - At the closing: `tools/test/count-baseline.json` gets the track's tests from the last full run, and the case of `F-07-headers.test.ts` that the track renamed (`apps/portal/vercel.json still has microphone=() ...`) is replaced there.
 - To change the plan between two steps: `ab.mjs pause <reason>` before the gate that closes a step, the gate, edit, `ab.mjs replan`,
   `ab.mjs resume`, `ab.mjs next`.
