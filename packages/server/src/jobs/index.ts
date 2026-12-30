@@ -15,6 +15,8 @@ import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
 import { over } from '../limits/mode.ts';
 import { reportError } from '../middleware/report.ts';
 import { registerScheduleJobs } from '../schedule/jobs.ts';
+import { cutForSender } from '../share/cut.ts';
+import { defineScreensShareSend } from '../share/send.ts';
 import { registerPaymentJobs } from '../tenant-payments/jobs.ts';
 import { registerWebhookJobs } from '../webhooks/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
@@ -45,6 +47,7 @@ import { registerRecordsImportJob } from './records-import.ts';
 import { registerRecordsImportSweepJob } from './records-import-sweep.ts';
 import { registerRecordIndexFillJob } from './records-index-fill.ts';
 import { registerReportsExportJobs } from './reports-export.ts';
+import { registerScreensShareExpireJob } from './screens-share-expire.ts';
 import { registerSsoDomainsRecheckJob } from './sso-domains-recheck.ts';
 import { registerTotalsCheckJob } from './totals-check.ts';
 import { registerTotalsPlanJob } from './totals-plan.ts';
@@ -125,5 +128,7 @@ export function registerServerJobs(): void {
   registerTotalsCheckJob();
   registerTotalsPlanJob();
   registerVoiceRecordingsSweepJob();
+  defineScreensShareSend({ cut: cutForSender });
+  registerScreensShareExpireJob();
   registerOutboxHandlers(outboxHandlers);
 }

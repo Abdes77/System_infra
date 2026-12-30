@@ -2,7 +2,8 @@
 // `tenant.module_settings` as it can be found, one tenant's setting never another's, and the
 // setting written through `settings.module.set`.
 import type { TenantDb } from '@erp/db';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { UnknownKnowledgeReaderError } from '../../src/knowledge/errors.ts';
 import { type MayLeave, mayLeave, mayLeaveAt, readAiSends } from '../../src/knowledge/may-leave.ts';
 import * as readers from '../../src/knowledge/readers.ts';
@@ -11,6 +12,14 @@ import { testApp } from '../../src/testing.ts';
 import { grantFeatures } from '../inbox/support.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { asMigrator, freshTenant, storedRow } from '../settings-module/fixtures.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SENDS: readonly AiSends[] = ['off', 'public', 'all'];
 /** Per reader what it may be given at `off`, `public`, `all`. */

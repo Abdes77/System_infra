@@ -2,11 +2,19 @@
 // invitations counted (review R2, finding R2-6). Meant for packages/server/test/scim/.
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createScimToken } from '../../src/scim/tokens.ts';
 import { seedTenant, type TestApp, testApp } from '../../src/testing.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
 import { sql, verifyDomain } from '../sso/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const USER = 'urn:ietf:params:scim:schemas:core:2.0:User';
 const setup = { userId: null, staffId: null, requestId: 'scim-seats-race-test' };

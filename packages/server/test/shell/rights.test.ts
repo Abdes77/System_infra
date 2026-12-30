@@ -1,7 +1,7 @@
 // `shellOf` over entries of the test and the contexts the request path makes: each kind of right,
 // the order of the answer, and the registry's refusal of a key that is taken.
-import { withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { shellOf } from '../../src/shell/answer.ts';
 import {
@@ -14,6 +14,13 @@ import { supportSession } from '../device/support.ts';
 import { crmWorkspace, ROLE_NAMES, type RoleName, type Workspace } from '../procedures/support.ts';
 import { removeSupportStaff } from '../support/staff-member.ts';
 import { contextOf, entry, freshApp, keysOf } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let ws: Workspace;
 const ctx = {} as Record<RoleName, TenantContext>;

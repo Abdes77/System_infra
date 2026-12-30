@@ -12,7 +12,13 @@ import { commitVersion, getPublished } from '@erp/config/server';
 import { commitChange, type JsonObject, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { type JobContext, type JobResult, jobByName, subscribersOf } from '@erp/jobs';
+import {
+  configureJobs,
+  type JobContext,
+  type JobResult,
+  jobByName,
+  subscribersOf,
+} from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerServerJobs } from '../../src/jobs/index.ts';
@@ -23,6 +29,11 @@ import { setClock } from '../../src/workflows/clock.ts';
 import { setStepRuntime } from '../../src/workflows/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, DEAL, type Workspace } from '../procedures/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 /** The service role every schedule workflow here runs as. */
 const BOT_ROLE = '0190f300-0000-7000-8000-00000000e901';

@@ -3,7 +3,8 @@
 // procedure is forgotten and no class is too low is the check `assistant-actions`.
 import { readdirSync, readFileSync } from 'node:fs';
 import { contract, contractToJson } from '@erp/api-contract';
-import { describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   idsOf,
   mergeGrounds,
@@ -12,6 +13,13 @@ import {
   rowsGrounds,
 } from '../../src/assistant/rules/grounds.ts';
 import { type ActionRule, allRules, defineRules, ruleOf } from '../../src/assistant/rules/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const RULES = 'packages/server/src/assistant/rules';
 const LINE_MAX = 160;
@@ -352,6 +360,7 @@ describe('the grounds of the rows of notifications, portal users and schedule', 
       'invoicing.payments.list',
       'money.numbering.list',
       'screens.check',
+      'screens.sharedList',
       'webhooks.deliveries',
     ]) {
       expect(groundsOf(path, {}), path).toBe('overflow');
@@ -461,6 +470,8 @@ describe('the rows whose second call does more than the first', () => {
   it('leave out what holds a secret, a key or an address that works by itself', () => {
     // F-55: `me.get` notes the first opening of a workspace and tells how the user signed in.
     expect(ruleOf('me.get')?.class).toBe('never');
+    // Notes in the same way that the person opened a colleague's link (docs/DECISIONS.md).
+    expect(ruleOf('screens.sharedGet')?.class).toBe('never');
     // F-57: the audit log repeats what the rows of keys and of signing in keep back.
     expect(ruleOf('audit.list')?.class).toBe('never');
     const never = ['webhooks.create', 'webhooks.list', 'webhooks.rotateSecret', 'webhooks.update'];

@@ -8,8 +8,8 @@
 // The case about sleep (TS6CS09b) gives the rule of @erp/jobs a list of databases, a switch and a
 // note of its own (`platform`); every other case asks the run's real platform.
 import type { DatabaseEntry } from '@erp/db';
-import { tenantDatabases } from '@erp/db/testing';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, tenantDatabases } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SCRATCH_TIMEOUT_MS } from '../../../db/test/dated/scratch.ts';
 import { type FeedCopy, feedCopies } from '../../../db/test/feed-copy.ts';
 import type { Budget } from '../../src/cron.ts';
@@ -22,6 +22,14 @@ import {
   feedExpireJob,
   feedExpireMemory,
 } from '../../src/feed/expire-job.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const platform = vi.hoisted(() => ({
   /** When set, what the platform answers; a reader that throws is a platform that fails. */

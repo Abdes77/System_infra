@@ -2,6 +2,8 @@
 // real gate answers for data.brreg.no. The units are invented; the paths, parameters and field
 // names are those of https://data.brreg.no/enhetsregisteret/api/dokumentasjon/no/index.html,
 // read on 23 December 2026 ("Hent enhet på organisasjonsnummer", "Søk etter enheter").
+
+import { closeConnections } from '@erp/db/testing';
 import type { Egress, EgressPolicy, EgressRequest } from '@erp/egress';
 import {
   createTestEgress,
@@ -10,9 +12,16 @@ import {
   type TestReply,
   type TestServer,
 } from '@erp/egress/testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
 import { registerFormOf } from '../../../src/finder/catalogue/register.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HOST = 'data.brreg.no';
 const PATH = '/enhetsregisteret/api/enheter';

@@ -22,6 +22,7 @@ import type { AppEnv, TenantInfo } from '../middleware/context.ts';
 import { fail } from '../middleware/errors.ts';
 import { hostnameOf, previewAllowed, previewTenantOf } from '../middleware/host.ts';
 import { RUNTIME_TTL_MS } from '../middleware/runtime.ts';
+import { refusedHere } from '../regions/guard.ts';
 import { portalDomain, portalLabelOf } from './domain.ts';
 
 /** Reads the tenant of an active portal name (normalised), or null. */
@@ -147,7 +148,8 @@ const firstLabelOf = (hostname: string): string => {
 /**
  * Item 3 of the portal's request path: the hostname decides the tenant. On a portal label the
  * preview name (`__tenant`, `x-tenant`) counts only under `previewAllowed()`, as on the member API;
- * on a custom portal name never. An unknown host or a tenant that is not `active`: `404 NOT_FOUND`.
+ * on a custom portal name never. An unknown host, a tenant that is not `active` or one that another
+ * region's deployment serves (`refusedHere`): `404 NOT_FOUND`.
  * `deps.domains` replaces this process's resolver of custom names (tests).
  */
 export function portalHostStage(
@@ -162,7 +164,7 @@ export function portalHostStage(
       ...(previewTenant ? { previewTenant } : {}),
       ...(deps.domains ? { domains: deps.domains } : {}),
     });
-    if (ref?.status !== 'active') return fail(c, 'NOT_FOUND');
+    if (ref?.status !== 'active' || refusedHere(ref)) return fail(c, 'NOT_FOUND');
     const subdomain =
       label === null
         ? firstLabelOf(hostname)

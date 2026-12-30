@@ -38,6 +38,8 @@ const HIDDEN: ActionCard = { kind: 'hidden' };
 export const IDS_SHOWN: Readonly<Record<string, string>> = {
   'records.create.id': 'the id the new record will have; no record has it yet',
   'emailSenders.create.id': 'the id the new sender address will have; no sender has it yet',
+  'screens.share.screen.root.id':
+    'the id of a block of the screen: it names nothing, the screen is kept with new ones, and the row leaves it out',
   'invoicing.settings.set.patch.peppolId':
     'the address of the legal entity in the Peppol network, as people write it; it names no row here',
   'builder.draftApply.ops':

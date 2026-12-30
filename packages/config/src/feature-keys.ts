@@ -111,6 +111,8 @@ const KEYS = [
   'finance.periods',
   'assistant.voice',
   'intake.monday',
+  'intake.documents',
+  'assistant.share',
   'invoicing.core',
   'finance.tax_provider',
 ] as const;

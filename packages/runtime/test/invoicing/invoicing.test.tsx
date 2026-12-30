@@ -591,12 +591,22 @@ const RECORD_CODES = [
 ];
 const REASONS = ['stale_version', 'invoicing_not_installed'];
 
+const INVOICING = join(SERVER, 'invoicing');
+/**
+ * Records a posted invoice at the tax provider, for a job: its codes end in the failure of that job,
+ * and no procedure uses the file.
+ */
+const FOR_THE_JOB = 'tax-transaction.ts';
+/** The files beside each other in the folder of the server's invoicing. */
+const ownFiles = (): string[] =>
+  readdirSync(INVOICING, { withFileTypes: true }).flatMap((e) => (e.isFile() ? [e.name] : []));
+
 /** Every code a caller of `invoicing.*` can be answered, as the sources write them. */
 function serverCodes(): Set<string> {
   const names = fieldNames();
-  const folder = join(SERVER, 'invoicing');
-  const own = readdirSync(folder).flatMap((file) => {
-    const text = source(join(folder, file));
+  const answering = ownFiles().filter((file) => file !== FOR_THE_JOB);
+  const own = answering.flatMap((file) => {
+    const text = source(join(INVOICING, file));
     return [
       // Any name with an underscore that is no field: a new code cannot be missed.
       ...allOf(text, /'([a-z]+(?:_[a-z0-9]+)+)'/g).filter((name) => !names.has(name)),
@@ -649,6 +659,17 @@ describe('the catalog', () => {
     const has = [...Object.keys(texts.issue ?? {}), ...Object.keys(texts.reason ?? {})];
     expect(has.sort()).toEqual(answered.sort());
     expect(Object.keys(texts.reason ?? {}).sort()).toEqual([...REASONS].sort());
+  });
+
+  // The rules of the tax provider (`us-tax/`) answer nobody while only the job's file uses them. The
+  // step that lets a calculation or a posting use them reads their codes above, with their texts.
+  it('leaves out only what no procedure uses', () => {
+    const using = (pattern: RegExp) =>
+      ownFiles().filter((file) => pattern.test(source(join(INVOICING, file))));
+    expect(using(/from '\.\/us-tax\//)).toEqual([FOR_THE_JOB]);
+    expect(using(/from '\.\/tax-transaction\.ts'/)).toEqual([]);
+    const procedures = source(join(SERVER, 'procedures/invoicing.ts'));
+    expect(procedures).not.toMatch(/tax-transaction|us-tax/);
   });
 
   it('leaves the codes of the record store to the record store', () => {

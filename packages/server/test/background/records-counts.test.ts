@@ -6,8 +6,8 @@
 // and an hour later the unchanged counts are written again. The schedule runs every 600 seconds.
 import { commitChange, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { purgeTenant, withConn } from '@erp/db/testing';
-import { jobEvent, registeredSchedules } from '@erp/jobs';
+import { closeConnections, purgeTenant, withConn } from '@erp/db/testing';
+import { configureJobs, jobEvent, registeredSchedules } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import type { RecordTypeDef, SchemaView } from '@erp/records';
 import { insertRawRecord, recordTablesOf, sampleSchema } from '@erp/records/testing';
@@ -20,6 +20,14 @@ import {
 } from '../../src/jobs/records-counts.ts';
 import { seedTenant } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  configureJobs({});
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SAMPLE = sampleSchema().types.find((t) => t.storage === 'json') as RecordTypeDef;
 const OTHER: RecordTypeDef = { ...SAMPLE, id: newId(), key: 'counts_other' };
