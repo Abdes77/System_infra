@@ -7930,8 +7930,13 @@ next section).
 Screens over staff procedures that existed already; no procedure, permission, feature key, migration or
 frozen contract was added.
 
-**Pages of the staff console** (`apps/admin`). Each is a chunk of its own; the server refuses whatever the
-role may not do.
+The sentences of the sections on T11D and T11E (and of "Fleet, alerts and isolation procedures") that call
+the screens of their procedures deferred are from before this track: the screens are the ones below.
+
+**Pages of the staff console** (`apps/admin`). The pages under `/alerts`, `/upgrades/waves`,
+`/upgrades/change-sets` and `/catalogue`, the figures above the customer list and the two tabs of a customer
+are chunks of their own; the customer list and the customer's page around them are in the first load. The
+server refuses whatever the role may not do.
 
 | Address | Screen | Sees | Does |
 | --- | --- | --- | --- |
@@ -7941,7 +7946,7 @@ role may not do.
 | `/tenants/$tenantId?tab=restore&run=` | restore one customer to a past moment | `tenants.read` | `tenants.restore`; the switch: `plans.write` |
 | `/upgrades/waves` | upgrades in waves: list, create | `upgrades.run` | `upgrades.run` |
 | `/upgrades/waves/$rolloutId` | report, control, progress, taking back | `upgrades.run` | `upgrades.run` |
-| `/upgrades/change-sets`, `/upgrades/change-sets/$changeSetId` | change sets | `templates.read` | `templates.write` |
+| `/upgrades/change-sets`, `/upgrades/change-sets/$changeSetId` | change sets | `templates.read` | `templates.write`; the link to new waves: `upgrades.run` |
 | `/catalogue?part=` | the catalogue of businesses | `advertising.read` | `advertising.manage` |
 
 - **Where they are wired.** Routes: `views/care/routes.tsx` (`careRoutes`, one line in `router.tsx`); menu:
@@ -7958,11 +7963,16 @@ role may not do.
 - **Parts of `@erp/blocks-staff`** (props only, no fetching; not registered block types, because a block
   type reads data through hooks and the console has none yet): `@erp/blocks-staff/progress`
   (`PhaseProgress`: what the server reported, no percentage, no estimate), `/parts` (`HealthBadge`,
-  `FigureStrip`), `/chart` (`MetricChart`). The main entry exports none of them, so none comes with the
-  console's first load. `MetricChart` draws like the private `Chart` of `views/tenants/usage.tsx`.
+  `FigureStrip`), `/chart` (`MetricChart`). The main entry exports none of them, so each comes with the
+  page that uses it; only `HealthBadge` is in the console's first load, because the customer list draws it. `MetricChart` draws like the private `Chart` of `views/tenants/usage.tsx`.
 - **Reading again.** Alerts every 60 s; an open upgrade in waves every 5 s; an open restore run every 3 s.
 - **Restore switched off.** `tenantRestore.get`, `list` and `cancel` then answer `feature_off`; the tab says
   so and, for a reader with `audit.read`, shows the last entry of each run from the customer's audit log.
+- **What the restore tab lacks.** `tenantRestore.start` has the inputs `keepDeleted` and `confirmDeleted` and
+  the preview's report the parts `deleted`, `changedRecords`, `links` and `access.roleDefinitionsChanged`,
+  `.orgUnitsChanged`, `.configAccessChanged`; the tab sends and shows none of them. A preview that names
+  deleted records, comments or files cannot be started there (`docs/RUNBOOK.md`, "Restore one tenant to a past
+  moment", says how it is done until then).
 
 **The staff workspace app.** `@erp/client/app` exports `mountClientApp({ root, register?, kind? })`, once
 per page: `register` adds block types to the app's one registry before the first render; `kind: 'workspace'`

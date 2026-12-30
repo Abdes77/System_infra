@@ -4644,8 +4644,8 @@ A block of the staff's own workspace (`apps/workspace`), also offered in the con
 1. A folder `packages/blocks-staff/src/workspace/<name>/` (`definition.ts`, `settings.ts`,
    `Component.tsx`, as `note/`), type `staffws.<name>`, feature `staff` or a new key; one line in
    `registerWorkspaceBlocks` (`src/workspace/index.ts`). Never put code into `apps/workspace/src`.
-2. It imports nothing else of `blocks-staff` (`test/workspace/imports.test.ts` and the rule
-   `workspace-blocks-own-folder` hold the list of what it may import) and reads data only through the hooks
-   of `@erp/blocks`.
+2. It imports nothing else of `blocks-staff` (the rule `workspace-blocks-own-folder`; the list of the
+   shared packages it may import is in `test/workspace/imports.test.ts`) and reads data only through the
+   hooks of `@erp/blocks`.
 3. Texts under the namespace `staffws`, its name under `builder.pages.block`, then `pnpm i18n:test-language`.
 4. A test beside `test/workspace/note.test.tsx`; run `pnpm check:markers` and `pnpm verify`.

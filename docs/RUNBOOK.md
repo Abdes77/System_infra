@@ -2137,12 +2137,25 @@ above, which puts the whole database at an earlier host state; use that one when
 wider than one tenant. Only a staff member with the `owner` role holds the permission
 `tenants.restore`; `support` does not.
 
-**On the screen** (track TUI19): the customer's tab "Restore" (`/tenants/<id>?tab=restore`) does what
-points 1 and 3 to 6 below do by procedure: "Allow restoring for this customer", the moment and reason with
-"Show what would change", the report, the start with the typed subdomain, progress by phase, cancel before
-the swap, past runs and their undo point. It does not offer to switch the feature off while the newest run
-has not ended. The customer's plan tab can still switch it off then: do not. A run in `needs_command` is
-still finished by the command of point 7; the screen shows it.
+**On the screen** (track TUI19): the customer's tab "Restore" (`/tenants/<id>?tab=restore`) has "Allow
+restoring for this customer" (point 1), the moment and reason with "Show what would change" (point 3), a part
+of the report (point 4), the start with the typed subdomain and the two choices about access (point 5),
+progress by phase, cancel before the swap (point 6), past runs and their undo point (point 8). It does not
+offer to switch the feature off while the newest run has not ended. The customer's plan tab can still switch
+it off then: do not. A run in `needs_command` is still finished by the command of point 7; the screen shows it.
+
+**What the screen does not do yet: read the whole report by procedure before every start.**
+
+- It does not show these parts of the report: `deleted`, `changedRecords`, `links`, and of `access` the parts
+  `roleDefinitionsChanged`, `orgUnitsChanged`, `configAccessChanged` and `giveBack`. It can say "The preview
+  found nobody whose access changes" although roles, org units or pages get wider rights back. Read them with
+  `tenantRestore.get` (`{ runId }`) before you tick "I have read who loses or gets access"; the command
+  `status` prints numbers only.
+- It cannot send `keepDeleted` or `confirmDeleted`. When `deleted` names a record, a comment or a file, the
+  start is refused there with "Nothing was saved. Look at the marked fields." and no field is marked
+  (`deleted_review_required`). Start from the same preview with `tenantRestore.start` or the command of
+  point 5; the screen then shows that run like every other.
+- A refused start that says "The change was not saved. Try again." can be `preview_used`: make a new preview.
 
 1. **Switch the feature on for that tenant.** The feature `tenant_restore` is off for every
    tenant and every plan. In the admin app (or `overrides.setFeature` with
