@@ -1009,6 +1009,31 @@ describe('what an answer and a request leave behind', () => {
     expect(await statusOf(warm, own, token)).toBe(200);
   });
 
+  it('a link of a tenant another region serves is answered as an unknown host, before its row is read', async () => {
+    const { token } = await linkOf(w);
+    const app = newApp();
+    expect(await statusOf(app, w, token)).toBe(200);
+    vi.stubEnv('APP_REGION', 'na');
+    const misrouted = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const nobody = { ...w, host: portalHostFor(`nobody-${newId()}`) };
+      for (const own of [app, newApp()]) {
+        const unknown = await seenOf(await sendLink(own, nobody, { token }));
+        expect(unknown).toMatchObject({ status: 404, body: NOT_FOUND.body });
+        for (const path of ['portal.me', 'portal.linkOpen', 'portal.config']) {
+          const { result, sent } = await sentBy(() => sendLink(own, w, { token, path }));
+          expect(await seenOf(result), path).toEqual(unknown);
+          expect(sent.filter((text) => text.includes('portal_links'))).toEqual([]);
+        }
+      }
+      expect(inspect(misrouted.mock.calls)).not.toContain(token);
+    } finally {
+      misrouted.mockRestore();
+      vi.unstubAllEnvs();
+    }
+    expect(await statusOf(app, w, token)).toBe(200);
+  });
+
   it('a busy tenant answers a link 429 TENANT_BUSY, wherever its request had come', async () => {
     const report = vi.fn();
     const app = newApp({ reportError: report });
