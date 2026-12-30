@@ -176,7 +176,7 @@ export interface FundsDeps extends BillingDeps { now?: () => Date; auth?: Client
   /** Tests and the measure: called after Stripe answered (draft, line_*, finalized, paid, voided, credit_restored, credit_note) or after a
    * commit (claimed, stored, opened, void_marked, refund_booked), before the next commit or call. */
   at?: (point: FundsPoint) => void | Promise<void> }
-export type FundsErrorCode = 'feature_off' | 'agreement_missing' | 'below_zero' | 'spend_open' | 'bad_input';
+export type FundsErrorCode = 'feature_off' | 'account_not_open' | 'agreement_missing' | 'below_zero' | 'spend_open' | 'bad_input';
 export class FundsError extends Error { constructor(readonly code: FundsErrorCode) }
 export const FUNDS_FEATURE = 'advertising.funds';
 export function fundsActor(): Actor;                       // system: userId null, staffId null, newId()
@@ -364,7 +364,7 @@ Repeats change nothing.
 `../funds-port.ts` is word for word the block of Q41.523; `registerFundsPort` replaces what was there.
 `startFundsPort(): void` (`port.ts`, exported by `index.ts` and `@erp/server`) registers the port made by `createFundsPort(deps?)`; safe to repeat.
 
-`startFundsPort()` makes no client, reads no variable and never throws (section 0 item 11). `setBudget` in this order: feature (`FundsError('feature_off')`); actor with a user id (`agreement_missing`);
+`startFundsPort()` makes no client, reads no variable and never throws (section 0 item 11). `setBudget` in this order: feature (`FundsError('feature_off')`); an account that is open, that is neither `restricted` nor `shut` (`account_not_open`, since the merge review); actor with a user id (`agreement_missing`);
 safe integer above 0 (`bad_input`); currency listed and equal to the ledger's and to an unfinished charge's (`reason: 'currency'`); fee (`fee_not_set`); customer (`no_customer`). Then
 
 1. **one transaction** under `lockFunding`: read `unpaidCharges` there, work out the amount, `markVoid` every one that is replaced, write the agreement, `wanted_minor`, `renew` true, `refund_after` and

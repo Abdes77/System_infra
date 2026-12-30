@@ -9,6 +9,7 @@ import {
   getTenantDb,
   OUTBOX_SOURCE,
   type OutboxEvent,
+  platformApi,
   type TenantDb,
   type TenantWriteTx,
 } from '@erp/db';
@@ -749,4 +750,34 @@ export function moneyBackAt({ mock }: FundsRig, customer: string) {
     refunds: mine<Stripe.Refund>(mock.state.refunds),
     notes: mine<Stripe.CreditNote>(mock.state.creditNotes),
   };
+}
+
+/** The billing state of a tenant as the platform works it out, by when its payment began to fail. */
+export async function overdueSince({ tenantId }: { tenantId: string }, days: number | null) {
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.tenant_billing (tenant_id, past_due_since)
+       values ($1::uuid, now() - $2::int * interval '1 day')
+       on conflict (tenant_id) do update set past_due_since = excluded.past_due_since`,
+      [tenantId, days],
+    ),
+  );
+  return (await platformApi().billing_state(tenantId)).stage;
+}
+
+/** `deps` that count the questions about the account: the reads of the runtime and of billing. */
+export function countingAccount(deps: FundsDeps) {
+  const real = platformApi();
+  const asked = { runtime: 0, billing: 0 };
+  const platform = Object.assign(Object.create(real) as typeof real, {
+    tenant_runtime: (id: string) => {
+      asked.runtime += 1;
+      return real.tenant_runtime(id);
+    },
+    billing_state: (id: string) => {
+      asked.billing += 1;
+      return real.billing_state(id);
+    },
+  });
+  return { asked, deps: { ...deps, platform } };
 }

@@ -18,7 +18,7 @@ import {
   saveCharge,
   unsettledVoids,
 } from './charges.ts';
-import { changeFunds, type FundsDeps, fundsActor, nowOf } from './deps.ts';
+import { changeFunds, type FundsDeps, fundsActor, isAccountOpen, nowOf } from './deps.ts';
 import { chargeErrorOf, isFailure, nextTry } from './failure.ts';
 import { ensureInvoice, isConfirmationAsked, payInvoice } from './invoice.ts';
 import { syncInvoice } from './sync.ts';
@@ -29,6 +29,13 @@ export interface AttemptResult {
   code: ChargeErrorCode | null;
   /** Where a person can go on: to correct the address, or to pay; null when there is no such page. */
   paymentUrl: string | null;
+}
+
+interface TryOptions {
+  /** A person asks: the plan is not waited for. */
+  asked?: boolean;
+  /** The caller has just asked `isAccountOpen`; else the try asks it. */
+  isOpen?: boolean;
 }
 
 /** A failed try. `cause`: Stripe's own code, for the audit row. */
@@ -65,17 +72,22 @@ async function mayTry(db: Reader, row: ChargeRow, now: Date, asked: boolean): Pr
   return (await unsettledVoids(db)).length === 0;
 }
 
-/** The charge with its lease, or null when it may not be tried. */
+/**
+ * The charge with its lease, or null when it may not be tried. Whether the account is open is asked
+ * outside any lock, and only for a charge that would be tried.
+ */
 async function claimTry(
   db: TenantDb,
   chargeId: string,
   now: Date,
-  asked: boolean,
+  { asked, isOpen }: Required<TryOptions>,
+  deps: FundsDeps,
 ): Promise<ChargeRow | null> {
   // First without the lock, so that a refused call writes no audit row; then again under it.
   if (!(await db.read(async (tx) => mayTry(tx, await chargeOf(tx, chargeId), now, asked)))) {
     return null;
   }
+  if (!isOpen && !(await isAccountOpen(db.tenantId, deps))) return null;
   return changeFunds(db, fundsActor(), {
     action: 'advertising.funds.try_claimed',
     apply: async (tx) => {
@@ -213,7 +225,8 @@ async function answerOf(db: TenantDb, chargeId: string, deps: FundsDeps): Promis
 }
 
 /**
- * Tries to charge once, when the charge may be tried: by the plan, or because a person `asked`.
+ * Tries to charge once, when the charge may be tried: by the plan, or because a person `asked`; never
+ * a workspace that is closed or does not pay its subscription.
  * Else, and also while another try runs, it only answers how the charge stands. A failure is an
  * answer, not an error; an error thrown is a fault of ours, and the lease then runs out by itself.
  */
@@ -221,9 +234,9 @@ export async function attemptCharge(
   db: TenantDb,
   chargeId: string,
   deps: FundsDeps = {},
-  { asked = false }: { asked?: boolean } = {},
+  { asked = false, isOpen = false }: TryOptions = {},
 ): Promise<AttemptResult> {
-  const claimed = await claimTry(db, chargeId, nowOf(deps), asked);
+  const claimed = await claimTry(db, chargeId, nowOf(deps), { asked, isOpen }, deps);
   if (claimed) {
     await deps.at?.('claimed');
     const failure = await pay(db, claimed, deps, asked);

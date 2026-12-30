@@ -24,14 +24,7 @@
  * to do.
  */
 import { platformApi, type TenantDb } from '@erp/db';
-import {
-  accountOpen,
-  defineJob,
-  defineSchedule,
-  type JobContext,
-  type JobResult,
-  jobByName,
-} from '@erp/jobs';
+import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import Stripe from 'stripe';
 import { DAY_MS } from './amounts.ts';
 import { attemptCharge } from './attempt.ts';
@@ -44,6 +37,7 @@ import {
   type FundsDeps,
   fundsActor,
   fundsOn,
+  isAccountOpen,
   nowOf,
   sliceOf,
 } from './deps.ts';
@@ -259,7 +253,8 @@ async function tryDue(run: Run): Promise<void> {
   if (!run.mayCharge) return;
   await run.each(
     unpaid.filter((row) => isDue(row, now)),
-    ({ id }) => attemptCharge(db, id, deps),
+    // `mayCharge` is the answer to what a try would ask.
+    ({ id }) => attemptCharge(db, id, deps, { isOpen: true }),
   );
 }
 
@@ -397,15 +392,6 @@ async function runPhases(
   const run = beginRun(ctx, deps, mayCharge);
   await run.each(phases, (phase) => phase(run));
   return run.end();
-}
-
-/** Whether the tenant pays its subscription now, as the runner asks it (`@erp/jobs`, `account.ts`). */
-async function isAccountOpen(tenantId: string, deps: FundsDeps): Promise<boolean> {
-  const platform = deps.platform ?? platformApi();
-  const runtime = await platform.tenant_runtime(tenantId);
-  if (!runtime) return false;
-  const { stage } = await platform.billing_state(tenantId);
-  return accountOpen({ status: runtime.status, stage });
 }
 
 /** One run for the tenant. One that never used advertising costs one read. */

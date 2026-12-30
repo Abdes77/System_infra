@@ -31,7 +31,7 @@ import {
 } from './charges.ts';
 import { FUNDS_CURRENCIES, floorOf } from './currencies.ts';
 import { fundsCustomer } from './customer.ts';
-import { changeFunds, type FundsDeps, FundsError, fundsOn, nowOf } from './deps.ts';
+import { changeFunds, type FundsDeps, FundsError, nowOf, refuseCharging } from './deps.ts';
 import { isFailure } from './failure.ts';
 import { feeOf, feeOfTenant } from './fee.ts';
 import { invoiceAt, markVoid, settleVoid } from './invoice.ts';
@@ -313,7 +313,7 @@ export async function setBudget(
   { budgetMinor, currency }: BudgetInput,
   deps: FundsDeps = {},
 ): Promise<SetBudgetResult> {
-  if (!(await fundsOn(db.tenantId, deps))) throw new FundsError('feature_off');
+  await refuseCharging(db.tenantId, deps);
   if (!actor.userId || actor.staffId) throw new FundsError('agreement_missing');
   if (!Number.isSafeInteger(budgetMinor) || budgetMinor <= 0) throw new FundsError('bad_input');
   const isUsable =
@@ -352,7 +352,7 @@ export async function setBudget(
   }
   // As it is now: money of a replaced charge may have put a cheaper one in its place.
   const [due] = await db.read((tx) => unpaidCharges(tx));
-  const tried = due && (await attemptCharge(db, due.id, deps, { asked: true }));
+  const tried = due && (await attemptCharge(db, due.id, deps, { asked: true, isOpen: true }));
   return answerOf(
     db,
     budgetMinor,

@@ -22,6 +22,7 @@ import {
   change,
   chargesOf,
   claim,
+  countingAccount,
   crashAt,
   dueCharge,
   eventsOf,
@@ -33,6 +34,7 @@ import {
   invoicesAt,
   ledgerRows,
   messagesOf,
+  overdueSince,
   START,
   SWEDEN,
   setCustomer,
@@ -85,6 +87,57 @@ const failedWith = (chargeId: string, code: ChargeErrorCode) => ({
 const received = (chargeId: string, purpose: ChargePurpose = 'first') => ({
   topic: 'advertising.funds.received',
   payload: { chargeId, purpose },
+});
+
+describe('attempt: a workspace that is not open', () => {
+  it.each([
+    ['restricted', 20],
+    ['shut', 400],
+  ])(
+    '%s: nothing is claimed, made or charged, asked by the plan or a person',
+    async (stage, days) => {
+      const { tenant, id } = await due();
+      const before = await rowOf(tenant, id);
+      expect(await overdueSince(tenant, days)).toBe(stage);
+      const waits = { state: 'draft', code: null, paymentUrl: null };
+      expect(await attempt(tenant, id)).toEqual(waits);
+      expect(await attempt(tenant, id, { asked: true })).toEqual(waits);
+      expect(await rowOf(tenant, id)).toEqual(before);
+      expect(await paymentsOf(tenant)).toEqual([]);
+      // In order again: the same charge is tried.
+      expect(await overdueSince(tenant, null)).toBe('ok');
+      expect(await attempt(tenant, id)).toMatchObject({ state: 'paid' });
+      expect(await paymentsOf(tenant)).toEqual([['paid', 1]]);
+    },
+  );
+
+  it('closed: neither', async () => {
+    const { tenant, id } = await due();
+    await withConn('migrator', 'platform', (c) =>
+      c.query(`update platform.tenants set status = 'closed' where id = $1::uuid`, [
+        tenant.tenantId,
+      ]),
+    );
+    expect(await attempt(tenant, id, { asked: true })).toMatchObject({ state: 'draft' });
+    expect(await paymentsOf(tenant)).toEqual([]);
+  });
+
+  it('asks once for a try, not when the caller has asked, and not when nothing would be tried', async () => {
+    const { tenant, id } = await due();
+    const first = countingAccount(rig.deps());
+    await fund(tenant.db, { renew: false });
+    await attempt(tenant, id, {}, first.deps);
+    expect(first.asked).toEqual({ runtime: 0, billing: 0 });
+    await fund(tenant.db, { renew: true });
+    await attempt(tenant, id, {}, first.deps);
+    expect(first.asked).toEqual({ runtime: 1, billing: 1 });
+
+    const other = await due();
+    const told = countingAccount(rig.deps());
+    await attempt(other.tenant, other.id, { isOpen: true }, told.deps);
+    expect(await rowOf(other.tenant, other.id)).toMatchObject({ state: 'paid' });
+    expect(told.asked).toEqual({ runtime: 0, billing: 0 });
+  });
 });
 
 describe('attempt: paid', () => {

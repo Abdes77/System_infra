@@ -19,6 +19,7 @@ import {
   Crash,
   change,
   chargesOf,
+  countingAccount,
   crashAt,
   dueCharge,
   eventsOf,
@@ -28,6 +29,8 @@ import {
   fund,
   fundingOf,
   fundsRig,
+  invoicesAt,
+  overdueSince,
   payableNow,
   receivedOf,
   START,
@@ -122,6 +125,30 @@ describe('setBudget: refused', () => {
   const NO_CUSTOMER = { ok: false, reason: 'no_customer' };
   const CURRENCY = { ok: false, reason: 'currency' };
   const FEE_NOT_SET = { ok: false, reason: 'fee_not_set' };
+
+  it('a workspace that does not pay its subscription is refused, and nothing changes', async () => {
+    const tenant = await rig.tenant();
+    await set(tenant, B100);
+    const before = [await fundingOf(tenant.db), await statesOf(tenant)];
+    const notOpen = { name: 'FundsError', code: 'account_not_open' };
+    for (const [stage, days] of [
+      ['restricted', 20],
+      ['shut', 400],
+    ] as const) {
+      expect(await overdueSince(tenant, days)).toBe(stage);
+      for (const budget of [B200, B100, B100 / 2]) {
+        await expect(set(tenant, budget)).rejects.toMatchObject(notOpen);
+      }
+    }
+    expect([await fundingOf(tenant.db), await statesOf(tenant)]).toEqual(before);
+    expect(await invoicesAt(rig.stripe, tenant.customer)).toHaveLength(1);
+
+    // In order again; billing is asked once for the whole call, and the fee reads the plan as before.
+    await overdueSince(tenant, null);
+    const { asked, deps } = countingAccount(rig.deps());
+    expect(await set(tenant, B200, deps)).toMatchObject({ ok: true, paid: true });
+    expect(asked).toEqual({ runtime: 2, billing: 1 });
+  });
 
   it('each reason in its order, each before the ones after it, and nothing is written', async () => {
     const tenant = await rig.tenant({ feeBp: null });

@@ -10,9 +10,11 @@ import {
   type OutboxEvent,
   platformApi,
   type TenantDb,
+  type TenantRuntime,
   type TenantWriteTx,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { accountOpen } from '@erp/jobs';
 import type { ClientAuth } from '../../auth/index.ts';
 import type { BillingDeps } from '../../billing/types.ts';
 
@@ -95,6 +97,8 @@ export async function inLanes<T>(
 
 export type FundsErrorCode =
   | 'feature_off'
+  /** The workspace does not pay its subscription (`restricted`, `shut`), so nothing is charged. */
+  | 'account_not_open'
   | 'agreement_missing'
   | 'below_zero'
   | 'spend_open'
@@ -122,8 +126,36 @@ export async function fundsOn(
   tenantId: string,
   deps: Pick<FundsDeps, 'platform'> = {},
 ): Promise<boolean> {
+  return holdsKey(await (deps.platform ?? platformApi()).tenant_runtime(tenantId));
+}
+
+const holdsKey = (runtime: TenantRuntime | null): runtime is TenantRuntime =>
+  runtime?.status === 'active' && runtime.features.includes(FUNDS_FEATURE);
+
+/** Throws unless the tenant has the key and its account may be charged. */
+export async function refuseCharging(
+  tenantId: string,
+  deps: Pick<FundsDeps, 'platform'> = {},
+): Promise<void> {
   const runtime = await (deps.platform ?? platformApi()).tenant_runtime(tenantId);
-  return runtime?.status === 'active' && runtime.features.includes(FUNDS_FEATURE);
+  if (!holdsKey(runtime)) throw new FundsError('feature_off');
+  if (!(await isAccountOpen(tenantId, deps, runtime))) throw new FundsError('account_not_open');
+}
+
+/**
+ * Whether the account may be charged now: it is active and pays its subscription, as the runner of
+ * the jobs asks it (`accountOpen`). Whoever has read `runtime` already passes it.
+ */
+export async function isAccountOpen(
+  tenantId: string,
+  deps: Pick<FundsDeps, 'platform'> = {},
+  runtime?: TenantRuntime,
+): Promise<boolean> {
+  const platform = deps.platform ?? platformApi();
+  const known = runtime ?? (await platform.tenant_runtime(tenantId));
+  if (known?.status !== 'active') return false;
+  const { stage } = await platform.billing_state(tenantId);
+  return accountOpen({ status: known.status, stage });
 }
 
 /**
