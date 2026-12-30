@@ -421,10 +421,14 @@ describe('the workspace picker', () => {
     fake.session = 'full';
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
     const app = await open('/');
-    const button = [...app.host.querySelectorAll('button')].find((b) =>
-      b.textContent?.includes('Globex'),
-    );
-    await act(async () => button?.click());
+    const found = () =>
+      [...app.host.querySelectorAll('button')].find((b) => b.textContent?.includes('Globex'));
+    // The picker is a chunk of its own: on a busy machine it comes later than `settle` waits.
+    const until = Date.now() + 3000;
+    while (!found() && Date.now() < until) await settle(1);
+    const button = found();
+    if (!button) throw new Error(`no workspace in: ${app.host.textContent}`);
+    await act(async () => button.click());
     await settle();
     return { app, assign };
   }

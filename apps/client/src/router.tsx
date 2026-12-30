@@ -163,6 +163,7 @@ const TenantPicker = pageChunk(
   () => import('./views/picker'),
   (m) => m.TenantPicker,
 );
+const PickerPending = chunkPending('common', 'loading');
 
 const indexRoute = createRoute({
   getParentRoute: () => authRoute,
@@ -180,6 +181,8 @@ const indexRoute = createRoute({
     }
     return isAppHost() ? TenantPicker.load() : undefined;
   },
+  // While the picker's chunk loads; a workspace's `/` shows nothing (QDSN.8).
+  pendingComponent: () => (isAppHost() ? <PickerPending /> : null),
   component: () => (isAppHost() ? <TenantPicker /> : <Home />),
 });
 
@@ -336,6 +339,7 @@ const AcceptInvitationPage = pageChunk(
   () => import('./views/settings/accept-invitation'),
   (m) => m.AcceptInvitationPage,
 );
+const AcceptInvitationPending = chunkPending('shell', 'members.accept.working');
 
 const acceptInvitationRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -344,6 +348,7 @@ const acceptInvitationRoute = createRoute({
     id: typeof search.id === 'string' ? search.id : '',
   }),
   loader: () => (isAppHost() ? undefined : AcceptInvitationPage.load()),
+  pendingComponent: AcceptInvitationPending,
   component: function AcceptInvitation() {
     const { id } = acceptInvitationRoute.useSearch();
     return isAppHost() ? <NotFound /> : <AcceptInvitationPage invitationId={id} />;

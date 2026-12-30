@@ -118,3 +118,9 @@ The reviewer runs the tests of this step and tries to break them (takes the guar
 3. Does the procedure read a missing or empty member as something? Then the form never leaves it out by accident.
 
 **State kept on the client (order 387).** What a screen keeps in the browser is never served to another staff member in the same browser: nothing in localStorage, and a typed note goes with the question.
+
+## Since this brief was written (chain A, 30 December 2026, 07:20 UTC)
+
+TUI08 (e7da8fba17) and main b7b7de539b are merged; the join and its review: `autobuild/reports/TUI19merge-e7da8fba.md` and `.review.md`. Every change of our staff pages now asks before each request whether the same person is still signed in (`useSameStaff`, commit 025772ce6a, with tests red without it): closing an alert with a note does so too. Vitest uses all but one CPU since today: never two test runs, or a test run and a build, at the same time; typecheck, lint and check may run side by side.
+
+**The reviewer of this step also reads, as the independent review they still lack** (written by a reviewer and by a small repair): commit 025772ce6a, and the commit after it that gave the client's invitation and picker pages a view while they load (`autobuild/reports/TUI19merge-chunks.md`): does the check stand before every request that changes something on alerts, waves, change sets, restore and catalogue, and is a person who is still signed in never stopped by it.
