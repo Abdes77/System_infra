@@ -16952,6 +16952,8 @@ The corrections of the payment events after their required review (R14c), decide
 - TIMPCS06: whether a transform fits a field type is asked of `planIssues` with a plan of one field: the table `FILLS` is not exported, `packages/intake` is not this track's, and a second table could differ from it.
 - TIMPCS06: which options a round added is told by the version of the configuration that was published when the items were last written: the row does not say which ids were new. An object with an item's own id counts as made also when a later proposal found it by name. `made` holds the look as the theme holds it (cleaned and cut), so that both can be compared.
 - TIMPCS06: a repeat of `settle` is answered before the project's state and runs are looked at, as it writes nothing; of two at once the second answers the version the first made. Else the order is that of `save`: `project_closed`, `project_removing`, `run_active`, `version`.
+- TIMPCS06 review: the wishes are stored with the target of a reference that is proposed as a text; the note `became_text` of its item says it is one. Stored without it, the field stayed a text also after the person had the record type made anew, and the next proposal wanted a reference with the id of the published text (`id_taken`).
+- TIMPCS06 review: an item that is to make a field, but whose id is a published field of another type (the plan was changed between publishing and settling), gets a fresh id in the next proposal. The published field stays; it is not taken away or changed.
 
 ## Final build, track T15D
 

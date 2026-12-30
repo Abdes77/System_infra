@@ -256,7 +256,7 @@ async function proposalOf(
     language: await languageFor(t),
     ...(was && { before: was.wishes, kept: keptOf(was.items, new Set(was.chosen)) }),
   });
-  const { items, wishes: matched } = matchedFor(t, {
+  const items = matchedFor(t, {
     plan,
     wishes,
     items: was ? withoutLostOptions(was.items, seen) : [],
@@ -266,7 +266,7 @@ async function proposalOf(
   });
   const chosen = was ? stillChosen(was, items) : new Set<string>();
   return {
-    wishes: matched,
+    wishes,
     items: await firstWhereEmpty(t, seen, items, chosen),
     chosen: [...chosen],
     counts: { more, passedOver },
@@ -513,9 +513,33 @@ function withoutUnreadable(t: TenantContext, { wishes, items }: Matched): Wishes
 }
 
 /**
+ * The items without the id of a field that is published and is not what the item makes now: the plan was
+ * changed, or the target of a reference, after the field was published. A field keeps its type, so with
+ * this id nothing could be published any more (`id_taken`). The same items when there are none.
+ */
+function withFreshIds(items: SetupItem[], wishes: Wishes, seen: LiveObject[]): SetupItem[] {
+  const live = new Set(seen.map(({ id }) => id));
+  const isLive = ({ kind, choice, objectId }: SetupItem) =>
+    kind === 'field' && choice === 'create' && live.has(objectId);
+  if (!items.some(isLive)) return items;
+  const { problems } = setupOps(items, wishes, seen);
+  const taken = new Set(problems.flatMap(({ key, code }) => (code === 'id_taken' ? [key] : [])));
+  if (!items.some((item) => isLive(item) && taken.has(item.key))) return items;
+  return items.map((item) => {
+    if (!isLive(item) || !taken.has(item.key)) return item;
+    const { optionIds: _, ...rest } = item;
+    return { ...rest, objectId: newId() };
+  });
+}
+
+/**
  * The items for the wishes, such that the plan can be settled with them. The matching does not know what
  * else a table fills: an item whose field another column of its table fills too (`takenIn`) gets a field of
- * its own, and then all is matched again. It ends, for each time one more item has its own.
+ * its own, and then all is matched again. It ends, for each time one more item has its own or a fresh id,
+ * or a wish has no target any more.
+ *
+ * The wishes to be stored are those that were given: that a reference is a text is a note of its item, so
+ * it is one again once the person has its target made, or uses one they may read.
  */
 function matchedFor(
   t: TenantContext,
@@ -527,7 +551,7 @@ function matchedFor(
     seen: LiveObject[];
     hints: TemplateHints;
   },
-): Matched {
+): SetupItem[] {
   const { plan, chosen, choices = [], seen, hints } = input;
   const had = new Map(input.items.map((item) => [item.key, item]));
   const given = new Set(choices.map(({ key }) => key));
@@ -541,7 +565,14 @@ function matchedFor(
       ({ key, kind, choice }) =>
         kind === 'field' && choice === 'map' && !given.has(key) && isTaken(key),
     );
-    if (readable === wishes && taken.length === 0) return { items, wishes };
+    if (readable === wishes && taken.length === 0) {
+      // Only now: before, a text may still be taken for the reference it cannot be.
+      const fresh = withFreshIds(items, wishes, seen);
+      if (fresh === items) return items;
+      items = fresh;
+      for (const item of fresh) had.set(item.key, item);
+      continue;
+    }
     wishes = readable;
     for (const { key } of taken) own.add(key);
     items = items.map((item) => {
@@ -627,10 +658,10 @@ async function savedOf(
       ? { wishes: was.wishes, more: 0 }
       : withLook(was.wishes, look, keptOf(items, chosen));
   if (fit === null) return refuse('look', 'too_many');
-  const { more } = fit;
-  const { items: revised, wishes } = matchedFor(t, {
+  const { wishes, more } = fit;
+  const revised = matchedFor(t, {
     plan,
-    wishes: fit.wishes,
+    wishes,
     items,
     chosen,
     choices,

@@ -150,6 +150,7 @@ async function proposedFor(projectId: string, at = ws, who: Person = at.people.o
     projectId,
     at,
     items: () => view.items,
+    problems: () => view.problems,
     revision: () => view.revision,
     save: async (input: object) => {
       const given = { projectId, expectedRevision: view.revision, choices: [], ...input };
@@ -429,6 +430,67 @@ describe('the plan', () => {
     expect(p.items()).toMatchObject([{ choice: 'create', detail: 'text' }]);
     await p.publish();
     expect(placeOf(await p.settle(), 0, 1).transform).toEqual({ kind: 'text' });
+  });
+
+  it('settle: such a reference is one again once the person has its record type made, also after another proposal', async () => {
+    const p = await proposed(
+      planOf(
+        { ...table('safes', { newType: { key: 'x_safe', label: 'Vault' } }), sourceId: 'Id' },
+        table(
+          'sites',
+          SITE,
+          fills('Safe', newField('x_in_safe', 'In safe', 'reference'), {
+            kind: 'reference',
+            object: 'safes',
+            by: 'sourceId',
+          }),
+        ),
+      ),
+    );
+    const type = () => itemOf(p.items(), 'type:x_safe');
+    // The matching finds the vaults, of which the owner may read none.
+    expect(type()).toMatchObject({ choice: 'map', mapTo: ID.vault });
+    expect(itemOf(p.items(), 'x_in_safe')).toMatchObject({ detail: 'text' });
+    await p.save({ choices: [{ key: type().key, choice: 'create', label: 'Safe' }] });
+    expect(itemOf(p.items(), 'x_in_safe')).toMatchObject({ detail: 'reference' });
+    await p.publish();
+    const again = await proposedFor(p.projectId);
+    expect(again.problems()).toEqual([]);
+    const settled = await again.settle();
+    expect(placeOf(settled, 0, 1).transform).toMatchObject({ kind: 'reference', object: 'safes' });
+    expect(needsOf(settled)).toEqual(NOTHING);
+  });
+
+  it('settle: a field published for a column that is of another type since is made anew, not stuck', async () => {
+    const planned = (type: 'text' | 'number') =>
+      sites(
+        fills(
+          'Size',
+          { newField: { key: 'x_size', type, label: 'Size' } },
+          type === 'text' ? undefined : { kind: 'number', decimal: '.' },
+        ),
+      );
+    const p = await proposed(planned('text'));
+    await p.publish();
+    const old = itemOf(p.items(), 'x_size').objectId;
+    await sql(
+      { tenantId: ws.home.tenantId },
+      'update tenant.intake_projects set plan = $3::jsonb where tenant_id = $1::uuid and id = $2::uuid',
+      [p.projectId, JSON.stringify(planned('number'))],
+    );
+    const again = await proposedFor(p.projectId);
+    expect(again.problems()).toEqual([]);
+    const { objectId } = itemOf(again.items(), 'x_size');
+    expect(objectId).not.toBe(old);
+    // Its id stays from now on.
+    expect(itemOf((await proposedFor(p.projectId)).items(), 'x_size').objectId).toBe(objectId);
+    const last = await proposedFor(p.projectId);
+    await last.publish();
+    const settled = await last.settle();
+    expect(placeOf(settled)).toMatchObject({
+      to: { fieldKey: (await publishedObject(objectId)).key },
+      transform: { kind: 'number' },
+    });
   });
 });
 
