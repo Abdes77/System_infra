@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:20:39Z",
   "runner": "016VpDmnq3mEQTFeFkgjKumt",
   "lean": true,
@@ -233,5 +233,6 @@
   ],
   "watchdog": "trig_011mHxC8xa3AKKFRzUtytaQ4",
   "runner_started_at": "2026-12-23T21:20:42Z",
-  "taken_over_at": "2026-12-30T11:21:38Z"
+  "taken_over_at": "2026-12-30T11:21:38Z",
+  "reason": "a repair step comes before S15b"
 }
