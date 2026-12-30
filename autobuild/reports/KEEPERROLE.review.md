@@ -51,3 +51,31 @@ One gap of the order's aim is left (M1); it is no regression and need not block.
 
 Commands: `pnpm exec vitest run packages/db/test/regions/role-safety.test.ts` (HEAD, and with the
 previous source substituted by a scratch config outside the tree).
+
+## Second look: af101f1e2c (`lookAll`, two seconds for the rest, AbortSignal)
+
+Verdict: approve. M1 and L1 are repaired; nothing found that tells an unsafe role as "safe", and
+no healthy start is turned into a refusal (the two seconds start only after an unsafe role or an
+error of a named database; all healthy, however slow, waits as before; a registry database that
+fails is logged and starts no clock). Nothing changed by this review.
+
+- L3, low, `packages/db/src/role-safety.ts:112-114` with `packages/server/src/health/facts.ts:99`:
+  the registry look-up before `lookAll` has no short limit (`listDatabases`, the driver's 30 s).
+  A platform database that hangs while the list is not cached (60 s), in a regional deployment or
+  with a named id other than `main`, keeps the role check from starting within the caller's 5 s:
+  readiness says `unavailable`, not `role-unsafe`. As before the commit.
+- L4, low, `packages/db/src/role-safety.ts:35,52`: an unsafe role that answers more than two
+  seconds after another named database failed is dropped and the error is told
+  (`database-unavailable`, not cached, asked again); one that answers between 2.5 s and 5 s beside a
+  hanging one passes the readiness limit (answer + 2 s + 0.5 s). Softer, never "safe".
+- L5, low, `packages/db/src/role-check.ts:65` with `packages/server/src/routes/health.ts:90-93`:
+  a dropped connection that was still opening stays with the driver for 30 s. `database-unavailable`
+  is not cached, so `/api/health` calls one after another leave up to about 12 such sockets per
+  hanging database and process (30 s / 2.5 s), where the shared 30 s check left one. Bounded.
+- Nit, `packages/db/src/role-safety.ts:123-124`: a registry look whose `databaseUrl` answers after
+  the abort still opens a connection (an aborted signal fires no event); it ends by its own 3 s.
+- Holds: `failed` is chosen before the abort, so no abort error is told; a late answer inside the
+  last half second still counts; `all` and every look catch, so no rejection is left unhandled;
+  both timers are cleared and `hurry` sets none after the race; the listener is removed.
+- Tests: 25 of 25 on HEAD; on 2d9b4ac9f7's `role-safety.ts` (substituted outside the tree) the five
+  new cases fail by time-out, so they are red on the version read before.
