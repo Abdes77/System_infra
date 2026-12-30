@@ -278,7 +278,7 @@ function toldOf(node: BlockNode): BlockNode | undefined {
   const page = config.pages[0];
   if (!page) throw new Error('no page');
   return linkConfig(config, PAGE, {
-    ...{ stored: page.root, features: ON },
+    ...{ stored: page, features: ON },
     ...{ conditional: new Set<string>(), namesMember: () => false },
   })?.pages[0]?.root.children?.[1];
 }

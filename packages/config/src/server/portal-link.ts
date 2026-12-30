@@ -510,7 +510,7 @@ function toldOn(
     const stored = effectiveOf(live).objects.find((o) => o.id === pageId);
     if (stored?.kind !== 'page') return null;
     const made = linkConfig(config, pageId, {
-      stored: stored.body.root,
+      stored: stored.body,
       // What `portal.me` tells a browser of the portal, which judges the tabs of a session by it.
       features: portalFeaturesOf(features),
       conditional: new Set(

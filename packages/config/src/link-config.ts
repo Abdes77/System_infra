@@ -426,7 +426,15 @@ interface Ground {
   features: Features;
   /** The fields that have a show-when condition the link is not told, by id. */
   unconditional: ReadonlySet<string>;
+  /** The tabs blocks that were stored with one tab id twice, by id (`twiceIn`). */
+  twice: ReadonlySet<string>;
 }
+
+/** Whether a tabs block has one tab id twice. */
+const hasTwice = (node: BlockNode): boolean => {
+  const ids = node.type === 'tabs' ? valuesAt(node.settings, 'tabs[].id').map(String) : [];
+  return new Set(ids).size !== ids.length;
+};
 
 /** A node with everything under it by the lists; null for a block a link is not shown. */
 function listedNode(stored: BlockNode, ground: Ground): BlockNode | null {
@@ -439,9 +447,9 @@ function listedNode(stored: BlockNode, ground: Ground): BlockNode | null {
   // A form for a new record. One without `mode` edits, and through a link only shows, its record.
   const { mode } = node.settings;
   if (node.type === 'form' && mode !== undefined && mode !== 'edit') return null;
-  // Of two tabs with one id it cannot be told whose the slot is, nor so which feature it needs.
-  const ids = node.type === 'tabs' ? valuesAt(node.settings, 'tabs[].id').map(String) : [];
-  if (new Set(ids).size !== ids.length) return null;
+  // Of two tabs with one id it cannot be told whose the slot is, nor so which feature it needs. Also
+  // when the portal resolution took one of the two out, with the feature it named.
+  if (hasTwice(node) || ground.twice.has(node.id)) return null;
   const listed = part(node, LINK_NODE);
   const told = settingsUnder(node.settings, '', block.settings, ground.features);
   if (listed === UNKNOWN || told === UNKNOWN || told === OFF) return null;
@@ -573,9 +581,10 @@ function pageWithout(page: ResolvedPage, hidden: Hidden): ResolvedPage | null {
 /**
  * The variables of `page` that have a first value and `now` tells without it, as conditions name them.
  * Such a variable reads as empty, and `ne` and `not` hold for an empty value (records.md §4.5): a
- * filter by it would let through what its author kept out.
+ * filter by it would let through what its author kept out. `page` is the page as its author wrote it:
+ * the portal resolution takes a variable out whole whose first value names a hidden field (`pageHead`).
  */
-const unsetIn = (now: ResolvedPage, page: ResolvedPage): string[] => {
+const unsetIn = (now: ResolvedPage, page: Pick<ResolvedPage, 'vars'>): string[] => {
   const set = new Set(now.vars.flatMap((v) => (v.initial === undefined ? [] : [v.name])));
   return page.vars.flatMap((v) =>
     v.initial === undefined || set.has(v.name) ? [] : [`vars.${v.name}`],
@@ -583,13 +592,13 @@ const unsetIn = (now: ResolvedPage, page: ResolvedPage): string[] => {
 };
 
 /**
- * The link's page, or null when nothing of it is left to show: it goes whole, or `stored`, its root as
- * the author wrote it, has blocks under it and none is left. `known`: the ids of the record types
- * the configuration holds, their fields and options.
+ * The link's page, or null when nothing of it is left to show: it goes whole, or the root of `stored`,
+ * the page as its author wrote it, has blocks under it and none is left. `known`: the ids of the
+ * record types the configuration holds, their fields and options.
  */
 function linkPage(
   page: ResolvedPage,
-  stored: BlockNode,
+  stored: StoredPage,
   known: ReadonlySet<string>,
   ground: Ground,
 ): ResolvedPage | null {
@@ -606,7 +615,7 @@ function linkPage(
   while (now !== null) {
     const held = heldBy(now, known);
     const foreign = [...idsIn(now)].filter((id) => !held.has(id));
-    const unset = unsetIn(now, page);
+    const unset = unsetIn(now, stored);
     const hidden = { ids: new Set([...MEMBER_NAMES, ...foreign, ...unset]), keys: MEMBER_WORDS };
     const next = pageWithout(now, hidden);
     // A block that went is no longer held, so what names it goes in the next round; so does what reads
@@ -614,11 +623,11 @@ function linkPage(
     const same =
       next !== null &&
       blocksOf(next.root).length === blocksOf(now.root).length &&
-      unsetIn(next, page).length === unset.length;
+      unsetIn(next, stored).length === unset.length;
     now = next;
     if (same) break;
   }
-  if (now === null || (under(stored).length > 0 && under(now.root).length === 0)) return null;
+  if (now === null || (under(stored.root).length > 0 && under(now.root).length === 0)) return null;
   return now;
 }
 
@@ -646,10 +655,17 @@ function withConditions(
   }));
 }
 
+/** What of a page as its author wrote it a link's page is judged by: its root and its variables. */
+export type StoredPage = Pick<ResolvedPage, 'root' | 'vars'>;
+
+/** The ids of the tabs blocks of a page that have one tab id twice as their author wrote them. */
+const twiceIn = (stored: StoredPage): Set<string> =>
+  new Set(blocksOf(stored.root).flatMap((node) => (hasTwice(node) ? [node.id] : [])));
+
 /** What `linkConfig` asks besides the configuration. */
 export interface LinkGround {
-  /** The root of the page as its author wrote it. */
-  stored: BlockNode;
+  /** The page as its author wrote it, before the portal resolution took anything out of it. */
+  stored: StoredPage;
   /** The feature keys that are on and that a portal is told of (`portalFeaturesOf`). */
   features: readonly string[];
   /** The fields that have a show-when condition as published, by id. */
@@ -684,7 +700,7 @@ export function linkConfig(
   for (const { fields } of recordTypes) {
     for (const { id, showWhen } of fields) if (showWhen !== undefined) unconditional.delete(id);
   }
-  const ground = { features: new Set(features), unconditional };
+  const ground = { features: new Set(features), unconditional, twice: twiceIn(stored) };
   const page = linkPage(from, stored, known, ground);
   if (page === null) return null;
   const told: ToldConfig = {

@@ -9153,6 +9153,9 @@ part takes along what holds it, since it may be what narrows it); three tests fa
 `convertMoney`, `showDelete`, `copyFrom`, `defaults`, `createLabel`. A block that names a saved view (`viewId`) is
 no block of a link. A tab with a `feature` is there only while the feature is on for the tenant and is one a
 portal is told of (`portalFeaturesOf`: `core`, `portal*`), as in a session of the portal.
+What reads a page variable, and tabs with one id twice, are judged by the page as its author stored it
+(`LinkGround.stored`): the portal resolution takes a variable or a tab out whole when it names a field the link
+is not shown, and the resolved page alone no longer tells that a first value or a feature went with it.
 
 **What ends a link.** For good: its end (1 hour to `portal.linkMaxDays` days after it was made), `revoke`, and
 the removal of its creator from the workspace (`revokeLinksOf`, `auth/left-roles.ts`; a change of roles only

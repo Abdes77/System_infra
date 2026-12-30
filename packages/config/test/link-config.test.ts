@@ -68,13 +68,14 @@ const told = {
   },
 };
 
-const ask = (config: unknown, features: readonly string[] = ['core']) => {
+/** What a link is told of `config`; `written`: its page as stored, where the resolution took of it. */
+const ask = (config: unknown, written?: unknown) => {
   const given = config as ResolvedConfig;
-  const root = given.pages[0]?.root;
-  if (!root) throw new Error('no page');
+  const stored = ((written ?? config) as ResolvedConfig).pages[0];
+  if (!stored) throw new Error('no page');
   const conditional = new Set([TITLE as string]);
   const namesMember = (_field: unknown, formula: string) => formula.includes('owner');
-  return linkConfig(given, PAGE, { stored: root, features, conditional, namesMember });
+  return linkConfig(given, PAGE, { stored, features: ['core'], conditional, namesMember });
 };
 /** `told` with an unknown member in the object at `path`, which must be there. */
 function grownAt(path: string): unknown {
@@ -190,5 +191,38 @@ describe('the lists of a public link', () => {
       { name: 'picked', type: 'id' },
       { name: 'open', type: 'text', initial: 'x' },
     ]);
+  });
+
+  it('what reads a variable goes when the portal resolution took the variable out', () => {
+    // A first value that names a hidden field takes its variable out of the resolved page
+    // (`pageHead`); the block that reads it stays there, and would read it as empty.
+    const empty = (name: string) => ({ v: 1, root: { op: 'empty', arg: { var: `vars.${name}` } } });
+    const reads = (n: number, name: string) => say(id(n), name, { visibleWhen: empty(name) });
+    const [gone, bare, kept] = [
+      { name: 'gone', type: 'text', initial: id(98) },
+      { name: 'bare', type: 'text' },
+      { name: 'kept', type: 'text', initial: 'x' },
+    ];
+    const blocks = [reads(10, 'gone'), reads(11, 'bare'), reads(12, 'kept')];
+    const resolved = paged(blocks, [bare, kept]);
+    // The premise: of a page stored with these variables alone, every block stays.
+    expect(ask(resolved)?.pages[0]?.root.children).toStrictEqual(blocks);
+    const shown = ask(resolved, paged(blocks, [gone, bare, kept]))?.pages[0];
+    expect(shown?.root.children).toStrictEqual(blocks.slice(1));
+    expect(shown?.vars).toStrictEqual([bare, kept]);
+  });
+
+  it('tabs stored with one id twice go, also when the portal resolution took one of the two out', () => {
+    // The tab that went named a feature; the one that is left would show the blocks of both.
+    const tab = (label: string, more = {}) => ({ id: 'two', label: en(label), ...more });
+    const tabs = (...list: unknown[]) => ({
+      ...{ id: id(40), type: 'tabs', v: 1, settings: { variable: 'tab', tabs: list } },
+      slots: { two: [say(id(41), 'Of a feature that is off')] },
+    });
+    const resolved = paged([tabs(tab('Open')), say(LAST, 'Last')], page?.vars);
+    // The premise: stored with that one tab, the block stays with its slot.
+    expect(ask(resolved)).toStrictEqual(resolved);
+    const written = paged([tabs(tab('Gated', { feature: 'x.off' }), tab('Open'))], page?.vars);
+    expect(ask(resolved, written)).toStrictEqual(paged([say(LAST, 'Last')], page?.vars));
   });
 });
