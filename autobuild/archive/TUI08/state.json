@@ -1,268 +1,189 @@
 {
   "version": 1,
   "status": "running",
-  "started_at": "2026-12-24T23:52:01Z",
-  "runner": "016VpDmp58cV4L5Xu48h17sJ",
+  "started_at": "2026-12-23T20:58:07Z",
+  "runner": "01Mqro97SAawujznrhY568RP",
   "lean": true,
   "current": {
-    "id": "TAS1S08",
-    "phase": "build",
+    "id": "TUI08S06",
+    "phase": "review",
     "attempt": 1,
-    "base": "faa63c45ec8f78c070f7b2245a51d04588712bfb",
-    "issued": true,
-    "issued_at": "2026-12-30T07:21:47Z"
+    "base": "62981ca38e6fb825fe3d7b3fd6ddeefdd18ca9e6",
+    "issued": false,
+    "issued_at": "2026-12-24T11:15:15Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
-    "TAS1S01": {
+    "TUI08S01": {
       "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-25T01:16:09Z",
+      "attempts": 2,
+      "done_at": "2026-12-24T00:25:46Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TAS1S02a": {
+    "TUI08S02": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2026-12-25T02:05:42Z",
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/plans packages/server-admin/test/trials packages/server-admin/test/overrides packages/server-admin/test/settings-presets packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-roles packages/api-contract-admin"
+      ],
+      "done_at": "2026-12-24T02:25:46Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TAS1S02b": {
+    "TUI08S03": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2026-12-25T04:09:07Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TAS1S02c": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-25T05:25:11Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TAS1S02d": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-25T08:24:55Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TAS1S02e": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-25T10:18:52Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TAS1S03a": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-25T12:12:33Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TAS1S06a": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-25T13:35:01Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TAS1S03b": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-25T14:57:25Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TAS1S03c": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-25T16:29:27Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TAS1S11a": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-25T17:29:22Z",
+      "done_at": "2026-12-24T03:46:57Z",
       "model": "sonnet",
       "effort": "medium",
       "review": "applied"
     },
-    "TAS1S09a": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-25T18:29:06Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TAS1S12a": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-25T19:29:23Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TAS1S04": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-25T21:06:50Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TAS1S04c": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-29T18:04:22Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TAS1S04b": {
+    "TUI08S04": {
       "status": "done",
       "attempts": 1,
       "flaky_checks": [
-        "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-stop.test.ts packages/server/test/assistant/turns.test.ts packages/server/test/assistant/turn-procedures.test.ts packages/server/test/assistant-files packages/server/test/limits; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-stop.test.ts packages/server/test/assistant/turns.test.ts packages/server/test/assistant/turn-procedures.test.ts packages/server/test/assistant-files packages/server/test/limits"
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/TUI08S04-browser.json; PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI08S04-browser.json pnpm test:e2e e2e/admin/plans-billing.spec.ts --reporter=list,json && node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/TUI08S04-browser.json','utf8'));let ms=0,n=0;const w=s=>{for(const p of s.specs||[])for(const t of p.tests)for(const r of t.results){ms+=r.duration;n++}for(const x of s.suites||[])w(x)};j.suites.forEach(w);const s=Math.ceil(ms/1000);console.log('Browser time added: '+s+' s (at most 12)');if(!n||s>12)process.exit(1)\""
       ],
-      "done_at": "2026-12-30T02:06:26Z",
+      "done_at": "2026-12-24T04:45:00Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TAS1S03d": {
-      "status": "done",
-      "attempts": 2,
-      "done_at": "2026-12-30T02:56:12Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TAS1S05": {
+    "TUI08S05": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2026-12-30T04:59:13Z",
-      "model": "opus",
-      "effort": "high",
+      "done_at": "2026-12-24T10:57:53Z",
+      "model": "sonnet",
+      "effort": "medium",
       "review": "applied"
     },
-    "TAS1S06b": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-30T05:21:41Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TAS1S06c": {
-      "status": "done",
-      "attempts": 2,
-      "done_at": "2026-12-30T07:13:03Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TAS1S07": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-30T07:21:44Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TAS1S08": {
+    "TUI08S06": {
       "status": "todo",
       "attempts": 1
     },
-    "TAS1S09b": {
+    "TUI08S07a": {
       "status": "todo",
       "attempts": 0
     },
-    "TAS1S10a": {
+    "TUI08S07b": {
       "status": "todo",
       "attempts": 0
     },
-    "TAS1S10b": {
+    "TUI08S08": {
       "status": "todo",
       "attempts": 0
     },
-    "TAS1S11b": {
+    "TUI08S09": {
       "status": "todo",
       "attempts": 0
     },
-    "TAS1S12b": {
+    "TUI08S10": {
       "status": "todo",
       "attempts": 0
     },
-    "TAS1S13": {
+    "TUI08S11": {
       "status": "todo",
       "attempts": 0
     },
-    "TAS1S14": {
+    "TUI08S12": {
       "status": "todo",
       "attempts": 0
     },
-    "TAS1S15": {
+    "TUI08S13": {
       "status": "todo",
       "attempts": 0
     },
-    "TAS1S01b": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-25T03:20:14Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
+    "TUI08S14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S16": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S16b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S16c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S17": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S18": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S12a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S12b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S12c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S12d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S13a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S13b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S13c": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
-    "TAS1S01",
-    "TAS1S02a",
-    "TAS1S01b",
-    "TAS1S02b",
-    "TAS1S02c",
-    "TAS1S02d",
-    "TAS1S02e",
-    "TAS1S03a",
-    "TAS1S06a",
-    "TAS1S03b",
-    "TAS1S03c",
-    "TAS1S11a",
-    "TAS1S09a",
-    "TAS1S12a",
-    "TAS1S04",
-    "TAS1S04c",
-    "TAS1S04b",
-    "TAS1S03d",
-    "TAS1S05",
-    "TAS1S06b",
-    "TAS1S06c",
-    "TAS1S07",
-    "TAS1S08",
-    "TAS1S09b",
-    "TAS1S10a",
-    "TAS1S10b",
-    "TAS1S11b",
-    "TAS1S12b",
-    "TAS1S13",
-    "TAS1S14",
-    "TAS1S15"
+    "TUI08S01",
+    "TUI08S02",
+    "TUI08S03",
+    "TUI08S04",
+    "TUI08S05",
+    "TUI08S06",
+    "TUI08S07a",
+    "TUI08S07b",
+    "TUI08S08",
+    "TUI08S09",
+    "TUI08S10",
+    "TUI08S11",
+    "TUI08S12a",
+    "TUI08S12c",
+    "TUI08S12d",
+    "TUI08S12",
+    "TUI08S14",
+    "TUI08S12b",
+    "TUI08S13a",
+    "TUI08S13b",
+    "TUI08S13c",
+    "TUI08S13",
+    "TUI08S15",
+    "TUI08S16",
+    "TUI08S16b",
+    "TUI08S16c",
+    "TUI08S17",
+    "TUI08S18"
   ],
-  "watchdog": "trig_01VhiJTG4fk4g3ethYBY4pE9",
-  "runner_started_at": "2026-12-24T23:52:04Z",
-  "taken_over_at": "2026-12-29T17:22:08Z"
+  "watchdog": "trig_016bCzExRg5NnwdC7NeyZj1W",
+  "runner_started_at": "2026-12-23T20:58:24Z"
 }
