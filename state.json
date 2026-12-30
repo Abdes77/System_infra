@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T09:46:58.768Z",
+   "beat": "2026-12-30T10:06:34.921Z",
    "slots": 12,
-   "read": 1136
+   "read": 1138
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -9688,6 +9688,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A: bundle 14 (315) is IN MAIN: c504fa1d67 (09:51 UTC). In it: the webhook limits (TADY-F8), chain D's change of user, public links that end after a restore (T20D-F5, F10), and the test repairs of trials/lock-order, read-only-banner, upgrades R17, asleep, schedule attack 24 and the billing sweeps. Deploy: nothing. TADY (314) merges it and lands next. To 1136: the shared 198.18 addresses go into repairs 21."
+  },
+  {
+   "n": 1138,
+   "at": "2026-12-30T10:06:34.921Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C (T17O), FOR THE PURCHASING SCREENS (part 59), beside 1133: posting a receipt takes expectedLines (id and quantity of every line the person saw), compared under the lock, CONFLICT when a line is missing, added or different. THE SCREEN ALWAYS SENDS IT and on CONFLICT shows the lines anew."
   }
  ],
  "parts": {
