@@ -1,0 +1,31 @@
+{
+ "id": "TIMPSS05",
+ "what": "verify",
+ "head": "1d094b4ed61708ce530be931b4cc567ee95752f5",
+ "files": {
+  "packages/api-contract/src/contract/intake/index.ts": "2e1a7ac60798d303940cdc04e2a93e36a50a6243",
+  "packages/api-contract/src/contract/intake/preview.ts": "66d84e03112dbc34ee051929fe94a19b1922a17b",
+  "packages/permissions/test/matrix/part-40-load-ready/preview.json": "d6fe2788acd2c00920e0775bd04a2cb9e55a0eaf",
+  "packages/server/src/assistant/rules/intake.ts": "db1f07590eac03084891cb7821689cb97da4dcf1",
+  "packages/server/src/intake/preview-read.ts": "94945c4c3723bb34e88fe988bbd3a624240adf9c",
+  "packages/server/src/procedures/intake/index.ts": "7c66c32a4cc83114271614bfb4c52bf65835a6c7",
+  "packages/server/src/procedures/intake/preview.ts": "bb6ded46d5b17aa5fd93201a53f87dff9dbeaa13",
+  "packages/server/test/billing-stage/matrix.test.ts": "6482251db9ee456bf8bb0e581594bbde4d4a1002",
+  "packages/server/test/intake/preview-procedures.test.ts": "9d1eb80105348c29b410dcb3c259985293e8aa0d",
+  "packages/server/test/isolation-inputs/intake.ts": "79a358c493810863a94a57e57b67640e7e8bf85d",
+  "packages/server/test/isolation/intake-cases/ready/preview.json": "e73b3bdd2ace4c711c513c9b1b50979e154bf6a6"
+ },
+ "mark": "34342eee02ae188d6228eed4adbee7af70a11ec023a8ca2803764573efcb334e",
+ "startedAt": 1798610749148,
+ "seconds": 3409,
+ "exit": 0,
+ "tenants": {
+  "before": 6369,
+  "after": 221
+ },
+ "log": ".tmp/timps-TIMPSS05-verify.log",
+ "changedDuring": [],
+ "tests": 154361,
+ "success": true,
+ "failed": []
+}

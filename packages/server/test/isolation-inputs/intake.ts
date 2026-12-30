@@ -26,6 +26,59 @@ const sent = async (call: PrepareCall, t: TenantIds): Promise<void> => {
   }
 };
 
+/** The plan of the seeded table. */
+const PLAN = (t: TenantIds) => ({
+  version: 1,
+  objects: [
+    {
+      source: t.intakeObjectKey,
+      target: { typeKey: 'x_item' },
+      match: { by: 'link' },
+      fields: [
+        {
+          to: { fieldKey: 'x_name' },
+          from: { column: 'Name' },
+          transform: { kind: 'text' },
+          onError: 'skip_value',
+        },
+      ],
+    },
+  ],
+});
+
+/** As seeded, with a plan of version 1. */
+const withPlan = async (call: PrepareCall, t: TenantIds): Promise<void> => {
+  await asSeeded(call, t);
+  await asTableOwner(
+    t.tenantId,
+    'update tenant.intake_projects set plan = $2::jsonb, version = 1 where id = $1::uuid',
+    [t.intakeProjectId, JSON.stringify(PLAN(t))],
+  );
+};
+/** With a plan and the preview of it: the one row, which has a link, is an update. */
+const previewed = async (call: PrepareCall, t: TenantIds): Promise<void> => {
+  await withPlan(call, t);
+  await asTableOwner(
+    t.tenantId,
+    `with run as (
+       insert into tenant.intake_runs
+         (tenant_id, id, project_id, kind, state, plan_version, counts, started_at, finished_at)
+       values ($1::uuid, $3::uuid, $2::uuid, 'preview', 'done', 1, $4::jsonb, now(), now())),
+     judged as (
+       update tenant.intake_rows
+          set source_key = 'i:1', outcome = 'update', record_id = $5::uuid
+        where project_id = $2::uuid)
+     update tenant.intake_projects set preview_run_id = $3::uuid where id = $2::uuid`,
+    [
+      t.tenantId,
+      t.intakeProjectId,
+      newId(),
+      JSON.stringify({ objects: { [t.intakeObjectKey]: { rows: 1, update: 1 } } }),
+      t.recordId,
+    ],
+  );
+};
+
 const PROJECT = { intakeProjectId: 'intakeProjectId' } as const;
 const RUN = { ...PROJECT, intakeRunId: 'intakeRunId' } as const;
 
@@ -82,27 +135,18 @@ export const procedures: ProcedureInputs = {
       projectId: t.intakeProjectId,
       expectedVersion: 0,
       checked: [{ table: t.intakeObjectKey, column: 'Name' }],
-      plan: {
-        version: 1,
-        objects: [
-          {
-            source: t.intakeObjectKey,
-            target: { typeKey: 'x_item' },
-            match: { by: 'link' },
-            fields: [
-              {
-                to: { fieldKey: 'x_name' },
-                from: { column: 'Name' },
-                transform: { kind: 'text' },
-                onError: 'skip_value',
-              },
-            ],
-          },
-        ],
-      },
+      plan: PLAN(t),
     }),
     PROJECT,
   ),
+  'intake.preview.start': {
+    ...entry((t) => ({ projectId: t.intakeProjectId, planVersion: 1 }), PROJECT),
+    prepare: withPlan,
+  },
+  'intake.preview.get': {
+    ...entry((t) => ({ projectId: t.intakeProjectId, object: t.intakeObjectKey }), PROJECT),
+    prepare: previewed,
+  },
   // Last: it leaves the project on its way out.
   'intake.projects.remove': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),
 };
