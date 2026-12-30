@@ -1,7 +1,7 @@
 # Replan of 29 December 2026, prepared and not yet applied
 
-`replan.patch` is the difference of the plan, the briefs and `tads-checks.mjs` against commit f6dea2bb6 (the commits of the local branch
-`local/tads-replan-c`, up to de4a0ee350). It is applied at the review gate of TADSS10d, when no action is issued: `pause "plan edits"`, the gate,
+`replan.patch` is the difference of the plan, the briefs and `tads-checks.mjs` against commit 63efbd1ca7 (the commits of the local branch
+`local/tads-replan-c`, with this branch merged into it). It is applied at the review gate of TADSS10d, when no action is issued: `pause "plan edits"`, the gate,
 `git apply --3way autobuild/reports/replan-2026-12-29/replan.patch`, `node autobuild/ab.mjs validate`, commit, `replan`, `resume`. Then this folder is removed.
 
 ## For the builder of TADSS10d (its brief is issued and was not changed)

@@ -9,10 +9,10 @@ The copy was made from 44d8f0c1b8. Nothing is pushed to chain E's branch. What t
 **To go on, in this order:**
 1. `node autobuild/ab.mjs status`; a new session: `takeover --lean`, then `watchdog <id of its own check-in>`.
 2. TADSS07d is closed (reviewed 29 December; nothing owed for it).
-3. `main` was merged on 29 December 2026 (4117a99956) and independently reviewed: accepted (`TADS-merge-main-2.review.md`). The full verify on f6dea2bb6 is RED, at least on
-   `packages/server-admin/test/restore/imports.test.ts`, a known red of `main` (repair: pull request 292; so is `packages/server/test/sites/door/review-order41.test.ts`).
-   A red run counts as no proof: take `main` with that repair before the next full run. 10d was issued before the merge: its review reads
-   `git show <the step's commit>`, not `base..built`, which holds all of `main`.
+3. `main` was merged on 29 December 2026 (4117a99956, reviewed: accepted) and again on 30 December (79c123d8e2, commit 63efbd1ca7, with the repairs of pull request 292; its joins
+   are read by the review of 10d). **TADSS10d is built and committed (ed7b0d9242), its gate is not run**: it needs one full run at exit 0 on this code (`tads-checks.mjs save TADSS10d` on
+   databases made anew; started 30 December, 02:35 UTC), the line `Verify: exit 0 in <n> s` in its report, then `ab.mjs pause "plan edits"` and the gate. 10d was issued before both merges:
+   its review reads `git show ed7b0d9242`, not `base..built`, which holds all of `main`.
 4. The replan is ready and NOT applied: `autobuild/reports/replan-2026-12-29/README.md` says when and how, and what the builder of 10d has to know. It adds 07e and 07f
    (the door lets the read-back of a pause and the spending figures of an own account out without the feature keys; ruling of the chain session, one required review over both).
    New rules of the chain session (30 December): GitHub's run on one DRAFT pull request of the track counts as a step's full run when every job is green on its head;
