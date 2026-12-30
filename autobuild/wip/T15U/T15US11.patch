@@ -177,26 +177,85 @@ index 0000000000..8a4e35c326
 +- T15I files with additions only: `invoicing-upgrade.test.ts` and `isolation/part-15-invoicing.test.ts` name the new procedure in their lists. The runtime test passes `expectedTotal: null` where it named none.
 +
 +Skipped: the full verify, as above. No test calls Stripe. Rule 14: no search, the code is platform-specific glue. No screen, migration, dependency or copied file.
+diff --git a/autobuild/reports/T15US11.review.md b/autobuild/reports/T15US11.review.md
+new file mode 100644
+index 0000000000..3fb911340c
+--- /dev/null
++++ b/autobuild/reports/T15US11.review.md
+@@ -0,0 +1,31 @@
++# Review of T15US11
++
++Two problems repaired (1 MUST, 1 SHOULD), one comment and two texts made exact. No frozen contract file and no path under `protect` changed. No copied file, no dependency.
++
++## Found and changed
++
++1. **MUST, repaired. A quote over only some of the lines** (`packages/server/src/invoicing/calculate.ts:142`). Somebody from whom a row rule hides a line of the draft could ask for a quote: the provider was paid for the visible lines alone, and the answer (`taxPending: false`, no issue) looked like the total of the invoice. A posting takes every line, so that total is `stale_version` there, each time, and each new quote costs money again. Now `FORBIDDEN` before the question and before the count. Test: "nobody from whom a rule hides a line".
++2. **SHOULD, repaired. A hidden `jurisdiction_level` read as "taxed by no jurisdiction"** (`calculate.ts:368`). On a posted US invoice the refusal looked at `level !== null`, but the store gives a hidden level as empty, so who may not see just that column got the taxes with a wrong label. Now refused as for the other three columns. Test: "nobody from whom only the level is hidden".
++3. **Texts.** `packages/blocks/src/hooks.ts` (`quoteTax`): a quote under way while the draft is changed is of the draft before the change, and a second call then gives that same answer; the comment tells the page to drop it and ask after it. The contract's comment and `docs/ARCHITECTURE.md` name the sight of all lines. One line in `docs/DECISIONS.md`.
++
++Both new tests were red with the repairs taken out and are green with them. A third case holds what already worked: a read-only preview gets 403 and asks nobody, and with `invoicing.core` off the answer is 404.
++
++## Judged, no change
++
++- **An empty tax as 0 or as final:** none found. The job writes null, `providerFigures` keeps `taxPending: true` for every refusal, and a figure that does not fit its field is pending, not final. A known 0 (export, Oregon) is 0 in the preview and empty in the record: the safe side, recorded by the builder. A credit note with an issue says `taxPending: false` with null totals and its issue; that is right, nobody is to be asked.
++- **Spending:** counted in `askTaxProvider`, mode `quote` only, after all refusals and right before the call; exact for calls at once; a refused quote takes no place; a call the provider does not answer stays counted (safe). The hook has no query, no retry, one question per draft under way. `calculate`, the job and the poll cannot reach the provider.
++- **One person can still use up the day's 2,000**, if they may change or post one US draft. The brief asks for a cap per workspace only. Posting goes on, staff can raise it. Unlike `finance.vat.check` no audit row names who asked. For the threat model of the track.
++- **Right `update` or `post`:** sound. A reader sees the draft pending and gets `FORBIDDEN` for a quote; an invoice one cannot read is `NOT_FOUND`. Staff in a support session act with the user's rights, as at posting.
++- **Hidden values:** a hidden address, exemption or tax class is `tax_facts_hidden` without a call and without naming the field. The refusal of a posted US invoice's figures to who may not see its jurisdictions follows the brief ("the new members follow the same rule").
++- **`taxPending` and `jurisdictions` absent for the `pack` engine:** sound. T15I's exact answers may not change, the types and comments say what absence means, and `undefined` reads as not pending.
++- **Assistant:** `always`, `repeat: 'once'`, the card names the invoice; no read row asks outside (F-54, `grounds.test.ts` green). `post` through the assistant still needs `expectedTotal`.
++- **`expectedTotal` required in the hook:** no caller outside the tests exists; all of them pass it (typecheck).
++- **Not in `packages/permissions/test/matrix`:** that path is protected; the rights are held by `us-tax/calculate.test.ts` ("who may ask"), the isolation inputs and `isolation/part-15-invoicing.test.ts`.
++- **Left as it is:** a tax row hidden by a row rule is missing from the sums of a posted invoice, as it was from T15I's `breakdown`. `calculate` still leaves hidden lines out of a draft's net, as T15I documents.
++
++## Commands
++
++One file at a time, all green: `us-tax/calculate` 22, `us-tax/engine` 45, `us-tax/post` 57, `us-tax/credit` 34, T15I's `calculate` 54 and `recalc` 34, runtime invoicing 38, blocks invoicing 2, assistant `rules` 27, `run` 63, `grounds` 109, `card` 49, `texts` 4, `parity` 8, `gate` 32, `isolation/part-15-invoicing` 10, `isolation/procedures*` 1,324, `not-compared` 12, permission matrix `part-15-invoicing` 32, `billing-stage/matrix` 20, `invoicing-upgrade` 12, `packages/api-contract` 238, `tax-limits` 2.
++`pnpm typecheck`, `pnpm lint`, `pnpm check`: exit 0 each, on the final code. The first lint failed on the order of an import of mine, which is repaired.
++
++Not run: `us-tax/retry`, `waits`, `tax-wait-run` and `tax-transaction` (nothing they use changed in this review), and the full verify, by order: GitHub runs it on the commit that holds these repairs. No live call to Stripe.
+diff --git a/autobuild/steps/T15US11.md b/autobuild/steps/T15US11.md
+index bafaec41a5..2b101417dd 100644
+--- a/autobuild/steps/T15US11.md
++++ b/autobuild/steps/T15US11.md
+@@ -109,3 +109,4 @@ Is there any place where an empty tax becomes 0 (sums, base amounts, the hook, t
+ 
+ - the hook, runtime and texts are T15US07's now; `useCalculation` and `quoteTax` stay here. `InvoicingCalculation` in hooks.ts needs `taxPending` and `jurisdictions`. The runtime keeps calculations in the cache and reads them again after each save (`calculationPrefix`), so `quoteTax` must be no query. The row `calculate` of the assistant is T15I's text now and must still change.
+ - From merge 6: the check `neutral-words` refuses words of an industry (vehicle, boat, dealer, fuel, plate and the like) in code, file names and catalogs outside `packages/industry-packs`.
++- From the review of T15US08: a post request without `expectedTotal` is posted at whatever total the provider gives later. Whatever this step gives the invoice page (hook, runtime) makes sending the shown total the normal way, and says so in the type's comment for the page that TUI11 builds.
+diff --git a/autobuild/steps/T15US13.md b/autobuild/steps/T15US13.md
+index f950e58e0f..8e4a940c64 100644
+--- a/autobuild/steps/T15US13.md
++++ b/autobuild/steps/T15US13.md
+@@ -112,3 +112,8 @@ Read this track as one, and only this track: `git log --reverse --format=%h --gr
+ The Stripe driver sends no `posted_at`, so a document recorded after the end of a month (outage, a waiting draft, a closed workspace) falls into a later reporting period at the provider than in the books. Send the moment of the posting (`invoicing` holds it; the day of the document's own time) with
+ the recording of an invoice and, where the provider's API takes it, with a reversal: an optional field in the adapter's interface, both drivers (`fake` keeps it, so tests can read it), `invoicing-tax-record.ts` passes it. Read the installed `stripe` types and its rule for allowed values (between the tax date and now); what the rule refuses falls back to
+ not sending it, never to no recording. "Do not change" yields for exactly this in packages/server/src/adapters. Tests: posted on 31 January, recorded on 3 February; a reversal; a refused value.
++
++## From the review of T15US11: one person and the day's quotes
++
++One person who may change or post a US draft can use up the workspace's 2,000 quotes of a day, and no audit row names them. Add a limit per person and day beside the one per workspace (same kind of counter, a platform limit with a default well under it, for example 200), and make the use visible to an admin (who asked how often; the place existing
++limits of this kind are shown, no new screen). Tests: the person's limit, another person still quotes, the assistant counts for its user.
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index c9c4f58189..4baeeb023b 100644
+index b3be58a939..df396b4771 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -3122,6 +3122,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+@@ -3126,6 +3126,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
  | `finance` (feature `finance.tax_provider`, grant `customize`) | `taxProvider.set` (change: `legalEntityId`, `accountRef` `acct_...`, `expectedVersion`; stores the public id of the company's Stripe account, never a key; `CONFLICT` with `reason` `stale_version`, `VALIDATION` `archived`; audit `finance.taxProvider.set` with both values, event `finance.taxProvider.changed`; design part 15, R5) |
  | `finance` (feature `finance.periods`) | `periods.list`, `periods.lock`, `periods.reopen` (any member reads; the other two need the grant `customize` and change; design part 15, 4.4) |
  | `invoicing` (feature `invoicing.core`) | `documents.calculate` (`id`; any member who may read the invoice, read: the figures of a draft with every issue a posting would raise, or the stored figures of a posted document, through the caller's own store; `FORBIDDEN` when a figure or a value behind it is hidden from them; design part 15, 4.6) |
-+| `invoicing` (feature `invoicing.core`) | `documents.quote` (`id`; the action `update` or `post` on the invoice, spend: the figures of `documents.calculate` with the tax of the company's tax provider, asked once per call for a draft and stored nowhere, at most `finance.taxQuotesPerDay` (2,000) times per workspace and UTC day, else `VALIDATION` `too_many` at `quote`; design part 15, R4 and R5) |
++| `invoicing` (feature `invoicing.core`) | `documents.quote` (`id`; the action `update` or `post` on the invoice and the sight of all its lines, spend: the figures of `documents.calculate` with the tax of the company's tax provider, asked once per call for a draft and stored nowhere, at most `finance.taxQuotesPerDay` (2,000) times per workspace and UTC day, else `VALIDATION` `too_many` at `quote`; design part 15, R4 and R5) |
  | `invoicing` (feature `invoicing.core`) | `documents.post` (`id`, `expectedVersion`, `commandId`, `exchangeRate?`, `expectedTotal?`: the total shown, which a call of the assistant must name; the action `post` of the invoice's type, change: makes a draft a posted document with the next number of its company, or refuses and changes nothing; `CONFLICT` `stale_version`; design part 15, 4.6) |
  | `invoicing` (feature `invoicing.core`) | `documents.credit` (`id`, `commandId`; the actions `post` and `create` of the invoice's type and `create` of its lines, change: makes the draft of a credit note of a posted invoice with all its lines, `FORBIDDEN` when a copied value is hidden from the caller; design part 15, 4.6) |
  | `invoicing` (feature `invoicing.core`) | `payments.list` (`documentId`; any member who may read the invoice, read: its payments, the newest day first, voided ones too; `FORBIDDEN` when its paid amount is hidden from them; design part 15, 4.6) |
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 267ab0f29c..badefbbef1 100644
+index 029c52c7d9..8ab4d6c4ce 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18098,3 +18098,13 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
- - T15U: the jobs of T15US08 and T15US10 are named `invoicing.tax_retry` and `invoicing.tax_record`, not `taxRetry` and `taxRecord`: `defineJob` refuses capitals. The two checks of the plan that look for the names in `packages/server/test/isolation-jobs` follow.
- - T15US08 (review): this replaces the line of T15US08 on "the rights they have now". The retry reads the roles and attributes of its principal now, not from the cache of 30 seconds, and with a principal built anew it asks for `post` once more after the provider's answer, right before the change (`stillAllowed` in `post.ts`, `caches` of `principalOf`). A person's own request keeps both gaps: they are there and asked seconds ago; the job posts hours after they asked, and taking the right away may be meant to stop just this. What is left is the change itself.
- - T15US08 (review): a last attempt whose end cannot be written keeps `internal_error` as the issue of the wait, whatever the attempt met before: with the provider down as well, the next run would otherwise not know of it, and the wait would come back at every run.
+@@ -18603,3 +18603,14 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - T15US10: the job registers no record reaction: it is started by `invoicing.tax.posted`, never by a saved record, and its `record.updated` comes from `rowEvents` in `setTaxTransactionRef`.
+ - T15US10 (review): the provider has 15 of the 20 seconds of a run to answer (`ASK_MS`). A partial reversal is three calls and more, each with 10 seconds of its own, so a slow provider could take longer than a run may; the run was then cut off as `timeout`, and after 5 attempts within minutes the document stood among the failed jobs, though the provider was only slow. Now that is no answer, and the event comes again like in an outage; an answer that comes later is of the transaction the next try gets.
+ - T15US10 (review): known limit, not changed here: the Stripe driver sends no `posted_at` with a recording (`encodeTaxRecord`), so Stripe takes the time of the recording for the period of the liability. A document recorded after the end of a month it was posted in (an outage, a failed job started again) stands one period later in Stripe's reports than in our books. The adapter is not this step's, its interface has no place for the time, and what Stripe accepts there (not before the tax date, not after now) cannot be tried without an account.
 +- T15US11: the quote is a procedure of its own, `invoicing.documents.quote`, not `quote: true` on `invoicing.documents.calculate`: same input `{ id }` and same answer, effect `spend`, assistant row `always` with `repeat: 'once'`. A row has one class for all inputs, so with `quote` on `calculate` the assistant would have to ask before every look at an invoice's total; and a workspace in the read-only stage may not spend. `calculate` stays a read that can ask nobody. The hook member `quoteTax` hides which procedure it is.
 +- T15US11: the cap is counted in `askTaxProvider`, in the mode `quote` only, after everything that can refuse without a question and right before the call (`countTaxQuote`, key `tax-quotes:<tenant id>` and the UTC day, counters of `ai-limit.ts`). With `fillDailyKey(..., 1)` instead of `countDailyKey`: the same counter, but exact when many ask at once, and a refused quote takes no place, so a limit raised by staff helps on the same day. A call the provider does not answer stays counted. The key and its default stand in `packages/config/src/tax-limits.ts` (`TAX_QUOTES_PER_DAY`), listed for staff in the plan tab and the plan editor.
 +- T15US11: a quote needs the action `update` or `post` on the invoice (`FORBIDDEN` else): it costs money, and the brief gives it to who writes the invoice; who may only post needs the total to post with. The right is asked before anything is computed; an invoice that cannot be read is `NOT_FOUND`.
@@ -207,11 +266,12 @@ index 267ab0f29c..badefbbef1 100644
 +- T15US11: `post` of the hook takes `expectedTotal` as a required member that may be null, so that a page has to say that the person saw no total; the runtime leaves a null out of the call. The contract keeps it optional.
 +- T15US11: Q15.138: there is no workflow step `invoicing.post` in the code yet; the line for T15W's spec is in the step's report.
 +- T15US11: `packages/runtime/test/invoicing/invoicing.test.tsx` expected that `us-tax/totals.ts` answers nobody; `calculate.ts` uses it now, so it stands among the used rules, and none is left over.
++- T15US11 (review): a quote is `FORBIDDEN`, before the provider is asked, for who does not see every line of the draft: `calculate` leaves such lines out, but a posting takes them all, so the quote was paid for, looked like the total of the invoice and was refused at the posting each time. A posted invoice of a provider is refused as well to who may not see `jurisdiction_level` alone: hidden, it read as "taxed by no jurisdiction".
 diff --git a/packages/api-contract/src/contract/invoicing.ts b/packages/api-contract/src/contract/invoicing.ts
-index 1b8d2c770a..1200bd7e85 100644
+index 1b8d2c770a..52e41786e6 100644
 --- a/packages/api-contract/src/contract/invoicing.ts
 +++ b/packages/api-contract/src/contract/invoicing.ts
-@@ -28,11 +28,23 @@ export const invoicing = {
+@@ -28,11 +28,24 @@ export const invoicing = {
       * The figures of a draft with every issue a posting would raise, or those a posted document has.
       * `NOT_FOUND` for one the caller may not read, and with the reason `invoicing_not_installed`
       * where the workspace has no invoice types; `FORBIDDEN` when a figure, or a value it is made
@@ -225,10 +285,11 @@ index 1b8d2c770a..1200bd7e85 100644
 +    /**
 +     * The same figures with the tax of the company's tax provider, asked once per call for a draft;
 +     * nothing is stored. Each question costs money, so this is no read: it needs the action `update`
-+     * or `post` on the invoice (else `FORBIDDEN`), and `VALIDATION` `too_many` at `quote` says that
-+     * the questions of the UTC day are used up (`finance.taxQuotesPerDay`). When the provider does not
-+     * answer, the draft stays `taxPending` with the issue `provider_unavailable`, and nothing waits.
-+     * For every other document it answers what `calculate` does.
++     * or `post` on the invoice and the sight of all its lines (else `FORBIDDEN`), and `VALIDATION`
++     * `too_many` at `quote` says that the questions of the UTC day are used up
++     * (`finance.taxQuotesPerDay`). When the provider does not answer, the draft stays `taxPending`
++     * with the issue `provider_unavailable`, and nothing waits. For every other document it answers
++     * what `calculate` does.
 +     */
 +    quote: procedure({ ...core, effect: 'spend' })
 +      .input(invoicingCalculateInputSchema)
@@ -291,7 +352,7 @@ index e33af1dc81..318fe85814 100644
    netTotal: z.number().int().nullable(),
    taxTotal: z.number().int().nullable(),
 diff --git a/packages/blocks/src/hooks.ts b/packages/blocks/src/hooks.ts
-index 4d40cf9133..6fa7df0fab 100644
+index 4d40cf9133..24fe9b8d10 100644
 --- a/packages/blocks/src/hooks.ts
 +++ b/packages/blocks/src/hooks.ts
 @@ -691,7 +691,7 @@ export interface InvoicingCalculation {
@@ -334,7 +395,7 @@ index 4d40cf9133..6fa7df0fab 100644
    /** Null, like the others, while an issue stands against the figures. */
    netTotal: number | null;
    taxTotal: number | null;
-@@ -799,11 +823,22 @@ export interface InvoicingRuntime {
+@@ -799,11 +823,23 @@ export interface InvoicingRuntime {
    /**
     * The figures of a draft come from here, and a screen shows these, not those of the record: the
     * stored ones of a waiting credit note are not computed again when another credit note of the same
@@ -350,7 +411,8 @@ index 4d40cf9133..6fa7df0fab 100644
 +   * counts against the workspace's day (`VALIDATION`, `too_many` at `quote`:
 +   * `invoicing:quote.too_many`), so call it only when the person asks, never from an effect. A call
 +   * while one for the same draft is under way gives that one's answer; nothing is repeated by itself
-+   * or kept: the screen holds the answer and drops it when the draft changes. Still `taxPending` when
++   * or kept: the screen holds the answer and drops it when the draft changes, also one that was under way
++   * then, which is of the draft before the change: ask again only after it. Still `taxPending` when
 +   * the provider gave no tax, with the reason in `issues`. `FORBIDDEN` for who may neither change nor
 +   * post the invoice. Post with the total it gives (`expectedTotal` of `post`).
 +   */
@@ -358,21 +420,23 @@ index 4d40cf9133..6fa7df0fab 100644
    /**
     * The newest day first, voided ones too. `FORBIDDEN`, and no payments, for who may not see the paid
     * amount: they may still record a payment, but nothing tells them of one that was voided since.
-@@ -819,8 +854,11 @@ export interface InvoicingRuntime {
+@@ -819,16 +855,20 @@ export interface InvoicingRuntime {
    ): InvoicingRead & { settings: InvoicingSettingsInfo | null };
    /**
     * Posts a draft; `exchangeRate` is the company's currency for one unit of the invoice's.
 -   * `expectedTotal` is the total shown, in minor units: always send it, as a line changed by somebody
 -   * else shows only there. On `stale_version` load the draft again and show it; never repeat the
+-   * posting by itself. The answer is the posted record, or `InvoicingWaiting` (it has `status`): then
 +   * `expectedTotal` is the total on the screen, in minor units, that of `useCalculation` or, where the
 +   * tax was pending, of `quoteTax`: a line changed by somebody else and another answer of the tax
 +   * provider show only there, also when a waiting draft is posted later. Null says that the person saw
 +   * no total, and the invoice is posted at whatever total the provider gives: a page asks for the quote
-+   * first and sends null only when the person goes on without one. On `stale_version` load the draft again and show it; never repeat the
-    * posting by itself. The answer is the posted record, or `InvoicingWaiting` (it has `status`): then
++   * first and sends null only when the person goes on without one. On `stale_version` load the draft
++   * again and show it; never repeat the posting by itself. The answer is the posted record, or
++   * `InvoicingWaiting` (it has `status`): then
     * nothing is posted, and the screen says that the draft waits, never that it is posted.
     */
-@@ -828,7 +866,7 @@ export interface InvoicingRuntime {
+   post(input: {
      id: string;
      expectedVersion: number;
      exchangeRate?: string;
@@ -394,10 +458,10 @@ index 53981f3e66..ab75675053 100644
        useTaxCodes: unused,
        useSettings: unused,
 diff --git a/packages/config/src/index.ts b/packages/config/src/index.ts
-index 77eea5eead..c6c20e49a1 100644
+index ba58eb6bec..3c1c6cafa3 100644
 --- a/packages/config/src/index.ts
 +++ b/packages/config/src/index.ts
-@@ -103,6 +103,7 @@ export {
+@@ -106,6 +106,7 @@ export {
    type RoleSource,
    roleDefChanged,
  } from './role-compare.ts';
@@ -451,10 +515,10 @@ index 0000000000..9f3f73b85c
 +  });
 +});
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index 9bb91d1509..401f665455 100644
+index a850c9993e..36172c2859 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
-@@ -3974,6 +3974,7 @@
+@@ -3977,6 +3977,7 @@
        "config_pageNodes": "⟦Þáŕţš öƒ öñé þáĝé⟧",
        "config_navDepth": "⟦Ļéṽéļš öƒ ţĥé ñáṽíĝáţíöñ⟧",
        "roles_perUser": "⟦Ŕöļéš þéŕ üšéŕ⟧",
@@ -462,7 +526,7 @@ index 9bb91d1509..401f665455 100644
        "workflows_runsPerMonth": "⟦Ŵöŕķƒļöŵ ŕüñš þéŕ ɱöñţĥ⟧",
        "workflows_callsPerMonth": "⟦Çöññéçţöŕ çáļļš öƒ ŵöŕķƒļöŵš þéŕ ɱöñţĥ⟧",
        "workflows_emailsPerDay": "⟦Éɱáíļš öƒ ŵöŕķƒļöŵš þéŕ ðáý⟧",
-@@ -6135,6 +6136,9 @@
+@@ -6138,6 +6139,9 @@
        "us_no_sales_tax": "⟦Ţĥé šţáţé öƒ ţĥé ƀüýéŕ ĥáš ñö šáļéš ţáẋ.⟧",
        "us_not_registered": "⟦Ţĥé çöɱþáñý íš ñöţ ŕéĝíšţéŕéð ƒöŕ šáļéš ţáẋ íñ ţĥé šţáţé öƒ ţĥé ƀüýéŕ.⟧"
      },
@@ -472,7 +536,7 @@ index 9bb91d1509..401f665455 100644
      "payment": {
        "maybeEarlier": "⟦Ţĥé ƒíŕšţ ţŕý ţö ŕéçöŕð ţĥíš þáýɱéñţ ĝöţ ñö áñšŵéŕ. Íţ ɱáý ĥáṽé ƀééñ ŕéçöŕðéð ţĥéñ, šö íţ íš ŕéçöŕðéð öñçé, ñöţ ţŵíçé. Ļööķ áţ ţĥé ļíšţ öƒ þáýɱéñţš. Ţö ŕéçöŕð á šéçöñð þáýɱéñţ ļíķé íţ, éñţéŕ íţ áĝáíñ.⟧"
      },
-@@ -6477,6 +6481,7 @@
+@@ -6480,6 +6484,7 @@
        "invoicing": {
          "documents": {
            "calculate": "⟦Ŵöŕķ öüţ ŵĥáţ áñ íñṽöíçé çöɱéš ţö⟧",
@@ -481,10 +545,10 @@ index 9bb91d1509..401f665455 100644
            "credit": "⟦Ðŕáƒţ á çŕéðíţ ñöţé öƒ áñ íñṽöíçé⟧"
          },
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index 0267824e0a..4450b8e6a2 100644
+index f64a35aee7..fcae44ca0d 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
-@@ -3974,6 +3974,7 @@
+@@ -3977,6 +3977,7 @@
        "config_pageNodes": "Parts of one page",
        "config_navDepth": "Levels of the navigation",
        "roles_perUser": "Roles per user",
@@ -492,7 +556,7 @@ index 0267824e0a..4450b8e6a2 100644
        "workflows_runsPerMonth": "Workflow runs per month",
        "workflows_callsPerMonth": "Connector calls of workflows per month",
        "workflows_emailsPerDay": "Emails of workflows per day",
-@@ -6135,6 +6136,9 @@
+@@ -6138,6 +6139,9 @@
        "us_no_sales_tax": "The state of the buyer has no sales tax.",
        "us_not_registered": "The company is not registered for sales tax in the state of the buyer."
      },
@@ -502,7 +566,7 @@ index 0267824e0a..4450b8e6a2 100644
      "payment": {
        "maybeEarlier": "The first try to record this payment got no answer. It may have been recorded then, so it is recorded once, not twice. Look at the list of payments. To record a second payment like it, enter it again."
      },
-@@ -6477,6 +6481,7 @@
+@@ -6480,6 +6484,7 @@
        "invoicing": {
          "documents": {
            "calculate": "Work out what an invoice comes to",
@@ -738,7 +802,7 @@ index b488aa4a6d..1ab5a3ffc2 100644
        'invoicing.documents.credit': { id: of.invoice, commandId },
        'invoicing.payments.list': { documentId: of.invoice },
 diff --git a/packages/server/src/assistant/locales/en.json b/packages/server/src/assistant/locales/en.json
-index 71d1b2834a..c7cd10f152 100644
+index 1a013e0ca2..02ddfb9e3a 100644
 --- a/packages/server/src/assistant/locales/en.json
 +++ b/packages/server/src/assistant/locales/en.json
 @@ -253,6 +253,7 @@
@@ -776,10 +840,10 @@ index 6b287cf8c2..a3d3b59dee 100644
    // is another one by then, but only when the call names it: without it there is no card, so nobody
    // confirms an amount they did not see.
 diff --git a/packages/server/src/invoicing/calculate.ts b/packages/server/src/invoicing/calculate.ts
-index 98e410da23..c9eb21d5a7 100644
+index 98e410da23..08ee19ec41 100644
 --- a/packages/server/src/invoicing/calculate.ts
 +++ b/packages/server/src/invoicing/calculate.ts
-@@ -1,6 +1,7 @@
+@@ -1,12 +1,20 @@
  // `invoicing.documents.calculate` (design part 15, 4.6; Q15.63): what an invoice amounts to and
  // what stands against posting it, for one caller. Everything is read through the caller's own
 -// store, nothing is written and VIES is never asked. Server only.
@@ -788,7 +852,30 @@ index 98e410da23..c9eb21d5a7 100644
  import { ForbiddenError } from '@erp/db';
  import type { RecordRow } from '@erp/records';
  import { effectivePolicy } from '@erp/records/model';
-@@ -30,16 +31,23 @@ import {
++import { systemPolicy } from '@erp/records/system';
+ import type { TaxCategory } from '@erp/tax';
+ import type { VatDeps } from '../finance/vat.ts';
+-import { type ComputedInvoice, exemptionTextOf, inOrder, taxPointOf } from './compute.ts';
++import {
++  type ComputedInvoice,
++  exemptionTextOf,
++  inOrder,
++  MAX_LINES,
++  taxPointOf,
++} from './compute.ts';
+ import {
+   columns,
+   type InvoicingContext,
+@@ -22,7 +30,7 @@ import {
+   creditsProvided,
+   sightOfCredited,
+ } from './post.ts';
+-import { rateText, rowsOf } from './rows.ts';
++import { countLines, rateText, rowsOf } from './rows.ts';
+ import type { TaxRow } from './tax-engine.ts';
+ import {
+   askTaxProvider,
+@@ -30,16 +38,23 @@ import {
    computeProviderInvoice,
  } from './tax-provider-engine.ts';
  import { unstoredIssues } from './unstored.ts';
@@ -813,7 +900,7 @@ index 98e410da23..c9eb21d5a7 100644
  /**
   * The columns the answer is made of, read or shown. A caller who may not see one of them gets no
   * answer: a hidden figure is not computed anew, and a hidden value taken as empty would give
-@@ -101,6 +109,58 @@ function assertVisible(ctx: InvoicingContext, types: InvoicingTypes): void {
+@@ -101,6 +116,78 @@ function assertVisible(ctx: InvoicingContext, types: InvoicingTypes): void {
    }
  }
  
@@ -825,11 +912,31 @@ index 98e410da23..c9eb21d5a7 100644
 +  'jurisdiction_code',
 +];
 +
-+/** Throws `ForbiddenError` when a part of a jurisdiction is hidden from the caller. */
-+function assertJurisdictionsVisible(ctx: InvoicingContext, { tax }: InvoicingTypes): void {
++/** Throws `ForbiddenError` when one of `parts` of a jurisdiction is hidden from the caller. */
++function assertJurisdictionsVisible(
++  ctx: InvoicingContext,
++  { tax }: InvoicingTypes,
++  parts: readonly string[] = JURISDICTION,
++): void {
 +  const hidden = hiddenOf(effectivePolicy(ctx.policy, ctx.schema), tax);
 +  const fields = columns(tax);
-+  if (JURISDICTION.some((column) => hidden.has(fields[column] ?? ''))) throw new ForbiddenError();
++  if (parts.some((column) => hidden.has(fields[column] ?? ''))) throw new ForbiddenError();
++}
++
++/**
++ * Throws `ForbiddenError` when a rule hides a line of the draft from the caller. A posting takes every
++ * line, so the tax of only some would be paid for, look like the invoice's and be refused there.
++ */
++async function assertEveryLine(
++  ctx: InvoicingContext,
++  types: InvoicingTypes,
++  id: string,
++  seen: number,
++): Promise<void> {
++  // More than a document may have are not all read, and are refused without a question.
++  if (seen > MAX_LINES) return;
++  const as = { schema: ctx.schema, policy: systemPolicy(), actor: ctx.actor };
++  if ((await ctx.db.read((tx) => countLines(tx, types, as, id))) > seen) throw new ForbiddenError();
 +}
 +
 +const jurisdictionsOf = (rows: readonly UsTaxRow[]): JurisdictionTotal[] =>
@@ -872,7 +979,7 @@ index 98e410da23..c9eb21d5a7 100644
  /** The figures a posted document was posted with. */
  function storedFigures(
    types: InvoicingTypes,
-@@ -110,6 +170,7 @@ function storedFigures(
+@@ -110,6 +197,7 @@ function storedFigures(
  ): CalculatedInvoice {
    const document = cellsOf(types.invoice, header);
    const total = document.money('total');
@@ -880,7 +987,7 @@ index 98e410da23..c9eb21d5a7 100644
    const figures = lines.map((row) => {
      const cells = cellsOf(types.line, row);
      return {
-@@ -145,6 +206,9 @@ function storedFigures(
+@@ -145,6 +233,9 @@ function storedFigures(
      netTotal: document.money('net_total')?.amount ?? null,
      taxTotal: document.money('tax_total')?.amount ?? null,
      total: total?.amount ?? null,
@@ -890,7 +997,7 @@ index 98e410da23..c9eb21d5a7 100644
      issues: [],
    };
  }
-@@ -172,42 +236,44 @@ function shownFigures(computed: ComputedProviderInvoice, language: string): Calc
+@@ -172,42 +263,44 @@ function shownFigures(computed: ComputedProviderInvoice, language: string): Calc
      taxTotal,
      total,
      taxPending,
@@ -960,28 +1067,28 @@ index 98e410da23..c9eb21d5a7 100644
  }
  
  /**
-@@ -216,10 +282,51 @@ async function providerFigures(
+@@ -216,10 +309,51 @@ async function providerFigures(
   * figure or a value behind it is hidden from the caller, on a credit note also of what it credits.
   * Lines a rule hides are not in the answer.
   */
 -export async function calculateInvoice(
 +export const calculateInvoice = (
-   ctx: InvoicingContext,
-   id: string,
-   deps: VatDeps = {},
++  ctx: InvoicingContext,
++  id: string,
++  deps: VatDeps = {},
 +): Promise<CalculatedInvoice> => figuresFor(ctx, id, 'draft', deps);
 +
 +/**
 + * `calculateInvoice`, for which the tax provider of a draft's company is asked, once: the tax and the
 + * total as a posting of now would get them. Nothing is stored. A question costs money, so it is for
-+ * who may change or post the invoice (else `ForbiddenError`), counts against the day's cap
-+ * (`too_many` at `quote`), and is not asked while a value it rests on is not stored. Any other
-+ * document is answered as `calculateInvoice` does.
++ * who may change or post the invoice and sees all its lines (else `ForbiddenError`), counts against
++ * the day's cap (`too_many` at `quote`), and is not asked while a value it rests on is not stored. Any
++ * other document is answered as `calculateInvoice` does.
 + */
 +export async function quoteInvoice(
-+  ctx: InvoicingContext,
-+  id: string,
-+  deps: VatDeps = {},
+   ctx: InvoicingContext,
+   id: string,
+   deps: VatDeps = {},
 +): Promise<CalculatedInvoice> {
 +  const { invoice } = requireInvoicingTypes(ctx.schema);
 +  // First, whether they may read it: one they may not is one that is not there.
@@ -1013,7 +1120,22 @@ index 98e410da23..c9eb21d5a7 100644
  ): Promise<CalculatedInvoice> {
    const types = requireInvoicingTypes(ctx.schema);
    const [header] = await ctx.store.getMany(types.invoice.id, [id]);
-@@ -256,11 +363,15 @@ export async function calculateInvoice(
+@@ -227,7 +361,13 @@ export async function calculateInvoice(
+   assertVisible(ctx, types);
+   const lines = await rowsOf(ctx.store, types.line, header.id);
+   if (cellsOf(types.invoice, header).text('status') !== 'draft') {
+-    return storedFigures(types, header, lines, await rowsOf(ctx.store, types.tax, header.id));
++    const taxes = await rowsOf(ctx.store, types.tax, header.id);
++    const figures = storedFigures(types, header, lines, taxes);
++    // A hidden level reads as empty, and that says that no jurisdiction taxes it.
++    if (figures.jurisdictions !== undefined) {
++      assertJurisdictionsVisible(ctx, types, ['jurisdiction_level']);
++    }
++    return figures;
+   }
+   // A credit note repeats the tax of its invoice. That is read as the posting reads it, whole; the
+   // caller gets figures made of it only when they may see all of it.
+@@ -256,11 +396,18 @@ export async function calculateInvoice(
      ...figures,
      lines: figures.lines.map(({ id }) => ({ id, ...NO_FIGURES })),
      ...NO_TOTALS,
@@ -1024,7 +1146,10 @@ index 98e410da23..c9eb21d5a7 100644
 -    const figures = await providerFigures(ctx, types, loaded, deps);
 -    return unstored.length > 0 ? { ...unknown(figures), taxPending: false } : figures;
 +    // Before the question: nobody pays for an answer the caller may not see.
-+    if (mode === 'quote') assertJurisdictionsVisible(ctx, types);
++    if (mode === 'quote') {
++      assertJurisdictionsVisible(ctx, types);
++      await assertEveryLine(ctx, types, header.id, lines.length);
++    }
 +    if (unstored.length === 0) return providerFigures(ctx, types, loaded, mode, deps);
 +    const figures = await providerFigures(ctx, types, loaded, 'draft', deps);
 +    return { ...unknown(figures), taxPending: true };
@@ -1220,10 +1345,10 @@ index 28c32198fd..6d186f8095 100644
        mapped(errors, async () => {
          // The assistant posts only an amount that its card showed: without one it has no card, and
 diff --git a/packages/server/test/assistant/rules.test.ts b/packages/server/test/assistant/rules.test.ts
-index 9a130a6916..bb66c80bc2 100644
+index 0706496157..46d224edee 100644
 --- a/packages/server/test/assistant/rules.test.ts
 +++ b/packages/server/test/assistant/rules.test.ts
-@@ -410,6 +410,8 @@ describe('the rows whose second call does more than the first', () => {
+@@ -419,6 +419,8 @@ describe('the rows whose second call does more than the first', () => {
        'finance.periods.lock',
        // asks the EU's service, and counts against the day
        'finance.vat.check',
@@ -1262,10 +1387,10 @@ index a35568b4ca..b23f867684 100644
          id: newId(),
          expectedVersion: 1,
 diff --git a/packages/server/test/billing-stage/matrix.test.ts b/packages/server/test/billing-stage/matrix.test.ts
-index ff86275f3a..2870a4a5a4 100644
+index 6cf0255033..e6c3870149 100644
 --- a/packages/server/test/billing-stage/matrix.test.ts
 +++ b/packages/server/test/billing-stage/matrix.test.ts
-@@ -176,13 +176,15 @@ describe('the classification of the contract', () => {
+@@ -177,13 +177,15 @@ describe('the classification of the contract', () => {
        payments.account.get
        screens.sharedGet screens.sharedList`.split(/\s+/);
      // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
@@ -1284,10 +1409,10 @@ index ff86275f3a..2870a4a5a4 100644
        'voice.speak',
 diff --git a/packages/server/test/invoicing/us-tax/calculate.test.ts b/packages/server/test/invoicing/us-tax/calculate.test.ts
 new file mode 100644
-index 0000000000..6cd7c4768d
+index 0000000000..e8150e550d
 --- /dev/null
 +++ b/packages/server/test/invoicing/us-tax/calculate.test.ts
-@@ -0,0 +1,601 @@
+@@ -0,0 +1,661 @@
 +// What a US draft says of its tax (T15US11, Q15.137): `invoicing.recalc` and `calculate` never ask the
 +// provider and say that the tax is pending; `quote` asks it once, for who may change or post the
 +// invoice, within the day's cap, and stores nothing. On real records, with the fake provider.
@@ -1310,9 +1435,11 @@ index 0000000000..6cd7c4768d
 +import { recalcInvoices } from '../../../src/invoicing/recalc.ts';
 +import { usePackRegistryForTests } from '../../../src/packs/registry.ts';
 +import { testApp } from '../../../src/testing.ts';
++import { overrideFeatures } from '../../permissions/support.ts';
 +import {
 +  adminWithout,
 +  errorOf,
++  fieldId,
 +  post,
 +  refusal,
 +  SEK,
@@ -1804,6 +1931,64 @@ index 0000000000..6cd7c4768d
 +    // Nothing of that is asked for an invoice of our own rules.
 +    const swedish = await us.to.draft({ legal_entity: await us.to.sweden() });
 +    expect(await calculated(swedish.id, member)).toMatchObject({ total: 12_500 });
++  });
++
++  it('nobody from whom only the level is hidden: it would read as taxed by no jurisdiction', async () => {
++    const { id } = await us.draft(ADDRESS.CA);
++    const member = await us.member(adminWithout({ tax: ['jurisdiction_level'] }));
++    expect((await postUs(us.admin, { id })).refused).toBeNull();
++    for (const ask of [calculated, quoted]) {
++      expect(refusal(await errorOf(() => ask(id, member)))).toBe('FORBIDDEN');
++    }
++  });
++
++  it('nobody from whom a rule hides a line: its tax would be missing, and the posting takes it', async () => {
++    const rule = structuredClone(templateRole('admin').rules[TYPES.line]);
++    if (rule === undefined) throw new Error('the admin has a rule on lines');
++    const when = {
++      v: 1 as const,
++      root: {
++        op: 'eq' as const,
++        left: { field: fieldId('line', 'quantity') },
++        right: { value: 1 },
++      },
++    };
++    const member = await us.member(adminWithout({}, { line: { ...rule, read: { ...yes, when } } }));
++    const { id } = await us.draft(ADDRESS.CA, [{ quantity: 1 }, { quantity: 2 }]);
++    expect(await refusedQuote(id, member)).toBe('FORBIDDEN');
++    expect(asked()).toBe(0);
++    const whole = await us.draft(ADDRESS.CA, [{ quantity: 1 }]);
++    expect(await quoted(whole.id, member)).toMatchObject({ total: 10_775 });
++  });
++
++  it('nobody in a preview that may write nothing, and nobody while the feature is off', async () => {
++    const { id } = await us.draft(ADDRESS.CA);
++    const { host, members } = us.w.ws;
++    const call = (headers: Record<string, string> = {}) =>
++      testApp().fetch(
++        new Request(`https://${host}/api/rpc/invoicing/documents/quote`, {
++          method: 'POST',
++          headers: {
++            origin: `https://${host}`,
++            cookie: members.admin.session.cookie,
++            'content-type': 'application/json',
++            ...headers,
++          },
++          body: JSON.stringify({ json: { id } }),
++        }),
++      );
++    await overrideFeatures(tenantId, { builder: true });
++    expect((await call({ 'x-config-preview': '1' })).status).toBe(403);
++    expect(asked()).toBe(0);
++    expect((await call()).status).toBe(200);
++    expect(asked()).toBe(1);
++    await overrideFeatures(tenantId, { 'invoicing.core': false });
++    try {
++      expect((await call()).status).toBe(404);
++    } finally {
++      await overrideFeatures(tenantId, { 'invoicing.core': true });
++    }
++    expect(asked()).toBe(1);
 +  });
 +
 +  it('a hidden fact behind the tax: refused as a posting is, and nobody is asked', async () => {

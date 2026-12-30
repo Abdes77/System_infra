@@ -1,10 +1,6 @@
-# Work of T15U that is ahead of the branch (30 December 2026)
+# Work of T15U that is ahead of the branch (30 December 2026, 09:40 UTC)
 
-Each step waits here for its turn: build gate, a whole green GitHub run, the gate of the review (board order 1031). In this order, each on top of the one before:
+Four steps, each built AND independently reviewed (reports and briefs in the patches), wait here for their turn: build gate, a whole green GitHub run, the gate of the review (board order 1031).
+They were joined in this order on 5fd557f585 (T15US07 with main 5656e4d24a), each on top of the one before: `T15US08.patch`, `T15US09.patch`, `T15US10.patch`, `T15US11.patch`.
 
-1. `T15US08.patch` (on 5fd557f585): built and reviewed, its reports in it.
-2. `T15US09.patch`: built and reviewed, its reports in it; also the briefs after merge 7.
-3. `T15US10-first-form.patch` (on T15US08 and 09 before merge 7): built; being changed so that only documents taxed by the provider start the job.
-4. `T15US11.patch` (on T15US08 and 09 before merge 7): built, in review.
-
-Apply with `git apply --3way --index`. This folder is deleted when T15US11 is on the branch.
+Apply with `git apply --3way --index`. A step's report and review come with its patch; put them back after `ab.mjs next`, which deletes the report it asks for. This folder is deleted when T15US11 is on the branch.

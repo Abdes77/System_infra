@@ -134,10 +134,10 @@ index 449f28d897..08455ead74 100644
 +- K1 cases for public links and invoices: a portal role that reads invoices and a link to an invoice of A shows its own lines and tax rows, no other invoice, no credit note, nothing of B, no member; a link to a **customer** can show that customer's invoices, drafts included, when the role's rule says so: test what it shows and what never.
 +  K1 has 4,849 cases on main, which weighs on its 240 s.
 diff --git a/autobuild/steps/T15US13.md b/autobuild/steps/T15US13.md
-index 81b82f8bac..28d0a0372e 100644
+index 81b82f8bac..f950e58e0f 100644
 --- a/autobuild/steps/T15US13.md
 +++ b/autobuild/steps/T15US13.md
-@@ -102,3 +102,7 @@ Read this track as one, and only this track: `git log --reverse --format=%h --gr
+@@ -102,3 +102,13 @@ Read this track as one, and only this track: `git log --reverse --format=%h --gr
  ## After merge 5 (T15I faa02365d and main 13d894911, 30 December 2026): this wins over everything above it
  
  - payments are written now, and `RETAINED_ON_DELETION` is still empty (T15U-F1, T15IS17b): a deletion keeps the US invoice and loses its payments until T15IS17b is built.
@@ -145,6 +145,12 @@ index 81b82f8bac..28d0a0372e 100644
 +## After merge 7 (main 5656e4d24a)
 +
 +- The attacks on names and texts of the provider (HTML in a jurisdiction name) now also have a reader without a sign-in, the public link; add a row to the threat model beside main's rows on public links.
++
++## From the review of T15US10: the day of the posting reaches the provider (MUST of this step)
++
++The Stripe driver sends no `posted_at`, so a document recorded after the end of a month (outage, a waiting draft, a closed workspace) falls into a later reporting period at the provider than in the books. Send the moment of the posting (`invoicing` holds it; the day of the document's own time) with
++the recording of an invoice and, where the provider's API takes it, with a reversal: an optional field in the adapter's interface, both drivers (`fake` keeps it, so tests can read it), `invoicing-tax-record.ts` passes it. Read the installed `stripe` types and its rule for allowed values (between the tax date and now); what the rule refuses falls back to
++not sending it, never to no recording. "Do not change" yields for exactly this in packages/server/src/adapters. Tests: posted on 31 January, recorded on 3 February; a reversal; a refused value.
 diff --git a/autobuild/steps/T15US15.md b/autobuild/steps/T15US15.md
 index 4a5366d273..c88512e8c1 100644
 --- a/autobuild/steps/T15US15.md
