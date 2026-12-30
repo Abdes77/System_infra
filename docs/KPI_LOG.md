@@ -3317,3 +3317,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | TUI05S28 | K1 | 0 leaks (4643 cases, 0 failed; tenant tables covered 157 of 157; tenant procedures covered 354 of 354; tenant jobs covered 79 of 79) | target met; pnpm kpi:k1 --gate, on main 13d894911d joined |
 | 2026-12-30 | TUI05S28 | K2 | 100% | target met; pnpm kpi:k2 --gate, on main 13d894911d joined |
 | 2026-12-30 | TUI05S28 | KU5b | test:a11y 541.4 s, 59 passed, 0 failed | target met (at most 580 s); its own limit is 566 s |
+| 2026-12-30 | BUNDLE11 | K6 | navigation p95 141.5 ms; shell 348.31 kB gzip | target met; visited p95 141.5 ms, hovered p95 126.5 ms; browser test e2e/perf/navigation.spec.ts |

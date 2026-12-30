@@ -2098,6 +2098,7 @@ of a role. A normal page of the app does nothing for links. The feature `portal.
 for one tenant or for all without a deployment. The limits are `rate.links` (600 a minute for an
 address), `rate.linksTenant` (6,000 a minute), `rate.perLink` (120 a minute), `portal.links` (1,000 live
 links) and `portal.linkMaxDays` (90).
+
 ## The proposal in the browser (track TUI05)
 
 The review panel that the section of track T13E asks for is now built. What the browser does with an
