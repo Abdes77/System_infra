@@ -4,16 +4,7 @@
   "started_at": "2026-12-24T23:52:01Z",
   "runner": "016VpDmp58cV4L5Xu48h17sJ",
   "lean": true,
-  "current": {
-    "id": "TAS1S04b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "fe5489f19c9885a1ddfa8955f35066cac999009b",
-    "issued": false,
-    "issued_at": "2026-12-29T18:05:24Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS1S01": {
       "status": "done",
@@ -136,8 +127,15 @@
       "review": "applied"
     },
     "TAS1S04b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-stop.test.ts packages/server/test/assistant/turns.test.ts packages/server/test/assistant/turn-procedures.test.ts packages/server/test/assistant-files packages/server/test/limits; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-stop.test.ts packages/server/test/assistant/turns.test.ts packages/server/test/assistant/turn-procedures.test.ts packages/server/test/assistant-files packages/server/test/limits"
+      ],
+      "done_at": "2026-12-30T02:06:26Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS1S03d": {
       "status": "todo",
