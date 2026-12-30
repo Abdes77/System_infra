@@ -7,13 +7,14 @@ import {
   type RefObject,
   useCallback,
   useContext,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
 import type { InboxAccess } from '../../inbox.ts';
+
+export { useFocusLost } from '../../focus-lost.ts';
 
 /** Why a press did not go out, as it stands at the box. */
 interface ReplyProblem {
@@ -109,24 +110,6 @@ export function useReplyState(inbox: InboxAccess, leadId: string, mayAnswer: boo
     }),
     [inbox, leadId, mayAnswer, learn, problem, known],
   );
-}
-
-/**
- * Calls `onLost` when the element is taken away while the focus is on it or in it, just before it
- * goes: the browser would leave a keyboard at the top of the page.
- */
-export function useFocusLost<T extends HTMLElement>(
-  element: RefObject<T | null>,
-  onLost: (element: T) => void,
-): void {
-  const lost = useRef(onLost);
-  lost.current = onLost;
-  useLayoutEffect(() => {
-    const el = element.current;
-    return () => {
-      if (el?.contains(document.activeElement)) lost.current(el);
-    };
-  }, [element]);
 }
 
 /** For a button in the timeline: the keyboard stays there. */

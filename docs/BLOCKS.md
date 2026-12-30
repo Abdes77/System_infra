@@ -130,7 +130,7 @@ makes a record; without it "New record".
   in a live region), tabs follow the arrow keys in the reading direction and Home/End, and a
   chart carries a visually hidden table of its numbers.
 
-## Detail: delete, and tabs that need a feature
+## Detail: delete, files, and tabs that need a feature
 
 `detail` has the setting `showDelete`: a button "Delete" for a user whose resolved type allows
 deleting. The dialog names the record (its label field where that reads as a name, else the type)
@@ -140,6 +140,16 @@ A refusal stays in the open dialog; `CONFLICT` with the reason `referenced` and 
 `CONFLICT` have their own texts, and the second re-reads the record. When the connection goes while
 the delete runs, the dialog says that the delete waits: the runtime sends it again. The event `deleted` carries
 the last plain values; the block then says "Deleted." and reads the record no more.
+
+An `attachment` field shows its files, in the order of the field, over the full width (`fields/Files.tsx`):
+each by name and size, with "Download" for a file that was checked, and a sentence for one that is being checked, was
+blocked as harmful, could not be checked (`uncheckable`), could not be stored, or is in the field and not there anymore.
+There is no setting for it. An empty field shows the dash and asks nothing. The data comes from `useRecordFiles()`, which a
+runtime offers with the feature `files.attachments` and a client that has `files` (`packages/runtime/src/data/files.ts`,
+loaded when the first field with a file is drawn); without it the field says "2 files", never an id. The list is asked
+for once and again only when the ids change, at "Try again", or when a record with an unchecked file is opened again;
+`NOT_FOUND` says "Files are not available here" and offers no other try. "Download" opens the tab in the press and asks for
+the address then: it is kept nowhere, and a refusal closes the tab and says why. Lists, forms and print show no files.
 
 A tab of `tabs` may name a `feature`: without that key the tab is not offered, the first shown tab
 opens in its place, and with no tab left the block shows nothing. The row of tabs scrolls inside

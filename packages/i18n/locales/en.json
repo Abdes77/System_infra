@@ -824,6 +824,22 @@
       "enterAgain": "Amounts are entered in {{currency}} here. Check this amount and enter it again.",
       "requiredNote": "Fields marked * are required."
     },
+    "files": {
+      "download": "Download",
+      "checking": "This file is being checked.",
+      "blocked": "This file was blocked because it is harmful.",
+      "uncheckable": "This file could not be checked, so it cannot be downloaded.",
+      "failed": "This file could not be stored.",
+      "refused": "This file cannot be downloaded anymore.",
+      "notReady": "This file is not ready yet. Try again in a moment.",
+      "notConfigured": "Files are not set up here.",
+      "gone": "This file is not there anymore.",
+      "linkFailed": "The file could not be opened. Try again.",
+      "loading": "Loading the files…",
+      "loadFailed": "The files could not be loaded.",
+      "tryAgain": "Try again",
+      "unavailable": "Files are not available here."
+    },
     "detail": {
       "unavailable": "This view is not available.",
       "noRecord": "No record is chosen.",
