@@ -11,6 +11,8 @@ export interface UnfitValue {
 export const COPIED = 'copied';
 export const CHECKING = 'checking';
 export const CHECKED = 'checked';
+/** The stage of a `moved` type whose rows in the shared table are proven and being deleted. */
+export const CLEANING = 'cleaning';
 
 export interface MoveProgress {
   stage?: string;
@@ -45,7 +47,10 @@ export interface MoveProgress {
   lockWaitMs?: number;
   sliceAt?: string;
   emptying?: boolean;
+  /** The last record the cleaning passed: in its proof, then (`stage` is `CLEANING`) in its deletes. */
   cleanCursor?: string;
+  /** When a record that is missing in the generated table last stopped the cleaning. */
+  cleanStoppedAt?: string;
   /** Field ids whose key is still to be taken out of `extra`. */
   strip?: string[];
   /** Those of `strip` the pass that is under way takes out, and the last record it passed. */
@@ -58,8 +63,11 @@ export interface MoveProgress {
   unfit?: Record<string, UnfitValue>;
   configVersion?: number;
   /** The staff requests already acted on, by their time. */
-  answered: { confirmedAt?: string; cancelAt?: string; retryAt?: string };
-  /** A request or a move closed without one on the way. */
+  answered: { requestedAt?: string; confirmedAt?: string; cancelAt?: string; retryAt?: string };
+  /**
+   * A request or a move closed without one on the way: every way a move ends undone sets it, only a
+   * new plan takes it away. `at` is a time of the platform row, never of the tenant's database.
+   */
   withdrawn?: { code: string | null; at: string };
 }
 
@@ -133,6 +141,7 @@ export function progressOf(json: unknown): MoveProgress {
       sliceAt: time(v.sliceAt),
       emptying: typeof v.emptying === 'boolean' ? v.emptying : undefined,
       cleanCursor: text(v.cleanCursor),
+      cleanStoppedAt: time(v.cleanStoppedAt),
       strip: texts(v.strip),
       stripping: strippingOf(v.stripping),
       fillCursor: text(v.fillCursor),
@@ -146,6 +155,7 @@ export function progressOf(json: unknown): MoveProgress {
     copiedSeq: sequence(v.copiedSeq) ?? '0',
     verifiedSeq: sequence(v.verifiedSeq) ?? '0',
     answered: present({
+      requestedAt: time(answered.requestedAt),
       confirmedAt: time(answered.confirmedAt),
       cancelAt: time(answered.cancelAt),
       retryAt: time(answered.retryAt),

@@ -24,9 +24,9 @@ import {
   TransactionTimeoutError,
   type TypeTablePlan,
 } from '@erp/db';
-import { type ColumnKind, FIELD_TYPES, type FieldDef, type RecordTypeDef } from '../contract.ts';
+import type { ColumnKind, FieldDef, RecordTypeDef } from '../contract.ts';
 import type { FillBudget } from '../index-fill.ts';
-import { TYPE_OF_KIND } from '../store/placement.ts';
+import { isOfKind, TYPE_OF_KIND } from '../store/placement.ts';
 import type { ColumnState, PlacementState } from './decide.ts';
 import { type MoveProgress, progressOf } from './progress.ts';
 import { type MovePair, movePair } from './sql.ts';
@@ -65,7 +65,10 @@ export interface MoveError {
     | 'plan_mismatch'
     | 'check_failed'
     | 'vacuum_waiting'
-    | 'window_timeout';
+    | 'window_timeout'
+    | 'window_waiting'
+    | 'table_cap'
+    | 'unknown_type';
   recordId?: string;
   fieldId?: string;
 }
@@ -81,6 +84,9 @@ export interface MovePlacement {
   copyStartedAt: string | null;
   /** `switch_started_at`, ISO 8601 with microseconds: it names one window. */
   switchStartedAt: string | null;
+  /** `moved_at` and `cleaned_at`, ISO 8601. */
+  movedAt: string | null;
+  cleanedAt: string | null;
   failedWindows: number;
 }
 
@@ -103,6 +109,8 @@ export interface MoveWrite {
   switchStarted?: true;
   /** Sets `moved_at`. */
   moved?: true;
+  /** Sets `cleaned_at`. */
+  cleaned?: true;
   /** Absent leaves it. */
   failedWindows?: number;
   /** Events beside the one of the change itself. */
@@ -126,6 +134,11 @@ export interface MoveStage {
   name: string;
   /** The states the stage works in; in any other it writes nothing. */
   from: readonly PlacementState[];
+  /**
+   * The stage works in a tenant that is not `split` too: only for one that ends a move and touches no
+   * record that is served.
+   */
+  anyLayout?: true;
 }
 
 /** Does the work of a stage behind the lock; null when there is nothing to write. */
@@ -156,11 +169,13 @@ export function batchFor(columns: number, base: number): number {
 // ---------- the placement and its columns ----------
 
 /** The same text in every session, whatever its time zone. */
-const SWITCH_STARTED = `to_char(p.switch_started_at at time zone 'UTC',
-         'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "switchStartedAt"`;
+const isoTime = (column: string): string =>
+  `to_char(p.${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+const TIMES = `${isoTime('switch_started_at')} as "switchStartedAt",
+       ${isoTime('moved_at')} as "movedAt", ${isoTime('cleaned_at')} as "cleanedAt"`;
 const READ_PLACEMENT = `select p.state, p.table_name as "table", p.plan, p.progress,
        p.last_error as "lastError", p.copy_started_at::text as "copyStartedAt",
-       ${SWITCH_STARTED}, p.failed_windows as "failedWindows"
+       ${TIMES}, p.failed_windows as "failedWindows"
   from tenant.record_type_placements p
  where p.tenant_id = $1::uuid and p.type_id = $2::uuid`;
 
@@ -228,7 +243,9 @@ export function planIsLive(plan: unknown, live: readonly LiveColumn[]): boolean 
 /**
  * The two sides of the move of `type`. The target has exactly the live columns, from their rows and
  * not from the configuration: a field that a rollback took out of the configuration still gets its
- * value into its column, or it would look lost when the field is published again.
+ * value into its column, or it would look lost when the field is published again. A field of the
+ * configuration that took a type of another kind than its column stays in `extra` (`MovePair.kept`),
+ * as the store saves it on a moved type (`madeAs`).
  */
 export async function pairOf(
   tx: TenantReadTx,
@@ -244,12 +261,13 @@ export async function pairOf(
     type: TYPE_OF_KIND[kind],
   });
   const known = new Set(type.fields.map((f) => f.id));
+  const kept = new Set<string>();
   const fields = [
     ...type.fields.map((field) => {
       const kind = kinds.get(field.id);
-      return kind === undefined || FIELD_TYPES[field.type].kind === kind
-        ? field
-        : asColumn(field.id, kind);
+      if (kind === undefined || isOfKind(field, kind)) return field;
+      kept.add(field.id);
+      return asColumn(field.id, kind);
     }),
     ...live.filter((c) => !known.has(c.fieldId)).map((c) => asColumn(c.fieldId, c.kind)),
   ];
@@ -262,6 +280,7 @@ export async function pairOf(
       table: at.table,
       fields: fields.map((f) => (kinds.has(f.id) ? { ...f, column: fieldColumn(f.id) } : f)),
     },
+    kept,
   );
 }
 
@@ -308,6 +327,7 @@ async function writePlacement(
     write.ready === undefined &&
     write.switchStarted === undefined &&
     write.moved === undefined &&
+    write.cleaned === undefined &&
     next.failedWindows === at.failedWindows &&
     isDeepStrictEqual(next.progress, at.progress) &&
     isDeepStrictEqual(next.lastError, at.lastError);
@@ -326,7 +346,9 @@ async function writePlacement(
   }
   // The switch takes the time of the clock: `now()` is from before the wait for the locks, and a
   // window is stale so long after it began.
-  const [written] = await tx.query<{ switchStartedAt: string | null }>(
+  const [written] = await tx.query<
+    Pick<MovePlacement, 'switchStartedAt' | 'movedAt' | 'cleanedAt'> & Record<string, unknown>
+  >(
     `update tenant.record_type_placements p
         set state = $3, progress = $4::jsonb, last_error = $5::jsonb,
             copy_started_at = case when $6::boolean then coalesce($7::timestamptz, now())
@@ -337,9 +359,11 @@ async function writePlacement(
                                      else switch_started_at end,
             moved_at = case when $10::boolean then coalesce($7::timestamptz, now())
                             else moved_at end,
+            cleaned_at = case when $13::boolean then coalesce($7::timestamptz, now())
+                              else cleaned_at end,
             failed_windows = $11::int, plan = coalesce($12::jsonb, plan)
       where tenant_id = $1::uuid and type_id = $2::uuid
-      returning ${SWITCH_STARTED}`,
+      returning ${TIMES}`,
     [
       ...key,
       next.state,
@@ -352,10 +376,11 @@ async function writePlacement(
       write.moved === true,
       next.failedWindows,
       write.plan ? JSON.stringify(write.plan) : null,
+      write.cleaned === true,
     ],
   );
   if (!written) throw new Error('writePlacement: the locked placement is gone');
-  return { ...next, switchStartedAt: written.switchStartedAt };
+  return { ...next, ...written };
 }
 
 /** Commits as `ctx` says; a change that has nothing to write is an outcome and no error. */
@@ -391,7 +416,8 @@ function changeOf(
     apply: async (tx) => {
       // The trigger notes changes of `tenant.records_v2` alone: in any other layout a write beside the
       // copy would be missed.
-      if (tx.storage.records !== 'split') throw new MoveNotSplitError(tx.tenantId);
+      if (!stage.anyLayout && tx.storage.records !== 'split')
+        throw new MoveNotSplitError(tx.tenantId);
       await before?.(tx);
       const at = await readPlacement(tx, ctx.type.id, ' for update');
       const write = at && stage.from.includes(at.state) ? await apply(tx, at) : null;
@@ -415,7 +441,8 @@ function changeOf(
 /**
  * The only way a stage writes: one change with one audit row and one event. The placement is locked
  * and read first; when its state is none of the stage's, or `apply` has nothing to write, nothing
- * at all is written. Refused with `MoveNotSplitError` in a tenant that is not `split`.
+ * at all is written. Refused with `MoveNotSplitError` in a tenant that is not `split`, unless the stage
+ * says `anyLayout`.
  */
 export function changeMove(
   ctx: MoveContext,

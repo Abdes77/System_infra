@@ -42,7 +42,9 @@ import {
   type AccessPolicy,
   type AccessRule,
   catchUpSlice,
+  checkSlice,
   copySlice,
+  countSlice,
   createRecordStore,
   type Expr,
   ensureRecordIndexFields,
@@ -56,7 +58,9 @@ import {
   type RecordStore,
   type RecordStoreDeps,
   type RecordTypeDef,
+  runWindow,
   type SchemaView,
+  startCheck,
   startCopy,
   type TypePolicy,
   type Values,
@@ -406,6 +410,26 @@ export async function runStage(
 }
 export async function copyWhole(ctx: MoveContext): Promise<void> {
   for (const stage of [startCopy, copySlice, catchUpSlice]) await runStage(ctx, stage);
+}
+
+/** Takes a `created` type through every stage to `moved`, as the jobs do; at most 60 s for the window. */
+export async function moveWhole(ctx: MoveContext): Promise<void> {
+  await copyWhole(ctx);
+  for (const stage of [startCheck, checkSlice]) await runStage(ctx, stage);
+  await untilReady(ctx);
+  await openWindow(ctx);
+}
+/** The window of a `ready` type, again while the table waits for its vacuum or a fence for a lock. */
+export async function openWindow(ctx: MoveContext): Promise<void> {
+  const end = Date.now() + 60_000;
+  for (;;) {
+    await runStage(ctx, countSlice);
+    const { outcome, reason } = await runWindow(ctx, { remainingMs: () => 20_000 });
+    if (outcome === 'moved') return;
+    if (outcome !== 'not_ready' || Date.now() > end) throw new Error(`${outcome}: ${reason}`);
+    await flushCommits(ctx.db);
+    await runPhase(ctx.db);
+  }
 }
 
 /** What differs between the two tables, by the checksums of the full check, and the rows of each. */

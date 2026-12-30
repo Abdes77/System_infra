@@ -49,10 +49,14 @@ const PLAN_MISMATCH: MoveWrite = {
 /**
  * Deletes up to `limit` rows of the type in its generated table; how many. Up to the last id of the
  * batch and not `id = any(…)`: without fresh statistics the planner may take the list as a filter
- * and compare it with every row of the type. The type is `created` and its placement locked, so
- * nothing is written below that id meanwhile.
+ * and compare it with every row of the type. The type is `created` or `cancelled` and its placement
+ * locked, so nothing is written below that id meanwhile.
  */
-async function emptyTarget(tx: TenantWriteTx, pair: MovePair, limit: number): Promise<number> {
+export async function emptyTarget(
+  tx: TenantWriteTx,
+  pair: MovePair,
+  limit: number,
+): Promise<number> {
   const table = tableOf(pair.target);
   const rows = await tx.query(
     `delete from ${table} r
@@ -73,7 +77,7 @@ const LAST_SEQ = '9223372036854775807';
 
 /**
  * Deletes up to `limit` notes of the type, the oldest first, by a range as `emptyTarget` does; how
- * many. Without `upTo` only while the type is `created`, when nothing is noted.
+ * many. Without `upTo` only where no note is needed: before a copy, after a cancel and after the move.
  */
 export async function deleteNotes(
   tx: TenantWriteTx,

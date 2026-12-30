@@ -13,9 +13,12 @@ import {
   catchUpSlice,
   checkSlice,
   copySlice,
+  type FieldTypeKey,
+  keepReady,
   type MoveContext,
   type MoveSlice,
   type RecordTypeDef,
+  retryMove,
   startCheck,
   startCopy,
   type Values,
@@ -36,13 +39,16 @@ import {
   dying,
   type Extra,
   expectSame,
+  expr,
   fid,
   forceState,
   jsonType,
   Killed,
+  moveWhole,
   named,
   newTenant,
   notesOf,
+  openWindow,
   placementOf,
   planTable,
   purge,
@@ -55,6 +61,7 @@ import {
   setState,
   storeOf,
   tracesOf,
+  untilReady,
   vals,
   when,
   wideType,
@@ -266,35 +273,215 @@ describe('the copy', () => {
     expect((await storeOf(db, [type]).list({ typeId: type.id })).rows[0]?.values).toEqual(values);
   }, 60_000);
 
-  it('a column is filled by its own kind, whatever the configuration says of the field', async () => {
+  /** Another type for some fields under the same ids, published after the table was made. */
+  const retyped = (type: RecordTypeDef, types: Record<string, FieldTypeKey>): RecordTypeDef => ({
+    ...type,
+    fields: type.fields.map((f) =>
+      types[f.key] ? { id: f.id, key: f.key, type: types[f.key] as FieldTypeKey } : f,
+    ),
+  });
+  const TIME = '2026-03-01T10:11:12.345Z';
+  const REF = newId();
+
+  it('a field that took a type of another kind stays in extra and its column stays empty', async () => {
     const db = await newTenant();
-    const type = sampleWith();
-    const id = newId();
-    const values = vals(type, {
-      text: 'a',
-      long_text: 'long',
-      number: 1.5,
-      money: { amount: 5, currency: 'EUR' },
-      date: '2026-02-28',
-      date_time: '2026-03-01T10:11:12.345Z',
-      boolean: true,
-      choice: 'todo',
-      multi_choice: ['red', 'blue'],
-      reference: id,
-      user: id,
-    });
-    await seed(db, type, [values]);
+    /** By the kind of the column: the type now, a value the column would take, one it would not. */
+    const kinds: [string, FieldTypeKey, FieldTypeKey, unknown, unknown][] = [
+      ['text', 'text', 'number', 7, 2.5],
+      ['numeric', 'number', 'text', '7', 'x'],
+      ['money', 'money', 'text', '4', 'x'],
+      ['date', 'date', 'text', '2026-02-02', 'x'],
+      ['timestamptz', 'dateTime', 'text', TIME, 'x'],
+      ['boolean', 'boolean', 'text', 'true', 'x'],
+      ['jsonb', 'multiChoice', 'text', 'a', 'x'],
+      ['uuid', 'reference', 'text', REF, 'x'],
+    ];
+    const type = jsonType('item', [
+      ['name', 'text'],
+      ...kinds.map(
+        ([key, was]): Extra => [key, was, was === 'multiChoice' ? { options: [{ id: 'a' }] } : {}],
+      ),
+    ]);
+    const now = retyped(type, Object.fromEntries(kinds.map(([key, , is]) => [key, is])));
     const table = await planTable(db, type);
-    // Every field is gone but the number, which is a text now.
-    const now: RecordTypeDef = {
-      ...type,
-      fields: [{ id: fid(type, 'number'), key: 'number', type: 'text' }],
+    const valuesAt = (n: 3 | 4, name: string) =>
+      vals(type, { name, ...Object.fromEntries(kinds.map((k) => [k[0], k[n]])) });
+    const [fits, not, deletedFits, deletedNot] = [
+      valuesAt(3, 'fits'),
+      valuesAt(4, 'not'),
+      valuesAt(3, 'deleted'),
+      valuesAt(4, 'deleted'),
+    ];
+    const deletedAt = '2026-01-05T00:00:00.000Z';
+    const rows = await insertRawRecords(
+      db,
+      type.id,
+      [
+        { values: fits },
+        { values: not },
+        { values: deletedFits, opts: { deletedAt } },
+        { values: deletedNot, opts: { deletedAt } },
+        { values: vals(type, { name: 'none' }) },
+      ],
+      { types: [now] },
+    );
+    const byId = new Map(rows.map((r, i) => [r.id, [fits, not, deletedFits, deletedNot, null][i]]));
+    const nameId = fid(type, 'name');
+    /** Every column of such a field is empty, for money both, and `extra` has all their values. */
+    const emptyColumns = async () => {
+      for (const row of await rawRows(db, type, table)) {
+        for (const [key] of kinds) expect(row[col(type, key)], key).toBeNull();
+        expect(row[`${col(type, 'money')}_currency`]).toBeNull();
+        const { [nameId]: name, ...others } = byId.get(row.id as string) ?? {};
+        expect(row.extra).toEqual(others);
+        if (name) expect(row[col(type, 'name')]).toBe(name);
+      }
     };
-    await copyWhole(contextOf(db, now));
-    const [row] = await rawRows(db, type, table);
-    expect(row).toMatchObject({ [col(type, 'number')]: 1.5, extra: {} });
-    await expectSame(db, type, table, 1);
-  }, 60_000);
+    const ctx = contextOf(db, now);
+    await copyWhole(ctx);
+    await emptyColumns();
+    await expectSame(db, type, table, 5);
+    for (const stage of [startCheck, checkSlice]) await runStage(ctx, stage);
+    await untilReady(ctx);
+    await openWindow(ctx);
+    expect((await placementOf(db, type)).state).toBe('moved');
+    await emptyColumns();
+
+    const store = storeOf(db, [now]);
+    for (const [row, n] of [
+      [rows[0], 3],
+      [rows[1], 4],
+    ] as const) {
+      const id = row?.id as string;
+      expect((await store.get(now.id, id))?.values).toEqual(byId.get(id));
+      for (const k of kinds) {
+        const filter = expr(cmp('eq', fid(type, k[0]), k[n]));
+        const found = await store.list({ typeId: now.id, filter });
+        expect(
+          found.rows.map((r) => r.id),
+          k[0],
+        ).toEqual([id]);
+      }
+    }
+    const saved = await store.update(now.id, rows[0]?.id as string, {
+      expectedVersion: 1,
+      values: valuesAt(4, 'saved'),
+    });
+    expect(saved.values).toEqual(valuesAt(4, 'saved'));
+    expect((await store.get(now.id, saved.id))?.values).toEqual(valuesAt(4, 'saved'));
+  }, 180_000);
+
+  it('a field that takes another type while the copy runs or the type is ready moves with every value', async () => {
+    for (const until of ['copying', 'ready'] as const) {
+      const db = await newTenant();
+      const type = jsonType('item', [
+        ['name', 'text'],
+        ['size', 'number'],
+        ['price', 'money'],
+      ]);
+      const old = { size: 7, price: { amount: 5, currency: 'EUR' } };
+      const rows = await seed(
+        db,
+        type,
+        Array.from({ length: 4 }, (_, i) => vals(type, { name: `n${i}`, ...old })),
+      );
+      const table = await planTable(db, type);
+      const before = contextOf(db, type);
+      await copyWhole(before);
+      if (until === 'ready') {
+        for (const stage of [startCheck, checkSlice]) await runStage(before, stage);
+        await untilReady(before);
+      }
+      expect((await rawRows(db, type, table))[0]).toMatchObject({ [col(type, 'size')]: 7 });
+
+      // What allows another type: no record holds a value.
+      for (const { id } of rows) {
+        const values = vals(type, { size: null, price: null });
+        await storeOf(db, [type]).update(type.id, id, { expectedVersion: 1, values });
+      }
+      const now = retyped(type, { size: 'text', price: 'text' });
+      const store = storeOf(db, [now]);
+      const saved = ['9', 'large'].map((size, i) =>
+        vals(type, { name: `n${i}`, size, price: '5' }),
+      );
+      for (const [i, values] of saved.entries()) {
+        await store.update(type.id, rows[i]?.id as string, { expectedVersion: 2, values });
+      }
+      const ctx = contextOf(db, now);
+      if (until === 'copying') {
+        await runStage(ctx, catchUpSlice);
+        for (const stage of [startCheck, checkSlice]) await runStage(ctx, stage);
+        await untilReady(ctx);
+      } else {
+        await runStage(ctx, keepReady);
+      }
+      await openWindow(ctx);
+      for (const row of await rawRows(db, type, table)) {
+        expect(row).toMatchObject({
+          [col(type, 'size')]: null,
+          [col(type, 'price')]: null,
+          [`${col(type, 'price')}_currency`]: null,
+        });
+      }
+      const values = await Promise.all(
+        rows.map(async (r) => (await store.get(type.id, r.id))?.values),
+      );
+      expect(values).toEqual([...saved, ...[2, 3].map((i) => vals(type, { name: `n${i}` }))]);
+    }
+  }, 180_000);
+
+  /** Sets the placement as a copy that met a value its column does not take left it. */
+  const failedFor = (db: TenantDb, type: RecordTypeDef, recordId: string, fieldId: string) =>
+    asMigrator(db, (c) =>
+      c.query(
+        `update tenant.record_type_placements set state = 'failed', last_error = $2::jsonb
+          where type_id = $1::uuid`,
+        [type.id, JSON.stringify({ code: 'value_not_castable', recordId, fieldId })],
+      ),
+    );
+  const sized = () =>
+    jsonType('item', [
+      ['name', 'text'],
+      ['size', 'number'],
+    ]);
+
+  it('a move that failed for such a field ends after a retry', async () => {
+    const db = await newTenant();
+    const type = sized();
+    const now = retyped(type, { size: 'text' });
+    const table = await planTable(db, type);
+    const values = vals(type, { name: 'a', size: 'large' });
+    const [row] = await seed(db, now, [values]);
+    const id = row?.id as string;
+    await setState(db, type, 'copying');
+    await failedFor(db, type, id, fid(type, 'size'));
+    const ctx = contextOf(db, now);
+    expect(await retryMove(ctx, new Date(), null)).toEqual({ more: false });
+    expect(await placementOf(db, type)).toMatchObject({ state: 'created', last_error: null });
+    await moveWhole(ctx);
+    expect((await rawRows(db, type, table))[0]).toMatchObject({ [col(type, 'size')]: null });
+    expect((await storeOf(db, [now]).get(type.id, id))?.values).toEqual(values);
+  }, 120_000);
+
+  it('a removed field whose values do not fit its column fails with its name, and moves once it is published again and retried', async () => {
+    const db = await newTenant();
+    const type = sized();
+    const now = retyped(type, { size: 'text' });
+    await planTable(db, type);
+    const values = vals(type, { name: 'a', size: 'large' });
+    const [row] = await seed(db, now, [values]);
+    const id = row?.id as string;
+    const gone = { ...type, fields: type.fields.filter((f) => f.key !== 'size') };
+    await copyWhole(contextOf(db, gone));
+    expect(await placementOf(db, type)).toMatchObject({
+      state: 'failed',
+      last_error: { code: 'value_not_castable', recordId: id, fieldId: fid(type, 'size') },
+    });
+    const ctx = contextOf(db, now);
+    await retryMove(ctx, new Date(), null);
+    await moveWhole(ctx);
+    expect((await storeOf(db, [now]).get(type.id, id))?.values).toEqual(values);
+  }, 120_000);
 });
 
 // ---------- people saving meanwhile ----------

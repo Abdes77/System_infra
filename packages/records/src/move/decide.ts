@@ -34,6 +34,31 @@ export function isNewRequest(
   return answered === null || answered === undefined || at.getTime() > new Date(answered).getTime();
 }
 
+/** The staff requests of a type by their times on the platform row, as one reading gives them. */
+export interface StaffRequests {
+  requestedAt?: Date | null;
+  confirmedAt?: Date | null;
+  cancelRequestedAt?: Date | null;
+  retryRequestedAt?: Date | null;
+}
+
+const EPOCH = new Date(0);
+
+/**
+ * `progress.answered` of a type whose requests up to now count as answered, the epoch for one that was
+ * never made. Requests are compared with requests alone, all times of one clock: the platform row
+ * keeps the old ones, and the clock of a tenant's database may be ahead of it.
+ */
+export function answersOf(requests: StaffRequests): Required<MoveProgress['answered']> {
+  const time = (at: Date | null | undefined) => (at ?? EPOCH).toISOString();
+  return {
+    requestedAt: time(requests.requestedAt),
+    confirmedAt: time(requests.confirmedAt),
+    cancelAt: time(requests.cancelRequestedAt),
+    retryAt: time(requests.retryRequestedAt),
+  };
+}
+
 export interface FlagInput {
   /** The tenant's records are in the split layout. */
   split: boolean;
@@ -94,6 +119,8 @@ export function inQuietHours(hour: number, from: number, to: number): boolean {
 export interface WindowInput {
   readyAt: Date | null | undefined;
   confirmedAt: Date | null | undefined;
+  /** `progress.answered.confirmedAt`. */
+  answeredConfirmedAt?: Date | string | null;
   autoSwitch: boolean;
   /** The UTC hour now. */
   hour: number;
@@ -101,10 +128,15 @@ export interface WindowInput {
   quietTo: number;
 }
 
-/** A confirmation given after the type was ready, or the automatic switch in the quiet hours. */
+/**
+ * A new confirmation, or the automatic switch in the quiet hours. A confirmation is new when it is
+ * later than the last one answered; only a type without one is compared with `readyAt`, a time of
+ * another clock.
+ */
 export function mayOpenWindow(input: WindowInput): boolean {
-  const { readyAt, confirmedAt } = input;
-  if (readyAt && confirmedAt && confirmedAt > readyAt) return true;
+  const { readyAt, confirmedAt, answeredConfirmedAt } = input;
+  const since = answeredConfirmedAt ?? readyAt;
+  if (since && isNewRequest(confirmedAt, since)) return true;
   return input.autoSwitch && inQuietHours(input.hour, input.quietFrom, input.quietTo);
 }
 
@@ -147,6 +179,8 @@ export interface Work {
   waitMs?: number;
 }
 
+/** How long a cleaning that a missing record stopped waits for the next look. */
+const CLEAN_RETRY_MS = 86_400_000;
 /** How often a type is caught up while it waits: `ready` for its window, checked for the vacuum. */
 const CATCH_UP_MS = 600_000;
 const DAY_MS = 86_400_000;
@@ -184,7 +218,12 @@ function movedWork(placement: WorkPlacement, columns: readonly WorkColumn[], now
     waits.push(column ? settleLeft(column) : 0);
   }
   const cleanAfter = TYPE_MOVE_CLEAN_AFTER_DAYS * DAY_MS;
-  if (!cleanedAt && movedAt && now.getTime() - movedAt.getTime() > cleanAfter) waits.push(0);
+  const { cleanStoppedAt } = progress;
+  const cleans =
+    cleanStoppedAt === undefined || now.getTime() - Date.parse(cleanStoppedAt) >= CLEAN_RETRY_MS;
+  if (!cleanedAt && movedAt && now.getTime() - movedAt.getTime() > cleanAfter && cleans) {
+    waits.push(0);
+  }
   if (waits.length === 0) return NONE;
   const waitMs = Math.min(...waits);
   return waitMs > 0 ? { work: true, waitMs } : NOW;
@@ -218,6 +257,7 @@ export function hasWork(
         ...settings,
         readyAt: placement.readyAt,
         confirmedAt: requests.confirmedAt,
+        answeredConfirmedAt: progress.answered.confirmedAt,
         hour: now.getUTCHours(),
       });
       return open ? NOW : { work: true, waitMs: CATCH_UP_MS };

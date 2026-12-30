@@ -8,6 +8,7 @@ export {
   keepReady,
   startCheck,
 } from './check.ts';
+export { type CancelSlice, cancelMove, cleanMoved, retryMove } from './clean.ts';
 export { catchUpSlice, copySlice, MoveCopyError, startCopy } from './copy.ts';
 export {
   type MoveContext,

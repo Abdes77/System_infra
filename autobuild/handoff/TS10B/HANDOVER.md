@@ -15,7 +15,7 @@ State of 30 December 2026. `node autobuild/ab.mjs status` says which step is nex
 
 ## Open points
 
-- **A green full verify is owed** for steps TS10BS16b to 23. Four full runs so far, all exit 1 (`TS10B.merge7.md`, last section): the failures still open at the time were main's. Main has since
+- The green full verify for steps TS10BS16b to 23 is there (last section). Before it: Four full runs so far, all exit 1 (`TS10B.merge7.md`, last section): the failures still open at the time were main's. Main has since
   repaired `shared-list`, `media`, `trials/lock-order` and `restore/swap`; the next full run is GitHub's, on the merge of `44b7b2e62c`.
   `restore/kept-again.test.ts` (main's) failed once after the sixth merge and can again (TS10B-F5, open: main did not touch it).
 - `test:legacy` is over its limit (669 s of 225 s on 29 December), on `main` too: TS10BS32a, and the keeper.
@@ -31,3 +31,9 @@ State of 30 December 2026. `node autobuild/ab.mjs status` says which step is nex
 Draft pull request 323 exists only for the full verify of finished steps (board order 1031). Every push to an open pull request starts a run, so the commits of
 `ab.mjs` carry `[skip ci]` (`commit_trailer` in `plan.json`). To start a run on purpose: no pull request of the lane may wait for a machine; then push a commit without that
 mark. The head that is to land must not carry it.
+
+## Full verifies
+
+- **30 December 2026, 17:13 UTC, 330738ae52: exit 0** (172,662 passed, 92 skipped, 4,717 s, local). It covers TS10BS16b to TS10BS23 with `main` 44b7b2e62c. On GitHub the
+  browser suite was green on d3d9b65874 (run 52764679804; TS10BS22 with `main` 2f26226093). The four local runs and the one on GitHub before it were red (`reports/TS10B.merge7.md`, the comment on pull request 323).
+- The next one covers TS10BS24 and later.

@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016VpDmjwb5yH8whsiYYDi6r",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS10BS24",
+    "phase": "review",
+    "attempt": 1,
+    "base": "1f1e5d7710911dce6075e7650eb4a4953b5f796c",
+    "issued": false,
+    "issued_at": "2026-12-30T15:58:22Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS10BS01": {
       "status": "done",
@@ -185,7 +194,7 @@
     },
     "TS10BS24": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS10BS25": {
       "status": "todo",
@@ -372,6 +381,5 @@
   ],
   "watchdog": "trig_01EPMYqr8wErAmThHeipVgPJ",
   "runner_started_at": "2026-12-23T00:09:32Z",
-  "taken_over_at": "2026-12-29T16:07:44Z",
-  "reason": "stop after TS10BS23: merge main, briefs of 24, 26 and 36, GitHub's run"
+  "taken_over_at": "2026-12-29T16:07:44Z"
 }

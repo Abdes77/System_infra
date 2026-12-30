@@ -23,8 +23,11 @@ export {
   patternPeriod,
 } from './model/pattern.ts';
 export {
+  type CancelSlice,
+  cancelMove,
   catchUpSlice,
   checkSlice,
+  cleanMoved,
   copySlice,
   countSlice,
   countsAreFresh,
@@ -38,6 +41,7 @@ export {
   type MoveSlice,
   requestFields,
   resetStaleWindow,
+  retryMove,
   runWindow,
   startCheck,
   startCopy,

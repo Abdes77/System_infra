@@ -1,6 +1,7 @@
 // TS10BS03: the decisions of a move (docs/design/part-33.md 2.7, 2.10 to 2.13).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  answersOf,
   type ColumnState,
   type FlagDecision,
   type FlagInput,
@@ -300,6 +301,51 @@ describe('hasWork', () => {
     for (const [name, input, expected] of rows) expect(work(input), name).toEqual(expected);
   });
 
+  it('an old cancel, retry or confirmation carried over is no work, a later one is', () => {
+    const old = ago(DAY);
+    const progress = {
+      answered: answersOf({
+        requestedAt: ago(HOUR),
+        confirmedAt: old,
+        cancelRequestedAt: old,
+        retryRequestedAt: old,
+      }),
+    };
+    const at = (state: PlacementState, requests: WorkRequests, times = {}) =>
+      work({ state, progress, requests, times });
+    const carried = { confirmedAt: old, cancelRequestedAt: old, retryRequestedAt: old };
+    expect(at('planned', carried)).toEqual(NO);
+    expect(at('failed', carried)).toEqual(NO);
+    expect(at('ready', carried, { readyAt: ago(2 * DAY) })).toEqual(wait(600_000));
+    for (const state of ['planned', 'failed', 'ready'] as const) {
+      expect(at(state, { ...carried, ...cancel }), state).toEqual(YES);
+    }
+    expect(at('failed', { ...carried, ...retry })).toEqual(YES);
+    expect(at('ready', { ...carried, confirmedAt: ago(SEC) })).toEqual(YES);
+
+    // One that was never made has the epoch, so the first one counts.
+    const epoch = '1970-01-01T00:00:00.000Z';
+    const none = { requestedAt: epoch, confirmedAt: epoch, cancelAt: epoch, retryAt: epoch };
+    expect(answersOf({})).toEqual(none);
+    expect(answersOf({ cancelRequestedAt: null, retryRequestedAt: old })).toEqual({
+      ...none,
+      retryAt: old.toISOString(),
+    });
+    expect(work({ state: 'failed', progress: { answered: none }, requests: retry })).toEqual(YES);
+  });
+
+  it('a cleaning that a missing record stopped is looked at again once a day', () => {
+    const due = (age: number) =>
+      work({
+        state: 'moved',
+        times: { movedAt: ago(9 * DAY) },
+        progress: { cleanStoppedAt: ago(age).toISOString() },
+      });
+    expect(due(0)).toEqual(NO);
+    expect(due(DAY - 1)).toEqual(NO);
+    expect(due(DAY)).toEqual(YES);
+  });
+
   it('a value that does not fit is tried again once a day', () => {
     const moved = (age: number, columns: WorkColumn[] = [column('filling')]) =>
       work({ state: 'moved', times: recent, progress: unfit(age), columns });
@@ -340,6 +386,26 @@ describe('the window', () => {
     expect(mayOpenWindow({ ...base, readyAt: null, confirmedAt: ago(SEC) })).toBe(false);
     expect(mayOpenWindow({ ...base, autoSwitch: true })).toBe(true);
     expect(mayOpenWindow({ ...base, autoSwitch: true, hour: 5 })).toBe(false);
+  });
+
+  it('a confirmation is compared with the last one answered, not with the clock of the tenant database', () => {
+    const base = {
+      // The clock of the tenant's database is an hour ahead of the platform's.
+      readyAt: new Date(NOW.getTime() + HOUR),
+      confirmedAt: NOW,
+      autoSwitch: false,
+      hour: 3,
+      quietFrom: 2,
+      quietTo: 5,
+    };
+    expect(mayOpenWindow(base)).toBe(false);
+    expect(mayOpenWindow({ ...base, answeredConfirmedAt: answersOf({}).confirmedAt })).toBe(true);
+    expect(mayOpenWindow({ ...base, answeredConfirmedAt: ago(1).toISOString() })).toBe(true);
+    // The very one that was answered, or an older one, also when the type was ready long before.
+    const early = { ...base, readyAt: ago(DAY) };
+    expect(mayOpenWindow({ ...early, answeredConfirmedAt: NOW.toISOString() })).toBe(false);
+    expect(mayOpenWindow({ ...early, confirmedAt: ago(1), answeredConfirmedAt: NOW })).toBe(false);
+    expect(mayOpenWindow({ ...early, confirmedAt: null, answeredConfirmedAt: ago(1) })).toBe(false);
   });
 
   it('is stale after 25 seconds', () => {

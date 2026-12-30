@@ -131,4 +131,12 @@ describe('progressOf', () => {
     };
     expect(progressOf(JSON.parse(JSON.stringify(full)))).toStrictEqual(full);
   });
+
+  it('keeps the time of the request that was judged and of a stopped cleaning', () => {
+    const kept = { ...DEFAULTS, cleanStoppedAt: AT, answered: { requestedAt: AT } };
+    expect(progressOf(JSON.parse(JSON.stringify(kept)))).toStrictEqual(kept);
+    expect(progressOf({ cleanStoppedAt: 'now', answered: { requestedAt: 5 } })).toStrictEqual(
+      DEFAULTS,
+    );
+  });
 });

@@ -19,6 +19,12 @@ export interface MovePair {
   readonly target: RecordTypeDef;
   /** `systemColumns` of the two tables. */
   readonly system: readonly string[];
+  /**
+   * Fields that took a type of another kind since their column was made: every value stays in `extra`
+   * and the column is written empty. The target has the column all the same, so a value left in it
+   * shows in every digest.
+   */
+  readonly kept: ReadonlySet<string>;
 }
 export type MoveSide = 'source' | 'target';
 
@@ -99,9 +105,16 @@ export async function movePair(
   tx: TenantReadTx,
   source: RecordTypeDef,
   target: RecordTypeDef,
+  kept: ReadonlySet<string> = new Set(),
 ): Promise<MovePair> {
-  return { source, target, system: await systemColumns(tx, source, target) };
+  return { source, target, system: await systemColumns(tx, source, target), kept };
 }
+
+/** The ids of the fields whose values go into their column. */
+const columnKeys = (pair: MovePair): string[] =>
+  placedFields(pair.target)
+    .map((f) => f.id)
+    .filter((id) => !pair.kept.has(id));
 
 // ---------- parts of statements ----------
 
@@ -164,11 +177,14 @@ const extraValues = (pair: MovePair): ValueSource => ({
   },
 });
 
-/** The field columns of a row of `from`, in the order of `fieldColumns`. */
+/** The field columns of a row of `from`, in the order of `fieldColumns`; empty for a `kept` field. */
 function castFields(pair: MovePair, guarded: boolean, from = sharedValues(pair)): string[] {
   return placedFields(pair.target).flatMap((field) => {
     const f = fieldSql(from.type, field.id);
     const kind = FIELD_TYPES[f.type].kind;
+    if (pair.kept.has(field.id)) {
+      return kind === 'money' ? ['null::bigint', 'null::text'] : [`null::${kind}`];
+    }
     let sql = f.sql;
     if (guarded && kind !== 'text' && kind !== 'jsonb') {
       // `fieldSql` refuses a field id that is not a UUID, so the id is safe as a literal.
@@ -230,7 +246,7 @@ const idsOf = (rows: { id: string }[]): string[] => rows.map((r) => r.id);
 
 // ---------- source to target ----------
 
-/** Writes the source rows `rows` selects; `$3` is the list of field ids that have a column. */
+/** Writes the source rows `rows` selects; `$3` are the ids of the fields that go into a column. */
 async function copyRows(
   tx: TenantWriteTx,
   pair: MovePair,
@@ -253,7 +269,7 @@ async function copyRows(
     returning t.id
   )
   select w.id::text as id from written w order by w.id`;
-  const keys = placedFields(pair.target).map((f) => f.id);
+  const keys = columnKeys(pair);
   return idsOf(
     await tx.query<{ id: string }>(text, [tx.tenantId, pair.source.id, keys, ...params]),
   );
@@ -266,9 +282,9 @@ const upsert = (columns: string[]): string =>
 
 /**
  * Copies the next `limit` source rows after the cursor, soft-deleted ones too, over what the
- * target has. Values without a column stay in `extra`, those of removed fields too. A value that
- * does not cast fails the statement; `findUnfit` with the same arguments names it. The ids written,
- * in order: the last one is the next cursor, none means the end.
+ * target has. Values without a column stay in `extra`, those of removed fields and of `kept` ones too.
+ * A value that does not cast fails the statement; `findUnfit` with the same arguments names it. The
+ * ids written, in order: the last one is the next cursor, none means the end.
  */
 export function copyAfter(
   tx: TenantWriteTx,
@@ -341,7 +357,8 @@ async function unfitIn(
   more: unknown[],
 ): Promise<UnfitField | null> {
   const columns = fieldColumns(pair.target);
-  if (columns.length === 0) return null;
+  const keys = columnKeys(pair);
+  if (keys.length === 0) return null;
   const row = [
     ...pair.system.map((c) => `r.${quoted(c)}`),
     ...castFields(pair, true).map((sql, i) => `${sql} as ${columns[i]}`),
@@ -360,7 +377,6 @@ async function unfitIn(
    where v.key = any($3::text[]) and (x.vals->v.key)::text is distinct from v.value::text
    order by x.row_id, array_position($3::text[], v.key)
    limit 1`;
-  const keys = placedFields(pair.target).map((f) => f.id);
   const params = [tx.tenantId, pair.source.id, keys, ...more];
   return (await tx.query<UnfitField & Record<string, unknown>>(text, params))[0] ?? null;
 }
@@ -440,7 +456,7 @@ export function unfitExtra(
    where v.key = any($3::text[]) and v.value <> 'null'::jsonb
      and (x.vals->v.key)::text is distinct from v.value::text
    order by v.key, x.row_id`;
-  const keys = placedFields(pair.target).map((f) => f.id);
+  const keys = columnKeys(pair);
   return tx.query<UnfitField & Record<string, unknown>>(text, [
     tx.tenantId,
     pair.target.id,
