@@ -106,8 +106,12 @@ function tagged(tried, word, isPlainTaken) {
   if (typeof commentary !== 'string') return unclear('not_seen');
   return taggedIn(commentary).includes(word) ? yes() : no();
 }
-const oddHashtag = (kind) => (got) =>
-  tagged(got.apart?.[kind] ?? got.hashtags, HASHTAGS[kind], got.forms?.words?.id !== undefined);
+const oddHashtag = (kind) => (got) => {
+  const alone = got.apart?.[kind];
+  // Refused together says nothing about any one of the three.
+  if (alone === undefined && got.hashtags?.response?.status === 400) return NOT_TRIED;
+  return tagged(alone ?? got.hashtags, HASHTAGS[kind], got.forms?.words?.id !== undefined);
+};
 
 function longText({ long }) {
   const missing = missingForm(long);
@@ -201,6 +205,11 @@ const withComment = (judged) => (got) => {
   if (got.noComment !== undefined && got.noComment !== 'not_tried') return unclear('no_comment');
   return judged(got);
 };
+function answersNone({ noAnswers, isAnswerListed }) {
+  // The same list has to show an answer later: else the 404 may be about the address of the comment.
+  if (hasStatus(noAnswers, [404]) && !isAnswerListed) return unclear('no_control');
+  return emptyList(noAnswers, true);
+}
 function newestFirst({ listed }) {
   if (listed === undefined) return NOT_TRIED;
   if (listed.length < 3) return unclear('too_few');
@@ -235,9 +244,9 @@ function oneByActivity({ ones }) {
   if (ones.activity === undefined) return unclear('no_activity');
   const { response, isIt } = ones.activity;
   if (isIt) return yes();
-  return response?.status === 200
-    ? unclear('other_answer')
-    : byStatus(response, { good: [], bad: [400, 404] });
+  if (response?.status === 200) return unclear('other_answer');
+  // Only where the same comment came by its URN under the post is a refusal about the activity.
+  return byStatus(response, { good: [], bad: ones.post?.isIt ? [400, 404] : [] });
 }
 function answerUrn({ answer }) {
   if (answer === undefined) return NOT_TRIED;
@@ -274,6 +283,15 @@ function timeRange({ notices }) {
   const after = elementsOf(later);
   if (after === null) return unclear(whyOf(later), numbers(later));
   return after.some(isOlder(laterSince)) ? no(' (ignored)') : yes();
+}
+function noticesCut({ notices }) {
+  if (notices === undefined) return NOT_TRIED;
+  const known = (elementsOf(notices.first) ?? []).map(noticeKey);
+  const [row] = elementsOf(notices.cut) ?? [];
+  // A notice that came after the first list moves every row one place on.
+  const isMoved = (elementsOf(notices.later) ?? []).some((one) => !known.includes(noticeKey(one)));
+  if (isMoved && known.length > 0 && noticeKey(row) === known[0]) return unclear('new_row');
+  return cutRight(known, notices.cut, noticeKey);
 }
 function commentRow({ notices, commentIds }) {
   if (notices === undefined) return NOT_TRIED;
@@ -446,7 +464,7 @@ export const TABLE = {
   no_answers_404: {
     part: 2,
     calls: 1,
-    judge: withComment(({ noAnswers }) => emptyList(noAnswers, true)),
+    judge: withComment(answersNone),
   },
   comments_newest_first: { part: 2, calls: 0, judge: withComment(newestFirst) },
   comments_start_count: {
@@ -484,10 +502,7 @@ export const TABLE = {
   notices_start_count: {
     part: 2,
     calls: 1,
-    judge: ({ notices }) =>
-      notices === undefined
-        ? NOT_TRIED
-        : cutRight((elementsOf(notices.first) ?? []).map(noticeKey), notices.cut, noticeKey),
+    judge: noticesCut,
   },
   notices_comment_row: { part: 2, calls: 0, judge: commentRow },
   lookup_unknown_404: { part: 2, calls: 1, judge: unknownNumber },
@@ -837,6 +852,7 @@ async function commented(run) {
   const words = run.comment(2);
   got.answer = await answerTo(run, { post: target, comment: comment.externalId }, words);
   const answer = await findComment(run, target, comment.externalId, words);
+  got.isAnswerListed = answer !== null;
   const urn = activityUrn(comment);
   const ones = {
     post: await readOne(run, `urn:li:comment:(${target},${idIn(comment.externalId)})`, text),

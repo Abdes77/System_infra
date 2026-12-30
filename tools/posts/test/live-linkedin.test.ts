@@ -324,6 +324,42 @@ describe('the page', () => {
       expect(g.standing().map(({ id }) => id)).toContain(own);
     }
   });
+
+  it('[another post] nor is an answer to a comment of others, or one without our words', async () => {
+    const { answer } = linkedin.comments as NonNullable<typeof linkedin.comments>;
+    const real = answer.request;
+    const other = 'urn:li:comment:(urn:li:activity:6999999999999999999,6999999999999999998)';
+    for (const change of [
+      (...[account, to, text]: Parameters<typeof real>) =>
+        real(account, { ...to, comment: other }, text),
+      (...[account, to]: Parameters<typeof real>) => real(account, to, 'Other words.'),
+    ]) {
+      vi.spyOn(answer, 'request').mockImplementation(change);
+      const g = fake();
+      const code = await g.part(2);
+      vi.restoreAllMocks();
+      expect(code).toBe(1);
+      expect(g.said()).toContain('nothing more is made (foreign_request)');
+      expect(g.calls.filter(isSpoken).every(isNewComment)).toBe(true);
+      expect(g.mine()).toEqual([]);
+    }
+  });
+
+  it('[uploads] a file goes to no address but the one LinkedIn handed out for it', async () => {
+    const real = linkedin.prepare;
+    vi.spyOn(linkedin, 'prepare').mockImplementation((t, done) => {
+      const request = real(t, done);
+      if (request?.uploadOf === undefined) return request;
+      return { ...request, url: 'https://www.linkedin.com/dms-uploads/another' };
+    });
+    const g = fake();
+    const code = await g.part(1);
+    vi.restoreAllMocks();
+    expect(code).toBe(1);
+    expect(g.count(isUpload)).toBe(0);
+    expect(g.said()).toContain('nothing more is made (foreign_request)');
+    expect(g.mine()).toEqual([]);
+  });
 });
 
 describe('when something goes wrong', () => {

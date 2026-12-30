@@ -743,7 +743,10 @@ function runOf({ send, env, sizes, now, sleep, print, code, stop, part }) {
     edit,
     remove,
     isListed: () => state.isListed,
-    ownComment: (urn) => state.comments.add(commentOf(urn)?.id),
+    ownComment: (urn) => {
+      const { id } = commentOf(urn) ?? {};
+      if (id !== undefined) state.comments.add(id);
+    },
   };
   return whole();
 }

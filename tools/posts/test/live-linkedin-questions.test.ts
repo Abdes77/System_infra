@@ -427,6 +427,18 @@ describe('a judgment is proven by an answer', () => {
     expect(code).toBe(0);
   });
 
+  it('[lost answer] of a post that only a list showed says nothing of its state after a 201', async () => {
+    const isLost = nth((c) => isPublish(c) && c.body.commentary.includes('With a link.'), 1);
+    const { g, code } = await run(1, (call, act) => {
+      if (!isLost(call)) return undefined;
+      act();
+      return 'throw';
+    });
+    expect(code).toBe(0);
+    expect(g.answered('state_after_201_article')).toBe('unclear (lost)');
+    expect(g.answered('state_after_201_picture')).toBe('yes');
+  });
+
   it('[odd hashtags] refused together they are asked one by one', async () => {
     const { g, code } = await run(1, (call) =>
       isPublish(call) && call.body.commentary.includes('test2026')
@@ -438,6 +450,20 @@ describe('a judgment is proven by an answer', () => {
     expect(g.answered('hashtag_accent')).toBe('yes');
     expect(g.answered('hashtag_digits')).toBe('no, status 400, serviceErrorCode 65600');
     expect(g.counted()).toBeLessThanOrEqual(100);
+    expect(g.mine()).toEqual([]);
+  });
+
+  it('[odd hashtags] refused together, and no calls left to ask them alone: not_tried', async () => {
+    const { g } = await run(1, (call, act) => {
+      if (isPublish(call) && call.body.commentary.includes('test2026')) {
+        return problem(400, 'INVALID_VALUE');
+      }
+      return changed(isLook, (body) => ({ ...body, lifecycleState: 'PROCESSING' }))(call, act);
+    });
+    expect(g.said()).toContain('nothing more is made (calls)');
+    for (const kind of ['underscore', 'accent', 'digits']) {
+      expect(g.answered(`hashtag_${kind}`)).toBe('unclear (not_tried)');
+    }
     expect(g.mine()).toEqual([]);
   });
 
@@ -608,6 +634,11 @@ describe('a judgment is proven by an answer', () => {
   );
 
   it(
+    '[part 2] a yes where the made-up LinkedIn says no',
+    each(2, [['no_answers_404', () => instead(nth(isUnder, 1), problem(404)), 'yes']]),
+  );
+
+  it(
     '[part 2] an answer that proves nothing gives unclear',
     each(2, [
       [
@@ -625,6 +656,8 @@ describe('a judgment is proven by an answer', () => {
         () => instead(nth(isUnder, 1), problem(500)),
         'unclear (unclear), status 500, serviceErrorCode 65600',
       ],
+      // The list never shows the answer either: the address may be what LinkedIn does not know.
+      ['no_answers_404', () => instead(isUnder, problem(404)), 'unclear (no_control)'],
       [
         'comments_newest_first',
         () => changed(isOfPost, (body) => ({ ...body, elements: body.elements.slice(0, 1) })),
@@ -656,6 +689,11 @@ describe('a judgment is proven by an answer', () => {
         'comment_one_activity',
         () => instead((c) => isOneComment(c) && c.path.includes('activity'), json(200, {})),
         'unclear (other_answer)',
+      ],
+      [
+        'comment_one_activity',
+        () => instead(isOneComment, problem(404)),
+        'unclear (gone), status 404, serviceErrorCode 65600',
       ],
       [
         'answer_status_201',
@@ -691,6 +729,22 @@ describe('a judgment is proven by an answer', () => {
         'notices_comment_row',
         () => instead(isNotices, json(200, { elements: [] })),
         'unclear (no_row)',
+      ],
+      [
+        'notices_start_count',
+        () => {
+          // A notice comes after the first list, so the second place is that of the first one before.
+          let newest: Json | undefined;
+          return (call, act) => {
+            if (!isNotices(call)) return undefined;
+            if (count1(call)) return json(200, { elements: [newest] });
+            const { elements } = bodyOf(act());
+            if (newest !== undefined) return json(200, { elements: [{ action: 'LIKE' }] });
+            newest = elements[0];
+            return undefined;
+          };
+        },
+        'unclear (new_row)',
       ],
       ['lookup_unknown_404', () => instead(isUnknown, json(200, 'half')), 'unclear (unreadable)'],
       [
