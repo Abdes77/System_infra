@@ -1,0 +1,21 @@
+anewunseen | 250 runs all from 720100001 | a sign and no pause: 4208
+belowunit | 250 runs all from 720100001 | a lowering cap waited longer than 15 minutes and no pause: 12889; above the money longer than the bound: 9607; MORE than the counters lost, no refund: 2104
+doubt | 250 runs all from 720100001 | a lowering cap waited longer than 15 minutes and no pause: 476; above the money longer than the bound: 155
+factignored | 250 runs all from 720100001 | a cap left while not confirmed: 86
+foreignold | 250 runs all from 720100001 | a limit is at work that the books do not know: 7
+knownwaits | 250 runs all from 720100001 | repeat writes: 7
+livewaits | 800 runs norefund,falls,steady from 720600001 | NOT FOUND
+nopause | 250 runs all from 720100001 | a lowering cap waited longer than 15 minutes and no pause: 178535; a sign and no pause: 90717; above the money longer than the bound: 35799; MORE than the counters lost, no refund: 2136
+nosignid | 250 runs all from 720100001 | a sign and no pause: 12841
+notwritten | 250 runs all from 720100001 | a run wrote raises that together are more than there is: 78
+oldunread | 700 runs all,busy,facts,burst from 720500001 | above the money longer than the bound: 925
+other | 2500 runs norefundnoanew,held,busy,burst from 721600001 | shut with money, cap used up, newest row cancelled: 3; shut with money, cap used up, newest row applied: 21
+raiseanew | 250 runs all from 720100001 | a raise beside a sign: 4; shut with money, cap used up, newest row applied: 3; shut with money, cap_full pause, newest row applied: 1
+refusedwaits | 1500 runs norefundnoanew,busy,lost,persons from 721500001 | a lowering cap waited longer than 15 minutes and no pause: 49
+rowraises | 250 runs all from 720100001 | claimed as what it is not: raise or lower: 258600
+shut | 250 runs all from 720100001 | shut with money, cap used up, newest row applied: 12
+signforever | 250 runs all from 720100001 | a sign stands though the account has stood still: 687
+smallfall | 700 runs all,busy,facts,burst from 720500001 | what counts as spent fell: 3
+stepforgets | 700 runs all,lost,burst from 721800001 | a limit is at work that the books do not know: 44
+usedup | 400 runs all,persons,burst,late from 720300001 | a start: went on above the money: 2
+wasonce | 400 runs all,persons,burst,late from 720300001 | a limit is at work that the books do not know: 72

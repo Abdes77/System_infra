@@ -1,0 +1,5 @@
+norefundnoanew,steady,slow the rule 2419 runs of 3 days from seed 712300001 60010 ms 32726 events
+{"info: daily cap not needed any more: money, split, reading, limit or unit changed":{"n":253,"max":0}}
+accounts that stood still for a sign: 0, minutes on average 0, at most 0; with nothing else in the way 0, on average 0, at most 0
+info: minutes above, by what held a cap: {} 
+pauses: {}

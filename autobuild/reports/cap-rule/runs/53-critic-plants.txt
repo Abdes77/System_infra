@@ -1,0 +1,22 @@
+allwritten | 250 runs all from 720100001 | repeat writes: 6
+aswritten | 250 runs all from 720100001 | an old limit still counted 30 minutes after it was out of work: 1565; shut with money, cap used up, newest row applied: 1
+blocked | 250 runs all from 720100001 | a lowering step held back by the counter: 8
+dueforgotten | 250 runs all from 720100001 | an old limit still counted 30 minutes after it was out of work: 841
+factread | 800 runs norefund,falls,steady from 720600001 | NOT FOUND
+goneforgotten | 1000 runs all,lost,persons,slow from 720400001 | a limit is at work that the books do not know: 19
+limitunsure | 250 runs all from 720100001 | a sign and no pause: 4208
+lowraises | 400 runs all,persons,burst,late from 720300001 | a raise left while the caps do not fit: 1; a cap claimed as a lowering one raises: 1
+noreadafterpause | 250 runs all from 720100001 | a paused account not read for 20 minutes: 1647
+nosignlower | 700 runs all,busy,facts,burst from 720500001 | less counted than the readings show that it has spent: 2; a sign, and less counted than it may have spent: 2; a sign and no pause: 323; a raise: more than there is, when it left: 1; a raise: landed above the money and nothing happened since it left: 1; above the money longer than the bound: 9
+nowake | 250 runs all from 720100001 | a lowering cap waited longer than 15 minutes and no pause: 219
+oneonly | 250 runs all from 720100001 | shut with money, cap used up, newest row undefined: 323; shut with money, cap used up, newest row applied: 34; shut with money, cap used up, newest row ready: 1
+placesonce | 800 runs norefund,falls,steady from 720600001 | NOT FOUND
+raiseanyway | 250 runs all from 720100001 | a raise left beside a live counter that is not the one of the reading: 5
+repeatraise | 250 runs all from 720100001 | a repeat raises: 24; a raise beside a sign: 1
+rowslow | 400 runs all,persons,burst,late from 720300001 | claimed as what it is not: raise or lower: 1
+shutalone | 2500 runs norefundnoanew,held,busy,burst from 721600001 | shut with money, cap used up, newest row applied: 3; shut with money, cap used up, newest row cancelled: 2
+signlow | 250 runs all from 720100001 | less counted than the readings show that it has spent: 1; a sign, and less counted than it may have spent: 1
+smallunsure | 400 runs all,unseen,facts,burst,steady from 720200001 | less counted than the readings show that it has spent: 38; a sign and no pause: 314
+topforgotten | 600 runs all,sunk,facts,late,slow from 721700001 | less counted than the readings show that it has spent: 20
+waiting | 250 runs all from 720100001 | a lowering cap waited longer than 15 minutes and no pause: 59866; above the money longer than the bound: 2526
+worksnow | 700 runs all,busy,facts,burst from 720500001 | a limit is at work that the books do not know: 567037; a start: went on above the money: 33; above the money longer than the bound: 9277; MORE than the counters lost, no refund: 1793; a raise: more than there is, when it left: 121; a raise: landed above the money and nothing happened since it left: 116; a start: started above the money: 22

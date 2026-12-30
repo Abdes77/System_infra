@@ -1,0 +1,22 @@
+anewmoney | 250 runs all from 720100001 | shut with money, cap used up, newest row applied: 5; ...still shut at the end of day 3 (cap): 3; above the money longer than the bound: 808; a raise: more than there is, when it left: 22; a raise: landed above the money and nothing happened since it left: 25
+baselag | 250 runs all from 720100001 | a sign and no pause: 83170; less counted than the readings show that it has spent: 40; a sign, and less counted than it may have spent: 33; a raise: more than there is, when it left: 5; a raise: landed above the money and nothing happened since it left: 5; above the money longer than the bound: 251; beside an account that cannot be paused, the others may spend what it may still spend: 17; MORE than the counters lost, no refund: 24
+countforgotten | 700 runs all,busy,facts,burst from 720500001 | less counted than the readings show that it has spent: 54; a sign, and less counted than it may have spent: 1
+eager | 250 runs all from 720100001 | a pause of an account that leaves no more than its share: 654
+figures | 250 runs all from 720100001 | a raise: more than there is, when it left: 6; a raise: landed above the money and nothing happened since it left: 6; above the money longer than the bound: 325; MORE than the counters lost, no refund: 195; beside an account that cannot be paused, the others may spend what it may still spend: 17
+higher | 250 runs all from 720100001 | a limit is at work that the books do not know: 2325; a start: went on above the money: 1; a lowering cap waited longer than 15 minutes and no pause: 136; a raise: more than there is, when it left: 1; a raise: landed above the money and nothing happened since it left: 1; above the money longer than the bound: 126; MORE than the counters lost, no refund: 126; shut with money, cap used up, newest row applied: 1
+livecounter | 250 runs all from 720100001 | a limit above the counter of the reading it left with + the rest: 2
+nonewday | 800 runs norefund,falls,steady from 720600001 | NOT FOUND
+nosignfigures | 250 runs all from 720100001 | what counts as spent fell: 11; less counted than the readings show that it has spent: 554; a sign and no pause: 11151; a sign, and less counted than it may have spent: 191; above the money longer than the bound: 6659; a raise: landed above the money and nothing happened since it left: 5; a start: after a stop above the money: 1; a raise: more than there is, when it left: 4
+nosignpause | 250 runs all from 720100001 | a sign and no pause: 71152; a lowering cap waited longer than 15 minutes and no pause: 58978; above the money longer than the bound: 19203; MORE than the counters lost, no refund: 2160
+oldreading | 250 runs all from 720100001 | a raise on a reading older than 60 minutes: 2
+onepass | 250 runs all from 720100001 | repeat writes: 34
+prev | 250 runs all from 720100001 | a limit is at work that the books do not know: 3832; a raise: more than there is, when it left: 10; a raise: landed above the money and nothing happened since it left: 11; above the money longer than the bound: 86; MORE than the counters lost, no refund: 48; a start: started above the money: 1
+raiseunfit | 250 runs all from 720100001 | a run wrote raises that together are more than there is: 67; a raise left while the caps do not fit: 18
+repeatunsure | 400 runs all,unseen,facts,burst,steady from 720200001 | a cap left while not confirmed: 1
+samecause | 250 runs all from 720100001 | shut with money, cap used up, newest row applied: 16
+shutlast | 800 runs norefund,falls,steady from 720600001 | NOT FOUND
+sinceanew | 250 runs all from 720100001 | a lowering cap waited longer than 15 minutes and no pause: 190
+startfirst | 250 runs all from 720100001 | a start without a cap of ours: 5; a start: started above the money: 13; above the money longer than the bound: 169; MORE than the counters lost, no refund: 147; a raise: landed above the money and nothing happened since it left: 1; a limit is at work that the books do not know: 13
+unsurefigures | 400 runs all,unseen,facts,burst,steady from 720200001 | less counted than the readings show that it has spent: 363; a sign and no pause: 7732
+wasindoubt | 800 runs norefund,falls,steady from 720600001 | NOT FOUND
+writtenas | 800 runs norefund,falls,steady from 720600001 | NOT FOUND

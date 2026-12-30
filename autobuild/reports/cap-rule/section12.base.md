@@ -1,0 +1,88 @@
+## 12. Caps, keys and pauses for money (sixth round, 25 December 2026; one rule, the briefs only point here)
+
+`limits/cap.ts` (TADSS13b), pure: `nextCaps(facts)` says what to write and what to pause, `capMayLeave(facts, accountId, moreMinor)` is asked by the claim, `capEffect(facts, accountId, moreMinor)` says whether it raises. The rule looks at the **state alone**; what differs between platforms is a **fact the binding states** (`capTraits`, TADSS07b).
+
+**The rule in five lines.** (a) A cap is raised only while the money spent and all that the limits may still let out, of all accounts, is not more than the money received. (b) For that sum counts **every limit that can have been at work at any moment since the newest reading began**. (c) What was spent is **base + counter**; the base is made only when nothing of the account has run for the figures' lag, and may otherwise only rise. (d) **A sign that a
+counter began anew: the account is paused**, and no account of the tenant is raised or started, until such a base was made. (e) Too much out there and no cap that helps in time: pause.
+
+**Why nothing too much is let out.** Say *held* of an account = base + the highest limit of (b), with the platform's fee on what is unspent.
+1. The platform lets nothing out above its limit, so spent = base + counter is never above *held*.
+2. A raise or a start leaves only while the sum of *held*, with itself and every other cap written or under way, is not above the money received; the claim asks this under the tenant's lock. So after it the sum of what is spent and may be spent is not above it either.
+3. Nothing else lets *held* fall too early: a lower limit counts only from a reading that began when the old one could not work any more; a lost answer counts both; time alone does nothing; a payment only makes room.
+4. The base is exact when made: nothing ran for the lag, so the figures hold everything and the counter stands still. In between it only rises (to figures less counter), which makes *held* larger.
+5. Three things break the sum from outside: a refund, a counter that begins anew, and a person who raises or removes a limit at the platform while ads run (it counts from the next reading). Then lowering and the pauses hold (number 5). **What no data show, no rule can know**: a counter that fell and grew past its last value between two readings; it can let out what it lost, until a reading shows the sign.
+
+**Confirmed** is one fact of a platform: is the unit settled in which it takes and gives the limit and the counter? `registerCapUnits(platform, { confirmed })` (TADSS07d), filled by TADR; no filler, a throw or anything but `true`: not confirmed. It is asked at **each** judgement (writing, claim, before each changing step, reading) and never kept. **While it is not confirmed every change of an
+account's limit waits, a lower one too, whatever the two numbers say** (Q41.2208, 1): at Meta 23.50 is read as `2350` and 100.00 is written as `100.00`. A reading then gives the figures, and of the counter only the signs "another id" and "lower"; base, counter and limit stay those of the last confirmed one. Pauses, lower budgets and nearer end days leave as always.
+
+*What is known.* Every reading of level `account` first asks the platform for its counter and the limit that stands there (`capCounter`), then for the figures, and is stored as one (`ads_accounts.cap_reading`, 4116). Every judgement stands on the newest complete one. A reading is due: when a lowering cap has been applied for `worksAfterMinutes`, when a paused account with a sign has stood still for `figuresLagMinutes`, at `restartsAt`, and as section 7 and TADSS22b say.
+- **Base**: figures less counter, which may be below 0 (staff used the account before it was taken on, or the counter reaches further back than our figures: that spending is not the customer's), at every reading that began when nothing of the account had run for `figuresLagMinutes`, or ever (its pauses read back, no start since). At any other reading the higher of the old base and figures less counter.
+- **A sign**: another `counterId`; a counter lower than at the reading before, or a base that rises, by the *smallest* or more. Less than that is a correction, and the figures bring it into the base. *Smallest*: the platform's smallest daily budget. **No sign counts at a reading that makes the base**: at the first cap, when Meta may count anew, nothing has run yet.
+- **May leave** = the highest limit of (b) less the counter: the reading's, every one applied, sent or in doubt since it began, and the one each of them replaced, as the step read it there, unless it had been out of work (`worksAfterMinutes` after the cap was **found** applied) before the reading began. In the sum for another account a cap that is written and not sent counts too, while it is not above its share. **No limit there** is `withoutLimit`: `endless` (everything, but nothing
+  while none of its campaigns may be active; a start is judged as if one were) or `nothing`. **Leaves** is the same with the newest limit alone.
+- **Money left** = received less all that is spent; **share** = `shareLeft` on that; **room** = `mostWithFee` of (money left less what every other account may leave, with the fee on it); **want** = the lower of the two. **The caps fit** when what all accounts may leave, with the fee, is not more than the money left.
+- A cap sets **the counter of the reading + `moreMinor`**, never "live counter + more", in the platform's unit, rounded down.
+
+*What is done.*
+1. **Under way** is `sending`, `unknown`, or a changing step of it open or recorded, whatever its key (`isCapUnderWay`, corrected by TADSS13b): never cancelled or judged again, only read back and ended, also while not confirmed. **A step that left keeps the facts it left with** (`facts.cap` as of `open_step`): it is read back against that limit and repeated with that limit alone, a raising one only by number 4; if it may not be repeated, the change ends and
+   is judged anew. Its end makes `end_days` due. A cap written and not sent stays while the same amount is wanted; else cancelled, `overtaken`.
+2. **Lower** (share below what it leaves), written with `share`: when the caps do not fit; when another account is shut and has room only then; for a mere difference once a day. It waits for no reading. Lowering ones first.
+3. **Raise** (want above what it leaves, at least the smallest), written with `want`: when the account is shut (leaves less than the smallest); when the money received is another than at the last cap applied or under way; from 5 % on once a day, measured against what it leaves. **No raise and no start (going on is one)** while its platform is not confirmed, while any managed account of the tenant has a sign, while the caps do not fit, while a stop stands, or on a
+   cap reading older than `RAISE_READING_MINUTES` (then `figures` is made due and the completed reading asks again; the others' readings need no age: an old one makes the sum higher). At the claim all this is asked again, and whether the cap raises or lowers is asked **then**, not taken from the row: not above `want`, a lowering one not above `share`, else `overtaken`. A cap that meets a stop is `cancelled`, `stopped`; going on makes `end_days` due first.
+   Before every start the binding's own check reads limit and counter anew and refuses (`waiting`, `funds`) when none of our caps is at work or more could leave than was judged.
+4. **At the platform**, confirmed at that moment, else back to `waiting` with nothing sent: a raising step leaves only when the live counter is the one of the reading (same id, not lower), and never above counter of the reading + `moreMinor`; else `again`, with `figures` due. **A step whose limit is lower than the one that stands there now, read from the same object, always leaves**, also a second one of the same change when the counter fell after the
+   first. A limit that stands there already: nothing is sent, `applied`, `nothing_to_do`. At most 8 caps of an account and day are sent (a platform takes 10), at most 4 of them lowering. One the platform refused may be written once more after 60 minutes, alarm `cap_failed`; `end_days` is due then.
+5. **Pause**, cause `funds`, reason `cap_full`: **at once, in the very run**, an account with a sign; and, when the caps do not fit and it leaves more than its share, **at once** when it is known that no lowering cap gets through in time (not confirmed, no place left today, refused, in doubt, below `leastLimitMinor`, or `waiting` for whatever reason with a `next_at` later than the moment below), **else `LOWER_WAIT_MINUTES` = 12 after the lowering cap was written**,
+   sent or not and whatever holds it. A cap that takes the place of one cancelled as `overtaken` at most 12 minutes ago takes over its beginning (`since`, in `guard`). **The pause ends when number 3 lets it start**: the caps fit, confirmed, no sign; every run asks.
+
+**What it costs.** A counter that only grows: nothing. A sign: the account stands still for about 70 minutes, about 90 when its cap must be lowered first, and a raise or a start of the tenant's other accounts waits those minutes; they go on under the caps they have.
+
+**Who wakes the run at that minute.** While the caps do not fit, `ads_due_done` of `end_days` gets `now` + 1 minute, in the transaction that writes the cap or the pause, and the schedule of `end_days` runs every minute (TADSS23). 12 minutes, one for the schedule, at most two for writing and sending the pause (`interactive`, `safety`): **paused at most 15 minutes after the first lowering cap was written**. A run that dies is asked for again 10 minutes later
+(`ads_due_tenants`, 4115): then at most 25. The watch asks the same question in each of its runs (180, 60 or 15 minutes), as the second net. When no job runs at all nothing of ours acts: the limit that stands there, the end days and the budgets hold, and staff see `worker_down`.
+
+| What holds a lowering cap, or loses it | Pause |
+| --- | --- |
+| not confirmed; no place left today; refused; in doubt; below the least limit; the platform's breaker open; sign-in expired or permission gone (`account`); the plan or the stage lets it not leave (section 8) | at once |
+| the least time between two changes (`edit_rate`), or any other wait | at once when `next_at` is later than minute 12, else at minute 12 |
+| another change of the account under way; the claim lost its lock; the job of the changes did not run, or died; `again` for whatever reason; the amount changes again and again | at minute 12 |
+| no reading, or an old one | nothing waits for it: a lowering needs none. An account without any complete reading was never started |
+| a stop of tenant, account or platform | cancelled; the stop pauses by itself, at once, and going on is judged first |
+| the seal | nothing leaves, no pause either: as under "When the pause itself cannot be sent" |
+| the reason of a later track, a state nobody thought of | number 5 looks at the row's age, not at the reason: at minute 12 |
+
+**When the pause itself cannot be sent** (sign-in expired, platform down): `advertising.pause` tries every minute; `pause_failed` after the third try and then each hour tells **staff** (a managed account's sign-in is ours), and `advertising.running` shows the customer the accounts we cannot stop. **Until it is read back as paused the account counts as running**: with all it may leave, in the sum of the caps, so no other account gets that money, and in `exposureCents`.
+
+**Which protection a managed account has** (chain session, 25 December 2026; design 4.8 and decision 13 stand: a hard limit is a second net and never replaces the guard). `protectionOf(account)`, one function (TADSS13c): `limit_and_guard` (a cap that can be set, or a prepaid balance that can be read), `guard` (**known** to have
+none: Google and Microsoft with `capAvailable` false, LinkedIn: guard, end days, watchdog, slow start and exposure ceiling, none of which is ever switched off; no cap is proposed) or `unknown`. Unknown is: `capAvailable` throws or gives no answer; the limit in force or its counter cannot be read; **a platform with a cap that is not confirmed: no first cap can be applied there, so no managed start**; a platform with
+the kernel's `hardLimit` `balance` whose balance nobody has said (`registerBalance`, TADSS07d, filled by TADM; not filled is unknown too). **Unknown fails closed**: no start and no raise of a managed account there (`waiting`, `limit_unknown`, asked again after 60 minutes; `status` gives the reason), pauses and lowerings of budgets leave as always. Connected accounts are not asked.
+A balance counts for `RAISE_READING_MINUTES` = **60** from the instant it was asked for: one constant, the same for every reading a raise stands on; older, or from the future, it is null. Because nobody reads a balance every hour, the transaction that holds a change asks for a new one (`refresh`), and the new one wakes the change (`balanceRead`). No change is ever
+refused for the day because of it.
+
+**The key.** `changeKey` holds account, basis and action, so the same action twice on a day needs another `day` text. `runnerBasis(tx, { accountId, action, day, cause })` (TADSS15b) under the
+tenant's lock: of the runner's rows of this account, day, action kind and object it takes **the one with the highest number**. Same action and same cause, and neither `cancelled` nor, for a cap, refused by the platform more than 60 minutes ago: its own text, so the
+same key and nothing new. Else `<day>:<n>`, n one above the highest (the plain day is 1), at most 99. `day` is the account's local day.
+
+| Kind that can truly happen twice on a day | `cause` |
+| --- | --- |
+| `set_account_cap` | `<id of the account's last applied cap, or ->:<the limit that stands there>:<the limit it would set>`: the same proposal has the same text until a cap was applied or somebody changed the limit |
+| `set_status` `active`: going on after a stop (19c), after a safety pause (23b) | the id of the pause it ends |
+| `set_status` `paused` with the basis `runner` (an ad whose claim is gone, TADA), started again by a person in between | none: written while the object may be active and no pause of it is open or under way |
+| `set_end_day`: daily, after a payment, after a refund, and back (20b) | `<from>:<to>:<received>` |
+| `set_budget`: the cut after a refusal, undone by a person, needed again (20a) | the id of the refused change |
+| `set_status` `removed` with the basis `runner`: a campaign of an account that is left (TADM, `removeLeaving` alone) | the id of the removal; when that one failed or was cancelled a new number, at most 4 a day |
+
+The runner makes no create, keyword or bid. Not by day, so nothing to do: `safety` has its instant `at`, `staff` its request, `undo` its change, `test` its number, `plan` its version. A
+`policy` has a day: TADP takes the text from the same function. **No loop:** one follow-up for each refused change, and at most 4 `set_budget` and 4 `set_end_day` of the runner for one object and day; then the pause.
+
+**A pause for money** always goes through `pauseCampaign` or `stopIn`: basis `safety`, cause `funds` (or `limit`, `total`), never `runner`, because only what `safety` paused goes on by itself. **It is never
+held back by a key of the same day**; only one that is still open is not written twice. The kernel's list of causes is closed, so what is finer stands in `reason.code`: `last_day` (the plan is over) and
+`no_end_day` never end by themselves; `cap_full` ends when the caps fit.
+
+**What must always hold**, tested over sequences of one day (pay, late figure, refund, stop, go on, stop before sending, changed split, two accounts, a cap in doubt that arrived and one that did not, figures behind the counter, a counter that begins anew with the same and with another id, twice, unseen, or is corrected, a counter older than our figures, no limit at the platform, somebody who takes the limit away, a lowering held for each reason of the table above, "confirmed" that goes away between writing,
+claim, sending and reading back, and comes again): (1) no raise and no start ever makes that more can leave than there is, but for what a counter lost without any sign; without a refund nothing else does either; (2) after a refund, or a counter that began anew, more may leave **until the lowering caps work or the campaigns are paused, and only then**; (3) an account with room for the smallest daily budget is not shut longer than the
+next run, but for a sign, for the day's 8 caps, for a refused one, for a platform that is not confirmed, and for less than one unit of the platform; (4) no pause for money is withheld, and none outlasts its cause; (5) a repeated run writes nothing; (6) no cap leaves while its platform is not confirmed; (7) a repeated step is never higher than the one that left.
+**The bounds of (2)**, for a platform that answers. After a refund: a lowering that gets through: the minutes to the next run, claiming and one request, then `worksAfterMinutes`; known that none gets through: the pause, 2 minutes; any other wait: 15 minutes. After a counter that began anew: until a reading shows the sign (the read after a cap in the same change, `restartsAt`, else the next one, at most 180 minutes), then the pause, 2 minutes.
+What can leave too much in between is what the limit still allows; the guard's budgets hold all the while. It is no bound on a platform that answers nothing: then the pause is tried every minute, alarm `pause_failed`.
+
+**Tried:** see autobuild/PLAN_REVIEW.md, "Round six".
+

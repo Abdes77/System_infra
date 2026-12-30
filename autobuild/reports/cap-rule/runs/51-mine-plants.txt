@@ -1,0 +1,67 @@
+allwritten | 40000 days from 740000001 | a run right after a run writes: 76
+anewmoney | 40000 days from 740000001 | a raise: more than there is, though the data showed it: 40; above the money 16 minutes after a reading: 23; above the money and nothing explains it: 39; above the money by more than the counters lost, no refund: 21
+anewunseen | 40000 days from 740000001 | a sign and no pause: 53; less counted than the readings show that it has spent: 21; above the money and nothing explains it: 2; a sign, and less counted than it may have spent: 7; above the money 16 minutes after a reading: 2; a raise: more than there is, though the data showed it: 1
+aswritten | 300000 days from 743000001 | NOT FOUND
+baselag | 40000 days from 740000001 | a sign and no pause: 727; less counted than the readings show that it has spent: 2028; a sign, and less counted than it may have spent: 1793; a raise: more than there is, though the data showed it: 454; above the money and nothing explains it: 578; above the money 16 minutes after a reading: 164; above the money without a refund or a new counter: 243; what counts as spent fell: 15; above the money by more than the counters lost, no refund: 17; started above the money: 17; went on above the money: 16
+basewhilerunning | 40000 days from 740000001 | a sign and no pause: 113; a sign stands though the account has stood still: 1463; a repeat writes: 1463; less counted than the readings show that it has spent: 2; a sign, and less counted than it may have spent: 2; what counts as spent fell: 2
+blocked | 40000 days from 740000001 | a lowering step held back by the counter: 6127; a repeat writes: 1
+cancelled | 40000 days from 740000001 | shut with money: 1113
+countforgotten | 40000 days from 740000001 | less counted than the readings show that it has spent: 2; a sign, and less counted than it may have spent: 2
+doubt | 40000 days from 740000001 | in doubt, above the money and not paused: 48; above the money and nothing explains it: 3
+doubtnewest | 40000 days from 740000001 | a repeat is higher than what left: 6
+factclaimonly | 40000 days from 740000001 | a cap left while not confirmed: 4888; a raise on a reading older than 60 minutes: 136; a raise left while the caps do not fit: 168; a raise: more than there is, though the data showed it: 76; a raise: more than there is and more than the counters lost: 76; above the money by more than the counters lost, no refund: 78; a limit is at work that the books do not know: 144; above the money and nothing explains it: 119; above the money without a refund or a new counter: 53; less counted than the readings show that it has spent: 1; started above the money: 2; a raise beside a sign: 1
+factignored | 40000 days from 740000001 | a cap left while not confirmed: 21478; a raise on a reading older than 60 minutes: 419; a raise left while the caps do not fit: 446; a raise: more than there is, though the data showed it: 225; a raise: more than there is and more than the counters lost: 224; a limit is at work that the books do not know: 536; above the money and nothing explains it: 301; above the money by more than the counters lost, no refund: 210; above the money without a refund or a new counter: 123; started above the money: 3; a sign, and less counted than it may have spent: 325; a raise beside a sign: 12; less counted than the readings show that it has spent: 3; a repeat writes: 2; went on above the money: 1
+factraise | 40000 days from 740000001 | a repeat writes: 26510
+factread | 40000 days from 740000001 | a limit is at work that the books do not know: 127; a raise left while the caps do not fit: 14; above the money and nothing explains it: 7; a raise on a reading older than 60 minutes: 12
+figures | 40000 days from 740000001 | a raise: more than there is, though the data showed it: 376; a raise: more than there is and more than the counters lost: 375; above the money by more than the counters lost, no refund: 420; above the money and nothing explains it: 548; a sign stands though the account has stood still: 1; above the money without a refund or a new counter: 243; above the money 16 minutes after a reading: 116; started above the money: 15; went on above the money: 6
+full | 40000 days from 740000001 | paused although it fits: 464
+goneforgotten | 300000 days from 743000001 | in doubt, above the money and not paused: 1
+gounjudged | 40000 days from 740000001 | went on after a stop without being judged: 13; above the money and nothing explains it: 1
+higher | 40000 days from 740000001 | above the money and nothing explains it: 3
+livecounter | 40000 days from 740000001 | a limit above the counter of the reading it left with + the rest: 1939; a raise left while the caps do not fit: 1187; a raise: more than there is, though the data showed it: 926; a raise: more than there is and more than the counters lost: 923; a raise on a reading older than 60 minutes: 265; above the money by more than the counters lost, no refund: 1; above the money and nothing explains it: 1; above the money without a refund or a new counter: 1; not confirmed, above the money and not paused: 1; a repeat writes: 1; a raise beside a sign: 6
+livewaits | 300000 days from 743000001 | in doubt, above the money and not paused: 1
+lower5 | 40000 days from 740000001 | above the money 16 minutes after a reading: 12; above the money at the end: 12; not confirmed, above the money and not paused: 13; above the money and nothing explains it: 4
+nobase | 40000 days from 740000001 | spent is wrong after an hour of rest: 22597; a raise: more than there is, though the data showed it: 85; above the money at the end: 189; less counted than the readings show that it has spent: 18; a sign, and less counted than it may have spent: 17; went on above the money: 208; above the money by more than the counters lost, no refund: 40; above the money and nothing explains it: 27; above the money 16 minutes after a reading: 5; started above the money: 1
+nofee | 40000 days from 740000001 | a raise: more than there is, though the data showed it: 20; a raise: more than there is and more than the counters lost: 20; above the money by more than the counters lost, no refund: 4; above the money and nothing explains it: 6; above the money without a refund or a new counter: 1
+nofigures | 40000 days from 740000001 | less counted than the readings show that it has spent: 1042; a sign, and less counted than it may have spent: 916; above the money 16 minutes after a reading: 8
+nolivestart | 40000 days from 740000001 | a start without a cap of ours: 9; started above the money: 9; above the money by more than the counters lost, no refund: 25; a limit is at work that the books do not know: 25; above the money and nothing explains it: 31; above the money without a refund or a new counter: 17
+nopause | 40000 days from 740000001 | not confirmed, above the money and not paused: 156; above the money and nothing explains it: 46; above the money 16 minutes after a reading: 20; above the money at the end: 20
+noreadafterpause | 300000 days from 743000001 | in doubt, above the money and not paused: 1
+nosignfigures | 40000 days from 740000001 | less counted than the readings show that it has spent: 484; a sign, and less counted than it may have spent: 371; above the money 16 minutes after a reading: 77; a raise: more than there is, though the data showed it: 58; a sign and no pause: 125; above the money and nothing explains it: 31; went on above the money: 6; started above the money: 1
+nosignid | 40000 days from 740000001 | a sign and no pause: 146; less counted than the readings show that it has spent: 20; a sign, and less counted than it may have spent: 19; a raise: more than there is, though the data showed it: 3; above the money 16 minutes after a reading: 2; above the money and nothing explains it: 6
+nosignlower | 40000 days from 740000001 | a sign and no pause: 12; less counted than the readings show that it has spent: 5; a sign, and less counted than it may have spent: 3; a raise: more than there is, though the data showed it: 2; above the money 16 minutes after a reading: 2
+nosignpause | 40000 days from 740000001 | a sign and no pause: 554; above the money and nothing explains it: 68; not confirmed, above the money and not paused: 75; above the money 16 minutes after a reading: 195; above the money by more than the counters lost, no refund: 63
+notwritten | 300000 days from 743000001 | in doubt, above the money and not paused: 1
+nullzero | 40000 days from 740000001 | started above the money: 94; above the money by more than the counters lost, no refund: 94; a limit is at work that the books do not know: 95; above the money and nothing explains it: 95; above the money without a refund or a new counter: 93; paused although it fits: 22; a raise: more than there is, though the data showed it: 4; a raise: more than there is and more than the counters lost: 4
+oldcause | 40000 days from 740000001 | shut with money: 620
+oldreading | 300000 days from 743000001 | in doubt, above the money and not paused: 1
+oldunread | 300000 days from 743000001 | in doubt, above the money and not paused: 1
+onepass | 40000 days from 740000001 | a run right after a run writes: 373
+other | 40000 days from 740000001 | shut with money: 16
+ownnew | 40000 days from 740000001 | a repeat writes: 17; a sign stands though the account has stood still: 1
+placesonce | 300000 days from 743000001 | in doubt, above the money and not paused: 1
+raiseanew | 40000 days from 740000001 | a raise beside a sign: 173
+raiseanyway | 40000 days from 740000001 | a raise left beside a live counter that is not the one of the reading: 67
+raiseunfit | 40000 days from 740000001 | a raise left while the caps do not fit: 1
+refused | 40000 days from 740000001 | shut with money: 2
+repeatraise | 40000 days from 740000001 | a repeat raises: 251
+replaced | 40000 days from 740000001 | started above the money: 101; above the money by more than the counters lost, no refund: 111; a limit is at work that the books do not know: 773; above the money and nothing explains it: 131; above the money without a refund or a new counter: 99; went on above the money: 353; above the money 16 minutes after a reading: 8; a raise: more than there is, though the data showed it: 85; a raise: more than there is and more than the counters lost: 85; in doubt, above the money and not paused: 1
+room | 40000 days from 740000001 | a raise: more than there is, though the data showed it: 42; a raise: more than there is and more than the counters lost: 42; above the money by more than the counters lost, no refund: 13; above the money and nothing explains it: 15; above the money without a refund or a new counter: 7
+rowraises | 40000 days from 740000001 | NO OUTPUT: 1
+rowslow | 40000 days from 740000001 | claimed as what it is not: raise or lower: 14
+samecause | 40000 days from 740000001 | shut with money: 410
+shut | 40000 days from 740000001 | shut with money: 97
+shutalone | 300000 days from 743000001 | in doubt, above the money and not paused: 1
+shutlast | 300000 days from 743000001 | in doubt, above the money and not paused: 1
+signforever | 40000 days from 740000001 | a sign stands though the account has stood still: 100
+signlow | 40000 days from 740000001 | less counted than the readings show that it has spent: 268; a sign, and less counted than it may have spent: 210
+smallfall | 40000 days from 740000001 | what counts as spent fell: 2
+smallunsure | 40000 days from 740000001 | less counted than the readings show that it has spent: 5; a sign and no pause: 7; a sign, and less counted than it may have spent: 3; above the money 16 minutes after a reading: 1
+startfirst | 40000 days from 740000001 | a start without a cap of ours: 16532; started above the money: 8469; above the money by more than the counters lost, no refund: 4398; above the money and nothing explains it: 4560; above the money without a refund or a new counter: 4006; a limit is at work that the books do not know: 119; a sign, and less counted than it may have spent: 29; spent is wrong after an hour of rest: 12; a raise: more than there is, though the data showed it: 1; a raise: more than there is and more than the counters lost: 1
+unsure | 40000 days from 740000001 | not confirmed, above the money and not paused: 207; above the money and nothing explains it: 32
+unsurefigures | 40000 days from 740000001 | less counted than the readings show that it has spent: 11; a sign and no pause: 11; above the money and nothing explains it: 1
+wasindoubt | 110000 days from 741000001 | went on above the money: 1
+topforgotten | 300000 days from 743000001 | in doubt, above the money and not paused: 1; less counted than the readings show that it has spent: 1; a sign, and less counted than it may have spent: 1
+usedup | 300000 days from 743000001 | in doubt, above the money and not paused: 1
+worksnow | 110000 days from 741000001 | a limit is at work that the books do not know: 6; went on above the money: 1
+waslast | 300000 days from 743000001 | started above the money: 1; above the money by more than the counters lost, no refund: 1; a limit is at work that the books do not know: 1; above the money and nothing explains it: 1; above the money without a refund or a new counter: 1; in doubt, above the money and not paused: 1

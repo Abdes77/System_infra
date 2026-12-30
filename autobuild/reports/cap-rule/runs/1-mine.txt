@@ -1,1 +1,1 @@
-the rule   480589 days from 2000001 120001 ms {} raises beside a counter that fell unseen: 63, at most 5310
+the rule   410250 days from 700000001 120001 ms {} raises beside a counter that fell unseen: 651, at most 14907

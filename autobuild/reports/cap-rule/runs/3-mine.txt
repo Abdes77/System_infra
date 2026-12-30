@@ -1,1 +1,47 @@
-the rule   505367 days from 9000001 120001 ms {} raises beside a counter that fell unseen: 64, at most 5209
+SEED 704236425 in doubt, above the money and not paused -9530
+the rule   451104 days from 704000001 120001 ms {"in doubt, above the money and not paused":{"n":1,"max":0}} raises beside a counter that fell unseen: 634, at most 13460
+
+## in doubt, above the money and not paused 
+  67m pay
+  67m A0 read: counter 2237 limit null figures 0 base -2237 -> spent 0
+  67m A1 read: counter 0 limit null figures 0 base 0 -> spent 0
+  67m A2 read: counter 1622 limit null figures 0 base -1622 -> spent 0
+  68m A0 raise 2064 (left 8000, may 0, leaves 0)
+  68m A1 raise 1087 (left 8000, may 0, leaves 0)
+  68m A2 raise 4571 (left 8000, may 0, leaves 0)
+  68m A0 applied limit 4300
+  68m A1 applied limit 1000
+  68m A2 applied limit 6100
+  83m A0 read: counter 2237 limit 4300 figures 0 base -2237 -> spent 0
+  83m A1 read: counter 0 limit 1000 figures 0 base 0 -> spent 0
+  119m doubt
+  119m A0 raise 2838 (left 11000, may 2063, leaves 2063)
+  119m A1 raise 1496 (left 11000, may 1000, leaves 1000)
+  119m A2 raise 6285 (left 11000, may 4478, leaves 4478)
+  119m A0 unknown limit 5000
+  119m A1 unknown limit 1400
+  119m A2 applied limit 7900
+  119m A0 read back: 5000 stands
+  182m A1 read: counter 0 limit 1000 figures 0 base 0 -> spent 0
+  182m A1 not there and not to be repeated: judged anew
+  182m A1 raise 1496 (left 11000, may 1400, leaves 1000)
+  182m A1 applied limit 1400
+  201m spend
+  201m A0 read: counter 2237 limit 5000 figures 0 base -2237 -> spent 0
+  256m nolimit
+  256m A1 somebody takes the limit away
+  256m A1 read: counter 0 limit null figures 0 base 0 -> spent 0
+  257m A1 raise 1496 (left 11000, may 0, leaves 0)
+  257m A1 applied limit 1400
+  264m restart
+  264m A2 counter 0
+  272m A1 read: counter 0 limit 1400 figures 0 base 0 -> spent 0
+  279m start
+  279m A1 starts
+  359m doubt
+  359m A1 lower 952 (left 11000, may 1400, leaves 1400)
+  359m A2 lower 4000 (left 11000, may 6278, leaves 6278)
+  359m A0 read: counter 2237 limit 5000 figures 0 base -2237 -> spent 0
+  359m A1 unknown limit 900
+  359m A2 applied limit 5600
+  359m A2 read: counter 0 limit 5600 figures 0 base 0 -> spent 0

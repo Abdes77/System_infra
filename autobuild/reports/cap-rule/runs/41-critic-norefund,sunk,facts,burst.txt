@@ -1,0 +1,5 @@
+norefund,sunk,facts,burst the rule 1283 runs of 3 days from seed 714100001 60059 ms 17332 events
+{"info: minutes above by no more than counters lost unseen or a person allowed":{"n":4615,"max":61285},"info: minutes above since its cause":{"n":460,"max":19},"info: LITERAL: caps above the money, whoever is paused":{"n":179,"max":854},"info: over the money, after a counter anew":{"n":181,"max":106},"info: excess amount":{"n":198,"max":61285},"info: a raise beside a counter that fell unseen":{"n":25,"max":30521},"info: daily cap not needed any more: money, split, reading, limit or unit changed":{"n":32,"max":0},"info: over the money, after a refund":{"n":17,"max":20}}
+accounts that stood still for a sign: 75, minutes on average 191, at most 838; with nothing else in the way 21, on average 77, at most 152
+info: minutes above, by what held a cap: {"applied, works in a while":{"n":12,"max":20},"nothing held it":{"n":5,"max":1}} 
+pauses: {"its counter began anew":208,"in doubt":6,"no place":6,"not confirmed":19,"below one unit":6,"waited busy":1}

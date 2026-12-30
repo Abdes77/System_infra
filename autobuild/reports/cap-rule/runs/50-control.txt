@@ -1,0 +1,17 @@
+the rule | 250 runs all from 720100001 | 0
+the rule | 400 runs all,unseen,facts,burst,steady from 720200001 | 0
+the rule | 400 runs all,persons,burst,late from 720300001 | 0
+the rule | 1000 runs all,lost,persons,slow from 720400001 | 0
+the rule | 700 runs all,busy,facts,burst from 720500001 | 0
+the rule | 800 runs norefund,falls,steady from 720600001 | 0
+the rule | 3000 runs all,small,slow from 721100001 | 0
+the rule | 2500 runs norefundnoanew,many,held,busy from 721200001 | 0
+the rule | 2500 runs norefundnoanew,many,held,slow from 721300001 | 0
+the rule | 2000 runs all,many,persons,falls from 721400001 | 0
+the rule | 1500 runs norefundnoanew,busy,lost,persons from 721500001 | 0
+the rule | 2500 runs norefundnoanew,held,busy,burst from 721600001 | 0
+the rule | 600 runs all,sunk,facts,late,slow from 721700001 | 0
+the rule | 700 runs all,lost,burst from 721800001 | 0
+the rule | 40000 days from 740000001 | 0
+the rule | 110000 days from 741000001 | 0
+the rule | 300000 days from 743000001 | in doubt, above the money and not paused: 1

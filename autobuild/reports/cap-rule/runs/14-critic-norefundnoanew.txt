@@ -1,5 +1,0 @@
-norefundnoanew the rule 6329 runs of 3 days from seed 400001 120001 ms 85328 events
-{"info: daily cap not needed any more: money, split, reading, limit or unit changed":{"n":485,"max":0}}
-accounts that stood still for a sign: 0, minutes on average 0, at most 0; with nothing else in the way 0, on average 0, at most 0
-info: minutes above, by what held a cap: {} 
-pauses: {}

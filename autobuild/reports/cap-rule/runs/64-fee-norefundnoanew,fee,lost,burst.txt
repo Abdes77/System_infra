@@ -1,0 +1,6 @@
+norefundnoanew,fee,lost,burst the rule 816 runs of 3 days from seed 780400001 60113 ms 11101 events
+{"info: minutes above by no more than counters lost unseen or a person allowed":{"n":2265,"max":null},"info: minutes above since its cause":{"n":636,"max":20},"info: LITERAL: caps above the money, whoever is paused":{"n":114,"max":1087},"info: over the money, after a person raised a limit":{"n":74,"max":73},"info: excess amount":{"n":115,"max":null},"info: over the money, after a refund":{"n":41,"max":68},"info: daily cap not needed any more: money, split, reading, limit or unit changed":{"n":14,"max":0},"info: a raise beside a counter that fell unseen":{"n":1,"max":9558}}
+accounts that stood still for a sign: 0, minutes on average 0, at most 0; with nothing else in the way 0, on average 0, at most 0
+info: minutes above, by what held a cap: {"applied, works in a while":{"n":79,"max":73},"nothing held it":{"n":8,"max":5},"in doubt":{"n":11,"max":38},"several":{"n":13,"max":61},"not confirmed":{"n":2,"max":15},"breaker":{"n":1,"max":27},"plan":{"n":1,"max":1}} 
+pauses: {"no place":105,"in doubt":105,"refused":25,"not confirmed":5,"plan":2,"below one unit":2,"gap":1,"its counter began anew":7,"breaker":1}
+fees: 7981, while a raise was sent or in doubt: 3049

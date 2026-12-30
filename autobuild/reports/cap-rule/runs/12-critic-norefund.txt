@@ -1,0 +1,5 @@
+norefund the rule 1851 runs of 3 days from seed 711200001 60085 ms 25002 events
+{"info: minutes above by no more than counters lost unseen or a person allowed":{"n":2630,"max":25694},"info: minutes above since its cause":{"n":251,"max":23},"info: over the money, after a counter anew":{"n":89,"max":124},"info: excess amount":{"n":89,"max":25890},"info: LITERAL: caps above the money, whoever is paused":{"n":85,"max":418},"info: a raise beside a counter that fell unseen":{"n":3,"max":3859},"info: daily cap not needed any more: money, split, reading, limit or unit changed":{"n":101,"max":0}}
+accounts that stood still for a sign: 421, minutes on average 79, at most 879; with nothing else in the way 241, on average 64, at most 115
+info: minutes above, by what held a cap: {} 
+pauses: {"its counter began anew":481,"in doubt":8,"not confirmed":9,"below one unit":36,"refused":1,"no place":1}
