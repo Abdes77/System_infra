@@ -94,3 +94,4 @@ One-statement outbox: written (d2cf9c58c4, reviewed by reading as b5eb8456a0, on
 **After a sleep** the database server may be down: `pg_ctlcluster 16 main start`, wait for `pg_isready`. The check-in task is turned off; the chain session calls.
 
 Results written by the script:
+- 30 Dec 20:25 UTC, written by a script: review gate of T17OS04 ended: "result":"pass"; closing line at 33c5a90c2 T17OS04: review.
