@@ -39,11 +39,18 @@ type Version = {
   /** The version a merged save was based on. */
   base: number | null;
   command: string | null;
+  /** A member or a staff member wrote it: never the system. */
+  person: boolean;
 };
 
-/** Whether `keepPlaces` wrote this version, in the name of `by`. */
-export const isKeptPlace = ({ id, version, base, command }: Version, by: Keeper): boolean =>
-  command === placeCommand(by, id, Number(base ?? version - 1));
+/**
+ * Whether `keepPlaces` wrote this version, in the name of `by`. The command id is no secret: anybody
+ * can work it out from the line and its version. So a save of a person never counts, whatever
+ * command it names; the callers hold a save without a person (an API key, a workflow) to the place
+ * alone (`invoicesOf` of `recalc.ts`).
+ */
+export const isKeptPlace = ({ id, version, base, command, person }: Version, by: Keeper): boolean =>
+  !person && command === placeCommand(by, id, Number(base ?? version - 1));
 
 /**
  * The ids of those of `lines` whose place somebody said on the line itself: a person, a workflow, an
@@ -60,7 +67,8 @@ export async function saidPlaces(
   const rows = await db.read((tx) =>
     tx.query<Version & { action: string }>(
       `select distinct on (v.record_id) v.record_id::text as id, v.action, v.version,
-              v.base_version as base, v.command_id::text as command
+              v.base_version as base, v.command_id::text as command,
+              (v.actor_user_id is not null or v.actor_staff_id is not null) as person
          from tenant.record_versions v
         where v.tenant_id = $1::uuid and v.type_id = $2::uuid and v.record_id = any($3::uuid[])
           and v.changes ? $4::text

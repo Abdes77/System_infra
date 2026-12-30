@@ -9,8 +9,9 @@
 // (the seller's) and 58 (electronic services to a consumer: the customer's) of Directive 2006/112/EC,
 // of a service to a business article 44 with the reverse charge of article 196.
 import type { ConfigObject } from '@erp/config';
-import type { JsonObject } from '@erp/db';
+import { commitChange, type JsonObject } from '@erp/db';
 import { newId } from '@erp/db/id';
+import type { JobContext } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRecordStore, type ValuesPatch } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
@@ -19,9 +20,11 @@ import { createRegistration } from '../../src/finance/registrations.ts';
 import { calculateInvoice } from '../../src/invoicing/calculate.ts';
 import { type InvoicingContext, requireInvoicingTypes } from '../../src/invoicing/context.ts';
 import { creditInvoice } from '../../src/invoicing/credit.ts';
-import { registerInvoicingJobs } from '../../src/invoicing/jobs.ts';
+import { INVOICING_RECALC_JOB, registerInvoicingJobs } from '../../src/invoicing/jobs.ts';
 import { loadInvoiceContext } from '../../src/invoicing/load.ts';
+import { placeCommand } from '../../src/invoicing/place.ts';
 import { keepPlaces, preparePosting, writePosting } from '../../src/invoicing/post.ts';
+import { recalcInvoices } from '../../src/invoicing/recalc.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, objectOf } from '../procedures/support.ts';
 import {
@@ -301,6 +304,43 @@ describe('the place of a line', () => {
       await settle();
       expect(await placesOf(id)).toEqual(['supplier']);
       expect(await figures(id)).toMatchObject(SWEDISH_TAX);
+    }
+  });
+
+  // The command id of the system's write is no secret: it is worked out from the line and its version.
+  it('saved under the command id of the system is still a save of its sender', async () => {
+    const { w, admin, product } = world;
+    const key = createRecordStore({
+      db: w.ws.db,
+      schema: admin.schema,
+      policy: systemPolicy(),
+      actor: { userId: null, staffId: null, requestId: `apikey:${newId()}:test` },
+    });
+    for (const [store, place, rows] of [
+      // A member: their word on the line stands, and the figures follow the new price.
+      [admin.store, 'supplier', ['S 25 20000 5000']],
+      // No person (an API key): nothing tells it from the system, so the line follows its product
+      // again; the price it changed with the place is worked out all the same.
+      [key, 'customer', ['S 19 20000 3800']],
+    ] as const) {
+      const { id, lines } = await abroad([service({ product: product.online })]);
+      await settle();
+      const line = lines[0] as string;
+      const version = (await store.get(TYPES.line, line))?.version as number;
+      await store.update(TYPES.line, line, {
+        expectedVersion: version,
+        values: {
+          [fieldId('line', 'service_place')]: 'supplier',
+          [fieldId('line', 'unit_price')]: SEK(20_000),
+        },
+        commandId: placeCommand('job', line, version),
+      });
+      await settle();
+      expect((await linesOf(id))[0]).toMatchObject({ service_place: place, net_amount: 20_000 });
+      expect((await storedRows(tenantId, 'rt_invoice_tax', id)).map((r) => r.taxable)).toEqual([
+        20_000,
+      ]);
+      expect((await figures(id)).rows).toEqual(rows);
     }
   });
 
@@ -607,6 +647,73 @@ describe('a workspace with changes of its own', () => {
       issue(`lines.${lines[0]}`, 'service_place_not_kept'),
     );
   }, 60_000);
+});
+
+describe('two runs of the job on one draft, each line a change of its own', () => {
+  // A rule on the line type: the places are then saved one by one by the store, which asks it.
+  it('get in no wrong place: each line is written once, and the figures follow', async () => {
+    const line = objectOf('record_type', 'invoice_line');
+    const rule = {
+      id: newId(),
+      check: 'LEN(description) < 5000',
+      message: { en: 'Too long' },
+    };
+    const base = { layer: world.w.ws.pin.templateId, rev: line.rev };
+    const ruled = { ...line, base, body: { ...line.body, rules: [rule] } };
+    const own = await worldOf([ruled as unknown as ConfigObject]);
+    const of = own.w.ws.tenantId;
+    const LINES = 40;
+    const { id } = await abroad(
+      Array.from({ length: LINES }, () => service({ product: own.product.online })),
+      own,
+    );
+    const run = (): Promise<void> => {
+      const payload = { typeId: TYPES.invoice, id };
+      const event = {
+        id: newId(),
+        topic: `job.${INVOICING_RECALC_JOB}`,
+        payload,
+        createdAt: new Date(),
+      };
+      const ctx: JobContext = {
+        job: INVOICING_RECALC_JOB,
+        tenantId: of,
+        attempt: 1,
+        lastAttempt: false,
+        signal: new AbortController().signal,
+        db: own.w.ws.db,
+        actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
+        event,
+        idempotencyKey: `${INVOICING_RECALC_JOB}:${event.id}`,
+        commit: (change) => commitChange(own.w.ws.db, change),
+      };
+      return recalcInvoices(ctx, { adapter: null });
+    };
+    const ends = await Promise.allSettled([run(), run(), run()]);
+    // A run that lost too often gives up in words the queue tries again on; nothing else goes wrong.
+    for (const end of ends) {
+      if (end.status === 'rejected') expect(String(end.reason)).toMatch(/kept changing/);
+    }
+    // What the queue does next: the runs that are left, one after another.
+    await settle(of);
+    const stored = await linesOf(id, of);
+    expect(stored.map((l) => `${l.service_place} ${l.tax_rate} ${l.net_amount}`)).toEqual(
+      Array(LINES).fill('customer 19 10000'),
+    );
+    // 19 % of 40 x 100.00 = 760.00.
+    expect(
+      (await storedRows(of, 'rt_invoice_tax', id)).map((r) => [r.rate, r.taxable, r.tax].join(' ')),
+    ).toEqual(['19 400000 76000']);
+    const kept = await sql<{ lines: number; writes: number }>(
+      of,
+      `select count(distinct v.record_id)::int as lines, count(*)::int as writes
+         from tenant.record_versions v join tenant.rt_invoice_line l on l.id = v.record_id
+        where l.invoice_id = $1::uuid and v.changes -> $2 = '["supplier", "customer"]'::jsonb`,
+      [id, fieldId('line', 'service_place')],
+    );
+    expect(kept).toEqual([{ lines: LINES, writes: LINES }]);
+    expect((await post(own.admin, { id, expectedTotal: SEK(476_000) })).refused).toBeNull();
+  }, 120_000);
 });
 
 // Last: its lines leave more events than the jobs of a test above may take with them.

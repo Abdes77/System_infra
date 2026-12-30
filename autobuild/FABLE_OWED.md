@@ -719,7 +719,7 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 - TWS9 merge at the head (TWS18's b01011cb8 into 0f94d4f09): the review of the joins ran on Opus on 25 December 2026, still owed on Fable (money, tenant isolation) — commits: 354ec32ef2, 7e160c7bba; reports `autobuild/reports/TWS9head.md`, `autobuild/reports/TWS9head.review.md`
 | T15I | T15IS10 | independent review of who may record and void payments, and of the amounts kept | `git log --oneline --grep '^T15IS10'` |
 | T15I | T15IS12 | independent review of the isolation and permission cases of invoices (design section 5, reviewer item 6) | `git log --oneline --grep '^T15IS12'` |
-| T15I | T15IS16b | independent review of the place of a service: which country gets the tax, on every path of a line | `git log --oneline --grep '^T15IS16b'` |
+| T15I | T15IS16b | done 30 December 2026 (on Fable, `autobuild/reports/T15IS16b.review.md`): independent review of the place of a service: which country gets the tax, on every path of a line | `git log --oneline --grep '^T15IS16b'` |
 
 ## Track TIMPVG: Google Sheets and Google Contacts
 

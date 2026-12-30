@@ -41,7 +41,7 @@ import { columns, type InvoicingTypes, invoicingTypes } from './context.ts';
 import { InvoicingConflict } from './errors.ts';
 import { recordDetail, rowEvents } from './events.ts';
 import { cellsOf, type LoadedInvoice, loadInvoiceContext } from './load.ts';
-import { isKeptPlace } from './place.ts';
+import { isKeptPlace, placeField } from './place.ts';
 import { computeDocument, creditedInvoice, keepPlaces } from './post.ts';
 import {
   countLines,
@@ -112,10 +112,12 @@ async function invoicesOf(
       version: number;
       base: number | null;
       command: string | null;
+      person: boolean;
       fields: string[];
       moved: [string | null, string | null] | null;
     }>(
       `select v.version, v.base_version as base, v.command_id::text as command,
+              (v.actor_user_id is not null or v.actor_staff_id is not null) as person,
               array(select jsonb_object_keys(v.changes)) as fields,
               v.changes -> $5::text as moved
          from tenant.record_versions v
@@ -127,9 +129,19 @@ async function invoicesOf(
     ),
   );
   const own = rows.find((row) => Number(row.version) === version);
-  if (own !== undefined && isKeptPlace({ ...own, id }, 'job')) return [];
   const system = new Set(type.fields.filter((f) => isSystemField(type, f)).map((f) => f.id));
   const computed = new Set(type.fields.filter((f) => f.computed !== undefined).map((f) => f.id));
+  // The job's own write of a place changes the place and, with it, only formulas over the row. The
+  // command id alone does not say so: whoever saves a line can work it out and send it, and a price
+  // changed under it would leave the draft with the figures of the old one.
+  const place = placeField(type);
+  if (
+    own !== undefined &&
+    isKeptPlace({ ...own, id }, 'job') &&
+    own.fields.every((field) => field === place || computed.has(field))
+  ) {
+    return [];
+  }
   if (
     own?.fields.some((field) => system.has(field)) &&
     own.fields.every((field) => system.has(field) || computed.has(field))
