@@ -1,4 +1,4 @@
-From 30d185a84b31e437b1c3f1b449558e231ce37a8a Mon Sep 17 00:00:00 2001
+From 16da9316e9020a9e9cf59cb2bc6a57058e9d995f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 04:09:08 +0000
 Subject: [PATCH 1/2] TPO1S07d: build
@@ -54,10 +54,10 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  create mode 100644 tools/checks/fixtures/imports/posts-wire-only-in-wires/packages/server/test/wire.ts
 
 diff --git a/.dependency-cruiser.cjs b/.dependency-cruiser.cjs
-index 81cb11676f..74bd6ca140 100644
+index f656b66340..c524485e35 100644
 --- a/.dependency-cruiser.cjs
 +++ b/.dependency-cruiser.cjs
-@@ -248,6 +248,10 @@ const allowed = {
+@@ -257,6 +257,10 @@ const allowed = {
      T('site'),
      T('intake'),
      T('units'),
@@ -68,7 +68,7 @@ index 81cb11676f..74bd6ca140 100644
      // Types only (`import type`): the package loads pdf.js and a canvas.
      T('intake-docs'),
      T('automations'),
-@@ -573,6 +577,31 @@ forbidden.push({
+@@ -605,6 +609,31 @@ forbidden.push({
    to: { dependencyTypes: ['core'] },
  });
  
@@ -170,13 +170,13 @@ index 0000000000..5563f80236
 +Plan changes needed: TPO6: `fields.write` replaces the whole list at the network: write the fields read together with the own ones, and nothing after `unclear`.
 +Plan changes needed: TPO1S21: `docs/ARCHITECTURE.md` still says that no package imports `posts-wire-google` (line 86), and the entries of the two packages need the new importer and the two rules.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 27c1743502..6dd38d68aa 100644
+index 99e0c28bbf..81b5cc88a1 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18044,6 +18044,19 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18170,6 +18170,19 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S01b: the type test of `BodyPolicy` is a file of its own, `packages/server/test/connectors/send/policy-types.test.ts`, listed in `packages/server/tsconfig.json`: no other test of the package is type-checked by `pnpm typecheck`.
  - TPO1S01b: in the scan of who may import the sender, a file of posting may have no import that is put together at run time at all, wherever it leads. The scan also took the name in `import(x)` for a path; it counts as unknown now.
  - TPO1S01b, repair after the full verify: `oauth_refresh_held` has its text and next step wherever the other passing answers of `refreshConnection` have theirs (reasons of an import, data source editor), although neither can hear it today: only the one sender hands `mayAsk` in. `oauth-accounts.tsx` does not get it: that list holds codes stored in the row, and this one is never stored.
- - All but one CPU on a session's machine (order 1031 of 29 December 2026): `workersFor` of vitest.config.ts gives half of the CPUs on GitHub only (`GITHUB_ACTIONS`, not `CI`, which the gates of autobuild/ab.mjs set too), elsewhere all but one (4 CPUs: 3). It supersedes "Half of the CPUs" (order 928) for every machine but GitHub's. Measured by one pair of whole `pnpm verify` on one machine with 4 CPUs on main 13d894911d and the test repairs of door counters and largest pictures: 5,675 s with two workers, 4,243 s with three; both ended with exit 1. With two workers one case ended at its 5 s limit and `server-admin/test/revenue/deletion.test.ts` was red for the leftover sign-up of another test (board order 1041); with three no case ended at a limit and one was red for a stack overflow of a test helper (`ads-wire-google/test/fields.ts`), seen before by TUI19 and chain D (orders 1040 and 1043). Cases over 4 s: 246 with two workers, 295 with three (between 4 and 5 s: 90 and 105), so the room to the 5 s is a little smaller. Other small test runs shared the machine for about ten minutes of each run. No time limit was raised.
 +- TPO1S07d: two import rules, `posts-stand-in-only-fake` (`@erp/posts/stand-in` only from `packages/server/src/posts/fake/**`) and `posts-wire-only-in-wires` (a package `posts-wire-*` only from `packages/server/src/posts/wires.ts`). Tests may import both, and so may `tools/`: the live check of Google and a KPI script there do so already and never ship.
 +- TPO1S07d: the permissions Meta must have given (`needs.must`) stand per network, Facebook's and Instagram's apart, as design part 58 section 3.1 lists them; the caller joins the lists of the networks a connection serves.
 +- TPO1S07d: a network is `not_configured` when posting's own connector has no client, also when a `meta_ads` that posting could reuse has one: the state speaks of connecting, and a connection that is reused is looked at by its own step.
@@ -3167,10 +3167,10 @@ index 0000000000..b51adc7935
 +  });
 +});
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index c7a1c19390..9ff2baed5b 100644
+index 6f7a0c2b15..0304619a0c 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
-@@ -1840,6 +1840,12 @@ importers:
+@@ -1903,6 +1903,12 @@ importers:
        '@erp/permissions':
          specifier: workspace:*
          version: link:../permissions
@@ -3257,7 +3257,7 @@ index 0000000000..268c6834f6
 2.43.0
 
 
-From e833b12539ddf86e93c03a8680dd8c85cfc3838a Mon Sep 17 00:00:00 2001
+From 18893355db63590980d2eb3df04e1b9efb4707de Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 04:17:26 +0000
 Subject: [PATCH 2/2] TPO1S07d: review
@@ -3384,10 +3384,10 @@ index 0000000000..bdf23b75e9
 +
 +Plan changes needed: TPO11: a wire writes no URN as the name of a member unless it is the channel's own or a thing, and a member for text beside `commentary` gets its entry in `LINKEDIN_TEXTS`.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 6dd38d68aa..983844162e 100644
+index 81b5cc88a1..8eb43f5e2a 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18057,6 +18057,13 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18183,6 +18183,13 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07d: the closed list of query names of Google holds at its three real hosts, not for the network's word: a pretended Google Business has an address of its own form. The refused names of credentials and methods hold everywhere.
  - TPO1S07d: `requestOf` tells an upload (`upload`) and a form in parts (`parts`) apart from a `request`. An upload names no account and its host is not checked here, so the door must not send it before TPO1S07e; a form in parts is checked as to address and query, its fields are not.
  - TPO1S07d: whether a text holds a link is judged on its NFKC form, which turns the wide and half-wide points and colons into the plain ones; white space is Unicode's property `White_Space`, so an invisible sign counts as a sign, which is the higher price.
@@ -3973,7 +3973,7 @@ index dffa1e1395..a8207f5627 100644
      expect(errorIn('x', answer(400), strange, true)).toMatchObject(UNCLEAR);
    });
 diff --git a/tools/test/count-baseline.json b/tools/test/count-baseline.json
-index 1912bdd295..f4bf67ef2e 100644
+index 81bbcee859..6a57597c9b 100644
 --- a/tools/test/count-baseline.json
 +++ b/tools/test/count-baseline.json
 @@ -1,6 +1,6 @@
@@ -3983,9 +3983,9 @@ index 1912bdd295..f4bf67ef2e 100644
 + "taken": "2026-12-30T08:52:28.395Z",
 + "commit": "7808b4ae6d",
   "sources": [
-   "main's baseline (4117a99956) and the report of the test files of TIMPVG and TIMPVM and the folders they lie in"
+   "main's baseline (5656e4d24a) and the report of the test files of TPO11"
   ],
-@@ -112900,10 +112900,10 @@
+@@ -112914,10 +112914,10 @@
     }
    },
    "packages/api-contract-admin/test/contract.test.ts": {
@@ -3998,7 +3998,7 @@ index 1912bdd295..f4bf67ef2e 100644
       1,
       0
      ],
-@@ -112959,6 +112959,26 @@
+@@ -112973,6 +112973,26 @@
       1,
       0
      ],
@@ -4025,7 +4025,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the payments group > needs payments.refunds for both, held by owner only": [
       1,
       0
-@@ -112967,6 +112987,18 @@
+@@ -112981,6 +113001,18 @@
       1,
       0
      ],
@@ -4044,7 +4044,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the recordStorage group > has tenant, with tenants.read and a tenant id input": [
       1,
       0
-@@ -113007,6 +113039,10 @@
+@@ -113021,6 +113053,10 @@
       1,
       0
      ],
@@ -4055,7 +4055,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the fleet groups (T11DS04) > fleet.health takes 30 or 90 days; the lists take a limit of 1 to 100 and a cursor": [
       1,
       0
-@@ -113050,6 +113086,18 @@
+@@ -113064,6 +113100,18 @@
      "the rollout and change set groups (T11ES04) > the lists take a limit of 1 to 100 and a cursor; targets filter by state and wave": [
       1,
       0
@@ -4074,7 +4074,7 @@ index 1912bdd295..f4bf67ef2e 100644
      ]
     }
    },
-@@ -113861,7 +113909,7 @@
+@@ -113875,7 +113923,7 @@
       1,
       0
      ],
@@ -4083,7 +4083,7 @@ index 1912bdd295..f4bf67ef2e 100644
       1,
       0
      ],
-@@ -142978,7 +143026,7 @@
+@@ -142992,7 +143040,7 @@
     }
    },
    "packages/db/test/ads-pace.test.ts": {
@@ -4092,7 +4092,7 @@ index 1912bdd295..f4bf67ef2e 100644
     "skipped": 0,
     "names": {
      "the advertising pacing tables and functions > the functions are security definer with pg_temp last, granted by name only": [
-@@ -143017,7 +143065,59 @@
+@@ -143031,7 +143079,59 @@
       1,
       0
      ],
@@ -4153,7 +4153,7 @@ index 1912bdd295..f4bf67ef2e 100644
       1,
       0
      ],
-@@ -143817,6 +143917,230 @@
+@@ -143831,6 +143931,230 @@
      ]
     }
    },
@@ -4384,7 +4384,7 @@ index 1912bdd295..f4bf67ef2e 100644
    "packages/db/test/change-feed-read.test.ts": {
     "tests": 13,
     "skipped": 0,
-@@ -155737,6 +156061,48 @@
+@@ -155751,6 +156075,48 @@
      ]
     }
    },
@@ -4433,7 +4433,7 @@ index 1912bdd295..f4bf67ef2e 100644
    "packages/db/test/migrate/standby-refusal.test.ts": {
     "tests": 3,
     "skipped": 0,
-@@ -158442,7 +158808,7 @@
+@@ -158456,7 +158822,7 @@
     }
    },
    "packages/db/test/platform/staff-roles.test.ts": {
@@ -4442,7 +4442,7 @@ index 1912bdd295..f4bf67ef2e 100644
     "skipped": 0,
     "names": {
      "staff.roles as data (migration 1200) > has the five columns with their defaults": [
-@@ -158524,6 +158890,22 @@
+@@ -158538,6 +158904,22 @@
      "staff.roles and recordTypeMoves.read (migration 3310) > the test database gives support read and not manage": [
       1,
       0
@@ -4465,7 +4465,7 @@ index 1912bdd295..f4bf67ef2e 100644
      ]
     }
    },
-@@ -158675,6 +159057,52 @@
+@@ -158689,6 +159071,52 @@
      ]
     }
    },
@@ -4518,7 +4518,7 @@ index 1912bdd295..f4bf67ef2e 100644
    "packages/db/test/portal-tables.test.ts": {
     "tests": 20,
     "skipped": 0,
-@@ -158761,6 +159189,452 @@
+@@ -158775,6 +159203,452 @@
      ]
     }
    },
@@ -4971,7 +4971,7 @@ index 1912bdd295..f4bf67ef2e 100644
    "packages/db/test/print-outputs-table.test.ts": {
     "tests": 14,
     "skipped": 0,
-@@ -162655,11 +163529,11 @@
+@@ -162669,11 +163543,11 @@
       1,
       0
      ],
@@ -4985,7 +4985,7 @@ index 1912bdd295..f4bf67ef2e 100644
       1,
       0
      ]
-@@ -363467,6 +364341,224 @@
+@@ -386759,6 +387633,224 @@
      ]
     }
    },
@@ -5210,7 +5210,7 @@ index 1912bdd295..f4bf67ef2e 100644
    "packages/server-admin/test/boundary/audit.test.ts": {
     "tests": 14,
     "skipped": 0,
-@@ -363763,7 +364855,7 @@
+@@ -387055,7 +388147,7 @@
       1,
       0
      ],
@@ -5219,7 +5219,7 @@ index 1912bdd295..f4bf67ef2e 100644
       1,
       0
      ],
-@@ -366636,7 +367728,7 @@
+@@ -389928,7 +391020,7 @@
     }
    },
    "packages/server-admin/test/export-delete/export-delete.test.ts": {
@@ -5228,7 +5228,7 @@ index 1912bdd295..f4bf67ef2e 100644
     "skipped": 0,
     "names": {
      "tenant export and deletion > archives every table of A with counts that match, files as entries, and nothing of B": [
-@@ -366754,6 +367846,14 @@
+@@ -390046,6 +391138,14 @@
      "tenant export and deletion > leaves no index row that was written while the tenant was deleted (TAB1S08c)": [
       1,
       0
@@ -5243,7 +5243,7 @@ index 1912bdd295..f4bf67ef2e 100644
      ]
     }
    },
-@@ -367206,7 +368306,7 @@
+@@ -390498,7 +391598,7 @@
     }
    },
    "packages/server-admin/test/fleet/ads-rules.test.ts": {
@@ -5252,7 +5252,7 @@ index 1912bdd295..f4bf67ef2e 100644
     "skipped": 0,
     "names": {
      "ads_wrong_account > is a critical tenant rule of every 300 seconds, the last of the fleet’s rules": [
-@@ -367225,6 +368325,18 @@
+@@ -390517,6 +391617,18 @@
       1,
       0
      ],
@@ -5271,7 +5271,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "ads_wrong_account > opens one alert with its mail and text, and resolves it when the count is old": [
       1,
       0
-@@ -367232,7 +368344,7 @@
+@@ -390524,7 +391636,7 @@
     }
    },
    "packages/server-admin/test/fleet/alert-rules.test.ts": {
@@ -5280,7 +5280,7 @@ index 1912bdd295..f4bf67ef2e 100644
     "skipped": 0,
     "names": {
      "the rules > have the codes, severities, subjects and intervals of the contract": [
-@@ -367271,6 +368383,14 @@
+@@ -390563,6 +391675,14 @@
       1,
       0
      ],
@@ -5295,7 +5295,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "rulesPart > evaluates the rules through its deps and emails through alert.env": [
       1,
       0
-@@ -367285,6 +368405,204 @@
+@@ -390577,6 +391697,204 @@
      ]
     }
    },
@@ -5500,7 +5500,7 @@ index 1912bdd295..f4bf67ef2e 100644
    "packages/server-admin/test/fleet/alerts.test.ts": {
     "tests": 14,
     "skipped": 0,
-@@ -371293,6 +372611,102 @@
+@@ -394585,6 +395903,102 @@
      ]
     }
    },
@@ -5603,7 +5603,7 @@ index 1912bdd295..f4bf67ef2e 100644
    "packages/server-admin/test/record-storage.test.ts": {
     "tests": 6,
     "skipped": 0,
-@@ -373646,7 +375060,7 @@
+@@ -396938,7 +398352,7 @@
     }
    },
    "packages/server-admin/test/staff-roles/matrix.test.ts": {
@@ -5612,7 +5612,7 @@ index 1912bdd295..f4bf67ef2e 100644
     "skipped": 0,
     "names": {
      "the staff contract and the matrix > has the seven staffRoles and staffUsers procedures": [
-@@ -373677,6 +375091,10 @@
+@@ -396969,6 +398383,10 @@
       1,
       0
      ],
@@ -5623,7 +5623,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the gate refuses exactly what a role does not hold > assistantSwitch.get as owner": [
       1,
       0
-@@ -373689,6 +375107,42 @@
+@@ -396981,6 +398399,42 @@
       1,
       0
      ],
@@ -5666,7 +5666,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the gate refuses exactly what a role does not hold > billingPolicies.list as owner": [
       1,
       0
-@@ -373969,6 +375423,18 @@
+@@ -397261,6 +398715,18 @@
       1,
       0
      ],
@@ -5685,7 +5685,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the gate refuses exactly what a role does not hold > recordStorage.tenant as owner": [
       1,
       0
-@@ -374105,6 +375571,10 @@
+@@ -397397,6 +398863,10 @@
       1,
       0
      ],
@@ -5696,7 +5696,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the gate refuses exactly what a role does not hold > staff.settingPresets.remove as owner": [
       1,
       0
-@@ -374249,6 +375719,10 @@
+@@ -397541,6 +399011,10 @@
       1,
       0
      ],
@@ -5707,7 +5707,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the gate refuses exactly what a role does not hold > totalsRollups.create as owner": [
       1,
       0
-@@ -374321,6 +375795,10 @@
+@@ -397613,6 +399087,10 @@
       1,
       0
      ],
@@ -5718,7 +5718,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the gate refuses exactly what a role does not hold > assistantSwitch.get as support": [
       1,
       0
-@@ -374333,6 +375811,42 @@
+@@ -397625,6 +399103,42 @@
       1,
       0
      ],
@@ -5761,7 +5761,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the gate refuses exactly what a role does not hold > billingPolicies.list as support": [
       1,
       0
-@@ -374613,6 +376127,18 @@
+@@ -397905,6 +399419,18 @@
       1,
       0
      ],
@@ -5780,7 +5780,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the gate refuses exactly what a role does not hold > recordStorage.tenant as support": [
       1,
       0
-@@ -374749,6 +376275,10 @@
+@@ -398041,6 +399567,10 @@
       1,
       0
      ],
@@ -5791,7 +5791,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the gate refuses exactly what a role does not hold > staff.settingPresets.remove as support": [
       1,
       0
-@@ -374893,6 +376423,10 @@
+@@ -398185,6 +399715,10 @@
       1,
       0
      ],
@@ -5802,7 +5802,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the gate refuses exactly what a role does not hold > totalsRollups.create as support": [
       1,
       0
-@@ -374965,6 +376499,10 @@
+@@ -398257,6 +399791,10 @@
       1,
       0
      ],
@@ -5813,7 +5813,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the gate refuses exactly what a role does not hold > assistantSwitch.get as usage-only": [
       1,
       0
-@@ -374977,6 +376515,42 @@
+@@ -398269,6 +399807,42 @@
       1,
       0
      ],
@@ -5856,7 +5856,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the gate refuses exactly what a role does not hold > billingPolicies.list as usage-only": [
       1,
       0
-@@ -375257,6 +376831,18 @@
+@@ -398549,6 +400123,18 @@
       1,
       0
      ],
@@ -5875,7 +5875,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the gate refuses exactly what a role does not hold > recordStorage.tenant as usage-only": [
       1,
       0
-@@ -375393,6 +376979,10 @@
+@@ -398685,6 +400271,10 @@
       1,
       0
      ],
@@ -5886,7 +5886,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the gate refuses exactly what a role does not hold > staff.settingPresets.remove as usage-only": [
       1,
       0
-@@ -375537,6 +377127,10 @@
+@@ -398829,6 +400419,10 @@
       1,
       0
      ],
@@ -5897,7 +5897,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the gate refuses exactly what a role does not hold > totalsRollups.create as usage-only": [
       1,
       0
-@@ -376974,7 +378568,7 @@
+@@ -400266,7 +401860,7 @@
     }
    },
    "packages/server-admin/test/trials/lock-order.test.ts": {
@@ -5906,7 +5906,7 @@ index 1912bdd295..f4bf67ef2e 100644
     "skipped": 0,
     "names": {
      "two staff transactions on one tenant > an index another file builds concurrently, which waits for every transaction, is not counted": [
-@@ -377009,6 +378603,10 @@
+@@ -400301,6 +401895,10 @@
       1,
       0
      ],
@@ -5917,7 +5917,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "two staff transactions on one tenant > a deletion under way and trials.extend: the tenant goes, the extension finds none": [
       1,
       0
-@@ -413370,7 +414968,7 @@
+@@ -436662,7 +438260,7 @@
     }
    },
    "packages/server/test/connectors/oauth-dialects.test.ts": {
@@ -5926,7 +5926,7 @@ index 1912bdd295..f4bf67ef2e 100644
     "skipped": 0,
     "names": {
      "OAUTH_DIALECTS > holds the entries of the spec and no other": [
-@@ -413381,7 +414979,7 @@
+@@ -436673,7 +438271,7 @@
       1,
       0
      ],
@@ -5935,7 +5935,7 @@ index 1912bdd295..f4bf67ef2e 100644
       1,
       0
      ],
-@@ -413441,6 +415039,18 @@
+@@ -436733,6 +438331,18 @@
       1,
       0
      ],
@@ -5954,7 +5954,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the requests of a dialect > encodes a value from the environment: it adds no member and ends no query": [
       1,
       0
-@@ -413473,6 +415083,18 @@
+@@ -436765,6 +438375,18 @@
       1,
       0
      ],
@@ -5973,7 +5973,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the requests of a dialect > the client is null without the variable of the dialect, and only for that connector": [
       1,
       0
-@@ -413517,6 +415139,54 @@
+@@ -436809,6 +438431,54 @@
       1,
       0
      ],
@@ -6028,7 +6028,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the two hops > oauth_probe_plain, whose code is `code` > auth_code beside code is ignored by both hops": [
       1,
       0
-@@ -413605,6 +415275,30 @@
+@@ -436897,6 +438567,30 @@
       1,
       0
      ],
@@ -6059,7 +6059,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the two hops > meta_ads: one use > signs in without a verifier; the finish repeated exchanges nothing": [
       1,
       0
-@@ -413621,6 +415315,30 @@
+@@ -436913,6 +438607,30 @@
       1,
       0
      ],
@@ -6090,7 +6090,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the two hops > google_ads signs in with PKCE": [
       1,
       0
-@@ -413629,19 +415347,71 @@
+@@ -436921,19 +438639,71 @@
       1,
       0
      ],
@@ -6166,7 +6166,7 @@ index 1912bdd295..f4bf67ef2e 100644
       1,
       0
      ],
-@@ -414643,6 +416413,18 @@
+@@ -437935,6 +439705,18 @@
       1,
       0
      ],
@@ -6185,7 +6185,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "a refusal that is a fault of ours > gives back a connection an earlier version marked for it": [
       1,
       0
-@@ -414786,16 +416568,386 @@
+@@ -438078,16 +439860,386 @@
      "the scopes of a refresh answer > long ones cost only scopes, never the new tokens": [
       1,
       0
@@ -6575,7 +6575,7 @@ index 1912bdd295..f4bf67ef2e 100644
       1,
       0
      ]
-@@ -415649,7 +417801,7 @@
+@@ -438941,7 +441093,7 @@
       1,
       0
      ],
@@ -6584,7 +6584,7 @@ index 1912bdd295..f4bf67ef2e 100644
       1,
       0
      ],
-@@ -415769,6 +417921,1552 @@
+@@ -439061,6 +441213,1552 @@
      ]
     }
    },
@@ -8137,7 +8137,7 @@ index 1912bdd295..f4bf67ef2e 100644
    "packages/server/test/connectors/slack.test.ts": {
     "tests": 5,
     "skipped": 0,
-@@ -415795,8 +419493,366 @@
+@@ -439087,8 +442785,366 @@
      ]
     }
    },
@@ -8505,7 +8505,7 @@ index 1912bdd295..f4bf67ef2e 100644
     "skipped": 0,
     "names": {
      "workflows of the configuration > U-01 counts a published workflow": [
-@@ -415939,6 +419995,10 @@
+@@ -439231,6 +443287,10 @@
       1,
       0
      ],
@@ -8516,7 +8516,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the other kinds > U-12 answers nothing for a connection nothing uses, without a configuration too": [
       1,
       0
-@@ -460665,6 +464725,96 @@
+@@ -483957,6 +488017,96 @@
      ]
     }
    },
@@ -8613,7 +8613,7 @@ index 1912bdd295..f4bf67ef2e 100644
    "packages/server/test/isolation/billing.test.ts": {
     "tests": 15,
     "skipped": 0,
-@@ -461128,7 +465278,7 @@
+@@ -484420,7 +488570,7 @@
     }
    },
    "packages/server/test/isolation/connection-uses.test.ts": {
@@ -8622,7 +8622,7 @@ index 1912bdd295..f4bf67ef2e 100644
     "skipped": 0,
     "names": {
      "the uses of a connection across workspaces > UI-01 answers nothing in A for B's connection": [
-@@ -461142,6 +465292,10 @@
+@@ -484434,6 +488584,10 @@
      "the uses of a connection across workspaces > UI-03 counts data sources by key and import schedules in their own workspace only": [
       1,
       0
@@ -8633,7 +8633,7 @@ index 1912bdd295..f4bf67ef2e 100644
      ]
     }
    },
-@@ -464956,7 +469110,7 @@
+@@ -488248,7 +492402,7 @@
     }
    },
    "packages/server/test/isolation/platform-api.test.ts": {
@@ -8642,7 +8642,7 @@ index 1912bdd295..f4bf67ef2e 100644
     "skipped": 0,
     "names": {
      "the platform functions, as erp_client > reads the functions from the catalog, and the registry names no other": [
-@@ -466015,6 +470169,162 @@
+@@ -489307,6 +493461,162 @@
       1,
       0
      ],
@@ -8805,7 +8805,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the platform functions, as erp_client > platform function billing_event_begin: argument 1 is B's memberRowId in place of A's subscriptionId": [
       1,
       0
-@@ -466027,6 +470337,30 @@
+@@ -489319,6 +493629,30 @@
       1,
       0
      ],
@@ -8836,7 +8836,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the platform functions, as erp_client > platform function billing_event_finish: argument 1 is B's memberRowId in place of A's subscriptionId": [
       1,
       0
-@@ -466039,6 +470373,18 @@
+@@ -489331,6 +493665,18 @@
       1,
       0
      ],
@@ -8855,7 +8855,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the platform functions, as erp_client > platform function billing_event_once: argument 1 is B's memberRowId in place of A's subscriptionId": [
       1,
       0
-@@ -466063,6 +470409,18 @@
+@@ -489355,6 +493701,18 @@
       1,
       0
      ],
@@ -8874,7 +8874,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the platform functions, as erp_client > platform function billing_notice_sent: argument 1 is B's memberRowId in place of A's tenantId": [
       1,
       0
-@@ -466147,6 +470505,66 @@
+@@ -489439,6 +493797,66 @@
       1,
       0
      ],
@@ -8941,7 +8941,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the platform functions, as erp_client > platform function database_endpoint: argument 1 is B's tenantId in place of A's tenantId": [
       1,
       0
-@@ -467415,6 +471833,22 @@
+@@ -490707,6 +495125,22 @@
       1,
       0
      ],
@@ -8964,7 +8964,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the platform functions, as erp_client > platform function plans_public: takes no argument, answers nothing of B and changes nothing of B": [
       1,
       0
-@@ -467579,6 +472013,114 @@
+@@ -490871,6 +495305,114 @@
       1,
       0
      ],
@@ -9079,7 +9079,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the platform functions, as erp_client > platform function provision_tenant: argument 1 is B's memberRowId in place of A's signupId": [
       1,
       0
-@@ -468007,6 +472549,34 @@
+@@ -491299,6 +495841,34 @@
       1,
       0
      ],
@@ -9114,7 +9114,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the platform functions, as erp_client > platform function signup_create: argument 1 is B's memberRowId in place of A's signupId": [
       1,
       0
-@@ -468063,6 +472633,22 @@
+@@ -491355,6 +495925,22 @@
       1,
       0
      ],
@@ -9137,7 +9137,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the platform functions, as erp_client > platform function signup_set_offer: argument 1 is B's signupId in place of A's signupId": [
       1,
       0
-@@ -468135,6 +472721,22 @@
+@@ -491427,6 +496013,22 @@
       1,
       0
      ],
@@ -9160,7 +9160,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the platform functions, as erp_client > platform function tenant_runtime: argument 1 is B's tenantId in place of A's tenantId": [
       1,
       0
-@@ -468247,6 +472849,10 @@
+@@ -491539,6 +496141,10 @@
       1,
       0
      ],
@@ -9171,7 +9171,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the platform functions, as erp_client > what erp_client learns from the T06B functions with tenant B's own ids > platform function billing_state: with B's tenantId learns B's billing state, stage, dates, policy key, reminder days, read-only features and trial rules, and writes nothing": [
       1,
       0
-@@ -468267,6 +472873,10 @@
+@@ -491559,6 +496165,10 @@
       1,
       0
      ],
@@ -9182,7 +9182,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the platform functions, as erp_client > what erp_client learns from the T06B functions with tenant B's own ids > platform function signup_mark_trial: with B's started signup (no offer) learns false and writes nothing": [
       1,
       0
-@@ -474820,7 +479430,7 @@
+@@ -498112,7 +502722,7 @@
     }
    },
    "packages/server/test/isolation/sign-in-tables.test.ts": {
@@ -9191,7 +9191,7 @@ index 1912bdd295..f4bf67ef2e 100644
     "skipped": 0,
     "names": {
      "the platform database, as erp_client > reads the tables of auth, platform and staff from the catalog": [
-@@ -474907,10 +479517,34 @@
+@@ -498199,10 +502809,34 @@
       1,
       0
      ],
@@ -9226,7 +9226,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the platform database, as erp_client > platform table platform.billing_events: erp_client is refused every verb": [
       1,
       0
-@@ -474923,6 +479557,10 @@
+@@ -498215,6 +502849,10 @@
       1,
       0
      ],
@@ -9237,7 +9237,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the platform database, as erp_client > platform table platform.change_set_runs: erp_client is refused every verb": [
       1,
       0
-@@ -475087,6 +479725,26 @@
+@@ -498379,6 +503017,26 @@
       1,
       0
      ],
@@ -9264,7 +9264,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the platform database, as erp_client > platform table platform.record_type_move_settings: erp_client is refused every verb": [
       1,
       0
-@@ -475151,6 +479809,10 @@
+@@ -498443,6 +503101,10 @@
       1,
       0
      ],
@@ -9275,7 +9275,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the platform database, as erp_client > platform table platform.signups: erp_client is refused every verb": [
       1,
       0
-@@ -475412,7 +480074,7 @@
+@@ -498704,7 +503366,7 @@
     }
    },
    "packages/server/test/isolation/staff.test.ts": {
@@ -9284,7 +9284,7 @@ index 1912bdd295..f4bf67ef2e 100644
     "skipped": 0,
     "names": {
      "the staff boundary > reads the staff contract": [
-@@ -475439,6 +480101,10 @@
+@@ -498731,6 +503393,10 @@
       1,
       0
      ],
@@ -9295,7 +9295,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the staff boundary > staff procedure assistantSwitch.get: a session of the client app is refused (401)": [
       1,
       0
-@@ -475451,6 +480117,42 @@
+@@ -498743,6 +503409,42 @@
       1,
       0
      ],
@@ -9338,7 +9338,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the staff boundary > staff procedure billingPolicies.list: a session of the client app is refused (401)": [
       1,
       0
-@@ -475731,6 +480433,18 @@
+@@ -499023,6 +503725,18 @@
       1,
       0
      ],
@@ -9357,7 +9357,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the staff boundary > staff procedure recordStorage.tenant: a session of the client app is refused (401)": [
       1,
       0
-@@ -475867,6 +480581,10 @@
+@@ -499159,6 +503873,10 @@
       1,
       0
      ],
@@ -9368,7 +9368,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the staff boundary > staff procedure staff.settingPresets.remove: a session of the client app is refused (401)": [
       1,
       0
-@@ -476011,6 +480729,10 @@
+@@ -499303,6 +504021,10 @@
       1,
       0
      ],
@@ -9379,7 +9379,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the staff boundary > staff procedure totalsRollups.create: a session of the client app is refused (401)": [
       1,
       0
-@@ -476079,6 +480801,42 @@
+@@ -499371,6 +504093,42 @@
       1,
       0
      ],
@@ -9422,7 +9422,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the staff boundary > staff procedure billingPolicies.save: the role support is refused (403), with no audit row": [
       1,
       0
-@@ -476211,6 +480969,14 @@
+@@ -499503,6 +504261,14 @@
       1,
       0
      ],
@@ -9437,7 +9437,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the staff boundary > staff procedure recordTypeMoves.cancel: the role support is refused (403), with no audit row": [
       1,
       0
-@@ -476423,6 +481189,10 @@
+@@ -499715,6 +504481,10 @@
       1,
       0
      ],
@@ -9448,7 +9448,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the staff boundary > staff procedure totalsRollups.create: the role support is refused (403), with no audit row": [
       1,
       0
-@@ -476470,7 +481240,7 @@
+@@ -499762,7 +504532,7 @@
     }
    },
    "packages/server/test/isolation/tables.test.ts": {
@@ -9457,7 +9457,7 @@ index 1912bdd295..f4bf67ef2e 100644
     "skipped": 0,
     "names": {
      "the tenant tables, as erp_client > tenant table activity: with A's tenant set, B's rows are not read, changed, deleted or added to": [
-@@ -476617,6 +481387,22 @@
+@@ -499909,6 +504679,22 @@
       1,
       0
      ],
@@ -9480,7 +9480,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the tenant tables, as erp_client > tenant table change_feed_epoch: with A's tenant set, B's rows are not read, changed, deleted or added to": [
       1,
       0
-@@ -477929,6 +482715,22 @@
+@@ -501221,6 +506007,22 @@
       1,
       0
      ],
@@ -9503,7 +9503,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the tenant tables, as erp_client > tenant table portal_sessions: with A's tenant set, B's rows are not read, changed, deleted or added to": [
       1,
       0
-@@ -477977,6 +482779,22 @@
+@@ -501269,6 +506071,22 @@
       1,
       0
      ],
@@ -9526,7 +9526,7 @@ index 1912bdd295..f4bf67ef2e 100644
      "the tenant tables, as erp_client > tenant table print_outputs: with A's tenant set, B's rows are not read, changed, deleted or added to": [
       1,
       0
-@@ -489915,6 +494733,2298 @@
+@@ -513207,6 +518025,2298 @@
      ]
     }
    },
@@ -11825,12 +11825,12 @@ index 1912bdd295..f4bf67ef2e 100644
    "packages/server/test/print/build.test.ts": {
     "tests": 11,
     "skipped": 0,
-@@ -601710,6 +608820,6 @@
+@@ -627774,6 +634884,6 @@
     }
    }
   },
-- "tests": 149790,
-+ "tests": 151536,
+- "tests": 156250,
++ "tests": 157996,
   "skipped": 89
  }
 -- 

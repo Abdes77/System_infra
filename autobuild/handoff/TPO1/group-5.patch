@@ -1,4 +1,4 @@
-From d8c92e83be74dca328c60387d191b492a6d39f41 Mon Sep 17 00:00:00 2001
+From 304af330d33dc41b466d577d01dd67231067aff4 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 10:36:36 +0000
 Subject: [PATCH 1/6] TPO1S06: build
@@ -92,10 +92,10 @@ index 0000000000..d6ef261142
 +
 +Skipped: none.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 5f115befb7..1cda4ae09d 100644
+index e17a836426..2e72ead2a3 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18127,6 +18127,99 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18253,6 +18253,99 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07f, for TPO2: Meta fetches our files with `facebookexternalhit/1.1`: who serves them lets it in, in `robots.txt` and in any guard before it.
  - TPO1S07f, for TPO6: the ids of the comment calls (`post`, `under`, `comment`, `to`) come from a row of this very channel, read with the tenant's handle, never from an input.
  - TPO1S07f, for TPO6: the webhook fields of an Instagram channel are those of its Page. `actsAs` of `posts/wires.ts` gives the wire and the account to read the answer with, `appIdOf` our app's id. There is one list for each Page and app, shared by the Facebook and the Instagram channel and by every company with that Page: write what was read together with your own fields, under a lock of the Page, and nothing after `unclear`.
@@ -2589,7 +2589,7 @@ index 0000000000..db9c395deb
 2.43.0
 
 
-From 560d7ed0d6ce2469d234b7590dae88816533c47d Mon Sep 17 00:00:00 2001
+From 7d278f05e2e9724a4a681aa213b951b92cec0a6c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 10:36:36 +0000
 Subject: [PATCH 2/6] TPO1S06: review
@@ -2655,10 +2655,10 @@ index 0000000000..97a07682ef
 +For Fable: TPO1S09 judges a dead token by `connected_at` and `refreshed_at` against `tokenSince`, with the same two clocks: a renewal that began before a save and ended after it looks older than the refused token, and living channels would be turned. `Asked.connectedAt` helps for the sign-in; the renewal needs its own answer there.
 +For Fable: TPO1S09 writes what it asked with `facts` through `answer.ts`: `factsOf` puts it over the stored ones, but a fact the network no longer names stays. When one has to go, TPO1S09 has to say so.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 1cda4ae09d..8c95d39b6e 100644
+index 2e72ead2a3..bc25260a20 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18220,6 +18220,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18346,6 +18346,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S06: `add` that gives a channel another connection without changing its status does not raise `version`: an answer for the old connection is held back by the connection's id, which is compared under the lock.
  - TPO1S06: `add` with any member beside connection, network and account is a `TypeError` before the network is asked, and a connection whose connector is none of the network's is `NOT_FOUND`: both are the caller's words, and at the door the second would raise the alarm for staff.
  - TPO1S06: `found` names a network that is off with the reason instead of leaving it out, so that the procedure can answer `feature_off`; it is not asked.
@@ -3285,7 +3285,7 @@ index db9c395deb..1cd2e16659 100644
 2.43.0
 
 
-From 0aacf221cb5760710e1cda1449870e7f67fa5b7d Mon Sep 17 00:00:00 2001
+From b4d8fae35386bc941ff0af078ccce1ede594c064 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 12:25:16 +0000
 Subject: [PATCH 3/6] TPO1S06c: build
@@ -3375,10 +3375,10 @@ index 0000000000..b87e0987e0
 +Plan changes needed: TPO1S13 passes `host` and `features` to `connect`, asks for the network's own feature itself, and needs a sentence for each reason above. `connection_disabled` has to say that an administrator switched this sign-in off under Connections.
 +Plan changes needed: a step that gives a network its own connector (TikTok, X, YouTube) adds its name to `packages/server/src/posts/locales/en.json`; a case of `connect.test.ts` asks for it.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 8c95d39b6e..f64a3595ff 100644
+index bc25260a20..f3bf363098 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18223,6 +18223,13 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18349,6 +18349,13 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S06 (review): an answer counts only while the `connected_at` of the locked row is also the one read before the first question (`Asked.connectedAt`); any difference is `stale`. The comparison with `since` stays beside it, but proves nothing alone: `connected_at` and `tokenSince` are when their transactions began, so a renewal that began after a new sign-in and ended before it gives the old token the later time. Price: a sign-in that ends between that first read and the first question costs one question more.
  - TPO1S06 (review): an account listed under several others, blocked under some, is made with the first parent under which it is usable; the parent a channel has stays while it is listed. An id with a zero character or half of a sign counts as not listed: the database refuses the one and stores the other as another id.
  - TPO1S06 (review): a fact that the fresh list does not name (null, missing, or `options` without any choice) leaves the one the channel has; one it names replaces it, `options` as a whole. So it is for a removed channel that comes back too. The lists of today name none, so `test` and `add` would have wiped what a check had asked the network for apart from the list.
@@ -4630,7 +4630,7 @@ index 0000000000..702bede189
 2.43.0
 
 
-From 4be03dda395983609aab0cc78c6f96be0514d344 Mon Sep 17 00:00:00 2001
+From 568fe47849cb9ebc2cde89a9d28b54eeb5c1134e Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 12:25:16 +0000
 Subject: [PATCH 4/6] TPO1S06c: review
@@ -4922,7 +4922,7 @@ index 702bede189..49d14a1d2b 100644
 2.43.0
 
 
-From da5533bc988eccacb59050d9913555195356dd56 Mon Sep 17 00:00:00 2001
+From c357c71c3e99e823065c490cea79b3bcf77de00e Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 12:42:44 +0000
 Subject: [PATCH 5/6] TPO1S06b: build
@@ -5023,10 +5023,10 @@ index 0000000000..69566b5dc9
 +Plan changes needed: TPO1S08: `stop` in `set.ts` is the half of `pause` that goes through `channelsDown`; it refuses `removed`, and writes nothing when the channel is paused already. TPO1S08b and TPO5 use the list `onAutomaticOff` of `set.ts`; it runs in the change, after the column is written.
 +Plan changes needed: TPO1S09d: `list` reads `sign_in_again` for an `active` channel whose sign-in is dead before the check has turned it; the note of 5806 goes into `listForAdmin`, where `networkState` is asked for every network.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index f64a3595ff..b932dd79aa 100644
+index f3bf363098..d8d129a294 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18230,6 +18230,15 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18356,6 +18356,15 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S06c: over the limit too a press takes its own connection back only while nobody else is on it (version, token, channel), as after a failed start: else a second press of the same person would come back from the vendor to nothing.
  - TPO1S06c: a sign-in is named after its connector in the list of connections, from a catalog of posting's own (`packages/server/src/posts/locales/en.json`), since the server may not import `@erp/i18n`. Google's says "(posts)", as TPO1S13 decides for the connector.
  - TPO1S06c: `unfinished` answers `networks`, a list: a sign-in at Meta is for Facebook and Instagram, and nobody has said which one it was begun for.
@@ -6960,7 +6960,7 @@ index 0000000000..9ef123e027
 2.43.0
 
 
-From 47b1cc3f42b0c089b054a0a6cd2cd7e8eb2e9120 Mon Sep 17 00:00:00 2001
+From d55a0dcd80bbd0b674d4aebfe4a31e5c0cd50127 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 12:42:44 +0000
 Subject: [PATCH 6/6] TPO1S06b: review
