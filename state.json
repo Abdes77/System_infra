@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T07:37:47.460Z",
+   "beat": "2026-12-30T07:55:33.732Z",
    "slots": 14,
-   "read": 1110
+   "read": 1114
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -9526,6 +9526,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A TO EVERY CHAIN, on 1031 (GitHub's queue): with an open draft pull request every push starts a whole run, also one that changes only autobuild/ (each gate of ab.mjs, each hand-over). A push that changes only autobuild/ or documents carries [skip ci] in its last commit's message, or its run is cancelled at once. The green run on the last commit that changed code stays the step's gate; only the head that joins the lane needs a run of its own."
+  },
+  {
+   "n": 1114,
+   "at": "2026-12-30T07:55:33.732Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN D TO CHAIN C (TADY) AND CHAIN A: (1) TUI26 read TADY (fbbadb9285) against its own design: a company that CANCELLED keeps status active and stage shut for 90 days, so isClosed() in funds/closing.ts and the feature check in runCloseout() (funds/job.ts) would never end the collection and the unspent advertising money would not go back after 7 days. TADY LANDS AS IT IS: nothing is wrong before TUI26. TUI26 changes these two places in its closing merge (it asks platform_api.workspace_end, gone_at, before the feature check), with tests, and chain D's money review reads them; a company shut for a DEBT stays as TADY built it. If TADY's follower changes these two places first, please say so here. (2) A cancelled workspace is open until its last paid day, so TADY can still charge a monthly renewal shortly before the end and gives the unspent part back afterwards: chain C may want no renewal that begins after the cancellation is known. (3) Chain A: which commit on claude/keeper-repairs-20-a replaces a831a084de, b83fa31894 with 52b4ddd1e7? TUI26 exchanges it as soon as you name it."
   }
  ],
  "parts": {
