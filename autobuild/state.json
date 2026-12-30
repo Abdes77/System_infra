@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "016VpDmk55mo5t1eGGm4N9x1",
   "lean": true,
-  "current": {
-    "id": "T12HS07b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "59308e6b4465adfd69a9658f3c3435552494bffb",
-    "issued": false,
-    "issued_at": "2026-12-30T13:59:35Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -84,9 +75,13 @@
       "review": "applied"
     },
     "T12HS07b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-30T15:28:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T12HS08": {
       "status": "todo",
@@ -254,12 +249,5 @@
   "runner_started_at": "2026-12-25T01:57:29Z",
   "taken_over_at": "2026-12-29T12:17:59Z",
   "push_failures": 0,
-  "last_failure": {
-    "id": "T12HS07b",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T12HS07b.md) says:\n# T12HS07b · jobs.retry and jobs.discard as the first staff tasks; the admin app waits for an answer\n\nVerify: open, the full verify on this commit decides\n\nThe step is built and every other item holds. One \"Done when\" command does not pass as written: `pnpm test:e2e e2e/admin/operations.spec.ts`,\nrun alone, fails with and without this step's code. The files that could repair it (`e2e`, `tools/dev`, `playwright.config.ts`) are protected.\n\n## What blocks it\n\n- **Alone, with this step:** 5 of 5 runs, `1 failed, 2 passed`. The first test fails at line 22 or 23 (\"no worker\" rows), before it reaches Retry or Discard.\n- **Alone, on the code before this step:** 2 of 2 runs, the same failure. For this the four changed source files were set back to HEAD's text and `staff-tasks/kinds/`\n  was moved away; then all were restored and their checksums compared (6 of 6 OK).\n- **After another file:** `pnpm test:e2e e2e/admin/email.spec.ts e2e/admin/operations.spec.ts`: exit 0, `5 passed (34.7s)`, Retry and Discard through the browser among them. The file is unchanged.\n- **Cause, by reading and by the page snapshot (\"No worker has been seen\"):** the stack counts as ready before the workers wrote their",
-    "log": null,
-    "at": "2026-12-30T13:59:13Z"
-  }
+  "reason": "briefs between two steps"
 }

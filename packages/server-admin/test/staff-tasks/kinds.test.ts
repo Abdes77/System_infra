@@ -144,6 +144,28 @@ describe.each(KINDS)('%s', (kind, { access }) => {
     expect({ a: await rowsOf(a), b: await rowsOf(b) }).toEqual(before);
   });
 
+  it('a failure that names tenant B once the work begins is not found: A’s log has the row, B stays as it was', async () => {
+    const own = await planted(kind, a);
+    const foreign = await planted(kind, b);
+    const before = await rowsOf(b);
+    let reads = 0;
+    useQueues({
+      get: async (failureId) => {
+        reads += 1;
+        // The runner read the tenant of the failure for the log row; now the work reads it again.
+        return (await queues.b?.failures.get(reads === 2 ? foreign.id : failureId)) ?? null;
+      },
+    });
+    const id = await queued(kind, a, own);
+    expect((await t.pass()).tasks).toEqual({ failed: 1 });
+    expect(reads).toBe(2);
+    expect((await t.row(id))?.error).toMatchObject({ type: 'contract', code: 'NOT_FOUND' });
+    // The one tenant whose log says so is the one that could have been opened.
+    expect(opened).toMatchObject([{ tenantId: a, access }]);
+    expect(await rowsOf(b)).toEqual(before);
+    expect(await queues.b?.failures.get(own.id)).toMatchObject({ state: 'open' });
+  });
+
   it('while a deletion of the tenant runs: refused, no task, no row, nothing opened', async () => {
     const input = await planted(kind, a);
     const before = await rowsOf(a);

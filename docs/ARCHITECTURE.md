@@ -4260,7 +4260,9 @@ tenant's data does not open the database: it writes a row in `platform.staff_ten
   registers them when `kinds/index.ts` loads. The first are `jobs.retry` and `jobs.discard`: the procedure
   reads the failure, refuses what needs no tenant (`not_open`, `scheduled`, `tenant_gone`) and asks for the
   task; the kind reads the failure again, changes the tenant and then resolves the failure row, so a run
-  that died between the two leaves the failure open for a second try. A failure without a tenant or an
+  that died between the two leaves the failure open for a second try. A failure that names another
+  tenant when the work begins than the one whose log got the row is `NOT_FOUND`: no tenant is opened
+  whose log does not say so. A failure without a tenant or an
   event, or of a tenant that is gone, is discarded by the request itself. Every kind has a row in
   `packages/server-admin/test/staff-tasks/kind-inputs.ts`.
 - **The admin app** (`apps/admin/src/api.ts`, the link) repeats a call answered `task_pending` with the

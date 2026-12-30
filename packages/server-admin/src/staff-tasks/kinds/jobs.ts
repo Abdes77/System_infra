@@ -44,6 +44,17 @@ async function tenantOf({ id }: FailureInput): Promise<string | null> {
 /** The tenant's database; the runner has written its log row. */
 const open = (tenantId: string): TenantDb => getTenantDb(tenantId);
 
+/**
+ * The failure `id` as it is when the work begins. The runner wrote the log row in `tenantId`, the tenant
+ * `tenantOf` read: a row that names another tenant now is not found, so no tenant is opened whose log
+ * does not say so.
+ */
+async function failureOf(id: string, tenantId: string | null) {
+  const found = await findFailure(id, errors);
+  if ((found.failure.tenantId?.toLowerCase() ?? null) !== tenantId) throw errors.NOT_FOUND();
+  return found;
+}
+
 /** Thrown inside the retry's transaction when the event row is not there (it rolls back). */
 class EventGoneError extends Error {}
 
@@ -53,8 +64,8 @@ registerStaffTaskKind<FailureInput, { ok: true }>({
   access: 'job_retry',
   mode: 'write',
   tenantOf,
-  async run({ id }, { staffId, requestId }): Promise<Done> {
-    const { queue, failure } = await findFailure(id, errors);
+  async run({ id }, { tenantId: logged, staffId, requestId }): Promise<Done> {
+    const { queue, failure } = await failureOf(id, logged);
     const { tenantId, outboxId } = eventToRetry(failure, errors);
     const { job } = failure;
     try {
@@ -92,8 +103,8 @@ registerStaffTaskKind<FailureInput, { ok: true }>({
   access: 'job_discard',
   mode: 'write',
   tenantOf,
-  async run({ id }, { staffId }): Promise<Done> {
-    const { queue, failure } = await findFailure(id, errors);
+  async run({ id }, { tenantId: logged, staffId }): Promise<Done> {
+    const { queue, failure } = await failureOf(id, logged);
     const event = eventToDiscard(failure, errors);
     if (event) {
       try {
