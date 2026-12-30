@@ -272,7 +272,13 @@ describe('personalCaller', () => {
     const notFound = await plain('NOT_FOUND');
     const { userId } = w.owner;
     const upper = userId.toUpperCase();
-    const mixed = [...userId].map((c, i) => (i % 2 ? c.toUpperCase() : c)).join('');
+    // Every second letter, not every second place: an id may have its letters at even places alone,
+    // and would then stay as it is.
+    let letters = 0;
+    const mixed = userId.replace(/[a-f]/g, (c) => {
+      letters += 1;
+      return letters % 2 === 0 ? c.toUpperCase() : c;
+    });
     expect(new Set([userId, upper, mixed]).size).toBe(3);
     try {
       for (const stored of [userId, upper, mixed]) {

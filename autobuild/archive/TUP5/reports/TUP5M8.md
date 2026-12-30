@@ -29,6 +29,7 @@ Commands:
 - `pnpm install`, `pnpm db:setup`, `pnpm typecheck` (58 tasks), `pnpm lint`, `pnpm check`, `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`, `pnpm rehearse:restore`: exit 0.
 - Tests (ERP_CONTRACT=1, one group after the other), last run of each group green: client 2,079; admin 898; db/test 5,177; server isolation 4,805; tools/test, tools/checks/test and tools/kpi 2,423; server settings-module, billing, automations, i18n, personal-tables 1,337; export, share, regions, procedures, assistant, jobs, records owner 3,981; server-admin restore, lifecycle and packages/jobs 980 (3 skipped); server-admin coverage, personal-switch, runtime, signup and others 4,297.
 - server personal, shell, api-contract, config: 2,854 passed, 1 red (the missing catalog texts, repaired; its file green since). server-admin export-delete, gate, overrides: green in a run of 1,024 whose 2 reds were the admin menu tests, repaired and green since.
+- Run again at the end (personal, shell, export-delete, gate, config, api-contract): 2,704 passed, 1 red by chance: the track's own `caller.test.ts` made its mixed id by place, so an id with letters at even places only stayed as it was (0.8 % of 200,000 ids just now). It goes by letter now (0 of 200,000), no assertion changed.
 Not run: `pnpm verify`, `pnpm test:e2e`, the KPI commands.
 
 For an independent reader:
