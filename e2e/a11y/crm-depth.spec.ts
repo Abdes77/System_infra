@@ -4,8 +4,10 @@
 // The same walk scans each surface it passes (axe, and where windows stand). The sales person has
 // two windows side by side: one at desktop width in English does the work, the other at 390 px in
 // the right-to-left test language opens what the first has made. So every surface is scanned in
-// those two settings, and the quote page and the calendar, where each window changes once, in all
-// four. The timeline has its own journey (`timeline.spec.ts`).
+// those two settings. The quote page and the calendar are scanned in all four: there a
+// window also changes its width or its language. The timeline has its own journey (`timeline.spec.ts`).
+// The calendar comes first. In a run that begins with this file the jobs of the whole seed are still
+// waiting then, and the job that writes a quote's total stands behind them.
 // Not walked, because it needs no browser: every Cancel, the rights on buttons, a workspace without
 // the feature keys, hidden fields, refusals and the delete of an interaction are held by
 // packages/server/test/crm-pages.test.ts, packages/config/test/templates and the tests of the
@@ -27,6 +29,7 @@ import {
   LANG,
   PHONE,
   scanNow,
+  settled,
   sideBySide,
   useLanguage,
 } from './walk';
@@ -109,9 +112,11 @@ async function crmOf(ask: Ask) {
 
 /**
  * The two windows of the sales person: the desk in English, the phone in the test language. The app
- * is loaded in both once `loaded` ends.
+ * is loaded once in each: at the desk on the page `start`, on the phone on the list of deals, so that
+ * it asks for what a journey makes after it is made. `deskReady` ends when the desk has its page,
+ * `phoneReady` when the phone has it and its language is turned.
  */
-async function openSales(browser: Browser) {
+async function openSales(browser: Browser, start: string) {
   const settings = { reducedMotion: 'reduce', timezoneId: ZONE } as const;
   const context = await browser.newContext({ ...settings, viewport: DESKTOP });
   const desk = await context.newPage();
@@ -122,12 +127,12 @@ async function openSales(browser: Browser) {
   ).newPage();
   const ask = await askerOf(desk, ACME);
   const crm = await crmOf(ask);
-  const start = `http://${ACME}${crm.path('deal_list')}`;
-  const loaded = Promise.all([
-    desk.goto(start),
-    phone.goto(start).then(() => useLanguage(phone, LANG)),
-  ]);
-  return { desk, phone, ask, crm, loaded };
+  const address = (key: string) => `http://${ACME}${crm.path(key)}`;
+  const deskReady = desk.goto(address(start)).then(() => {});
+  const phoneReady = phone.goto(address('deal_list')).then(() => useLanguage(phone, LANG));
+  // Whoever waits for them meets their fault; a journey that ends before that has a fault of its own.
+  for (const ready of [deskReady, phoneReady]) ready.catch(() => {});
+  return { desk, phone, ask, crm, deskReady, phoneReady };
 }
 
 /**
@@ -136,12 +141,12 @@ async function openSales(browser: Browser) {
  * which opens new ones.
  */
 let sales: Awaited<ReturnType<typeof openSales>> | undefined;
-async function salesWindows(browser: Browser) {
+async function salesWindows(browser: Browser, start: string) {
   if (sales) {
-    await useLanguage(sales.desk, 'en');
+    await Promise.all([sales.deskReady, sales.phoneReady]);
     await useLanguage(sales.phone, LANG);
   }
-  sales ??= await openSales(browser);
+  sales ??= await openSales(browser, start);
   return sales;
 }
 test.afterAll(async () => {
@@ -157,6 +162,16 @@ async function scanPhone(page: Page, surface: string, placed = false): Promise<v
 const scanDesk = (page: Page, surface: string, placed = false): Promise<void> =>
   scanNow(page, `${surface} (en, desktop)`, placed);
 
+/**
+ * Presses a button of a drawer that has just opened, once the drawer stands still. Playwright alone
+ * meets it sliding in, tries again after 20, 100, 100 and then 500 ms, and so loses most of a second.
+ */
+async function press(button: Locator): Promise<void> {
+  await expect(button).toBeVisible();
+  await settled(button.page());
+  await button.click();
+}
+
 /** Closes the drawer, as a person at a keyboard does. */
 async function closeDrawer(page: Page): Promise<void> {
   await page.keyboard.press('Escape');
@@ -165,11 +180,132 @@ async function closeDrawer(page: Page): Promise<void> {
 
 const printButton = (page: Page) => slot(inPage(page), 'print-button-block').locator('button');
 
-test('sales: a call logged from a deal; a quote with its lines, its total and its PDF', async ({
+test('sales: a meeting made from an empty day of the calendar and moved by keyboard', async ({
   browser,
 }) => {
   test.setTimeout(WALK_MS);
-  const { desk, phone, ask, crm, loaded } = await salesWindows(browser);
+  const { desk, phone, ask, crm, deskReady, phoneReady } = await salesWindows(browser, 'calendar');
+  const subject = unique('depth-meeting');
+  const phoneSubject = unique('depth-phone');
+  const cell = (page: Page, day: string) =>
+    slot(inPage(page), 'calendar-month').locator(`[role="gridcell"][data-day="${day}"]`);
+  /** The first moment of a day in `ZONE`, as the server stores it. */
+  const startOf = (day: string) => new Date(`${day}T00:00:00+09:00`).toISOString();
+  try {
+    const everything = async (type: string) =>
+      (await ask('records.list', { typeId: crm.type(type), limit: 200 })).rows as Row[];
+    const [tasks, interactions] = await Promise.all([
+      everything('task'),
+      everything('interaction'),
+    ]);
+    const inZone = (at: string | number) =>
+      new Date(new Date(at).getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
+    const taken = new Set([
+      ...tasks.map((r) => r.values[crm.field('task', 'due')] as string),
+      ...interactions.map((r) =>
+        inZone(r.values[crm.field('interaction', 'happened_at')] as string),
+      ),
+    ]);
+    // Three days of this month, the one a calendar opens on, on which nothing stands: the meeting's,
+    // the one it moves to, and one with a meeting for the phone, so that neither window waits.
+    const month = inZone(Date.now()).slice(0, 8);
+    const [from, to, there] = Array.from(
+      { length: 28 },
+      (_, i) => `${month}${String(i + 1).padStart(2, '0')}`,
+    ).filter((day) => !taken.has(day)) as [string, string, string];
+    const entry = (page: Page, day: string, id: string) =>
+      cell(page, day).locator(`[data-entry-key="1:${id}"]`);
+    const drawerOf = (page: Page) => crm.fieldIn(inDrawer(page), 'interaction', 'subject');
+
+    const work = async () => {
+      await deskReady;
+      await goTo(desk, crm.path('calendar'));
+      // A press on the empty day opens the form with that day and the kind of a meeting.
+      await cell(desk, from).click();
+      const field = (key: string) => crm.fieldIn(inDrawer(desk), 'interaction', key);
+      await expect(field('kind').locator('select')).toHaveValue('meeting');
+      await expect(field('happened_at').locator('input')).toHaveValue(`${from}T00:00`);
+      await field('subject').locator('input').fill(subject);
+      await press(submit(desk));
+      await expect(slot(inDrawer(desk), 'detail-block')).toContainText(subject);
+      await closeDrawer(desk);
+      const [meeting] = await crm.where('interaction', 'subject', subject);
+      const id = meeting?.id as string;
+      await expect(entry(desk, from, id)).toContainText(subject);
+      await scanDesk(desk, 'calendar');
+      await entry(desk, from, id).click();
+      await expect(drawerOf(desk)).toContainText(subject);
+      await scanDesk(desk, 'calendar entry');
+      await closeDrawer(desk);
+
+      // By keyboard alone: the entry's menu, its second item, the day in the date's place, Enter.
+      await entry(desk, from, id).focus();
+      await desk.keyboard.press('Enter');
+      await expect(slot(desk, 'calendar-menu-open')).toBeFocused();
+      await desk.keyboard.press('ArrowDown');
+      await desk.keyboard.press('Enter');
+      const input = slot(desk, 'calendar-move-input');
+      await expect(input).toBeFocused();
+      await desk.keyboard.press('ArrowRight');
+      await desk.keyboard.type(to.slice(-2));
+      await expect(input).toHaveValue(`${to}T00:00`);
+      await desk.keyboard.press('Enter');
+      await expect(entry(desk, to, id)).toBeVisible();
+      await expect(entry(desk, from, id)).toHaveCount(0);
+      // The focus is still on the entry, at its new day.
+      await expect(entry(desk, to, id)).toBeFocused();
+      // The page shows the move at once; the server has it a moment later.
+      const stored = async () =>
+        (await crm.where('interaction', 'subject', subject))[0]?.values[
+          crm.field('interaction', 'happened_at')
+        ];
+      await expect.poll(stored, { intervals: [50, 100, 250] }).toBe(startOf(to));
+    };
+    const look = async () => {
+      const [{ id }] = await Promise.all([
+        crm.create('interaction', {
+          kind: 'meeting',
+          subject: phoneSubject,
+          happened_at: startOf(there),
+        }),
+        phoneReady,
+      ]);
+      await goTo(phone, crm.path('calendar'));
+      // A phone's month shows how many entries a day has.
+      const count = slot(cell(phone, there), 'calendar-more');
+      await expect(count).toBeVisible();
+      await scanPhone(phone, 'calendar');
+      const params = { item: id, type: crm.type('interaction') };
+      await goTo(phone, crm.path('calendar', {}, { key: 'calendar_entry', params }));
+      await expect(drawerOf(phone)).toContainText(phoneSubject);
+      await scanPhone(phone, 'calendar entry');
+      await closeDrawer(phone);
+      await phone.setViewportSize(DESKTOP);
+      await expect(entry(phone, there, id)).toContainText(phoneSubject);
+      await scanNow(phone, `calendar (${LANG}, desktop)`);
+      await phone.setViewportSize(PHONE);
+      await useLanguage(phone, 'en');
+      await expect(count).toBeVisible();
+      await expectNoSidewaysScroll(phone);
+      await scanNow(phone, 'calendar (en, 390 px)');
+    };
+    await sideBySide(work(), look());
+  } finally {
+    const both = [subject, phoneSubject].map(async (value) =>
+      crm.remove('interaction', await crm.where('interaction', 'subject', value)),
+    );
+    await Promise.all(both);
+  }
+});
+
+test('sales: a call logged from a deal; a quote with lines, total and PDF; no amount for the viewer', async ({
+  browser,
+}) => {
+  test.setTimeout(WALK_MS);
+  const { desk, phone, ask, crm, deskReady, phoneReady } = await salesWindows(browser, 'deal_list');
+  const viewer = await (
+    await browser.newContext({ reducedMotion: 'reduce', viewport: DESKTOP })
+  ).newPage();
   const name = unique('depth');
   const names = { company: `${name}-company`, contact: `${name}-contact`, deal: `${name}-deal` };
   const subject = `${name}-call`;
@@ -199,7 +335,12 @@ test('sales: a call logged from a deal; a quote with its lines, its total and it
         stage: 'lead',
       });
     };
-    const [deal] = await Promise.all([makeDeal(), loaded]);
+    const quotesInMenu = slot(desk, 'sidebar')
+      .locator(`a[href="${crm.path('quote_list')}"]`)
+      .first();
+    // The menu opens the group of the page it is drawn on, and leaves it open.
+    const menuDrawn = deskReady.then(() => expect(quotesInMenu).toBeVisible());
+    const [deal] = await Promise.all([makeDeal(), menuDrawn]);
 
     /** Three acts, and the call stands in "Latest activity" of a page that was never loaded anew. */
     const logCall = async () => {
@@ -220,7 +361,7 @@ test('sales: a call logged from a deal; a quote with its lines, its total and it
       await act(
         crm.fieldIn(inDrawer(desk), 'interaction', 'subject').locator('input').fill(subject),
       );
-      await act(submit(desk).click());
+      await act(press(submit(desk)));
       // The deal stands in the drawer now, and once that is closed on the page behind it.
       await expect(callIn(inDrawer(desk))).toBeVisible();
       await closeDrawer(desk);
@@ -233,13 +374,13 @@ test('sales: a call logged from a deal; a quote with its lines, its total and it
       return call as Row;
     };
 
-    /** From the deal: its call opened and its form, then a new quote with two lines. */
+    /** From the deal: its call opened and its form, then a new quote. */
     const makeQuote = async () => {
       await scanDesk(desk, 'deal with its latest activity');
       await callIn(inPage(desk)).click();
       await expect(crm.fieldIn(inDrawer(desk), 'interaction', 'subject')).toContainText(subject);
       await scanDesk(desk, 'interaction');
-      await editButton(inDrawer(desk)).click();
+      await press(editButton(inDrawer(desk)));
       await expect(
         crm.fieldIn(inDrawer(desk), 'interaction', 'subject').locator('input'),
       ).toHaveValue(subject);
@@ -251,17 +392,22 @@ test('sales: a call logged from a deal; a quote with its lines, its total and it
       await mainButton(desk).click();
       await expectFilled(desk, 'quote');
       await scanDesk(desk, 'new quote');
-      await submit(desk).click();
+      await press(submit(desk));
       await expect(sheet(desk)).toHaveCount(0);
       await expect(desk).toHaveURL(new RegExp(`/p/${crm.page('quote_detail')}\\?item=`));
-      const id = new URL(desk.url()).searchParams.get('item') as string;
-
-      const addLine = async (values: Record<string, string>) => {
+      return new URL(desk.url()).searchParams.get('item') as string;
+    };
+    const lineField = (page: Page, key: string) => crm.fieldIn(inDrawer(page), 'quote_line', key);
+    /** Two lines by "Add line", on the page of the new quote. */
+    const addLines = async () => {
+      const addLine = async (values: Record<string, string>, look?: () => Promise<void>) => {
         await mainButton(desk).click();
-        const input = (key: string) =>
-          crm.fieldIn(inDrawer(desk), 'quote_line', key).locator('input');
-        for (const [key, value] of Object.entries(values)) await input(key).fill(value);
-        await submit(desk).click();
+        await expect(lineField(desk, 'product').locator('input')).toHaveValue('');
+        await look?.();
+        for (const [key, value] of Object.entries(values)) {
+          await lineField(desk, key).locator('input').fill(value);
+        }
+        await press(submit(desk));
         await expect(sheet(desk)).toHaveCount(0);
         const line = slot(inPage(desk), 'list-block')
           .locator('tr[data-row-id]')
@@ -270,109 +416,111 @@ test('sales: a call logged from a deal; a quote with its lines, its total and it
         return (await line.getAttribute('data-row-id')) as string;
       };
       // 2 x 150.50 less a tenth is 270.90; 3 x 99.99 is 299.97.
-      const lines = [
-        await addLine({
-          product: products[0],
-          quantity: '2',
-          unit_price: '150.50',
-          discount_pct: '10',
-        }),
+      return [
+        await addLine(
+          { product: products[0], quantity: '2', unit_price: '150.50', discount_pct: '10' },
+          () => scanDesk(desk, 'new quote line'),
+        ),
         await addLine({ product: products[1], quantity: '3', unit_price: '99.99' }),
       ] as const;
-      return { id, lines };
     };
-    type Quote = Awaited<ReturnType<typeof makeQuote>>;
+    type Lines = Awaited<ReturnType<typeof addLines>>;
 
     const sum = (page: Page) =>
       slot(inPage(page), 'list-totals').locator(
         `[data-column="${crm.field('quote_line', 'amount')}"]`,
       );
-    /** On the quote's page: a line opened, changed, one deleted; then the sum, the total, the PDF. */
-    const finishQuote = async ({ id, lines }: Quote) => {
-      const lineField = (key: string) => crm.fieldIn(inDrawer(desk), 'quote_line', key);
-      const openLine = async (at: 0 | 1) => {
-        await row(inPage(desk), lines[at]).click();
-        await expect(lineField('product')).toContainText(products[at]);
-      };
-      const quantity = lineField('quantity').locator('input');
+    const openLine = async (lines: Lines, at: 0 | 1) => {
+      await row(inPage(desk), lines[at]).click();
+      await expect(lineField(desk, 'product')).toContainText(products[at]);
+    };
+    /** On the quote's page: a line opened, changed, one deleted, and the sum after each. */
+    const changeLines = async (lines: Lines) => {
+      const quantity = lineField(desk, 'quantity').locator('input');
       await expect(sum(desk)).toHaveText('$570.87');
-      await openLine(0);
-      await editButton(inDrawer(desk)).click();
+      await openLine(lines, 0);
+      await scanDesk(desk, 'quote line');
+      await press(editButton(inDrawer(desk)));
       await expect(quantity).toHaveValue('2');
+      await scanDesk(desk, 'edit quote line');
       await quantity.fill('4');
-      await submit(desk).click();
+      await press(submit(desk));
       await expect(sheet(desk)).toHaveCount(0);
       await expect(sum(desk)).toHaveText('$841.77');
 
-      await openLine(1);
-      await slot(inDrawer(desk), 'detail-delete').click();
+      await openLine(lines, 1);
+      await press(slot(inDrawer(desk), 'detail-delete'));
       const question = slot(desk, 'detail-delete-dialog');
       await expect(question).toContainText(products[1]);
       await scanDesk(desk, 'delete dialog', true);
-      await slot(question, 'detail-delete-confirm').click();
+      await press(slot(question, 'detail-delete-confirm'));
       await expect(sheet(desk)).toHaveCount(0);
       await expect(row(inPage(desk), lines[1])).toHaveCount(0);
       await expect(sum(desk)).toHaveText('$541.80');
-
-      // A job writes the total now: meanwhile the drawers of a line and of the quote are scanned,
-      // and the list of quotes, opened from the menu.
-      await mainButton(desk).click();
-      await expect(lineField('product').locator('input')).toHaveValue('');
-      await scanDesk(desk, 'new quote line');
-      await closeDrawer(desk);
-      await openLine(0);
-      await scanDesk(desk, 'quote line');
-      await editButton(inDrawer(desk)).click();
-      await expect(quantity).toHaveValue('4');
-      await scanDesk(desk, 'edit quote line');
-      await closeDrawer(desk);
+    };
+    /**
+     * Meanwhile a job writes the total: asked for at the server, never waited for on a page. Resolves
+     * to the number of the quote.
+     */
+    const waitForTotal = async (id: string) => {
+      let values: Row['values'] = {};
+      const total = async () => {
+        values = ((await ask('records.get', { typeId: crm.type('quote'), id })) as Row).values;
+        return values[crm.field('quote', 'total')];
+      };
+      await expect
+        .poll(total, { intervals: [100, 250], timeout: JOB_MS })
+        .toEqual({ amount: 54_180, currency: 'USD' });
+      return values[crm.field('quote', 'number')] as string;
+    };
+    /** The form of the quote, and the list of quotes, opened from the menu. */
+    const scanFormAndList = async (id: string) => {
       await editButton(inPage(desk)).click();
       await expectFilled(desk, 'quote');
       await scanDesk(desk, 'edit quote');
       await closeDrawer(desk);
-      await slot(desk, 'sidebar')
-        .locator(`a[href="${crm.path('quote_list')}"]`)
-        .first()
-        .click();
+      await quotesInMenu.click();
       await expect(row(inPage(desk), id)).toContainText(names.deal);
       await scanDesk(desk, 'quotes');
-
-      // Asked for at the server, never waited for on the page; the page opened again shows it.
-      const stored = async () => {
-        const quote: Row = await ask('records.get', { typeId: crm.type('quote'), id });
-        return quote.values;
-      };
-      await expect
-        .poll(async () => (await stored())[crm.field('quote', 'total')], {
-          intervals: [100, 250],
-          timeout: JOB_MS,
-        })
-        .toEqual({ amount: 54_180, currency: 'USD' });
-      const number = (await stored())[crm.field('quote', 'number')] as string;
+    };
+    /** The quote opened again from the list shows its total; then the print dialog as it opens. */
+    const seeTotal = async (id: string, lines: Lines, number: string) => {
       await expect(row(inPage(desk), id)).toContainText(number);
       await row(inPage(desk), id).click();
       await expect(crm.fieldIn(inPage(desk), 'quote', 'total')).toContainText('$541.80');
       await expectQuotePage(desk, lines[0]);
       await scanDesk(desk, 'quote');
-
+      // Closed before the file is ready, nothing is downloaded.
+      await printButton(desk).click();
+      await expect(windowOf(desk).locator('[role="status"]')).not.toBeEmpty();
+      await scanDesk(desk, 'print dialog', true);
+      await desk.keyboard.press('Escape');
+      await expect(windowOf(desk)).toHaveCount(0);
+      // The phone still waits for its file: this window takes the page's fourth setting.
+      await desk.setViewportSize(PHONE);
+      await expectQuotePage(desk, lines[0]);
+      await expectNoSidewaysScroll(desk);
+      await scanNow(desk, 'quote (en, 390 px)');
+      await desk.setViewportSize(DESKTOP);
+    };
+    /** The PDF, asked for on the phone once the server has the total: it holds number and total. */
+    const printQuote = async (number: string) => {
       const [file] = await Promise.all([
-        desk.waitForEvent('download', { timeout: JOB_MS }),
-        printButton(desk).click(),
+        phone.waitForEvent('download', { timeout: JOB_MS }),
+        printButton(phone).click(),
       ]);
       // The file is ready and the browser has it without a second press: beside "Close" there is
       // "Download again" now.
-      await expect(windowOf(desk).locator('button')).toHaveCount(2);
-      await scanDesk(desk, 'print dialog, ready', true);
+      await expect(windowOf(phone).locator('button')).toHaveCount(2);
+      await scanPhone(phone, 'print dialog, ready', true);
       const chunks: Buffer[] = [];
       for await (const chunk of await file.createReadStream()) chunks.push(chunk as Buffer);
       const text = comparable((await readPdf(Buffer.concat(chunks))).text.join(' '));
       expect(text).toContain(comparable(number));
-      expect(text).toContain('$541.80');
-      await desk.keyboard.press('Escape');
-      await expect(windowOf(desk)).toHaveCount(0);
-      await useLanguage(desk, LANG);
-      await expectQuotePage(desk, lines[0]);
-      await scanNow(desk, `quote (${LANG}, desktop)`);
+      // The test language writes the currency as US$; the text of the PDF has its parts as drawn.
+      expect(text).toContain('Total$US541.80');
+      await phone.keyboard.press('Escape');
+      await expect(windowOf(phone)).toHaveCount(0);
     };
     /** Details, print button, lines with their sum and "Latest activity" are all there. */
     const expectQuotePage = async (page: Page, line: string) => {
@@ -409,28 +557,29 @@ test('sales: a call logged from a deal; a quote with its lines, its total and it
       await expect(field.locator('input')).toHaveValue(subject);
       await scanPhone(phone, 'edit interaction');
     };
-    const phoneQuote = async ({ id, lines }: Quote) => {
-      const line = lines[0];
+    const phoneList = async (id: string) => {
       await goTo(phone, crm.path('quote_list'));
       await expect(row(inPage(phone), id)).toBeVisible();
       await scanPhone(phone, 'quotes');
+    };
+    const phoneQuote = async (id: string, [line]: Lines) => {
       await goTo(phone, crm.path('quote_detail', { item: id }));
       await expectQuotePage(phone, line);
       await scanPhone(phone, 'quote');
       const over = (key: string, params: Record<string, string>) =>
         goTo(phone, crm.path('quote_detail', { item: id }, { key, params }));
-      const field = crm.fieldIn(inDrawer(phone), 'quote_line', 'product');
+      const field = lineField(phone, 'product');
       await over('quote_line_new', { quote: id });
       await expect(field.locator('input')).toHaveValue('');
       await scanPhone(phone, 'new quote line');
       await over('quote_line_detail', { item: line, quote: id });
       await expect(field).toContainText(products[0]);
       await scanPhone(phone, 'quote line');
-      await slot(inDrawer(phone), 'detail-delete').click();
+      await press(slot(inDrawer(phone), 'detail-delete'));
       const question = slot(phone, 'detail-delete-dialog');
       await expect(question).toContainText(products[0]);
       await scanPhone(phone, 'delete dialog', true);
-      await slot(question, 'detail-delete-cancel').click();
+      await press(slot(question, 'detail-delete-cancel'));
       await expect(question).toHaveCount(0);
       await over('quote_line_form', { item: line, quote: id });
       await expect(field.locator('input')).toHaveValue(products[0]);
@@ -439,186 +588,65 @@ test('sales: a call logged from a deal; a quote with its lines, its total and it
       await expectFilled(phone, 'quote');
       await scanPhone(phone, 'edit quote');
       await closeDrawer(phone);
-      // The dialog while the file is being made; closed before it is ready, nothing is downloaded.
-      await printButton(phone).click();
-      await expect(windowOf(phone).locator('[role="status"]')).not.toBeEmpty();
-      await scanPhone(phone, 'print dialog', true);
-      await phone.keyboard.press('Escape');
-      await expect(windowOf(phone)).toHaveCount(0);
-      await useLanguage(phone, 'en');
+      await phone.setViewportSize(DESKTOP);
       await expectQuotePage(phone, line);
-      await expectNoSidewaysScroll(phone);
-      await scanNow(phone, 'quote (en, 390 px)');
+      await scanNow(phone, `quote (${LANG}, desktop)`);
+      await phone.setViewportSize(PHONE);
+    };
+    /**
+     * The viewer opens the quote by its typed address, once its total is stored: they see the quote
+     * and its line, but no price, amount or total.
+     */
+    const viewerLooks = async (id: string, [line]: Lines, number: string) => {
+      await viewer.goto(`http://${ACME}${crm.path('quote_detail', { item: id })}`);
+      const page = inPage(viewer);
+      const list = slot(page, 'list-block');
+      await expect(row(list, line)).toContainText(products[0]);
+      await expect(crm.fieldIn(page, 'quote', 'number')).toContainText(number);
+      await expect(crm.fieldIn(page, 'quote', 'total')).toHaveCount(0);
+      await expect(list.locator('thead th')).toHaveCount(3);
+      await expect(slot(list, 'list-totals')).toHaveCount(0);
+      // The price is 150.50 and the total 541.80; no currency sign or code stands anywhere either.
+      await expect(page).not.toContainText(/150\.50|541\.80|\$|USD/);
     };
 
+    // Each goes on as soon as what they need of the others is there.
     const logged = logCall();
-    const quoted = logged.then(makeQuote);
-    await sideBySide(
-      quoted.then(finishQuote),
-      phoneForms()
-        .then(() => logged)
-        .then(phoneDeal)
-        .then(() => quoted)
-        .then(phoneQuote),
-    );
+    const made = logged.then(makeQuote);
+    const lined = made.then(addLines);
+    const changed = lined.then(changeLines);
+    const totalled = changed.then(async () => waitForTotal(await made));
+    const atDesk = async () => {
+      await changed;
+      await scanFormAndList(await made);
+      await seeTotal(await made, await lined, await totalled);
+    };
+    const atPhone = async () => {
+      await phoneReady;
+      await phoneForms();
+      await phoneDeal(await logged);
+      await phoneList(await made);
+      await phoneQuote(await made, await lined);
+      await printQuote(await totalled);
+    };
+    const atViewer = async () => {
+      await signIn(viewer, 'viewer@acme.test', ACME);
+      await viewerLooks(await made, await lined, await totalled);
+    };
+    await sideBySide(atDesk(), atPhone(), atViewer());
   } finally {
-    const of = (type: string, key: string, value: string) => crm.where(type, key, value);
-    await crm.remove('interaction', await of('interaction', 'subject', subject));
-    const [company] = await of('company', 'name', names.company);
+    const [calls, [company], deals, contacts] = await Promise.all([
+      crm.where('interaction', 'subject', subject),
+      crm.where('company', 'name', names.company),
+      crm.where('deal', 'name', names.deal),
+      crm.where('contact', 'last_name', names.contact),
+    ]);
     // The lines go with their quote.
-    if (company) await crm.remove('quote', await of('quote', 'company', company.id));
-    await crm.remove('deal', await of('deal', 'name', names.deal));
-    await crm.remove('contact', await of('contact', 'last_name', names.contact));
+    const quotes = company ? await crm.where('quote', 'company', company.id) : [];
+    await Promise.all([crm.remove('interaction', calls), crm.remove('quote', quotes)]);
+    await crm.remove('deal', deals);
+    await crm.remove('contact', contacts);
     if (company) await crm.remove('company', [company]);
-  }
-});
-
-test('sales: a meeting made from an empty day of the calendar and moved by keyboard', async ({
-  browser,
-}) => {
-  test.setTimeout(WALK_MS);
-  const { desk, phone, ask, crm, loaded } = await salesWindows(browser);
-  const subject = unique('depth-meeting');
-  const cell = (page: Page, day: string) =>
-    slot(inPage(page), 'calendar-month').locator(`[role="gridcell"][data-day="${day}"]`);
-  /** The first moment of a day in `ZONE`, as the server stores it. */
-  const startOf = (day: string) => new Date(`${day}T00:00:00+09:00`).toISOString();
-  try {
-    const everything = async (type: string) =>
-      (await ask('records.list', { typeId: crm.type(type), limit: 200 })).rows as Row[];
-    const [tasks, interactions] = await Promise.all([
-      everything('task'),
-      everything('interaction'),
-      loaded,
-    ]);
-    await goTo(desk, crm.path('calendar'));
-    const inZone = (at: string) =>
-      new Date(Date.parse(at) + 9 * 3_600_000).toISOString().slice(0, 10);
-    const taken = new Set([
-      ...tasks.map((r) => r.values[crm.field('task', 'due')] as string),
-      ...interactions.map((r) =>
-        inZone(r.values[crm.field('interaction', 'happened_at')] as string),
-      ),
-    ]);
-    // Two days of the month shown on which nothing stands: the meeting's, and the one it moves to.
-    const shown = slot(inPage(desk), 'calendar-month').locator(
-      '[role="gridcell"]:not([data-outside])',
-    );
-    await expect(shown.first()).toBeVisible();
-    const days = await shown.evaluateAll((all) =>
-      all.map((c) => (c as HTMLElement).dataset.day as string),
-    );
-    const [from, to] = days.filter((day) => !taken.has(day)) as [string, string];
-
-    // A press on the empty day opens the form with that day and the kind of a meeting.
-    await cell(desk, from).click();
-    const field = (key: string) => crm.fieldIn(inDrawer(desk), 'interaction', key);
-    await expect(field('kind').locator('select')).toHaveValue('meeting');
-    await expect(field('happened_at').locator('input')).toHaveValue(`${from}T00:00`);
-    await field('subject').locator('input').fill(subject);
-    await submit(desk).click();
-    await expect(slot(inDrawer(desk), 'detail-block')).toContainText(subject);
-    await closeDrawer(desk);
-    const [meeting] = await crm.where('interaction', 'subject', subject);
-    const id = meeting?.id as string;
-    const entry = (page: Page, day: string) =>
-      cell(page, day).locator(`[data-entry-key="1:${id}"]`);
-    await expect(entry(desk, from)).toContainText(subject);
-
-    const drawerOf = (page: Page) => crm.fieldIn(inDrawer(page), 'interaction', 'subject');
-    const work = async () => {
-      await scanDesk(desk, 'calendar');
-      await entry(desk, from).click();
-      await expect(drawerOf(desk)).toContainText(subject);
-      await scanDesk(desk, 'calendar entry');
-      await closeDrawer(desk);
-
-      // By keyboard alone: the entry's menu, its second item, the day in the date's place, Enter.
-      await entry(desk, from).focus();
-      await desk.keyboard.press('Enter');
-      await expect(slot(desk, 'calendar-menu-open')).toBeFocused();
-      await desk.keyboard.press('ArrowDown');
-      await desk.keyboard.press('Enter');
-      const input = slot(desk, 'calendar-move-input');
-      await expect(input).toBeFocused();
-      await desk.keyboard.press('ArrowRight');
-      await desk.keyboard.type(to.slice(-2));
-      await expect(input).toHaveValue(`${to}T00:00`);
-      await desk.keyboard.press('Enter');
-      await expect(entry(desk, to)).toBeVisible();
-      await expect(entry(desk, from)).toHaveCount(0);
-      // The focus is still on the entry, at its new day.
-      await expect(entry(desk, to)).toBeFocused();
-      // The page shows the move at once; the server has it a moment later.
-      const stored = async () =>
-        (await crm.where('interaction', 'subject', subject))[0]?.values[
-          crm.field('interaction', 'happened_at')
-        ];
-      await expect.poll(stored, { intervals: [50, 100, 250] }).toBe(startOf(to));
-      await useLanguage(desk, LANG);
-      await expect(entry(desk, to)).toBeVisible();
-      await scanNow(desk, `calendar (${LANG}, desktop)`);
-    };
-    const look = async () => {
-      await goTo(phone, crm.path('calendar'));
-      // A phone's month shows how many entries a day has; whichever day it is moved to.
-      const count = cell(phone, from).or(cell(phone, to)).locator('[data-slot="calendar-more"]');
-      await expect(count).toBeVisible();
-      await scanPhone(phone, 'calendar');
-      const params = { item: id, type: crm.type('interaction') };
-      await goTo(phone, crm.path('calendar', {}, { key: 'calendar_entry', params }));
-      await expect(drawerOf(phone)).toContainText(subject);
-      await scanPhone(phone, 'calendar entry');
-      await closeDrawer(phone);
-      await useLanguage(phone, 'en');
-      await expect(count).toBeVisible();
-      await expectNoSidewaysScroll(phone);
-      await scanNow(phone, 'calendar (en, 390 px)');
-    };
-    await sideBySide(work(), look());
-  } finally {
-    await crm.remove('interaction', await crm.where('interaction', 'subject', subject));
-  }
-});
-
-test('viewer: the page of a quote by its typed address shows no price, amount or total', async ({
-  browser,
-}) => {
-  test.setTimeout(WALK_MS);
-  const { crm, loaded } = await salesWindows(browser);
-  const context = await browser.newContext({ reducedMotion: 'reduce', viewport: DESKTOP });
-  const viewer = await context.newPage();
-  const product = unique('depth-line');
-  let quote: Row | undefined;
-  try {
-    const makeQuote = async () => {
-      const made = await crm.create('quote', { status: 'draft', notes: product });
-      quote = made;
-      const line = await crm.create('quote_line', {
-        quote: made.id,
-        product,
-        quantity: 7,
-        unit_price: { amount: 123_45, currency: 'USD' },
-      });
-      return { made, line };
-    };
-    const [{ made, line }] = await Promise.all([
-      makeQuote(),
-      loaded,
-      signIn(viewer, 'viewer@acme.test', ACME),
-    ]);
-    await viewer.goto(`http://${ACME}${crm.path('quote_detail', { item: made.id })}`);
-    const page = inPage(viewer);
-    const list = slot(page, 'list-block');
-    await expect(list.locator(`tr[data-row-id="${line.id}"]`)).toContainText(product);
-    await expect(crm.fieldIn(page, 'quote', 'notes')).toContainText(product);
-    await expect(crm.fieldIn(page, 'quote', 'total')).toHaveCount(0);
-    await expect(list.locator('thead th')).toHaveCount(3);
-    await expect(slot(list, 'list-totals')).toHaveCount(0);
-    // 7 x 123.45 is 864.15; no currency sign or code of an amount stands anywhere either.
-    await expect(page).not.toContainText(/123\.45|864\.15|\$|USD/);
-  } finally {
-    if (quote) await crm.remove('quote', [quote]);
-    await context.close();
+    await viewer.context().close();
   }
 });

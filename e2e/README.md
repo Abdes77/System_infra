@@ -30,7 +30,8 @@ Pictures: `pnpm test:pictures` draws the screens a person looks at, beside the o
   `a11y/walk.ts`: `scanNow` (a scan right after an `expect` of the content, without a least time; it also reads where
   an open window stands when told that there is one), `sideBySide` (two windows at work at once; the first fault is
   thrown when both have ended), `askerOf(page, host)` (the API from Node with the session of a page),
-  `useLanguage` and `expectNoSidewaysScroll`. A second window of the same person is a context with the first one's
+  `useLanguage`, `expectNoSidewaysScroll` and `settled` (no animation that ends is running: wait for it before pressing
+  a button of a drawer that has just opened, or Playwright's retries cost up to 0.7 s). A second window of the same person is a context with the first one's
   `storageState`, never a second sign-in. Together with `calendar-phone.spec.ts` they may take 60 s
   (`node autobuild/steps/tui09-checks.mjs journeys`): a new surface joins the walk, it gets no test of its own.
 - A camera: `const camera = await pretendCamera(page, codePicture('SN-0001', 'code_128'))` of `camera.ts`,

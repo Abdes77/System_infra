@@ -25,12 +25,8 @@ export async function expectNoSidewaysScroll(page: Page): Promise<void> {
   expect(off, 'px the page can be scrolled sideways').toBe(0);
 }
 
-/**
- * Scans the surface as it is, right after an `expect` of its content: once no animation that ends is
- * running, without the least time and the quiet time of `scan`, which a journey of 15 s has no room
- * for. A finding fails the test at its end. `placed` also reads where the open window stands.
- */
-export async function scanNow(page: Page, label: string, placed = false): Promise<void> {
+/** Waits until no animation that ends is running, as a drawer that slides in is. */
+export async function settled(page: Page): Promise<void> {
   await page.evaluate(async () => {
     const ending = document
       .getAnimations()
@@ -39,6 +35,15 @@ export async function scanNow(page: Page, label: string, placed = false): Promis
       );
     await Promise.allSettled(ending.map((a) => a.finished));
   });
+}
+
+/**
+ * Scans the surface as it is, right after an `expect` of its content: once no animation that ends is
+ * running, without the least time and the quiet time of `scan`, which a journey of 15 s has no room
+ * for. A finding fails the test at its end. `placed` also reads where the open window stands.
+ */
+export async function scanNow(page: Page, label: string, placed = false): Promise<void> {
+  await settled(page);
   if (placed) {
     const { windows, misses } = await placesOf(page);
     expect.soft(windows, `${label}: open windows`).toBe(1);
