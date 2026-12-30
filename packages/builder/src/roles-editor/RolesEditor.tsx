@@ -17,6 +17,7 @@ import {
 } from '../forms/index.ts';
 import { selectClass } from '../forms/parts.tsx';
 import { draftModes, lookupsOf } from '../page-editor/lookups.ts';
+import { PortalNote } from '../portal-notes.tsx';
 import { textValid } from '../schema-editor/model.ts';
 import { CopyRole } from './CopyRole.tsx';
 import { batchOps } from './copy.ts';
@@ -55,7 +56,7 @@ interface TypeView {
   id: string;
   key: string;
   name: Record<string, string>;
-  fields: { id: string; key: string; name: Record<string, string> }[];
+  fields: { id: string; key: string; name: Record<string, string>; unique: boolean }[];
 }
 
 function typeViews(objects: readonly LiveObject[]): TypeView[] {
@@ -69,7 +70,12 @@ function typeViews(objects: readonly LiveObject[]): TypeView[] {
       fields: fields
         .filter((f) => f.body.typeId === o.id)
         .sort((a, b) => a.body.order - b.body.order || (a.id < b.id ? -1 : 1))
-        .map((f) => ({ id: f.id, key: f.key, name: f.body.name })),
+        .map((f) => ({
+          id: f.id,
+          key: f.key,
+          name: f.body.name,
+          unique: f.body.unique === true,
+        })),
     }))
     .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
@@ -407,10 +413,17 @@ function TypeRules({
   onRules(rules: RoleBody['rules']): void;
 }) {
   const { t, i18n } = useTranslation('builder');
+  const { features } = useBuilder();
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const name = text(type.name, i18n.language) || type.key;
   const Reach = forPortal ? PortalReach : ActionRule;
   const hiddenCount = Object.keys(rules[type.id]?.fields ?? {}).length;
+  const warns = forPortal && features.includes(PORTAL_FEATURE);
+  // A customer who may write can try values: only a field they can write tells them anything.
+  const tried =
+    warns && (rules[type.id]?.create?.allow || rules[type.id]?.update?.allow)
+      ? type.fields.filter((f) => f.unique && fieldAccess(rules, type.id, f.id) === 'visible')
+      : [];
   return (
     <TypeScopeProvider value={type.id}>
       <section
@@ -431,6 +444,15 @@ function TypeRules({
             />
           ))}
         </div>
+        {warns ? (
+          <PortalNote>
+            {tried.length > 0
+              ? t('portal.unique', {
+                  fields: tried.map((f) => text(f.name, i18n.language) || f.key).join(', '),
+                })
+              : ''}
+          </PortalNote>
+        ) : null}
         <div>
           <Button
             type="button"

@@ -2051,6 +2051,16 @@
       "cancel": "Cancel",
       "rolledBack": "Rolled back: the workspace now has a new version that copies version {{version}}."
     },
+    "portal": {
+      "markedName": "{{name}}, portal",
+      "none": "Customers see this only when a portal role is named",
+      "named": "Members without one of these roles no longer see it",
+      "block": "Customers do not see this block",
+      "blocks_one": "Customers do not see {{count}} block of this page",
+      "blocks_other": "Customers do not see {{count}} blocks of this page",
+      "field": "Customers see this field unless the role hides it: {{roles}}",
+      "unique": "A customer can find out by trying whether a value exists: {{fields}}"
+    },
     "rolePicker": {
       "search": "{{label}}: search roles",
       "placeholder": "Search by name or key",

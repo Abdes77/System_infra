@@ -6,6 +6,7 @@ import { Badge } from '@erp/ui';
 import { useId } from 'react';
 import { useBuilder } from '../context.tsx';
 import { RolePicker, type RolePickerRole } from '../forms/index.ts';
+import { PortalNote } from '../portal-notes.tsx';
 import { ROLE_APPS_FEATURE } from '../roles-editor/model.ts';
 
 export interface BlockRolesProps {
@@ -15,9 +16,11 @@ export interface BlockRolesProps {
   max: number;
   /** The new list; an empty one means the member goes. */
   onChange(roles: string[]): void;
+  /** What the portal does with this block ('' for nothing); undefined without portal roles. */
+  portalNote?: string | undefined;
 }
 
-export function BlockRoles({ value, roles, max, onChange }: BlockRolesProps) {
+export function BlockRoles({ value, roles, max, onChange, portalNote }: BlockRolesProps) {
   const { t, i18n } = useTranslation('builder');
   const { features } = useBuilder();
   const base = useId();
@@ -27,6 +30,8 @@ export function BlockRoles({ value, roles, max, onChange }: BlockRolesProps) {
       {t('pages.blockRoles.hint')}
     </p>
   );
+  const note =
+    portalNote === undefined ? null : <PortalNote id={`${base}-portal`}>{portalNote}</PortalNote>;
   if (features.includes(ROLE_APPS_FEATURE)) {
     return (
       <section data-slot="block-roles" className="flex flex-col gap-1">
@@ -35,9 +40,10 @@ export function BlockRoles({ value, roles, max, onChange }: BlockRolesProps) {
           roles={roles}
           value={value ?? []}
           max={max}
-          describedBy={`${base}-hint`}
+          describedBy={note ? `${base}-portal ${base}-hint` : `${base}-hint`}
           onChange={onChange}
         />
+        {note}
         {hint}
       </section>
     );
@@ -51,6 +57,7 @@ export function BlockRoles({ value, roles, max, onChange }: BlockRolesProps) {
       data-slot="block-roles"
       data-read-only="true"
       aria-labelledby={`${base}-title`}
+      aria-describedby={note ? `${base}-portal` : undefined}
       className="flex flex-col gap-1"
     >
       <h3 id={`${base}-title`} className="m-0 text-sm font-medium">
@@ -67,6 +74,7 @@ export function BlockRoles({ value, roles, max, onChange }: BlockRolesProps) {
           ))}
         </ul>
       )}
+      {note}
       <p data-slot="role-apps-off" className="m-0 text-xs text-muted-foreground">
         {t('pages.blockRoles.notIncluded')}
       </p>

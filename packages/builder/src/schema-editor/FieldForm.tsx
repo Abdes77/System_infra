@@ -1,7 +1,7 @@
 // One field of a record type: the form for adding it and for changing it. A short key and a
 // type are chosen once, so they are only offered while adding. Nothing is sent until it passes.
 
-import { useTranslation } from '@erp/i18n';
+import { text, useTranslation } from '@erp/i18n';
 import { FIELD_TYPE_KEYS, type FieldTypeKey } from '@erp/records/model';
 import { Button, Input, Label } from '@erp/ui';
 import { useCallback, useId, useMemo, useState } from 'react';
@@ -9,6 +9,8 @@ import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { LocalizedTextEditor } from '../forms/index.ts';
 import { ErrorList, selectClass } from '../forms/parts.tsx';
 import { useFormulaTools } from '../formulas/tools.tsx';
+import { PortalNote, portalRolesIn } from '../portal-notes.tsx';
+import { PORTAL_FEATURE } from '../roles-editor/portal-model.ts';
 import {
   ComputedReadOnly,
   ComputedSection,
@@ -47,6 +49,8 @@ export interface FieldFormProps {
   mode: 'add' | 'edit';
   /** The record type the field belongs to. */
   typeId: string;
+  /** The stored field being changed; a new one has no id yet. */
+  fieldId?: string;
   initial?: FieldDraft;
   /** The keys the type's fields already have. */
   taken: ReadonlySet<string>;
@@ -61,6 +65,7 @@ export interface FieldFormProps {
 export function FieldForm({
   mode,
   typeId,
+  fieldId,
   initial,
   taken,
   targets,
@@ -68,9 +73,9 @@ export function FieldForm({
   onSubmit,
   onCancel,
 }: FieldFormProps) {
-  const { t } = useTranslation('builder');
+  const { t, i18n } = useTranslation('builder');
   const prefix = useKeyPrefix();
-  const { store } = useBuilder();
+  const { store, features } = useBuilder();
   const base = useId();
   // `initial` is always the newest state of the field.
   const [typed, set] = useRebased<FieldDraft>(initial, emptyDraft, rebased);
@@ -108,6 +113,24 @@ export function FieldForm({
   );
   const ready = !tools || (formulasReady(draft, checked) && patternReady(draft, initial, fields));
   const section = { draft, initial, set, typeId, tools, checked, onOk };
+  // The portal roles that read the type and do not hide this field: their customers see it.
+  const seenBy = useMemo(
+    () =>
+      features.includes(PORTAL_FEATURE)
+        ? portalRolesIn(store.objects).filter((r) => {
+            const rule = r.body.rules[typeId];
+            if (rule?.read?.allow !== true) return false;
+            return fieldId === undefined || rule.fields?.[fieldId] !== 'hidden';
+          })
+        : [],
+    [features, store.objects, typeId, fieldId],
+  );
+  const seenNote =
+    seenBy.length > 0
+      ? t('portal.field', {
+          roles: seenBy.map((r) => text(r.body.name, i18n.language) || r.key).join(', '),
+        })
+      : '';
   const errorsOf = (...names: (typeof issues)[number][]) =>
     names.filter((n) => known.has(n)).map((n) => t(`data.issue.${n}`));
 
@@ -316,11 +339,16 @@ export function FieldForm({
         </>
       ) : null}
 
+      {features.includes(PORTAL_FEATURE) ? (
+        <PortalNote id={`${base}-portal`}>{seenNote}</PortalNote>
+      ) : null}
+
       <div className="flex gap-2">
         <Button
           type="button"
           size="sm"
           disabled={issues.length > 0 || !ready || busy}
+          aria-describedby={seenNote ? `${base}-portal` : undefined}
           onClick={() => onSubmit(draft)}
         >
           {mode === 'add' ? t('data.field.addSubmit') : t('data.field.save')}
