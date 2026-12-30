@@ -10,6 +10,6 @@
 - S17 (acceptance) was not run as its brief says: no local `pnpm verify` ended with exit 0. In its place stand GitHub's jobs on f31e1ecc05, all green
   (run 52673029004: static, tests 1 to 8, browser 1 to 3, second factor), and K1 `--gate` on the same commit, 0 leaks in 4,732 cases.
 
-- The first complete local verify with exit 0 came after the landing, on 5cc3702deb: `autobuild/handoff/TUI08/HANDOVER.md`, "Owed and known".
+- The first complete local verify with exit 0 came after the landing, on 5cc3702deb, and the next on dadedfcd1c: `autobuild/handoff/TUI08/HANDOVER.md`, "Owed and known".
 
 Landed as pull request 232, main e7da8fba17, 30 December 2026. What is owed and known: `autobuild/handoff/TUI08/HANDOVER.md`.
