@@ -54,6 +54,13 @@ export function nextBid({ start, high, steps }: Pick<Auction, 'start' | 'high' |
 }
 
 type Path = readonly (string | number)[];
+
+/** At most 40 characters of a name, never half of one. */
+function cut(name: string | number): string | number {
+  if (typeof name === 'number') return name;
+  return [...name.slice(0, 2 * MAX_NAME)].slice(0, MAX_NAME).join('');
+}
+
 type Report = (path: Path, code: IssueCode) => void;
 
 /**
@@ -109,7 +116,12 @@ function checkRows(value: unknown, path: Path, report: Report): void {
     report(path, value === undefined ? 'missing' : 'wrong_type');
     return;
   }
-  const length = value.length;
+  const length: unknown = value.length;
+  // A proxy may give any length; one that is no count would leave the rows unread.
+  if (typeof length !== 'number' || !Number.isInteger(length)) {
+    report(path, 'not_readable');
+    return;
+  }
   if (length < 1) report(path, 'too_few');
   if (length > MAX_ROWS) report(path, 'too_many');
   if (length < 1 || length > MAX_ROWS) return;
@@ -183,8 +195,7 @@ export function checkAuctionPlan(
   const issues: Issue[] = [];
   const report: Report = (path, code) => {
     if (issues.length >= MAX_ISSUES) return;
-    const cut = path.map((name) => (typeof name === 'string' ? name.slice(0, MAX_NAME) : name));
-    issues.push({ path: cut, code });
+    issues.push({ path: path.map(cut), code });
   };
   try {
     checkMembers(plan, now, report);

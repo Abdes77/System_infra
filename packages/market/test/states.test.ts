@@ -154,6 +154,8 @@ describe('dealState', () => {
 
   it('is cancelled by two, or by one when the other is deleted', () => {
     expect(read(says('cancel'), says('cancel'), AGREED, AGREED)).toBe('cancelled');
+    // Also when the time after the hand-over would make it done.
+    expect(read(says('cancel'), says('cancel'), late, AGREED)).toBe('cancelled');
     expect(read(says('cancel'), null, AGREED)).toBe('cancelled party_gone');
     expect(read(null, says('cancel'), late, AGREED)).toBe('cancelled party_gone');
     expect(read(says('handed_over'), null, AGREED, AGREED)).toBe('handed_over');
@@ -218,6 +220,8 @@ describe('dealState', () => {
 
   it('follows the receipt, then the hand-over, whatever the seller says now', () => {
     expect(read(side(), says('received'), AGREED)).toBe('done');
+    expect(read(says('handed_over'), says('received'), AGREED, AGREED)).toBe('done');
+    expect(read(null, says('received'), AGREED, AGREED)).toBe('done');
     expect(read(side(), side(), AGREED, AGREED)).toBe('handed_over');
     expect(read(says('cancel'), side(), AGREED, AGREED)).toBe('handed_over');
     expect(read(side(), side(), late)).toBe('agreed');

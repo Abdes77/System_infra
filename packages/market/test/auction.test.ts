@@ -126,6 +126,8 @@ describe('checkAuctionPlan', () => {
     ['falling rows', tableOf([0, 1], [5, 1], [4, 1]), ['steps.rows.2.from:not_rising']],
     ['rising by 1', tableOf([0, 1], [1, 1]), []],
     ['row step 0', tableOf([0, 0]), bad('steps.rows.0.step')],
+    ['row from max', tableOf([0, 1], [MAX, 1]), []],
+    ['row from max + 1', tableOf([0, 1], [MAX + 1, 1]), bad('steps.rows.1.from')],
     ['fraction', { start: 1.5 }, ['start:not_whole']],
     ['not a number', { start: '1' }, ['start:wrong_type']],
     ['no reserve member', { reserve: undefined }, ['reserve:missing']],
@@ -161,6 +163,22 @@ describe('checkAuctionPlan', () => {
     const inputs = [undefined, null, 1, 'a', [], () => 1, new Map(), revoked.proxy, throwing];
     for (const input of inputs) expect(checkAuctionPlan(input, NOW).ok).toBe(false);
     expect(codes(throwing)).toEqual([':not_readable']);
+  });
+
+  it('does not take rows whose length is no count', () => {
+    for (const length of [Number.NaN, 'a', undefined, 0.5]) {
+      const list = new Proxy([] as unknown[], {
+        get: (target, key) => (key === 'length' ? length : Reflect.get(target, key)),
+      });
+      expect(codes(plan({ steps: { kind: 'table', rows: list } }))).toEqual([
+        'steps.rows:not_readable',
+      ]);
+    }
+  });
+
+  it('cuts a long name of an unknown member between two characters', () => {
+    const name = `a${'\u{1F600}'.repeat(60)}`;
+    expect(codes(plan({ [name]: 1 }))).toEqual([`a${'\u{1F600}'.repeat(39)}:unknown_member`]);
   });
 });
 
