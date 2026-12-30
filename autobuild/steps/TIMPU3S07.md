@@ -32,7 +32,8 @@ The track is measured, documented and ready for its pull request. Whoever reads 
 - **Before you repeat a reading, delete this step's own earlier row of that KPI** from docs/KPI_LOG.md, never another step's: the gate wants exactly one each.
 - `node tools/kpi/intake-extract.mjs --step TIMPU3S07` once: KIMP33 and KIMP34 "not live", KIMP33I, KIMP35.
 - `KX_STEP=TIMPU3S07 pnpm kpi:ai --gate` once: KX1, KX2 and KX7, the other AI tasks.
-- These two may not run beside each other or beside other tests.
+- `intake-extract-picture-sizes.ts` once without `--live` (exit 0, about 15 s; its seconds mean nothing): no test covers `measureBands`. Say so in HUMAN_TODO `TIMPU3-1`: run it on the stand-in before the paid live run.
+- None of these may run beside another or beside other tests.
 - `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`. The spec names `--only verify,…`; that entry stops after 1,000 s, less than a full run needs here, so your own full verify takes its place, as in TIMPU2. Write it as a decision.
 
 ## Working on this machine

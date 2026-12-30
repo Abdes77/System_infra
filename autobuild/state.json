@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-29T22:16:38Z",
   "runner": "01Mqro963Z2RUtXHcKLGBV13",
   "lean": true,
@@ -74,6 +74,5 @@
     "TIMPU3S07"
   ],
   "watchdog": "trig_01F7EjFTHh3HbzWCqCzZo63B",
-  "runner_started_at": "2026-12-29T22:16:41Z",
-  "reason": "The week's usage limit: rest until the chain session wakes this track (Tuesday 5 January 21:03 UTC). Next: TIMPU3S06 from its draft in autobuild/handoff/TIMPU3."
+  "runner_started_at": "2026-12-29T22:16:41Z"
 }
