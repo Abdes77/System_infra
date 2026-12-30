@@ -43,8 +43,8 @@
   },
   "KTB4-tick": {
     "step": "TAB3",
-    "at": "2026-12-30T03:18:23.351Z",
-    "value": 1720.37,
+    "at": "2026-12-30T12:28:54.756Z",
+    "value": 1813.1,
     "target": "platform tick at most 2 s; tenant tick p95 at most 1 s; one hourly round of all tenants at most 15 min with two workers",
     "pass": true,
     "size": {
@@ -56,11 +56,11 @@
     "counts": {
       "platformTicks": 60,
       "verdictPasses": 6,
-      "dueUnits": 20698,
+      "dueUnits": 20553,
       "tenantTicks": 5000,
-      "platformMaxMs": 1720.37,
-      "tenantP95Ms": 284.69,
-      "roundMinutes": 1.95,
+      "platformMaxMs": 1813.1,
+      "tenantP95Ms": 339.19,
+      "roundMinutes": 2.41,
       "workers": 2
     }
   }
