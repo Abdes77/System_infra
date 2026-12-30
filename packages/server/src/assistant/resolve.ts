@@ -28,7 +28,7 @@ const UNSEEN = [...'\u00ad\u034f\u061c\u200b\u200c\u200d\u200e\u200f\u2060\ufe0f
 const LIGATURES = [...'ﬃﬄﬀﬁﬂﬆ'];
 
 /** A name without its marks: "Acme Inc." and "Acme Inc", "O’Brien" and "O'Brien" are twins. */
-const twinOf = (name: string): string =>
+export const twinOf = (name: string): string =>
   lookOf(
     lookOf(name)
       .replace(/[\p{Pd}_]/gu, ' ')

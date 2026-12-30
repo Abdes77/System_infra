@@ -12041,6 +12041,20 @@ with another one the answer is `card_changed` and nothing is saved (`expired` wh
 shown any more). A repeat asks no card: what was begun was confirmed with it; only a press on what the switch began asks it,
 as nobody has seen that card. Dismissing asks neither.
 
+**"Yes" in words** (TAS1S06c, `packages/server/src/assistant/turns/yes.ts`) confirms the one change that
+the server has put into one sentence; no model decides it or is asked. `sentenceOf` makes the sentence
+from the card of now: only of a create or an update, and only when hearing it tells what is saved (no name,
+field or option that is there twice, no text that is replaced, no unit or file). The end of a turn with
+exactly one open proposal stores the proposal and the SHA-256 of its sentence in the turn; `showTurn`
+makes the sentence again and gives it as `statement` only while it still has that hash. A look writes
+nothing. A message that is one entry of `yes-words.ts` begins its turn with the entry `asked` in `calls`
+(`lastSeq`, `heardSeq`), and `workOn` answers it from the catalog (`assistant.yes`): it saves when the
+answer is the last of the conversation, no other turn works in it, a spoken one was heard, and the sentence
+of now has the hash. The first two are asked again in the transaction that makes the row `running`, which
+also writes the entry `yes`; a call that goes on finds that entry, finishes the save and tells the state.
+Another sentence is given anew and asked again; in every other case the user presses Confirm. The answer
+carries the grounds of the history, so it is withheld with the answer it confirms.
+
 **Any other action** (kind `action`, TAS1S06b) runs through `runAction` and gives `{ done: true }`: no
 output, id or value of it is kept or answered. How it is repeated follows `repeat` of its rule:
 
