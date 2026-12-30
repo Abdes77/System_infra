@@ -26,6 +26,11 @@ export function issuesOf(res: { status: number; data: unknown }): { path: string
  */
 export async function removeTestRows(plans: string[], policies: string[]): Promise<void> {
   await withConn('migrator', 'platform', async (c) => {
+    // A new test database has no plan yet, unless another file made it.
+    await c.query(
+      `insert into platform.plans (key, name, public) values ('standard', 'Standard', true)
+       on conflict (key) do nothing`,
+    );
     await c.query('begin');
     try {
       await c.query(

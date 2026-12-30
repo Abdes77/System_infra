@@ -1,0 +1,23 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/socialActions/urn%3Ali%3Acomment%3A%28urn%3Ali%3Aactivity%3A7000000000000000002%2C7000000000000000003%29/comments",
+    "headers": {
+      "linkedin-version": "202611",
+      "x-restli-protocol-version": "2.0.0",
+      "content-type": "application/json"
+    },
+    "body": {
+      "actor": "urn:li:organization:1000001",
+      "object": "urn:li:share:7000000000000000001",
+      "parentComment": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000003)",
+      "message": {
+        "text": "Example answer"
+      }
+    }
+  }
+}

@@ -1,0 +1,180 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-social-action-notifications?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page does not show how the time range is written, nor count and start as parameters, nor a row of a comment.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "elements": [
+        {
+          "notificationId": 1001,
+          "action": "COMMENT",
+          "organizationalEntity": "urn:li:organization:1000001",
+          "sourcePost": "urn:li:activity:7000000000000000002",
+          "generatedActivity": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000100)",
+          "lastModifiedAt": 1800000000000
+        },
+        {
+          "notificationId": 1001,
+          "action": "COMMENT",
+          "organizationalEntity": "urn:li:organization:1000001",
+          "sourcePost": "urn:li:activity:7000000000000000002",
+          "generatedActivity": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000101)",
+          "lastModifiedAt": 1800000000000
+        },
+        {
+          "notificationId": 1001,
+          "action": "COMMENT",
+          "organizationalEntity": "urn:li:organization:1000001",
+          "sourcePost": "urn:li:activity:7000000000000000002",
+          "generatedActivity": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000102)",
+          "lastModifiedAt": 1800000000000
+        },
+        {
+          "notificationId": 1001,
+          "action": "COMMENT",
+          "organizationalEntity": "urn:li:organization:1000001",
+          "sourcePost": "urn:li:activity:7000000000000000002",
+          "generatedActivity": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000103)",
+          "lastModifiedAt": 1800000000000
+        },
+        {
+          "notificationId": 1001,
+          "action": "COMMENT",
+          "organizationalEntity": "urn:li:organization:1000001",
+          "sourcePost": "urn:li:activity:7000000000000000002",
+          "generatedActivity": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000104)",
+          "lastModifiedAt": 1800000000000
+        },
+        {
+          "notificationId": 1001,
+          "action": "COMMENT",
+          "organizationalEntity": "urn:li:organization:1000001",
+          "sourcePost": "urn:li:activity:7000000000000000002",
+          "generatedActivity": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000105)",
+          "lastModifiedAt": 1800000000000
+        },
+        {
+          "notificationId": 1001,
+          "action": "COMMENT",
+          "organizationalEntity": "urn:li:organization:1000001",
+          "sourcePost": "urn:li:activity:7000000000000000002",
+          "generatedActivity": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000106)",
+          "lastModifiedAt": 1800000000000
+        },
+        {
+          "notificationId": 1001,
+          "action": "COMMENT",
+          "organizationalEntity": "urn:li:organization:1000001",
+          "sourcePost": "urn:li:activity:7000000000000000002",
+          "generatedActivity": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000107)",
+          "lastModifiedAt": 1800000000000
+        },
+        {
+          "notificationId": 1001,
+          "action": "COMMENT",
+          "organizationalEntity": "urn:li:organization:1000001",
+          "sourcePost": "urn:li:activity:7000000000000000002",
+          "generatedActivity": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000108)",
+          "lastModifiedAt": 1800000000000
+        },
+        {
+          "notificationId": 1001,
+          "action": "COMMENT",
+          "organizationalEntity": "urn:li:organization:1000001",
+          "sourcePost": "urn:li:activity:7000000000000000002",
+          "generatedActivity": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000109)",
+          "lastModifiedAt": 1800000000000
+        }
+      ],
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": [
+          {
+            "rel": "next",
+            "type": "application/json",
+            "href": "/organizationalEntityNotifications?q=criteria&start=10&count=10"
+          }
+        ]
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "accountExternalId": "1000001",
+        "change": "added",
+        "externalId": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000100)",
+        "postExternalId": null,
+        "comment": null
+      },
+      {
+        "accountExternalId": "1000001",
+        "change": "added",
+        "externalId": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000101)",
+        "postExternalId": null,
+        "comment": null
+      },
+      {
+        "accountExternalId": "1000001",
+        "change": "added",
+        "externalId": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000102)",
+        "postExternalId": null,
+        "comment": null
+      },
+      {
+        "accountExternalId": "1000001",
+        "change": "added",
+        "externalId": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000103)",
+        "postExternalId": null,
+        "comment": null
+      },
+      {
+        "accountExternalId": "1000001",
+        "change": "added",
+        "externalId": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000104)",
+        "postExternalId": null,
+        "comment": null
+      },
+      {
+        "accountExternalId": "1000001",
+        "change": "added",
+        "externalId": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000105)",
+        "postExternalId": null,
+        "comment": null
+      },
+      {
+        "accountExternalId": "1000001",
+        "change": "added",
+        "externalId": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000106)",
+        "postExternalId": null,
+        "comment": null
+      },
+      {
+        "accountExternalId": "1000001",
+        "change": "added",
+        "externalId": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000107)",
+        "postExternalId": null,
+        "comment": null
+      },
+      {
+        "accountExternalId": "1000001",
+        "change": "added",
+        "externalId": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000108)",
+        "postExternalId": null,
+        "comment": null
+      },
+      {
+        "accountExternalId": "1000001",
+        "change": "added",
+        "externalId": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000109)",
+        "postExternalId": null,
+        "comment": null
+      }
+    ],
+    "next": "10"
+  }
+}
