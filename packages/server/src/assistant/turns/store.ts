@@ -950,3 +950,109 @@ export async function leftTurns(
   );
   return rows.map(rowOf);
 }
+
+// ---------- the clean-up of turns, whoever's they are ----------
+
+/** A turn past its day that no call works on. */
+export interface ExpiredTurn {
+  turnId: string;
+  userId: string;
+  /** It is to be ended before it may go: left while working, or cancelled and still owing its end. */
+  toEnd: boolean;
+}
+
+/**
+ * The turns past their day that are to be ended or deleted, the longest expired first. Nothing is
+ * locked: `lockLeft` and `deleteExpired` decide again.
+ */
+export async function expiredTurns(db: TenantDb, limit: number): Promise<ExpiredTurn[]> {
+  const rows = await db.read((tx) =>
+    send<{ id: string; user_id: string; to_end: boolean }>(
+      tx,
+      `select d.id::text as id, d.user_id::text as user_id, d.owes or d.state = 'working' as to_end
+         from (select t.id, t.user_id, t.state, t.expires_at, t.lease_until,
+                      ${owesEnd('t')} as owes
+                 from tenant.assistant_turns t
+                where t.tenant_id = $1::uuid and t.expires_at <= now()) d
+        where (d.state = 'working' and coalesce(d.lease_until <= now(), true))
+           or (d.state = 'cancelled' and d.owes)
+           or (d.state <> 'working' and not d.owes)
+        order by d.expires_at, d.id
+        limit $2::int`,
+      [tx.tenantId, limit],
+    ),
+  );
+  return rows.map((r) => ({ turnId: r.id, userId: r.user_id, toEnd: r.to_end }));
+}
+
+/**
+ * Whose the turn is, and whether it was left as `leftTurns` says it (past its day it needs no
+ * `olderThanMs`); null when it is gone or its end is written. For the clean-up, which knows the id alone.
+ */
+export async function leftAlone(
+  db: TenantDb,
+  turnId: string,
+  o: { olderThanMs: number },
+): Promise<{ userId: string; left: boolean } | null> {
+  const [row] = await db.read((tx) =>
+    send<{ user_id: string; is_left: boolean }>(
+      tx,
+      `select t.user_id::text as user_id,
+              t.state = 'cancelled' or ${freeFor('t', '$3')}
+                or (t.expires_at <= now() and coalesce(t.lease_until <= now(), true)) as is_left
+         from tenant.assistant_turns t
+        where t.tenant_id = $1::uuid and t.id = $2::uuid
+          and (t.state = 'working' or (t.state = 'cancelled' and ${notEnded('t')}))`,
+      [tx.tenantId, turnId, o.olderThanMs],
+    ),
+  );
+  return row ? { userId: row.user_id, left: row.is_left } : null;
+}
+
+/**
+ * Deletes of these turns those that are past their day, ended and owe nothing, each with its
+ * proposals that never got a conversation; answers how many of both went. A turn that another
+ * transaction holds, or a proposal of which it holds, stays for the next time.
+ */
+export async function deleteExpired(
+  tx: TenantWriteTx,
+  turnIds: readonly string[],
+): Promise<{ turns: number; proposals: number }> {
+  const idsOf = async (sql: string, ...params: unknown[]) =>
+    (await send<{ id: string }>(tx, sql, [tx.tenantId, ...params])).map(({ id }) => id);
+  const turns = await idsOf(
+    `select t.id::text as id from tenant.assistant_turns t
+      where t.tenant_id = $1::uuid and t.id = any($2::uuid[])
+        and t.state <> 'working' and t.expires_at <= now()
+      order by t.id
+        for update skip locked`,
+    turnIds,
+  );
+  const untold = await idsOf(
+    `select p.id::text as id from tenant.ai_proposals p
+      where p.tenant_id = $1::uuid and p.turn_id = any($2::uuid[]) and p.conversation_id is null
+      order by p.id
+        for update skip locked`,
+    turns,
+  );
+  // Asked again under the locks, in a statement of its own (see the head of this file).
+  const gone = await idsOf(
+    `delete from tenant.assistant_turns t
+      where t.tenant_id = $1::uuid and t.id = any($2::uuid[]) and not ${owesEnd('t')}
+        and not exists (
+          select from tenant.ai_proposals p
+           where p.tenant_id = t.tenant_id and p.turn_id = t.id and p.conversation_id is null
+             and p.id <> all($3::uuid[]))
+     returning t.id::text as id`,
+    turns,
+    untold,
+  );
+  const proposals = await idsOf(
+    `delete from tenant.ai_proposals p
+      where p.tenant_id = $1::uuid and p.id = any($2::uuid[]) and p.turn_id = any($3::uuid[])
+     returning p.id::text as id`,
+    untold,
+    gone,
+  );
+  return { turns: gone.length, proposals: proposals.length };
+}

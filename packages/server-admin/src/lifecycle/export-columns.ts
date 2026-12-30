@@ -16,7 +16,7 @@
  * Raise it whenever something that was in the archive is taken out: an export under way then starts
  * over, and a finished file of another rule is linked no more (`lifecycle.exportLink`).
  */
-export const EXPORT_RULE = 1;
+export const EXPORT_RULE = 2;
 
 /** The columns of each table that an archive holds, separated by a space. One line a table. */
 export const TENANT_COLUMNS: Readonly<Record<string, string>> = {

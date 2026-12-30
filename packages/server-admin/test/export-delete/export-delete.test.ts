@@ -639,6 +639,45 @@ describe('tenant export and deletion', () => {
     );
   });
 
+  /** The rows of one statement as the table owner, `$1` the tenant's id, committed. */
+  const asRows = (tenantId: string, sql: string, params: unknown[] = []) =>
+    withConn('migrator', TARGET, async (conn) => {
+      await conn.query('begin');
+      await conn.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+      const rows = await conn.query<{ id: string }>(sql, [tenantId, ...params]);
+      await conn.query('commit');
+      return rows;
+    });
+
+  it('holds a proposal of the assistant only once a conversation tells of it', async () => {
+    const e = await makeTenant('xe', [`${unique('e')}@example.test`]);
+    const untold = unique('proposed-in-a-turn-');
+    const told = await asRows(
+      e.tenantId,
+      `select id::text as id from tenant.ai_proposals
+        where tenant_id = $1::uuid and conversation_id is not null`,
+    );
+    expect(told).toHaveLength(1);
+    const added = await asRows(
+      e.tenantId,
+      `insert into tenant.ai_proposals
+         (tenant_id, id, user_id, kind, procedure, input, command_id, expires_at, turn_id)
+       values ($1::uuid, $2::uuid, $3::uuid, 'action', 'records.create',
+               jsonb_build_object('t', $4::text), $5::uuid, now() + interval '1 hour', $6::uuid)
+       returning id::text as id`,
+      [newId(), newId(), untold, newId(), newId()],
+    );
+    expect(added).toHaveLength(1);
+    const operation = await createOperation(e.tenantId, 'export', { notBefore: new Date() });
+    const entries = untar(await exportFile(operation.id));
+    const manifest = JSON.parse(String(entries.get('manifest.json')));
+    expect(tableLines(entries, 'ai_proposals').map((r) => r.id)).toEqual(told.map((r) => r.id));
+    expect(manifest.counts['tenant.ai_proposals']).toBe(1);
+    const text = [...entries.values()].map((entry) => entry.toString('latin1')).join('\n');
+    expect(text).not.toContain(untold);
+    expect(text).not.toContain(String(added[0]?.id));
+  });
+
   it('exports the rows of stored files without their bytes when there is no object store', async () => {
     // The ops store stays (production would have neither here); only the object store is gone.
     const operation = await createOperation(a.tenantId, 'export', { notBefore: new Date() });
