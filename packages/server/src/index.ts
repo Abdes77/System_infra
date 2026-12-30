@@ -1,6 +1,29 @@
 import type { stripeClient } from './billing/index.ts';
 
 export {
+  adjustFunds,
+  checkInvoiced,
+  compareSpend,
+  type FeeSource,
+  FUNDS_INVOICE_KIND,
+  FundsError,
+  FundsNotSettledError,
+  type FundsNotSettledReason,
+  feeOf,
+  feeOfTenant,
+  fundsOverview,
+  fundsRows,
+  fundsUnsettled,
+  hasFunds,
+  ledgerSpendOf,
+  resolveFee,
+  setFeeOverride,
+  settleFundsForDeletion,
+  staffRefund,
+  startFundsPort,
+} from './advertising/funds/index.ts';
+export { type FundsPort, fundsPort, registerFundsPort } from './advertising/funds-port.ts';
+export {
   allowedKindsOf,
   BUILDER_MAX_STEPS,
   BuilderRunError,
@@ -126,6 +149,7 @@ export {
   packRegistry,
   requirePack,
 } from './packs/index.ts';
+export { forgetPersonal, forgetPersonalIn } from './personal/forget.ts';
 export { procedures } from './procedures/index.ts';
 export {
   ProvisionError,

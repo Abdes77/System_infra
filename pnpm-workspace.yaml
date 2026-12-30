@@ -121,6 +121,7 @@ catalog:
   yauzl: 3.4.0
   "@types/papaparse": 5.5.2
   "@types/yauzl": 3.4.0
+  # Property tests of the advertising ledger (TADYS02) and @erp/experiment-rules (MIT, development only).
   "fast-check": 5.0.1
   # The sum the browser solves at the door of the websites (TWS18S02; MIT, no dependencies).
   "altcha-lib": 2.10.0

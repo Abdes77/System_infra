@@ -2,8 +2,8 @@
   "version": 1,
   "hash": "sha256",
   "files": {
-    "docs/contracts/configuration.md": "1e2fe7c048b91205ca8ed12b57af0e5906f6fdb6d04fe9f8f26ce5189bdc656c",
-    "docs/contracts/permissions.md": "60e3fab8ee767274356e2e23c2cbdbb31b5341edc6b2cf6f54f1f13deaf27a60",
+    "docs/contracts/configuration.md": "642befc324587aac97208a99c4a641b7f578430ae28bdde0051e8df24a207c58",
+    "docs/contracts/permissions.md": "e9b143bd8cf664b8cfd4c0cc6da454f779d2a89f4cdf1ee5d93ab3c9b9ca9c32",
     "docs/contracts/records.md": "05d2d008949cf2612b0de9ba37b2c83f75010a6e4ae78623532f5ae6d1590447",
     "docs/contracts/tenancy.md": "142357704fe7cd288625d45dca723d13d895e99149596f088c3616f438a788e0",
     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
