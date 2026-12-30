@@ -7961,7 +7961,7 @@ server refuses whatever the role may not do.
 - **Container and view.** A page is a container (`page.tsx` or `tab.tsx`: queries, changes, address) and a
   view (`*-view.tsx`) that gets data, callbacks and link targets by props and imports neither the staff API
   nor the router, the query library or oRPC. A link in a view is an `<a href>` with `onNavigate(href)`.
-  `node autobuild/steps/tui19-checks.mjs views <folder>` checks it. This is what TUI22 turns into blocks.
+  `node autobuild/archive/TUI19/steps/tui19-checks.mjs views <folder>` checks it. This is what TUI22 turns into blocks.
 - **Before a change is sent** each asks whether the same person is still signed in (`useSameStaff` of
   `views/same-staff.ts`).
 - **Parts of `@erp/blocks-staff`** (props only, no fetching; not registered block types, because a block

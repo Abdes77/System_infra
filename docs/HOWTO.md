@@ -4633,7 +4633,7 @@ For looking after customers; see "Blocks first" for whether it may be coded at a
 4. Every change asks first whether the same person is still signed in: call `useSameStaff` of
    `views/same-staff.ts` and await its check right before sending.
 5. Mark the page's root with `data-care-page="care-page:<name>"` and prove that it is outside the first load
-   with `node autobuild/steps/tui19-checks.mjs lazy <name>`.
+   with `node autobuild/archive/TUI19/steps/tui19-checks.mjs lazy <name>`.
 6. Component tests in `apps/admin/test` with `care-support.tsx`; a browser step with `scanned` of
    `e2e/care-pages.ts` in `e2e/a11y`.
 

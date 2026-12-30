@@ -8,6 +8,8 @@ Written at 25 December 2026, 15:05 UTC, renewed at every closed step. Read this,
 
 ## Where it stands
 
+- **30 December 2026, 15:30 UTC: the run is closed and archived here.** 24 of 25 steps done and reviewed; S15b is blocked by `test:pwa` alone (main's, the keeper's). The track waits for the chain's next bundle, which has the whole run on GitHub.
+
 - `node autobuild/ab.mjs status` and `autobuild/state.json` are the truth. Done, reviewed and pushed: S01 to S10c, S14b and S11 (16 of 22). Nothing is half done: S12 was issued but no agent was started and no attempt is spent. Main 9d38f8b31 is merged (before S14b; conflicts only in FINDINGS, DECISIONS and kpi.json; typecheck, lint, check and four full verifies exit 0 on it). K1 `--gate` was last run on main 8bd90d915 (0 leaks); on 9d38f8b31 it is owed at S15.
 - Steps run one after the other in the order of `plan.json`; the review of each is by an agent that did not see the work.
 
