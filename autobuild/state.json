@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-29T22:16:38Z",
   "runner": "01Mqro963Z2RUtXHcKLGBV13",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPU3S03B",
+    "phase": "review",
+    "attempt": 1,
+    "base": "986ccff10e83cbaa5811a13b4d78fc6a1fde228b",
+    "issued": false,
+    "issued_at": "2026-12-30T07:28:26Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPU3S01": {
       "status": "done",
@@ -24,7 +33,7 @@
     },
     "TIMPU3S03B": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPU3S04": {
       "status": "todo",
@@ -58,6 +67,5 @@
     "TIMPU3S07"
   ],
   "watchdog": "trig_01F7EjFTHh3HbzWCqCzZo63B",
-  "runner_started_at": "2026-12-29T22:16:41Z",
-  "reason": "repair commits between two steps"
+  "runner_started_at": "2026-12-29T22:16:41Z"
 }

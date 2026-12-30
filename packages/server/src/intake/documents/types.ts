@@ -40,6 +40,10 @@ export interface ExtractedRow {
   table: string;
   cells: Record<string, string>;
   places: RowPlaces;
+  /** Of a row read from a band: its box in pixels of the page as drawn and turned. */
+  at?: { x0: number; y0: number; x1: number; y1: number };
+  /** Of a leading row of a band: the columns filled from headings whose heading is not in it. */
+  above?: string[];
 }
 export type NoticeCode =
   | 'value_not_in_document'
@@ -49,7 +53,11 @@ export type NoticeCode =
   | 'columns_over_limit'
   | 'pages_over_limit'
   | 'text_over_limit'
-  | 'pieces_unread';
+  | 'pieces_unread'
+  | 'box_impossible'
+  | 'cards_too_many'
+  | 'pictures_not_sent'
+  | 'pictures_held_back';
 /** How often each notice happened. */
 export type Notices = Partial<Record<NoticeCode, number>>;
 /** What was left out of a page because perhaps no person sees it (visible.ts): amounts, no text. */

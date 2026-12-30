@@ -44,8 +44,9 @@ export const pieceSchema = z.object({
 /** Characters no stored text may hold: half a surrogate pair and NUL. */
 const UNSTORABLE = /[\p{Surrogate}\0]/gu;
 /** As it is kept: also without the tag characters, which nobody sees in the row but the next machine
- * that reads the record does. */
-const stored = (text: string): string => text.replace(TAGS, '').replace(UNSTORABLE, '\uFFFD');
+ * that reads the record does. Also for values read from a picture (picture-answer.ts). */
+export const stored = (text: string): string =>
+  text.replace(TAGS, '').replace(UNSTORABLE, '\uFFFD');
 
 // ---------- the lines, prepared once ----------
 
@@ -932,7 +933,7 @@ export function findValue(
 
 // ---------- names, limits ----------
 
-function count(notices: Notices, code: NoticeCode, by = 1): void {
+export function count(notices: Notices, code: NoticeCode, by = 1): void {
   if (by > 0) notices[code] = (notices[code] ?? 0) + by;
 }
 
@@ -950,12 +951,13 @@ function nameInDocument(name: string, shown: readonly ShownLine[]): string | nul
 }
 
 /** A column the answer names: a known one, or what a new one would be called. */
-interface Column {
+export interface Column {
   name: string;
   byModel: boolean;
 }
 
-function columnOf(
+/** `shown`: none for a picture, whose names are the model's own words. */
+export function columnOf(
   answered: string,
   position: number,
   known: readonly string[],
@@ -986,7 +988,7 @@ const namesLength = (tables: readonly ExtractTable[]): number =>
  * them; false when a limit is passed. A table without a name of the document is called
  * `Table <number>` as it is added.
  */
-function addColumn(
+export function addColumn(
   tables: ExtractTable[],
   table: ExtractTable,
   column: string,
@@ -1130,6 +1132,101 @@ function withoutParts(given: readonly Given[]): ExtractedRow[] {
   return given.filter((one) => !isPart(one)).map(({ row }) => row);
 }
 
+/** The highest number of an id `t1`, `t2`, ...; a new table gets the next. */
+export const highestId = (tables: readonly ExtractTable[]): number =>
+  tables.reduce((n, t) => Math.max(n, Number(/^t(\d+)$/.exec(t.id)?.[1] ?? 0)), 0);
+
+/**
+ * The tables one answer fills, the same for a text and a picture (picture-answer.ts): `known`, and
+ * each new table and column, within the limits, once a row fills it. `notices` is added to.
+ */
+export function answeredTables(
+  known: readonly ExtractTable[],
+  shown: readonly ShownLine[],
+  notices: Notices,
+) {
+  const tables = known.map((t) => ({ ...t, columns: [...t.columns] }));
+  const started: { word: string; table: ExtractTable }[] = [];
+  const added: { table: ExtractTable; name: string; byModel: boolean }[] = [];
+  let highest = highestId(tables);
+
+  /** By id, by name (a known name is kept cut), or a new one, not yet one of `tables`. */
+  function tableOf(answered: string): ExtractTable {
+    const names = tables.map((t) => t.name);
+    let table =
+      tables.find((t) => t.id === answered) ??
+      tables[findName(names, answered)] ??
+      tables[findName(names, cutName(answered))] ??
+      started[
+        findName(
+          started.map((s) => s.word),
+          answered,
+        )
+      ]?.table;
+    if (!table) {
+      table = { id: '', name: tableName(answered, shown), columns: [] };
+      if (joinSpaces(answered) !== '') started.push({ word: answered, table });
+    }
+    return table;
+  }
+
+  /** The names of the answered columns that a row fills (`filled`), in the order of the answer;
+   * undefined for the others and past a limit. */
+  function namesOf(
+    table: ExtractTable,
+    columns: readonly Column[],
+    filled: ReadonlySet<number>,
+  ): (string | undefined)[] {
+    return columns.map((column, at) => {
+      if (!filled.has(at)) return undefined;
+      const same = findName(table.columns, column.name);
+      if (same >= 0) return table.columns[same];
+      const isNew = !tables.includes(table);
+      if (!addColumn(tables, table, column.name, highest + 1)) return undefined;
+      if (isNew) {
+        highest += 1;
+        table.id = `t${highest}`;
+      }
+      added.push({ table, name: column.name, byModel: column.byModel });
+      return column.name;
+    });
+  }
+
+  /** The values of a row by the names of their columns, in the order of the table. */
+  function cellsOf<Value extends { text: string }>(
+    table: ExtractTable,
+    names: readonly (string | undefined)[],
+    values: readonly { column: number; found: Value }[],
+  ): { name: string; found: Value }[] {
+    const cells = new Map<string, Value>();
+    for (const { column, found } of values) {
+      const name = names[column];
+      if (name === undefined) count(notices, 'columns_over_limit');
+      else if (!cells.has(name)) cells.set(name, found);
+      // Two columns of one name: the second value has no place, which is said.
+      else if (cells.get(name)?.text !== found.text) count(notices, 'row_shape');
+    }
+    return table.columns.flatMap((name) => {
+      const found = cells.get(name);
+      return found ? [{ name, found }] : [];
+    });
+  }
+
+  /** With the rows that are kept: a new column that only dropped rows filled is none. */
+  function settle(rows: readonly ExtractedRow[]): void {
+    const filledNow = new Set(
+      rows.flatMap((row) => Object.keys(row.cells).map((name) => `${row.table} ${name}`)),
+    );
+    for (const { table, name, byModel } of added) {
+      if (!filledNow.has(`${table.id} ${name}`)) {
+        table.columns = table.columns.filter((column) => column !== name);
+      } else if (byModel) count(notices, 'column_named_by_ai');
+    }
+  }
+
+  return { tables, tableOf, namesOf, cellsOf, settle };
+}
+
 export function checkPiece(input: {
   piece: LinePiece;
   object: unknown;
@@ -1147,36 +1244,21 @@ export function checkPiece(input: {
   const parsed = pieceSchema.safeParse(input.object);
   if (!parsed.success) return { ok: false };
   const { piece, shown } = input;
-  const tables = input.tables.map((t) => ({ ...t, columns: [...t.columns] }));
   const given: Given[] = [];
   const notices: Notices = {};
+  const { tables, tableOf, namesOf, cellsOf, settle } = answeredTables(
+    input.tables,
+    shown,
+    notices,
+  );
   const position = new Map(shown.map((line, at) => [line.line, at]));
   const used = new Set<number>();
   const places = new Map<ExtractTable, Set<string>>();
-  const started: { word: string; table: ExtractTable }[] = [];
-  const added: { table: ExtractTable; name: string; byModel: boolean }[] = [];
-  let highest = tables.reduce((n, t) => Math.max(n, Number(/^t(\d+)$/.exec(t.id)?.[1] ?? 0)), 0);
 
   for (const answered of parsed.data.tables) {
-    // The table: by id, by name (a known name is kept cut), or a new one (added once a row fills a
-    // column of it).
-    const known = tables.map((t) => t.name);
-    let table =
-      tables.find((t) => t.id === answered.table) ??
-      tables[findName(known, answered.table)] ??
-      tables[findName(known, cutName(answered.table))] ??
-      started[
-        findName(
-          started.map((s) => s.word),
-          answered.table,
-        )
-      ]?.table;
-    if (!table) {
-      table = { id: '', name: tableName(answered.table, shown), columns: [] };
-      if (joinSpaces(answered.table) !== '') started.push({ word: answered.table, table });
-    }
+    const table = tableOf(answered.table);
     const columns = answered.columns.map((word, at) =>
-      columnOf(word, at + 1, (table as ExtractTable).columns, shown),
+      columnOf(word, at + 1, table.columns, shown),
     );
     const seen = places.get(table) ?? new Set<string>();
     places.set(table, seen);
@@ -1227,37 +1309,11 @@ export function checkPiece(input: {
       if (values.length > 0) kept.push({ values });
     }
 
-    // The columns that a kept row fills, in the order of the answer.
     const filled = new Set(kept.flatMap((row) => row.values.map((value) => value.column)));
-    const names: (string | undefined)[] = columns.map((column, at) => {
-      if (!filled.has(at)) return undefined;
-      const target = table as ExtractTable;
-      const known = findName(target.columns, column.name);
-      if (known >= 0) return target.columns[known];
-      const isNew = !tables.includes(target);
-      if (!addColumn(tables, target, column.name, highest + 1)) return undefined;
-      if (isNew) {
-        highest += 1;
-        target.id = `t${highest}`;
-      }
-      added.push({ table: target, name: column.name, byModel: column.byModel });
-      return column.name;
-    });
-
+    const names = namesOf(table, columns, filled);
     for (const row of kept) {
-      const cells = new Map<string, Found>();
-      for (const { column, found } of row.values) {
-        const name = names[column];
-        if (name === undefined) count(notices, 'columns_over_limit');
-        else if (!cells.has(name)) cells.set(name, found);
-        // Two columns of one name: the second value has no place, which is said.
-        else if (cells.get(name)?.text !== found.text) count(notices, 'row_shape');
-      }
-      if (cells.size === 0) continue;
-      const entries = table.columns.flatMap((name) => {
-        const found = cells.get(name);
-        return found ? [{ name, found }] : [];
-      });
+      const entries = cellsOf(table, names, row.values);
+      if (entries.length === 0) continue;
       given.push({
         keys: new Set(entries.map(({ found }) => found.key)),
         row: {
@@ -1274,15 +1330,7 @@ export function checkPiece(input: {
   const rows = withoutParts(given);
   for (const [at, row] of rows.entries()) row.id = `${piece.id}.${at + 1}`;
   count(notices, 'row_shape', given.length - rows.length);
-  // A new column that only dropped rows filled is none.
-  const filledNow = new Set(
-    rows.flatMap((row) => Object.keys(row.cells).map((name) => `${row.table} ${name}`)),
-  );
-  for (const { table, name, byModel } of added) {
-    if (!filledNow.has(`${table.id} ${name}`)) {
-      table.columns = table.columns.filter((column) => column !== name);
-    } else if (byModel) count(notices, 'column_named_by_ai');
-  }
+  settle(rows);
 
   const unused = shown
     .filter((line) => line.own && line.text.trim() !== '' && !used.has(line.line))

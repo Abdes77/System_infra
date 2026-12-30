@@ -1,7 +1,9 @@
 // The tables of a document in the shape every file has (TIMPU2, design part 40, D1 and 14.1): the
 // tables found by code and the rows read by the model, in one bundle. `toBundle` and `placesOf` read
-// one walk, so a value and its place cannot come apart. No value is changed.
+// one walk, so a value and its place cannot come apart; `marksOf` too. No value is changed: of rows
+// read from pictures the double ones are joined first (join.ts).
 import type { Cell } from '@erp/intake';
+import { inOrder, isPictureRow, joinPictures, type Ordered } from './join.ts';
 import { comparable } from './names.ts';
 import type {
   ExtractedRow,
@@ -9,12 +11,18 @@ import type {
   ExtractTable,
   FoundTable,
   Place,
+  RowPlaces,
   SourceBundle,
 } from './types.ts';
 
+/** How sure a value is that the model read. */
+export type Mark = 'text' | 'picture' | 'unsure';
 interface Row {
   cells: Cell[];
   places: (Place | null)[];
+  /** Only of values the model read. */
+  marks: (Mark | null)[];
+  page: number;
 }
 interface Table {
   name: string;
@@ -28,7 +36,7 @@ function foundTables(found: readonly FoundTable[]): Table[] {
     (a, b) => a.number - b.number || Number(a.continues ?? false) - Number(b.continues ?? false),
   );
   const byNumber = new Map<number, Table>();
-  for (const { number, table, places } of sorted) {
+  for (const { number, table, places, page } of sorted) {
     let kept = byNumber.get(number);
     if (!kept) {
       kept = { name: table.name, columns: [...table.columns], rows: [] };
@@ -39,6 +47,8 @@ function foundTables(found: readonly FoundTable[]): Table[] {
       kept.rows.push({
         cells: Array.from({ length: width }, (_, c) => table.rows[r]?.[c] ?? null),
         places: Array.from({ length: width }, (_, c) => places[r]?.[c] ?? null),
+        marks: Array.from({ length: width }, () => null),
+        page: places[r]?.find((place) => place !== null)?.page ?? page,
       });
     }
   }
@@ -46,7 +56,7 @@ function foundTables(found: readonly FoundTable[]): Table[] {
 }
 
 /** Equal for two tables exactly when their columns are the same set, order aside. */
-const setKey = (columns: readonly string[]): string =>
+export const setKey = (columns: readonly string[]): string =>
   JSON.stringify(columns.map(comparable).sort());
 
 /** For each column of `target` the column of `own` with its name; their sets are equal. */
@@ -64,53 +74,30 @@ function matchColumns(target: readonly string[], own: readonly string[]): string
   );
 }
 
-/** A row and what it is ordered by: its smallest line, then the numbers of its id. */
-interface Keyed {
-  row: ExtractedRow;
-  line: number;
-  numbers: number[];
-}
-
-function keyed(row: ExtractedRow): Keyed {
-  let line = Number.POSITIVE_INFINITY;
-  for (const { place } of Object.values(row.places)) {
-    if (place.line !== undefined && place.line < line) line = place.line;
-  }
-  return { row, line, numbers: (row.id.match(/\d+/g) ?? []).map(Number) };
-}
-
-function compareRows(a: Keyed, b: Keyed): number {
-  // Not a difference: two rows without a line are both at infinity.
-  if (a.line !== b.line) return a.line < b.line ? -1 : 1;
-  const length = Math.max(a.numbers.length, b.numbers.length);
-  for (let i = 0; i < length; i++) {
-    const by = (a.numbers[i] ?? -1) - (b.numbers[i] ?? -1);
-    if (by !== 0) return by;
-  }
-  return a.row.id < b.row.id ? -1 : a.row.id > b.row.id ? 1 : 0;
-}
-
-/** The rows of each table, in their order, each id once. */
-function rowsByTable(rows: readonly ExtractedRow[]): Map<string, ExtractedRow[]> {
-  const seen = new Set<string>();
-  const byTable = new Map<string, ExtractedRow[]>();
-  for (const { row } of rows.map(keyed).sort(compareRows)) {
-    if (seen.has(row.id)) continue;
-    seen.add(row.id);
-    const list = byTable.get(row.table);
-    if (list) list.push(row);
-    else byTable.set(row.table, [row]);
+/** The rows of each table, in their order. */
+function rowsByTable(rows: readonly ExtractedRow[]): Map<string, Ordered[]> {
+  const byTable = new Map<string, Ordered[]>();
+  for (const one of inOrder(joinPictures(rows))) {
+    const list = byTable.get(one.row.table);
+    if (list) list.push(one);
+    else byTable.set(one.row.table, [one]);
   }
   return byTable;
 }
 
 /** `order`: the column of the extracted table that fills each column of the bundle's table. */
-function rowOf(row: ExtractedRow, order: readonly string[]): Row {
+function rowOf({ row, page }: Ordered, order: readonly string[]): Row {
   return {
+    page,
     cells: order.map((name) => (Object.hasOwn(row.cells, name) ? (row.cells[name] ?? null) : null)),
     places: order.map((name) =>
       Object.hasOwn(row.places, name) ? (row.places[name]?.place ?? null) : null,
     ),
+    marks: order.map((name) => {
+      if (!Object.hasOwn(row.cells, name) || !Object.hasOwn(row.places, name)) return null;
+      const { from, unsure } = row.places[name] as RowPlaces[string];
+      return unsure ? 'unsure' : from;
+    }),
   };
 }
 
@@ -151,17 +138,23 @@ function walk(
     const key = setKey(table.columns);
     if (!bySet.has(key)) bySet.set(key, table);
   }
+  // Found tables that go on in a picture: by page, a page's rows as they stood.
+  const goOn = new Set<Table>();
   for (const table of extracted) {
-    const own = byTable.get(table.id) as ExtractedRow[];
+    const own = byTable.get(table.id) as Ordered[];
     let target = bySet.get(setKey(table.columns));
     let order = table.columns;
     if (target) {
       order = matchColumns(target.columns, table.columns);
+      if (own.some(({ row }) => isPictureRow(row))) goOn.add(target);
     } else {
       target = { name: table.name, columns: [...table.columns], rows: [] };
       read.push(target);
     }
     for (const row of own) target.rows.push(rowOf(row, order));
+  }
+  for (const table of goOn) {
+    table.rows.sort((a, b) => (a.page === b.page ? 0 : a.page < b.page ? -1 : 1));
   }
   const kept = [...tables, ...read].filter((table) => table.rows.length > 0);
   const names = different(kept.map((table) => table.name));
@@ -195,4 +188,17 @@ export function placesOf(
   found: readonly FoundTable[],
 ): (Place | null)[][][] {
   return walk(state, rows, found).map((table) => table.rows.map((row) => row.places));
+}
+
+/**
+ * What a person is told of each cell, table, row, column as `toBundle` orders them: read by the
+ * model from the text and found there, read from a picture, which nothing can check, or unsure. Null
+ * for an empty cell and for one of a table found by code.
+ */
+export function marksOf(
+  state: ExtractState,
+  rows: readonly ExtractedRow[],
+  found: readonly FoundTable[],
+): (Mark | null)[][][] {
+  return walk(state, rows, found).map((table) => table.rows.map((row) => row.marks));
 }
