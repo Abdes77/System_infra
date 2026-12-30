@@ -1,14 +1,24 @@
-# TUI26: where it stands (30 December 2026, 20:05 UTC)
+# TUI26: where it stands (30 December 2026, 20:30 UTC)
 
-Building until the chain session says that 95 percent of the week's usage is reached; then close or save the open step, push, rest until Tuesday 5 January, 21:03 UTC.
+Resting for the usage of the account until Tuesday 5 January 2027, 21:03 UTC, when the chain session wakes the track with main's newest id.
 
-- Closed, 8 of 16 steps: S01a, S01b, S02a, S02c, S02b, S02d, S02e, S03, each with its own review. Next: S02f (D16, the paid invoice), then ONE whole run of group 2 at draft pull request 311, then group 3 with S04c before S04b.
-- Pause BEFORE the last gate of S02f (the whole run) and of S04b (end of group 3).
-- The last whole run, 52812814087 at `9bb8bb0e55`, was red by two tests: `trials/lock-order.test.ts` (ours since S02d, repaired after S03) and a time limit of `packages/market/test/hostile.test.ts` (not ours; the keeper repairs it on main; the chain session tells when, before our group run).
-- While a step is open its work is saved as `wip.patch` beside this file every half hour (`[skip ci]`); it goes away before the step's gate.
+- Closed, 8 of 16 steps: S01a, S01b, S02a, S02c, S02b, S02d, S02e, S03, each with its own review.
+- HALF BUILT and open: S02f (D16, the paid invoice), attempt 1. What is there and what is missing: `S02f-wip.md`. The work itself: uncommitted in the container of 30 December, and as `wip.patch` beside this file. In a new container: `git apply --index autobuild/handoff/TUI26/wip.patch`, then `git reset -q`. No typecheck ran on it.
+- Owed: the rest of S02f, its gate and its review; S03a with its review; ONE whole run of group 2 (none is running). The last one, 52812814087 at `9bb8bb0e55`, was red by `trials/lock-order.test.ts` (ours, repaired since) and by a time limit of `packages/market` (not ours, pull request 332).
+
+## The first work on Tuesday
+
+1. Do not merge main yet: S02f is open (order 1199, below). Take over the working tree or the patch, and give the step to a builder with its brief and `S02f-wip.md`; `node autobuild/ab.mjs next` prints the action (the loop is paused: `resume` first, and pause again before the last gate). Remove `wip.patch` and `S02f-wip.md` before the gate.
+2. Gate, review, gate. Paused then: merge main, look at our run files, run `add-s03a.py.txt` with python3 from the root (it adds S03a, D17: what happens when Stripe refuses the later end), delete that file, `validate`, `replan`.
+3. S03a with its review; pause before its last gate; the whole run of group 2 at draft pull request 311, when 332 is in main and merged here; the line `TUI26S03`; then S04a.
+
+## Rules that are easy to forget
+
 - Each push without `[skip ci]` starts a run at 311, those of the gates too: cancel our own that nobody needs.
 - Order 1199: until ab.mjs is repaired a merge inside an open step makes the gate delete `autobuild/plan.json`. If it happened: `git checkout HEAD -- autobuild/plan.json`, no second gate, tell the chain session.
+- Pause BEFORE the last gate of S04b too (end of group 3).
 - Local: `erp_test` fills up (4,900 workspaces made `advance-notices.test.ts` slower than its 5 s). Make it anew between two steps.
+- The hourly check-in is on hold; set it back to `36 * * * *` when the work goes on.
 
 ## Not proven at the real Stripe
 
