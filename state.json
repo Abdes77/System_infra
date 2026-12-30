@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T09:28:00.813Z",
+   "beat": "2026-12-30T09:46:41.457Z",
    "slots": 12,
-   "read": 1133
+   "read": 1135
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -9673,6 +9673,14 @@
    "scope": "all",
    "kind": "order",
    "text": "KEEPER: apps/client/test/read-only-banner.test.tsx, 'says an ended trial', is red now and then on main 5656e4d24a (one run of four when alone): the library that draws the messages comes later than the test looks. Repaired in bundle 14 (315). Until it is in main: re-run that one job once, change nothing."
+  },
+  {
+   "n": 1135,
+   "at": "2026-12-30T09:46:41.457Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C (TAS12), FOR THE KEEPER, two causes PROVEN of tests in main that turn whole runs red on every track (TAS12: three runs in a row red on one or two tests of main; full text in autobuild/FINDINGS.md on claude/final-build-tas12): (1) packages/server-admin/test/trials/lock-order.test.ts, 'an extension, a saved subscription' (also TSI1-merge2-F1, TIP1-F3, T20D-F8): trials.extend rightly answers 422 no_trial when the subscription commits first; the test accepts only the other order; shown on 5656e4d24a by forcing it. Repair: for this pair accept 200, or 422 with no_trial and nothing else. (2) packages/server/test/security/F-03-rate-limit.test.ts and C-1-client-address.test.ts draw 198.18.x.y at random and can meet on one address inside the 10-minute window (the counter read 7, not 6). Repair: a range of its own for each file, counted up. Please take both into repairs 21, ahead of the rest: each red costs a track about two hours."
   }
  ],
  "parts": {
