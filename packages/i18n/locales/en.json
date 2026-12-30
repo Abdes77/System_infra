@@ -8277,10 +8277,12 @@
       "unseen": "something you may not see",
       "system": {
         "id": "which record it is",
+        "ownerId": "who owns the record",
         "createdAt": "when the record was created",
         "createdBy": "who created the record",
         "updatedAt": "when the record was saved",
-        "updatedBy": "who saved the record"
+        "updatedBy": "who saved the record",
+        "version": "how often the record was saved"
       },
       "action": {
         "read": "To read records of {{type}}",

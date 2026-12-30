@@ -4,6 +4,7 @@
 // see", never its id.
 import type { LiveObject } from '@erp/config';
 import { text, type useTranslation } from '@erp/i18n';
+import { SYSTEM_FIELDS } from '@erp/records/model';
 import type { FormLookups } from '../forms/index.ts';
 import { grantCatalogKey } from '../roles-editor/model.ts';
 import type { DraftIssue } from '../source.ts';
@@ -97,15 +98,6 @@ export interface RightLookups extends FormLookups {
 
 const K = 'workflowEditor:right';
 
-/** The names the server gives the values every record has. */
-const SYSTEM_FIELDS: ReadonlySet<string> = new Set([
-  'id',
-  'createdAt',
-  'createdBy',
-  'updatedAt',
-  'updatedBy',
-]);
-
 function typeWords(t: Translate, typeId: string, lookups: RightLookups, lang: string): string {
   const name = text(lookups.recordTypes.find((r) => r.id === typeId)?.name, lang);
   return name ? t(`${K}.named`, { name }) : t(`${K}.unseen`);
@@ -119,7 +111,8 @@ function fieldWords(
   lookups: RightLookups,
   lang: string,
 ): string {
-  if (SYSTEM_FIELDS.has(fieldId)) return t(`${K}.system.${fieldId}`);
+  // What every record has goes by its name, and has its words.
+  if (Object.hasOwn(SYSTEM_FIELDS, fieldId)) return t(`${K}.system.${fieldId}`);
   const field = lookups.recordTypes
     .filter((r) => typeId === undefined || r.id === typeId)
     .flatMap((r) => r.fields)

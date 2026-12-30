@@ -220,6 +220,29 @@ describe('beside a proposal of the AI help', () => {
     expect(way().disabled).toBe(false);
   });
 
+  it('the cards of the section Versions are in sight while a proposal hides that section', async () => {
+    const source = memorySource();
+    const { load } = source;
+    source.load = async () => ({ ...(await load()), open: true });
+    source.publish = async () => {
+      throw carded;
+    };
+    await open(source);
+    await click(button('Versions'));
+    await click(button('Publish'));
+    await until('refused-workflow');
+    const seen = () =>
+      [...document.querySelectorAll('[data-slot="refused-workflow"]')].filter(
+        (card) => card.closest('[inert]') === null,
+      );
+    expect(seen()).toHaveLength(1);
+    expect(seen()[0]?.closest('[data-slot="versions"]')).not.toBeNull();
+    await propose();
+    expect(seen()).toHaveLength(1);
+    await click(button(label('assist.proposal.discard')));
+    expect(seen()).toHaveLength(1);
+  });
+
   it('its refusal is said by its view alone: by no card, and by no note once it is closed', async () => {
     const source = memorySource();
     await open(source);

@@ -3,6 +3,7 @@
 
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
 import type { ConfigObject } from '@erp/config';
+import { SYSTEM_FIELDS } from '@erp/records/model';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { allGrants, Builder, type BuilderApi } from '../../src/index.tsx';
@@ -118,6 +119,33 @@ describe('a refused publish', () => {
     expect(q(host, 'workflow-refused')).toBeNull();
   });
 
+  it('says what every record has by its words, not as something hidden', async () => {
+    const { host } = await publishRefused(
+      refusal(
+        at(ON_DEAL, 'run_as_exceeds', [
+          { kind: 'hidden', typeId: DEAL, fieldId: 'ownerId', action: 'read' },
+          ...Object.keys(SYSTEM_FIELDS).map((field) => ({
+            path: 'trigger.when',
+            typeId: DEAL,
+            field,
+          })),
+        ]),
+      ),
+    );
+    const items = [...(q(host, 'missing-rights') as HTMLElement).querySelectorAll('li')].map(
+      (li) => li.textContent,
+    );
+    expect(items[0]).toBe(
+      'To see who owns the record of “Deal”, which decides which records the role may read',
+    );
+    expect(items).toContain(
+      'To read who owns the record of every record of “Deal”, in what starts it',
+    );
+    expect(items).toHaveLength(1 + Object.keys(SYSTEM_FIELDS).length);
+    expect(items.join()).not.toContain('something you may not see');
+    expect(items.join()).not.toContain('right.system');
+  });
+
   it('says two workflows in cards and another object’s problem in the line, each once', async () => {
     const { host } = await publishRefused(
       refusal(
@@ -221,6 +249,42 @@ describe('a refused publish', () => {
     await settle();
     expect(q(host, 'publish-refusal')).toBeNull();
     expect(q(host, 'builder-error')).toBeNull();
+  });
+
+  it('is shown in "Versions" too where the document has no version history (a template)', async () => {
+    const { host } = await publishRefused(refusal(at(ON_DEAL, 'missing_ref')));
+    await click(button('Versions', host));
+    await settle();
+    expect(q(host, 'versions-none')).not.toBeNull();
+    expect(all(host, 'refused-workflow')).toHaveLength(1);
+    // Refused while that section is open: the only place that says it.
+    await click(button('Publish', host));
+    await settle();
+    expect(all(host, 'refused-workflow')).toHaveLength(1);
+    expect(q(host, 'builder-error')).toBeNull();
+  });
+
+  it('says nothing old while the draft is loaded after a publish that succeeds', async () => {
+    const source = memorySource();
+    const { host } = await publishRefused(refusal(at(SALES, 'exceeds_own_rights')), source);
+    expect(q(host, 'builder-error')).not.toBeNull();
+    source.publish = vi.fn(async () => undefined);
+    const { load } = source;
+    let answer = () => {};
+    source.load = vi.fn(async () => {
+      await new Promise<void>((done) => {
+        answer = done;
+      });
+      return load();
+    });
+    await click(button('Publish', host));
+    await settle();
+    expect(source.load).toHaveBeenCalledTimes(1);
+    expect(q(host, 'workflow-refused')).toBeNull();
+    expect(q(host, 'builder-error')).toBeNull();
+    await act(async () => answer());
+    await settle();
+    expect(q(host, 'workflow-refused')).toBeNull();
   });
 
   it('has no card for a data source its own editor was refused, though the refusal names a workflow', async () => {
@@ -375,6 +439,61 @@ describe('a refused rollback', () => {
     expect(q(host, 'publish-refusal')).toBeNull();
     await click(button('Workflows', host));
     await settle();
+    expect(q(host, 'publish-refusal')).toBeNull();
+  });
+
+  it('goes, its line too, with a publish or a discard that succeeds after it', async () => {
+    const source = withVersions(memorySource(), versions);
+    // As the server does: each of the two gives the draft another number.
+    let done = 0;
+    const { load } = source;
+    source.load = vi.fn(async () => {
+      const state = await load();
+      return { ...state, open: true, rev: state.rev + done };
+    });
+    const opened = await openWorkflows({ source });
+    view = opened.view;
+    const host = opened.host;
+    await click(button('Versions', host));
+    await settle();
+    source.publish = vi.fn(async () => {
+      done += 1;
+    });
+    source.discard = vi.fn(async () => {
+      done += 1;
+      return source.load();
+    });
+    for (const press of ['Publish', 'Discard draft']) {
+      source.rollback.mockRejectedValueOnce(
+        refusal(at(ON_DEAL, 'run_as_exceeds'), at(SALES, 'exceeds_own_rights')),
+      );
+      const open = host.querySelector('[data-slot="rollback-confirm"]') !== null;
+      if (open) await click(button('Cancel', host));
+      await rollBack(host);
+      expect(all(host, 'refused-workflow')).toHaveLength(1);
+      expect(q(host, 'versions-error')).not.toBeNull();
+      await click(button(press, host));
+      await settle();
+      expect(q(host, 'publish-refusal'), press).toBeNull();
+      expect(q(host, 'versions-error'), press).toBeNull();
+    }
+  });
+
+  it('leaves no line of its own beside the refusal of a later publish', async () => {
+    const source = withVersions(memorySource(), versions);
+    const { host } = await publishRefused(refusal(at(ON_DEAL, 'run_as_exceeds')), source);
+    await click(button('Versions', host));
+    await settle();
+    source.rollback.mockRejectedValueOnce(refusal(at(SALES, 'exceeds_own_rights')));
+    await rollBack(host);
+    expect(q(host, 'versions-error')).not.toBeNull();
+    source.publish = vi.fn(async () => {
+      throw refusal(at(SALES, 'exceeds_own_rights'));
+    });
+    await click(button('Publish', host));
+    await settle();
+    expect(q(host, 'builder-error')?.textContent).toContain(`objects.${SALES}`);
+    expect(q(host, 'versions-error')).toBeNull();
     expect(q(host, 'publish-refusal')).toBeNull();
   });
 

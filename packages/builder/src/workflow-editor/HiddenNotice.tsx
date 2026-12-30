@@ -73,15 +73,17 @@ export function HiddenNotice({ body }: { body: WorkflowBody }) {
   useEffect(() => {
     if (!asks || previewApi === undefined || rev === undefined) return;
     let current = true;
-    previewApi.config
-      .resolved()
-      .then((answer) => current && setSeen({ rev, config: answer.config }))
+    // Staff signed in as the person publish without that check too.
+    api.me
+      .get()
+      .then((me) => (me.support || !current ? null : previewApi.config.resolved()))
+      .then((answer) => answer && current && setSeen({ rev, config: answer.config }))
       // Without an answer nothing is said; the publish check still answers.
       .catch(() => undefined);
     return () => {
       current = false;
     };
-  }, [asks, previewApi, rev]);
+  }, [asks, api, previewApi, rev]);
 
   // An answer about an older draft says nothing about this one.
   const shown =

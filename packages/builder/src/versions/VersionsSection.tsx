@@ -23,6 +23,11 @@ import { onlyOthers } from '../workflow-editor/right-words.ts';
 
 const NOTE_MAX = 500;
 
+interface Refused {
+  issues: readonly DraftIssue[];
+  line: string | null;
+}
+
 export function VersionsSection() {
   const { t, i18n } = useTranslation('builder');
   const { store, source } = useBuilder();
@@ -34,10 +39,12 @@ export function VersionsSection() {
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false);
   const [done, setDone] = useState<number | null>(null);
-  // What the last rollback was refused for; null: the cards are those of a refused publish.
-  const [refused, setRefused] = useState<readonly DraftIssue[] | null>(null);
+  // What the last rollback was refused for, and the line for what no card says of it; null: the
+  // cards are those of a refused publish.
+  const [refused, setRefused] = useState<Refused | null>(null);
   const supported = source.versions !== undefined && source.rollback !== undefined;
   const baseVersion = store.state?.baseVersion;
+  const rev = store.state?.rev;
 
   const load = useCallback(async () => {
     if (!source.versions) return;
@@ -54,17 +61,23 @@ export function VersionsSection() {
     void load();
   }, [load, baseVersion]);
 
-  // A later publish or change speaks for itself.
-  useEffect(() => setRefused(null), [store.refused]);
+  // A later publish or change speaks for itself. One that succeeds leaves `store.refused` as it was,
+  // and gives another version or another draft.
+  useEffect(() => setRefused(null), [store.refused, baseVersion, rev]);
 
   if (!supported) {
+    // The draft of a template can be published all the same, and the builder leaves the cards here.
     return (
-      <p data-slot="versions-none" className="text-sm text-muted-foreground">
-        {t('versions.unsupported')}
-      </p>
+      <div data-slot="versions" className="flex flex-col gap-3">
+        <PublishRefusal refused={store.refused} />
+        <p data-slot="versions-none" className="text-sm text-muted-foreground">
+          {t('versions.unsupported')}
+        </p>
+      </div>
     );
   }
 
+  const said = error ?? refused?.line;
   const newest = versions?.[0]?.version;
   const when = (iso: string) =>
     new Intl.DateTimeFormat(i18n.language, {
@@ -93,19 +106,21 @@ export function VersionsSection() {
       await store.reload();
       await load();
     } catch (e) {
-      setRefused(workflowValidationIssues(e));
       const left = onlyOthers(e, store.objects);
-      setError(
-        left === null
-          ? null
-          : describeError(left, (issue) =>
-              publishIssueText(
-                (key, values) => t(key, { ...values }),
-                issue,
-                (id) => objectName(store.objects, id, i18n.language),
+      setError(null);
+      setRefused({
+        issues: workflowValidationIssues(e),
+        line:
+          left === null
+            ? null
+            : describeError(left, (issue) =>
+                publishIssueText(
+                  (key, values) => t(key, { ...values }),
+                  issue,
+                  (id) => objectName(store.objects, id, i18n.language),
+                ),
               ),
-            ),
-      );
+      });
     } finally {
       setWorking(false);
     }
@@ -115,10 +130,10 @@ export function VersionsSection() {
     <div data-slot="versions" className="flex flex-col gap-3">
       <h2 className="m-0 text-lg font-semibold">{t('versions.title')}</h2>
       <p className="m-0 text-sm text-muted-foreground">{t('versions.hint')}</p>
-      <PublishRefusal refused={refused ?? store.refused} />
-      {error ? (
+      <PublishRefusal refused={refused?.issues ?? store.refused} />
+      {said ? (
         <p role="alert" data-slot="versions-error" className="text-sm text-destructive">
-          {error}
+          {said}
         </p>
       ) : null}
       {done !== null ? (

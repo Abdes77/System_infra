@@ -104,7 +104,9 @@ export interface DraftStore {
   setInvalid(source: string, invalid: boolean, pageId?: string): void;
   flush(): Promise<void>;
   publish(note?: string): Promise<boolean>;
-  /** Empties `refused` and `refusedCode`: for a success the store did not make (a rollback). */
+  /**
+   * Empties `refused`, `refusedCode` and `error`: for a success the store did not make (a rollback).
+   */
   forgetRefusal(): void;
   discard(): Promise<boolean>;
   reload(): Promise<void>;
@@ -331,7 +333,11 @@ export function useDraftStore(
     (words: string | null) => setProblem((p) => ({ ...p, error: words })),
     [],
   );
-  const forgetRefusal = useCallback(() => setProblem((p) => ({ ...p, refusal: NOT_REFUSED })), []);
+  /**
+   * After a success: the words go with the refusal, else they would stand alone until the draft is
+   * loaded, and read as a draft that could not be.
+   */
+  const forgetRefusal = useCallback(() => setProblem(NO_PROBLEM), []);
   /**
    * Says that unsent changes are gone; with `unlessSaid` only when no problem is said already. The
    * cards of a refused publish stay: they say something else.

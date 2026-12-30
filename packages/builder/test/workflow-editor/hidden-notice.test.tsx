@@ -93,6 +93,8 @@ interface Options {
   seen?: () => Promise<unknown>;
   check?: ((input: { id: string; body: unknown }) => Promise<unknown>) | null;
   workflow?: string;
+  /** `me.support`: staff signed in as the person. */
+  support?: unknown;
 }
 
 /** The page of the workflow "Tell sales" in a builder that has a preview client. */
@@ -101,10 +103,11 @@ async function openPage({
   seen = async () => answer(TITLE),
   check = async () => ({ issues: [], features: [] }),
   workflow = 'a_deal',
+  support = null,
 }: Options = {}) {
   const resolved = vi.fn(seen);
   const api = {
-    me: { get: vi.fn(async () => ({ features: ALL_FEATURES, stage: 'ok' })) },
+    me: { get: vi.fn(async () => ({ features: ALL_FEATURES, stage: 'ok', support })) },
     builder: {},
     ...(check ? { workflows: { check: vi.fn(check) } } : {}),
   };
@@ -228,6 +231,7 @@ describe('before publishing', () => {
       }),
     ],
     ['staff', () => ({ check: null })],
+    ['staff signed in as the person', () => ({ support: { staffId: 's', expiresAt: '' } })],
     [
       'who may not publish',
       () => ({
