@@ -15,7 +15,6 @@ import { ownCache } from '../data/cache.ts';
 import { RuntimeDataError, toDataError, useRecordChanges } from '../data/index.ts';
 import { ME_KEY, recordKey } from '../data/keys.ts';
 import { askedThrough, askFor } from '../data/own.ts';
-import { downloadBlob, makePagePdf, pdfFilename } from '../print/printPage.ts';
 import { type OpenPage, PageCtx, useRuntime } from './context.tsx';
 import { drawerHref, modalHref, pageHref } from './location.ts';
 
@@ -145,18 +144,21 @@ export function OpenPageProvider({
       const own = ownCache(queryClient);
       const { mine } = own;
       const title = pickText(page.title, lang) || page.key;
-      makePagePdf({
-        page,
-        title,
-        registry: rt.registry,
-        api: askedThrough(api, askFor(own)),
-        features,
-        scope: { ...scope, now: new Date().toISOString() },
-        recordTypes: config.recordTypes,
-        lang,
-        t: (key) => t(key),
-      })
-        .then((blob) => {
+      const scopeNow = { ...scope, now: new Date().toISOString() };
+      // Loaded with the first print: no page needs it to be drawn.
+      import('../print/printPage.ts')
+        .then(async ({ downloadBlob, makePagePdf, pdfFilename }) => {
+          const blob = await makePagePdf({
+            page,
+            title,
+            registry: rt.registry,
+            api: askedThrough(api, askFor(own)),
+            features,
+            scope: scopeNow,
+            recordTypes: config.recordTypes,
+            lang,
+            t: (key) => t(key),
+          });
           if (mine()) downloadBlob(blob, pdfFilename(title));
         })
         .catch((error: unknown) => {
