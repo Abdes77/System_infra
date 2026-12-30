@@ -110,6 +110,7 @@
       "one": "Version {{keys}} and version A differ by less than {{percent}} of the {{baseline}} expected at the start. The test calls that no difference; it does not show that they are the same.",
       "other": "Versions {{keys}} each differ from version A by less than {{percent}} of the {{baseline}} expected at the start. The test calls that no difference; it does not show that they are the same."
     },
+    "sameClose": "The versions are so close in these results that the test calls it no difference. That does not show that they are the same.",
     "broken": "The versions were not given out in the shares the test asked for. That almost never happens by chance, so do not use any figure of this test."
   },
   "forecast": {
@@ -141,6 +142,7 @@
     "undone": "Later it was taken back, and what was in use before came back.",
     "returnedWorse": "While it was watched it did worse than version A, so version A came back.",
     "returnedLimit": "A limit stopped it ({{code}}), so version A came back.",
+    "returnedOther": "Version A came back ({{code}}).",
     "returnedSplit": "While it was watched the versions were not given out in the shares asked for, so version A came back.",
     "returnedStaff": "Staff took it back, and version A came back.",
     "kept": "Version A stayed in use.",

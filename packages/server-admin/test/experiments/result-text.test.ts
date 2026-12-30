@@ -1,6 +1,7 @@
 // What came of a test, in plain words (autobuild: TAB4S06a). The 16 cases of `result-cases.json`
 // and one small case for every sentence they do not reach. No database.
 import { readFileSync } from 'node:fs';
+import { nextMove } from '@erp/experiment-rules';
 import { resetReportThrottle } from '@erp/jobs/testing';
 import {
   type ReadingInput,
@@ -181,7 +182,8 @@ const watching = {
   outcome: null,
   outcomeCode: null,
   endedAt: null,
-  watchedUntil: '2026-07-05T00:00:00.000Z',
+  // How long the last look of the watch holds: an hour, not the length of the watch.
+  watchedUntil: '2026-06-21T01:00:00.000Z',
 } as const;
 
 describe('a winner that came into use', () => {
@@ -202,6 +204,26 @@ describe('a winner that came into use', () => {
     const input = vary(10, { test: watching, apply: { by: 'ai', undone: false } });
     expect(ending(input)).toEqual(['done.appliedAuto', 'done.watching', 'done.watchWorsePlain']);
     says(input, { 'done.watchWorsePlain': 'Since then it has done worse than version A.' });
+  });
+
+  it('is watched for as long as the rules watch it', () => {
+    const at = (now: string) =>
+      nextMove({
+        state: 'watching',
+        verdict: null,
+        mode: 'staff_first',
+        limitsComplete: true,
+        applied: { by: 'staff', winner: 'b' },
+        dropped: [],
+        returnCode: null,
+        refusals: [],
+        off: false,
+        now,
+        since: '2026-06-21T00:00:00.000Z',
+        offMs: 0,
+      });
+    expect(at('2026-07-04T23:59:59.999Z')).toEqual({ do: 'stay' });
+    expect(at('2026-07-05T00:00:00.000Z')).toEqual({ do: 'end', as: 'applied' });
   });
 
   it('is told without a name when nobody knows who put it into use', () => {
@@ -475,6 +497,62 @@ describe('a test that is still open, or ended without a watch', () => {
   });
 });
 
+describe('a test where the rules of the engine for shares and amounts do not hold', () => {
+  const byKind = { watchedBy: 'kind' } as const;
+
+  it('calls two rates close, without the tolerance and the baseline of the goal', () => {
+    const input = vary(15, {
+      now: '2026-06-29T00:00:00.000Z',
+      test: { state: 'running', winner: null },
+      figures: () => [row('clicked', 'a', 5000, 1500), row('clicked', 'b', 5000, 1600)],
+    });
+    // 2 points apart: less than 10% of the 31% of both together, more than 10% of the 10% expected.
+    expect(input.report.verdict).toBe('no_difference');
+    says(input, {
+      'why.same': '',
+      'why.sameClose':
+        'The versions are so close in these results that the test calls it no difference. That does not show that they are the same.',
+    });
+  });
+
+  it('says how sure a worse rate is only for a test of at most 28 days', () => {
+    const ended = { state: 'ended', winner: null, outcome: 'no_better', outcomeCode: 'no_better' };
+    const worse = (maxDays: number) =>
+      codes(
+        vary(15, {
+          test: {
+            ...ended,
+            maxDays,
+            endedAt: '2026-06-15T00:00:00.000Z',
+            versions: versionsOf(15, {
+              b: { droppedAt: '2026-06-15T00:00:00.000Z', dropCode: 'worse:0' },
+            }),
+          } as Partial<TestRow>,
+        }),
+      );
+    expect(worse(28)).toEqual(expect.arrayContaining(['out.worse', 'sure.worse']));
+    expect(worse(90)).toContain('out.worse');
+    expect(worse(90)).not.toContain('sure.worse');
+  });
+
+  it('says nothing on how sure a result is of a kind that watches itself', () => {
+    const told = codes(vary(2, { test: byKind }));
+    expect(told).toContain('lead.isOf');
+    expect(told.filter((c) => c.startsWith('sure.') || c.startsWith('lead.range'))).toEqual([]);
+    expect(codes(vary(6, { test: byKind }))).toContain('why.sameClose');
+  });
+
+  it('gives a kind that watches itself no length of the watch, limit or decision it did not name', () => {
+    const watched = vary(10, { test: { ...watching, ...byKind }, apply: null });
+    expect(codes(watched)).not.toContain('done.watching');
+    const returned = vary(10, { test: { ...byKind, outcomeCode: 'kind_said_so' } });
+    expect(ending(returned)).toEqual(['done.appliedAuto', 'done.returnedOther']);
+    says(returned, { 'done.returnedOther': 'Version A came back (kind_said_so).' });
+    const declined = vary(12, { test: { ...byKind, outcomeCode: 'kind_said_so' } });
+    expect(ending(declined)).toEqual(['done.kept']);
+  });
+});
+
 describe('what no sentence says', () => {
   const inputs = () => cases.map((c) => c.input);
 
@@ -491,6 +569,34 @@ describe('what no sentence says', () => {
       if (source.verdict === 'winner') continue;
       expect(codes(input).filter((c) => naming.includes(c))).toEqual([]);
     }
+  });
+
+  it.each(['a', 'b'] as const)('gives no lead while only version %s has results', (key) => {
+    const input = vary(2, {
+      test: { state: 'running', winner: null },
+      figures: (rows) => rows.filter((r) => r.version === key),
+    });
+    // The rules answer one all the same: against the baseline, not against the other version.
+    expect(input.report.leads.b?.units).toBe(200);
+    const found = codes(input);
+    expect(found).toContain('figure.text');
+    expect(found).toContain('why.units');
+    expect(found.filter((c) => c.startsWith('lead.') || c.startsWith('money.uncut'))).toEqual([]);
+  });
+
+  it('gives no lead for results of stages in which the versions were not both given out', () => {
+    const [first] = inputOf(1).test.stages;
+    const input = vary(1, {
+      test: {
+        stages: [
+          { ...(first as TestRow['stages'][number]), shares: { a: 10000, b: 0 } },
+          { no: 2, from: '2026-06-05T00:00:00.000Z', shares: { a: 5000, b: 5000 } },
+        ],
+      },
+      figures: () => [row('signed_up', 'a', 100, 20), row('signed_up', 'b', 10, 5, 2)],
+    });
+    expect(input.report.leads.b?.units).toBe(10);
+    expect(codes(input).filter((c) => c.startsWith('lead.'))).toEqual([]);
   });
 
   it('says money.hidden exactly when the second lead is below zero', () => {

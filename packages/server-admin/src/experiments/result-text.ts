@@ -8,6 +8,7 @@ import { catalogText, type TextCatalog } from '@erp/server/emails';
 import {
   isRevenueGoal,
   minorDigits,
+  missingResults,
   type TestReport,
   type TestRow,
   type TotalRow,
@@ -45,15 +46,16 @@ const catalogs: Record<string, TextCatalog> = { en };
  * Said this way round because `no-crm-code` refuses the word as a string in platform code.
  */
 const OUTLASTING: readonly ResultInput['unit'][] = ['person', 'visitor', 'case', 'try'];
-const DAY = 86_400_000;
 const CHALLENGERS = ['b', 'c', 'd'] as const;
 /** Days above which a forecast is told in months. */
 const MONTHS_FROM = 90;
 const DAYS_A_MONTH = 30.4375;
-/** Above this part of missing results the test names no winner (rule F14 of `reading.ts`). */
+/** The limit `why.missing` tells; whether it is passed `missingResults` says. */
 const MOST_MISSING = 0.02;
 /** The longest a test of measure `rate` may run for the sentence on how sure it is to hold. */
 const RATE_DAYS = 28;
+/** How long the engine watches a winner in use (`WATCH_DAYS` of `@erp/experiment-rules`). */
+const WATCH_DAYS = 14;
 /** A figure nearer to 0 than this is 0: what is left of adding up fractions. */
 const NOTHING = 1e-9;
 
@@ -171,6 +173,10 @@ function sentences(input: ResultInput, lang: string): ResultLine[] {
     lines.push({ code, text: w.counted(code, count, values) });
 
   const amount = goal.measure === 'amount';
+  // A kind that watches itself ends its tests by its own rules: what the engine's rules promise, how
+  // sure a result is and how long a winner is watched, does not hold there.
+  const byKind = test.watchedBy === 'kind';
+  const sure = !byKind && (goal.measure !== 'rate' || test.maxDays <= RATE_DAYS);
   const ended = test.state === 'ended';
   const running = test.state === 'running';
   const challengers = CHALLENGERS.flatMap((key) => test.versions.filter((v) => v.key === key));
@@ -270,10 +276,8 @@ function sentences(input: ResultInput, lang: string): ResultLine[] {
     }
     if (test.state === 'watching') {
       applied();
-      const until = test.watchedUntil;
-      if (!until || !test.watchFrom) throw new Untold('watchedUntil');
-      const length = Math.round((Date.parse(until) - Date.parse(test.watchFrom)) / DAY);
-      add('done.watching', { days: w.whole(length) });
+      // Not from `watchedUntil`: that is how long the last look of the watch holds, not its end.
+      if (!byKind) add('done.watching', { days: w.whole(WATCH_DAYS) });
       watchWorse();
       return;
     }
@@ -298,9 +302,10 @@ function sentences(input: ResultInput, lang: string): ResultLine[] {
       if (code?.startsWith('worse:')) add('done.returnedWorse');
       else if (code === 'broken_split') add('done.returnedSplit');
       else if (code === 'by_staff') add('done.returnedStaff');
-      else add('done.returnedLimit', { code: code ?? '' });
+      else add(byKind ? 'done.returnedOther' : 'done.returnedLimit', { code: code ?? '' });
     } else if (outcome === 'declined') {
-      add(code === 'not_decided' ? 'done.declinedTime' : 'done.declinedStaff');
+      if (code === 'not_decided') add('done.declinedTime');
+      else add(code === 'by_staff' ? 'done.declinedStaff' : 'done.kept');
     } else if (outcome === 'stopped') {
       if (code === 'by_staff') add(watched ? 'done.stoppedStaffWatched' : 'done.stoppedStaff');
       else if (code === 'feature_off') add('done.stoppedFeature');
@@ -375,9 +380,23 @@ function sentences(input: ResultInput, lang: string): ResultLine[] {
   }
 
   // ---- the leads, and what took a version out
+  /** Whether both `key` and `a` have a result in the stages the lead of `key` is worked out from. */
+  function isCompared(key: Key): boolean {
+    const shared = new Set(
+      test.stages
+        .filter((s) => before.has(s.no) && (s.shares.a ?? 0) > 0 && (s.shares[key] ?? 0) > 0)
+        .map((s) => s.no),
+    );
+    const has = (version: Key) =>
+      figures.some(
+        (f) => f.goal === goal?.key && f.version === version && shared.has(f.stage) && f.n > 0,
+      );
+    return has('a') && has(key);
+  }
+  // With results of one side only the rules answer a lead against the baseline, not against `a`.
   const leads = CHALLENGERS.flatMap((key) => {
     const lead = source.leads[key];
-    return lead ? [{ key, lead }] : [];
+    return lead && isCompared(key) ? [{ key, lead }] : [];
   });
   for (const { key, lead } of leads) {
     if (Math.abs(lead.lead) < NOTHING) {
@@ -403,6 +422,7 @@ function sentences(input: ResultInput, lang: string): ResultLine[] {
       if (shown(lead.lead) !== sign * (shown(own) - shown(base))) add('lead.notDifference');
     }
     if (lead.enough) {
+      if (byKind) continue;
       add(amount ? 'lead.rangeAmount' : 'lead.range', {
         key: upper(key),
         low: by(lead.low),
@@ -413,7 +433,6 @@ function sentences(input: ResultInput, lang: string): ResultLine[] {
     }
   }
 
-  const sure = test.watchedBy !== 'kind';
   const droppedBefore = (v: Version) => v.droppedAt !== null;
   const guards = test.goals.filter((g) => g.role === 'guard' && g.measure !== 'rate');
   function out(key: Key, worse: number, taken: boolean): void {
@@ -446,9 +465,7 @@ function sentences(input: ResultInput, lang: string): ResultLine[] {
     source.winner !== null &&
     (test.winner === null || test.winner === source.winner) &&
     !(test.outcome === 'stopped' && !watched);
-  if (sure && namesTold && (goal.measure !== 'rate' || test.maxDays <= RATE_DAYS)) {
-    add(amount ? 'sure.winnerAmount' : 'sure.winner');
-  }
+  if (sure && namesTold) add(amount ? 'sure.winnerAmount' : 'sure.winner');
 
   // ---- money
   // Of the versions proven ahead the one with the largest lead: the one the rules check.
@@ -499,8 +516,11 @@ function sentences(input: ResultInput, lang: string): ResultLine[] {
   }
 
   // ---- why nothing could be decided
-  const settled = results + missing;
-  const tooMany = missing > MOST_MISSING * settled && source.winner === null;
+  const settling = missingResults(
+    goal.key,
+    figures.filter((f) => before.has(f.stage)),
+  );
+  const tooMany = settling.tooMany && source.winner === null;
   const needsMore = running && report.waitingFor === 'units' && !hidden && !noSecond && !tooMany;
   if (running && report.verdict === 'too_early') add('why.early');
   if (needsMore) add('why.units');
@@ -510,7 +530,7 @@ function sentences(input: ResultInput, lang: string): ResultLine[] {
   }
   if (running && report.waitingFor === 'results') add('why.results');
   if (tooMany) {
-    const part = missing / settled;
+    const part = settling.missing / settling.settled;
     // Enough decimals that the figure does not read as the limit itself.
     let digits = 1;
     while (
@@ -531,7 +551,10 @@ function sentences(input: ResultInput, lang: string): ResultLine[] {
       percent: w.percent(goal.tolerance, 0),
       baseline: amount ? amountOf(goal.baseline) : w.percent(goal.baseline, 1),
     };
-    if (left.length === challengers.length) add('why.same', values);
+    // Two rates are held against the share of both together, and a kind has its own rule: neither
+    // looks at the goal's tolerance and baseline.
+    if (goal.measure === 'rate' || byKind) add('why.sameClose');
+    else if (left.length === challengers.length) add('why.same', values);
     else {
       const keys = left.map((v) => upper(v.key));
       addCounted('why.sameLeft', keys.length, { ...values, keys: w.list(keys) });
