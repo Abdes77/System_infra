@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T02:54:13Z",
   "runner": "016VpDmkZGRnev3nM9EGQeC9",
   "lean": true,
-  "current": {
-    "id": "T15IS17a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "9192eb964bd91604116e746452e112cca7de109e",
-    "issued": false,
-    "issued_at": "2026-12-30T15:26:57Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T15IS05a": {
       "status": "done",
@@ -241,8 +232,15 @@
       "attempts": 0
     },
     "T15IS17a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "node autobuild/steps/t15i-checks.mjs beside packages/records packages/server/test/invoicing packages/server/test/procedures packages/server/test/csv packages/server/test/ai/actions.test.ts packages/server/test/ai/loop.test.ts packages/server/test/finance/documents-flow.test.ts packages/server/test/crm-template.test.ts packages/server/test/crm-invoice-reach.test.ts packages/server/test/isolation/part-15-documents.test.ts packages/server/test/isolation/part-15-invoicing.test.ts packages/permissions/test/matrix/part-15-documents.test.ts packages/runtime/test/offline ++ pnpm test:contract packages/records/test/contract packages/permissions/test/contract ++ pnpm kpi:k2 --gate"
+      ],
+      "done_at": "2026-12-30T16:55:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [

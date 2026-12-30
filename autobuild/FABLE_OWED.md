@@ -741,4 +741,4 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | --- | --- | --- | --- |
 | TIMPVM | TIMPVMS03 (review) | independent review of the connector `microsoft_contacts`: the sign-in to Microsoft (addresses, scopes, refresh and rotation), only GET, only the fixed host, links cut to their token (runs on Opus at high) | 3e3fb9aa2, 9cfa0ae61 |
 | T15I | T15IS17 | done 30 December 2026 (on Fable, `autobuild/reports/T15IS17.review.md`): independent review of the hardening: rights, system writes and money under attack | `git log --oneline --grep '^T15IS17'` |
-| T15I | T15IS17a | independent review of the order of refusals in the record store and of invoicing.*: whether any refusal tells a draft from a posted document; and of "T15I repairs 2" (5297a6dd2a, money) | `git log --oneline --grep '^T15IS17a'` |
+| T15I | T15IS17a | done 30 December 2026 (on Fable, `autobuild/reports/T15IS17a.review.md`): independent review of the order of refusals in the record store and of invoicing.*: whether any refusal tells a draft from a posted document; and of "T15I repairs 2" (5297a6dd2a, money) | `git log --oneline --grep '^T15IS17a'` |
