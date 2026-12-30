@@ -95,3 +95,4 @@ One-statement outbox: written (d2cf9c58c4, reviewed by reading as b5eb8456a0, on
 
 Results written by the script:
 - 30 Dec 20:25 UTC, written by a script: review gate of T17OS04 ended: "result":"pass"; closing line at 33c5a90c2 T17OS04: review.
+- 30 Dec 22:00 UTC, written by a script: whole run of the stack (006a0d4903) ended: exit 0 in 5683 s; excerpt in autobuild/saved-t17o/stack-run.txt.
