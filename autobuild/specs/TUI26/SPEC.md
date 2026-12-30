@@ -254,6 +254,31 @@ owed. The payment service's own page keeps cancelling switched off (`docs/HUMAN_
 
 **D12. R8.** The one place is rule (5) of `billing_state`. No TypeScript decides what an ended workspace falls to; pages show the stage.
 
+**D13. The website of an ended workspace** (chain session, 30 December 2026; orders 976 and 977). TWS1 has a setting of staff, `sites.unpaid.website`, for the
+website of a company that does not pay; its choice `keep` leaves the pages online after access is shut. That answer of the owner is about a company
+that does not pay, not about one that left. So:
+- ended because cancelled: the website is offline from the day access ends, with every choice;
+- cancelled while an older debt is open: the same as soon as access is shut. `ended_at` and `gone_at` stay null there (D3 rule 2, R2: no 90 days run for
+  somebody who owes), so they cannot say it;
+- ended by Stripe after failed payments, nobody asked for an end: the setting decides, as TWS1 built it.
+`workspace_end` says it in one column more, **`cancelled`** (boolean, never null): `ended_at` is not null, or a debt decides, every subscription is over and an end
+had been asked for on the last of them (the one that ended last). Asked for: `cancel_at_period_end` or `cancel_at` was set while it still ran. Stripe's pages do not settle whether the event of the end
+still carries the two (report of S02a's review), and each save writes over ours, so `auth_subscription_save` notes it at the moment the row turns to
+`canceled`, in `platform.billing_end_checks.end_asked`; the two columns of the row stay what Stripe says. Rows that ended before have only the two columns.
+It says nothing about access. Known limit: an end staff make at once at Stripe while a debt is open carries neither mark; there `keep` holds until staff close the workspace or stop the site.
+Who reads it: TWS1's gate, only where the stage is `shut` and the choice `keep`: `cancelled` true is off, reason `closed`. Whichever track lands second adds that question with a test.
+
+**D14. Prepaid advertising money (track TADY) of an ended workspace** (chain session, 30 December 2026). TADY ends collection and pays back after 7 days only in a workspace whose
+status is `closed`; ours stays `active` for 90 days. In our merge of main after TADY landed, two places of `packages/server/src/advertising/funds/` change and nothing else of it: `runCloseout`
+(`job.ts`), before it asks for the feature, and `endAfterClosing` (`closing.ts`) take `gone_at` not null for "closed". `gone_at` alone: a workspace with an open debt, cancelled or not, stays
+as TADY built it; the owner is asked about that one. Tests: cancelled with unspent money, back 7 days after the end; the same without the key in the plan; shut for a debt, as TADY built it; bought again
+within the 90 days, a refund under way goes on and none is paid twice; the deletion waits while money is open. The deletion (D8) keeps TADY's settling in `check` and before the line for a workspace that is only shut,
+and what holds it for that money takes the closing back as the other holds do (D8.6). The money review of this track reads these files too.
+
+**D15. Stripe gave up (`unpaid`, `paused`) and we never heard of the debt.** The row turns from a current status to `unpaid` or `paused`, no debt clock runs, and an older
+subscription had ended: the old day would shut the workspace in that moment, told by nobody. It is open for 14 days by the hold of D6, whoever writes the row: the sweep (S02a's review)
+and an event alike, so it stands in `auth_subscription_save`. A debt clock that starts later decides as always.
+
 ## What the spec had wrong
 
 1. "The last rule of `billing_state` (migrations 0641, 0645)": the body is 0641 alone; 0645 only marks it STABLE (`0645_billing_races.sql:27`).
@@ -308,11 +333,11 @@ owed. The payment service's own page keeps cancelling switched off (`docs/HUMAN_
 
 ## Size
 
-Eleven steps. S01a the rule in the database, S01b the sweep and the notices in the database, S02a what Stripe says (events, asking), S02b what
+Twelve steps. S02c, added on 30 December: D13 and D15 in the database. S01a the rule in the database, S01b the sweep and the notices in the database, S02a what Stripe says (events, asking), S02b what
 the customer is told, S03 what the customer presses. S04a the ninety days and staff's procedures, S05 the customer's pages, S06 staff's page,
 S04b the deletion's line (after the pages, so that nothing waits for it), S07 the two walks with the repairs they ask for, S08 KPIs, documents
-and the release list. Each has a review of its own. Four whole runs, all on GitHub: S01a, S01b | S02a, S02b, S03 | S04a, S05, S06, S04b |
-S07, S08, the last one after the one merge of main (`autobuild/handoff/TUI26/WHOLE_RUNS.md`).
+and the release list. Each has a review of its own. Four whole runs, all on GitHub: S01a, S01b | S02a, S02c, S02b, S03 | S04a, S05, S06, S04b |
+S07, S08, the last one after the closing merge of main (`autobuild/handoff/TUI26/WHOLE_RUNS.md`).
 
 ## For the owner
 

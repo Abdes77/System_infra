@@ -12,7 +12,7 @@ At most one run at a time; none while a pull request at the head of the lane wai
 | Group | Steps | Why it ends there | The line names |
 | --- | --- | --- | --- |
 | 1 | S01a, S01b | the state every reader takes has changed, and what is stored and told of it | TUI26S01b |
-| 2 | S02a, S02b, S03 | the server is whole; the steps are in one package | TUI26S03 |
+| 2 | S02a, S02c, S02b, S03 | the server is whole; the steps are in one package | TUI26S03 |
 | 3 | S04a, S05, S06, S04b | everything a customer or staff can touch is built, the deletion's line too | TUI26S04b |
 | 4 | S07, S08 | the head that lands, with main in it | TUI26S08 |
 
@@ -55,6 +55,11 @@ At most one run at a time; none while a pull request at the head of the lane wai
 
 `node tools/checks/frozen.mjs --reviewed` looks for old merges in git and is red in a shallow clone. This checkout holds the whole history
 (30 December 2026: exit 0). In a new container first: `git fetch --unshallow --no-tags origin claude/final-build-tui26 main:refs/remotes/origin/main` (2 minutes).
+
+## GitHub's queue (orders 1113 and the chain session, 30 December)
+
+A push that changes only `autobuild/` or documents has `[skip ci]` in its last commit's message. The green run on the last commit that changed code counts.
+No run is started by us before TADY (pull request 314) is done with the machines. The gates push after every step: cancel a run nobody needs.
 
 ## Learned at the first run (30 December 2026)
 

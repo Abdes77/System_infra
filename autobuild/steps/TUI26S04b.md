@@ -42,6 +42,8 @@ The lifecycle that exists deletes an ended workspace on its day without ever hav
 - One more answer of `endWritesUnless`: `bought`, a current subscription found in the platform database after the closing. The mark and the closing are taken back and the deletion ends `not_closed`. After every closing that is undone the waiting events are sent again as `tenants.reopen` does.
 - The notice has its own words for an ended workspace in `lifecycle/locales`, with the link to `/billing`.
 
+- D14: TADY (prepaid advertising money) is in main by then. Its settling in `check` and before the line runs for a workspace that is only shut too, and a deletion it holds takes our closing back like the other holds (D8.6), with a test.
+
 ## Done when
 
 - every check of the step passes, the slow suites of the lifecycle among them

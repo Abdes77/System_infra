@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "status": "paused",
+  "started_at": "2026-12-30T02:27:50Z",
+  "runner": "01Mqro98wq4veWER5seYkyRG",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TUI26S01a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T05:32:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI26S01b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T06:43:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI26S02a": {
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "done_at": "2026-12-30T09:08:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI26S02b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI26S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI26S04a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI26S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI26S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI26S04b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI26S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI26S08": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
+  "known": [
+    "TUI26S01a",
+    "TUI26S01b",
+    "TUI26S02a",
+    "TUI26S02b",
+    "TUI26S03",
+    "TUI26S04a",
+    "TUI26S05",
+    "TUI26S06",
+    "TUI26S04b",
+    "TUI26S07",
+    "TUI26S08"
+  ],
+  "watchdog": "trig_01TfPSPxBm5wshDPuT3y1XLq",
+  "runner_started_at": "2026-12-30T02:27:51Z",
+  "reason": "merge of main 5656e4d24a, the lock's repairs, the rule of the website"
+}
