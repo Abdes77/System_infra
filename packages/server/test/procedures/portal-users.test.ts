@@ -513,9 +513,14 @@ describe('resendInvitation under concurrent calls', () => {
 
 describe('audit and events', () => {
   it('hold the portal user id and never an address', async () => {
+    // The owner reads every tenant's rows, so the question names the tenants of this file.
+    const tenants = [[ws.tenantId, other.tenantId]];
     const audit = await owned<{ action: string; detail: unknown }>(
-      `select action, detail from ${AUDIT_LOG_SOURCE} a where action like 'portal.user.%'`,
+      `select action, detail from ${AUDIT_LOG_SOURCE} a
+        where tenant_id = any($1::uuid[]) and action like 'portal.user.%'`,
+      tenants,
     );
+    expect(audit.length).toBeGreaterThan(0);
     const actions = new Set(audit.map((a) => a.action));
     for (const action of [
       'portal.user.invite',
@@ -534,8 +539,11 @@ describe('audit and events', () => {
     });
     const events = await owned<{ topic: string; payload: Record<string, unknown> }>(
       `select topic, payload from ${OUTBOX_SOURCE} o
-        where topic like 'portal.user.%' or topic = 'portal.session.ended'`,
+        where tenant_id = any($1::uuid[])
+          and (topic like 'portal.user.%' or topic = 'portal.session.ended')`,
+      tenants,
     );
+    expect(events.length).toBeGreaterThan(0);
     expect(new Set(events.map((e) => e.topic))).toEqual(
       new Set([
         'portal.user.invited',
