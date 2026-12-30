@@ -27578,7 +27578,7 @@
    }
   },
   "packages/ads-text/test/speed-growth.test.ts": {
-   "tests": 14,
+   "tests": 16,
    "skipped": 0,
    "names": {
     "signs for letters: a description of twice the length takes twice the time": [
@@ -27634,6 +27634,14 @@
      0
     ],
     "every sign read as a letter is one unit, and so is every letter it stands for": [
+     1,
+     0
+    ],
+    "the work for twice the length is twice the work": [
+     1,
+     0
+    ],
+    "the count finds work that grows faster": [
      1,
      0
     ]
@@ -29864,7 +29872,7 @@
    }
   },
   "packages/ads-wire-google/test/attacks.test.ts": {
-   "tests": 41,
+   "tests": 49,
    "skipped": 0,
    "names": {
     "attacks: another account > attack: hostile values at every place of every input and of the context": [
@@ -30028,6 +30036,38 @@
      0
     ],
     "attacks: determinism > attack: a campaign has only what its own input says, after others were built": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: each member of every answer fixture replaced in turn, other lists": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: each member of every answer fixture replaced in turn, all others": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: a huge answer holds the server up: errors without a place": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: a huge answer holds the server up: errors of one keyword": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: a huge answer holds the server up: errors of a link": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: a huge answer holds the server up: a long message": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: a huge answer holds the server up: 10,000 leads": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: a huge answer holds the server up: 10,000 days of figures": [
      1,
      0
     ]
@@ -589976,6 +590016,6 @@
    }
   }
  },
- "tests": 146975,
+ "tests": 146985,
  "skipped": 86
 }
