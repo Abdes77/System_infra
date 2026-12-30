@@ -1,6 +1,6 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
 // `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
-// `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/automations`, `/automations/<key>/<number>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
+// `/personal-switch`, `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/automations`, `/automations/<key>/<number>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import {
   createRootRoute,
@@ -27,6 +27,7 @@ import { DesignPage, platformGetQuery } from './routes/design/page';
 import { EmailPage } from './routes/email/page';
 import { validateLimitsSearch } from './routes/limits/queries';
 import { OperationsPage } from './routes/operations/page';
+import { PersonalSwitchPage } from './routes/personal-switch/page';
 import { PlanPage, PlansPage } from './routes/plans/page';
 import { planQuery, plansListQuery } from './routes/plans/queries';
 import { validatePresetsSearch } from './routes/setting-presets/queries';
@@ -279,6 +280,12 @@ const settingPresetsRoute = createRoute({
   ),
 });
 
+const personalSwitchRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/personal-switch',
+  component: PersonalSwitchPage,
+});
+
 const operationsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/operations',
@@ -367,6 +374,7 @@ export const router = createRouter({
       trialsRoute,
       limitsRoute,
       settingPresetsRoute,
+      personalSwitchRoute,
       operationsRoute,
       creditsRoute,
       creditsMonthRoute,

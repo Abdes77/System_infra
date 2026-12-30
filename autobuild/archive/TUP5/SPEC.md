@@ -121,7 +121,7 @@ colleague sees, and can only show less or arrange differently what the user's ro
 
 ## What changes for people using the app
 
-Nothing.
+Nothing. An admin sees the page "Personal changes" only once a `personal.*` feature is on; the owner's staff see the stop for all.
 
 ## Independent review
 
@@ -148,7 +148,7 @@ Any layout, field or page. A policy by user in the database (design D5: decided 
 
 ## Screens for later
 
-None of its own. The tenant's settings appear in the generic settings page of the registry; the staff switch is listed in `autobuild/UI_DEFERRED.md`, "Part 47".
+TUP5S10 builds the two screens of this track (`docs/REQUIREMENTS.md` section 23): the company's switches at `/settings/personal` and the staff's stop for all at `/personal-switch`. Not built: choosing blocks of `keepVisible` by pointing at them (the builder) and a control for `share` (TUP4, once C47-6 is answered); the generic settings form is track TSET's. TUP5S10 corrects the row of `autobuild/UI_DEFERRED.md`.
 
 ## Step outline
 
@@ -157,11 +157,12 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TUP5S01 | Whose rows | build | `PersonalUser`, `ownRows`, `ownColumns`, `makers.ts` | opus, high | opus, high | Q47.1 |
-| TUP5S02 | Table, features, limits, KPI runner | build | 4700, `markPersonal`, features, limits, `tools/kpi/personal.mjs` | sonnet, medium | opus, high | Q47.3, Q47.11 |
+| TUP5S02 | Table, features, limits, KPI runner | build | 4700, `markPersonal`, features, limits, `tools/kpi/personal.mjs` | opus, high | opus, high | Q47.3, Q47.11 |
 | TUP5S03 | Switches | build | 4701, settings, staff procedures | opus, high | opus, high | Q47.7, Q47.8 |
 | TUP5S04 | The caller and the matrix | build | `personalCaller`, `personalReader`, matrix test and its rows | opus, high | opus, high | Q47.2, Q47.6, Q47.13 |
 | TUP5S05 | The answer; open browsers | build | schema, `loadPersonal`, parts, `own`, reading anew | opus, high | opus, high | Q47.4, Q47.5, Q47.15, Q47.16 |
 | TUP5S06 | The quiet audit log | build | `hiddenFromTenant`, list, export, staff list | opus, high | opus, high | Q47.14 |
 | TUP5S07 | Sweep and forgetting | build | job, `forgetPersonal` | opus, high | opus, high | Q47.9, Q47.10 |
 | TUP5S08 | The check; measuring | test | `personal-tables.mjs`, KUP4, KUP7, KUP8, KUP13 | sonnet, medium | opus, high | Q47.12, KPIs |
+| TUP5S10 | The two switch screens (built before TUP5S09) | build | `/settings/personal` (client), `/personal-switch` (admin) | opus, high | opus, high | Q47.7, Q47.8 |
 | TUP5S09 | Independent review, hardening, acceptance | accept | findings repaired with a case each; contracts, documents | opus, high | fable, high (arranged by the chain session) | all |
