@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 121 findings, 111 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 127 findings, 117 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -495,6 +495,12 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-TAS5-14 | low | A typed title could still put a web address in the subject of our mail | closed by TAS5S14r (`packages/server/test/share/mail.test.ts`) |
 | F-TAS5-15 | low | A repeated press answered with a link that was already taken back | closed by TAS5S14r (`packages/server/test/share/store.test.ts`) |
 | F-TAS5-16 | low | The card of a share showed two addresses where one mail goes out | closed by TAS5S14r (`packages/server/test/assistant/card.test.ts`) |
+| F-TSHO18-1 | low | Without a reserve the answer to a bid said that the reserve was reached | closed by TSHO18S06 (`packages/market/test/auction.test.ts`) |
+| F-TSHO18-2 | low | A member held by a prototype vanished without an issue | closed by TSHO18S06 (`packages/market/test/docs.test.ts`) |
+| F-TSHO18-3 | low | Marks without width hid a telephone number or an address | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
+| F-TSHO18-4 | medium | A telephone number with middle dots, other brackets or a date beside it was not marked | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
+| F-TSHO18-5 | medium | A web or e-mail address went unmarked by the sign behind it or a space in its brackets | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
+| F-TSHO18-6 | medium | The seller's name in capitals was not found when capitals write a letter as others | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
 
 ## Skipped live checks
 

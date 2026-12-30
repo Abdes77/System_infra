@@ -47,6 +47,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/site` | a website of a tenant as data: the document and its limits, the parts, `checkSite`, `renderPage`, `siteCss`, structured data, changes, the browser script (track TWS7, last section) | server; `src/client` and the browser places of parts in the browser |
 | `packages/ads` | the kernel of advertising: plan format, difference to what runs, spending guard, watchdog, budgets and, for tests only, a simulated platform (track TADK, "The kernel of advertising" below) | pure (no app or package imports it yet) |
 | `packages/units` | the pure rules of a unit: states, identifiers, holdings, readings, costs and margin, the side-field map and the interface `UnitsApi`, with a stand-in and a shared suite (track TIP9, "The pure rules of a unit" below) | pure (browser and server; no app or package imports it yet) |
+| `packages/market` | the pure rules of the market: the four documents, what free text may not hold, matching, auctions, states, the fee, the terms and the lists (track TSHO18, "The pure rules of the market" below) | pure (browser and server; no app or package imports it yet) |
 | `packages/posts-wire-google` | requests to Google Business Profile for a post (accounts, places, post, look, change, removal) and the reading of their answers; opens no connection and holds no token (track TPO12, section "Posts on channels: the wire for Google Business Profile") | pure (no app or package imports it yet) |
 | `packages/industry-packs` | industry packs: data that gives a company its industry's words, classes and fields; their format, check, registry and three packs (track TIP1, "Industry packs: the format" below) | pure (no app or package imports it yet) |
 | `packages/posts-wire-meta` | the two wires for posts on a Facebook Page and an Instagram account through Meta's Graph API (accounts, posts, look, change, removal, comments, notices, figures) and the reading of their answers; opens no connection and holds no token (track TPO10, section "Posts on channels: the wire for Facebook and Instagram") | pure (no app or package imports it yet) |
@@ -66,6 +67,7 @@ listed is forbidden and `pnpm check:imports` (dependency-cruiser) fails on it.
 db            -> (none)
 i18n          -> (none)            ui -> i18n
 money         -> (none)
+market        -> money
 tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
@@ -201,6 +203,9 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/units` imports nothing and has no dependency; of the packages it may be imported by `server`, and by
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs`; another package adds its line when
   it needs it (track TIP9).
+- `packages/market` imports `@erp/money` and `zod` and nothing else, not even `@erp/script-sdk`, and no Node
+  built-in (rule `market-core` of `.dependency-cruiser.cjs`); no package may import it yet, only `apps/client` and
+  `apps/admin` through the loops; the first to add `server` is TSHO7 (track TSHO18).
 - `packages/ads-signals` imports nothing and has no dependency; only `packages/experiment-rules` (track TAB7),
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADN); like
   purchasing it may import `@erp/script-sdk` types through the loop, and
@@ -15790,6 +15795,59 @@ assistant's screens take version 1 of the four blocks with a view beside version
 **Shell.** The builder's menu entry is registered by `registerShellEntries` in
 `procedures/builder.ts` (track TUI01). "Views" is a section inside the builder
 (`builder/src/sections.ts`) and "Describe it" a button in it, so this track adds no entry.
+
+## The pure rules of the market (track TSHO18)
+
+`packages/market` (`@erp/market`) holds the rules of the market that need no database, server or screen. It adds no
+table, procedure, feature key or variable. A time is whole milliseconds in UTC given by the caller, an amount whole
+minor units of at most 1,000,000,000,000. The package has one entry and is at most 40,000 bytes bundled without `zod`.
+
+**Four documents.** `ListingDoc`, `WantedDoc`, `MarketProfile` and `DealTerms` are read from `unknown` by
+`parseListing`, `parseWanted`, `parseProfile` and `parseDealTerms`, which answer `Parsed`: the value, or at most 100
+`Issue`s of a path and an `IssueCode`, never a value. An unknown member at any depth is refused. Free text (a `Text`
+is a language map) is brought to one form by `cleanText`; codes must be exact. `bytesOf` is the one form of bytes of
+a document (members sorted, no space), at most 65,536 bytes; it writes any object, so hash only what a parser gave
+back. `shownProfile` gives the name, country and region alone. `normName` is the only maker of a searched name.
+
+**Free text.** `textIssues` answers each identifier given, telephone number, e-mail address, web address and given
+name, with its place in the text as given; `listingTextIssues` looks at every string of a listing and adds the path;
+`hiddenNames` gives the names of a profile to look for. It does not promise: a number in words, a number written
+directly behind a letter or a numero sign, a number behind a price that does not itself begin with `+` or `0`, a
+postal address, any other name, a lookalike letter of another script, an identifier spread over two members, or a
+name without its legal form. A long part number or a price of nine digits can be marked. A wanted list has no function of its own: run `textIssues` over its `words` and `text`.
+
+**Searching and matching.** `findOf` and `findOfWanted` make the columns searched, `matches` and `whyMatch` are the
+one rule. All that is named must fit; what a listing does not say leaves it out only for class, maker and model.
+`MATCH_CASES` is the table of cases as data: a server writing the rule in SQL runs the same table against it.
+
+**Auctions.** `checkAuctionPlan`, `nextBid`, `checkBid`, `auctionEnd`, `auctionResult`, `shownState` and `resumed`.
+A bid at the moment of the end is late; a bid in the last 120,000 ms moves the end, at most 60 times. `checkBid`
+takes a `planned` auction as not open (the caller opens it by its clock first) and knows no stop. `reached` is true
+only at or above a reserve that there is; no answer of `shownState` holds the amount of the reserve.
+
+**States.** `MARKET_MOVES` lists every move and who may make it, `canMove` asks it, `dealState` adds up what the two
+sides said. It is worked out anew each time and remembers nothing: the caller keeps the first `done` or `cancelled`.
+`canMove` knows nothing of the agreement as a whole, nor of auctions when it allows an offer to be taken back.
+
+**Fee, terms and lists.** `feeOf` computes a fee by a `FeeSchedule`; the only one in use is `FEE_NONE`, which answers
+0. `MARKET_TERMS` holds version 1 as a draft that says so in its first line; a lawyer has to confirm it before the
+market can be turned on. A published version is never changed; a later one is added with at least 30 days of grace.
+`termsBytes` is the text to hash. `MARKET_NEWS_KINDS`, `MARKET_REFUSALS` and `MARKET_WHY` are lists of codes, frozen
+by a test; a later track adds at the end.
+
+**Adding a member** to one of the four documents: add it to the schema and the type, then to the list in
+`packages/market/test/members.test.ts`, and have the change independently reviewed, since a document leaves the
+business and no member may carry a secret.
+
+**KPIs**, each a run of one file, and all of them with `pnpm test packages/market`:
+
+| KPI | Target | Command |
+| --- | --- | --- |
+| marked secrets accepted without an issue | 0 of 1,000 | `pnpm test packages/market/test/secrets.test.ts` |
+| auctions that differ from a second model | 0 of 10,000 | `pnpm test packages/market/test/auction-model.test.ts` |
+| honest texts with a false hit | at most 2 % of 300 | `pnpm test packages/market/test/text.test.ts` |
+| hostile values: throws, slowest parse | 0, 5 ms | `pnpm test packages/market/test/hostile.test.ts` |
+| `matches` over 100,000 pairs; `textIssues` on 4,000 characters | 200 ms; 5 ms | `pnpm test packages/market/test/speed.test.ts` |
 
 ## pnpm verify under its limit, second pass (track TVSP2)
 
