@@ -6,7 +6,7 @@ A person starts a load, follows it and gets its report through the API; every at
 
 ## Read
 
-- autobuild/steps/_common.md, "The procedures, exactly"; autobuild/SPEC.md, the lines Q40.140, Q40.142, Q40.145 and KIMP1b; the design 4.3, 6; reports/TIMPSS08a.review.md ("What S09b must know"), TIMPSS09.review.md, reports/TIMPSS05.md, TIMPSS08a.md, TIMPSS08.md, TIMPSS09.md
+- autobuild/steps/_common.md, "The procedures, exactly"; autobuild/SPEC.md, the lines Q40.140, Q40.142, Q40.145 and KIMP1b; the design 4.3, 6; reports/TIMPSS08a.review.md ("What S09b must know"), TIMPSS09.review.md, TIMPSS08.review.md ("S09b"), reports/TIMPSS05.md, TIMPSS08a.md, TIMPSS08.md, TIMPSS09.md
 - packages/server/src/procedures/intake/preview.ts, index.ts; packages/api-contract/src/contract/intake/preview.ts, index.ts; packages/intake-files/test/fixtures; packages/server/test/isolation/intake-cases/load.ts, report.ts
 
 ## Owns

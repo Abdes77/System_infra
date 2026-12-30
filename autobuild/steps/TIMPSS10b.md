@@ -6,7 +6,7 @@ One test goes the way a person goes, only through the API and the real jobs: fil
 
 ## Read
 
-- autobuild/steps/_common.md; autobuild/SPEC.md, the lines Q40.143, KIMP7, KIMP17; reports/TIMPSS05.md, TIMPSS08.md, TIMPSS09b.md
+- autobuild/steps/_common.md; autobuild/SPEC.md, the lines Q40.143, KIMP7, KIMP17; reports/TIMPSS05.md, TIMPSS08.md, TIMPSS08.review.md ("Open", "S10b"), TIMPSS09b.md
 - packages/server/test/intake/{whole-path.test.ts,support.ts,mark-support.ts}; packages/intake-files/test/fixtures
 
 ## Owns
@@ -25,6 +25,9 @@ One test goes the way a person goes, only through the API and the real jobs: fil
 - **The person's choice**: a second, smaller load with `setsOff: ['workflows', 'webhooks']`: exactly one run and one delivery for each record. The option is changed back after the start; the run keeps its copy.
 - **Both modes**: the second load brings new rows and changed ones of the same table; the test reads from `tenant.imports` that the new went as `create`, the changed as `upsert`.
 - **The notice of an end the job does not see** (S08b's review): a load the sweep ends as `stalled`, or one found ended by a restore, sends `loadNotice` too, once, in the commit that ends the run. S08b's files had no place for it. The change goes into `jobs/intake-sweep.ts` (and only what it needs), on a line `Outside Owns:`, with a test in `load-path.test.ts` or beside the sweep's tests, for each of the two ends. If a restore ends the run by itself with no job of ours, say so and leave it.
+- **Two open points of S08's review, repaired here** (each on a line `Outside Owns:`, with its test beside the tests of the file):
+  - SPEC, "No hash, no lost default": in `intake/rows.ts`, for the preview and the hand-over alike. Test: a load written, ended as `stalled` and as `no_access`, then the same file again by preview and load: the default stays, nothing is in `clears`, the row is `unchanged` the time after. A cell emptied in the file while the link has a hash still clears.
+  - A load whose import waits while `records.csv` is off: nothing wakes it and the project stays blocked for up to 7 days. The sweep ends it as `imports_off`, through `finishLoad` like every other end, with its rows settled. If it cannot be done safely in `intake-sweep.ts`, say why and leave it.
 - What S11 needs to go the same way (the workbook, the people, the fingerprint of the workspace) stands in `path-support.ts`; S11 imports it and changes nothing there.
 
 ## Done when
