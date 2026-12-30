@@ -817,6 +817,21 @@ describe('the catalog', () => {
     expect(Object.keys(texts.reason ?? {}).sort()).toEqual([...REASONS].sort());
   });
 
+  it('says the true limit for the lines of an invoice and for those the tax provider takes', () => {
+    const limit = (file: string, name: string): string | undefined => {
+      const [found] = allOf(
+        source(join(SERVER, file)),
+        new RegExp(`const ${name} = ([\\d_]+);`, 'g'),
+      );
+      return found && Number(found.replaceAll('_', '')).toLocaleString('en');
+    };
+    const every = limit('invoicing/compute.ts', 'MAX_LINES');
+    const provider = limit('adapters/tax-provider.ts', 'TAX_MAX_LINES');
+    expect([every, provider]).toEqual(['1,000', '100']);
+    expect(texts.issue?.too_many_lines).toContain(`at most ${every} lines`);
+    expect(texts.issue?.too_many_taxed_lines).toContain(`at most ${provider} lines`);
+  });
+
   // What only the job's file uses, or nobody yet, answers nobody. The step that lets a calculation
   // or a posting use it finds its codes above, without a text; so did the rules of a credit note.
   it('leaves out only what no procedure uses', () => {

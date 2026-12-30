@@ -202,7 +202,9 @@ export function planUsTax({ pack, registrations, buyer, lines }: UsTaxPlanInput)
     });
   }
 
-  if (providerLines > TAX_MAX_LINES) documentIssue('lines', 'too_many_lines');
+  // The provider's limit, for the lines it is asked about: a code of its own, since
+  // `too_many_lines` is the limit of every invoice (`MAX_LINES`, compute.ts).
+  if (providerLines > TAX_MAX_LINES) documentIssue('lines', 'too_many_taxed_lines');
   if (providerLines > 0) {
     const values: Record<string, string> = {
       buyer_region: region ?? '',

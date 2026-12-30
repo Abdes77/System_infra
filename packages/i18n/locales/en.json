@@ -6462,6 +6462,7 @@
       "too_many_lines": "An invoice can have at most 1,000 lines. Split it into several invoices.",
       "too_many_person": "You have asked the tax service as often as one person may today. Try again tomorrow.",
       "too_many_tax_rows": "The tax of this invoice has more than 1,000 parts. Split it into several invoices.",
+      "too_many_taxed_lines": "The tax service can work out the tax for at most 100 lines of one invoice. Split it into several invoices.",
       "too_precise": "This number has too many decimals. Enter fewer.",
       "total_negative": "The total of an invoice cannot be below zero. Use a credit note to give money back.",
       "unknown_currency": "This currency is not known. Choose another one.",

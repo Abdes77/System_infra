@@ -391,7 +391,7 @@ describe('what stands against the question', () => {
       Array.from({ length: n }, (_, i) => ({ ...line, id: newId(), position: i, ...over }));
     const of = (lines: InvoiceLine[], more: Partial<InvoiceInput> = {}) =>
       askAt(us.admin, { ...input, ...more, lines });
-    expect(await of(many(101))).toEqual(issue('lines', 'too_many_lines'));
+    expect(await of(many(101))).toEqual(issue('lines', 'too_many_taxed_lines'));
     expect(await of(many(1_001))).toEqual(issue('lines', 'too_many_lines'));
     const large = many(2, { unitPrice: Number.MAX_SAFE_INTEGER });
     expect(await of(large)).toEqual(issue('total', 'out_of_range'));

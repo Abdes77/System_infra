@@ -1058,16 +1058,27 @@ describe('a US company from its setup to a credit note', () => {
     ).toEqual([(sales.waited as Draft).id]);
 
     // The address that cannot be placed and the other total: asked, and nothing was posted. Not the
-    // postings that posted, waited or were tried again, nor the refusals that asked nobody.
+    // postings that posted, waited or were tried again, nor the refusals that asked nobody. A question
+    // takes a place in the one counter and gets it back in the other: what is left counts.
     const counters = await withConn(
       'admin',
       'platform',
       async (c) =>
-        (await c.query(`select identifier, value from auth.verification where identifier like $1`, [
-          `%tax-unposted-of:${ws.tenantId}:%`,
-        ])) as { identifier: string; value: string }[],
+        (await c.query(
+          `select identifier, value from auth.verification
+            where identifier like $1 or identifier like $2`,
+          [`%tax-post-asked-of:${ws.tenantId}:%`, `%tax-post-given-back-of:${ws.tenantId}:%`],
+        )) as { identifier: string; value: string }[],
     );
-    expect(counters.every((c) => c.identifier.includes(`:${people.finance.userId}:`))).toBe(true);
-    expect(counters.reduce((sum, { value }) => sum + Number(value), 0)).toBe(2);
+    const left: Record<string, number> = {};
+    for (const { identifier, value } of counters) {
+      const [, counter, userId] =
+        /tax-post-(asked|given-back)-of:[^:]+:([^:]+):/.exec(identifier) ?? [];
+      const name = nameOf(userId ?? identifier);
+      left[name] = (left[name] ?? 0) + (counter === 'asked' ? 1 : -1) * Number(value);
+    }
+    expect(Object.entries(left).filter(([, questions]) => questions !== 0)).toEqual([
+      ['finance', 2],
+    ]);
   }, 60_000);
 });

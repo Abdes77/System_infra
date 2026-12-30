@@ -164,11 +164,11 @@ describe('table rows', () => {
     }
   });
 
-  it('lines too_many_lines counts provider lines only', () => {
+  it('lines too_many_taxed_lines counts provider lines only', () => {
     const many = (n: number) => Array.from({ length: n }, (_, i) => line({ id: `l${i}` }));
     expect(okPlan({ lines: many(TAX_MAX_LINES) }).provider).toHaveLength(TAX_MAX_LINES);
     expect(issuesOf({ lines: many(TAX_MAX_LINES + 1) })).toEqual([
-      issue('lines', 'too_many_lines'),
+      issue('lines', 'too_many_taxed_lines'),
     ]);
     const abroad = buyer({ country: 'CA' });
     expect(okPlan({ buyer: abroad, lines: many(TAX_MAX_LINES + 1) }).none).toHaveLength(101);
