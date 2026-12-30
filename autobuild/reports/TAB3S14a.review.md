@@ -2,7 +2,7 @@
 
 Model: opus
 
-Verify: runs
+Verify: exit 0 in 5103 s
 
 **Verdict: stands, with three repairs of mine.** Two were in the product (medium), one in the judge of KTB 7 (low). No finding is open at high. I did not see the work. I read design 5.6, 5.7 and 7.6, the product code under "the code to attack" as it is now, then the judge, the child of the harness and the points "To judge". Of the diff in my prompt I read `git show 6d157e53be`; the rest is `main`.
 
