@@ -30,8 +30,11 @@ import { type AdminDeps, createAdminApp } from '../../src/app.ts';
 import { hourOf, partsCursor } from '../../src/lifecycle/parts-tick.ts';
 import { ADMIN_TEST_HOST } from '../../src/testing.ts';
 
-// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts), because the
+// cron route registers the staff jobs, and with them a replay hook of the restore that stays.
+vi.hoisted(() => vi.resetModules());
 afterAll(() => {
+  vi.resetModules();
   vi.unstubAllEnvs();
   resetJobs();
   // the cron route hands the runner a reporter (registerStaffJobs), which resetJobs leaves
