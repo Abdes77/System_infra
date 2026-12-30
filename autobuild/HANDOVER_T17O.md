@@ -43,3 +43,17 @@ A GitHub run may stand in for a local one on ONE draft pull request "Final build
 
 **The prepared line of T17OS04** (branch `t17o-prepared` in the bundle, f531dcdd83) is reviewed and approved by reading (`autobuild/reviews-pending/T17Omerge9.review.md`, notes 1, 3 to 7 still to do; note 2: `sales` reads `product.purchase_price`, by design, to be named to the owner in the closing message). Its tests have not run yet; the list is in `T17Omerge9.md`.
 **First run of the building line's tests, 17:25 to 17:33 UTC:** records and guards 457, server-admin 10, permission contract 831 green; purchasing 442 of 469; matrix 443 of 448; isolation, assistant, runtime, api-contract 1,897 of 1,898. The 33 reds are with the builder; the outcome stands in `autobuild/reports/T17Ohidden.md`.
+
+## Rest from 30 December 18:10 UTC until Tuesday 5 January 21:00 UTC (order of the chain session, weekly usage)
+
+Nothing of this track runs. Until then a check-in is answered with one line.
+
+**Done:** T17OS01, 02a, 06a, 02, 03, 06b closed (6 of 24 of the old plan, which becomes 16 steps). The closing line is 20d45393b in the clone `/home/user/t17o-gate`, tool PAUSED before T17OS04. If the container is gone: `autobuild/saved-t17o/README.txt`.
+**Proved by a run:** T17OS02 whole run 5259 s; T17OS03 with 06b whole run 5957 s, 172,626 tests; T17OS04's prepared line (f531dcdd83): 5,599 tests of its list green (config, records and db documents, server purchasing, invoicing, assistant, template, upgrades, api-contract), NOT yet the whole run. Building line (a294cecc59): all purchasing tests, the matrix, isolation, assistant, runtime, server-admin green after 33 repaired reds; K1 0 leaks (4,915 cases, 164 of 164 tables, 370 of 370 procedures), K2 26,397 of 26,397. K1 and K2 on this line are for our eyes only, `kpi.json` was put back.
+**Next, in this order:**
+1. `git fetch origin`; is T15I in main? If yes, the prepared line is made anew on that main (ONE merge); if no, on T15I's newest reviewed state. Order 1199: main only between two steps until the repaired `ab.mjs` is named by the chain session.
+2. In the clone, tool still paused: that merge, then `plan.json`, `PLAN_REVIEW.md`, the T17O briefs and `t17o-checks.mjs` of the building line, `replan`, commit; reports and reviews of T17OS03, 04, 06b into `autobuild/reports/`; `node autobuild/ab.mjs resume`, `node autobuild/ab.mjs next`; then T17OS04's own commits.
+3. `bash <scratchpad>/fresh.sh /home/user/t17o-gate`, `node autobuild/steps/t17o-checks.mjs verify T17OS04`, whole run (about 100 minutes), gate twice with `pause` before the second.
+4. The same for 07a, 08, 10, 11, 14, 17. T17O-F7 (posting 1,000 lines, 4,008 statements for events) needs its decision before T17OS17 is gated.
+5. The review of `T17Ohidden` is owed once more (`autobuild/FABLE_OWED.md`). Contract permissions.md 6.2 conflicts with T15I's.
+6. Before "ready": remove `autobuild/saved-t17o`.
