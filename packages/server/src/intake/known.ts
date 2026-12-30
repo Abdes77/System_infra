@@ -14,6 +14,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { JsonObject, TenantDb, TenantReadTx } from '@erp/db';
 import { applyPlan, type IntakePlan, type IntakeValue, type PlanObject } from '@erp/intake';
 import type { JobContext } from '@erp/jobs';
+import { createAttributeCache, createRoleCache } from '@erp/permissions/server';
 import { createRecordStore } from '@erp/records';
 import { type Recipient, recipientAccess } from '../notifications/recipient.ts';
 import {
@@ -128,7 +129,12 @@ export async function knownOf(
 ): Promise<KnownOf> {
   const { db, tenantId, idempotencyKey } = ctx;
   const owner = await projectOwner(db, run.projectId);
-  const person = await recipientAccess(db, tenantId, owner, idempotencyKey);
+  // Past the shared caches, as the batch was prepared: with the rights of 30 seconds ago the hash
+  // could hold a value the hand-over had to drop.
+  const person = await recipientAccess(db, tenantId, owner, idempotencyKey, null, {
+    roles: createRoleCache(),
+    attributes: createAttributeCache(),
+  });
   return async (staged, tx) => {
     const known = new Map<string, Known>();
     const began = await asItBegan(tx, run);

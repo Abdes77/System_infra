@@ -91,7 +91,7 @@ const FIELD_IDS = Object.fromEntries(
     Object.fromEntries(Object.keys(fields).map((key) => [key, newId()])),
   ]),
 ) as Record<string, Record<string, string>>;
-const ROLE = newId();
+const [ROLE, NO_TEL] = [newId(), newId()];
 const yes = { allow: true };
 const rule = { read: yes, create: yes, update: yes, delete: yes, fields: {} };
 const en = (name: string) => ({ en: name });
@@ -111,6 +111,16 @@ const doc = {
     {
       ...{ id: ROLE, kind: 'role', key: 'x_all', rev: 1 },
       body: { name: en('all'), grants: {}, rules: { [FIRM]: rule, [THING]: rule } },
+    },
+    {
+      ...{ id: NO_TEL, kind: 'role', key: 'x_no_tel', rev: 1 },
+      body: {
+        name: en('no tel'),
+        grants: {},
+        rules: {
+          [THING]: { ...rule, fields: { [FIELD_IDS[THING]?.x_tel as string]: 'readonly' } },
+        },
+      },
     },
   ],
 } as unknown as ConfigDoc;
@@ -1038,6 +1048,30 @@ describe('the hash of a link', () => {
   it('is null for a run without a mark, and one with a mark that is none', async () => {
     expect(await hashesAfter(async () => {}, {})).toEqual([null, null]);
     expect(await hashesAfter(async () => {}, { [LOAD_MARK]: 'x' })).toEqual([null, null]);
+  });
+
+  it('is made with the rights of this moment, as the batch is, not with those a cache still has', async () => {
+    const load = await loaded(ROWS, THINGS, SE);
+    await write();
+    const { projectId } = load;
+    const { plan, options } = await planOf(projectId);
+    // The shared caches know the role that may write every field now.
+    const before = await rowContext({
+      ...{ db: ws.db, projectId, plan, options },
+      access: await accessOf(ME),
+    });
+    const rows = [{ rowNo: 1, sourceKey: 'i:1', cells: ROWS[0] as Cells }];
+    await loadRows(before, THINGS, rows);
+    const withTel = hashOfRow(before, THINGS, rows[0] as IntakeRow);
+    await setUserRoles(ws.db, actor, idOfUser(ME), [NO_TEL]);
+    try {
+      expect(await settleBatch(load, load.importId)).toMatchObject({ written: 2 });
+    } finally {
+      await setUserRoles(ws.db, actor, idOfUser(ME), [ROLE]);
+    }
+    const [hash] = await hashesOf(load);
+    expect(hash).toEqual(expect.any(String));
+    expect(hash).not.toBe(withTel);
   });
 
   it('the mark holds the options that change a cell and the newest collect, and survives the cursor', async () => {
