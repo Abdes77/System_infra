@@ -609,7 +609,9 @@ describe('hostile screens', () => {
     const withNumber = JSON.stringify({
       json: { screen: stored(under(deals(filterOf(compare('lt', PROBABILITY, 7654))))) },
     });
-    const endless = await cutOf(ws.members.admin, withNumber.replace('7654', '1e400'));
+    // With its colon: one of the random ids before it may hold the same four digits.
+    expect(withNumber.split(':7654')).toHaveLength(2);
+    const endless = await cutOf(ws.members.admin, withNumber.replace(':7654', ':1e400'));
     expect(plain(endless)).toEqual({ blocks: [], removed: 1, title: 'x' });
     const proto = withNumber.replace('"measure":', '"__proto__":{"a":"zebrafish"},"measure":');
     expect(holdsMark(await cutOf(ws.members.admin, proto))).toBe(false);
