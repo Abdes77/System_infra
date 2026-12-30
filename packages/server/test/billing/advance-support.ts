@@ -1,4 +1,5 @@
-// Helpers of the billing sweep tests (`advance-notices.test.ts`, `advance-notices.slow.test.ts`).
+// Helpers of the billing sweep tests (`advance-notices.test.ts`, `advance-notices.slow.test.ts`,
+// `ended-debt.test.ts`).
 // `billing_advance` and `billing_notices_claim(_region)` act on tenants of the whole shared test
 // database while other files run, so the sweep is given a narrowed platform (docs/HOWTO.md "Write a test
 // that runs beside the whole suite"):
@@ -9,6 +10,8 @@
 //     again (`holdOthers`). The rows are let go right after;
 //   * `billing_notices_claim` and `billing_notices_claim_region` answer only the file's tenants'
 //     claims (a claim of another tenant is made in the database, as it would be by any sweep, but neither mailed nor asserted).
+// What stays shared is the sweep itself: a claim takes the notice from its own file as well, and a run
+// moves the cursor of every file. So a file that sweeps holds `holdSweep` while it does.
 // The sweep's clock only spaces the runs (the cursor `billing.advance`); it starts after the
 // cursor's value, so a run of the file shortly after another is not taken for a repeat.
 import { join } from 'node:path';
@@ -40,6 +43,41 @@ export const FULL_BUDGET: Budget = { remainingMs: () => 20_000, expired: () => f
 
 export const platformSql = (text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query(text, params));
+
+/** The key of the session advisory lock (`pg_advisory_lock`, int8). */
+const SWEEP_LOCK_KEY = '6440000001';
+
+/**
+ * Waits until no other file sweeps, on a connection of its own; answers the release. A process that
+ * dies loses its connection, and with it the lock. Taken as late and let go as early as the file
+ * can: the others wait in their hook meanwhile.
+ *
+ *     let release: (() => Promise<void>) | undefined;
+ *     beforeAll(async () => {
+ *       release = await holdSweep();
+ *     }, 120_000);
+ *     afterAll(() => release?.());
+ */
+export async function holdSweep(): Promise<() => Promise<void>> {
+  let finish!: () => void;
+  const finished = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  let ended!: Promise<void>;
+  await new Promise<void>((ready, failed) => {
+    ended = withConn('migrator', 'platform', async (c) => {
+      await c.query('select pg_advisory_lock($1::int8)', [SWEEP_LOCK_KEY]);
+      ready();
+      await finished;
+      await c.query('select pg_advisory_unlock($1::int8)', [SWEEP_LOCK_KEY]);
+    });
+    ended.catch(failed);
+  });
+  return () => {
+    finish();
+    return ended;
+  };
+}
 
 /** How long the hold looks for a moment in which no other file writes one of its tenants. */
 const HOLD_WAIT_MS = 15_000;
