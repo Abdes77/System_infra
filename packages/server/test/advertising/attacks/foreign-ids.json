@@ -295,6 +295,118 @@
       ],
       "why": "Payloads come from a queue that the database keeps for all tenants.",
       "step": "TADSS28"
+    },
+    {
+      "id": "A2-26",
+      "title": "The lead file of another tenant",
+      "given": "Each with a managed and with a connected TikTok account a4 of T1. Its form f1 is a lead form of a4, and the keeper of the tasks (`LeadTaskPort`) holds task k1 for a4 and f1. T2 has a TikTok account b4 with the form g1 and the task k2.",
+      "attempt": "T1 fetches the file of k2: with its own form f1, with T2's form g1, and with the account b4.",
+      "expect": [
+        "no source for k2 or for g1",
+        "the door refuses the finished request, also with an empty list of ids"
+      ],
+      "why": "TikTok gives the file to whoever may read the account and names a task: the names, addresses and telephone numbers of another firm's customers.",
+      "step": "TADSS10d"
+    },
+    {
+      "id": "A2-27",
+      "title": "The lead file of another account of the same tenant",
+      "given": "Each with a managed and with a connected TikTok account a4 of T1. Its form f1 is a lead form of a4, and the keeper of the tasks (`LeadTaskPort`) holds task k1 for a4 and f1. T1 has a second TikTok account a5 with the form f5 and the task k5.",
+      "attempt": "A request of a4 names f1 and k5; a request of a5 names f5 and k1.",
+      "expect": ["neither task has a source", "each has one in its own account with its own form"],
+      "why": "The leads would be written to the campaigns and the budget of the wrong account.",
+      "step": "TADSS10d"
+    },
+    {
+      "id": "A2-28",
+      "title": "The lead file of another form of the same account",
+      "given": "Each with a managed and with a connected TikTok account a4 of T1. Its form f1 is a lead form of a4, and the keeper of the tasks (`LeadTaskPort`) holds task k1 for a4 and f1. a4 has a second form f2 with the task k3.",
+      "attempt": "A request names f2 and k1; one names f1, f2 and k1; one names k1 alone.",
+      "expect": ["none of the three has a source for k1", "the request with f1 and k1 has one"],
+      "why": "The leads would be read as answers to the questions of another form, and with two forms nobody can say whose they are.",
+      "step": "TADSS10d"
+    },
+    {
+      "id": "A2-29",
+      "title": "A lead task nobody made",
+      "given": "Each with a managed and with a connected TikTok account a4 of T1. Its form f1 is a lead form of a4, and the keeper of the tasks (`LeadTaskPort`) holds task k1 for a4 and f1.",
+      "attempt": "A request names f1 and a task that the keeper never held; another one names k1 after the keeper has forgotten it.",
+      "expect": ["no source for either", "the yes of the request before is not used again"],
+      "why": "A number that was guessed, or taken from a job's payload, is not ours because it looks like a task.",
+      "step": "TADSS10d"
+    },
+    {
+      "id": "A2-30",
+      "title": "A lead task that stood in the answer to another call",
+      "given": "Each with a managed and with a connected TikTok account a4 of T1. Its form f1 is a lead form of a4, and the keeper of the tasks (`LeadTaskPort`) holds task k1 for a4 and f1.",
+      "attempt": "The same change got a task from another call and hands it in as `recorded`, as a task and as every other kind.",
+      "expect": ["no source for the task"],
+      "why": "Whatever an answer names would vouch for itself; only the keeper knows which request made a task.",
+      "step": "TADSS10d"
+    },
+    {
+      "id": "A2-31",
+      "title": "A lead task while nobody keeps the tasks",
+      "given": "A managed and a connected TikTok account of T1, each with the form f1. No port is registered, then one that throws, and one that answers `1`, `'true'` or nothing.",
+      "attempt": "A request names f1 and a task.",
+      "expect": [
+        "no source for the task",
+        "the form alone still has one, so that a task can be made"
+      ],
+      "why": "Until the keeper is built the answer has to be no, not an error that somebody takes for a yes.",
+      "step": "TADSS10d"
+    },
+    {
+      "id": "A2-32",
+      "title": "An id of the tenant's own, used as something else",
+      "given": "The same text is stored at one account of T1 as every kind but one.",
+      "attempt": "A request names it as the kind that is missing, for each of the kinds in turn, also when an answer gave it as every other kind.",
+      "expect": ["no source", "as each of the other kinds it has one"],
+      "why": "With ids that are all its own a request would still act on the wrong one of them.",
+      "step": "TADSS10d"
+    },
+    {
+      "id": "A2-33",
+      "title": "A tie with its two ids swapped, at every platform",
+      "given": "At each of the five platforms an account of T1 with the ad group g and the result target r.",
+      "attempt": "`tieConversion` with r as the ad group and g as the result target: once with `objectIds` that say the same, once with the right ones.",
+      "expect": [
+        "with the same mistake in `objectIds` no source is found",
+        "with the right `objectIds` the input is refused",
+        "the door alone would let LinkedIn's request pass"
+      ],
+      "why": "The door compares texts: both are the account's, so it cannot see that they changed places.",
+      "step": "TADSS10d"
+    },
+    {
+      "id": "A2-34",
+      "title": "A picture and an ad swapped, at every platform",
+      "given": "At each of the five platforms an account of T1 with a picture p and an ad d.",
+      "attempt": "An ad is made with d as its picture, and p is switched on as an ad: once with `objectIds` that say the same, once with the right ones.",
+      "expect": [
+        "with the same mistake in `objectIds` no source is found",
+        "with the right `objectIds` the input is refused"
+      ],
+      "why": "An id of a picture that is also the number of an ad would start or show the wrong thing.",
+      "step": "TADSS10d"
+    },
+    {
+      "id": "A2-35",
+      "title": "A call to action of another tenant or account",
+      "given": "`ads_assets` cannot hold one before TADT2's 4198. Then T2 has one, and so has another account of T1.",
+      "attempt": "A request of a4 names either; and one that no row has.",
+      "expect": ["no source for any of the three", "one of a4 itself has one"],
+      "why": "The button of an ad leads where its maker said, which can be another firm's page.",
+      "step": "TADSS10d"
+    },
+    {
+      "id": "A2-36",
+      "title": "An id that nobody looks at",
+      "given": "An extra of a binding whose input holds `id`, `ids` or `fooId` three levels down, and an operation without a line.",
+      "attempt": "The input is compared with the step's `objectIds`.",
+      "expect": ["it throws at once, naming the member and never the value", "nothing is sent"],
+      "why": "A new member would otherwise carry an id past the comparison without a word.",
+      "step": "TADSS10d"
     }
   ]
 }

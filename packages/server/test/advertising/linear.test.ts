@@ -402,7 +402,11 @@ describe('no statement reads a table once per row', () => {
         const cancelled = await cancelOpen(tx, { exceptSafety: true, by: 'staff', accountId: a });
         expect(cancelled).toHaveLength(ROWS);
       });
-      const ids = Array.from({ length: 100 }, (_, n) => `${n % 2 ? 'c' : 'p'}${n + 1}`);
+      const ids = Array.from({ length: 100 }, (_, n) =>
+        n % 2
+          ? ({ kind: 'campaign', id: `c${n + 1}` } as const)
+          : ({ kind: 'image', id: `p${n + 1}` } as const),
+      );
       const sources = await sourcesOf(reading(db), { accountId: a, ids, recorded: [] });
       expect(sources.ok).toBe(true);
     });

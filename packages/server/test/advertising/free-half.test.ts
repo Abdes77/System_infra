@@ -286,8 +286,9 @@ describe('two tenants at once', () => {
     expect(await accountSpent(one.db, accountId, NOW)).toBeNull();
     const input = { from: FROM, to: TODAY, level: 'campaign', now: NOW } as const;
     expect(await figuresOf(one.db, { ...input, accountIds: [accountId] })).toEqual([]);
-    const asked = { accountId, ids: ['c1'], recorded: ['c1'] };
-    expect(await sourcesOf(one.db, asked)).toEqual({ ok: false, id: 'c1' });
+    const campaign = { kind: 'campaign', id: 'c1' } as const;
+    const asked = { accountId, ids: [campaign], recorded: [campaign] };
+    expect(await sourcesOf(one.db, asked)).toEqual({ ok: false, id: campaign });
     const found = await sourcesOf(other.db, asked);
     if (!found.ok) throw new Error('the own account is not known');
     expect(await makeOwned(found.names)(other.db, accountId, ['c1'])).toBe(true);

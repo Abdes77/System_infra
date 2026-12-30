@@ -24,6 +24,8 @@ const MUST_TRY: Readonly<Record<string, readonly string[]>> = {
   'a file': ['A2-8', 'A2-14'],
   'a place': ['A2-7'],
   'a lead form': ['A2-9'],
+  'the task of a lead file': ['A2-26', 'A2-27', 'A2-28', 'A2-29', 'A2-30', 'A2-31'],
+  'an id used as something else': ['A2-32', 'A2-33', 'A2-34', 'A2-35', 'A2-36'],
   'a parent': ['A2-11'],
   'an objectId': ['A2-1', 'A2-2', 'A2-10'],
   undo: ['A2-16', 'A2-24'],

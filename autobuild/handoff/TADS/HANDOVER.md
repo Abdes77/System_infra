@@ -9,11 +9,15 @@ The copy was made from 44d8f0c1b8. Nothing is pushed to chain E's branch. What t
 **To go on, in this order:**
 1. `node autobuild/ab.mjs status`; a new session: `takeover --lean`, then `watchdog <id of its own check-in>`.
 2. TADSS07d is closed (reviewed 29 December; nothing owed for it).
-3. `main` was merged on 29 December 2026 (4117a99956, a merge commit of its own; report `autobuild/reports/TADS-merge-main-2.md`). It needs its independent review
-   (`TADS-merge-main-2.review.md`) and after it ONE full `pnpm verify`, before TADSS10d is built. 10d was issued before the merge: its review
-   reads `git show <the step's commit>`, not `base..built`, which holds all of `main`.
-4. At the review gate of 10d: `pause "plan edits"` first, then the briefs of the table "Briefs that no longer match main" in that report are corrected, committed, `replan`, `resume`.
-5. Then 04b, 05d, 15b, 02b, 13, 12b, then 07c, 08a, 08c, 08b, 09a, 09c. None of them needs the cap rule. 12b settles the three open points of `TADSS07d.review.md`
+3. `main` was merged on 29 December 2026 (4117a99956) and independently reviewed: accepted (`TADS-merge-main-2.review.md`). The full verify on f6dea2bb6 is RED, at least on
+   `packages/server-admin/test/restore/imports.test.ts`, a known red of `main` (repair: pull request 292; so is `packages/server/test/sites/door/review-order41.test.ts`).
+   A red run counts as no proof: take `main` with that repair before the next full run. 10d was issued before the merge: its review reads
+   `git show <the step's commit>`, not `base..built`, which holds all of `main`.
+4. The replan is ready and NOT applied: `autobuild/reports/replan-2026-12-29/README.md` says when and how, and what the builder of 10d has to know. It adds 07e and 07f
+   (the door lets the read-back of a pause and the spending figures of an own account out without the feature keys; ruling of the chain session, one required review over both).
+   New rules of the chain session (30 December): GitHub's run on one DRAFT pull request of the track counts as a step's full run when every job is green on its head;
+   while a run goes, begin the next step that does not depend on it; run touched tests in all node projects, not `--project node` alone.
+5. Then 07e, 07f, 04b, 05d, 15b, 02b, 13, 12b, then 07c, 08a, 08c, 08b, 09a, 09c. None of them needs the cap rule. 12b settles the three open points of `TADSS07d.review.md`
    (the month's tax, renewals above `maxTotalMinor`, the reason of a null tax).
 6. **The cap rule is read anew by track TADF2 of chain A** (board order 1011, since 29 December 21:30 UTC): no reading of our own. Its report comes on `claude/final-build-tadf2-a`: fetch and
    look before each step that needs the rule, take it into contract section 12 by a reviewed replan, only then 13b, 15c, 20b and what depends on them. The tool does not know this:
