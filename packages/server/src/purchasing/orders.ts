@@ -457,7 +457,7 @@ export async function command<T>(
 
 // ---------- what the caller is told ----------
 
-const NO_NUMBER = 'no_number_at_posting';
+export const NO_NUMBER = 'no_number_at_posting';
 
 /** The columns a placing reads, by type: a refusal may rest on any of them. */
 const READ = {
@@ -480,22 +480,29 @@ const COLUMN: Readonly<Record<string, string>> = {
   product: 'product_id',
 };
 
+/**
+ * The refusals that say nothing of a value and still tell the state, for only an order in one state
+ * gets as far: a line that is none of a placed one, a total that is hidden and a missing numbering of
+ * a draft. In another state `not_draft` or `not_placed` stands in their place.
+ */
+const tellsState = ({ path, code }: Issue): boolean =>
+  ['not_draft', 'not_placed', 'unknown_line', NO_NUMBER].includes(code) || path === 'expectedTotal';
+
 /** The column an issue's path ends with. */
 export const columnAt = ({ path }: Issue): string => {
   const name = path.split('.').at(-1) ?? '';
   return COLUMN[name] ?? name;
 };
 
-/** What the caller sent and the configuration: no refusal of these rests on a document. */
-export const isBeside = ({ path, code }: Issue): boolean =>
-  path === 'commandId' || path === 'expectedTotal' || code === NO_NUMBER;
+/** Of the id of the command, which is judged before the document is: it rests on none. */
+export const isBeside = ({ path }: Issue): boolean => path === 'commandId';
 
 /** The columns a refusal rests on, by type; a type that is not named says nothing. */
 export type Rests = Partial<Record<DocumentKind, readonly string[]>>;
 
 /** What decides whether a member is told the reason of a refusal. */
 export interface Told {
-  /** What a refusal rests on; null when only on what the caller sent and on the configuration. */
+  /** What a refusal rests on; null when only on the id of the command. */
   restsOn: (issue: Issue) => Rests | null;
   /** Whether a row of one of `kinds` that the command on `id` reads is kept from the caller. */
   rowsHidden: (
@@ -523,8 +530,8 @@ const ORDER: Subject = {
   kind: 'order',
   restsOn: (issue) => {
     const { code } = issue;
-    if (isBeside(issue) || code === 'unknown_line') return null;
-    if (code === 'not_draft' || code === 'not_placed') return { order: ['status'] };
+    if (isBeside(issue)) return null;
+    if (tellsState(issue)) return { order: ['status'] };
     if (code === 'has_receipts') return { orderLine: ['order_id', 'received_quantity'] };
     if (code === 'has_invoices') {
       return { orderLine: ['order_id', 'received_quantity', 'invoiced_quantity'] };

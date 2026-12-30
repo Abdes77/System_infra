@@ -14,6 +14,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { lockPeriod } from '../../src/finance/periods.ts';
 import { cancelOrder, closeOrder } from '../../src/purchasing/orders.ts';
 import { testApp } from '../../src/testing.ts';
+import { errorOf, refusal } from '../invoicing/support.ts';
 import { objectOf } from '../procedures/support.ts';
 import {
   adminWithout,
@@ -25,6 +26,7 @@ import {
   fromOrder,
   invoiceBySystem,
   leftIn,
+  memberOf,
   ORDERED,
   type PurchasingWorkspace,
   paperOnly,
@@ -49,6 +51,7 @@ const ROLES = [
   'onlyPaper',
   'noQuantity',
   'noState',
+  'noSupplier',
 ] as const;
 type Own = (typeof ROLES)[number];
 type Who = 'admin' | 'viewer' | 'sales' | 'finance' | Own;
@@ -89,6 +92,7 @@ function rolesOf(types: PurchasingWorkspace['types']): Record<Own, RoleDef> {
     onlyPaper: paperOnly({ types } as PurchasingWorkspace),
     noQuantity: adminWithout(types, { receiptLine: ['quantity'] }),
     noState: adminWithout(types, { order: ['status'], receipt: ['status'] }),
+    noSupplier: adminWithout(types, { order: ['supplier'] }),
   };
 }
 beforeAll(async () => {
@@ -668,6 +672,16 @@ const POST: Row[] = [
   ],
   ...([1, 99] as const).map(
     (quantity): Row => [
+      `the supplier, which the caller may see on the receipt only (${quantity === 1 ? 'sound' : 'too much'})`,
+      async () => {
+        const { order, receipt } = await drafted([1], [quantity]);
+        const said = issue('order', 'hidden_field');
+        return { order, sent: await post(receipt), said, who: 'noSupplier' };
+      },
+    ],
+  ),
+  ...([1, 99] as const).map(
+    (quantity): Row => [
       `a line of the order the caller may not see (${quantity === 1 ? 'sound' : 'too much'})`,
       async () => {
         const { id, lines } = await to.order({}, [{}, { description: 'Secret' }]);
@@ -901,7 +915,7 @@ describe('a field the tenant defined otherwise', () => {
       data: Partial<RecordRow> & { code?: string; data?: unknown };
     };
     expect(await traces(own.ws.tenantId, id)).toEqual(before);
-    return { own, line, said: { status, code: data.code, data: data.data } };
+    return { own, line, receipt, said: { status, code: data.code, data: data.data } };
   };
 
   it('without its numbering is refused in words', async () => {
@@ -910,8 +924,15 @@ describe('a field the tenant defined otherwise', () => {
       'purchase_receipt',
       ({ autoNumber: _taken, ...body }) => body,
     );
-    const { own, said } = await postedIn(plain);
+    const { own, receipt, said } = await postedIn(plain);
     expect(said).toEqual(issue(fieldId(own.types.receipt, 'number'), 'no_number_at_posting'));
+    // Only a draft of an open order gets as far, so it is not said where a state is hidden.
+    for (const kind of ['receipt', 'order'] as const) {
+      const blind = await memberOf(own.ws, adminWithout(own.types, { [kind]: ['status'] }));
+      expect(refusal(await errorOf(() => postDraft(blind, receipt))), kind).toEqual([
+        { path: 'id', code: 'hidden_field' },
+      ]);
+    }
   }, 60_000);
 
   it('and that takes no such value is refused at the column of the line', async () => {
