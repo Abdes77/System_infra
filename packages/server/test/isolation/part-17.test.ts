@@ -432,7 +432,8 @@ describe('part 17: the procedures and the job with ids of another tenant', () =>
         () => ({}),
         ({ doc }) => ({ lineIds: doc.lines }),
         () => ({ lineIds: [newId()] }),
-        // The command B placed an order with is no command of A's.
+        // With the command B placed an order with: the row is asked for first, so this tells nothing
+        // of the log of commands. That it is A's own is case 4, `fromOrder`.
         () => ({ commandId: commandOfB }),
       ],
     },
@@ -651,23 +652,33 @@ describe('part 17: the procedures and the job with ids of another tenant', () =>
     await unchangedB(before);
   });
 
-  it("part 17 case 4: fromOrder in A with B's placed order is NOT_FOUND, and neither tenant gets a receipt", async () => {
+  it("part 17 case 4: fromOrder in A with B's placed order is NOT_FOUND, neither tenant gets a receipt, and B's command is none of A's", async () => {
+    // The command B made a receipt of this very order with.
+    const commandId = newId();
     const theirs = orders.placed?.id as string;
+    const ofB = { orderId: theirs, commandId };
+    const receiptOfB = (await answered<{ id: string }>(w.b, 'purchasing.receipts.fromOrder', ofB))
+      .id;
     const before = await fingerprint(w.b);
     const left = await leftIn(w.a.ids.tenantId);
-    // The one command, sent for B's order and then for A's own: the refusal did not take it.
-    const commandId = newId();
     const from = (orderId: string) =>
       as(w.a, 'purchasing.receipts.fromOrder', { orderId, commandId });
     expect(await from(theirs)).toMatchObject({ status: 404, data: { code: 'NOT_FOUND' } });
     expect(await storedReceipts(w.a.ids.tenantId, theirs)).toEqual([]);
     expect(await leftIn(w.a.ids.tenantId)).toEqual(left);
     await unchangedB(before);
+    // For A's own order the same id is a new command: a log that knew B's would answer B's receipt,
+    // or that the key was used for something else.
     const mine = await placed(w.a);
     const made = await from(mine.id);
     expect(made.status, JSON.stringify(made.data)).toBe(200);
     expect(leaksOf(made.data, w.b)).toEqual([]);
-    expect(await storedReceipts(w.a.ids.tenantId, mine.id)).toHaveLength(1);
+    const { id } = made.data as { id: string };
+    expect(id).not.toBe(receiptOfB);
+    const stored = await storedReceipts(w.a.ids.tenantId, mine.id);
+    expect(stored.map(({ header }) => header.id)).toEqual([id]);
+    // B sends it again and gets its own.
+    expect(await answered(w.b, 'purchasing.receipts.fromOrder', ofB)).toEqual({ id: receiptOfB });
     await unchangedB(before);
   });
 
@@ -734,20 +745,47 @@ describe('part 17: the procedures and the job with ids of another tenant', () =>
 
   // ---------- case 7 ----------
 
-  it('part 17 case 7: after five placings and five postings in A the first number of B is 000001 in both series', async () => {
-    // A company of the same code in each, that has no document yet, so the two series have one name.
-    const code = 'K1NO';
-    const [inA, inB] = [await company(w.a, code), await company(w.b, code)];
+  /** The counters of the numbers a tenant's documents of one company took, by field and scope. */
+  const countersOf = (t: Tenant, entity: string) =>
+    asTableOwner(
+      t.ids.tenantId,
+      `select field_id::text as field, scope, next_value::int as next
+         from tenant.record_counter_scopes
+        where tenant_id = $1::uuid and scope like '%' || $2 order by field_id, scope`,
+      [t.ids.tenantId, entity],
+    );
+
+  it('part 17 case 7: after five placings and five postings in A the first number of B is 000001 in both series, also for a company of the same id', async () => {
+    // A series is one field in one scope, and the scope names the company by its id. So B gets a
+    // company under the id of A's: the tenant is all that tells the two series apart.
+    const entity = await company(w.a, 'K1NO');
+    const [row] = await asTableOwner(
+      w.a.ids.tenantId,
+      'select to_jsonb(e) as row from tenant.legal_entities e where id = $1::uuid',
+      [entity],
+    );
+    const twin = {
+      ...(row?.row as Record<string, unknown>),
+      tenant_id: w.b.ids.tenantId,
+      name: `${w.b.sentinel} K1NO`,
+    };
+    await asTableOwner(
+      w.b.ids.tenantId,
+      `insert into tenant.legal_entities
+         select * from jsonb_populate_record(null::tenant.legal_entities, $1::jsonb)`,
+      [JSON.stringify(twin)],
+    );
     /** Places an order, receives it, and answers the two numbers. */
-    const numbers = async (t: Tenant, entity: string): Promise<[string, string]> => {
+    const numbers = async (t: Tenant): Promise<[string, string]> => {
       const order = await draft(t, 1, entity);
       const ofOrder = (await place(t, order.id)).values[field('order', 'number')];
       const { id } = await receipt(t, order);
       const ofReceipt = (await post(t, id)).values[field('receipt', 'number')];
       return [String(ofOrder), String(ofReceipt)];
     };
+    const beforeB = await fingerprint(w.b);
     const ofA: [string, string][] = [];
-    for (let n = 0; n < 5; n += 1) ofA.push(await numbers(w.a, inA));
+    for (let n = 0; n < 5; n += 1) ofA.push(await numbers(w.a));
     const [order, goods] = ofA[0] as [string, string];
     expect([order, goods]).toEqual([
       expect.stringMatching(/^PO-.+-000001$/),
@@ -755,11 +793,18 @@ describe('part 17: the procedures and the job with ids of another tenant', () =>
     ]);
     const nth = (first: string, n: number) => first.replace(/1$/, String(n));
     expect(ofA).toEqual([1, 2, 3, 4, 5].map((n) => [nth(order, n), nth(goods, n)]));
+    // A's ten commands moved no counter of B, nor anything else there.
+    await unchangedB(beforeB);
 
-    const before = await fingerprint(w.a);
-    expect(await numbers(w.b, inB)).toEqual([order, goods]);
+    const beforeA = await fingerprint(w.a);
+    expect(await numbers(w.b)).toEqual([order, goods]);
     // Nor did B's move those of A: the next one there is the sixth.
-    expect(changed(before, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
-    expect(await numbers(w.a, inA)).toEqual([nth(order, 6), nth(goods, 6)]);
+    expect(changed(beforeA, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
+    expect(await numbers(w.a)).toEqual([nth(order, 6), nth(goods, 6)]);
+    // The proof of the twin: both tenants count under the same fields and scopes.
+    const [inA, inB] = [await countersOf(w.a, entity), await countersOf(w.b, entity)];
+    const names = (rows: Record<string, unknown>[]) => rows.map((r) => [r.field, r.scope]);
+    expect(inA).toHaveLength(2);
+    expect(names(inB)).toEqual(names(inA));
   }, 30_000);
 });

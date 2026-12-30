@@ -59,12 +59,11 @@ import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, objectOf, type Workspace } from '../procedures/support.ts';
 import { unique } from '../request-path/support.ts';
 
-/** Runs `fn` as the owner of the tenant's tables, in one transaction of the tenant. */
-export async function asOwner<T>(
-  tenantId: string,
-  fn: (c: SqlRunner) => Promise<T>,
-  commit = false,
-): Promise<T> {
+/** The database of each tenant asked for so far. No test here moves a tenant to another one. */
+const databases = new Map<string, string>();
+async function databaseOf(tenantId: string): Promise<string> {
+  const known = databases.get(tenantId);
+  if (known !== undefined) return known;
   const [found] = await withConn('migrator', 'platform', (c) =>
     c.query<{ database_id: string }>(
       'select database_id from platform.tenants where id = $1::uuid',
@@ -72,7 +71,17 @@ export async function asOwner<T>(
     ),
   );
   if (found === undefined) throw new Error(`no tenant ${tenantId}`);
-  const id = found.database_id;
+  databases.set(tenantId, found.database_id);
+  return found.database_id;
+}
+
+/** Runs `fn` as the owner of the tenant's tables, in one transaction of the tenant. */
+export async function asOwner<T>(
+  tenantId: string,
+  fn: (c: SqlRunner) => Promise<T>,
+  commit = false,
+): Promise<T> {
+  const id = await databaseOf(tenantId);
   const target = id === 'main' ? 'tenant' : (`tenant:${id}` as const);
   return inTenant('migrator', target, tenantId, fn, commit);
 }
