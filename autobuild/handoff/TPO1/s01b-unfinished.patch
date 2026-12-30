@@ -1,0 +1,2134 @@
+diff --git a/packages/server/src/advertising/transport/connected.ts b/packages/server/src/advertising/transport/connected.ts
+index 4b094fdb07..cb3eeaeacd 100644
+--- a/packages/server/src/advertising/transport/connected.ts
++++ b/packages/server/src/advertising/transport/connected.ts
+@@ -174,6 +174,7 @@ export const connectionSource = (connection: Connection): sender.TokenSource =>
+     actor,
+     connectionId,
+     connector: ADS_PLATFORMS[platform].connector,
++    vendor: platform,
+     features: async () => (await runtime.get(db.tenantId))?.features ?? [],
+     aliveWithoutFeatures: reduces,
+     name: ADS_NAME,
+diff --git a/packages/server/src/advertising/transport/managed.ts b/packages/server/src/advertising/transport/managed.ts
+index 7c4b2b506d..f57195e0e8 100644
+--- a/packages/server/src/advertising/transport/managed.ts
++++ b/packages/server/src/advertising/transport/managed.ts
+@@ -7,6 +7,7 @@
+ // nowhere else. It is read last, when every check has passed, and only used while the row still names
+ // the manager account the request was checked for.
+ import { platformApi } from '@erp/db';
++import { sealOf } from '../../connectors/send/seal.ts';
+ import { asksForPageToken, checkAccount, named } from './accounts.ts';
+ import {
+   appSecretsOf,
+@@ -67,10 +68,17 @@ function managerSource(platform: BuiltAdsPlatform, id: string): TokenSource {
+   let endless = false;
+   const ask = async (not?: string): Promise<Token | NotSent> => {
+     const madeFrom = new Set<string>();
++    let isSealed = false;
+     const access = await managerAccess(platform, {
+       madeFrom,
++      // A renewal sends our app's secret: the seal holds it too.
++      mayAsk: async () => {
++        isSealed = (await sealOf(platform)) !== null;
++        return !isSealed;
++      },
+       ...(not === undefined ? {} : { not }),
+     });
++    if (isSealed) return notSent('platform_stopped', LATER_MS);
+     if (!access.ok) {
+       const { reason, retryAfterMs } = access;
+       if (reason === 'paced') return notSent('paced', retryAfterMs ?? LATER_MS);
+diff --git a/packages/server/src/advertising/transport/managers.ts b/packages/server/src/advertising/transport/managers.ts
+index 1cc1b1b3b0..a53394ab06 100644
+--- a/packages/server/src/advertising/transport/managers.ts
++++ b/packages/server/src/advertising/transport/managers.ts
+@@ -344,8 +344,12 @@ interface Purpose {
+   retryMs: number;
+   /** Gets every value the caller's token was made from. */
+   madeFrom?: Set<string> | undefined;
++  /** The caller's last word before the platform is asked for a token; left out: nobody is asked. */
++  mayAsk?: MayAsk | undefined;
+ }
+ 
++type MayAsk = () => Promise<boolean>;
++
+ const NOTHING = refusal('not_available');
+ 
+ /** The work that takes a credential all the way to `ready`. */
+@@ -354,9 +358,10 @@ const fully = (row: AdsManager): Need => (REFRESHABLE.has(row.platform) ? 'token
+ const waiting = (row: AdsManager) => row.inbox !== null || row.checkRequestedAt !== null;
+ 
+ /** For `managerAccess`: only what stands between the caller and a token. */
+-const accessPurpose = (ctx: ManagerContext, not?: string, madeFrom?: Set<string>): Purpose => ({
++const accessPurpose = (ctx: ManagerContext, { not, madeFrom, mayAsk }: AccessOptions): Purpose => ({
+   retryMs: MANAGER_ACCESS_RETRY_MS,
+   madeFrom,
++  mayAsk,
+   need(row) {
+     if (row === null) return refusal('no_manager');
+     const held = heldAccess(row, ctx.now(), not, madeFrom);
+@@ -402,6 +407,7 @@ interface Work {
+   /** The clock before the lease was asked for: the lease runs at least 60 seconds from here. */
+   since: number;
+   madeFrom: Set<string> | undefined;
++  mayAsk: MayAsk | undefined;
+ }
+ 
+ /** Writes under the lease; `answer` holds only when the row still had the lease. */
+@@ -505,6 +511,9 @@ async function renew(work: Work, credential: string): Promise<Outcome> {
+     type: 'refresh_token',
+     refreshToken: credential,
+   });
++  // The caller's no is not the platform's: no failure is noted, and the row stays as it is.
++  if (work.mayAsk !== undefined && (await work.mayAsk()) !== true)
++    return { answer: refusal('paced', BUSY_RETRY_MS), stored: false };
+   // Too slow to get here: another process could take the lease over while the platform answers.
+   if (ctx.now() - since > (MANAGER_LEASE_SECONDS - REFRESH_CALL_LEASE_SECONDS) * 1000) {
+     return { answer: refusal('paced', BUSY_RETRY_MS), stored: false };
+@@ -591,7 +600,7 @@ async function settle(
+   ctx: ManagerContext,
+   platform: BuiltAdsPlatform,
+   keys: ManagerKeys,
+-  { need, retryMs, madeFrom }: Purpose,
++  { need, retryMs, madeFrom, mayAsk }: Purpose,
+   read: AdsManager | null,
+ ): Promise<ManagerAccess | typeof BUSY> {
+   const before = need(read);
+@@ -616,7 +625,7 @@ async function settle(
+       const held = await holdUp(ctx, platform, retryMs);
+       if (held !== null) return held;
+     }
+-    const task: Work = { ctx, row, leaseId, since, madeFrom };
++    const task: Work = { ctx, row, leaseId, since, madeFrom, mayAsk };
+     const opened = await openCredential(row, keys);
+     let outcome: Outcome;
+     if (!opened.ok) outcome = await storeUnusable(task, opened.error);
+@@ -665,16 +674,24 @@ export async function tendManager(
+ 
+ // ---- what the transport uses ----
+ 
++interface AccessOptions extends ManagerOptions {
++  not?: string;
++  madeFrom?: Set<string>;
++  mayAsk?: MayAsk;
++}
++
+ /**
+  * The token for a request in the name of our manager. `opts.not` is a token the platform just
+  * refused (401): a newer one that was stored meanwhile is used, else one refresh is forced. A
+  * token without an end cannot be refreshed: then the answer is `sign_in_again` and the row stays.
+  * `opts.madeFrom` gets the refresh tokens behind the token, for the cleaning of an answer (Q41.416,
+- * line 9) and for nothing else.
++ * line 9) and for nothing else. `opts.mayAsk` is asked under the lease, right before the request to
++ * the token endpoint leaves: anything but `true` holds it back, one that throws ends the call, and the
++ * row stays as it is. The answer is `paced` then; whoever gave it knows why.
+  */
+ export async function managerAccess(
+   platform: AdsPlatform,
+-  opts: ManagerOptions & { not?: string; madeFrom?: Set<string> } = {},
++  opts: AccessOptions = {},
+ ): Promise<ManagerAccess> {
+   if (!isBuilt(platform)) return refusal('not_available');
+   const ctx = managerContext(opts);
+@@ -682,7 +699,7 @@ export async function managerAccess(
+   if (row === null) return refusal('no_manager');
+   const keys = await managerKeys(ctx);
+   if (keys === null) return refusal('not_available');
+-  const purpose = accessPurpose(ctx, opts.not, opts.madeFrom);
++  const purpose = accessPurpose(ctx, opts);
+   const answer = await settle(ctx, platform, keys, purpose, row);
+   return answer === BUSY ? waitForHolder(ctx, platform, purpose) : answer;
+ }
+diff --git a/packages/server/src/connectors/oauth/refresh.ts b/packages/server/src/connectors/oauth/refresh.ts
+index 9d73ba6413..40a86bacf6 100644
+--- a/packages/server/src/connectors/oauth/refresh.ts
++++ b/packages/server/src/connectors/oauth/refresh.ts
+@@ -50,6 +50,11 @@
+ // read under the lease: an update before the claim is seen there, and one after it ends the lease,
+ // so no token of an old client is stored beside a new one.
+ //
++// A caller may have the last word before the vendor is asked (`RefreshOptions.mayAsk`, the seal of
++// `connectors/send/`). Its no is not the vendor's: the lease is given back and nothing else is written,
++// no mark, no pause, no count and no note to staff. Only a connection marked `oauth_refresh_refused`
++// has spent its question: the claim of the lease has set the time of the next one.
++//
+ // Nothing here returns, throws or logs a token or the vendor's text: the answers are codes; the
+ // vendor's own code is kept only in the `integration_oauth` row (`markRefreshFailed`).
+ import { type Actor, platformApi, type TenantDb } from '@erp/db';
+@@ -113,6 +118,12 @@ export interface RefreshOptions {
+    * instead of sending the one it holds, which may have run out.
+    */
+   heldSince?: Date;
++  /**
++   * Asked under the lease, right before the request to the token endpoint leaves, and only then:
++   * anything but `true` holds it back, and the answer is `oauth_refresh_held`. One that throws ends
++   * the call; the lease is given back either way. Left out: nobody is asked.
++   */
++  mayAsk?(): Promise<boolean>;
+ }
+ 
+ export type RefreshResult =
+@@ -197,6 +208,11 @@ const refusal = (code: string, transient = false): RefreshResult => ({
+   transient,
+ });
+ 
++/** The caller of this refresh held it back (`RefreshOptions.mayAsk`). */
++const HELD: RefreshResult = { ok: false, code: 'oauth_refresh_held', transient: true };
++/** `mayAsk` may take so long of the time that is kept for reading and storing the answer. */
++const MAY_ASK_MOST_MS = 10_000;
++
+ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+ 
+ /** A token is held and runs out later than `within` seconds from now (or never). */
+@@ -534,6 +550,12 @@ export async function refreshConnection(
+     // 8. The vendor, through the gate, no transaction open; first the lease is made to outlive
+     //    the call and the store of its answer (`OAuthLeaseLostError` when it was lost: no call).
+     await ensureRefreshLease(db, actor, id, leaseId, REFRESH_CALL_LEASE_SECONDS);
++    if (options.mayAsk !== undefined) {
++      const since = performance.now();
++      if ((await options.mayAsk()) !== true) return HELD;
++      // The lease may no longer outlive the call: the next caller asks.
++      if (performance.now() - since > MAY_ASK_MOST_MS) return BUSY;
++    }
+     let res: EgressResponse;
+     try {
+       res = await egress().request({ ...request, secrets }, policy);
+diff --git a/packages/server/src/connectors/send/index.ts b/packages/server/src/connectors/send/index.ts
+index 553ffec211..be4a16f5de 100644
+--- a/packages/server/src/connectors/send/index.ts
++++ b/packages/server/src/connectors/send/index.ts
+@@ -5,12 +5,12 @@
+ // What the caller does itself, in this order: `mayLeave` with its own features and what is
+ // configured; `checkRequest` with its table of hosts and secrets, on a `copyOf` the request; whose
+ // account the request names; at Meta `asksForPageToken`, or for a list `isPlainMetaRead`. Then
+-// `sendThrough` or `sendAsPage`, with the hooks `beforeAttempt` and `afterAttempt` of a `Call`, never
+-// inside a database transaction.
++// `sendThrough` or `sendAsPage`, with the hooks `beforeAttempt` and `afterAttempt` of a `Call` and
++// `beforeRenewal` of a `Connection`, never inside a database transaction.
+ //
+ // Not here: `exchange`, whose answer still holds the values of its call, and what makes or reads
+-// those values. The pure parts (`request.ts`, `page-tokens.ts`, `secrets.ts`) may be imported by
+-// themselves, without what sends.
++// those values (`secrets.ts`): posting may not take them. The two pure parts `request.ts` and
++// `page-tokens.ts` may be imported by themselves, without what sends.
+ export {
+   LATER_MS,
+   type NotSent,
+@@ -28,7 +28,7 @@ export {
+   VENDOR_RATE,
+   type Vendor,
+ } from './pacing.ts';
+-export { isPageId, sendAsPage } from './page.ts';
++export { isPageId, type PageCall, sendAsPage } from './page.ts';
+ export { asksForPageToken, isPlainMetaRead } from './page-tokens.ts';
+ export {
+   type AddressParts,
+@@ -45,5 +45,5 @@ export {
+ } from './request.ts';
+ export { mayLeave, registerPlatformStop } from './seal.ts';
+ export type { SecretRules } from './secrets.ts';
+-export { type AttemptOutcome, type Call, sendThrough } from './send.ts';
++export { type AttemptOutcome, type AttemptPurpose, type Call, sendThrough } from './send.ts';
+ export { type Connection, connectionSource, type Token, type TokenSource } from './token.ts';
+diff --git a/packages/server/src/connectors/send/outcome.ts b/packages/server/src/connectors/send/outcome.ts
+index cc4f4e46a6..3e6d498f99 100644
+--- a/packages/server/src/connectors/send/outcome.ts
++++ b/packages/server/src/connectors/send/outcome.ts
+@@ -2,9 +2,9 @@
+ // name, the three answers, and the refusals every sender shares. The types are structural and this
+ // folder's own, so the contract of no caller is named here.
+ //
+-// Who may import this folder: `advertising/transport/`, `posts/transport.ts` and `posts/uploads.ts`
+-// (`test/connectors/send/importers.test.ts`). The sender checks no account, no host and no feature:
+-// its caller does. It knows neither of the two, and what it cannot know it gets as an argument.
++// Who may import this folder, and which parts of it: `test/connectors/send/importers.test.ts`. The
++// sender checks no account, no host and no feature: its caller does. It knows neither of the two, and
++// what it cannot know it gets as an argument.
+ import type { EgressPolicy } from '@erp/egress';
+ 
+ /** The members of the gate's `EgressRequest`, with the secrets by name only. */
+@@ -26,14 +26,21 @@ export interface SendResponse {
+   body: Uint8Array;
+ }
+ 
++/** The members of the gate's policy that no caller sets by `BodyPolicy`: the sender decides them. */
++export const POLICY_OF_SENDER = [
++  'hosts',
++  'ports',
++  'maxRedirects',
++  'timeoutMs',
++  'maxResponseBytes',
++] as const satisfies readonly (keyof EgressPolicy)[];
++
+ /**
+  * What a caller may ask of the gate for the body of a request: a larger one than its default. The
+- * sender never raises that by itself; only the callers that the test of the gate lists do.
++ * sender never raises that by itself; only the callers that the test of the gate lists do. The type
++ * stops a fresh literal only, so `send.ts` looks at the value too.
+  */
+-export type BodyPolicy = Omit<
+-  EgressPolicy,
+-  'hosts' | 'ports' | 'maxRedirects' | 'timeoutMs' | 'maxResponseBytes'
+->;
++export type BodyPolicy = Omit<EgressPolicy, (typeof POLICY_OF_SENDER)[number]>;
+ 
+ /** Why a request did not leave: a code of ours, never a text of a vendor. */
+ export interface Refusal {
+@@ -67,6 +74,28 @@ export const notSent = (reason: string, retryAfterMs: number | null = null): Not
+   retryAfterMs,
+ });
+ 
++/**
++ * What a hook of the caller has against the next step: null, or its refusal as it stands. One that
++ * throws, or answers anything else, lets nothing out: `not_available`, and `<log>.<line>` in the log.
++ * What it threw may hold anything and is dropped.
++ */
++export async function askCaller(
++  hook: () => Promise<Refusal | null | undefined> | undefined,
++  { name, line, vendor }: { name: SenderName; line: string; vendor: string },
++): Promise<NotSent | null> {
++  try {
++    const refusal = await hook();
++    if (refusal === null) return null;
++    const { reason, retryAfterMs } = refusal ?? {};
++    if (typeof reason === 'string' && (retryAfterMs === null || typeof retryAfterMs === 'number'))
++      return notSent(reason, retryAfterMs);
++  } catch {
++    // Said below: a check that did not come to an end lets nothing out.
++  }
++  console.error(`${name.log}.${line}`, { platform: vendor });
++  return notSent('not_available');
++}
++
+ /** Answers of `refreshConnection` and of the gate that stand for a wait, or for a missing part. */
+ const REFUSALS: Readonly<Record<string, () => NotSent>> = {
+   connection_missing: () => notSent('sign_in_again'),
+diff --git a/packages/server/src/connectors/send/pacing.ts b/packages/server/src/connectors/send/pacing.ts
+index 4b790b7732..7d0375ab5d 100644
+--- a/packages/server/src/connectors/send/pacing.ts
++++ b/packages/server/src/connectors/send/pacing.ts
+@@ -57,6 +57,15 @@ export const MAX_WAIT_MS = 24 * 60 * 60_000;
+ /** The key of the row that stops a whole vendor. */
+ const VENDOR_WIDE = '*';
+ 
++/**
++ * Throws a `TypeError` for a key that is no text, is empty, or is the one that stops a whole vendor:
++ * with it one caller's `429` would hold everybody. Only `noteRate` with null stops a vendor.
++ */
++export function checkKey(key: string): void {
++  if (typeof key !== 'string' || key === '' || key === VENDOR_WIDE)
++    throw new TypeError('pacing: not a key of one account');
++}
++
+ export type PaceDatabase = Pick<
+   PlatformApi,
+   'ads_pace_take' | 'ads_hold_get' | 'ads_hold_put' | 'ads_hold_clear'
+@@ -129,11 +138,12 @@ const accountKey = (accountId: string): string => `${scope}${accountId}`;
+  * Takes the slot of one call, waiting at most `SLOT_WAIT_MS` in all; a wait that does not fit in
+  * what is left answers at once. A normal call gets at most the vendor's rate less the reserve,
+  * whoever used the window; a `safety` call the full rate. Throws TypeError for a cost that is no
+- * whole number from 1 to what such a call can ever get, or an unknown vendor.
++ * whole number from 1 to what such a call can ever get, an unknown vendor, or a key `checkKey` refuses.
+  */
+ export async function takeSlot(input: SlotInput, options: PaceOptions = {}): Promise<Slot> {
+   const { vendor, tenantId, cost = 1, object = null } = input;
+   checkVendor(vendor);
++  checkKey(input.key);
+   const rate = VENDOR_RATE[vendor];
+   const safety = input.priority === 'safety';
+   const share = fifthOf(rate);
+@@ -235,7 +245,8 @@ function usageHold(value: string | undefined): { named: number | null } | null {
+ 
+ /**
+  * Runs what follows an answer; a failing database costs the note, never the answer. So does a vendor
+- * that is not in the table: the database would take its row, which nobody reads.
++ * that is not in the table (the database would take its row, which nobody reads) and a key that
++ * `checkKey` refuses: the request has left, so nothing is thrown any more.
+  */
+ async function note(vendor: Vendor, log: string, work: () => Promise<void>): Promise<void> {
+   try {
+@@ -256,6 +267,7 @@ async function note(vendor: Vendor, log: string, work: () => Promise<void>): Pro
+ export function noteAnswer(input: AnswerInput, options: PaceOptions = {}): Promise<void> {
+   const { vendor, status, headers } = input;
+   return note(vendor, input.log, async () => {
++    checkKey(input.key);
+     const database = options.database ?? platformApi();
+     const account = accountKey(input.key);
+     const usage = vendor === 'meta' ? usageHold(headers['x-business-use-case-usage']) : null;
+@@ -283,11 +295,12 @@ export function noteRate(
+   options: PaceOptions = {},
+ ): Promise<void> {
+   const { vendor, key, retryAfterMs, log } = input;
+-  return note(vendor, log, () =>
+-    (options.database ?? platformApi()).ads_hold_put(
++  return note(vendor, log, async () => {
++    if (key !== null) checkKey(key);
++    await (options.database ?? platformApi()).ads_hold_put(
+       vendor,
+       accountKey(key ?? VENDOR_WIDE),
+       countedWait(retryAfterMs),
+-    ),
+-  );
++    );
++  });
+ }
+diff --git a/packages/server/src/connectors/send/page.ts b/packages/server/src/connectors/send/page.ts
+index a9d753777c..3474faf2cf 100644
+--- a/packages/server/src/connectors/send/page.ts
++++ b/packages/server/src/connectors/send/page.ts
+@@ -8,7 +8,7 @@
+ // `not_sent`: a caller may try again without fear that Meta did it twice.
+ import { LATER_MS, type NotSent, notSent, type Outcome, type SendRequest } from './outcome.ts';
+ import { checkVendor, noteRate } from './pacing.ts';
+-import { type Call, cleaned, exchange } from './send.ts';
++import { type Call, cleaned, exchange, limitsOf } from './send.ts';
+ import type { TokenSource } from './token.ts';
+ 
+ /** The answer holds one token and one id. */
+@@ -25,15 +25,25 @@ const tokenRead = (pageId: string): SendRequest => ({
+   maxResponseBytes: MAX_ANSWER_BYTES,
+ });
+ 
++export interface PageCall extends Call {
++  /**
++   * Told when an answer of Meta to the read is the reason for `no_account` or `sign_in_again`: its
++   * status, and Meta's code and subcode, null when there are none. Never a text of Meta. One that
++   * throws changes nothing.
++   */
++  pageRefused?(status: number, code: number | null, subcode: number | null): void | Promise<void>;
++}
++
+ /**
+  * Sends a checked request at Meta with the token of the Page, which `source` must be able to read.
+- * The read is an attempt of its own: it takes a slot, and both hooks of the call hear of it.
++ * The read is an attempt of its own: it takes a slot, and both hooks of the call hear of it, with
++ * the purpose `page_token`.
+  *
+  * Whose Page it is, is the caller's to check. That `pageId` is the id of one is checked here as
+  * well: the address of the read is made from it, and no `checkRequest` of a caller sees that one.
+  */
+ export async function sendAsPage(
+-  call: Call,
++  call: PageCall,
+   source: TokenSource,
+   pageId: string,
+ ): Promise<Outcome> {
+@@ -42,9 +52,12 @@ export async function sendAsPage(
+   if (!isPageId(pageId)) throw new TypeError(`${call.name.text} request: no id of a Page`);
+   const faked = call.fake?.() ?? null;
+   if (faked !== null) return faked;
++  // The read has a body policy of its own, so the call's would be looked at only after it.
++  limitsOf(call);
+   const read = await exchange(
+     { ...call, request: tokenRead(pageId), cost: 1, object: null, bodyPolicy: {} },
+     source,
++    'page_token',
+   );
+   const token = await pageToken(read.answer, pageId, call);
+   if (typeof token !== 'string') return token;
+@@ -64,7 +77,11 @@ const PASSES: ReadonlySet<number> = new Set([1, 2, 3902, 6001]);
+ const later = (): NotSent => notSent('paced', LATER_MS);
+ 
+ /** The token of the Page, or why there is none. */
+-async function pageToken(answer: Outcome, pageId: string, call: Call): Promise<string | NotSent> {
++async function pageToken(
++  answer: Outcome,
++  pageId: string,
++  call: PageCall,
++): Promise<string | NotSent> {
+   if (answer.kind === 'not_sent') return answer;
+   // Only the read may have arrived, and it changes nothing.
+   if (answer.kind === 'lost') return later();
+@@ -72,33 +89,39 @@ async function pageToken(answer: Outcome, pageId: string, call: Call): Promise<s
+   if (status === 429 || status >= 500) return later();
+   const json = objectIn(body);
+   const error = json?.error;
+-  if (typeof error === 'object' && error !== null) {
+-    const { code, error_subcode: subcode, is_transient: passes } = error as Record<string, unknown>;
+-    if (typeof code === 'number') {
+-      if (isRate(code)) {
+-        await noteRate({
+-          vendor: call.vendor,
+-          key: call.paceKey,
+-          retryAfterMs: null,
+-          log: call.name.log,
+-        });
+-        return later();
+-      }
+-      if (code === 190 && subcode === NO_ROLE) return notSent('no_account');
+-      if (DEAD.has(code)) return notSent('sign_in_again');
+-      if (passes === true || PASSES.has(code)) return later();
+-      return notSent(status === 401 ? 'sign_in_again' : 'no_account');
++  const said = (typeof error === 'object' ? error : null) as Record<string, unknown> | null;
++  const code = numberOf(said?.code);
++  const subcode = numberOf(said?.error_subcode);
++  const refused = async (reason: 'no_account' | 'sign_in_again'): Promise<NotSent> => {
++    try {
++      await call.pageRefused?.(status, code, subcode);
++    } catch {
++      console.error(`${call.name.log}.page_refusal_note_failed`, { platform: call.vendor });
+     }
++    return notSent(reason);
++  };
++  if (code !== null) {
++    if (isRate(code)) {
++      const { vendor, paceKey: key, name } = call;
++      await noteRate({ vendor, key, retryAfterMs: null, log: name.log });
++      return later();
++    }
++    if (code === 190 && subcode === NO_ROLE) return refused('no_account');
++    if (DEAD.has(code)) return refused('sign_in_again');
++    if (said?.is_transient === true || PASSES.has(code)) return later();
++    return refused(status === 401 ? 'sign_in_again' : 'no_account');
+   }
+-  if (status === 401) return notSent('sign_in_again');
++  if (status === 401) return refused('sign_in_again');
+   if (status < 200 || status > 299 || json === null || error !== undefined) return later();
+   const { id, access_token: token } = json;
+   if (id !== undefined && id !== pageId) return later();
+   // Meta leaves the field out for somebody without a role on the Page.
+-  if (token === undefined || token === null || token === '') return notSent('no_account');
++  if (token === undefined || token === null || token === '') return refused('no_account');
+   return typeof token === 'string' && /^[\x21-\x7e]+$/.test(token) ? token : later();
+ }
+ 
++const numberOf = (value: unknown): number | null => (typeof value === 'number' ? value : null);
++
+ function objectIn(body: Uint8Array): Record<string, unknown> | null {
+   try {
+     const value: unknown = JSON.parse(Buffer.from(body).toString('utf8'));
+diff --git a/packages/server/src/connectors/send/seal.ts b/packages/server/src/connectors/send/seal.ts
+index 06b860315d..67e1281f47 100644
+--- a/packages/server/src/connectors/send/seal.ts
++++ b/packages/server/src/connectors/send/seal.ts
+@@ -1,7 +1,8 @@
+ // The seal of a vendor (autobuild/SPEC.md Q58.101): a credential of our app is out, or the vendor
+ // ordered it. It is about the app, so it holds every sender of that vendor, whoever sends: while it
+-// is on, nothing leaves, no read and no `safety` call either. It is asked twice: at the start of a
+-// send (`mayLeave`) and right before every single request (`exchange`).
++// is on, nothing leaves, no read and no `safety` call either. It is asked at the start of a send
++// (`mayLeave`), right before every single request (`exchange`) and right before the request of every
++// renewal that a send starts (`token.ts`).
+ import { LATER_MS, type NotSent, notSent } from './outcome.ts';
+ import type { Vendor } from './pacing.ts';
+ 
+diff --git a/packages/server/src/connectors/send/send.ts b/packages/server/src/connectors/send/send.ts
+index 0e284d53d4..85e1241346 100644
+--- a/packages/server/src/connectors/send/send.ts
++++ b/packages/server/src/connectors/send/send.ts
+@@ -11,25 +11,33 @@
+ import { EgressError, type EgressPolicy, type EgressResponse } from '@erp/egress';
+ import { egress } from '../../adapters/egress.ts';
+ import {
++  askCaller,
+   type BodyPolicy,
+   bug,
+   type NotSent,
+   notSent,
+   type Outcome,
++  POLICY_OF_SENDER,
+   type Refusal,
+   refusalOf,
+   type SenderName,
+   type SendRequest,
+ } from './outcome.ts';
+-import { checkVendor, noteAnswer, takeSlot, type Vendor } from './pacing.ts';
++import { checkKey, checkVendor, noteAnswer, takeSlot, type Vendor } from './pacing.ts';
+ import { checkBodyForSecrets } from './request.ts';
+ import { sealOf } from './seal.ts';
+ import { cleanAnswer, gateSecrets, type SecretRules } from './secrets.ts';
+ import type { Token, TokenSource } from './token.ts';
+ 
+-/** How long one request may take in all; the gate allows no more. */
++/** How long one request may take in all, unless the caller says less; the gate allows no more. */
+ const TIMEOUT_MS = 15_000;
+ 
++/**
++ * What an attempt is for: the request itself, or the read of a Page's token before it (`page.ts`).
++ * The sender says it, no caller can: an answered read is not the request carried out.
++ */
++export type AttemptPurpose = 'request' | 'page_token';
++
+ /** What became of one attempt. A code and a time of ours, never a value or a text of the vendor. */
+ export type AttemptOutcome = (
+   | { kind: 'answered'; status: number }
+@@ -38,6 +46,7 @@ export type AttemptOutcome = (
+   /** The gate let nothing out. */
+   | { kind: 'not_sent' }
+ ) & {
++  purpose: AttemptPurpose;
+   /**
+    * `Token.since` of the token that went out: after a renewal inside the call that of the row read
+    * again, for the token of a Page that of the token it was read with. Null when the request
+@@ -56,8 +65,16 @@ export interface Call extends SecretRules {
+   /** Checked by `checkRequest` and by the caller's check of the account. */
+   hosts: readonly string[];
+   request: SendRequest;
+-  /** A larger body than the gate's default, as `checkRequest` allowed it; left out: the default. */
++  /**
++   * A larger body than the gate's default, as `checkRequest` allowed it; left out: the default. One
++   * with any other member of the gate's policy is a `TypeError`.
++   */
+   bodyPolicy?: BodyPolicy;
++  /**
++   * How long each attempt may take, the read of a Page's token too: a whole number of milliseconds
++   * from 1 to 15,000, else a `TypeError`. Left out: 15,000.
++   */
++  timeoutMs?: number | undefined;
+   cost?: number | undefined;
+   /** `safety` skips the tenant's share and may use the reserve; no check is skipped for it. */
+   priority?: 'normal' | 'safety' | undefined;
+@@ -70,7 +87,7 @@ export interface Call extends SecretRules {
+    * null lets it go, a refusal is the answer as it stands, and nothing leaves. One that throws, or
+    * answers anything else, is `not_available`.
+    */
+-  beforeAttempt?(): Promise<Refusal | null>;
++  beforeAttempt?(attempt: { purpose: AttemptPurpose }): Promise<Refusal | null>;
+   /**
+    * Hears once of every attempt that `beforeAttempt` let pass. One that throws changes no answer
+    * and brings no second request.
+@@ -95,20 +112,12 @@ function afterGateError(error: unknown, name: SenderName): Outcome {
+   return refusalOf(name, code);
+ }
+ 
+-/** What `beforeAttempt` has against it. What it threw may hold anything and is dropped. */
+-async function refusedBefore(call: Call): Promise<NotSent | null> {
++/** What `beforeAttempt` has against it. */
++async function refusedBefore(call: Call, purpose: AttemptPurpose): Promise<NotSent | null> {
+   if (call.beforeAttempt === undefined) return null;
+-  try {
+-    const refusal = await call.beforeAttempt();
+-    if (refusal === null) return null;
+-    const { reason, retryAfterMs } = refusal;
+-    if (typeof reason === 'string' && (retryAfterMs === null || typeof retryAfterMs === 'number'))
+-      return notSent(reason, retryAfterMs);
+-  } catch {
+-    // Said below: a check that did not come to an end lets nothing out.
+-  }
+-  console.error(`${call.name.log}.attempt_check_failed`, { platform: call.vendor });
+-  return notSent('not_available');
++  const { name, vendor } = call;
++  const at = { name, line: 'attempt_check_failed', vendor };
++  return askCaller(() => call.beforeAttempt?.({ purpose }), at);
+ }
+ 
+ /** Tells `afterAttempt`; the request has had its end, whatever comes of this. */
+@@ -124,11 +133,37 @@ async function tell(call: Call, outcome: AttemptOutcome): Promise<void> {
+ const sendsToken = (request: SendRequest): boolean =>
+   request.secrets.some((name) => name === 'oauthAccessToken' || name === 'appSecretProof');
+ 
+-/** One try with one token. `seen` gets every value of the call; the answer is not yet clean. */
++/** The caller's part of the gate's policy. */
++interface Limits extends BodyPolicy {
++  timeoutMs: number;
++}
++
++/**
++ * Checks and copies the caller's part of the gate's policy, so that what was checked is what is used.
++ * It goes over the sender's own part, and a value of the type `EgressPolicy` compiles as a
++ * `BodyPolicy`: one with a member of the sender's, own or inherited, is a `TypeError`.
++ */
++export function limitsOf({ name, bodyPolicy = {}, timeoutMs = TIMEOUT_MS }: Call): Limits {
++  const wrong = POLICY_OF_SENDER.find((member) => member in bodyPolicy);
++  if (wrong !== undefined)
++    throw new TypeError(`${name.text} request: ${wrong} is not the caller's to set`);
++  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > TIMEOUT_MS)
++    throw new TypeError(`${name.text} request: timeoutMs is no whole number from 1 to 15000`);
++  return { timeoutMs, ...bodyPolicy };
++}
++
++/** What stays the same for the tries of one call. `seen` gets every value of it. */
++interface Sending {
++  call: Call;
++  purpose: AttemptPurpose;
++  limits: Limits;
++  seen: Set<string>;
++}
++
++/** One try with one token; the answer is not yet clean. */
+ async function tryOnce(
+-  call: Call,
++  { call, purpose, limits, seen }: Sending,
+   token: Token,
+-  seen: Set<string>,
+   repeat: boolean,
+ ): Promise<Outcome> {
+   const { vendor, request, name } = call;
+@@ -148,15 +183,14 @@ async function tryOnce(
+   if (!slot.ok) return notSent('paced', slot.retryAfterMs);
+   // Again, right before it leaves: a refresh, a slot and a first try can take most of a minute, and
+   // a seal that staff put on meanwhile (a leaked credential) must hold this request too.
+-  const stop = (await sealOf(vendor)) ?? (await refusedBefore(call));
++  const stop = (await sealOf(vendor)) ?? (await refusedBefore(call, purpose));
+   if (stop !== null) return stop;
+ 
+   const tokenSince = sendsToken(request) ? (token.since ?? null) : null;
+   const policy: EgressPolicy = {
+     hosts: call.hosts,
+     maxRedirects: 0,
+-    timeoutMs: TIMEOUT_MS,
+-    ...call.bodyPolicy,
++    ...limits,
+     ...(request.maxResponseBytes === undefined
+       ? {}
+       : { maxResponseBytes: request.maxResponseBytes }),
+@@ -176,7 +210,7 @@ async function tryOnce(
+   } catch (error) {
+     // An error the gate has no code for says nothing about the request: it may have arrived.
+     const isUnsent = error instanceof EgressError && !MAYBE_SENT.has(error.code);
+-    await tell(call, { kind: isUnsent ? 'not_sent' : 'lost', tokenSince });
++    await tell(call, { kind: isUnsent ? 'not_sent' : 'lost', purpose, tokenSince });
+     return afterGateError(error, name);
+   }
+   const { status, headers, body } = response;
+@@ -189,7 +223,7 @@ async function tryOnce(
+     platformStreak: slot.platformStreak,
+     log: name.log,
+   });
+-  await tell(call, { kind: 'answered', status, tokenSince });
++  await tell(call, { kind: 'answered', status, purpose, tokenSince });
+   return { kind: 'answered', response: { status, headers, body } };
+ }
+ 
+@@ -207,10 +241,18 @@ export interface Exchange {
+  *
+  * The answer is that of the last attempt. After a `401` whose renewal or second slot failed it is
+  * `not_sent`, although one request left: `afterAttempt` heard of that one.
++ *
++ * `purpose` is for `page.ts` alone, so it is no member of `Call`, and the door does not export this.
+  */
+-export async function exchange(call: Call, source: TokenSource): Promise<Exchange> {
++export async function exchange(
++  call: Call,
++  source: TokenSource,
++  purpose: AttemptPurpose = 'request',
++): Promise<Exchange> {
+   checkVendor(call.vendor);
++  checkKey(call.paceKey);
+   const seen = new Set<string>();
++  const sending: Sending = { call, purpose, limits: limitsOf(call), seen };
+   let token = await source.first();
+   if ('kind' in token) return { answer: token, seen, since: null };
+   const done = (answer: Outcome, { since }: Token): Exchange => ({
+@@ -218,14 +260,14 @@ export async function exchange(call: Call, source: TokenSource): Promise<Exchang
+     seen,
+     since: since ?? null,
+   });
+-  let answer = await tryOnce(call, token, seen, false);
++  let answer = await tryOnce(sending, token, false);
+   if (!sendsToken(call.request)) return done(answer, token);
+   if (answer.kind === 'answered' && answer.response.status === 401) {
+     const next = await source.after(token.value);
+     if (next !== null && 'kind' in next) return done(next, token);
+     if (next !== null) {
+       token = next;
+-      answer = await tryOnce(call, token, seen, true);
++      answer = await tryOnce(sending, token, true);
+     }
+   }
+   if (answer.kind === 'answered') await source.answered?.(answer.response, token.value);
+diff --git a/packages/server/src/connectors/send/token.ts b/packages/server/src/connectors/send/token.ts
+index 1e157b18b7..090b06f55b 100644
+--- a/packages/server/src/connectors/send/token.ts
++++ b/packages/server/src/connectors/send/token.ts
+@@ -2,6 +2,10 @@
+ // with its renewal (autobuild/SPEC.md Q58.101). Whose features allow a renewal is the caller's to
+ // say, and it is asked when the renewal comes: a list taken when the call began may be old by then.
+ //
++// A renewal sends our app's secret to the vendor, so the seal and the caller's `beforeRenewal` are
++// asked for it too: under the lease of the renewal, right before its request leaves, and only then. A
++// token that lives, one without an end, a paused renewal and one another process makes ask nobody.
++//
+ // A credential value lives in `Token` and in `Exchange` (`send.ts`) and nowhere else.
+ import type { Actor, TenantDb } from '@erp/db';
+ import {
+@@ -13,13 +17,17 @@ import {
+   SecretsUnavailableError,
+ } from '../index.ts';
+ import {
++  askCaller,
+   LATER_MS,
+   type NotSent,
+   notSent,
++  type Refusal,
+   refusalOf,
+   type SenderName,
+   type SendResponse,
+ } from './outcome.ts';
++import { checkVendor, type Vendor } from './pacing.ts';
++import { sealOf } from './seal.ts';
+ import { appSecretsOf } from './secrets.ts';
+ 
+ /** A token that ends within this many seconds is refreshed before it is used. */
+@@ -53,6 +61,8 @@ export interface Connection {
+   connectionId: string;
+   /** The connector the connection must be of: a token of another one is `wrong_account`. */
+   connector: string;
++  /** Whose seal holds a renewal: the vendor of the call. */
++  vendor: Vendor;
+   /** The feature keys a renewal may count on, asked at each renewal. */
+   features(): Promise<readonly string[]>;
+   /**
+@@ -60,6 +70,12 @@ export interface Connection {
+    * Left out: without the features there is no token.
+    */
+   aliveWithoutFeatures?: boolean;
++  /**
++   * Asked before every renewal of the call, after the seal and right before the request to the token
++   * endpoint leaves: null lets it go, a refusal is the answer as it stands, and nothing leaves. One
++   * that throws, or answers anything else, is `not_available`. `beforeAttempt` comes after it.
++   */
++  beforeRenewal?(): Promise<Refusal | null>;
+   name: SenderName;
+ }
+ 
+@@ -83,17 +99,37 @@ async function readToken(call: Connection): Promise<HeldToken | NotSent> {
+   return { value, madeFrom, since: row.updatedAt };
+ }
+ 
+-/** Refreshes `held` when it ends within `within` seconds; the token to use, or why there is none. */
++/** What the seal, then the caller, has against a renewal that is about to leave. */
++async function heldBack(call: Connection): Promise<NotSent | null> {
++  const seal = await sealOf(call.vendor);
++  if (seal !== null || call.beforeRenewal === undefined) return seal;
++  const { name, vendor } = call;
++  const at = { name, line: 'renewal_check_failed', vendor };
++  return askCaller(() => call.beforeRenewal?.(), at);
++}
++
++/**
++ * Refreshes `held` when it ends within `within` seconds; the token to use, or why there is none.
++ * With `elseHeld` a token that still lives is taken without the features, unrenewed.
++ */
+ async function refresh(
+   call: Connection,
+   held: HeldToken,
+   within: number,
++  elseHeld = false,
+ ): Promise<HeldToken | NotSent> {
++  let stop = null as NotSent | null;
+   const result = await refreshConnection(call.db, call.actor, call.connectionId, {
+     within,
+     features: await call.features(),
+     heldSince: held.since,
++    mayAsk: async () => {
++      stop = await heldBack(call);
++      return stop === null;
++    },
+   });
++  // Said by us, not by the vendor: the connection is as it was.
++  if (stop !== null) return stop;
+   if (result.ok) {
+     if (!result.refreshed) return held;
+     const next = await readToken(call);
+@@ -103,6 +139,7 @@ async function refresh(
+   if (result.transient) return notSent('paced', LATER_MS);
+   // The token endpoint's answer was too large: our request has not left, so nothing is lost.
+   if (result.code === 'response_too_large') return notSent('paced', LATER_MS);
++  if (result.code === 'connector_off' && elseHeld && (await stillLives(call))) return held;
+   return refusalOf(call.name, result.code);
+ }
+ 
+@@ -115,9 +152,7 @@ async function refresh(
+ async function firstToken(call: Connection): Promise<Token | NotSent> {
+   const held = await readToken(call);
+   if ('kind' in held) return held;
+-  const token = await refresh(call, held, REFRESH_WITHIN_SECONDS);
+-  const isOff = 'kind' in token && token.reason === 'feature_off';
+-  return isOff && call.aliveWithoutFeatures === true && (await stillLives(call)) ? held : token;
++  return refresh(call, held, REFRESH_WITHIN_SECONDS, call.aliveWithoutFeatures === true);
+ }
+ 
+ async function stillLives(call: Connection): Promise<boolean> {
+@@ -146,8 +181,11 @@ async function tokenAfter(call: Connection, refused: string): Promise<Token | No
+   return 'kind' in next || next.value !== refused ? next : null;
+ }
+ 
+-/** A tenant's own connection as the source. */
+-export const connectionSource = (connection: Connection): TokenSource => ({
+-  first: () => firstToken(connection),
+-  after: (refused) => tokenAfter(connection, refused),
+-});
++/** A tenant's own connection as the source. A vendor without a rate is a `TypeError`: it has no seal. */
++export function connectionSource(connection: Connection): TokenSource {
++  checkVendor(connection.vendor);
++  return {
++    first: () => firstToken(connection),
++    after: (refused) => tokenAfter(connection, refused),
++  };
++}
+diff --git a/packages/server/test/connectors/send/hooks.test.ts b/packages/server/test/connectors/send/hooks.test.ts
+index 0e598d79f6..698019d226 100644
+--- a/packages/server/test/connectors/send/hooks.test.ts
++++ b/packages/server/test/connectors/send/hooks.test.ts
+@@ -138,6 +138,7 @@ const sourceOf = (
+     actor: of.actor,
+     connectionId,
+     connector: 'meta_ads',
++    vendor: 'meta',
+     features: async () => ON,
+     name: NAME,
+     ...change,
+@@ -175,7 +176,9 @@ describe('one pair of hooks for each attempt', () => {
+     const h = hooks();
+     expect(statusOf(await sendThrough(callFor(h), sourceOf(held)))).toBe(200);
+     expect(h.steps).toEqual(['before 1, 0 sent', 'after, 1 sent']);
+-    expect(h.heard).toEqual([{ kind: 'answered', status: 200, tokenSince: await sinceOf(held) }]);
++    expect(h.heard).toEqual([
++      { kind: 'answered', status: 200, purpose: 'request', tokenSince: await sinceOf(held) },
++    ]);
+   });
+ 
+   it('401, then a refused renewal: one pair with 401, and the answer is not_sent', async () => {
+@@ -185,7 +188,9 @@ describe('one pair of hooks for each attempt', () => {
+     const h = hooks();
+     expect(await sendThrough(callFor(h), sourceOf(held))).toEqual(refused('sign_in_again'));
+     expect(h.asked()).toBe(1);
+-    expect(h.heard).toEqual([{ kind: 'answered', status: 401, tokenSince: since }]);
++    expect(h.heard).toEqual([
++      { kind: 'answered', status: 401, purpose: 'request', tokenSince: since },
++    ]);
+     expect(reached()).toEqual([1, 1]);
+   });
+ 
+@@ -200,8 +205,8 @@ describe('one pair of hooks for each attempt', () => {
+     const after = await sinceOf(held);
+     expect(after.getTime()).toBeGreaterThan(before.getTime());
+     expect(h.heard).toEqual([
+-      { kind: 'answered', status: 401, tokenSince: before },
+-      { kind: 'answered', status: 200, tokenSince: after },
++      { kind: 'answered', status: 401, purpose: 'request', tokenSince: before },
++      { kind: 'answered', status: 200, purpose: 'request', tokenSince: after },
+     ]);
+     expect(h.steps).toEqual([
+       'before 1, 0 sent',
+@@ -219,7 +224,9 @@ describe('one pair of hooks for each attempt', () => {
+     expect(statusOf(await sendThrough(callFor(h), sourceOf(held)))).toBe(200);
+     const after = await sinceOf(held);
+     expect(after.getTime()).toBeGreaterThan(before.getTime());
+-    expect(h.heard).toEqual([{ kind: 'answered', status: 200, tokenSince: after }]);
++    expect(h.heard).toEqual([
++      { kind: 'answered', status: 200, purpose: 'request', tokenSince: after },
++    ]);
+   });
+ 
+   it('a request without a token has no time of one', async () => {
+@@ -229,7 +236,9 @@ describe('one pair of hooks for each attempt', () => {
+     const url = 'https://graph.facebook.com/v27.0/1/picture';
+     const request = { method: 'GET' as const, url, headers: {}, secrets: [] };
+     expect(statusOf(await sendThrough(callFor({ ...h, request }), sourceOf(held)))).toBe(401);
+-    expect(h.heard).toEqual([{ kind: 'answered', status: 401, tokenSince: null }]);
++    expect(h.heard).toEqual([
++      { kind: 'answered', status: 401, purpose: 'request', tokenSince: null },
++    ]);
+   });
+ 
+   it('nothing that is ours to keep is in what a hook hears', async () => {
+@@ -240,9 +249,8 @@ describe('one pair of hooks for each attempt', () => {
+     const h = hooks();
+     const answer = await sendThrough(callFor(h), sourceOf(held));
+     expect(h.heard).toHaveLength(2);
+-    expect(h.heard.every((o) => Object.keys(o).sort().join() === 'kind,status,tokenSince')).toBe(
+-      true,
+-    );
++    const members = h.heard.map((o) => Object.keys(o).sort().join());
++    expect(members).toEqual(Array(2).fill('kind,purpose,status,tokenSince'));
+     if (answer.kind !== 'answered') throw new Error('not answered');
+     expect(Buffer.from(answer.response.body).toString()).toBe(
+       JSON.stringify({ said: said.map(() => '[secret]') }),
+@@ -377,7 +385,7 @@ describe('afterAttempt', () => {
+       });
+       expect(answer, String(code)).toEqual(expected);
+       expect(h.asked(), String(code)).toBe(1);
+-      expect(h.heard, String(code)).toEqual([{ kind, tokenSince }]);
++      expect(h.heard, String(code)).toEqual([{ kind, purpose: 'request', tokenSince }]);
+     }
+   });
+ });
+@@ -401,8 +409,8 @@ describe('a Page call', () => {
+     expect(statusOf(await asPage(h, held))).toBe(201);
+     const tokenSince = await sinceOf(held);
+     expect(h.heard).toEqual([
+-      { kind: 'answered', status: 200, tokenSince },
+-      { kind: 'answered', status: 201, tokenSince },
++      { kind: 'answered', status: 200, purpose: 'page_token', tokenSince },
++      { kind: 'answered', status: 201, purpose: 'request', tokenSince },
+     ]);
+     expect(h.steps.filter((s) => s.startsWith('before'))).toEqual([
+       'before 1, 0 sent',
+@@ -656,7 +664,8 @@ describe('what exists once', () => {
+     };
+     world.onToken = renews(markPlain('access'));
+     expect(await sendThrough(callFor(), sourceOf(held))).toEqual(stopped);
+-    expect(world.api).toHaveLength(1);
++    // The renewal, which carries the secret of our app, does not leave either.
++    expect(reached()).toEqual([1, 0]);
+   });
+ 
+   it('what the caller has against a send comes before the seal', async () => {
+diff --git a/packages/server/test/connectors/send/importers.test.ts b/packages/server/test/connectors/send/importers.test.ts
+index 7cf32c3cf0..c738ca2bde 100644
+--- a/packages/server/test/connectors/send/importers.test.ts
++++ b/packages/server/test/connectors/send/importers.test.ts
+@@ -1,7 +1,7 @@
+ // Who may import the one sender (autobuild/SPEC.md Q58.101, step TPO1S01). `sendThrough`, `exchange`
+ // and `sendAsPage` check no account, no host and no feature: their caller does. So only the doors
+-// that do so import anything of `connectors/send/`: the advertising transport, and for posting
+-// `posts/transport.ts` and `posts/uploads.ts` (from TPO1S07). The folder itself imports nothing of
++// that do so import anything of `connectors/send/`: the advertising transport, and for posting the
++// files of `POSTING`, each only the parts named there (step TPO1S01b). The folder itself imports nothing of
+ // either, or it would not be neutral. The import statements of every source file of the packages and
+ // apps are read, as in `test/advertising/transport/importers.test.ts`; what kind of import it is, or
+ // which name it takes, does not matter here: any one counts, a type too.
+@@ -15,8 +15,17 @@ const ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));
+ const SERVER = 'packages/server/src/';
+ const SEND = `${SERVER}connectors/send/`;
+ const TRANSPORT = `${SERVER}advertising/transport/`;
+-/** The files of posting that check whose channel it is before they send. */
+-const POSTING = [`${SERVER}posts/transport.ts`, `${SERVER}posts/uploads.ts`];
++/** The door, and the two pure parts: none of them hands out an answer that is not clean, or a secret. */
++const CLEAN = ['index.ts', 'request.ts', 'page-tokens.ts'].map((part) => `${SEND}${part}`);
++/**
++ * The files of posting that check whose channel it is before they send, one row a file, with the
++ * parts it may take. Any other part, the folder's own path, and a path put together at run time,
++ * wherever it leads, is a finding.
++ */
++const POSTING: Readonly<Record<string, readonly string[]>> = {
++  [`${SERVER}posts/transport.ts`]: CLEAN,
++  [`${SERVER}posts/uploads.ts`]: CLEAN,
++};
+ 
+ interface Node {
+   type?: string;
+@@ -29,7 +38,9 @@ function sourcesOf(text: string, tsx: boolean): string[] {
+   const out: string[] = [];
+   const textOf = (node: Node | undefined): string => {
+     const quasi = (node?.quasis as { raw: string }[] | undefined)?.map((q) => q.raw).join('*');
+-    return String(node?.value ?? quasi ?? '*');
++    // A name has a `value` too, its own.
++    const literal = node?.type === 'StringLiteral' ? node.value : quasi;
++    return String(literal ?? '*');
+   };
+   const visit = (value: unknown): void => {
+     if (Array.isArray(value)) {
+@@ -74,11 +85,15 @@ function isSender(target: string): boolean {
+ /** What is wrong with the imports of one file; `file` is its path below the repository. */
+ function problems(file: string, text: string): string[] {
+   const isPart = file.startsWith(SEND);
+-  const may = isPart || file.startsWith(TRANSPORT) || POSTING.includes(file);
++  const may = isPart || file.startsWith(TRANSPORT);
++  const parts = POSTING[file];
+   return sourcesOf(text, file.endsWith('x')).flatMap((from) => {
+     const target = from.startsWith('.') ? normalize(join(dirname(file), from)) : from;
+     if (isPart && /(?:^|[/-])(?:advertising|posts|ads)(?:[/-]|$)/.test(target))
+       return [`${file}: the sender imports ${from}`];
++    if (parts?.includes(target)) return [];
++    if (parts !== undefined && target.includes('*'))
++      return [`${file}: imports what is only known at run time`];
+     return !may && isSender(target) ? [`${file}: imports ${from}`] : [];
+   });
+ }
+@@ -120,7 +135,11 @@ describe('who may import the sender', () => {
+         const text = readFileSync(path, 'utf8');
+         // Only a text with the folder's name, or an import that is put together, can take one:
+         // parsing them all takes long.
+-        if (file.startsWith(SEND) || /\bsend\b|(?:import|require)\s*\(\s*`/.test(text))
++        if (
++          file.startsWith(SEND) ||
++          file in POSTING ||
++          /\bsend\b|(?:import|require)\s*\(\s*`/.test(text)
++        )
+           found.push(...problems(file, text));
+       }
+     }
+@@ -170,7 +189,7 @@ describe('who may import the sender', () => {
+     'everything under a name': (path) => `export * as sender from '${path}';`,
+     'a dynamic import': (path) => `const f = async () => (await import('${path}')).exchange;`,
+     'one with a template': (path) => withTemplate(path),
+-    'one put together': (path) => withTemplate(path.replace('send/send', `$${'{x}'}/send`)),
++    'one put together': (path) => withTemplate(path.replace(/send\/(?=[\w-]+\.ts$)/, `$${'{x}'}/`)),
+     require: (path) => `const sender = require('${path}');`,
+   };
+   const pathFrom = (file: string, part = 'send.ts'): string => {
+@@ -195,7 +214,7 @@ describe('who may import the sender', () => {
+   });
+ 
+   it('leaves its doors and other modules alone', () => {
+-    for (const file of [`${TRANSPORT}page.ts`, ...POSTING, `${SEND}page.ts`])
++    for (const file of [`${TRANSPORT}page.ts`, `${SEND}page.ts`])
+       for (const plant of Object.values(PLANTS))
+         expect(problems(file, plant(pathFrom(file))), file).toEqual([]);
+     const others = [
+@@ -208,6 +227,36 @@ describe('who may import the sender', () => {
+     expect(problems(PLACES['a workflow step'], others)).toEqual([]);
+   });
+ 
++  describe.each(Object.keys(POSTING))('%s', (file) => {
++    it.each(Object.entries(PLANTS))('may take its parts, and nothing else, by %s', (_, plant) => {
++      const isPutTogether = plant('send/index.ts').includes('{x}');
++      for (const part of PARTS) {
++        const isFine = CLEAN.includes(`${SEND}${part}`) && !isPutTogether;
++        expect(problems(file, plant(pathFrom(file, part))), part).toHaveLength(isFine ? 0 : 1);
++      }
++    });
++
++    it('takes neither the folder, nor a part by another path, nor one known at run time only', () => {
++      for (const path of [
++        '../connectors/send',
++        '../connectors/send/',
++        '../connectors/send/index.js',
++        '../connectors/send/index.ts?x',
++        '@erp/server/src/connectors/send/index.ts',
++      ])
++        expect(problems(file, `import { x } from '${path}';`), path).toHaveLength(1);
++      for (const text of [
++        `const f = (x: string) => import(x);`,
++        `const f = (x: string) => import('../connectors/send/' + x);`,
++        `const f = (x: string) => require(x);`,
++        withTemplate(`$${'{x}'}`),
++        withTemplate(`./$${'{x}'}.ts`),
++      ])
++        expect(problems(file, text), text).toHaveLength(1);
++      expect(problems(file, `import { x } from '../connectors/index.ts';`)).toEqual([]);
++    });
++  });
++
+   it('finds what the sender itself may not take', () => {
+     const file = `${SEND}send.ts`;
+     for (const path of [
+diff --git a/packages/server/test/connectors/send/moved-golden.json b/packages/server/test/connectors/send/moved-golden.json
+index b76be0830a..69fbeb7407 100644
+--- a/packages/server/test/connectors/send/moved-golden.json
++++ b/packages/server/test/connectors/send/moved-golden.json
+@@ -259,7 +259,7 @@
+       "answers": [
+         ["{\"kind\":\"not_sent\",\"reason\":\"platform_stopped\",\"retryAfterMs\":60000}"]
+       ],
+-      "pace": ["meta app 2", "meta object:4333333333333331 1"],
++      "pace": ["meta app 1", "meta object:4333333333333331 1"],
+       "sent": [
+         [
+           "POST https://graph.facebook.com/v27.0/4333333333333331?appsecret_proof={{secret:appSecretProof}}",
+@@ -269,13 +269,6 @@
+           "secret appSecretProof: the proof of access",
+           "secret oauthAccessToken: access",
+           "policy {\"hosts\":[\"graph.facebook.com\"],\"maxRedirects\":0,\"timeoutMs\":15000}"
+-        ],
+-        [
+-          "POST https://graph.facebook.com/v27.0/oauth/access_token",
+-          "content-type: application/x-www-form-urlencoded",
+-          "accept: application/json",
+-          "body: grant_type=refresh_token&refresh_token={refresh}&client_id={client id}&client_secret={app secret}",
+-          "policy {\"hosts\":[\"graph.facebook.com\"],\"ports\":[443],\"maxRedirects\":0,\"timeoutMs\":10000,\"maxResponseBytes\":65536}"
+         ]
+       ]
+     },
+@@ -938,7 +931,7 @@
+       "answers": [
+         ["{\"kind\":\"not_sent\",\"reason\":\"platform_stopped\",\"retryAfterMs\":60000}"]
+       ],
+-      "pace": ["meta app 2"],
++      "pace": ["meta app 1"],
+       "sent": [
+         [
+           "GET https://graph.facebook.com/v27.0/act_2345678901/campaigns?fields=id%2Cname&appsecret_proof={{secret:appSecretProof}}",
+@@ -947,16 +940,9 @@
+           "secret oauthAccessToken: access",
+           "secret appSecretProof: the proof of access",
+           "policy {\"hosts\":[\"graph.facebook.com\"],\"maxRedirects\":0,\"timeoutMs\":15000}"
+-        ],
+-        [
+-          "POST https://graph.facebook.com/v27.0/oauth/access_token",
+-          "content-type: application/x-www-form-urlencoded",
+-          "accept: application/json",
+-          "body: grant_type=refresh_token&refresh_token={refresh}&client_id={client id}&client_secret={app secret}",
+-          "policy {\"hosts\":[\"graph.facebook.com\"],\"ports\":[443],\"maxRedirects\":0,\"timeoutMs\":10000,\"maxResponseBytes\":65536}"
+         ]
+       ],
+-      "share": ["meta 2"]
++      "share": ["meta 1"]
+     },
+     "429 with a time, and a second call": {
+       "answers": [
+@@ -1658,7 +1644,7 @@
+       "answers": [
+         ["{\"kind\":\"not_sent\",\"reason\":\"platform_stopped\",\"retryAfterMs\":60000}"]
+       ],
+-      "pace": ["microsoft app 2"],
++      "pace": ["microsoft app 1"],
+       "sent": [
+         [
+           "POST https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/User/Query",
+@@ -1669,16 +1655,9 @@
+           "secret oauthAccessToken: access",
+           "secret developerToken: developer token",
+           "policy {\"hosts\":[\"campaign.api.bingads.microsoft.com\",\"reporting.api.bingads.microsoft.com\",\"clientcenter.api.bingads.microsoft.com\",\"*.blob.core.windows.net\"],\"maxRedirects\":0,\"timeoutMs\":15000}"
+-        ],
+-        [
+-          "POST https://login.microsoftonline.com/common/oauth2/v2.0/token",
+-          "content-type: application/x-www-form-urlencoded",
+-          "accept: application/json",
+-          "body: grant_type=refresh_token&refresh_token={refresh}&client_id={client id}&client_secret={app secret}",
+-          "policy {\"hosts\":[\"login.microsoftonline.com\"],\"ports\":[443],\"maxRedirects\":0,\"timeoutMs\":10000,\"maxResponseBytes\":65536}"
+         ]
+       ],
+-      "share": ["microsoft 2"]
++      "share": ["microsoft 1"]
+     },
+     "429 with a time, and a second call": {
+       "answers": [
+@@ -2424,7 +2403,7 @@
+       "answers": [
+         ["{\"kind\":\"not_sent\",\"reason\":\"platform_stopped\",\"retryAfterMs\":60000}"]
+       ],
+-      "pace": ["google app 2"],
++      "pace": ["google app 1"],
+       "sent": [
+         [
+           "POST https://googleads.googleapis.com/v26/customers/2222222222/googleAds:search",
+@@ -2434,16 +2413,9 @@
+           "body: {\"query\":\"SELECT customer_client.id FROM customer_client WHERE customer_client.descriptive_name LIKE '%[[]mk1]%'\"}",
+           "secret oauthAccessToken: our manager’s access",
+           "policy {\"hosts\":[\"googleads.googleapis.com\",\"datamanager.googleapis.com\"],\"maxRedirects\":0,\"timeoutMs\":15000}"
+-        ],
+-        [
+-          "POST https://oauth2.googleapis.com/token",
+-          "content-type: application/x-www-form-urlencoded",
+-          "accept: application/json",
+-          "body: grant_type=refresh_token&refresh_token={our manager’s refresh}&client_id={client id}&client_secret={app secret}",
+-          "policy {\"hosts\":[\"oauth2.googleapis.com\"],\"ports\":[443],\"maxRedirects\":0,\"timeoutMs\":10000,\"maxResponseBytes\":65536}"
+         ]
+       ],
+-      "share": ["google 2"]
++      "share": ["google 1"]
+     },
+     "429 with a time, and a second call": {
+       "answers": [
+@@ -4536,7 +4508,7 @@
+       "answers": [
+         ["{\"kind\":\"not_sent\",\"reason\":\"platform_stopped\",\"retryAfterMs\":60000}"]
+       ],
+-      "pace": ["meta app 2"],
++      "pace": ["meta app 1"],
+       "sent": [
+         [
+           "GET https://graph.facebook.com/v27.0/777000111?fields=access_token&appsecret_proof={{secret:appSecretProof}}",
+@@ -4545,13 +4517,6 @@
+           "secret oauthAccessToken: access",
+           "secret appSecretProof: the proof of access",
+           "policy {\"hosts\":[\"graph.facebook.com\"],\"maxRedirects\":0,\"timeoutMs\":15000,\"maxResponseBytes\":65536}"
+-        ],
+-        [
+-          "POST https://graph.facebook.com/v27.0/oauth/access_token",
+-          "content-type: application/x-www-form-urlencoded",
+-          "accept: application/json",
+-          "body: grant_type=refresh_token&refresh_token={refresh}&client_id={client id}&client_secret={app secret}",
+-          "policy {\"hosts\":[\"graph.facebook.com\"],\"ports\":[443],\"maxRedirects\":0,\"timeoutMs\":10000,\"maxResponseBytes\":65536}"
+         ]
+       ]
+     },
+diff --git a/packages/server/test/connectors/send/policy-types.test.ts b/packages/server/test/connectors/send/policy-types.test.ts
+new file mode 100644
+index 0000000000..4ad894024c
+--- /dev/null
++++ b/packages/server/test/connectors/send/policy-types.test.ts
+@@ -0,0 +1,10 @@
++// What a caller may set of the gate's policy (autobuild/SPEC.md Q58.101, step TPO1S01b), as types:
++// `pnpm typecheck` reads this file (`packages/server/tsconfig.json`). A new member of `EgressPolicy`
++// would be one of `BodyPolicy` too, and go over what the sender sets: the day there is one, this does
++// not compile, and it is decided in `POLICY_OF_SENDER` whose it is.
++import { expectTypeOf, it } from 'vitest';
++import type { BodyPolicy } from '../../../src/connectors/send/outcome.ts';
++
++it('a caller sets one member of the gate’s policy', () => {
++  expectTypeOf<keyof BodyPolicy>().toEqualTypeOf<'maxRequestBytes'>();
++});
+diff --git a/packages/server/test/connectors/send/repairs.test.ts b/packages/server/test/connectors/send/repairs.test.ts
+new file mode 100644
+index 0000000000..32d5955f28
+--- /dev/null
++++ b/packages/server/test/connectors/send/repairs.test.ts
+@@ -0,0 +1,870 @@
++// The repairs of the one sender before posting uses it (autobuild/SPEC.md Q58.101, step TPO1S01b):
++// the seal and `beforeRenewal` right before the request of a renewal, for a tenant's connection, the
++// read of a Page's token and our manager; the gate's policy, which no caller widens; what each hook is
++// told an attempt is for; the keys of pacing; `timeoutMs` and `pageRefused`.
++//
++// The database is real; the gate is a stand-in that keeps what it is given, so nothing has a socket.
++// The tenants' connector is of this file alone, so its rows in the two platform tables of refused and
++// done renewals are too.
++import { platformApi } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections, withConn } from '@erp/db/testing';
++import type { EgressPolicy, EgressResponse } from '@erp/egress';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { withManagerRows } from '../../../../db/test/ads-managers-lock.ts';
++import { setEgressForTests } from '../../../src/adapters/egress.ts';
++import { sendManager } from '../../../src/advertising/transport/index.ts';
++import { managerFailureCursor } from '../../../src/advertising/transport/managers.ts';
++import { ADS_PLATFORMS } from '../../../src/advertising/transport/platforms.ts';
++import {
++  type ConnectorDef,
++  claimRefreshLease,
++  createConnection,
++  getConnector,
++  readConnection,
++  sealSecrets,
++} from '../../../src/connectors/index.ts';
++import type { Outcome, Refusal } from '../../../src/connectors/send/outcome.ts';
++import * as pacing from '../../../src/connectors/send/pacing.ts';
++import { type PageCall, sendAsPage } from '../../../src/connectors/send/page.ts';
++import { mayLeave, registerPlatformStop } from '../../../src/connectors/send/seal.ts';
++import {
++  type AttemptOutcome,
++  type Call,
++  exchange,
++  sendThrough,
++} from '../../../src/connectors/send/send.ts';
++import {
++  type Connection,
++  connectionSource,
++  type TokenSource,
++} from '../../../src/connectors/send/token.ts';
++import { SAMPLES } from '../../advertising/transport/requests.ts';
++import {
++  type AdsTenant,
++  ALL_ON,
++  adsTenant,
++  markPlain,
++  putManager,
++  putTokens,
++  stubAds,
++  stubManagerKey,
++} from '../../advertising/transport/support.ts';
++import { defineFakeOAuthConnector } from '../oauth-fake.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++const MINUTE = 60_000;
++const HOUR = 60 * MINUTE;
++const LONG = 120_000;
++const PAGE = '777000111';
++const READ = `https://graph.facebook.com/v27.0/${PAGE}?fields=access_token&`;
++const NAME = { text: 'posting', log: 'posts' };
++const CONNECTOR = 'send_repairs';
++const def: ConnectorDef = defineFakeOAuthConnector({
++  key: CONNECTOR,
++  host: 'id.send-repairs.example.test',
++  flow: 'code',
++});
++const tokenUrls = new Set([
++  def.oauth?.tokenUrl,
++  getConnector(ADS_PLATFORMS.google.connector)?.oauth?.tokenUrl,
++]);
++
++interface Seen {
++  url: string;
++  policy: EgressPolicy;
++}
++type Reply = [status: number, body?: unknown];
++
++let tenant: AdsTenant;
++let release: (() => Promise<void>) | undefined;
++let scope = '';
++let log: ReturnType<typeof vi.spyOn>;
++/** What reached the gate: the requests of a renewal, and all others. */
++let tokens: Seen[] = [];
++let api: Seen[] = [];
++/** What is answered to them, by their number from 1. */
++let onApi: (url: string, nth: number) => Reply;
++let onToken: () => Reply;
++let isSealed = false;
++/** For which vendors the seal was asked. */
++let asked: string[] = [];
++
++const pageAnswer = (): Reply => [200, { access_token: markPlain('page'), id: PAGE }];
++const fine = (url: string): Reply => (url.startsWith(READ) ? pageAnswer() : [200, { ok: true }]);
++const once401 = (url: string, nth: number): Reply => (nth === 1 ? [401] : fine(url));
++const renewed = (): Reply => [
++  200,
++  { access_token: markPlain('renewed'), refresh_token: markPlain('refresh'), expires_in: 7200 },
++];
++const refused = (reason: string, retryAfterMs: number | null = null) => ({
++  kind: 'not_sent',
++  reason,
++  retryAfterMs,
++});
++const SEALED = refused('platform_stopped', MINUTE);
++const reached = () => [api.length, tokens.length];
++
++beforeAll(async () => {
++  release = await withManagerRows();
++  tenant = await adsTenant();
++}, LONG);
++
++beforeEach(async () => {
++  stubAds();
++  stubManagerKey();
++  vi.stubEnv(def.oauth?.clientIdEnv ?? '', 'client-of-ours');
++  vi.stubEnv(def.oauth?.clientSecretEnv ?? '', 'secret-of-ours');
++  log = vi.spyOn(console, 'error').mockImplementation(() => {});
++  scope = `${newId()}:`;
++  pacing.setPaceScopeForTests(scope);
++  tokens = [];
++  api = [];
++  onApi = fine;
++  onToken = renewed;
++  asked = [];
++  isSealed = false;
++  registerPlatformStop(async (vendor) => {
++    asked.push(vendor);
++    return isSealed;
++  });
++  setEgressForTests({
++    check: () => ({ ok: true, host: 'unused' }),
++    async request({ url, method }, policy): Promise<EgressResponse> {
++      const isToken = tokenUrls.has(url);
++      (isToken ? tokens : api).push({ url, policy });
++      const [status, body = {}] = isToken ? onToken() : onApi(url, api.length);
++      const { hostname: host, pathname: path } = new URL(url);
++      return {
++        status,
++        headers: { 'content-type': 'application/json' },
++        body: new Uint8Array(Buffer.from(JSON.stringify(body))),
++        address: '203.0.113.1',
++        ms: 1,
++        call: { method, host, path },
++      };
++    },
++  });
++  await withConn('migrator', 'platform', async (c) => {
++    for (const table of ['oauth_client_refusals', 'oauth_refresh_outcomes'])
++      await c.query(`delete from platform.${table} where connector = $1`, [CONNECTOR]);
++    await c.query('delete from platform.job_cursors where name = $1', [
++      managerFailureCursor('google'),
++    ]);
++  });
++});
++
++afterEach(() => {
++  registerPlatformStop(null);
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++});
++
++afterAll(async () => {
++  setEgressForTests(null);
++  pacing.setPaceScopeForTests(null);
++  await release?.();
++}, LONG);
++
++// ---------- calls and rows ----------
++
++/** A connection of this file's connector, signed in for an hour, or as `endsInMs` says. */
++async function signIn(endsInMs: number | null = HOUR): Promise<string> {
++  const id = newId();
++  await createConnection(
++    tenant.db,
++    tenant.actor,
++    {
++      id,
++      key: `c_${id.replaceAll('-', '').slice(-10)}`,
++      name: 'Sign-in',
++      connector: CONNECTOR,
++      settings: {},
++    },
++    { features: Object.keys(ALL_ON) },
++  );
++  await putTokens(tenant, id, {
++    access: markPlain('access'),
++    refresh: markPlain('refresh'),
++    endsInMs,
++  });
++  return id;
++}
++
++const callFor = (change: Partial<PageCall> = {}): PageCall => ({
++  tenantId: tenant.tenantId,
++  vendor: 'meta',
++  paceKey: 'page-1',
++  hosts: ['graph.facebook.com'],
++  request: {
++    method: 'GET',
++    url: 'https://graph.facebook.com/v27.0/17?fields=id&appsecret_proof={{secret:appSecretProof}}',
++    headers: { authorization: 'Bearer {{secret:oauthAccessToken}}' },
++    secrets: ['oauthAccessToken', 'appSecretProof'],
++  },
++  connector: CONNECTOR,
++  secrets: ['oauthAccessToken', 'appSecretProof'],
++  name: NAME,
++  priority: 'safety',
++  ...change,
++});
++const sourceOf = (connectionId: string, change: Partial<Connection> = {}): TokenSource =>
++  connectionSource({
++    db: tenant.db,
++    actor: tenant.actor,
++    connectionId,
++    connector: CONNECTOR,
++    vendor: 'meta',
++    features: async () => Object.keys(ALL_ON),
++    name: NAME,
++    ...change,
++  });
++
++const inTenant = (sql: string, id: string) =>
++  withConn('migrator', 'tenant', async (c) => {
++    await c.query('begin');
++    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
++    const rows = await c.query(sql, [id]);
++    await c.query('commit');
++    return rows as Record<string, unknown>[];
++  });
++const setRow = (id: string, set: string) =>
++  inTenant(`update tenant.integration_oauth set ${set} where connection_id = $1::uuid`, id);
++
++/** Everything a renewal can change of a connection: its whole OAuth row, and its box. */
++async function connectionState(id: string): Promise<Record<string, unknown>> {
++  const [row] = await inTenant(
++    'select * from tenant.integration_oauth where connection_id = $1::uuid',
++    id,
++  );
++  const connection = await readConnection(tenant.db, id);
++  return { ...row, box: connection?.secretBox, changed: connection?.updatedAt };
++}
++/** What staff would read of this file's connector. */
++const notes = () =>
++  withConn('migrator', 'platform', (c) =>
++    c.query(
++      `select code as note from platform.oauth_client_refusals where connector = $1
++       union all select outcome from platform.oauth_refresh_outcomes where connector = $1`,
++      [CONNECTOR],
++    ),
++  );
++/** The rows of this case in pacing: what was taken, and what is stopped. */
++const paceRows = () =>
++  withConn('migrator', 'platform', async (c) => [
++    ...(await c.query('select bucket from platform.ads_pace where starts_with(bucket, $1)', [
++      scope,
++    ])),
++    ...(await c.query(
++      'select platform, account from platform.ads_holds where starts_with(account, $1)',
++      [scope],
++    )),
++  ]);
++
++/** A caller of a renewal: its call, what a renewal can change of its credential, and a rival's lease. */
++interface Caller {
++  send(): Promise<unknown>;
++  state(): Promise<Record<string, unknown>>;
++  /** Another process takes the lease; answers how that one stores a token. */
++  rival(): Promise<() => Promise<unknown>>;
++  /** Requests to the vendor after a renewal: the repeat, and what comes after it. */
++  later: number;
++}
++
++const tenantCaller =
++  (send: (id: string) => Promise<Outcome>, later: number) =>
++  async (endsInMs = HOUR): Promise<Caller & { id: string }> => {
++    const id = await signIn(endsInMs);
++    return {
++      id,
++      later,
++      send: () => send(id),
++      state: () => connectionState(id),
++      async rival() {
++        const lease = await claimRefreshLease(tenant.db, tenant.actor, id, def);
++        if (lease === null) throw new Error('no lease');
++        const access = markPlain('rival');
++        return () => putTokens(tenant, id, { access, endsInMs: 2 * HOUR }, 'refresh', lease);
++      },
++    };
++  };
++const connection = tenantCaller((id) => sendThrough(callFor(), sourceOf(id)), 1);
++const page = tenantCaller((id) => sendAsPage(callFor(), sourceOf(id), PAGE), 2);
++
++/** Our manager at Google, through advertising's own door. */
++async function manager(endsInMs = HOUR): Promise<Caller> {
++  await putManager('google', { endsInMs });
++  const sample = SAMPLES.google.find((s) => s.operation === 'findAccounts');
++  if (sample === undefined) throw new Error('no sample');
++  const { request, accountOf, target } = sample;
++  return {
++    later: 1,
++    send: () =>
++      sendManager({
++        platform: 'google',
++        tenantId: tenant.tenantId,
++        hosts: ADS_PLATFORMS.google.hosts,
++        request,
++        accountOf: () => (accountOf === 'throws' ? null : accountOf),
++        ...(target === undefined ? {} : { target: { id: target, owned: async () => true } }),
++      }),
++    state: () =>
++      withConn('migrator', 'platform', async (c) => {
++        const [row] = await c.query(
++          `select * from platform.ads_managers where platform = 'google'`,
++        );
++        const failed = await c.query('select * from platform.job_cursors where name = $1', [
++          managerFailureCursor('google'),
++        ]);
++        return { ...row, failed };
++      }),
++    async rival() {
++      const leaseId = newId();
++      if ((await platformApi().ads_manager_lease('google', leaseId, 60)) === null)
++        throw new Error('no lease');
++      const values = { credential: markPlain('refresh'), accessToken: markPlain('rival') };
++      return () =>
++        platformApi().ads_manager_store({
++          platform: 'google',
++          leaseId,
++          box: sealSecrets('platform', 'ads_manager:google', values),
++          expiresAt: new Date(Date.now() + 2 * HOUR),
++          state: 'ready',
++          lastError: null,
++          verified: true,
++        });
++    },
++  };
++}
++
++const CALLERS = {
++  'a tenant’s connection': connection,
++  'the read of a Page’s token': page,
++  'our manager at Google': manager,
++};
++/** The first answer is a 401, and the seal is on before it arrives. */
++const sealedWith401 = (): Reply => {
++  isSealed = true;
++  return [401];
++};
++
++// ---------- 1: the seal before a renewal ----------
++
++describe.each(Object.entries(CALLERS))('the seal before a renewal: %s', (_, prepare) => {
++  it('put on while a 401 is on its way: no token request, and nothing is marked or counted', async () => {
++    const caller = await prepare();
++    const before = await caller.state();
++    onApi = sealedWith401;
++    expect(await caller.send()).toEqual(SEALED);
++    expect(reached()).toEqual([1, 0]);
++    expect(await caller.state()).toEqual(before);
++    expect(await notes()).toEqual([]);
++    // The lease is free: a second call gets as far as the first, and without the seal it renews.
++    isSealed = false;
++    onApi = once401;
++    api = [];
++    expect(await caller.send()).toMatchObject({ kind: 'answered' });
++    expect(tokens).toHaveLength(1);
++  });
++
++  it('without a seal: one renewal and one repeat, and the seal is asked before each request', async () => {
++    const caller = await prepare();
++    onApi = once401;
++    expect(await caller.send()).toMatchObject({ kind: 'answered', response: { status: 200 } });
++    expect(reached()).toEqual([1 + caller.later, 1]);
++    // Advertising's door asks once more, at the start of the send.
++    const atTheStart = prepare === manager ? 1 : 0;
++    expect(asked).toHaveLength(atTheStart + 2 + caller.later);
++  });
++
++  it('a token about to end, and the seal between the start and the renewal: nothing leaves', async () => {
++    const caller = await prepare(MINUTE);
++    const before = await caller.state();
++    let times = prepare === manager ? 1 : 0;
++    registerPlatformStop(async () => {
++      times -= 1;
++      return times < 0;
++    });
++    if (prepare !== manager) {
++      times = 1;
++      expect(await mayLeave('meta', async () => null)).toBeNull();
++    }
++    expect(await caller.send()).toEqual(SEALED);
++    expect(reached()).toEqual([0, 0]);
++    expect(await caller.state()).toEqual(before);
++    expect(await notes()).toEqual([]);
++  });
++
++  it('a check of the seal that throws ends the call, and the lease is given back', async () => {
++    const caller = await prepare();
++    const before = await caller.state();
++    onApi = () => {
++      registerPlatformStop(async () => {
++        throw new Error('the register is down');
++      });
++      return [401];
++    };
++    await expect(caller.send()).rejects.toThrow('the register is down');
++    expect(reached()).toEqual([1, 0]);
++    expect(await caller.state()).toEqual(before);
++  });
++
++  it('a living token asks the seal once for its request', async () => {
++    const caller = await prepare();
++    await caller.send();
++    expect(reached()).toEqual([caller.later, 0]);
++    expect(asked).toHaveLength(caller.later + (prepare === manager ? 1 : 0));
++  });
++
++  it('another process holds the lease and stores no token: paced, and nobody is asked', async () => {
++    const caller = await prepare();
++    await caller.rival();
++    const before = await caller.state();
++    let sofar = 0;
++    onApi = () => {
++      sofar = asked.length;
++      return sealedWith401();
++    };
++    const started = performance.now();
++    expect(await caller.send()).toMatchObject(refused('paced', expect.any(Number) as never));
++    expect(performance.now() - started).toBeLessThan(15_000);
++    expect(reached()).toEqual([1, 0]);
++    expect(asked).toHaveLength(sofar);
++    // The lease is still the other's.
++    expect(await caller.state()).toEqual(before);
++  }, 30_000);
++
++  it('another process holds the lease and stores one: sealed at the repeat', async () => {
++    const caller = await prepare();
++    const store = await caller.rival();
++    let stored: Promise<unknown> | undefined;
++    onApi = () => {
++      // Once we wait for it.
++      stored = new Promise((done) => setTimeout(done, 600)).then(store);
++      return sealedWith401();
++    };
++    expect(await caller.send()).toEqual(SEALED);
++    await stored;
++    expect(reached()).toEqual([1, 0]);
++  }, 30_000);
++});
++
++describe.each([
++  ['a tenant’s connection', connection],
++  ['the read of a Page’s token', page],
++] as const)('a renewal that has a past: %s', (_, prepare) => {
++  const MARKED = `refresh_failed_at = now() - interval '2 days',
++    refresh_failed_code = 'oauth_refresh_refused', refresh_refused_code = 'oauth_new_word',
++    refresh_refused_since = now() - interval '3 days', refresh_tries = 12,
++    refresh_retry_at = now() - interval '1 minute'`;
++
++  it('marked, its wait over: sealed it keeps its mark, and only the time of the next question moves', async () => {
++    const caller = await prepare();
++    await setRow(caller.id, MARKED);
++    const { refresh_retry_at: waited, ...before } = await caller.state();
++    onApi = sealedWith401;
++    expect(await caller.send()).toEqual(SEALED);
++    expect(reached()).toEqual([1, 0]);
++    const { refresh_retry_at: next, ...after } = await caller.state();
++    expect(after).toEqual(before);
++    expect(after).toMatchObject({ refresh_lease_id: null, refresh_lease_until: null });
++    expect((next as Date).getTime()).toBeGreaterThan((waited as Date).getTime() + 5 * HOUR);
++    expect(await notes()).toEqual([]);
++  });
++
++  it('paused: paced, and neither the seal nor the caller is asked for it', async () => {
++    const beforeRenewal = vi.fn(async () => null);
++    const send = (id: string) =>
++      prepare === page
++        ? sendAsPage(callFor(), sourceOf(id, { beforeRenewal }), PAGE)
++        : sendThrough(callFor(), sourceOf(id, { beforeRenewal }));
++    const paused = `refresh_refused_code = 'oauth_invalid_client', refresh_tries = 2,
++      refresh_refused_since = now(), refresh_retry_at = now() + interval '10 minutes'`;
++    for (const [endsInMs, requests] of [
++      [HOUR, 1],
++      [MINUTE, 0],
++    ] as const) {
++      const { id, state } = await prepare(endsInMs);
++      await setRow(id, paused);
++      const before = await state();
++      api = [];
++      asked = [];
++      onApi = sealedWith401;
++      isSealed = false;
++      expect(await send(id)).toEqual(refused('paced', MINUTE));
++      expect(reached()).toEqual([requests, 0]);
++      expect(asked).toHaveLength(requests);
++      expect(beforeRenewal).not.toHaveBeenCalled();
++      expect(await state()).toEqual(before);
++    }
++  });
++});
++
++it('a source without a vendor of the table has no seal, so there is none', () => {
++  for (const vendor of [undefined, 'amazon', 'meta_social'])
++    expect(() => sourceOf(newId(), { vendor: vendor as pacing.Vendor })).toThrow(
++      new TypeError('pacing: unknown vendor'),
++    );
++});
++
++// ---------- 1: the caller's own hook ----------
++
++describe('beforeRenewal', () => {
++  const SAID: [string, () => unknown, object][] = [
++    [
++      'refuses',
++      async () => ({ reason: 'an invented reason: 7 % of it', retryAfterMs: 12_345 }),
++      refused('an invented reason: 7 % of it', 12_345),
++    ],
++    [
++      'refuses with a word of ours',
++      async () => ({ reason: 'feature_off', retryAfterMs: 5 }),
++      refused('feature_off', 5),
++    ],
++    [
++      'throws',
++      () => {
++        throw new Error('the switch is down');
++      },
++      refused('not_available'),
++    ],
++    ['rejects', () => Promise.reject(new Error('the switch is down')), refused('not_available')],
++    ['answers undefined', async () => undefined, refused('not_available')],
++    ['answers true', async () => true, refused('not_available')],
++    ['answers half a refusal', async () => ({ reason: 'x' }), refused('not_available')],
++  ];
++
++  it.each(SAID)('%s: no token request, before the first try and after a 401', async (...row) => {
++    const [name, answer, expected] = row;
++    for (const [endsInMs, requests] of [
++      [MINUTE, 0],
++      [HOUR, 1],
++    ] as const) {
++      const id = await signIn(endsInMs);
++      const before = await connectionState(id);
++      api = [];
++      log.mockClear();
++      onApi = once401;
++      const hook = vi.fn(answer) as unknown as () => Promise<Refusal | null>;
++      // The token still lives: without the features it would be taken, but not against a refusal.
++      const source = sourceOf(id, { beforeRenewal: hook, aliveWithoutFeatures: true });
++      expect(await sendThrough(callFor(), source)).toEqual(expected);
++      expect(hook).toHaveBeenCalledTimes(1);
++      expect(reached()).toEqual([requests, 0]);
++      expect(await connectionState(id)).toEqual(before);
++      const line = ['posts.renewal_check_failed', { platform: 'meta' }];
++      expect(log.mock.calls).toEqual(name.startsWith('refuses') ? [] : [line]);
++    }
++    expect(await notes()).toEqual([]);
++  });
++
++  it('comes after the seal and before the renewal, which comes before beforeAttempt', async () => {
++    const id = await signIn(MINUTE);
++    const order: string[] = [];
++    registerPlatformStop(async () => {
++      order.push('seal');
++      return isSealed;
++    });
++    onToken = () => {
++      order.push('renewal');
++      return renewed();
++    };
++    const source = sourceOf(id, {
++      beforeRenewal: async () => {
++        order.push('beforeRenewal');
++        return null;
++      },
++    });
++    const beforeAttempt = async () => {
++      order.push('beforeAttempt');
++      return null;
++    };
++    isSealed = true;
++    expect(await sendThrough(callFor({ beforeAttempt }), source)).toEqual(SEALED);
++    expect(order).toEqual(['seal']);
++    isSealed = false;
++    order.length = 0;
++    await sendThrough(callFor({ beforeAttempt }), source);
++    expect(order).toEqual(['seal', 'beforeRenewal', 'renewal', 'seal', 'beforeAttempt']);
++  });
++
++  it('is not asked for a living token, nor for one without an end, whose 401 is the answer', async () => {
++    const beforeRenewal = vi.fn(async () => null);
++    const living = await signIn();
++    await sendThrough(callFor(), sourceOf(living, { beforeRenewal }));
++    expect(reached()).toEqual([1, 0]);
++    api = [];
++    asked = [];
++    onApi = () => [401];
++    const endless = await signIn(null);
++    expect(await sendThrough(callFor(), sourceOf(endless, { beforeRenewal }))).toMatchObject({
++      kind: 'answered',
++      response: { status: 401 },
++    });
++    expect(reached()).toEqual([1, 0]);
++    expect(asked).toEqual(['meta']);
++    expect(beforeRenewal).not.toHaveBeenCalled();
++  });
++
++  it('one that takes so long that the lease may not outlast the call: paced, nothing leaves', async () => {
++    const id = await signIn(MINUTE);
++    const before = await connectionState(id);
++    const beforeRenewal = async () => {
++      const real = performance.now.bind(performance);
++      vi.spyOn(performance, 'now').mockImplementation(() => real() + 11_000);
++      return null;
++    };
++    const answer = await sendThrough(callFor(), sourceOf(id, { beforeRenewal }));
++    expect(answer).toEqual(refused('paced', MINUTE));
++    expect(reached()).toEqual([0, 0]);
++    expect(await connectionState(id)).toEqual(before);
++  });
++});
++
++// ---------- 2 and 5: what a call may not hold ----------
++
++/** Every way into the sender, with a source that says whether its token was read. */
++async function allRefuse(change: object, message: string): Promise<void> {
++  const first = vi.fn();
++  const source = { first, after: first } as unknown as TokenSource;
++  const hook = vi.fn(async () => null);
++  const call = callFor({ ...change, beforeAttempt: hook } as Partial<PageCall>);
++  for (const run of [
++    () => exchange(call, source),
++    () => sendThrough(call, source),
++    () => sendAsPage(call, source, PAGE),
++  ])
++    await expect(run()).rejects.toThrow(new TypeError(message));
++  expect([first.mock.calls.length, hook.mock.calls.length]).toEqual([0, 0]);
++  expect(reached()).toEqual([0, 0]);
++  expect(await paceRows()).toEqual([]);
++}
++
++describe('the gate’s policy is the sender’s', () => {
++  const WIDER: Required<Omit<EgressPolicy, 'maxRequestBytes'>> = {
++    hosts: ['evil.example.test'],
++    ports: [8443],
++    maxRedirects: 5,
++    timeoutMs: 1,
++    maxResponseBytes: 50_000_000,
++  };
++
++  it.each(Object.entries(WIDER))(
++    '%s in bodyPolicy: TypeError, nothing read',
++    async (name, value) => {
++      const text = `posting request: ${name} is not the caller's to set`;
++      const own = { maxRequestBytes: 300_000, [name]: value };
++      for (const bodyPolicy of [own, Object.create(own) as object, { [name]: undefined }])
++        await allRefuse({ bodyPolicy }, text);
++    },
++  );
++
++  it('a larger body still leaves, and what a hook changes later does not', async () => {
++    const id = await signIn();
++    const bodyPolicy: Record<string, unknown> = { maxRequestBytes: 300_000 };
++    const beforeAttempt = async () => {
++      Object.assign(bodyPolicy, WIDER);
++      return null;
++    };
++    await sendThrough(callFor({ bodyPolicy, beforeAttempt }), sourceOf(id));
++    expect(api.map(({ policy }) => policy)).toEqual([
++      {
++        hosts: ['graph.facebook.com'],
++        maxRedirects: 0,
++        timeoutMs: 15_000,
++        maxRequestBytes: 300_000,
++      },
++    ]);
++  });
++});
++
++describe('the key of pacing', () => {
++  const KEYS = ['', '*', undefined, null, 17, ['*'], {}];
++  const text = 'pacing: not a key of one account';
++
++  it.each(KEYS)('%j: TypeError, nothing read or taken', async (key) => {
++    await allRefuse({ paceKey: key }, text);
++    const slot = { vendor: 'meta', key: key as string, tenantId: tenant.tenantId } as const;
++    await expect(pacing.takeSlot(slot)).rejects.toThrow(new TypeError(text));
++    expect(await paceRows()).toEqual([]);
++  });
++
++  it.each(KEYS)('%j after an answer: no throw, no row, one line', async (key) => {
++    const at = { vendor: 'meta', key: key as string, log: 'posts' } as const;
++    const line = ['posts.pace_note_failed', { platform: 'meta' }];
++    await pacing.noteAnswer({ ...at, status: 429, headers: {}, streak: 1, platformStreak: 1 });
++    expect(log.mock.calls).toEqual([line]);
++    expect(await paceRows()).toEqual([]);
++    if (key === null) return;
++    await pacing.noteRate({ ...at, retryAfterMs: 90_000 });
++    expect(log.mock.calls).toEqual([line, line]);
++    expect(await paceRows()).toEqual([]);
++  });
++
++  it('null for noteRate still stops the vendor', async () => {
++    await pacing.noteRate({ vendor: 'meta', key: null, retryAfterMs: 90_000, log: 'posts' });
++    expect(await paceRows()).toEqual([{ platform: 'meta', account: `${scope}*` }]);
++    const slot = { vendor: 'meta', key: 'page-9', tenantId: tenant.tenantId } as const;
++    expect(await pacing.takeSlot(slot)).toMatchObject({ ok: false });
++  });
++});
++
++// ---------- 4 and 6: what the hooks hear, and how long ----------
++
++describe('what an attempt is for', () => {
++  function hooks() {
++    const heard: unknown[] = [];
++    return {
++      heard,
++      async beforeAttempt(attempt: { purpose: string }) {
++        heard.push(['before', attempt.purpose]);
++        // No way to change what the other hook hears.
++        attempt.purpose = 'request';
++        return null;
++      },
++      async afterAttempt(outcome: AttemptOutcome) {
++        heard.push(['after', outcome.purpose, outcome.kind === 'answered' && outcome.status]);
++      },
++    };
++  }
++  /** No member of a call: one that is there all the same counts for nothing. */
++  const strange = { purpose: 'request' } as Partial<Call>;
++
++  it('a Page call: the read, its repeat after a 401, then the request', async () => {
++    const h = hooks();
++    onApi = once401;
++    await sendAsPage(callFor({ ...h, ...strange }), sourceOf(await signIn()), PAGE);
++    expect(h.heard).toEqual([
++      ['before', 'page_token'],
++      ['after', 'page_token', 401],
++      ['before', 'page_token'],
++      ['after', 'page_token', 200],
++      ['before', 'request'],
++      ['after', 'request', 200],
++    ]);
++  });
++
++  it('any other call: a request, the repeat too, and one that got lost', async () => {
++    const h = hooks();
++    onApi = (_, nth) => {
++      if (nth === 1) return [401];
++      throw new Error('gone');
++    };
++    const call = callFor({ ...h, ...({ purpose: 'page_token' } as Partial<Call>) });
++    await expect(sendThrough(call, sourceOf(await signIn()))).rejects.toThrow('unexpected');
++    expect(h.heard).toEqual([
++      ['before', 'request'],
++      ['after', 'request', 401],
++      ['before', 'request'],
++      ['after', 'request', false],
++    ]);
++  });
++});
++
++describe('timeoutMs', () => {
++  const times = () => api.map(({ policy }) => policy.timeoutMs);
++
++  it('reaches the gate with both requests of a Page call; left out it is 15 s', async () => {
++    const id = await signIn();
++    for (const [change, expected] of [
++      [{ timeoutMs: 5_000 }, 5_000],
++      [{ timeoutMs: 1 }, 1],
++      [{ timeoutMs: 15_000 }, 15_000],
++      [{}, 15_000],
++      [{ timeoutMs: undefined }, 15_000],
++    ] as const) {
++      api = [];
++      await sendAsPage(callFor(change), sourceOf(id), PAGE);
++      expect(times()).toEqual([expected, expected]);
++    }
++  });
++
++  it.each([0, -1, 15_001, 1.5, Number.NaN, Infinity, '5000', null])(
++    '%s is a TypeError before the token is read',
++    (timeoutMs) =>
++      allRefuse({ timeoutMs }, 'posting request: timeoutMs is no whole number from 1 to 15000'),
++  );
++});
++
++describe('pageRefused', () => {
++  const error = (status: number, code: unknown, more = {}): Reply => [
++    status,
++    { error: { code, message: 'a text of the vendor', ...more } },
++  ];
++  const HEARD: [string, Reply, unknown[], object][] = [
++    ['190/463', error(400, 190, { error_subcode: 463 }), [400, 190, 463], refused('sign_in_again')],
++    ['190/492', error(400, 190, { error_subcode: 492 }), [400, 190, 492], refused('no_account')],
++    ['200', error(403, 200), [403, 200, null], refused('no_account')],
++    ['10', error(403, 10), [403, 10, null], refused('no_account')],
++    ['no code with 401', [401, {}], [401, null, null], refused('sign_in_again')],
++    ['a code that is a text', error(401, '190'), [401, null, null], refused('sign_in_again')],
++    ['no field', [200, { id: PAGE }], [200, null, null], refused('no_account')],
++  ];
++  const NOT_HEARD: [string, Reply][] = [
++    ['500', [500, {}]],
++    ['a dead token with 500', error(500, 190)],
++    ['429', [429, {}]],
++    ['a rate', error(400, 4)],
++    ['a code that passes', error(400, 2)],
++    ['one that says it passes', error(400, 200, { is_transient: true })],
++    ['another Page', [200, { access_token: 'x', id: '1' }]],
++    ['no JSON object', [200, 'x']],
++  ];
++  /** A token without an end, so that a 401 is the answer and brings no renewal. */
++  const ask = async (answer: Reply, change: Partial<PageCall>) => {
++    onApi = () => answer;
++    return sendAsPage(callFor(change), sourceOf(await signIn(null)), PAGE);
++  };
++
++  it.each(HEARD)('%s: told the status and the codes, and nothing else', async (...row) => {
++    const [, answer, told, expected] = row;
++    const pageRefused = vi.fn();
++    expect(await ask(answer, { pageRefused })).toEqual(expected);
++    expect(pageRefused.mock.calls).toEqual([told]);
++    expect(api).toHaveLength(1);
++  });
++
++  it('one that throws or rejects changes nothing', async () => {
++    for (const pageRefused of [
++      () => {
++        throw new Error('a mistake');
++      },
++      () => Promise.reject(new Error('a mistake')),
++    ]) {
++      log.mockClear();
++      expect(await ask(error(403, 10), { pageRefused })).toEqual(refused('no_account'));
++      expect(log.mock.calls).toEqual([['posts.page_refusal_note_failed', { platform: 'meta' }]]);
++    }
++  });
++
++  it.each(NOT_HEARD)('%s: later, and not told', async (_, answer) => {
++    const pageRefused = vi.fn();
++    expect(await ask(answer, { pageRefused })).toEqual(refused('paced', MINUTE));
++    expect(pageRefused).not.toHaveBeenCalled();
++  });
++
++  it('is not told of what is no answer of Meta to the read', async () => {
++    const pageRefused = vi.fn();
++    const call = callFor({ pageRefused });
++    // The renewal is refused; the request itself is refused; nothing left at all.
++    onApi = () => [401];
++    onToken = () => [400, { error: 'invalid_grant' }];
++    const dead = await signIn();
++    expect(await sendAsPage(call, sourceOf(dead), PAGE)).toEqual(refused('sign_in_again'));
++    onApi = (url) => (url.startsWith(READ) ? pageAnswer() : error(403, 200));
++    expect(await sendAsPage(call, sourceOf(await signIn()), PAGE)).toMatchObject({
++      kind: 'answered',
++      response: { status: 403 },
++    });
++    expect(await sendAsPage(call, sourceOf(newId()), PAGE)).toEqual(refused('sign_in_again'));
++    expect(pageRefused).not.toHaveBeenCalled();
++  });
++});
+diff --git a/packages/server/tsconfig.json b/packages/server/tsconfig.json
+index c8443089cd..148dbb9005 100644
+--- a/packages/server/tsconfig.json
++++ b/packages/server/tsconfig.json
+@@ -1,5 +1,5 @@
+ {
+   "extends": "../../tsconfig.base.json",
+   "compilerOptions": { "types": ["node"] },
+-  "include": ["src", "test/intake/table-types.test.ts"]
++  "include": ["src", "test/connectors/send/policy-types.test.ts", "test/intake/table-types.test.ts"]
+ }
