@@ -1330,7 +1330,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "grep -rqF 'invoicing.taxRetry' packages/server/test/isolation-jobs",
+          "cmd": "grep -rqF 'invoicing.tax_retry' packages/server/test/isolation-jobs",
           "timeout_s": 60
         },
         {
@@ -1572,7 +1572,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "grep -rqF 'invoicing.taxRecord' packages/server/test/isolation-jobs",
+          "cmd": "grep -rqF 'invoicing.tax_record' packages/server/test/isolation-jobs",
           "timeout_s": 60
         },
         {
