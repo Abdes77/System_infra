@@ -233,6 +233,20 @@ describe('the built-in connectors', () => {
     expect(def?.test?.operation).toBe(tested);
     expect(def?.operations.find((op) => op.key === tested)?.sources).toBeUndefined();
   });
+
+  // A sign-in is one person's own: its test is for nobody but the test of a connection.
+  it.each([
+    ['google_sheets', 'check_access', 3],
+    ['google_contacts', 'check_access', 4],
+    ['microsoft_contacts', 'current_user', 8],
+  ])('P03: every operation of %s names its callers, its test only test', (key, tested, imports) => {
+    const def = BUILT_IN.find((one) => one.key === key);
+    const own = importOperations.filter((one) => one.def.key === key);
+    expect(own).toHaveLength(imports);
+    expect(def?.operations).toHaveLength(imports + 1);
+    expect(def?.test?.operation).toBe(tested);
+    expect(def?.operations.find((op) => op.key === tested)?.sources).toEqual(['test']);
+  });
 });
 
 describe('the lists', () => {
@@ -242,6 +256,9 @@ describe('the lists', () => {
       types.find((type) => type.key === key)?.operations.map((op) => op.key);
     for (const key of ['pipedrive', 'monday', 'notion']) {
       expect(keysOf(key)).toEqual(['current_user']);
+    }
+    for (const key of ['google_sheets', 'google_contacts', 'microsoft_contacts']) {
+      expect(keysOf(key)).toEqual([]);
     }
     expect(keysOf(plain.key)).toEqual(['open', 'for_two']);
     for (const type of types) {

@@ -122,3 +122,9 @@ The limit of the self-test is still 70 s. `pnpm kpi:k1 --gate` took 303 s as a w
 - Known to be red by chance on a busy machine, main's own test, not touched by this track: apps/client/test/shared-list.test.tsx, "asks once at a visit, and once more at the next, whatever was loaded before", `expected 4 to be 3` (autobuild/FINDINGS.md, TUP5-F8). Run it alone, write both runs down.
 - The clause of the personal layer in docs/contracts/permissions.md is **5.9** now; main took 5.8 for the shared screen.
 - `node autobuild/steps/tup5-checks.mjs verify TUP5S09a` is unchanged: `pnpm verify` without arguments is still the whole gate.
+
+## After the tenth and eleventh merge of main (30 December 2026; wins over the text above)
+
+`main` 13d894911 was merged as f227c0281a and `main` 79c123d8e2 right after the early readings (only records and the lists of feature keys settled by hand). Four full verifies before that ended red or were stopped, each on tests of `main` alone: sleep.test.ts (repaired in `main`), ads-wire-google media.test.ts once (finding TUP5-F9), sites/door/review-order41.test.ts twice (TUP5-F10, repaired in `main` 79c123d8e2). Name them under `For the chain session:`.
+
+The track session starts the full verify and waits for it; you do not start it. When you are started, `.tmp/TUP5S09a-verify.log` has its last line: begin with `node autobuild/steps/tup5-checks.mjs verified TUP5S09a` (it still asks for the report's line `Verify:`), then points 2 to 4 and the report. Early readings on the tree before the last merge, taken by the track session: K1 0 leaks, 4,655 cases, 158 of 158 tables, 299 s; K2 100 %, 111 s; the five personal KPIs met; 235 browser tests passed in 35.2 minutes. They are no readings of this step.

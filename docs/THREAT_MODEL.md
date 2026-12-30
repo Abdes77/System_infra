@@ -1571,10 +1571,28 @@ about 24 hours, and one read waits a week in all. No page starts that could end 
 **Known limits**, each as it is:
 
 1. **A vendor could send the token back split in pieces or in another encoding (base64), and the gate would not
-   clean it**: it would stand in a page, which the customer's staff could read.
+   clean it**: it would stand in a page, which the customer's staff could read. Other forms neither cleaning knows
+   (examples, not a closed list): split over a name and its value; in hexadecimal; in HTML entities (`&#116;`);
+   percent-encoded in another way than `encodeURIComponent` writes it (lower-case hex digits, plain letters encoded
+   too) or twice; reversed; in a JSON text with `\u` escapes that itself stands inside a text (JSON in JSON). Of a
+   value of the platform (`platformSecrets`) most of these are found; its section is "Hosts and clients that belong to
+   a customer".
+   A token of digits only that is sent back as a number is null in what an operation read, in the detail of an error
+   and in the data of `body.read`; written with an exponent (`9.07351846205e11`) too, since the number is looked at
+   after the reading. Written plainly the gate cleans the digits in the bytes, so the answer is no JSON any more. What
+   the caller then gets depends on who parses: the `http` connector gives every declared output empty, an operation that
+   parses without a catch throws its `SyntaxError`, `body.read` ends in `response_unreadable`, an error answer has no
+   detail.
 2. The same for a token sent back with U+0000 inside (our own cleaning then joins it). In JSON `\u` escapes it is
    cleaned since repairs 26: `connectors/call.ts` cleans what an operation read of every secret the request
-   carried. Only the vendor can do any of these, and it has the token already.
+   carried. Only the vendor can do any of these, and it has the token already. The gate cleans the bytes, before the
+   JSON is read; the cleaning after it is of the texts and of the names, for every connector, and takes the refresh token,
+   a client of the connection, the values the connector names and those the caller names (`clean`) too. A placeholder that
+   is already there is never taken apart by a tenant's value, and two names that become equal in that cleaning are both
+   kept, the second as `[secret] (2)`; two that the cleaning of the bytes makes equal are one to the JSON parser, the last. Two limits of every connector: a secret the request carries, which the caller itself also writes into a
+   path, stays in `connector_calls.path` as the URL writes it (percent-encoded, or exact where no character of it needs
+   that); an operation that reads an answer nested very deep (tried with 5,000 and 20,000 levels) makes `callConnector`
+   throw a `RangeError` (TIMPVG-F1).
 3. Features are read once for each slice, so switching one off acts at the next slice (at most 15 s later).
 4. An `onPage` that always fails answers `again` each time; TIMPVW has to bound it.
 5. `fields`, `users`, `pipelines` and `files` are asked page by page by the caller, so TIMPVW must bound their
@@ -1590,7 +1608,7 @@ about 24 hours, and one read waits a week in all. No page starts that could end 
 scopes are ticked on the app at Jobber and may include writing, so reading only is held by our code: constant queries and one
 POST path. No revoke address is known (the vendor notes name an `appDisconnect`, from memory a mutation; that would
 be a request that writes, so it is not sent), so removing a connection leaves the grant at Jobber until the customer
-disconnects the app there. The JSON `\u` form of known limit 2 holds here too, medium, until TIMPVGS10a. Cells,
+disconnects the app there. The JSON `\u` form is cleaned (known limit 2). Cells,
 labels and columns are untrusted text (formulas, markup, direction marks, a `javascript:` address in
 `jobberWebUri`). TIMPVW has to bound the restarts of a read. `intake.jobber` is granted to nobody before TIMPVH and
 TIMPVGS10a are in main, and before every row that TIMPVJS08 names under `Open at high in shared code:` is repaired
@@ -1603,6 +1621,15 @@ same ability today. A data source and a scheduled import (part 9) cannot call on
 operation that does not say it gives rows (`ConnectorOperation.rows`), and no `import_*` operation does.
 Closed by track TIMPVH, by `sources`: every `import_*` operation lists `['import']`, so a workflow step's call is
 `invalid_input` (cases P01, P03); the `http` connector's ability is as it was.
+For a sign-in the gap was worse than with a pasted key: the connection is the personal grant of a colleague, who agreed
+to an import and to nothing else. A step could read every person in the colleague's address book, the labels, the count,
+and the name and account id (`google_contacts`), and the title and tabs of any spreadsheet the colleague can open
+(`google_sheets`), and the answer stayed with the run for up to 400 days. Now the run fails with `connector_refused` and
+Google is asked nothing (`packages/server/test/intake/sources/google-connectors.test.ts`, "who can call"). The operation
+that tests such a connection lists `['test']`, so no step reaches either connector at all.
+What is left: the id of each spreadsheet read in the last 90 days stands in the path of its call, and whoever may build
+workflows can read the list of calls (`connections.calls`). The id alone opens nothing.
+For `microsoft_contacts` see "Data from a person's Outlook address book (track TIMPVM)".
 
 **Rights.** `openSource` checks the tenant, the connection and the features, not the person. TIMPVW must check the
 person's right to use the connection and the project at the start of a read and again in each job slice.
@@ -1918,6 +1945,57 @@ in the tests' names.
   then. A write is never sent twice.
 - A token answer over 64 KiB counts as a refusal nobody listed: with the platform's client a pause, with a client of
   the connection a mark and 15 minutes.
+
+## Data from a person's Outlook address book (track TIMPVM)
+
+A member signs in at Microsoft and the app can read the contacts of that Microsoft account (`docs/ARCHITECTURE.md`,
+"Reading from Outlook contacts (track TIMPVM)"). What "Data from a connected platform (track TIMPV1)" says of hostile
+answers, cursors, reads without end, cleaning and `openSource` holds here too and is not repeated. Nothing in the app
+starts a read, `intake.microsoft_contacts` is off, and everything is proven against a made-up vendor only.
+
+**Whose data.** The address book is that of the person who signed in, who may choose any account at Microsoft, a
+private one too. It holds other people's names, addresses, phones, birthdays, spouses, children and notes. A
+connection belongs to the workspace, not to that person: whoever may manage connections can test, change and remove it.
+This track writes no table of its own; the tokens are sealed in the connection's secret box.
+
+**The workflow gap, closed.** Before TIMPVH everybody with `config.edit.workflows` could, where `workflows.connectors`
+is on, have a `callConnector` step read the address book with the signed-in person's token, keep it as the step's output
+and send it elsewhere, and the person was told nowhere. Now every `import_*` operation lists `sources: ['import']`, and
+`current_user`, which gives the account's id, name and addresses, lists `['test']`: a step's call of any of them is
+`invalid_input` and Microsoft is asked nothing (`microsoft-connector.test.ts`, "no caller but the import reads").
+
+**One app, two connectors.** `microsoft_contacts` and `microsoft_calendar` use one client id and secret. Each asks
+for its own permissions only; from memory, not tried, a token of Microsoft may also carry what the same person allowed
+this app before, so a contacts token could also write that person's calendar. No operation of this connector does.
+
+**The client secret.** It goes in the form body of the token requests (not in a header), over TLS, to the one token
+address. While it is wrong or expired no token is refreshed, for any workspace: the refresh pauses and staff are told, no
+connection is marked, and all go on once it is right (`oauth/refresh.ts`, repairs 26; `docs/HUMAN_TODO.md`, 12.TIMPVM-1
+says how the secret is changed). That Microsoft says `invalid_client` of an expired secret is from memory
+(`autobuild/FINDINGS.md`, TIMPVM-F3).
+
+**The `common` address.** Any account of any directory, or a personal one, can be attached. No id token is asked for
+and no identity is compared at the sign-in.
+
+**After "remove".** `connections.remove` deletes our copy of the tokens. By our notes Microsoft has no address to take
+back one grant (`docs/research/advertising-sign-in.md`), so the app stays among the person's allowed apps until they
+remove it in their account at Microsoft. A refresh token copied before, from a backup for example, stays good until
+Microsoft ends it; whoever has the copy also needs the key of the secret box and our client secret to use it. A screen
+for disconnecting has to say where the person removes the app.
+
+**A connection nobody uses is kept alive.** The job `connections.oauth.refresh` runs every half hour and refreshes
+every active connection whose token ends within the hour, whether anything reads or not. A disabled or removed
+connection, or one of a workspace without the features, is left alone. TIMPVW should disable or remove the connection
+when an import is over.
+
+**Another mailbox after a new sign-in.** A new sign-in on the same connection may choose another account, and a mark
+does not say whose it is: two address books could be mixed. The source cannot tell. TIMPVW must keep the account's id
+beside the mark and compare it before every read.
+
+**What a 404 may mean.** From memory, Microsoft also answers 404 for a mailbox that is moving, has lost its licence or
+is not there, so a living person could be named as deleted. Since TIMPVMS10 a 404 is believed only when the mailbox
+answered after it and the thing is a 404 once more. What still gets through is in the track's "Known limits" in
+ARCHITECTURE.
 
 ## The personal layer: one member's own app (track TUP5)
 
