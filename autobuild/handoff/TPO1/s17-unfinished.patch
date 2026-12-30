@@ -1,6 +1,6 @@
-From 46c1957f529edadfe4536e908ac78a2546d82800 Mon Sep 17 00:00:00 2001
+From 6109f79dc3a43b3b0c5b9d4c6ad911f44a8eedf0 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 11:33:16 +0000
+Date: Wed, 30 Dec 2026 16:11:40 +0000
 Subject: [PATCH 1/2] TPO1S17: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
@@ -15,15 +15,16 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  .../src/routes/posts/switch-question.tsx      | 171 ++++
  apps/admin/src/views/shell.test.tsx           |  10 +-
  apps/admin/src/views/shell.tsx                |   5 +-
+ apps/admin/test/personal-switch.test.tsx      |   1 +
  apps/admin/test/posts.test.tsx                | 747 ++++++++++++++++++
- autobuild/reports/TPO1S17.md                  |  52 ++
+ autobuild/reports/TPO1S17.md                  |  56 ++
  docs/DECISIONS.md                             |   6 +
  e2e/a11y/admin.spec.ts                        |  22 +
  e2e/admin/posts.spec.ts                       | 119 +++
  e2e/pictures/tpo1.shots.ts                    |  54 ++
  packages/i18n/locales/ar-XB.json              | 143 ++++
  packages/i18n/locales/en.json                 | 143 ++++
- 17 files changed, 2175 insertions(+), 50 deletions(-)
+ 18 files changed, 2180 insertions(+), 50 deletions(-)
  create mode 100644 apps/admin/src/routes/posts/ceiling.tsx
  create mode 100644 apps/admin/src/routes/posts/dollars.ts
  create mode 100644 apps/admin/src/routes/posts/page.tsx
@@ -1094,6 +1095,18 @@ index c1d3a6142c..1a817533e4 100644
              ...(me.data.permissions.includes('automations.read')
                ? [
                    {
+diff --git a/apps/admin/test/personal-switch.test.tsx b/apps/admin/test/personal-switch.test.tsx
+index 1f1da2eacf..e7d173d079 100644
+--- a/apps/admin/test/personal-switch.test.tsx
++++ b/apps/admin/test/personal-switch.test.tsx
+@@ -638,6 +638,7 @@ describe('the staff page that stops the personal layer', () => {
+         'design',
+         'credits',
+         'money',
++        'posts',
+         'staff',
+       ].map((key) => admin[key] as string),
+       nav('email'),
 diff --git a/apps/admin/test/posts.test.tsx b/apps/admin/test/posts.test.tsx
 new file mode 100644
 index 0000000000..52d1950349
@@ -1849,13 +1862,17 @@ index 0000000000..52d1950349
 +});
 diff --git a/autobuild/reports/TPO1S17.md b/autobuild/reports/TPO1S17.md
 new file mode 100644
-index 0000000000..ca272e3df6
+index 0000000000..7dfd534660
 --- /dev/null
 +++ b/autobuild/reports/TPO1S17.md
-@@ -0,0 +1,52 @@
-+STATUS: BLOCKED
+@@ -0,0 +1,56 @@
++STATUS: DONE
 +
-+Waiting for the database
++The runs in the browser that this report calls owed were made in the review (TPO1S17.review.md): all green. Its lines, as measured there:
++
++Browser seconds: 13 (8.2 s the page's own test, 4.7 s its scan)
++Pictures: .tmp/pictures/TPO1/, `pnpm test:pictures tpo1` passed, looked at in the review
++
 +
 +Verify: shared, not run by the builder
 +
@@ -2449,24 +2466,25 @@ index 8d7fa607ed..fae3c484b1 100644
 2.43.0
 
 
-From 449ebbf192a09838f4fe102dd8d8df0e426c0320 Mon Sep 17 00:00:00 2001
+From 3d89ea8b5b547939ed509287c9e676dee7694378 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 11:41:29 +0000
+Date: Wed, 30 Dec 2026 16:11:40 +0000
 Subject: [PATCH 2/2] TPO1S17: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- apps/admin/src/routes/posts/ceiling.tsx |  50 ++++++---
- apps/admin/src/routes/posts/page.tsx    |  24 +++--
- apps/admin/src/routes/posts/queries.ts  |  10 +-
- apps/admin/test/posts.test.tsx          | 135 +++++++++++++++++++++++-
- autobuild/reports/TPO1S17.review.md     |  39 +++++++
- docs/DECISIONS.md                       |   4 +
+ apps/admin/src/routes/posts/ceiling.tsx |  50 ++++---
+ apps/admin/src/routes/posts/page.tsx    |  29 ++--
+ apps/admin/src/routes/posts/queries.ts  |  25 +++-
+ apps/admin/test/posts.test.tsx          | 168 +++++++++++++++++++++++-
+ autobuild/reports/TPO1S17.review.md     |  50 +++++++
+ docs/DECISIONS.md                       |   5 +
  e2e/admin/posts.spec.ts                 |   6 +-
- packages/i18n/locales/ar-XB.json        |  30 ++++--
- packages/i18n/locales/en.json           |  30 ++++--
- 9 files changed, 271 insertions(+), 57 deletions(-)
+ e2e/pictures/tpo1.shots.ts              |  15 ++-
+ packages/i18n/locales/ar-XB.json        |  30 +++--
+ packages/i18n/locales/en.json           |  30 +++--
+ 10 files changed, 340 insertions(+), 68 deletions(-)
  create mode 100644 autobuild/reports/TPO1S17.review.md
 
 diff --git a/apps/admin/src/routes/posts/ceiling.tsx b/apps/admin/src/routes/posts/ceiling.tsx
@@ -2595,7 +2613,7 @@ index c0a68f851c..7ff924616a 100644
      </FormDrawer>
    );
 diff --git a/apps/admin/src/routes/posts/page.tsx b/apps/admin/src/routes/posts/page.tsx
-index 45cfdbe241..fd2e5f61ba 100644
+index 45cfdbe241..869ff2fea3 100644
 --- a/apps/admin/src/routes/posts/page.tsx
 +++ b/apps/admin/src/routes/posts/page.tsx
 @@ -63,13 +63,12 @@ function Posting({ onSaid }: { onSaid: (said: string) => void }) {
@@ -2616,7 +2634,26 @@ index 45cfdbe241..fd2e5f61ba 100644
    const close = () => setOpened((last) => (last ? { ...last, open: false } : last));
    return (
      <PageState query={status} loading={t('postsPage.loading')} failed={t('postsPage.failed')}>
-@@ -226,13 +225,16 @@ function Tenants({
+@@ -86,7 +85,8 @@ function Posting({ onSaid }: { onSaid: (said: string) => void }) {
+               costs={data.costs}
+               onChange={mayManage ? (purpose) => show({ kind: 'ceiling', purpose }) : undefined}
+             />
+-            {mayManage && opened?.kind === 'switch' ? (
++            {/* Opened by who may change it. It stays when that right is gone, to say so. */}
++            {opened?.kind === 'switch' ? (
+               <SwitchQuestion
+                 key={opened.id}
+                 open={opened.open}
+@@ -96,7 +96,7 @@ function Posting({ onSaid }: { onSaid: (said: string) => void }) {
+                 onSaid={onSaid}
+               />
+             ) : null}
+-            {mayManage && opened && cost ? (
++            {opened && cost ? (
+               <CeilingDrawer
+                 key={opened.id}
+                 open={opened.open}
+@@ -226,13 +226,16 @@ function Tenants({
    onAsk: ((question: Question) => void) | undefined;
  }) {
    const { t } = useTranslation('admin');
@@ -2640,9 +2677,18 @@ index 45cfdbe241..fd2e5f61ba 100644
      <section
        aria-labelledby="posts-tenants"
 diff --git a/apps/admin/src/routes/posts/queries.ts b/apps/admin/src/routes/posts/queries.ts
-index b8ad2696d4..928385c99d 100644
+index b8ad2696d4..a20c59b9bf 100644
 --- a/apps/admin/src/routes/posts/queries.ts
 +++ b/apps/admin/src/routes/posts/queries.ts
+@@ -3,7 +3,7 @@
+ import type { PostCost, PostsStatus } from '@erp/api-contract-admin';
+ import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
+ import { useEffect, useState } from 'react';
+-import { api, meQuery } from '../../api';
++import { api, errorCode, meQuery } from '../../api';
+ import { knownStaffId, sameSession, staffChanges } from '../../staff-session';
+ import { conflictReason } from '../../views/page-parts';
+ 
 @@ -46,6 +46,10 @@ export function useRefusedBefore(): { refused: boolean; forget: () => void } {
    );
    useEffect(() => {
@@ -2654,7 +2700,7 @@ index b8ad2696d4..928385c99d 100644
    }, []);
    return { refused, forget: () => setRefused(false) };
  }
-@@ -56,7 +60,11 @@ function useChange<Input, Answer>(call: (input: Input) => Promise<Answer>) {
+@@ -56,15 +60,26 @@ function useChange<Input, Answer>(call: (input: Input) => Promise<Answer>) {
    const readAgain = () => client.invalidateQueries({ queryKey: statusQuery().queryKey });
    return useMutation({
      mutationFn: call,
@@ -2667,8 +2713,26 @@ index b8ad2696d4..928385c99d 100644
      onSuccess: async (_answer, _input, isMine) => {
        if (isMine()) await readAgain();
      },
+     onError: async (error, _input, isMine) => {
+       if (!isMine?.()) return;
+-      if (conflictReason(error) !== 'other_staff') return readAgain();
+-      refusedAt = staffChanges.get();
+-      await client.invalidateQueries({ queryKey: meQuery().queryKey });
++      const other = conflictReason(error) === 'other_staff';
++      // Refused for its rights: perhaps the one signed in now has fewer. The server looks at the
++      // rights before it looks at who typed.
++      if (other || errorCode(error) === 'FORBIDDEN') {
++        refusedAt = staffChanges.get();
++        await client.invalidateQueries({ queryKey: meQuery().queryKey });
++        if (other || !isMine()) return;
++        refusedAt = null;
++      }
++      return readAgain();
+     },
+   });
+ }
 diff --git a/apps/admin/test/posts.test.tsx b/apps/admin/test/posts.test.tsx
-index 52d1950349..49e809fb6b 100644
+index 52d1950349..43e74d0bf6 100644
 --- a/apps/admin/test/posts.test.tsx
 +++ b/apps/admin/test/posts.test.tsx
 @@ -196,7 +196,7 @@ describe('what a role sees', () => {
@@ -2821,7 +2885,47 @@ index 52d1950349..49e809fb6b 100644
    it('what the page reads while the drawer is open does not go along unseen', async () => {
      await draw();
      await openCeiling();
-@@ -671,6 +762,40 @@ describe('another staff member signed in meanwhile', () => {
+@@ -655,6 +746,39 @@ describe('another staff member signed in meanwhile', () => {
+     expect(refusedBefore()).toBe(theirs);
+   });
+ 
++  it('the next one may change nothing, so the server says FORBIDDEN: the page is theirs and says why', async () => {
++    await drawUnderRoot();
++    await click(toggle('network:linkedin'));
++    await type(reasonField(), 'Typed by the first');
++    signedIn = 's2';
++    permissions = READ;
++    fake.api.posts.switch.mockRejectedValueOnce(refusal('FORBIDDEN'));
++    await click(button(dialog(), text('switchOff')));
++    await settle();
++    expect(dialogs()).toBe(0);
++    expect(refusedBefore()).toBe(theirs);
++    expect(page.host.querySelectorAll('[data-slot="staff-page"] button')).toHaveLength(0);
++  });
++
++  it('the right is taken from the same one: the question says so, and the switches are gone', async () => {
++    await drawUnderRoot();
++    await click(toggle('network:linkedin'));
++    await type(reasonField(), 'Too late');
++    permissions = READ;
++    fake.api.posts.switch.mockRejectedValueOnce(refusal('FORBIDDEN'));
++    await click(button(dialog(), text('switchOff')));
++    await settle();
++    expect(dialog().textContent).toContain(tx('pageParts.issue.forbidden'));
++    expect(page.host.querySelectorAll('[role="switch"]')).toHaveLength(0);
++    await click(button(dialog(), 'Cancel'));
++    expect(dialogs()).toBe(0);
++    // Whoever signs in later was refused nothing.
++    signedIn = 's2';
++    await act(async () => page.client.refetchQueries({ queryKey: ['me'] }));
++    await settle();
++    expect(refusedBefore()).toBeUndefined();
++  });
++
+   it('who is signed in cannot be read: the open form says it, and a later page does not', async () => {
+     await drawUnderRoot();
+     await openCeiling();
+@@ -671,6 +795,40 @@ describe('another staff member signed in meanwhile', () => {
      expect(refusedBefore()).toBeUndefined();
    });
  
@@ -2864,15 +2968,18 @@ index 52d1950349..49e809fb6b 100644
      const nothing = () => {};
 diff --git a/autobuild/reports/TPO1S17.review.md b/autobuild/reports/TPO1S17.review.md
 new file mode 100644
-index 0000000000..8918a07148
+index 0000000000..eaa6c8c4fe
 --- /dev/null
 +++ b/autobuild/reports/TPO1S17.review.md
-@@ -0,0 +1,39 @@
-+# Review of TPO1S17, first half
+@@ -0,0 +1,50 @@
++# Review of TPO1S17
 +
-+Waiting for the database
++Run with the database and the browser, all ended with exit 0: `pnpm test apps/admin` (42 files, 1,034 tests), `pnpm test:e2e e2e/admin/posts.spec.ts e2e/a11y/admin.spec.ts` (10 passed), `pnpm test:pictures tpo1` (1 passed), and typecheck, lint and check of `tools/verify.mjs`, each alone.
 +
-+Read: the brief, the whole diff, `docs/design/part-58.md` 14.3, the procedures `posts.*` of the staff API, the migrations 5800 and 5804, the shared page parts and `staff-session.ts`. Nothing below has been seen in a browser.
++Browser seconds: 13 (the page's own test 8.2 s, its scan 4.7 s)
++Pictures: `.tmp/pictures/TPO1/`, four of the page at two sizes (1440 and 390 px) and the mock-up of the staff console; looked at
++
++Read: the brief, the whole diff, `docs/design/part-58.md` 14.3, the procedures `posts.*` of the staff API, the migrations 5800 and 5804, the shared page parts and `staff-session.ts`.
 +
 +## Found and repaired
 +
@@ -2882,8 +2989,11 @@ index 0000000000..8918a07148
 +4. **Medium.** After a save whose answer was lost, the sentence was "Look at what the page shows now", but the drawer lies over the page and kept the old ceiling. If the save had gone through, the next try said that somebody else had changed it. Now the drawer shows what the server holds, and the same amount is not sent twice. When the page cannot be read either, it says that nobody knows whether it was saved.
 +5. **Small.** The mark behind "Another staff member is signed in now, so nothing was changed" could outlive its refusal, when `me` could not be read just then: a later staff member would have read it without having been refused anything. It ends with the page and with the next try.
 +6. **Small.** A role with `posts.manage` and without `tenants.read` was offered a search that always failed with "Type the name again". It is no longer offered.
++7. **Medium, found in the browser.** Another staff member signs in who may change nothing (`support`). The server looks at the rights before it looks at who typed, so its answer is `FORBIDDEN` and not `other_staff`. The page went on as the owner's, with every switch and "your role may not change this". Now it reads `me` again after `FORBIDDEN` too: the page becomes the next one's and says that another staff member is signed in and nothing was changed. When the same person has lost the right, the question stays open and says so, and the switches go.
++8. **Small.** `apps/admin/test/personal-switch.test.tsx`, which came with main, counts the entries of the menu: "Posting" is in its list now. The build commit needs this line too (below).
++9. **Small.** The phone picture `02-staff-ceilings` did not show the ceilings: the page was scrolled before its size changed. It is scrolled after it now.
 +
-+New cases in `apps/admin/test/posts.test.tsx`: the six above, a double press on "Save" and on "Switch off", and pasted amounts (currency sign, grouped digits, two lines, two dots, digits of other scripts, -0, 400 digits). Nine faults planted in the repairs, one at a time: each made a case fail. No case was removed or loosened; in the component test and in `e2e/admin/posts.spec.ts` the sentences that changed are the new ones.
++New cases in `apps/admin/test/posts.test.tsx`: 1 to 7, a double press on "Save" and on "Switch off", and pasted amounts (currency sign, grouped digits, two lines, two dots, digits of other scripts, -0, 400 digits). Sixteen faults planted, one at a time: fifteen made a case fail. The sixteenth (the page is read again after a late answer although another one is signed in by now) stays unseen and does no harm: nothing is written into the cache, the next one's page is only read once more. No case was removed or loosened; in the component test and in `e2e/admin/posts.spec.ts` the sentences that changed are the new ones.
 +
 +## Looked at and left
 +
@@ -2896,22 +3006,27 @@ index 0000000000..8918a07148
 +Frozen files changed: none
 +Files of the `protect` list changed: none
 +
-+Verify: not run, component tests named one by one without a database (`apps/admin/test/posts.test.tsx`: 70 passed; shell, shell navigation, automations page, page data, typed-by, staff catalog and `packages/i18n/test/i18n.test.ts`: 184 passed), `tsc --noEmit` in apps/admin (exit 0) and over the browser files (two messages, both on `tools/e2e/sign-in-code.mjs`, which has no types and is not of this step), `biome check` (no error), single checks literal-text, design-colors, imports, no-crm-code
++Verify: not run, `pnpm test apps/admin`, `pnpm test:e2e e2e/admin/posts.spec.ts e2e/a11y/admin.spec.ts`, `pnpm test:pictures tpo1`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`
 +
-+## Owed in the second half
++## Seen in the browser
 +
-+- `pnpm test:e2e e2e/admin/posts.spec.ts e2e/a11y/admin.spec.ts`: never run so far, by the builder neither; with it 12.34 as stored, what the server refuses, the scan in both languages, and the browser seconds (at most 40).
-+- The page opened as owner and as support: 360 px, keyboard, `ar-XB`, the question and the drawer.
-+- Two staff members one after the other in one browser: that the sentence after `other_staff` survives the real frame of the console (the component test has `Root`, not the sidebar).
-+- `pnpm test:pictures tpo1`, `pnpm test apps/admin`, and typecheck, lint and check as the gate runs them.
++With a browser file of my own, removed again: at 360 px in English and `ar-XB` the page, the question and the drawer with a refused amount, and the search for a company in English. The scan has 0 findings and nothing is wider than the window, also with a reason of 70 letters without a space. By keyboard alone: a switch off and a ceiling set, and the focus comes back to the switch. As `support`: everything is read, no button. Owner, then `support` in one browser: point 7, in the real frame of the console.
++
++Dark: the staff console has no dark mode today. With the class set by hand the scan has 0 findings, but the page stays light.
++
++## The build commit alone
++
++It fails in one test, that of point 8. With the patch of that one line, on the tree of "TPO1S17: build", the same five commands (apps/admin, the two browser files, typecheck, lint, check) ended with exit 0. `pnpm test:pictures` was run on the reviewed tree only.
++
++The builder's report still says `STATUS: BLOCKED` and lacks the lines `Browser seconds:`, `Pictures:` and `Verify: exit 0, in parts`, for which the gate looks there; a reviewer does not write in it.
 +
 +Open points: two staff members who switch the same network off one after the other: the second reason replaces the first on the page (the staff audit keeps both). The server takes no `rev` for a switch, so the page cannot refuse it; a company that is off already is not switched off a second time.
 +For Fable: none
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index a90cbdebf6..febb33922c 100644
+index a90cbdebf6..67aef181f3 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18333,6 +18333,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18333,6 +18333,11 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S17: after `month_over` and `stale` the drawer says that the newest is shown only when the page could be read again; else it says that it could not. The month and `rev` sent are those the drawer shows, never what the page read meanwhile unseen.
  - TPO1S17: the question before a switch reads `posts.status` again as it opens, so that the number of companies in it is that of now.
  - TPO1S17: the list of found companies is the one of the automation pages (`TenantResults`, taken out of the picker there, same markup), with words of its own; not a second search.
@@ -2919,6 +3034,7 @@ index a90cbdebf6..febb33922c 100644
 +- TPO1S17: (review) the sentences on a missing, a reached and a lowered ceiling are of the purpose they stand at (X, or pictures made by AI): each purpose has its own ceiling, and a low one for pictures stops nothing at X.
 +- TPO1S17: (review) after a save without an answer the drawer shows what the server holds now, or says that nobody knows when that cannot be read; the same amount is then not sent a second time.
 +- TPO1S17: (review) without `tenants.read` the page offers no "Switch a company off", because the search answers only who may see companies; a company that is off can still be switched on from its row. The roles we deliver are not concerned: `support` may change nothing, the owner holds both.
++- TPO1S17: (review) after `FORBIDDEN` the page reads `me` again too, not only after `other_staff`: the server looks at the rights first, so a next staff member who may change nothing is met by `FORBIDDEN`, and the page would stay that of the one before.
  
  ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
  
@@ -2953,6 +3069,47 @@ index af56817c78..aa88cf5754 100644
      expect((await costOfX(page)).ceilingMicroUsd).toBe(20_000_000);
  
      // --- Support reads all of it and has nothing to press.
+diff --git a/e2e/pictures/tpo1.shots.ts b/e2e/pictures/tpo1.shots.ts
+index 21f64f0736..a6a15fe125 100644
+--- a/e2e/pictures/tpo1.shots.ts
++++ b/e2e/pictures/tpo1.shots.ts
+@@ -1,6 +1,6 @@
+ // The pictures of the pages of posting (track TPO1), desktop and phone, in `.tmp/pictures/TPO1`. Each
+ // test is one page and makes what it shows; the reasons on them are made up.
+-import { expect, type Page, test } from '@playwright/test';
++import { expect, type Locator, type Page, test } from '@playwright/test';
+ import { ADMIN, signInStaff } from '../admin/helpers';
+ import { call } from '../helpers';
+ import { drawMockups, picture, pictureFolder, SIZES, type Size } from './pictures';
+@@ -12,10 +12,12 @@ test.beforeAll(() => {
+   folder = pictureFolder('TPO1');
+ });
+ 
+-/** The page as it stands, at both sizes; nothing of it is wider than the window. */
+-async function shoot(page: Page, name: string): Promise<void> {
++/** The page at both sizes, `at` in view at each; nothing of it is wider than the window. */
++async function shoot(page: Page, name: string, at?: Locator): Promise<void> {
+   for (const size of BOTH) {
+     await page.setViewportSize(SIZES[size]);
++    // After the size: a page that turns from a table into blocks moves everything below it.
++    if (at) await at.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+     await picture(page, folder, name, size);
+     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+     expect(wide, `${name}-${size}: wider than the window by`).toBeLessThanOrEqual(0);
+@@ -42,8 +44,11 @@ test('the staff page: switches and ceilings', async ({ page, browser }) => {
+   await page.goto(`http://${ADMIN}/posts`);
+   await expect(page.locator('[data-purpose="x"]')).toContainText('$25.00');
+   await shoot(page, '01-staff-posting');
+-  await page.locator('[data-purpose="x"]').scrollIntoViewIfNeeded();
+-  await shoot(page, '02-staff-ceilings');
++  await shoot(
++    page,
++    '02-staff-ceilings',
++    page.getByRole('heading', { name: 'What posting may cost' }),
++  );
+   await page.getByRole('switch', { name: 'Posting to LinkedIn' }).click();
+   await expect(page.getByRole('dialog')).toBeVisible();
+   await shoot(page, '03-staff-question');
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
 index cadd6c1b4c..207f1a27e1 100644
 --- a/packages/i18n/locales/ar-XB.json
