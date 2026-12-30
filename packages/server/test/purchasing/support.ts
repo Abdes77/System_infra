@@ -636,6 +636,138 @@ export async function plantLines(
   );
 }
 
+/** mulberry32: a 32-bit seeded generator of numbers in [0, 1) (from @erp/tax's tests). */
+export function seeded(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A document planted by SQL, at version 1, and its lines in the order they were given. */
+export interface Planted {
+  id: string;
+  lines: string[];
+}
+/** Plants documents and their lines, each kind in one statement; the rows carry their columns. */
+async function plantDocuments(
+  { ws, types }: PurchasingWorkspace,
+  kind: 'order' | 'receipt',
+  columnsOf: { document: string; line: string },
+  documents: Record<string, unknown>[],
+  lines: Record<string, unknown>[],
+): Promise<void> {
+  const insert = (table: string, given: string) => {
+    const names = given
+      .split(',')
+      .map((column) => column.trim().split(' ')[0])
+      .join(', ');
+    return `insert into tenant.${table}
+        (tenant_id, type_id, owner_id, created_by, updated_by, ${names})
+      select $1::uuid, $2::uuid, $3::uuid, $3::uuid, $3::uuid, ${names}
+        from jsonb_to_recordset($4::jsonb) as d(${given})`;
+  };
+  const owner = ws.members.admin.userId;
+  const lineType = kind === 'order' ? types.orderLine : types.receiptLine;
+  await asOwner(
+    ws.tenantId,
+    async (c) => {
+      const table = `rt_purchase_${kind}`;
+      const rows = (type: string, given: unknown) => [
+        ws.tenantId,
+        type,
+        owner,
+        JSON.stringify(given),
+      ];
+      await c.query(insert(table, columnsOf.document), rows(types[kind].id, documents));
+      await c.query(insert(`${table}_line`, columnsOf.line), rows(lineType.id, lines));
+    },
+    true,
+  );
+}
+
+/**
+ * `count` draft orders in SEK, each with a line at 60.00 for each of `quantities`, planted in one
+ * transaction where the store takes one record at a time. The lines take `products` in turn.
+ */
+export async function plantOrders(
+  w: PurchasingWorkspace,
+  count: number,
+  quantities: readonly number[],
+  { entity = w.entity.id, products = w.products }: { entity?: string; products?: string[] } = {},
+): Promise<Planted[]> {
+  const made = Array.from({ length: count }, () => ({
+    id: newId(),
+    lines: quantities.map(() => newId()),
+  }));
+  await plantDocuments(
+    w,
+    'order',
+    {
+      document: 'id uuid, legal_entity_id uuid, supplier_id uuid, order_date date, currency text',
+      line:
+        'id uuid, order_id uuid, position numeric, product_id uuid, description text, ' +
+        'quantity numeric, unit text, unit_price bigint, unit_price_currency text',
+    },
+    made.map(({ id }) => ({
+      id,
+      legal_entity_id: entity,
+      supplier_id: w.supplier,
+      order_date: ORDERED,
+      currency: 'SEK',
+    })),
+    made.flatMap(({ id, lines }) =>
+      lines.map((line, i) => ({
+        id: line,
+        order_id: id,
+        position: i + 1,
+        product_id: products[i % products.length],
+        description: `Line ${i + 1}`,
+        quantity: quantities[i],
+        unit: 'C62',
+        unit_price: 6000,
+        unit_price_currency: 'SEK',
+      })),
+    ),
+  );
+  return made;
+}
+
+/** Draft receipts planted in one transaction: each of an order, with a quantity by order line. */
+export async function plantReceipts(
+  w: PurchasingWorkspace,
+  receipts: readonly { order: string; lines: readonly (readonly [string, number])[] }[],
+): Promise<Planted[]> {
+  const made = receipts.map(({ lines }) => ({ id: newId(), lines: lines.map(() => newId()) }));
+  await plantDocuments(
+    w,
+    'receipt',
+    {
+      document: 'id uuid, order_id uuid, receipt_date date',
+      line: 'id uuid, receipt_id uuid, position numeric, order_line_id uuid, quantity numeric',
+    },
+    receipts.map(({ order }, i) => ({
+      id: made[i]?.id,
+      order_id: order,
+      receipt_date: ORDERED,
+    })),
+    receipts.flatMap(({ lines }, i) =>
+      lines.map(([order_line_id, quantity], n) => ({
+        id: made[i]?.lines[n],
+        receipt_id: made[i]?.id,
+        position: n + 1,
+        order_line_id,
+        quantity,
+      })),
+    ),
+  );
+  return made;
+}
+
 /**
  * A draft order placed as a placing leaves it, by the system's own writes under the order's lock;
  * `over` are further system columns of the header, by column.
