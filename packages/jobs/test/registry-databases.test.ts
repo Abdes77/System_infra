@@ -64,12 +64,8 @@ const workers: WorkerHandle[] = [];
 const realTimeout = globalThis.setTimeout;
 const sleep = (ms: number) => new Promise<void>((resolve) => realTimeout(resolve, ms));
 
-async function until(
-  what: string,
-  probe: () => boolean | Promise<boolean>,
-  withinMs = 4_000,
-): Promise<void> {
-  const end = performance.now() + withinMs;
+async function until(what: string, probe: () => boolean | Promise<boolean>): Promise<void> {
+  const end = performance.now() + 4_000;
   while (!(await probe())) {
     if (performance.now() > end) throw new Error(`${what}: not in time\n${lines.join('\n')}`);
     await sleep(10);
@@ -218,8 +214,8 @@ describe('the drain pass over the registry', () => {
     // The environment names it too: without a list nobody knows whether it may be served.
     at.nameInEnvironment('t1', trap.url);
     try {
-      // Whoever queues the job reads the list first: the region guard opens no tenant database of a
-      // region this process never read (packages/db/test/regions/guard.test.ts). Then it expires.
+      // Queued by a process that read the list, which then expires; one that never read any is the
+      // last case of 'the platform does not answer'.
       await enqueue(inMain, 'drain-main');
       registry.setRegistryClock(() => Date.now() + registry.REGISTRY_LIST_TTL_MS);
       await at.withoutList(async () => {
@@ -517,7 +513,7 @@ describe('the platform does not answer', () => {
 
   it('registry-down: at the start main opens and runs jobs, the others open once a list answers', async () => {
     await at.register(Y);
-    // Queued by a process that knows the region of main, as in 'registry-drain' above.
+    // Queued by a process that read the list, as in 'registry-drain' above.
     await enqueue(inMain, 'start-main');
     await at.withoutList(async () => {
       await start();
@@ -528,21 +524,34 @@ describe('the platform does not answer', () => {
     expect(begun('main')).toBe(1);
   });
 
-  it('registry-down: a process that never read a list opens main too, but its job reaches no tenant data until one answers', async () => {
+  it('registry-down: a process that never read a list runs the jobs of main too, but reaches no tenant data of another database until one answers', async () => {
+    await at.register(Y);
+    const tenant = await tenantIn(Y);
     await enqueue(inMain, 'cold-main');
+    await enqueue(tenant, 'cold-y');
+    // As a process that has just started. `main` alone is known without a list to be the control
+    // plane's own (`databaseRegion` in packages/db/src/registry.ts).
     registry.resetRegistryCaches();
+    const nameIn = (of: TestTenant) =>
+      db
+        .getTenantDb(of.tenantId)
+        .read((tx) => tx.query<{ name: string }>('select current_database()::text as name'));
     await at.withoutList(async () => {
       await start();
-      const failed = (line: string) =>
-        line.startsWith('job.failed ') && line.includes('"job":"regtest.run"');
-      await until('main tried its job', () => lines.some(failed));
-      expect(opened('main')).toBe(1);
-      expect(ran('cold-main')).toEqual([]);
+      await until('main runs its job', () => ran('cold-main').length > 0);
+      await until('the list failed again', () => listErrors().length >= 4);
+      expect([opened('main'), begun(Y)]).toEqual([1, 0]);
+      expect(await nameIn(inMain)).toEqual([{ name: at.names.main }]);
+      await expect(nameIn(tenant)).rejects.toMatchObject({ code: '42501' });
+      expect(ran('cold-y')).toEqual([]);
     });
-    // The queue's own second try, after 5 seconds and up to as much again.
-    await until('the job runs', () => ran('cold-main').length > 0, 20_000);
+    await until('the job of y runs', () => ran('cold-y').length > 0);
+    expect(ran('cold-y')).toEqual([at.names.y]);
+    // At the first try: the failing list cost the job of main no attempt.
     expect(ran('cold-main')).toEqual([at.names.main]);
-  }, 40_000);
+    expect(lines.filter((l) => l.startsWith('job.failed '))).toEqual([]);
+    expect(await nameIn(tenant)).toEqual([{ name: at.names.y }]);
+  });
 });
 
 describe('the drain pass and a worker', () => {
