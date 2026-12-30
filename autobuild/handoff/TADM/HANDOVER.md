@@ -7,7 +7,7 @@ Chain C builds on the copy `claude/final-build-tadm-e-c`. 34 steps are closed, t
 | TADMS25b | built and reviewed on Fable; its full run waits for the part 26c | lane 2, `TADMS25b.patch` |
 | TADMS26c, a part of TADMS25b | being built over 25b | lane 6, `TADMS26c.patch` |
 | TADMS06c | not begun, after 26c | |
-| merge of `main` (5656e4d24a) | made in lane 4, checks under way, NOT reviewed | `merge-main.bundle` (tag `tadm-merge-main`, needs 4a74ed7da6 and main 5656e4d24a): `git fetch <bundle> tadm-merge-main`; report `TADM-merge-main.md` in it |
+| merge of `main` (5656e4d24a) | made and checked in lane 4, review under way; goes into the branch before the full run of 25b | `merge-main.bundle` (tag `tadm-merge-main`, needs 4a74ed7da6 and main 5656e4d24a): `git fetch <bundle> tadm-merge-main`; report `TADM-merge-main.md` in it |
 
 - `tools/`: `join-rec.sh <n> <step>` joins with the record of a lane, `close.sh <n> <step>` makes both gates; `rebase-lane.sh <n> <step>` moves a lane's work to the current commit; `lane-save.sh <n> <step>` makes a step's one full run in its lane; `safe.sh` makes the patches here.
   Copy them to `.tmp/`. With the record of that run (`autobuild/reports/<step>.verify.json`) a join needs no second run.
