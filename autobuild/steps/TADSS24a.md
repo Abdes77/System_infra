@@ -60,8 +60,13 @@ Failures that pile up stop raising everywhere, staff are alarmed, and a lost job
 - The schedule of the sweep has `wakes: advertisingLive` (TADSS23; contract section 8), else it would wake the dedicated database of every workspace with the key 48 times a day. In `off` a sweep may be late by an hour: nothing can spend there. A case: it does not wake the database of a workspace in `off`.
 - `ads-money-rules.ts` also gets the rule for a deletion that waits for advertising (TADSS24b writes `waitingFor: 'advertising'` with `waitingSince` into the progress of the operation, as `deletion_refunds` reads it for refunds): a warning after 30 days, and what staff do. TADSS24b proves it with a real deletion.
 
+**From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):
+
+- `platform.ads_alarms` has rows of TADY under the platform `stripe`, with alert rules of their own (`ads_funds_alarm`, `ads_funds_stranger`). Every rule and count here names its own codes and leaves `stripe` out; a row there may name the nil id instead of a tenant.
+
 ## Done when
 
+- rows of TADY's six codes open none of our rules, and ours open none of TADY's
 - 30 failures of each of those kinds from 5 tenants open nothing
 - a limit lowered from 500 to 100 on the 10th with 300 spent opens nothing
 - each thing the sweep repairs, planted

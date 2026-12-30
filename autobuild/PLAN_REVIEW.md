@@ -444,6 +444,7 @@ a425222; the single image ad has no name field); Performance Max one headline â‰
 4. "A `stop` after a `setBudget` must win whenever it comes: it ends the renewal and sets the refund day again." *Case:* `start` and `stop` cross; `decide` clears `stoppedAt` and `refundAfter`. We tell the port to stop again (`port_owed`), so this is safe when `stop` can be repeated, as `windDown` reads today.
 5. "Never renew above `wantedMinor` as we last told it, and take a lower budget told late, in the name of the person who asked, with `userId` and no staff id." *Case:* 500 is lowered to 100 and the process dies before the port hears of it. The next watch tells it; a renewal in those minutes would still ask for 500 unless point 3 is there (`above_wanted`).
 6. "A renewal whose total is higher than what was agreed is not charged: pause the collection and raise the need `confirm_total`; `setBudgetUpTo` with the same amount and the new total is the consent." (orders 648, 649)
+7. (30 December 2026; 2, 3, 5, 6 and this one now go to chain E, which fills the port) "In `setBudgetUpTo` compare the fee, under your lock, with the one of the terms that were accepted: a call that finds another fee changes nothing and says so. A lower budget (`maxTotalMinor` 0) never writes down a new agreed fee." *Case:* the fee is raised between our last reading and your transaction: it would count as agreed although nobody saw it.
 `FundsPort` stays word for word.
 
 **Rulings of the chain session after round three (25 December 2026):** managed charging stays closed in code (`no_money_port`: contract section 14; 12b, 19d), and TADY runs `funds-view-kit.ts` (12b) against its real ledger. A cap that stands high while its campaigns are paused: accepted, because no start leaves before the caps fit (contract section 12, 4; the case is in 15c).
@@ -772,6 +773,24 @@ through 15c; its order is as before, 18a left out. First stand the steps other t
 - Whole runs still to make: 55 before, 53 after, 10d in both; before the cap rule is needed: 24 before, 22 after. 33 has none.
 - **Order now:** 10d, 07e, 04b, 05d, 15b, 02b, 13, 12b, 07c, 08a, 08c, 09a, 09c, 09b, 10b, 10c, 11b, 11c, 14, 14b, 15d, 18a, then 13b.
 
+**30 December 2026: the plan against the real code of TADY** (`fbbadb9285`, closed, not in `main` yet). Contract section 17 is new and has the names, the differences and what the merge must do; the briefs point there.
+
+| Point | What the plan held | What was added |
+| --- | --- | --- |
+| booking to the last day | every open managed account daily, with 0, and 0 for the day before the first | up to TADY's `lastDayOfStop`, counted from the moment the **money** heard of the stop; closed accounts too; one rule in two functions (22b, 22c), used by 23 and 24b; `isSpendOpen` on the real ledger is the proof |
+| `share-port.ts` | the same port, and one optional member more (`look?`) | TADY's file stays; the merge adds that member to it (part 39, TLFM and TADO count on it) and to the text in TADY's test |
+| the fee before `setBudget` | another fee is another version of the terms (`terms_changed`); the sum is held by `maxTotalMinor`; `setBudget` itself is not called | a last fresh reading right before the port, in one function of 12b for all callers; differs: nothing is changed, the new fee is shown; a lower budget holds with us at once and is told later; ask 7 |
+| TADY-F7 | the repair in 04b, 07c, 13b, 20b, 22c, 22d; contract section 11 | the difference to its wording (fee in `spendMinor` and in the ceiling) is named, with the lines that would change; section 11 stands, by order 545 |
+
+Found on the way:
+- **05d would have been undone**: TADY's 4173 writes the check of the alarm codes anew after our 4118. The number is 4177 now (free by board order 446), with both lists in it; `ALLOWED` of `tads-checks.mjs` knows this one file.
+- **Collection can end without us** (a dispute, the key away for 7 days, a deletion). Nothing paused the managed accounts then, and what they spend after that is our loss: 19d, 23, 23b.
+- `tenants.delete` asks after the operation is made, as TADY does (24b): a refusal before it would keep TADY's settling from ever beginning.
+- TADY's two jobs `advertising.*` stand in the table of contract section 8, else the strict test of 24b would be red for them.
+- The cap rule (section 12, 13b, 15c, 20b) is untouched.
+
 **For the orchestrator, before it issues a step:**
 
+- 05d: the chain session names the number 4177 on the board first. Better after TADY is in `main`; before it works too, with both lists in the file.
+- 22c and 24b: only once TADY is in `main`. 12b and 13 can stand before it, with a fake that behaves as contract section 17, 4 says.
 - 13b, 15c, 20b: not before the report of TADF2 (branch `claude/final-build-tadf2-a`) is taken into contract section 12 by a reviewed replan.

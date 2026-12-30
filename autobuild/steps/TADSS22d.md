@@ -43,8 +43,14 @@ For every settled day of a managed account staff can see what the platform's own
 **Replan of 29 December 2026:** without the feature keys the door lets no spending by country out (TADSS07e lets the figures of account and campaign out, no more). Then no request is made: the whole day is `unassigned`, as with a binding without `countrySpend`, no alarm `fees_unread`, and nothing is asked again after the last booking. It is our cost, reckoned at the dearest rate, and touches no
 money of the customer. A case.
 
+**From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):
+
+- TADY-F7 asks for the fee in the day's `spendMinor`; contract section 11 says why it is ours and stands here instead, and which lines would change if the owner decides otherwise. Nothing of it is put into `bookSpend` meanwhile.
+- `platformFees` is what staff need beside TADY's comparison of an invoice with the ledger (`advertisingFunds.funds.compare`, not `ok` above 1 %). That comparison is by account and month (`{ accountId, month, invoicedMinor, currency }`), so `platformFees(db, { from, to, accountId? })` can be asked for one account too, in its currency; what rests on the dearest rate stays apart (`unknownMinor`).
+
 ## Done when
 
+- a month with an invoice of ads plus fee: the ledger and `platformFees` together give the invoice to the last minor unit, where every country is known
 - a fake funds port over 60 days with fees at every platform: the calls and amounts are the same with and without this step; `shareLeft`, `notBookedMinor` and the ceiling too
 - Austria 5 %, a country without a fee, an unknown one, rows that add up to less than the account's figure: the rows and sums to the last minor unit; 31 December 2026 and 1 January 2027 in Turkey
 - a correction down and up; a day read twice; a stop between any two pages; a day of more than 64 KiB; `figures_read_at` and `figures_through` the same before and after; a binding without the member

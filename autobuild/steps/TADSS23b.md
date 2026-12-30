@@ -43,8 +43,13 @@ A safety pause ends by itself when its cause has ended, one campaign after anoth
 - The funds came back: a cap is made due (`end_days`) before the start is proposed, so that the campaign does not start against a
   used-up cap.
 
+**From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):
+
+- A pause with `reason.code` `collection_ended` (contract section 17, 5) ends only when `budgetInForce` has a budget again, by a person who paid. Money that is still in the funds is on its way back and starts nothing; the exception of the 6 hours for money received holds only together with a budget in force.
+
 ## Done when
 
+- collection ended with 400.00 left: no start in 40 days; money received without a budget in force: no start; a new budget paid: it runs
 - two pauses and two goings-on of one campaign on one day: two starts; the same going-on asked ten times: one
 - each cause ends as the table says over 40 days on the set clock; a limit that fits two of three campaigns: two start; at most 4
   starts of one account in a day

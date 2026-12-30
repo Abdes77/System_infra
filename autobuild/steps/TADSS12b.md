@@ -75,8 +75,22 @@ a lower one is in force at once.
   called a total. `paid: true` with a null tax holds: the total was compared before it was paid.
 - `ads_settings.port_owed` comes with TADSS04b, with its export decision; this step adds no table and no column. The stages are `main`'s: `ok`, `past_due`, `restricted`, `shut`.
 
+**From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):
+
+- **The fee, in the exact order of contract section 14, "The fee is compared before the port is called".** One function here does steps 3 to 5 for every caller (`budget.set`, `start` of 19d, `port_owed` told by 23): nobody else calls `setBudgetUpTo`, and a test over the sources says so. When the fee differs nothing is changed at the port, nothing is charged, and the answer carries the new fee.
+- `chargeRefusal` compares versions of the terms, so it already sees another fee; what it does not see is a lower budget, a call with `maxTotalMinor` null or 0, and the moment between the lock and the port. The new comparison is for these three.
+- **What the port does not answer but throws**: `FundsError` (contract section 17, 4). `feature_off` and `account_not_open` become `stage` when the stage says so, else `no_money_port`; `agreement_missing` and `bad_input` are our own mistakes: `our_mistake`, and nothing is in force. In each case the amount stays stored and a lower budget stays in force with `port_owed`.
+- **A managed part of 0** where one was in force is told as `stop(db, actor, { refundNow: false })`, never as a budget of 0; `port_owed` then holds `what: 'stop'`.
+- `judgeBudget` answers `currency` for a managed part in a currency that is not in `FUNDS_CURRENCIES` (imported; no list of ours). A cost under `floorOf` is `kind` `none`.
+- `settleBudget` reads `budgetInForce(tx, new Date(now))` and nothing else; `paid` of an answer never puts a budget in force. The managed part in force is the lower of what it says and what is wanted.
+- A tenant whose key `advertising.funds` is missing has no money port in the sense of section 14: `no_money_port` for a managed part, connected accounts alone start.
+- `funds-view-kit.ts` gets a seventh case (autobuild/PLAN_REVIEW.md, "Ask of TADY", 7): the fee changes between our last reading and the filler's transaction.
+
 ## Done when
 
+- **the fee of the person**: raised, lowered and taken away (a) between the quote and `budget.set`, (b) between our lock and the port (a fault seam), each for a first budget, a raise, a lower one, the same amount again, `maxTotalMinor` null, and told by `port_owed`: the port is not called (but for a lower budget with a lower fee), nothing is charged, the agreed fee stands as before, the answer has the new fee, and after accepting it the same call goes through once. Planted: the reading right before the port taken out turns a case red
+- a lower budget with a raised fee: in force on our side at once, `port_owed` stands, a renewal is refused `above_wanted`, and after the new terms the port hears it once
+- each `FundsError` and a port that throws something else: the code named above, nothing in force that was not before; a managed part that becomes 0: `stop`, never a budget of 0; `paid: true` while `budgetInForce` still has the lower one: the lower one holds; with TADY in `main` these run against its real port too, as far as `FundsPort` has them, else `Open points:` says so
 - **no charge while a start would be refused**: one case for each answer of `chargeRefusal` (terms of an older version, terms not ready, staff stop, everything stopped, every platform of the tenant stopped, `restricted`, `shut`, no admin, `off`, `stopping`), each also for a
   customer who accepted once before: the port is not called, the amount is stored, the answer names the code; a stop between storing and the port: not called
 - a **lower** budget (below what is in force, state `on`) with old terms, under a staff stop and in `restricted`: in force at once, the port told with `maxTotalMinor` 0, nothing charged; **killed before the port is told**: `port_owed` stands, the next run tells it, and an event of the old budget never puts more in force than the wanted one; below a mere wish in `starting`:

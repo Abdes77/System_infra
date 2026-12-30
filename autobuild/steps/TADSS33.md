@@ -72,6 +72,7 @@ Who works on the next tracks, runs the system or must decide something finds it 
 **Replan of 29 December 2026, after the merge of `main`** (it wins over the lines above):
 
 - ARCHITECTURE, "What still wakes or keeps awake a dedicated database": live advertising does, for as long as a workspace's state is not `off`; advertising that is off or never began does not (`wakes`, TADSS23).
+- **TADY** (contract section 17): RUNBOOK: a refund that waits longer than 7 days after a stop: which account has no booked last day, and what to do; staff's comparison of an invoice with the ledger is read together with `platformFees`, and the difference is never adjusted into a customer's ledger. BUILD_REPORT says of TADY-F7 only its number, area and state until its repair is in `main`.
 - RUNBOOK: a deletion that waits for advertising (what it waits for, the rule after 30 days, open the workspace again when a platform gives the last figures no more); a workspace that was closed while a pause had failed: what still runs there, and the alarms.
 - The hand-over has `account` of each job with the two that settle and why (contract section 8), and whether the door lets reads out without the features in `main`.
 

@@ -152,7 +152,7 @@ const ALLOWED = [
   /^packages\/server-admin\/src\/lifecycle\/export-columns\.ts$/, /^packages\/server\/test\/export\/export-secrets\.test\.ts$/,
   /^packages\/server-admin\/test\//,
   /^packages\/jobs\/(src\/(registry|schedules|index)\.ts$|test\/)/,
-  /^packages\/db\/migrations\/(tenant|platform)\/411\d_[a-z_]+\.sql$/,
+  /^packages\/db\/migrations\/((tenant|platform)\/411\d_[a-z_]+|platform\/4177_ads_alarm_codes)\.sql$/,
   /^packages\/db\/src\/(tenant-tables|platform-api|contract|ads-lists|index)\.ts$/, /^packages\/db\/src\/schema\/(tenant|platform)\.ts$/,
   /^packages\/db\/test\//, /^packages\/permissions\/test\/matrix\//, /^packages\/i18n\/locales\/(en|ar-XB)\.json$/,
   // TADSS02c and TADSS02d, each held to its own files by `only`. No other step touches the kernel (plan.json protects it).

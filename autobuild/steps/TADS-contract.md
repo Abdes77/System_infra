@@ -79,7 +79,7 @@ Both are merged (TADK `fccd63fb6`, 25 December 2026; TADH `60cd040ec`), and so a
 done. The gate still runs `needs`. What `main` has under another name than the specs stands in docs/DECISIONS.md ("TADS: names that differ
 from the specs", TADSS01) and in autobuild/PLAN_REVIEW.md, "Replan of 25 December 2026"; the merged code wins over a brief.
 `main` 4117a9995 was merged on 29 December 2026 (autobuild/reports/TADS-merge-main-2.md and its review).
-Not in `main`: `advertising/funds/` (TADY), TADM, TADI, TADR, TINT, every binding (of TADL2's the pure rules alone are there, `platforms/linkedin/`).
+Not in `main`: `advertising/funds/` (TADY; closed, it lands soon: section 17 has its real names and what the merge must do), TADM, TADI, TADR, TINT, every binding (of TADL2's the pure rules alone are there, `platforms/linkedin/`).
 - Never edited by any step: `packages/ads*/**` (except the files TADSS02c and TADSS02d name; `tads-checks.mjs only <step>` holds each to its own), `advertising/transport/**` (except `wire-types.ts` in TADSS07b, and the files TADSS07e names),
   `advertising/funds/**`, `packages/server/src/advertising/platforms/**` and `packages/server/test/advertising/platforms/**` (TADL2's, in `main`), `connectors/registry.ts`, `connectors/call.ts`, `inbox/**`, `routes/inbox-*.ts`,
   `templates/crm/**`, `tools/checks/**`, `docs/design/**`, `docs/plan/**`, `autobuild/specs/**`, an applied migration of
@@ -160,8 +160,8 @@ Not in `main`: `advertising/funds/` (TADY), TADM, TADI, TADR, TINT, every bindin
   to 4119 is corrected in the file itself**, then the local databases are rebuilt: drop every database listed in
   `tools/db/lib.mjs` under `databases` (13 since the merge of 29 December 2026; the list counts, not the number), `pnpm db:setup`, both `db:migrate` commands, then
   `pnpm test tools/seed/platform.test.ts` once before any other test.
-- **Our numbers:** 4110 to 4114 tenant, 4115, 4117, 4119 platform (applied by the free half); 4118 platform (TADSS05d); 4116 **tenant**
-  (TADSS04b). `advertising.manage` came with `main` (3901), so 4116 is no longer a permission. All ten are used: a further need of the
+- **Our numbers:** 4110 to 4114 tenant, 4115, 4117, 4119 platform (applied by the free half); 4116 **tenant** (TADSS04b); **4177 platform (TADSS05d), no longer 4118**: TADY's 4173 writes the same check anew
+  and runs after 4118 in every new database, so our codes would be gone (section 17). 4177 is free by board order 446; the chain session names it on the board before 05d is issued. 4118 stays unused. `advertising.manage` came with `main` (3901), so 4116 is no longer a permission. A further need of the
   database goes into an unmerged file of ours (above), never into another number.
 - **One step at a time** in this track: the tool keeps one current step, and a full run needs the machine.
 - The shared lists: `packages/db/src/{tenant-tables,contract,platform-api,index}.ts`, `packages/db/src/schema/*.ts`,
@@ -265,6 +265,7 @@ There is no stage "closing": the stages are `ok`, `past_due`, `restricted`, `shu
   while one may run and makes the stop itself; module gone: as above. **There is no state "suspended"**: `platform.tenants.status` is `active` or `closed` (migration 0002); the word
   stands in one comment (3610) and means the billing stage.
 - **What was open ends by itself:** pauses are read back, the last days are read, settled and booked, then `advertisingSettled` is true. Without the keys by the two purposes above.
+- **The last day to book is TADY's `lastDayOfStop`, for every managed account, also with 0** (section 17, 1), not the day of our own stop. Only then a refund goes back after 7 days instead of 35.
 - **For TADY:** so a refund or a deletion waits for the last days as after any stop, no longer. Only when the door refuses a read does it
   wait until staff give the key back; an alarm says so. **A trial that ends unpaid is closed by `billing_advance` in the database, past
   `tenants.close`, and there only jobs that settle run (below):** the watch stops advertising when `close_at` of `billing_state` is less than 48
@@ -285,6 +286,8 @@ There is no stage "closing": the stages are `ok`, `past_due`, `restricted`, `shu
 | `advertising.read-structure` | `advertising.core` | `records` | **must run** | no | once and then every 60 minutes under a stop: finds what somebody switched on again |
 | `advertising.sweep` | `advertising.core` | `records` | **must run** | no: the watch does its part | makes due what got lost; the lines of `registerSweep` |
 | `advertising.month` | `advertising.core` | `waits` | need not | no | the notice of the month |
+
+Two jobs `advertising.*` are **TADY's, not ours**, once it is in `main`: `advertising.funds` (feature `advertising.funds`, `records`) and `advertising.funds-closeout` (feature `core`, `settles`). `jobs-account.test.ts` (TADSS24b) knows them by these names and values and asks nothing more of them.
 
 **`account` is in `main`** (`packages/jobs/src/account.ts`, four values: `waits`, `drops`, `records`, `settles`). Each step that defines one of our jobs writes the value of this table at its `defineJob`; the check `job-account` refuses a job without it, and one that waits would let no pause leave. `packages/server/test/jobs/accounts.test.ts` holds the exact lists
 of the jobs that wait, drop and settle: `advertising.month` gets its name in the first, the two that settle get a line with their reason in `SETTLES`. `test/advertising/jobs-account.test.ts` (TADSS24b) reads the registry: every job `advertising.*` must be in this table and have its value, else the test is red.
@@ -355,6 +358,9 @@ the **advertiser's address**, which for a managed account is ours. **Do not conf
 What is held back is not lost to the customer: it was never booked, so the next cap is worked out from the same money again and the rest
 is spent bit by bit. That is why TADSS20b compares a new cap with what the present one still leaves, not with the whole cap.
 Spending whose country is unknown, `known: false` or not assigned counts at the dearest rate.
+**TADY-F7 (money, ours to repair; `autobuild/FINDINGS.md`) is this section.** It is repaired by 04b, 07c, 13b, 20b, 22c and 22d together, and is closed when all of them are in `main`. In one point this section differs from its wording, which follows order 517: there the day's `spendMinor` and the tenant's ceiling hold the fee, here they do not (order 545, 3 b, is the later one, and the
+owner has not answered). The customer's money cannot be overrun either way: the reserve stands in `shareLeft`, the fee in our own cost. Should the owner decide that prepaid money bears it, these change: rows 2 to 4 of the table, `bookDays` (22c), `notBookedMinor` (limits/funds.ts), `ceilingOf` and `budgetTotal` (limits/), the order of 22d (it must know the fee before the day is booked) and its cases that prove the opposite. `shareLeft` stays.
+**The comparison by hand of staff** (`advertisingFunds.funds.compare`, not `ok` above 1 %) compares an invoice with the ledger, and the ledger has no platform fee: the sum of `platformFees` (22d) of that month belongs beside it before anybody corrects anything. Never `adjust` the difference into a customer's ledger.
 **The guard "United States only" of the bindings stays.** No step here lifts it; that is the chain session's word once this is in `main`.
 
 ## 12. Caps, keys and pauses for money (sixth round, 25 December 2026; one rule, the briefs only point here)
@@ -490,6 +496,14 @@ the call without tax in `billing/stripe.ts`). TADY puts it behind `quote` of `Fu
    **A lower budget** is one below `budgetInForce` while the state is `on`; it charges nothing and is never held back by point 1: in force at once, the port told with `maxTotalMinor` 0. An amount below a mere wish (`starting`) is an ordinary set. In `off` and `stopping` the port is never told of a budget, because that would end the refund under way.
    A registered money port without `setBudgetUpTo` charges nothing: `no_quote`. `setBudget` of `FundsPort` is not called by us any more; the file stays word for word.
 
+**The fee is compared before the port is called** (30 December 2026; section 17, 3). The port takes no expected fee and writes down the present one as agreed, so the comparison is ours, in this order, for every call of `setBudgetUpTo`, in `budget.set`, in `start` and when `port_owed` is told:
+1. The person sees the fee: `feeBp` of the quote, and the terms, whose version ends with it (`termsVersion(feeBp)`). They accept that version.
+2. Under the tenant's lock `chargeRefusal` compares the accepted version with that of the fee now: another one is `terms_changed`. The amount is only stored.
+3. The lock is given back. **Right before the port, with no transaction open, the fee is read once more** (`feeOfTenant(db)` of `advertising/funds/`, a fresh read, never a value kept from the quote) and compared with the fee of the accepted version.
+4. Equal: the port is called, next, with nothing in between. **Different, higher or lower: the port is not called, nothing is charged and no agreement changes**; the answer is `terms_changed` with the new fee in `now` and in the terms to accept. No fee: `fee_not_set`.
+5. What is left is the moment between 3 and the port's own transaction. `maxTotalMinor` holds the sum there; the fee written down as agreed can only be compared by the filler, under its lock (autobuild/PLAN_REVIEW.md, "Ask of TADY", 7).
+**A lower budget** is in force on our side at once whatever the fee is, for it only takes away. The port hears of it only when its fee is **not higher** than the accepted one; else `port_owed` stays, the person sees the new fee and is asked to accept it, and until then `chargeRefusal` (`above_wanted`, asked before every renewal) keeps the higher budget from being charged. That is why the filler that does not ask it stays shut out (`no_money_port`).
+
 **One call starts** (chosen over "store first"): `start({ termsVersion, amount, maxTotalMinor, only? })` accepts, stores, charges and starts. The amount is required unless it only takes newer terms while running; without it: `no_budget`. `budget.set`
 in `off` and `stopping` stores the amount as a wish and charges nothing (`not_started`), also for a customer who accepted once before; in `starting` and `on` it charges. Stricter than Q41.1130, a DECISIONS line. An event never charges: `settleBudget` only reads what is in force.
 
@@ -540,3 +554,51 @@ TADSS25a, TADSS02d and TADSS02c (in this order, right after TADSS01) touch **not
 The chain session may put their files on `main` before the rest. `node autobuild/steps/tads-checks.mjs only <step>` refuses every other file. The builder proves it once and the reviewer again: `git worktree add .tmp/alone origin/main`, the step's files copied in **whole**,
 `pnpm install --offline --frozen-lockfile`, then side by side `node tools/verify.mjs --only typecheck`, `--only check` and the tests of the packages it touches; then `git worktree remove --force .tmp/alone`. The report has `Landing alone:` with the files, the commands and
 the exit codes. TADSS25a takes the two schema files of TADSS25b along.
+
+## 17. The money of TADY as it was really built (30 December 2026)
+
+Read on `claude/final-build-tady-c`, `fbbadb9285`: `packages/server/src/advertising/{funds-port,share-port}.ts`, `funds/`, its docs/ARCHITECTURE.md ("The port, and what TADS and TADM must do with it"). Nothing below `funds/` is changed by us. The barrel is `advertising/funds/index.ts`; what it does not export is imported from its own file, never copied.
+
+**1. Booking to the last day.** Every managed account is booked every day, 0 included, in order, up to and including `lastDayOfStop(stoppedAt)`; else a refund waits up to 35 days.
+- `lastDayOfStop` (`funds/spend.ts`) is the UTC day 14 hours after the stop: it can be a day after the stop, and so later than the last day an account spent anything. `stoppedAt` is `tenant.ads_funding`'s, read with `readFunding(tx)` (`funds/book.ts`): **the moment the port heard of a stop, or ended collection by itself, not the moment of ours**.
+- **Two days, two functions**, `lastDayToRead` in `sync/spans.ts` (22b), `lastDayToBook` in `sync/booking.ts` (22c), asked by 22b, 23, 24b and `advertisingSettled`; nobody has a second rule. `lastDayToRead(facts)`, pure: null while the account is open and the tenant is in `starting`, `on` or `stopping`, whether its campaigns run or are paused; in `off` **the day after** the one on which the last pause was read back, or on which it was stopped when there was nothing to pause (the account's zone); of a closed account the day it was closed. `lastDayToBook(tx, account, now)`: the same day, or `lastDayOfStop` when that is later and the account's `booked_through` is not older than 35 days.
+- Up to the first of them the figures are read, settled and booked. **The days between the two are booked with 0 without any request**: nothing of the account can run any more. They come up only when the money's stop is known, so the answer of the port's `stop`, the event `ended` and the daily net of a closed workspace each start the booking (19d, 24b).
+- **An account that is closed counts too**: TADY looks at every account that has a booked day in the last 35 days. While nothing is stopped it is not booked on: TADY takes an account silent for 7 days out of its reckoning by itself.
+- 0 is booked only for a day that is settled and was read whole, or for a day after `lastDayToRead`; never because a reading failed.
+- The proof that it is right is TADY's own `isSpendOpen(db, now)`: false from 7 days after the stop on, once the last day of every account is booked.
+
+**2. The two port files.** `funds-port.ts`: the interface is the same, word for word; TADY's file stays. `share-port.ts`: **TADY's file stays, ours goes, and there is no second one.** Ours has one member more, `look?(db: TenantDb, months)`, "No lock. For display only: nothing may decide on it", which design part 39 (9.6), TLFM and TADO (Q41.1907) count on. So the merge adds that one optional member, its comment and the import of `TenantDb` to TADY's file, and the same
+lines to `BLOCK` in `test/advertising/funds/share-port.test.ts`; in the head comment "`funds/share.ts` is its only caller" becomes "`funds/share.ts` and `limits/share.ts` are its callers". Of ours nothing else changes: `limits/share.ts` and `limits/share.test.ts` hold as they are. TADY asks `view` with the present UTC month alone, we with `shareMonths`: both are right, `openMinor` does not depend on it.
+
+**3. The fee a person was shown.** `setBudget` of `FundsPort` takes no expected fee, reads the fee itself and writes it down as agreed at **every** call, for a lower budget too and when nothing is charged. We do not call it (section 14), but whoever fills `setBudgetUpTo` builds on it. The order is section 14, "The fee is compared before the port is called".
+
+**4. Differences in names, types and meanings**, by the step that meets them first:
+
+| What | How it really is | First in |
+| --- | --- | --- |
+| `budgetInForce(tx, now?: Date)` | a `Date`, not our ISO text; answers `{ budgetMinor, currency }` or null. **It alone says what holds, never `paid`** of `setBudget`: that can be true while a lower one still holds | 12b |
+| refusals | three reasons are answered (`fee_not_set`, `no_customer`, `currency`); the rest is **thrown** as `FundsError` with `code`: `feature_off` (its own key `advertising.funds` is missing, or the workspace is closed), `account_not_open` (`restricted`, `shut`, for a lower budget too), `agreement_missing` (no `userId`, or a `staffId`), `bad_input` (0, negative or no whole amount) | 12b |
+| a managed part of 0 | no budget of 0 exists there: it is `stop(db, actor, { refundNow: false })` | 12b |
+| currencies | `FUNDS_CURRENCIES` (`funds/currencies.ts`) is shorter than our list; a managed part in another one is `currency` before anybody is asked. A cost below `floorOf(currency)` is not charged and the budget holds: `kind` `none` | 12b |
+| lower and higher in one month | what was paid before the lower one is not counted again: the difference is charged anew. The quote says so; we work out no amount | 12b |
+| `view` | locks `ads_funding` **for share**; null while the ledger is empty; `shared` and disputes have lowered `receivedMinor` already, and it may be below 0. `openMinor` of the share port is taken off by us, once | 13 |
+| `bookSpend` | locks `ads_funding` **for update** and makes the row when there is none, books 0 too, the same total again writes nothing; throws `LedgerError`: `currency`, `bad_entry` (a negative or no whole amount, no real day) | 22c |
+| `summary` | null only while no fee is set. `feeBp` is the fee an order made now would agree to, `feeMinor` that fee on the **wanted** budget; `nextChargeMinor` is media and fee **without tax**, the most it can be; `nextChargeOn` null: no renewal | 25c |
+| fee of a renewal | the lower of the agreed and the present one: a raised fee is not charged until somebody agrees anew | 19d |
+| events | `.received` `{ chargeId, purpose }`, `.failed` `{ chargeId, code }`, `.lowered` `{ cause: 'ended' \| 'refund' \| 'dispute' \| 'adjusted' }`; a fourth, `.updated` `{ what }`, needs nothing of us | 19d |
+| `stop` | can be repeated; a second one only brings the refund day forward; works without the key | 19d |
+| deletion | `settleFundsForDeletion` ends collection, then throws `FundsNotSettledError` with `reason` `advertising_not_settled` or `advertising_refund_open`; `fundsUnsettled(tx, now)` asks in the closing transaction; `waitingFor: 'advertising'` stands in the progress | 24b |
+| alarms | six codes under the platform `stripe` in `platform.ads_alarms`, migration 4173 | 05d |
+| `FundsViewPort`, and `chargeRefusal` before each try | **not built by TADY**; chain E builds both once TADY is in `main` (orders 609, 618, 648, 677, 688). `no_money_port` stays until then | 12b |
+| registering | `startFundsPort()` in both apps and `registerFundsJobs()` for the worker, before anything of ours asks | 12b |
+
+**5. Collection can end without us**: a dispute, a first charge nobody paid, the key away for 7 days, a deletion. Then `.lowered` comes with `ended`, `budgetInForce` is null, and what is left goes back after 30 days. An advertisement that goes on after `lastDayOfStop` spends money that is no longer the customer's to spend, and that is our loss. So in `on` with a managed part above 0 and nothing in force at the port,
+all managed accounts are paused at once: by the event (19d) and by every run of the watch (23), with the basis `safety`, cause `funds`, `reason.code` `collection_ended`. Connected accounts go on. It ends only with a budget in force again (23b), never because money is still there.
+
+**6. When `main` brings TADY** (`git merge-tree` of 30 December 2026: ten files in conflict; whoever merges reads this):
+- `funds-port.ts`, `share-port.ts`: point 2.
+- `packages/db/src/{contract,platform-api}.ts`: both sides; TADY's second form of `ads_alarm_note` (`stripe`, tenant or null, `AdsFundsAlarmCode`) stands beside ours.
+- `packages/db/test/tenant-tables.test.ts`: four tables `keep` more, `ads_funds`, `ads_charges`, `ads_funding`, `ads_refunds`: 90 and 85 where we have 86 and 81 (before 04b). `lifecycle/export-columns.ts`, `test/export/export-secrets.test.ts`: both sides, in the order of the alphabet. `tools/test/count-baseline.json` gets the new titles.
+- `docs/{ARCHITECTURE,DECISIONS}.md`, `autobuild/kpi.json`: both sides.
+- No conflict, but to be looked at: `advertising.funds` is a ninth key `advertising.*`; the exact lists of `jobs/accounts.test.ts`; `locks.test.ts` with TADY's locks (`ads_funding` after `ads_settings` and `ads_months`, before `finder_shares`: our order).
+- TADY's migrations 4105 to 4109, 4172 and 4173 come into databases that have ours: rebuild the local ones (section 5). The merge runs TADY's tests and ours of `limits/`, `funds-port`, `funds-view-port` and `locks` together.

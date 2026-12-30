@@ -93,8 +93,15 @@ right it needs, and nothing by an API key.
   Nothing here reads record events, so nothing registers a reaction.
 - `packages/server/src/assistant/rules/` is among the files of the track (`tads-checks.mjs`); `assistant/index.ts` is not and needs no edit.
 
+**From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):
+
+- **`budget.get` from the real `summary`** (contract section 17, 4): null only while no fee is set. `feeBp` is the fee of an order made now, and `feeMinor` goes with the **wanted** budget: what was agreed can be lower. `nextChargeMinor` is without tax and the most it can be: the answer calls it neither a total nor a fixed amount, `notKnown` names `tax`. `nextChargeOn` null: no renewal.
+- `budget.set` and `start` pass on `terms_changed` with the new fee (contract section 14); the caller gets the fee and the version to accept in the same answer, so that the person sees it before a second call.
+- The export for the filler of the port (chain E): `chargeRefusal`, `acceptedTermsOf` and `termsVersion` are among the exports, so that it can compare the fee under its own lock.
+
 ## Done when
 
+- the fee changed between `budget.quote` and `budget.set`, and between the terms shown and `start`: nothing charged, the answer has the new fee and version, and the call with them goes through; the agreed fee lower than the present one: `budget.get` does not call the present one agreed
 - `results` and `adsReport` for the same tenant and days give the same rows, fees and totals, also with an unknown fee and an unread day
 - `status.accounts[].protection` comes from `protectionOf`; one case for each of its answers
 - each member of TADSS25a's forms is filled from real rows on a simulated tenant in five states: nothing yet, running, stopped by staff,

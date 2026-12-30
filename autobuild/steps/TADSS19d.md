@@ -71,8 +71,20 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
 - `defineJob` names `account: 'records'` for `advertising.money` (contract section 8; the check `job-account` refuses a job without it).
 - **From 25a:** `start` answers `stopping` while the last stop is still running; `start` that takes newer terms alone in `starting`, with nothing paid, gives the address or the line `payment_page` in `notKnown`.
 
+**From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):
+
+- **`start` calls the port only through the one function of 12b** that compares the fee right before (contract section 14): a fee that changed between step 1 and step 2 is `terms_changed`; as with `total_changed`, `starting` and the need `pay` stay, nothing is charged, and the person sees the new fee.
+- `start` with newer terms alone never tells the port, so its agreed fee stays, and TADY renews at the lower of the two. No answer of ours calls the new fee the one that is charged.
+- **`.lowered` has a `cause`.** `refund`, `dispute`, `adjusted`: as written above. **`ended`: collection has ended without us** (contract section 17, 5): when the state is `on`, the managed part is above 0 and `budgetInForce` is null, the managed accounts are paused at once with `stopIn` for each, basis `safety`, cause `funds`, `reason.code` `collection_ended`; the state stays `on`, with the need `pay`, and
+  `budget.set` is the way on. In `starting`: the need `pay` stays. After our own `stop` the same event changes nothing.
+- **Whoever hears that the port has stopped makes the figures due** (`ads_due_put` for `figures`): only now is the last day known that must be booked, and it can lie days after our own stop (contract section 17, 1). That is the answer of `stop`, and the event with `ended`.
+- `port_owed` `stop` is told until it is answered; each repetition is harmless there. `refundNow` a second time only brings the day forward.
+
 ## Done when
 
+- the fee raised between step 1 and step 2 of `start`: nothing charged, no agreement, `terms_changed` with the new fee; accepted: one charge
+- **collection ended by the money** (a fake port: `budgetInForce` null, `.lowered` with `ended`): in `on` with managed and connected accounts the managed ones are paused in the same run and the connected ones go on; the event twice, late, before our own stop and after it; an event with `refund` does not do this
+- after `stop`, and after `ended`, `figures` is due; a port that answers only the third time: due after the third
 - `start` with an amount while no money port is there and a managed part is above 0: `no_money_port`, nothing charged, no state change; with connected accounts alone it starts
 - **`start` and `stop` crossed**: stop between the gate and the port, and between the port and step 3: the port was told to stop last, no renewal is planned (`summary().nextChargeOn` null), nothing runs; the process dies before the port hears of a stop: the next watch tells it. One platform's key gone and back while the tenant is `on`: `start` brings its campaigns back,
   charges nothing, and does nothing while the key is still away; `start` in `starting` with newer terms and an amount: accepted, charged, started

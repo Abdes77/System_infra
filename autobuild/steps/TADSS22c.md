@@ -51,8 +51,20 @@ Every settled day of a managed account is booked once, in order, and a later cor
   not confirmed (TADF2-9 of docs/HUMAN_TODO.md): the figure is booked as it is read, nothing is added or taken off.
 - The alarm for a day about to be cleared unbooked is `booking_late` (TADSS05d).
 
+**From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):
+
+- **TADY is in `main` before this step is issued** (the orchestrator waits for it): the real ledger proves this step, not a fake alone.
+- **Every managed account, open or closed, is booked every day, 0 included, up to and including the last day; the rule is contract section 17, 1.** `lastDayToBook(tx, account, now): Promise<string | null>` here is its one place (null: no last day yet, every settled day is booked); it uses `lastDayOfStop` of `funds/spend.ts` and `readFunding` of `funds/book.ts`, no second formula. This replaces "a closed account is booked until its last figures are settled".
+- The money's stop can be days later than ours. Every day is booked in order; none is skipped, none is guessed: up to `lastDayToRead` (22b) a day whose figures are not settled or were not read whole waits; after it, open or closed account, 0 for each further day, without a request.
+- `bookSpend` throws `LedgerError` (contract section 17, 4): `currency` or `bad_entry` is a mistake of ours; the day stays unbooked, `our_mistake` once a day, the other accounts go on. It locks `ads_funding` for update, and our order is the one TADY names: settings, months, funding.
+- **`spendMinor` stays without the platform's fee** (contract section 11, which also says how this differs from the wording of TADY-F7, and what would change).
+
 ## Done when
 
+- **`isSpendOpen` of TADY on its real ledger, on the set clock**: stopped at 09:59 and at 10:01 UTC, with accounts in UTC-11, UTC and UTC+14; an account that never spent; one closed 10 days before the stop, one closed 40 days before; the port hearing of the stop three days after ours; collection ended by the money: 7 days after the stop, with all days settled, it is **false** in each case, and it is true while one day of one account
+  is missing. Planted, each red: the last day taken from our own stop; the closed account left out; a day of 0 left out
+- a reading that fails on the last day: that day is not booked as 0, and is once the reading is whole; a correction after the last day books the difference
+- each `LedgerError`: the day stays open, one alarm a day, the other accounts are booked
 - with spending in a country with a fee the port is called with the same amounts as without
 - a new managed account: 0 for the day before its first day, then each day, also those without a view; a connected one: nothing
 - a fake port that records calls: each day once over 60 days with stops between any two statements (a fault seam)
