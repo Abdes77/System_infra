@@ -36,6 +36,8 @@ import type {
   IntakeProfileOffer,
   Json,
   JsonObject,
+  LayerKind,
+  LayerVersion,
   ListedDomain,
   MeterClaim,
   MeterDue,
@@ -117,6 +119,8 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_OFFER',
   'SHELF_BUSY',
   'INVALID_TOTALS',
+  'INVALID_PINS',
+  'TOO_MANY_PINS',
 ]);
 
 /**
@@ -443,6 +447,17 @@ const templateOf = (r: Row): TemplateVersion => ({
   publishedAt: r.published_at as Date,
 });
 
+const layerOf = (r: Row): LayerVersion => ({
+  ...templateOf(r),
+  kind: r.kind as LayerKind,
+  manifest: r.manifest as JsonObject | null,
+  pack: r.pack as JsonObject | null,
+});
+
+/** One pin as a key; the database answers a uuid in lower case, however it was asked for. */
+const pinKey = (templateId: string, version: number): string =>
+  `${templateId.toLowerCase()}:${version}`;
+
 const signupArgs = (i: SignupInput): unknown[] => [
   i.id,
   i.email,
@@ -686,6 +701,20 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async latest_template(key) {
       const r = await first('select * from platform_api.latest_template($1::text)', [key]);
       return r ? templateOf(r) : null;
+    },
+    async layer_versions(pins) {
+      const list = await rows('select * from platform_api.layer_versions($1::text::jsonb)', [
+        jsonText(pins.map(({ templateId, version }) => ({ templateId, version }))),
+      ]);
+      const found = new Map(
+        list.map(layerOf).map((layer) => [pinKey(layer.templateId, layer.version), layer]),
+      );
+      const asked = new Set(pins.map((pin) => pinKey(pin.templateId, pin.version)));
+      return [...asked].flatMap((key) => found.get(key) ?? []);
+    },
+    async latest_layer(key) {
+      const r = await first('select * from platform_api.latest_layer($1::text)', [key]);
+      return r ? layerOf(r) : null;
     },
     async signup_create(input) {
       const r = await first(

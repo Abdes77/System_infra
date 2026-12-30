@@ -18,7 +18,8 @@ import { createTestTenant, newTenantId as uuid, withConn } from '../../src/testi
 import { DENIED } from './support.ts';
 
 const words = (s: string): string[] => s.trim().split(/\s+/);
-const FUNCTIONS = words(`resolve_host tenant_runtime template_version latest_template
+const FUNCTIONS =
+  words(`resolve_host tenant_runtime template_version latest_template layer_versions latest_layer
   signup_create signup_create_staff signup_get signup_mark_paid provision_tenant
   billing_set_past_due revenue_put handoff_create handoff_redeem branding_set usage_add usage_now funnel_track
   sweep_tenants job_cursor_get job_cursor_set billing_stage billing_state tenant_set_plan
@@ -276,6 +277,45 @@ describe('platform_api (§3, R30)', () => {
       const v1 = await pa().template_version(fx.template, 1);
       expect(v1).toEqual({ ...row, version: 1, doc: DOC.v1 });
       expect(await pa().latest_template(PLAN)).toEqual({ ...row, version: 2, doc: DOC.v2 });
+    });
+  });
+
+  describe('layer_versions and latest_layer (§3)', () => {
+    const layer = (version: number, doc: object) => ({
+      templateId: fx.template,
+      key: PLAN,
+      kind: 'base',
+      version,
+      doc,
+      manifest: null,
+      pack: null,
+      publishedAt: expect.any(Date),
+    });
+    const pin = (version: number, templateId = fx.template) => ({ templateId, version });
+    const raw = `select * from platform_api.layer_versions($1::text::jsonb)`;
+
+    it('layer_versions: published versions only, whole rows, fixed errors, for both roles', async () => {
+      const pins = [pin(2), pin(3), pin(1), pin(9), pin(1, fx.drafts), pin(1, uuid()), pin(2)];
+      for (const role of ['client', 'admin'] as const) {
+        expect(await pa(role).layer_versions(pins)).toEqual([layer(2, DOC.v2), layer(1, DOC.v1)]);
+      }
+      const [row = {}] = await sql(raw, [json([pin(1)])], 'client');
+      expect(Object.keys(row).join(' ')).toBe(
+        'template_id version kind key doc manifest pack published_at',
+      );
+      expect(await pa().layer_versions([])).toEqual([]);
+      expect(await failure(pa().layer_versions(Array(41).fill(pin(1))))).toBe('TOO_MANY_PINS');
+      expect(await failure(pa().layer_versions([pin(1.5)]))).toBe('INVALID_PINS');
+      expect(await failure(pa().layer_versions([pin(1, 'no-uuid')]))).toBe('INVALID_PINS');
+      expect(await sqlState(sql(raw, [null], 'client'))).toBe('P0001');
+    });
+
+    it('latest_layer: the highest published version, no row for drafts only or an unknown key', async () => {
+      for (const role of ['client', 'admin'] as const) {
+        expect(await pa(role).latest_layer(PLAN)).toEqual(layer(2, DOC.v2));
+      }
+      expect(await pa().latest_layer(`${PLAN}_drafts`)).toBeNull();
+      expect(await pa().latest_layer(`none_${RUN}`)).toBeNull();
     });
   });
 

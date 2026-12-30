@@ -354,6 +354,21 @@ export interface TemplateVersion {
   doc: Json;
   publishedAt: Date;
 }
+/** The kind of a template (`platform.templates.kind`, migration 4800). */
+export type LayerKind = 'base' | 'module' | 'pack';
+/** One published version of a template, by its id and number. */
+export interface Pin {
+  templateId: string;
+  version: number;
+}
+/** What `layer_versions` and `latest_layer` answer: a published version with what its kind brings. */
+export interface LayerVersion extends TemplateVersion {
+  kind: LayerKind;
+  /** The checked `module.json` of a module, or the `when` of a base; null when there is none. */
+  manifest: JsonObject | null;
+  /** The document of a pack; null for every other kind. */
+  pack: JsonObject | null;
+}
 /** `trial`: a trial without card whose address was proven (`signup_mark_trial`, migration 0643). */
 export type SignupStatus = 'started' | 'paid' | 'trial' | 'provisioned';
 export interface SignupInput {
@@ -562,6 +577,12 @@ export interface PlatformApi {
   ): Promise<void>;
   template_version(templateId: string, version: number): Promise<TemplateVersion | null>;
   latest_template(key: string): Promise<TemplateVersion | null>;
+  /**
+   * The published versions `pins` names (at most 40), in the order asked for: a draft or an unknown
+   * one is absent, one that is asked for twice stands once, at its first place.
+   */
+  layer_versions(pins: readonly Pin[]): Promise<LayerVersion[]>;
+  latest_layer(key: string): Promise<LayerVersion | null>;
   signup_create(input: SignupInput): Promise<Signup>;
   /** `erp_admin` only. */
   signup_create_staff(input: SignupInput): Promise<Signup>;
@@ -1951,7 +1972,9 @@ export type PlatformErrorCode =
   | 'INVALID_OFFER'
   /** The workspace's row or the shelf of import profiles is held: nothing changed, try again. */
   | 'SHELF_BUSY'
-  | 'INVALID_TOTALS';
+  | 'INVALID_TOTALS'
+  | 'INVALID_PINS'
+  | 'TOO_MANY_PINS';
 
 // ---------- write path (tenancy.md §5) ----------
 

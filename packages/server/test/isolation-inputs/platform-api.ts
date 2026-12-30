@@ -86,6 +86,23 @@ export const functions: PlatformInputs = {
       { type: 'text', value: (t) => t.subdomain, id: 'subdomain', swap: ['subdomain', ...FOREIGN] },
     ],
   },
+  // The layers of any kind (migration 4800): platform data of no tenant, as the two above. No id of a
+  // tenant names a template, so B's ids find nothing.
+  layer_versions: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => [{ templateId: t.sharedTypeId, version: 1 }],
+        id: 'sharedTypeId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  latest_layer: {
+    args: [
+      { type: 'text', value: (t) => t.subdomain, id: 'subdomain', swap: ['subdomain', ...FOREIGN] },
+    ],
+  },
   signup_create: {
     args: [
       { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: FOREIGN },

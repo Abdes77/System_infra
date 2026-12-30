@@ -237,6 +237,10 @@ const SURFACE: Record<string, Surface> = {
   job_cursor_set: at('CF-8'),
   template_version: at('CF-8'),
   latest_template: at('CF-8'),
+  // CF-8 too: the published layers of any kind of track TIP8 (migration 4800; pg_temp last), by pins
+  // and by key: platform data of no tenant, the same for every caller.
+  layer_versions: at('CF-8'),
+  latest_layer: at('CF-8'),
   handoff_staff: at('CF-8'),
   handoff_staff_allowed: at('CF-8'),
   fx_rates_put: at('CF-8'),

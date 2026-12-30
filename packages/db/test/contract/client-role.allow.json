@@ -7,6 +7,8 @@
   "EXECUTE on platform_api.tenant_runtime",
   "EXECUTE on platform_api.template_version",
   "EXECUTE on platform_api.latest_template",
+  "EXECUTE on platform_api.layer_versions",
+  "EXECUTE on platform_api.latest_layer",
   "EXECUTE on platform_api.signup_create",
   "EXECUTE on platform_api.signup_get",
   "EXECUTE on platform_api.signup_mark_paid",

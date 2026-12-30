@@ -324,6 +324,14 @@ export const templates = platformSchema.table('templates', {
   id: uuid('id').primaryKey(),
   key: text('key').notNull().unique(),
   name: text('name').notNull(),
+  /** Settled with the first published version (trigger `templates_kind_guard`, migration 4800). */
+  kind: text('kind', { enum: ['base', 'module', 'pack'] })
+    .notNull()
+    .default('base'),
+  archivedAt: at('archived_at'),
+  offeredTo: text('offered_to', { enum: ['staff', 'all'] })
+    .notNull()
+    .default('staff'),
 });
 
 export const templateVersions = platformSchema.table(
@@ -339,6 +347,10 @@ export const templateVersions = platformSchema.table(
     doc: jsonb('doc').notNull(),
     publishedAt: at('published_at'),
     publishedBy: uuid('published_by'),
+    /** Of a module, or the `when` of a base; never of a pack (`template_versions_shape_guard`). */
+    manifest: jsonb('manifest'),
+    /** Of a pack only. */
+    pack: jsonb('pack'),
   },
   (t) => [primaryKey({ columns: [t.templateId, t.version] })],
 );
