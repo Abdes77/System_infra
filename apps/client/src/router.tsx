@@ -42,9 +42,7 @@ import { ErrorView } from './views/error';
 import { Home } from './views/home';
 import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
-import { TenantPicker } from './views/picker';
 import { Root } from './views/root';
-import { AcceptInvitationPage } from './views/settings/accept-invitation';
 import { DevicePage, DevicePending, loadDevicePage } from './views/settings/device';
 import { orgDeps } from './views/settings/org-deps';
 import {
@@ -160,6 +158,13 @@ const authRoute = createRoute({
   component: () => (isAppHost() ? <Outlet /> : <TenantShell />),
 });
 
+// Its own chunk: it opens on `app.<domain>` alone, so no workspace needs it at its start.
+const TenantPicker = pageChunk(
+  () => import('./views/picker'),
+  (m) => m.TenantPicker,
+);
+const PickerPending = chunkPending('common', 'loading');
+
 const indexRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/',
@@ -174,7 +179,10 @@ const indexRoute = createRoute({
     if (pageId !== undefined) {
       throw redirect({ to: '/p/$pageId', params: { pageId }, replace: true });
     }
+    return isAppHost() ? TenantPicker.load() : undefined;
   },
+  // While the picker's chunk loads; a workspace's `/` shows nothing (QDSN.8).
+  pendingComponent: () => (isAppHost() ? <PickerPending /> : null),
   component: () => (isAppHost() ? <TenantPicker /> : <Home />),
 });
 
@@ -345,12 +353,21 @@ const billingRoute = createRoute({
 });
 
 // The link of an invitation email; the visitor may not be signed in yet.
+// Its own chunk, as the second factor is: only the link of an invitation's email opens it.
+const AcceptInvitationPage = pageChunk(
+  () => import('./views/settings/accept-invitation'),
+  (m) => m.AcceptInvitationPage,
+);
+const AcceptInvitationPending = chunkPending('shell', 'members.accept.working');
+
 const acceptInvitationRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/accept-invitation',
   validateSearch: (search: Record<string, unknown>): { id: string } => ({
     id: typeof search.id === 'string' ? search.id : '',
   }),
+  loader: () => (isAppHost() ? undefined : AcceptInvitationPage.load()),
+  pendingComponent: AcceptInvitationPending,
   component: function AcceptInvitation() {
     const { id } = acceptInvitationRoute.useSearch();
     return isAppHost() ? <NotFound /> : <AcceptInvitationPage invitationId={id} />;
