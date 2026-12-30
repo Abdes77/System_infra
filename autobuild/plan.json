@@ -1152,7 +1152,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "grep -q 'assertProviderBalance' packages/server/test/invoicing/us-tax/engine.test.ts",
+          "cmd": "grep -q 'expectProviderBalance(' packages/server/test/invoicing/us-tax/engine.test.ts && sed -n '/^export function expectProviderBalance/,/^}/p' packages/server/test/invoicing/us-tax/support.ts | grep -q 'assertProviderBalance('",
           "timeout_s": 60
         },
         {
@@ -2262,6 +2262,10 @@
         "Q15.140"
       ],
       "checks": [
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs verified T15US16",
+          "timeout_s": 60
+        },
         {
           "cmd": "grep -q '^- T15US16:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T15US16:'; exit 1; }",
           "timeout_s": 60

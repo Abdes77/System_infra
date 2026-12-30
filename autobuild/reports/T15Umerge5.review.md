@@ -79,3 +79,65 @@ Approved, each compared word by word with every parent:
 - The diff of the result against main for the shared code under `packages/*/src`.
 
 Not run: `assistant-actions` and `feature-keys` (they need the packages; the rows and keys were compared by reading and script), typecheck, tests, K1, K2, K4, the browser suites.
+
+## Second half
+
+**APPROVED** (third look, at `a6ca4bdfff`; both MUST are closed)
+
+Third look. The trials were run again and end as they say; 6 and 6b now refuse. A debt is gone only when the review's gate passed (`review: "applied"`, which `ab.mjs` writes nowhere else), or by a green commit in which the step is done already, so with its last code.
+T15US15 needs a local run and looks for every debt before it. T15US16 has `verified` in its checks, and its brief agrees with the plan.
+SHOULD, one rest: T15US16 is the last step, so nobody looks for its own debt. Three red gates of its review still write it `done` ("not reviewed"). It changes documents only, the code has T15US15's local run, and the rule of the lane (`autobuild/COORDINATION.md`, `verify` and `e2e` green on the head) stops the landing, so this is no MUST.
+Repair: before the track is closed, run `verified` once more by hand for a step id after it, or look that T15US16 says `applied`.
+
+The second look, at `009441836f`, was CHANGES NEEDED (MUST 1 closed, MUST 2 not yet):
+
+Second look. The eight trials end as they say. **MUST 1 is closed:** T15US15 has no way past a local run, and its gate looks for every debt of the steps before it. **MUST 2 is open by one way:** `owedRuns` believes a line that the review's gate refused.
+`park` of `ab.mjs` (line 152) keeps `autobuild/reports` when it drops a review, so the refused line stays. `owedRuns` then takes `Verify: exit 0 in <n> s` without looking at the log or the tree, and a `Verify: GitHub … <sha>` of any green commit without comparing it with the step.
+Trials 4 and 6 show it with one and the same line: refused as "other code", then "debt paid". So a wrong head or a stale local log, refused three times, still closes the step, and T15US15 does not see it.
+Repair: no debt when `state.json` says `review: "applied"` (that gate passed); for every other done step with the promise, only a green commit that contains the step's closing commit, or has its tree outside `autobuild/`, pays; the bare `exit 0` line never does. Trial 6 must then refuse.
+SHOULD: `T15US16.md:75` says the step has no review; `plan.json` gives it one, its gate never calls `verified`, and line 5 of the brief wants a full run only when code changed. Put the brief right, and let its gate refuse a change outside `autobuild/` and `docs/` without that run.
+The first SHOULD below is settled by the comment in the helper, the second is given to T15US07. What follows is the first look, at `5b83abce39`.
+
+Independent, by reading only, of `322bf4a2ca`, `e4038a52b9`, `bfaf18254a`, `52ea255bf8`, `5b83abce39` and `autobuild/steps/t15u-checks.mjs`. The merged product code is right: no finding on tenant isolation, jobs, keys or catalogs.
+Both MUST are in the gate of order 1031: a step can be closed as done without any green full run. The code that is merged does not depend on them; repair them before the next step of T15U is built.
+
+### MUST
+
+1. **T15US15 closes on the builder's word alone.** `onGitHub` (`autobuild/steps/t15u-checks.mjs`, the branch `current.phase === 'build'`) answers ok when the report has the line `Full verify: on GitHub, owed at the review`.
+   It does not ask whether there is a review. T15US15, the acceptance step, has `review` null in `autobuild/plan.json`, and `cmdGate` of `autobuild/ab.mjs` ends such a step at once
+   (`if (c.phase === 'build' && step.review) … else finalize(…, 'none')`). Its brief (`autobuild/steps/T15US15.md:91`) now tells the builder to write exactly that line, and its other checks leave the verify out (line 52).
+   - Consequence: following the brief as written closes the acceptance of the track with no full verify, local or on GitHub.
+   - Repair: take the "owed" line only when the step in `plan.json` has a review; else ask GitHub (or want the local log) in the build phase too. Correct T15US15's brief: no reviewer, so the run must be green at its own gate.
+
+2. **Three red gates of the review close a step as done.** The comment above `onGitHub` says the review's gate "alone ends a step" and "wants it green". `failReview` (`autobuild/ab.mjs`, the end of the function, line 1092) does otherwise:
+   after the third failure it calls `finalize(plan, s, step, 'dropped', false)`, and the step is `done`, "kept as built". That was safe while the build's gate had proven a full verify; now it only took a promise.
+   - Consequence: GitHub is red for a fault of the build, or merely not finished when the gate is asked three times. The step is `done`, the following ones build on it, and nobody has seen a green run. Only "(not reviewed)" is shown, nothing about the run.
+     A gate asked too early is a failed try too: `verified` exits 1 for a job in progress, and `runOne` asks a second time at once.
+   - Repair: let the build's gate want the green run itself. The tree comparison allows it: the orchestrator pushes the built tree to the draft pull request before the gate, and the gate takes the `Verify: GitHub, … <sha>` line from the build's report.
+     When the promise stays, `verified` of every later step (and the last one) must refuse while an earlier step has `review: "dropped"` in `state.json` and an owed line without a green commit; and a job still running should be waited for or told apart from a red one.
+
+### SHOULD
+
+1. **"Exactly this code" is not what GitHub ran.** `.github/workflows/ci.yml` checks out without a `ref`, so a run on a pull request tests the merge of the head into main, while the check runs hang on the head. Seen in the log of `static` for `ff09caad0b` (pull request 303):
+   `git checkout … refs/remotes/pull/303/merge`, "Merge ff09caad0b… into 287ac68c80…". `treeWithoutRun(sha)` compares the disk with the head only (`t15u-checks.mjs`, `onGitHub`).
+   - Consequence: when main is ahead, a step that is red by itself can be green through a repair on main, or the other way round; the next local runs then differ from the gate. The text "which holds this code" and the line in docs/DECISIONS.md say more than is proven. Order 1031 itself accepts such a run, so this is no MUST.
+   - Repair: also want that main as it was at the run is inside `sha` (the merge then has the tree of the head), or say in both places that the run is of the code joined with main.
+
+2. **The new behaviour in `cache.ts` has no test.** `packages/runtime/src/data/cache.ts:576-582`: `readAfterWrite` also reads the figures of an invoice again, so a write made offline refreshes them when it lands (`offline-app/binding.ts:391`); docs/DECISIONS.md states it.
+   `packages/runtime/test/invoicing/invoicing.test.tsx:531` covers an own change online only. The code is right.
+   - Consequence: the next conflict in this function can lose the line for offline writes unseen.
+   - Repair: one case beside the online one, for a write that lands through the binding.
+
+### Judged in order
+
+- **packages/jobs is the reviewed code plus main's lines.** The added and removed lines of `a2212271aa..2283e0201f` and of `287ac68c80..5b83abce39` for `packages/jobs`, `db/src/queue.ts` and `db/test/queue.test.ts` are the same, line by line.
+  The `run.ts` of the review (`sendGated`) came with `e4038a52b9`; `bfaf18254a` adds only the report and the state.
+- **With TS7B's regions.** The gate asks `tenant_runtime` for the tenants of pointers of its own queue and never walks tenants, so the region's list of databases (`queueDatabases`, `servesDatabase`) bounds it. The drain passes `build` in each database's own pass; `lane.ts` too.
+- **With `settles` and closed tenants.** `gated` needs `account: 'records'`, so no job is both. A closed tenant is a doubt: every job is queued and the runner decides, also the one that settles. `without` is taken from the names before `settles` or the account is looked at, in the one place both use.
+- **`52ea255bf8`.** All 13 conflicts read. By script over the 19 files both sides changed: no added line lost but the joined title in `contract.test.ts`, the import and one comment in `cache.ts`. No file that one side changed differs from that side.
+  No conflict mark is left. Keys: main's three `intake.*`, then `invoicing.core`, `finance.tax_provider`, the same order in both lists. Catalogs: no key twice, 5299 in each language, the same keys. `readAfterWrite` holds main's three lines and ours.
+- **Count baseline.** Against main's: no file is gone, no file has fewer tests, 146838 to 152466 tests. The names that are gone were compared: titles rewritten on this branch, titles main itself no longer has where they stood (TUI05), and the ranges in the titles of `cross-cutting.test.ts`, which follow the list of procedures.
+  One skipped test is new, `post-latency.test.ts`: a pair of `runIf` cases, one of which always runs.
+- **The rest of the gate.** Tried and closed: another commit (the tree must be equal, untracked files count, only `autobuild/` is left out); a part of the jobs (`verify` and `e2e` are green only when every part succeeded); an old green run beside a new red one (the newest by id counts); a failed or refused question to GitHub (it fails).
+
+Not run: anything of the product. Asked of GitHub, reading only: the check runs of `287ac68c80` and `ff09caad0b`, one log, the open pull requests.

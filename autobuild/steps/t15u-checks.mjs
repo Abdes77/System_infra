@@ -15,7 +15,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -42,7 +42,7 @@ function codeTree() {
   };
   try {
     const own = spawnSync('git', ['rev-parse', '--git-path', 'index'], { cwd: root, encoding: 'utf8' }).stdout.trim();
-    copyFileSync(join(root, own), index);
+    copyFileSync(resolve(root, own), index);
     git('rm', '-r', '-q', '-f', '--cached', '--ignore-unmatch', '--', 'autobuild', 'docs');
     git('add', '-A', '--', '.', ':(exclude)autobuild', ':(exclude)docs');
     return git('write-tree');
@@ -83,6 +83,8 @@ async function wait() {
 
 function verified() {
   const { id } = stepArgs();
+  const owed = owedRuns(id);
+  if (owed.length) stop(`${owed.join(', ')} is done without the green run it promised: that run comes first`);
   const now = codeTree();
   const why = [];
   for (const [log, report] of [
@@ -125,42 +127,72 @@ function treeWithoutRun(sha) {
   }
 }
 
-/**
- * Board order 1031: every job green on the pushed head of the track's draft pull request takes the place of
- * the local run. That head is pushed by the gate of the build, so the build's gate only takes the
- * builder's word that the run is owed, and the review's gate, which alone ends a step, wants it green.
- */
-function onGitHub(id, why) {
-  const { current } = JSON.parse(text('autobuild/state.json'));
-  if (current?.id !== id) return false;
-  if (current.phase === 'build') {
-    if (!/^Full verify: on GitHub, owed at the review$/m.test(read(`autobuild/reports/${id}.md`) ?? '')) return false;
-    ok('the full verify runs on GitHub and is owed at the gate of the review');
-    return true;
-  }
-  const sha = /^Verify: GitHub, every job green on ([0-9a-f]{40})$/m.exec(read(`autobuild/reports/${id}.review.md`) ?? '')?.[1];
-  if (!sha) return false;
-  if (treeWithoutRun(sha) !== treeWithoutRun(null)) {
-    why.push(`files outside autobuild/ differ from ${sha}, the commit GitHub ran`);
-    return false;
-  }
+/** Why GitHub's run of `sha` does not count, or null when every job of it is green. */
+function redOnGitHub(sha) {
   const r = spawnSync('gh', ['api', `repos/Abdes77/System_infra/commits/${sha}/check-runs?per_page=100`], { cwd: root, encoding: 'utf8' });
-  if (r.status !== 0) {
-    why.push(`GitHub could not be asked: ${r.stderr.slice(0, 200)}`);
-    return false;
-  }
+  if (r.status !== 0) return `GitHub could not be asked: ${r.stderr.slice(0, 200)}`;
   // A job that was started again counts by its newest run.
   const newest = new Map();
   for (const c of JSON.parse(r.stdout).check_runs) if (!newest.has(c.name) || newest.get(c.name).id < c.id) newest.set(c.name, c);
   const jobs = [...newest.values()];
-  const bad = jobs.filter((c) => c.status !== 'completed' || !['success', 'skipped', 'neutral'].includes(c.conclusion));
-  for (const name of ['static', 'verify', 'e2e']) {
-    if (!jobs.some((c) => c.name.startsWith(name) && c.conclusion === 'success')) why.push(`GitHub has no green job ${name} on ${sha}`);
+  const open = jobs.filter((c) => c.status !== 'completed' || !['success', 'skipped', 'neutral'].includes(c.conclusion));
+  if (open.length) return `not green on GitHub: ${open.map((c) => c.name).join(', ')}`;
+  const missing = ['static', 'verify', 'e2e'].filter((name) => !jobs.some((c) => c.name === name && c.conclusion === 'success'));
+  return missing.length ? `GitHub has no green job ${missing.join(', ')} on ${sha}` : null;
+}
+
+const PROMISE = /^Full verify: on GitHub, owed at the review$/m;
+const GREEN = /^Verify: GitHub, every job green on ([0-9a-f]{40})$/m;
+
+/**
+ * Board order 1031: every job green on the pushed head of the track's draft pull request takes the place of
+ * the local run (GitHub tests that head merged with the main of that moment). The head is pushed by the
+ * gate of the build, so the build's gate only takes the builder's word that the run is owed, and the
+ * review's gate wants it green. A step without a review has no such second gate: it needs a local run.
+ * `ab.mjs` calls a step done after three failed review gates, so a debt is looked for again here: no later
+ * step passes, with a local run or without, while a done step's promise has no green run behind it.
+ */
+function onGitHub(id, why) {
+  const { current } = JSON.parse(text('autobuild/state.json'));
+  if (current?.id !== id) return false;
+  const step = JSON.parse(text('autobuild/plan.json')).steps.find((s) => s.id === id);
+  if (current.phase === 'build') {
+    if (!PROMISE.test(read(`autobuild/reports/${id}.md`) ?? '')) return false;
+    if (!step?.review) {
+      why.push('this step has no review, whose gate could ask for the run on GitHub: it needs a local full verify');
+      return false;
+    }
+    ok('the full verify runs on GitHub and is owed at the gate of the review');
+    return true;
   }
-  if (bad.length) why.push(`not green on GitHub: ${bad.map((c) => c.name).join(', ')}`);
-  if (why.some((w) => w.includes('GitHub'))) return false;
+  const sha = GREEN.exec(read(`autobuild/reports/${id}.review.md`) ?? '')?.[1];
+  if (!sha) return false;
+  const red = treeWithoutRun(sha) !== treeWithoutRun(null) ? `files outside autobuild/ differ from ${sha}, the commit GitHub ran` : redOnGitHub(sha);
+  if (red) {
+    why.push(red);
+    return false;
+  }
   ok(`every GitHub job is green on ${sha}, which holds this code`);
   return true;
+}
+
+/**
+ * Done steps that promised a run on GitHub and were closed without it: `ab.mjs` writes `review: "applied"`
+ * only when the review's gate passed. Such a debt is paid by a green run of a commit in which the step is
+ * done already, so that it holds the step's last code; the sha stands in the step's review report.
+ */
+function owedRuns(id) {
+  const paid = (other) => {
+    const sha = GREEN.exec(read(`autobuild/reports/${other}.review.md`) ?? '')?.[1];
+    if (!sha || redOnGitHub(sha) !== null) return false;
+    const then = spawnSync('git', ['show', `${sha}:autobuild/state.json`], { cwd: root, encoding: 'utf8' });
+    return then.status === 0 && JSON.parse(then.stdout).steps?.[other]?.status === 'done';
+  };
+  const { steps } = JSON.parse(text('autobuild/state.json'));
+  return Object.entries(steps)
+    .filter(([other, s]) => other !== id && s.status === 'done' && s.review !== 'applied')
+    .filter(([other]) => PROMISE.test(read(`autobuild/reports/${other}.md`) ?? '') && !paid(other))
+    .map(([other]) => other);
 }
 
 // ---------- the static checks beside tests ----------
