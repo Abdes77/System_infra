@@ -3277,3 +3277,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-29 | T20DS06 | K3 vs base | branch median total 671.7 ms, base 672.4 ms (ratio 0.999); list p95 median 37.1 ms | not worse than 5067f0a7; 3 rounds each; absolute 1000 ms met |
 | 2026-12-30 | T20Dmergemain2 | K1 | 0 leaks (4678 cases, 0 failed; tenant tables covered 158 of 158; tenant procedures covered 359 of 359; tenant jobs covered 79 of 79) | target met; pnpm kpi:k1 --gate, 211 s, on the merge of main 13d894911 |
 | 2026-12-30 | T20Dmergemain2 | K2 | 100% (26275 of 26275 matrix cases) | target met; pnpm kpi:k2 --gate, 67 s |
+| 2026-12-30 | manual | K3 | list p95 25.7 ms; total 488 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-30 | S083 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 21 ms, p95 876 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-30 | S066 | K5 | signup 5.38 s; provisioning 0.98 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-30 | S081 | K6 | navigation p95 84.3 ms; shell 344.86 kB gzip | target met; visited p95 84.3 ms, hovered p95 55.3 ms; browser test e2e/perf/navigation.spec.ts |
