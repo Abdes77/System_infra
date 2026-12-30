@@ -1020,8 +1020,8 @@ describe('ads_alarm_note', () => {
       failure(pa().ads_alarm_note(platform as 'stripe', t.tenantId, code as 'dispute'));
     expect(await crossed('stripe', 'wrong_account')).toBe(CHECK);
     expect(await crossed('meta', 'dispute')).toBe(CHECK);
-    // The other tables know the six platforms alone.
-    expect(await failure(take({ platform: 'stripe' as 'meta', bucket: own('money') }))).toBe(CHECK);
+    // That `stripe` gets no pace and no stop is held by the table of rates since migration 5801
+    // (packages/server/test/connectors/send/vendors.test.ts).
   });
 
   it('counts what leads to no tenant under the nil id, for stripe alone', async () => {

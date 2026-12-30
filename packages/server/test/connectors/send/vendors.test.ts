@@ -151,26 +151,33 @@ describe('google_business', () => {
 });
 
 describe('a key without a rate', () => {
-  it.each(['pinterest', 'amazon', 'x', 'youtube', 'tiktok_social', 'google_busines', 'Meta'])(
-    '%s is a TypeError before the database is asked, and leaves no row',
-    async (key) => {
-      const asked = vi.fn(async () => 0);
-      const database = {
-        ads_pace_take: asked,
-        ads_hold_get: asked,
-        ads_hold_put: asked,
-        ads_hold_clear: asked,
-      } as unknown as pacing.PaceDatabase;
-      const vendor = key as pacing.Vendor;
-      for (const options of [undefined, { database }])
-        for (const priority of ['normal', 'safety'] as const)
-          await expect(slot({ vendor, priority }, options)).rejects.toThrow(
-            new TypeError('pacing: unknown vendor'),
-          );
-      expect(asked).not.toHaveBeenCalled();
-      expect(await written()).toEqual([]);
-    },
-  );
+  // `stripe` names the alarms of prepaid advertising money (migration 4173), and nobody to send to.
+  it.each([
+    'pinterest',
+    'amazon',
+    'x',
+    'youtube',
+    'tiktok_social',
+    'google_busines',
+    'Meta',
+    'stripe',
+  ])('%s is a TypeError before the database is asked, and leaves no row', async (key) => {
+    const asked = vi.fn(async () => 0);
+    const database = {
+      ads_pace_take: asked,
+      ads_hold_get: asked,
+      ads_hold_put: asked,
+      ads_hold_clear: asked,
+    } as unknown as pacing.PaceDatabase;
+    const vendor = key as pacing.Vendor;
+    for (const options of [undefined, { database }])
+      for (const priority of ['normal', 'safety'] as const)
+        await expect(slot({ vendor, priority }, options)).rejects.toThrow(
+          new TypeError('pacing: unknown vendor'),
+        );
+    expect(asked).not.toHaveBeenCalled();
+    expect(await written()).toEqual([]);
+  });
 
   it('a misspelled one leaves no stop either: the note is lost with a log line, and nothing throws', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
