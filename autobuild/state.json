@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TUI04S15",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "816adcde502d57fb1ca88d221e0781a8a696c7a9",
-    "issued": true,
-    "issued_at": "2026-12-30T14:25:17Z"
+    "issued": false,
+    "issued_at": "2026-12-30T14:25:17Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TUI04S01": {
