@@ -17,3 +17,8 @@ State of 30 December 2026. Draft pull request 296, not in the lane. `autobuild/s
 ## 30 December 2026, 08:15 UTC
 
 - S06 is done (second full verify green). S07 is built and reviewed; its full verify runs on the build machine (`.tmp/tblk1/verify-TBLK1S07.log`), started after the review, on the reviewed code. Then: read the result, pause, gate, correct "not over 346.25" to 350 in `autobuild/steps/TBLK1S08.md` line 31, `replan`, `resume`, S08.
+
+## 30 December 2026, 11:50 UTC
+
+- S07: the first full verify was red (5 tests; `autobuild/reports/TBLK1S07.verify-1.md`), repaired by the reviewer. Main c504fa1d67 with TUI08 is merged (249c20d5b4). Shell 341.44 kB, main 340.75.
+- Known slow on main too: `apps/admin/test/billing-policies.test.tsx`, "works without a pointer, second half", 4.0 to 5.0 s of its 5 (TBLK1-F3).
