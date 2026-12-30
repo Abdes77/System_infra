@@ -8153,7 +8153,7 @@ The value in force is the first of: the tenant's own value (only for a `tenantEd
 | `staff.settingPresets.remove` | staff | `plans.write` | `{ preset, module, key }` | `{ removed }` |
 | `staff.settingPresets.assign` | staff | `plans.write` | `{ tenantId, preset \| null }` | `{ tenantId, preset }` |
 
-A setting declared `staffOnly` (it needs `scopes` to be exactly `['preset']`; the first is `sites.unpaid.website`, TWS1S08d) is not there for the three tenant procedures: `get` leaves it out of `settings`, `issues` and `hash`, `set` and `reset` answer `NOT_FOUND`, and a module with no other setting answers as an unknown one. Staff see and set it with `staff.settingPresets.*`; `createModuleSettingsReader` still returns it to server code.
+A setting declared `staffOnly` (it needs `scopes` to be exactly `['preset']`; the first is `sites.unpaid.website`, TWS1S08d) is not there for the four tenant procedures: `list` does not count it, nor name a module of nothing else; `get` leaves it out of `settings`, `issues` and `hash`, `set` and `reset` answer `NOT_FOUND`, and a module with no other setting answers as an unknown one. Staff see and set it with `staff.settingPresets.*`; `createModuleSettingsReader` still returns it to server code.
 
 `settings.module` starts off for every tenant. The tenant always comes from the request. A `plan:` preset cannot be assigned. Staff writes are validated against the declaration and audited in the staff audit. Which named preset a workspace has is `settingPreset` in the answer of `overrides.get` and `overrides.setStage` (null: its plan's; TUI08S02).
 

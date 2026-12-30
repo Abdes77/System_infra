@@ -83,7 +83,7 @@ export const moduleSettingIssueSchema = z.object({
 /** A module that declares settings, as `settings.module.list` answers it. */
 export const settingsModuleSchema = z.object({
   module: z.string(),
-  /** How many settings the module declares. */
+  /** How many settings `get` answers of it. */
   settings: z.number().int(),
   /** How many of them a workspace administrator may change (`tenantEditable`). */
   editable: z.number().int(),

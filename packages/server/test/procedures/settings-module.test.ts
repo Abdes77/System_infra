@@ -175,6 +175,7 @@ describe('who may call settings.module.*', () => {
 describe('settings.module.list', () => {
   const list = () => call<ModuleList>('settings.module.list');
 
+  // Not the modules of settings only staff know of: the cases of `staffOnly` below.
   it('names every module of the registry in its order, with its settings and how many a tenant may change', async () => {
     const res = await list();
     expect(res.status, JSON.stringify(res.data)).toBe(200);
@@ -183,6 +184,7 @@ describe('settings.module.list', () => {
     expect(names).toEqual(
       moduleSettingsRegistry()
         .modules()
+        .filter((m) => m.settings.length === 0 || m.settings.some((s) => !s.staffOnly))
         .map((m) => m.module),
     );
     expect(names).toEqual(expect.arrayContaining(['shell', shown, written]));
@@ -480,6 +482,24 @@ describe('a setting only staff know of', () => {
     expect(planted.issues.map(({ key }) => key)).toEqual(['reply.tone']);
     expect(JSON.stringify(planted)).not.toContain('unpaid');
     expect(planted.hash).toBe(without.hash);
+  });
+
+  it('is not in the list: not counted, and a module of nothing else is not named, whatever staff chose', async () => {
+    const list = () => call<ModuleList>('settings.module.list');
+    const before = (await list()).data;
+    await putPreset(preset, mixed, { 'unpaid.website': 'keep' });
+    await putPreset(preset, 'sites', { 'unpaid.website': 'keep' });
+    const res = await list();
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data).toEqual(before);
+    const names = res.data.modules.map((m) => m.module);
+    expect(names).not.toContain('sites');
+    expect(names).not.toContain(hidden);
+    const of = (module: string) => res.data.modules.find((m) => m.module === module);
+    expect(of(plainOne)).toEqual({ module: plainOne, settings: 2, editable: 2 });
+    expect(of(mixed)).toEqual({ ...of(plainOne), module: mixed });
+    // What a tenant sees and cannot change stays, and is counted: `modules.locked`.
+    expect(of('shell')).toEqual({ module: 'shell', settings: 4, editable: 3 });
   });
 
   it("the websites' module, and its setting, are answered as ones that are not there", async () => {
