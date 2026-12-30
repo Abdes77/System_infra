@@ -25,35 +25,7 @@ export {
   startFundsPort,
 } from './advertising/funds/index.ts';
 export { type FundsPort, fundsPort, registerFundsPort } from './advertising/funds-port.ts';
-export { accountName } from './advertising/managed/account-name.ts';
-export { type PlatformLink, platformLink } from './advertising/managed/links.ts';
-export {
-  DETAIL_MEMBERS,
-  type DetailMember,
-  REQUIRED_MEMBERS,
-} from './advertising/managed/members.ts';
-export { REQUEST_REASONS, type RequestReason } from './advertising/managed/reasons.ts';
-export { REQUEST_STATES, type RequestState } from './advertising/managed/request.ts';
-export {
-  MANAGED_PLATFORMS,
-  type ManagedPlatform,
-  PLATFORM_RULES,
-} from './advertising/managed/rules.ts';
-export {
-  type ManagedSettings,
-  type SettingKey,
-  settingOf,
-  settingSchemas,
-} from './advertising/managed/settings.ts';
-export {
-  type AdsTaskCode,
-  putAdsTask,
-  TASKS,
-  taskRule,
-  taskText,
-} from './advertising/managed/tasks.ts';
-export { managedText } from './advertising/managed/text.ts';
-export { tradeOf, trades } from './advertising/managed/trades.ts';
+export * from './advertising/managed/index.ts';
 export {
   allowedKindsOf,
   BUILDER_MAX_STEPS,
