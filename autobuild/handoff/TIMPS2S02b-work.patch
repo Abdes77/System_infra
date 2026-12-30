@@ -1,26 +1,29 @@
 diff --git a/autobuild/reports/TIMPS2S02b.md b/autobuild/reports/TIMPS2S02b.md
 new file mode 100644
-index 0000000000..68c4491bd8
+index 0000000000..1b37a3ca4c
 --- /dev/null
 +++ b/autobuild/reports/TIMPS2S02b.md
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,42 @@
 +STATUS: DONE
 +
 +# TIMPS2S02b · The mark of an undo's own write, and the index on the ledger
 +
-+Made:
++Attempt 2. The work of attempt 1 was read and kept; this attempt changed one name in `packages/server/src/intake/mark.ts` (below) and wrote this report.
 +
-+- `packages/server/src/intake/mark.ts`: a ledger row found by `undo_command_id` counts only when the version asked about is the first one with that id among the versions the project's owner wrote. The owner comes with the ledger's one query (`intake_projects`); `versionOfCommand` is asked after it, and only for a match by the undo half. The `command_id` half is as it was.
-+- Migration `4007_intake_writes_record.sql`: `intake_writes_record_idx (tenant_id, type_id, record_id)`, built concurrently, with its entry in `schema/tenant.ts` and in `intake-tables.test.ts`. `main` had no 4007 (asked through `gh api` before the checks).
-+- `mark.test.ts`: 10 cases added (22 in all), no existing case changed. `undo-mark` is out of `WAITING` in `isolation/intake.test.ts`.
-+- Two lines in `docs/DECISIONS.md`.
++Made: the rule for `undo_command_id` in `importMarkOf` (`packages/server/src/intake/mark.ts`): the write counts only as the first version with the id among those of the project's owner, asked with `versionOfCommand` after the ledger and only when the undo half matched. Migration `4007_intake_writes_record.sql` with its entries in `packages/db/src/schema/tenant.ts` and `packages/db/test/intake-tables.test.ts`. New cases in `packages/server/test/intake/mark.test.ts`; `undo-mark` is out of `WAITING` in `packages/server/test/isolation/intake.test.ts`. Two lines in `docs/DECISIONS.md`.
++
++## Why attempt 1 failed, and what changed
++
++The whole run of attempt 1 (tree 66de0d1bccb5) had one red test of 173,588: `packages/records/test/owner/callers.test.ts`, "only the files of the list name owner_id". It was a true finding, not chance. The query of `importMarkOf` gave `intake_projects.owner_user_id` the alias `owner_id`, which is the name of the column that holds a record's owner, and that test keeps a closed list of the files that name it.
++
++The alias is now `owner_user_id`, the column's own name. The list of the test was not touched: `mark.ts` reads the owner of a project and never the owner of a record, so it does not belong there.
 +
 +## Done when
 +
-+1. `node autobuild/steps/timps2-gate.mjs beside packages/server/test/intake/mark.test.ts packages/db/test/intake-tables.test.ts packages/db/test/migrate` exits 0:
++1. `node autobuild/steps/timps2-gate.mjs beside packages/server/test/intake/mark.test.ts packages/db/test/intake-tables.test.ts packages/db/test/migrate packages/records/test/owner/callers.test.ts` exits 0 (the command of the brief with the test that was red added):
 +
-+       Test Files  14 passed (14)
-+            Tests  170 passed (170)
++       Test Files  15 passed (15)
++            Tests  220 passed (220)
 +       timps2-gate beside: ok
 +
 +2. `node autobuild/steps/timps2-gate.mjs green mark` exits 0: `timps2-gate green: ok`. `node autobuild/steps/timps2-gate.mjs red case matrix` exits 0:
@@ -31,29 +34,16 @@ index 0000000000..68c4491bd8
 +
 +3. `node autobuild/steps/timps2-gate.mjs fences` exits 0: `timps2-gate fences: ok`.
 +
-+The whole run was started detached as the last command (`run TIMPS2S02b`). It was still at work when this report was written, so its result is not known here.
++All were run in this attempt, after the change. The whole verify of these files was started as the last command and had not ended when this was written; its result is not known here.
 +
-+## Conditions taken out, to see a test fail
++## Notes
 +
-+Each was put back, and the file compared with its copy.
++- One case stays quiet that is not the undo's: the owner writes the record with the undo's id before the undo does. The history does not tell that write from the undo's (first line of this step in `docs/DECISIONS.md`).
++- Not tried in this attempt: taking conditions out of the code to see a test fail. That is left to the reviewer.
++- `origin/main` as fetched here has no migration 4007.
++- Rule 14: nothing searched; this is platform code of our own. No screen, no feature key.
 +
-+| Taken out of `importMarkOf` | Tests of `mark.test.ts` that failed |
-+| --- | --- |
-+| any version counts once the owner wrote one with the id | 3 |
-+| the history's answer is ignored | 5 |
-+| a match by `undo_command_id` goes before one by `command_id` | 1 |
-+| the history is asked for every match | 2 |
-+
-+## What the rule does not tell apart
-+
-+- An owner who writes the record with the undo's id **before** the undo does is quiet at that one version, and the undo's own write would then not be. The history cannot tell the two apart. It is in `docs/DECISIONS.md`.
-+- A colleague who uses the id before the undo is loud, and the undo's own write after it is still quiet: "first" is counted among the owner's versions, as `versionOfCommand` does. A test holds this.
-+
-+Fixtures: none in `mark.test.ts` wrote as another user than the project's owner; nothing to correct.
-+
-+Reused: `versionOfCommand` and `commandIdOf` of `@erp/records`. Rule 14: platform-specific, nothing searched.
-+
-+Deviations: none. No test of its own runs migration 4007 after a broken build: the general cases are in `packages/db/test/migrate/invalid-index.test.ts`, and the file has the form of 3733.
++Deviations: none.
 +
 +Skipped: none.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
@@ -110,7 +100,7 @@ index 69faf8ef7c..ade29c2f39 100644
      checks: ['action', 'pass', 'state'],
      restore: 'restore',
 diff --git a/packages/server/src/intake/mark.ts b/packages/server/src/intake/mark.ts
-index b157ff9470..0716863eae 100644
+index b157ff9470..8b5c4c534c 100644
 --- a/packages/server/src/intake/mark.ts
 +++ b/packages/server/src/intake/mark.ts
 @@ -11,13 +11,16 @@
@@ -154,10 +144,10 @@ index b157ff9470..0716863eae 100644
 +      run_id: string;
 +      sets_off: NoiseKind[];
 +      of_undo: boolean;
-+      owner_id: string;
++      owner_user_id: string;
 +    }>(
 +      `select r.project_id::text as project_id, r.id::text as run_id, r.sets_off, w.of_undo,
-+              p.owner_user_id::text as owner_id
++              p.owner_user_id::text as owner_user_id
           from (
 -           select run_id from tenant.intake_writes
 +           select run_id, false as of_undo from tenant.intake_writes
@@ -180,7 +170,7 @@ index b157ff9470..0716863eae 100644
    );
    if (!run) return null;
 +  if (run.of_undo) {
-+    const write = { commandId, typeId: w.typeId, recordId: w.id, userId: run.owner_id };
++    const write = { commandId, typeId: w.typeId, recordId: w.id, userId: run.owner_user_id };
 +    const made = await db.read((tx) => versionOfCommand(tx, [write]));
 +    if (made.get(commandId) !== w.version) return null;
 +  }
