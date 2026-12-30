@@ -182,24 +182,49 @@ if (cmd === 'paths') {
   // The parts of ci.yml, one after another: typecheck, lint and check side by side, then the tests in the same 8 shards. Of
   // these a red one is run once more when none of its failing files is of this track's ground (COORDINATION section 3, point 4);
   // the log names it either way, for the report.
-  const [id] = args;
-  const began = Date.now();
-  const fd = openSync(logOf(id), 'w');
+  // `whole <id> resume` goes on after the last green part, as GitHub's "re-run failed jobs": only when nothing changed since.
+  const [id, resume] = args;
+  const old = resume === 'resume' ? read(logOf(id)) : '';
+  const began = old ? Date.parse(/^start (\S+)$/m.exec(old)?.[1] ?? '') : Date.now();
+  if (old) {
+    const later = changed().filter((f) => PRODUCT.includes(f.split('/')[0]) && (!existsSync(join(root, f)) || statSync(join(root, f)).mtimeMs > began));
+    const at = Number(git('log', '--first-parent', '-1', '--format=%ct', '--', ...PRODUCT).trim()) * 1000;
+    if (!(began > 0) || later.length > 0 || at > began) {
+      console.error(`timpc-checks whole failed: the code changed since ${logOf(id)} began (${later.join(', ') || 'a commit'}): run it anew`);
+      process.exit(1);
+    }
+  }
+  const greenBefore = (part) => old.split('\n').some((l) => l === `part ${part}: exit 0` || l === `part ${part}, run again once: exit 0`);
+  const againBefore = (part) => old.includes(`part ${part}, run again once:`);
+  const fd = openSync(logOf(id), old ? 'a' : 'w');
   const say = (text) => writeSync(fd, `${text}\n`);
-  say(`start ${new Date(began).toISOString()}`);
+  say(old ? `resumed ${new Date().toISOString()}` : `start ${new Date(began).toISOString()}`);
   const report = join(root, '.tmp', 'verify', 'vitest.json');
   const own = new Set(git('diff', '--name-only', 'origin/main...HEAD').split('\n').concat(changed()));
-  const ours = (file) => own.has(file) || /^packages\/(db|intake[^/]*|api-contract)\/|^packages\/server\/test\/(intake|isolation)/.test(file);
-  let exit = spawnSync(process.execPath, [import.meta.filename, 'static'], { cwd: root, stdio: ['ignore', fd, fd] }).status ?? 1;
-  say(`part static: exit ${exit}`);
+  const ours = (file) => own.has(file) || /^packages\/(db|intake|api-contract)\/|^packages\/server\/test\/(intake|isolation)/.test(file);
+  let exit = 0;
+  if (!greenBefore('static')) {
+    exit = spawnSync(process.execPath, [import.meta.filename, 'static'], { cwd: root, stdio: ['ignore', fd, fd] }).status ?? 1;
+    say(`part static: exit ${exit}`);
+  }
   for (let n = 1; n <= 8 && exit === 0; n += 1) {
+    if (greenBefore(`tests (${n})`)) continue;
     const part = () => spawnSync('node', ['tools/verify.mjs', '--only', 'test', '--shard', `${n}/8`], { cwd: root, stdio: ['ignore', fd, fd] }).status ?? 1;
-    exit = part();
-    say(`part tests (${n}): exit ${exit}`);
-    if (exit === 0 || !existsSync(report)) continue;
-    const red = JSON.parse(readFileSync(report, 'utf8')).testResults.filter((f) => f.status !== 'passed').map((f) => f.name.replace(`${root}/`, ''));
-    say(`RED: ${red.join(', ')}`);
-    if (red.length === 0 || red.some(ours)) continue;
+    // A part that was red before the resume has had its first run.
+    const red = () => JSON.parse(readFileSync(report, 'utf8')).testResults.filter((f) => f.status !== 'passed').map((f) => f.name.replace(`${root}/`, ''));
+    let failed = /^RED: (.*)$/gm;
+    failed = old.includes(`part tests (${n}): exit 1`) ? [...old.matchAll(failed)].at(-1)[1].split(', ') : null;
+    if (failed === null) {
+      exit = part();
+      say(`part tests (${n}): exit ${exit}`);
+      if (exit === 0) continue;
+      failed = existsSync(report) ? red() : [];
+      say(`RED: ${failed.join(', ')}`);
+    }
+    if (failed.length === 0 || failed.some(ours) || againBefore(`tests (${n})`)) {
+      exit = 1;
+      continue;
+    }
     exit = part();
     say(`part tests (${n}), run again once: exit ${exit}`);
   }
