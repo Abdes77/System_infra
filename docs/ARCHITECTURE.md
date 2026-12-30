@@ -47,6 +47,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/site` | a website of a tenant as data: the document and its limits, the parts, `checkSite`, `renderPage`, `siteCss`, structured data, changes, the browser script (track TWS7, last section) | server; `src/client` and the browser places of parts in the browser |
 | `packages/ads` | the kernel of advertising: plan format, difference to what runs, spending guard, watchdog, budgets and, for tests only, a simulated platform (track TADK, "The kernel of advertising" below) | pure (no app or package imports it yet) |
 | `packages/units` | the pure rules of a unit: states, identifiers, holdings, readings, costs and margin, the side-field map and the interface `UnitsApi`, with a stand-in and a shared suite (track TIP9, "The pure rules of a unit" below) | pure (browser and server; no app or package imports it yet) |
+| `packages/market` | the pure rules of the market: the four documents, what free text may not hold, matching, auctions, states, the fee, the terms and the lists (track TSHO18, "The pure rules of the market" below) | pure (browser and server; no app or package imports it yet) |
 | `packages/posts-wire-google` | requests to Google Business Profile for a post (accounts, places, post, look, change, removal) and the reading of their answers; opens no connection and holds no token (track TPO12, section "Posts on channels: the wire for Google Business Profile") | pure (no app or package imports it yet) |
 | `packages/industry-packs` | industry packs: data that gives a company its industry's words, classes and fields; their format, check, registry and three packs (track TIP1, "Industry packs: the format" below) | pure (no app or package imports it yet) |
 | `packages/posts-wire-meta` | the two wires for posts on a Facebook Page and an Instagram account through Meta's Graph API (accounts, posts, look, change, removal, comments, notices, figures) and the reading of their answers; opens no connection and holds no token (track TPO10, section "Posts on channels: the wire for Facebook and Instagram") | pure (no app or package imports it yet) |
@@ -66,6 +67,7 @@ listed is forbidden and `pnpm check:imports` (dependency-cruiser) fails on it.
 db            -> (none)
 i18n          -> (none)            ui -> i18n
 money         -> (none)
+market        -> money
 tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
@@ -201,6 +203,9 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/units` imports nothing and has no dependency; of the packages it may be imported by `server`, and by
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs`; another package adds its line when
   it needs it (track TIP9).
+- `packages/market` imports `@erp/money` and `zod` and nothing else, not even `@erp/script-sdk`, and no Node
+  built-in (rule `market-core` of `.dependency-cruiser.cjs`); no package may import it yet, only `apps/client` and
+  `apps/admin` through the loops; the first to add `server` is TSHO7 (track TSHO18).
 - `packages/ads-signals` imports nothing and has no dependency; only `packages/experiment-rules` (track TAB7),
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADN); like
   purchasing it may import `@erp/script-sdk` types through the loop, and
@@ -350,6 +355,7 @@ instance: `user` (extra column `role_key`), `session`, `account`, `verification`
 | `service_credits` | (`tenant_id`, `month`), `availability_pct`, `fee_minor`, `currency`, `credit_pct`, `credit_minor`, `state` (`none`, `computed`, `applied`, `waived`), `stripe_customer_id`, `stripe_txn_id`, `reason`, `computed_at`, `applied_at`, `applied_by` |
 | `intake_profiles` | `id uuid`, `name` (1 to 80 characters, written by staff), `version`, `state` (`published`, `retired`, `withdrawn`), `signatures text[]` (1 to 20), `body jsonb` (null exactly when `withdrawn`, at most 65,536 bytes), `published_by` (a staff id), `published_at`, `updated_at`; no column names a tenant (`platform.intake_profiles`, track TIMPL1) |
 | `intake_profile_offers` | `id uuid`, `tenant_id`, `offered_by`, `offered_at`, `state` (`offered`, `published`, `rejected`, `withdrawn`), `signatures text[]`, `body jsonb` and `unfamiliar text[]` (both empty once rejected or withdrawn), `profile_id`, `reviewed_by`, `reviewed_at`, `reason` (`platform.intake_profile_offers`, track TIMPL1) |
+| `personal_switch` | `id smallint` (always 1), `layout`, `fields`, `pages`, `share` (`bool`, default true), `reason`, `set_by` (the staff id), `set_at` (null until staff change it); the stop of the personal layer for everyone (track TUP5, migration `4701`), read by `erp_client` only through `platform_api.personal_switch()`, which answers the four values, all false without a row |
 
 `platform.api_key_hours` (track T09A, migration `0901`), key first (`tenant_id`, `key_id`, `hour`): calls,
 errors and at most five caller addresses of one API key in one UTC hour, kept 100 days. It is not in the
@@ -540,6 +546,7 @@ a migration.
 | `offline_settings` | `allowed bool` (default false), `max_days int` (default 3, check 1 to 13), `role_ids uuid[]` (null means every member; check at most 100 ids), `consent_at`, `consent_by`, `updated_at`, `updated_by`; one row per tenant (primary key `tenant_id`), no row means not allowed; written by `offline.settingsSet`; `erp_client` has no delete, `erp_admin` reads only; restore kind `keep`; migration `2100_offline.sql`, track T21B (written `tenant.offline_settings` in SQL) |
 | `offline_working_sets` | `type_id`, `filter jsonb` (an expression document, or null; the JSON value `false` marks a removed set, since `erp_client` has no delete), `max_rows int` (default 500, check 1 to 2000), `updated_at`, `updated_by` (primary key `tenant_id`, `type_id`); the record types a device may keep, written by `offline.workingSetSet` and `offline.workingSetRemove`; no delete for `erp_client`, staff read only, restore kind `keep`; migration `2100_offline.sql`, track T21B (`tenant.offline_working_sets`) |
 | `offline_devices` | `id`, `user_id`, `label text` (check 1 to 80 characters), `created_at`, `last_check_at`, `revoked_at`, `revoked_by`, `revoked_reason` (check null or `user`, `admin`, `settings`); a partial index on active devices per user; a revoked device keeps its row, nothing deletes it (no delete for `erp_client`, staff read only); written by `offline.enroll` and `offline.deviceRevoke`; restore kind `keep`; migration `2100_offline.sql`, track T21B (`tenant.offline_devices`) |
+| `personal_users` | `user_id`, `has_layout`, `has_fields`, `has_pages` (`bool`, default false), `gone_since`, `swept_at` (null); primary key `(tenant_id, user_id)`, index `(tenant_id, swept_at nulls first, user_id)` for the sweep; one row per user with a layer of their own over their role's app, a member without a row has none; the marks are written by `markPersonal` (`packages/db/src/personal.ts`) as the first write of every change of a part; restore kind `restore`; migration `4700_personal_users.sql`, track TUP5 (`tenant.personal_users`) |
 
 `tenant_fn.purge_tenant(tenant_id)` deletes every row of one tenant; only `erp_admin` may run it.
 It is `SECURITY DEFINER`, sets the tenant for its own transaction (the forced policy binds the
@@ -3830,6 +3837,7 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `finder.catalogue.activate`, `finder.removals.add` (track TLFC) | `advertising.manage` |
 | `finder.changes.undo` (track TLFC) | `advertising.read` at the gate, then the permission of the change's own kind |
 | `staff.intakeProfiles.offers`, `offer`, `publish`, `reject`, `list`, `get`, `rename`, `retire` (track TIMPL1) | `intake.profiles` (owner) |
+| `personalSwitch.get`, `set` (the stop of the personal layer for every workspace: `layout`, `fields`, `pages`, `share`, with a reason; `personalSwitch()` of `packages/server/src/personal/switch.ts` follows within 10 s, and answers all off once it could not read the row for 60 s; track TUP5) | `jobs.manage` (owner) |
 
 `staff.roles` holds `owner` (all eleven permissions, `audit.read` and `usage.read` included) and
 `support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`, `usage.read`,
@@ -4233,6 +4241,8 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 **Retained data.** `writeRetainedFile` (`lifecycle/retained.ts`) is the one writer: gzip JSON lines under `retained/<tenant>/<kind>/`, registered in `platform.retained_archives` with rows, bytes, SHA-256 and `expires_at` (end of the period plus `audit_keep_years`). The audit log is always kept; `RETAINED_ON_DELETION` there names further tables a deletion keeps (the ledger, charges and refunds of prepaid advertising money: kinds `adsfunds`, `adscharges`, `adsrefunds`; the stock ledger: kind `stockledger`; platform migration `4179`; `docs/HOWTO.md`, "Keep a table after deletion"). The posted financial documents are kept by `lifecycle/documents.ts` (step S5a), through the same writer: kind `documents` (JSON lines, one per document with its lines, after a first line with the tenant's companies and the names of the fields) and kind `documentfiles` (`.tar.gz`, their stored files, each compared with its size and SHA-256). Their years count from `retained_archives.counted_from`, the end of the year after the posting; so do those of a table marked `books`, as the three of advertising money are.
 
 **Export.** Phases `source`, `tables`, `files`, `platform`, `manifest`, `finish`; the archive is `format: 2` and its `manifest.json` says whether the tenant rows were read from a branch of the database (`snapshot: 'branch'`) or live in pages (`'live'`, each page its own read transaction, so not one consistent moment); its `notClean` counts the stored files in the archive that the scanner has not found clean, by status. Platform and sign-in rows are always read live. The file goes to the customer, so it holds named columns only: `TENANT_COLUMNS` (`lifecycle/export-columns.ts`, one line a table), `PLATFORM_TABLES` (`export.ts`) and `AUTH_COLUMNS` (`auth/tenant-data.ts`). A table or column nobody named is out at run time, and a test compares the lists with the database's catalog, so a migration that adds one turns it red until it is named or gets its line in `COLUMNS_LEFT_OUT` (table, column, reason): sealed secrets, hashes of tokens and codes, addresses that are a secret. `REPLACED_VALUES` writes the word `staff` for the id of a staff member and nothing for the hash of a visitor's token. The manifest names both (`leftOut`, `replaced`). An export begun by a release of before these names starts over. The retained files of a deletion are the law's copy, read by staff only, and hold the audit rows whole. The branch source (`lifecycle/branch.ts`) reuses TRST1's `neonSource` (branch prefix `erp-export-`) and `snapshotTenantDb`; it is used when `NEON_API_KEY` and the Neon project of the tenant's database (`NEON_PROJECT_ID_<ID>`; for `main` `NEON_PROJECT_ID`) and of the platform database are set and the environment names the database's admin connection; a database only the registry knows is read live. The hourly `exportBranches` removes `erp-export-*` branches older than 24 hours.
+
+**A member's own layer in the export (part 47).** `UNEXPORTED_PERSONAL_TABLES` (`packages/db/src/tenant-tables.ts`: `personal_users`, who has a layer of their own and of which parts) is in no archive; the manifest names the table in `leftOut`, the same for every workspace. What a later table `personal_*` says there its own track decides.
 
 **The ops store** (`opsStore`, `lifecycle/ops-store.ts`) holds retained files and exports, apart from the files of records: an S3 bucket when `OPS_S3_BUCKET` is set, else outside production a folder (`OPS_DIR`), else none (operations then fail `no_store`). Only the keys `retained/...`, `exports/<tenant>/<operation>.tar.gz` and `deletions/<tenant>/<operation>.json.gz` exist. The last are the list of finished deletions (`lifecycle/deleted.ts`): the runner writes one, a copy of the certificate, right before `deleteTenant`; `returnedTenants` compares the list with `platform.tenants` for the hourly rule `deletion_undone` and `pnpm deletions:check`, so a deleted tenant that a restore of the platform database brought back is named. No link opens an entry and nothing removes it. A download link lasts 15 minutes: a presigned `GET` for S3, a signed token of `/api/ops/local/<token>` on the admin host for the folder. An export file is removed 7 days after it finished; a retained file when its `expires_at` passed.
 
@@ -15800,6 +15810,59 @@ assistant's screens take version 1 of the four blocks with a view beside version
 `procedures/builder.ts` (track TUI01). "Views" is a section inside the builder
 (`builder/src/sections.ts`) and "Describe it" a button in it, so this track adds no entry.
 
+## The pure rules of the market (track TSHO18)
+
+`packages/market` (`@erp/market`) holds the rules of the market that need no database, server or screen. It adds no
+table, procedure, feature key or variable. A time is whole milliseconds in UTC given by the caller, an amount whole
+minor units of at most 1,000,000,000,000. The package has one entry and is at most 40,000 bytes bundled without `zod`.
+
+**Four documents.** `ListingDoc`, `WantedDoc`, `MarketProfile` and `DealTerms` are read from `unknown` by
+`parseListing`, `parseWanted`, `parseProfile` and `parseDealTerms`, which answer `Parsed`: the value, or at most 100
+`Issue`s of a path and an `IssueCode`, never a value. An unknown member at any depth is refused. Free text (a `Text`
+is a language map) is brought to one form by `cleanText`; codes must be exact. `bytesOf` is the one form of bytes of
+a document (members sorted, no space), at most 65,536 bytes; it writes any object, so hash only what a parser gave
+back. `shownProfile` gives the name, country and region alone. `normName` is the only maker of a searched name.
+
+**Free text.** `textIssues` answers each identifier given, telephone number, e-mail address, web address and given
+name, with its place in the text as given; `listingTextIssues` looks at every string of a listing and adds the path;
+`hiddenNames` gives the names of a profile to look for. It does not promise: a number in words, a number written
+directly behind a letter or a numero sign, a number behind a price that does not itself begin with `+` or `0`, a
+postal address, any other name, a lookalike letter of another script, an identifier spread over two members, or a
+name without its legal form. A long part number or a price of nine digits can be marked. A wanted list has no function of its own: run `textIssues` over its `words` and `text`.
+
+**Searching and matching.** `findOf` and `findOfWanted` make the columns searched, `matches` and `whyMatch` are the
+one rule. All that is named must fit; what a listing does not say leaves it out only for class, maker and model.
+`MATCH_CASES` is the table of cases as data: a server writing the rule in SQL runs the same table against it.
+
+**Auctions.** `checkAuctionPlan`, `nextBid`, `checkBid`, `auctionEnd`, `auctionResult`, `shownState` and `resumed`.
+A bid at the moment of the end is late; a bid in the last 120,000 ms moves the end, at most 60 times. `checkBid`
+takes a `planned` auction as not open (the caller opens it by its clock first) and knows no stop. `reached` is true
+only at or above a reserve that there is; no answer of `shownState` holds the amount of the reserve.
+
+**States.** `MARKET_MOVES` lists every move and who may make it, `canMove` asks it, `dealState` adds up what the two
+sides said. It is worked out anew each time and remembers nothing: the caller keeps the first `done` or `cancelled`.
+`canMove` knows nothing of the agreement as a whole, nor of auctions when it allows an offer to be taken back.
+
+**Fee, terms and lists.** `feeOf` computes a fee by a `FeeSchedule`; the only one in use is `FEE_NONE`, which answers
+0. `MARKET_TERMS` holds version 1 as a draft that says so in its first line; a lawyer has to confirm it before the
+market can be turned on. A published version is never changed; a later one is added with at least 30 days of grace.
+`termsBytes` is the text to hash. `MARKET_NEWS_KINDS`, `MARKET_REFUSALS` and `MARKET_WHY` are lists of codes, frozen
+by a test; a later track adds at the end.
+
+**Adding a member** to one of the four documents: add it to the schema and the type, then to the list in
+`packages/market/test/members.test.ts`, and have the change independently reviewed, since a document leaves the
+business and no member may carry a secret.
+
+**KPIs**, each a run of one file, and all of them with `pnpm test packages/market`:
+
+| KPI | Target | Command |
+| --- | --- | --- |
+| marked secrets accepted without an issue | 0 of 1,000 | `pnpm test packages/market/test/secrets.test.ts` |
+| auctions that differ from a second model | 0 of 10,000 | `pnpm test packages/market/test/auction-model.test.ts` |
+| honest texts with a false hit | at most 2 % of 300 | `pnpm test packages/market/test/text.test.ts` |
+| hostile values: throws, slowest parse | 0, 5 ms | `pnpm test packages/market/test/hostile.test.ts` |
+| `matches` over 100,000 pairs; `textIssues` on 4,000 characters | 200 ms; 5 ms | `pnpm test packages/market/test/speed.test.ts` |
+
 ## pnpm verify under its limit, second pass (track TVSP2)
 
 The goal of this track, a whole `pnpm verify` of at most 850 s on a 4-CPU machine, is not met, and neither is the 1,000 s limit: one whole local run took 5,691 s and one 5,912 s on 29 and 30 December 2026, for about 145,000 tests (34,822 when the track began). The gate that counts is GitHub's, on nine machines (`docs/KPI_LOG.md`, "Track TVSP2"). The section `## pnpm verify under its limit (track TVSP)` still describes the phases, the lanes, the count guard and the licence engine; the test layout is this one now.
@@ -16245,6 +16308,150 @@ changed: `docs/HOWTO.md`, "Move the posting wire of Meta to a new API version".
 
 **Live check.** `tools/posts/live-meta.mjs` asks the open questions against a Page of our own
 (`docs/HUMAN_TODO.md`, 12.TPO-8); it was not run against Meta.
+
+## The personal layer (track TUP5; docs/design/part-47.md)
+
+The base on which a member of a workspace may make their own version of their role's app: an order and hidden
+entries, own fields, own pages, and showing an own page to colleagues. TUP1 to TUP4 build those four parts. In this
+track they are empty (`packages/server/src/personal/parts/`), and **people using the app see nothing yet**: the
+features `personal.layout`, `personal.fields`, `personal.pages` and `personal.share` start off, and no role's app
+changes. How a track adds its part: `docs/HOWTO.md`, "Add a part of the personal layer".
+
+### Whose rows
+
+The database separates tenants, not the users of one tenant. Between two colleagues the wall is code.
+
+- `PersonalUser` (`packages/db/src/personal.ts`) is the only thing that says whose rows are meant. `personalUser`
+  makes it; a copy of one is refused.
+- `ownRows(table, who, alias?)` builds the condition of a read, update or delete, `ownColumns(table, who)` the owner
+  of an insert. Both put the tenant and the user into `$1` and `$2`. The owner's column is a closed map: `user_id`,
+  and `owner_id` on `personal_page_shares`.
+- `packages/server/src/personal/makers.ts` alone (beside tests) may call `personalUser`:
+
+| Maker | Why it exists | Importer |
+| --- | --- | --- |
+| `personalCaller` | a request: the signed-in user | each `personal.` procedure (none yet) |
+| `personalReader` | the answer of `config.resolved` | `load.ts` |
+| `sweepUser` | the daily sweep goes through a tenant's users | `sweep.ts` |
+| `forgetUser` | a person who left or is erased | `forget.ts` |
+| `sharedPageOwner` | a shared page is its owner's | nobody yet (TUP4) |
+| `resetUser` | an admin sets a member's layout back | nobody yet (TUP1) |
+| `exportUser` | the staff side's export | nobody yet (TUP2) |
+
+Statements that do not go by one user stand in `makers.ts` too: the sweep's walk (`sweepPage`) and its stamp
+(`stampSwept`). Its head names those TUP4 will add there (a grantee's search, the shares made to a forgotten
+person, the test that a shared page exists).
+
+### The table and its marks
+
+`tenant.personal_users` (migration 4700; restore kind `restore`): one row for each user who ever made something,
+with `has_layout`, `has_fields`, `has_pages`, `gone_since` and `swept_at`. `markPersonal` sets one mark and is the
+first write of every change that writes a row of a part: it takes the lock of the user's row that an erasure waits on.
+`share` has no mark: a shared page is one of the user's pages.
+
+### Who may use what
+
+`personalCaller(ctx, kind, part)` is the first line of a handler; `personalReader(ctx)` is the loader's and never
+throws. `personalCaller` answers a `PersonalUser` or one of these errors, in this order:
+
+| Caller or state | Code |
+| --- | --- |
+| no signed-in member (an API key, a portal visitor, no session), or any preview | `FORBIDDEN` |
+| a `change` in a support session | `FORBIDDEN` |
+| the part is off: its feature, the stop for all, the workspace's setting, or the member is in `offFor` | `NOT_FOUND` |
+
+In a support session a read is answered for the member acted as. `personal.share` is judged by its own key, stop and
+setting; it does not ask for `personal.pages` (TUP4's procedures ask for both).
+
+### The answer
+
+`config.resolved` may carry `personal` beside `version` and `config` (`docs/contracts/configuration.md` §5.14;
+`personalSchema`). `config` and `version` are the same with and without it. `loadPersonal`
+(`packages/server/src/personal/load.ts`) builds `{ can, layouts, keep, fields, pages }` in one read transaction:
+the workspace's settings, the user's row by its key, then the parts of `PERSONAL_PARTS` whose mark stands and which
+are on (`fields`, `pages`, then `layout`, which is given what the two answered). `keep` holds the ids of
+`keepVisible` that stand in this user's app. `loadOwn` answers the user's own field and page ids exactly as the
+part `layout` gets them, for TUP1's change procedure.
+
+`personal` is absent when none of the four features is on, for a preview, for whoever is no member, for a member in
+`offFor`, when nothing is on, and when loading fails (logged as `personal.load_failed` or `personal.reader_failed`;
+the app opens). A member without a row gets `can` and `keep`, and nothing in the other three. The KUP4 reading of 30 December 2026: a warm call
+sends 20 statements with the features off, as before the track, and 28 with them on.
+
+### The switches
+
+- **The workspace's** are settings of the module `personal` in the settings registry, written by
+  `settings.module.set`: `layout`, `fields`, `pages` (default on), `share` (`off`, `users`, `users_and_teams`;
+  default off), `keepVisible` (menu items and blocks nobody may hide, stored as `keep_visible`, at most 200) and
+  `offFor` (members the layer is off for, stored as `off_for`, at most 400).
+- **The stop for all** is the one row of `platform.personal_switch` (migration 4701), four booleans with a reason,
+  set by staff with `jobs.manage` (`personalSwitch.get`, `.set`, audited). A process reads it through
+  `platform_api.personal_switch()` at most every 5 s with 4 s for one read, so a change is everywhere within 10 s.
+  When it cannot be read, the last values stand for less than 60 s, then all four are off.
+- A part is on when its feature, the stop, the setting and `offFor` all let it. Off means not answered and not
+  changeable; what users made is kept, and the sweep still cleans it.
+- A feature given or taken is seen within the 30 s for which a process keeps the features.
+
+### How an open browser follows
+
+`me.get` tells the features without what staff stopped (`toldFeatures`, `procedures/me.ts`), and the entries of the
+shell are judged by the same told list (`shellOf`), so a stopped part leaves no entry; the locks go on reading the
+context ("The shell (track TUI01)" says how the shell works). The client (`useConfigFollows`,
+`apps/client/src/views/shell.tsx`) reads `config.resolved` again when the `personal.*` features in `me` change, when
+the change feed names the subject `personal` (a setting changed; only with `changes.feed` and a `personal.*`
+feature), and when a `personal.*` call is refused with `NOT_FOUND` or `FORBIDDEN`. It asks `me` every 30 s, with the
+feed every 5 minutes, so it follows a stop or a feature taken away within 75 s, with the feed within 345 s, and a
+setting within 60 s with the feed; without the feed a setting is seen at the next start or refused call. `me.get` and `config.resolved` may be answered by processes whose memories differ
+for a moment, so whoever draws a part shows it only when `me.features` holds its key.
+
+A screen shared by link (`assistant.share`) reads the published configuration only, never the personal layer. When a
+personal page can be shared (TUP3, TUP4), the two together must be attacked.
+
+### The quiet log and the archive
+
+`hiddenFromTenant` (`packages/db/src/logs.ts`) is the one predicate of the rows a tenant's own readers do not get:
+the action `personal.changed`, and rows whose detail names a procedure `personal.*`, except
+`personal.admin.reset`, `personal.pages.share` and `personal.pages.unshare`. The two readers of `readAuditPage` are
+`tenant` (`audit.list` and the log's export; also staff acting as a member) and `staff` (every row). The filter is
+in the statement, so neither a page's length nor its cursor tells of hidden rows. `auditDetails` cuts a restore's
+row of what it counts of members' own things.
+
+**The workspace's archive** (a correction to the paragraph "A member's own layer in the export" above, which says
+less): it holds no `personal_users`, no audit row that `hiddenFromTenant` names and no event `personal.*`, and it
+cuts a restore's row and its event as the log does (`restoreCut`, `lifecycle/export-columns.ts`). An undone
+restore's row also leaves out `outbox.reopened` for the tenant. What a member's own fields add to the archive
+(`docs/REQUIREMENTS.md` section 21, C47-4) is TUP2's to build. A restore puts `personal_users` back with the tenant's
+other rows.
+
+### The sweep and forgetting
+
+`personal.sweep` (queue `bulk`, once a day per tenant, feature `core`, `account: 'records'`, so it goes on for an
+account that does not pay) is started by its schedule only: a job started by an event counts as done at its first
+commit and would not be repeated. It does nothing for a workspace whose status is not `active`. A run takes at most
+200 users, oldest `swept_at` first (not those of the last 20 hours), starts nothing new after 12 s and asks for a
+next run while there is more. A user who is no member is noted in `gone_since` and forgotten 30 days later; for a
+member each part's `sweep` removes what they can no longer reach. A membership that cannot be read ends the run; a
+user whose access or part fails is left unstamped and the run throws at its end; one that goes on in a next run logs
+it only.
+
+`forgetPersonal(tenantId, userId)` deletes every part's rows in batches and then, under the lock of the user's row,
+the row. Each batch is audited as `personal.changed` and sends `personal.swept`, without a user or a count.
+`forgetPersonalIn(tx, who)` does the same inside the caller's transaction, without audit row or event, for erasures
+repeated during a restore. Both are exported by `@erp/server`; no code calls them for an erasure yet (track T12I).
+
+### The check and the screens
+
+`personal-tables` (`tools/checks/personal-tables.mjs`) fails a file outside the allowed places that names a personal
+table, a statement without `ownRows` or `ownColumns` of its table, another importer of a maker, a webhook topic
+`personal.` and access code that imports personal code. It reads text only, so it cannot see a name put together
+from pieces, a wrong user handed to `ownRows`, a condition that does not bind its statement, or a statement over a
+list of all tables; its head lists the rest.
+
+Two screens: `/settings/personal` (client; `apps/client/src/screens/settings.personal.tsx`, its menu entry in
+`procedures/settings.ts`; for whoever holds `customize`, with `settings.module` and one of `personal.layout`,
+`.fields`, `.pages`; it shows no control for `share`) and the staff's `/personal-switch` (admin app, `jobs.manage`).
+The general pages of module settings leave the module out: `/settings/modules/personal` leads to `/settings/personal`
+(`views/settings/module-settings/own-pages.ts`), and `share` takes no preset.
 
 ## Advertising funds (track TADY)
 
