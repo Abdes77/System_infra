@@ -9335,6 +9335,22 @@ Deploy: nothing to migrate, two optional variables (`OAUTH_MICROSOFT_CLIENT_ID`,
 
 Frozen clauses changed: none.
 
+## Final build, track TUI05
+
+The screens of part 59 for calculated values, saved views and AI help while building.
+`docs/ARCHITECTURE.md`, "The builder screens for formulas, views and AI help (track TUI05)", describes
+them. No migration, no online step, no new feature key, no new variable.
+
+- With `records.formulas`: computed value, default, "show when", number pattern and rules in the
+  builder; computed values, rule messages and defaults in the app's forms, lists, boards and record pages.
+- With `views.core`: the builder's section "Views", and a saved view in `list`, `board`, `chart` and
+  `figure` (version 2).
+- With `ai.builder`: "Describe it" in the builder, the proposal with its preview, "Apply to the draft".
+
+The three features stay off and are in no plan. At the release: `MIN_CLIENT_BUILD`
+(`docs/HUMAN_TODO.md` 5.TUI05-1). Not solved: the hosted function's time limit of 30 seconds can cut a
+long question to the AI; a view or a block over an unpublished record type has no preview.
+
 ## Final build, track TPO10
 
 The wire for posts on Facebook and Instagram: `packages/posts-wire-meta` (`@erp/posts-wire-meta`, two `PostWire`s,
