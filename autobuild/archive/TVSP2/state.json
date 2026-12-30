@@ -1,0 +1,156 @@
+{
+  "version": 1,
+  "status": "paused",
+  "started_at": "2026-12-18T10:19:56Z",
+  "runner": "016VpDmnininh7rx8XVdjQzT",
+  "lean": true,
+  "current": {
+    "id": "TVSP2S08",
+    "phase": "build",
+    "attempt": 1,
+    "base": "b8caba3a4d59857204e83f1dbb24810cc2536608",
+    "issued": false,
+    "issued_at": "2026-12-24T04:03:18Z"
+  },
+  "steps": {
+    "TVSP2S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T11:49:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TVSP2S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T11:50:46Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TVSP2S03": {
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-18T17:32:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TVSP2S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T17:45:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TVSP2S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T19:56:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TVSP2S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:43:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TVSP2S07": {
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "flaky_checks": [
+        "mkdir -p .tmp/tvsp2 && rm -f .tmp/tvsp2/s07-split-1.json && ERP_TEST_ENV=split pnpm exec vitest run --shard=1/3 --reporter=dot --reporter=json --outputFile.json=.tmp/tvsp2/s07-split-1.json"
+      ],
+      "done_at": "2026-12-24T04:03:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TVSP2S08": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TVSP2S09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TVSP2S05b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T21:09:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TVSP2S05c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T23:47:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TVSP2S05d": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T01:01:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TVSP2S05e": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "mkdir -p .tmp/tvsp2 && rm -f .tmp/tvsp2/s05e-split-1.json && ERP_TEST_ENV=split pnpm exec vitest run --shard=1/3 --reporter=dot --reporter=json --outputFile.json=.tmp/tvsp2/s05e-split-1.json"
+      ],
+      "done_at": "2026-12-23T04:16:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TVSP2S06b": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TVSP2S06c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T19:25:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TVSP2S06d": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:49:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TVSP2S01",
+    "TVSP2S02",
+    "TVSP2S03",
+    "TVSP2S04",
+    "TVSP2S05",
+    "TVSP2S06",
+    "TVSP2S07",
+    "TVSP2S08",
+    "TVSP2S09"
+  ],
+  "watchdog": "trig_01CXZZqDapvmx32a23znQqxS",
+  "runner_started_at": "2026-12-18T10:20:00Z",
+  "taken_over_at": "2026-12-24T04:03:43Z",
+  "reason": "account pause until 29 December 2026 16:00 UTC; the merged tree lands first, S08 and S09 follow"
+}

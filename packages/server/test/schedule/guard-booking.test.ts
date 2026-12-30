@@ -3,8 +3,9 @@
 // the core prompt is; what the AI says to a customer about a meeting is not. `decideTurn` gives the
 // guard the parts of the turn, so a turn without the booking tools is measured as before.
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { modelHooks } from '../../src/adapters/model.ts';
 import { guardReply } from '../../src/inbox/ai/guard/guard.ts';
 import { sentences } from '../../src/inbox/ai/guard/money.ts';
@@ -16,6 +17,13 @@ import type { TenantState } from '../../src/middleware/tenant-state.ts';
 import { say } from '../inbox/ai/conversations.ts';
 import { testInput, testItem } from '../inbox/ai/fixtures.ts';
 import { type ScheduleTenant, scheduleTenant } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const part = scheduleTools.promptPart;
 if (part === undefined) throw new Error('the booking tools have no prompt part');

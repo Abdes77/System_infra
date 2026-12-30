@@ -283,6 +283,17 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
     policy: 'append',
     parent: { table: 'tenant.intake_runs', column: 'run_id' },
   },
+  // A mail to its addresses changes a share without a time of its own, and so does the sweep that
+  // empties the addresses later: until then a round reads it. The end of the sending and taking it
+  // back set one. A screen is at most 64 kB.
+  'tenant.shared_screens': {
+    policy: 'append',
+    since: ['created_at', 'sent_at', 'revoked_at'],
+    open: "state = 'queued' or recipients <> '[]'::jsonb",
+    batchRows: 100,
+  },
+  // One row per share, person and day, never updated.
+  'tenant.shared_screen_opens': { policy: 'append', since: ['opened_at'] },
   // Every sign-in sets `last_sign_in_at`.
   'tenant.sso_identities': { policy: 'append', since: ['linked_at', 'last_sign_in_at'] },
   // Every write of these two sets it, a deletion of a user included.

@@ -43,6 +43,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'recordTypeMoves.list',
   'recordTypeMoves.settings',
   'totalsRollups.tenant',
+  'reporting.status',
   'emailOps.domains',
   'emailOps.paused',
   'connectorTypes.list',
@@ -84,6 +85,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'finder.removals.list',
   'advertisingManagers.list',
   'moves.list',
+  'payments.refunds.open',
 ]);
 
 /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */

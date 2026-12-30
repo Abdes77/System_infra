@@ -931,6 +931,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           },
           // A new member starts with the roles of the invitation and no others: what an earlier
           // membership left (a removal cut short, a role given while it ran) goes first.
+          // Nothing is accepted yet: a tenant database lost here is noted (./unavailable.ts).
           beforeAcceptInvitation: noted(async ({ invitation, user }) => {
             const { organizationId } = invitation;
             const db = getTenantDb(organizationId);

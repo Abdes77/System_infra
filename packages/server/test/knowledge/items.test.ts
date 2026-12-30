@@ -3,7 +3,8 @@
 // edit of a website fact, the audience of a fact (TWS5S02), and the audit rows and events every change writes.
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { KnowledgeConflictError, KnowledgeNotFoundError } from '../../src/knowledge/errors.ts';
 import {
   activeItemCount,
@@ -25,6 +26,13 @@ import {
   type KnowledgeTenant,
   knowledgeTenant,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The issues of a `ValidationError`, or a failure. */
 async function issuesOf(promise: Promise<unknown>) {

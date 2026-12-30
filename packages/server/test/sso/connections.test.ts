@@ -5,7 +5,7 @@
 // `createTestEgress`; one `testApp`, three workspaces: `a` and `b` hold `signin.sso`, `n` does not.
 import { readFileSync } from 'node:fs';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { type Egress, EgressError } from '@erp/egress';
 import { createTestEgress } from '@erp/egress/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
@@ -21,6 +21,15 @@ import { openClientSecret } from '../../src/sso/secrets.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const pem = (name: string) =>
   readFileSync(new URL(`../../../egress/src/testing/${name}.pem`, import.meta.url), 'utf8');

@@ -4,7 +4,8 @@
 // Graph's name becomes the identity's and the new lead's name; a second message of the same
 // person makes no call; a failing call leaves the name empty and the message is stored all the
 // same. The channel is made as the channel procedures (TINB2S10) will make it (`metaChannel`).
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
 import { ingestStaged } from '../../../src/inbox/ingest.ts';
 import { parseMetaMessagingWebhook } from '../../../src/inbox/messenger/webhook.ts';
@@ -25,6 +26,13 @@ import {
 } from '../support.ts';
 import { type FakeMetaGraphServer, startFakeMetaGraph } from './fake-graph.ts';
 import { INBOUND_FIXTURES, mid } from './fixtures.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let fake: FakeMetaGraphServer;
 let t: InboxTenant;

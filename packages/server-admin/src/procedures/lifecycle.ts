@@ -49,6 +49,7 @@ import {
   OPERATION_COLUMNS,
   type OperationRow,
   operationOf,
+  pastCheckSql,
 } from '../lifecycle/operations.ts';
 import { isRetainedKeyOf, opsStore } from '../lifecycle/ops-store.ts';
 import { type StaffTenantAccess, staffTenantDb } from '../tenant-access.ts';
@@ -189,7 +190,8 @@ export const lifecycleSetRetention = impl.lifecycle.setRetention.handler(
         and t.status = 'closed' and t.closed_at is not null`;
       const [extended] = await tx.query<{ id: string }>(
         `update platform.tenant_operations o
-            set state = 'cancelled', error_code = $3, finished_at = now()
+            set state = 'cancelled', error_code = $3, finished_at = now(),
+                lease_until = case when ${pastCheckSql('o')} then now() end
            from platform.tenants t
            left join platform.tenant_retention r on r.tenant_id = t.id
           where ${waiting} and ${DELETE_AT_SQL} > now() + ${lead}

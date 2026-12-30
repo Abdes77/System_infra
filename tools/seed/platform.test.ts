@@ -35,6 +35,7 @@ const OWNER_BY_DEFINITION: readonly string[] = [
   'intake.profiles',
   'databases.read',
   'databases.move',
+  'payments.refunds',
 ];
 
 const EIGHT = [

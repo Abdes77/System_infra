@@ -3,6 +3,7 @@
 // currency; in everything else nothing is accepted and `paid` of the purpose is not called.
 import { type Actor, ForbiddenError, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
 import { NotFoundError } from '@erp/records';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,6 +32,18 @@ import {
   storedPayment,
 } from './payments-rig.ts';
 import { type PayingTenant, setPayments, setStage } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const CAME = 20_000;
 const member: Actor = { userId: newId(), staffId: null, requestId: 'payments-accept-test' };

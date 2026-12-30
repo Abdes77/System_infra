@@ -3,9 +3,9 @@
 // The attack cases 8 and 9, through the API, stand in ../isolation/intake-cases/mark.ts.
 import { type Change, commitChange, type Json, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { type JobContext, jobByName } from '@erp/jobs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { importMarkOf, isQuiet, type NoiseKind } from '../../src/intake/mark.ts';
 import { linkOf } from '../../src/intake/store.ts';
 import { WORKFLOWS_TRIGGER_JOB } from '../../src/jobs/workflows-trigger.ts';
@@ -24,6 +24,14 @@ import {
   useTriggerJob,
 } from './mark-support.ts';
 import { sql } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 let ws: MarkWorkspace;
 let other: MarkWorkspace;

@@ -4,8 +4,8 @@
 // beyond the member's grants or an unknown object fails `kindsWithin`.
 import type { DraftOp } from '@erp/config';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setMockFixtures, setModelStepListenerForTests } from '../../src/adapters/model.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, COMPANY, DEAL } from '../procedures/support.ts';
@@ -14,6 +14,17 @@ import { BUILDER_GRANT_SETS, type BuilderCase, evalCaseSchema, loadCases } from 
 import { type BuilderOutcome, checkBuilderCase, kindsWithin, opsApplyClean } from './checks.ts';
 import { clearModelSettings, runBuilderCase } from './runner.ts';
 import { type EvalWorld, seedEvalWorld } from './world.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SEED_TIMEOUT_MS = 60_000;
 const cases = loadCases('builder.propose');

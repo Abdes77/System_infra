@@ -22,6 +22,10 @@
 //     after growing pauses (`pauseRefresh`), and staff get one alert per connector. Unless other
 //     connections of the connector refreshed since this one's first refusal: then it is this
 //     customer's account, and it ends as the next point says.
+//   - With a client of the connection (`ConnectionOAuth`) none of that is ours: every refusal that
+//     does not pass marks the connection at once with its code, its administrators are told, and it
+//     is asked again after 15 minutes or as soon as another client is given. Staff hear nothing,
+//     also not of a long absence, and neither its refusals nor its refreshes are noted for the connector.
 //   - A refusal nobody listed (another code, 403, 404, a page of HTML) pauses the same way and its
 //     code is kept; staff see it from the third in a row. After a day of nothing else the
 //     connection is marked (`oauth_refresh_refused`) and its administrators are told; the vendor is
@@ -35,27 +39,41 @@
 // A new token the vendor gave is stored whatever else its answer holds, and the store is tried again
 // when the database fails: the old refresh token may be dead the moment the vendor answered.
 //
+// The request is built from the row read under the lease. With account hosts its host must be the
+// one its settings give, there and again under the row lock of `storeTokens` or, when the vendor
+// refused or was away, of `markRefreshFailed`, `pauseRefresh` or `releaseRefreshLease`: otherwise the row was changed by something other than
+// `updateConnection` (which ends the lease), and the answer is `secrets_unavailable` with nothing
+// stored, marked or paused and the lease given back. A row that does not fit at the first read gets no lease.
+//
+// A client of the connection (`ConnectionOAuth`) is read twice. The first read only finds what needs
+// no lease: no client, or a box that does not open. The client that is sent is the one of the row
+// read under the lease: an update before the claim is seen there, and one after it ends the lease,
+// so no token of an old client is stored beside a new one.
+//
 // Nothing here returns, throws or logs a token or the vendor's text: the answers are codes; the
 // vendor's own code is kept only in the `integration_oauth` row (`markRefreshFailed`).
 import { type Actor, platformApi, type TenantDb } from '@erp/db';
 import { EgressError, type EgressResponse } from '@erp/egress';
 import { egress } from '../../adapters/egress.ts';
-import { getConnector, oauthFlowUsable } from '../registry.ts';
+import { getConnector, oauthFlowUsable, platformValues } from '../registry.ts';
 import { retryAfterOf } from '../retry-after.ts';
 import { SecretsUnavailableError } from '../secret-box.ts';
 import { ConnectionInputError, ConnectionNotFoundError, readConnection } from '../store.ts';
 import {
+  cleanTokenAnswer,
   clientSecretValues,
   OAUTH_TIMEOUT_MS,
-  oauthClient,
+  type OAuthClient,
   readTokenAnswer,
   type TokenGrant,
   tokenRequest,
 } from './flow.ts';
 import {
   claimRefreshLease,
+  clientOf,
   ensureRefreshLease,
   markRefreshFailed,
+  OAuthHostChangedError,
   OAuthLeaseLostError,
   type OAuthStatus,
   openTokens,
@@ -67,6 +85,7 @@ import {
   refreshLeaseRunning,
   releaseRefreshLease,
   type StoreTokensInput,
+  signInTarget,
   storeTokens,
 } from './store.ts';
 
@@ -225,6 +244,7 @@ function notNow(
 /** An error of `storeTokens` that a second try would only repeat. */
 const isFinal = (error: unknown): boolean =>
   error instanceof OAuthLeaseLostError ||
+  error instanceof OAuthHostChangedError ||
   error instanceof ConnectionNotFoundError ||
   error instanceof ConnectionInputError ||
   error instanceof SecretsUnavailableError ||
@@ -347,6 +367,8 @@ export async function refreshConnection(
   if (def?.oauth === undefined) return NOT_REFRESHED;
   const flow = def.oauth.flow;
   const granted = def.oauth.scopes;
+  const { defaultLifetimeSeconds } = def.oauth;
+  const ownClient = def.oauth.client === 'connection';
   const id = connection.id;
   const status = await readOAuthStatus(db, id);
   // 2. The one feature rule of OAuth (start, finish, refresh and its schedule): `connectors.core`,
@@ -362,10 +384,27 @@ export async function refreshConnection(
   const person = actor.userId !== null;
   const wait = notNow(flow, status, person);
   if (wait !== null) return wait;
-  // 5. A code-flow connection needs a sign-in first; the platform's client must be configured.
+  // 5. A code-flow connection needs a sign-in first; the client must be there: the platform's
+  //    configured, the connection's own given.
   if (flow === 'code' && status?.connected !== true) return refusal('oauth_not_connected');
-  const client = oauthClient(def);
-  if (client === null) return refusal('oauth_not_configured');
+  let early: OAuthClient | null;
+  try {
+    // A box that does not open stays so too: no lease, and no token asked for that nothing can hold.
+    openTokens(connection, def);
+    early = clientOf(connection, def);
+  } catch (error) {
+    if (error instanceof SecretsUnavailableError) return refusal('secrets_unavailable');
+    throw error;
+  }
+  if (early === null) return refusal('oauth_not_configured');
+  // A row whose host no longer fits stays so until somebody changes it, and it stays due: refused
+  // here, before a lease is claimed and given back (two audit rows and two events every time).
+  try {
+    signInTarget(connection, def);
+  } catch (error) {
+    if (error instanceof OAuthHostChangedError) return refusal('secrets_unavailable');
+    throw error;
+  }
 
   // 6. One refresh at a time.
   const leaseId = await claimRefreshLease(db, actor, id, def);
@@ -388,19 +427,23 @@ export async function refreshConnection(
       if (held !== null) return held;
     }
 
-    /** The token is dead: its code only in the row. */
+    // Before a failure can be marked: a row that names another host says nothing of the vendor.
+    const target = signInTarget(row, def);
+    // Only this client is sent, never the one of step 5.
+    const client = clientOf(row, def);
+    if (client === null) return refusal('oauth_not_configured');
+
+    /** The connection is refused: the code only in the row, while that is still the row refused. */
     const refused = async (code: string, vendorCode?: string): Promise<RefreshResult> => {
-      await markRefreshFailed(db, actor, id, code, leaseId, vendorCode);
+      await markRefreshFailed(db, actor, id, code, leaseId, vendorCode, target);
       settled = true;
       return refusal('oauth_refresh_failed');
     };
 
-    const host = new URL(def.oauth?.tokenUrl ?? '').hostname;
-
     // 7. The grant.
     let grant: TokenGrant;
     /** What must not come back in a scope or as a code. */
-    const sent = clientSecretValues(def);
+    const sent = clientSecretValues(def, client);
     if (flow === 'client_credentials') {
       grant = { type: 'client_credentials' };
     } else {
@@ -411,6 +454,9 @@ export async function refreshConnection(
       sent.push(refreshToken);
       grant = { type: 'refresh_token', refreshToken };
     }
+    const { request, secrets, policy } = tokenRequest(def, client, grant, row.settings);
+    // The host that is asked: with account hosts the definition names none.
+    const host = new URL(request.url).hostname;
 
     /**
      * Marked before, and the vendor still gives no yes: nobody is told again, but staff keep their
@@ -418,15 +464,15 @@ export async function refreshConnection(
      * itself, and the question leaves no more than the audit row of its claim.
      */
     const stillMarked = async (code: string): Promise<RefreshResult> => {
+      if (!passesByItself(code) && code !== now?.refreshRefusedCode) {
+        await refused(REFUSED_CODE, code);
+      }
+      settled = true;
       const ours = isOurs(host, code);
       if (!ours) await noteUnlisted(def.key, code, MARKED.unlisted);
       else if (marked !== null && !(await othersRefreshed(def.key, marked))) {
         await noteUnlisted(def.key, code, MARKED.ours);
       }
-      if (!passesByItself(code) && code !== now?.refreshRefusedCode) {
-        return refused(REFUSED_CODE, code);
-      }
-      settled = true;
       return refusal('oauth_refresh_failed');
     };
 
@@ -437,15 +483,17 @@ export async function refreshConnection(
       retryAfterSeconds?: number,
     ): Promise<RefreshResult> => {
       if (marked !== null) return stillMarked(code);
+      const wait = retryAfterSeconds === undefined ? {} : { retryAfterSeconds };
+      await releaseRefreshLease(db, actor, id, leaseId, { code, ...wait, refusedBy: target });
+      settled = true;
+      // Staff are told after the write, here and below: it checks that the row is still the one asked for.
       const since = now?.refreshAwaySince ?? null;
-      if (since !== null && Date.now() - since.getTime() >= AWAY_WARNS_MS) {
+      // A client of the connection says nothing of the vendor to staff, nor of the others'.
+      if (!ownClient && since !== null && Date.now() - since.getTime() >= AWAY_WARNS_MS) {
         // Others of the connector were answered: no absence, but something of this one connection.
         if (await othersRefreshed(def.key, since)) await noteUnlisted(def.key, code);
         else await noteAway(def.key);
       }
-      const wait = retryAfterSeconds === undefined ? {} : { retryAfterSeconds };
-      await releaseRefreshLease(db, actor, id, leaseId, { code, ...wait });
-      settled = true;
       return result;
     };
 
@@ -453,6 +501,9 @@ export async function refreshConnection(
     const saidNo = async (code: string): Promise<RefreshResult> => {
       const dead = ALSO_DEAD.get(host)?.includes(code);
       if (dead || code === 'oauth_invalid_grant') return refused('oauth_invalid_grant');
+      // The client is the customer's own, and so is whatever the vendor says of it: no pause for a
+      // fault of ours, and no word to staff.
+      if (ownClient) return refused(code);
       if (marked !== null) return stillMarked(code);
       const ours = isOurs(host, code);
       // The day and the count are of one kind of refusal: a day of a wrong secret of ours says
@@ -468,10 +519,11 @@ export async function refreshConnection(
       // Others of the connector still refresh: it is not our client, but this customer's account.
       const theirs = ours && since !== null && (await othersRefreshed(def.key, since));
       if (longRefused && (!ours || theirs)) {
+        const result = await refused(REFUSED_CODE, code);
         if (!ours) await noteUnlisted(def.key, code, MARKED.unlisted);
-        return refused(REFUSED_CODE, code);
+        return result;
       }
-      await pauseRefresh(db, actor, id, code, leaseId, anew);
+      await pauseRefresh(db, actor, id, code, leaseId, anew, target);
       settled = true;
       if (ours && !theirs) await noteOurFault(def.key, code);
       else if (!ours && tries >= STAFF_SEE_AFTER) await noteUnlisted(def.key, code);
@@ -480,7 +532,6 @@ export async function refreshConnection(
 
     // 8. The vendor, through the gate, no transaction open; first the lease is made to outlive
     //    the call and the store of its answer (`OAuthLeaseLostError` when it was lost: no call).
-    const { request, secrets, policy } = tokenRequest(def, client, grant);
     await ensureRefreshLease(db, actor, id, leaseId, REFRESH_CALL_LEASE_SECONDS);
     let res: EgressResponse;
     try {
@@ -499,10 +550,16 @@ export async function refreshConnection(
     // Without `scope` in a refresh answer the scopes are the ones granted (RFC 6749 section 6).
     const requested =
       flow === 'code' && now !== null && now.scopes.length > 0 ? now.scopes : granted;
-    const answer = readTokenAnswer(res, new Date(), requested, undefined, {
+    const read = readTokenAnswer(res, new Date(), requested, undefined, {
       sent,
+      platform: Object.values(platformValues(def).values),
       refresh: true,
+      defaultLifetimeSeconds,
       deadWords: DEAD_WORDS.get(host) ?? [],
+    });
+    const answer = cleanTokenAnswer(def, read, {
+      client,
+      ...(grant.type === 'refresh_token' ? { refreshToken: grant.refreshToken } : {}),
     });
     if (!answer.ok) {
       const bare = answer.code === 'oauth_bad_answer' && res.status >= 400;
@@ -518,12 +575,16 @@ export async function refreshConnection(
       tokens: answer.tokens,
       kind: first ? 'connect' : 'refresh',
       leaseId,
+      ...target,
     });
     settled = true;
-    // Only a hint (`othersRefreshed`): a failing note changes no answer.
-    await platformApi()
-      .oauth_refresh_outcome_note(def.key, 'refreshed')
-      .catch(() => {});
+    // Only a hint (`othersRefreshed`): a failing note changes no answer. A client of the connection
+    // says nothing of the others'.
+    if (!ownClient) {
+      await platformApi()
+        .oauth_refresh_outcome_note(def.key, 'refreshed')
+        .catch(() => {});
+    }
     return REFRESHED;
   };
 
@@ -535,7 +596,7 @@ export async function refreshConnection(
       // The lease was taken over: nothing was written, and it is not this caller's to give back.
       settled = true;
       result = BUSY;
-    } else if (error instanceof SecretsUnavailableError) {
+    } else if (error instanceof SecretsUnavailableError || error instanceof OAuthHostChangedError) {
       result = refusal('secrets_unavailable');
     } else if (error instanceof ConnectionNotFoundError) {
       result = refusal('connection_missing');
@@ -546,7 +607,7 @@ export async function refreshConnection(
       throw error;
     }
   }
-  // Every other exit that neither stored tokens nor marked the failure gives the lease back.
+  // Every other exit, with no tokens stored and no failure or pause written, gives the lease back.
   if (!settled) await releaseRefreshLease(db, actor, id, leaseId);
   return result;
 }

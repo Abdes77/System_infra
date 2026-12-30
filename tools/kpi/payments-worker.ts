@@ -9,7 +9,7 @@
 //            (`arm`) takes the process whose request is at the stand-in's `received` or `done`.
 //            One look can be held back (`hold`, `letGo`) or refused (`refuse`). Events go to the
 //            harness, which delivers them.
-//   tenants  {"count":n}: the tenants, each with an owner, the feature and an account.
+//   tenants  {"count":n,"first":1}: the tenants, each with an owner, the feature and an account.
 //   app      the real client app behind a port. Three paths beside it: `/kpi/start` (the change of
 //            a module that starts a payment), `/kpi/accept` (the member's decision about a sum that
 //            differs; no procedure offers it yet) and `/kpi/sign-in`. The header `x-kpi-kill` ends the
@@ -200,6 +200,8 @@ async function standin(): Promise<void> {
   const holds = new Map<string, Hold>();
   /** Sessions whose next reading is refused. */
   const refusals = new Set<string>();
+  /** Payments whose refunds get no answer. */
+  const deaf = new Set<string>();
 
   const refundsOf = (intent: string | null) =>
     [...connect.state.refunds.values()]
@@ -297,6 +299,9 @@ async function standin(): Promise<void> {
       asked.push(request.asked);
       if (op === 'sessions.read' && refusals.delete(request.asked.id as string)) {
         throw Object.assign(new Error('The stand-in was told to refuse this'), { status: 400 });
+      }
+      if (op === 'refunds.create' && deaf.has(request.asked.paymentRef as string)) {
+        throw Object.assign(new Error('The stand-in was told not to answer'), { status: 503 });
       }
       if (makes) making += 1;
     }
@@ -426,6 +431,11 @@ async function standin(): Promise<void> {
     refuse: (sessionId: string) => {
       refusals.add(sessionId);
     },
+    /** Refunds of a payment get a 503, or are made again. */
+    refuseRefunds: (paymentId: string, isDeaf: boolean) => {
+      if (isDeaf) deaf.add(paymentId);
+      else deaf.delete(paymentId);
+    },
     /** Answers whether it was; else it is not refused any more. */
     wasRefused: (sessionId: string) => !refusals.delete(sessionId),
     /** The owner of another account makes a session there that names our payment, and it is paid. */
@@ -463,7 +473,7 @@ async function standin(): Promise<void> {
 
 // ---------- tenants ----------
 
-async function tenants({ count }: { count: number }): Promise<void> {
+async function tenants({ count, first = 1 }: { count: number; first?: number }): Promise<void> {
   const control = async (id: string, change: object) => {
     const res = await fetch(`${process.env.STRIPE_MOCK_URL}/mock/connect/set-account`, {
       method: 'POST',
@@ -474,7 +484,7 @@ async function tenants({ count }: { count: number }): Promise<void> {
   const rig = { mock: { connect: { setAccount: control } } } as unknown as PaymentsRig;
   const actor = { userId: null, staffId: null, requestId: 'payments-kpi' };
   const made = [];
-  for (let n = 1; n <= count; n += 1) {
+  for (let n = first; n < first + count; n += 1) {
     const email = `owner${n}@payments-kpi.test`;
     const { tenantId, host, users } = await seedTenant({
       subdomain: `pay${n}`,

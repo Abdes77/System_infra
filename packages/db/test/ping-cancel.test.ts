@@ -4,7 +4,13 @@
 // once and the query waits, or it is never granted and withdrawing it rejects it at once, as
 // postgres.js does (`pool.withdraw`).
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 const pool = vi.hoisted(() => ({ grant: true }));
 

@@ -92,8 +92,7 @@ async function connected(): Promise<{ id: string; access: string }> {
   return { id, access };
 }
 
-async function signIn(id: string): Promise<string> {
-  const access = `access-${tag()}${tag()}`;
+async function signIn(id: string, access = `access-${tag()}${tag()}`): Promise<string> {
   live().add(access);
   await storeTokens(db, actor, {
     connectionId: id,
@@ -116,8 +115,13 @@ async function refreshed(id: string, old: string, ends = true): Promise<string> 
   return store(id, old, lease, ends);
 }
 
-async function store(id: string, old: string, leaseId: string, ends = true): Promise<string> {
-  const access = `access-${tag()}${tag()}`;
+async function store(
+  id: string,
+  old: string,
+  leaseId: string,
+  ends = true,
+  access = `access-${tag()}${tag()}`,
+): Promise<string> {
   if (ends) live().delete(old);
   live().add(access);
   await storeTokens(db, actor, {
@@ -280,6 +284,77 @@ describe('a token refreshed while a read is under way', () => {
     expect(got).toMatchObject(status === 200 ? { output: { id: said } } : { detail: { said } });
     expect(JSON.stringify(got)).not.toContain('access-');
   });
+});
+
+// A second try cleans the tokens of both from all it reads, but not from the names the operation
+// declares: else a token of one letter would rename them, and tell which letters it has.
+it('the tokens of a second try rename no declared output', async () => {
+  const { id } = await connected();
+  await signIn(id, 'd');
+  hook = async (n, req) => {
+    if (n === 1) {
+      const lease = await claimRefreshLease(db, actor, id, def);
+      await store(id, 'd', lease ?? '', true, 'i');
+      return undefined;
+    }
+    return {
+      status: 200,
+      headers: {},
+      body: new Uint8Array(Buffer.from('old d, new i')),
+      ms: 1,
+      call: { method: req.method, host: HOST, path: '/api/me' },
+    };
+  };
+  const got = await call(id, 'said');
+  expect(sent).toEqual(['d', 'i']);
+  expect(got).toMatchObject({ ok: true, output: { id: 'ol[secret] [secret], new [secret]' } });
+});
+
+it('a second try cleans both tokens in escapes and what the caller named, in every place', async () => {
+  const { id, access } = await connected();
+  let fresh = '';
+  const named = `named-${tag()}`;
+  const escaped = (text: string) =>
+    text.replace(/./g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  hook = async (n, req) => {
+    if (n % 2 === 1) {
+      fresh = await refreshed(id, n === 1 ? access : fresh);
+      return { status: 401, headers: {}, body: new Uint8Array(), ms: 1, call: record(req) };
+    }
+    const texts = [`old ${access}`, `new ${fresh}`, `named ${named}`].map(escaped);
+    const body = new Uint8Array(Buffer.from(`["${texts.join('","')}","${named}"]`));
+    return {
+      status: 200,
+      headers: { 'content-type': `x/${named}` },
+      body,
+      ms: 1,
+      call: record(req),
+    };
+  };
+  const record = (req: EgressRequest) => ({
+    method: req.method,
+    host: HOST,
+    path: `/api/${named}`,
+  });
+  const read = (body: Uint8Array) => JSON.parse(Buffer.from(body).toString('utf8'));
+  const at = { connectionId: id, operation: 'me', input: {}, source: 'test' } as const;
+  const more = { features: FEATURES, clean: [named] };
+  // `me` reads an object: a list gives it nothing.
+  const got = await callConnector(db, actor, { ...at, ...more, body: { maxBytes: 4096, read } });
+  const cleaned = ['old [secret]', 'new [secret]', 'named [secret]', '[secret]'];
+  expect(got).toMatchObject({ ok: true, data: cleaned, contentType: 'x/[secret]' });
+  const bytes = await callConnector(db, actor, { ...at, ...more, body: { maxBytes: 4096 } });
+  expect(bytes.ok && Buffer.from(bytes.body ?? []).toString()).toMatch(/,"\[secret\]"\]$/);
+  expect(sent).toHaveLength(4);
+  const paths = await db.read((tx) =>
+    tx.query('select path from tenant.connector_calls where connection_id = $1::uuid', [id]),
+  );
+  expect(paths).toEqual([{ path: '/api/[secret]' }, { path: '/api/[secret]' }]);
+  // What the caller names is cleaned from a declared name too, as without a second try.
+  const input = { ...at, operation: 'said', features: FEATURES, clean: ['id'] };
+  const renamed = await callConnector(db, actor, input);
+  expect(sent).toHaveLength(6);
+  expect(renamed.ok && Object.keys(renamed.output)).toEqual(['[secret]']);
 });
 
 describe('what stays a 401 with one request', () => {

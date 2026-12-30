@@ -4,10 +4,17 @@
 // read without ids. `money/entities.ts` shows an unnamed entity by the same rule.
 import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEntity, listEntitiesFor, type MoneyCallContext } from '../../src/money/entities.ts';
 import { entityName, entityNames } from '../../src/money/entity-names.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const workspaceReads: string[] = [];
 vi.mock('@erp/db', async (importOriginal) => {

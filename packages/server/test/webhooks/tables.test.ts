@@ -4,8 +4,9 @@
 // it is queued with that job. What must stay is compared as the whole row.
 import { registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { enqueueJob, jobByName } from '@erp/jobs';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { webhooksCleanupRun } from '../../src/jobs/webhooks-cleanup.ts';
 import { deliverJobHooks } from '../../src/jobs/webhooks-deliver.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
@@ -40,6 +41,13 @@ import {
   queueDelivery,
   runDirectly,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** An event whose body is above the 262,144 bytes the gate sends. */
 const BIG = 'webhooktest.table.big';

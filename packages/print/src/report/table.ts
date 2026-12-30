@@ -47,6 +47,7 @@ import { blockFilter } from './range.ts';
 import type { ReportGroup } from './settings/common.ts';
 import { SORT_BY_KEY } from './settings/common.ts';
 import { type TableSettings, tableSettingsDef } from './settings/table.ts';
+import { asOfRows, frame, oldestTime } from './shared.ts';
 
 type TableDef = ReportDef<TableSettings>;
 
@@ -244,7 +245,7 @@ function tableModel(settings: TableSettings, ctx: PrintCtx): TableModel {
     rowCalc: rows.map(groupCalc),
     foot,
     footCalc: foot ? calc(foot) : planned.map(() => null),
-    computedAt: result?.computedAt,
+    computedAt: oldestTime(result, footResult),
   };
 }
 
@@ -286,17 +287,7 @@ function printTable(settings: TableSettings, ctx: PrintCtx): DocNode {
       ],
     ];
   }
-  const children: DocNode[] = [];
-  if (model.title !== '') children.push({ kind: 'text', text: model.title, style: 'heading' });
-  children.push(table);
-  if (model.computedAt !== undefined) {
-    children.push({
-      kind: 'text',
-      text: ctx.t('reports:asOf', { time: ctx.format({ type: 'dateTime' }, model.computedAt) }),
-      style: 'muted',
-    });
-  }
-  return { kind: 'stack', children };
+  return frame(ctx, model.title, [table], model.computedAt);
 }
 
 /**
@@ -347,6 +338,7 @@ function tableSheet(settings: TableSettings, ctx: PrintCtx): XlsxSheet {
       ...model.calculated.map((c, i) => calculatedCell(c, model.footCalc[i] ?? null)),
     ]);
   }
+  rows.push(...asOfRows(ctx, model.computedAt, columns.length));
   return {
     name: model.title !== '' ? model.title : ctx.t('reports:sheet.table'),
     columns,
