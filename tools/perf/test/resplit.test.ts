@@ -6,10 +6,14 @@
 // every other step and cursor stays. The database case runs on a scratch database that this file
 // creates (one database for platform and tenant tables, as `erp_perf` is) and drops.
 import { randomBytes } from 'node:crypto';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { localDbEnv } from '../../../packages/db/src/env.ts';
 import { connect, defaultMigrationsDir, migrate } from '../../../packages/db/src/migrate.ts';
-import { createFromScratchTemplate } from '../../../packages/db/src/testing.ts';
+import {
+  closeConnections,
+  createFromScratchTemplate,
+  restoreProcessEnv,
+} from '../../../packages/db/src/testing.ts';
 import { psql } from '../../db/lib.mjs';
 import {
   RESPLIT_TABLES,
@@ -18,6 +22,17 @@ import {
   SPLIT_CURSOR,
   SPLIT_STEP_ID,
 } from '../seed.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SCRATCH_TIMEOUT_MS = 180_000;
 const created: string[] = [];

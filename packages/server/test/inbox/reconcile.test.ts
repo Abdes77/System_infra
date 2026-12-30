@@ -9,7 +9,7 @@
 // the account's channels when another tenant holds it.
 import { commitChange, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/testing';
 import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -38,6 +38,13 @@ import {
   unique,
   uniqueGraphId,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The administrators for one case, instead of the real ones: more than one `notify` takes. */
 const crowd = vi.hoisted(() => ({ userIds: null as string[] | null }));

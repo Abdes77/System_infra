@@ -7,6 +7,7 @@ import { createServer } from 'node:net';
 import type { RecordTypeMoveItem } from '@erp/api-contract-admin';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type FencingRelay,
@@ -23,6 +24,14 @@ import {
   type PlantedMove,
   reportOn,
 } from './scratch-moves.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const db = vi.hoisted(() => ({
   /** The connection variables `authDb` uses when the caller names none. */

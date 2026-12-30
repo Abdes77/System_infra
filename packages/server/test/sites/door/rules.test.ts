@@ -27,6 +27,11 @@ import {
   ticketOf,
 } from './support.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 const wait = (ms: number) => new Promise((go) => setTimeout(go, ms));
 
 describe('the lists', () => {

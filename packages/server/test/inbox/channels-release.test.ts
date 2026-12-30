@@ -7,9 +7,17 @@
 // mailbox proof release since TINB2S15a), never the channel-blind `inbox_route_release`.
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { channelStoreHooks, createChannel } from '../../src/inbox/channels/store.ts';
 import { type InboxTenant, inboxTenant, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const actor = { userId: null, staffId: null, requestId: 'inbox-channels-release-test' };
 const SECRET = 'f34-test-channel-secret-0b7e5c1d9a';

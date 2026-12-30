@@ -4,7 +4,7 @@
 // rows); the cron route's call with `min(left, FLEET_CRON_BUDGET_MS)`; `startFleetTicks` with fake
 // timers (a fake tick, no database work). Every tick passes `parts` and the file's own prefix.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { createAdminApp, fleetCronBudgetMs } from '../../src/app.ts';
 import type { runMonthlyCredits } from '../../src/credits/run.ts';
@@ -23,6 +23,13 @@ import {
   withFleetTicks,
 } from '../../src/fleet/tick.ts';
 import { ADMIN_TEST_HOST } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // The cron route's tests run without the dispatch URL: `dispatchConfigured()` answers false, so
 // no drain touches the shared queue (cron.test.ts proves the tick comes after a real drain).

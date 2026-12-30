@@ -5,6 +5,7 @@
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
 import {
+  closeConnections,
   endReportingPools,
   reportingStandInEnv,
   setReportingProbeForTests,
@@ -24,6 +25,15 @@ import {
   PROBABILITY,
   type Workspace,
 } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** This run's `application_name` of the stand-in: a connection with it was opened by the copy. */
 const NAME = `erp_rep_csv_${newId().replaceAll('-', '').slice(-12)}`;

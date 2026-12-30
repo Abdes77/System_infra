@@ -5,7 +5,7 @@
 // where the real clock of the database must decide.
 import { type AuthDb, authDb, pausedDeletionSql } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { readFakeInboxSince, sendEmail } from '@erp/server/adapters';
 import { plausibleAddress } from '@erp/server/emails';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -30,6 +30,19 @@ import {
   unique,
   useFakeInbox,
 } from './delete-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 // What the part hands to the error reports: the real throttle would keep the second of a kind back.
 const reports = vi.hoisted(() => ({ sent: [] as Error[] }));

@@ -11,9 +11,11 @@ import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { createTotalsMemory, type RecordTypeDef, type TotalsResult } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { rollupsOf } from '../../../records/src/store/rollup/directory.ts';
+import { setRollupState } from '../../../records/src/store/rollup/index.ts';
 import {
   buildAll,
   definition,
+  inChange,
   runPass,
   startRollup,
 } from '../../../records/test/rollup/support.ts';
@@ -436,6 +438,60 @@ describe('records.totals and stored totals, through sessions', () => {
     );
     expect(advised.advice).toEqual({ reason: 'group' });
     expect(advised).not.toHaveProperty('computedAt');
+  }, 60_000);
+
+  it('convert-two-keys: a converted total by two keys is stored and equals the converted live answer', async () => {
+    const admin = w.members.admin;
+    await setRate(
+      { db: w.db, actor, tenant: { id: w.tenantId, name: 'totals' }, limits: {} },
+      { rateType: 'mid', base: 'USD', quote: 'EUR', day: DAY, rate: '0.5' },
+    );
+    const query = {
+      typeId: DEAL,
+      groupBy: { field: STAGE },
+      thenBy: { field: 'createdAt', period: 'year' },
+      measures: [{ fn: 'count' }, { fn: 'sum', field: AMOUNT }, { fn: 'avg', field: AMOUNT }],
+      convert: { currency: 'EUR', day: DAY, rateType: 'mid' },
+    };
+    // Only a rollup by the time of creation holds both keys; it is this test's own.
+    const type = await dealType(w);
+    const byTime = definition(type, {
+      dateField: 'createdAt',
+      grain: 'hour',
+      dims: [STAGE],
+      measures: [AMOUNT],
+    });
+    const id = await startRollup(w.db, byTime);
+    try {
+      await buildAll(w.db, id, type);
+      await runPass(w.db, id, type);
+      const stored = await ok<TotalsResult & { conversion: unknown }>(
+        call(w, admin, 'records.totals', query),
+      );
+      expect(stored.computedAt).toBeDefined();
+      const live = await convertedTotals(
+        {
+          tenant: { id: w.tenantId },
+          db: w.db,
+          features: FEATURES,
+          store: await jobStoreOf(w, admin),
+        },
+        query as never,
+      );
+      expect(live).not.toHaveProperty('computedAt');
+      expect(stored.groups).toEqual(live.groups);
+      expect(stored.conversion).toEqual(live.conversion);
+      expect(stored.groups.map((g) => g.key).sort()).toEqual(['lead', 'lost', 'won']);
+      for (const g of stored.groups) expect(g.key2).toMatch(/^\d{4}-01-01$/);
+      // 10 and 20 (USD, at 0.5) thousand minor units of the two leads, as one amount.
+      expect(stored.groups.find((g) => g.key === 'lead')?.values).toEqual([
+        2,
+        [{ currency: 'EUR', amount: 20_000 }],
+        [{ currency: 'EUR', amount: 10_000 }],
+      ]);
+    } finally {
+      await inChange(w.db, (tx) => setRollupState(tx, [id], 'disabled', 'test'));
+    }
   }, 60_000);
 
   it("jobs-live: the store a job builds for a member answers live, where the member's request is stored", async () => {

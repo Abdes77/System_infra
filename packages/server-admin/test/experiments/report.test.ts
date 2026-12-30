@@ -1,8 +1,8 @@
 // The report of a platform test and its kept verdicts (TAB2S04c): the cases both homes share.
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import { afterAll, beforeAll } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, vi } from 'vitest';
 import { dying } from '../../../server/test/experiments/faulty-db.ts';
 import {
   measuredKinds,
@@ -33,6 +33,15 @@ import {
   plantUnits,
   STOPPED,
 } from './figures-platform-home.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const db = authDb('admin');
 const made: string[] = [];

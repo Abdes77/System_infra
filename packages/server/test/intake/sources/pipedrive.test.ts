@@ -2,8 +2,9 @@
 // (KIMP20 to KIMP22), then object by object what its rows and fields become. The cells a read must give
 // are written out by hand, here and in the fake.
 import type { Json, JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { RecordedRequest } from '@erp/egress/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   defineIntakeSource,
   getIntakeSource,
@@ -24,6 +25,14 @@ import {
   sourceCases,
   startSource,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const found = getIntakeSource('pipedrive');
 if (found === undefined) throw new Error('the source pipedrive is not registered');

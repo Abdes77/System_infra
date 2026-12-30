@@ -4,11 +4,19 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { coverageOf, K1_CONFIG, K1_SUITE } from '../k1.mjs';
 import { LONG_FILES } from '../k1.vitest.config.ts';
 import { FAULT_CASES, faultCaseProblems, faultPaths, LEFT_OUT } from '../k1-selftest.mjs';
 import { repoRoot } from '../lib.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const lists = FAULT_CASES as Record<string, { files: string[]; cases: string[] }[]>;
 const failure = (file: string, title: string) =>

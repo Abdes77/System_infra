@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import type { BuiltDocument } from '@erp/print';
 import { DEFAULT_PAPER } from '@erp/print';
 import { buildDocument } from '@erp/print/html';
@@ -27,6 +28,17 @@ import {
   readFakePdfs,
   renderPdf,
 } from '../../src/adapters/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const ENV_KEYS = ['PDF_RENDERER_URL', 'PDF_RENDERER_AUTH', 'FAKE_PDF_DIR', 'APP_ENV'];
 const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));

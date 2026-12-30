@@ -7,6 +7,8 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 
 **Changed on 22 December 2026** (the owner: "Fable should be used when it is required"): the reviews no longer wait for the end. `autobuild/COORDINATION.md` section 13 names the four kinds of review that are required on Fable; a line below of one of those kinds is still owed and is done now, as each account's Fable usage allows; every other line is closed as done on Opus. The keeper of main sorts the list once.
 
+Done on 25 December 2026 and taken off the list: the five rows of track TS9C (its reports `autobuild/archive/TS9C/reports/*.fable.review.md`, no must finding).
+
 Done on 23 December 2026 and taken off the list: the design review of part 45 (`docs/design/part-45-review.md`, "Second review").
 
 | Track | Step | What Fable was to do | Commits / where |
@@ -447,6 +449,8 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADF | TADFS11 (review) | independent review of results: nothing plain of e-mail or phone leaves | 6953f99b2, 84d0d05eb |
 | TADF | TADFS12 (review) | independent review of the manager operations: no permanent value from an input; the finished entry | 38da1269c, 8320cde0e |
 | TADF | TADFS13 (review) | independent review of the harden step over the whole package | f978908f2, 2ab12899f |
+| TVSP2 | TVSP2S04 | independent review (section 12): the client API entry loads the server after the role check (apps/client/server/index.ts), tenant isolation; `assertSafeDbRole('client')` runs before `@erp/server` is imported and the app built, the same refusal message and exit 1, the safe start unchanged; done on Opus at high, Fable second look owed; withdrawn 22 December 2026: the file is main's version again | commits: 3d1cd28b (TVSP2S03), the TVSP2S04 commit (filled at build) |
+| TVSP2 | TVSP2S06c (review) | independent review of how `METAS` is filled in the request path of sign-in and permissions (done on opus at high) | `packages/server/src/middleware/rpc.ts`, `packages/server/test/request-path/procedure-metas.test.ts` |
 | T14K | T14KS01 | independent review of `tenant.country_pack_entities` and its revoked DELETE (tenant isolation, frozen clause tenancy.md §1.4; done on Opus at high) | 62c499b6f, 1fb89b790 |
 | T14K | T14KS02 | independent review of the server module `packages/server/src/packs/` (the gate, and appliers run in the caller's transaction; design P11; done on Opus at high) | da85b4382, 197b40d20 |
 | T14K | T14KS03 | independent review of the `money.packs.*` procedures, their isolation inputs and K1 cases (isolation and permissions; done on Opus at high) | 06996ee2f, 1105b64f6 |

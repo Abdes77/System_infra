@@ -205,6 +205,9 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   script_invocations:
     'tenant_id id script_id version_id script_key number trigger trigger_ref started_by read_only status error_code error_detail token_expires_at started_at finished_at duration_ms cpu_ms api_calls connector_calls hosts input_bytes output_bytes output logs',
   search_index: 'tenant_id type_id record_id tsv',
+  shared_screen_opens: 'tenant_id share_id user_id opened_on opened_at',
+  shared_screens:
+    'tenant_id id owner_id kind title note screen permissions_version lang time_zone state code recipients command_id created_at sent_at expires_at revoked_at',
   signin_policy:
     'tenant_id methods second_factor idle_minutes remember_idle_days absolute_hours version updated_at updated_by sso_required break_glass_user_id',
   sso_connections:
