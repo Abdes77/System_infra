@@ -318,8 +318,8 @@ function wholeHistory(commits) {
 // is what merging it into `base` gives by itself, `files` are those it changed, `clash` those it
 // changed in conflict with this branch, for which there is no such answer, `came` the commits of it
 // that this branch got. When the merge itself was such a conflict, somebody had to settle it: the
-// merge commit then is the answer, and the file is named in `settled` for the gate to report. (Put
-// back, it would lose the default branch's side, such as its entries in a manifest every track
+// merge commit then is the answer, with what later merges changed in it without a conflict, and the
+// file is named in `settled` for the gate to report. `gone` are the files it took away. (Put back, it would lose the default branch's side, such as its entries in a manifest every track
 // writes to, and the builder could not repair that.) Null when nothing came. The files of `files` have to look as in `tree`: an
 // edit in the merge commit, a merge that drops one side (-s ours) or an edit after it is not what
 // the default branch gave.
@@ -343,21 +343,28 @@ function fromMain(base, paths, known, differs) {
     conflicts.push(...names.filter(Boolean));
     tree = must(git(...AS_SCRIPT, 'commit-tree', merged, '-p', tree, '-p', c, '-m', 'autobuild: what the default branch gave'), 'commit-tree').trim();
   }
-  const all = protectDiff(paths, base, tree);
+  // Another run may have stood at the paths of this one in the default branch, and been archived there:
+  // git follows such a move without a conflict. The files of a run are never taken away from outside.
+  const gone = new Set(must(git('diff-tree', '-r', '-z', '--name-only', '--no-renames', '--diff-filter=D', base, tree), 'diff-tree').split('\0').filter(Boolean));
+  const all = protectDiff(paths, base, tree).filter((f) => !(GUARDED(f) && gone.has(f)));
   let clash = all.filter((f) => conflicts.includes(f));
   const settled = [];
-  const merges = clash.length ? must(git('rev-list', '--first-parent', '--merges', '--parents', `${base}..HEAD`), 'rev-list').split('\n').filter(Boolean) : [];
+  const merges = clash.length ? must(git('rev-list', '--reverse', '--first-parent', '--merges', '--parents', `${base}..HEAD`), 'rev-list').split('\n').filter(Boolean) : [];
+  // Oldest first: what somebody settled in one merge is what the next one goes on from. An edit made
+  // between the two is not in it, nor one made in the second where that was no conflict.
   for (const line of merges) {
     const [m, ours, ...theirs] = line.split(' ');
     if (theirs.length !== 1 || !came.some((c) => git('merge-base', '--is-ancestor', theirs[0], c).status === 0)) continue;
-    const [, ...names] = must(git('merge-tree', '--write-tree', '-z', '--name-only', '--no-messages', ours, theirs[0]), 'merge-tree').split('\0');
+    const from = settled.length ? must(git(...AS_SCRIPT, 'commit-tree', overlay(ours, tree, settled), '-p', ours, '-m', 'autobuild: as it was settled'), 'commit-tree').trim() : ours;
+    const [merged, ...names] = must(git('merge-tree', '--write-tree', '-z', '--name-only', '--no-messages', from, theirs[0]), 'merge-tree').split('\0');
     const here = clash.filter((f) => names.includes(f) && !GUARDED(f));
-    if (!here.length) continue;
-    tree = overlay(tree, m, here);
-    settled.push(...here);
-    clash = clash.filter((f) => !here.includes(f));
+    const on = settled.filter((f) => !here.includes(f));
+    if (on.length) tree = overlay(tree, merged, on);
+    if (here.length) tree = overlay(tree, m, here);
+    settled.push(...here.filter((f) => !settled.includes(f)));
   }
-  return { tree, came, files: new Set(all.filter((f) => !clash.includes(f))), clash, settled };
+  clash = clash.filter((f) => !settled.includes(f));
+  return { tree, came, files: new Set(all.filter((f) => !clash.includes(f))), clash, settled, gone };
 }
 // The files of the run itself, which nobody settles for the script.
 const GUARDED = (f) => f.startsWith(`${AB}/`) || Object.values(AGENTS).includes(f);
@@ -670,6 +677,7 @@ function checkGuard() {
   if (!g || !g.files) return { changed: [] };
   const differs = Object.keys(g.files).filter((f) => sha(read(f)) !== g.files[f]);
   const state = differs.includes(P.state);
+  const noState = read(P.state) === null;
   if (!isRepo()) {
     const copy = `${P.logs}/state.replaced.json`;
     if (state) { writeFile(copy, read(P.state) || ''); writeFile(P.state, g.state); }
@@ -699,6 +707,9 @@ function checkGuard() {
   let seen = look(null);
   const main = fromMain(base, all, g.origin, state || seen.files.length + seen.lost.length > 0);
   if (main) seen = look(main);
+  // A file of this run that such a move took away is put back without blaming the agent.
+  const away = main ? guarded.filter((f) => f !== P.state && main.gone.has(f) && read(f) === null) : [];
+  if (away.length) { protectRestore(away, before); for (const f of away) differs.splice(differs.indexOf(f), 1); seen = look(main); }
   const { after, lost, files } = seen;
   const clash = main ? main.clash.filter((f) => !guarded.includes(f) && !takenOver(f, after, main)) : [];
   const settled = main ? main.settled : [];
@@ -723,7 +734,7 @@ function checkGuard() {
   if (main) protectRestore(files.filter((f) => main.files.has(f)), main.tree);
   const left = look(main);
   const changed = files.filter((f) => guarded.includes(f));
-  if (state && !(main && (main.files.has(P.state) || main.clash.includes(P.state)))) changed.push(P.state);
+  if (state && !(main && (main.files.has(P.state) || main.clash.includes(P.state) || (noState && main.gone.has(P.state))))) changed.push(P.state);
   // Paths the step was told to leave alone, typically tests written by an earlier, stronger step.
   const mine = [...new Set([...lost, ...files.filter((f) => !guarded.includes(f))])];
   if (mine.length) changed.push(`${some(mine)} (protected for this step: make the code satisfy these files instead of changing them)`);
