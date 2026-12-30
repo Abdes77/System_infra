@@ -1,0 +1,30 @@
+{
+  "page": "https://developers.facebook.com/documentation/video-api/guides/reels-publishing.md",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "status": {
+        "video_status": "processing",
+        "uploading_phase": {
+          "status": "in_progress",
+          "bytes_transfered": 50002
+        },
+        "processing_phase": {
+          "status": "not_started"
+        },
+        "publishing_phase": {
+          "status": "not_started"
+        }
+      }
+    }
+  },
+  "value": {
+    "kind": "wait",
+    "ms": 60000,
+    "most": 5
+  }
+}
