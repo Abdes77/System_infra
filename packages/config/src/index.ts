@@ -17,6 +17,7 @@
 // `@erp/permissions` itself (the condition editor of the builder, TUI02).
 export { parseRoleCondition, ROLE_VARIABLES, type RoleVariable } from '@erp/permissions';
 export { type AccessRuleUnits, accessRuleUnits } from './access-rules.ts';
+export { type ComposeFault, composeLayers } from './compose.ts';
 export * from './contract.ts';
 export { isJsonPointer, PARAM_PLACEHOLDER, paramNames } from './data-source.ts';
 export {

@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./design": "./src/design/index.ts",
     "./design/schema": "./src/design/schema.ts",
-    "./server": "./src/server/index.ts"
+    "./server": "./src/server/index.ts",
+    "./testing": "./src/server/testing.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

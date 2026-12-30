@@ -111,7 +111,8 @@ class Faults {
   }
 }
 
-const own = (o: unknown, key: string): unknown =>
+/** The own member of a plain object, else undefined: keys that come from data are read with it. */
+export const own = (o: unknown, key: string): unknown =>
   isPlain(o) && Object.hasOwn(o, key) ? o[key] : undefined;
 
 /** `z.record` drops a member `__proto__` without a word; it names nothing, so it is a fault. */
@@ -143,7 +144,7 @@ interface Entry {
 }
 
 /** The nodes of a page body, the root first; whatever the body is. */
-function nodesIn(body: unknown): Record<string, unknown>[] {
+export function nodesIn(body: unknown): Record<string, unknown>[] {
   const out: Record<string, unknown>[] = [];
   const stack: unknown[] = [own(body, 'root')];
   while (stack.length > 0) {
@@ -205,13 +206,17 @@ function readEntries(
 
 // ---------- words ----------
 
-const isLanguageMap = (value: unknown): value is Record<string, string> =>
+/** Whether a value inside the `settings` of a block node is a language map (§3.7, step 3). */
+export const isLanguageMap = (value: unknown): value is Record<string, string> =>
   isPlain(value) &&
   Object.hasOwn(value, 'en') &&
   Object.entries(value).every(([k, v]) => LANGUAGE_PATTERN.test(k) && typeof v === 'string');
 
-/** The language maps of an object's body where step 3 of §3.7 looks. */
-function languageMapsOf(entry: Entry): unknown[] {
+/**
+ * The language maps of an object's body where step 3 of §3.7 looks. The one list of them: a file is
+ * judged by it here and composed by it in `./compose.ts`.
+ */
+export function languageMapsOf(entry: Pick<Entry, 'kind' | 'body'>): unknown[] {
   const body = entry.body;
   const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
   const maps: unknown[] = [];
@@ -521,14 +526,21 @@ function readMembers(file: unknown, faults: Faults): Partial<Members> {
   return out as Partial<Members>;
 }
 
-/** The ids of the objects and block nodes of a layer. */
-function idsIn(entries: Entry[]): Set<string> {
+/**
+ * The ids a `when` can name: the objects and block nodes of a layer without the root node of any
+ * page, which always stays (§3.7, step 1): `when` names the page instead.
+ */
+function whenIds(entries: Entry[]): Set<string> {
   const ids = new Set<string>();
+  const roots = new Set<string>();
   for (const entry of entries) {
     ids.add(entry.id);
     if (entry.kind !== 'page') continue;
-    for (const node of nodesIn(entry.body)) if (typeof node.id === 'string') ids.add(node.id);
+    nodesIn(entry.body).forEach((node, i) => {
+      if (typeof node.id === 'string') (i === 0 ? roots : ids).add(node.id);
+    });
   }
+  for (const id of roots) ids.delete(id);
   return ids;
 }
 
@@ -609,6 +621,12 @@ function checkTypesAndOptions(
     neutral.add(name);
   }
   if (m.types) {
+    // A rollback counts data only for the types the file names (design part 48, D2).
+    for (const e of entries) {
+      if (e.kind === 'record_type' && !Object.hasOwn(m.types, e.id)) {
+        faults.add(`objects.${e.id}`, 'missing_ref');
+      }
+    }
     for (const [typeKey, extension] of Object.entries(m.extensible ?? {})) {
       const typeId = Object.entries(m.types).find(
         ([id, name]) => name === typeKey && byId.get(id)?.kind === 'record_type',
@@ -715,7 +733,7 @@ export function parseModule(
   checkLists(m, refs, faults);
   checkObjects(entries, faults);
   if (m.when) {
-    const ids = idsIn(entries);
+    const ids = whenIds(entries);
     whenFaults(m.when, (key) => ids.has(key), refs.ranks, faults);
   }
   checkTypesAndOptions(m, byId, entries, faults);
@@ -768,7 +786,7 @@ export function parseBaseManifest(
   }
   const byId = new Map(entries.map((e) => [e.id, e]));
   if (parsed.success) {
-    const ids = idsIn(entries);
+    const ids = whenIds(entries);
     whenFaults(parsed.data, (key) => ids.has(key) || namesRule(key, byId), null, faults);
   }
   const words = judgeLayerWords(entries, faults);

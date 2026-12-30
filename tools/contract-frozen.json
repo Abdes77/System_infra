@@ -15,6 +15,7 @@
     "packages/config/test/contract/format.test.ts": "d2fe35212a10dbcb43b54dcf1b865794d6fa2e372aff06369b85111a3735acb6",
     "packages/config/test/contract/helpers.ts": "6fbc3ba57c30e305fc1a4133c0db0199a528f6547f3b1245c296eb709339963d",
     "packages/config/test/contract/layers/compose-cases.ts": "c085d69a5a48d0703faf7f9963411e3fc792900f98edb7e4bcd999831b027042",
+    "packages/config/test/contract/layers/compose.test.ts": "f5599241571485b1bce4e709d1fcf9b59ddaf62299af0ec29a6fd841e2e74cdf",
     "packages/config/test/contract/layers/pins-cases.ts": "b13922f43c5dad65e2498cfbbda910e19b7d7ea215d94998829e72e1d241f2cc",
     "packages/config/test/contract/layers/plan-cases.ts": "75f7a21e22af1082664ce2c70744e68cfc72090cb1c42a46dc63ac0468215244",
     "packages/config/test/contract/layers/self.test.ts": "02ac399245678caf3d34e0ed0d0217fdd2e6e0b8fd4e46d63165c391fa93faf9",
