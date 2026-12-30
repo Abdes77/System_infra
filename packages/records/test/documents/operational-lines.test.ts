@@ -868,8 +868,9 @@ describe('two connections on one order', () => {
         expect(await committed, act).toBe('ok');
         const of = NAMES[act];
         const stale = of !== undefined && named[of] !== left[of];
-        // Fixed and of another version: both are true, and which the store says first is its own rule.
-        const either = stale && expected[act] === 'document_posted';
+        // Removed when fixed and of another version: both are true, and which the store says first is its
+        // own rule. A save of another version is merged with the system's, so only the state is left.
+        const either = act !== 'save' && stale && expected[act] === 'document_posted';
         const told = either ? ['CONFLICT', 'document_posted'] : [expected[act]];
         expect(told, act).toContain(await answer);
         const { row } = await w.everything(w.orderLine, line);

@@ -879,7 +879,8 @@ export interface PurchasingRuntime {
   /**
    * Places a draft. `expectedTotal` is the total shown, in minor units: a screen always sends it, as a
    * line changed by somebody else shows only there. On `stale_version` load the draft again and show
-   * it; never repeat the placing by itself.
+   * it; never repeat the placing by itself. `hidden_field` at `id`, which who may not see the state gets
+   * in its place, may only mean the same: show the order again first, then ask somebody else.
    */
   placeOrder(input: {
     id: string;
@@ -899,7 +900,8 @@ export interface PurchasingRuntime {
    * Posts a draft receipt. `expectedLines` is every line shown, with the order line it receives and its
    * quantity as a decimal string, 1 to 1,000 of them: a screen always sends the lines it shows, as a
    * line saved, added or removed by somebody else shows only there. On `stale_version` load the draft
-   * with its lines again and show it; never repeat the posting by itself. `exchangeRate` is the
+   * with its lines again and show it; never repeat the posting by itself. `hidden_field` at `id` is as
+   * for `placeOrder`. `exchangeRate` is the
    * company's currency for one unit of the order's. An issue `over_receipt` says in `available` what
    * may still be received; `hidden_field` at `lines.<id>.order_line` that the user may not see the
    * goods of that line, so somebody else has to post the receipt.

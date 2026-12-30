@@ -415,8 +415,14 @@ describe('closing and cancelling', () => {
       as(adminWithout(w.types, hidden));
     const noStatus = await cannot({ order: ['status'] });
     const noReceived = await cannot({ orderLine: ['received_quantity'] });
+    const billed = await placed(10);
+    await invoiced(billed.id, billed.lines[0] as string, 10, 'full');
     for (const command of EACH) {
       expect(await refused(command, draft.id, {}, noStatus), command).toEqual(HIDDEN);
+      // Nor of the id of the command, which is judged once the right on this order holds.
+      for (const one of [draft.id, id]) {
+        expect(await refused(command, one, { commandId: 'x' }, noStatus), command).toEqual(HIDDEN);
+      }
       expect(await refused(command, draft.id, {}, noReceived), command).toEqual(
         issue('id', 'not_placed'),
       );
@@ -426,6 +432,9 @@ describe('closing and cancelling', () => {
     expect(await refused('cancel', id, {}, noStatus)).toEqual(HIDDEN);
     const noPrice = await cannot({ orderLine: ['unit_price'] });
     expect(await refused('cancel', id, {}, noPrice)).toEqual(issue('id', 'has_receipts'));
+    // The same of one that was invoiced, and nothing of it received.
+    expect(await refused('cancel', billed.id, {}, noStatus)).toEqual(HIDDEN);
+    expect(await refused('cancel', billed.id, {}, noPrice)).toEqual(issue('id', 'has_invoices'));
     // A hidden counter stops no closing.
     await run('close', id, {}, noReceived);
     expect((await orderOf(id)).receipt_state).toBe('full');

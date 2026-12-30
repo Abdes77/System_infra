@@ -41,7 +41,6 @@ import {
   countLines,
   forMember,
   hides,
-  isBeside,
   type LockedOrder,
   linesHidden,
   lockOrders,
@@ -124,11 +123,11 @@ const READ = {
  * A refusal that only a receipt or an order in one state gets as far as tells that state, whatever it
  * says. So everything after `not_draft` rests on the state of the receipt too, and everything after
  * `order_not_open` on that of the order: lines that are others than they were shown, but not another
- * version.
+ * version. The id of the command is judged after the right on this receipt, which may be a rule about
+ * its state.
  */
 const restsOn = (issue: Parameters<Told['restsOn']>[0]): Rests | null => {
   const { code, path } = issue;
-  if (isBeside(issue)) return null;
   if (code === 'stale_version' && path === 'expectedLines') {
     return { receipt: ['status'], order: OPEN.order };
   }
@@ -139,7 +138,7 @@ const restsOn = (issue: Parameters<Told['restsOn']>[0]): Rests | null => {
     'stale_version',
     NO_RIGHT,
   ].includes(code);
-  if (ofState || path === 'expectedLines') return { receipt: ['status'] };
+  if (ofState || ['expectedLines', 'commandId'].includes(path)) return { receipt: ['status'] };
   if (code === 'unknown_order') return { receipt: ['status', 'order_id'] };
   const open: Rests = { receipt: ['status', 'order_id'], order: OPEN.order };
   // `showsHidden` and the configuration: nothing of a value.
@@ -187,8 +186,9 @@ const RECEIPT: Subject = {
 
 /** Making a receipt: the caller reads the order, and what it takes over is judged by `seesOpen`. */
 const FROM_ORDER: Told = {
-  // Only an open order gets as far as any other refusal, one of a right among them.
-  restsOn: (issue) => (isBeside(issue) ? null : { order: OPEN.order }),
+  // The id of the command is judged before anything is asked of the order. Only an open order gets as
+  // far as any other refusal, one of a right among them.
+  restsOn: ({ path }) => (path === 'commandId' ? null : { order: OPEN.order }),
   rowsHidden: async () => false,
 };
 

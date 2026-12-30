@@ -142,6 +142,16 @@ const LINKS: Partial<Record<Kind, Record<string, Kind>>> = {
   receiptLine: { receipt: 'receipt', order_line: 'orderLine' },
 };
 
+/** The ids of the fields a condition names, at any depth. */
+function fieldsIn(condition: unknown): string[] {
+  if (typeof condition !== 'object' || condition === null) return [];
+  const { field } = condition as { field?: unknown };
+  return [
+    ...(typeof field === 'string' ? [field] : []),
+    ...Object.values(condition).flatMap((member) => fieldsIn(member)),
+  ];
+}
+
 /** What the roles say of records with these values. */
 function judge(roles: readonly RoleDef[], types: Types, rows: Record<DocumentKind, ModelRow>) {
   const rowOf = (kind: Kind): ModelRow =>
@@ -180,10 +190,40 @@ function judge(roles: readonly RoleDef[], types: Types, rows: Record<DocumentKin
       allowsSome(kind, 'read') && !types[kind].fields.some((f) => f.key === key && hidden.has(f.id))
     );
   };
+  /** The rules that decide on which records of `kind` the action is allowed; none when on every one. */
+  const deciding = (kind: Kind, action: Action) => {
+    const rules = rulesOf(kind, action);
+    return rules.some((rule) => rule.when === undefined && rule.via === undefined) ? [] : rules;
+  };
+  /**
+   * §6.2: the rule of `post` "names a state of the order that is hidden from them, in its own condition
+   * or, for a receipt, in that of the order its link leads to".
+   */
+  const postsByHidden = (kind: 'order' | 'receipt'): boolean => {
+    const reference = types.receipt.fields.find((f) => f.key === 'order')?.id;
+    const rules = deciding(kind, 'post');
+    const asked =
+      kind === 'order'
+        ? rules
+        : rules
+            .flatMap((rule) => rule.via ?? [])
+            .filter((link) => link.field === reference)
+            .flatMap((link) => [
+              ...deciding('order', 'read'),
+              ...(link.action === 'update' ? deciding('order', 'update') : []),
+            ]);
+    const fields = asked.flatMap((rule) => fieldsIn(rule.when));
+    const hidden = hiddenOf(roles, types.order);
+    return types.order.fields.some(
+      ({ id, key }) =>
+        ORDER_STATE.some((state) => state === key) && hidden.has(id) && fields.includes(id),
+    );
+  };
   return {
     allows,
     allowsSome,
     reads,
+    postsByHidden,
     /** §3.11: a named action always needs `read`. */
     mayPost: (kind: 'order' | 'receipt'): boolean => reads(kind) && allows(kind, 'post'),
     /** The type is readable and none of the fields is hidden. */
@@ -212,6 +252,55 @@ const rowsOf = (types: Types, facts: Facts): Record<DocumentKind, ModelRow> => {
 export const showsOrderLine = (roles: readonly RoleDef[], types: Types, facts: Facts): boolean =>
   judge(roles, types, rowsOf(types, facts)).reads('orderLine');
 
+/**
+ * What a refusal of a document tells the caller. §6.2: "a refusal that rests on a value or a line hidden
+ * from them says only `hidden_field`", and "every refusal of a document they may read rests on its state
+ * too, whatever it says and whatever place it names [...]; when the state is hidden it is `hidden_field`
+ * at the id of the document". "That holds for `CONFLICT` `stale_version` [...] and for the right `post`
+ * that is missing on this record".
+ */
+const HIDDEN = invalid('id', 'hidden_field');
+const told = (known: boolean, path: string, code: string): Expected =>
+  known ? invalid(path, code) : HIDDEN;
+function tellsOf({ allowsSome, postsByHidden, sees }: ReturnType<typeof judge>) {
+  /** The caller sees the state of the document, and of its order what their right `post` goes by. */
+  const seesState = (of: 'order' | 'receipt'): boolean =>
+    sees(of, ['status']) && !postsByHidden(of);
+  return {
+    seesState,
+    /** "Who has it on no record of the type at all gets `FORBIDDEN`", who has it on another as above. */
+    noRight: (of: 'order' | 'receipt'): Expected =>
+      seesState(of) || !allowsSome(of, 'post') ? FORBIDDEN : HIDDEN,
+  };
+}
+const kindOf = (call: Call): 'order' | 'receipt' =>
+  call.startsWith('orders.') || call === 'receipts.fromOrder' ? 'order' : 'receipt';
+
+/**
+ * The answer to a command whose id is malformed or was used for another. §6.2: what is said of it rests
+ * on the state "as well, for the right `post` on this record is asked before it"; "of
+ * `receipts.fromOrder`, where it is judged before anything is asked of the order, it is said always".
+ */
+export function expectedOfId(
+  call: Exclude<Call, 'orders.calculate'>,
+  roles: readonly RoleDef[],
+  types: Types,
+  facts: Facts,
+  code: 'invalid_format' | 'key_reused',
+): Expected {
+  const judged = judge(roles, types, rowsOf(types, facts));
+  const { seesState, noRight } = tellsOf(judged);
+  const kind = kindOf(call);
+  if (!judged.reads(kind)) return NOT_FOUND;
+  if (call === 'receipts.fromOrder') {
+    const creates = (['receipt', 'receiptLine'] as const).every((k) =>
+      judged.allowsSome(k, 'create'),
+    );
+    return creates ? invalid('commandId', code) : FORBIDDEN;
+  }
+  return judged.mayPost(kind) ? told(seesState(kind), 'commandId', code) : noRight(kind);
+}
+
 /** The answer; `line`: the id of the one line of the document, which a refusal may name. */
 export function expectedOf(
   call: Call,
@@ -221,25 +310,11 @@ export function expectedOf(
   shown: Shown = 'none',
   line = '',
 ): Expected {
-  const { allowsSome, mayPost, reads, sees } = judge(roles, types, rowsOf(types, facts));
-  /**
-   * §6.2: "a refusal that rests on a value or a line hidden from them says only `hidden_field`", and
-   * "every refusal of a document they may read rests on its state too, whatever it says and whatever
-   * place it names [...]; when the state is hidden it is `hidden_field` at the id of the document".
-   * "That holds for `CONFLICT` `stale_version` [...] and for the right `post` that is missing on this
-   * record".
-   */
-  const HIDDEN = invalid('id', 'hidden_field');
-  const told = (known: boolean, path: string, code: string): Expected =>
-    known ? invalid(path, code) : HIDDEN;
+  const judged = judge(roles, types, rowsOf(types, facts));
+  const { allowsSome, mayPost, reads, sees } = judged;
+  const { seesState, noRight } = tellsOf(judged);
 
-  /** The caller sees the state of the document. */
-  const seesState = (of: 'order' | 'receipt'): boolean => sees(of, ['status']);
-  /** "Who has it on no record of the type at all gets `FORBIDDEN`", who has it on another as above. */
-  const noRight = (of: 'order' | 'receipt'): Expected =>
-    seesState(of) || !allowsSome(of, 'post') ? FORBIDDEN : HIDDEN;
-
-  const kind = call.startsWith('orders.') || call === 'receipts.fromOrder' ? 'order' : 'receipt';
+  const kind = kindOf(call);
   // What a member may not read does not exist for them, whatever else their roles say.
   if (!reads(kind)) return NOT_FOUND;
   switch (call) {
@@ -255,7 +330,11 @@ export function expectedOf(
       }
       // The supplier and the products are read with the member's own store.
       if (!reads('supplier')) {
-        return told(sees('order', ['status', 'supplier']), 'supplier', 'unknown_supplier');
+        return told(
+          seesState('order') && sees('order', ['supplier']),
+          'supplier',
+          'unknown_supplier',
+        );
       }
       if (!reads('product')) {
         const known = seesState('order') && reads('orderLine') && sees('orderLine', ['product']);

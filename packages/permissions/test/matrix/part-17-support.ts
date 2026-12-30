@@ -356,6 +356,30 @@ export const HIDES = {
       ...hide('receipt', 'status'),
     },
   }),
+  'no state, post on posted documents alone': admin({
+    order: { actions: { post: where('order', 'status', 'posted') }, ...hide('order', 'status') },
+    receipt: {
+      actions: { post: where('receipt', 'status', 'posted') },
+      ...hide('receipt', 'status'),
+    },
+  }),
+  // The right rests on a state of the order they do not see, and all the rest of the state they do: on
+  // receipts through the order (§3.2), on orders by the closing time.
+  'no order status, post on receipts of the draft orders they may change': admin({
+    order: { update: where('order', 'status', 'draft'), ...hide('order', 'status') },
+    receipt: { actions: { post: through('receipt', 'order', 'update') } },
+  }),
+  'no order closing time, post on orders without one': admin({
+    order: {
+      actions: {
+        post: {
+          allow: true,
+          when: { v: 1, root: { op: 'empty', arg: { field: field('order', 'closed_at') } } },
+        },
+      },
+      ...hide('order', 'closed_at'),
+    },
+  }),
   'no state, no post': admin({
     order: { ...NO_ACTIONS, ...hide('order', 'status') },
     receipt: { ...NO_ACTIONS, ...hide('receipt', 'status') },

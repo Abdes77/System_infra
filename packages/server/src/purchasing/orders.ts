@@ -22,6 +22,7 @@
 // lines, the company, the number counter. `lockEntityCurrency` is not called: an order stores no
 // amount in the currency of its company.
 import { isDeepStrictEqual } from 'node:util';
+import { conditionFields } from '@erp/config';
 import {
   type Change,
   claimCommand,
@@ -33,6 +34,7 @@ import {
   type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
+import { namedRule } from '@erp/permissions';
 import {
   type AccessPolicy,
   type Expr,
@@ -473,8 +475,11 @@ export async function command<T>(
     await carryOut(ctx, types, action, { id, commandId }, (c) => act(c, types, id, prepared));
   } catch (error) {
     // Who has the right on no record at all is told so: that says nothing of this one.
-    const never = error instanceof ForbiddenError && !(await ctx.store.allows(type.id, 'post'));
-    throw never ? error : await forMember(ctx, types, subject, id, error);
+    if (error instanceof ForbiddenError && !(await ctx.store.allows(type.id, 'post'))) throw error;
+    if (issuesOf(error) !== null && rightTells(ctx, types, subject.kind)) {
+      throw refused('id', 'hidden_field');
+    }
+    throw await forMember(ctx, types, subject, id, error);
   }
   return shown();
 }
@@ -511,12 +516,13 @@ export const NO_RIGHT = 'forbidden';
  * The refusals that say nothing of a value and still tell the state, for only an order in one state
  * gets as far: a line that is none of a placed one; another version or total, a total that is hidden
  * and a missing numbering of a draft. In another state `not_draft` or `not_placed` stands in their
- * place. The right on a record may itself be a rule about the state.
+ * place. The right on a record may itself be a rule about the state, and it is asked before the id of
+ * the command is judged: what is said of that id tells that the right holds.
  */
 const tellsState = ({ path, code }: Issue): boolean =>
   ['not_draft', 'not_placed', 'unknown_line', 'stale_version', NO_RIGHT, NO_NUMBER].includes(
     code,
-  ) || path === 'expectedTotal';
+  ) || ['expectedTotal', 'commandId'].includes(path);
 
 /** The column an issue's path ends with. */
 export const columnAt = ({ path }: Issue): string => {
@@ -524,15 +530,12 @@ export const columnAt = ({ path }: Issue): string => {
   return COLUMN[name] ?? name;
 };
 
-/** Of the id of the command, which is judged before the document is: it rests on none. */
-export const isBeside = ({ path }: Issue): boolean => path === 'commandId';
-
 /** The columns a refusal rests on, by type; a type that is not named says nothing. */
 export type Rests = Partial<Record<DocumentKind, readonly string[]>>;
 
 /** What decides whether a member is told the reason of a refusal. */
 export interface Told {
-  /** What a refusal rests on; null when only on the id of the command. */
+  /** What a refusal rests on; null when on nothing of a document. */
   restsOn: (issue: Issue) => Rests | null;
   /** Whether a row of one of `kinds` that the command on `id` reads is kept from the caller. */
   rowsHidden: (
@@ -560,7 +563,6 @@ const ORDER: Subject = {
   kind: 'order',
   restsOn: (issue) => {
     const { code } = issue;
-    if (isBeside(issue)) return null;
     if (tellsState(issue)) return { order: ['status'] };
     if (code === 'has_receipts') {
       return { order: ['status'], orderLine: ['order_id', 'received_quantity'] };
@@ -575,6 +577,39 @@ const ORDER: Subject = {
   rowsHidden: async (tx, ctx, types, id, kinds) =>
     kinds.has('orderLine') && (await linesHidden(tx, ctx, types, 'orderLine', id)),
 };
+
+/**
+ * Whether the right `post` on such a document is itself a rule about a state of the order that is
+ * hidden from the caller: by its own condition or, for a receipt, by that of the order its link leads
+ * to. Then every refusal tells that state, for the right is asked before all that is refused after it.
+ */
+function rightTells(
+  ctx: PurchasingContext,
+  { order, receipt }: PurchasingTypes,
+  kind: Subject['kind'],
+): boolean {
+  const policy = effectivePolicy(ctx.policy, ctx.schema);
+  const ruleOf = (type: RecordTypeDef) => policy.types[type.id] ?? policy.all;
+  const hidden = hiddenOf(policy, order);
+  const state = ['status', 'closed_at']
+    .map((column) => columns(order)[column] ?? '')
+    .filter((id) => hidden.has(id));
+  const own = ruleOf(kind === 'order' ? order : receipt);
+  if (state.length === 0 || own === undefined) return false;
+  const right = namedRule(own, 'post');
+  const links = right.via ?? [];
+  const toOrder = links.filter(({ field }) => field === columns(receipt).order_id);
+  const asked =
+    kind === 'order'
+      ? [right, ...links]
+      : toOrder.flatMap(({ action }) => {
+          const of = ruleOf(order);
+          return action === 'update' ? [of?.read, of?.update] : [of?.read];
+        });
+  return asked.some(
+    (rule) => rule?.when && conditionFields(rule.when).some((id) => state.includes(id)),
+  );
+}
 
 /** The issues of a refusal, for `Told`; null of an error that is none, or of a record not there. */
 function issuesOf(error: unknown): readonly Issue[] | null {
@@ -875,8 +910,8 @@ async function place(
  * `post` on it, `InvoicingConflict` when it is not the version they saw, comes to another total than
  * the one they were shown (when they name it) or names another supplier or other products by now,
  * `ValidationError` for everything that stands against the order. From whom the status is hidden,
- * all but the first are the one issue `hidden_field` at `id`, except what is said of the command id
- * and that they have the right `post` on no order.
+ * all but the first are the one issue `hidden_field` at `id`, what is said of the command id too; only
+ * that they have the right `post` on no order is said.
  */
 export const placeOrder = (ctx: PurchasingContext, input: PlaceInput): Promise<RecordRow> =>
   command(
