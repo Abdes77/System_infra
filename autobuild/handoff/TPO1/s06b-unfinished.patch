@@ -1,7 +1,7 @@
 From 246ad2fa11bcc273f06c2fbf93c7876e6eaf3e3b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 10:09:28 +0000
-Subject: [PATCH] TPO1S06b: build
+Subject: [PATCH 1/2] TPO1S06b: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -2028,6 +2028,150 @@ index 0000000000..9ef123e027
 +    });
 +  });
 +});
+-- 
+2.43.0
+
+
+From 8d96682aadfb04b673c4cd7f1bb98559028d06e7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 10:15:52 +0000
+Subject: [PATCH 2/2] TPO1S06b: review
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S06b.review.md          | 41 ++++++++++++++
+ .../server/test/posts/channels-people.test.ts | 55 ++++++++++++++++++-
+ 2 files changed, 95 insertions(+), 1 deletion(-)
+ create mode 100644 autobuild/reports/TPO1S06b.review.md
+
+diff --git a/autobuild/reports/TPO1S06b.review.md b/autobuild/reports/TPO1S06b.review.md
+new file mode 100644
+index 0000000000..0081627a46
+--- /dev/null
++++ b/autobuild/reports/TPO1S06b.review.md
+@@ -0,0 +1,41 @@
++# TPO1S06b, review
++
++Waiting for the database
++
++Verify: not run, `channels-people.test.ts` without "with the database" (33 passed, 26 left out), `tsc --noEmit` in `packages/server`, `biome check` on `src/posts` and the test file, `no-crm-code.mjs`, `imports.mjs`
++
++First half: read and attacked without a database. No SQL of this step has met PostgreSQL, so what is said of it below is from reading alone.
++
++## Found and changed
++
++No fault found in the code so far; no file under `src` was changed. Two cases were missing in `packages/server/test/posts/channels-people.test.ts` and are added; **neither has run**, both need the database:
++
++- Small: nothing proved the lock on the units. "waits for a unit that is being archived, and does not take it as a new one": the archiving is open in another transaction while `set` names the unit; `set` has to wait and then refuse it, the row unchanged.
++- Small: nothing proved that leaving a unit counts. "who is taken out of its unit loses it with the next question": `yoursOf` and the members' list, after each step out of the branch, above it, above it alone, elsewhere, nowhere.
++
++## Read and attacked
++
++- **Members' answer**: built from five members by name, so no other column can come in; `not_yours` replaces every trouble. Removed channels are left out in the SQL. `list` gives it to nobody yet; without `customize` it throws before anything is read.
++- **Names of branches**: read in `branchesOf` alone, and only the administrator's row asks it. A unit of another company answers like one that is gone, in the list and in `set`, so neither tells that it exists.
++- **`yoursOf`**: the stored list decides; no unknown id is left out, `customize` does not pass, archived units count through `getUserAttributes`. A key of the API and a visitor of the portal have no `user`, so no unit.
++- **`can` against the refusals**: `set` and `pause` ask `channelCan` itself. Support, both previews, both stages, a missing feature and `config.edit.workflows` are refused before the database is touched.
++- **`set`**: `[]`, more than 200, unknown, null and archived are refused with our own codes, before the update; only `'everybody'` writes `{}`. "Archived but had" is judged by the row under its lock.
++- **`pause`**: going on writes for this channel alone, since the question carries its account; `rev` is compared before the question, with what the question read, and under the lock.
++- **Locks**: `set` takes the channel, then its units in one order; the save of a unit and of a membership takes no channel; an answer takes the connection, the sign-in, then the channels, and `set` and `stop` take no connection. No circle seen.
++- **Faults planted without a database**, one at a time, each caught: a preview not blocked, trouble told before `not_yours`, a network that is not set up counted as one to connect, `[]` let through, the switch of staff left out.
++
++The builder's deviations are sound: `trouble` beside `reason`, `set` and `pause` asking for the right themselves, a pause possible with the network's feature off.
++
++Frozen files changed: none. Files of the `protect` list changed: none. Copied files: none.
++
++## Owed (the second half)
++
++- `pnpm test packages/server/test/posts`, first the 26 cases "with the database".
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
++- Faults that need the database: an unknown id left out, an archived new unit let through, `customize` passing the branches, no lock on the channel, no `for share` on the units, no comparison of `rev` after the question, an answer written for the whole connection.
++
++Open points: everything under "Owed".
++Open points: a place left behind in `user_org_units` for a unit whose row is gone still opens that unit's channel for its old member (the builder names it too). No code of ours deletes a unit.
++For Fable: somebody who comes new into a unit above an archived one, with what is below it, gets the archived unit's channels, because `orgUnitsBelow` holds archived units. The brief names that function and also says "nobody else gets it"; is that meant for the units above as well?
++For Fable: `yoursOf` is true for a caller without a user on a channel that is open to all; whoever lets a key of the API act on a channel has to ask for more than `yoursOf`.
++For Fable: going on asks for the right once, before the network is asked, which can take a while; `add` and `test` do the same.
+diff --git a/packages/server/test/posts/channels-people.test.ts b/packages/server/test/posts/channels-people.test.ts
+index 9ef123e027..97bbc74227 100644
+--- a/packages/server/test/posts/channels-people.test.ts
++++ b/packages/server/test/posts/channels-people.test.ts
+@@ -8,7 +8,7 @@
+ import type { Actor, TenantDb } from '@erp/db';
+ import { ForbiddenError } from '@erp/db';
+ import { newId } from '@erp/db/id';
+-import { closeConnections } from '@erp/db/testing';
++import { closeConnections, withConn } from '@erp/db/testing';
+ import type { RecordedRequest, TestReply } from '@erp/egress/testing';
+ import { type Grants, grantsOf, type RoleGrants } from '@erp/permissions';
+ import { saveOrgUnit, setMembership } from '@erp/permissions/server';
+@@ -782,6 +782,29 @@ describe('with the database', () => {
+       ]);
+     });
+ 
++    it('who is taken out of its unit loses it with the next question', async () => {
++      const [region, other] = [await unit(a, 'Region'), await unit(a, 'Other')];
++      const branch = await unit(a, 'Branch', region);
++      const { id } = await channelFor(a, [branch]);
++      const member = await personIn(a, branch, region);
++      const answers = async () => {
++        const { channels } = await listForMember(callerOf(a, { userId: member }));
++        return [await uses(a, member, id), channels.find((one) => one.id === id)?.reason];
++      };
++      const put = (...units: { orgUnitId: string; includeBelow: boolean }[]) =>
++        setMembership(a.db, a.actor, member, units);
++      expect(await answers()).toEqual([true, null]);
++      // Out of the branch and still above it, then above it without what is below, then elsewhere.
++      await put({ orgUnitId: region, includeBelow: true });
++      expect(await answers()).toEqual([true, null]);
++      await put({ orgUnitId: region, includeBelow: false });
++      expect(await answers()).toEqual([false, 'not_yours']);
++      await put({ orgUnitId: other, includeBelow: true });
++      expect(await answers()).toEqual([false, 'not_yours']);
++      await put();
++      expect(await answers()).toEqual([false, 'not_yours']);
++    });
++
+     it("a branch's name is for two rights, and for who is in that very unit", async () => {
+       const region = await unit(a, 'Region');
+       const branch = await unit(a, 'Branch', region);
+@@ -894,6 +917,36 @@ describe('with the database', () => {
+       });
+     });
+ 
++    it('waits for a unit that is being archived, and does not take it as a new one', async () => {
++      const [old, fresh] = [await unit(a, 'Old'), await unit(a, 'Fresh')];
++      const { id } = await channelFor(a, [fresh]);
++      const before = await rowOf(a, id);
++      await withConn('migrator', 'tenant', async (c) => {
++        await c.query('begin');
++        await c.query(`select set_config('app.tenant_id', $1, true)`, [a.tenantId]);
++        const [own] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
++        await c.query('update tenant.org_units set archived_at = now() where id = $1::uuid', [old]);
++        const answer = setting(id, { orgUnitIds: [fresh, old] });
++        await vi.waitFor(
++          async () => {
++            const waiting = await c.query(
++              'select 1 from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))',
++              [own?.pid],
++            );
++            expect(waiting).toHaveLength(1);
++          },
++          { timeout: 20_000, interval: 25 },
++        );
++        await c.query('commit');
++        expect(await answer).toEqual({
++          kind: 'refused',
++          reason: 'archived_org_unit',
++          ids: [old],
++        });
++      });
++      expect(await rowOf(a, id)).toEqual(before);
++    }, 30_000);
++
+     it('automatic posting is allowed or not, and never touches the consent', async () => {
+       const { id } = await channelFor(a);
+       const by = newId();
 -- 
 2.43.0
 
