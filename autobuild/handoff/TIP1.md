@@ -13,8 +13,11 @@ Chain C continues the track on the copy `claude/final-build-tip1-c` (chain F bui
 - First full verify (c4ff498a9): exit 1, 146,377 passed, 5 failed, none of this track. Four in
   `packages/server-admin/test/revenue/deletion.test.ts` (rows left by `tools/db/prune-test-tenants.test.ts`; the
   keeper's repair d2c1137d32 is taken over as 67939086f), one 5 s limit under load in
-  `tools/test/vitest-projects.test.ts`. The second full verify runs on 67939086f after the browser tests
-  (`.tmp/run2-done` says it ended).
+  `tools/test/vitest-projects.test.ts` (2.7 s in run 2).
+- Browser tests on c4ff498a9: exit 0, 235 passed.
+- Second full verify (67939086f): exit 1, 146,381 passed, 1 failed, `packages/ads-wire-google/test/media.test.ts`
+  (stack on the largest image): the other half of d2c1137d32, taken over as 05e8f8445.
+- The third full verify runs on 05e8f8445 since 01:15 UTC on 30 December (`.tmp/run3-done` says it ended).
 - Then: gate, `ab.mjs finish`, archive, delete `autobuild/specs/TIP1/`, join the track's tests to
   `tools/test/count-baseline.json`, measure KIP1 and KIP2 again, "ready" to the chain session. No pull request.
 - The pause until 31 December and chain F's session, named below, are over.
