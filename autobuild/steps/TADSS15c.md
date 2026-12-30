@@ -130,6 +130,10 @@ By an agent that did not see the work, on Fable at high effort. Draw the locks o
 cycle; then for a read before its lock. Then send an old cap after a refund. A reviewer does not run the full `pnpm verify` (contract
 section 1).
 
+**`adsAlarm` is never called by who holds the tenant's row** (review of TADSS05d): its count has no time limit and would wait for the caller itself. Collect the alarms and raise them after the commit.
+The claim's catch calls `adsAlarm('our_mistake', error.at)` for a `ClaimCheckError` after the transaction that writes `error.hold`; `askChecks` itself only writes the line.
+
+
 **On `fable`/`high`** (contract section 2). Look first at: the claim and exposure (money path, lock order), the share of lead finding in its locks and its total, what waits instead of being refused, and what a held account lets through, the feature and the stage at the claim. The review report has the line `Review model:`. Only when it ran
 on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 

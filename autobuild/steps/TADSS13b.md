@@ -97,6 +97,9 @@ for a second place that takes the fee off, or a first that forgets it. A reviewe
 **A half-filled `cap_reading`** passes the check of the table (review of TADSS04b): whoever reads it takes an incomplete one as none, with a test case for each missing key.
 
 
+**`adsAlarm` is never called by who holds the tenant's row** (review of TADSS05d): its count has no time limit and would wait for the caller itself. Collect the alarms and raise them after the commit.
+
+
 **On `fable`/`high`** (contract section 2). Look first at: `adsNeeds`, `shareLeft` and the rule of the cap (money). The review report has the line `Review model:`. Only when it ran
 on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
