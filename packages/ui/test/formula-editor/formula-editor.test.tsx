@@ -162,6 +162,65 @@ describe('suggestions', () => {
   });
 });
 
+describe('the chosen suggestion in sight (TUI05-F5)', () => {
+  /** What was brought into sight, by its place in the list, and how. */
+  const scrolled: [string | null, unknown][] = [];
+  const proto = Element.prototype as { scrollIntoView?: unknown };
+  const own = proto.scrollIntoView;
+  beforeEach(() => {
+    scrolled.length = 0;
+    proto.scrollIntoView = function (this: Element, how: unknown) {
+      scrolled.push([this.getAttribute('aria-posinset'), how]);
+    };
+  });
+  afterEach(() => {
+    proto.scrollIntoView = own;
+  });
+  // `nearest`: nothing moves when the option is visible already.
+  const nearest = (n: number) => [String(n), { block: 'nearest' }];
+
+  it('brings it into sight when the list opens, after a key and after typing', () => {
+    mount();
+    expect(scrolled).toEqual([]);
+    press(' ', { ctrlKey: true });
+    expect(scrolled).toEqual([nearest(1)]);
+    press('ArrowDown');
+    press('PageDown');
+    // Fewer than a page are left, so this is the last one.
+    const last = names.length + functions.length;
+    expect(scrolled.slice(1)).toEqual([nearest(2), nearest(last)]);
+    expect(selected()?.getAttribute('aria-posinset')).toBe(String(last));
+    scrolled.length = 0;
+    type('gro');
+    expect(scrolled.at(-1)).toEqual(nearest(1));
+  });
+
+  // Measured in Chromium with the real shell; here only that the room is asked for.
+  it('stops above the navigation the shell has at the bottom', () => {
+    mount();
+    press(' ', { ctrlKey: true });
+    expect(options()).toHaveLength(8);
+    for (const option of options())
+      expect(option.className).toMatch(/in-\[\[data-navigation\]\S+:scroll-mb-/);
+  });
+
+  it('moves nothing for the pointer, a drawing without a change or a closed list', () => {
+    mount();
+    press(' ', { ctrlKey: true });
+    scrolled.length = 0;
+    act(() => {
+      for (const kind of ['mouseover', 'mousemove', 'pointermove', 'mousedown'])
+        options()[3]?.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true }));
+    });
+    mount();
+    expect(options()).toHaveLength(8);
+    press('Escape');
+    type('1 + 2');
+    expect(options()).toHaveLength(0);
+    expect(scrolled).toEqual([]);
+  });
+});
+
 describe('checking', () => {
   it('QU05.19 calls check once per pause of 300 ms and not for an empty text', async () => {
     const check = vi.fn(async () => ok());
@@ -365,6 +424,48 @@ describe('keyboard and screen reader', () => {
     expect(onOpenChange).not.toHaveBeenCalled();
     press('Escape');
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('QU05.21 stays until a press beside it is over, so that press is not lost', async () => {
+    render(
+      <>
+        <Held initial="" />
+        <button type="button">Save</button>
+      </>,
+    );
+    const save = button('Save') as HTMLButtonElement;
+    const point = (name: string) =>
+      act(() => {
+        save.dispatchEvent(new Event(name, { bubbles: true }));
+      });
+    act(() => area().focus());
+    type('s');
+    // A mouse: the text loses the focus while the button is held down.
+    point('pointerdown');
+    act(() => save.focus());
+    await wait(400);
+    expect(options().length).toBeGreaterThan(0);
+    point('pointerup');
+    expect(options().length).toBeGreaterThan(0);
+    await wait(0);
+    expect(options()).toHaveLength(0);
+    // A finger: it is up again before the text loses the focus, and the click follows at once.
+    act(() => area().focus());
+    type('st');
+    point('pointerdown');
+    point('pointerup');
+    await wait(0);
+    expect(options().length).toBeGreaterThan(0);
+    act(() => save.focus());
+    expect(options().length).toBeGreaterThan(0);
+    await wait(0);
+    expect(options()).toHaveLength(0);
+    // Nobody presses: the focus alone goes on.
+    act(() => area().focus());
+    type('s');
+    act(() => save.focus());
+    await wait(0);
+    expect(options()).toHaveLength(0);
   });
 
   it('QU05.21 is a labelled text area with dir ltr, described by its error, politely', async () => {

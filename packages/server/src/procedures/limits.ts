@@ -13,8 +13,21 @@ import { limitsMode } from '../limits/mode.ts';
 import { AI_TOKENS_MONTH, definedQuotas, quotaLimit, usageNow, usedOf } from '../limits/quota.ts';
 import { rateKey, rateStore } from '../limits/rate.ts';
 import { tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
 import { countPortalUsers } from './portal-users.ts';
+
+// Beside the members: their seats stand on this page too.
+registerShellEntries({
+  key: 'usage',
+  place: 'settings',
+  labelKey: 'billing:links.usage',
+  icon: 'gauge',
+  opens: { route: '/settings/usage' },
+  feature: 'core',
+  right: 'manageMembers',
+  order: 25,
+});
 
 export const limits = {
   status: impl.limits.status.handler(async ({ context }) => {

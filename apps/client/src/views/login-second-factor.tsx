@@ -29,7 +29,7 @@ import {
   verify,
 } from './login-second-factor-calls';
 import { QrCode } from './login-second-factor-qr';
-import { forgetSession } from './root';
+import { forgetBefore } from './root';
 
 type View =
   | { name: 'checking' }
@@ -134,7 +134,7 @@ export function SecondFactorPage() {
   /** Signed in: on to the wanted page, with nothing left of the person before. */
   function goOn(): void {
     show({ name: 'checking' });
-    forgetSession();
+    forgetBefore(next);
     router.history.replace(next ?? '/');
   }
 
