@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T02:41:33Z",
   "runner": "01Mqro97bVgFszEXjvfxTy61",
   "lean": true,
-  "current": {
-    "id": "T16CS01b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "deeec141a802cb88af3713c0638570551d1bcafc",
-    "issued": false,
-    "issued_at": "2026-12-30T18:04:02Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T16CS02a": {
       "status": "done",
@@ -177,8 +168,15 @@
       "review": "applied"
     },
     "T16CS01b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/records"
+      ],
+      "done_at": "2026-12-30T18:13:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T16CS05b": {
       "status": "done",
@@ -218,5 +216,6 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-23T02:41:36Z",
-  "taken_over_at": "2026-12-30T12:52:34Z"
+  "taken_over_at": "2026-12-30T12:52:34Z",
+  "reason": "Rest until Tuesday 5 January 2027, 21:00 UTC (weekly usage); then merge main in this gap"
 }
