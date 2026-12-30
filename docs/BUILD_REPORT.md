@@ -9385,7 +9385,7 @@ Not verified: a green whole `pnpm verify` on this machine; `pnpm test:split` and
 For the chain session:
 
 - **The GitHub half of QVSP2.5 is settled** with the run of pull request 196, which holds the track's work on the layout: not slower than main (6,176 s against 8,366 s together), but its slowest job took 1,020 s, so "under 1,000 s" is missed. The run of the second, small pull request is a check of its tree, not a new reading.
-- **Number of workers.** Two test workers leave about 2 of 4 CPUs idle. This is the largest lever left; chain A changes it (`workersFor`, `.github/workflows`).
+- **Number of workers.** Two test workers left about 2 of 4 CPUs idle. Done since by chain A (`workersFor`, 30 December 2026): all but one CPU outside GitHub, 4,243 s against 5,675 s.
 - **`pnpm test:split` and `pnpm test:legacy`** run nowhere by themselves now. Someone has to decide where they run, or whether they still have to.
 - **`pnpm kpi:k1`** takes 284.8 s of 240 s and its self-test 582.4 s of 300 s here. Both are green.
 - **Isolation tests** `packages/server/test/isolation/changes.test.ts` calls `feed.expire()` without a second try and can fail with 55P03 beside a capture (`pastFeedReaders` of `packages/db/test/feed-lock.ts` would serve it).
