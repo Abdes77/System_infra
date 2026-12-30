@@ -17,6 +17,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   brandingQuery,
   designDefaultQuery,
+  emitAppEvent,
   forgetSignup,
   type LimitsRefusal,
   limitsTextKey,
@@ -89,6 +90,9 @@ export function designOfKey(
   const pack = (key ? designPack(key) : undefined) ?? designPack(DEFAULT_DESIGN_PACK_KEY);
   return pack ? appliedDesign(pack, mode ?? undefined) : undefined;
 }
+
+/** A file of the build that is needed now is not there: the refresh prompt. */
+const fileMissing = () => emitAppEvent('refresh-required');
 
 export function Root() {
   const { t, i18n } = useTranslation(['shell', 'billing', 'limits', 'common']);
@@ -175,7 +179,7 @@ export function Root() {
   return (
     <ThemeProvider colors={branding.data?.colors} design={design} lang={i18n.language}>
       <RefreshPrompt />
-      <Toaster {...toastPlacement(i18n.language, phone)} />
+      <Toaster {...toastPlacement(i18n.language, phone)} onMissing={fileMissing} />
       <Outlet />
     </ThemeProvider>
   );

@@ -1,0 +1,92 @@
+// The library that draws the short messages is a file of its own, loaded when the browser is idle or
+// with the first message (packages/ui/src/components/ui/sonner.tsx). Against a production build,
+// because only there a file of its own exists: that a load nobody waits for fails without a word, and
+// that a message is read although the file is late or gone.
+import { type Browser, expect, type Page, type Route, test } from '@playwright/test';
+import { signIn, tenantHost } from '../helpers';
+
+const HOST = tenantHost('acme');
+const LIBRARY = '**/assets/toaster-view-*.js';
+const UNREACHABLE = 'The service is briefly unavailable';
+
+/** The home page of a signed-in user whose browser asks `answer` for the library. */
+async function home(browser: Browser, answer: (route: Route) => unknown): Promise<Page> {
+  // Without the service worker, which has the file already.
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await context.newPage();
+  await signIn(page, 'admin@acme.test', HOST);
+  let asked = 0;
+  await context.route(LIBRARY, (route) => {
+    asked++;
+    return answer(route);
+  });
+  await page.goto(`http://${HOST}/`);
+  await page.locator('[data-slot="user-menu"]').waitFor();
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  return page;
+}
+
+/** From now on the server answers no call; the next page the user opens says so. */
+async function serviceGoesAway(page: Page): Promise<void> {
+  await page.route('**/api/rpc/**', (route) =>
+    route.fulfill({
+      status: 503,
+      json: {
+        json: { defined: true, code: 'SERVICE_UNAVAILABLE', status: 503, message: 'x', data: null },
+      },
+    }),
+  );
+  await page.locator('a[href^="/p/"]').last().click();
+}
+
+const prompt = (page: Page) => page.locator('[data-slot="refresh-prompt"]');
+const plain = (page: Page) => page.locator('[data-slot="plain-message"]');
+const drawn = (page: Page) => page.locator('[data-sonner-toast]');
+
+test('a library that fails while nobody waits for it asks for no refresh, and comes later', async ({
+  browser,
+}) => {
+  let gone = true;
+  const page = await home(browser, (route) => (gone ? route.abort() : route.continue()));
+  // Longer than the failure takes to be told.
+  await page.waitForTimeout(1000);
+  await expect(prompt(page)).toHaveCount(0);
+  gone = false;
+  await serviceGoesAway(page);
+  await expect(drawn(page)).toContainText(UNREACHABLE);
+  await expect(prompt(page)).toHaveCount(0);
+  await page.context().close();
+});
+
+test('a message on a late network is drawn plainly, then by the library, with no refresh prompt', async ({
+  browser,
+}) => {
+  let arrive = () => {};
+  const late = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  const page = await home(browser, async (route) => {
+    await late;
+    await route.continue();
+  });
+  await serviceGoesAway(page);
+  await expect(plain(page)).toHaveText([new RegExp(UNREACHABLE)]);
+  await expect(plain(page)).toHaveAttribute('role', 'alert');
+  await expect(prompt(page)).toHaveCount(0);
+  arrive();
+  await expect(drawn(page)).toContainText(UNREACHABLE);
+  await expect(plain(page)).toHaveCount(0);
+  await expect(prompt(page)).toHaveCount(0);
+  await page.context().close();
+});
+
+test('a message whose file is gone after a release is drawn plainly, beside the refresh prompt', async ({
+  browser,
+}) => {
+  const page = await home(browser, (route) => route.fulfill({ status: 404, body: '' }));
+  await expect(prompt(page)).toHaveCount(0);
+  await serviceGoesAway(page);
+  await expect(plain(page)).toHaveText([new RegExp(UNREACHABLE)]);
+  await expect(prompt(page)).toBeVisible();
+  await page.context().close();
+});

@@ -1,49 +1,98 @@
 // The short messages of the app. The library that draws them (`toaster-view.tsx`) is loaded once the
-// browser is idle, or with the first message if that comes earlier: no first page needs it. The
-// library hands a message that is still open to a `Toaster` that is drawn later, so none is lost.
+// browser is idle, or with the first message if that comes earlier: no first page needs it.
+//
+// A message may say that something was not saved, so none waits unseen: while the library is not
+// there after `PLAIN_AFTER_MS`, or cannot be loaded, `Toaster` draws the message itself, plainly.
+// When the library comes, it takes over what is still shown.
+//
+// A load that fails while no message waits is nobody's business: it is tried again when the network
+// is back or with the next message. Only when a message waits does `Toaster` call `onMissing`.
 import { type ComponentType, useEffect, useState } from 'react';
 import type { ExternalToast, ToasterProps } from 'sonner';
+import { cn } from '../../lib/utils';
 
 type View = typeof import('./toaster-view');
+type Kind = 'success' | 'error';
+interface Waiting {
+  /** Its place among the plain messages; the next one of the same `id` takes it over. */
+  nr: number;
+  kind: Kind;
+  message: string;
+  options?: ExternalToast;
+}
 
 /** Without `requestIdleCallback`, the library is loaded this long after the first drawing. */
 const IDLE_FALLBACK_MS = 2000;
+/** A message the library has not drawn after this long is drawn plainly. */
+const PLAIN_AFTER_MS = 500;
+/** How long a plain message stays. */
+const PLAIN_MS = 10_000;
 
-const library: { view?: View; loading?: Promise<View> } = {};
-const waiting = new Set<(loaded: View) => void>();
+const library: {
+  view?: View;
+  loading?: Promise<void>;
+  failed: boolean;
+  waiting: Waiting[];
+  next: number;
+} = {
+  failed: false,
+  waiting: [],
+  next: 0,
+};
+const listeners = new Set<() => void>();
 
-/** Loads the library once; after a failure the next message, or the next `Toaster`, tries again. */
-function load(): Promise<View> {
-  library.loading ??= import('./toaster-view').then(
-    (loaded) => {
-      library.view = loaded;
-      for (const tell of waiting) tell(loaded);
-      return loaded;
+const tellAll = () => {
+  for (const tell of listeners) tell();
+};
+const draw = ({ kind, message, options }: Waiting, { toast: drawn }: View) =>
+  void drawn[kind](message, options);
+
+/** Loads the library unless it is there or on its way. Never rejects. */
+function load(): Promise<void> {
+  if (library.loading) return library.loading;
+  library.failed = false;
+  library.loading = import('./toaster-view').then(
+    (view) => {
+      library.view = view;
+      for (const one of library.waiting) draw(one, view);
+      library.waiting = [];
+      tellAll();
     },
-    (error: unknown) => {
+    () => {
       library.loading = undefined;
-      throw error;
+      library.failed = true;
+      tellAll();
+      window.addEventListener('online', () => void load(), { once: true });
     },
   );
   return library.loading;
 }
 
-function say(kind: 'success' | 'error', message: string, options?: ExternalToast): void {
-  if (library.view) {
-    library.view.toast[kind](message, options);
+function say(kind: Kind, message: string, options?: ExternalToast): void {
+  const { waiting, view } = library;
+  // The next message of the same id takes the place of the one before, as in the library.
+  const before = waiting.find((one) => options?.id !== undefined && one.options?.id === options.id);
+  const one = { nr: before?.nr ?? library.next++, kind, message, options };
+  if (view) {
+    draw(one, view);
     return;
   }
-  load().then(
-    (loaded) => loaded.toast[kind](message, options),
-    (error: unknown) => console.warn('a message could not be shown', message, error),
-  );
+  library.waiting = before
+    ? waiting.map((other) => (other === before ? one : other))
+    : [...waiting, one];
+  void load();
+  tellAll();
 }
 
 const toast = {
   success: (message: string, options?: ExternalToast): void => say('success', message, options),
   error: (message: string, options?: ExternalToast): void => say('error', message, options),
   /** Takes one message away, or all of them. */
-  dismiss: (id?: number | string): void => void library.view?.toast.dismiss(id),
+  dismiss: (id?: number | string): void => {
+    library.view?.toast.dismiss(id);
+    library.waiting = library.waiting.filter((one) => id !== undefined && one.options?.id !== id);
+    tellAll();
+  },
 };
 
 function whenIdle(run: () => void): () => void {
@@ -55,23 +104,71 @@ function whenIdle(run: () => void): () => void {
   return () => clearTimeout(timer);
 }
 
-function Toaster(props: ToasterProps) {
+/** A message without the library. It is drawn after `PLAIN_AFTER_MS` and goes after `PLAIN_MS`. */
+function Plain({ one }: { one: Waiting }) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(
+      () => {
+        if (!shown) return setShown(true);
+        library.waiting = library.waiting.filter((other) => other !== one);
+        tellAll();
+      },
+      shown ? PLAIN_MS : PLAIN_AFTER_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [one, shown]);
+  return shown ? (
+    <p
+      role={one.kind === 'error' ? 'alert' : 'status'}
+      data-slot="plain-message"
+      className="m-0 rounded-lg border bg-popover p-4 text-sm text-popover-foreground shadow-lg"
+    >
+      {one.message}
+    </p>
+  ) : null;
+}
+
+/** `onMissing`: a message waits and the library that draws it cannot be loaded. */
+function Toaster({ onMissing, ...props }: ToasterProps & { onMissing?: () => void }) {
   const [Drawn, setDrawn] = useState<ComponentType<ToasterProps> | undefined>(
     () => library.view?.Toaster,
   );
+  const [waiting, setWaiting] = useState(library.waiting);
   useEffect(() => {
     if (Drawn) return;
-    const draw = (loaded: View) => setDrawn(() => loaded.Toaster);
-    // It may have come between the drawing and this effect.
-    if (library.view) return draw(library.view);
-    waiting.add(draw);
-    const cancel = whenIdle(() => void load().catch(() => {}));
+    const look = () => {
+      setWaiting(library.waiting);
+      const { view, failed } = library;
+      if (view) setDrawn(() => view.Toaster);
+      else if (failed && library.waiting.length > 0) onMissing?.();
+    };
+    listeners.add(look);
+    // Something may have come between the drawing and this effect.
+    look();
+    const cancel = whenIdle(() => void load());
     return () => {
-      waiting.delete(draw);
+      listeners.delete(look);
       cancel();
     };
-  }, [Drawn]);
-  return Drawn ? <Drawn {...props} /> : null;
+  }, [Drawn, onMissing]);
+  if (Drawn) return <Drawn {...props} />;
+  if (waiting.length === 0) return null;
+  return (
+    <div
+      dir={props.dir}
+      className={cn(
+        'fixed start-4 end-4 z-50 flex flex-col gap-2 md:start-auto md:w-89',
+        props.position?.startsWith('top')
+          ? 'top-[calc(env(safe-area-inset-top,0px)+1rem)]'
+          : 'bottom-6',
+      )}
+    >
+      {waiting.map((one) => (
+        <Plain key={one.nr} one={one} />
+      ))}
+    </div>
+  );
 }
 
 export { Toaster, type ToasterProps, toast };
