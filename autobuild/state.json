@@ -4,7 +4,14 @@
   "started_at": "2026-12-29T22:06:38Z",
   "runner": "01Mqro94x5LaWcbWrp9BeANg",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPSS07",
+    "phase": "build",
+    "attempt": 1,
+    "base": "730c7e6243cfcf053b3ad709246564ab6a6427ed",
+    "issued": false,
+    "issued_at": "2026-12-30T01:27:07Z"
+  },
   "steps": {
     "TIMPSS01": {
       "status": "done",
@@ -48,7 +55,7 @@
     },
     "TIMPSS07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPSS04": {
       "status": "todo",
@@ -124,7 +131,7 @@
     "TIMPSS11",
     "TIMPSS13"
   ],
-  "watchdog": "trig_01Qs526rWaqzk2uXKLfu5HGG",
+  "watchdog": null,
   "runner_started_at": "2026-12-29T22:06:47Z",
-  "taken_over_at": "2026-12-30T00:53:49Z"
+  "taken_over_at": "2026-12-30T01:27:14Z"
 }
