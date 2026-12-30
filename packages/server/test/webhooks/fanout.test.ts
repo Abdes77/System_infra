@@ -1,9 +1,10 @@
 // The job `webhooks.fanout` (design part 9, 2.17, section 5): one outbox event becomes one delivery
 // row per endpoint that wants it, `queued` with its job or `held` while the endpoint is paused,
 // however often the job runs; none for a rolled-back save, for a workspace without the key or one
-// that may only read. An endpoint activated while the job runs gets a `queued` row. A save with
-// the key on and a matching endpoint sends as many statements as one with the key off, counted at
-// the database sockets, and the test prints `webhooks extraStatements=<n>`.
+// that may only read. An endpoint activated while the job runs gets a `queued` row. A record
+// an import wrote gives none, unless its project chose `webhooks`; a person's save always does. A
+// save with the key on and a matching endpoint sends as many statements as one with the key off,
+// counted at the database sockets, and the test prints `webhooks extraStatements=<n>`.
 import {
   type Change,
   commitChange,
@@ -28,6 +29,7 @@ import {
 } from '../../src/webhooks/events.ts';
 import { principalOf } from '../../src/workflows/principal.ts';
 import { grantFeatures, inChange } from '../inbox/support.ts';
+import { addLoad, importDeal, ledger, type MarkWorkspace } from '../intake/mark-support.ts';
 import {
   COMPANY,
   crmWorkspace,
@@ -38,9 +40,16 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { countStatements } from '../support/statements.ts';
-import { addEndpoint, clearEndpoints, clearQueueOf, deliveriesOf } from './support.ts';
+import {
+  addEndpoint,
+  asTableOwner,
+  clearEndpoints,
+  clearQueueOf,
+  deliveriesOf,
+} from './support.ts';
 
 const PLAIN = 'webhooktest.plain';
+const ABOUT = 'webhooktest.about';
 const GATED = 'webhooktest.gated';
 
 let on: Workspace;
@@ -77,6 +86,7 @@ afterEach(async () => {
 afterAll(async () => {
   fanoutJobHooks.runtime = null;
   removeWebhookEventForTests(PLAIN);
+  removeWebhookEventForTests(ABOUT);
   removeWebhookEventForTests(GATED);
   await closeJobsHarness();
   await clearQueueOf([on.tenantId, off.tenantId]);
@@ -337,6 +347,134 @@ describe('webhooks.fanout', () => {
     const queued = (await deliveriesOf(on.db)).filter((d) => d.status === 'queued');
     expect(queued.length).toBeGreaterThan(5);
     expect(queued.filter((d) => d.nextAt === null || d.outboxId === null)).toEqual([]);
+  });
+});
+
+describe('what an import wrote', () => {
+  let ws: MarkWorkspace;
+  /** Its project chose `webhooks`. */
+  let asked: MarkWorkspace['quiet'];
+  beforeAll(async () => {
+    ws = {
+      ...on,
+      store: deals,
+      quiet: await addLoad(on, []),
+      loud: await addLoad(on, ['workflows']),
+    };
+    asked = await addLoad(on, ['webhooks']);
+  });
+  /** The deliveries of a record, as `<topic> <status>`. */
+  const sent = async (recordId: string) =>
+    (await deliveriesOf(on.db, recordId)).map((d) => `${d.topic} ${d.status}`).sort();
+  const EVERY = ['record.created', 'record.updated', 'record.deleted'];
+  /** Writes with the id of a ledger row of `load`; `undo`: with that of its undo. */
+  const claim = async (load: MarkWorkspace['quiet'], recordId: string, undo = false) => {
+    const commandId = newId();
+    await ledger(ws, [
+      {
+        run_id: load.runId,
+        record_id: recordId,
+        ...(undo
+          ? {
+              command_id: newId(),
+              state: 'written',
+              written_version: 1,
+              undo_command_id: commandId,
+            }
+          : { command_id: commandId }),
+      },
+    ]);
+    return commandId;
+  };
+
+  it('queues and holds nothing by default, everything with `webhooks`, and an ordinary save always', async () => {
+    await addEndpoint(on.db, { events: EVERY });
+    await addEndpoint(on.db, { events: EVERY, status: 'paused' });
+    const both = (topic: string) => [`${topic} held`, `${topic} queued`];
+    const quiet = await importDeal(ws, ws.quiet);
+    const others = await importDeal(ws, ws.loud);
+    const loud = await importDeal(ws, asked);
+    const byHand = await deal();
+    const withId = await deals.create(DEAL, {
+      commandId: newId(),
+      values: { [NAME]: 'Hooked', [STAGE]: 'lead' },
+    });
+    await runJobs();
+    expect(await sent(quiet)).toEqual([]);
+    expect(await sent(others), 'an import that sets off workflows alone').toEqual([]);
+    for (const id of [loud, byHand.id, withId.id]) {
+      expect(await sent(id)).toEqual(both('record.created'));
+    }
+    // Nothing was written for the quiet ones: no change of the job names their events.
+    const event = await eventOf(on.db, 'record.created', quiet);
+    const commits = await on.db.read((tx) =>
+      tx.query(
+        `select 1 from tenant.outbox where tenant_id = $1::uuid
+           and topic = 'webhook.queue' and payload->>'eventId' = $2`,
+        [tx.tenantId, event.id],
+      ),
+    );
+    expect(commits).toEqual([]);
+  });
+
+  it("queues a person's later change of an imported record, not the import's nor its undo", async () => {
+    await addEndpoint(on.db, { events: EVERY });
+    const change = (id: string, expectedVersion: number, commandId?: string) =>
+      deals.update(DEAL, id, {
+        expectedVersion,
+        values: { [NAME]: `Version ${expectedVersion + 1}` },
+        ...(commandId ? { commandId } : {}),
+      });
+    const touched = await importDeal(ws, ws.quiet);
+    await change(touched, 1);
+    await change(touched, 2, newId());
+    const left = await importDeal(ws, ws.quiet);
+    await change(left, 1, await claim(ws.quiet, left));
+    await change(left, 2, await claim(ws.quiet, left, true));
+    await deals.remove(DEAL, left, {
+      expectedVersion: 3,
+      commandId: await claim(ws.quiet, left, true),
+    });
+    await runJobs();
+    expect(await sent(touched)).toEqual(['record.updated queued', 'record.updated queued']);
+    expect(await sent(left)).toEqual([]);
+  });
+
+  it('TIMPS1-F3: queues a change made with the id of a row the import wrote long ago', async () => {
+    await addEndpoint(on.db, { events: EVERY });
+    const id = newId();
+    const commandId = await claim(ws.quiet, id);
+    await deals.create(DEAL, { id, commandId, values: { [NAME]: 'Hooked', [STAGE]: 'lead' } });
+    // The row stays without its version; the command log forgets the id, as after 14 days.
+    await asTableOwner(on.db, (c) =>
+      c.query(
+        'delete from tenant.command_log where tenant_id = $1::uuid and command_id = $2::uuid',
+        [on.tenantId, commandId],
+      ),
+    );
+    await deals.update(DEAL, id, { expectedVersion: 1, commandId, values: { [NAME]: 'Mine' } });
+    await runJobs();
+    expect(await sent(id)).toEqual(['record.updated queued']);
+  });
+
+  it("a module's own event about an imported record goes out: it is no write of the import", async () => {
+    defineWebhookEvent({
+      topic: ABOUT,
+      feature: 'core',
+      labelKey: 'event.record.created',
+      subject: (payload) => {
+        const { typeId, id } = payload as { typeId: string; id: string };
+        return { typeId, recordId: id };
+      },
+      payload: async () => ({}),
+    });
+    await addEndpoint(on.db, { events: ['record.created', ABOUT] });
+    const id = await importDeal(ws, ws.quiet);
+    await inChange(on.db, (tx) =>
+      writeEvent(tx, { topic: ABOUT, payload: { typeId: DEAL, id, version: 1 } }),
+    );
+    await runJobs();
+    expect(await sent(id)).toEqual([`${ABOUT} queued`]);
   });
 });
 
