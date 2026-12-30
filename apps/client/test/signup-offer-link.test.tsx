@@ -155,7 +155,8 @@ const sent = (path: string) => fake.sent.filter((s) => s.path === path).map((s) 
 
 async function toCodeStep(host: HTMLElement) {
   await type(host, 'workspace-name', 'Acme Ltd');
-  await click(host, words.continueToPayment);
+  // With an offer in the form it is not yet known whether anything is paid.
+  await click(host, host.querySelector('#offer') ? words.verify : words.continueToPayment);
 }
 
 describe('signup through the app', () => {

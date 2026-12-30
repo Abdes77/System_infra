@@ -632,7 +632,8 @@ export function SignupPage({
           </Button>
         ) : null}
         <Button type="submit" ref={submit} className="max-md:h-11" disabled={busy || off}>
-          {t('billing:signup.continueToPayment')}
+          {/* With an offer the server says next whether anything is paid. */}
+          {t(offer.trim() === '' ? 'billing:signup.continueToPayment' : 'billing:signup.verify')}
         </Button>
         <LanguageSwitch appEnv={showSwitch} />
       </form>

@@ -438,8 +438,8 @@ describe('the sign-in on the signup pages', () => {
 
 describe('"Signed in as"', () => {
   /** The text of the page up to its payment button. */
-  const beforePaying = (host: HTMLElement) => {
-    const pay = buttonOf(host, words.continueToPayment);
+  const beforePaying = (host: HTMLElement, name = words.continueToPayment) => {
+    const pay = buttonOf(host, name);
     if (!pay) throw new Error(`no payment button in: ${host.textContent}`);
     const range = document.createRange();
     range.setStart(host, 0);
@@ -605,9 +605,10 @@ describe('"Signed in as"', () => {
       verify: false,
     };
     const { host } = await openApp('/signup?offer=spring', words.workspaceName);
-    expect(beforePaying(host)).toContain(signedInAs('u-a'));
+    // The form holds an offer, so its button does not speak of a payment.
+    expect(beforePaying(host, words.verify)).toContain(signedInAs('u-a'));
     await type(host, 'workspace-name', 'Acme Ltd');
-    await click(host, words.continueToPayment);
+    await click(host, words.verify);
     expect(host.textContent).toContain(words.termsCard);
     expect(beforePaying(host)).toContain(signedInAs('u-a'));
     expect(signOuts(host)).toHaveLength(1);

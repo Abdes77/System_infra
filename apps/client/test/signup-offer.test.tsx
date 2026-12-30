@@ -147,6 +147,9 @@ async function reopen(asked: Asked = {}, cancelled = false) {
 }
 
 const text = () => host.textContent ?? '';
+/** The words of the button that leads on: with an offer in the form it is not yet known who pays. */
+const goOn = () =>
+  tx(host.querySelector<HTMLInputElement>('#offer')?.value.trim() ? 'verify' : 'continueToPayment');
 const input = (id: string) => {
   const found = host.querySelector<HTMLInputElement>(`#${id}`);
   if (!found) throw new Error(`no field ${id}`);
@@ -194,7 +197,7 @@ const signIn = async (id: string) => {
 /** Fills the workspace step and sends it. */
 async function send() {
   await type('workspace-name', 'Acme Ltd');
-  await click(tx('continueToPayment'));
+  await click(goOn());
 }
 
 /** Tab to `el`, then Enter on it or in it, as a browser does. */
@@ -248,6 +251,14 @@ describe('what the address asks for', () => {
   });
 });
 
+it('the button of the form speaks of a payment only without an offer', async () => {
+  await open({ offer: 'spring', plan: 'team' });
+  expect(button('Continue').type).toBe('submit');
+  expect(text()).not.toContain('Continue to payment');
+  await type('offer', ' ');
+  expect(button('Continue to payment').type).toBe('submit');
+});
+
 describe('the four ways after the workspace step', () => {
   it('without an offer goes to payment with no click more, and shows no offer field', async () => {
     stub.start.mockResolvedValue(paid);
@@ -279,7 +290,7 @@ describe('the four ways after the workspace step', () => {
     expect(text()).toContain('nothing is charged before the trial ends');
     expect(text()).not.toContain('read-only');
     expect(assign).not.toHaveBeenCalled();
-    await click(tx('continueToPayment'));
+    await click(goOn());
     expect(assign).toHaveBeenCalledWith(PAY);
   });
 
@@ -330,7 +341,7 @@ describe('the four ways after the workspace step', () => {
     stub.start.mockResolvedValue(withCode);
     await open({ offer: 'spring' });
     await type('workspace-name', 'Acme Ltd');
-    await click(tx('continueToPayment'));
+    await click(goOn());
     expect(text()).toContain(tx('termsDays', { count: 14 }));
   });
 });
@@ -349,7 +360,7 @@ describe('an address of the API that the browser may not be sent to', () => {
     await send();
     expect(assign).not.toHaveBeenCalled();
     expect(alerts()).toEqual([tx('generic')]);
-    await click(tx('continueToPayment'));
+    await click(goOn());
     expect(assign.mock.calls).toEqual([[PAY]]);
   });
 
@@ -357,14 +368,14 @@ describe('an address of the API that the browser may not be sent to', () => {
     stub.start.mockResolvedValueOnce({ ...withCard, checkoutUrl: bad }).mockResolvedValue(withCard);
     await open({ offer: 'spring' });
     await send();
-    await click(tx('continueToPayment'));
+    await click(goOn());
     expect(assign).not.toHaveBeenCalled();
     expect(alerts()).toEqual([tx('generic')]);
     expect(input('workspace-name').value).toBe('Acme Ltd');
-    expect(document.activeElement).toBe(button(tx('continueToPayment')));
-    await click(tx('continueToPayment'));
+    expect(document.activeElement).toBe(button(goOn()));
+    await click(goOn());
     expect(alerts()).toEqual([]);
-    await click(tx('continueToPayment'));
+    await click(goOn());
     expect(assign.mock.calls).toEqual([[PAY]]);
   });
 
@@ -667,7 +678,7 @@ describe('refusals of start', () => {
     await send();
     expect(alerts()).toEqual([tx('planRefused')]);
     await click(tx('useStandardPlan'));
-    await click(tx('continueToPayment'));
+    await click(goOn());
     expect(stub.start.mock.calls[1]?.[0]).not.toHaveProperty('planKey');
     expect(assign).toHaveBeenCalledWith(PAY);
   });
@@ -687,7 +698,7 @@ describe('refusals of start', () => {
       expect(document.activeElement).toBe(input('seats'));
       expect(accessProblems(host)).toEqual([]);
       await type('seats', bound);
-      await click(tx('continueToPayment'));
+      await click(goOn());
       expect(stub.start.mock.calls[1]?.[0]).toMatchObject({ planKey: 'pro', seats: Number(bound) });
       expect(assign).toHaveBeenCalledWith(PAY);
     },
@@ -710,12 +721,12 @@ describe('refusals of start', () => {
     expect(alerts()).toEqual([tx('planRefusedOffer')]);
     expect(accessProblems(host)).toEqual([]);
     await type('offer', 'spring');
-    await click(tx('continueToPayment'));
+    await click(goOn());
     expect(stub.start.mock.calls[1]?.[0]).toMatchObject({ planKey: 'own', offer: 'spring' });
     await byKeyboard(button(tx('useStandardPlan')));
     expect(alerts()).toEqual([]);
-    expect(document.activeElement).toBe(button(tx('continueToPayment')));
-    await click(tx('continueToPayment'));
+    expect(document.activeElement).toBe(button(goOn()));
+    await click(goOn());
     expect(stub.start.mock.calls[2]?.[0]).not.toHaveProperty('planKey');
     expect(text()).toContain(tx('termsCard'));
   });
@@ -728,10 +739,10 @@ describe('refusals of start', () => {
     await open({ plan: 'gone' });
     await send();
     await click(tx('useStandardPlan'));
-    await click(tx('continueToPayment'));
+    await click(goOn());
     expect(alerts()).toEqual([tx('standardUnavailable')]);
     expect(text()).not.toContain(tx('useStandardPlan'));
-    await click(tx('continueToPayment'));
+    await click(goOn());
     expect(assign).toHaveBeenCalledWith(PAY);
   });
 
@@ -744,7 +755,7 @@ describe('refusals of start', () => {
     );
     await open();
     await type('workspace-name', 'Acme Ltd');
-    await byKeyboard(button(tx('continueToPayment')));
+    await byKeyboard(button(goOn()));
     // A browser takes the focus from a button that becomes disabled; the test DOM does not, and
     // its `blur` does nothing on a disabled button.
     const waiting = document.activeElement as HTMLButtonElement;
@@ -758,7 +769,7 @@ describe('refusals of start', () => {
     refuse(new Error('down'));
     await settle();
     expect(alerts()).toEqual([tx('generic')]);
-    expect(document.activeElement).toBe(button(tx('continueToPayment')));
+    expect(document.activeElement).toBe(button(goOn()));
   });
 
   it('a plan that cannot be paid for is said', async () => {
@@ -925,7 +936,7 @@ describe('the values of the link', () => {
     await type('workspace-name', 'Acme Ltd');
     let answer: (value: unknown) => void = () => {};
     session.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-    await click(tx('continueToPayment'));
+    await click(goOn());
     session.mockResolvedValue(signedInAs('u-b'));
     await comeBack();
     await act(async () => answer(signedInAs('u-b')));
@@ -962,7 +973,7 @@ describe('the values of the link', () => {
     await send();
     expect(stub.start).not.toHaveBeenCalled();
     expect(alerts()).toEqual([tx('generic')]);
-    await click(tx('continueToPayment'));
+    await click(goOn());
     expect(stub.start.mock.calls[0]?.[0]).toMatchObject({ offer: 'spring', planKey: 'pro' });
   });
 
@@ -1017,7 +1028,7 @@ describe('the values of the link', () => {
     expect(alerts()).toEqual([]);
     expect(input('workspace-name').value).toBe('Acme Ltd');
     expect(input('offer').value).toBe('spring');
-    await click(tx('continueToPayment'));
+    await click(goOn());
     expect(stub.start.mock.calls).toEqual([
       [
         {
@@ -1066,7 +1077,7 @@ describe('the values of the link', () => {
     // Both questions are asked while A is signed in, and answered after B is.
     const late: ((value: unknown) => void)[] = [];
     session.mockImplementationOnce(() => new Promise((resolve) => late.push(resolve)));
-    await click(tx('continueToPayment'));
+    await click(goOn());
     session.mockImplementationOnce(() => new Promise((resolve) => late.push(resolve)));
     await comeBack();
     session.mockResolvedValue(signedInAs('u-b'));
@@ -1080,7 +1091,7 @@ describe('the values of the link', () => {
     expect(stub.start).not.toHaveBeenCalled();
     expect(input('workspace-name').value).toBe('Bee Ltd');
     stub.start.mockResolvedValue(paid);
-    await click(tx('continueToPayment'));
+    await click(goOn());
     expect(stub.start.mock.calls[0]?.[0]).toMatchObject({ workspaceName: 'Bee Ltd' });
   });
 
@@ -1255,7 +1266,7 @@ describe('/signup/done', () => {
     await render(<SignupDonePage signupId="s1" />);
     expect(alerts()).toEqual([tx('trialRefused')]);
     expect(text()).not.toContain(tx('waitingForPayment'));
-    await click(tx('continueToPayment'));
+    await click(goOn());
     expect(assign).toHaveBeenCalledWith(PAY);
     // It stops asking: every further call would make another payment page.
     await act(async () => new Promise((r) => setTimeout(r, 700)));
@@ -1422,7 +1433,7 @@ describe('/signup/done', () => {
     await lookAgain();
     stub.status.mockRejectedValueOnce(new Error('offline'));
     await lookAgain();
-    expect(button(tx('continueToPayment')).disabled).toBe(false);
+    expect(button(goOn()).disabled).toBe(false);
     // Paid in another tab.
     stub.status.mockResolvedValueOnce({ ...waitingFor, payment: 'processing' });
     stub.status.mockResolvedValue(trialRefused);
@@ -1431,7 +1442,7 @@ describe('/signup/done', () => {
     expect(host.querySelector('button')).toBeNull();
     await act(async () => new Promise((r) => setTimeout(r, 700)));
     await settle();
-    expect(button(tx('continueToPayment')).disabled).toBe(false);
+    expect(button(goOn()).disabled).toBe(false);
     stub.status.mockRejectedValue(notFound());
     await lookAgain();
     expect(alerts()).toEqual([tx('notYours')]);
@@ -1544,9 +1555,9 @@ describe('back from the payment page through the cache of the browser', () => {
     stub.start.mockResolvedValue(paid);
     await open();
     await send();
-    expect(button(tx('continueToPayment')).disabled).toBe(true);
+    expect(button(goOn()).disabled).toBe(true);
     await restore();
-    expect(button(tx('continueToPayment')).disabled).toBe(false);
+    expect(button(goOn()).disabled).toBe(false);
   });
 
   it('the code step can be used again after a new code led to payment', async () => {
@@ -1574,7 +1585,7 @@ describe('states of /signup', () => {
   it('empty: the first opening says what it is for and offers the main action', async () => {
     await open();
     expect(text()).toContain(tx('title'));
-    expect(button(tx('continueToPayment')).disabled).toBe(false);
+    expect(button(goOn()).disabled).toBe(false);
     expect(input('workspace-name').value).toBe('');
   });
 
@@ -1702,7 +1713,7 @@ describe('states of /signup', () => {
     await send();
     expect(alerts()).toEqual([tx('selfSignupOff')]);
     expect(input('workspace-name').matches('fieldset:disabled *')).toBe(true);
-    expect(button(tx('continueToPayment')).disabled).toBe(true);
+    expect(button(goOn()).disabled).toBe(true);
   });
 });
 
@@ -1711,13 +1722,13 @@ describe('keyboard and screen reader', () => {
     stub.start.mockResolvedValue(withCard);
     await open({ offer: 'spring' });
     await type('workspace-name', 'Acme Ltd');
-    await byKeyboard(button(tx('continueToPayment')));
+    await byKeyboard(button(goOn()));
     // The terms take the focus, so they are read.
     expect(document.activeElement?.textContent).toContain('14 days free.');
     await byKeyboard(button(tx('changeEntries')));
-    expect(document.activeElement).toBe(button(tx('continueToPayment')));
-    await byKeyboard(button(tx('continueToPayment')));
-    await byKeyboard(button(tx('continueToPayment')));
+    expect(document.activeElement).toBe(button(goOn()));
+    await byKeyboard(button(goOn()));
+    await byKeyboard(button(goOn()));
     expect(assign).toHaveBeenCalledWith(PAY);
   });
 
@@ -1726,11 +1737,11 @@ describe('keyboard and screen reader', () => {
     stub.verify.mockResolvedValue({ ok: true });
     await open({ offer: 'spring' });
     await type('workspace-name', 'Acme Ltd');
-    await byKeyboard(button(tx('continueToPayment')));
+    await byKeyboard(button(goOn()));
     expect(document.activeElement).toBe(input('trial-code'));
     await byKeyboard(button(tx('changeEntries')));
-    expect(document.activeElement).toBe(button(tx('continueToPayment')));
-    await byKeyboard(button(tx('continueToPayment')));
+    expect(document.activeElement).toBe(button(goOn()));
+    await byKeyboard(button(goOn()));
     await type('trial-code', '123456');
     await byKeyboard(input('trial-code'));
     expect(verified).toHaveBeenCalledWith('s1');

@@ -97,7 +97,7 @@ test('a new customer goes from an offer to a changed plan', async ({ page }) => 
 
     await part(page, 'signup, terms and code', async () => {
       const before = messagesTo(email).length;
-      await page.getByRole('button', { name: 'Continue to payment' }).click();
+      await page.getByRole('button', { name: 'Continue', exact: true }).click();
       await expectSeen(page.getByText('14 days free.'));
       await expectSeen(page.getByText('your workspace becomes read-only'));
       await scanEverywhere(page, 'signup, terms and code');
