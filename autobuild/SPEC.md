@@ -295,6 +295,7 @@ does not wait, and gets a row in `autobuild/FABLE_OWED.md`.
 | S08 | Pages, menu, records | opus high | opus high |
 | S09 | The page behind a public link | opus high | opus high |
 | S10 | Integrate the portal app: journeys, accessibility | opus high | opus high |
+| S10b | Room in the client's first load: what only documents or a press need is loaded then | sonnet medium | opus high |
 | S11 | `RecordPicker`: the reference field's search without a page around it | sonnet medium | opus high |
 | S12 | Settings, Portal: values and the list of people | opus high | opus high |
 | S13 | Settings, Portal: invite, change, actions; members page | sonnet medium | opus high |

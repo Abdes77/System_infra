@@ -12,7 +12,7 @@
 //   lines <step> '<start>' … the report of the step has a line that begins with each text and says something after it.
 //   client                   the first load of apps/client (dist/bundle-report.json, so run `pnpm bundle:report` first) is at
 //                            most OWN_KB over the merged tree without this track's screens, which TUI23S-base.json holds, and at
-//                            most 350 kB.
+//                            most 350 kB. `client -0.5` asks for less than that: 0.5 kB under the base.
 //   apart                    the track adds and changes no spec file outside e2e/portal/, so `pnpm test:e2e` and
 //                            `pnpm test:a11y` do not grow and nothing they prove was made easier.
 //   screens                  no file of a screen of this track imports staff or builder code, and the portal app imports no
@@ -151,7 +151,9 @@ function client() {
     if (r.status !== 0) stop(`${BASE} is of ${commit}, which does not hold main ${held.slice(0, 10)} or is not in this branch: the track session measures anew`);
   }
   const { shellKb } = JSON.parse(read(file));
-  const allowed = Math.min(LIMIT_KB, round(mainKb + OWN_KB));
+  const own = args[0] === undefined ? OWN_KB : Number(args[0]);
+  if (!(own <= OWN_KB)) stop(`client takes a number of kB of at most ${OWN_KB}`);
+  const allowed = Math.min(LIMIT_KB, round(mainKb + own));
   if (!(shellKb <= allowed)) {
     stop(`the client's first load is ${shellKb} kB, at most ${allowed} kB (main ${mainKb} kB)`);
   }

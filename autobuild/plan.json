@@ -1099,6 +1099,103 @@
       "skip_verify": true
     },
     {
+      "id": "TUI23S10b",
+      "title": "Room in the client's first load",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The track has 0.04 kB of its 0.2 kB left before its five client steps. One package, a move made twice before, so sonnet at medium.",
+      "depends_on": [
+        "TUI23S09"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/runtime/test tools/bundle/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/TUI23S-gate.mjs client -0.5",
+        "node autobuild/steps/TUI23S-gate.mjs lines TUI23S10b 'Client first load:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/portal",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TUI23S11",
       "title": "RecordPicker: the search of a reference field without a page around it",
       "milestone": "M2",
@@ -1107,7 +1204,8 @@
       "effort": "medium",
       "why": "One package, a part taken out of a control whose tests stand, so sonnet at medium.",
       "depends_on": [
-        "TUI23S08"
+        "TUI23S08",
+        "TUI23S10b"
       ],
       "covers": [
         "QU23.27"
@@ -1209,7 +1307,7 @@
       "effort": "high",
       "why": "The pattern for the other settings pages, across server and client, under the limit of the first load, so opus at high.",
       "depends_on": [
-        "TUI23S05"
+        "TUI23S10b"
       ],
       "covers": [
         "QU23.24",
