@@ -9359,10 +9359,10 @@ for all.
 | TUP5S08 | The check `personal-tables` | done |
 | TUP5S08a | Measuring | done |
 | TUP5S10 | The two switch screens | done |
-| TUP5M4 | Merge of `main`, reviewed (`autobuild/reports/TUP5M4.review.md`) | done |
-| TUP5S10a | The company's page in the new shell; merge of `main`, reviewed (`autobuild/reports/TUP5S10a.review.md`) | done |
-| TUP5S09 | Independent review and hardening; the merge of `main` 44bf6a0d12 (51eb6b3d66) read in its review (`autobuild/reports/TUP5S09.review.md`) | done |
-| TUP5M5, M6, M7 and two more merges | `main` merged five times; the first (ea1307453f) read in `autobuild/reports/TUP5S09.review.md`, the later four (bc32cd4bb5, a1f0b6325f, f227c0281a, 032170712a) in `autobuild/reports/TUP5S09b.review.md` | done |
+| TUP5M4 | Merge of `main`, reviewed (`autobuild/archive/TUP5/reports/TUP5M4.review.md`) | done |
+| TUP5S10a | The company's page in the new shell; merge of `main`, reviewed (`autobuild/archive/TUP5/reports/TUP5S10a.review.md`) | done |
+| TUP5S09 | Independent review and hardening; the merge of `main` 44bf6a0d12 (51eb6b3d66) read in its review (`autobuild/archive/TUP5/reports/TUP5S09.review.md`) | done |
+| TUP5M5, M6, M7 and two more merges | `main` merged five times; the first (ea1307453f) read in `autobuild/archive/TUP5/reports/TUP5S09.review.md`, the later four (bc32cd4bb5, a1f0b6325f, f227c0281a, 032170712a) in `autobuild/archive/TUP5/reports/TUP5S09b.review.md` | done |
 | TUP5S09c | The restore rehearsal knows the table the export leaves out | done |
 | TUP5S09a | Acceptance: full `pnpm verify` (exit 0 in 5889 s), browser suite, K1, K2, the track's KPIs | done |
 | TUP5S09b | These documents | done |
@@ -9385,12 +9385,12 @@ limit was raised.
 
 **Frozen clauses changed** (record lines in `docs/DECISIONS.md`): `docs/contracts/configuration.md` §5.14 (`config.resolved`
 may carry `personal`) and `docs/contracts/permissions.md` §5.9 (the layer widens no access; numbered 5.8 until `main` took
-that number), reviewed with TUP5S05 (`autobuild/reports/TUP5S05.review.md`). No frozen test changed.
+that number), reviewed with TUP5S05 (`autobuild/archive/TUP5/reports/TUP5S05.review.md`). No frozen test changed.
 
-**Independent review.** Done on Fable at high in TUP5S09 (`autobuild/reports/TUP5S09.md`); nothing is owed:
+**Independent review.** Done on Fable at high in TUP5S09 (`autobuild/archive/TUP5/reports/TUP5S09.md`); nothing is owed:
 `autobuild/FABLE_OWED.md` has no row of this track. It found eleven things, repaired six and left five open with their
 reason; none let one member read or change what another made. Its own repairs were reviewed on Opus
-(`autobuild/reports/TUP5S09.review.md`).
+(`autobuild/archive/TUP5/reports/TUP5S09.review.md`).
 
 **Screens.** Built (TUP5S10): `/settings/personal` and the staff's `/personal-switch`. Deferred
 (`autobuild/UI_DEFERRED.md`, row TUP5): choosing blocks of `keepVisible` by pointing at them (the builder) and the control
