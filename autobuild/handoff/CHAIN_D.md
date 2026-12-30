@@ -684,3 +684,4 @@ TADI and TADV: no step is free before TADS is in main (their own hand-overs). TA
 - 09:54 UTC. TIMPUR: S01C arrived by message (tree 29ecca4731fc on S01B), 171 tests green here, its independent review started (Opus high, line in FABLE_OWED.md).
 - 09:54 UTC. TIMPUR: S01B's whole verify exit 0 (162,179 tests, tree 089018411e84 on 5656e4d24a); S01C's started 09:53. Plan: both in one pull request behind TADY.
 - 10:02 UTC. TIMPUR S01B: the reliability check (Opus) says SOUND WITH SMALL POINTS: damaged files and thrown faults never give ordinary text; memory of finished drawings is freed too late, some tests missing. Cures go into ONE closing commit on S01C, with S01C's findings; GitHub's run on the pull request is its whole run.
+- 10:03 UTC. TPREP1: S03 closed (3 of 22), main 5656e4d24a merged, 33,872 affected tests green, S04 in work. Two reports for main: advance-notices beside ended-debt (billing), 22 titles of the count baseline (TUI08 makes it anew).
