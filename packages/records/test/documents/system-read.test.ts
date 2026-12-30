@@ -381,6 +381,7 @@ describe('where the system reads can be reached', () => {
       'systemReads',
       'takePostingNumber',
       'writeSystemColumns',
+      'writeSystemRows',
     ]);
     expect(root).toHaveProperty('createRecordStore');
     for (const name of [...Object.keys(system), 'systemReader']) {
@@ -417,7 +418,12 @@ describe('where the system reads can be reached', () => {
       'packages/records/src/store/computed.ts',
       'packages/records/src/system.ts',
     ]);
-    expect(holding(/\bsystemReader\b/).sort()).toEqual([
+    // `rollup/store-totals.ts` names the reader in its head, so here only code counts: a line that is
+    // no comment.
+    const takes = code
+      .filter((f) => /^(?!\s*(\/\/|\/?\*)).*\bsystemReader\b/m.test(f.text))
+      .map((f) => f.path);
+    expect(takes.sort()).toEqual([
       'packages/records/src/store/computed.ts',
       'packages/records/src/store/system-read.ts',
     ]);

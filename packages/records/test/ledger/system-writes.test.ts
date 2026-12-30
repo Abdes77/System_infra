@@ -3,9 +3,9 @@
 // the default of the column (records.md §6.9), and a posting written this way passes every guard of
 // the migrations 1510, 1515, 1802 and 1804 and leaves its balances. Each case has a tenant of its own.
 //
-// Today every column of a document or line table that takes no null is the system's (a formula may
-// not stand on one) or has no default. So `kind` of an entry, `not null default 'manual'`, is a
-// person's column in the registry of this file: what a later migration may bring.
+// Today no formula stands on such a column of a document: `kind` of an entry, `not null default
+// 'manual'`, is the system's. In the registry of this file it is a person's and names its default, as
+// each such column must (store/documents triggers.test.ts holds the registry to the catalog).
 import type { TestTenant } from '@erp/db';
 import { closeConnections, purgeTenant } from '@erp/db/testing';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -42,7 +42,7 @@ vi.mock('../../src/model/typed-tables/ledger.ts', async (original) => {
   return {
     LEDGER_TABLES: LEDGER_TABLES.map((t) =>
       t.table === 'rt_ledger_entry'
-        ? { ...t, columns: { ...t.columns, kind: { kind: 'text' } } }
+        ? { ...t, columns: { ...t.columns, kind: { kind: 'text', default: 'manual' } } }
         : t,
     ),
   };

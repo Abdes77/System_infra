@@ -37,6 +37,7 @@ import {
   newTenant,
   operationRow,
   plantAudit,
+  plantEntry,
   plantInvoice,
   platformCount,
   quietly,
@@ -946,6 +947,58 @@ describe('posted financial documents', () => {
       expect(await invoices(w.id)).toBe(0);
       expect(await documentsKept(w)).toEqual([planted.get(w.id)]);
     }
+  });
+
+  // The register of the document tables is what is asked: the journal of T18L is in it.
+  describe('a journal entry is one of them', () => {
+    const entries = async (id: string) =>
+      (await rowCounts('tenant', id, ['rt_ledger_entry'])).rt_ledger_entry;
+
+    it.each(['posted', 'reversed'] as const)(
+      'a %s one ends an automatic deletion',
+      async (state) => {
+        const w = await byItself();
+        await plantEntry(w.id, state);
+        await go(w);
+        await expectEnd(w, 'cancelled', 'posted_documents');
+        expect(await entries(w.id)).toBe(1);
+        expect((await hourly(w)).detail).toMatchObject({ created: 0, noticesSent: 0 });
+      },
+    );
+
+    it('a draft, and a posted one of another tenant, hold nothing off', async () => {
+      const [w, other] = [await byItself(), await byStaff()];
+      await plantEntry(w.id, 'draft');
+      await plantEntry(other.id, 'posted');
+      await go(w);
+      await expectEnd(w, 'done', null);
+      expect(await entries(w.id)).toBe(0);
+      expect(await entries(other.id)).toBe(1);
+    });
+
+    it('staff delete the tenant: the entries that are no draft stand in the ops store with their lines', async () => {
+      const w = await byStaff();
+      const planted = [await plantEntry(w.id, 'posted'), await plantEntry(w.id, 'reversed')];
+      await plantEntry(w.id, 'draft');
+      await go(w);
+      await expectEnd(w, 'done', null);
+      expect(await entries(w.id)).toBe(0);
+      expect(await documentsKept(w)).toEqual(planted.map((e) => e.entry).sort());
+      const files = (await registered(w.id)).filter((f) => f.kind === 'documents');
+      expect(files.every((f) => f.object_key.includes('-rt_ledger_entry-'))).toBe(true);
+      const kept = (await Promise.all(files.map((f) => retainedLines(f.object_key)))).flat();
+      for (const { entry, lines, number, bank } of planted) {
+        const line = kept.find((l) => (l.document as { id: string } | undefined)?.id === entry);
+        expect(line?.document).toMatchObject({ number, total: 125, total_currency: 'SEK' });
+        const children = line?.children as { rt_ledger_line: Record<string, unknown>[] };
+        expect(children.rt_ledger_line.map((l) => l.id)).toEqual(lines);
+        expect(children.rt_ledger_line[0]).toMatchObject({
+          account_id: bank,
+          debit: 125,
+          entry_number: number,
+        });
+      }
+    });
   });
 
   describe('`tenants.delete` asks staff about them', () => {

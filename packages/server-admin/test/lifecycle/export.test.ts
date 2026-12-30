@@ -29,6 +29,7 @@ import {
   inTenant,
   newTenant,
   operationRow,
+  plantEntry,
   plantInvoice,
   stubStores,
   unique,
@@ -258,6 +259,60 @@ describe('the export operation (T11FS07)', () => {
     for (const table of [...own, 'period_locks']) {
       expect(archive.manifest.leftOut.filter((x) => x.table === `tenant.${table}`)).toEqual([]);
     }
+  });
+
+  it('holds the books: accounts, a draft, a posted and a reversed entry with their lines, balances and settings', async () => {
+    const t = await newTenant('exl', 'active');
+    const states = ['draft', 'posted', 'reversed'] as const;
+    const planted = [];
+    for (const state of states) planted.push({ state, ...(await plantEntry(t.tenantId, state)) });
+    const [first] = planted;
+    await inTenant(t.tenantId, (query) =>
+      put({ query } as SqlRunner, 'ledger_settings', {
+        tenant_id: t.tenantId,
+        legal_entity_id: first?.entity ?? '',
+        accounts: { bank: first?.bank ?? '' },
+      }),
+    );
+    const op = await createOperation(t.tenantId, 'export', { notBefore: START });
+    expect((await runExport(op.id, { runner: runner(), start: START })).state).toBe('done');
+    const store = opsStore();
+    if (!store) throw new Error('no ops store');
+    const archive = readArchive(await exportedFile(op.id, store));
+    await checkTables(archive, t.tenantId, ENTRY_ROWS);
+    const rows = (table: string) =>
+      archive.names
+        .filter((n) => n.startsWith(`tenant/${table}/`))
+        .flatMap((n) => lines(archive.entries.get(n)));
+    const own = {
+      rt_ledger_account: 9,
+      rt_ledger_entry: 3,
+      rt_ledger_line: 6,
+      ledger_balances: 4,
+      ledger_settings: 1,
+    };
+    for (const [table, n] of Object.entries(own)) {
+      expect(rows(table), table).toHaveLength(n);
+      expect(rows(table).every((r) => r.tenant_id === t.tenantId)).toBe(true);
+      // Nothing of these tables is held back.
+      expect(archive.manifest.leftOut.filter((x) => x.table === `tenant.${table}`)).toEqual([]);
+    }
+    for (const { state, entry, lines: ofEntry, number, bank } of planted) {
+      expect(rows('rt_ledger_entry').find((r) => r.id === entry)).toMatchObject({
+        status: state,
+        number: state === 'draft' ? null : number,
+      });
+      expect(rows('rt_ledger_line').filter((r) => r.entry_id === entry)).toHaveLength(2);
+      expect(rows('rt_ledger_line').find((r) => r.id === ofEntry[0])).toMatchObject({
+        account_id: bank,
+      });
+      expect(rows('rt_ledger_account').some((r) => r.id === bank)).toBe(true);
+      const balance = rows('ledger_balances').find((r) => r.account_id === bank);
+      expect(balance?.lines).toBe(state === 'draft' ? undefined : 1);
+    }
+    expect(rows('ledger_settings')).toMatchObject([
+      { legal_entity_id: first?.entity, accounts: { bank: first?.bank } },
+    ]);
   });
 
   it('writes the same bytes when slices are cut off after an append and resumed', async () => {

@@ -1,15 +1,12 @@
 // The journal of part 18 (migration 1802, docs/design/part-18.md D4 to D7, 3.1), as the app roles
 // with plain SQL: an entry that balances is posted and its lines reach the monthly balances; one
 // that breaks a rule is refused with the code of that rule; an account in use keeps its place; a
-// tenant with posted entries is exported, restored and purged by the engines there are. The full
-// attack list on the same tables is guards.test.ts (T18LS03).
-import { PassThrough } from 'node:stream';
-import { gunzipSync } from 'node:zlib';
+// tenant with posted entries is restored and purged by the engines there are; its export is in
+// packages/server-admin/test/lifecycle/export.test.ts. The full attack list on the same tables is
+// guards.test.ts (T18LS03).
 import { describe, expect, it } from 'vitest';
-import { exportTenant } from '../../../server-admin/src/procedures/export.ts';
 import type { DbRole, JsonObject, SqlRunner } from '../../src/contract.ts';
 import { newId } from '../../src/id.ts';
-import { getTenantDb } from '../../src/index.ts';
 import { RESTORE_SWAP_SQL, restoreStagePut } from '../../src/restore.ts';
 import {
   createTestTenant,
@@ -735,7 +732,7 @@ for (const db of tenantDatabases()) {
     );
   });
 
-  it(`a tenant with posted entries is exported, restored and purged (${db.id})`, async () => {
+  it(`a tenant with posted entries is restored and purged (${db.id})`, async () => {
     const { tenantId: tenant } = await createTestTenant({ database: db.id });
     const other = newTenantId();
     const TABLES = [
@@ -777,25 +774,6 @@ for (const db of tenantDatabases()) {
       expect(before[LINES]).toHaveLength(6);
       expect(before.ledger_balances).toHaveLength(4);
 
-      // The archive of `tenants.export`.
-      const sink = new PassThrough();
-      const chunks: Buffer[] = [];
-      sink.on('data', (chunk: Buffer) => chunks.push(chunk));
-      const ended = new Promise((resolve) => sink.on('end', resolve));
-      await exportTenant(tenant, sink, getTenantDb(tenant, 'admin'));
-      await ended;
-      const archive = entriesOf(gunzipSync(Buffer.concat(chunks)));
-      for (const table of TABLES) {
-        const rows = archive.get(`tenant/${table}.jsonl`)?.trimEnd().split('\n') ?? [];
-        expect(rows, table).toHaveLength(before[table]?.length ?? 0);
-        expect(rows.every((r) => JSON.parse(r).tenant_id === tenant)).toBe(true);
-      }
-      const statuses = archive
-        .get(`tenant/${ENTRIES}.jsonl`)
-        ?.match(/"status":"\w+"/g)
-        ?.sort();
-      expect(statuses).toEqual(['draft', 'posted', 'reversed'].map((s) => `"status":"${s}"`));
-
       // The stage and the swap of a tenant restore, over rows written since.
       const run = newId();
       for (const table of TABLES) {
@@ -831,17 +809,4 @@ for (const db of tenantDatabases()) {
       await purgeTenant(other);
     }
   });
-}
-
-/** The entries of a tar archive: name to text. */
-function entriesOf(tar: Buffer): Map<string, string> {
-  const out = new Map<string, string>();
-  for (let at = 0; at + 512 <= tar.length && tar[at] !== 0; ) {
-    const text = (from: number, to: number) =>
-      tar.toString('utf8', at + from, at + to).replace(/\0.*$/s, '');
-    const size = Number.parseInt(text(124, 136), 8);
-    out.set(text(0, 100), tar.toString('utf8', at + 512, at + 512 + size));
-    at += 512 + Math.ceil(size / 512) * 512;
-  }
-  return out;
 }

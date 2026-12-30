@@ -13,7 +13,14 @@ import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapt
 import { findOrCreateUser } from '@erp/server/auth';
 import { seedTenant } from '@erp/server/testing';
 import { expect, vi } from 'vitest';
-import { closedInvoice, draftInvoice, newEntity } from '../../../db/test/documents/support.ts';
+import {
+  closedInvoice,
+  documentWrite,
+  draftInvoice,
+  must,
+  newEntity,
+} from '../../../db/test/documents/support.ts';
+import { ENTRIES, mustPost, openBooks, sale } from '../../../db/test/ledger/support.ts';
 import type { LifecycleRunner, OperationState } from '../../src/lifecycle/operations.ts';
 import { opsStore } from '../../src/lifecycle/ops-store.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
@@ -196,6 +203,31 @@ export async function plantInvoice(
     return state === 'draft'
       ? { entity, invoice: await draftInvoice(c, tenantId, entity) }
       : { entity, ...(await closedInvoice(c, tenantId, entity, state)) };
+  });
+}
+
+/**
+ * A journal entry of a new company in `state`, with its two lines, written as the system writes
+ * them; the account of the first line is `bank`.
+ */
+export async function plantEntry(
+  tenantId: string,
+  state: 'draft' | 'posted' | 'reversed',
+): Promise<{ entity: string; bank: string; entry: string; lines: string[]; number: string }> {
+  return inTenant(tenantId, async (query) => {
+    const c = { query } as SqlRunner;
+    const books = await openBooks(c, tenantId);
+    const draft = await sale(c, books, 125);
+    if (state !== 'draft') await mustPost(c, draft);
+    if (state === 'reversed') {
+      await documentWrite(c, true);
+      await must(c, `update tenant.${ENTRIES} set status = 'reversed' where id = $1::uuid`, [
+        draft.id,
+      ]);
+      await documentWrite(c, false);
+    }
+    const { id: entry, lines, number } = draft;
+    return { entity: books.entity, bank: books.bank, entry, lines, number };
   });
 }
 

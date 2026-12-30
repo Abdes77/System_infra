@@ -13,6 +13,7 @@ import type { JsonObject } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { applyDeleteRules, type SchemaView } from '@erp/records';
+import { typedTable } from '@erp/records/model';
 import { recordTablesOf } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fixture, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
@@ -315,17 +316,28 @@ async function seed(): Promise<void> {
 async function readRecords(): Promise<void> {
   const { tenantId } = w.a.ids;
   schema = await publishedSchema(tenantId);
-  // Every type of the world and of the CRM template keeps its records in the one record table.
-  expect(schema.types.filter((t) => t.storage !== 'json').map((t) => t.key)).toEqual([]);
+  // The one record table, and each table of a type that has one of its own (the ledger's).
   const { records: table } = await recordTablesOf(w.a.db);
+  const typed = schema.types
+    .filter((t) => t.storage !== 'json')
+    .map((t) => typedTable(t.table ?? ''));
+  const own = typed.map((t) => {
+    if (!t) throw new Error('a type is on a table the registry does not know');
+    return `select id::text, type_id::text, to_jsonb(r) from tenant."${t.table}" r`;
+  });
   const rows = await asTableOwner(
     tenantId,
-    `select id::text as id, type_id::text as type_id, data from ${table}`,
+    [`select id::text as id, type_id::text as type_id, data from ${table}`, ...own].join(
+      ' union all ',
+    ),
   );
   for (const r of rows) {
     const texts = [...strings(r.data)].filter((s) => s.includes(w.a.sentinel));
     records.set(r.id as string, { typeId: r.type_id as string, texts });
   }
+  // The chart that applying a country pack installed: records on a table of their own are here.
+  const account = schema.types.find((t) => t.key === 'ledger_account')?.id;
+  expect([...records.values()].some((r) => r.typeId === account)).toBe(true);
 }
 
 /** Every text of a value, the keys of its objects included. */

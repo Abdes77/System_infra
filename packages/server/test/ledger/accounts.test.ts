@@ -421,7 +421,7 @@ describe('applying a pack', () => {
     const before = await trace(f);
     usePackAppliersForTests([...packAppliers(), { part: 'later', apply: async () => {} }]);
     const { parts } = await applyPack(f.ctx, { legalEntityId });
-    expect(Object.keys(parts).sort()).toEqual(['chart', 'later']);
+    expect(Object.keys(parts).sort()).toEqual(['chart', 'later', 'tax']);
     const after = await trace(f);
     for (const key of ['accounts', 'settings', 'history']) {
       expect(after?.[key], key).toEqual(before?.[key]);

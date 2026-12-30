@@ -118,3 +118,10 @@ Written by the orchestrator from each closed step's report and review; read by T
 - For T18LS25, before it starts (coordinator): in `main` the last entries of `docs/acceptance/suites.json` for `kpi:k2` (limit 100 s) and `test:e2e` (2,400 s) ended on time. The gate asks both to pass within their limits and has an answer for time
   only for `kpi:k1`. Nothing was loosened here; a decision like that for K1 is the coordinator's.
 - K6: the shell of `main` (about 344 kB) is above our start (320 kB) plus 1.0 kB, so T18LS25 will need its ceiling line; navigation in `main` read 95 ms against our bound of 98.2 ms.
+
+## Merge of main at 4117a9995 (29 December 2026; reviewed in `T18LmergeMain.review.md`)
+- The merge review's finding 1 (the chart of accounts is not kept at a deletion) is step T18LS08c.
+- For T18LS18: the CRM template has more than 200 objects now, and two upgrade tests send it in parts. Prove that the way a real tenant takes the upgrade does so too and does not meet the limit.
+- Seen once in five runs, not ours: `packages/server/test/trials/lock-order.test.ts` (422 `no_trial`), a race in the test by reading; its files are main's to the byte. For the closing report.
+- `node tools/test/count.mjs --compare` names six retitled cases as missing; the review lists them.
+- The question on files attached to an entry is T18L-1 in `docs/OPEN_QUESTIONS.md`; the closing report names what TUI15 has to build.

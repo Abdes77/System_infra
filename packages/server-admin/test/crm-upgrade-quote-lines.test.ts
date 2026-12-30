@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import {
   type ConfigDoc,
   type ConfigObject,
+  DRAFT_OPS_MAX,
   effectiveConfig,
   parseConfigDoc,
   rolesOf,
@@ -92,6 +93,22 @@ async function ok<T>(res: Promise<{ status: number; data: unknown }>, label: str
   expect(r.status, `${label} ${JSON.stringify(r.data)}`).toBe(200);
   return r.data as T;
 }
+let draftRev = 0;
+/** Publishes the next template version: one call takes at most `DRAFT_OPS_MAX` operations. */
+async function publishTemplate(from: ConfigDoc, to: ConfigDoc, version: number): Promise<void> {
+  const ops = opsBetween(from, to);
+  for (let i = 0; i < ops.length; i += DRAFT_OPS_MAX) {
+    const part = ops.slice(i, i + DRAFT_OPS_MAX);
+    await ok(
+      call('templates.draftApply', { templateId, draftRev, ops: part }),
+      `draftApply v${version}`,
+    );
+    draftRev += 1;
+  }
+  expect(await ok(call('templates.publish', { templateId }), `publish v${version}`)).toMatchObject({
+    version,
+  });
+}
 const call = (name: string, input: unknown) => app.call(name, input, owner.cookie);
 const upgradeInput = () => ({ tenantIds: [plain, changed], target: { templateId, version: 2 } });
 /** The policy a member with the role `sales` alone gets for a quote line, from what is published. */
@@ -122,13 +139,7 @@ beforeAll(async () => {
   );
   templateId = made.id;
   const empty = { schemaVersion: after.schemaVersion, objects: [] };
-  await ok(
-    call('templates.draftApply', { templateId, draftRev: 0, ops: opsBetween(empty, before) }),
-    'draftApply v1',
-  );
-  expect(await ok(call('templates.publish', { templateId }), 'publish v1')).toMatchObject({
-    version: 1,
-  });
+  await publishTemplate(empty, before, 1);
   plain = await provision();
   changed = await provision();
   // The second tenant publishes its own `sales` role: another name, the rules as they were.
@@ -139,13 +150,7 @@ beforeAll(async () => {
     ops: [{ op: 'update', id: SALES, body: { ...body, name: { en: 'Field sales' } } }] as never,
   });
   await publish(db, tenantUser, { baseVersion: 1, expectedRev: draft.rev });
-  await ok(
-    call('templates.draftApply', { templateId, draftRev: 1, ops: opsBetween(before, after) }),
-    'draftApply v2',
-  );
-  expect(await ok(call('templates.publish', { templateId }), 'publish v2')).toMatchObject({
-    version: 2,
-  });
+  await publishTemplate(before, after, 2);
 }, 90_000);
 
 afterAll(async () => {

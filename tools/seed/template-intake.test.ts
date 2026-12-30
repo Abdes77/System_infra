@@ -144,7 +144,11 @@ describe('the loader', () => {
         .filter((o) => !fieldOf(type.key, o.key))
         .map((o) => `${type.key}.${o.key}: ${o.body.type}`),
     );
-    expect(leftOut).toEqual([]);
+    // A plan has no type for a company (docs/DECISIONS.md, TIMPS1S07), so these two of the ledger are no targets.
+    expect(leftOut).toEqual([
+      'ledger_entry.legal_entity: legalEntity',
+      'ledger_line.legal_entity: legalEntity',
+    ]);
   });
 
   it('loader: the bindings arrive in the concepts of the fields, and only there', () => {
