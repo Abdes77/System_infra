@@ -6,7 +6,7 @@ One test goes the way a person goes, only through the API and the real jobs: fil
 
 ## Read
 
-- autobuild/steps/_common.md; autobuild/SPEC.md, the lines Q40.143, KIMP7, KIMP17; reports/TIMPSS05.md, TIMPSS08.md, TIMPSS08.review.md ("Open", "S10b"), TIMPSS09b.md
+- autobuild/steps/_common.md; autobuild/SPEC.md, the lines Q40.143, KIMP7, KIMP17; reports/TIMPSS05.md, TIMPSS08.md, TIMPSS08.review.md ("Open", "S10b"), TIMPSS09b.md, TIMPSS09b.review.md
 - packages/server/test/intake/{whole-path.test.ts,support.ts,mark-support.ts}; packages/intake-files/test/fixtures
 
 ## Owns
