@@ -760,6 +760,11 @@ describe('the source guard', () => {
     );
     expect(code.match(/\badsMoneyBeforeFunds\(/g)).toHaveLength(2);
     expect(code).toContain('const money = await adsMoneyBeforeFunds(tenantId);');
+    // What follows its answer, as for the first: a yes stops the deletion, no answer is a wait.
+    expect(code).toContain('if (money) return stoppedByMoney();');
+    expect(code).toContain(
+      "return waitForFunds({ reason: 'advertising_not_settled', unanswered: true });",
+    );
     // The function itself, the read of each of the two others, and the transaction.
     expect(code.match(/\badsMoney\b/g)).toHaveLength(4);
     expect(code).toContain('if (await adsMoney(tx)) {');

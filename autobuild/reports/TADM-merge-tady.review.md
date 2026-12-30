@@ -92,3 +92,39 @@ Read:
 - `packages/server-admin/src/lifecycle/delete.ts` (the runner and what the merge touched), `open-funds.ts`, `alert-rules.ts` (the diffs against both parents), `operations.ts` and `tick.ts` (creating and claiming an operation); `packages/server-admin/src/procedures/delete.ts`.
 - `packages/server/src/advertising/funds/deletion.ts` (its head and `hasFunds`, `fundsUnsettled`); `packages/db/migrations/platform/4126_ads_closed_accounts.sql` (where a place loses its tenant).
 - `packages/server-admin/test/export-delete/ads-lifecycle.test.ts`, `delete-advertising.test.ts`, `packages/server-admin/test/lifecycle/advertising.test.ts`, `delete-support.ts`, `packages/server-admin/test/advertising/support.ts`; `packages/db/test/ads-pace.test.ts` (the changed case); `vitest.config.ts` (how a file is sorted); `apps/admin/src/views/tenants/overview.tsx` (the refused deletion).
+
+## Second look: the guard, and main 0a1f28e748
+
+Looked at HEAD 7c986bb480 (the merge of main 0a1f28e748 on top of the review's work).
+
+**The source guard (`packages/server-admin/test/tenant-access/logged.test.ts`).** The entry for
+`return await getTenantDb(tenantId, 'admin').read(adsMoney);` is right as `exempt`: `adsMoneyBeforeFunds` is called from one place,
+`holdForFunds` of the deletion runner, so no staff request of its own opens the tenant; it reads the same one boolean of the tenant's
+deposits and balances; and a deletion that stops there leaves its record in `platform.tenant_operations` as for the other two. The entry
+is its own expression (the one of `adsMoneyOf` has no `await`), so each of the two names exactly one place. Nothing was loosened: the old
+count `/\badsMoney\b(?!Of)/` of 3 and the new `/\badsMoney\b/` of 4 count the same things plus the one new read (the word boundary already
+left `adsMoneyOf` out), the "not exported" and "named in no other file" patterns now take the third name in, and the body of the third is
+held to no table name, one opener, that read, a scrubbed error and `return null`. One thing was less strict than for the first caller,
+whose line is pinned with what follows the answer: added two lines that pin `if (money) return stoppedByMoney();` and the wait when the
+database gives no answer. Not run (the lane's own run is under way); the pins were checked against the text of `delete.ts` by a script
+that does what the test does, all true.
+
+**The merge of main 0a1f28e748.** Five files had conflicts, all tests with lists or counts, and each holds both sides (the groups of
+the staff contract, 66 restore with `ADS_KEEP` in the others, the inputs of both sides in `no-record-data`, both `CF-8` cases with the
+closing braces between them, the guard). For the 26 other files both sides changed (without docs/, autobuild/, the lock file and the
+count baseline): no added line of either side is missing, no line is in the result that neither parent has, and main's change sits in
+the same context as on main (its diff against the base equals the diff of our parent against the result, two lines around each place),
+`packages/**/src` first: `api-contract-admin` (`contract.ts`, `index.ts`), `api-contract/src/index.ts`, `db` (`contract.ts`,
+`platform-api.ts`, both schemas, `tenant-tables.ts`), `server-admin` (`audit.ts`, `lifecycle/export-columns.ts`, `procedures/index.ts`),
+`server/src/index.ts` and the three locale files. No doubled key in the locale files, in `client-role.extras.json`, in
+`TENANT_COLUMNS` (155) or in `TENANT_TABLES` (168). Main's part is the personal layer (`personal_switch`, the cut of a restore's
+counts in the export); it meets nothing of `lifecycle/delete.ts`, the alerts or the advertising code. No wrong join found.
+
+Not verified here: no test and no phase was run in this second look; typecheck, the list tests and the guard are left to the lane's run
+(`.tmp/scans.log`, `.tmp/m5.log`). Left in the working tree, not committed: the two added lines in `logged.test.ts` and this section.
+
+Ran:
+- `git diff HEAD^1 HEAD -- packages/server-admin/test/tenant-access/logged.test.ts`; `git show --remerge-diff HEAD -- packages tools/test` without the count baseline; for the files both sides changed, the three comparisons named above and the check for doubled keys.
+
+Read:
+- `packages/server-admin/test/tenant-access/logged.test.ts` (its head, the entries of `lifecycle/delete.ts`, the guard cases); main's diff of `audit.ts`, `export-columns.ts`, `procedures/index.ts`, `platform-api.ts`, `db/src/contract.ts`, the three `index.ts`.
