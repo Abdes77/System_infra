@@ -106,16 +106,19 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  await closeJobsHarness();
-  if (own) {
-    await withConn('dispatch', 'tenant', async (c) => {
-      await c.query('delete from jobs.failures where tenant_id = any($1::uuid[])', [own]);
-      await c.query('delete from jobs.due where tenant_id = any($1::uuid[])', [own]);
-    });
-    await setBilling(p.tenantId, {});
+  try {
+    await closeJobsHarness();
+    if (own) {
+      await withConn('dispatch', 'tenant', async (c) => {
+        await c.query('delete from jobs.failures where tenant_id = any($1::uuid[])', [own]);
+        await c.query('delete from jobs.due where tenant_id = any($1::uuid[])', [own]);
+      });
+      await setBilling(p.tenantId, {});
+    }
+    resetJobs();
+  } finally {
+    await endTurn?.();
   }
-  await endTurn?.();
-  resetJobs();
 }, 30_000);
 
 describe('billing-advance and billing.notice', () => {

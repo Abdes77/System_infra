@@ -5,7 +5,7 @@
 import { text, useTranslation } from '@erp/i18n';
 import { BUILT_IN_TAGS, FIELD_TAGS_MAX } from '@erp/records/model';
 import { Button, Input, Label } from '@erp/ui';
-import { useEffect, useId, useRef, useState } from 'react';
+import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { ErrorList } from '../forms/parts.tsx';
 import { type TagTouch, tagOf } from './model.ts';
 
@@ -16,6 +16,8 @@ export interface TagsEditorProps {
   /** The workspace's other tags. */
   suggestions: readonly string[];
   touches: readonly TagTouch[];
+  /** The whole group, which can be given the focus. */
+  groupRef?: RefObject<HTMLFieldSetElement | null>;
   onChange(tags: string[]): void;
 }
 
@@ -24,7 +26,7 @@ const isBuiltIn = (tag: string): tag is BuiltIn =>
   (BUILT_IN_TAGS as readonly string[]).includes(tag);
 
 export function TagsEditor(props: TagsEditorProps) {
-  const { tags, editable, computed, suggestions, touches, onChange } = props;
+  const { tags, editable, computed, suggestions, touches, groupRef, onChange } = props;
   const { t, i18n } = useTranslation('builder');
   const base = useId();
   const [label, setLabel] = useState('');
@@ -107,10 +109,13 @@ export function TagsEditor(props: TagsEditorProps) {
     setLabel('');
   };
   const preview = label.trim() === '' ? undefined : tagFor(label);
+  const tooMany = tags.length > FIELD_TAGS_MAX;
   const others = suggestions.filter((tag) => !tags.includes(tag));
 
   return (
     <fieldset
+      ref={groupRef}
+      tabIndex={-1}
       data-slot="field-tags"
       className="m-0 flex min-w-0 flex-col gap-2 rounded-md border p-3"
     >
@@ -220,13 +225,13 @@ export function TagsEditor(props: TagsEditorProps) {
         </p>
         <ErrorList
           id={`${base}-problem`}
-          errors={
-            tags.length > FIELD_TAGS_MAX
-              ? [t('data.issue.tags', { max: FIELD_TAGS_MAX })]
-              : problem
-                ? [t(`data.tags.${problem}`, { max: FIELD_TAGS_MAX })]
-                : []
-          }
+          errors={[
+            ...(tooMany ? [t('data.issue.tags', { max: FIELD_TAGS_MAX })] : []),
+            // "Full" is said by the line above already; a name that cannot be a tag is not.
+            ...(problem && !(tooMany && problem === 'full')
+              ? [t(`data.tags.${problem}`, { max: FIELD_TAGS_MAX })]
+              : []),
+          ]}
         />
       </div>
 

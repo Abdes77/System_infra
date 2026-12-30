@@ -86,6 +86,10 @@ const said = (form: ParentNode) =>
   [...form.querySelectorAll('[data-slot="tag-touches"] p')].map((p) => p.textContent);
 const problem = (form: ParentNode) =>
   form.querySelector('[data-slot="field-tags"] [role="alert"]')?.textContent ?? '';
+const problems = (form: ParentNode) =>
+  [...form.querySelectorAll('[data-slot="field-tags"] [role="alert"] li')].map(
+    (li) => li.textContent,
+  );
 const save = async (form: ParentNode, source: Source) => {
   await click(button(form, 'Save field'));
   await settle();
@@ -146,18 +150,31 @@ describe('tags of a field', () => {
     const source = await withPhone({ tags: many(18) });
     const form = await open(source);
     await addTag(form, 'mine');
+    await setValue(addBox(form), '1st');
+    await click(button(form, 'Add tag'));
+    expect(addBox(form).getAttribute('aria-invalid')).toBe('true');
     // Somebody else adds two meanwhile: the save is refused and their tags join these.
     const now = await source.load();
     const body = live(source).find((o) => o.id === PHONE)?.body as FieldBody;
     await source.apply(now, [
       { op: 'update', id: PHONE, body: { ...body, tags: [...many(18), 'one', 'two'] } },
     ]);
+    // A browser takes the focus from a button that is switched off; jsdom does not.
+    (document.activeElement as HTMLElement | null)?.blur();
     expect((await save(form, source)).tags).toHaveLength(20);
+    // The button stays off, so the focus goes to where the tags can be removed, never to the page.
+    expect(document.activeElement).toBe(form.querySelector('[data-slot="field-tags"]'));
     expect(byName(form, 'Remove tag mine')).toBeTruthy();
     expect(byName(form, 'Remove tag two')).toBeTruthy();
-    expect(problem(form)).toBe(
-      'This field has more than 20 tags. Remove tags until 20 are left, then save.',
-    );
+    // Both are said: the box is still marked for the name it holds.
+    const tooMany = 'This field has more than 20 tags. Remove tags until 20 are left, then save.';
+    expect(problems(form)).toEqual([
+      tooMany,
+      'A tag starts with a letter and has at most 40 letters (a to z), digits or underscores.',
+    ]);
+    expect(addBox(form).getAttribute('aria-invalid')).toBe('true');
+    await setValue(addBox(form), '');
+    expect(problem(form)).toBe(tooMany);
     expect(button(form, 'Save field')?.disabled).toBe(true);
     await click(byName(form, 'Remove tag t0'));
     expect(problem(form)).toBe('');
@@ -245,10 +262,12 @@ describe('the form of a field in the row below it', () => {
     const form = await open(source);
     await click(check(form, 'Secret'));
     source.refuse = true;
+    (document.activeElement as HTMLElement | null)?.blur();
     expect((await save(form, source)).tags).toBeUndefined();
     const alert = () => form.querySelector(':scope > [role="alert"]')?.textContent ?? '';
     expect(alert()).toContain('The field was not saved.');
     expect(check(form, 'Secret').checked).toBe(true);
+    expect(document.activeElement).toBe(button(form, 'Save field'));
     source.refuse = false;
     expect((await save(form, source)).tags).toEqual(['secret']);
     expect(view?.host.querySelector('[data-slot="field-form"]')).toBeNull();

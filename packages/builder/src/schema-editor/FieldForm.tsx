@@ -104,16 +104,19 @@ export function FieldForm({
   const [refused, setRefused] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const submit = useRef<HTMLButtonElement>(null);
+  const tagsGroup = useRef<HTMLFieldSetElement>(null);
+  const tooManyTags = known.has('tags');
   // The form of a field stands in a row of its own below the button that opened it: the focus, and
   // with it the view, goes to its heading.
   useEffect(() => heading.current?.focus(), []);
   // The button is off while the draft is written, which takes the focus from it: after a refusal
-  // it is given back, unless the person has moved on.
+  // it is given back, unless the person has moved on. Where the button stays off, because of what
+  // somebody else changed, the focus goes to the tags that are too many, else to the heading.
   useEffect(() => {
-    if (refused && !store.saving && document.activeElement === document.body) {
-      submit.current?.focus();
-    }
-  }, [refused, store.saving]);
+    if (!refused || store.saving || document.activeElement !== document.body) return;
+    if (!submit.current?.disabled) submit.current?.focus();
+    else (tooManyTags ? tagsGroup : heading).current?.focus();
+  }, [refused, store.saving, tooManyTags]);
   const hasOptions = OPTION_TYPES.includes(draft.type);
   const existing = new Set((initial?.options ?? []).map((o) => o.id));
   /** The rows of stored options; a second row with such an id is a new one, still being typed. */
@@ -376,6 +379,7 @@ export function FieldForm({
         editable={tagsOn}
         computed={computed}
         suggestions={suggestions}
+        groupRef={tagsGroup}
         touches={
           tagsOn
             ? tagTouches(
