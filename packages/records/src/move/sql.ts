@@ -184,11 +184,22 @@ function digestSql(tx: TenantReadTx, pair: MovePair, side: MoveSide, rows: Rows)
  * `ids`: the first ids after the cursor ($3) of both sides together, as many as the limit ($4).
  * `source` and `target`: the digests of exactly these ids.
  */
-function rangeSql(tx: TenantReadTx, pair: MovePair): string {
-  const ids = (side: MoveSide) => `(select r.id ${nextRows(3, 4)(sideTable(pair, side))})`;
+const rangeSql = (tx: TenantReadTx, pair: MovePair): string =>
+  digestsSql(tx, pair, nextRows(3, 4), 'order by u.id limit $4::int');
+/** The same for every id after the cursor ($3) up to the last one ($4). */
+const upToSql = (tx: TenantReadTx, pair: MovePair): string =>
+  digestsSql(
+    tx,
+    pair,
+    (table) => `from ${table} r where ${OF_TYPE}
+        and r.id > coalesce($3::uuid, '${NIL}'::uuid) and r.id <= $4::uuid`,
+  );
+
+function digestsSql(tx: TenantReadTx, pair: MovePair, rows: Rows, end = ''): string {
+  const ids = (side: MoveSide) => `(select r.id ${rows(sideTable(pair, side))})`;
   const inRange = rowsOfIds('select n.id from ids n');
   return `with ids as materialized (
-    select u.id from (${ids('source')} union ${ids('target')}) u order by u.id limit $4::int
+    select u.id from (${ids('source')} union ${ids('target')}) u ${end}
   ), source as materialized (${digestSql(tx, pair, 'source', inRange)}
   ), target as materialized (${digestSql(tx, pair, 'target', inRange)})`;
 }
@@ -356,19 +367,24 @@ export async function digestRange(
   return row;
 }
 
-/** The ids of the range of `digestRange` that differ or are on one side only, in order. */
+/**
+ * The ids of the range of `digestRange` that differ or are on one side only, in order. With `last`,
+ * the one `digestRange` answered, all ids up to it: counted anew, the range of this later statement
+ * would end earlier once a record was made inside it, and the ids behind would go unread.
+ */
 export async function differingIds(
   tx: TenantReadTx,
   pair: MovePair,
   after: string | null,
   limit: number,
+  last: string | null = null,
 ): Promise<string[]> {
-  const text = `${rangeSql(tx, pair)}
+  const text = `${last === null ? rangeSql(tx, pair) : upToSql(tx, pair)}
   select i.id::text as id
     from ids i left join source s on s.row_id = i.id left join target t on t.row_id = i.id
    where s.digest is distinct from t.digest
    order by i.id`;
-  const params = [tx.tenantId, pair.source.id, after, limit];
+  const params = [tx.tenantId, pair.source.id, after, last ?? limit];
   return idsOf(await tx.query<{ id: string }>(text, params));
 }
 

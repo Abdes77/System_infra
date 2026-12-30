@@ -145,6 +145,9 @@ const ENTRY_FUNCTIONS = [
   // TS10BS11 (part 33, 2.13): mirrors one placement on its platform row with the migrator's URLs
   // (which no app holds), one read-only tenant transaction; no tenant data and no handle leaves it.
   'mirrorAsMigrator',
+  // TS10BS21 (part 33, 2.10): one fixed select on the catalog inside the given transaction, whether a
+  // generated table is to be vacuumed; it reads no row of a tenant and opens nothing.
+  'needsVacuum',
   // T01AS08: a pure normalisation of a hostname (lower case, no port, no trailing dot), the one
   // `resolveTenant` uses; the session host is stored with it. It reaches no database.
   'normaliseHost',

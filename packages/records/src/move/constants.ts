@@ -11,6 +11,12 @@ export const TYPE_MOVE_BATCH = 2_000;
 export const TYPE_MOVE_CHECK_RANGE = 1_000;
 /** The most noted rows a window checks; more are worked off before it opens. */
 export const TYPE_MOVE_WINDOW_ROWS = 5_000;
+/** Ids of one range in which the rows of both tables are only counted. */
+export const TYPE_MOVE_COUNT_RANGE = 20_000;
+/** How long the counts of a `ready` type are good for a window. */
+export const TYPE_MOVE_COUNTS_FRESH_MS = 600_000;
+/** How long a checked type waits for the vacuum of its table until its placement says so. */
+export const TYPE_MOVE_VACUUM_WAIT_MS = 10_800_000;
 /** Days after a move until the rows left in the shared table are deleted. */
 export const TYPE_MOVE_CLEAN_AFTER_DAYS = 7;
 /** The most fields of a type that get a column; the others stay in `extra`. */

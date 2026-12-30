@@ -8,7 +8,7 @@ import {
   TYPE_MOVE_STALE_MS,
   TYPE_MOVE_UNFIT_RETRY_MS,
 } from './constants.ts';
-import type { MoveProgress } from './progress.ts';
+import { CHECKED, type MoveProgress } from './progress.ts';
 
 export type PlacementState =
   | 'flagged'
@@ -147,8 +147,8 @@ export interface Work {
   waitMs?: number;
 }
 
-/** How often a `ready` type is caught up while it waits for its window. */
-const READY_CATCH_UP_MS = 600_000;
+/** How often a type is caught up while it waits: `ready` for its window, checked for the vacuum. */
+const CATCH_UP_MS = 600_000;
 const DAY_MS = 86_400_000;
 const CANCELLABLE: ReadonlySet<PlacementState> = new Set<PlacementState>([
   'planned',
@@ -207,8 +207,12 @@ export function hasWork(
   }
   switch (state) {
     case 'created':
-    case 'copying':
       return NOW;
+    case 'copying':
+      // Checked whole: what is left is the vacuum of the table, which the hourly phase does.
+      return progress.stage === CHECKED && progress.vacuumAskedAt !== undefined
+        ? { work: true, waitMs: CATCH_UP_MS }
+        : NOW;
     case 'ready': {
       const open = mayOpenWindow({
         ...settings,
@@ -216,7 +220,7 @@ export function hasWork(
         confirmedAt: requests.confirmedAt,
         hour: now.getUTCHours(),
       });
-      return open ? NOW : { work: true, waitMs: READY_CATCH_UP_MS };
+      return open ? NOW : { work: true, waitMs: CATCH_UP_MS };
     }
     case 'switching': {
       const started = placement.switchStartedAt;

@@ -7,6 +7,11 @@ export interface UnfitValue {
   at: string;
 }
 
+/** The stages of a `copying` type after its copy, in `progress.stage`; none while it is copied. */
+export const COPIED = 'copied';
+export const CHECKING = 'checking';
+export const CHECKED = 'checked';
+
 export interface MoveProgress {
   stage?: string;
   cursor?: string;
@@ -14,10 +19,27 @@ export interface MoveProgress {
   total: number;
   /** Sequence numbers are decimal strings, as the driver gives `bigint`. */
   copiedSeq: string;
+  /**
+   * Every change noted up to here is compared; what is noted after it is for the next look. Drawn
+   * behind the fence only (`drawLine` of check.ts).
+   */
   verifiedSeq: string;
   checkCursor?: string;
+  /** The rows the ranges of the full check had, on each side. */
+  checkedSource?: number;
+  checkedTarget?: number;
+  /** When the table was asked to be vacuumed, once its copy is whole. */
+  vacuumAskedAt?: string;
+  /** While `ready`: the next `verifiedSeq`, and up to where the notes before it are compared. */
+  lineSeq?: string;
+  lineCursor?: string;
+  /** Notes up to `verifiedSeq` are being deleted. */
+  clearing?: boolean;
   countCursor?: string;
+  /** The end of a counted range that differed and is compared by checksum. */
+  countUntil?: string;
   countedAt?: string;
+  /** How often what is compared now was copied again. */
   rounds?: number;
   windowMs?: number;
   lockWaitMs?: number;
@@ -81,7 +103,14 @@ export function progressOf(json: unknown): MoveProgress {
       stage: text(v.stage),
       cursor: text(v.cursor),
       checkCursor: text(v.checkCursor),
+      checkedSource: count(v.checkedSource),
+      checkedTarget: count(v.checkedTarget),
+      vacuumAskedAt: time(v.vacuumAskedAt),
+      lineSeq: sequence(v.lineSeq),
+      lineCursor: sequence(v.lineCursor),
+      clearing: typeof v.clearing === 'boolean' ? v.clearing : undefined,
       countCursor: text(v.countCursor),
+      countUntil: text(v.countUntil),
       countedAt: time(v.countedAt),
       rounds: count(v.rounds),
       windowMs: count(v.windowMs),

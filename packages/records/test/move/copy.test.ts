@@ -1,7 +1,7 @@
 // TS10BS20: a type is copied into its own table while people go on saving, and the records changed
 // meanwhile are copied again (docs/design/part-33.md 2.10). On the target `moved` (support.ts). The
 // writers are the store's own calls beside the copy; a stop is a commit that throws.
-import { type Change, commitChange, type JsonObject, type TenantDb } from '@erp/db';
+import { commitChange, type JsonObject, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
 import { withConn } from '@erp/db/testing';
@@ -11,17 +11,17 @@ import {
   type AccessPolicy,
   auditDetailsFor,
   catchUpSlice,
+  checkSlice,
   copySlice,
   type MoveContext,
-  type MoveOutcome,
   type MoveSlice,
   type RecordTypeDef,
+  startCheck,
   startCopy,
   type Values,
 } from '../../src/index.ts';
 import { TYPE_MOVE_BATCH } from '../../src/move/constants.ts';
 import { batchFor, changeFenced, changeMove } from '../../src/move/engine.ts';
-import { countRows, differingIds, digestRange, movePair } from '../../src/move/sql.ts';
 import { insertRawRecords } from '../../src/testing.ts';
 import { orderedIds, setData, write } from './sql-support.ts';
 import {
@@ -29,106 +29,41 @@ import {
   cleanUpAfterAll,
   cmp,
   col,
+  compared,
   contextOf,
+  copyWhole,
   depsOf,
+  dying,
   type Extra,
+  expectSame,
   fid,
   forceState,
   jsonType,
+  Killed,
+  named,
   newTenant,
   notesOf,
   placementOf,
   planTable,
+  purge,
   rawRows,
   rules,
+  runStage,
   SHARED,
   sampleWith,
+  seed,
   setState,
   storeOf,
-  targetOf,
   tracesOf,
   vals,
   when,
+  wideType,
 } from './support.ts';
 
 cleanUpAfterAll();
 afterEach(() => {
   vi.unstubAllEnvs();
 });
-
-// ---------- helpers ----------
-
-/** Calls a stage until it has no work left; how often it was called. */
-async function through(
-  ctx: MoveContext,
-  stage: (ctx: MoveContext) => Promise<MoveSlice>,
-): Promise<number> {
-  for (let calls = 1; ; calls += 1) {
-    if (!(await stage(ctx)).more) return calls;
-    if (calls > 500) throw new Error('the stage does not end');
-  }
-}
-async function copyWhole(ctx: MoveContext): Promise<void> {
-  for (const stage of [startCopy, copySlice, catchUpSlice]) await through(ctx, stage);
-}
-
-/** What differs between the two tables, by the checksums of the full check, and the rows of each. */
-async function compared(db: TenantDb, type: RecordTypeDef, table: string) {
-  const limit = batchFor(type.fields.length, 2_000);
-  const seen = { differing: [] as string[], sameSums: true };
-  for (let after: string | null = null; ; ) {
-    const from: string | null = after;
-    const range = await db.read(async (tx) => {
-      const pair = await movePair(tx, type, targetOf(type, table));
-      seen.differing.push(...(await differingIds(tx, pair, from, limit)));
-      return digestRange(tx, pair, from, limit);
-    });
-    seen.sameSums &&= range.source.sum === range.target.sum;
-    if (range.last === null) break;
-    after = range.last;
-  }
-  return db.read(async (tx) => {
-    const pair = await movePair(tx, type, targetOf(type, table));
-    return {
-      ...seen,
-      source: await countRows(tx, pair, 'source'),
-      target: await countRows(tx, pair, 'target'),
-    };
-  });
-}
-async function expectSame(db: TenantDb, type: RecordTypeDef, table: string, rows?: number) {
-  const seen = await compared(db, type, table);
-  expect(seen).toMatchObject({ differing: [], sameSums: true });
-  expect(seen.target).toEqual(seen.source);
-  if (rows !== undefined) expect(seen.source.all).toBe(rows);
-}
-
-/** A type of `columns` text fields, so that a batch is small; the first ones are filled. */
-const wideType = (columns: number): RecordTypeDef =>
-  jsonType(
-    'wide',
-    Array.from({ length: columns }, (_, i): Extra => [`f${i}`, 'text']),
-  );
-
-const seed = (db: TenantDb, type: RecordTypeDef, rows: Values[], ids = orderedIds(rows.length)) =>
-  insertRawRecords(
-    db,
-    type.id,
-    rows.map((values, i) => ({ values, opts: { id: ids[i] as string } })),
-    { types: [type] },
-  );
-const named = (type: RecordTypeDef, n: number, key = 'f0') =>
-  Array.from({ length: n }, (_, i) => vals(type, { [key]: `name ${i}` }));
-
-/** Deletes the shared row for good, as the purge of old records does. */
-const purge = (db: TenantDb, type: RecordTypeDef, id: string) =>
-  write(db, (tx) =>
-    tx.query(
-      `delete from tenant.records_v2 r
-        where r.tenant_id = $1::uuid and r.type_id = $2::uuid and r.id = $3::uuid`,
-      [tx.tenantId, type.id, id],
-    ),
-  );
 
 const sum = (rows: { detail: Record<string, unknown> }[], member: string): number =>
   rows.reduce((n, r) => n + Number(r.detail[member] ?? 0), 0);
@@ -233,7 +168,7 @@ describe('the copy', () => {
     const store = storeOf(db, [type]);
     const id = plain?.id as string;
     await store.update(type.id, id, { expectedVersion: 7, values: vals(type, { name: 'b' }) });
-    await through(ctx, catchUpSlice);
+    await runStage(ctx, catchUpSlice);
     expect(await system(table)).toEqual(await system(SHARED));
     await forceState(db, type, 'moved');
     const saved = await store.update(type.id, id, {
@@ -399,11 +334,18 @@ describe('changes during the copy', () => {
     await Promise.all([end, ...[0, 1, 2, 3].map(writer)]);
     expect(made.length).toBeGreaterThan(0);
     expect(removed.length).toBeGreaterThan(0);
-    // The writers have stopped: one more catch-up and nothing differs.
-    await through(ctx, catchUpSlice);
+    // The writers have stopped: after one more catch-up a record differs only when its note committed
+    // behind a larger number that was read before ("a note that commits late", below).
+    await runStage(ctx, catchUpSlice);
+    const { copiedSeq } = (await placementOf(db, type)).progress;
+    const notes = await notesOf(db, type);
+    expect(notes.length).toBeGreaterThan(0);
+    const early = new Set(notes.filter((n) => BigInt(n.seq) < BigInt(copiedSeq)).map((n) => n.id));
+    const { differing } = await compared(db, type, table);
+    expect(differing.filter((id) => !early.has(id))).toEqual([]);
+    // Nothing is lost: the check behind the fence finds those.
+    for (const stage of [startCheck, checkSlice]) await runStage(ctx, stage);
     await expectSame(db, type, table, rows.length + made.length);
-    const noted = new Set((await notesOf(db, type)).map((n) => n.id));
-    expect(noted.size).toBeGreaterThan(0);
   }, 180_000);
 
   it('a record deleted for good leaves the table', async () => {
@@ -414,7 +356,7 @@ describe('changes during the copy', () => {
     const ctx = contextOf(db, type);
     await copyWhole(ctx);
     await purge(db, type, rows[1]?.id as string);
-    await through(ctx, catchUpSlice);
+    await runStage(ctx, catchUpSlice);
     expect((await rawRows(db, type, table)).map((r) => r.id)).toEqual([rows[0]?.id, rows[2]?.id]);
     const { audit } = await tracesOf(db, type);
     expect(audit.at(-1)?.detail).toMatchObject({ notes: 1, copied: 0, deleted: 1 });
@@ -440,7 +382,7 @@ describe('changes during the copy', () => {
         expectedVersion: 1,
         values: vals(type, { name: 'early' }),
       });
-      await through(ctx, catchUpSlice);
+      await runStage(ctx, catchUpSlice);
       await c.query('commit');
     });
     const { copiedSeq } = (await placementOf(db, type)).progress;
@@ -450,7 +392,7 @@ describe('changes during the copy', () => {
     expect(BigInt(notes[0]?.seq as string)).toBeLessThan(BigInt(copiedSeq));
     // It stays, whatever else is caught up: the check behind the fence finds it.
     await storeOf(db, [type]).create(type.id, { values: vals(type, { name: 'more' }) });
-    await through(ctx, catchUpSlice);
+    await runStage(ctx, catchUpSlice);
     expect((await notesOf(db, type))[0]).toEqual(notes[0]);
   }, 60_000);
 
@@ -479,26 +421,6 @@ describe('changes during the copy', () => {
 
 // ---------- stopped, twice at once, again ----------
 
-class Killed extends Error {}
-/** A commit that dies once right before every change and once right after each that wrote. */
-function dying(db: TenantDb): { commit: MoveContext['commit']; changes: () => number } {
-  const met = new Set<string>();
-  let changes = 0;
-  return {
-    changes: () => changes,
-    commit: async (change: Change<MoveOutcome>) => {
-      const next = `${change.action} after ${changes}`;
-      if (!met.has(next)) {
-        met.add(next);
-        throw new Killed();
-      }
-      await commitChange(db, change);
-      changes += 1;
-      throw new Killed();
-    },
-  };
-}
-
 describe('runs that stop or meet', () => {
   it('stopped after any batch it resumes and ends the same', async () => {
     const db = await newTenant();
@@ -507,7 +429,7 @@ describe('runs that stop or meet', () => {
     const table = await planTable(db, type);
     // Leftovers of an earlier try, so the emptying is stopped too.
     await setState(db, type, 'copying');
-    await through(contextOf(db, type), copySlice);
+    await runStage(contextOf(db, type), copySlice);
     await forceState(db, type, 'created');
 
     const { commit, changes } = dying(db);
@@ -516,7 +438,7 @@ describe('runs that stop or meet', () => {
     const untilDone = async (stage: (ctx: MoveContext) => Promise<MoveSlice>): Promise<number> => {
       for (let kills = 0; kills < 200; kills += 1) {
         try {
-          await through(ctx, stage);
+          await runStage(ctx, stage);
           return kills;
         } catch (error) {
           if (!(error instanceof Killed)) throw error;
@@ -557,11 +479,11 @@ describe('runs that stop or meet', () => {
       },
     };
     const ctx = contextOf(db, type, { budget });
-    await through(ctx, startCopy);
+    await runStage(ctx, startCopy);
     looks = 0;
     expect(await copySlice(ctx)).toEqual({ more: true });
     expect((await placementOf(db, type)).progress.copied).toBe(125);
-    expect(await through(ctx, copySlice)).toBeGreaterThan(2);
+    expect(await runStage(ctx, copySlice)).toBeGreaterThan(2);
     await expectSame(db, type, table, 300);
   }, 60_000);
 
@@ -571,10 +493,10 @@ describe('runs that stop or meet', () => {
     await seed(db, type, named(type, 1_000));
     const table = await planTable(db, type);
     const ctx = contextOf(db, type);
-    await Promise.all([through(ctx, startCopy), through(ctx, startCopy)]);
-    await Promise.all([through(ctx, copySlice), through(ctx, copySlice)]);
+    await Promise.all([runStage(ctx, startCopy), runStage(ctx, startCopy)]);
+    await Promise.all([runStage(ctx, copySlice), runStage(ctx, copySlice)]);
     await storeOf(db, [type]).create(type.id, { values: vals(type, { f0: 'new' }) });
-    await Promise.all([through(ctx, catchUpSlice), through(ctx, catchUpSlice)]);
+    await Promise.all([runStage(ctx, catchUpSlice), runStage(ctx, catchUpSlice)]);
     await expectSame(db, type, table, 1_001);
     const { audit } = await tracesOf(db, type);
     const of = (name: string) => audit.filter((a) => a.action === `recordTypeMoves.${name}`);
@@ -732,7 +654,7 @@ describe('a copy that cannot go on', () => {
     const failsWith = async (data: string, fieldId: string, at = 'copy') => {
       if (at === 'copy') {
         await setData(db, id, data);
-        await through(ctx, startCopy);
+        await runStage(ctx, startCopy);
       } else {
         await copyWhole(ctx);
         await setData(db, id, data);
@@ -970,7 +892,7 @@ describe('the audit of a move', () => {
       expectedVersion: 1,
       values: vals(type, { f0: 'secret too' }),
     });
-    await through(ctx, catchUpSlice);
+    await runStage(ctx, catchUpSlice);
     const { audit, events } = await tracesOf(db, type);
     const of = (more: JsonObject) => ({ typeId: type.id, state: 'copying', ...more });
     expect(audit.map((a) => [a.action, a.detail])).toEqual([
@@ -1010,7 +932,7 @@ describe('the audit of a move', () => {
     // not fit.
     await copyWhole(ctx);
     await purge(db, type, rows[3]?.id as string);
-    await through(ctx, catchUpSlice);
+    await runStage(ctx, catchUpSlice);
     await again();
     await setData(db, rows[0]?.id as string, JSON.stringify({ [fid(type, 'size')]: 'x' }));
     await copyWhole(ctx);

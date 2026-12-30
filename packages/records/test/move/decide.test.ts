@@ -185,6 +185,32 @@ describe('hasWork', () => {
       ['planned, cancel', { state: 'planned', requests: cancel }, YES],
       ['created', { state: 'created' }, YES],
       ['copying', { state: 'copying' }, YES],
+      [
+        'copying, checked half',
+        {
+          state: 'copying',
+          progress: { stage: 'checking', vacuumAskedAt: ago(HOUR).toISOString() },
+        },
+        YES,
+      ],
+      ['copying, checked, not asked', { state: 'copying', progress: { stage: 'checked' } }, YES],
+      [
+        'copying, waits for the vacuum',
+        {
+          state: 'copying',
+          progress: { stage: 'checked', vacuumAskedAt: ago(HOUR).toISOString() },
+        },
+        wait(600_000),
+      ],
+      [
+        'copying, waits for the vacuum, cancel',
+        {
+          state: 'copying',
+          progress: { stage: 'checked', vacuumAskedAt: ago(HOUR).toISOString() },
+          requests: cancel,
+        },
+        YES,
+      ],
       ['ready', { state: 'ready' }, wait(600_000)],
       [
         'ready, confirmed',

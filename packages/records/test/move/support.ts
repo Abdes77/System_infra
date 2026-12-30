@@ -6,13 +6,24 @@
 // The table is made by the product's own phase (`applyGeneratedMigrations`) from a plan row, the rows
 // go over with the product's own copy (`copyAfter`), and the states are set as the migrator, one
 // allowed transition after the other. The window and its checks are later steps.
-import { getTenantDb, type SqlRunner, type TenantDb } from '@erp/db';
+import {
+  type Change,
+  commitChange,
+  type DbTarget,
+  getTenantDb,
+  type SqlRunner,
+  type TenantDb,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
 import { withConn } from '@erp/db/testing';
-import { afterAll } from 'vitest';
-import { localDbEnv } from '../../../db/src/env.ts';
-import { applyGeneratedMigrations } from '../../../db/src/generated/apply.ts';
+import { afterAll, expect } from 'vitest';
+import { type Env, localDbEnv } from '../../../db/src/env.ts';
+import {
+  type ApplyGeneratedOptions,
+  type ApplyGeneratedResult,
+  applyGeneratedMigrations,
+} from '../../../db/src/generated/apply.ts';
 import { fieldColumn } from '../../../db/src/generated/plan.ts';
 import {
   asMovedTenant,
@@ -22,32 +33,40 @@ import {
   ensureMoved,
   movedEnv,
   movedTenant,
+  type ScratchTenantDatabase,
   seedPlanned,
   underGeneratedLock,
 } from '../../../db/test/generated/support.ts';
 import {
   type AccessPolicy,
   type AccessRule,
+  catchUpSlice,
+  copySlice,
   createRecordStore,
   type Expr,
   ensureRecordIndexFields,
   type FieldDef,
   type FieldTypeKey,
   fillRecordIndex,
+  finishCheck,
+  type MoveContext,
+  type MoveOutcome,
+  type MoveSlice,
   type RecordStore,
   type RecordStoreDeps,
   type RecordTypeDef,
   type SchemaView,
+  startCopy,
   type TypePolicy,
   type Values,
 } from '../../src/index.ts';
 import { columnsOf } from '../../src/move/columns.ts';
-import type { MoveContext } from '../../src/move/engine.ts';
+import { batchFor } from '../../src/move/engine.ts';
 import { type MoveProgress, progressOf } from '../../src/move/progress.ts';
-import { copyAfter, movePair } from '../../src/move/sql.ts';
+import { copyAfter, countRows, differingIds, digestRange, movePair } from '../../src/move/sql.ts';
 import { systemPolicy } from '../../src/system.ts';
-import { sampleSchema } from '../../src/testing.ts';
-import { write } from './sql-support.ts';
+import { insertRawRecords, sampleSchema } from '../../src/testing.ts';
+import { orderedIds, write } from './sql-support.ts';
 
 // First out with the further tenant databases of a run on `split`: `moved` has one.
 for (const name of Object.keys(localDbEnv('split'))) delete process.env[name];
@@ -78,19 +97,30 @@ export function cleanUpAfterAll(): void {
   }, 120_000);
 }
 
-/** A tenant of its own on `moved`, in the split layout whatever the layout of the run. */
-export async function newTenant(): Promise<TenantDb> {
+/** The tenants in a scratch database, which goes whole with its tenants. */
+const homes = new Map<string, ScratchTenantDatabase>();
+const homeOf = (db: TenantDb): { target: DbTarget; env: Env } =>
+  homes.get(db.tenantId) ?? { target: 'tenant', env: movedEnv() };
+
+/**
+ * A tenant of its own, in the split layout whatever the layout of the run: on `moved`, or in a
+ * scratch database that the test file made and drops.
+ */
+export async function newTenant(scratch?: ScratchTenantDatabase): Promise<TenantDb> {
   ready ??= ensureMoved();
   await ready;
-  const id = await movedTenant();
-  tenants.push(id);
+  const id = await movedTenant(scratch?.id);
+  if (scratch) {
+    homes.set(id, scratch);
+    Object.assign(process.env, scratch.env);
+  } else tenants.push(id);
   await setRecordStorage(id, 'split');
   return getTenantDb(id);
 }
 
 /** Runs `fn` as the migrator with the tenant set. */
 export const asMigrator = <T>(db: TenantDb, fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
-  asMovedTenant(db.tenantId, fn);
+  asMovedTenant(db.tenantId, fn, homeOf(db).target, homeOf(db).env);
 
 // ---------- the move ----------
 
@@ -105,16 +135,65 @@ export async function planTable(
   schema: SchemaView = { types: [type] },
 ): Promise<string> {
   const columns = columnsOf(type, schema).filter((c) => !leaveOut.includes(c.fieldId));
-  const table = await seedPlanned(db.tenantId, { v: 1, typeId: type.id, columns });
-  tables.push(table);
-  const made = await applyGeneratedMigrations({
-    env: movedEnv(),
+  const { target, env } = homeOf(db);
+  const plan = { v: 1 as const, typeId: type.id, columns };
+  const table = await seedPlanned(db.tenantId, plan, target, env);
+  if (!homes.has(db.tenantId)) tables.push(table);
+  const made = await runPhase(db);
+  if (made.failed.length > 0) throw new Error(`no table: ${JSON.stringify(made.failed)}`);
+  return table;
+}
+
+/** The generated phase for the tenant alone. */
+export const runPhase = (
+  db: TenantDb,
+  over: ApplyGeneratedOptions = {},
+): Promise<ApplyGeneratedResult> =>
+  applyGeneratedMigrations({
+    env: homeOf(db).env,
     tenantIds: [db.tenantId],
     log: () => {},
     retryPauseMs: 50,
+    ...over,
   });
-  if (made.failed.length > 0) throw new Error(`no table: ${JSON.stringify(made.failed)}`);
-  return table;
+
+/**
+ * One commit that waits for the log, then a read of the tenant's generated tables. The local server
+ * commits without waiting, and a vacuum takes no row for visible to all whose commit is not in the
+ * log yet; this one brings those before it too. PostgreSQL knows that place in the log for 32
+ * transactions together, so a later one that did not wait can hide the rows again: the read notes
+ * on each row that it is committed, and the vacuum believes that.
+ */
+export const flushCommits = (db: TenantDb): Promise<unknown> =>
+  asMigrator(db, async (c) => {
+    await c.query('set synchronous_commit = on');
+    await c.query(`select pg_logical_emit_message(true, 'test', 'flush')`);
+    const own = await c.query<{ table: string }>(
+      `select p.table_name as "table" from tenant.record_type_placements p
+        where p.table_name is not null`,
+    );
+    for (const { table } of own) await c.query(`select count(*) from tenant."${table}"`);
+  });
+
+/**
+ * Brings a type that was checked whole to `ready`: the phase, which vacuums its table, and
+ * `finishCheck` in turn. More than once where an open transaction of another test file keeps rows
+ * from being marked; at most 60 s.
+ */
+export async function untilReady(ctx: MoveContext): Promise<void> {
+  const end = Date.now() + 60_000;
+  for (;;) {
+    await flushCommits(ctx.db);
+    const { failed } = await runPhase(ctx.db);
+    if (failed.length > 0) throw new Error(`the phase failed: ${JSON.stringify(failed)}`);
+    await finishCheck(ctx);
+    const { state, progress } = await placementOf(ctx.db, ctx.type);
+    if (state === 'ready') return;
+    if (state !== 'copying' || Date.now() > end) {
+      throw new Error(`not ready: ${state} ${JSON.stringify(progress)}`);
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
 }
 
 /** Sets the state of the placement, as the migrator. */
@@ -255,12 +334,14 @@ export interface Placement {
   progress: MoveProgress;
   last_error: unknown;
   copy_started_at: string | null;
+  ready_at: string | null;
 }
 /** The placement of the type, read as the migrator. */
 export const placementOf = (db: TenantDb, type: RecordTypeDef): Promise<Placement> =>
   asMigrator(db, async (c) => {
     const [row] = await c.query<Omit<Placement, 'progress'> & { progress: unknown }>(
-      `select state, rev::text as rev, progress, last_error, copy_started_at::text as copy_started_at
+      `select state, rev::text as rev, progress, last_error, copy_started_at::text as copy_started_at,
+              ready_at::text as ready_at
          from tenant.record_type_placements where type_id = $1::uuid`,
       [type.id],
     );
@@ -305,6 +386,105 @@ export const tracesOf = (
       [type.id],
     ),
   }));
+
+// ---------- running and comparing ----------
+
+/** Calls a stage until it has no work left; how often it was called. */
+export async function runStage(
+  ctx: MoveContext,
+  stage: (ctx: MoveContext) => Promise<MoveSlice>,
+): Promise<number> {
+  for (let calls = 1; ; calls += 1) {
+    if (!(await stage(ctx)).more) return calls;
+    if (calls > 500) throw new Error('the stage does not end');
+  }
+}
+export async function copyWhole(ctx: MoveContext): Promise<void> {
+  for (const stage of [startCopy, copySlice, catchUpSlice]) await runStage(ctx, stage);
+}
+
+/** What differs between the two tables, by the checksums of the full check, and the rows of each. */
+export async function compared(db: TenantDb, type: RecordTypeDef, table: string) {
+  const limit = batchFor(type.fields.length, 2_000);
+  const seen = { differing: [] as string[], sameSums: true };
+  for (let after: string | null = null; ; ) {
+    const from: string | null = after;
+    const range = await db.read(async (tx) => {
+      const pair = await movePair(tx, type, targetOf(type, table));
+      seen.differing.push(...(await differingIds(tx, pair, from, limit)));
+      return digestRange(tx, pair, from, limit);
+    });
+    seen.sameSums &&= range.source.sum === range.target.sum;
+    if (range.last === null) break;
+    after = range.last;
+  }
+  return db.read(async (tx) => {
+    const pair = await movePair(tx, type, targetOf(type, table));
+    return {
+      ...seen,
+      source: await countRows(tx, pair, 'source'),
+      target: await countRows(tx, pair, 'target'),
+    };
+  });
+}
+export async function expectSame(db: TenantDb, type: RecordTypeDef, table: string, rows?: number) {
+  const seen = await compared(db, type, table);
+  expect(seen).toMatchObject({ differing: [], sameSums: true });
+  expect(seen.target).toEqual(seen.source);
+  if (rows !== undefined) expect(seen.source.all).toBe(rows);
+}
+
+/** A type of `columns` text fields, so that a batch is small; the first ones are filled. */
+export const wideType = (columns: number): RecordTypeDef =>
+  jsonType(
+    'wide',
+    Array.from({ length: columns }, (_, i): Extra => [`f${i}`, 'text']),
+  );
+
+export const seed = (
+  db: TenantDb,
+  type: RecordTypeDef,
+  rows: Values[],
+  ids = orderedIds(rows.length),
+) =>
+  insertRawRecords(
+    db,
+    type.id,
+    rows.map((values, i) => ({ values, opts: { id: ids[i] as string } })),
+    { types: [type] },
+  );
+export const named = (type: RecordTypeDef, n: number, key = 'f0') =>
+  Array.from({ length: n }, (_, i) => vals(type, { [key]: `name ${i}` }));
+
+/** Deletes the shared row for good, as the purge of old records does. */
+export const purge = (db: TenantDb, type: RecordTypeDef, id: string) =>
+  write(db, (tx) =>
+    tx.query(
+      `delete from tenant.records_v2 r
+        where r.tenant_id = $1::uuid and r.type_id = $2::uuid and r.id = $3::uuid`,
+      [tx.tenantId, type.id, id],
+    ),
+  );
+
+export class Killed extends Error {}
+/** A commit that dies once right before every change and once right after each that wrote. */
+export function dying(db: TenantDb): { commit: MoveContext['commit']; changes: () => number } {
+  const met = new Set<string>();
+  let changes = 0;
+  return {
+    changes: () => changes,
+    commit: async (change: Change<MoveOutcome>) => {
+      const next = `${change.action} after ${changes}`;
+      if (!met.has(next)) {
+        met.add(next);
+        throw new Killed();
+      }
+      await commitChange(db, change);
+      changes += 1;
+      throw new Killed();
+    },
+  };
+}
 
 // ---------- types ----------
 

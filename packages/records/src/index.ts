@@ -24,12 +24,18 @@ export {
 } from './model/pattern.ts';
 export {
   catchUpSlice,
+  checkSlice,
   copySlice,
+  countSlice,
+  countsAreFresh,
+  finishCheck,
+  keepReady,
   type MoveContext,
   MoveCopyError,
   MoveNotSplitError,
   type MoveOutcome,
   type MoveSlice,
+  startCheck,
   startCopy,
 } from './move/index.ts';
 export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';

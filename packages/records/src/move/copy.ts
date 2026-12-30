@@ -20,7 +20,7 @@ import {
   pairOf,
   planIsLive,
 } from './engine.ts';
-import type { MoveProgress } from './progress.ts';
+import { COPIED, type MoveProgress } from './progress.ts';
 import {
   copyAfter,
   copyIds,
@@ -33,9 +33,6 @@ import {
 
 /** Noted rows of one round of the catch-up, for a type of few columns. */
 const CATCH_UP_ROUND = 1_000;
-
-/** `progress.stage`: from here on every record was copied once and only the notes are left. */
-const COPIED = 'copied';
 
 // ---------- the start ----------
 
@@ -71,20 +68,29 @@ async function emptyTarget(tx: TenantWriteTx, pair: MovePair, limit: number): Pr
   return rows.length;
 }
 
+/** The largest number a note can have. */
+const LAST_SEQ = '9223372036854775807';
+
 /**
  * Deletes up to `limit` notes of the type, the oldest first, by a range as `emptyTarget` does; how
- * many. Only while the type is `created`, when nothing is noted.
+ * many. Without `upTo` only while the type is `created`, when nothing is noted.
  */
-async function deleteNotes(tx: TenantWriteTx, typeId: string, limit: number): Promise<number> {
+export async function deleteNotes(
+  tx: TenantWriteTx,
+  typeId: string,
+  limit: number,
+  upTo = LAST_SEQ,
+): Promise<number> {
   const rows = await tx.query(
     `delete from tenant.record_type_move_dirty d
       where d.tenant_id = $1::uuid and d.type_id = $2::uuid
         and d.seq <= (select max(b.seq)
                         from (select o.seq from tenant.record_type_move_dirty o
                                where o.tenant_id = $1::uuid and o.type_id = $2::uuid
+                                 and o.seq <= $4::bigint
                                order by o.seq limit $3::int) b)
      returning d.seq`,
-    [tx.tenantId, typeId, limit],
+    [tx.tenantId, typeId, limit, upTo],
   );
   return rows.length;
 }
@@ -197,7 +203,7 @@ export class MoveCopyError extends Error {
   }
 }
 
-interface Batch {
+export interface Batch {
   name: string;
   from: readonly PlacementState[];
   /** Copies the batch. */
@@ -211,7 +217,7 @@ interface Batch {
  * goes to `failed` with the record and the field in a change of its own. The place is looked for in
  * that change, under the lock: when somebody repaired the value meanwhile, the batch runs once more.
  */
-async function runBatch(ctx: MoveContext, batch: Batch): Promise<MoveOutcome> {
+export async function runBatch(ctx: MoveContext, batch: Batch): Promise<MoveOutcome> {
   const { name, from } = batch;
   for (let attempt = 1; ; attempt += 1) {
     let sqlState: string | null;
@@ -239,10 +245,15 @@ async function runBatch(ctx: MoveContext, batch: Batch): Promise<MoveOutcome> {
 
 // ---------- the copy ----------
 
-const COPYING: readonly PlacementState[] = ['copying'];
+export const COPYING: readonly PlacementState[] = ['copying'];
 
 /** The rows of the next batch: where it starts, how many, and the two sides. */
-async function nextBatch(ctx: MoveContext, tx: TenantReadTx, at: MovePlacement, base: number) {
+export async function nextBatch(
+  ctx: MoveContext,
+  tx: TenantReadTx,
+  at: MovePlacement,
+  base: number,
+) {
   const live = await liveColumns(tx, ctx.type.id);
   return { pair: await pairOf(tx, ctx.type, at, live), limit: batchFor(live.length, base) };
 }
@@ -254,7 +265,8 @@ export function copySlice(ctx: MoveContext): Promise<MoveSlice> {
     from: COPYING,
     copy: async (tx, at): Promise<MoveWrite | null> => {
       const { progress } = at;
-      if (progress.stage === COPIED) return null;
+      // Copied; or on its way through the check, which must not begin anew.
+      if (progress.stage !== undefined) return null;
       const { pair, limit } = await nextBatch(ctx, tx, at, TYPE_MOVE_BATCH);
       const ids = await copyAfter(tx, pair, progress.cursor ?? null, limit);
       const cursor = ids.at(-1);
@@ -288,19 +300,21 @@ export function copySlice(ctx: MoveContext): Promise<MoveSlice> {
 /** While the type is `ready` its copy is kept right the same way. */
 const NOTED: readonly PlacementState[] = ['copying', 'ready'];
 
-/** The ids of the next round of notes, each once, the last number and whether the round is full. */
-async function nextNotes(
+/** The ids of the next `limit` notes up to `upTo`, each once, how many notes and the last number. */
+export async function nextNotes(
   tx: TenantReadTx,
   typeId: string,
   after: string,
   limit: number,
+  upTo = LAST_SEQ,
 ): Promise<{ ids: string[]; notes: number; last: string | undefined }> {
   const rows = await tx.query<{ seq: string; id: string }>(
     `select d.seq::text as seq, d.id::text as id
        from tenant.record_type_move_dirty d
       where d.tenant_id = $1::uuid and d.type_id = $2::uuid and d.seq > $3::bigint
+        and d.seq <= $5::bigint
       order by d.seq limit $4::int`,
-    [tx.tenantId, typeId, after, limit],
+    [tx.tenantId, typeId, after, limit, upTo],
   );
   return { ids: [...new Set(rows.map((r) => r.id))], notes: rows.length, last: rows.at(-1)?.seq };
 }

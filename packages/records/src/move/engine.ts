@@ -63,7 +63,7 @@ export interface MoveSlice {
 
 /** `last_error` of a placement: a code and ids, never a value or the text of an error. */
 export interface MoveError {
-  code: 'value_not_castable' | 'plan_mismatch';
+  code: 'value_not_castable' | 'plan_mismatch' | 'check_failed' | 'vacuum_waiting';
   recordId?: string;
   fieldId?: string;
 }
@@ -75,11 +75,13 @@ export interface MovePlacement {
   plan: unknown;
   progress: MoveProgress;
   lastError: unknown;
+  /** `copy_started_at`, as the database writes a time. */
+  copyStartedAt: string | null;
 }
 
 /** What a stage writes on the placement, and what it counted. */
 export interface MoveWrite {
-  /** `copied`: a batch of records; `changed`: the move itself went on. */
+  /** `copied`: a batch of records, copied or compared; `changed`: the move itself went on. */
   event: 'copied' | 'changed';
   /** The states the placement passes in this change, in order; the last one stays. */
   to?: readonly PlacementState[];
@@ -88,6 +90,8 @@ export interface MoveWrite {
   lastError?: MoveError | null;
   /** Sets `copy_started_at`. */
   copyStarted?: true;
+  /** Sets `ready_at`. */
+  ready?: true;
   /**
    * What the change did, for the audit row and the event. Every number is a member of its own, so
    * that `auditDetailsFor` can cut it for a reader of a part of the type.
@@ -137,7 +141,7 @@ export function batchFor(columns: number, base: number): number {
 // ---------- the placement and its columns ----------
 
 const LOCK_PLACEMENT = `select p.state, p.table_name as "table", p.plan, p.progress,
-       p.last_error as "lastError"
+       p.last_error as "lastError", p.copy_started_at::text as "copyStartedAt"
   from tenant.record_type_placements p
  where p.tenant_id = $1::uuid and p.type_id = $2::uuid
    for update`;
@@ -231,6 +235,16 @@ export async function pairOf(
   );
 }
 
+/** The time of the clock of `ctx`. */
+export async function timeOf(ctx: MoveContext, tx: TenantReadTx): Promise<Date> {
+  if (ctx.now) return ctx.now();
+  const [row] = await tx.query<{ now: string }>(
+    `select to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as now`,
+  );
+  if (!row) throw new Error('timeOf: no answer');
+  return new Date(row.now);
+}
+
 // ---------- writing ----------
 
 /** Ends a change that has nothing to write: thrown in its `apply`, so not even an audit row stays. */
@@ -258,6 +272,7 @@ async function writePlacement(
   const same =
     next.state === at.state &&
     write.copyStarted === undefined &&
+    write.ready === undefined &&
     isDeepStrictEqual(next.progress, at.progress) &&
     isDeepStrictEqual(next.lastError, at.lastError);
   if (same) {
@@ -277,7 +292,9 @@ async function writePlacement(
     `update tenant.record_type_placements
         set state = $3, progress = $4::jsonb, last_error = $5::jsonb,
             copy_started_at = case when $6::boolean then coalesce($7::timestamptz, now())
-                                   else copy_started_at end
+                                   else copy_started_at end,
+            ready_at = case when $8::boolean then coalesce($7::timestamptz, now())
+                            else ready_at end
       where tenant_id = $1::uuid and type_id = $2::uuid`,
     [
       ...key,
@@ -286,6 +303,7 @@ async function writePlacement(
       next.lastError === null ? null : JSON.stringify(next.lastError),
       write.copyStarted === true,
       ctx.now?.().toISOString() ?? null,
+      write.ready === true,
     ],
   );
   return next;

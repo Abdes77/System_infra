@@ -44,6 +44,9 @@
 // same lock: system-column parity (2.5, last paragraph, TS10AS12). Each generated table of a
 // tenant with a move gets, by a `parity` migration, every column the json records table has and
 // it lacks; the tenant and type come from its placement read under `app.tenant_id`.
+//
+// Last of all, for the same tenants, the vacuum of the tables whose type is checked, `ready` or
+// `moved` (vacuum.ts): one that is held up is only logged, one that fails is `vacuum_failed`.
 import { createHash } from 'node:crypto';
 import type postgres from 'postgres';
 import { commandEnv, type Env, loadDbEnv, tenantUrl } from '../env.ts';
@@ -74,6 +77,7 @@ import {
   renderParity,
   WHOLE_TEXT_LENGTH,
 } from './render.ts';
+import { VACUUM_LIMIT_MS, vacuumTables } from './vacuum.ts';
 
 export interface ApplyGeneratedOptions {
   /** Variables to read the migrator's URLs from; default: the process environment, else `dev`. */
@@ -92,6 +96,8 @@ export interface ApplyGeneratedOptions {
   /** How often an item that failed with a transient error is tried again in this run. */
   retries?: number;
   retryPauseMs?: number;
+  /** The time all vacuums of the run have together, in milliseconds; ten minutes unless given. */
+  vacuumLimitMs?: number;
 }
 
 export interface ApplyGeneratedResult {
@@ -151,6 +157,8 @@ interface Settings {
   retryPauseMs: number;
   log: (line: string) => void;
   signal: AbortSignal | undefined;
+  /** What the vacuums of all databases of this run have left. */
+  vacuumTime: { leftMs: number };
 }
 
 /** A session that works under the advisory lock. */
@@ -1499,6 +1507,41 @@ async function parityDatabase(
   }
 }
 
+/** The vacuum of the generated tables of the tenants parity visits (vacuum.ts). */
+async function vacuumDatabase(
+  sql: postgres.Sql,
+  platform: postgres.Sql,
+  databaseIds: string[],
+  tenantIds: string[] | undefined,
+  s: Locked,
+  result: ApplyGeneratedResult,
+): Promise<void> {
+  if (s.signal?.aborted || (await generatedTables(sql)).length === 0) return;
+  await vacuumTables({
+    tenants: await parityTenants(platform, s, databaseIds, tenantIds),
+    inTenant: (tenantId, fn) => inTenant(sql, tenantId, s, (tx) => fn(runnerOf(tx))),
+    alone: async (text, limitMs) => {
+      await sql.unsafe(`set statement_timeout = ${Math.trunc(limitMs)}`).simple();
+      try {
+        await runAlone(sql, s, text);
+      } finally {
+        await sql.unsafe('reset statement_timeout').simple();
+      }
+    },
+    time: s.vacuumTime,
+    isHeldUp: isLockTimeout,
+    fail: (name, e) => {
+      if (isConnectionError(e)) throw e;
+      result.failed.push({ name, error: 'vacuum_failed' });
+      s.log(
+        `migrate: generated ${name} failed: vacuum_failed (${String((e as { code?: unknown })?.code)})`,
+      );
+    },
+    stopped: () => s.signal?.aborted === true,
+    log: s.log,
+  });
+}
+
 async function applyDatabase(
   url: string,
   databaseIds: string[],
@@ -1537,6 +1580,7 @@ async function applyDatabase(
       }
       if (s.signal?.aborted) return;
       await parityDatabase(sql, platform, databaseIds, base, tenantIds, metLock, locked, result);
+      await vacuumDatabase(sql, platform, databaseIds, tenantIds, locked, result);
     });
   } finally {
     await sql.end({ timeout: 5 });
@@ -1576,6 +1620,7 @@ export async function applyGeneratedMigrations(
     retryPauseMs: options.retryPauseMs ?? 500,
     log: options.log ?? ((line) => console.log(line)),
     signal: options.signal,
+    vacuumTime: { leftMs: options.vacuumLimitMs ?? VACUUM_LIMIT_MS },
   };
   const tenantIds = options.tenantIds;
   if (tenantIds?.some((id) => !UUID.test(id))) {

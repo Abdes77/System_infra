@@ -83,6 +83,7 @@ export {
   type ReplayGeneratedResult,
   replayGeneratedMigrations,
 } from './generated/replay.ts';
+export { needsVacuum } from './generated/vacuum.ts';
 export {
   type IsolationDefect,
   type IsolationDefectCode,
