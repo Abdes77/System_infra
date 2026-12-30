@@ -371656,7 +371656,7 @@
    }
   },
   "packages/server/test/advertising/attacks/cases.test.ts": {
-   "tests": 83,
+   "tests": 85,
    "skipped": 0,
    "names": {
     "the attack cases > has all nine groups, numbered as in Q41.1195": [
@@ -371720,6 +371720,14 @@
      0
     ],
     "the attack cases > tries a lead form": [
+     1,
+     0
+    ],
+    "the attack cases > tries the task of a lead file": [
+     1,
+     0
+    ],
+    "the attack cases > tries an id used as something else": [
      1,
      0
     ],
@@ -372729,6 +372737,152 @@
     ]
    }
   },
+  "packages/server/test/advertising/context.test.ts": {
+   "tests": 35,
+   "skipped": 0,
+   "names": {
+    "the context > of an account at google": [
+     1,
+     0
+    ],
+    "the context > of an account at meta": [
+     1,
+     0
+    ],
+    "the context > of an account at microsoft": [
+     1,
+     0
+    ],
+    "the context > of an account at tiktok": [
+     1,
+     0
+    ],
+    "the context > of an account at linkedin": [
+     1,
+     0
+    ],
+    "the context > has null where the row has none, and no account is no context": [
+     1,
+     0
+    ],
+    "the context > has the digits of @erp/money for every code": [
+     1,
+     0
+    ],
+    "the context > google: a code nobody knows is refused before the door is asked": [
+     1,
+     0
+    ],
+    "the context > meta: a code nobody knows is refused before the door is asked": [
+     1,
+     0
+    ],
+    "the context > microsoft: a code nobody knows is refused before the door is asked": [
+     1,
+     0
+    ],
+    "the context > tiktok: a code nobody knows is refused before the door is asked": [
+     1,
+     0
+    ],
+    "the context > linkedin: a code nobody knows is refused before the door is asked": [
+     1,
+     0
+    ],
+    "a currency that a wire would refuse > google: is refused here, and every other is built by the wire": [
+     1,
+     0
+    ],
+    "a currency that a wire would refuse > meta: is refused here, and every other is built by the wire": [
+     1,
+     0
+    ],
+    "a currency that a wire would refuse > microsoft: is refused here, and every other is built by the wire": [
+     1,
+     0
+    ],
+    "a currency that a wire would refuse > tiktok: is refused here, and every other is built by the wire": [
+     1,
+     0
+    ],
+    "a currency that a wire would refuse > linkedin: is refused here, and every other is built by the wire": [
+     1,
+     0
+    ],
+    "a currency that a wire would refuse > is one of Kuwait at Meta and none at Google and TikTok": [
+     1,
+     0
+    ],
+    "a currency that a wire would refuse > google: no answer is unreadable for its digits": [
+     1,
+     0
+    ],
+    "a currency that a wire would refuse > meta: no answer is unreadable for its digits": [
+     1,
+     0
+    ],
+    "a currency that a wire would refuse > microsoft: no answer is unreadable for its digits": [
+     1,
+     0
+    ],
+    "a currency that a wire would refuse > tiktok: no answer is unreadable for its digits": [
+     1,
+     0
+    ],
+    "a currency that a wire would refuse > linkedin: no answer is unreadable for its digits": [
+     1,
+     0
+    ],
+    "the one maker of the digits > is core/context.ts, beside the type itself": [
+     1,
+     0
+    ],
+    "the one maker of the digits > finds a second one: const ctx = { currencyDigits: 2 };": [
+     1,
+     0
+    ],
+    "the one maker of the digits > finds a second one: const ctx = { currency, currencyDigits };": [
+     1,
+     0
+    ],
+    "the one maker of the digits > finds a second one: const ctx = { 'currencyDigits': 2 };": [
+     1,
+     0
+    ],
+    "the one maker of the digits > finds a second one: ctx['currencyDigits'] = 2;": [
+     1,
+     0
+    ],
+    "the one maker of the digits > finds a second one: ctx.currencyDigits = 2;": [
+     1,
+     0
+    ],
+    "the one maker of the digits > finds a second one: return { currencyDigits, ...rest };": [
+     1,
+     0
+    ],
+    "the one maker of the digits > and lets a reader be: import { currencyDigits, isRate } from '@erp/money';": [
+     1,
+     0
+    ],
+    "the one maker of the digits > and lets a reader be: import {\n  currencyDigits,\n  isRate,\n} from '@erp/money';": [
+     1,
+     0
+    ],
+    "the one maker of the digits > and lets a reader be: const n = 10 ** ctx.currencyDigits;": [
+     1,
+     0
+    ],
+    "the one maker of the digits > and lets a reader be: if (ctx.currencyDigits === 2) return;": [
+     1,
+     0
+    ],
+    "the one maker of the digits > and lets a reader be: const n = 10n ** BigInt(currencyDigits(to));": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/advertising/contract-copy.test.ts": {
    "tests": 4,
    "skipped": 0,
@@ -372890,6 +373044,76 @@
      0
     ],
     "who deletes > core/keep.ts is the only file of the track that deletes from a tenant.ads_* table": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/advertising/lead-task-port.test.ts": {
+   "tests": 16,
+   "skipped": 0,
+   "names": {
+    "the port > answers null, then what was registered last": [
+     1,
+     0
+    ],
+    "a lead task of a managed account > has a source beside its own form, and its file may be fetched": [
+     1,
+     0
+    ],
+    "a lead task of a managed account > The lead file of another tenant, managed": [
+     1,
+     0
+    ],
+    "a lead task of a managed account > The lead file of another account of the same tenant, managed": [
+     1,
+     0
+    ],
+    "a lead task of a managed account > The lead file of another form of the same account, managed": [
+     1,
+     0
+    ],
+    "a lead task of a managed account > A lead task nobody made, managed": [
+     1,
+     0
+    ],
+    "a lead task of a managed account > A lead task that stood in the answer to another call, managed": [
+     1,
+     0
+    ],
+    "a lead task of a managed account > A lead task while nobody keeps the tasks, managed": [
+     1,
+     0
+    ],
+    "a lead task of a connected account > has a source beside its own form, and its file may be fetched": [
+     1,
+     0
+    ],
+    "a lead task of a connected account > The lead file of another tenant, connected": [
+     1,
+     0
+    ],
+    "a lead task of a connected account > The lead file of another account of the same tenant, connected": [
+     1,
+     0
+    ],
+    "a lead task of a connected account > The lead file of another form of the same account, connected": [
+     1,
+     0
+    ],
+    "a lead task of a connected account > A lead task nobody made, connected": [
+     1,
+     0
+    ],
+    "a lead task of a connected account > A lead task that stood in the answer to another call, connected": [
+     1,
+     0
+    ],
+    "a lead task of a connected account > A lead task while nobody keeps the tasks, connected": [
+     1,
+     0
+    ],
+    "a task exists at TikTok alone": [
      1,
      0
     ]
@@ -373729,6 +373953,348 @@
     ]
    }
   },
+  "packages/server/test/advertising/named-ids.test.ts": {
+   "tests": 84,
+   "skipped": 0,
+   "names": {
+    "the members the door reads > have a line each": [
+     1,
+     0
+    ],
+    "the members the door reads > a planted one at google is missed": [
+     1,
+     0
+    ],
+    "the members the door reads > a planted one at tiktok is missed": [
+     1,
+     0
+    ],
+    "the members the door reads > a planted one at linkedin is missed": [
+     1,
+     0
+    ],
+    "the members the door reads > a planted one at meta is missed": [
+     1,
+     0
+    ],
+    "the requests the wires were recorded with > no product is ever named": [
+     1,
+     0
+    ],
+    "the requests the wires were recorded with > the one that only discovery sends has no way through the door of a tenant": [
+     1,
+     0
+    ],
+    "the requests the wires were recorded with > google: every object and identity has its kind": [
+     1,
+     0
+    ],
+    "the requests the wires were recorded with > meta: every object and identity has its kind": [
+     1,
+     0
+    ],
+    "the requests the wires were recorded with > microsoft: every object and identity has its kind": [
+     1,
+     0
+    ],
+    "the requests the wires were recorded with > tiktok: every object and identity has its kind": [
+     1,
+     0
+    ],
+    "the requests the wires were recorded with > linkedin: every object and identity has its kind": [
+     1,
+     0
+    ],
+    "the requests the wires were recorded with > google: an id in an input that says another kind is seen": [
+     1,
+     0
+    ],
+    "the requests the wires were recorded with > meta: an id in an input that says another kind is seen": [
+     1,
+     0
+    ],
+    "the requests the wires were recorded with > microsoft: an id in an input that says another kind is seen": [
+     1,
+     0
+    ],
+    "the requests the wires were recorded with > tiktok: an id in an input that says another kind is seen": [
+     1,
+     0
+    ],
+    "the requests the wires were recorded with > linkedin: an id in an input that says another kind is seen": [
+     1,
+     0
+    ],
+    "every operation > of the contract has a line and an example": [
+     1,
+     0
+    ],
+    "every operation > listAccounts": [
+     1,
+     0
+    ],
+    "every operation > getAccount": [
+     1,
+     0
+    ],
+    "every operation > listIdentities": [
+     1,
+     0
+    ],
+    "every operation > listObjects": [
+     1,
+     0
+    ],
+    "every operation > getObject": [
+     1,
+     0
+    ],
+    "every operation > findByMarker": [
+     1,
+     0
+    ],
+    "every operation > findTargets": [
+     1,
+     0
+    ],
+    "every operation > readFigures": [
+     1,
+     0
+    ],
+    "every operation > submitReport": [
+     1,
+     0
+    ],
+    "every operation > pollReport": [
+     1,
+     0
+    ],
+    "every operation > downloadReport": [
+     1,
+     0
+    ],
+    "every operation > readSearchTerms": [
+     1,
+     0
+    ],
+    "every operation > createCampaign": [
+     1,
+     0
+    ],
+    "every operation > createAdGroup": [
+     1,
+     0
+    ],
+    "every operation > createAd": [
+     1,
+     0
+    ],
+    "every operation > createKeywords": [
+     1,
+     0
+    ],
+    "every operation > addNegativeKeywords": [
+     1,
+     0
+    ],
+    "every operation > setStatus": [
+     1,
+     0
+    ],
+    "every operation > setBudget": [
+     1,
+     0
+    ],
+    "every operation > setEndDay": [
+     1,
+     0
+    ],
+    "every operation > setBid": [
+     1,
+     0
+    ],
+    "every operation > setAccountCap": [
+     1,
+     0
+    ],
+    "every operation > uploadImage": [
+     1,
+     0
+    ],
+    "every operation > startImageUpload": [
+     1,
+     0
+    ],
+    "every operation > uploadVideo": [
+     1,
+     0
+    ],
+    "every operation > videoState": [
+     1,
+     0
+    ],
+    "every operation > listLeadForms": [
+     1,
+     0
+    ],
+    "every operation > createLeadForm": [
+     1,
+     0
+    ],
+    "every operation > subscribeLeads": [
+     1,
+     0
+    ],
+    "every operation > listLeads": [
+     1,
+     0
+    ],
+    "every operation > getLead": [
+     1,
+     0
+    ],
+    "every operation > listConversions": [
+     1,
+     0
+    ],
+    "every operation > createConversion": [
+     1,
+     0
+    ],
+    "every operation > sendResults": [
+     1,
+     0
+    ],
+    "every operation > tieConversion": [
+     1,
+     0
+    ],
+    "every operation > createAssetGroup": [
+     1,
+     0
+    ],
+    "every operation > linkCampaignAssets": [
+     1,
+     0
+    ],
+    "every operation > accountCapFor": [
+     1,
+     0
+    ],
+    "every operation > readAccountBudget": [
+     1,
+     0
+    ],
+    "every operation > setTargets": [
+     1,
+     0
+    ],
+    "every operation > readTargets": [
+     1,
+     0
+    ],
+    "every operation > setIntent": [
+     1,
+     0
+    ],
+    "every operation > placesFileUrl": [
+     1,
+     0
+    ],
+    "every operation > placesFile": [
+     1,
+     0
+    ],
+    "every operation > createPhone": [
+     1,
+     0
+    ],
+    "every operation > attachPhone": [
+     1,
+     0
+    ],
+    "every operation > readState": [
+     1,
+     0
+    ],
+    "every operation > imageState": [
+     1,
+     0
+    ],
+    "every operation > pageNames": [
+     1,
+     0
+    ],
+    "every operation > setRun": [
+     1,
+     0
+    ],
+    "every operation > setGroupTotal": [
+     1,
+     0
+    ],
+    "every operation > deleteDraft": [
+     1,
+     0
+    ],
+    "every operation > that LinkedIn says what it raises of has a line": [
+     1,
+     0
+    ],
+    "every operation > of our manager has none, and neither has a name nobody knows": [
+     1,
+     0
+    ],
+    "an input that hides an id > An id that nobody looks at": [
+     1,
+     0
+    ],
+    "an input that hides an id > a member that is missing is refused": [
+     1,
+     0
+    ],
+    "an input that hides an id > ids held by the operation is refused": [
+     1,
+     0
+    ],
+    "an input that hides an id > a number is refused": [
+     1,
+     0
+    ],
+    "an input that hides an id > an object is refused": [
+     1,
+     0
+    ],
+    "an input that hides an id > a list in a list is refused": [
+     1,
+     0
+    ],
+    "an input that hides an id > a kind nobody knows is refused": [
+     1,
+     0
+    ],
+    "an input that hides an id > no kind is refused": [
+     1,
+     0
+    ],
+    "an input that hides an id > a campaign with a parent is refused": [
+     1,
+     0
+    ],
+    "an input that hides an id > an ad group beside the one that is made is refused": [
+     1,
+     0
+    ],
+    "an input that hides an id > names nothing with null": [
+     1,
+     0
+    ],
+    "an input that hides an id > does not look into the bytes of a picture": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/advertising/needs.test.ts": {
    "tests": 47,
    "skipped": 0,
@@ -373924,7 +374490,7 @@
    }
   },
   "packages/server/test/advertising/owned.test.ts": {
-   "tests": 67,
+   "tests": 99,
    "skipped": 0,
    "names": {
     "the source of an id > a campaign: yes here; no at another account, at another tenant and as one of ten": [
@@ -374116,6 +374682,134 @@
      0
     ],
     "the attack cases > Making a foreign dataset known": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as campaign": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as ad_group": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as ad": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as keyword": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as lead_form": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as conversion": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as identity": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as place": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as target": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as image": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as video": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as dataset": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as lead": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as report": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as task": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as billing_setup": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as account_budget": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as extension": [
+     1,
+     0
+    ],
+    "the kind of an id > An id of the tenant's own, used as something else > as call_to_action": [
+     1,
+     0
+    ],
+    "the kind of an id > what an answer gave counts as what was asked for, but for a task and at its platform": [
+     1,
+     0
+    ],
+    "the kind of an id > a text that is stored as two kinds is known as each of the two": [
+     1,
+     0
+    ],
+    "the kind of an id > A tie with its two ids swapped, at every platform: google": [
+     1,
+     0
+    ],
+    "the kind of an id > A tie with its two ids swapped, at every platform: meta": [
+     1,
+     0
+    ],
+    "the kind of an id > A tie with its two ids swapped, at every platform: microsoft": [
+     1,
+     0
+    ],
+    "the kind of an id > A tie with its two ids swapped, at every platform: tiktok": [
+     1,
+     0
+    ],
+    "the kind of an id > A tie with its two ids swapped, at every platform: linkedin": [
+     1,
+     0
+    ],
+    "the kind of an id > A picture and an ad swapped, at every platform: google": [
+     1,
+     0
+    ],
+    "the kind of an id > A picture and an ad swapped, at every platform: meta": [
+     1,
+     0
+    ],
+    "the kind of an id > A picture and an ad swapped, at every platform: microsoft": [
+     1,
+     0
+    ],
+    "the kind of an id > A picture and an ad swapped, at every platform: tiktok": [
+     1,
+     0
+    ],
+    "the kind of an id > A picture and an ad swapped, at every platform: linkedin": [
+     1,
+     0
+    ],
+    "the kind of an id > A call to action of another tenant or account": [
      1,
      0
     ],
@@ -589976,6 +590670,6 @@
    }
   }
  },
- "tests": 146939,
+ "tests": 147108,
  "skipped": 86
 }

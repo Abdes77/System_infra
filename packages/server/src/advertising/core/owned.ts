@@ -1,11 +1,12 @@
 // Whose object (Q41.1108, corrected by Q41.1519 point 1): whether every id of a platform that a request
 // would name belongs to this tenant and this account, answered from our own rows alone.
 //
-// Each id needs one source: a text of this tenant and account that is equal to it. That is a row of
-// `ads_objects` of any status, the account's identity, a row of `ads_assets` that still holds its id, the
-// report under way, a route of kind `page` or `form`, or an id that this same change got back from the
-// platform (`recorded`). No id is taken apart to be looked up, and `sameId` is no source: `12~9~S` does
-// not pass because `12~3~S` is stored. A wrong yes here spends another customer's money.
+// Each id needs one source, and as the kind of thing it is used as: a text of this tenant and account that
+// is equal to it. `SOURCES` says where each kind is looked for; the right id under another kind is no
+// source, because two of our own ids in swapped places spend money too. An id that this same change got back
+// from the platform (`recorded`) counts as what was asked for. The task of a lead file is known to its own
+// keeper alone (`lead-task-port.ts`). No id is taken apart to be looked up, and `sameId` is no source:
+// `12~9~S` does not pass because `12~3~S` is stored. A wrong yes here spends another customer's money.
 //
 // The rows of an account outlive its closing, its routes do not: another tenant may hold the platform's
 // account or the Page since. So after the closing a connected account is vouched for by live routes
@@ -26,7 +27,9 @@ import { newId } from '@erp/db/id';
 import { canonicalJson } from '@erp/workflow/canonical';
 import { routeText } from '../accounts/routes.ts';
 import { isAccountId, lockAccount } from '../accounts/rows.ts';
+import type { ObjectId, ObjectIdKind } from '../binding.ts';
 import { adsNow } from './clock.ts';
+import { holdsLeadTask } from './lead-task-port.ts';
 
 const MAX_IDS = 200;
 const MAX_ID_LENGTH = 500;
@@ -34,6 +37,53 @@ const MAX_ID_LENGTH = 500;
 /** How a request of the platform writes a stored id (`12~3~S`: `12`, `3`): that of its binding. */
 export type IdNames = (id: string) => readonly string[];
 const asItIs: IdNames = (id) => [id];
+
+type Source =
+  /** `kind` of a row of `ads_objects`, of any status; a lead form also by its route. */
+  | 'object'
+  /** `kind` of a row of `ads_assets` that still holds its id. */
+  | 'asset'
+  /** The account's own, or its route of kind `page`. */
+  | 'identity'
+  /** The report under way in `ads_reads`. */
+  | 'read'
+  /** The port of the lead tasks, never `recorded`. */
+  | 'task'
+  /** No row of ours: what this same change got back and nothing else. */
+  | 'recorded';
+
+const SOURCES: Readonly<Record<ObjectIdKind, Source>> = {
+  campaign: 'object',
+  ad_group: 'object',
+  ad: 'object',
+  keyword: 'object',
+  lead_form: 'object',
+  conversion: 'object',
+  identity: 'identity',
+  place: 'asset',
+  target: 'asset',
+  image: 'asset',
+  video: 'asset',
+  dataset: 'asset',
+  lead: 'asset',
+  call_to_action: 'asset',
+  report: 'read',
+  task: 'task',
+  billing_setup: 'recorded',
+  account_budget: 'recorded',
+  extension: 'recorded',
+};
+
+/** Kinds that only these platforms have: elsewhere such an id has no source. */
+const ONLY_AT: Readonly<Partial<Record<ObjectIdKind, readonly AdsPlatform[]>>> = {
+  task: ['tiktok'],
+  billing_setup: ['google'],
+  account_budget: ['google', 'microsoft'],
+  extension: ['microsoft'],
+};
+
+/** One text for a kind and an id: no kind has a blank. */
+const keyOf = ({ kind, id }: ObjectId): string => `${kind} ${id}`;
 
 /** What PostgreSQL cannot hold: a NUL, and a lone surrogate, which would be looked up as U+FFFD. */
 const UNSTORABLE = /[\0\p{Cs}]/gu;
@@ -61,10 +111,10 @@ function standsWhole(text: string, id: string): boolean {
 export interface SourceInput {
   accountId: string;
   /** What the request would name, as our rows write it. */
-  ids: readonly string[];
-  /** What this same change got back from a create or a read of this account, and nothing else: it is
-   *  believed as it stands. */
-  recorded: readonly string[];
+  ids: readonly ObjectId[];
+  /** What this same change got back from a create or a read of this account, as what was asked for, and
+   *  nothing else: it is believed as it stands. A task here says nothing. */
+  recorded: readonly ObjectId[];
   /** Left out: every id is written as it is. */
   namedAs?: IdNames | undefined;
 }
@@ -76,14 +126,14 @@ const foundFor = new WeakMap<
 >();
 
 /**
- * Finds a source for every id. `names` is what the door is told: how the platform writes the sources,
- * built only when every id has one. Else the first id without a source, or one whose names do not
- * stand in it, and nothing may be sent.
+ * Finds a source for every id, as its kind. `names` is what the door is told: how the platform writes the
+ * sources, built only when every id has one. Else the first id without a source, or one whose names do not
+ * stand in it, and nothing may be sent. A task is asked for after all the others.
  */
 export async function sourcesOf(
   db: TenantDb,
   { accountId, ids, recorded, namedAs = asItIs }: SourceInput,
-): Promise<{ ok: true; names: string[] } | { ok: false; id: string }> {
+): Promise<{ ok: true; names: string[] } | { ok: false; id: ObjectId }> {
   const found = (known: ReadonlySet<string>) => {
     const names = [...known];
     foundFor.set(names, { tenantId: db.tenantId, accountId, names: known });
@@ -91,23 +141,37 @@ export async function sourcesOf(
   };
   const [first] = ids;
   if (first === undefined) return found(new Set());
-  const refused = refusedAt(ids);
-  if (refused !== -1) return { ok: false, id: ids[refused] as string };
-  const wanted = [...new Set(ids)];
-  const stored = isAccountId(accountId) ? await storedTexts(db, accountId, wanted) : null;
+  const refused = refusedAt(ids.map((one) => one?.id));
+  if (refused !== -1) return { ok: false, id: ids[refused] as ObjectId };
+  const wanted = [...new Map(ids.map((one) => [keyOf(one), one])).values()];
+  const stored = isAccountId(accountId) ? await storedIds(db, accountId, wanted) : null;
   // Not an account of this tenant: then `recorded` says nothing either.
   if (stored === null) return { ok: false, id: first };
-  const known = new Set([...stored.texts, ...recorded]);
+  const known = new Set([
+    ...stored.keys,
+    ...recorded.filter(({ kind }) => kind !== 'task').map(keyOf),
+  ]);
+  const account = { ...stored, accountId, namedAs };
+  const [form, ...moreForms] = wanted.filter(({ kind }) => kind === 'lead_form');
+  const isTask = ({ kind }: ObjectId) => kind === 'task';
   // One after the other, so that the first id nobody knows ends it.
-  for (const id of wanted) {
-    if (known.has(id)) continue;
-    if (!(await isRouteOf(db, { ...stored, accountId, namedAs }, id))) return { ok: false, id };
+  for (const one of [...wanted.filter((id) => !isTask(id)), ...wanted.filter(isTask)]) {
+    const here = ONLY_AT[one.kind]?.includes(stored.platform) ?? true;
+    if (here && (known.has(keyOf(one)) || (await isRouteOf(db, account, one)))) continue;
+    // The form of a task has passed by now, so it is this account's.
+    const isHeld =
+      here &&
+      isTask(one) &&
+      form !== undefined &&
+      moreForms.length === 0 &&
+      (await holdsLeadTask(db, { accountId, formId: form.id, taskId: one.id }));
+    if (!isHeld) return { ok: false, id: one };
   }
   // Every id is equal to its source from here on, so what is named is what was found.
   const names = new Set<string>();
   for (const source of wanted) {
-    const texts = namedAs(source);
-    if (texts.length === 0 || !texts.every((text) => standsWhole(text, source))) {
+    const texts = namedAs(source.id);
+    if (texts.length === 0 || !texts.every((text) => standsWhole(text, source.id))) {
       return { ok: false, id: source };
     }
     for (const text of texts) names.add(text);
@@ -115,12 +179,13 @@ export async function sourcesOf(
   return found(names);
 }
 
-/** Those of the texts that rows of this account hold; null when the tenant has no such account. */
-async function storedTexts(
+/** Those of the ids that rows of this account hold as their kind, as `keyOf` writes them; null when the
+ *  tenant has no such account. */
+async function storedIds(
   db: TenantDb,
   accountId: string,
-  ids: readonly string[],
-): Promise<{ platform: AdsPlatform; identity: string | null; texts: string[] } | null> {
+  ids: readonly ObjectId[],
+): Promise<{ platform: AdsPlatform; identity: string | null; keys: string[] } | null> {
   return db.read(async (tx) => {
     const [account] = await tx.query<{
       platform: AdsPlatform;
@@ -136,49 +201,67 @@ async function storedTexts(
     if (account === undefined) return null;
     const { platform, identity, origin, closed } = account;
     // A closed managed account stays ours for good, and its last figures are still read.
-    if (closed && origin !== 'managed') return { platform, identity, texts: [] };
-    const texts = identity === null || closed ? [] : [identity];
-    const statements = [
-      `select external_id as id from tenant.ads_objects
-        where tenant_id = $1::uuid and account_id = $2::uuid and external_id = any($3::text[])`,
+    if (closed && origin !== 'managed') return { platform, identity, keys: [] };
+    const keys =
+      identity === null || closed ? [] : [keyOf({ kind: 'identity' as const, id: identity })];
+    const statements: readonly [Source, string][] = [
+      [
+        'object',
+        `select kind, external_id as id from tenant.ads_objects
+          where tenant_id = $1::uuid and account_id = $2::uuid and external_id = any($3::text[])
+            and kind = any($4::text[])`,
+      ],
       // A video of ours that is still being processed is ours; what was forgotten is not.
-      `select platform_id as id from tenant.ads_assets
-        where tenant_id = $1::uuid and account_id = $2::uuid and platform_id = any($3::text[])
-          and state in ('ready', 'running')`,
-      `select report_id as id from tenant.ads_reads
-        where tenant_id = $1::uuid and account_id = $2::uuid and report_id = any($3::text[])`,
+      [
+        'asset',
+        `select kind, platform_id as id from tenant.ads_assets
+          where tenant_id = $1::uuid and account_id = $2::uuid and platform_id = any($3::text[])
+            and kind = any($4::text[]) and state in ('ready', 'running')`,
+      ],
+      [
+        'read',
+        `select 'report' as kind, report_id as id from tenant.ads_reads
+          where tenant_id = $1::uuid and account_id = $2::uuid and report_id = any($3::text[])
+            and 'report' = any($4::text[])`,
+      ],
     ];
-    for (const statement of statements) {
-      const rows = await tx.query<{ id: string }>(statement, [tx.tenantId, accountId, ids]);
-      texts.push(...rows.map((row) => row.id));
+    for (const [source, statement] of statements) {
+      const asked = ids.filter(({ kind }) => SOURCES[kind] === source);
+      if (asked.length === 0) continue;
+      const texts = asked.map(({ id }) => id);
+      const kinds = [...new Set(asked.map(({ kind }) => kind))];
+      // A text that is asked for as one kind may come back as another one too: only its key counts.
+      const rows = await tx.query<{ kind: ObjectIdKind; id: string }>(statement, [
+        tx.tenantId,
+        accountId,
+        texts,
+        kinds,
+      ]);
+      keys.push(...rows.map(keyOf));
     }
-    return { platform, identity, texts };
+    return { platform, identity, keys };
   });
 }
 
 /**
- * Whether the tenant holds a route of kind `page` or `form` under exactly this text for exactly this
- * account. Only the account's own identity, which gets here once the account is closed, is asked for
- * under the spelling its route was claimed with.
+ * Whether the tenant holds a route under exactly this text for exactly this account: of kind `page` for an
+ * identity, `form` for a lead form, none for any other kind. Only the account's own identity, which gets
+ * here once the account is closed, is asked for under the spelling its route was claimed with.
  */
 async function isRouteOf(
   db: TenantDb,
   account: { platform: AdsPlatform; identity: string | null; accountId: string; namedAs: IdNames },
-  id: string,
+  { kind, id }: ObjectId,
 ): Promise<boolean> {
+  if (kind !== 'identity' && kind !== 'lead_form') return false;
   const { platform, identity, accountId, namedAs } = account;
-  const page =
-    id === identity
-      ? routeText('page', { platform, externalId: id, namedAs: (_platform, text) => namedAs(text) })
-      : id;
-  for (const [kind, text] of [
-    ['page', page],
-    ['form', id],
-  ] as const) {
-    const route = await platformApi().ads_route_find(platform, kind, text, adsNow());
-    if (route?.tenantId === db.tenantId && route.accountId === accountId) return true;
-  }
-  return false;
+  const isOwn = kind === 'identity' && id === identity;
+  const text = isOwn
+    ? routeText('page', { platform, externalId: id, namedAs: (_platform, one) => namedAs(one) })
+    : id;
+  const routeKind = kind === 'identity' ? 'page' : 'form';
+  const route = await platformApi().ads_route_find(platform, routeKind, text, adsNow());
+  return route?.tenantId === db.tenantId && route.accountId === accountId;
 }
 
 /** Whether a request writes this id in parts, or otherwise than it is stored. */

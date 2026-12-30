@@ -1,10 +1,13 @@
 // @vitest-environment node
 // Q41.1108 and Q41.1519, 1: every id a request names needs one source that is equal to it, a row of this
 // tenant and account or what this same change got back.
+import { linkedinAds } from '@erp/ads-wire-linkedin';
 import { platformApi, type TenantDb, type TenantReadTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { ObjectId, ObjectIdKind } from '../../src/advertising/binding.ts';
+import { unlistedId } from '../../src/advertising/core/named-ids.ts';
 import {
   type AssetKind,
   assetKey,
@@ -16,7 +19,9 @@ import {
   sourcesOf,
 } from '../../src/advertising/core/owned.ts';
 import { lockSettings } from '../../src/advertising/core/settings.ts';
+import { checkAccount } from '../../src/advertising/transport/accounts.ts';
 import { attackCase } from './attacks/cases.ts';
+import { PLATFORMS } from './binding-setup.ts';
 import { claim, externalId, inTx, purgeAll, putAccount, refusal, tenant } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -46,6 +51,29 @@ vi.mock('@erp/db', async (importOriginal) => {
 });
 
 afterAll(purgeAll);
+
+/** Every kind, each as the compiler knows it. */
+const KINDS = Object.keys({
+  campaign: 0,
+  ad_group: 0,
+  ad: 0,
+  keyword: 0,
+  lead_form: 0,
+  conversion: 0,
+  identity: 0,
+  place: 0,
+  target: 0,
+  image: 0,
+  video: 0,
+  dataset: 0,
+  lead: 0,
+  report: 0,
+  task: 0,
+  billing_setup: 0,
+  account_budget: 0,
+  extension: 0,
+  call_to_action: 0,
+} satisfies Record<ObjectIdKind, 0>) as ObjectIdKind[];
 
 const NOW = '2027-02-10T12:00:00.000Z';
 const LATER = '2027-02-11T12:00:00.000Z';
@@ -104,13 +132,22 @@ const putAsset = (db: TenantDb, accountId: string, over: Partial<Asset> = {}) =>
   );
 
 const inParts: IdNames = (id) => id.split('~');
-type Asked = { recorded?: string[]; namedAs?: IdNames };
+/** An id of a campaign unless said. */
+const as = (id: string, kind: ObjectIdKind = 'campaign'): ObjectId => ({ kind, id });
+const all = (ids: readonly (string | ObjectId)[]): ObjectId[] =>
+  ids.map((id) =>
+    Object(id) === id && 'kind' in Object(id) ? (id as ObjectId) : as(id as string),
+  );
+type Ids = readonly (string | ObjectId)[];
+type Asked = { recorded?: Ids; namedAs?: IdNames };
 
 /** The whole way of a request: the sources, then the question of the door for what it would name. */
-async function owned(db: TenantDb, accountId: string, ids: string[], how: Asked = {}) {
+async function owned(db: TenantDb, accountId: string, ids: Ids, how: Asked = {}) {
   const { recorded = [], namedAs = (id: string) => [id] } = how;
-  const found = await sourcesOf(db, { accountId, ids, recorded, namedAs });
-  return found.ok && makeOwned(found.names)(db, accountId, ids.flatMap(namedAs));
+  const asked = all(ids);
+  const found = await sourcesOf(db, { accountId, ids: asked, recorded: all(recorded), namedAs });
+  const texts = asked.flatMap(({ id }) => namedAs(id));
+  return found.ok && makeOwned(found.names)(db, accountId, texts);
 }
 
 describe('the source of an id', () => {
@@ -132,25 +169,25 @@ describe('the source of an id', () => {
   });
 
   it.each([
-    ['a campaign', 'src-campaign'],
-    ['an ad group', 'src-ad_group'],
-    ['an ad', 'src-ad'],
-    ['a keyword', 'src-keyword'],
-    ['a lead form', 'src-lead_form'],
-    ['a conversion', 'src-conversion'],
-    ['a removed object', 'src-removed'],
-    ['the identity of the account', 'page-a1'],
-    ['an asset', 'src-ready'],
-    ['an asset still being processed', 'src-running'],
-    ['a report under way', 'src-report'],
-    ['a route of a Page', page],
-    ['a route of a lead form', form],
+    ['a campaign', as('src-campaign')],
+    ['an ad group', as('src-ad_group', 'ad_group')],
+    ['an ad', as('src-ad', 'ad')],
+    ['a keyword', as('src-keyword', 'keyword')],
+    ['a lead form', as('src-lead_form', 'lead_form')],
+    ['a conversion', as('src-conversion', 'conversion')],
+    ['a removed object', as('src-removed')],
+    ['the identity of the account', as('page-a1', 'identity')],
+    ['an asset', as('src-ready', 'video')],
+    ['an asset still being processed', as('src-running', 'video')],
+    ['a report under way', as('src-report', 'report')],
+    ['a route of a Page', as(page, 'identity')],
+    ['a route of a lead form', as(form, 'lead_form')],
   ])(
     '%s: yes here; no at another account, at another tenant and as one of ten',
     async (_what, id) => {
       expect(await sourcesOf(t1, { accountId: a1, ids: [id], recorded: [] })).toEqual({
         ok: true,
-        names: [id],
+        names: [id.id],
       });
       const nine = Array.from({ length: 9 }, (_, n) => `n${n}`);
       for (const [db, account] of [
@@ -161,7 +198,7 @@ describe('the source of an id', () => {
       ] as const) {
         expect(await owned(db, account, [id])).toBe(false);
         // The other nine are known.
-        const mixed = { accountId: account, ids: [...nine, id], recorded: nine };
+        const mixed = { accountId: account, ids: all([...nine, id]), recorded: all(nine) };
         expect((await sourcesOf(db, mixed)).ok).toBe(false);
       }
       expect(await owned(t1, a1, [...nine, id], { recorded: nine })).toBe(true);
@@ -169,23 +206,24 @@ describe('the source of an id', () => {
   );
 
   it('no route of another kind or platform, and none that was given back', async () => {
-    expect(await owned(t1, a1, [other])).toBe(false);
+    for (const kind of KINDS) expect(await owned(t1, a1, [as(other, kind)]), kind).toBe(false);
     const gone = externalId();
     const key = { platform: 'google', kind: 'page', externalId: gone } as const;
     const claimId = newId();
     await claim(t1, key, a1, claimId);
-    expect(await owned(t1, a1, [gone])).toBe(true);
+    expect(await owned(t1, a1, [as(gone, 'identity')])).toBe(true);
+    expect(await owned(t1, a1, [as(gone, 'lead_form')])).toBe(false);
     const at = new Date().toISOString();
     await platformApi().ads_route_remove('google', 'page', gone, t1.tenantId, claimId, at);
-    expect(await owned(t1, a1, [gone])).toBe(false);
+    expect(await owned(t1, a1, [as(gone, 'identity')])).toBe(false);
   });
 
   it('an asset that was forgotten vouches no more', async () => {
     const key = 'test:forgotten';
     await putAsset(t1, a1, { key, platformId: 'v-forgotten', state: 'running' });
-    expect(await owned(t1, a1, ['v-forgotten'])).toBe(true);
+    expect(await owned(t1, a1, [as('v-forgotten', 'video')])).toBe(true);
     await putAsset(t1, a1, { key, platformId: null, state: 'none' });
-    expect(await owned(t1, a1, ['v-forgotten'])).toBe(false);
+    expect(await owned(t1, a1, [as('v-forgotten', 'video')])).toBe(false);
     // A row that is `none` can hold no id at all.
     await expect(
       putAsset(t1, a1, { key, platformId: 'v-forgotten', state: 'none' }),
@@ -196,10 +234,8 @@ describe('the source of an id', () => {
     const recorded = ['new~7'];
     expect(await owned(t1, a1, ['new~7'], { recorded })).toBe(true);
     for (const id of ['new', '7', 'new~', 'NEW~7', ' new~7']) {
-      expect(await sourcesOf(t1, { accountId: a1, ids: [id], recorded })).toEqual({
-        ok: false,
-        id,
-      });
+      const ask = { accountId: a1, ids: [as(id)], recorded: all(recorded) };
+      expect(await sourcesOf(t1, ask)).toEqual({ ok: false, id: as(id) });
     }
     for (const account of [b1, newId(), '', 'x', "' or true --"]) {
       expect(await owned(t1, account, ['new~7'], { recorded })).toBe(false);
@@ -224,8 +260,8 @@ describe('the source of an id', () => {
     const pairs = Array.from({ length: 150 }, (_, n) => `${n}~x${n}`);
     const found = await sourcesOf(t1, {
       accountId: a1,
-      ids: pairs,
-      recorded: pairs,
+      ids: all(pairs),
+      recorded: all(pairs),
       namedAs: inParts,
     });
     const names = found.ok ? found.names : [];
@@ -262,9 +298,9 @@ describe('the source of an id', () => {
       null,
       ['987654'],
     ] as string[]) {
-      expect(await sourcesOf(t1, { accountId: a1, ids: [id], recorded: [] })).toEqual({
+      expect(await sourcesOf(t1, { accountId: a1, ids: [as(id)], recorded: [] })).toEqual({
         ok: false,
-        id,
+        id: as(id),
       });
     }
     expect(await owned(t1, a1, ['act_987', 'Caf\u00e9-1', '987654'])).toBe(true);
@@ -273,8 +309,8 @@ describe('the source of an id', () => {
   it('never looks a broken text up as the one PostgreSQL would make of it', async () => {
     const tail = externalId();
     await claim(t1, { platform: 'google', kind: 'form', externalId: `\ufffd${tail}` }, a1);
-    expect(await owned(t1, a1, [`\ufffd${tail}`])).toBe(true);
-    expect(await owned(t1, a1, [`\ud800${tail}`])).toBe(false);
+    expect(await owned(t1, a1, [as(`\ufffd${tail}`, 'lead_form')])).toBe(true);
+    expect(await owned(t1, a1, [as(`\ud800${tail}`, 'lead_form')])).toBe(false);
   });
 
   it('asks each table once, and for a route only for what nothing else explains', async () => {
@@ -295,8 +331,15 @@ describe('the source of an id', () => {
         });
       },
     };
-    const known = ['src-campaign', 'src-ad', 'page-a1', 'src-ready', 'src-report', 'back'];
-    const ask = { accountId: a1, recorded: ['back'] };
+    const known = [
+      as('src-campaign'),
+      as('src-ad', 'ad'),
+      as('page-a1', 'identity'),
+      as('src-ready', 'video'),
+      as('src-report', 'report'),
+      as('back', 'billing_setup'),
+    ];
+    const ask = { accountId: a1, recorded: [as('back', 'billing_setup')] };
     expect((await sourcesOf(watched, { ...ask, ids: known })).ok).toBe(true);
     expect(asked).toEqual([]);
     expect(transactions).toBe(1);
@@ -306,9 +349,10 @@ describe('the source of an id', () => {
       'tenant.ads_objects',
       'tenant.ads_reads',
     ]);
-    const ids = [...known, page, 'nobody', 'nobody-else'];
-    expect(await sourcesOf(watched, { ...ask, ids })).toEqual({ ok: false, id: 'nobody' });
-    expect(asked).toEqual([`page ${page}`, 'page nobody', 'form nobody']);
+    const nobody = [as('nobody', 'lead_form'), as('nobody-else', 'lead_form')];
+    const ids = [...known, as(page, 'identity'), ...nobody];
+    expect(await sourcesOf(watched, { ...ask, ids })).toEqual({ ok: false, id: nobody[0] });
+    expect(asked).toEqual([`page ${page}`, 'form nobody']);
   });
 });
 
@@ -320,8 +364,13 @@ describe('an account that was closed', () => {
     await putObjects(t1, id, ['closed-campaign']);
     await putAsset(t1, id, { platformId: 'closed-asset' });
     await putReport(t1, id, 'closed-report');
-    const rows = ['closed-campaign', 'closed-asset', 'closed-report'];
-    for (const one of [...rows, identityId]) expect(await owned(t1, id, [one])).toBe(true);
+    const rows = [
+      as('closed-campaign'),
+      as('closed-asset', 'video'),
+      as('closed-report', 'report'),
+    ];
+    for (const one of [...rows, as(identityId, 'identity')])
+      expect(await owned(t1, id, [one])).toBe(true);
     await inTx(t1, (tx) =>
       tx.query(
         `update tenant.ads_accounts set status = 'closed', closed_at = now()
@@ -338,11 +387,11 @@ describe('an account that was closed', () => {
   ] as const)('%s: its rows vouch: %s; its identity never', async (origin, yes) => {
     const { id, identityId, rows } = await world(origin);
     for (const row of rows) expect(await owned(t1, id, [row])).toBe(yes);
-    expect(await owned(t1, id, [identityId])).toBe(false);
+    expect(await owned(t1, id, [as(identityId, 'identity')])).toBe(false);
     // The Page has a new holder.
     const key = { platform: 'tiktok', kind: 'page', externalId: identityId } as const;
     await claim(t2, key, b1);
-    expect(await owned(t1, id, [identityId])).toBe(false);
+    expect(await owned(t1, id, [as(identityId, 'identity')])).toBe(false);
   });
 
   it('its identity and forms still pass until their routes are given back', async () => {
@@ -357,11 +406,12 @@ describe('an account that was closed', () => {
     await claim(t1, key, id, claimId);
     await claim(t1, { platform: 'tiktok', kind: 'form', externalId: form }, id);
     const namedAs: IdNames = (text) => [text.replace(/^G/, '')];
-    const ask = { accountId: id, ids: [identityId, form], recorded: [], namedAs };
+    const ids = [as(identityId, 'identity'), as(form, 'lead_form')];
+    const ask = { accountId: id, ids, recorded: [], namedAs };
     expect(await sourcesOf(t1, ask)).toEqual({ ok: true, names: [number, form] });
     const at = new Date().toISOString();
     await platformApi().ads_route_remove('tiktok', 'page', number, t1.tenantId, claimId, at);
-    expect(await sourcesOf(t1, ask)).toEqual({ ok: false, id: identityId });
+    expect(await sourcesOf(t1, ask)).toEqual({ ok: false, id: ids[0] });
   });
 });
 
@@ -391,11 +441,14 @@ describe('ids of more than one part', () => {
   it('takes a budget that was swapped only from a read of this run', async () => {
     const swapped = {
       accountId: a1,
-      ids: ['12~8~S'],
+      ids: [as('12~8~S')],
       namedAs: (id: string) => inParts(id).slice(0, 2),
     };
-    expect(await sourcesOf(t1, { ...swapped, recorded: [] })).toEqual({ ok: false, id: '12~8~S' });
-    expect(await sourcesOf(t1, { ...swapped, recorded: ['12~8~S'] })).toEqual({
+    expect(await sourcesOf(t1, { ...swapped, recorded: [] })).toEqual({
+      ok: false,
+      id: as('12~8~S'),
+    });
+    expect(await sourcesOf(t1, { ...swapped, recorded: [as('12~8~S')] })).toEqual({
       ok: true,
       names: ['12', '8'],
     });
@@ -403,7 +456,8 @@ describe('ids of more than one part', () => {
 
   it('asks for the names of the sources only, and only once all are known', async () => {
     const namedAs = vi.fn(inParts);
-    const ask = (ids: string[]) => sourcesOf(t1, { accountId: a1, ids, recorded: [], namedAs });
+    const ask = (ids: string[]) =>
+      sourcesOf(t1, { accountId: a1, ids: all(ids), recorded: [], namedAs });
     expect((await ask(['22~44', 'nobody'])).ok).toBe(false);
     expect(namedAs).not.toHaveBeenCalled();
     expect(await ask(['22~44', '22~44'])).toEqual({ ok: true, names: ['22', '44'] });
@@ -426,20 +480,21 @@ describe('ids of more than one part', () => {
   ])('%s named as %j: %s', async (id, texts, yes) => {
     const found = await sourcesOf(t1, {
       accountId: a1,
-      ids: [id],
+      ids: [as(id)],
       recorded: [],
       namedAs: () => texts,
     });
-    expect(found).toEqual(yes ? { ok: true, names: texts } : { ok: false, id });
+    expect(found).toEqual(yes ? { ok: true, names: texts } : { ok: false, id: as(id) });
   });
 
   it('finds a text that stands whole only the second time', async () => {
-    const ask = { accountId: a1, ids: ['122~22'], recorded: ['122~22'], namedAs: () => ['22'] };
+    const ids = [as('122~22')];
+    const ask = { accountId: a1, ids, recorded: ids, namedAs: () => ['22'] };
     expect(await sourcesOf(t1, ask)).toEqual({ ok: true, names: ['22'] });
   });
 
   it('tells the door nothing but these names', async () => {
-    const ask = { accountId: a1, ids: ['22~44'], recorded: [], namedAs: inParts };
+    const ask = { accountId: a1, ids: [as('22~44')], recorded: [], namedAs: inParts };
     const found = await sourcesOf(t1, ask);
     const names = found.ok ? found.names : [];
     const door = makeOwned(names);
@@ -515,11 +570,12 @@ describe('the attack cases', () => {
     const a5 = (await putAccount(t1, { platform: 'meta', routes: false })).id;
     await claim(t1, { platform: 'meta', kind: 'page', externalId: mine }, a5);
     await claim(t2, { platform: 'meta', kind: 'page', externalId: theirs }, a2);
-    expect(await owned(t1, a2, [mine])).toBe(false);
-    expect(await owned(t1, a2, [theirs])).toBe(false);
-    expect(await owned(t1, a5, [mine])).toBe(true);
+    const page = (id: string) => [as(id, 'identity')];
+    expect(await owned(t1, a2, page(mine))).toBe(false);
+    expect(await owned(t1, a2, page(theirs))).toBe(false);
+    expect(await owned(t1, a5, page(mine))).toBe(true);
     // The tenant of the route reaches it no better through an account that is not its own.
-    expect(await owned(t2, a2, [theirs])).toBe(false);
+    expect(await owned(t2, a2, page(theirs))).toBe(false);
   });
 
   it(attackCase('A2-6').title, async () => {
@@ -529,7 +585,172 @@ describe('the attack cases', () => {
     for (const db of [t1, t2]) {
       expect(await assets(db, '880001')).toEqual([]);
     }
-    expect(await owned(t1, a1, ['880001'])).toBe(false);
+    expect(await owned(t1, a1, [as('880001', 'dataset')])).toBe(false);
+  });
+});
+
+describe('the kind of an id', () => {
+  const OBJECTS = ['campaign', 'ad_group', 'ad', 'keyword', 'lead_form', 'conversion'];
+  const ASSETS: AssetKind[] = ['place', 'target', 'image', 'video', 'dataset', 'lead'];
+  const ROUTES = { identity: 'page', lead_form: 'form' } as const;
+  const STORED = [...OBJECTS, ...ASSETS, 'report', 'identity'] as ObjectIdKind[];
+
+  /** Stores the text at the account as each of the kinds. */
+  async function store(accountId: string, id: string, kinds: readonly ObjectIdKind[]) {
+    for (const kind of kinds) {
+      if (OBJECTS.includes(kind)) await putObjects(t1, accountId, [id], { kind });
+      else if (kind === 'report') await putReport(t1, accountId, id);
+      else if (kind !== 'identity')
+        await putAsset(t1, accountId, { kind: kind as AssetKind, platformId: id });
+      if (kind === 'identity' || kind === 'lead_form')
+        await claim(t1, { platform: 'google', kind: ROUTES[kind], externalId: id }, accountId);
+    }
+  }
+
+  describe(attackCase('A2-32').title, () => {
+    it.each(KINDS)('as %s', async (kind) => {
+      const id = externalId();
+      // A reading has one row for each account.
+      const { id: account } = await putAccount(t1, { routes: false });
+      const others = STORED.filter((one) => one !== kind);
+      await store(account, id, others);
+      expect(await owned(t1, account, [as(id, kind)])).toBe(false);
+      const recorded = KINDS.filter((one) => one !== kind).map((one) => as(id, one));
+      expect(await owned(t1, account, [as(id, kind)], { recorded })).toBe(false);
+      // Asked beside the kinds it is known as: that one id ends it.
+      const known = others.map((one) => as(id, one));
+      expect(await owned(t1, account, known)).toBe(true);
+      expect(
+        await sourcesOf(t1, { accountId: account, ids: [...known, as(id, kind)], recorded: [] }),
+      ).toEqual({ ok: false, id: as(id, kind) });
+    });
+  });
+
+  it('what an answer gave counts as what was asked for, but for a task and at its platform', async () => {
+    const at = (kind: ObjectIdKind) => {
+      const only = { account_budget: ['google', 'microsoft'], billing_setup: ['google'] } as const;
+      if (kind === 'task') return [];
+      if (kind === 'extension') return ['microsoft'];
+      return only[kind as keyof typeof only] ?? PLATFORMS;
+    };
+    for (const platform of PLATFORMS) {
+      const { id: account } = await putAccount(t1, { platform, routes: false });
+      const yes: ObjectIdKind[] = [];
+      for (const kind of KINDS) {
+        const recorded = [as('99001', kind)];
+        if (await owned(t1, account, recorded, { recorded })) yes.push(kind);
+        expect(await owned(t1, account, recorded)).toBe(false);
+      }
+      expect(yes, platform).toEqual(KINDS.filter((kind) => at(kind).includes(platform)));
+    }
+  });
+
+  it('a text that is stored as two kinds is known as each of the two', async () => {
+    const id = externalId();
+    await store(a1, id, ['campaign', 'image']);
+    expect(await owned(t1, a1, [as(id), as(id, 'image')])).toBe(true);
+    expect(
+      await sourcesOf(t1, { accountId: a1, ids: [as(id), as(id, 'image')], recorded: [] }),
+    ).toEqual({
+      ok: true,
+      names: [id],
+    });
+    expect(await owned(t1, a1, [as(id), as(id, 'ad')])).toBe(false);
+  });
+
+  /** An account of each platform with an ad group, a result target, a picture and an ad. */
+  const world = async (platform: (typeof PLATFORMS)[number]) => {
+    const { id: account, externalId: number } = await putAccount(t1, { platform, routes: false });
+    const [group, target, picture, ad] = ['610001', '620002', '630003', '640004'] as const;
+    await store(account, group, ['ad_group']);
+    await store(account, target, ['conversion']);
+    await store(account, picture, ['image']);
+    await store(account, ad, ['ad']);
+    return { account, number, group, target, picture, ad };
+  };
+
+  it.each(PLATFORMS)(`${attackCase('A2-33').title}: %s`, async (platform) => {
+    const { account, number, group, target } = await world(platform);
+    const right = [as(group, 'ad_group'), as(target, 'conversion')];
+    const tie = { adGroupId: group, conversionId: target };
+    expect(unlistedId('tieConversion', tie, right)).toBeNull();
+    expect(await owned(t1, account, right)).toBe(true);
+
+    const swapped = { adGroupId: target, conversionId: group };
+    const same = [as(target, 'ad_group'), as(group, 'conversion')];
+    expect(unlistedId('tieConversion', swapped, same)).toBeNull();
+    expect(await owned(t1, account, same)).toBe(false);
+    expect(unlistedId('tieConversion', swapped, right)).toEqual(same[0]);
+
+    if (platform !== 'linkedin') return;
+    // The door has only the texts: with the right ones it lets the swapped request go.
+    const context = { accountId: number, managerId: null, currency: 'USD', currencyDigits: 2 };
+    const ctx = { ...context, timeZone: 'UTC', identityId: null, now: NOW };
+    const request = linkedinAds.tieConversion.build(ctx, swapped);
+    const row = { externalId: number, parentExternalId: null };
+    const objects = { ids: [group, target], owned: true };
+    expect(checkAccount({ platform, request, row, accountOf: null, objects }).ok).toBe(true);
+  });
+
+  it.each(PLATFORMS)(`${attackCase('A2-34').title}: %s`, async (platform) => {
+    const { account, group, picture, ad } = await world(platform);
+    const asAd = (id: string) => ({ kind: 'ad', id, parentId: group, status: 'active' });
+    const made = (platformId: string) => ({
+      ...{ campaignId: null, adGroupId: group, leadFormId: null, productIds: [], requestId: 'r' },
+      ...{ images: [{ platformId, ratio: '1:1' }], logos: [], videos: [] },
+    });
+    const parent = as(group, 'ad_group');
+    for (const [operation, input, kind, right, wrong] of [
+      ['createAd', made, 'image', picture, ad],
+      ['setStatus', asAd, 'ad', ad, picture],
+    ] as const) {
+      const listed = [parent, as(right, kind)];
+      expect(unlistedId(operation, input(right), listed)).toBeNull();
+      expect(await owned(t1, account, listed)).toBe(true);
+      const same = [parent, as(wrong, kind)];
+      expect(unlistedId(operation, input(wrong), same)).toBeNull();
+      expect(await owned(t1, account, same)).toBe(false);
+      expect(unlistedId(operation, input(wrong), listed)).toEqual(as(wrong, kind));
+    }
+  });
+
+  it(attackCase('A2-35').title, async () => {
+    const at = { platform: 'tiktok', routes: false } as const;
+    const { id: mine } = await putAccount(t1, at);
+    const { id: second } = await putAccount(t1, at);
+    const { id: theirs } = await putAccount(t2, at);
+    const [own, other, foreign] = [externalId(), externalId(), externalId()];
+    await putAsset(t1, mine, { kind: 'lead', platformId: own });
+    await putAsset(t1, second, { kind: 'lead', platformId: other });
+    await putAsset(t2, theirs, { kind: 'lead', platformId: foreign });
+    // The table refuses the kind until 4198. A lead stands for it there: the statement is the real one, and
+    // only the word changes on its way in and out.
+    const [real, there] = ['call_to_action', 'lead'];
+    const later: TenantDb = {
+      ...t1,
+      tenantId: t1.tenantId,
+      read: (fn) =>
+        t1.read((tx) => {
+          const query = async (sql: string, params: unknown[] = []) => {
+            const swap = (one: unknown) => (one === real ? there : one);
+            const sent = params.map((one) => (Array.isArray(one) ? one.map(swap) : one));
+            const rows = await tx.query<{ kind?: string }>(sql, sent as never);
+            return rows.map((row) => (row.kind === there ? { ...row, kind: real } : row));
+          };
+          return fn({ tenantId: tx.tenantId, query } as TenantReadTx);
+        }),
+    };
+    const button = (id: string) => [as(id, 'call_to_action')];
+    expect(await owned(later, mine, button(own))).toBe(true);
+    for (const id of [other, foreign, externalId()]) {
+      expect(await owned(later, mine, button(id))).toBe(false);
+    }
+    expect(await owned(later, theirs, button(foreign))).toBe(false);
+    // Today none is stored.
+    await expect(
+      putAsset(t1, mine, { kind: real as AssetKind, platformId: own }),
+    ).rejects.toThrow();
+    for (const id of [own, other, foreign]) expect(await owned(t1, mine, button(id))).toBe(false);
   });
 });
 
@@ -631,7 +852,7 @@ describe('noteConversion', () => {
     expect(await conversions(t1, 'conv-1')).toEqual([row]);
     expect(await note(t1, { state: 'removed' })).toBe(id);
     expect(await conversions(t1, 'conv-1')).toEqual([{ ...row, status: 'removed' }]);
-    expect(await owned(t1, a1, ['conv-1'])).toBe(true);
+    expect(await owned(t1, a1, [as('conv-1', 'conversion')])).toBe(true);
     expect(await note(t1, { label: 'Lead' })).toBe(id);
     expect(await conversions(t1, 'conv-1')).toEqual([
       { ...row, data: { ...row.data, name: 'Lead' } },
