@@ -1,0 +1,7 @@
+{"cls":"A","fault":"-","days":500,"seed0":1,"badDays":303,"tally":{"P1":303,"P1s":301},"maxOver":114,"maxStarve":21,"spentShare":0.332,"first":{"P1":"seed 1 t 116: cap acct 0: can leave 41834.6 > received 41736","P1s":"seed 1 t 116: more can leave (41834.6) than received (41736) on a day without refund, counter fall or person's 
+{"cls":"A","fault":"-","days":500,"seed0":1,"badDays":26,"tally":{"P1s":26,"P1":7},"maxOver":7,"maxStarve":21,"spentShare":0.331,"first":{"P1s":"seed 1 t 153: more can leave (41374.2) than received (41374) on a day without refund, counter fall or person's raise","P1":"seed 123 t 56: start acct 1: can leave 26551.1 > received 265
+{"cls":"B","fault":"-","days":500,"seed0":1,"badDays":5,"tally":{"P1":5},"maxOver":38,"maxStarve":17,"spentShare":0.525,"first":{"P1":"seed 11 t 44: cap acct 0: can leave 36598.100000000006 > received 36598 + hidden 0, every outside event was shown"}}
+ 100 acct 0: cap 15 written lower more 11653 (left 18971, fit false)
+ 116 acct 0: cap 16 written raise more 14987 (left 25594, fit true)
+ 116 start acct 1
+ 116 acct 0: cap 16 applied, limit 28913 (raise)

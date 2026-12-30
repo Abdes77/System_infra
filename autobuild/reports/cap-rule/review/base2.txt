@@ -1,0 +1,4 @@
+{"cls":"A","fault":"-","days":3000,"seed0":100000,"badDays":0,"tally":{},"maxOver":0,"maxStarve":21,"spentShare":0.597,"first":{}}
+{"cls":"B","fault":"-","days":3000,"seed0":100000,"badDays":1,"tally":{"P2/P4":1},"maxOver":79,"maxStarve":31,"spentShare":0.699,"first":{"P2/P4":"seed 102679 t 1254: too much can leave for 51 minutes after it was shown (149271 > 142043)"}}
+{"cls":"B","fault":"-","days":600,"seed0":1,"badDays":0,"tally":{},"maxOver":36,"maxStarve":25,"spentShare":0.71,"first":{}}
+{"cls":"B","fault":"notakeoff","days":3000,"seed0":100000,"badDays":2,"tally":{"P2/P4":2},"maxOver":79,"maxStarve":31,"spentShare":0.699,"first":{"P2/P4":"seed 102679 t 1254: too much can leave for 51 minutes after it was shown (149271 > 142043)"}}

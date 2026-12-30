@@ -1,0 +1,30 @@
+{"cls":"A","fault":"lowerasraise","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":0,"maxStarve":18,"spentShare":0.607,"first":{}}
+{"cls":"B","fault":"lowerasraise","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":40,"maxStarve":20,"spentShare":0.697,"first":{}}
+{"cls":"A","fault":"noliveraise","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":0,"maxStarve":18,"spentShare":0.602,"first":{}}
+{"cls":"B","fault":"noliveraise","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":40,"maxStarve":20,"spentShare":0.698,"first":{}}
+{"cls":"A","fault":"nosecond","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":0,"maxStarve":18,"spentShare":0.602,"first":{}}
+{"cls":"B","fault":"nosecond","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":40,"maxStarve":20,"spentShare":0.698,"first":{}}
+{"cls":"A","fault":"noclaim","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":0,"maxStarve":18,"spentShare":0.602,"first":{}}
+{"cls":"B","fault":"noclaim","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":40,"maxStarve":20,"spentShare":0.7,"first":{}}
+{"cls":"A","fault":"nofreeze","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":0,"maxStarve":18,"spentShare":0.599,"first":{}}
+{"cls":"B","fault":"nofreeze","days":500,"seed0":1,"badDays":2,"tally":{"P3":1,"P1":1},"maxOver":40,"maxStarve":80,"spentShare":0.664,"first":{"P3":"seed 218 t 287: acct 0 shut for 46 calm minutes with free money 7113, share 900","P1":"seed 455 t 266: cap acct
+{"cls":"A","fault":"nofit","days":500,"seed0":1,"badDays":497,"tally":{"P1":497,"P1s":497},"maxOver":16,"maxStarve":18,"spentShare":0.578,"first":{"P1":"seed 1 t 6: start acct 0: can leave Infinity > received 42575","P1s":"seed 1 t 6: more can leave (Infinity)
+{"cls":"B","fault":"nofit","days":500,"seed0":1,"badDays":498,"tally":{"P1":498},"maxOver":30,"maxStarve":17,"spentShare":0.704,"first":{"P1":"seed 1 t 8: start acct 0: can leave Infinity > received 30072 + hidden 0, every outside event was shown"}}
+{"cls":"A","fault":"noage","days":500,"seed0":1,"badDays":1,"tally":{"P3":1},"maxOver":0,"maxStarve":108,"spentShare":0.594,"first":{"P3":"seed 329 t 300: acct 0 shut for 46 calm minutes with free money 2077, share 1700"}}
+{"cls":"B","fault":"noage","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":40,"maxStarve":20,"spentShare":0.703,"first":{}}
+{"cls":"A","fault":"nopause","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":0,"maxStarve":18,"spentShare":0.599,"first":{}}
+{"cls":"B","fault":"nopause","days":500,"seed0":1,"badDays":123,"tally":{"P2/P4":123},"maxOver":755,"maxStarve":20,"spentShare":0.745,"first":{"P2/P4":"seed 2 t 1014: too much can leave for 51 minutes after it was shown (139689 > 67971)"}}
+{"cls":"A","fault":"nopause12","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":0,"maxStarve":18,"spentShare":0.602,"first":{}}
+{"cls":"B","fault":"nopause12","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":40,"maxStarve":20,"spentShare":0.703,"first":{}}
+{"cls":"A","fault":"norejudge","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":0,"maxStarve":18,"spentShare":0.601,"first":{}}
+{"cls":"B","fault":"norejudge","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":33,"maxStarve":20,"spentShare":0.699,"first":{}}
+{"cls":"A","fault":"nosignpause","days":500,"seed0":1,"badDays":1,"tally":{"P3":1},"maxOver":0,"maxStarve":319,"spentShare":0.6,"first":{"P3":"seed 133 t 411: acct 0 shut for 46 calm minutes with free money 131065, share 66703"}}
+{"cls":"B","fault":"nosignpause","days":500,"seed0":1,"badDays":88,"tally":{"P3":82,"P4b":14,"P2/P4":5},"maxOver":90,"maxStarve":484,"spentShare":0.575,"first":{"P3":"seed 3 t 351: acct 0 shut for 46 calm minutes with free money 2148, share 800","P4b":"seed 51
+{"cls":"A","fault":"pausestays","days":500,"seed0":1,"badDays":5,"tally":{"P4b":5},"maxOver":0,"maxStarve":270,"spentShare":0.588,"first":{"P4b":"seed 14 t 540: acct 1 paused for 46 calm minutes with free money 15842, share 12239"}}
+{"cls":"B","fault":"pausestays","days":500,"seed0":1,"badDays":57,"tally":{"P4b":57},"maxOver":40,"maxStarve":500,"spentShare":0.533,"first":{"P4b":"seed 3 t 350: acct 1 paused for 46 calm minutes with free money 13043, share 8000"}}
+{"cls":"A","fault":"nostartread","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":0,"maxStarve":18,"spentShare":0.602,"first":{}}
+{"cls":"B","fault":"nostartread","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":40,"maxStarve":20,"spentShare":0.701,"first":{}}
+{"cls":"A","fault":"nostartcheck","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":0,"maxStarve":18,"spentShare":0.602,"first":{}}
+{"cls":"B","fault":"nostartcheck","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":40,"maxStarve":20,"spentShare":0.701,"first":{}}
+{"cls":"A","fault":"lastconfonly","days":500,"seed0":1,"badDays":0,"tally":{},"maxOver":0,"maxStarve":18,"spentShare":0.602,"first":{}}
+{"cls":"B","fault":"lastconfonly","days":500,"seed0":1,"badDays":1,"tally":{"P1":1},"maxOver":40,"maxStarve":20,"spentShare":0.698,"first":{"P1":"seed 449 t 240: cap acct 2: can leave 27280 > received 27178 + hidden 0, every outside event was shown"}}

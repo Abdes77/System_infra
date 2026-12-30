@@ -1,3 +1,5 @@
+> **Reviewed on 30 December 2026: NOT PROVEN.** The independent review is `review.md`, its model and outputs `review/`. Where it differs from this file, the review is newer.
+
 # The cap rule, eighth round: the end of the proof (30 December 2026)
 
 **NOT PROVEN** on the frozen text, for these points:
