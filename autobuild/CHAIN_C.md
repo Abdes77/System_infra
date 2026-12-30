@@ -1644,5 +1644,6 @@ the worker pool before repairs 7 showed the emptied-table statistics (corrected 
 - **TADY** has 29 of 29 steps; its required money review is done and repaired. It lands after
   TUI08's cut of the client's first load: 232 brings that to 349.98 of 350 kB and TADY adds 0.03.
 
+- 30 December, 04:15 to 04:40 UTC. TIP1 is ready (16 of 16): checked (no file of main removed, no tenant table, four documents in conflict, no code), pull request 305, fifth in the lane; it merges main only at the head. Its two findings are on the board (order 1071). 232 (TUI08) is in main since 04:26, e7da8fba17, but the cut of the first load is not in it: it comes from chain D as a pull request of its own, and TADY waits for that. T17O was told to build on and not to wait for 304. No new track: `next` offers only TADT2, TADI, TAB6, TADV, TADO and TADP, and none has a step free before TADS, TADM or TAB3.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
