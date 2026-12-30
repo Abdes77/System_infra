@@ -442,7 +442,11 @@ describe('a posted receipt', () => {
     await place(w.admin, all.id);
     const whole = await fromOrder(w.admin, all.id);
     const expectedLines = [
-      { id: (await receiptOf(whole)).lines[0]?.id as string, quantity: '999999999.999999' },
+      {
+        id: (await receiptOf(whole)).lines[0]?.id as string,
+        orderLineId: all.lines[0] as string,
+        quantity: '999999999.999999',
+      },
     ];
     await postDraft(w.admin, whole, { expectedLines });
     expect(await counters(all.id)).toEqual([[most, 0, 0]]);
@@ -957,10 +961,12 @@ describe('what is hidden from the caller', () => {
         }
       }
     }
-    for (const kind of ['receiptLine', 'orderLine'] as const) {
-      const ctx = await as(adminWithout(w.types, {}, { [kind]: null }));
-      expect(await refused(order.id, () => postDraft(ctx, receipt.id)), kind).toEqual(HIDDEN);
-    }
+    const noLines = await as(adminWithout(w.types, {}, { receiptLine: null }));
+    expect(await refused(order.id, () => postDraft(noLines, receipt.id))).toEqual(HIDDEN);
+    const noGoods = await as(adminWithout(w.types, {}, { orderLine: null }));
+    expect(await refused(order.id, () => postDraft(noGoods, receipt.id))).toEqual([
+      { path: `lines.${receipt.lines[0]}.order_line`, code: 'hidden_field' },
+    ]);
     // What no refusal rests on may stay hidden.
     const beside = await as(
       adminWithout(w.types, { receipt: ['note', 'number'], orderLine: ['unit_price'] }),
@@ -989,22 +995,72 @@ describe('what is hidden from the caller', () => {
     expect(await refused(order.id, () => reversed(noStatus, receipt.id))).toEqual(HIDDEN);
   });
 
-  it('a line of the order a rule keeps from the caller: its fault is not told', async () => {
+  /** What is said of lines whose goods the caller may not see. */
+  const hiddenAt = (...lines: (string | undefined)[]) =>
+    lines.map((line) => ({ path: `lines.${line}.order_line`, code: 'hidden_field' }));
+  const byPath = (said: unknown) =>
+    [...(said as { path: string }[])].sort((x, y) => (x.path < y.path ? -1 : 1));
+
+  it('a line of the order a rule keeps from the caller: no goods of it, whatever stands there', async () => {
     const { id, lines } = await to.order({}, [{}, { description: 'Secret' }]);
     await place(w.admin, id);
     const [paper, secret] = lines as [string, string];
     const some = await as(paperOnly(w));
-    const faulty = await to.receipt(id, [
-      [paper, 1],
-      [secret, 99],
-    ]);
-    expect(await refused(id, () => postDraft(some, faulty.id))).toEqual(HIDDEN);
-    await to.change('receiptLine', faulty.lines[1] as string, { quantity: 1 });
-    await postDraft(some, faulty.id);
+    // Of the same order, but none of its lines: as the hidden one.
+    const foreign = (await to.order({}, [{ description: 'Secret' }])).lines[0] as string;
+    for (const quantity of [1, 99]) {
+      const receipt = await to.receipt(id, [
+        [paper, 1],
+        [secret, quantity],
+        [secret, quantity],
+      ]);
+      const [, first, second] = receipt.lines as [string, string, string];
+      await plant('receipt_line', second, 'order_line_id = $2::uuid', [foreign]);
+      expect(byPath(await refused(id, () => postDraft(some, receipt.id)))).toEqual(
+        byPath(hiddenAt(first, second)),
+      );
+      // Nor is it told whether the lines they send are the right ones.
+      for (const expectedLines of [await shownOf(receipt.id), [nowhere()]]) {
+        expect(
+          byPath(await refused(id, () => postDraft(some, receipt.id, { expectedLines }))),
+        ).toEqual(byPath(hiddenAt(first, second)));
+      }
+    }
+  });
+
+  it('a line of the order they may see: they post and reverse it, though another is hidden', async () => {
+    const { id, lines } = await to.order({}, [{}, { description: 'Secret' }]);
+    await place(w.admin, id);
+    const [paper, secret] = lines as [string, string];
+    const some = await as(paperOnly(w));
+    await postDraft(some, (await to.receipt(id, [[paper, 1]])).id);
+    // A reversal copies nothing, so it asks for no line.
+    const theirs = await to.receipt(id, [[secret, 2]]);
+    await postDraft(w.admin, theirs.id);
+    await reversed(some, theirs.id);
     expect(await counters(id)).toEqual([
       [1, 0, 9],
-      [1, 0, 9],
+      [0, 0, 10],
     ]);
+  });
+
+  it('a value a posting copies, on the order line or on the receipt line: nothing is posted', async () => {
+    const { order, receipt } = await drafted([10, 4], [6, 2]);
+    for (const kind of ['orderLine', 'receiptLine'] as const) {
+      for (const key of ['product', 'description', 'unit']) {
+        const ctx = await as(adminWithout(w.types, { [kind]: [key] }));
+        expect(
+          byPath(await refused(order.id, () => postDraft(ctx, receipt.id))),
+          `${kind}.${key}`,
+        ).toEqual(byPath(hiddenAt(...receipt.lines)));
+      }
+    }
+    // Who may not see which order line it is, or the line, is not told which one it is either.
+    const blind = await as(
+      adminWithout(w.types, { receiptLine: ['order_line'], orderLine: ['unit'] }),
+    );
+    expect(await refused(order.id, () => postDraft(blind, receipt.id))).toEqual(HIDDEN);
+    await postDraft(w.admin, receipt.id);
   });
 
   it('the order itself: its receipt is reversed all the same, and a refusal tells nothing of it', async () => {
@@ -1030,23 +1086,28 @@ describe('what is hidden from the caller', () => {
   });
 });
 
-// ---------- at the same time ----------
-
 // ---------- the lines the caller was shown ----------
 
 /** The lines of a receipt as they stand, as a screen sends them. */
 const shownOf = async (id: string) =>
-  (await receiptOf(id)).lines.map((line) => ({ id: line.id, quantity: String(line.quantity) }));
+  (await receiptOf(id)).lines.map((line) => ({
+    id: line.id,
+    orderLineId: String(line.order_line_id),
+    quantity: String(line.quantity),
+  }));
+/** A line that is nowhere. */
+const nowhere = () => ({ id: newId(), orderLineId: newId(), quantity: '1' });
 
 describe('the lines the caller was shown', () => {
   it('let the receipt be posted when they are those that stand, in any order and spelling', async () => {
     const { order, receipt } = await drafted([10, 4, 1], [6, 2.5, 1]);
     const [a, b, c] = receipt.lines as [string, string, string];
+    const [forA, forB, forC] = order.lines as [string, string, string];
     await postDraft(w.admin, receipt.id, {
       expectedLines: [
-        { id: c, quantity: '1.000000' },
-        { id: b.toUpperCase(), quantity: '2.50' },
-        { id: a, quantity: '6' },
+        { id: c, orderLineId: forC, quantity: '1.000000' },
+        { id: b.toUpperCase(), orderLineId: forB.toUpperCase(), quantity: '2.50' },
+        { id: a, orderLineId: forA, quantity: '6' },
       ],
     });
     expect(await counters(order.id)).toEqual([
@@ -1062,7 +1123,7 @@ describe('the lines the caller was shown', () => {
     const { version: expectedVersion } = (await receiptOf(receipt.id)).header;
     const [line, orderLine] = [receipt.lines[0] as string, order.lines[1] as string];
     const stale = async () => {
-      const expectedLines = [{ id: line, quantity: '1' }];
+      const expectedLines = [{ id: line, orderLineId: order.lines[0] as string, quantity: '1' }];
       expect(
         await refused(order.id, () =>
           postDraft(w.admin, receipt.id, { expectedVersion, expectedLines }),
@@ -1094,7 +1155,11 @@ describe('the lines the caller was shown', () => {
   it('do not name the same line twice in two spellings', async () => {
     const { order, receipt } = await drafted([10, 4], [1, 1]);
     const line = receipt.lines[0] as string;
-    const expectedLines = [line, line.toUpperCase()].map((id) => ({ id, quantity: '1' }));
+    const expectedLines = [line, line.toUpperCase()].map((id) => ({
+      id,
+      orderLineId: order.lines[0] as string,
+      quantity: '1',
+    }));
     expect(
       await refused(order.id, () => postDraft(w.admin, receipt.id, { expectedLines })),
     ).toEqual(STALE);
@@ -1102,7 +1167,7 @@ describe('the lines the caller was shown', () => {
 
   it('come after what stands against the receipt', async () => {
     const { order, receipt } = await drafted([10], [11]);
-    const expectedLines = [{ id: receipt.lines[0] as string, quantity: '1' }];
+    const expectedLines = (await shownOf(receipt.id)).map((line) => ({ ...line, quantity: '1' }));
     expect(
       await refused(order.id, () => postDraft(w.admin, receipt.id, { expectedLines })),
     ).toMatchObject([{ code: 'over_receipt', available: '10' }]);
@@ -1111,7 +1176,7 @@ describe('the lines the caller was shown', () => {
   it('are no way to ask for what is hidden', async () => {
     const { order, receipt } = await drafted([10, 4], [6, 2]);
     const right = await shownOf(receipt.id);
-    const wrong = [{ id: newId(), quantity: '1' }];
+    const wrong = [nowhere()];
     const sixes = structuredClone(adminWithout(w.types, {}));
     const rule = sixes.rules[w.types.receiptLine.id];
     if (!rule) throw new Error('no rule');
@@ -1119,6 +1184,7 @@ describe('the lines the caller was shown', () => {
     for (const role of [
       adminWithout(w.types, { receiptLine: ['quantity'] }),
       adminWithout(w.types, { receiptLine: ['receipt'] }),
+      adminWithout(w.types, { receiptLine: ['order_line'] }),
       // Said of what they sent, also when more is hidden from them.
       adminWithout(w.types, { receiptLine: ['quantity'], order: ['status'] }),
       adminWithout(w.types, {}, { receiptLine: null }),
@@ -1142,7 +1208,7 @@ describe('the lines the caller was shown', () => {
     const input = { id: receipt.id, commandId: newId(), expectedVersion, expectedLines };
     const first = await postReceipt(w.admin, input);
     const before = await traces(tenantId, order.id);
-    const wrong = [{ id: newId(), quantity: '1' }];
+    const wrong = [nowhere()];
     expect(await postReceipt(w.admin, { ...input, expectedLines: wrong })).toEqual(first);
     // Not even for who may not see the quantity.
     const blind = await as(adminWithout(w.types, { receiptLine: ['quantity'] }));
@@ -1150,19 +1216,25 @@ describe('the lines the caller was shown', () => {
     expect(await traces(tenantId, order.id)).toEqual(before);
   });
 
-  it('do not tell of a line that names another line of the order', async () => {
+  it('stop a posting when a line receives another line of the order, the quantity the same', async () => {
     const { order, receipt } = await drafted([10, 4], [1]);
     const expectedLines = await shownOf(receipt.id);
     await to.change('receiptLine', receipt.lines[0] as string, {
       order_line: order.lines[1] as string,
     });
-    await postDraft(w.admin, receipt.id, { expectedLines });
+    expect(
+      await refused(order.id, () => postDraft(w.admin, receipt.id, { expectedLines })),
+    ).toEqual(STALE);
+    // Loaded again, with what stands now.
+    await postDraft(w.admin, receipt.id, { expectedLines: await shownOf(receipt.id) });
     expect(await counters(order.id)).toEqual([
       [0, 0, 10],
       [1, 0, 3],
     ]);
   });
 });
+
+// ---------- at the same time ----------
 
 describe('what changes between the reading and the lock', () => {
   /** The caller, for whom `change` happens once, after the order was read outside the change. */
@@ -1391,7 +1463,11 @@ describe('at the same time', () => {
         lines.map((line): [string, number] => [line, 1]),
       );
       const { version: expectedVersion } = (await receiptOf(receipt.id)).header;
-      const expectedLines = receipt.lines.map((line) => ({ id: line, quantity: '1' }));
+      const expectedLines = receipt.lines.map((line, i) => ({
+        id: line,
+        orderLineId: lines[i] as string,
+        quantity: '1',
+      }));
       const save = (line: string) => errorOf(() => to.change('receiptLine', line, { quantity: 2 }));
       const [posting, ...saves] = await Promise.all([
         errorOf(() => postDraft(w.admin, receipt.id, { expectedVersion, expectedLines })),

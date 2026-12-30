@@ -275,7 +275,7 @@ export async function countLines(
 }
 
 /** The rows of `ids` that `store` shows, however many ids. */
-async function rowsById(
+export async function rowsById(
   store: Pick<RecordStore, 'getMany'>,
   typeId: string,
   ids: readonly string[],

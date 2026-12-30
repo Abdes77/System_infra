@@ -51,8 +51,8 @@ const CALCULATION: OrderCalculation = {
 };
 /** The lines a screen shows of a receipt; the quantity is text, as the contract takes it. */
 const SHOWN = [
-  { id: 'r1', quantity: '4' },
-  { id: 'r2', quantity: '1.5' },
+  { id: 'r1', orderLineId: 'l1', quantity: '4' },
+  { id: 'r2', orderLineId: 'l2', quantity: '1.5' },
 ];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ALL = ['core', 'purchasing.orders'];
@@ -332,8 +332,9 @@ describe('the changes', () => {
     const refused = await post(SHOWN);
     expect(refused.error).toMatchObject({ code: 'CONFLICT', reason: 'stale_version' });
     expect(calls.post).toHaveBeenCalledTimes(1);
-    // The version is the same, for a line does not raise it; other lines are another command.
-    const now = [{ id: 'r1', quantity: '4' }];
+    // The version is the same, for a line does not raise it; other lines are another command,
+    // also where only the goods of one are others.
+    const now = SHOWN.map((line) => (line.id === 'r2' ? { ...line, orderLineId: 'l3' } : line));
     expect((await post(now)).error).toBeUndefined();
     expect(
       sent(calls.post).map((input) => (input as { expectedLines: unknown }).expectedLines),

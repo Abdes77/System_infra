@@ -1,6 +1,6 @@
 // The rows of `purchasing` (packages/api-contract/src/contract/purchasing.ts): what a purchase order
 // comes to, its placing, closing and cancelling, and the receipts of its goods.
-import { schemas } from '@erp/api-contract';
+import type { SeenLine } from '../../purchasing/rules.ts';
 import { defineRules } from './registry.ts';
 import type { CardRow } from './types.ts';
 
@@ -14,9 +14,29 @@ function moneyIn(input: unknown, member: string): { amount: number; currency: st
     : null;
 }
 
-/** The most lines of a receipt a card shows; it says how many more there are. */
-export const RECEIPT_LINES_SHOWN = 20;
-const { expectedLines: linesSchema } = schemas.purchasingReceiptsPostInputSchema.shape;
+/** The most lines of a receipt a card shows. A longer one has no card: none is cut. */
+const RECEIPT_LINES_MAX = 20;
+
+/**
+ * The lines in `expectedLines`, or null when a card cannot show them all as they are sent. By hand,
+ * for a file of rules imports nothing at run time.
+ */
+function linesIn(input: unknown): SeenLine[] | null {
+  const lines = (input as { expectedLines?: unknown }).expectedLines;
+  if (!Array.isArray(lines) || lines.length === 0 || lines.length > RECEIPT_LINES_MAX) return null;
+  const whole = lines.every((line: Partial<Record<keyof SeenLine, unknown>> | null) => {
+    if (typeof line !== 'object' || line === null || Object.keys(line).length !== 3) return false;
+    const { id, orderLineId, quantity } = line;
+    return (
+      typeof id === 'string' &&
+      typeof orderLineId === 'string' &&
+      typeof quantity === 'string' &&
+      /^-?[0-9]{1,9}(\.[0-9]{1,6})?$/.test(quantity)
+    );
+  });
+  const ids = new Set(lines.map((line) => String(line?.id).toLowerCase()));
+  return whole && ids.size === lines.length ? (lines as SeenLine[]) : null;
+}
 
 defineRules('purchasing', {
   // It names lines by their id and not by their type, and holds amounts of the order.
@@ -73,32 +93,38 @@ defineRules('purchasing', {
     ids: { orderId: 'purchaseOrder' },
   },
   // A posted receipt has its number and is counted on its order; only a reversal corrects it. As a
-  // placing: refused when the lines or their quantities are others by then, and without them there is
-  // no card, so nobody confirms goods they did not see.
+  // placing: refused when the lines, their goods or quantities are others by then, and without them
+  // there is no card, so nobody confirms goods they did not see. Nor is there one for more lines than
+  // a card shows. A hidden card gives no reason, so `about` tells the model, which tells the user.
   'receipts.post': {
     class: 'always',
     about:
-      'Posts a draft goods receipt for good: its goods count as received on the order. Needs expectedLines: read all its lines first, each with its quantity.',
+      'Posts a draft goods receipt for good. Read all its lines first, for expectedLines. With more than 20 lines, tell the user to post it on its own screen.',
     words: ['book the delivery', 'confirm the receipt', 'goods received', 'bokför inleverans'],
     repeat: 'command',
-    ids: { id: 'purchaseReceipt', 'expectedLines[].id': 'purchaseReceiptLine' },
+    ids: {
+      id: 'purchaseReceipt',
+      'expectedLines[].id': 'purchaseReceiptLine',
+      'expectedLines[].orderLineId': 'purchaseOrderLine',
+    },
     card: async (_ctx, input, tools) => {
-      const { id, expectedLines } = input as { id?: unknown; expectedLines?: unknown };
-      const lines = linesSchema.safeParse(expectedLines).data ?? tools.hide();
+      const { id } = input as { id?: unknown };
+      const lines = linesIn(input) ?? tools.hide();
       const rows: CardRow[] = [];
-      for (const [index, line] of lines.slice(0, RECEIPT_LINES_SHOWN).entries()) {
+      for (const [index, line] of lines.entries()) {
         if (lines.length > 1) rows.push({ labelKey: 'assistant:card.item', value: index + 1 });
         rows.push(
           {
             labelKey: 'assistant:card.purchaseReceiptLine',
-            value: await tools.name('purchaseReceiptLine', line.id, { id }),
+            value: await tools.name('purchaseReceiptLine', line.id, {
+              id,
+              orderLineId: line.orderLineId,
+            }),
           },
           // As it is sent: a number would be rounded to what a language prints.
           { labelKey: 'assistant:card.quantity', value: line.quantity },
         );
       }
-      const more = lines.length - RECEIPT_LINES_SHOWN;
-      if (more > 0) rows.push({ labelKey: 'assistant:card.moreLines', value: more });
       return { rows, used: ['expectedLines'] };
     },
   },

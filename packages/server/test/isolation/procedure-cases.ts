@@ -153,6 +153,10 @@ export function describeProcedures(part: number): void {
         });
       }
       it(`tenant procedure ${path}: A's session on B's host, with B's ids`, async () => {
+        // Here, for this case runs for every entry: a status for an id that is not swapped asserts nothing.
+        expect(Object.keys(entry.swap), 'the ids swapRefusal names are swapped').toEqual(
+          expect.arrayContaining(Object.keys(entry.swapRefusal ?? {})),
+        );
         const session = meta.scope === 'app' ? w.a.ownerApp : w.a.owner;
         const input = entry.input(w.b.ids);
         const answer = await callAs(

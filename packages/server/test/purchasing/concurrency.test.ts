@@ -9,8 +9,10 @@ import { closeConnections, purgeTenant, withConn } from '@erp/db/testing';
 import type { RecordRow } from '@erp/records';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { placeOrder } from '../../src/purchasing/orders.ts';
+import { PURCHASING_RECALC_JOB } from '../../src/purchasing/recalc.ts';
 import { postReceipt } from '../../src/purchasing/receipts.ts';
 import { testApp } from '../../src/testing.ts';
+import { type DriverWatch, watchDriver } from '../support/driver-watch.ts';
 import { statementTexts } from '../support/statements.ts';
 import {
   asOwner,
@@ -32,8 +34,10 @@ import {
 // The last hook ends the connections of the file's modules, so it has modules of its own.
 vi.hoisted(() => vi.resetModules());
 
-/** The deadlocks PostgreSQL broke in the database of the workspace since it counts. */
-const deadlocks = () =>
+/** `deadlock_detected`: what the server ends one of the two with. */
+const DEADLOCK = '40P01';
+/** The deadlocks of the whole test database since it counts, those of other files too. */
+const deadlocksOfAll = () =>
   withConn('admin', 'tenant', async (c) => {
     const [row] = await c.query<{ n: string }>(
       `select deadlocks::text as n from pg_stat_database where datname = current_database()`,
@@ -44,34 +48,51 @@ const deadlocks = () =>
 let w: PurchasingWorkspace;
 let tenantId = '';
 let deadlocksBefore = 0;
+/** What the server answered on the connections of this process while the file runs. */
+let watch: DriverWatch;
 /** What the 100 came to, for the line the run prints. */
 const came = { accepted: 0, refused: 0 };
 
 beforeAll(async () => {
-  deadlocksBefore = await deadlocks();
+  watch = watchDriver(DEADLOCK);
+  deadlocksBefore = await deadlocksOfAll();
   w = await purchasingWorkspace();
   tenantId = w.ws.tenantId;
 }, 120_000);
 afterEach(async () => {
+  expect(watch.met, 'statements of this file that ended in a deadlock').toEqual([]);
   await expectConsistentOrders(tenantId);
 });
 afterAll(async () => {
   await purgeTenant(tenantId);
   await closeConnections();
-  // A backend hands in what it counted when it ends, so this is asked after all of them did. The
-  // number is the whole database's: with every answer below as listed, one that is counted here
-  // was another file's.
-  const met = (await deadlocks()) - deadlocksBefore;
+  const ofAll = (await deadlocksOfAll()) - deadlocksBefore;
+  watch.stop();
   vi.resetModules();
+  // The second number is for the reader only: other files run beside this one, and one of them makes a
+  // deadlock on purpose (`packages/server-admin/test/restore/swap.test.ts`).
   process.stdout.write(
-    `KP4: ${came.accepted} accepted, ${came.refused} refused, ${met} deadlocks\n`,
+    `KP4: ${came.accepted} accepted, ${came.refused} refused, ${watch.met.length} deadlocks ` +
+      `(${ofAll} in the whole test database meanwhile, other files included)\n`,
   );
-  expect(
-    met,
-    'deadlocks in the whole test database while this file ran: with every case of this file green, ' +
-      'another file that ran beside it caused them; run this file alone to see',
-  ).toBe(0);
+  expect(watch.met).toEqual([]);
 }, 60_000);
+
+describe('a deadlock of this file', () => {
+  it('would be noted, on a connection of the product and on one of the test', async () => {
+    const text = `do $$ begin raise exception 'as a deadlock' using errcode = '${DEADLOCK}'; end $$`;
+    for (const run of [
+      () => w.ws.db.read((tx) => tx.query(text)),
+      () => withConn('admin', 'tenant', (c) => c.query(text)),
+    ]) {
+      await expect(run()).rejects.toMatchObject({ code: DEADLOCK });
+      // Taken out again: the hook asks for those nobody made on purpose.
+      expect(watch.met.splice(0)).toContain(text);
+    }
+    await expect(w.ws.db.read((tx) => tx.query('select 1 / 0'))).rejects.toThrow();
+    expect(watch.met, 'another error is none').toEqual([]);
+  });
+});
 
 // ---------- calls ----------
 
@@ -121,34 +142,46 @@ const BEHIND = `
   )
   select count(*)::int as n from behind`;
 
-/** Sends what `send` sends while the order is held, and lets go when `count` of it stand before it. */
-async function meeting<T>(order: string, count: number, send: () => Promise<T>): Promise<T> {
-  let sent: Promise<T> | undefined;
-  await withConn('admin', 'tenant', async (c) => {
+/**
+ * Runs `fn` while the orders are held, and lets go of them when it is done. `standing(n)` waits until
+ * `n` calls stand before them: PostgreSQL lets them through in the order they came. What `fn` sent
+ * and did not wait for goes into its answer, inside an object.
+ */
+async function holding<T>(
+  orders: string[],
+  fn: (standing: (count: number) => Promise<void>) => Promise<T>,
+): Promise<T> {
+  return withConn('admin', 'tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
     const held = await c.query<{ pid: number }>(
       `select pg_backend_pid() as pid from tenant.rt_purchase_order
-        where tenant_id = $1::uuid and id = $2::uuid for update`,
-      [tenantId, order],
+        where tenant_id = $1::uuid and id = any($2::uuid[]) order by id for update`,
+      [tenantId, orders],
     );
-    const pid = Number(only(held).pid);
+    expect(held).toHaveLength(orders.length);
+    const pid = Number(held[0]?.pid);
     // The other connection sees a transaction as it is now: `c` keeps what it read first.
-    await withConn('admin', 'tenant', async (watch) => {
-      sent = send();
-      // Awaited below; until then a refusal is not one nobody handles.
-      sent.catch(() => {});
-      const until = performance.now() + 10_000;
-      for (;;) {
-        const { n } = only(await watch.query<{ n: number }>(BEHIND, [pid]));
-        if (Number(n) >= count) return;
-        if (performance.now() > until) throw new Error(`${n} stood before the order, not ${count}`);
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
-    });
+    const answer = await withConn('admin', 'tenant', (other) =>
+      fn(async (count) => {
+        const until = performance.now() + 10_000;
+        for (;;) {
+          const { n } = only(await other.query<{ n: number }>(BEHIND, [pid]));
+          if (Number(n) >= count) return;
+          if (performance.now() > until) throw new Error(`${n} stood before them, not ${count}`);
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+      }),
+    );
     await c.query('rollback');
+    return answer;
   });
-  return sent as Promise<T>;
+}
+/** Starts a call somebody waits for later; until then its failure is not one nobody handles. */
+function start<T>(send: () => Promise<T>): Promise<T> {
+  const sent = send();
+  sent.catch(() => {});
+  return sent;
 }
 
 // ---------- one order ----------
@@ -186,7 +219,15 @@ describe('100 receipts of one order at once, more than it can take', () => {
     const drafts = await draftsOf(order, wanted);
 
     // The order is held until several stand before it, so they do meet; then it is let go.
-    const answers = await meeting(order.id, 5, () => Promise.all(drafts.map(({ id }) => post(id))));
+    const earlier = watch.held.length;
+    const { sent } = await holding([order.id], async (standing) => {
+      const all = start(() => Promise.all(drafts.map(({ id }) => post(id))));
+      await standing(5);
+      return { sent: all };
+    });
+    const answers = await sent;
+    const longest = Math.round(Math.max(...watch.held.slice(earlier)));
+    process.stdout.write(`KP4 longest change of the 100: ${longest} ms\n`);
 
     const refused = answers.filter(({ status }) => status !== 200);
     for (const answer of refused) expect(REFUSED, JSON.stringify(answer)).toContain(said(answer));
@@ -253,14 +294,19 @@ describe('100 receipts of one order at once, more than it can take', () => {
 describe('receipts, reversals, closings, placings, line saves and the job, all at once', () => {
   const versionOf = async (type: string, id: string) =>
     ((await w.admin.store.get(type, id)) as RecordRow).version;
+  /** How often one call may be sent again: more than the few runs of the job can move a draft. */
+  const AGAIN_MAX = 10;
+  let mostAgain = 0;
   /**
-   * Sends what a person sends again while the record changed since they read it, as the page does.
-   * The job writes a draft a few times here, so this ends.
+   * Sends what a person sends again while somebody else changed the record since they read it, as the
+   * page does. Only for `CONFLICT`; any other answer stands, another 409 too.
    */
   async function insist(send: () => Promise<Answer>): Promise<Answer> {
-    for (let tries = 1; ; tries += 1) {
+    for (let again = 0; ; again += 1) {
+      mostAgain = Math.max(mostAgain, again);
       const answer = await send();
-      if (answer.status !== 409 || tries === 60) return answer;
+      const { code } = (answer.data ?? {}) as { code?: string };
+      if (answer.status !== 409 || code !== 'CONFLICT' || again > AGAIN_MAX) return answer;
     }
   }
   const tally = (answers: Answer[]) => {
@@ -287,8 +333,8 @@ describe('receipts, reversals, closings, placings, line saves and the job, all a
           return { order: id, lines: some.map((line) => [line, upTo(4)] as const) };
         }),
       );
-    const standing = await receipts(20);
-    for (const { id } of standing) {
+    const received = await receipts(20);
+    for (const { id } of received) {
       await postReceipt(w.admin, { id, expectedVersion: 1, commandId: newId() });
     }
     const coming = await receipts(40);
@@ -299,14 +345,8 @@ describe('receipts, reversals, closings, placings, line saves and the job, all a
       Array.from({ length: 25 }, () => 10),
       { entity },
     );
+    const draftIds = drafts.map(({ id }) => id);
 
-    /** A new quantity by line: every line gets one of its own, so the total tells which are in. */
-    const saves = [...drafts.flatMap(({ lines }) => lines.slice(0, 15))].map((id, i) => ({
-      id,
-      quantity: 11 + i,
-    }));
-    const lateSaves = placed.flatMap(({ lines }) => [...lines, ...lines.slice(0, 2)]);
-    expect(saves.length + lateSaves.length).toBe(40);
     const save = (id: string, quantity: number) =>
       insist(async () =>
         call('records.update', {
@@ -336,29 +376,70 @@ describe('receipts, reversals, closings, placings, line saves and the job, all a
           expectedVersion: await versionOf(orderLine.id, id),
         }),
       );
-    const four = [0, 1, 2, 3];
-    const removals = drafts.flatMap(({ lines }) => lines.slice(15, 19));
-    const lateRemovals = placed.map(({ lines }) => lines[2] as string);
-
-    // A placing starts when the first save of its order is in and the last five have not been sent:
-    // so both sides of it have something to do, however fast the machine is.
-    const placing = drafts.map(({ id }, n) => {
-      const mine = saves.slice(n * 15, n * 15 + 15);
-      const first = mine.slice(0, 10).map((one) => save(one.id, one.quantity));
-      const done = Promise.race(first).then(() =>
-        insist(async () =>
-          call('purchasing.orders.place', {
-            id,
-            expectedVersion: await versionOf(order.id, id),
-            commandId: newId(),
-          }),
+    const placeAsMember = (id: string) =>
+      insist(async () =>
+        call('purchasing.orders.place', {
+          id,
+          expectedVersion: await versionOf(order.id, id),
+          commandId: newId(),
+        }),
+      );
+    /** What the drafts should hold: the quantity by line, moved by every write that was accepted. */
+    const wanted = drafts.map(({ lines }) => new Map(lines.map((line) => [line, 10])));
+    const said200 = (answer: Answer) => said(answer) === '200';
+    const saveOn = async (n: number, at: number, quantity: number): Promise<Answer> => {
+      const line = drafts[n]?.lines[at] as string;
+      const answer = await save(line, quantity);
+      if (said200(answer)) wanted[n]?.set(line, quantity);
+      return answer;
+    };
+    const addOn = async (n: number, position: number): Promise<Answer> => {
+      const answer = await add(draftIds[n] as string, position);
+      if (said200(answer)) wanted[n]?.set((answer.data as { id: string }).id, 7);
+      return answer;
+    };
+    const removeOn = async (n: number, at: number): Promise<Answer> => {
+      const line = drafts[n]?.lines[at] as string;
+      const answer = await remove(line);
+      if (said200(answer)) wanted[n]?.delete(line);
+      return answer;
+    };
+    /** How often the job wrote on an order: a run that finds everything right leaves no trace. */
+    const jobWrites = async (id: string): Promise<number> => {
+      const rows = await asOwner(tenantId, (c) =>
+        c.query<{ n: number }>(
+          `select count(*)::int as n
+             from (select tenant_id, action, object_id from tenant.audit_log
+                   union all
+                   select tenant_id, action, object_id from tenant.audit_log_v2) a
+            where tenant_id = $1::uuid and object_id = $2 and action = $3`,
+          [tenantId, id, PURCHASING_RECALC_JOB],
         ),
       );
-      const rest = Promise.race(first).then(() =>
-        Promise.all(mine.slice(10).map((one) => save(one.id, one.quantity))),
-      );
-      return { done, saved: Promise.all([Promise.all(first), rest]).then((both) => both.flat()) };
-    });
+      return Number(only(rows).n);
+    };
+    const both = [0, 1];
+
+    // First while nobody places: 18 saves, 4 lines more and 4 lines less beside the job, all at once.
+    const free = await Promise.all([
+      ...both.flatMap((n) =>
+        Array.from({ length: 9 }, (_, at) => saveOn(n, at, 11 + at)).concat(
+          [100, 101].map((position) => addOn(n, position)),
+          [15, 16].map((at) => removeOn(n, at)),
+        ),
+      ),
+      // The job answers nothing: a run that fails is thrown here.
+      ...draftIds.flatMap((id) => [recalcAsJob(w, id), recalcAsJob(w, id)]),
+    ]);
+    expect(tally(free.filter((answer) => answer !== undefined))).toEqual({ 200: 26 });
+
+    // Then the meeting. The figures are brought up to date, and two lines moved against each other: so
+    // the job has two lines to write and leaves the header, whose version the placing names, alone.
+    for (const n of both) {
+      await recalcAsJob(w, draftIds[n] as string);
+      expect(tally([await saveOn(n, 9, 12), await saveOn(n, 10, 8)])).toEqual({ 200: 2 });
+    }
+    const wrote = await Promise.all(draftIds.map(jobWrites));
     const [p1, p2] = placed as [Planted, Planted];
     const closings = [
       { id: p1.id, lineIds: [p1.lines[0]] },
@@ -367,71 +448,84 @@ describe('receipts, reversals, closings, placings, line saves and the job, all a
       { id: p2.id, lineIds: [p2.lines[1], p2.lines[2]] },
       { id: p1.id },
     ];
-    const [
-      placings,
-      saved,
-      savedLate,
-      added,
-      addedLate,
-      removed,
-      removedLate,
-      arrived,
-      back,
-      closed,
-    ] = await Promise.all([
-      Promise.all(placing.map(({ done }) => done)),
-      Promise.all(placing.map((one) => one.saved)).then((both) => both.flat()),
-      Promise.all(lateSaves.map((id) => save(id, 1))),
-      Promise.all(drafts.flatMap(({ id }) => four.map((n) => add(id, 100 + n)))),
-      Promise.all(placed.map(({ id }) => add(id, 100))),
-      Promise.all(removals.map(remove)),
-      Promise.all(lateRemovals.map(remove)),
-      Promise.all(coming.map(({ id }) => post(id))),
-      Promise.all(
-        standing.map(({ id }) => call('purchasing.receipts.reverse', { id, commandId: newId() })),
-      ),
-      Promise.all(
-        closings.map((one) => call('purchasing.orders.close', { ...one, commandId: newId() })),
-      ),
-      // The job answers nothing: a run that fails is thrown here.
-      Promise.all([...drafts, ...placed].flatMap(({ id }) => four.map(() => recalcAsJob(w, id)))),
+    const lateSaves = placed.flatMap(({ lines }) => [...lines, ...lines.slice(0, 2)]);
+    const met = await holding(draftIds, async (standing) => {
+      // One after another before each draft: the job, a save, the placing, a save. Eight of the ten
+      // connections of the pool stand then, and what is sent next goes on with the other two.
+      const jobs = draftIds.map((id) => start(() => recalcAsJob(w, id)));
+      await standing(2);
+      const before = both.map((n) => start(() => saveOn(n, 11, 30)));
+      await standing(4);
+      const placings = draftIds.map((id) => start(() => placeAsMember(id)));
+      await standing(6);
+      const after = both.map((n) => start(() => saveOn(n, 12, 31)));
+      await standing(8);
+      // Everything else at once, and the drafts are let go of.
+      const rest = start(() =>
+        Promise.all([
+          Promise.all(both.flatMap((n) => [saveOn(n, 13, 32), saveOn(n, 14, 33)])),
+          Promise.all(both.flatMap((n) => [addOn(n, 102), addOn(n, 103)])),
+          Promise.all(both.flatMap((n) => [removeOn(n, 17), removeOn(n, 18)])),
+          Promise.all(lateSaves.map((id) => save(id, 1))),
+          Promise.all(placed.map(({ id }) => add(id, 100))),
+          Promise.all(placed.map(({ lines }) => remove(lines[2] as string))),
+          Promise.all(coming.map(({ id }) => post(id))),
+          Promise.all(
+            received.map(({ id }) =>
+              call('purchasing.receipts.reverse', { id, commandId: newId() }),
+            ),
+          ),
+          Promise.all(
+            closings.map((one) => call('purchasing.orders.close', { ...one, commandId: newId() })),
+          ),
+          Promise.all([...draftIds, p1.id, p2.id, p1.id, p2.id].map((id) => recalcAsJob(w, id))),
+        ]),
+      );
+      return { jobs, before, placings, after, rest };
+    });
+    await Promise.all(met.jobs);
+    const [before, placings, after] = await Promise.all([
+      Promise.all(met.before),
+      Promise.all(met.placings),
+      Promise.all(met.after),
     ]);
+    const [saved, added, removed, savedLate, addedLate, removedLate, arrived, back, closed] =
+      await met.rest;
+    process.stdout.write(`KP4 most repeats of one call: ${mostAgain}\n`);
+    expect(mostAgain, 'how often one call was sent again').toBeLessThanOrEqual(AGAIN_MAX);
 
-    // What each kind may answer, and nothing else: no 500, which a deadlock would be.
-    expect(tally(placings)).toEqual({ 200: 2 });
+    // On each draft: the job wrote while a save stood behind it, the save was in before the placing
+    // that stood behind that, and the save behind the placing was refused.
+    for (const [n, id] of draftIds.entries()) {
+      expect((await jobWrites(id)) - (wrote[n] as number), 'runs of the job that wrote').toBe(1);
+      expect([before[n], placings[n], after[n]].map((answer) => said(answer as Answer))).toEqual([
+        '200',
+        '200',
+        POSTED,
+      ]);
+    }
+    // What each kind may answer, and nothing else: no 500.
     expect(tally(back)).toEqual({ 200: 20 });
     expect(tally(closed)).toEqual({ 200: 5 });
+    expect(arrived).toHaveLength(40);
     for (const answer of arrived) expect(['200', ...REFUSED]).toContain(said(answer));
     // On an order that was placed before, every write of a line is refused.
     expect(tally(savedLate)).toEqual({ [POSTED]: 10 });
     expect(tally(addedLate)).toEqual({ [POSTED]: 2 });
     expect(tally(removedLate)).toEqual({ [POSTED]: 2 });
-    // On the others it depends on who was first.
-    expect([saved.length, added.length, removed.length]).toEqual([30, 8, 8]);
+    // On the drafts it depends on who was first.
+    expect([saved.length, added.length, removed.length]).toEqual([4, 4, 4]);
     for (const answer of [...saved, ...added, ...removed]) {
       expect(['200', POSTED]).toContain(said(answer));
     }
-    expect(tally(saved)['200']).toBeGreaterThanOrEqual(2);
 
     // Each order placed meanwhile holds exactly the writes that were accepted, and its total is that
     // of its lines: a write that slipped past the placing would show in either.
-    for (const [n, { id, lines }] of drafts.entries()) {
-      const quantities = new Map(lines.map((line) => [line, 10]));
-      for (const [i, one] of saves.entries()) {
-        if (saved[i]?.status === 200) quantities.set(one.id, one.quantity);
-      }
-      for (const [i, line] of removals.entries()) {
-        if (removed[i]?.status === 200) quantities.delete(line);
-      }
-      for (const answer of added.slice(n * 4, n * 4 + 4)) {
-        if (answer.status === 200) quantities.set((answer.data as { id: string }).id, 7);
-      }
-      const mine = [...quantities].filter(
-        ([line]) => lines.includes(line) || !drafts.some((other) => other.lines.includes(line)),
-      );
+    for (const [n, id] of draftIds.entries()) {
+      const mine = wanted[n] as Map<string, number>;
       const now = await storedLines(tenantId, id);
-      expect(new Map(now.map((line) => [line.id, Number(line.quantity)]))).toEqual(new Map(mine));
-      const total = mine.reduce((sum, [, quantity]) => sum + quantity * 6000, 0);
+      expect(new Map(now.map((line) => [line.id, Number(line.quantity)]))).toEqual(mine);
+      const total = [...mine.values()].reduce((sum, quantity) => sum + quantity * 6000, 0);
       expect(now.reduce((sum, line) => sum + Number(line.net_amount), 0)).toBe(total);
       const header = await storedOrder(tenantId, id);
       expect([header.status, Number(header.net_total)]).toEqual(['posted', total]);
@@ -492,14 +586,21 @@ describe('the statements of a placing and of a posting', () => {
       others: texts.filter((text) => !OUTBOX.test(text) && !POINTER.test(text)),
     };
   }
-  /** The statements one of the two sent more often than the other, for the message of a failure. */
-  function apart(few: string[], many: string[]): string {
-    const times = (list: string[], text: string) => list.filter((one) => one === text).length;
-    return [...new Set([...few, ...many])]
-      .filter((text) => times(few, text) !== times(many, text))
-      .map((text) => `${times(few, text)} and ${times(many, text)} times: ${text}`)
-      .join('\n');
-  }
+  /** Each statement sent, and how often in each of the runs. */
+  const timesOf = (runs: Cost[]): Map<string, number[]> =>
+    new Map(
+      [...new Set(runs.flatMap(({ others }) => others))]
+        .sort()
+        .map((text) => [text, runs.map((run) => run.others.filter((one) => one === text).length)]),
+    );
+  const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
+  /** The statements every run needs, with `how` often; one that a run or two sent besides has 0. */
+  const usual = (runs: Cost[], how: (xs: number[]) => number) =>
+    Object.fromEntries(
+      [...timesOf(runs)].map(([text, times]) => [text, how(times)]).filter(([, n]) => n !== 0),
+    );
+  /** The runs counted for each number of lines, after one that warms the caches. */
+  const RUNS = 5;
 
   it('are two for each event, and all others as many with 50 lines as with 5', async () => {
     const entity = (await w.addEntity()).id;
@@ -526,7 +627,11 @@ describe('the statements of a placing and of a posting', () => {
           id: receipt.id,
           expectedVersion: 1,
           commandId: newId(),
-          expectedLines: receipt.lines.map((id) => ({ id, quantity: '4' })),
+          expectedLines: receipt.lines.map((id, i) => ({
+            id,
+            orderLineId: order.lines[i] as string,
+            quantity: '4',
+          })),
         }),
       );
       return { placing, posting };
@@ -534,24 +639,43 @@ describe('the statements of a placing and of a posting', () => {
     // The first of a process also reads what is kept afterwards, and the first of a company makes
     // its counters.
     await cost(5);
-    const few = await cost(5);
-    const many = await cost(50);
+    const few: Awaited<ReturnType<typeof cost>>[] = [];
+    const many: typeof few = [];
+    for (let run = 0; run < RUNS; run += 1) few.push(await cost(5));
+    for (let run = 0; run < RUNS; run += 1) many.push(await cost(50));
+    /** The events of `lines` lines: one for each version of a record, and the command's own. */
+    const EVENTS = {
+      // Each line, the header; `purchasing.order.placed`.
+      placing: (lines: number) => lines + 2,
+      // Each receipt line and order line, the order, the receipt twice; `purchasing.receipt.posted`.
+      posting: (lines: number) => 2 * lines + 4,
+    };
     for (const command of ['placing', 'posting'] as const) {
-      for (const [lines, spent] of [
-        [5, few[command]],
-        [50, many[command]],
+      const [a, b] = [few.map((run) => run[command]), many.map((run) => run[command])];
+      for (const [lines, runs] of [
+        [5, a],
+        [50, b],
       ] as const) {
-        const { events, outbox, pointers } = spent;
-        expect({ outbox, pointers }, `${command} of ${lines} lines`).toEqual({
-          outbox: events,
-          pointers: events,
-        });
-        // An event for each line at least: the counts above are of something.
-        expect(events, `${command} of ${lines} lines`).toBeGreaterThan(lines);
-        expect(spent.others.length).toBeGreaterThan(5);
+        const events = EVENTS[command](lines);
+        for (const run of runs) {
+          expect(
+            { events: run.events, outbox: run.outbox, pointers: run.pointers },
+            `${command} of ${lines} lines`,
+          ).toEqual({ events, outbox: events, pointers: events });
+        }
       }
-      const [a, b] = [few[command].others, many[command].others];
-      expect(b.length, `${command}, with 5 and with 50 lines\n${apart(a, b)}`).toBe(a.length);
+      const [with5, with50] = [a, b].map((runs) => runs.map(({ others }) => others.length));
+      process.stdout.write(
+        `KP2 other statements of a ${command}: 5 lines ${with5?.join(', ')}; 50 lines ${with50?.join(', ')}\n`,
+      );
+      // As in `../workflows/triggers.test.ts` (KW5): a statement of the command's own is in every run,
+      // one of a cache that ran out by the clock in one or two, so the typical run (the median) and the
+      // leanest one (the minimum) are compared: in number, and text by text.
+      for (const how of [median, (xs: number[]) => Math.min(...xs)]) {
+        expect(how(with5 ?? [])).toBeGreaterThan(5);
+        expect(usual(b, how), `${command} with 50 lines, as with 5`).toEqual(usual(a, how));
+        expect(how(with50 ?? []), `${command} with 50 lines, as with 5`).toBe(how(with5 ?? []));
+      }
     }
-  }, 30_000);
+  }, 60_000);
 });
