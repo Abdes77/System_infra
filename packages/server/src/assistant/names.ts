@@ -6,6 +6,7 @@
 import { effectiveConfig, type LiveObject, parseConfigDoc, type StoredObject } from '@erp/config';
 import { loadConfigInput } from '@erp/config/server';
 import { ForbiddenError, ValidationError } from '@erp/db';
+import { ACCOUNT_ROLES } from '@erp/ledger';
 import { NotFoundError } from '@erp/records';
 import { isSystemField } from '@erp/records/model';
 import { parseSlotId } from '@erp/scheduling';
@@ -15,6 +16,7 @@ import { readableComment } from '../comments/store.ts';
 import { findRegistration } from '../finance/registrations.ts';
 import { boundInbox, messageItemOf } from '../inbox/leads.ts';
 import { InboxBindingError } from '../inbox/records.ts';
+import { ledgerTypes } from '../ledger/context.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { passesGate } from '../middleware/gate.ts';
 import { reportable } from '../middleware/procedure-errors.ts';
@@ -346,6 +348,31 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       const place = [country, region, scheme, vatNumber].filter(Boolean).join(' ');
       return nameOf(place, rowOf('entity', entity));
     },
+    // By its number, a draft by its text; with the company and the day it belongs to.
+    journalEntry: async (id) => {
+      const entry = ledgerTypes(ctx.schema)?.entry;
+      if (!entry) return null;
+      const { type: t, f } = entry;
+      const held = await values(t.id, id);
+      const [entityId, day, about] = [f.legal_entity, f.entry_date, f.description].map(
+        (field) => held[field],
+      );
+      const entity = typeof entityId === 'string' ? await kinds.entity(entityId, {}) : null;
+      const number = nameOf(held[f.number]);
+      return recordName(t.id, id, [
+        ...rowOf('entity', entity),
+        ...(typeof day === 'string' ? [row('entryDate', day, 'date')] : []),
+        ...(number ? rowOf('entryText', nameOf(about)) : []),
+      ]);
+    },
+    // As a person finds it in the chart: by its number and its name.
+    account: async (id) => {
+      const account = ledgerTypes(ctx.schema)?.account;
+      if (!account) return null;
+      const held = await values(account.type.id, id);
+      const { number, name } = account.f;
+      return nameOf([held[number], held[name]].filter(Boolean).join(' '));
+    },
     notification: async (id) =>
       nameOf((await inPages('notifications.list', 'items', 50, id))?.title),
     device: async (id) => {
@@ -511,6 +538,7 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
     own,
     hide,
     name,
+    accountRole: (key) => ACCOUNT_ROLES.find((role) => role.key === key)?.label ?? hide(),
     lockedThrough: async (legalEntityId, area) => {
       const { locks } = await call<{ locks: Members[] }>('finance.periods.list', { legalEntityId });
       return (byId(locks, String(area), 'area')?.lockedThrough as string | undefined) ?? null;

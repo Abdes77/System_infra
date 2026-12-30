@@ -1,13 +1,12 @@
 // The contract group `ledger` (docs/design/part-18.md 4.2): exactly six procedures with their
-// metas, every bound of their inputs, a sample of every answer. The group is defined but not joined
-// to the tenant contract: T18LS14 joins it together with its handlers.
+// metas, every bound of their inputs, a sample of every answer, and its place in the tenant contract.
 import { isContractProcedure } from '@orpc/contract';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { z } from 'zod';
 import { ledger } from '../src/contract/ledger.ts';
 import type { LedgerSettings, ProcedureMeta } from '../src/index.ts';
 import * as index from '../src/index.ts';
-import type { ledgerSettingsSchema } from '../src/schemas/ledger.ts';
+import * as forms from '../src/schemas/ledger.ts';
 
 const ID = '0192f0a1-7b3c-7d4e-8f50-123456789abc';
 const OTHER = '0192f0a1-7b3c-7d4e-8f50-123456789abd';
@@ -119,13 +118,26 @@ describe('the procedures of the group ledger', () => {
     }
   });
 
-  // T18LS14 joins the group together with its handlers and turns this case around: from then on
-  // `contract.ledger` is this group and `schemas` holds its forms.
-  it('are not in `contract` yet: T18LS14 joins them and turns this case around', () => {
-    expect(Object.keys(index.contract)).not.toContain('ledger');
-    expect(index.procedurePaths(index.contract).filter((p) => p.startsWith('ledger'))).toEqual([]);
-    expect(Object.keys(index).filter((k) => /ledger/i.test(k))).toEqual([]);
-    expect(Object.keys(index.schemas).filter((k) => /ledger/i.test(k))).toEqual([]);
+  it('are in `contract`, and `schemas` holds their forms', () => {
+    expect(index.contract.ledger).toBe(ledger);
+    expect(index.procedurePaths(index.contract).filter((p) => p.startsWith('ledger'))).toEqual(
+      Object.keys(METAS)
+        .map((path) => `ledger.${path}`)
+        .sort(),
+    );
+    expect(index.schemas).toMatchObject(forms);
+  });
+
+  it('take no API key', () => {
+    for (const [path, p] of procedures) expect(p.meta.publicApi, path).toBeUndefined();
+  });
+
+  it('may say why with NOT_FOUND, with a reason and nothing else', () => {
+    const notFound = index.contract.ledger.settings.get['~orpc'].errorMap.NOT_FOUND;
+    expect(notFound.status).toBe(404);
+    expect(notFound.data.parse(undefined)).toBeUndefined();
+    const reason = 'ledger_not_installed';
+    expect(notFound.data.parse({ reason, id: ID })).toEqual({ reason });
   });
 });
 
@@ -300,7 +312,7 @@ describe('the answers', () => {
   });
 
   it('give LedgerSettings from the package index', () => {
-    expectTypeOf<LedgerSettings>().toEqualTypeOf<z.output<typeof ledgerSettingsSchema>>();
+    expectTypeOf<LedgerSettings>().toEqualTypeOf<z.output<typeof forms.ledgerSettingsSchema>>();
     expectTypeOf<LedgerSettings>().toEqualTypeOf<{
       legalEntityId: string;
       chart: string;

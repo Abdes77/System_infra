@@ -110,7 +110,7 @@ export function zoneOf(value: string | undefined): string {
 }
 
 /** The first language of the request's `Accept-Language` header, else English. */
-function requestLang(headers: Headers): string {
+export function requestLang(headers: Headers): string {
   const first = headers.get('accept-language')?.split(',')[0]?.split(';')[0]?.trim();
   return first && LOCALE.test(first) ? first : 'en';
 }

@@ -6831,6 +6831,20 @@
           "get": "Show the state of the Stripe account",
           "disconnect": "Disconnect the Stripe account"
         }
+      },
+      "ledger": {
+        "chart": {
+          "install": "Install the chart of accounts"
+        },
+        "entries": {
+          "check": "Check a journal entry",
+          "post": "Post a journal entry",
+          "reverse": "Reverse a journal entry"
+        },
+        "settings": {
+          "get": "Show the ledger settings",
+          "set": "Change the ledger settings"
+        }
       }
     },
     "card": {
@@ -7104,7 +7118,17 @@
       "screen": "Screen",
       "to": "Shared by",
       "emails": "Email addresses",
-      "createdAt": "Created"
+      "createdAt": "Created",
+      "journalEntry": "Journal entry",
+      "account": "Account",
+      "entryDate": "Date of the entry",
+      "entryText": "Text of the entry",
+      "date": "Date",
+      "description": "Description",
+      "accounts": "Accounts",
+      "autoPost": "Post documents automatically",
+      "autopostFrom": "Automatic posting from",
+      "noStartDay": "no first day"
     },
     "statement": {
       "create": "To be created: {{what}}.",

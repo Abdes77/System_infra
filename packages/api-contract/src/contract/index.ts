@@ -28,6 +28,7 @@ import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
 import { intake } from './intake/index.ts';
 import { knowledge } from './knowledge.ts';
+import { ledger } from './ledger.ts';
 import { limits } from './limits.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
@@ -108,6 +109,7 @@ export const contract = {
   limits,
   schedule,
   knowledge,
+  ledger,
   intake,
   print,
   publicApi,

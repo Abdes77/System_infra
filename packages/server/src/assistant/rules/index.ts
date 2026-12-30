@@ -31,6 +31,7 @@ import './importSchedules.ts';
 import './inbox.ts';
 import './intake.ts';
 import './knowledge.ts';
+import './ledger.ts';
 import './limits.ts';
 import './me.ts';
 import './members.ts';

@@ -785,6 +785,52 @@ describe('what a card never leaves out', () => {
     expect(await cardOf(owner, 'finance.periods.lock', theirs)).toEqual(HIDDEN);
   });
 
+  it('the entry, the company and each account role of an action of the ledger, by their names', async () => {
+    const { entityId, ledgerAccountId, ledgerDraftId, ledgerPostedId } = w.a.ids;
+    const [account, theirs] = [ledgerAccountId, w.b.ids.ledgerAccountId];
+    const commandId = newId();
+    const post = { id: ledgerDraftId, expectedVersion: 1, commandId };
+    const draft = await cardOf(owner, 'ledger.entries.post', post);
+    const entity = shownAt(draft, 'entity');
+    expect(entity).toEqual(expect.any(String));
+    // A draft has no number yet: its text says which one it is.
+    expect(rowsOf(draft)).toEqual([
+      { labelKey: 'assistant:card.journalEntry', value: `${w.a.sentinel} draft entry` },
+      { labelKey: 'assistant:card.entity', value: entity },
+      { labelKey: 'assistant:card.entryDate', type: 'date', value: '2026-03-15' },
+    ]);
+    const undo = { id: ledgerPostedId, date: '2026-04-01', description: 'Wrong month', commandId };
+    const posted = await cardOf(owner, 'ledger.entries.reverse', undo);
+    expect(shownAt(posted, 'journalEntry')).toMatch(/\d$/);
+    expect(shownAt(posted, 'entryText')).toBe(`${w.a.sentinel} posted entry`);
+    expect(shownAt(posted, 'entryDate')).toBe('2026-03-15');
+    expect(shownAt(posted, 'date')).toBe('2026-04-01');
+    expect(shownAt(posted, 'description')).toBe('Wrong month');
+
+    const set = (patch: Obj) =>
+      cardOf(owner, 'ledger.settings.set', { legalEntityId: entityId, patch });
+    const patch = { accounts: { cash: account, card: null }, autoPost: false, autopostFrom: null };
+    const changed = await set(patch);
+    expect(rowsOf(changed)).toEqual([
+      { labelKey: 'assistant:card.entity', value: entity },
+      { label: { en: 'Cash' }, value: expect.stringMatching(/^1930 \S/) },
+      { label: { en: 'Card payments in transit' }, value: null },
+      { labelKey: 'assistant:card.autopostFrom', value: 'no first day' },
+      { labelKey: 'assistant:card.autoPost', value: false },
+    ]);
+    // What has no name here: a role there is not, an account and an entry of another workspace.
+    expect(await set({ accounts: { petty: account } })).toEqual(HIDDEN);
+    expect(await set({ accounts: { cash: theirs } })).toEqual(HIDDEN);
+    const other = { ...post, id: w.b.ids.ledgerDraftId };
+    expect(await cardOf(owner, 'ledger.entries.post', other)).toEqual(HIDDEN);
+    // The company a record is made for.
+    const made = { typeId: DEAL, values: { [NAME]: 'Roof' } };
+    const forEntity = await cardOf(owner, 'records.create', { ...made, legalEntityId: entityId });
+    expect(shownAt(forEntity, 'entity')).toBe(entity);
+    const ofOther = { ...made, legalEntityId: w.b.ids.entityId };
+    expect(await cardOf(owner, 'records.create', ofOther)).toEqual(HIDDEN);
+  });
+
   it('that an empty member of the tax settings means every code, the default of the pack or no end', async () => {
     const { entityId, taxRegistrationId } = w.a.ids;
     const settings = { legalEntityId: entityId, expectedVersion: 1 };

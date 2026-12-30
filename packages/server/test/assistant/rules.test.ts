@@ -356,13 +356,16 @@ describe('the grounds of the rows of notifications, portal users and schedule', 
   // record.
   // Conditions, deliveries and counters hold ids without their type; a scheduled
   // import's own JSON and the filters of a screen can. The answer to how a conversation can be
-  // answered tells the times of its messages, the checks of a VAT number whose it is.
+  // answered tells the times of its messages, the checks of a VAT number whose it is. The check of a
+  // journal entry holds the sums of its lines, the ledger settings the ids of accounts.
   it('are overflow for what main brought that can hold a record nobody names', () => {
     for (const path of [
       'access.explain',
       'finance.vat.history',
       'importSchedules.list',
       'inbox.conversations.replyOptions',
+      'ledger.entries.check',
+      'ledger.settings.get',
       'money.numbering.list',
       'screens.check',
       'screens.sharedList',
@@ -499,6 +502,18 @@ describe('the rows whose second call does more than the first', () => {
     }
     expect(ruleOf('payments.account.disconnect')?.class).toBe('always');
     expect(ruleOf('knowledge.profile.update')?.class).toBe('always');
+  });
+
+  // `always`: no permit and no switch lets one of these run without the person's own confirmation.
+  it('ask the person before every change of the ledger', () => {
+    for (const path of [
+      'ledger.chart.install',
+      'ledger.entries.post',
+      'ledger.entries.reverse',
+      'ledger.settings.set',
+    ]) {
+      expect(ruleOf(path)?.class, path).toBe('always');
+    }
   });
 
   // The handler refuses a report's file (`report_not_attachable`).

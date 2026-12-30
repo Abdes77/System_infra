@@ -32,7 +32,10 @@
 // (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14), and an
 // active public link of the owner to a record, whose token the world keeps (T20DS03a).
 // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
-// its own (T14ES05, T14ES06), and that entity a Swedish tax registration (T15KS06). Each has an
+// its own (T14ES05, T14ES06), and that entity a Swedish tax registration (T15KS06). That entity keeps
+// books (`seedLedger`, T18LS14): it is in Sweden with the shipped country pack applied, so it has the
+// chart and the account of each role, an entry ready to post and a posted one; the shared role has
+// every right on the ledger's types, `post` too. Each has an
 // intake project of its owner (`seedIntake`, TIMPS1S03): a finished collect run, an uploaded file
 // with its bytes in the store, a staged table and a ledger.
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
@@ -57,6 +60,7 @@ import {
   setUserRoles,
 } from '@erp/permissions/server';
 import { ensureDefaultEntity, getEntity } from '@erp/records/entities';
+import { insertSystemRows } from '@erp/records/system';
 import { recordTablesOf } from '@erp/records/testing';
 import { canonicalJson } from '@erp/workflow';
 import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
@@ -87,9 +91,14 @@ import { queueOutbound } from '../../src/inbox/outbound.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import { INBOX_MESSAGE_STAGED, stageInbound } from '../../src/inbox/stage.ts';
 import { INTAKE_FILE_KIND } from '../../src/kept-files/keep.ts';
+import { requireLedgerTypes } from '../../src/ledger/context.ts';
+import { createSystemEntry } from '../../src/ledger/post.ts';
+import { ledgerSettings } from '../../src/ledger/settings.ts';
+import { type MoneyCallContext, updateEntity } from '../../src/money/entities.ts';
 import { setRate } from '../../src/money/manual-rates.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
+import { applyPack, packAppliers, usePackAppliersForTests } from '../../src/packs/index.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
 import { newPortalToken, portalTokenHash } from '../../src/portal/session.ts';
 import { createOutput } from '../../src/print/outputs.ts';
@@ -111,6 +120,7 @@ import {
 import { newWebhookSecret } from '../../src/webhooks/sign.ts';
 import { definitionHash } from '../../src/workflows/runs.ts';
 import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
+import { LEDGER_ENTRY_TYPE_ID, LEDGER_TYPE_IDS } from '../isolation-inputs/ledger.ts';
 import { plantPaidPayment } from '../isolation-inputs/payments.ts';
 import { PLATFORM_TEST } from '../isolation-inputs/platform-api.ts';
 import { pickSlots, SCHEDULE_WORLD_RULES, slotsAhead } from '../isolation-inputs/schedule.ts';
@@ -439,6 +449,8 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
             [own.typeId as string]: rule,
             ...Object.fromEntries(INBOX_TYPE_IDS.map((id) => [id, rule])),
             [SCHEDULE_BOOKING_TYPE_ID]: rule,
+            ...Object.fromEntries(LEDGER_TYPE_IDS.map((id) => [id, rule])),
+            [LEDGER_ENTRY_TYPE_ID]: { ...rule, actions: { post: all } },
           },
         },
       },
@@ -1347,20 +1359,18 @@ async function buildTenant(
 
   // The tenant's default legal entity, as provisioning makes it, its name holding the sentinel.
   const entity = await ensureDefaultEntity(db, actor, { name: `${sentinel} entity` });
+  const moneyCall = { db, actor, tenant: { id: seeded.tenantId, name: sentinel }, limits: {} };
   // A manual USD to SEK rate of the tenant alone, its note holding the sentinel.
-  await setRate(
-    { db, actor, tenant: { id: seeded.tenantId, name: sentinel }, limits: {} },
-    {
-      base: 'USD',
-      quote: 'SEK',
-      day: plan.manualRate.day,
-      rate: plan.manualRate.rate,
-      note: `${sentinel} rate`,
-    },
-  );
+  await setRate(moneyCall, {
+    base: 'USD',
+    quote: 'SEK',
+    day: plan.manualRate.day,
+    rate: plan.manualRate.rate,
+    note: `${sentinel} rate`,
+  });
 
-  // A tax registration of that entity (part 15), its VAT number the sentinel. Plain SQL: the entity
-  // has no country, so the product would refuse it until a country pack is applied.
+  // A tax registration of that entity (part 15), its VAT number the sentinel. Plain SQL: the product
+  // would refuse such a number.
   const taxRegistrationId = newId();
   await asBuildOwner(
     seeded.tenantId,
@@ -1378,6 +1388,8 @@ async function buildTenant(
      values ($1::uuid, 'isolation.world', $2, 1, 1)`,
     [seeded.tenantId, sentinel],
   );
+
+  const books = await seedLedger(moneyCall, { id: entity.id, version: entity.version }, sentinel);
 
   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
   const notified = await commitNotify(db, actor, {
@@ -1894,6 +1906,10 @@ async function buildTenant(
     entityId: entity.id,
     entityVersion: entity.version,
     taxRegistrationId,
+    ledgerAccountId: books.bank,
+    ledgerSalesAccountId: books.sales,
+    ledgerDraftId: books.draft,
+    ledgerPostedId: books.posted,
     manualRateDay: plan.manualRate.day,
     notificationId,
     pushEndpoint,
@@ -2003,6 +2019,10 @@ async function buildTenant(
       ids.groupId,
       ids.entityId,
       ids.taxRegistrationId,
+      ids.ledgerDraftId,
+      ids.ledgerPostedId,
+      // The account of every role, as `ledger.settings.get` answers them.
+      ...books.accounts,
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,
@@ -2066,6 +2086,71 @@ async function buildTenant(
   };
   await refresh(tenant);
   return tenant;
+}
+
+/**
+ * The books of a tenant (T18LS14): the entity `entity` is put in Sweden and the shipped pack applied,
+ * which installs the chart and the account of each role. Then two entries of the bank and the sales
+ * account, both the text of the sentinel: a draft that can be posted, and one posted as the kind a
+ * person makes. Both are in one change, which tells of itself and not of each record.
+ */
+async function seedLedger(
+  ctx: MoneyCallContext,
+  entity: { id: string; version: number },
+  sentinel: string,
+) {
+  const { id: legalEntityId, version: expectedVersion } = entity;
+  await updateEntity(ctx, { id: legalEntityId, expectedVersion, patch: { country: 'SE' } });
+  await applyPack(ctx, { legalEntityId });
+  const { accounts } = await ledgerSettings(ctx, legalEntityId);
+  const { bank, sales_goods: sales } = accounts;
+  if (!bank || !sales) throw new Error('world: the chart gave the roles no account');
+
+  const schema = await publishedSchema(ctx.tenant.id);
+  const { entry, line } = requireLedgerTypes(schema);
+  const date = '2026-03-15';
+  const made = await commitChange(ctx.db, {
+    actor,
+    action: 'k1.ledger.seed',
+    object: { kind: 'test', id: ctx.tenant.id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const c = { tx, schema, actor };
+      const { id: posted } = await createSystemEntry(c, {
+        ...{ legalEntityId, date, kind: 'manual', description: `${sentinel} posted entry` },
+        lines: [
+          { accountId: bank, debit: 12_500, credit: 0 },
+          { accountId: sales, debit: 0, credit: 12_500 },
+        ],
+      });
+      const [draft] = (await insertSystemRows(c, entry.type.id, [
+        {
+          values: {
+            [entry.f.legal_entity]: legalEntityId,
+            [entry.f.entry_date]: date,
+            [entry.f.description]: `${sentinel} draft entry`,
+          },
+        },
+      ])) as [string];
+      const amount = { amount: 7_500, currency: 'USD' };
+      await insertSystemRows(
+        c,
+        line.type.id,
+        [
+          { [line.f.account]: bank, [line.f.debit]: amount },
+          { [line.f.account]: sales, [line.f.credit]: amount },
+        ].map((own, i) => ({
+          values: { [line.f.entry]: draft, [line.f.position]: i + 1, ...own },
+        })),
+      );
+      return { posted, draft };
+    },
+    audit: () => ({}),
+    events: () => [{ topic: 'k1.ledger.seeded', payload: {} }],
+  });
+  const ofRoles = Object.values(accounts).filter((id) => id !== null);
+  return { ...made, bank, sales, accounts: [...new Set(ofRoles)] };
 }
 
 /**
@@ -2651,6 +2736,19 @@ export async function createWorld(app: TestApp): Promise<World> {
   const dualEmail = `dual.k1${run}@example.test`;
   const dualId = await dualUser(dualEmail);
   const sentinels = { a: `k1a${run}`, b: `k1b${run}` };
+  // The chart of a country pack is about a hundred records with an event each, whose jobs would wait in
+  // front of those a case runs. So the applier of the chart tells no event while the world is built.
+  usePackAppliersForTests(
+    packAppliers().map((applier) =>
+      applier.part === 'chart'
+        ? {
+            ...applier,
+            apply: async (...given) =>
+              (await applier.apply(...given)) === 'skipped' ? 'skipped' : undefined,
+          }
+        : applier,
+    ),
+  );
   // The stand-in model's fixtures are one list for the process: set for both before either.
   setMockFixtures(Object.values(sentinels).map((s) => proposalFixture(shared, s)));
   const [a, b] = await Promise.all([
@@ -2668,7 +2766,10 @@ export async function createWorld(app: TestApp): Promise<World> {
       dualId,
       manualRate: { day: '2026-01-06', rate: '99' },
     }),
-  ]).finally(() => setMockFixtures([]));
+  ]).finally(() => {
+    setMockFixtures([]);
+    usePackAppliersForTests(null);
+  });
   const [onA, outsider] = await Promise.all([
     signInAs(dualEmail, a.ids.host),
     signInAs(`outsider.k1${run}@example.test`, b.ids.host),

@@ -283,15 +283,26 @@ export interface TenantIds {
   scheduleCalendarConnectionId: string;
   /** The id of a calendar of the tenant's Google account; it carries the sentinel. */
   scheduleCalendarId: string;
-  /** The tenant's default legal entity (`tenant.legal_entities`), its name holding the sentinel. */
+  /**
+   * The tenant's default legal entity (`tenant.legal_entities`), its name holding the sentinel: in
+   * Sweden, with the shipped country pack applied.
+   */
   entityId: string;
   /** Read again before every call: the `version` of `entityId`. */
   entityVersion: number;
   /**
    * A Swedish `vat` registration of `entityId` (`tenant.tax_registrations`), version 1, seeded with
-   * plain SQL (the entity has no country pack yet); its VAT number is the sentinel.
+   * plain SQL (the product refuses such a number); its VAT number is the sentinel.
    */
   taxRegistrationId: string;
+  /** The account that `entityId` books bank payments on (a ledger account of this tenant alone). */
+  ledgerAccountId: string;
+  /** The account of its sales of goods. */
+  ledgerSalesAccountId: string;
+  /** A journal entry of `entityId` that can be posted, version 1; its text carries the sentinel. */
+  ledgerDraftId: string;
+  /** A journal entry of the kind `manual`, posted and not reversed; its text carries the sentinel. */
+  ledgerPostedId: string;
   /**
    * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.

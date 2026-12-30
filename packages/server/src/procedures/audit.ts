@@ -41,6 +41,7 @@ import {
 } from '@erp/db';
 import { type AuditDetailInput, auditDetailsFor, EVERY_TYPE } from '@erp/records';
 import { type InboxBindings, type InboxTypeKey, readBinding } from '../inbox/binding.ts';
+import { ledgerTypes } from '../ledger/context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { COUNTER_AUDIT_KIND, visibleCounterObjects } from '../money/numbering.ts';
 import { readScheduleBinding } from '../schedule/binding.ts';
@@ -99,6 +100,11 @@ const COUNTS_OF_ALL: ReadonlyMap<string, readonly string[]> = new Map([
 const CUSTOMIZE_KINDS: ReadonlySet<string> = new Set(['module_setting', 'offline_working_set']);
 /** The object kinds of tenant payments (`tenant-payments/`): `{}` without the grant `customize`. */
 const PAYMENT_KINDS: ReadonlySet<string> = new Set(['payment', 'payments', 'payment_account']);
+/**
+ * The object kind of the ledger settings (`ledger/settings.ts`, `ledger/accounts.ts`): its rows hold
+ * the ids of accounts, as `ledger.settings.get` answers them to readers of the account type only.
+ */
+const LEDGER_KIND = 'ledger_settings';
 /** The object kind of the rows of uploads (`procedures/files.ts`, `jobs/file-jobs.ts`). */
 const FILE_KIND = 'file';
 /** The object kind of the rows of stored document files (`finance/renders.ts`). */
@@ -259,6 +265,9 @@ async function aboutOf(
         },
       };
     }
+    if (r.object_kind === LEDGER_KIND) {
+      return { typeId: ledgerTypes(t.schema)?.account.type.id ?? null };
+    }
     if (SCHEDULE_KINDS.has(r.object_kind)) return { typeId: booking?.typeId ?? null };
     if (r.object_kind === 'inbox_channel' && r.action === STATUS_ACTION) {
       return { counts: { changed: inbox?.inbox_message?.typeId ?? null } };
@@ -295,9 +304,9 @@ async function aboutOf(
  * (`aboutOf`). The row of a stored document file is `{}` for a reader who cannot read the document.
  * The name of a file is never shown, nor the size and the hash of a document's file. A reader
  * without `customize` sees the rows of money and tax settings cut to `MONEY_SHOWN` and those of
- * `CUSTOMIZE_KINDS` without their values. The row
- * of a raised counter is `{}` for a reader who does not see that counter. No reader gets the counts
- * of the members' own things in the row of a restore.
+ * `CUSTOMIZE_KINDS` without their values. The rows of the ledger settings are `{}` for a reader who
+ * may read no account. The row of a raised counter is `{}` for a reader who does not see that
+ * counter. No reader gets the counts of the members' own things in the row of a restore.
  */
 export async function auditDetails(t: DetailReader, rows: readonly DetailRow[]): Promise<Json[]> {
   const about = await aboutOf(t, rows);

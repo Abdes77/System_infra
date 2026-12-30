@@ -50,6 +50,7 @@
 import { applyDraftOps, getDraft, publish } from '@erp/config/server';
 import { getTenantDb } from '@erp/db';
 import { withConn } from '@erp/db/testing';
+import { typedTable } from '@erp/records/model';
 import { recordTablesOf } from '@erp/records/testing';
 import { defaultSchemaOf } from '../../src/usage-sweep.ts';
 import type { JobInputs } from './types.ts';
@@ -189,17 +190,26 @@ export const jobs: JobInputs = {
            from tenant.record_index_fields order by type_id, field_id`,
       );
       const { records, index } = await recordTablesOf(getTenantDb(a.tenantId));
+      const schema = await defaultSchemaOf(a.tenantId);
+      // The one record table, and each table of a type that has one of its own (the ledger's).
+      const typed = schema.types
+        .filter((t) => t.storage !== 'json')
+        .map((t) => {
+          const found = typedTable(t.table ?? '');
+          if (!found) throw new Error('a type is on a table the registry does not know');
+          return `select tenant_id, type_id, id from tenant."${found.table}"`;
+        });
+      const all = [`select tenant_id, type_id, id from ${records}`, ...typed].join(' union all ');
       const entries = await asMigrator(
         a.tenantId,
         `select i.tenant_id::text as tenant_id, i.type_id::text as type_id,
                 i.field_id::text as field_id, count(*)::text as n,
                 count(*) filter (where not exists (
-                  select 1 from ${records} r
+                  select 1 from (${all}) r
                    where r.tenant_id = i.tenant_id and r.type_id = i.type_id
                      and r.id = i.record_id))::text as orphans
            from ${index} i group by 1, 2, 3 order by 2, 3`,
       );
-      const schema = await defaultSchemaOf(a.tenantId);
       const ownTypes = new Set(schema.types.map((t) => t.id));
       if (!fields.some((f) => f.type_id === a.typeId && f.field_id === a.fieldId)) {
         throw new Error("A's own flagged field has no state row: no run for A ensured A's schema");

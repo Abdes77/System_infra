@@ -173,6 +173,7 @@ describe('the classification of the contract', () => {
       finance.tax.codes.list finance.tax.settings.get finance.tax.registrations.list
       finance.vat.history
       finance.periods.list
+      ledger.entries.check ledger.settings.get
       voice.recordingList
       payments.account.get
       screens.sharedGet screens.sharedList`.split(/\s+/);

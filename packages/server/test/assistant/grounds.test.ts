@@ -63,6 +63,10 @@ const EMPTY: Record<string, { lists: string[]; why: string }> = {
     lists: ['overriddenSections'],
     why: 'no playbook of the trade is published here; the list holds names of sections',
   },
+  'ledger.entries.check': {
+    lists: ['issues'],
+    why: 'the entry can be posted; an issue is a code at a place, and the row is `overflow`',
+  },
   'print.preview': {
     lists: ['notices', 'strictProblems'],
     why: 'the template draws without a problem; the page is there, and the row is `overflow`',

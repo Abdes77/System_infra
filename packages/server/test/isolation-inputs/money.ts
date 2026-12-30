@@ -83,17 +83,20 @@ export const procedures: ProcedureInputs = {
     swap: { entityId: 'entityId' },
   },
   'money.packs.defaults': { input: () => ({ country: 'SE' }), swap: {} },
+  // The world applied it to its entity, where the call would write nothing: `prepare` makes an entity
+  // without a pack and puts its id in place of A's, so the valid call installs. Last of the calls
+  // that name the entity.
   'money.packs.apply': {
     input: (t) => ({ legalEntityId: t.entityId }),
     swap: { entityId: 'entityId' },
-    // The entity of the world has no country: a shipped pack serves it once it is in Sweden.
     prepare: async (call, t) => {
-      const res = await call('money.entities.update', {
-        id: t.entityId,
-        expectedVersion: t.entityVersion,
-        patch: { country: 'SE' },
-      });
-      if (res.status !== 200) throw new Error(`money.entities.update answered ${res.status}`);
+      const res = (await call('money.entities.create', {
+        ...{ code: freshCode(), name: 'k1 pack entity', baseCurrency: 'SEK', country: 'SE' },
+      })) as { status: number; data?: { id?: string } };
+      if (res.status !== 200 || !res.data?.id) {
+        throw new Error(`money.entities.create answered ${res.status}`);
+      }
+      t.entityId = res.data.id;
     },
   },
 };

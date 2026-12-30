@@ -61,6 +61,9 @@ export type IdKind =
   | 'picture'
   | 'entity'
   | 'registration'
+  /** A record of the ledger, whose type the input does not say. */
+  | 'journalEntry'
+  | 'account'
   | 'notification'
   | 'device'
   | 'portalUser'
@@ -140,6 +143,8 @@ export interface CardTools {
    * setting no workspace changes and for a value it does not take.
    */
   setting(module: unknown, key: unknown, change?: { value: unknown }): Promise<CardRow[]>;
+  /** The words of an account role of the ledger; ends the card for one there is not. */
+  accountRole(key: string): Record<string, string>;
   /** The last day the books of a legal entity are locked to for an area by its own lock, or null. */
   lockedThrough(legalEntityId: unknown, area: unknown): Promise<string | null>;
   /**
