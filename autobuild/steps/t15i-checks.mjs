@@ -2,7 +2,8 @@
 // The full verify, the code tree and the browser suite follow autobuild/steps/t15k-checks.mjs of track T15K.
 //   verify <id> [review]      starts one full `pnpm verify` detached, alone; log .tmp/<id>[-review]-verify.log
 //   wait <id> [review]        waits up to 8.5 minutes for it and prints its last line
-//   verified <id>             that run covers the code as it is now: exit 0, or time only (see `timeOnly`)
+//   verified <id>             that run covers the code as it is now: exit 0, or time only (see `timeOnly`); or the report
+//                             says `Verify: GitHub, every job green on <sha>` and it is so, on this code (order 1031)
 //   report <id> [--owed] [<label>...]  report labels, the DECISIONS line, `Open:` in the review, the FABLE_OWED row
 //   needs <id>                what other tracks must have brought, and the merge line, before the step
 //   beside [<test path>...] [++ <command>...]...  typecheck, lint, check in one lane; beside it the tests, then each command in turn
@@ -200,10 +201,43 @@ function timeOnly(json) {
 /** Vitest's JSON report leaves out errors outside a test; the log counts them (`Errors  3 errors`). */
 const unhandled = (log) => /^(?:\x1b\[\d+m|\s)*Errors(?:\x1b\[\d+m|\s)+\d+ errors?/m.test(log);
 
+// The jobs of .github/workflows/ci.yml that together are the whole run (order 1031 of the board, 29 December 2026).
+const GITHUB_JOBS = [
+  'static',
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `tests (${n})`),
+  'verify',
+  ...[1, 2, 3].map((n) => `browser (${n})`),
+  'second-factor',
+  'e2e',
+];
+
+/** Why GitHub's run on this commit does not stand for the whole verify of the code as it is now; empty when it does. */
+function githubWhy(sha) {
+  const git = (...a) => spawnSync('git', a, { cwd: root, encoding: 'utf8' });
+  if (git('cat-file', '-e', `${sha}^{commit}`).status !== 0) return [`${sha} is no commit here`];
+  const differ = git('diff', '--name-only', `${sha}^{tree}`, codeTree()).stdout.split('\n').filter((f) => f && !/^(autobuild|docs)\//.test(f));
+  const why = differ.length ? [`the code differs from ${sha}: ${differ.slice(0, 5).join(', ')}`] : [];
+  const r = spawnSync('gh', ['api', `repos/Abdes77/System_infra/commits/${sha}/check-runs?per_page=100`], { cwd: root, encoding: 'utf8' });
+  if (r.status !== 0) return [...why, `GitHub's checks of ${sha} could not be read: ${r.stderr.trim()}`];
+  const runs = JSON.parse(r.stdout).check_runs.filter((c) => c.app?.slug === 'github-actions');
+  for (const name of GITHUB_JOBS) {
+    const last = runs.filter((c) => c.name === name).sort((x, y) => y.id - x.id)[0];
+    if (last?.conclusion !== 'success') why.push(`GitHub's job "${name}" on ${sha}: ${last?.conclusion ?? last?.status ?? 'missing'}`);
+  }
+  return why;
+}
+
 async function verified() {
   const id = stepId(args[0]);
   const now = codeTree();
   const why = [];
+  for (const report of [`autobuild/reports/${id}.review.md`, `autobuild/reports/${id}.md`]) {
+    const sha = /^Verify: GitHub, every job green on ([0-9a-f]{40})$/m.exec(read(report) ?? '')?.[1];
+    if (!sha) continue;
+    const not = githubWhy(sha);
+    if (not.length === 0) return ok(`every job of GitHub is green on ${sha}, which holds this code`);
+    why.push(...not);
+  }
   for (const who of [undefined, 'review']) {
     const { log, json, report } = runOf(id, who);
     const body = read(log);

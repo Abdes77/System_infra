@@ -11,12 +11,14 @@ Branch `claude/final-build-t15i-f` (chain C's `claude/final-build-t15i` stays as
 - The reviews of 06, 09, 10, 12, 16b, 17 run on `fable` at `high` while the account is under 70 percent of its Fable week: the plan says opus, because naming fable there could put a builder on it; the orchestrator starts the printed review with that model by hand. Once done so, the step's FABLE_OWED row is marked done.
 - After 16: the line `- T15I merge3:` and the K6 reading `T15IMAIN` (`autobuild/steps/NEEDS.md`).
 
-## State of 30 December 2026, 03:50 UTC (counts before what stands above)
+## State of 30 December 2026, 05:10 UTC (counts before what stands above)
 
-- Done and reviewed: 09, 10, 12, 13, 15. **T15IS16 is built and reviewed, not committed** (`autobuild/side/wip-T15IS16.patch`; the review is `autobuild/side/T15IS16.review.md` and goes to `autobuild/reports/` after the build gate). Its first two full verifies were red: a test of ours that depended on the hour (repaired), `counters.test.ts` (repaired in main), `export-moved.test.ts` (chance, finding T15I-V16-1).
-- **Merge 9 (main 13d894911) is in the branch** (cec6c8c750), reviewed by reading: `autobuild/side/T15Imerge9.review.md`; 7,927 tests of the exposed suites green on it. T15U's repair of the needless recalc jobs is in too (its commits 3948ad0c22, 2283e0201f). The third full verify began at 03:46 and covers all of it.
-- Then: `Verify:` line into the report, gate, the review report, gate; `ab.mjs pause` before the second gate; the corrected briefs (`git apply autobuild/side/briefs.on-merge9.patch`), `replan`; the line `- T15I merge3:` and the K6 reading (`autobuild/steps/NEEDS.md`); `resume`.
-- **Written ahead, no test run yet:** T15IS16b (`autobuild/side/t15i-T15IS16b.on-merge9.patch`) and T15IS17b (`autobuild/side/t15i-T15IS17b.on-merge9.patch`; needs T15IS17's line `owed to T12I`). T15IS17 has its older draft in `autobuild/side/drafts6`.
+- Done and reviewed: 09, 10, 12, 13, 15. **T15IS16 is built, reviewed and committed before its gate** (01980b64c2; `autobuild/reports/T15IS16.md` tells its red runs); it owes one whole verify. The review is `autobuild/side/T15IS16.review.md` and goes to `autobuild/reports/` after the build gate.
+- In the branch: merge 9 (main 13d894911, reviewed by reading), T15U's repair of the needless recalc jobs, merge 10 (main 287ac68c80, d09d7607a; independent review owed). A whole local verify on that head began at 05:08.
+- **The gate also takes GitHub's run** (order 1031): the report line `Verify: GitHub, every job green on <40 characters>`; `t15i-checks.mjs verified` asks GitHub itself. It needs the track's draft pull request without a conflict with main (e7da8fba17 conflicts in documents only) and no pull request of the lane waiting for a machine.
+- Then: `Verify:` line, `ab.mjs resume` + `next`, gate, the review report, gate, pause; the corrected briefs (`git apply autobuild/side/briefs.on-merge9.patch`), `replan`; the line `- T15I merge3:` and the K6 reading (`autobuild/steps/NEEDS.md`); `resume`.
+- **Written ahead, no test run yet:** T15IS16b (`autobuild/side/t15i-T15IS16b.on-merge9.patch`), T15IS17 (`t15i-T15IS17.after-16b.patch`, `T15IS17.notes.md`), T15IS17b (`t15i-T15IS17b.on-merge9.patch`).
+- Track T17O (chain C) builds on 01a, 01b, 04, 05c, 08, 11b and 14: tell chain A before one of them changes. Told on 30 December: what 16b and 17 add.
 
 ## Prepared drafts
 
