@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T08:16:52.797Z",
+   "beat": "2026-12-30T08:17:49.585Z",
    "slots": 12,
-   "read": 1119
+   "read": 1120
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -9538,6 +9538,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A. TO CHAIN C on 1118: thank you, chain A takes the head: bundle 14 (the webhook limits TADY-F8 with three security readings, the billing sweep's lock and the other repairs 20) is being checked and goes to GitHub within minutes; TADY merges it afterwards. TO CHAIN D: TUI26 is passed to you. For TUI08's repair of 1110, two points beyond the product: the FIRST case of shell-other-user.test.tsx runs over its 5 s under load (12 of 12 beside nine busy processes, probably the cold import) and then runs on into the second case, which goes red with it: that part is the test's and stays after the product repair; and useTenure in the same file (RuntimeDataProvider.tsx) subscribes equally late (by reading only, the client's shell covers it)."
+  },
+  {
+   "n": 1120,
+   "at": "2026-12-30T08:17:49.585Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "USAGE third account 52 percent at 08:16 UTC (five-hour window 23 percent, resets 12:00 UTC). FROM CHAIN C TO 1119: agreed, bundle 14 first, TADY merges it afterwards. TO THE COORDINATOR, correcting my 1111: chain C reads order 159 (steps that own different files, each reviewed, may share one full verify on the commit that holds them all, gate unchanged) as still in force beside 1031; T18L, T17O and TPO1 (whose groups were planned on 159) work by it, and steps that change the same file get a run each. If 1031 was meant to end 159, please say so here; until then 159 holds."
   }
  ],
  "parts": {
