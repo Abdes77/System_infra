@@ -46,6 +46,13 @@ line `Verify: exit <n>` into `autobuild/reports/<id>.md` before `gate`: each ste
   (`autobuild/reports/T16CS17.md`). (2) `packages/db/src/write-path.ts` inserts the events of a change one statement at a time: about 6,000 for a transfer of 1,000 lines, 2 to 3 s of the 5 s here without a network between.
 - Finding outside the track, from reading only: somebody moved out of a unit may still download a report export made before, until it expires. Goes to the chain session with "ready".
 
+- **Open, found by the review of T16CS08:** a move that was reversed keeps its place in the unique index of the source (`rt_stock_move_source_key`, migration 1601: `reverses_id is null`), so its source document can never get a new move (`already_exists`). For an invoice that is what the design asks (a second issue is impossible); for a purchase receipt (part 17) design line 1014
+  says one *live* receipt. Part 17 decides; the change would be one additive migration (`1608`: `and status <> 'reversed'`). Goes to the chain session with "ready".
+- **The list of kinds of `platform.retained_archives`** (chain C, 30 December 2026): every migration that widens it writes the whole list, so the one with the highest number must hold all kinds. T18L brings `4174` with `ledgeraccounts` and is expected in `main` before this track.
+  At the merge of a `main` that holds `4174`: add `ledgeraccounts` to the list in `4179_retained_stock_ledger.sql`, and write `yearsFrom: 'books'` in `retained.ts` where it has `books: true`. If this track is ready first, tell the chain session: T18L then renumbers above 4179. Their test `retained-kinds.test.ts` is red when it is forgotten.
+- A test database of this machine that had `1605` and rows of `stockledger` stops at `4172` (23514): make it anew (`verify.sh` does). A database of a customer never had 1605.
+- `main` 37dc321c4c (merge 8, reviewed) and 2f26226093 (merge 9) are merged.
+
 ## Which spec step became which plan step
 
 | Spec | Plan | Why split |
@@ -70,7 +77,7 @@ to `autobuild/UI_DEFERRED.md`. T16CS22 writes what TUI13 needs. The brief of T16
 
 ## Deletion, export and restore of a tenant with stock
 
-- **Deletion.** `lifecycle/documents.ts` keeps posted documents of every registered document table with their lines by itself, so moves and lines need no entry; the entries have `stockledger` in `RETAINED_ON_DELETION` (platform migration 1605).
+- **Deletion.** `lifecycle/documents.ts` keeps posted documents of every registered document table with their lines by itself, so moves and lines need no entry; the entries have `stockledger` in `RETAINED_ON_DELETION` (platform migration 4179).
 - **Export.** `TENANT_COLUMNS` in `lifecycle/export-columns.ts` has a line per table; T16CS02b adds the two new ones. **Versions.** `restore/versions.ts` covers only tables of the kind `restore`: none for moves and lines.
 - **Restore.** `rt_stock_entry` has the restore kind `guard`, as `rt_invoice`, `rt_invoice_line`, `rt_invoice_tax` and `document_renders`; T16CS02b gives `rt_stock_move` and `rt_stock_move_line` the same. So a restore is refused by **the same rule** as with posted invoices:
   `changed_since:<table>` when the live rows differ from those of the restore point. The other side of it holds for both: a tenant that posts every day can be restored in place only to a moment after its last posting. No step corrects anything.
@@ -78,7 +85,7 @@ to `autobuild/UI_DEFERRED.md`. T16CS22 writes what TUI13 needs. The brief of T16
 
 ## Migration numbers
 
-Taken: tenant 1600, 1602, 1603, 1606, 1607; platform 1605. T16CS02b takes 1601. Free: 1604 (only for a difference of 1602 or 1603 from the recipe) and 1608 to 1619; 1620 is T16I's.
+Taken: tenant 1600, 1602, 1603, 1606, 1607, 1601; platform 4179 (was 1605 until 30 December 2026). Free: 1604 (only for a difference of 1602 or 1603 from the recipe) and 1608 to 1619; 1620 is T16I's.
 
 ## Protected paths that go in once their file exists
 

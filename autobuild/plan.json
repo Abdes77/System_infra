@@ -14,7 +14,7 @@
   "requirements": {
     "Q16.9": "Registry members history and keys; no record_versions row and no history entry for a table registered history: false (its rows are written once and never changed); every other table keeps its history; records.md with record lines",
     "Q16.10": "lockSystemRowByKey and readSystemRows inside the given tenant transaction; an undeclared key refused; two inserts of one key end with one row; no event of their own, the caller emits record.created",
-    "Q16.11": "Migrations 1600 to 1603 as design 3.1, 1605 to 1607 of the merge with main, with descriptions, factories, extras, registry and trigger-argument test; posted moves, lines and entries unchangeable for the client role; the index of posted moves; a line may carry a value of its own (given_value, board need A16-54-3); tenancy.md 1.4",
+    "Q16.11": "Migrations 1600 to 1603 as design 3.1, 1606 and 1607 (and platform 4179) of the merge with main, with descriptions, factories, extras, registry and trigger-argument test; posted moves, lines and entries unchangeable for the client role; the index of posted moves; a line may carry a value of its own (given_value, board need A16-54-3); tenancy.md 1.4",
     "Q16.12": "Feature key inventory.core in no plan; server and blocks may import @erp/stock",
     "Q16.13": "Five template types and standard_cost, every column mapped, STK-{FY}-{seq:6} at post, financial tags; the template is sound and seeds",
     "Q16.14": "The contract group inventory with the six procedures of design 4.3",
@@ -88,7 +88,7 @@
     {
       "id": "K4",
       "name": "Upgrade without failed requests",
-      "target": "0 failed of at least 5,000 with every migration of the track (tenant 1600 to 1607 and what the steps add, platform 1605) applied under load",
+      "target": "0 failed of at least 5,000 with every migration of the track (tenant 1600 to 1607 and what the steps add, platform 4179) applied under load",
       "how": "pnpm kpi:k4 --gate through accept:run; its detail names the migrations",
       "step": "T16CS21"
     },
