@@ -6,7 +6,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { picture } from './flow-picture';
 import { type ApiSession, apiSignIn, call, signIn, unique } from './helpers';
-import { NORDIC, type UnitSetup, unitSetup } from './unit-field';
+import { NORDIC, reachSetup, type UnitSetup, unitSetup } from './unit-field';
 
 let setup: UnitSetup | undefined;
 /** What the field editor test has to put back, last first. */
@@ -226,4 +226,77 @@ test('the field editor: a unit field with its default, and a tag', async ({ page
   await picture(page, 'field-editor-tags');
   await fieldForm.getByRole('button', { name: 'Save field' }).click();
   await expect(fieldForm).toHaveCount(0);
+});
+
+test('the role editor: a reach in words, a condition, and a rule kept as it is', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const s = await reachSetup(true);
+  undo.push(s.restore);
+  await signIn(page, 'admin@nordic.test', NORDIC);
+  await page.goto(`http://${NORDIC}/builder`);
+  const sections = page.getByRole('navigation', { name: 'Sections' });
+  await sections.getByRole('button', { name: 'Roles', exact: true }).click();
+  const roles = page.locator('[data-slot="role-list"]');
+  const work = page.locator('[data-slot="role-work"]');
+  const publish = page.getByRole('button', { name: 'Publish' });
+  const state = page.locator('[data-slot="draft-state"]');
+  const published = async () => {
+    await publish.click();
+    await expect(state).toHaveText('No unpublished changes');
+  };
+
+  // --- Reading companies: the records of my units and the units below.
+  await roles.getByRole('button', { name: s.role.name }).click();
+  const companies = work.locator('[data-slot="role-type"][data-type-key="company"]');
+  const read = companies.getByRole('combobox', { name: 'Read: Companies' });
+  await read.selectOption({ label: 'Records of my units and the units below' });
+  await expect(companies).toContainText('A new record needs a unit to be seen.');
+  await keepInView(page, '[data-slot="role-type"][data-type-key="company"]');
+  await picture(page, 'role-reach');
+  await published();
+  const reach = {
+    allow: true,
+    when: {
+      v: 1,
+      root: {
+        op: 'in',
+        left: { field: s.unitFieldId },
+        right: [{ var: 'user.orgUnitsBelow' }],
+      },
+    },
+  };
+  expect((await s.roleBody(s.role.id)).rules[COMPANY].read).toEqual(reach);
+
+  // --- A condition: nothing is stored, and publishing waits, until it is finished.
+  await work.getByLabel('Text in en').fill(`${s.role.name} two`);
+  await expect(publish).toBeEnabled();
+  const update = companies.getByRole('combobox', { name: 'Update: Companies' });
+  await update.selectOption({ label: 'Records that match a condition' });
+  const condition = companies.locator('[data-slot="condition-editor"]');
+  await condition.getByRole('button', { name: 'Add condition' }).click();
+  await expect(publish).toBeDisabled();
+  await expect(companies).toContainText('Not stored yet: finish the condition.');
+  expect((await s.roleBody(s.role.id)).rules[COMPANY].update).toBeUndefined();
+  await keepInView(page, '[data-slot="condition-editor"]');
+  await picture(page, 'role-condition');
+  await condition.locator('input.rule-value').fill('Nordic');
+  await published();
+  expect((await s.roleBody(s.role.id)).rules[COMPANY].update).toMatchObject({
+    allow: true,
+    when: { v: 1, root: { op: 'eq', right: { value: 'Nordic' } } },
+  });
+
+  // --- A rule made elsewhere: in words, and the same after the role is renamed and published.
+  await roles.getByRole('button', { name: s.kept.name }).click();
+  const kept = work.locator('[data-slot="role-kept"]');
+  await expect(kept).toContainText('when the role may change that Company');
+  await keepInView(page, '[data-slot="role-type"][data-type-key="contact"]');
+  await picture(page, 'role-condition-kept');
+  await work.getByLabel('Text in en').fill(`${s.kept.name} renamed`);
+  await published();
+  const after = await s.roleBody(s.kept.id);
+  expect(after.name.en).toBe(`${s.kept.name} renamed`);
+  expect(after.rules[s.kept.typeId].update).toStrictEqual(s.kept.rule);
 });

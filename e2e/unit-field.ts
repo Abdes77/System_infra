@@ -98,3 +98,93 @@ export async function unitSetup(): Promise<UnitSetup> {
     },
   };
 }
+
+export const COMPANY_TYPE = '0190f200-0000-7000-8000-000000000101';
+
+export interface ReachSetup {
+  admin: ApiSession;
+  /** A role without any rule. */
+  role: { id: string; name: string };
+  /** A role whose rule for changing contacts no choice of the editor stands for. */
+  kept: { id: string; name: string; typeId: string; rule: unknown };
+  unitFieldId: string;
+  /** The role as the draft holds it. */
+  roleBody(id: string): Promise<Json>;
+  restore(): Promise<void>;
+}
+
+/**
+ * For the role editor (TUI02S07b): a unit field on companies and two roles, in the draft, which is
+ * published with `publish`. `restore` drops the draft and rolls the publish back.
+ */
+export async function reachSetup(publish: boolean): Promise<ReachSetup> {
+  const admin = await apiSignIn('admin@nordic.test', NORDIC);
+  let start = await ok(admin, 'builder.draftGet');
+  if (start.draft.open) {
+    await ok(admin, 'builder.draftDiscard', { expectedRev: start.draft.rev });
+    start = await ok(admin, 'builder.draftGet');
+  }
+  const before = (await ok(admin, 'builder.versions')).versions[0]?.version as number;
+  const objects: Json[] = start.layers.flatMap((l: Json) => l.doc.objects);
+  const contact = objects.find((o) => o.kind === 'record_type' && o.key === 'contact');
+  const company = objects.find(
+    (o) =>
+      o.kind === 'field' &&
+      o.body.typeId === contact.id &&
+      o.body.type === 'reference' &&
+      o.body.targetTypeId === COMPANY_TYPE,
+  );
+  const unitFieldId = randomUUID();
+  const roleName = unique('Reach');
+  const keptName = unique('Kept');
+  const rule = { allow: true, via: [{ field: company.id, action: 'update' }] };
+  const role = (name: string, rules: Json) => ({
+    op: 'add',
+    object: {
+      id: randomUUID(),
+      kind: 'role',
+      key: `x_${name.replaceAll('-', '_').toLowerCase()}`,
+      body: { name: { en: name }, grants: {}, rules },
+    },
+  });
+  const plain = role(roleName, {});
+  const holding = role(keptName, { [contact.id]: { update: rule } });
+  const applied = await ok(admin, 'builder.draftApply', {
+    expectedRev: start.draft.rev,
+    ops: [
+      {
+        op: 'add',
+        object: {
+          id: unitFieldId,
+          kind: 'field',
+          key: `x_${unique('unit').replaceAll('-', '_')}`,
+          body: { typeId: COMPANY_TYPE, name: { en: 'Branch' }, type: 'orgUnit', order: 900 },
+        },
+      },
+      plain,
+      holding,
+    ],
+  });
+  if (publish) {
+    await ok(admin, 'builder.publish', {
+      baseVersion: start.draft.baseVersion,
+      expectedRev: applied.rev,
+    });
+  }
+  return {
+    admin,
+    role: { id: plain.object.id, name: roleName },
+    kept: { id: holding.object.id, name: keptName, typeId: contact.id, rule },
+    unitFieldId,
+    roleBody: async (id) => {
+      const { draft } = await ok(admin, 'builder.draftGet');
+      return draft.doc.objects.find((o: Json) => o.id === id)?.body;
+    },
+    restore: async () => {
+      const { draft } = await ok(admin, 'builder.draftGet');
+      if (draft.open) await ok(admin, 'builder.draftDiscard', { expectedRev: draft.rev });
+      const latest = (await ok(admin, 'builder.versions')).versions[0]?.version as number;
+      if (latest > before) await ok(admin, 'builder.rollback', { toVersion: before });
+    },
+  };
+}

@@ -3,7 +3,7 @@
 // picker, and the list filtered by a unit. Step TUI02S06: the field form with units and with tags.
 import { expect, test } from '@playwright/test';
 import { signIn } from '../helpers';
-import { NORDIC, type UnitSetup, unitSetup } from '../unit-field';
+import { NORDIC, reachSetup, type UnitSetup, unitSetup } from '../unit-field';
 import { scanBoth } from './scan';
 
 let setup: UnitSetup | undefined;
@@ -57,4 +57,39 @@ test('the field form with a unit field and with tags', async ({ page }) => {
   await form.getByLabel('Add a tag').press('Enter');
   await expect(form.getByRole('button', { name: 'Remove tag salary_data' })).toBeVisible();
   await scanBoth(page, 'field form with units and tags');
+});
+
+test('the role editor with a reach, an open condition and a kept rule', async ({ page }) => {
+  test.setTimeout(240_000);
+  const s = await reachSetup(false);
+  try {
+    await signIn(page, 'admin@nordic.test', NORDIC);
+    await page.goto(`http://${NORDIC}/builder`);
+    await page
+      .getByRole('navigation', { name: 'Sections' })
+      .getByRole('button', { name: 'Roles', exact: true })
+      .click();
+    await page
+      .locator('[data-slot="role-list"]')
+      .getByRole('button', { name: s.kept.name })
+      .click();
+    const work = page.locator('[data-slot="role-work"]');
+    const companies = work.locator('[data-slot="role-type"][data-type-key="company"]');
+    await companies
+      .getByRole('combobox', { name: 'Read: Companies' })
+      .selectOption({ label: 'Records of my units and the units below' });
+    await companies
+      .getByRole('combobox', { name: 'Update: Companies' })
+      .selectOption({ label: 'Records that match a condition' });
+    await companies.getByRole('button', { name: 'Add condition' }).click();
+    const contacts = work.locator('[data-slot="role-type"][data-type-key="contact"]');
+    await contacts
+      .getByRole('combobox', { name: 'Delete: Contacts' })
+      .selectOption({ label: 'Records linked through a field' });
+    await contacts.getByRole('checkbox').first().check();
+    await expect(work.locator('[data-slot="role-kept"]')).toBeVisible();
+    await scanBoth(page, 'role editor with reach, an open condition and a kept rule');
+  } finally {
+    await s.restore();
+  }
 });

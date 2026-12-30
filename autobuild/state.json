@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TUI02S07b",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "48a11504019f205ac368a0394468b16ef983cdd3",
     "issued": false,
-    "issued_at": "2026-12-29T23:51:09Z"
+    "issued_at": "2026-12-30T00:58:19Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TUI02S01": {
@@ -183,7 +185,7 @@
     "TUI02S18",
     "TUI02S19"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01TiQsMnmj66FvV51NF51sbb",
   "runner_started_at": "2026-12-23T21:21:52Z",
   "taken_over_at": "2026-12-30T00:58:16Z"
 }

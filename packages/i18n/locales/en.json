@@ -1600,7 +1600,7 @@
       "mode": {
         "none": "Not allowed",
         "all": "Every record",
-        "own": "Own records only",
+        "own": "Own records",
         "condition": "Records that match a condition"
       },
       "condition": "Condition for {{action}} on {{type}}",
@@ -1640,6 +1640,42 @@
         "make": "Copy the app",
         "refusedAll": "The draft refused the changes. Nothing more was applied.",
         "stopped": "The copy stopped: {{applied}} of {{total}} changes were applied and the rest were not. The new role has part of its app. Copy again to finish it, or discard the draft."
+      },
+      "reach": {
+        "units": "Records of my units",
+        "unitsBelow": "Records of my units and the units below",
+        "colleagues": "Records owned by colleagues (people in my units and groups)",
+        "linked": "Records linked through a field",
+        "portalRecord": "The portal user's own record",
+        "chooseNew": "Choose what replaces it",
+        "unitField": "Unit field for {{action}}: {{type}}",
+        "chooseField": "Choose a unit field",
+        "noUnitField": "{{type}} has no unit field. Add one under Data.",
+        "creatorUnit": "New records start with the creator's unit.",
+        "needsUnit": "A new record needs a unit to be seen.",
+        "noUnit": "Somebody without a unit sees none of these records.",
+        "links": "Links for {{action}}: {{type}}",
+        "linkName": "{{field}} ({{target}})",
+        "linkedRule": {
+          "read": "The role sees a {{type}} when it can see its {{field}}.",
+          "create": "The role may create a {{type}} when it can see its {{field}}.",
+          "update": "The role may change a {{type}} when it can see its {{field}}.",
+          "delete": "The role may delete a {{type}} when it can see its {{field}}."
+        },
+        "linksMax": "At most {{max}} links.",
+        "pickUnit": "Not stored yet: choose the unit field.",
+        "pickLink": "Not stored yet: tick at least one link.",
+        "keptAnd": "And:",
+        "keptLink": "linked through {{field}}",
+        "keptLinkUpdate": "linked through {{field}}, when the role may change that {{target}}",
+        "keptLinkOther": "linked through {{field}}, in a way this page does not know",
+        "keptOther": "This rule holds more than this page can show.",
+        "kept": "This rule was made elsewhere. It stays as it is until you replace it.",
+        "replace": "Replace this rule",
+        "keep": "Keep the rule",
+        "locked": "Your plan does not include these access rules, so this rule cannot be changed here.",
+        "portalNot": "A portal user with a record of their own reaches every record except those of that record, and every record when the link leads to another kind of record than theirs.",
+        "unitsFailed": "The units could not be loaded."
       }
     },
     "versions": {

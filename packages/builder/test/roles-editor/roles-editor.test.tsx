@@ -4,7 +4,7 @@ import type { DraftOp } from '@erp/config';
 import { afterEach, describe, expect, it } from 'vitest';
 import { allGrants } from '../../src/index.tsx';
 import { OWN_RECORDS, ROLE_APPS_FEATURE } from '../../src/roles-editor/model.ts';
-import { BRANCH, COMPANY as COMPANY_FIELD, TITLE, TYPE_ID } from '../condition/cases.ts';
+import { COMPANY as COMPANY_FIELD, PERSON_A, TITLE, TYPE_ID } from '../condition/cases.ts';
 import { byText, choose, rules } from '../condition/kit.tsx';
 import { click, type Mounted, setValue } from '../forms/helpers.tsx';
 import {
@@ -12,6 +12,7 @@ import {
   actionOf,
   COMPANIES_PAGE,
   COMPANY,
+  chooseReach,
   HOME_PAGE,
   live,
   mayPublish,
@@ -152,16 +153,21 @@ describe('roles editor', () => {
 
 describe('a condition beside links, and one that is "own records"', () => {
   /** A role with this rule for changing deals, opened. */
-  async function openRule(update: unknown) {
+  async function openRule(update: unknown, features?: string[]) {
     const source = await ruleSource({ update });
-    const opened = await openSection('Roles', source);
+    const opened = await openSection('Roles', source, features);
     view = opened.view;
     await openRuleRole(opened.host);
     return { host: opened.host, source };
   }
-  it('a finished condition keeps the links of its rule', async () => {
+  it('a finished condition chosen over links replaces them, and only once it is finished', async () => {
     const via = [{ field: COMPANY_FIELD }];
-    const { host, source } = await openRule({ allow: true, via });
+    const { host, source } = await openRule({ allow: true, via }, [
+      'core',
+      'builder',
+      'access.rules',
+    ]);
+    await chooseReach(host, 'update', 'condition');
     await click(byText(actionOf(host, 'update'), 'Add condition'));
     const row = rules(actionOf(host, 'update'))[0] as HTMLElement;
     await choose(row, '.rule-fields', TITLE);
@@ -173,7 +179,6 @@ describe('a condition beside links, and one that is "own records"', () => {
     expect(ruleRoleIn(source).rules[TYPE_ID]?.update).toStrictEqual({
       allow: true,
       when: { v: 1, root: { op: 'eq', left: { field: TITLE }, right: { value: 'Roof' } } },
-      via,
     });
   });
 
@@ -181,19 +186,16 @@ describe('a condition beside links, and one that is "own records"', () => {
     const own = { v: 1, root: { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } } };
     const { host, source } = await openRule({
       allow: true,
-      when: {
-        v: 1,
-        root: { op: 'ne', left: { field: BRANCH }, right: { var: 'user.primaryOrgUnit' } },
-      },
+      when: { v: 1, root: { op: 'eq', left: { field: 'ownerId' }, right: { value: PERSON_A } } },
     });
-    await click(byText(actionOf(host, 'update'), 'Edit as text'));
-    const area = () => actionOf(host, 'update').querySelector('textarea');
-    await setValue(area(), '{');
-    expect(mayPublish(host)).toBe(false);
-    await setValue(area(), JSON.stringify(own));
+    await setValue(
+      actionOf(host, 'update').querySelector('select[aria-label="Compare with"]'),
+      'user.id',
+    );
     await settle();
     expect(ruleRoleIn(source).rules[TYPE_ID]?.update).toStrictEqual({ allow: true, when: own });
-    expect(area()?.value).toBe(JSON.stringify(own));
+    expect(actionOf(host, 'update').querySelector('select')?.value).toBe('condition');
+    expect(rules(actionOf(host, 'update'))).toHaveLength(1);
     expect(mayPublish(host)).toBe(true);
   });
 });
@@ -221,7 +223,9 @@ describe('a half-typed condition when another person changes the draft', () => {
 
   it('goes when only the links of the rule are others: never on screen without its hold', async () => {
     const host = await changedMeanwhile({ allow: true, when, via: [{ field: COMPANY_FIELD }] });
-    expect(rules(actionOf(host, 'update'))).toHaveLength(1);
+    // The rule is now one the choices do not stand for: words, no lines and no hold.
+    expect(rules(actionOf(host, 'update'))).toHaveLength(0);
+    expect(actionOf(host, 'update').querySelector('[data-slot="role-kept"]')).not.toBeNull();
     expect(note(host)).not.toContain('Not stored yet');
     expect(mayPublish(host)).toBe(true);
   });

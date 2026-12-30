@@ -1,27 +1,27 @@
 // The roles editor (S062): the roles of the workspace, a new role, and for one role its name,
-// its grants, a rule per record type (read, create, update, delete, each for every record, for
-// own records only or under a condition) and a choice per field (visible, read-only, hidden).
+// its grants, a rule per record type (read, create, update, delete, each what the role reaches
+// (`ReachPicker.tsx`)) and a choice per field (visible, read-only, hidden).
 // Every change is one `draftApply` of the whole role; the screen shows it at once. A rule nobody
-// changed goes back as it was, and a condition that is not finished is never sent: it holds
-// publishing back until it is finished or left (`reach.ts`, `ActionRule`).
-import { type LiveObject, parseRoleCondition, type RoleBody } from '@erp/config';
+// changed goes back as it was, and a choice that is not finished is never sent: it holds
+// publishing back until it is finished or left (`ReachPicker.tsx`).
+import { isPortalRole, type LiveObject, type RoleBody } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
-import type { Expr } from '@erp/records/expr';
 import { SYSTEM_FIELDS } from '@erp/records/model';
 import { Button, Label } from '@erp/ui';
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ConditionEditor } from '../condition/ConditionEditor.tsx';
-import { roleVariables, same } from '../condition/model.ts';
-import type { ConditionChange, ConditionField, ConditionNames } from '../condition/types.ts';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { roleVariables } from '../condition/model.ts';
+import type { ConditionField, ConditionLookups, ConditionNames } from '../condition/types.ts';
+import { useLoaded } from '../condition/values.tsx';
+import { idsIn, treeOf } from '../condition/words.ts';
 import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { LocalizedTextEditor } from '../forms/index.ts';
 import { selectClass } from '../forms/parts.tsx';
 import { textValid } from '../schema-editor/model.ts';
+import type { BuilderApi } from '../source.ts';
 import { CopyRole } from './CopyRole.tsx';
 import { batchOps } from './copy.ts';
 import {
-  type ActionMode,
   addRoleOps,
   type FieldAccess,
   fieldAccess,
@@ -32,51 +32,73 @@ import {
   ROLE_APPS_FEATURE,
   type RoleObject,
   RULE_ACTIONS,
-  type RuleAction,
   rolesOf,
   setFieldAccess,
   setGrant,
   updateRoleOps,
   withHomePage,
 } from './model.ts';
-import { type Reach, type RuleChange, reachOf, ruleAt, ruleOf, withRule } from './reach.ts';
+import { ReachPicker, type ReachType, type ReachWords, useKept } from './ReachPicker.tsx';
+import { ruleAt, withRule } from './reach.ts';
 
-interface TypeView {
-  id: string;
+/** The most ids one `people.list` takes (the contract's limit). */
+const PEOPLE_AT_ONCE = 100;
+
+interface TypeView extends ReachType {
   key: string;
   name: Record<string, string>;
-  /** The fields of the type; what a condition of today may name. */
   fields: (ConditionField & { key: string; name: Record<string, string> })[];
 }
 
-function typeViews(objects: readonly LiveObject[]): TypeView[] {
+function typeViews(objects: readonly LiveObject[], systemName: (id: string) => string): TypeView[] {
   const fields = objects.flatMap((o) => (o.kind === 'field' ? [o] : []));
-  return objects
-    .flatMap((o) => (o.kind === 'record_type' ? [o] : []))
-    .map((o) => ({
-      id: o.id,
-      key: o.key,
-      name: o.body.pluralName,
-      fields: fields
+  const types = objects.flatMap((o) => (o.kind === 'record_type' ? [o] : []));
+  const singular = new Map(types.map((o) => [o.id as string, o.body.name]));
+  return types
+    .map((o) => {
+      const own = fields
         .filter((f) => f.body.typeId === o.id)
-        .sort((a, b) => a.body.order - b.body.order || (a.id < b.id ? -1 : 1))
-        .map((f) => ({
-          id: f.id,
-          key: f.key,
-          type: f.body.type,
-          name: f.body.name,
-          options: f.body.options,
-          targetTypeId: f.body.targetTypeId,
-        })),
-    }))
+        .sort((a, b) => a.body.order - b.body.order || (a.id < b.id ? -1 : 1));
+      const views = own.map((f) => ({
+        id: f.id as string,
+        key: f.key,
+        type: f.body.type,
+        name: f.body.name,
+        options: f.body.options,
+        targetTypeId: f.body.targetTypeId,
+      }));
+      const system = Object.entries(SYSTEM_FIELDS).map(([id, field]) => ({
+        id,
+        type: field.type,
+        name: systemName(id),
+        ...(id === 'id' ? { targetTypeId: o.id as string } : {}),
+      }));
+      return {
+        id: o.id as string,
+        key: o.key,
+        name: o.body.pluralName,
+        singular: o.body.name,
+        fields: views,
+        conditionFields: [...views, ...system],
+        unitFields: own.flatMap((f) =>
+          f.body.type === 'orgUnit'
+            ? [
+                {
+                  id: f.id as string,
+                  name: f.body.name,
+                  creator: f.body.orgUnitDefault === 'creator',
+                },
+              ]
+            : [],
+        ),
+        linkFields: views.flatMap((f) => {
+          const linked = f.type === 'reference' || f.type === 'multiReference';
+          const target = linked ? singular.get(f.targetTypeId as string) : undefined;
+          return target ? [{ id: f.id, name: f.name, target }] : [];
+        }),
+      };
+    })
     .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-}
-
-/** The value as long as it stays deep equal: a saved draft builds every object anew. */
-function useKept<T>(value: T): T {
-  const kept = useRef(value);
-  if (!same(kept.current, value)) kept.current = value;
-  return kept.current;
 }
 
 export function RolesEditor() {
@@ -84,7 +106,13 @@ export function RolesEditor() {
   const { store } = useBuilder();
   const prefix = useKeyPrefix();
   const roles = useMemo(() => rolesOf(store.objects), [store.objects]);
-  const types = useKept(useMemo(() => typeViews(store.objects), [store.objects]));
+  const { t: tr } = useTranslation('records');
+  const types = useKept(
+    useMemo(
+      () => typeViews(store.objects, (id) => tr(`list.system.${id}`)),
+      [store.objects, i18n.language],
+    ),
+  );
   const [roleId, setRoleId] = useState<string | null>(null);
   const role = roles.find((r) => r.id === roleId);
   const nameOf = (r: RoleObject) => text(r.body.name, i18n.language) || r.key;
@@ -226,7 +254,12 @@ function RoleDetail({
   onCopied(id: string): void;
 }) {
   const { t } = useTranslation('builder');
+  const { features } = useBuilder();
   const [body, change] = useRoleBody(role);
+  const portal = isPortalRole(body);
+  // With `portal` on, the server takes these rules from a portal role without the key.
+  const rulesOn = features.includes('access.rules') || (portal && features.includes('portal'));
+  const names = useRoleNames(body.rules, types);
   return (
     <div data-slot="role-work" data-role-key={role.key} className="flex flex-col gap-4">
       <section className="flex flex-col gap-3 rounded-md border p-3">
@@ -257,11 +290,26 @@ function RoleDetail({
       <RoleApp role={role} roles={roles} body={body} change={change} onCopied={onCopied} />
       <h3 className="m-0 text-base font-medium">{t('roles.rules')}</h3>
       <p className="m-0 text-sm text-muted-foreground">{t('roles.rulesHint')}</p>
+      {names.unitsFailed ? (
+        <div
+          role="alert"
+          data-slot="role-units-failed"
+          className="flex flex-wrap items-center gap-2"
+        >
+          <p className="m-0 text-sm text-destructive">{t('roles.reach.unitsFailed')}</p>
+          <Button type="button" size="sm" variant="outline" onClick={names.retry}>
+            {t('condition.tryAgain')}
+          </Button>
+        </div>
+      ) : null}
       {types.map((type) => (
         <TypeRules
           key={type.id}
           roleId={role.id}
           type={type}
+          portal={portal}
+          rulesOn={rulesOn}
+          names={names}
           rules={body.rules}
           onRules={(rules) => change({ ...body, rules })}
         />
@@ -383,26 +431,49 @@ function RoleApp({
   );
 }
 
-/** The names a condition's words use; no variable is offered yet, a stored one is said in words. */
-function useConditionNames(type: TypeView) {
+/** The member variables a portal user never has: no unit, group or colleague (delegation.ts). */
+const MEMBER_VARIABLES: ReadonlySet<string> = new Set([
+  'user.orgUnits',
+  'user.orgUnitsBelow',
+  'user.primaryOrgUnit',
+  'user.colleagues',
+]);
+
+/**
+ * The variables and names of a record type's conditions. A portal role offers no member variable
+ * and a member's role not the portal record; without the rules' key no role variable is offered.
+ * A stored one is always said in words.
+ */
+function useConditionNames(
+  type: TypeView,
+  portal: boolean,
+  rulesOn: boolean,
+  units: Readonly<Record<string, string>>,
+  people: Readonly<Record<string, string>>,
+): ReachWords {
   const { t, i18n } = useTranslation('builder');
   const lang = i18n.language;
-  return useMemo(() => {
-    const variables = roleVariables((key) => t(key)).map((v) => ({ ...v, fits: () => false }));
-    const names: ConditionNames = {
-      fields: Object.fromEntries([
-        ...Object.entries(SYSTEM_FIELDS).map(([id, field]) => [
-          id,
-          {
-            name: t(`records:list.system.${id}`),
-            type: field.type,
-            ...(id === 'id' ? { targetTypeId: type.id } : {}),
-          },
-        ]),
-        ...type.fields.map((f) => [
+  const offered = useMemo(() => {
+    const all = roleVariables((key) => t(key)).map((v) =>
+      portal && MEMBER_VARIABLES.has(v.name) ? { ...v, mayBeEmpty: true, fits: () => false } : v,
+    );
+    return {
+      wordVariables: all,
+      variables: all
+        .filter((v) => portal || v.name !== 'user.portalRecord')
+        .map((v) =>
+          !rulesOn && v.name !== 'user.id' && v.name !== 'now' ? { ...v, fits: () => false } : v,
+        ),
+    };
+  }, [t, lang, portal, rulesOn]);
+  const names = useMemo<ConditionNames>(
+    () => ({
+      fields: Object.fromEntries(
+        type.conditionFields.map((f) => [
           f.id,
           {
-            name: text(f.name, lang) || t('condition.gone.field'),
+            name:
+              typeof f.name === 'string' ? f.name : text(f.name, lang) || t('condition.gone.field'),
             type: f.type,
             ...(f.targetTypeId === undefined ? {} : { targetTypeId: f.targetTypeId }),
             options: Object.fromEntries(
@@ -410,22 +481,172 @@ function useConditionNames(type: TypeView) {
             ),
           },
         ]),
-      ]),
-      variables: Object.fromEntries(variables.map((v) => [v.name, v.label])),
-    };
-    return { variables, names };
-  }, [type, t, lang]);
+      ),
+      variables: Object.fromEntries(offered.wordVariables.map((v) => [v.name, v.label])),
+      units,
+      people,
+    }),
+    [type, t, lang, offered, units, people],
+  );
+  return useMemo(() => ({ ...offered, names }), [offered, names]);
 }
-type TypeWords = ReturnType<typeof useConditionNames>;
+
+// ---------- the units and people the words and lines name ----------
+
+type OrgUnit = Awaited<ReturnType<NonNullable<BuilderApi['org']>['unitsList']>>['units'][number];
+
+/** Asked once per open builder; a failed answer is forgotten, so it can be asked again. */
+const unitAnswers = new WeakMap<object, Promise<readonly OrgUnit[]>>();
+
+function useUnits() {
+  const { api, features } = useBuilder();
+  const org = features.includes('org.units') ? api.org : undefined;
+  const [answer, setAnswer] = useState<{ units?: readonly OrgUnit[]; failed: boolean }>({
+    failed: false,
+  });
+  const [again, setAgain] = useState(0);
+  useEffect(() => {
+    if (!org || again < 0) return;
+    let current = true;
+    let asked = unitAnswers.get(api);
+    if (!asked) {
+      asked = Promise.resolve(org.unitsList()).then((r) => r.units);
+      unitAnswers.set(api, asked);
+    }
+    asked.then(
+      (units) => current && setAnswer({ units, failed: false }),
+      () => {
+        unitAnswers.delete(api);
+        if (current) setAnswer({ failed: true });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, org !== undefined, again]);
+  return {
+    units: org ? answer.units : undefined,
+    failed: org !== undefined && answer.failed,
+    /** There is a list to ask for, and it is not here (yet). */
+    missing: org !== undefined && answer.units === undefined,
+    retry: () => {
+      setAnswer({ failed: false });
+      setAgain((n) => n + 1);
+    },
+  };
+}
+
+/** The units from the top, each below its parent. */
+function unitTree(units: readonly OrgUnit[], lang: string) {
+  const out: { id: string; label: string; depth: number; archived: boolean }[] = [];
+  const byParent = new Map<string | null, OrgUnit[]>();
+  const known = new Set(units.map((u) => u.id));
+  for (const u of units) {
+    const parent = u.parentId !== null && known.has(u.parentId) ? u.parentId : null;
+    byParent.set(parent, [...(byParent.get(parent) ?? []), u]);
+  }
+  const walk = (parent: string | null, depth: number) => {
+    for (const u of byParent.get(parent) ?? []) {
+      out.push({ id: u.id, label: text(u.name, lang), depth, archived: u.archived });
+      walk(u.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+}
+
+/** The names of units and people for the role's stored conditions, and the lines' lookups. */
+function useRoleNames(rules: RoleBody['rules'], types: readonly TypeView[]) {
+  const { t, i18n } = useTranslation('builder');
+  const lang = i18n.language;
+  const { api, features } = useBuilder();
+  const loaded = useUnits();
+  const directory = features.includes('core') ? api.people : undefined;
+  const people = useMemo<ConditionLookups['people']>(
+    () =>
+      directory && {
+        search: async (query) => (await directory.list(query === '' ? {} : { query })).people,
+        names: async (ids) => {
+          const found: Record<string, string> = {};
+          for (let at = 0; at < ids.length; at += PEOPLE_AT_ONCE) {
+            const { people: some } = await directory.list({
+              ids: ids.slice(at, at + PEOPLE_AT_ONCE),
+            });
+            for (const p of some) found[p.id] = p.name;
+          }
+          return found;
+        },
+      },
+    [directory !== undefined, api],
+  );
+  const wanted = useMemo(() => {
+    const units = new Set<string>();
+    const ids = new Set<string>();
+    for (const type of types) {
+      const fields = Object.fromEntries(
+        type.conditionFields.map((f) => [f.id, { name: '', type: f.type }]),
+      );
+      for (const action of RULE_ACTIONS) {
+        const when = (ruleAt(rules, type.id, action) as { when?: unknown } | undefined)?.when;
+        if (when === undefined) continue;
+        const found = idsIn(treeOf(when), fields);
+        for (const id of found.units) units.add(id);
+        for (const id of found.people) ids.add(id);
+      }
+    }
+    return { units: [...units], people: [...ids] };
+  }, [rules, types]);
+  const persons = useLoaded(wanted.people, people?.names);
+  const tree = useMemo(
+    () => (loaded.units ? unitTree(loaded.units, lang) : undefined),
+    [loaded.units, lang],
+  );
+  const unitNames = useMemo(
+    () =>
+      Object.fromEntries(
+        tree
+          ? tree.map((u) => [
+              u.id,
+              u.archived ? t('condition.archived', { name: u.label }) : u.label,
+            ])
+          : loaded.missing
+            ? wanted.units.map((id) => [id, t('condition.namesFailed')])
+            : [],
+      ),
+    [tree, loaded.missing, wanted.units, t],
+  );
+  const peopleNames = useMemo(
+    () =>
+      Object.fromEntries(
+        wanted.people.flatMap((id) => {
+          const name = persons.names[id];
+          if (name) return [[id, name]];
+          return people && persons.state(id) !== 'done' ? [[id, t('condition.namesFailed')]] : [];
+        }),
+      ),
+    [wanted.people, persons.names, people, t],
+  );
+  const lookups = useMemo<ConditionLookups>(
+    () => ({ ...(tree ? { units: tree } : {}), ...(people ? { people } : {}) }),
+    [tree, people],
+  );
+  return { lookups, unitNames, peopleNames, unitsFailed: loaded.failed, retry: loaded.retry };
+}
 
 function TypeRules({
   roleId,
   type,
+  portal,
+  rulesOn,
+  names,
   rules,
   onRules,
 }: {
   roleId: string;
   type: TypeView;
+  portal: boolean;
+  rulesOn: boolean;
+  names: ReturnType<typeof useRoleNames>;
   rules: RoleBody['rules'];
   onRules(rules: RoleBody['rules']): void;
 }) {
@@ -433,7 +654,7 @@ function TypeRules({
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const name = text(type.name, i18n.language) || type.key;
   const hiddenCount = Object.keys(rules[type.id]?.fields ?? {}).length;
-  const words = useConditionNames(type);
+  const words = useConditionNames(type, portal, rulesOn, names.unitNames, names.peopleNames);
   return (
     <section
       data-slot="role-type"
@@ -443,18 +664,26 @@ function TypeRules({
       <h4 className="m-0 text-sm font-semibold">{name}</h4>
       <div className="grid gap-3 md:grid-cols-2">
         {RULE_ACTIONS.map((action) => (
-          <ActionRule
+          <ReachPicker
             key={action}
             action={action}
             typeName={name}
             roleId={roleId}
             type={type}
             words={words}
+            lookups={names.lookups}
+            portal={portal}
+            rulesOn={rulesOn}
             rule={ruleAt(rules, type.id, action)}
             onRule={(change) => onRules(withRule(rules, type.id, action, change))}
           />
         ))}
       </div>
+      {rulesOn && !portal && type.unitFields.length === 0 ? (
+        <p data-slot="role-no-unit-field" className="m-0 text-sm text-muted-foreground">
+          {t('roles.reach.noUnitField', { type: name })}
+        </p>
+      ) : null}
       <div>
         <Button
           type="button"
@@ -505,154 +734,5 @@ function TypeRules({
         </ul>
       ) : null}
     </section>
-  );
-}
-
-/** The choice that shows a reach: units, colleagues, links and kept rules are conditions today. */
-function modeOf(reach: Reach): ActionMode {
-  return reach.kind === 'none' || reach.kind === 'all' || reach.kind === 'own'
-    ? reach.kind
-    : 'condition';
-}
-
-const checkRoleCondition = (raw: unknown): void => {
-  // For its refusal only: its answer holds stand-in ids.
-  parseRoleCondition(raw);
-};
-
-/**
- * A condition may have a hundred lines, and every change of the role renders the role several
- * times: the editor is drawn again only when something of its own changed.
- */
-const ConditionOfRule = memo(ConditionEditor);
-
-/**
- * The rule of one action. While a condition is being made, `editing` keeps its lines on screen
- * whatever the rule is; `chosen` says that it began empty, and `open` that it is not finished: then
- * nothing of the action is sent, what is stored stays, and publishing waits.
- */
-function ActionRule({
-  action,
-  typeName,
-  roleId,
-  type,
-  words,
-  rule: given,
-  onRule,
-}: {
-  action: RuleAction;
-  typeName: string;
-  roleId: string;
-  type: TypeView;
-  words: TypeWords;
-  rule: unknown;
-  onRule(change: RuleChange): void;
-}) {
-  const { t } = useTranslation('builder');
-  const { invalid, setInvalid } = useBuilder().store;
-  const { fields } = type;
-  // The draft may give the same rule with its members in another order: that is no other rule, and
-  // the condition editor, which goes by the text of its value, must not start over for it.
-  const rule = useKept(given);
-  const stored = (rule ?? {}) as { when?: Expr; via?: unknown };
-  const reach = useMemo(() => reachOf(rule, fields, 'none'), [rule, fields]);
-  const mode = modeOf(reach);
-  const [edit, setEdit] = useState({ editing: false, chosen: false, open: false });
-  /** Counts the times the condition editor starts anew from what is stored. */
-  const [round, setRound] = useState(0);
-  const shown: ActionMode = edit.editing ? 'condition' : mode;
-  const actionName = t(`roles.action.${action}`);
-
-  // Another rule than the one this control made (a refusal, a newer draft), or other fields: the
-  // condition editor shows what is stored again, so nothing is half made any more. It is made anew,
-  // since its own value may be the one it had: only the links beside it changed.
-  const shape = JSON.stringify(fields.map((f) => [f.id, f.type, f.options?.map((o) => o.id)]));
-  const known = useRef({ rule, shape });
-  useEffect(() => {
-    const before = known.current;
-    known.current = { rule, shape };
-    if (before.shape === shape && same(before.rule, rule)) return;
-    setEdit({ editing: false, chosen: false, open: false });
-    setRound((n) => n + 1);
-  }, [rule, shape]);
-
-  // The hold on publishing. The store forgets it with a refused page save while the lines are still
-  // on screen: it is set again. Leaving the role takes it away with the lines.
-  const cause = `role:${roleId}:${type.id}:${action}`;
-  const held = invalid.has(cause);
-  useEffect(() => {
-    if (held !== edit.open) setInvalid(cause, edit.open);
-  }, [held, edit.open, cause, setInvalid]);
-  useEffect(() => () => setInvalid(cause, false), [cause, setInvalid]);
-
-  const send = (next: unknown) => {
-    if (same(next, rule)) return;
-    known.current = { rule: next, shape };
-    onRule(next === undefined ? { remove: true } : { set: next });
-  };
-  const choose = (next: ActionMode) => {
-    if (next === 'condition') {
-      setEdit({ editing: true, chosen: true, open: true });
-      return;
-    }
-    setEdit({ editing: false, chosen: false, open: false });
-    if (next === mode) return;
-    const change = ruleOf({ kind: next }, 'none');
-    if ('remove' in change) send(undefined);
-    // Links narrow "own records" too, so they stay with it, as they always did.
-    else if (next === 'own' && stored.via !== undefined) {
-      send({ ...(change.set as object), via: stored.via });
-    } else send(change.set);
-  };
-  const onCondition = (change: ConditionChange) => {
-    if (change.status !== 'complete') {
-      setEdit((e) => ({ ...e, editing: true, open: true }));
-      return;
-    }
-    setEdit({ editing: true, chosen: false, open: false });
-    // The links of the rule stay: with the condition both must hold.
-    const links = stored.via === undefined ? {} : { via: stored.via };
-    send({ allow: true, when: change.value, ...links });
-  };
-  const latest = useRef(onCondition);
-  latest.current = onCondition;
-  const onChange = useCallback((change: ConditionChange) => latest.current(change), []);
-
-  return (
-    <div data-slot="role-action" data-action={action} className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium">{actionName}</span>
-      <select
-        className={selectClass}
-        aria-label={t('roles.actionLabel', { action: actionName, type: typeName })}
-        value={shown}
-        onChange={(e) => choose(e.target.value as ActionMode)}
-      >
-        <option value="none">{t('roles.mode.none')}</option>
-        <option value="all">{t('roles.mode.all')}</option>
-        <option value="own">{t('roles.mode.own')}</option>
-        <option value="condition">{t('roles.mode.condition')}</option>
-      </select>
-      {shown === 'condition' ? (
-        <>
-          <ConditionOfRule
-            key={round}
-            label={t('roles.condition', { action: actionName, type: typeName })}
-            value={edit.chosen ? undefined : stored.when}
-            onChange={onChange}
-            fields={fields}
-            variables={words.variables}
-            names={words.names}
-            check={checkRoleCondition}
-          />
-          <p
-            role="status"
-            data-slot="role-action-open"
-            className="m-0 text-sm text-muted-foreground"
-          >
-            {edit.open ? t('roles.notStored') : ''}
-          </p>
-        </>
-      ) : null}
-    </div>
   );
 }
