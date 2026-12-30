@@ -2375,12 +2375,12 @@
   },
   {
    "id": "TADMS25b",
-   "title": "[free since 25 December] The comparison on a stand-in ledger, and the gate before managed spending",
+   "title": "[free since 25 December] TADMS25b: the comparison on a stand-in ledger, and the gate before managed spending; TADMS26c: what a staff screen is told of accounts, money, invoices",
    "milestone": "M1b",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "The gate is all that keeps managed money from being spent while nobody compares the bills; one that opens by mistake is seen by nobody: opus, reviewed on Fable.",
+   "why": "The gate is all that keeps managed money from being spent while nobody compares the bills; one that opens by mistake is seen by nobody: opus, reviewed on Fable. TADMS26c, pure functions into fixed schemas that show the same lines, is closed with it by one full run (order 1031, point 2).",
    "depends_on": [
     "TADMS25a",
     "TADMS26a",
@@ -2388,71 +2388,7 @@
    ],
    "covers": [
     "Q41.1262",
-    "Q41.1273"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs needs tadh",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs apart",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/spending-gate.test.ts packages/server-admin/test/advertising/invoice-compare.test.ts packages/server/test/advertising/managed/attacks/cases.test.ts packages/server-admin/test/advertising/managed.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs attacks --step TADMS25b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS25b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS25b 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS25b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "autobuild/steps/phases.sh",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tadm-checks.mjs",
-    "autobuild/specs",
-    "autobuild/SPEC.md",
-    "packages/server/test/advertising/managed/expected"
-   ]
-  },
-  {
-   "id": "TADMS26c",
-   "title": "[free since 25 December] What a staff screen is told: accounts, money, invoices",
-   "milestone": "M1b",
-   "kind": "build",
-   "model": "sonnet",
-   "effort": "medium",
-   "why": "Pure functions into schemas that are fixed, each with an example per state; opus reviews.",
-   "depends_on": [
-    "TADMS26a",
-    "TADMS25b"
-   ],
-   "covers": [
+    "Q41.1273",
     "Q41.1266"
    ],
    "checks": [
@@ -2469,19 +2405,23 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server-admin/test/advertising/account-views.test.ts packages/server-admin/test/advertising/money-views.test.ts packages/server-admin/test/advertising/invoice-views.test.ts packages/server/test/advertising/managed/attacks/cases.test.ts",
+     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/spending-gate.test.ts packages/server-admin/test/advertising/invoice-compare.test.ts packages/server/test/advertising/managed/attacks/cases.test.ts packages/server-admin/test/advertising/managed.test.ts packages/server-admin/test/advertising/account-views.test.ts packages/server-admin/test/advertising/money-views.test.ts packages/server-admin/test/advertising/invoice-views.test.ts",
      "timeout_s": 1800
     },
     {
-     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS26c",
+     "cmd": "node autobuild/steps/tadm-checks.mjs attacks --step TADMS25b",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS26c 'Rule 14:' 'Provides:'",
+     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS25b",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS26c",
+     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS25b 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS25b",
      "timeout_s": 120
     },
     {
@@ -2524,8 +2464,7 @@
     "TADMS26b",
     "TADMS20d",
     "TADMS25a",
-    "TADMS25b",
-    "TADMS26c"
+    "TADMS25b"
    ],
    "covers": [
     "Q41.1240",
@@ -4363,7 +4302,7 @@
    "depends_on": [
     "TADMS24b",
     "TADMS26b",
-    "TADMS26c"
+    "TADMS25b"
    ],
    "covers": [
     "Q41.1266",
@@ -4432,7 +4371,7 @@
    "why": "Procedures with which a person moves or writes off money: opus, reviewed, then Fable in TADMS31.",
    "depends_on": [
     "TADMS26",
-    "TADMS26c"
+    "TADMS25b"
    ],
    "covers": [
     "Q41.1266"

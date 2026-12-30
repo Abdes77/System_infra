@@ -412,3 +412,4 @@ whose review is not there yet. "s" is a section of the contract. The code as bui
 
 Later the same day: TADMS18e and TADMS25a, both built and reviewed on their own, are one step, TADMS25a (order 1031, point 2): plan (76 steps), both briefs.
 The review of 25a made the tolerance 1 % of the smaller of two amounts and holds media against the ledger: its brief says so.
+TADMS25b takes in TADMS26c in the same way (75 steps). After the review of 25b: the source has `accountOf` and a line can be answered `refused`: contract s7, TADM2 Q41.1290 and Q41.1292.

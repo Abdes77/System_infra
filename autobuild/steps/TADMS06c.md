@@ -16,7 +16,7 @@ leaving run through the real tables and rules, and what the later steps must kno
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 5 6 7 8`
 - the lines `Provides:`, `Deviations:` and `Also changed:` of the reports of the steps it depends on (one `grep`); the report of
-  TADMS06b has a heading for each of its parts, TADMS23c and TADMS24a among them
+  TADMS06b, TADMS25a and TADMS25b have a heading for each of their parts, TADMS23c, TADMS24a, TADMS18e and TADMS26c among them
 - `packages/server/test/advertising/managed/free-half.test.ts` (TADMS00): the form
 - every file of `packages/server/src/advertising/managed/` that is newer than TADMS00
 

@@ -1,11 +1,11 @@
-# TADM: hand-over (last change 30 December 2026, 09:20 UTC)
+# TADM: hand-over (last change 30 December 2026, 09:35 UTC)
 
-Chain C builds on the copy `claude/final-build-tadm-e-c`. 34 steps are closed, the last TADMS25a; the plan has 76 since TADMS06b holds 23c and 24a, and TADMS25a holds 18e. What follows can be built without TADS; everything else waits for TADS in `main`.
+Chain C builds on the copy `claude/final-build-tadm-e-c`. 34 steps are closed, the last TADMS25a; the plan has 75 since TADMS06b holds 23c and 24a, TADMS25a holds 18e and TADMS25b holds 26c. What follows can be built without TADS; everything else waits for TADS in `main`.
 
 | Step | State | Where |
 | --- | --- | --- |
-| TADMS25b | built, money review under way | lane 2, `TADMS25b.patch` |
-| TADMS26c | being built over 25b | lane 6, `TADMS26c.patch` |
+| TADMS25b | built and reviewed on Fable; its full run waits for the part 26c | lane 2, `TADMS25b.patch` |
+| TADMS26c, a part of TADMS25b | being built over 25b | lane 6, `TADMS26c.patch` |
 | TADMS06c | not begun, after 26c | |
 | merge of `main` (5656e4d24a) | made in lane 4, checks under way, NOT reviewed | `merge-main.bundle` (tag `tadm-merge-main`, needs 4a74ed7da6 and main 5656e4d24a): `git fetch <bundle> tadm-merge-main`; report `TADM-merge-main.md` in it |
 

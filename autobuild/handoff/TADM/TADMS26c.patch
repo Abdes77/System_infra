@@ -1,6 +1,6 @@
 diff --git a/packages/server-admin/src/advertising/account-views.ts b/packages/server-admin/src/advertising/account-views.ts
 new file mode 100644
-index 0000000000..9441beb95e
+index 0000000000..51c81d0779
 --- /dev/null
 +++ b/packages/server-admin/src/advertising/account-views.ts
 @@ -0,0 +1,432 @@
@@ -142,7 +142,7 @@ index 0000000000..9441beb95e
 +  const open = facts.openTasks.filter((task) => task.platform === facts.platform);
 +  if (state === 'waiting') {
 +    // The Page is the customer's to name, but its check is ours.
-+    if (reason === 'identity' && open.some((task) => task.code === 'page_check')) return 'staff';
++    
 +    return REASON_WAITS[reason as keyof typeof REASON_WAITS] ?? null;
 +  }
 +  if (!TASKS_SPEAK.includes(state)) return null;

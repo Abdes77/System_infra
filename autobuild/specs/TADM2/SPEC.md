@@ -33,7 +33,9 @@ A name that is missing and that nothing replaces: `STATUS: BLOCKED` with the nam
 
 ## Requirements
 
-**Q41.1290 The real source.** `invoiceSource()` in `packages/server-admin/src/advertising/` gives `compareInvoices` its three functions.
+**Q41.1290 The real source.** `invoiceSource()` in `packages/server-admin/src/advertising/` gives `compareInvoices` its four functions.
+`accountOf`: our id of the account at a place, of an earlier round too (`ads_account_requests` holds the present one only); null: not found, the line
+is `not_booked`.
 `ledgerOf`: `ledgerSpendOf` of the account's tenant for the month; null while the tenant has no ledger. `countedOf`: TADS's figures of the
 account for each day of the month in the account's zone, `complete` only when every day is settled. `expectedOf`: TADS's spending by country
 served times the rate of the day, rows without a country at the dearest rate; null when TADS has neither; 0 and 0 only when managed campaigns
@@ -45,11 +47,14 @@ without fee and tax. A test over 500 lines holds the two together; neither is co
 
 **Q41.1292 `invoices.put`, `invoices.get`, `invoices.accept`.** Router and file as TADM's staff procedures (`admin.core`).
 - `put { platform, month, lines: { externalId, invoicedMinor, surchargeMinor, taxMinor, currency, version }[] }`, `advertising.money`, 1 to 500
-  lines, no id twice, a month that has ended or runs. Answers for each line: stored with its verdict, `unknown`, or `conflict` with the present
-  line when `version` is old. An unknown id says nothing else. Amounts are minor units of a currency that `@erp/money` knows.
+  lines, no id twice, a month that has ended or runs. Answers for each line: stored with its verdict, `unknown`, `refused` for a line that contradicts
+  itself (a fee above the invoice, an amount that is none), or `conflict` when `version` is old, with the present line, which the procedure reads.
+  An unknown id says nothing else. `compareInvoices` and `acceptTax` write no audit row and store line by line: the procedure writes its rows so that a
+  kill leaves no stored line without one, and never logs an error of the database unscrubbed (its detail can hold amounts). Amounts are minor units of a currency that `@erp/money` knows.
 - `get { platform, month, cursor }`, `advertising.read`: the sums of media, fee, tax and our cost per currency, every line as `invoiceRow`, and, 100
   slots at a time, the accounts that spent in the month and have no line as `missingInvoiceRow`.
-- `accept { platform, month, externalId, version, note }`, `advertising.money`: `acceptTax`. It accepts the tax rate of that line, nothing else: a
+- `accept { platform, month, externalId, version, note }`, `advertising.money`: `acceptTax`, offered only on a line that holds `tax_unusual` (an accepted
+  line without tax would set a rate of 0). It accepts the tax rate of that line, nothing else: a
   difference of media or ledger stays.
 - What the shapes of TADMS26a lack is added here before a screen uses them: the fee that was expected and the tax rate accepted before
   (computed, there is no column), the currency the account should have when the line has another one, the cursor, and in the sums of

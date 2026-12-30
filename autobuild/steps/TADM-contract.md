@@ -922,13 +922,15 @@ export function judgeInvoice(input: InvoiceInput): InvoiceVerdict;
 
 // invoices.ts (TADMS25b), in packages/server-admin/src/advertising/
 export interface InvoiceSource {
+  /** Our id of the account at a place, an earlier round too; null: not found, and nothing else is asked. */
+  accountOf(at: { tenantId: string; platform: ManagedPlatform; externalId: string }): Promise<string | null>;
   countedOf(at: { tenantId: string; accountId: string; platform: ManagedPlatform; month: string }): Promise<InvoiceInput['counted']>;
   ledgerOf(at: { tenantId: string; accountId: string; platform: ManagedPlatform; month: string }): Promise<InvoiceInput['ledger']>;
   expectedOf(at: { tenantId: string; accountId: string; platform: ManagedPlatform; month: string }): Promise<InvoiceInput['expected']>;
 }
 export interface InvoiceLine { externalId: string; invoicedMinor: number; surchargeMinor: number | null; taxMinor: number; currency: string; version: number | null }
 export function compareInvoices(source: InvoiceSource, input: { platform: ManagedPlatform; month: string; lines: readonly InvoiceLine[]; setBy: string; now: string }):
-  Promise<{ externalId: string; answer: 'stored' | 'unknown' | 'conflict'; verdict: InvoiceVerdict | null }[]>;
+  Promise<{ externalId: string; answer: 'stored' | 'unknown' | 'conflict' | 'refused'; verdict: InvoiceVerdict | null }[]>;
 export function acceptTax(input: { platform: ManagedPlatform; month: string; externalId: string; version: number; by: string; note: string; now: string }): Promise<boolean>;
 
 // spending-gate.ts (TADMS25b)
@@ -936,7 +938,7 @@ export type SpendingRefusal = 'no_invoice_comparison';
 export function registerInvoiceComparison(name: 'platform-invoices' | 'stand-in'): void;
 export function managedSpendingRefusal(): SpendingRefusal | null;
 
-// views.ts (TADMS26a, 26c), in packages/server-admin/src/advertising/: one function `<shape>Of(facts)` for each schema of api-contract-admin/src/advertising/managed.ts
+// views.ts (TADMS26a; TADMS25b, part TADMS26c), in packages/server-admin/src/advertising/: one function `<shape>Of(facts)` for each schema of api-contract-admin/src/advertising/managed.ts
 export type PauseCause = 'stopped' | 'limit' | 'total' | 'funds' | 'blind' | 'changed_outside' | 'staff' | 'tenant' | 'platform' | 'portfolio' | 'page_access'
   /** The customer has not paid us; its plan has no advertising any more; the plan's last day is over. */
   | 'unpaid' | 'module_off' | 'plan_over' | 'unknown';

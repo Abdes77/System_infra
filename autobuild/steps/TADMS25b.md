@@ -1,9 +1,12 @@
-# TADMS25b · The comparison on a stand-in ledger, and the gate before managed spending
+# TADMS25b · The comparison on a stand-in ledger, and the gate before managed spending; what a staff screen is told (TADMS26c)
 
 - Mark: second free half (contract section 6, point 29). It uses TADH, which is in `main`, and nothing of TADS or TADY: no name,
   table, function, port, job or simulator of theirs is used, copied, stubbed or guessed. A step that finds it needs one:
   `STATUS: BLOCKED` with the name.
-- Requirements: Q41.1262, Q41.1260, Q41.1273. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1262 Q41.1260
+- **One step in two parts** (contract section 1), closed with one report, one full run and one gate. What the part TADMS26c is stands in its
+  own brief, `autobuild/steps/TADMS26c.md`: outcome, reading, rules, "Done when" and review hold as written there, but the checks of the
+  plan, `scope`, `save` and the report carry the id TADMS25b. The rest of this brief is the part TADMS25b.
+- Requirements: Q41.1266, Q41.1262, Q41.1260, Q41.1273. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1262 Q41.1260
   Q41.1273`.
 - Beside: nothing
 
@@ -24,6 +27,10 @@ is tested here on a stand-in; and until a real comparison is registered, no mana
 
 ## Owns
 
+- part TADMS26c: `packages/server-admin/src/advertising/{account-views,money-views,invoice-views}.ts`,
+  `packages/server-admin/test/advertising/{account-views,money-views,invoice-views}.test.ts`,
+  `packages/server-admin/test/advertising/view-facts.ts`,
+  `packages/server/test/advertising/managed/attacks/leaks.json` (the case M7-12)
 - `packages/server/src/advertising/managed/spending-gate.ts`, `packages/server/test/advertising/managed/spending-gate.test.ts`
 - `packages/server-admin/src/advertising/invoices.ts`,
   `packages/server-admin/test/advertising/{invoice-compare.test.ts,stand-in-ledger.ts}`
@@ -49,10 +56,10 @@ is tested here on a stand-in; and until a real comparison is registered, no mana
 - It is **asked** by TADMS19b (each deposit in) and TADMS19c (each change that raises at a managed account); nothing else is held by it.
   Pausing, removing, money back, checks and leaving never ask it.
 - `compareInvoices(deps, { platform, month, lines, setBy, now })` in `packages/server-admin`, because only the staff side
-  reaches `ads_invoice_lines`. `deps` are functions: `countedOf`, `ledgerOf`, `expectedOf`, for tenant, account and month; TADM2
+  reaches `ads_invoice_lines`. `deps` are functions: `accountOf`, which finds our account of a place, and `countedOf`, `ledgerOf`, `expectedOf`, for tenant, account and month; TADM2
   gives the real ones. The id leads to the tenant through the slot; one that nobody has is answered `unknown`, no more; a slot
   without a tenant keeps its line without one, and nobody's ledger is asked.
-- **Refused before the write**: a fee above the invoiced amount, as an answer of that line and never as an error of the table.
+- **Refused before the write**: a fee above the invoiced amount, as the answer `refused` of that line and never as an error of the table.
   **Amounts of another currency** than the line's never go into `counted_minor` or `ledger_minor`: null, with `currency` in
   `why`.
 - In one transaction: the line (replaced, `version` + 1, an old version is a conflict; `accepted_by`, `accepted_at` and
@@ -70,6 +77,7 @@ is tested here on a stand-in; and until a real comparison is registered, no mana
 
 ## Done when
 
+- everything under "Done when" of the brief TADMS26c
 - `spending-gate.test.ts`: refused before any registration and after a reset; a second registration throws; `production code
   registers no comparison`: a test reads every source file of `packages/` and `apps/` outside tests and finds no call (TADM2
   changes this one test); a wrong name outside `test` throws

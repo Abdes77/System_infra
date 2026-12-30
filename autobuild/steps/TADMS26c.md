@@ -1,5 +1,6 @@
 # TADMS26c · What a staff screen is told: accounts, money, invoices
 
+- **Built as a part of the step TADMS25b** (contract section 1): every command, `scope`, `save` and the report carry that id when it is joined.
 - Mark: second free half (contract section 6, point 29). It uses TADH, which is in `main`, and nothing of TADS or TADY: no name,
   table, function, port, job or simulator of theirs is used, copied, stubbed or guessed. A step that finds it needs one:
   `STATUS: BLOCKED` with the name.
