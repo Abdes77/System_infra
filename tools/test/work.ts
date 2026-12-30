@@ -454,8 +454,11 @@ const STRING_COST: Record<string, (text: string, args: unknown[], result: unknow
   startsWith: (_text, args) => String(args[0]).length,
   endsWith: (_text, args) => String(args[0]).length,
   indexOf: (text, args, result) => searched(text, args, result as number, Number(args[1] ?? 0)),
-  lastIndexOf: (text, args, result) =>
-    searched(text, args, result as number, Math.min(Number(args[1] ?? text.length), text.length)),
+  // Backwards: to the beginning when it finds nothing.
+  lastIndexOf: (text, args, result) => {
+    const from = Math.min(Number(args[1] ?? text.length), text.length);
+    return from - Math.max(result as number, 0) + String(args[0] ?? '').length;
+  },
 };
 const ARRAY_COST: Record<string, (list: unknown[], args: unknown[], result: unknown) => number> = {
   at: () => 1,
@@ -763,6 +766,11 @@ export class WorkCounter {
       for (const name of methodsOf(TYPED)) {
         // `toString` is the very function of arrays, counted there.
         if (name !== 'toString') wrap(TYPED, name, (TYPED_COST[name] ?? wholeCost) as never);
+      }
+      for (const name of ['slice', 'transfer', 'transferToFixedLength']) {
+        const cost = (_self: never, _args: unknown[], made: unknown) =>
+          (made as ArrayBuffer).byteLength + 1;
+        wrap(ArrayBuffer.prototype, name, cost);
       }
       for (const type of MADE) {
         const was = Object.getOwnPropertyDescriptor(globalThis, type.name) as PropertyDescriptor;
