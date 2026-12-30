@@ -157,10 +157,10 @@
     "detail": "28 of 28 quality cases pass; at least 10 required"
   },
   "KB1": {
-    "value": 30.82,
+    "value": 30.89,
     "target": "the new plan's features within 60 s of billing.change and of the webhook",
     "pass": true,
-    "detail": "billing.change -> features 30.73 s, customer.subscription.updated -> features 30.82 s (me.get once a second in another process, its tenant state cached)"
+    "detail": "billing.change -> features 30.86 s, customer.subscription.updated -> features 30.89 s (me.get once a second in another process, its tenant state cached)"
   },
   "KB2": {
     "value": 100,
@@ -180,7 +180,7 @@
     },
     "target": "200 tenants, 50 sweeps, worker killed 5 times: each notice claimed and mailed once, 0 for the past, 0 unsent",
     "pass": true,
-    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 27755 (5 sent, 4 open), 27810 (12 sent, 3 open), 27858 (11 sent, 6 open), 27907 (16 sent, 4 open), 27954 (10 sent, 4 open); 174 notices claimed and 174 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (97 notices), 0 left unsent, 0 mails of no claimed notice; of a cancelled subscription 21 `ending` and 6 `ended`; card-less trial signup 0.17 s (signup.start, code, signup.verify, hand-off), provisioning 0.12 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
+    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 25271 (5 sent, 4 open), 25326 (12 sent, 3 open), 25373 (11 sent, 6 open), 25420 (16 sent, 4 open), 25466 (10 sent, 4 open); 174 notices claimed and 174 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (97 notices), 0 left unsent, 0 mails of no claimed notice; of a cancelled subscription 21 `ending` and 6 `ended`; card-less trial signup 0.22 s (signup.start, code, signup.verify, hand-off), provisioning 0.16 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
   },
   "KTP1": {
     "value": {

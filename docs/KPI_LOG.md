@@ -3384,3 +3384,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | T06BS12 | KB2 | 100 % (685 of 685 cases pass) | target met; pnpm kpi:billing (whole run 206.8 s) |
 | 2026-12-30 | T06BS12 | KB3 | 174 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 206.8 s) |
 | 2026-12-30 | T06BS12 | KB-trial | card-less trial signup 0.17 s (signup.start, code, signup.verify, hand-off), provisioning 0.12 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-30 | TUI26S02b | KB1 | 30.84 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 217.1 s) |
+| 2026-12-30 | TUI26S02b | KB2 | 100 % (685 of 685 cases pass) | target met; pnpm kpi:billing (whole run 217.1 s) |
+| 2026-12-30 | TUI26S02b | KB3 | 174 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 217.1 s) |
+| 2026-12-30 | TUI26S02b | KB-trial | card-less trial signup 0.21 s (signup.start, code, signup.verify, hand-off), provisioning 0.15 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-30 | T06BS12 | KB1 | 30.89 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 215.6 s) |
+| 2026-12-30 | T06BS12 | KB2 | 100 % (685 of 685 cases pass) | target met; pnpm kpi:billing (whole run 215.6 s) |
+| 2026-12-30 | T06BS12 | KB3 | 174 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 215.6 s) |
+| 2026-12-30 | T06BS12 | KB-trial | card-less trial signup 0.22 s (signup.start, code, signup.verify, hand-off), provisioning 0.16 s | information for K5 (inside its targets); pnpm kpi:billing |

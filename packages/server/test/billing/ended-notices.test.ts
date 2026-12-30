@@ -369,6 +369,25 @@ describe('each point of an end is told once, to the billing user', () => {
     ]);
   });
 
+  it('a trial with a card that is cancelled to a day after its end is charged then, and reads so', async () => {
+    const t = await workspace({ status: 'trialing', end: 5, cancelAt: 60 });
+    const [mail, ...more] = await told(t);
+    expect(more).toEqual([]);
+    expect(saysOf(mail)[1]).toMatch(
+      /The paid subscription starts then, and the card is charged\.$/,
+    );
+    // Paid for longer by an earlier subscription: the trial itself ends, and nothing is charged.
+    const again = await workspace({ status: 'trialing', end: 5 });
+    await platformSql(
+      `insert into auth.subscription
+         (id, plan, reference_id, stripe_subscription_id, status, seats, period_start, period_end, ended_at)
+       values (gen_random_uuid(), 'standard', $1::uuid, 'sub_first_' || $1::text, 'canceled', 1,
+               now() - interval '165 days', now() + interval '200 days', now() - interval '5 days')`,
+      [again.tenantId],
+    );
+    expect(saysOf((await told(again))[0])[1]).toContain('nothing is charged');
+  });
+
   it('a debt that decides after the end: its own mails, and that paying opens it for 14 days; not while a subscription runs', async () => {
     const [shut, restricted, late, runs] = [
       await workspace({ end: -5, debt: -60 }),
@@ -629,6 +648,34 @@ describe('the order of telling, when the process dies', () => {
     );
     expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active' });
     expect((await endOf(t.tenantId)).endedAt).not.toBeNull();
+    expect(await told(t)).toEqual([]);
+  });
+});
+
+describe('a date of staff while a cancelled subscription still runs', () => {
+  it('is told once it is over, not before: what takes the date away leaves nobody shut before a mailed day', async () => {
+    const t = await workspace({ status: 'active', end: 20, staff: 40 });
+    const { endsAt, openUntil } = await endOf(t.tenantId);
+    const [mail, ...more] = await told(t);
+    expect(more).toEqual([]);
+    expect(saysOf(mail).slice(1, 3)).toEqual([
+      `The workspace can be used until ${dayOf(endsAt as Date)} (UTC). Access stops on that day.`,
+      KEPT(plus(endsAt, 90)),
+    ]);
+    // A payment fails and is made: the clock that stops clears the dates of staff (migration 5985).
+    await setBilling(t.tenantId, { pastDueSince: inDays(-1) });
+    await setBilling(t.tenantId, { pastDueSince: null });
+    expect((await endOf(t.tenantId)).openUntil).toEqual(endsAt);
+
+    // Still there when the subscription is over: that day is told then.
+    await staffGive(t, 40);
+    await platformSql(
+      `update auth.subscription set status = 'canceled', ended_at = now() where reference_id = $1::uuid`,
+      [t.tenantId],
+    );
+    const [open, ...rest] = await told(t);
+    expect(rest).toEqual([]);
+    expect(dayOf(mailedDay(open))).toBe(dayOf(openUntil as Date));
     expect(await told(t)).toEqual([]);
   });
 });

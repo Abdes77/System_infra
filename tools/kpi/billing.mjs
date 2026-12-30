@@ -75,7 +75,7 @@ export const CASES = [
   'endedOpen',
   'ended',
 ];
-/** Tenants set before the migration statement (two per case); the others come in waves. */
+/** Tenants set before the migration statement (each case at least once); the others come in waves. */
 export const KB3_PAST = 40;
 /** The sweeps that bring a wave of tenants (the rest find what is left). */
 export const WAVES = 40;

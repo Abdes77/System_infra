@@ -40,6 +40,7 @@ import { sendEmail } from '../adapters/email.ts';
 import { createAuth, listTenantMembers } from '../auth/index.ts';
 import { instanceOf } from '../auth/instance.ts';
 import type { ClientAuth } from '../auth/types.ts';
+import { storedSubscription } from '../billing/store.ts';
 import type { BillingNoticeMailKind } from '../emails/billing-notice.tsx';
 import { billingNoticeMessage } from '../emails/index.ts';
 import { type TenantAdmin, tenantAdmins } from '../tenant-admins.ts';
@@ -55,6 +56,8 @@ export const BILLING_PAGE_PATH = '/billing';
  * English; `emailText` falls back to English for any other (docs/DECISIONS.md, T06BS09).
  */
 const MAIL_LANG = 'en';
+
+const DAY_MS = 86_400_000;
 
 /** A claimed notice: its key (unique per tenant) and its kind. */
 export interface BillingNoticeRef {
@@ -171,6 +174,20 @@ function dateFor(kind: BillingNoticeKind, state: BillingState): Date | null {
 }
 
 /**
+ * The day access ends while each current subscription is cancelled, without a date staff gave: staff, or a
+ * debt that is paid before the end (migration 5985), take such a date away again, and the key of the notice
+ * does not change with it, so nobody would be told. A date that is still there when the subscription is over
+ * has a notice of its own (`...:open:<day>`). Null while none is cancelled.
+ */
+const plannedUntil = (end: WorkspaceEnd): Date | null => end.endsAt && (end.ownUntil ?? end.endsAt);
+
+/** The day the data is kept until, by the day the mail names; staff's dates left out as there. */
+function keptUntil(end: WorkspaceEnd): Date | null {
+  const planned = plannedUntil(end);
+  return planned ? new Date(planned.getTime() + end.keepDays * DAY_MS) : end.keepUntil;
+}
+
+/**
  * The day an `ending` tells: until when the workspace is open. Of a held one the day stored with the
  * notice, the same in every repeat; without one, or once it passed, nothing true can be said, so it
  * fails and the workspace stays open.
@@ -184,11 +201,21 @@ async function tellsUntil(
 ): Promise<Date> {
   const day = endingKeyOf(notice.key).held
     ? await platform.billing_notice_day(tenantId, notice.key)
-    : (end.openUntil ?? end.endsAt);
+    : (plannedUntil(end) ?? end.openUntil);
   if (!day || day.getTime() <= now.getTime()) {
     throw new Error('billing.notice: an ending has no day to come that it can name');
   }
   return day;
+}
+
+/** Whether a trial with a card goes on into a paid time: not cancelled, or to a day after the trial. */
+async function chargedAfterTrial(tenantId: string, platform: PlatformApi): Promise<boolean> {
+  for (const { subscriptionId } of await platform.billing_current_subscriptions(tenantId)) {
+    const sub = await storedSubscription(subscriptionId);
+    if (sub?.status !== 'trialing' || !sub.trialEnd || sub.cancelAtPeriodEnd) continue;
+    if (!sub.cancelAt || sub.cancelAt.getTime() > sub.trialEnd.getTime()) return true;
+  }
+  return false;
 }
 
 /**
@@ -196,17 +223,22 @@ async function tellsUntil(
  * was cancelled and is not: its reader is not asked for a payment method. An `ending` has the text of its
  * key, whatever became of the subscription since, so that a repeat has the same words.
  */
-function mailKindOf(
+async function mailKindOf(
+  tenantId: string,
   notice: BillingNoticeRef,
   state: BillingState,
   end: WorkspaceEnd,
-): BillingNoticeMailKind {
+  platform: PlatformApi,
+): Promise<BillingNoticeMailKind> {
   if (notice.kind === 'ending') {
     const { held, openDay } = endingKeyOf(notice.key);
     return held || openDay !== null ? 'ending_open' : 'ending';
   }
   if (notice.kind !== 'trial_ending' || state.restrictedAt) return notice.kind;
-  return end.endsAt ? 'trial_cancelled' : 'trial_card';
+  if (!end.endsAt) return 'trial_card';
+  // It ends later than the trial: cancelled to such a day, or an earlier subscription is paid for longer.
+  const later = state.trialEndsAt !== null && end.endsAt.getTime() > state.trialEndsAt.getTime();
+  return later && (await chargedAfterTrial(tenantId, platform)) ? 'trial_card' : 'trial_cancelled';
 }
 
 /** The person responsible for payment while a member of the tenant, else the tenant's admins. */
@@ -306,7 +338,7 @@ export async function sendBillingNotice(
   const until =
     notice.kind === 'ending' ? await tellsUntil(tenantId, notice, end, platform, now) : null;
   const date = until ?? dateFor(notice.kind, state);
-  const kind = mailKindOf(notice, state, end);
+  const kind = await mailKindOf(tenantId, notice, state, end, platform);
 
   // Every recipient is tried; one failure does not keep the others from their mail.
   const failures: unknown[] = [];
@@ -317,7 +349,7 @@ export async function sendBillingNotice(
         workspace: organization.name,
         link,
         date,
-        keepUntil: end.keepUntil,
+        keepUntil: keptUntil(end),
         payOpensDays: end.payOpensDays,
         lang: MAIL_LANG,
       });
