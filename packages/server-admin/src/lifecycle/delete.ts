@@ -110,8 +110,8 @@
 // Money at an advertising platform (track TADM, `adsMoney`): no deletion removes a tenant while money of
 // ours may lie there for it. One of staff ends `failed` `ads_money`; an automatic one waits a day at a
 // time (`waitingFor` in its progress), and `deletion_due` goes on telling staff. It asks in `check`,
-// before Stripe is asked, and again in the transaction that ends the writes: a job that was under way may
-// have moved some since. Found there, the closing is undone and the mark taken back as for a refund.
+// before Stripe is asked and only of a tenant with a place at a platform, and again, of every tenant, in the
+// transaction that ends the writes: a job that was under way may have moved some since. Found there, the closing is undone and the mark taken back as for a refund.
 // Whatever a deletion waited for, its wait let staff start an export: `objects` waits for that one too.
 // Its `cleanup` aborts an unfinished retained file (a finished one is registered, never removed).
 //
@@ -586,6 +586,20 @@ async function adsMoney(tx: Pick<TenantReadTx, 'query' | 'tenantId'>): Promise<b
   // Never read a missing answer as "none".
   if (typeof row?.money !== 'boolean') throw new Error('money at the platforms: no answer');
   return row.money;
+}
+
+/**
+ * `adsMoney` before anything is done, from the tenant's own database. Like `openRefundsOf` it does not
+ * ask the database of a tenant without anything there: one that has no place at a platform. An account
+ * that was closed keeps its place without the tenant, so this no is not the last word: `endWritesUnless`
+ * asks every tenant.
+ */
+async function adsMoneyOf(tenantId: string): Promise<boolean> {
+  const [place] = await authDb('admin').query(
+    'select 1 as one from platform.ads_slots where tenant_id = $1::uuid limit 1',
+    [tenantId],
+  );
+  return place !== undefined && (await getTenantDb(tenantId, 'admin').read(adsMoney));
 }
 
 // ---------- the runner ----------
@@ -1438,7 +1452,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           if (refunds > 0 && !(await sealedByDeletion(tenantId, operation.id))) {
             return waitForRefunds(refunds);
           }
-          if (await getTenantDb(tenantId, 'admin').read(adsMoney)) return stoppedByMoney();
+          if (await adsMoneyOf(tenantId)) return stoppedByMoney();
           c.waiting = null;
           await save();
           if (cancelSubscriptions) {

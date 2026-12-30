@@ -14,8 +14,8 @@ import type { SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { lockPeriod, put } from '../../../db/test/documents/support.ts';
 import { insertSql } from '../../../db/test/contract/support.ts';
+import { lockPeriod, put } from '../../../db/test/documents/support.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import {
   createExportExpiry,

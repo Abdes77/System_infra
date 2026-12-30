@@ -350,6 +350,14 @@ describe('the deletion operation', () => {
     };
     const { text, params } = insertSql('ads_deposits', row);
     await inTenant(t.tenantId, (q) => q(text, params));
+    // With a place at a platform its database is asked in the first phase.
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `insert into platform.ads_slots (id, platform, tenant_id, state, asked_at, seen_at, taken_at)
+         values ($2::uuid, 'google', $1::uuid, 'held', $3, $3, $3)`,
+        [t.tenantId, newId(), '2020-02-01T10:00:00Z'],
+      ),
+    );
     const refused = async (operationId: unknown) => {
       const res = await del(t.tenantId, t.subdomain);
       expect(res.status).toBe(409);

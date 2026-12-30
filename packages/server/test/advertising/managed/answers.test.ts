@@ -1,8 +1,8 @@
 // What each answer of our manager's door means for an account, a transfer and a closing (Q41.1223,
 // Q41.1241, Q41.1251): every line by name, and that nothing in doubt is ever called "not done".
 import { readdirSync, readFileSync } from 'node:fs';
-import * as fc from 'fast-check';
 import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import * as fc from 'fast-check';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   afterClose,

@@ -139,22 +139,21 @@ async function customer(label: string): Promise<Customer> {
 
 /**
  * An automatic deletion of the tenant that may run now: closed 40 days ago, its key on, made 10 days
- * ago and told 8 days ago. The two times change in one statement: between them the hourly part of
- * another file would withdraw it (closed since it was made) or tell somebody.
+ * ago and told 8 days ago. Nobody can be told of it before it stands, so that the hourly part, run for
+ * every tenant by whoever runs beside this file, does not open one of its own first.
  */
 async function automatic(tenantId: string) {
-  await giveBillingUser(tenantId);
+  await closedLongAgo(tenantId);
   await setAutoDelete(tenantId);
   const op = await createOperation(tenantId, 'delete', { reason: AUTOMATIC_REASON });
   await sql(
-    `with t as (update platform.tenants set closed_at = now() - interval '40 days'
-                 where id = $2::uuid)
-     update platform.tenant_operations
+    `update platform.tenant_operations
         set created_at = now() - interval '10 days', notice_sent_at = now() - interval '8 days',
             not_before = now() - interval '1 day'
       where id = $1::uuid`,
-    [op.id, tenantId],
+    [op.id],
   );
+  await giveBillingUser(tenantId);
   return op;
 }
 
@@ -277,10 +276,21 @@ const NOTHING = { state: 'failed', failed_how: 'answer', ended_at: T0 };
 const SENT = { failed_how: null, ended_at: null, request_id: '1', sent_at: T0, balance_minor: 0 };
 const TIKTOK = `tenant_id = $1::uuid and account_id = $2::uuid`;
 
-/** A closed tenant with one account at TikTok: a deposit of 500.00 and a balance. */
-async function atTiktok(label: string, deposit: object, balance: number | null) {
+/**
+ * A closed tenant with one account at TikTok: a deposit of 500.00 and a balance. `place`: whether it
+ * has a place at a platform, without which its database is asked only at the line.
+ */
+async function atTiktok(label: string, deposit: object, balance: number | null, place = true) {
   const { tenantId } = await newTenant(`adm${label}`);
   made.push(tenantId);
+  if (place) {
+    // At Google, held long ago and without an account: no file that counts places meets it.
+    await sql(
+      `insert into platform.ads_slots (id, platform, tenant_id, state, asked_at, seen_at, taken_at)
+       values ($2::uuid, 'google', $1::uuid, 'held', $3, $3, $3)`,
+      [tenantId, newId(), T0],
+    );
+  }
   const accountId = newId();
   const set = async (over: object, minor: number | null) => {
     await inTenant(tenantId, async (q) => {
@@ -379,6 +389,16 @@ it('an automatic deletion does not pass money of any kind: a deposit that was no
     await waits(op.id, new Date(start + i * DAY), 'check');
   }
   expect(await t.rows()).toEqual(HELD);
+});
+
+it('money of a tenant that lost its places is found at the line, before anything is removed', async () => {
+  const start = soon();
+  const t = await atTiktok('p', { ...SENT, state: 'unknown' }, 0, false);
+  const op = await automatic(t.tenantId);
+  await waits(op.id, new Date(start), 'objects');
+  expect(await t.rows()).toEqual(HELD);
+  await t.set(NOTHING, 0);
+  expect(await slice(op.id, new Date(start + DAY))).toBe('done');
 });
 
 it('money that arrives while the audit log is written stops the deletion before anything is removed', async () => {

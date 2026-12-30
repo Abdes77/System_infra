@@ -13,6 +13,7 @@ import {
   type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
+import { parseUrl } from '@erp/egress';
 import { isTimeZone } from '@erp/money';
 import { defaultEntity, type LegalEntity } from '@erp/records/entities';
 import { isSupportedCountry } from 'libphonenumber-js';
@@ -72,8 +73,9 @@ function zone(value: string): string | null {
 function website(value: string): string | null {
   const text = value.trim();
   if (!/^https?:\/\/[^\s\\\p{Cc}\p{Cs}]+$/iu.test(text) || [...text].length > 2048) return null;
-  if (!URL.canParse(text)) return null;
-  const { hostname, username, password } = new URL(text);
+  const url = parseUrl(text);
+  if (url === null) return null;
+  const { hostname, username, password } = url;
   // A name with a dot: no `localhost`, no number of a machine, no password in an address.
   return /\.[a-z][a-z0-9-]*\.?$/.test(hostname) && username === '' && password === '' ? text : null;
 }
