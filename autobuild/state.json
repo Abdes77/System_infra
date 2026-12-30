@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "016VpDmkD8xyLyKCUfAGWwyY",
   "lean": true,
-  "current": {
-    "id": "TS6DS12",
-    "phase": "review",
-    "attempt": 1,
-    "base": "a804c7f4d74181bc14d1cb41b823fb255dc8098d",
-    "issued": false,
-    "issued_at": "2026-12-30T12:42:51Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -183,8 +174,12 @@
       "review": "applied"
     },
     "TS6DS12": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T17:02:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6DS13a": {
       "status": "todo",
@@ -311,5 +306,6 @@
   ],
   "watchdog": "trig_01JqS6xPr9Rf8Jskt7aBmKer",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-29T19:55:18Z"
+  "taken_over_at": "2026-12-29T19:55:18Z",
+  "reason": "between two steps"
 }
