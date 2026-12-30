@@ -3628,6 +3628,8 @@
       "storage_bytes": "Stored file bytes",
       "ai_tokens_month": "AI tokens per month",
       "ai_conversationDays": "Days a chat conversation is kept",
+      "assistant_user_day": "Turns of the assistant per user and day",
+      "assistant_tenant_day": "Turns of the assistant per day, the whole workspace",
       "import_rows": "Rows in one import",
       "datasources_calls_month": "Calls to outside systems per month",
       "imports_schedules": "Scheduled imports",
