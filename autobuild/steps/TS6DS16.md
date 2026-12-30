@@ -75,6 +75,19 @@ wrote is rewritten.
   a new time ends that, `--lead-hours`, the 48 hours of a drain, and that a given-up move is ended without the client and
   admin URLs.
 
+- **From TS6DS11d and its review** (`autobuild/reports/TS6DS11d.md`, `TS6DS11d.review.md`), in "A move failed its check":
+  - `archive_run_open`: a cleaning or an abort waits for an archive run that names the tenant. It goes on by itself; after a day look at the
+    daily `pnpm db:parts`, which ends such a run. It can also show for a minute while a run is copying that tenant, for a run names a
+    moving tenant before it reads it.
+  - the line of `pnpm db:parts` "waits for the move of a tenant from or to this database": what it waits for, that nothing is to be done,
+    and that a run a move waits for is held as long as another move of its database before its switch needs a person: end that one first.
+  - both alerts: `database_move_failed` (critical also for `archive_run_open`, for up to a day until the next `pnpm db:parts`, though
+    nothing is to be done; it ends by a new time, a cancel or when the move goes on) and `database_capacity` (tenants or bytes are full).
+  - a run that ended `failed` `unexpected_rows` beside a move: no row is lost, `--retry-archive` runs it again (point to "A refused drop
+    `unexpected_rows`"; as TS6DS14 left it). Until the target's own run a month can be in the retained file and in the live table: twice
+    kept, never lost.
+  - `docs/ARCHITECTURE.md` has the paragraph "An archive run beside the move of a tenant": the new section points to it and repeats nothing.
+
 **From the review of the last merge** (`autobuild/reports/TS6D-merge-main-5.review.md`, findings 3 and 4). The runbook's "Move a tenant" also says what holds when a platform
 database is put back to a moment before a switch, and when a tenant database is put back from a backup made before a cleaning;
 and it says which waiting deletion staff can stop, as TS6DS11b decided: each one before its line, whether it waits for a move or for
@@ -83,7 +96,7 @@ refunds, none past it. It also says that the move of a tenant that is closed bef
 ## Read
 
 - `docs/design/part-30.md` 2.24 and 8; `autobuild/SPEC.md` "What changes for people using the app"
-- `autobuild/reports/TS6DS13b.md`, `TS6DS14.md`, `TS6DS15.md`; of the others only `grep -h
+- `autobuild/reports/TS6DS13b.md` (the measured move, second brief of the step TS6DS13c), `TS6DS11d.md`, `TS6DS11d.review.md`, `TS6DS14.md`, `TS6DS15.md`; of the others only `grep -h
   'UI_DEFERRED:\|HUMAN_TODO:\|Findings:\|Plan changes needed:' autobuild/reports/TS6DS*.md`
 - `packages/db/src/copy/*.ts` (headers), the state table in `autobuild/steps/TS6DS07b.md`, `tools/db/move.mjs`
 - the headings of the documents named above, and the sections of tracks TS6A and T11F in them (the form)
@@ -132,6 +145,12 @@ refunds, none past it. It also says that the move of a tenant that is closed bef
   `tools/verify.mjs` with the eight test shards here, or every job green on GitHub on the track's draft pull request) and adds the
   line `Verify: exit 0` to your report. So write `STATUS: DONE` with your own results, and never the line `Verify: exit 0`. No
   test, check, limit or timeout is loosened, skipped or retried to get there.
+- **Builder and reviewer, before the report: the tests that hold reviewed lists** (exports, gates, texts, tables, checks). The full
+  verify was once red for one of them after 50 minutes. `pnpm test packages/db/test/write-path packages/db/test/contract
+  packages/server-admin/test/coverage.test.ts packages/i18n tools/checks tools/test` exits 0, in one run with the others of this kind
+  that the step's files touch (no others here). A list
+  takes a new entry only after it was read for what the list guards.
+- Since TS6DS11b the independent review runs BEFORE the coordinator's full verify, which runs once, on the reviewed code.
 - Run on their own, the independent checks go at the same time in one call (`pnpm typecheck`, `pnpm lint`, `pnpm
   check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
   each are one.

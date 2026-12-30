@@ -1,4 +1,4 @@
-# TS6D: hand-over (chain A, 30 December 2026, 04:10 UTC)
+# TS6D: hand-over (chain A, 30 December 2026, 13:00 UTC)
 
 Branch `claude/final-build-ts6d-e-a` (chain A's copy of `claude/final-build-ts6d-e`; nothing goes to the older branches). The run
 goes on in the loop; the same session goes on with `start`, another one with
@@ -8,16 +8,21 @@ goes on in the loop; the same session goes on with `start`, another one with
 
 ## State
 
-- 25 of 34 steps are done, reviewed and pushed: everything up to TS6DS08b, 10b, 10c, 10d and 11a. 11c is folded into 11d.
-- `main` is merged up to 18e051dd6, reviewed on Fable, tests, K1 and K2 green: `autobuild/reports/TS6D-merge-main-6.md`, `.review.md`.
-- Next in plan order: 11b, 11d (with 11c), 12, 13a, 13b, 13c, 14, 15, 16. TS6DS14 must refuse `cross_region` before the track lands.
+- 27 of 32 steps are done, reviewed and pushed: everything up to TS6DS11d; milestone 3 is closed. 13a and 13b are folded into 13c.
+- `main` is merged up to e7da8fba1 (6024badd3). The merge of 18e051dd6 is reviewed; **the independent review of the merge of e7da8fba1 is
+  owed at closing**, together with the last merge.
+- Next in plan order: 12, 13c (with 13a and 13b), 14, 15, 16. TS6DS14 must refuse `cross_region` before the track lands.
+- In 13c: one agent per brief; after the reports of 13a and 13b one commit each with exactly the subject `TS6DS13c: 13a built` and
+  `TS6DS13c: 13b built` (the checks look for them). A repair of the engine or of `kpi:move` after the full reading needs a new full reading.
+  In 15: no commit between its first command and its gate.
+- A step: build, review (its report kept), one full verify on the reviewed tree, then the build gate and the review gate.
 - **The full verify of a step** is run by the session, not by an agent: every job green on GitHub on the track's draft pull request
   (order 1031; not while the lane waits for machines), or here in eleven parts (about 2 hours). A report gets `Verify: exit 0` only then.
 
 ## To do between steps
 
 - After TS6DS14 is reviewed: tell the chain session (`@parent`) branch and head at once (track TS6E waits for it).
-- **Fable reviews**: planned for 11a, 11b, 11d and 14; read the usage before each (at 70 % or more: opus, and a line in
+- **Fable reviews**: planned for 14 and for the merges of main; read the usage before each (at 70 % or more: opus, and a line in
   `autobuild/FABLE_OWED.md`). Owed and to be done again on Fable after the reset: TS6DS10b, TS6DS10c.
 - TS6DS14 must settle the audit row of a member change when a window opens in between (its brief says how).
 - The suites of this track run by `pnpm accept:moves`, outside the acceptance run (order 764).

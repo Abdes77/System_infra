@@ -78,6 +78,24 @@ of. Every finding is repaired with a test, or written down with its reason (Q30.
   leaving, single sign-on, the directory feed). An audit row must not be missing (REQUIREMENTS section 9): reproduce it, repair it by
   its cause (for example the shared hosting lock held over the change), or say in the report why it cannot be done here and who does.
 
+- **From TS6DS11d and its review** (`autobuild/reports/TS6DS11d.md`, "What is not closed" and "For the reviewer"; `TS6DS11d.review.md`, "Left as
+  it is"). The proofs of "archive beside a move" are in `packages/db/test/copy/archive-beside-move.test.ts`: look for what they do not
+  hold. No state of a move is written there, so the point on `setState` above stays as it is. For each open point: repair it with a case,
+  or say in the report why it stays; no row may be lost or deleted twice in any of them.
+  - Two ways in which a run still ends `failed` `unexpected_rows` and is run again by hand (`--retry-archive`): a tenant without a move
+    when the slice looks, whose whole move goes through to its cleaning while that tenant is copied; and a cleaning of a tenant the run does not
+    name that ends between the count of the drop and its second look at the moves (`archive-drop.ts`).
+  - Two moves given up towards each other, each with a run of its target that names its tenant, would wait for each other without an end.
+    `archived_month` at the start of a move is all that excludes it (`copy/preflight.ts`): try to get past it (a run made or put back by
+    `--retry-archive` between the preflight and the copy, a move that goes on after an abort of the runner).
+  - A run that ended beside a switched move leaves the month in the retained file and in the target's live table until the target's own run.
+    When the tenant is deleted before that, the month is in the archive's and in the deletion's file: prove that none is missing and that both
+    files are kept and removed by their own rules.
+  - A run that a move waits for is held as long as another move of its database, before its switch, needs a person. Prove that it goes on
+    when that move is ended, and that staff see both moves.
+  - `database_move_failed` is critical for `archive_run_open` at once, though that wait ends by itself. Decided: it stays as built, the
+    runbook says what to do (TS6DS16).
+
 **The `@settle` loop** (`autobuild/reports/TS6D-merge-main-5.review.md`, finding 2; `-6.review.md`, finding 8). A job `@settle` of a tenant whose
 deletion failed past its line is queued again every 30 s without an end: `waitOf` (`packages/jobs/src/run.ts`) takes the mark for a
 move's window, and `overtaken`, which now ends this for jobs that `settles`, knows only jobs with a definition. End it there
@@ -92,7 +110,7 @@ too, with a case; a `@settle` in a real window still waits.
   `packages/server-admin/src/databases/**`, `packages/server-admin/src/{tenant-access,tenant-lock}.ts`,
   `packages/server-admin/src/experiments/walk.ts`, `packages/server-admin/src/lifecycle/{delete,archive}.ts`,
   `packages/server-admin/src/restore/{engine,replay}.ts`, `packages/server-admin/src/lifecycle/{export,branch}.ts`,
-  `packages/db/src/{archive-drop,snapshot}.ts`
+  `packages/db/src/{archive-drop,archive-moves,snapshot}.ts`, `packages/db/test/copy/archive-beside-move.test.ts`
 
 ## Owns
 
@@ -111,9 +129,9 @@ too, with a case; a `@settle` in a real window still waits.
   packages/server-admin/test/moves.test.ts packages/server-admin/test/databases
   packages/server-admin/test/lifecycle/beside-move.test.ts
   packages/server-admin/test/experiments/tick.test.ts packages/server-admin/test/tenant-access packages/server/test/share
-  packages/server/test/regions` passes; `pnpm kpi:k1 --gate` exits 0
+  packages/server/test/regions packages/server-admin/test/lifecycle/archive.test.ts` passes; `pnpm kpi:k1 --gate` exits 0
 - `pnpm kpi:move --gate --log` at full size exited 0 when this step changed `packages/db/src/copy` (the gate
-  checks it); else the reading of TS6DS13b stands and the report says so
+  checks it); else the reading of TS6DS13c (its report `TS6DS13b.md`) stands and the report says so
 - `node tools/checks/frozen.mjs` and `node tools/checks/frozen.mjs --reviewed` exit 0 (the second is red in a shallow
   clone, which lacks old merge commits: `git fetch --unshallow origin` first)
 - a move from `eu` to a database of region `na` or `ca`, by a tenant without files, is refused `cross_region` at the schedule, at the
@@ -146,6 +164,13 @@ too, with a case; a `@settle` in a real window still waits.
   `tools/verify.mjs` with the eight test shards here, or every job green on GitHub on the track's draft pull request) and adds the
   line `Verify: exit 0` to your report. So write `STATUS: DONE` with your own results, and never the line `Verify: exit 0`. No
   test, check, limit or timeout is loosened, skipped or retried to get there.
+- **Builder and reviewer, before the report: the tests that hold reviewed lists** (exports, gates, texts, tables, checks). The full
+  verify was once red for one of them after 50 minutes. `pnpm test packages/db/test/write-path packages/db/test/contract
+  packages/server-admin/test/coverage.test.ts packages/i18n tools/checks tools/test` exits 0, in one run with the others of this kind
+  that the step's files touch (here also `packages/server-admin/test/{gate,fleet,databases} packages/server-admin/test/lifecycle/alert-rules.test.ts
+  packages/server-admin/test/tenant-access/logged.test.ts packages/api-contract-admin/test/contract.test.ts`). A list
+  takes a new entry only after it was read for what the list guards.
+- Since TS6DS11b the independent review runs BEFORE the coordinator's full verify, which runs once, on the reviewed code.
 - Run on their own, the independent checks go at the same time in one call (`pnpm typecheck`, `pnpm lint`, `pnpm
   check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
   each are one.
@@ -170,10 +195,10 @@ the time on what no Fable review has read, or what changed since one did:
   only in the target's writes; no statement built from table data; the replay of generated tables; lock
   protocol; switch; cleaning and abort, and on which connection each delete runs. The window, the switch, `purge.ts`
   and `clean.ts` had their own Fable reviews (TS6DS07b, 07c, 07d, 11d): read what calls them and what changed since
-  (08b, 09, 13b and this step repair here), and in full where that review ran on Opus;
+  (08b, 09, 13c with its brief 13b, and this step repair here), and in full where that review ran on Opus;
 - **deletion, export, restore and archive beside a move**, what changed since the Fable reviews of TS6DS11b and 11d:
   `lifecycle/{delete,export,branch,archive}.ts`, `procedures/delete.ts`, `restore/**` with `moved_since` in
-  `replay.ts`, `snapshot.ts`, `archive-drop.ts`; **the resolution of the merge** in export, deletion and purge: `git
+  `replay.ts`, `snapshot.ts`, `archive-drop.ts`, `archive-moves.ts` and `archived_month` in `copy/preflight.ts`; **the resolution of the merge** in export, deletion and purge: `git
   show --remerge-diff d675b8be1 -- packages/db/src/purge.ts packages/db/src/index.ts packages/server-admin/src
   packages/server-admin/test` (needs the full clone), and the same for every later merge of main (`git log --merges
   --grep '^TS6D: merge main'`; `autobuild/reports/TS6D-merge-main-5.md` and `-6.md` name what to look at); **jobs**: `runJob` in `packages/jobs/src/run.ts`; `packages/db/src/online.ts` and the other

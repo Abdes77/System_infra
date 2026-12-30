@@ -1,6 +1,10 @@
 # TS6DS13b · A move of 1,000,000 records meets its targets
 
-Group 2.
+Group 2. **What holds now:** this is the second of three briefs of the one step TS6DS13c (13a, 13b, 13c, in this order; order 1031). Its own
+agent builds it, after 13a has reported and the coordinator has committed `TS6DS13c: 13a built`, and writes
+`autobuild/reports/TS6DS13b.md`, first line `STATUS: DONE`. One independent review (`autobuild/reports/TS6DS13c.review.md`) and one full
+verify cover all three, after 13c; the line `Verify: exit 0` is asked of `TS6DS13c.md` only. Everything else in this brief holds in full,
+"For the reviewer" too. Where the rules below say "the step", this brief is meant.
 
 ## Outcome
 
@@ -33,11 +37,12 @@ KDB5, KDB6 and KDB7 are measured at full size and hold; the engine is repaired u
   has the three readings, the machine, bulk time, rounds, the parts of the window and the estimate beside the
   real window
 - `node tools/checks/kpi-log.mjs KDB5`, `KDB6` and `KDB7` pass; `autobuild/kpi.json` holds the full reading (the
-  gate checks its size and time; run nothing smaller after it that writes the file)
+  gate checks its size, and that it is newer than the commit `TS6DS13c: 13a built`; run nothing smaller after it that writes the
+  file, or put the full reading back from a copy)
 - `pnpm test packages/db/test/copy packages/db/test/hosting` passes, no case over 5 s (the cases over every table are tight
-  since main brought 22 more; TS6DS13c splits them)
+  since main brought 22 more; the brief TS6DS13c measures and splits them)
 - the report names each repair with the time before and after, or says "none needed"
-- typecheck, lint and check pass, and the report has the line `Verify: exit 0` (added by the coordinator)
+- typecheck, lint and check pass (the line `Verify: exit 0` is added to `TS6DS13c.md`, for the three briefs)
 
 ## Out of scope
 
@@ -62,8 +67,14 @@ KDB5, KDB6 and KDB7 are measured at full size and hold; the engine is repaired u
 - **Builder**: after your last change run typecheck, lint, check and the step's own tests, each exit 0, and report each with its
   exit code. The full verify is NOT run or awaited by you: the coordinator runs it once on your final tree (all parts of
   `tools/verify.mjs` with the eight test shards here, or every job green on GitHub on the track's draft pull request) and adds the
-  line `Verify: exit 0` to your report. So write `STATUS: DONE` with your own results, and never the line `Verify: exit 0`. No
+  line `Verify: exit 0` to `TS6DS13c.md`. So write `STATUS: DONE` with your own results, and never the line `Verify: exit 0`. No
   test, check, limit or timeout is loosened, skipped or retried to get there.
+- **Builder and reviewer, before the report: the tests that hold reviewed lists** (exports, gates, texts, tables, checks). The full
+  verify was once red for one of them after 50 minutes. `pnpm test packages/db/test/write-path packages/db/test/contract
+  packages/server-admin/test/coverage.test.ts packages/i18n tools/checks tools/test` exits 0, in one run with the others of this kind
+  that the step's files touch (here also `packages/db/test/copy`, which holds the policy of every table). A list
+  takes a new entry only after it was read for what the list guards.
+- Since TS6DS11b the independent review runs BEFORE the coordinator's full verify, which runs once, on the reviewed code.
 - Run on their own, the independent checks go at the same time in one call (`pnpm typecheck`, `pnpm lint`, `pnpm
   check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
   each are one.
@@ -82,5 +93,5 @@ KDB5, KDB6 and KDB7 are measured at full size and hold; the engine is repaired u
 
 ## For the reviewer
 
-Do not run the full size again unless you changed the engine; read the logged output, and check that each repair
+Do not run the full size again unless you changed the engine or what `pnpm kpi:move` measures (`tools/kpi/move.mjs`, its load, its data); read the logged output, and check that each repair
 keeps the verification whole: every row, both sides, the same buckets.

@@ -11,10 +11,11 @@ Track T11F is in `main` and its archive in this branch since 24 December 2026 (`
 `autobuild/archive/T11F/reports/T11FS01.review.md`). Should that file be missing, stop at once with `STATUS: BLOCKED`;
 do not copy or write it. In a shallow clone `frozen:reviewed` is red for want of old merge commits: run
 `git fetch --unshallow origin` first. The suites `copy`, `hosting-move` and `move-kpi` come from
-TS6DS13c with a command of their own, outside the acceptance run (order 764); the report says "not in the acceptance run yet".
+TS6DS13c (its third brief) with a command of their own, outside the acceptance run (order 764); the report says "not in the acceptance run yet".
 
 Run each once, in this order, one at a time (but for the first, which is the coordinator's), and stop every process you started. The gate runs none of them
-again: it reads what they recorded.
+again: it reads what they recorded, and
+takes only what is newer than the last commit: nobody commits between the first of these commands and the gate, the coordinator neither.
 
 1. The full verify, to its end: the coordinator runs it once, on the tree this step leaves, and adds the line `Verify: exit 0` with the
    parts and their times. Do not wait for it (the suite `verify` with its 1,000 s is not in the list below).
@@ -77,6 +78,12 @@ says it left open for others, for the closing report (the four findings of T11F 
   `tools/verify.mjs` with the eight test shards here, or every job green on GitHub on the track's draft pull request) and adds the
   line `Verify: exit 0` to your report. So write `STATUS: DONE` with your own results, and never the line `Verify: exit 0`. No
   test, check, limit or timeout is loosened, skipped or retried to get there.
+- **Builder and reviewer, before the report: the tests that hold reviewed lists** (exports, gates, texts, tables, checks). The full
+  verify was once red for one of them after 50 minutes. `pnpm test packages/db/test/write-path packages/db/test/contract
+  packages/server-admin/test/coverage.test.ts packages/i18n tools/checks tools/test` exits 0, in one run with the others of this kind
+  that the step's files touch (no others here). A list
+  takes a new entry only after it was read for what the list guards.
+- Since TS6DS11b the independent review runs BEFORE the coordinator's full verify, which runs once, on the reviewed code.
 - Run on their own, the independent checks go at the same time in one call (`pnpm typecheck`, `pnpm lint`, `pnpm
   check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
   each are one.

@@ -20,7 +20,7 @@
     "Fable reviews done: TS6DS01b, TS6DS07b, TS6DS07c. Still to come: TS6DS07d, TS6DS10b, TS6DS10c, TS6DS11a, TS6DS11b, TS6DS11d, TS6DS14. Read the account's Fable usage for the week BEFORE the last gate of the step before each in plan order: for TS6DS07d now, before `resume` and `next` (TS6DS07c is done); then before the last gate of TS6DS08b (for 10b), TS6DS10b (for 10c), TS6DS10d (for 11a), TS6DS11a (for 11b), TS6DS11c (for 11d), TS6DS13c (for 14). At 70 % or more: pause, run that gate, set the next step's review.model to opus, replan, resume, and add the line to autobuild/FABLE_OWED.md; the brief says what the opus review covers. The plan cannot be edited once a step is issued.",
     "After an integrate step (TS6DS10a, TS6DS01a, TS6DS08b, TS6DS11d) read its 'Plan changes needed:' before `next`.",
     "Gates: CHAIN_C.md difference 8, in the order report lines, lint, typecheck, check, tests, KPI. Every step has skip_verify and needs the report line 'Verify: exit 0' of one full pnpm verify; a reviewer who changed something needs it too.",
-    "The 1,000,000-record move runs once in TS6DS13b, once in TS6DS15, and in TS6DS14 only if that step changed the engine.",
+    "The 1,000,000-record move runs once in TS6DS13c (brief TS6DS13b), once in TS6DS15, and in TS6DS14 only if that step changed the engine.",
     "Rescue of TS6DS03a (23 December 2026): the hook of tools/kpi/test/kpi.test.ts was slow because every test setup loaded the server's delete code (about 3.3 s) although nothing was to be deleted; the step loads it only when a tenant is there to delete. TS6A adds a second `pnpm db:migrate` to tools/db/global-setup.mjs (about 1 s more in that hook after the merge; measured 4.7 s alone with a stand-in for it, a second migrate of target test). Merging main: tools/db/prune-test-tenants.mjs is changed on both sides, in different places (a trial merge had no conflict); keep both. Until the merge no other step touches that file.",
     "WORKED IN (TS6DS11b; named in the review of TS6DS14). PENDING for the replan at the merge pause (from chain session A and TS6E): TS6DS11b must also refuse an in-place tenant restore to a moment before a move of that tenant. Reproduce first with a test (moved tenant, restore to before the move: the past of the PRESENT database holds no rows of it and the swap deletes the live ones), then refusal moved_since in checkRestoreGuards (packages/server-admin/src/restore/replay.ts), before anything is staged and again before the swap, judged by platform.tenant_moves.switched_at after the restore point (covers A to B to A) and by snapshot tenants.database_id <> the present one. Add replay.ts and its test to Owns, name it in the fable review of TS6DS14. If it does not reproduce tell session_016VpDmofqeEMTHahKnhzyj4 and session_016VpDmkayNDkECv3ua17Guo.",
     "DONE, but for its last two sentences. MERGE (chain session A, 23 December 2026, 07:39 and 09:40 UTC): at the pause after TS6DS10a merge TS6A 97c0c027dcaf269cd59636b351426141cf6204a6 (claude/final-build-ts6a; not 9b907688 or 1d8fa6c3) and T11F b230194b2 (claude/final-build-t11f-a), or main if both are in it. Keep OUR autobuild/plan.json, state.json, SPEC.md, PLAN_REVIEW.md, steps/, reports/, failed/: T11F's run is not archived. After that no step waits for T11F. The pull request lands after both. If they are not yet in main, check every gate check that compares with `git merge-base origin/main HEAD`: the merge itself then shows as a change.",
@@ -47,14 +47,15 @@
     "WORKED IN (TS6DS06e): TS6DS06c and its review left a window of at most 60 s at the switch in which an export of the live database that begins there may read the source by a kept route and miss a row written to the target. TS6DS06e closes it with the deletion's MOVE_SETTLE_MS.",
     "TS6DS06c's review changed packages/server-admin/src/lifecycle/branch.ts, a file T11F owns: when T11F comes with main, keep both sides (a branch is used only if the tenant still lives in its database once it is ready; an old branch found by name is deleted first).",
     "24 December 2026, after the merge of main 60cd040ec: the briefs of TS6DS07d to TS6DS16 were corrected from autobuild/reports/TS6D-merge-main-2.md (all of 'Briefs that no longer match'; the findings: experiments tick TS6DS07e, stored totals TS6DS10d and TS6DS16, copy tests near 5 s TS6DS13c). Main is merged again after that (b069e2035, pull request 213: one JSON encoding, check json-types). After any later merge look at the line numbers the briefs name.",
-    "Review models of the steps left, by COORDINATION.md section 13 and the chain's order of 24 December 2026 (which database or region a tenant's rows are read from or written to; deleting a tenant's rows by database; tenant isolation, sign-in, permissions). Fable: 07d deletes by database and puts the serving copy back; 10b a sweep that writes into every tenant and a tenant procedure; 10c sign-in; 11a a staff permission; 11b when a tenant's rows leave two databases, and the restore guard; 11d when the cleaning and the archive drop may delete; 14 the independent review of the whole. Opus: 07e chooses the queue of a job, getTenantDb still chooses the database; 09 only refuses (the region is changed by the switch, reviewed in 07b); 08b starts the engine and changes no rule of it (its repairs in packages/db/src/copy are read by 14); 10d and 12 are tests (their repairs are read by 14); 11c alert texts; 13a, 13b, 13c measuring. If the diff of 07e, 09, 08b, 10d, 12 or 13b changes packages/db/src/copy/{hosting,switch,window,purge,clean}.ts, name it to the reviewer of TS6DS14.",
+    "Review models of the steps left, by COORDINATION.md section 13 and the chain's order of 24 December 2026 (which database or region a tenant's rows are read from or written to; deleting a tenant's rows by database; tenant isolation, sign-in, permissions). Fable: 07d deletes by database and puts the serving copy back; 10b a sweep that writes into every tenant and a tenant procedure; 10c sign-in; 11a a staff permission; 11b when a tenant's rows leave two databases, and the restore guard; 11d when the cleaning and the archive drop may delete; 14 the independent review of the whole. Opus: 07e chooses the queue of a job, getTenantDb still chooses the database; 09 only refuses (the region is changed by the switch, reviewed in 07b); 08b starts the engine and changes no rule of it (its repairs in packages/db/src/copy are read by 14); 10d and 12 are tests (their repairs are read by 14); 11c alert texts; 13c (briefs 13a, 13b, 13c) measuring. If the diff of 07e, 09, 08b, 10d, 12 or 13c changes packages/db/src/copy/{hosting,switch,window,purge,clean}.ts, name it to the reviewer of TS6DS14.",
     "TRACK TS6E (chain E) WAITS FOR THE BUILDING STEPS. As soon as TS6DS14 is reviewed and its last gate has passed, the orchestrator tells the session of chain E which branch this session builds on (claude/final-build-ts6d-e) and its head commit; not only after the pull request.",
     "Pull request 216 (keeper's repairs 4) brings packages/server-admin/src/tenant-lock.ts, `lockTenant`: staff transactions take the tenant's row first. TS6DS11a and TS6DS11b use it if it is there when they start, else the same order by hand; when it comes in with a later merge, replace the hand-written statement. The keeper also repairs the record store's paging (T20B-F17): until then no step proves a read-back by pages sorted by createdAt or updatedAt.",
     "Until TS6DS13c has split them, a case of packages/db/test/copy can pass its 5 s in a loaded full verify (runner.test.ts, 'copies a tenant with rows in every table while it writes': 4,373 ms on 24 December 2026). No limit is raised: the step that meets it splits that case by tables, as TS6DS13c's brief says, and names it in its report.",
     "A full verify takes about 2,300 s since the merge (2,284 and 2,360 s). Independent checks (typecheck, lint, check) are run at the same time in one call when run on their own; two vitest processes never run at once, the orchestrator's gate included.",
     "Screens: this track builds none. Its rows TS6DS11 and TS6DS13 of autobuild/UI_DEFERRED.md were put off before the owner's word of 23 December 2026 and belong to part 59, tracks TUI24 (the banner) and TUI20 (/databases/moves); no new row.",
     "Order 764 (25 December 2026): the acceptance core is full; the suites of this track run by `pnpm accept:moves` and are read from docs/acceptance/moves.json (TS6DS13c, TS6DS15). The review of TS6DS09 ran on fable, not on opus as the plan said: the chain's order names moves between regions and their hooks as isolation work.",
-    "25 December 2026, 08:14 UTC: Fable usage of the account 71 %: the reviews of TS6DS10b and TS6DS10c run on opus high and are owed in autobuild/FABLE_OWED.md (line with the commits after each review). The week resets on 31 December, 21:00 UTC: read the usage again before TS6DS11a, 11b, 11d and 14. The review of TS6DS08b ran on fable, because the step changed copy/switch.ts and copy/verify.ts."
+    "25 December 2026, 08:14 UTC: Fable usage of the account 71 %: the reviews of TS6DS10b and TS6DS10c run on opus high and are owed in autobuild/FABLE_OWED.md (line with the commits after each review). The week resets on 31 December, 21:00 UTC: read the usage again before TS6DS11a, 11b, 11d and 14. The review of TS6DS08b ran on fable, because the step changed copy/switch.ts and copy/verify.ts.",
+    "30 December 2026: TS6DS13c builds three briefs (order 1031): 13a, 13b, 13c, each by its own agent (opus, high) with its own report, then one review of all three, then one full verify. After `next` issued TS6DS13c start the agents of 13a and 13b first, with their briefs; right after each has reported commit everything, exactly once each and with these subjects: `TS6DS13c: 13a built`, `TS6DS13c: 13b built` (the checks take their times; without them the last commit of TS6DS12). Then start the agent that `next` named. TS6DS15: no commit between its first command and its gate, the readings must be newer than HEAD."
   ],
   "requirements": {
     "Q30.50": "Move rows: platform migration 3030 with platform.tenant_moves and three client functions; pnpm db:online refuses during a move; tenancy §3 and §8",
@@ -129,21 +130,21 @@
       "name": "Correctness of a move",
       "target": "0 differing rows after a move under write load; canaries unchanged",
       "how": "pnpm kpi:move --gate",
-      "step": "TS6DS13b"
+      "step": "TS6DS13c"
     },
     {
       "id": "KDB6",
       "name": "Read-only window",
       "target": "at most 300 s for 1,000,000 records on the build machine",
       "how": "pnpm kpi:move --gate",
-      "step": "TS6DS13b"
+      "step": "TS6DS13c"
     },
     {
       "id": "KDB7",
       "name": "Requests during a move",
       "target": "0 failed of at least 5,000 of other tenants; 0 failed reads of the moving tenant; its writes refused only inside the window",
       "how": "pnpm kpi:move --gate",
-      "step": "TS6DS13b"
+      "step": "TS6DS13c"
     },
     {
       "id": "E2E",
@@ -1620,23 +1621,30 @@
       "skip_verify": true
     },
     {
-      "id": "TS6DS13a",
-      "title": "The command that measures a move: pnpm kpi:move",
+      "id": "TS6DS13c",
+      "title": "A move is measured, a move of 1,000,000 records meets KDB5 to KDB7, and the track's own acceptance suites",
       "milestone": "M4",
       "group": 2,
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Data, load, a ledger and a verdict over three databases and a real API process; Opus reviews that it measures honestly.",
+      "why": "Three briefs on one subject (13a the command, 13b the full size and its repairs, 13c the suites), each by its own agent with its own report, with one review and one full verify (order 1031; a verify takes over two hours here). Measuring honestly and finding where a window's time goes is judgment; Opus reviews that no repair weakened the check and no assertion was lost.",
       "depends_on": [
+        "TS6DS12",
         "TS6DS08b"
       ],
       "covers": [
+        "Q30.63",
         "Q30.64"
       ],
       "checks": [
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS13a.md || { echo 'autobuild/reports/TS6DS13a.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
-        "f=autobuild/reports/TS6DS13a.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS13c.md || { echo 'autobuild/reports/TS6DS13c.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS13c.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "for i in a b; do f=autobuild/reports/TS6DS13$i.md; [ \"$(head -n 1 $f 2>/dev/null)\" = 'STATUS: DONE' ] || { echo \"$f is missing or its first line is not STATUS: DONE\"; exit 1; }; done",
+        "node tools/checks/kpi-log.mjs KDB5 && node tools/checks/kpi-log.mjs KDB6 && node tools/checks/kpi-log.mjs KDB7",
+        "node -e \"const k=require('./autobuild/kpi.json');const base=Number(require('child_process').execSync(process.argv[1]).toString())*1000;const bad=['KDB5','KDB6','KDB7'].filter((i)=>{const d=/^([0-9,]+) records, measured ([0-9TZ:.-]+)/.exec(k[i]?.detail??'');return !d||k[i].pass!==true||Number(d[1].replaceAll(',',''))<1000000||Date.parse(d[2])<base});if(!base||bad.length){console.error('no passing full-size reading since the step began: '+bad.join(', '));process.exit(1)}\" \"git log -1 --format=%ct --grep '^TS6DS12: ' --grep '^TS6DS13c: 13a built'\"",
+        "node -e \"const e=require('./docs/acceptance/moves.json');const base=Number(require('child_process').execSync(process.argv[1]).toString())*1000;const bad=[];for(const id of process.argv[2].split(',')){const x=e.find((y)=>y.id===id);if(!x||x.result!=='pass'||Date.parse(x.at)<base)bad.push(id+': '+(x?x.result+' at '+x.at:'no entry'))}if(!base||bad.length){console.error('not passed since the step began: '+bad.join('; '));process.exit(1)}\" \"git log -1 --format=%ct --grep '^TS6DS12: ' --grep '^TS6DS13c: 13b built'\" copy,hosting-move,move-kpi",
+        "f=tools/accept/suites.json; b=$(git log -1 --format=%H --grep '^TS6DS12: '); [ -n \"$b\" ] && { git diff --quiet $b -- $f || { [ -z \"$(git log --first-parent --no-merges --format=%h $b..HEAD -- $f)\" ] && git diff --quiet HEAD -- $f; }; } || { echo 'tools/accept/suites.json changed since TS6DS12 other than by a merge of main (order 764: no suite is added to the acceptance run)'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only lint",
           "timeout_s": 900
@@ -1654,96 +1662,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:move --gate --records 20000",
-          "timeout_s": 1800
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true
-    },
-    {
-      "id": "TS6DS13b",
-      "title": "A move of 1,000,000 records meets KDB5, KDB6 and KDB7",
-      "milestone": "M4",
-      "group": 2,
-      "kind": "optimize",
-      "model": "opus",
-      "effort": "high",
-      "why": "Finding where a window's time goes on the database is judgment; the gate reads the full reading the builder logged and repeats a small one, and Opus reviews that no repair weakened the check.",
-      "depends_on": [
-        "TS6DS13a"
-      ],
-      "covers": [
-        "Q30.64"
-      ],
-      "checks": [
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS13b.md || { echo 'autobuild/reports/TS6DS13b.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
-        "f=autobuild/reports/TS6DS13b.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
-        "node tools/checks/kpi-log.mjs KDB5 && node tools/checks/kpi-log.mjs KDB6 && node tools/checks/kpi-log.mjs KDB7",
-        "node -e \"const k=require('./autobuild/kpi.json');const base=Number(require('child_process').execSync(process.argv[1]).toString())*1000;const bad=['KDB5','KDB6','KDB7'].filter((i)=>{const d=/^([0-9,]+) records, measured ([0-9TZ:.-]+)/.exec(k[i]?.detail??'');return !d||k[i].pass!==true||Number(d[1].replaceAll(',',''))<1000000||Date.parse(d[2])<base});if(!base||bad.length){console.error('no passing full-size reading since the step began: '+bad.join(', '));process.exit(1)}\" \"git log -1 --format=%ct --grep '^TS6DS13a: '\"",
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/db/test/hosting",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && cp autobuild/kpi.json .tmp/ts6d-kpi.json && pnpm kpi:move --gate --records 100000; r=$?; cp .tmp/ts6d-kpi.json autobuild/kpi.json; exit $r",
-          "timeout_s": 2700
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true
-    },
-    {
-      "id": "TS6DS13c",
-      "title": "The track's own acceptance suites, outside the full run",
-      "milestone": "M4",
-      "group": 2,
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Splitting test cases by a written pattern, measuring suites and a small runner beside the acceptance run; Opus checks the table and that no assertion was lost.",
-      "depends_on": [
-        "TS6DS13b",
-        "TS6DS12"
-      ],
-      "covers": [
-        "Q30.63",
-        "Q30.64"
-      ],
-      "checks": [
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS13c.md || { echo 'autobuild/reports/TS6DS13c.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
-        "f=autobuild/reports/TS6DS13c.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
-        "node -e \"const e=require('./docs/acceptance/moves.json');const base=Number(require('child_process').execSync(process.argv[1]).toString())*1000;const bad=[];for(const id of process.argv[2].split(',')){const x=e.find((y)=>y.id===id);if(!x||x.result!=='pass'||Date.parse(x.at)<base)bad.push(id+': '+(x?x.result+' at '+x.at:'no entry'))}if(!base||bad.length){console.error('not passed since the step began: '+bad.join('; '));process.exit(1)}\" \"git log -1 --format=%ct --grep '^TS6DS13b: '\" copy,hosting-move,move-kpi",
-        "node -e \"const k=require('./autobuild/kpi.json');const base=Number(require('child_process').execSync(process.argv[1]).toString())*1000;const bad=['KDB5','KDB6','KDB7'].filter((i)=>{const d=/^([0-9,]+) records, measured ([0-9TZ:.-]+)/.exec(k[i]?.detail??'');return !d||k[i].pass!==true||Number(d[1].replaceAll(',',''))<1000000||Date.parse(d[2])<base});if(!base||bad.length){console.error('no passing full-size reading since the step began: '+bad.join(', '));process.exit(1)}\" \"git log -1 --format=%ct --grep '^TS6DS13a: '\"",
-        "git diff --quiet $(git log -1 --format=%H --grep '^TS6DS13b: ') -- tools/accept/suites.json || { echo 'tools/accept/suites.json changed (order 764: no suite is added to the acceptance run)'; exit 1; }",
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
         {
@@ -1753,6 +1672,14 @@
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy",
           "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && cp autobuild/kpi.json .tmp/ts6d-kpi.json && pnpm kpi:move --gate --records 20000; r=$?; cp .tmp/ts6d-kpi.json autobuild/kpi.json; exit $r",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && cp autobuild/kpi.json .tmp/ts6d-kpi.json && pnpm kpi:move --gate --records 100000; r=$?; cp .tmp/ts6d-kpi.json autobuild/kpi.json; exit $r",
+          "timeout_s": 2700
         }
       ],
       "review": {

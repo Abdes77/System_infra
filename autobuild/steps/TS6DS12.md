@@ -91,7 +91,7 @@ If a case reads records back page by page, it takes id order or direct sums.
 
 ## Out of scope
 
-- New behaviour; measuring (TS6DS13a, TS6DS13b).
+- New behaviour; measuring (TS6DS13c, which builds the briefs 13a, 13b and 13c).
 
 ## Rules of every step of this plan
 
@@ -114,6 +114,13 @@ If a case reads records back page by page, it takes id order or direct sums.
   `tools/verify.mjs` with the eight test shards here, or every job green on GitHub on the track's draft pull request) and adds the
   line `Verify: exit 0` to your report. So write `STATUS: DONE` with your own results, and never the line `Verify: exit 0`. No
   test, check, limit or timeout is loosened, skipped or retried to get there.
+- **Builder and reviewer, before the report: the tests that hold reviewed lists** (exports, gates, texts, tables, checks). The full
+  verify was once red for one of them after 50 minutes. `pnpm test packages/db/test/write-path packages/db/test/contract
+  packages/server-admin/test/coverage.test.ts packages/i18n tools/checks tools/test` exits 0, in one run with the others of this kind
+  that the step's files touch (here also `packages/server/test/isolation/client-role.test.ts packages/db/test/regions packages/jobs/test/schedules.test.ts
+  packages/server/test/background/cron.test.ts tools/standby/test`, which name the platform functions). A list
+  takes a new entry only after it was read for what the list guards.
+- Since TS6DS11b the independent review runs BEFORE the coordinator's full verify, which runs once, on the reviewed code.
 - Run on their own, the independent checks go at the same time in one call (`pnpm typecheck`, `pnpm lint`, `pnpm
   check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
   each are one.

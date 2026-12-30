@@ -1,6 +1,10 @@
 # TS6DS13a · The command that measures a move
 
-Group 2.
+Group 2. **What holds now:** this is the first of three briefs of the one step TS6DS13c (13a, 13b, 13c, in this order; order 1031). Its own
+agent builds it and writes `autobuild/reports/TS6DS13a.md`, first line `STATUS: DONE`. One independent review
+(`autobuild/reports/TS6DS13c.review.md`) and one full verify cover all three, after 13c; the line `Verify: exit 0` is asked of
+`TS6DS13c.md` only. Everything else in this brief holds in full. Build nothing of 13b and 13c. Where the rules below say "the step", this
+brief is meant.
 
 ## Outcome
 
@@ -53,7 +57,7 @@ records; TS6DS13b runs the full size.
 
 ## Interfaces
 
-- Provides `pnpm kpi:move` with `--records` to TS6DS13b, TS6DS13c, TS6DS14, TS6DS15.
+- Provides `pnpm kpi:move` with `--records` to the briefs TS6DS13b and TS6DS13c of this step, and to TS6DS14, TS6DS15.
 
 ## Done when
 
@@ -63,7 +67,7 @@ records; TS6DS13b runs the full size.
 - `pnpm kpi:move --gate --records 20000` exits 0
 - after the run the databases of `multi` are migrated and empty, no process is left, and `pnpm test
   packages/db/test/copy` passes
-- typecheck, lint and check pass, and the report has the line `Verify: exit 0` (added by the coordinator)
+- typecheck, lint and check pass (the line `Verify: exit 0` is added to `TS6DS13c.md`, for the three briefs)
 
 ## Out of scope
 
@@ -88,8 +92,14 @@ records; TS6DS13b runs the full size.
 - **Builder**: after your last change run typecheck, lint, check and the step's own tests, each exit 0, and report each with its
   exit code. The full verify is NOT run or awaited by you: the coordinator runs it once on your final tree (all parts of
   `tools/verify.mjs` with the eight test shards here, or every job green on GitHub on the track's draft pull request) and adds the
-  line `Verify: exit 0` to your report. So write `STATUS: DONE` with your own results, and never the line `Verify: exit 0`. No
+  line `Verify: exit 0` to `TS6DS13c.md`. So write `STATUS: DONE` with your own results, and never the line `Verify: exit 0`. No
   test, check, limit or timeout is loosened, skipped or retried to get there.
+- **Builder and reviewer, before the report: the tests that hold reviewed lists** (exports, gates, texts, tables, checks). The full
+  verify was once red for one of them after 50 minutes. `pnpm test packages/db/test/write-path packages/db/test/contract
+  packages/server-admin/test/coverage.test.ts packages/i18n tools/checks tools/test` exits 0, in one run with the others of this kind
+  that the step's files touch (here also `tools/kpi/test`). A list
+  takes a new entry only after it was read for what the list guards.
+- Since TS6DS11b the independent review runs BEFORE the coordinator's full verify, which runs once, on the reviewed code.
 - Run on their own, the independent checks go at the same time in one call (`pnpm typecheck`, `pnpm lint`, `pnpm
   check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
   each are one.

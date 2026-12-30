@@ -1,6 +1,17 @@
 # TS6DS13c · The track's own acceptance suites, outside the full run
 
-Group 2.
+Group 2. **This step builds three briefs, one after the other** (order 1031: one review and one full verify, which takes over two hours
+here): `autobuild/steps/TS6DS13a.md`, then `autobuild/steps/TS6DS13b.md`, then this one. Each brief holds in full, has an agent of its own
+and a report of its own (`TS6DS13a.md`, `TS6DS13b.md`, `TS6DS13c.md`, each with `STATUS: DONE` as first line).
+
+- **The agent of this brief** starts when both other reports are there, and builds this brief only. Are they not there: write
+  `STATUS: BLOCKED` and that the coordinator has to start those agents first.
+- **The coordinator** starts the agents of 13a and 13b itself, before the agent that `next` names. Right after each has reported and
+  before the next begins it commits everything, once each: `TS6DS13c: 13a built`, then `TS6DS13c: 13b built`. The gate takes the time of
+  these commits: the full reading is newer than the first, the suites ran after the second. Without them it takes the last commit of TS6DS12.
+- **The reviewer** reads all three briefs, reports and diffs (`git diff <the last commit of TS6DS12>..HEAD`, main's merges aside) and
+  writes one report, `TS6DS13c.review.md`. A change of the engine, or of what `pnpm kpi:move` measures, makes the full reading old: run
+  it again (TS6DS13b, "For the reviewer"), then `pnpm accept:moves`.
 
 ## Outcome
 
@@ -16,9 +27,10 @@ command and a reading of their own (Q30.63, Q30.64), and the closing report name
   - `hosting-move`: `pnpm test packages/server/test/hosting packages/server/test/isolation/hosting-move.test.ts
     packages/server-admin/test/moves.test.ts packages/server-admin/test/databases
     packages/server-admin/test/lifecycle/beside-move.test.ts packages/jobs/test/moving.test.ts` (step TS6DS12)
-  - `move-kpi`: `pnpm kpi:move --gate --records 100000` (step TS6DS13a). The full size runs once more in the
-    track's own acceptance (TS6DS15), not in the suites. After a suite run that wrote the smaller reading, put
-    `autobuild/kpi.json` back to the full one (`git checkout -- autobuild/kpi.json`).
+  - `move-kpi`: `pnpm kpi:move --gate --records 100000` (brief TS6DS13a). The full size runs once more in the
+    track's own acceptance (TS6DS15), not in the suites. The suite writes the smaller reading:
+    copy `autobuild/kpi.json` to `.tmp/` before it and put that copy back after it, however it ended. The gate reads the full reading
+    of TS6DS13b there.
 - `tools/accept/suites.json` and `docs/acceptance/suites.json` stay as they are.
 - **The tight copy tests: the split is done** (`autobuild/reports/TS6DS11a.md`, last section: `sharesOfTables` of `kit.ts` in `runner`,
   `clean` and `window`, `purge` and `switch` faster, and `tools/db/test/move.test.ts` split before that). Keep it. Main has since brought two
@@ -48,16 +60,17 @@ command and a reading of their own (Q30.63, Q30.64), and the closing report name
 
 - `pnpm accept:moves` exited 0 (the gate reads the entries it recorded); its test shows that a red, a cut off and a missing
   suite each give a non-zero exit and never `pass`
+- `autobuild/kpi.json` still holds the full reading of TS6DS13b
 - `pnpm test tools/accept` passes unchanged: `git diff` shows no change of `tools/accept/suites.json`
 - `pnpm test packages/db/test/copy` passes; the report names each case over every table, split in TS6DS11a or here, with
   its time before and after, in a full verify at most 4 s each, its own `beforeEach` counted, and shows that no assertion and no
   table was lost
 - the report has a table: suite, measured seconds, timeout, factor; every factor at least 1.5
-- typecheck, lint and check pass, and the report has the line `Verify: exit 0` (added by the coordinator)
+- typecheck, lint and check pass, and the report has the line `Verify: exit 0` (added by the coordinator, for the three briefs)
 
 ## Out of scope
 
-- Making another suite faster; changing what a suite runs; the engine (`packages/db/src/copy`).
+- For the agent of this brief: making another suite faster; changing what a suite runs; the engine (`packages/db/src/copy`, brief TS6DS13b).
 
 ## Rules of every step of this plan
 
@@ -80,6 +93,12 @@ command and a reading of their own (Q30.63, Q30.64), and the closing report name
   `tools/verify.mjs` with the eight test shards here, or every job green on GitHub on the track's draft pull request) and adds the
   line `Verify: exit 0` to your report. So write `STATUS: DONE` with your own results, and never the line `Verify: exit 0`. No
   test, check, limit or timeout is loosened, skipped or retried to get there.
+- **Builder and reviewer, before the report: the tests that hold reviewed lists** (exports, gates, texts, tables, checks). The full
+  verify was once red for one of them after 50 minutes. `pnpm test packages/db/test/write-path packages/db/test/contract
+  packages/server-admin/test/coverage.test.ts packages/i18n tools/checks tools/test` exits 0, in one run with the others of this kind
+  that the step's files touch (here also `tools/accept`). A list
+  takes a new entry only after it was read for what the list guards.
+- Since TS6DS11b the independent review runs BEFORE the coordinator's full verify, which runs once, on the reviewed code.
 - Run on their own, the independent checks go at the same time in one call (`pnpm typecheck`, `pnpm lint`, `pnpm
   check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
   each are one.
