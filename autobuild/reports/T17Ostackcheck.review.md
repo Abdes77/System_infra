@@ -1,6 +1,6 @@
 # T17O: independent review of the stack rule in the track's `verified` check
 
-Final verdict: approved, in "Round 2" at the end (commit e24595d132). What follows first is round 1, on commit 5052119206.
+Final verdict: approved, in "Round 3" at the end (commit 5faf6968a7). Round 2 (e24595d132) approved too. What follows first is round 1, on commit 5052119206.
 
 Verdict of round 1: changes needed before it is used. Three must (M1 a review that refuses the step passes, M2 a run made before the last repair passes when the report names the older commit, M3 a changed contract document passes), five should, six notes. All three are small and inside `stacked`.
 
@@ -134,3 +134,43 @@ Run once: 33, all as wanted, exit 0. 20 bad samples pass once their condition is
 The real stack (only T17OS07a stood on it when this was written), its reviews and its run; the gates with real logs; whether the coordinator objects to order 1219: no answer to it was on the board when this was read.
 
 Open: R1 to R4, none before the first gate. R1 before any `T17O closing line: ` commit is put above a step of the stack.
+
+# Round 3
+
+Verdict: approved. No must, no should; four notes. R1 to R4 are taken in and do what they say.
+
+Judged: only the difference from e24595d132 to 5faf6968a7 (`stacked`, `samples.sh`, the patch file, the line in `docs/DECISIONS.md`). Code changed: no. Same bounds: a throw-away repository, since deleted; no test, no database, no `pnpm check`, no `pnpm verify`.
+
+## Does it do what it says
+
+- **R1, yes.** Refused: a `T17O closing line: ` commit above the step that changes a file of the step, renames it, changes only its mode, or undoes the step; also with a file name outside plain ASCII. A closing line on other files passes, as wanted.
+- **R2, yes.** Refused: a red run of the step's own code in `T17OS02-verify-red1.log`. An empty log and a red log of other code do not disturb.
+- **R3, yes.** Refused after the approval: `Verdict: withdrawn`, `## Verdict: no`, `Verdict after the repairs: ...`, `Final verdict: ...`, `Reviewed again: ...`, the line as a list item or in bold; also `<id>.repair.review.md`, an empty review and one without a `Reviewed:` line.
+- **R4, yes.** The DECISIONS line names the exception and says "no log in `.tmp`". One word is missing: N11.
+
+## Does it open anything
+
+No. Each change only adds a refusal; nothing refused in round 2 passes now.
+
+## Without a Stack line
+
+The same. The difference lies inside `stacked`, which is called only with such a line. Six cases compared with the version before the stack rule (own green run, own red run, stale run, a log without a tree, no log, a run after a review): same exit code, same words.
+
+## Notes
+
+- **N10. A step commit that is itself a merge has no files for the new rule.** `git diff-tree` lists nothing for a merge, so a closing line above it may change its files (tried, exit 0). The six are one plain commit each, so it does not arise. Repair when wanted: `git diff --name-only <commit>^ <commit>`.
+- **N11. The new rule leaves out `docs` and `autobuild`, and DECISIONS does not say so.** A closing line above the step that changes `docs/contracts` passes (tried). The document at the gate must still be the one of the step's commit, so the step passes on what was reviewed; the change itself belongs to the review of that closing line.
+- **N12. Closing lines on other files pass without a word in the message.** That includes a new file beside the step's (tried). Until the message names them, the step's report should: which ones stand above it, and who looked at them.
+- **N13. Some forms of a later refusal are still not seen** (tried): `The verdict: ...`, a numbered line, a line in underscores, and a second file under another name (`<id>.review2.md`, `<id>.round2.review.md`). The reviewer's exact last line settles it.
+
+For the gate of T17OS07a: `autobuild/reviews-pending/T17OS07a.repair.review.md` exists in this branch. When it comes into the clone beside the main review, `verified` refuses until its text stands in `T17OS07a.review.md`.
+
+## The samples of round 3
+
+Run once: 39, all as wanted, exit 0. 25 bad samples pass once their condition is taken out; ten more are shown only as refused; four are good ones. The new ones cover R1, R2 and R3. The patch file has the same changed lines as the code.
+
+## Not checked in round 3
+
+The real stack, its reviews and its run; the gates with real logs; an answer to order 1219.
+
+Open: nothing before the first gate.
