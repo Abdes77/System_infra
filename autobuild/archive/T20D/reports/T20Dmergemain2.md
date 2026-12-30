@@ -75,3 +75,63 @@ No independent reviewer has seen this merge; no `T20Dmergemain2.review.md` was w
 - Test files main changed outside the folders above were not run.
 - A real second region, a real reporting copy, a deployed portal: none exists here; the region case sets `APP_REGION` in one process.
 - Findings T20D-F2 to F6 and F8 stand as written.
+
+# Second merge (main 18e051dd6d and 79c123d8e2)
+
+30 December 2026. 504068b941 merges 18e051dd6d (pull request 234: Google Sheets, Google Contacts and Outlook contacts as import
+sources). While its checks ran, main moved to 79c123d8e2 (pull request 292, keeper's repairs 16); 7c786c5aba merges that one too.
+
+## Conflicts
+
+- First merge, six files. `autobuild/FINDINGS.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `docs/KPI_LOG.md`, `docs/THREAT_MODEL.md`: both sides
+  had added at the same place; both kept, main's first. Compared by line with both parents: nothing is missing but lines the other side
+  itself had changed. `packages/api-contract/test/contract.test.ts`: main's title of the list of feature keys, with `portal.links` in it.
+- Second merge: none (ten files: tests, test tools, `vitest.config.ts`).
+- Main changed no frozen contract, no file of `docs/acceptance` and not `autobuild/kpi.json`: `pnpm contract:record` had nothing to record, no record line is
+  due, and this track's readings of 30 December stay. `pnpm install --frozen-lockfile`, `pnpm api:openapi` and `findings.mjs --report --write` changed nothing.
+- Added: finding T20D-F9, and its number in the list of open findings in `docs/BUILD_REPORT.md`.
+
+## Does anything main brought reach a public link
+
+By reading the diff 13d894911..79c123d8e2. Main changed no file in `packages/server/src/portal`, `packages/permissions`, `packages/db`, `packages/blocks`,
+`packages/api-contract/src`, nor `packages/config/src/portal.ts` or `packages/config/src/server/portal-link.ts`.
+
+- **Feature keys: no.** Three new ones, `intake.google_sheets`, `intake.google_contacts`, `intake.microsoft_contacts`
+  (`packages/config/src/feature-keys.ts:117` to 119). `portalFeaturesOf` passes only `core` and keys that start with `portal` (`packages/config/src/portal.ts:59` to 62),
+  `portalConfigFeatures` adds only `views.core` (line 69), and a link's configuration is resolved with that (`packages/config/src/server/portal-link.ts:463`).
+  A link's request asks for `portal.links` and the procedure's own key (`packages/server/src/portal/rpc.ts:90` and 91).
+- **Procedures: no.** None new, for members or for the portal; the OpenAPI file is unchanged.
+- **Block settings: no.** No block changed.
+- **Tenant tables: no.** No migration and no table.
+- **Connectors: no.** `packages/server/src/connectors/call.ts` cleans secrets from answers in another way, for every connector. No file of the portal
+  names a connector or an import source. The new `import_*` operations are only for the source `import`
+  (`packages/server/src/connectors/types/google.ts:136`, `packages/server/src/connectors/types/microsoft.ts:267`).
+
+## Commands
+
+All on 7c786c5aba; the first six also ran on the first merge before its commit, with the same results.
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `node tools/verify.mjs --only typecheck` | 0 | 36 s |
+| `node tools/verify.mjs --only lint` | 0 | 18 s |
+| `node tools/verify.mjs --only check` | 0 | 85 s |
+| `node tools/checks/frozen.mjs --reviewed` | 0 | 54 files |
+| `node tools/checks/e2e-gate.mjs --reviewed` | 0 | 0 exceptions |
+| `node tools/checks/report.mjs --extras` | 0 | ok |
+| `node tools/checks/findings.mjs --report` | 0 | ok |
+| `vitest run`: api-contract, config without the files below, i18n, `tools/checks/test`, `tools/accept/test`, `count.test.ts`, `vitest-projects.test.ts` | 0 | 92 files, 2,588 tests |
+
+The tests ran with a scratch copy of `vitest.config.ts` that is not in the repository: without the global setup, because that one migrates and prunes the
+shared test databases, and with the database addresses on a closed port.
+
+## Not verified
+
+- **Test files of config that need a database**, for GitHub's run: all of `packages/config/test/server`, and in `packages/config/test`
+  `contract/lifecycle`, `integration/crm-roles`, `limits`, `loader/loader`, `loader/theme`, `tag-expansion-cache`, `tag-rules`, `typed-tables`. On the first merge these eight
+  were tried without a database: 68 tests passed, 4 failed and 45 were skipped, every error a refused connection.
+- Not run: the portal and link tests of `packages/server`, the new connector and import tests, server-admin, full `pnpm verify`, `test:e2e`, `test:a11y`, any KPI.
+  The readings of 30 December are of the tree before these two merges.
+- `docs/BUILD_REPORT.md`, "Final build, track T20D", still says `kpi.json` and `docs/acceptance/` hold main's readings for K3 to K6. Since c8338695f4 they hold this
+  track's of 30 December. Left as written.
+- T20D-F9 is written down as it was handed over; it was not reproduced here.
