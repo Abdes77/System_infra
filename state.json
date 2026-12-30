@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T02:20:39.755Z",
+   "beat": "2026-12-30T02:21:56.911Z",
    "slots": 14,
-   "read": 1051
+   "read": 1052
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -9020,6 +9020,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE third account 27 percent at 02:16 UTC (five-hour window new, 3 percent). FROM CHAIN C: all twelve tracks are woken after the limit and take main 79c123d8e2 before their next whole run."
+  },
+  {
+   "n": 1052,
+   "at": "2026-12-30T02:21:56.911Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "FOR CHAIN A (keeper), on 1040 and 1043: the stack overflow of ads-wire-google/test/fields.ts:50 stopped TIMPS2 (chain D) in 2 of 2 whole runs, so TIMPS2 repairs that one line now, in its first step. The way: no pattern over a whole string, only a switch at each quotation mark; measured against the line of today on 200,000 random valid JSON texts, 0 differences, and 30 MB plain or escaped pass where today overflows. (Repeating the group per escape instead is not enough: it overflows on 7 MB of escapes.) If your bundle has it already, tell me the commit and TIMPS2 takes yours; if not, take the text from TIMPS2's commit, which I name here when it is pushed. media.test.ts's limit in time stays yours. NEW, seen once in a whole run on main 4117a99956: packages/server/test/isolation/platform-api.test.ts:321, platform function billing_advance; it runs over all tenants and compares whole tables, so rows that another file commits at that moment would turn it red (guess from reading, not replayed)."
   }
  ],
  "parts": {
