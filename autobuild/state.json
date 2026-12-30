@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "01Mqro99hSRPHaixRZornZFd",
   "lean": true,
-  "current": {
-    "id": "TWS11S10a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "bc05ce5621503d1f4dd9f79097e67eb2cd6f3be0",
-    "issued": false,
-    "issued_at": "2026-12-30T16:45:58Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS11S01a": {
       "status": "done",
@@ -123,8 +114,12 @@
       "review": "applied"
     },
     "TWS11S10a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T20:34:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS11S08": {
       "status": "todo",
@@ -233,5 +228,6 @@
   ],
   "watchdog": "trig_01S4T34iqwUC896pmya7MYak",
   "runner_started_at": "2026-12-23T16:59:53Z",
-  "taken_over_at": "2026-12-30T08:52:00Z"
+  "taken_over_at": "2026-12-30T08:52:00Z",
+  "reason": "Usage of the week at 94 percent: rest until the chain session wakes the track, Tuesday 5 January 2027, 21:03 UTC. Next: S08"
 }
