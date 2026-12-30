@@ -949,6 +949,20 @@
     ]
    }
   },
+  "apps/client/test/code-reader-bytes.test.ts": {
+   "tests": 2,
+   "skipped": 0,
+   "names": {
+    "the code reader adds nothing to the start > has no class of its own: the stylesheet is the same with and without its folder": [
+     1,
+     0
+    ],
+    "the code reader adds nothing to the start > is not reached from the index of the package": [
+     1,
+     0
+    ]
+   }
+  },
   "apps/client/test/connections.test.tsx": {
    "tests": 15,
    "skipped": 0,
@@ -525275,7 +525289,7 @@
      1,
      0
     ],
-    "F-07: headers of the apps and the API > F-07: apps/portal/vercel.json still has microphone=() and no media-src": [
+    "F-07: headers of the apps and the API > F-07: apps/portal/vercel.json keeps the camera, the microphone and the location closed, with no media-src": [
      1,
      0
     ],
@@ -597451,6 +597465,2260 @@
     ]
    }
   },
+  "packages/ui/test/code-reader/camera-rare.test.ts": {
+   "tests": 66,
+   "skipped": 0,
+   "names": {
+    "the camera, its ends > 1: letting go stops every track of the stream in the same turn": [
+     1,
+     0
+    ],
+    "the camera, its ends > 1: hiding the page stops every track of the stream in the same turn": [
+     1,
+     0
+    ],
+    "the camera, its ends > 1: leaving the page stops every track of the stream in the same turn": [
+     1,
+     0
+    ],
+    "the camera, its ends > 1: an end of a track stops every track of the stream in the same turn": [
+     1,
+     0
+    ],
+    "the camera, its ends > 1: the timer of 60 s stops every track of the stream in the same turn": [
+     1,
+     0
+    ],
+    "the camera, its ends > 2: a refusal of the first start while the second runs changes nothing": [
+     1,
+     0
+    ],
+    "the camera, its ends > 2: the 60 s run from the press, not from the answer": [
+     1,
+     0
+    ],
+    "the camera, its ends > 3: open, close, open, answers 1, 2: only the second lives, from attempt 0": [
+     1,
+     0
+    ],
+    "the camera, its ends > 3: open, close, open, answers 2, 1: only the second lives, from attempt 0": [
+     1,
+     0
+    ],
+    "the camera, its ends > 4: three changes, answered in reverse order: the third lives, never two at once": [
+     1,
+     0
+    ],
+    "the camera, its ends > 5: a picture that we take away refuses its `play()`: that is no failure": [
+     1,
+     0
+    ],
+    "the camera, its ends > 7: a page that is hidden already: the camera is not asked for; again works": [
+     1,
+     0
+    ],
+    "the camera, its ends > 7: a page that hides without a word before the answer: the stream is stopped": [
+     1,
+     0
+    ],
+    "the camera, its ends > 8: back from the cache of the browser (persisted: true)": [
+     1,
+     0
+    ],
+    "the camera, its ends > 8: back from the cache of the browser (persisted: false)": [
+     1,
+     0
+    ],
+    "the camera, its ends > 9: the phone slept for two hours, before the frame was read": [
+     1,
+     0
+    ],
+    "the camera, its ends > 9: the phone slept for two hours, after the frame was read": [
+     1,
+     0
+    ],
+    "the camera, a track that gives nothing > 10: muted: nothing is read; it goes on within 2 s, with nothing remembered": [
+     1,
+     0
+    ],
+    "the camera, a track that gives nothing > 10: what was read of a frame from before it is not used": [
+     1,
+     0
+    ],
+    "the camera, a track that gives nothing > 10: a frame that was on its way when it was muted is not read": [
+     1,
+     0
+    ],
+    "the camera, a track that gives nothing > 10: a stream that comes muted gets the same 2 s, also while its picture starts": [
+     1,
+     0
+    ],
+    "the camera, a track that gives nothing > 10: a hidden page is the better reason": [
+     1,
+     0
+    ],
+    "the camera, a track that gives nothing > 11: a track that had ended before it came, or ends while its picture starts": [
+     1,
+     0
+    ],
+    "the camera, a track that gives nothing > 12: unplugged: stopped, and no frame is read after it": [
+     1,
+     0
+    ],
+    "13: the list of cameras and the chosen one > codes are read without the list; it changes nothing after closing": [
+     1,
+     0
+    ],
+    "13: the list of cameras and the chosen one > a chosen camera that is gone (OverconstrainedError) is stopped; again asks for any": [
+     1,
+     0
+    ],
+    "13: the list of cameras and the chosen one > a chosen camera that is gone (NotFoundError) is stopped; again asks for any": [
+     1,
+     0
+    ],
+    "14: the light > is shown as the camera says, not as it was wished": [
+     1,
+     0
+    ],
+    "14: the light > is shown as wished where the camera does not say": [
+     1,
+     0
+    ],
+    "14: the light > is shown as on when it is on already": [
+     1,
+     0
+    ],
+    "14: the light > takes one wish at a time": [
+     1,
+     0
+    ],
+    "14: the light > an answer of the old camera says nothing of the new one": [
+     1,
+     0
+    ],
+    "14: the light > a camera whose light can be [false,true]": [
+     1,
+     0
+    ],
+    "14: the light > a camera whose light can be [false]": [
+     1,
+     0
+    ],
+    "the loop that reads > 17: closing while the first way opens tells it so, and opens no other": [
+     1,
+     0
+    ],
+    "the loop that reads > 17, 24: closing while a frame is read opens no other way and leaves no frame": [
+     1,
+     0
+    ],
+    "the loop that reads > 18: an answer after the end: no code, no state, the frame closed": [
+     1,
+     0
+    ],
+    "the loop that reads > 38: a frame that held nothing is told of too, but not one from before a break": [
+     1,
+     0
+    ],
+    "the loop that reads > 19: a way that never answers: the next one goes on with a new frame": [
+     1,
+     0
+    ],
+    "the loop that reads > 23: never two frames at once, made or read, and none is made up for": [
+     1,
+     0
+    ],
+    "the loop that reads > 23: after three changes of the camera there is still one loop": [
+     1,
+     0
+    ],
+    "the loop that reads > 24: a frame that comes after the end, or that no way could read, is closed": [
+     1,
+     0
+    ],
+    "the loop that reads > 25: no frame is made before the video has a picture with a width": [
+     1,
+     0
+    ],
+    "the loop that reads > 25: a refused frame is no fault of the way; ten in a row are a failed camera": [
+     1,
+     0
+    ],
+    "26: the two clocks > set back by an hour at second 30: a frame at each beat, off at 60 s": [
+     1,
+     0
+    ],
+    "26: the two clocks > set back while a frame is read: the next one comes at its beat": [
+     1,
+     0
+    ],
+    "26: the two clocks > set back, and the timer is late: off by the even clock": [
+     1,
+     0
+    ],
+    "26: the two clocks > the even one stood still for two hours: off at the next beat": [
+     1,
+     0
+    ],
+    "26: the two clocks > a code comes with the time of the even clock": [
+     1,
+     0
+    ],
+    "39: only what is seen of the picture is read > 1280 x 720 in 4 : 3": [
+     1,
+     0
+    ],
+    "39: only what is seen of the picture is read > 720 x 1280 in 4 : 3": [
+     1,
+     0
+    ],
+    "39: only what is seen of the picture is read > 1280 x 720 in an upright box": [
+     1,
+     0
+    ],
+    "39: only what is seen of the picture is read > 640 x 480 in 4 : 3": [
+     1,
+     0
+    ],
+    "39: only what is seen of the picture is read > no size on the page": [
+     1,
+     0
+    ],
+    "39: only what is seen of the picture is read > goes by the size at each frame: a phone is turned": [
+     1,
+     0
+    ],
+    "40: a picture is read once > no new picture: nothing is read; a new one goes on; nobody asks after the end": [
+     1,
+     0
+    ],
+    "40: a picture is read once > the first picture is read when it is told of, not a beat later; the beat goes on": [
+     1,
+     0
+    ],
+    "40: a picture is read once > the first picture comes when the 60 s are over: off, and nobody asks any more": [
+     1,
+     0
+    ],
+    "40: a picture is read once > a picture that comes while the one before is read is a new one": [
+     1,
+     0
+    ],
+    "40: a picture is read once > a picture that is told of after it was read is no new one": [
+     1,
+     0
+    ],
+    "40: a picture is read once > nor is one lost that comes while the frame is made": [
+     1,
+     0
+    ],
+    "40: a picture is read once > a picture the browser refused to give is tried again": [
+     1,
+     0
+    ],
+    "40: a picture is read once > after a change of the camera the old picture is not taken for the new one": [
+     1,
+     0
+    ],
+    "40: a picture is read once > a browser that does not say: every beat is read": [
+     1,
+     0
+    ],
+    "S10, 6: another reader for the same camera > one that comes late is closed and reads nothing": [
+     1,
+     0
+    ],
+    "S10, 6: another reader for the same camera > what the old one answers late, and a frame made for it, go nowhere": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/ui/test/code-reader/camera.test.ts": {
+   "tests": 38,
+   "skipped": 0,
+   "names": {
+    "the camera, opening > asks for the camera at the back, 1280 wide and without sound": [
+     1,
+     0
+    ],
+    "the camera, opening > says for NotAllowedError: notAllowed, and holds nothing": [
+     1,
+     0
+    ],
+    "the camera, opening > says for SecurityError: notAllowed, and holds nothing": [
+     1,
+     0
+    ],
+    "the camera, opening > says for NotFoundError: noCamera, and holds nothing": [
+     1,
+     0
+    ],
+    "the camera, opening > says for OverconstrainedError: noCamera, and holds nothing": [
+     1,
+     0
+    ],
+    "the camera, opening > says for NotReadableError: busy, and holds nothing": [
+     1,
+     0
+    ],
+    "the camera, opening > says for AbortError: failed, and holds nothing": [
+     1,
+     0
+    ],
+    "the camera, opening > says for Whatever: failed, and holds nothing": [
+     1,
+     0
+    ],
+    "the camera, opening > takes a browser that throws at once as a refusal": [
+     1,
+     0
+    ],
+    "the camera, opening > says noCamera where the browser has no mediaDevices, and opens no reader": [
+     1,
+     0
+    ],
+    "the camera, opening > is stopped when the picture is refused, or the camera has ended already": [
+     1,
+     0
+    ],
+    "the camera, looking > gives one frame at a time to the reader, about every 150 ms, numbered from 0": [
+     1,
+     0
+    ],
+    "the camera, looking > waits for the reader and for the first picture without numbering a frame": [
+     1,
+     0
+    ],
+    "the camera, looking > is off with readerFailed when no reader opens or the last one fails": [
+     1,
+     0
+    ],
+    "the camera, off in the same call > when it is let go, also twice": [
+     1,
+     0
+    ],
+    "the camera, off in the same call > when a code is found: no second one, whatever the reader still answers": [
+     1,
+     0
+    ],
+    "the camera, off in the same call > when a frame or an answer of the reader is still on its way": [
+     1,
+     0
+    ],
+    "the camera, off in the same call > when the page is hidden, by either event; coming back does not start it": [
+     1,
+     0
+    ],
+    "the camera, off in the same call > after 60 s by the timer, while the reader does not answer": [
+     1,
+     0
+    ],
+    "the camera, off in the same call > after 60 s by the clock, when the timer of a device that slept is late": [
+     1,
+     0
+    ],
+    "the camera, off in the same call > after 60 s by the clock, when the reader answers first on a device that slept": [
+     1,
+     0
+    ],
+    "the camera, off in the same call > counts the 60 s anew when it is told to": [
+     1,
+     0
+    ],
+    "the camera, off in the same call > when the camera is unplugged or the permission is taken away": [
+     1,
+     0
+    ],
+    "the camera, off in the same call > needs no answer about the permission": [
+     1,
+     0
+    ],
+    "the camera, off in the same call > does not listen to a permission that is told of after the end": [
+     1,
+     0
+    ],
+    "the camera, an answer that comes too late > after closing": [
+     1,
+     0
+    ],
+    "the camera, an answer that comes too late > after hiding the page": [
+     1,
+     0
+    ],
+    "the camera, an answer that comes too late > after leaving the page": [
+     1,
+     0
+    ],
+    "the camera, an answer that comes too late > after 60 s": [
+     1,
+     0
+    ],
+    "the camera, an answer that comes too late > stops the picture that starts after closing, and closes a late reader": [
+     1,
+     0
+    ],
+    "the camera, another one > stops the old one before it asks for the next, and goes round": [
+     1,
+     0
+    ],
+    "the camera, another one > takes the last of two quick presses, whichever answers first": [
+     1,
+     0
+    ],
+    "the camera, another one > is not there with one camera or without a list": [
+     1,
+     0
+    ],
+    "the camera, a list of cameras that comes too late > changes nothing after the end": [
+     1,
+     0
+    ],
+    "the camera, its light > is there only when the camera says so": [
+     1,
+     0
+    ],
+    "the camera, its light > goes on and off": [
+     1,
+     0
+    ],
+    "the camera, its light > refused: stays off, and the camera on": [
+     1,
+     0
+    ],
+    "the camera, its light > is off after a change of camera, and decided anew": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/ui/test/code-reader/code-reader.test.tsx": {
+   "tests": 16,
+   "skipped": 0,
+   "names": {
+    "CodeReader, the field to type in > ties the label and the hint to the field and shows its buttons": [
+     1,
+     0
+    ],
+    "CodeReader, the field to type in > draws the typed code from left to right in a page that runs the other way": [
+     1,
+     0
+    ],
+    "CodeReader, the field to type in > reads two whole codes of 40 keys sent without a pause": [
+     1,
+     0
+    ],
+    "CodeReader, the field to type in > stops the Enter, so a form around the reader is not sent": [
+     1,
+     0
+    ],
+    "CodeReader, the field to type in > gives a code on with the button, and the field has the focus again": [
+     1,
+     0
+    ],
+    "CodeReader, the field to type in > listens in its own field only": [
+     1,
+     0
+    ],
+    "CodeReader, the field to type in > leaves the Enter alone that ends a composed word": [
+     1,
+     0
+    ],
+    "CodeReader, the field to type in > trims what is typed and does nothing for an empty field": [
+     1,
+     0
+    ],
+    "CodeReader, the field to type in > gives U+001D to the caller unchanged": [
+     1,
+     0
+    ],
+    "CodeReader, a text it refuses > takes 2,000 characters; 2,001 stay whole in the field with the sentence": [
+     1,
+     0
+    ],
+    "CodeReader, a text it refuses > refuses NUL and a half surrogate, until the text is changed": [
+     1,
+     0
+    ],
+    "CodeReader, what it shows and says > draws a foreign text as text only": [
+     1,
+     0
+    ],
+    "CodeReader, what it shows and says > shows a sign that turns the line, and at most 80 characters": [
+     1,
+     0
+    ],
+    "CodeReader, what it shows and says > says each code once, the same code twice as well": [
+     1,
+     0
+    ],
+    "CodeReader, what it shows and says > leaves an exception of the caller to the caller and stays ready": [
+     1,
+     0
+    ],
+    "CodeReader, what it shows and says > leaves the focus where the caller puts it": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/ui/test/code-reader/component-rare.test.tsx": {
+   "tests": 54,
+   "skipped": 0,
+   "names": {
+    "6: the caller draws again > ten times with a new list of the same formats: nothing is opened again": [
+     1,
+     0
+    ],
+    "6: the caller draws again > with other formats: another reader, the same camera, one loop": [
+     1,
+     0
+    ],
+    "6: the caller draws again > what the old reader still answers is dropped (it rejects: false)": [
+     1,
+     0
+    ],
+    "6: the caller draws again > what the old reader still answers is dropped (it rejects: true)": [
+     1,
+     0
+    ],
+    "6: the caller draws again > a frame that was being made for the old reader is not given to it": [
+     1,
+     0
+    ],
+    "6: the caller draws again > a reader that was still being opened goes on to no other way, and is no failure": [
+     1,
+     0
+    ],
+    "6: the caller draws again > a code that stays in view does not count again for it, one that comes back does": [
+     1,
+     0
+    ],
+    "6: the caller draws again > a code whose format was not wanted for a while stayed in view: it does not count again": [
+     1,
+     0
+    ],
+    "6: the caller draws again > the 60 s go on, and a camera that is off opens no reader until it is on again": [
+     1,
+     0
+    ],
+    "6: the caller draws again > in the step of the press: one reader, for the new formats": [
+     1,
+     0
+    ],
+    "6: the caller draws again > while a picture is read on the page: it is read for the new formats, not twice for the same": [
+     1,
+     0
+    ],
+    "6: the caller draws again > while a picture is read in the dialog: it is read for the new formats, not twice for the same": [
+     1,
+     0
+    ],
+    "15: two readers on one page > closing one leaves the other its camera, reader and beat (0)": [
+     1,
+     0
+    ],
+    "15: two readers on one page > closing one leaves the other its camera, reader and beat (1)": [
+     1,
+     0
+    ],
+    "15: two readers on one page > each says the same code once, as its own": [
+     1,
+     0
+    ],
+    "15: two readers on one page > each has its own 60 s": [
+     1,
+     0
+    ],
+    "15: two readers on one page > a picture that one reads goes on when the other opens and closes": [
+     1,
+     0
+    ],
+    "16: StrictMode mounts twice > one live track and one reader, none after unmounting": [
+     1,
+     0
+    ],
+    "27: the caller throws > for a typed code: told of once (continuous: false)": [
+     1,
+     0
+    ],
+    "27: the caller throws > for a typed code: told of once (continuous: true)": [
+     1,
+     0
+    ],
+    "27: the caller throws > continuous, a code of the camera: the next one still counts": [
+     1,
+     0
+    ],
+    "28: the caller removes the reader > at a code of the camera (continuous: false): nothing goes on": [
+     1,
+     0
+    ],
+    "28: the caller removes the reader > at a code of the camera (continuous: true): nothing goes on": [
+     1,
+     0
+    ],
+    "28: the caller removes the reader > at a typed code (continuous: false): nothing goes on": [
+     1,
+     0
+    ],
+    "28: the caller removes the reader > at a typed code (continuous: true): nothing goes on": [
+     1,
+     0
+    ],
+    "28: the caller removes the reader > at a picture (continuous: false): nothing goes on": [
+     1,
+     0
+    ],
+    "28: the caller removes the reader > at a picture (continuous: true): nothing goes on": [
+     1,
+     0
+    ],
+    "30: the sound keeps its device > five openings, each let go of (refused: false)": [
+     1,
+     0
+    ],
+    "30: the sound keeps its device > five openings, each let go of (refused: true)": [
+     1,
+     0
+    ],
+    "30: the sound keeps its device > two presses in one step leave no sound behind": [
+     1,
+     0
+    ],
+    "35: a picture that answers too late > after the camera was opened: nobody gets it, its reader is closed once": [
+     1,
+     0
+    ],
+    "35: a picture that answers too late > after a code was typed in a dialog that stays open": [
+     1,
+     0
+    ],
+    "35: a picture that answers too late > after closing, also while the dialog is still there": [
+     1,
+     0
+    ],
+    "35: a picture that answers too late > given up at any moment around the opening of its reader: closed once, nothing read": [
+     1,
+     0
+    ],
+    "36: the choice of a file hides the page > chosen while the page is still hidden: no \"hidden\", the picture is read": [
+     1,
+     0
+    ],
+    "42: a dialog that is being closed (it fades: false) > two codes in one step: the first counts": [
+     1,
+     0
+    ],
+    "42: a dialog that is being closed (it fades: false) > a code after Close, in the same step: none": [
+     1,
+     0
+    ],
+    "42: a dialog that is being closed (it fades: false) > a code after Escape, in the same step: none": [
+     1,
+     0
+    ],
+    "42: a dialog that is being closed (it fades: false) > a picture chosen after closing: none": [
+     1,
+     0
+    ],
+    "42: a dialog that is being closed (it fades: true) > two codes in one step: the first counts": [
+     1,
+     0
+    ],
+    "42: a dialog that is being closed (it fades: true) > a code after Close, in the same step: none": [
+     1,
+     0
+    ],
+    "42: a dialog that is being closed (it fades: true) > a code after Escape, in the same step: none": [
+     1,
+     0
+    ],
+    "42: a dialog that is being closed (it fades: true) > a picture chosen after closing: none": [
+     1,
+     0
+    ],
+    "43: the next scan of a hand scanner > after a code typed in the dialog goes to the page, whole (at once: true)": [
+     1,
+     0
+    ],
+    "43: the next scan of a hand scanner > after a code typed in the dialog goes to the page, whole (at once: false)": [
+     1,
+     0
+    ],
+    "43: the next scan of a hand scanner > goes to the page too when the caller took the focus away and gave it to nobody": [
+     1,
+     0
+    ],
+    "43: the next scan of a hand scanner > continuous: goes to the field of the dialog, after a code given with Enter": [
+     1,
+     0
+    ],
+    "43: the next scan of a hand scanner > continuous: goes to the field of the dialog, after a code given with the button": [
+     1,
+     0
+    ],
+    "44: the caller draws again at the closing (it fades: false) > after a code of the camera": [
+     1,
+     0
+    ],
+    "44: the caller draws again at the closing (it fades: false) > after a typed code": [
+     1,
+     0
+    ],
+    "44: the caller draws again at the closing (it fades: false) > after *Close*, in the same step": [
+     1,
+     0
+    ],
+    "44: the caller draws again at the closing (it fades: true) > after a code of the camera": [
+     1,
+     0
+    ],
+    "44: the caller draws again at the closing (it fades: true) > after a typed code": [
+     1,
+     0
+    ],
+    "44: the caller draws again at the closing (it fades: true) > after *Close*, in the same step": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/ui/test/code-reader/confirm.test.ts": {
+   "tests": 21,
+   "skipped": 0,
+   "names": {
+    "when a code in the frames counts > a two-dimensional code at once, a one-dimensional one at the second reading": [
+     1,
+     0
+    ],
+    "when a code in the frames counts > two readings with an empty frame between": [
+     1,
+     0
+    ],
+    "when a code in the frames counts > not with another text between, nor in another format": [
+     1,
+     0
+    ],
+    "when a code in the frames counts > within 1.5 s, not 1.6 s apart": [
+     1,
+     0
+    ],
+    "when a code in the frames counts > the first acceptable one of several in a frame": [
+     1,
+     0
+    ],
+    "when a code that stays in view counts again > once in ten frames, and in as many as there are": [
+     1,
+     0
+    ],
+    "when a code that stays in view counts again > after it was not read for 1.5 s": [
+     1,
+     0
+    ],
+    "when a code that stays in view counts again > not because another one counted, nor after one wrong reading": [
+     1,
+     0
+    ],
+    "several codes in view > A · B · A": [
+     1,
+     0
+    ],
+    "several codes in view > A · B · A · A": [
+     1,
+     0
+    ],
+    "several codes in view > A · A · B · B · A · A": [
+     1,
+     0
+    ],
+    "several codes in view > A · B · A · B · A · B": [
+     1,
+     0
+    ],
+    "several codes in view > A B · B A · A B": [
+     1,
+     0
+    ],
+    "several codes in view > Q · P · Q · P: each once in 400 frames": [
+     1,
+     0
+    ],
+    "several codes in view > two bar codes in changing order: each once in 400 frames": [
+     1,
+     0
+    ],
+    "several codes in view > a code that is in one frame twice was read once": [
+     1,
+     0
+    ],
+    "several codes in view > one that was ready while another counted does so at its next reading": [
+     1,
+     0
+    ],
+    "several codes in view > two single readings with another between, or more than 1.5 s apart, are nothing": [
+     1,
+     0
+    ],
+    "several codes in view > with a slow reader a code is gone only when enough frames were without it": [
+     1,
+     0
+    ],
+    "several codes in view > forgets what confirms nothing any more, but not what has counted": [
+     1,
+     0
+    ],
+    "a wrong bar code among right ones > never counts sooner for what else is in view, in 2,000 scenes": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/ui/test/code-reader/join.test.tsx": {
+   "tests": 2,
+   "skipped": 0,
+   "names": {
+    "the two ways joined > makes no worker before the dialog opens, and the package gets the failed frame": [
+     1,
+     0
+    ],
+    "the two ways joined > makes the worker when a picture is chosen, and ends it afterwards": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/ui/test/code-reader/package-decode.test.ts": {
+   "tests": 101,
+   "skipped": 0,
+   "names": {
+    "qr > straight, with every format asked for": [
+     1,
+     0
+    ],
+    "qr > turned by 20 degrees": [
+     1,
+     0
+    ],
+    "qr > turned by 90 degrees": [
+     1,
+     0
+    ],
+    "qr > in shade": [
+     1,
+     0
+    ],
+    "qr > gives nothing while only others are asked for": [
+     1,
+     0
+    ],
+    "data_matrix > straight, with every format asked for": [
+     1,
+     0
+    ],
+    "data_matrix > turned by 20 degrees": [
+     1,
+     0
+    ],
+    "data_matrix > turned by 90 degrees": [
+     1,
+     0
+    ],
+    "data_matrix > in shade": [
+     1,
+     0
+    ],
+    "data_matrix > gives nothing while only others are asked for": [
+     1,
+     0
+    ],
+    "code_128 > straight, with every format asked for": [
+     1,
+     0
+    ],
+    "code_128 > turned by 20 degrees": [
+     1,
+     0
+    ],
+    "code_128 > turned by 90 degrees": [
+     1,
+     0
+    ],
+    "code_128 > in shade": [
+     1,
+     0
+    ],
+    "code_128 > gives nothing while only others are asked for": [
+     1,
+     0
+    ],
+    "code_39 > straight, with every format asked for": [
+     1,
+     0
+    ],
+    "code_39 > turned by 20 degrees": [
+     1,
+     0
+    ],
+    "code_39 > turned by 90 degrees": [
+     1,
+     0
+    ],
+    "code_39 > in shade": [
+     1,
+     0
+    ],
+    "code_39 > gives nothing while only others are asked for": [
+     1,
+     0
+    ],
+    "ean_13 > straight, with every format asked for": [
+     1,
+     0
+    ],
+    "ean_13 > turned by 20 degrees": [
+     1,
+     0
+    ],
+    "ean_13 > turned by 90 degrees": [
+     1,
+     0
+    ],
+    "ean_13 > in shade": [
+     1,
+     0
+    ],
+    "ean_13 > gives nothing while only others are asked for": [
+     1,
+     0
+    ],
+    "ean_8 > straight, with every format asked for": [
+     1,
+     0
+    ],
+    "ean_8 > turned by 20 degrees": [
+     1,
+     0
+    ],
+    "ean_8 > turned by 90 degrees": [
+     1,
+     0
+    ],
+    "ean_8 > in shade": [
+     1,
+     0
+    ],
+    "ean_8 > gives nothing while only others are asked for": [
+     1,
+     0
+    ],
+    "pdf417 > straight, with every format asked for": [
+     1,
+     0
+    ],
+    "pdf417 > turned by 20 degrees": [
+     1,
+     0
+    ],
+    "pdf417 > turned by 90 degrees": [
+     1,
+     0
+    ],
+    "pdf417 > in shade": [
+     1,
+     0
+    ],
+    "pdf417 > gives nothing while only others are asked for": [
+     1,
+     0
+    ],
+    "a picture without a code > text, 3": [
+     1,
+     0
+    ],
+    "a picture without a code > text, 2": [
+     1,
+     0
+    ],
+    "a picture without a code > grid, 3": [
+     1,
+     0
+    ],
+    "a picture without a code > stripes, 2": [
+     1,
+     0
+    ],
+    "a picture without a code > stripes, 3": [
+     1,
+     0
+    ],
+    "a picture without a code > noise, 2": [
+     1,
+     0
+    ],
+    "a picture without a code > noise, 3": [
+     1,
+     0
+    ],
+    "a picture without a code > surface, 4": [
+     1,
+     0
+    ],
+    "a picture without a code > of no size to speak of": [
+     1,
+     0
+    ],
+    "the answer > is the same for the same picture, whatever was read before it": [
+     1,
+     0
+    ],
+    "the answer > is nothing when the clock stopped it; the clock is asked before each try": [
+     1,
+     0
+    ],
+    "the answer > keeps the separators of a GS1 code and leaves the mark of the package out": [
+     1,
+     0
+    ],
+    "the answer > leaves the mark of a GS1 code out of a Data Matrix too": [
+     1,
+     0
+    ],
+    "the answer > puts no separator behind a Code 128 that has none there: \"C4`szG?L\"": [
+     1,
+     0
+    ],
+    "the answer > puts no separator behind a Code 128 that has none there: \"+:)?#1&_)-@\"": [
+     1,
+     0
+    ],
+    "the answer > puts no separator behind a Code 128 that has none there: \"^FNC110ABC^FNC1XCO\"": [
+     1,
+     0
+    ],
+    "the answer > puts no separator behind a Code 128 that has none there: \"QCJ\\u001d\"": [
+     1,
+     0
+    ],
+    "the answer > puts no separator behind a Code 128 that has none there: \"AB12\\u001d\"": [
+     1,
+     0
+    ],
+    "the answer > puts no separator behind a Code 128 that has none there: \"^FNC110ABC^FNC1\"": [
+     1,
+     0
+    ],
+    "the answer > a text in UTF-8 is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in one letter in UTF-8 is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in UTF-8 that says so is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in Latin letters is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in Latin letters that say so is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in Latin signs that stand alone is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in a euro in Latin letters that say so is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in an apostrophe there is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in windows-1252 that says so is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in ASCII that says so is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in Japanese is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in half Japanese signs is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in a windows-1252 sign alone is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in two of them apart is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in one kanji alone, which looks the same is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in a sign before an accent is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in a sign before an accent, and another accent is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in a kanji of that sign, not behind a letter is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in one with more behind it is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in two kanji of that kind is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in Chinese that says so is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in Chinese that does not is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in bytes that are no text is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in Arabic of a kind not read is right or not there": [
+     1,
+     0
+    ],
+    "the answer > a text in Polish letters is right or not there": [
+     1,
+     0
+    ],
+    "the answer > takes no EAN from between bars that stand close to it": [
+     1,
+     0
+    ],
+    "the answer > reads no Code 39 with a sign covered: the rest is another code": [
+     1,
+     0
+    ],
+    "the answer > uses the same few buffers for every frame": [
+     1,
+     0
+    ],
+    "the answer > looks at no picture larger than 1,280 pixels on the page or in the worker": [
+     1,
+     0
+    ],
+    "a scene that lies still > a wrong bar code that every frame shows does not count": [
+     1,
+     0
+    ],
+    "a scene that lies still > a wrong bar code that lifted sees from one side only does not count either": [
+     1,
+     0
+    ],
+    "a scene that lies still > a wrong bar code that sharp sees from one side only does not count either": [
+     1,
+     0
+    ],
+    "a scene that lies still > a PDF417 of which nothing was seen, which the package calls AAAA, does not count": [
+     1,
+     0
+    ],
+    "a scene that lies still > an EAN-13 turned by 0 degrees counts within 1.5 s, from attempt 0": [
+     1,
+     0
+    ],
+    "a scene that lies still > an EAN-13 turned by 47 degrees counts within 1.5 s, from attempt 0": [
+     1,
+     0
+    ],
+    "a scene that lies still > an EAN-13 turned by 100 degrees counts within 1.5 s, from attempt 0": [
+     1,
+     0
+    ],
+    "a scene that lies still > an EAN-13 turned by 160 degrees counts within 1.5 s, from attempt 0": [
+     1,
+     0
+    ],
+    "a scene that lies still > an EAN-13 turned by 0 degrees counts within 1.5 s, from attempt 3": [
+     1,
+     0
+    ],
+    "a code that lies still counts once while it is in view > pdf417 turned by 0 degrees": [
+     1,
+     0
+    ],
+    "a code that lies still counts once while it is in view > pdf417 turned by 20 degrees": [
+     1,
+     0
+    ],
+    "a code that lies still counts once while it is in view > code_128 turned by 0 degrees": [
+     1,
+     0
+    ],
+    "a code that lies still counts once while it is in view > code_128 turned by 47 degrees": [
+     1,
+     0
+    ],
+    "a code that lies still counts once while it is in view > ean_13 turned by 0 degrees": [
+     1,
+     0
+    ],
+    "a code that lies still counts once while it is in view > data_matrix turned by 0 degrees": [
+     1,
+     0
+    ],
+    "two codes that lie still count once each while they are in view > a QR code, which nearly every angle reads, and an EAN-13": [
+     1,
+     0
+    ],
+    "two codes that lie still count once each while they are in view > a QR code and a PDF417": [
+     1,
+     0
+    ],
+    "two codes that lie still count once each while they are in view > two EAN-13 at a right angle, which no attempt reads together": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/ui/test/code-reader/package-detector.test.ts": {
+   "tests": 22,
+   "skipped": 0,
+   "names": {
+    "opening > makes a module worker from a file and is open when it answers": [
+     1,
+     0
+    ],
+    "opening > leaves out a format the package does not read; with none left it is not there": [
+     1,
+     0
+    ],
+    "opening > is not there without Worker": [
+     1,
+     0
+    ],
+    "opening > is not there without OffscreenCanvas": [
+     1,
+     0
+    ],
+    "opening > rejects after 20 s without an answer and ends the worker": [
+     1,
+     0
+    ],
+    "opening > rejects when the file does not load, and says nothing on the page": [
+     1,
+     0
+    ],
+    "opening > rejects and ends the worker when it answers that it failed or cannot be asked": [
+     1,
+     0
+    ],
+    "reading > sends a copy and closes the frame when the answer comes": [
+     1,
+     0
+    ],
+    "reading > gives two answers in the wrong order to their own questions, and drops old ones": [
+     1,
+     0
+    ],
+    "reading > gives up on a frame of the camera when the worker never answers": [
+     1,
+     0
+    ],
+    "reading > gives up on a picture when the worker never answers": [
+     1,
+     0
+    ],
+    "reading > every open question rejects when one of them is given up": [
+     1,
+     0
+    ],
+    "reading > gives up on a copy that is never made, and closes it when it comes late": [
+     1,
+     0
+    ],
+    "reading > ends at an error of the worker that lives on": [
+     1,
+     0
+    ],
+    "reading > ends at an messageerror of the worker that lives on": [
+     1,
+     0
+    ],
+    "reading > rejects when the worker answers that it failed, and leaves the frame open": [
+     1,
+     0
+    ],
+    "reading > rejects, never throws, when the copy or the message cannot be made": [
+     1,
+     0
+    ],
+    "closing > while reading: the question rejects, the worker is ended, the frame stays": [
+     1,
+     0
+    ],
+    "closing > while the copy is made: nothing is sent and the copy is closed": [
+     1,
+     0
+    ],
+    "closing > twice, and after a failure": [
+     1,
+     0
+    ],
+    "with the real work behind it > the next way still reads the frame when the worker dies": [
+     1,
+     0
+    ],
+    "with the real work behind it > reads a frame, closes every copy and makes one canvas for 100 frames": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/ui/test/code-reader/package-work.test.ts": {
+   "tests": 18,
+   "skipped": 0,
+   "names": {
+    "the work of the worker > answers the opening, then each frame by its id, and closes the frame": [
+     1,
+     0
+    ],
+    "the work of the worker > answers a failure without its text, closes the frame and goes on": [
+     1,
+     0
+    ],
+    "the work of the worker > says that it failed when the answer cannot be sent": [
+     1,
+     0
+    ],
+    "the work of the worker > keeps one canvas for frames of every size": [
+     1,
+     0
+    ],
+    "the work of the worker > draws 1920 × 1080 as 1280 × 720": [
+     1,
+     0
+    ],
+    "the work of the worker > draws 3000 × 4000 as 960 × 1280": [
+     1,
+     0
+    ],
+    "the work of the worker > draws 640 × 480 as 640 × 480": [
+     1,
+     0
+    ],
+    "the work of the worker > draws 5000 × 1 as 1280 × 1": [
+     1,
+     0
+    ],
+    "the work of the worker > begins no further try on a frame of the camera when its time is over": [
+     1,
+     0
+    ],
+    "the work of the worker > begins no further try on a picture when its time is over": [
+     1,
+     0
+    ],
+    "the attempt of a camera frame > goes on by one, and once more the same way after a bar code of lines": [
+     1,
+     0
+    ],
+    "the attempt of a camera frame > looks once more the same way when another bar code takes the place of the first": [
+     1,
+     0
+    ],
+    "the attempt of a camera frame > does not wait at a code that corrects its own errors, and comes back to it": [
+     1,
+     0
+    ],
+    "the attempt of a camera frame > keeps its place when another attempt reads the same code, until it reads nothing": [
+     1,
+     0
+    ],
+    "the attempt of a camera frame > one that reads less takes no place away, one that reads more does": [
+     1,
+     0
+    ],
+    "the attempt of a camera frame > keeps two when neither reads all, in turns, and no more than two": [
+     1,
+     0
+    ],
+    "the attempt of a camera frame > gives it up when it read nothing four times in a row": [
+     1,
+     0
+    ],
+    "the attempt of a camera frame > begins at 0 in the worker, whatever the page has counted": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/ui/test/code-reader/picture.test.ts": {
+   "tests": 54,
+   "skipped": 0,
+   "names": {
+    "the size before the picture > PNG: scaled only down, by the longer side": [
+     1,
+     0
+    ],
+    "the size before the picture > JPEG: scaled only down, by the longer side": [
+     1,
+     0
+    ],
+    "the size before the picture > JPEG that comes in steps: scaled only down, by the longer side": [
+     1,
+     0
+    ],
+    "the size before the picture > JPEG with a preview in its notes: scaled only down, by the longer side": [
+     1,
+     0
+    ],
+    "the size before the picture > GIF: scaled only down, by the longer side": [
+     1,
+     0
+    ],
+    "the size before the picture > BMP: scaled only down, by the longer side": [
+     1,
+     0
+    ],
+    "the size before the picture > BMP stored from the top: scaled only down, by the longer side": [
+     1,
+     0
+    ],
+    "the size before the picture > old BMP: scaled only down, by the longer side": [
+     1,
+     0
+    ],
+    "the size before the picture > WebP, extended: scaled only down, by the longer side": [
+     1,
+     0
+    ],
+    "the size before the picture > WebP, lossless: scaled only down, by the longer side": [
+     1,
+     0
+    ],
+    "the size before the picture > WebP, lossy: scaled only down, by the longer side": [
+     1,
+     0
+    ],
+    "the size before the picture > a photo turned on its side by its notes is as wide as it is shown": [
+     1,
+     0
+    ],
+    "the size before the picture > the notes behind the size": [
+     1,
+     0
+    ],
+    "the size before the picture > the notes twice: the first counts": [
+     1,
+     0
+    ],
+    "the size before the picture > the notes twice, the other way round": [
+     1,
+     0
+    ],
+    "the size before the picture > the notes a number of another kind": [
+     1,
+     0
+    ],
+    "the size before the picture > the notes in a PNG behind the picture": [
+     1,
+     0
+    ],
+    "the size before the picture > a JPEG with a marker without a length, 0, before its size is not decoded": [
+     1,
+     0
+    ],
+    "the size before the picture > a JPEG with a marker without a length, 1, before its size is not decoded": [
+     1,
+     0
+    ],
+    "the size before the picture > a JPEG with a marker without a length, 208, before its size is not decoded": [
+     1,
+     0
+    ],
+    "the size before the picture > a JPEG with a marker without a length, 215, before its size is not decoded": [
+     1,
+     0
+    ],
+    "the size before the picture > a JPEG with a marker without a length, 216, before its size is not decoded": [
+     1,
+     0
+    ],
+    "the size before the picture > a JPEG with a marker without a length, 217, before its size is not decoded": [
+     1,
+     0
+    ],
+    "the size before the picture > PNG: too large is said without decoding it": [
+     1,
+     0
+    ],
+    "the size before the picture > JPEG: too large is said without decoding it": [
+     1,
+     0
+    ],
+    "the size before the picture > JPEG that comes in steps: too large is said without decoding it": [
+     1,
+     0
+    ],
+    "the size before the picture > JPEG with a preview in its notes: too large is said without decoding it": [
+     1,
+     0
+    ],
+    "the size before the picture > GIF: too large is said without decoding it": [
+     1,
+     0
+    ],
+    "the size before the picture > BMP: too large is said without decoding it": [
+     1,
+     0
+    ],
+    "the size before the picture > BMP stored from the top: too large is said without decoding it": [
+     1,
+     0
+    ],
+    "the size before the picture > old BMP: too large is said without decoding it": [
+     1,
+     0
+    ],
+    "the size before the picture > WebP, extended: too large is said without decoding it": [
+     1,
+     0
+    ],
+    "the size before the picture > WebP, lossless: too large is said without decoding it": [
+     1,
+     0
+    ],
+    "the size before the picture > WebP, lossy: too large is said without decoding it": [
+     1,
+     0
+    ],
+    "the size before the picture > a GIF is as large as its first picture, which browsers make room for": [
+     1,
+     0
+    ],
+    "a file that is no picture > 0 bytes: wrongFile, not decoded": [
+     1,
+     0
+    ],
+    "a file that is no picture > an SVG: wrongFile, not decoded": [
+     1,
+     0
+    ],
+    "a file that is no picture > an SVG named .png: wrongFile, not decoded": [
+     1,
+     0
+    ],
+    "a file that is no picture > an SVG without a type: wrongFile, not decoded": [
+     1,
+     0
+    ],
+    "a file that is no picture > a PNG that ends before its size: wrongFile, not decoded": [
+     1,
+     0
+    ],
+    "a file that is no picture > a JPEG that ends before its size: wrongFile, not decoded": [
+     1,
+     0
+    ],
+    "a file that is no picture > a JPEG without a size: wrongFile, not decoded": [
+     1,
+     0
+    ],
+    "a file that is no picture > a JPEG with a broken segment: wrongFile, not decoded": [
+     1,
+     0
+    ],
+    "a file that is no picture > a PNG of 0 pixels: wrongFile, not decoded": [
+     1,
+     0
+    ],
+    "a file that is no picture > a PDF: wrongFile, not decoded": [
+     1,
+     0
+    ],
+    "a file that is no picture > over 20 MB: tooLarge, not even read; 20 MB are read": [
+     1,
+     0
+    ],
+    "a file that is no picture > a file that has vanished: wrongFile": [
+     1,
+     0
+    ],
+    "a file that is no picture > a file that is never read: wrongFile after 20 s": [
+     1,
+     0
+    ],
+    "a file that is no picture > a file that is never decoded: wrongFile after 20 s": [
+     1,
+     0
+    ],
+    "a file that is no picture > half a file whose first bytes are whole: the browser refuses it, wrongFile": [
+     1,
+     0
+    ],
+    "the picture and the reader > no code: the reader was asked once and the picture is closed": [
+     1,
+     0
+    ],
+    "the picture and the reader > of several codes the first that can be used counts, else the first": [
+     1,
+     0
+    ],
+    "the picture and the reader > a reader that fails is not \"no code\": it rejects, and the picture is closed": [
+     1,
+     0
+    ],
+    "the picture and the reader > reads a bar code of lines at once, through the worker, and leaves no picture": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/ui/test/code-reader/scan-dialog.test.tsx": {
+   "tests": 40,
+   "skipped": 0,
+   "names": {
+    "the dialog with the camera > asks for the camera at the press of the button only": [
+     1,
+     0
+    ],
+    "the dialog with the camera > has a title, a description, the sentence of its state and the picture": [
+     1,
+     0
+    ],
+    "the dialog with the camera > takes the focus in and gives it back to the button": [
+     1,
+     0
+    ],
+    "the dialog with the camera > is off after the close button": [
+     1,
+     0
+    ],
+    "the dialog with the camera > is off after Escape": [
+     1,
+     0
+    ],
+    "the dialog with the camera > is off after unmounting": [
+     1,
+     0
+    ],
+    "the dialog with the camera > leaves no stream over when StrictMode mounts twice": [
+     1,
+     0
+    ],
+    "the dialog with the camera > is off when the page is hidden, and on again only by its button": [
+     1,
+     0
+    ],
+    "the dialog with the camera > has the light and the change of camera where they are there": [
+     1,
+     0
+    ],
+    "the dialog with the camera > says why there is no camera, and a code can be typed": [
+     1,
+     0
+    ],
+    "a code found by the camera > turns the camera off, closes the dialog, then calls the caller once": [
+     1,
+     0
+    ],
+    "a code found by the camera > is said outside only when the dialog no longer hides that place": [
+     1,
+     0
+    ],
+    "a code found by the camera > is not said while the dialog fades out; the camera is off by then": [
+     1,
+     0
+    ],
+    "a code found by the camera > reports what the caller throws (continuous: false)": [
+     1,
+     0
+    ],
+    "a code found by the camera > reports what the caller throws (continuous: true)": [
+     1,
+     0
+    ],
+    "a code found by the camera > leaves the focus where the caller puts it": [
+     1,
+     0
+    ],
+    "a code found by the camera > continuous: ten frames of one code are one call and one announcement, inside": [
+     1,
+     0
+    ],
+    "a code found by the camera > continuous: the 60 s count from the last code": [
+     1,
+     0
+    ],
+    "a second way of reading > is used when the first is not there": [
+     1,
+     0
+    ],
+    "a second way of reading > is used when the first fails at opening": [
+     1,
+     0
+    ],
+    "a second way of reading > gets the same frame when the first fails at reading; the camera stays on": [
+     1,
+     0
+    ],
+    "a second way of reading > fails too: the camera is off, the sentence and the field are there": [
+     1,
+     0
+    ],
+    "the rare cases of the dialog > 3: a reading before closing and one after opening again are no two readings": [
+     1,
+     0
+    ],
+    "the rare cases of the dialog > 10: a reading before the picture stood still and one after it are no two": [
+     1,
+     0
+    ],
+    "the rare cases of the dialog > 10: a code that counted and stays in view does not count twice for it": [
+     1,
+     0
+    ],
+    "the rare cases of the dialog > 10: a camera that stays muted is off, and can be turned on again": [
+     1,
+     0
+    ],
+    "the rare cases of the dialog > 12: the permission is taken away: the sentence, and the field works": [
+     1,
+     0
+    ],
+    "the rare cases of the dialog > 13: a chosen camera that is gone leaves the button that asks for any": [
+     1,
+     0
+    ],
+    "the rare cases of the dialog > 17: closed while its first way opens, the dialog opens no other": [
+     1,
+     0
+    ],
+    "the rare cases of the dialog > 18: an answer after unmounting: no code, nothing said": [
+     1,
+     0
+    ],
+    "the rare cases of the dialog > 38: continuous, two QR codes read in turn: each once, off 60 s after the last": [
+     1,
+     0
+    ],
+    "the rare cases of the dialog > 38: continuous, two bar codes in changing order: each once, off 60 s after the last": [
+     1,
+     0
+    ],
+    "the rare cases of the dialog > 38: continuous, a slow reader that misses a code that lies still: it counts once": [
+     1,
+     0
+    ],
+    "the rare cases of the dialog > 38: continuous, a code that was taken away for 3 s counts again": [
+     1,
+     0
+    ],
+    "the rare cases of the dialog > 41: continuous, a QR code that lies still counts once at 2 s a frame": [
+     1,
+     0
+    ],
+    "the rare cases of the dialog > 39: the frame is what the page shows of the picture": [
+     1,
+     0
+    ],
+    "the rare cases of the dialog > 41: a slow reader: a bar code at 1.4 s a frame counts": [
+     1,
+     0
+    ],
+    "the rare cases of the dialog > 41: a slow reader: a bar code at 2 s a frame does not": [
+     1,
+     0
+    ],
+    "the rare cases of the dialog > 41: a slow reader: a QR code at 2 s a frame counts": [
+     1,
+     0
+    ],
+    "the rare cases of the dialog > 41: a slow reader: the field works, and the camera is off after 60 s": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/ui/test/code-reader/sound.test.ts": {
+   "tests": 5,
+   "skipped": 0,
+   "names": {
+    "the short sound > lasts about 80 ms and is let go after it was heard": [
+     1,
+     0
+    ],
+    "the short sound > is let go at once when nothing is heard": [
+     1,
+     0
+    ],
+    "the short sound > does not wait for later when it is suspended": [
+     1,
+     0
+    ],
+    "the short sound > does not wait for later when it is interrupted": [
+     1,
+     0
+    ],
+    "the short sound > is silence where the browser has none or does not allow it": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/ui/test/code-reader/states.test.tsx": {
+   "tests": 77,
+   "skipped": 0,
+   "names": {
+    "the states > closed: the hint, the field and the three ways": [
+     1,
+     0
+    ],
+    "the states > camera opening": [
+     1,
+     0
+    ],
+    "the states > reader loading": [
+     1,
+     0
+    ],
+    "the states > looking": [
+     1,
+     0
+    ],
+    "the states > reading a picture": [
+     1,
+     0
+    ],
+    "the states > no permission or policy": [
+     1,
+     0
+    ],
+    "the states > no camera": [
+     1,
+     0
+    ],
+    "the states > in use elsewhere": [
+     1,
+     0
+    ],
+    "the states > taken away": [
+     1,
+     0
+    ],
+    "the states > other failure": [
+     1,
+     0
+    ],
+    "the states > after 60 s": [
+     1,
+     0
+    ],
+    "the states > page hidden": [
+     1,
+     0
+    ],
+    "the states > no way of reading left": [
+     1,
+     0
+    ],
+    "the states > picture without a code": [
+     1,
+     0
+    ],
+    "the states > picture whose code is empty": [
+     1,
+     0
+    ],
+    "the states > picture too large": [
+     1,
+     0
+    ],
+    "the states > no picture": [
+     1,
+     0
+    ],
+    "the states > reader failed at a picture": [
+     1,
+     0
+    ],
+    "the states > choice cancelled": [
+     1,
+     0
+    ],
+    "the states > no file chosen": [
+     1,
+     0
+    ],
+    "the states > code too long": [
+     1,
+     0
+    ],
+    "the states > code unusable": [
+     1,
+     0
+    ],
+    "the states > right to left: looking": [
+     1,
+     0
+    ],
+    "the states > right to left: no permission or policy": [
+     1,
+     0
+    ],
+    "the states > right to left: picture without a code": [
+     1,
+     0
+    ],
+    "the states > right to left: the fields and the codes in the dialog run from left to right": [
+     1,
+     0
+    ],
+    "the states > a cancelled choice leaves the sentence of a camera that failed, and no box": [
+     1,
+     0
+    ],
+    "the states > what was typed in the dialog stays when the state changes": [
+     1,
+     0
+    ],
+    "a picture > gives one code after one reading, on the page and in the dialog": [
+     1,
+     0
+    ],
+    "a picture > on the page refuses a code: tooLong": [
+     1,
+     0
+    ],
+    "a picture > on the page refuses a code: unusable": [
+     1,
+     0
+    ],
+    "a picture > on the page refuses a code: noCode": [
+     1,
+     0
+    ],
+    "a picture > continuous: the code stays said, the camera off, no box": [
+     1,
+     0
+    ],
+    "a picture > reports once what the caller throws (dialog: false)": [
+     1,
+     0
+    ],
+    "a picture > reports once what the caller throws (dialog: true)": [
+     1,
+     0
+    ],
+    "a picture > gives a late answer to nobody after unmounting": [
+     1,
+     0
+    ],
+    "a picture > gives a late answer to nobody after another picture": [
+     1,
+     0
+    ],
+    "a picture > gives a late answer to nobody after a typed code": [
+     1,
+     0
+    ],
+    "a picture > in the dialog ends with the close button": [
+     1,
+     0
+    ],
+    "a picture > in the dialog ends with the camera": [
+     1,
+     0
+    ],
+    "a picture > closes a detector that comes after the dialog was closed": [
+     1,
+     0
+    ],
+    "a picture > is read when the page was hidden by the choice of the file": [
+     1,
+     0
+    ],
+    "a code of the camera that cannot be used > is said once while it stays in view, and the camera goes on": [
+     1,
+     0
+    ],
+    "a code of the camera that cannot be used > is said anew after a change of the camera, whose first sentence took its place": [
+     1,
+     0
+    ],
+    "a code of the camera that cannot be used > a bar code in frames 1 and 3 only is one call": [
+     1,
+     0
+    ],
+    "the three repairs of the field > beside the button > takes Ctrl+] as U+001D, also in the middle of a text": [
+     1,
+     0
+    ],
+    "the three repairs of the field > beside the button > puts nothing in with Alt, Meta or while a word is composed": [
+     1,
+     0
+    ],
+    "the three repairs of the field > beside the button > takes a refusal away as typing does": [
+     1,
+     0
+    ],
+    "the three repairs of the field > beside the button > refuses a pasted text of two lines and leaves what stood there": [
+     1,
+     0
+    ],
+    "the three repairs of the field > beside the button > refuses a dropped text of two lines as a pasted one": [
+     1,
+     0
+    ],
+    "the three repairs of the field > beside the button > keeps room for the code beside a long name of the button": [
+     1,
+     0
+    ],
+    "the three repairs of the field > beside the button > shows every sign of \"a  b\" and gives it on unchanged": [
+     1,
+     0
+    ],
+    "the three repairs of the field > beside the button > shows every sign of \"ㅤ\" and gives it on unchanged": [
+     1,
+     0
+    ],
+    "the three repairs of the field > beside the button > shows every sign of \"ᅟ\" and gives it on unchanged": [
+     1,
+     0
+    ],
+    "the three repairs of the field > beside the button > shows every sign of \"͏\" and gives it on unchanged": [
+     1,
+     0
+    ],
+    "the three repairs of the field > beside the button > shows every sign of \"️\" and gives it on unchanged": [
+     1,
+     0
+    ],
+    "the three repairs of the field > beside the button > shows every sign of \"󠄀\" and gives it on unchanged": [
+     1,
+     0
+    ],
+    "the three repairs of the field > beside the button > shows every sign of \"⠀\" and gives it on unchanged": [
+     1,
+     0
+    ],
+    "the three repairs of the field > in the dialog > takes Ctrl+] as U+001D, also in the middle of a text": [
+     1,
+     0
+    ],
+    "the three repairs of the field > in the dialog > puts nothing in with Alt, Meta or while a word is composed": [
+     1,
+     0
+    ],
+    "the three repairs of the field > in the dialog > takes a refusal away as typing does": [
+     1,
+     0
+    ],
+    "the three repairs of the field > in the dialog > refuses a pasted text of two lines and leaves what stood there": [
+     1,
+     0
+    ],
+    "the three repairs of the field > in the dialog > refuses a dropped text of two lines as a pasted one": [
+     1,
+     0
+    ],
+    "the three repairs of the field > in the dialog > keeps room for the code beside a long name of the button": [
+     1,
+     0
+    ],
+    "the three repairs of the field > in the dialog > shows every sign of \"a  b\" and gives it on unchanged": [
+     1,
+     0
+    ],
+    "the three repairs of the field > in the dialog > shows every sign of \"ㅤ\" and gives it on unchanged": [
+     1,
+     0
+    ],
+    "the three repairs of the field > in the dialog > shows every sign of \"ᅟ\" and gives it on unchanged": [
+     1,
+     0
+    ],
+    "the three repairs of the field > in the dialog > shows every sign of \"͏\" and gives it on unchanged": [
+     1,
+     0
+    ],
+    "the three repairs of the field > in the dialog > shows every sign of \"️\" and gives it on unchanged": [
+     1,
+     0
+    ],
+    "the three repairs of the field > in the dialog > shows every sign of \"󠄀\" and gives it on unchanged": [
+     1,
+     0
+    ],
+    "the three repairs of the field > in the dialog > shows every sign of \"⠀\" and gives it on unchanged": [
+     1,
+     0
+    ],
+    "by keyboard > a typed code in the dialog leaves the focus in the field on the page": [
+     1,
+     0
+    ],
+    "by keyboard > the dialog is gone at once, so the next scan goes whole into the field on the page": [
+     1,
+     0
+    ],
+    "by keyboard > a button that goes away leaves the focus in the field of the dialog": [
+     1,
+     0
+    ],
+    "by keyboard > turning the camera on again leaves the focus on the dialog, not in its field": [
+     1,
+     0
+    ],
+    "by keyboard > goes through a whole flow: field first, then the buttons, Escape closes": [
+     1,
+     0
+    ],
+    "by keyboard > nothing zooms for who asked for no motion": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/ui/test/code-reader/text.test.ts": {
+   "tests": 7,
+   "skipped": 0,
+   "names": {
+    "acceptCode > counts text.length: 2,000 pass and 2,001 are refused, never cut": [
+     1,
+     0
+    ],
+    "acceptCode > refuses NUL and a half surrogate, wherever they stand": [
+     1,
+     0
+    ],
+    "acceptCode > refuses only the empty text as empty": [
+     1,
+     0
+    ],
+    "acceptCode > gives everything else on unchanged": [
+     1,
+     0
+    ],
+    "shownCode > makes what is drawn as nothing, or turns the line, a visible sign": [
+     1,
+     0
+    ],
+    "shownCode > shows at most 80 characters and never half a sign": [
+     1,
+     0
+    ],
+    "names the seven formats": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/ui/test/code-reader/ways.test.ts": {
+   "tests": 20,
+   "skipped": 0,
+   "names": {
+    "the reader of the browser > is not there where the browser has none": [
+     1,
+     0
+    ],
+    "the reader of the browser > is asked for the wanted formats by its own names, and closes the frame": [
+     1,
+     0
+    ],
+    "the reader of the browser > 29: a format nobody asked for and an empty text are dropped, the next code counts": [
+     1,
+     0
+    ],
+    "the reader of the browser > is passed over when one wanted format is missing": [
+     1,
+     0
+    ],
+    "the reader of the browser > leaves the frame open when it fails": [
+     1,
+     0
+    ],
+    "one way after the other > has the reader of the browser first and the package after it": [
+     1,
+     0
+    ],
+    "one way after the other > passes over a way that is not there and one that fails at opening": [
+     1,
+     0
+    ],
+    "one way after the other > gives the same frame to the next way when one fails at reading, and stays there": [
+     1,
+     0
+    ],
+    "one way after the other > rejects when no way is left, without a word of the reader": [
+     1,
+     0
+    ],
+    "one way after the other > opens nothing more once it is closed, and closes a way that comes too late": [
+     1,
+     0
+    ],
+    "17: closing is no failure of a way > while the first way opens: it rejects at once, and a late way is closed": [
+     1,
+     0
+    ],
+    "17: closing is no failure of a way > while a frame is read by a way that does not notice: at once, and none is opened": [
+     1,
+     0
+    ],
+    "17: closing is no failure of a way > with the real ways: no worker is made, whenever it was closed": [
+     1,
+     0
+    ],
+    "17: closing is no failure of a way > with the real ways: the worker that is only starting is ended": [
+     1,
+     0
+    ],
+    "19: a way that never answers > at its opening: after 25 s the next one; it is closed when it comes": [
+     1,
+     0
+    ],
+    "19: a way that never answers > at a frame of the camera: after 4 s the next one is there for the frame after": [
+     1,
+     0
+    ],
+    "19: a way that never answers > at a frame of the camera with no way left: it rejects": [
+     1,
+     0
+    ],
+    "19: a way that never answers > at a picture: after 12 s the next one gets a copy": [
+     1,
+     0
+    ],
+    "19: a way that never answers > at a picture that the slow way has closed already: it rejects": [
+     1,
+     0
+    ],
+    "19: a way that never answers > at a picture, and closed while the copy is made: the copy is closed too": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/ui/test/design-preview.test.tsx": {
    "tests": 3,
    "skipped": 0,
@@ -604517,6 +606785,40 @@
     ]
    }
   },
+  "tools/build/test/app-headers.test.ts": {
+   "tests": 7,
+   "skipped": 0,
+   "names": {
+    "headersFor > gives every path of an app the headers of /(.*), as they stand in its vercel.json": [
+     1,
+     0
+    ],
+    "headersFor > adds the cache rule of /assets/, /index.html and /sw.js, on those paths only": [
+     1,
+     0
+    ],
+    "headersFor > a later rule wins, however the name is written, and an earlier one does not": [
+     1,
+     0
+    ],
+    "headersFor > refuses what it cannot answer: a condition, a broken pattern, an unknown app": [
+     1,
+     0
+    ],
+    "the local servers > Vite sends the Permissions-Policy of the file, and no content policy, when it develops and when it previews": [
+     1,
+     0
+    ],
+    "the local servers > tools/dev/vite-app.mjs client sends the value of the app, for /api too": [
+     1,
+     0
+    ],
+    "the local servers > tools/dev/vite-app.mjs admin sends the value of the app, for /api too": [
+     1,
+     0
+    ]
+   }
+  },
   "tools/build/test/chat-bytes.test.ts": {
    "tests": 6,
    "skipped": 0,
@@ -605185,8 +607487,34 @@
     ]
    }
   },
+  "tools/bundle/test/code-reader-chunk.test.ts": {
+   "tests": 5,
+   "skipped": 0,
+   "names": {
+    "the code reader as it is built > knows the package by two of its messages": [
+     1,
+     0
+    ],
+    "the code reader as it is built > the worker holds the package and its listener, and nothing the policy refuses": [
+     1,
+     0
+    ],
+    "the code reader as it is built > the page side, package/package-detector.ts, does not hold the package": [
+     1,
+     0
+    ],
+    "the code reader as it is built > the page side, picture.ts, does not hold the package": [
+     1,
+     0
+    ],
+    "the code reader as it is built > the page side, index.ts, does not hold the package": [
+     1,
+     0
+    ]
+   }
+  },
   "tools/bundle/test/report.test.ts": {
-   "tests": 10,
+   "tests": 14,
    "skipped": 0,
    "names": {
     "the formula parser in the client shell > knows the parser by the class names of its recognition errors": [
@@ -605207,6 +607535,18 @@
     ],
     "the formula parser in the client shell > a stylesheet is never taken for the parser": [
      1,
+     0
+    ],
+    "the code reader in the client shell > knows the component by a text it asks for, whole in its code and nowhere in a catalog": [
+     1,
+     0
+    ],
+    "the code reader in the client shell > its component in a lazy chunk or a stylesheet is not in the shell, in a file of the shell it is": [
+     1,
+     0
+    ],
+    "the code reader in the client shell > its package in a lazy chunk or a stylesheet is not in the shell, in a file of the shell it is": [
+     2,
      0
     ],
     "the descriptions of the feature keys in the client shell > reads every description from the one list of them": [
@@ -605232,7 +607572,7 @@
    }
   },
   "tools/bundle/test/ui-side-effects.test.ts": {
-   "tests": 3,
+   "tests": 4,
    "skipped": 0,
    "names": {
     "@erp/ui on import > finds a statement with an effect": [
@@ -605240,6 +607580,10 @@
      0
     ],
     "@erp/ui on import > no module does anything": [
+     1,
+     0
+    ],
+    "@erp/ui on import > a worker is started from one place, imported by none, and only adds its listener": [
      1,
      0
     ],
@@ -615260,6 +617604,140 @@
      0
     ],
     "recordKdep1 > keeps the other readings": [
+     1,
+     0
+    ]
+   }
+  },
+  "tools/kpi/test/kip10.test.ts": {
+   "tests": 32,
+   "skipped": 0,
+   "names": {
+    "the counting > the right code": [
+     1,
+     0
+    ],
+    "the counting > nothing": [
+     1,
+     0
+    ],
+    "the counting > a wrong text": [
+     1,
+     0
+    ],
+    "the counting > a wrong format": [
+     1,
+     0
+    ],
+    "the counting > the right code and a wrong one behind it": [
+     1,
+     0
+    ],
+    "the counting > a wrong code and the right one behind it": [
+     1,
+     0
+    ],
+    "the counting > an unusable code and the right one behind it": [
+     1,
+     0
+    ],
+    "the counting > an unusable code alone": [
+     1,
+     0
+    ],
+    "the counting > a camera frame is counted apart, and changes neither figure": [
+     1,
+     0
+    ],
+    "the counting > a format the reader does not read stays in the count as not read": [
+     1,
+     0
+    ],
+    "the counting > anything read from a picture without a code is wrong; standing still it is counted apart": [
+     1,
+     0
+    ],
+    "the counting > a picture that stands still is looked at once more where a bar code was seen": [
+     1,
+     0
+    ],
+    "the counting > takes no other pictures than the 60 and the 40 of the target": [
+     1,
+     0
+    ],
+    "the reading > 60 of 60 are 100 % true": [
+     1,
+     0
+    ],
+    "the reading > 57 of 60 are 95 % true": [
+     1,
+     0
+    ],
+    "the reading > 56 of 60 are 93.3 % false": [
+     1,
+     0
+    ],
+    "the reading > 0 of 60 are 0 % false": [
+     1,
+     0
+    ],
+    "the reading > a miss: {\"wrong\":1} {}": [
+     1,
+     0
+    ],
+    "the reading > a miss: {} {\"startBytes\":123}": [
+     1,
+     0
+    ],
+    "the reading > a miss: {} {\"startBytes\":-4}": [
+     1,
+     0
+    ],
+    "the reading > has its three figures as values, and all without a target in the detail, named so": [
+     1,
+     0
+    ],
+    "the reading > a quick run builds nothing and gives no number of bytes": [
+     1,
+     0
+    ],
+    "what cannot be measured throws > a reader that ends badly, prints something else or never ends": [
+     1,
+     0
+    ],
+    "what cannot be measured throws > builds that prove nothing: no import": [
+     1,
+     0
+    ],
+    "what cannot be measured throws > builds that prove nothing: no component": [
+     1,
+     0
+    ],
+    "what cannot be measured throws > builds that prove nothing: no package": [
+     1,
+     0
+    ],
+    "what cannot be measured throws > builds that prove nothing: the package twice": [
+     1,
+     0
+    ],
+    "what cannot be measured throws > builds that prove nothing: the package outside a worker": [
+     1,
+     0
+    ],
+    "what cannot be measured throws > builds that prove nothing: the import in the start": [
+     1,
+     0
+    ],
+    "what cannot be measured throws > builds that prove nothing: the import in the first build": [
+     1,
+     0
+    ],
+    "what cannot be measured throws > a build that fails, and a second one without its proof": [
+     1,
+     0
+    ],
+    "what cannot be measured throws > good builds give the difference of the start, and never 0 with the reader in it": [
      1,
      0
     ]
@@ -625296,6 +627774,6 @@
    }
   }
  },
- "tests": 155658,
+ "tests": 156250,
  "skipped": 89
 }
