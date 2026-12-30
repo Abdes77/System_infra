@@ -4,17 +4,7 @@
   "started_at": "2026-12-29T22:30:46Z",
   "runner": "01Mqro98c7eiTciyfvSs1cYu",
   "lean": true,
-  "current": {
-    "id": "TAS12S03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "b5509f3b921aca0c29f483b621d69cb720ab6d54",
-    "issued": true,
-    "issued_at": "2026-12-30T18:45:15Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "924db0c4feb0f3fbccd8bea49eb575e3777c5a02"
-  },
+  "current": null,
   "steps": {
     "TAS12S01a": {
       "status": "done",
@@ -56,8 +46,16 @@
       "review": "applied"
     },
     "TAS12S03": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T20:28:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/checks/finish-merge.sh",
+        "autobuild/checks/gate.sh"
+      ]
     },
     "TAS12S04": {
       "status": "todo",
