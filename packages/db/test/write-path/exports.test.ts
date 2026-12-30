@@ -212,6 +212,9 @@ const ENTRY_FUNCTIONS = [
   // any transaction, as `purgeTenantData`; the functions check the table and the tenant.
   'restoreStageClear',
   'restoreStagePut',
+  // TS6DS11d: the SQL text of one condition on `platform.archive_runs` (the run waits for a tenant's
+  // move), for a caller's own read; reaches no database.
+  'runWaitsForMoveSql',
   // TS6DS08b: fixed reads and one insert into `platform.tenant_moves` through the platform
   // connection the caller gives; no tenant database.
   'scheduleTenantMove',
@@ -291,13 +294,15 @@ const NAMES_THE_LIMIT = ['TransactionTimeoutError', 'setTransactionLimitMs'];
 // TRST1S01: the text of the swap's statement (part 38), which the swap runs in the transaction of
 // its commitChange; a string, no function. TS9BS04: the change feed's epoch and horizon as SQL
 // expressions for the select list of a caller's own read; strings too.
-// `pausedDeletionSql` and `removalBegunSql` answer such a text for the alias they are given.
+// `pausedDeletionSql`, `removalBegunSql` and `runWaitsForMoveSql` answer such a text for the alias
+// they are given.
 const STATEMENT_TEXT = [
   'FEED_EPOCH_SQL',
   'FEED_HORIZON_SQL',
   'RESTORE_SWAP_SQL',
   'pausedDeletionSql',
   'removalBegunSql',
+  'runWaitsForMoveSql',
 ];
 // TS10AS05: a pure check of rendered DDL text (part 33, 2.6); it parses a string and runs nothing.
 const CHECKS_TEXT = ['checkRenderedSql'];
@@ -329,6 +334,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     expect(typeof entry.FEED_HORIZON_SQL).toBe('string');
     expect(typeof entry.pausedDeletionSql('o')).toBe('string');
     expect(typeof entry.removalBegunSql('o')).toBe('string');
+    expect(typeof entry.runWaitsForMoveSql('r')).toBe('string');
     expect(new entry.TransactionTimeoutError(1)).toBeInstanceOf(Error);
     // The check answers yes or no about an error, and no for any it was not given.
     expect(entry.isWriteHeldUp.length).toBe(1);

@@ -102,3 +102,7 @@ Plan changes needed:
   for the move of a tenant from or to this database", and both alerts. The architecture section points to the paragraph "An archive run
   beside the move of a tenant", which is there.
 - TS6DS12, TS6DS13a, TS6DS13b, TS6DS13c, TS6DS15: none. The suite `copy` of TS6DS13c takes the new file by its path.
+
+Repair after the full verify: `runWaitsForMoveSql` stays exported from `@erp/db` (`lifecycle/archive.ts` of `@erp/server-admin` uses it) and is now in both reviewed lists of `packages/db/test/write-path/exports.test.ts`, with a line in `docs/DECISIONS.md`.
+It was read for that: it only builds the text of a condition, opens nothing, and its one argument is an alias that every caller writes as the fixed `'r'`.
+No other list was missed: the suites that hold lists of exports, alert rules, texts, gates, tables and checks pass (write-path, contract, gate, i18n, `tools/checks`, `tools/test`, fleet, databases, the archive and alert rule tests); the full verify was not run again here.
