@@ -359460,7 +359460,7 @@
    }
   },
   "packages/server-admin/test/lifecycle/writer.test.ts": {
-   "tests": 15,
+   "tests": 16,
    "skipped": 0,
    "names": {
     "writer > local: ten slices by ten writers read back as one gzip stream": [
@@ -359520,6 +359520,10 @@
      0
     ],
     "writer on S3, after a failure > a stray upload of the key from a lost checkpoint is aborted at finish, others are kept": [
+     1,
+     0
+    ],
+    "writer on S3 > a resumed writer sends a part while appending, and the file reads back as one": [
      1,
      0
     ]
@@ -589474,6 +589478,6 @@
    }
   }
  },
- "tests": 146851,
+ "tests": 146852,
  "skipped": 86
 }
