@@ -282,6 +282,8 @@ function holdsNode(node: Json, row: ModelRow): boolean {
       const left = operand(node.left as Json, row);
       return left !== null && left === operand(node.right as Json, row);
     }
+    case 'empty':
+      return operand(node.arg as Json, row) === null;
     case 'in': {
       const left = operand(node.left as Json, row);
       return left !== null && (node.right as Json[]).some((e) => operand(e, row) === left);

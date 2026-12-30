@@ -86,6 +86,7 @@ const m = matrixWorkspace([
   'no state, post on drafts alone',
   'no state, post on posted documents alone',
   'no order status, post on receipts of the draft orders they may change',
+  'no order status or number, post on receipts of the orders without one they may change',
   'no order closing time, post on orders without one',
   'no state, no post',
   'no order closing time',
@@ -765,7 +766,7 @@ describe('part 17 K2: what a caller is not told, and what they do not make', () 
       const { order, receipt } = await receivedOrder();
       await invoiceBySystem(w, order.id, order.line, 1, 'partial');
       invoiced = { order, receipt: { ...nothing(), id: receipt } };
-    }, 60_000);
+    });
 
     const each = async (call: Call, docs: readonly Doc[], over: (doc: Doc) => object) => {
       const said: Expected[] = [];
@@ -792,20 +793,30 @@ describe('part 17 K2: what a caller is not told, and what they do not make', () 
         })),
         reverse: await each('receipts.reverse', [receipt, invoiced.receipt, taken], () => ({})),
       };
-      // The id of the command is judged after the right on this record, whose rule may name the state.
-      const ofId: Record<string, Expected[]> = {};
-      for (const call of COMMANDS) {
-        const docs = call.startsWith('orders.') ? orders : receipts;
-        ofId[`${call} invalid_format`] = await each(call, docs, inCapitals);
-        ofId[`${call} key_reused`] = await each(call, docs, () => ({ commandId: used }));
+      expect(await leftIn(tenantId)).toEqual(before);
+      return said;
+    }
+    type Of = 'orders' | 'receipts';
+    const commandsOn = (of: Of) => COMMANDS.filter((call) => call.startsWith(`${of}.`));
+    /**
+     * What is said of a wrong id of a command. It is judged after the right on this record, whose rule
+     * may name the state.
+     */
+    async function askedOfId(of: Of) {
+      const before = await leftIn(tenantId);
+      const docs = of === 'orders' ? orders : receipts;
+      const said: Record<string, Expected[]> = {};
+      for (const call of commandsOn(of)) {
+        said[`${call} invalid_format`] = await each(call, docs, inCapitals);
+        said[`${call} key_reused`] = await each(call, docs, () => ({ commandId: used }));
       }
       expect(await leftIn(tenantId)).toEqual(before);
-      return { said, ofId };
+      return said;
     }
-    /** The same of the id as the contract has it. */
-    const modelOfId = (holder: Holder) =>
+    /** The same as the contract has it. */
+    const modelOfId = (holder: Holder, of: Of) =>
       Object.fromEntries(
-        COMMANDS.flatMap((call) =>
+        commandsOn(of).flatMap((call) =>
           ID_CODES.map((code) => [
             `${call} ${code}`,
             ['draft', 'posted', 'reversed'].map((status) =>
@@ -815,37 +826,80 @@ describe('part 17 K2: what a caller is not told, and what they do not make', () 
         ),
       );
 
-    it.each([
+    const BLIND = [
       ['no state', HIDDEN],
       ['no state, post on drafts alone', HIDDEN],
       ['no state, post on posted documents alone', HIDDEN],
       ['no state, no post', FORBIDDEN],
-    ] as const)(
+    ] as const;
+    it.each(BLIND)(
       'part 17 K2 case 4: who may not see the state gets one answer to every refusal, whatever the state is (%s)',
       async (holder, want) => {
         await hold(holder);
-        const { said, ofId } = await asked();
-        for (const [what, answers] of Object.entries({ ...said, ...ofId })) {
+        for (const [what, answers] of Object.entries(await asked())) {
           expect(answers, what).toEqual([want, want, want]);
         }
-        expect(ofId).toEqual(modelOfId(holder));
       },
-      30_000,
     );
+
+    it.each(
+      BLIND.flatMap(([holder, want]) =>
+        (['orders', 'receipts'] as const).map((of) => [holder, of, want] as const),
+      ),
+    )(
+      'part 17 K2 case 4: nor does a wrong command id tell it (%s, %s)',
+      async (holder, of, want) => {
+        await hold(holder);
+        const said = await askedOfId(of);
+        for (const [what, answers] of Object.entries(said)) {
+          expect(answers, what).toEqual([want, want, want]);
+        }
+        expect(said).toEqual(modelOfId(holder, of));
+      },
+    );
+
+    it.each(['orders', 'receipts'] as const)(
+      'part 17 K2 case 4: who sees the state is told of a wrong command id, whatever the state is (%s)',
+      async (of) => {
+        await hold('admin');
+        const said = await askedOfId(of);
+        for (const call of commandsOn(of)) {
+          for (const code of ID_CODES) {
+            const want = issue('commandId', code);
+            expect(said[`${call} ${code}`], call).toEqual([want, want, want]);
+          }
+        }
+        expect(said).toEqual(modelOfId('admin', of));
+      },
+    );
+
+    // The id of this command is judged before anything is asked of the order.
+    it('part 17 K2 case 4: fromOrder says of a wrong command id what it is, whatever the order is', async () => {
+      const before = await leftIn(tenantId);
+      for (const holder of [
+        'no order status or supplier, a reader of receipts with a note alone',
+        'no order closing time, new receipt lines at position 99 alone, no unit on them',
+      ] as const) {
+        await hold(holder);
+        const want = expectedOfId(
+          'receipts.fromOrder',
+          rolesOf(holder),
+          w.types,
+          factsOf('ok'),
+          'invalid_format',
+        );
+        expect(want, holder).toEqual(issue('commandId', 'invalid_format'));
+        const said = await each('receipts.fromOrder', orders, inCapitals);
+        expect(said, holder).toEqual([want, want, want]);
+      }
+      expect(await leftIn(tenantId)).toEqual(before);
+    });
 
     it('part 17 K2 case 4: who sees the state is told it', async () => {
       await hold('admin');
       const [notDraft, notPlaced] = [issue('id', 'not_draft'), issue('id', 'not_placed')];
       const alreadyInvoiced = expect.objectContaining({ code: 'already_invoiced', available: '5' });
-      const { said, ofId } = await asked();
-      expect(ofId).toEqual(modelOfId('admin'));
-      for (const call of COMMANDS) {
-        for (const code of ID_CODES) {
-          const want = issue('commandId', code);
-          expect(ofId[`${call} ${code}`], call).toEqual([want, want, want]);
-        }
-      }
-      expect(said).toEqual({
+      expect(await asked()).toEqual({
         version: [STALE, notDraft, notDraft],
         total: [STALE, notDraft, notDraft],
         close: [notPlaced, issue('lineIds.0', 'unknown_line'), notPlaced],
@@ -858,7 +912,7 @@ describe('part 17 K2: what a caller is not told, and what they do not make', () 
           issue('id', 'already_reversed'),
         ],
       });
-    }, 30_000);
+    });
 
     it('part 17 K2 case 4: nor does a total, a line, goods or a supplier they may not see tell them a draft', async () => {
       const before = await leftIn(tenantId);
@@ -904,10 +958,6 @@ describe('part 17 K2: what a caller is not told, and what they do not make', () 
     await cancelOrder(w.admin, { id: cancelled.id, commandId: newId() });
     const make = async (doc: Doc) => refusal(await send('receipts.fromOrder', doc));
     const post = async (doc: Doc) => refusal(await send('receipts.post', doc));
-    const makeInCapitals = async (doc: Doc) => {
-      const input = { ...inputOf('receipts.fromOrder', doc, 'none'), ...inCapitals() };
-      return refusal(await byMember('purchasing.receipts.fromOrder', input));
-    };
 
     const before = await leftIn(tenantId);
     const blind = 'no order closing time, new receipt lines at position 99 alone, no unit on them';
@@ -918,16 +968,6 @@ describe('part 17 K2: what a caller is not told, and what they do not make', () 
       await hold(holder);
       for (const doc of [draft, placed, closed, cancelled]) {
         expect(await make(doc), holder).toEqual(issue('orderId', 'hidden_field'));
-        // The id of this command is judged before anything is asked of the order.
-        const model = expectedOfId(
-          'receipts.fromOrder',
-          rolesOf(holder),
-          w.types,
-          factsOf('ok'),
-          'invalid_format',
-        );
-        expect(model, holder).toEqual(issue('commandId', 'invalid_format'));
-        expect(await makeInCapitals(doc), holder).toEqual(model);
       }
     }
     await hold(blind);
@@ -955,66 +995,92 @@ describe('part 17 K2: what a caller is not told, and what they do not make', () 
     expect(await leftIn(tenantId)).toEqual(before);
   });
 
-  // §6.2: where the rule of `post` names a state of the order that is hidden from its holder, any answer
-  // but one tells whether the right holds, and so the state, though they see all the rest of it.
-  it('part 17 K2 case 4: who has the right `post` by a state of the order they may not see is not told it by any refusal', async () => {
-    const [draft, open, closed] = [
-      await m.take('draft', 'ok'),
-      await m.take('placed', 'ok'),
-      await m.take('placed', 'ok'),
-    ];
-    await closeOrder(w.admin, { id: closed.id, commandId: newId() });
-    const receiptOf = async ({ id, line }: Doc): Promise<Doc> => {
-      const receipt = await to.receipt(id, [[line, 1]]);
-      return { id: receipt.id, line: receipt.lines[0] as string, orderLine: line };
-    };
-    const receipts = [await receiptOf(draft), await receiptOf(open)];
+  // §6.2: where the rule of `post` goes by a field that is hidden from its holder, any answer but one
+  // tells whether the right holds, and so the state, though they see all the rest of it.
+  describe('by who has the right `post` by what they may not see of an order', () => {
+    /** Two placed orders, the second closed; the draft receipts of a draft order and of the open one. */
+    let orders: Doc[] = [];
+    let receipts: Doc[] = [];
+    beforeAll(async () => {
+      const receiptOf = async ({ id, line }: Doc): Promise<Doc> => {
+        const receipt = await to.receipt(id, [[line, 1]]);
+        return { id: receipt.id, line: receipt.lines[0] as string, orderLine: line };
+      };
+      const [draft, open, closed] = [
+        await m.take('draft', 'ok'),
+        await m.take('placed', 'ok'),
+        await m.take('placed', 'ok'),
+      ];
+      await closeOrder(w.admin, { id: closed.id, commandId: newId() });
+      orders = [open, closed];
+      receipts = [await receiptOf(draft), await receiptOf(open)];
+    });
     const ask = async (call: Call, doc: Doc, over: object = {}) => {
       const input = { ...inputOf(call, doc, 'none'), ...over };
       return refusal(await byMember(`purchasing.${call}`, input));
     };
     const wrongVersion = { expectedVersion: 999 };
 
-    const before = await leftIn(tenantId);
     // The right holds on the first receipt, whose order takes no goods, and not on the second.
-    const byOrder = 'no order status, post on receipts of the draft orders they may change';
-    await hold(byOrder);
-    for (const [n, doc] of receipts.entries()) {
-      const facts = { ...factsOf('ok'), order: { status: n === 0 ? 'draft' : 'posted' } };
-      const model = (call: 'receipts.post' | 'receipts.reverse') =>
-        expectedOfId(call, rolesOf(byOrder), w.types, facts, 'invalid_format');
-      expect([model('receipts.post'), model('receipts.reverse')]).toEqual([HIDDEN, HIDDEN]);
-      expect(await ask('receipts.post', doc)).toEqual(HIDDEN);
-      expect(await ask('receipts.post', doc, wrongVersion)).toEqual(HIDDEN);
-      expect(await ask('receipts.post', doc, inCapitals())).toEqual(HIDDEN);
-      expect(await ask('receipts.reverse', doc)).toEqual(HIDDEN);
-      expect(await ask('receipts.reverse', doc, inCapitals())).toEqual(HIDDEN);
-    }
-    // It holds on the open order, and not on the closed one.
-    await hold('no order closing time, post on orders without one');
-    for (const doc of [open, closed]) {
-      expect(await ask('orders.place', doc)).toEqual(HIDDEN);
-      expect(await ask('orders.close', doc, { lineIds: [newId()] })).toEqual(HIDDEN);
-      for (const call of ['orders.place', 'orders.close', 'orders.cancel'] as const) {
-        expect(await ask(call, doc, inCapitals()), call).toEqual(HIDDEN);
-      }
-    }
-    // The controls: whose right names no hidden state is told what they see, and who sees all of it all.
-    await hold('no order closing time');
-    for (const doc of [open, closed]) {
-      expect(await ask('orders.place', doc)).toEqual(issue('id', 'not_draft'));
-      expect(await ask('orders.cancel', doc, inCapitals())).toEqual(
-        issue('commandId', 'invalid_format'),
-      );
-    }
-    await hold('admin');
-    for (const doc of receipts) {
-      expect(await ask('receipts.post', doc, wrongVersion)).toEqual(STALE);
-      expect(await ask('receipts.reverse', doc)).toEqual(issue('id', 'not_posted'));
-    }
-    expect(await ask('receipts.post', receipts[0] as Doc)).toEqual(
-      issue('order', 'order_not_open'),
+    it.each([
+      'no order status, post on receipts of the draft orders they may change',
+      'no order status or number, post on receipts of the orders without one they may change',
+    ] as const)(
+      'part 17 K2 case 4: no refusal of a receipt tells the state of its order (%s)',
+      async (holder) => {
+        await hold(holder);
+        const before = await leftIn(tenantId);
+        const ofOrder = [{ status: 'draft' }, { status: 'posted', number: 'PO-1' }];
+        for (const [n, doc] of receipts.entries()) {
+          const facts: Facts = { ...factsOf('ok'), order: ofOrder[n] ?? {} };
+          for (const call of ['receipts.post', 'receipts.reverse'] as const) {
+            const model = expectedOfId(call, rolesOf(holder), w.types, facts, 'invalid_format');
+            expect(model, call).toEqual(HIDDEN);
+            expect(await ask(call, doc), call).toEqual(HIDDEN);
+            expect(await ask(call, doc, inCapitals()), call).toEqual(HIDDEN);
+          }
+          expect(await ask('receipts.post', doc, wrongVersion)).toEqual(HIDDEN);
+        }
+        expect(await leftIn(tenantId)).toEqual(before);
+      },
     );
-    expect(await leftIn(tenantId)).toEqual(before);
-  }, 30_000);
+
+    it('part 17 K2 case 4: no refusal of an order tells who may not see its closing time that it is closed', async () => {
+      const holder = 'no order closing time, post on orders without one';
+      await hold(holder);
+      const before = await leftIn(tenantId);
+      const closing = [{}, { closed_at: '2026-03-15T10:00:00.000Z' }];
+      for (const [n, doc] of orders.entries()) {
+        const facts: Facts = { ...factsOf('ok'), order: { status: 'posted', ...closing[n] } };
+        expect(await ask('orders.place', doc)).toEqual(HIDDEN);
+        expect(await ask('orders.close', doc, { lineIds: [newId()] })).toEqual(HIDDEN);
+        for (const call of ['orders.place', 'orders.close', 'orders.cancel'] as const) {
+          const model = expectedOfId(call, rolesOf(holder), w.types, facts, 'invalid_format');
+          expect(model, call).toEqual(HIDDEN);
+          expect(await ask(call, doc, inCapitals()), call).toEqual(HIDDEN);
+        }
+      }
+      expect(await leftIn(tenantId)).toEqual(before);
+    });
+
+    it('part 17 K2 case 4: whose right goes by nothing hidden is told what they see', async () => {
+      const before = await leftIn(tenantId);
+      await hold('no order closing time');
+      for (const doc of orders) {
+        expect(await ask('orders.place', doc)).toEqual(issue('id', 'not_draft'));
+        expect(await ask('orders.cancel', doc, inCapitals())).toEqual(
+          issue('commandId', 'invalid_format'),
+        );
+      }
+      await hold('admin');
+      for (const doc of receipts) {
+        expect(await ask('receipts.post', doc, wrongVersion)).toEqual(STALE);
+        expect(await ask('receipts.reverse', doc)).toEqual(issue('id', 'not_posted'));
+      }
+      expect(await ask('receipts.post', receipts[0] as Doc)).toEqual(
+        issue('order', 'order_not_open'),
+      );
+      expect(await leftIn(tenantId)).toEqual(before);
+    });
+  });
 });

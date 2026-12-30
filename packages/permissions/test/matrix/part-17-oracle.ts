@@ -195,28 +195,29 @@ function judge(roles: readonly RoleDef[], types: Types, rows: Record<DocumentKin
     const rules = rulesOf(kind, action);
     return rules.some((rule) => rule.when === undefined && rule.via === undefined) ? [] : rules;
   };
+  /** The type is readable and none of the fields is hidden. */
+  const sees = (kind: Kind, keys: readonly string[]): boolean =>
+    keys.every((key) => shows(kind, key));
   /**
-   * §6.2: the rule of `post` "names a state of the order that is hidden from them, in its own condition
-   * or, for a receipt, in that of the order its link leads to".
+   * §6.2: a state "of an order or of a receipt is hidden from them [...] and the rule of `post` names a
+   * field that is hidden from them too, whichever it is, in its own condition or in that of the record a
+   * link of it leads to".
    */
   const postsByHidden = (kind: 'order' | 'receipt'): boolean => {
-    const reference = types.receipt.fields.find((f) => f.key === 'order')?.id;
-    const rules = deciding(kind, 'post');
-    const asked =
-      kind === 'order'
-        ? rules
-        : rules
-            .flatMap((rule) => rule.via ?? [])
-            .filter((link) => link.field === reference)
-            .flatMap((link) => [
-              ...deciding('order', 'read'),
-              ...(link.action === 'update' ? deciding('order', 'update') : []),
-            ]);
-    const fields = asked.flatMap((rule) => fieldsIn(rule.when));
-    const hidden = hiddenOf(roles, types.order);
-    return types.order.fields.some(
-      ({ id, key }) =>
-        ORDER_STATE.some((state) => state === key) && hidden.has(id) && fields.includes(id),
+    if (sees('order', ORDER_STATE) && sees('receipt', ['status'])) return false;
+    const byHidden = (of: Kind, action: Action): boolean => {
+      const hidden = hiddenOf(roles, types[of]);
+      return deciding(of, action).some((rule) => fieldsIn(rule.when).some((id) => hidden.has(id)));
+    };
+    const links = deciding(kind, 'post').flatMap((rule) => rule.via ?? []);
+    return (
+      byHidden(kind, 'post') ||
+      links.some((link) => {
+        const targetId = types[kind].fields.find((f) => f.id === link.field)?.targetTypeId;
+        const to = KINDS.find((k) => types[k].id === targetId);
+        if (to === undefined) throw new Error(`part 17: ${kind} has no link ${link.field}`);
+        return byHidden(to, 'read') || (link.action === 'update' && byHidden(to, 'update'));
+      })
     );
   };
   return {
@@ -226,8 +227,7 @@ function judge(roles: readonly RoleDef[], types: Types, rows: Record<DocumentKin
     postsByHidden,
     /** §3.11: a named action always needs `read`. */
     mayPost: (kind: 'order' | 'receipt'): boolean => reads(kind) && allows(kind, 'post'),
-    /** The type is readable and none of the fields is hidden. */
-    sees: (kind: Kind, keys: readonly string[]): boolean => keys.every((key) => shows(kind, key)),
+    sees,
   };
 }
 
@@ -263,7 +263,7 @@ const HIDDEN = invalid('id', 'hidden_field');
 const told = (known: boolean, path: string, code: string): Expected =>
   known ? invalid(path, code) : HIDDEN;
 function tellsOf({ allowsSome, postsByHidden, sees }: ReturnType<typeof judge>) {
-  /** The caller sees the state of the document, and of its order what their right `post` goes by. */
+  /** The caller sees the state of the document, and no hidden one stands behind their right `post`. */
   const seesState = (of: 'order' | 'receipt'): boolean =>
     sees(of, ['status']) && !postsByHidden(of);
   return {

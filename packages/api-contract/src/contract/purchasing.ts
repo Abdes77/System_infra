@@ -44,8 +44,9 @@ const orders = {
    * issue of one kind together, `hidden_field` alone when a refusal rests on what is hidden from the
    * caller, and `hidden_field` at `expectedTotal` when the total is and the state is not. Who may not
    * see the state gets `hidden_field` at `id` for every refusal of the order, another version or
-   * total, a right that is missing on this order alone and the command id too. A refused placing uses
-   * no number up.
+   * total, a right that is missing on this order alone and the command id too; so does who
+   * sees it, where another state of an order or a receipt is hidden from them and their right `post`
+   * goes by a field that is hidden too. A refused placing uses no number up.
    */
   place: procedure({ ...core, effect: 'change' })
     .input(purchasingOrdersPlaceInputSchema)

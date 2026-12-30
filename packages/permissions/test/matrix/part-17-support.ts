@@ -68,6 +68,14 @@ const theirOwn = {
     root: { op: 'eq' as const, left: { field: 'ownerId' }, right: { var: 'user.id' } },
   },
 };
+/** The records that have no `key`. */
+const without = (kind: Kind, key: string) => ({
+  allow: true,
+  when: {
+    v: 1 as const,
+    root: { op: 'empty' as const, arg: { field: field(kind, key) } },
+  },
+});
 /** The records whose `key` names one the holder may read, or read and change (§1.3). */
 const through = (kind: Kind, key: string, action?: 'update') => ({
   allow: true,
@@ -369,14 +377,14 @@ export const HIDES = {
     order: { update: where('order', 'status', 'draft'), ...hide('order', 'status') },
     receipt: { actions: { post: through('receipt', 'order', 'update') } },
   }),
+  // The number follows the state: the placing gives it.
+  'no order status or number, post on receipts of the orders without one they may change': admin({
+    order: { update: without('order', 'number'), ...hide('order', 'status', 'number') },
+    receipt: { actions: { post: through('receipt', 'order', 'update') } },
+  }),
   'no order closing time, post on orders without one': admin({
     order: {
-      actions: {
-        post: {
-          allow: true,
-          when: { v: 1, root: { op: 'empty', arg: { field: field('order', 'closed_at') } } },
-        },
-      },
+      actions: { post: without('order', 'closed_at') },
       ...hide('order', 'closed_at'),
     },
   }),

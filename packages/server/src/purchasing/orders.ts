@@ -37,6 +37,7 @@ import {
 import { namedRule } from '@erp/permissions';
 import {
   type AccessPolicy,
+  type AccessRule,
   type Expr,
   GET_MANY_IDS_MAX,
   type Money,
@@ -579,35 +580,38 @@ const ORDER: Subject = {
 };
 
 /**
- * Whether the right `post` on such a document is itself a rule about a state of the order that is
- * hidden from the caller: by its own condition or, for a receipt, by that of the order its link leads
- * to. Then every refusal tells that state, for the right is asked before all that is refused after it.
+ * Whether the right `post` on such a document goes by what is hidden from the caller, once a state is
+ * hidden, that of an order or of a receipt: a condition names a field they may not see, their rule's own
+ * or that of the record a link of it leads to, whatever type that is. Any hidden field counts, for a
+ * number, a time or a formula may follow the state; one they see tells them nothing new. Then every
+ * refusal tells the state, for the right is asked before all that is refused after it.
  */
-function rightTells(
-  ctx: PurchasingContext,
-  { order, receipt }: PurchasingTypes,
+export function rightTells(
+  ctx: Pick<PurchasingContext, 'policy' | 'schema'>,
+  { order, receipt }: Pick<PurchasingTypes, 'order' | 'receipt'>,
   kind: Subject['kind'],
 ): boolean {
   const policy = effectivePolicy(ctx.policy, ctx.schema);
-  const ruleOf = (type: RecordTypeDef) => policy.types[type.id] ?? policy.all;
-  const hidden = hiddenOf(policy, order);
-  const state = ['status', 'closed_at']
-    .map((column) => columns(order)[column] ?? '')
-    .filter((id) => hidden.has(id));
-  const own = ruleOf(kind === 'order' ? order : receipt);
-  if (state.length === 0 || own === undefined) return false;
+  const stateHidden =
+    hides(policy, order, ['status', 'closed_at']) || hides(policy, receipt, ['status']);
+  const type = kind === 'order' ? order : receipt;
+  const own = policy.types[type.id] ?? policy.all;
+  if (!stateHidden || own === undefined) return false;
+  const byHidden = (of: RecordTypeDef, rule: Pick<AccessRule, 'when'> | undefined): boolean => {
+    const hidden = hiddenOf(policy, of);
+    return rule?.when !== undefined && conditionFields(rule.when).some((id) => hidden.has(id));
+  };
   const right = namedRule(own, 'post');
   const links = right.via ?? [];
-  const toOrder = links.filter(({ field }) => field === columns(receipt).order_id);
-  const asked =
-    kind === 'order'
-      ? [right, ...links]
-      : toOrder.flatMap(({ action }) => {
-          const of = ruleOf(order);
-          return action === 'update' ? [of?.read, of?.update] : [of?.read];
-        });
-  return asked.some(
-    (rule) => rule?.when && conditionFields(rule.when).some((id) => state.includes(id)),
+  return (
+    [right, ...links].some((rule) => byHidden(type, rule)) ||
+    links.some(({ field, action }) => {
+      const targetId = type.fields.find((f) => f.id === field)?.targetTypeId;
+      const target = ctx.schema.types.find((t) => t.id === targetId);
+      if (target === undefined) return false;
+      const of = policy.types[target.id] ?? policy.all;
+      return byHidden(target, of?.read) || (action === 'update' && byHidden(target, of?.update));
+    })
   );
 }
 

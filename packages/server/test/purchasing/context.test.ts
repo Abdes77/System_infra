@@ -7,6 +7,7 @@ import { commitVersion, loadConfigInput, toSchemaView } from '@erp/config/server
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
 import type { RecordTypeDef, SchemaView } from '@erp/records';
 import { typedTable } from '@erp/records/model';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -21,8 +22,10 @@ import {
   receiptLineOf,
   requirePurchasingTypes,
 } from '../../src/purchasing/context.ts';
+import { rightTells } from '../../src/purchasing/orders.ts';
 import { objectOf } from '../procedures/support.ts';
 import {
+  adminWithout,
   documentMaker,
   expectConsistentOrders,
   fieldId,
@@ -307,5 +310,95 @@ describe('the call context', () => {
     expect(w.admin.tenant.id).toBe(w.ws.tenantId);
     expect(w.admin.features.has('purchasing.orders')).toBe(true);
     expect(w.admin.features.has('invoicing.core')).toBe(false);
+  });
+});
+
+// What docs/contracts/permissions.md §6.2 says of a rule of `post` that goes by a hidden field. The
+// procedures by roles of the template's types are in packages/permissions/test/matrix/part-17.test.ts;
+// here are the links and formulas of a tenant's own, which need no document.
+describe('a right `post` that goes by what is hidden from the caller', () => {
+  type Rule = RoleDef['rules'][string];
+  type Kind = 'order' | 'receipt';
+  const SECOND = newId();
+  const NOTE = newId();
+  /** The records on which the field is empty. */
+  const without = (field: string) => ({
+    allow: true,
+    when: { v: 1 as const, root: { op: 'empty' as const, arg: { field } } },
+  });
+  /** The admin's rule on a type with a part of it replaced. */
+  const ruleOn = (kind: Kind, patch: Rule): Rule => ({
+    ...templateRole('admin').rules[types[kind].id],
+    ...patch,
+  });
+  const f = (kind: Kind, key: string) => fieldId(types[kind], key);
+  const tells = (
+    kind: Kind,
+    hidden: Parameters<typeof adminWithout>[1],
+    rules: Partial<Record<Kind, Rule>>,
+    on: SchemaView = schema,
+  ) => {
+    const role = adminWithout(types, hidden, rules);
+    const policy = buildAccessPolicy([role], { id: w.ws.members.admin.userId });
+    return rightTells({ policy, schema: on }, requirePurchasingTypes(on), kind);
+  };
+
+  it('is found by any hidden field of its condition, once a state is hidden', () => {
+    const byNumber = {
+      order: ruleOn('order', { actions: { post: without(f('order', 'number')) } }),
+    };
+    expect(tells('order', { order: ['closed_at', 'number'] }, byNumber)).toBe(true);
+    expect(tells('order', { order: ['status', 'number'] }, byNumber)).toBe(true);
+    // They see the number, or the whole state, or have the right on every order.
+    expect(tells('order', { order: ['closed_at'] }, byNumber)).toBe(false);
+    expect(tells('order', { order: ['number'] }, byNumber)).toBe(false);
+    expect(tells('order', { order: ['closed_at', 'number'] }, {})).toBe(false);
+  });
+
+  it("is found through a tenant's own link, by the rule of the type it leads to", () => {
+    /** The schema with one more reference on documents of `kind`. */
+    const linked = (kind: Kind, to: Kind) =>
+      changed(types[kind].id, (type) => {
+        const targetTypeId = types[to].id;
+        type.fields.push({ id: SECOND, key: 'x_second', type: 'reference', targetTypeId });
+      });
+    const post = { allow: true, via: [{ field: SECOND, action: 'update' as const }] };
+    const both = (kind: Kind, to: Kind, key: string): Partial<Record<Kind, Rule>> => {
+      const update = without(f(to, key));
+      return kind === to
+        ? { [kind]: ruleOn(kind, { update, actions: { post } }) }
+        : { [kind]: ruleOn(kind, { actions: { post } }), [to]: ruleOn(to, { update }) };
+    };
+    const hidden = { order: ['closed_at', 'number'] };
+    for (const kind of ['order', 'receipt'] as const) {
+      const on = linked(kind, 'order');
+      expect(tells(kind, hidden, both(kind, 'order', 'number'), on), kind).toBe(true);
+      expect(tells(kind, hidden, both(kind, 'order', 'supplier_reference'), on), kind).toBe(false);
+      // The rule for changing is not asked where the link needs only that they may read the record.
+      const reading = { allow: true, via: [{ field: SECOND }] };
+      const rules = {
+        ...both(kind, 'order', 'number'),
+        [kind]: ruleOn(kind, {
+          ...(kind === 'order' ? { update: without(f('order', 'number')) } : {}),
+          actions: { post: reading },
+        }),
+      };
+      expect(tells(kind, hidden, rules, on), kind).toBe(false);
+    }
+    const toReceipt = linked('order', 'receipt');
+    const byStatus = both('order', 'receipt', 'status');
+    expect(tells('order', { receipt: ['status'] }, byStatus, toReceipt)).toBe(true);
+    expect(tells('order', { order: ['closed_at'] }, byStatus, toReceipt)).toBe(false);
+  });
+
+  it('is found by a formula over a hidden field, and not by one over what they see', () => {
+    const noted = (formula: string) =>
+      changed(types.order.id, (type) => {
+        type.fields.push({ id: NOTE, key: 'x_note', type: 'text', computed: { formula } });
+      });
+    const byNote = { order: ruleOn('order', { actions: { post: without(NOTE) } }) };
+    const hidden = { order: ['closed_at', 'number'] };
+    expect(tells('order', hidden, byNote, noted('number & "!"'))).toBe(true);
+    expect(tells('order', hidden, byNote, noted('supplier_reference & "!"'))).toBe(false);
   });
 });

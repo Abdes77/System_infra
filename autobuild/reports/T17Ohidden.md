@@ -4,10 +4,16 @@ STATUS: BLOCKED
 
 **Blocked for one reason: tests not run.** The databases were in use by a whole run, so no vitest, no database command, no `pnpm check`, K1, K2 or `pnpm verify` ran, by order. The code and the tests are written; nothing below about behaviour is proven by a run. What ran is under "Ran".
 
-## Repair after the review (`autobuild/reports/T17Ohidden.review.md`)
+## Second repair (part two of `autobuild/reports/T17Ohidden.review.md`: approved, two shoulds, three notes)
+
+- **Should 1, done.** Once a state of an order or of a receipt is hidden, `rightTells` counts any field that is hidden from the caller and that the rule of `post` names, in its own condition or in that of the record a link leads to, by the type of the target and not by the column. It asks nothing of the database. A rule that names visible fields only masks nothing. It goes a little further than the finding: hidden fields of the receipt and of other linked types count too, because a stored formula there may read the order. So a member with a state hidden, whose rule goes by a hidden field that has nothing to do with the state, now gets `hidden_field` in place of `FORBIDDEN` or the reason. Contract 6.2, hash, `- CONTRACT` line, TPO-4, `docs/DECISIONS.md` and the oracle follow. Tests: a role with `status` and `number` hidden and the rule "without a number"; and in `context.test.ts`, on copies of the schema, the function itself with a tenant's own links (order to order, receipt to order, order to receipt) and a formula, each with what must not be masked.
+- **Should 2, done.** The refusals (21 calls) and the command id (18 calls on orders, 12 on receipts) are cases of their own for each role; `receipts.fromOrder` with a wrong id has one case; the last case is one for each role and one for the controls, its documents made in a hook. The three limits of 30 s are gone, and the 60 s of the hook this step added, which was not measured either. The limits from before this step stay. Nothing asked before is left out. **Not measured**: see "To run later".
+- **Note 1, done**: `NOT_FOUND` in the second `- T17Ohidden:` line and TPO-4. **Note 3, done**: the comment of `orders.place`. **Note 2, left**, as ordered.
+
+## First repair (part one of the review)
 
 - **Must 1, done.** What is said of the command id rests on `status` of the document, for the right on this record is asked before it; `receipts.fromOrder` says it always, as before. Corrected: the contract §6.2 with its hash and `- CONTRACT` line, the second `- T17Ohidden:` line, TPO-4, the comments, the table below. Tests: `asked()` sends a malformed and a used id for the five commands in each state, a fourth role posts posted documents alone, and the oracle has the rule (`expectedOfId`).
-- **Should 1, done in the narrower form the review names, and for every refusal.** Letting only the missing right rest on more would not have closed it: a wrong version or a malformed id would still have been answered where the right holds and hidden where it does not. So where the rule of `post` itself names the hidden `status` or `closed_at` of the order, by its condition or through the link of a receipt to its order, every refusal is `hidden_field` at `id` (`rightTells` in `orders.ts`). For everybody else nothing changes, also not for who does not see `closed_at` and posts by another rule. In 6.2, TPO-4, the oracle, and a case with two roles of its own.
+- **Should 1, done in the narrower form the review names, and for every refusal.** Letting only the missing right rest on more would not have closed it: a wrong version or a malformed id would still have been answered where the right holds and hidden where it does not. So where the rule of `post` itself names the hidden `status` or `closed_at` of the order, by its condition or through the link of a receipt to its order, every refusal is `hidden_field` at `id` (`rightTells` in `orders.ts`). For everybody else nothing changes. In 6.2, TPO-4 and the oracle. Widened by the second repair.
 - **Should 2, done.** Two answers are taken for `remove` and `remove order` alone; a save of an older version is exactly `document_posted`.
 - **Should 3, done.** `close.test.ts` cancels an order that is invoiced and not received, without `status` (hidden) and with it (`has_invoices`).
 - **Notes 1, 4 and 5, done**: the comments of `placeOrder` and `postReceipt` in `hooks.ts`, the T17OS17 row of `UI_DEFERRED.md`, and time and errors that are no refusal in TPO-4.
@@ -59,20 +65,20 @@ Two answers rest on the state of the order, which is `status` and `closed_at`, f
 | `receipts.fromOrder`, command id malformed or used for something else | `invalid_format`, `key_reused` at `commandId` | the same |
 | `receipts.post`, other lines than shown | hidden (was `stale_version`) | hidden |
 | `receipts.post`, wrong version, the state of the receipt seen | `stale_version` | `stale_version` |
-| `place`, `close`, `cancel`, `post`, `reverse`, anything against it, the rule of `post` names the hidden state | hidden | hidden |
+| `place`, `close`, `cancel`, `post`, `reverse`, anything against it, a state hidden and the rule of `post` names a hidden field | hidden | hidden |
 
 ### Still told
 
 - A command that is carried out, and the same command sent again, which is answered.
-- `NOT_FOUND`, where the rule for reading itself names the state. The record is then not there for them at all.
+- `NOT_FOUND`, where the rule for reading itself names the state, and `unknown_order` for the order of a receipt. The record is then not there for them at all.
 - The other fields a role shows (`number`, `posted_at`, the counters).
 - `records.update` and `records.remove` with a wrong version: the record store, T15IS17a of track T15I, until it is merged.
 - How long a refusal takes, and errors that are no refusal. Named in TPO-4, not closed.
 
 ### Tests of piece 1
 
-- `packages/permissions/test/matrix/part-17.test.ts`: "a wrong version tells who may not see the state a draft from the rest ..." is turned round. Seven refusals and ten of the command id, each asked of three states: one answer, for four roles (no state; no state and `post` on drafts alone, or on posted documents alone; no state and no `post`), the same of who sees the state as the control, and the older part on totals, lines, goods and supplier as a case of its own. Several cases in place of one, those that ask everything with a limit of 30 s; the documents are made once in a hook. The case on the state of an order wants `hidden_field` for wrong lines and has a role that sees the receipt's state.
-- `part-17-oracle.ts`: a wrong total, wrong lines and a right missing on this record are hidden where the state is. `part-17-support.ts`: one more caller, "no state, post on some documents" (7 more cells of case 1), and six roles of case 4.
+- `packages/permissions/test/matrix/part-17.test.ts`: "a wrong version tells who may not see the state a draft from the rest ..." is turned round. Seven refusals and ten of the command id, each asked of three states: one answer, for four roles (no state; no state and `post` on drafts alone, or on posted documents alone; no state and no `post`), the same of who sees the state as the control, and the older part on totals, lines, goods and supplier as a case of its own. Several cases in place of one, none with a limit of its own; the documents are made once in a hook. The case on the state of an order wants `hidden_field` for wrong lines and has a role that sees the receipt's state.
+- `part-17-oracle.ts`: a wrong total, wrong lines and a right missing on this record are hidden where the state is. `part-17-support.ts`: one more caller, "no state, post on some documents" (7 more cells of case 1), and seven roles of case 4. `actions-oracle.ts`: the model knows the operator `empty`.
 - `packages/server/test/purchasing/place.test.ts`, `close.test.ts`, `receipts.test.ts`: the same through the functions, in every state, with who sees the state beside it.
 
 ## Piece 2: the store's order of "wrong version" and `document_posted`
@@ -93,11 +99,12 @@ Read and left as they are:
 - `tsc --noEmit` of `packages/server`, `packages/permissions`, `packages/api-contract`: exit 0. These leave tests out, so the five touched test files, with the oracle and support files they import, were also checked with a configuration of their own: no error in them. It shows four errors in three files this step did not touch (`packages/records/test/documents/support.ts` 467, `packages/server/test/procedures/support.ts` 9 and 101, `packages/server/test/purchasing/support.ts` 550).
 - biome on the touched folders and files: no error; one warning in `packages/blocks/src/hooks.ts` (the unused import `Values`), which was there before.
 - After the repair: `tsc` of the four packages (`packages/blocks` too) and of the touched test files, biome, `frozen`, `neutral-words`, `markers`, `literal-text`, `imports`, `no-crm-code`, `contract` ran again, with the same results. The others of the next line ran before it only.
+- After the second repair: `tsc` of `packages/server`, `packages/permissions`, `packages/api-contract` and of the touched test files (no error in the new lines; `context.test.ts` shows eleven old ones on `RecordRow | null` under that configuration), biome (clean), and the same checks: exit 0.
 - `frozen` ("54 frozen files match the manifest"), `neutral-words`, `markers`, `literal-text`, `imports`, `no-crm-code`, `contract`, `settings-docs`, `owner-docs`, `egress-only`, `no-eval` of `tools/checks`: exit 0.
 
 ## To run later
 
-1. `pnpm test packages/server/test/purchasing/place.test.ts packages/server/test/purchasing/close.test.ts packages/server/test/purchasing/receipts.test.ts packages/server/test/purchasing/receipt-refusals.test.ts packages/server/test/purchasing/hardening.test.ts packages/server/test/purchasing/hardening-faults.test.ts packages/server/test/purchasing/flow.test.ts packages/server/test/purchasing/consistency.test.ts`
+1. `pnpm test packages/server/test/purchasing/context.test.ts packages/server/test/purchasing/place.test.ts packages/server/test/purchasing/close.test.ts packages/server/test/purchasing/receipts.test.ts packages/server/test/purchasing/receipt-refusals.test.ts packages/server/test/purchasing/hardening.test.ts packages/server/test/purchasing/hardening-faults.test.ts packages/server/test/purchasing/flow.test.ts packages/server/test/purchasing/consistency.test.ts`
 2. `pnpm test packages/server/test/purchasing/concurrency.test.ts`, alone
 3. `pnpm test packages/permissions/test/matrix/part-17-procedures.test.ts packages/permissions/test/matrix/part-17.test.ts`
 4. `pnpm test packages/records/test/documents/operational-lines.test.ts`
@@ -105,7 +112,8 @@ Read and left as they are:
 6. `pnpm test:contract packages/permissions/test/contract`
 7. `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm verify`
 8. After track T15I's T15IS17a is merged: 2, 3 and 4 again.
-9. `node tools/checks/frozen.mjs --reviewed`; the reviewer found it red for the review files of T17OS07a, T17OS08 and T17OS10, which are not under `autobuild/reports`.
+9. `node tools/test/under-load.mjs --runs 20 --file packages/permissions/test/matrix/part-17.test.ts --name '<case>'` for the split cases of case 4 (every run under 5 s).
+10. `node tools/checks/frozen.mjs --reviewed`; the reviewer found it red for the review files of T17OS07a, T17OS08 and T17OS10, which are not under `autobuild/reports`.
 
 ## For track T15I
 
@@ -118,7 +126,7 @@ Read and left as they are:
 
 - Everything about behaviour, until the list above has run. Also how long the matrix takes with the new cases.
 - `concurrency.test.ts` after T15IS17a: a removal of a line of a placed order may then get `CONFLICT` and be sent again while receipts move that line. The test allows ten repeats; by reading that is enough, but it was not measured.
-- The review has not seen the repair. `rightTells` is new and decides what is told, so it wants a look of its own.
+- The review has not seen the second repair: `rightTells` as it is now, and the new words of 6.2.
 
 `Deviations:` `has_receipts` and `has_invoices` of `orders.cancel` are hidden too. T17OS17 had ruled that they may be told, because the counters say as much; the order for this step allows no answer that tells the state. The removal of that exception is in the contract and in `docs/DECISIONS.md`.
 
