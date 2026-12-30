@@ -730,3 +730,9 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
 | TIMPVM | TIMPVMS03 (review) | independent review of the connector `microsoft_contacts`: the sign-in to Microsoft (addresses, scopes, refresh and rotation), only GET, only the fixed host, links cut to their token (runs on Opus at high) | 3e3fb9aa2, 9cfa0ae61 |
+
+## Track TAB3: applying, watching and returning
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TAB3 | TAB3S14a (review) | independent review of applying, watching and returning (guards of part 43, first part of two; done on Opus at high) | git log --oneline --grep '^TAB3S' |

@@ -189,6 +189,19 @@ describe('the judge', () => {
     expect(judge(listOf(PLAN, { discount_most: 20 }))).toBeNull();
   });
 
+  it('2: a watch ends with its winner in use only when that was checked against the list as it is now', () => {
+    const code = 'watched';
+    const finished = event('finished', { rev: 4, code, version: 'b' }, { origin: 'watch' });
+    const over = { state: 'ended', outcome: 'applied', outcome_code: code, rev: 4 };
+    const tick = side(act({ do: 'tick', way: 'usual' }));
+    const judge = (kind: Row) => {
+      const after = watching({ kind, events: [...BEGUN, APPLIED, finished] }, over);
+      return ruleOf(judgeOf(watching({ kind }))(T0 + 14 * DAY, [tick], after));
+    };
+    expect(judge(KIND)).toBeNull();
+    expect(judge({ ...KIND, rev: 2, limits_rev: 2 })).toBe(2);
+  });
+
   it('3: a unit keeps its version, but two that become one at the same moment may differ', () => {
     const before = rows({ units: [unit('a')] });
     const other = judgeOf(before)(T0, [side(ask({}, 'b'))], before);

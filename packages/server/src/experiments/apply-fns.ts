@@ -9,7 +9,7 @@ import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '../middleware/report.ts';
 import { unstorableText } from '../storable-text.ts';
 import type { By } from './by.ts';
-import { ExperimentError, hasMovedOn } from './errors.ts';
+import { ExperimentError, hasMovedOn, isDecidedAnew } from './errors.ts';
 import { type GateRun, isInUse, useRefusal } from './gates.ts';
 import { inSoftwareTest, type TestKind } from './kinds.ts';
 import { mustBeAbout } from './locks.ts';
@@ -288,8 +288,8 @@ export type NewApply = Omit<ApplyRecord, 'isUndone'> & {
 
 /**
  * What a kind answers while it changes what is in use. A code with which the engine says that somebody else was
- * first is no answer of a kind, but for `mayBe`: the watch would pass the failure by in silence, in every tick, and
- * leave the winner in use.
+ * first, or that figures or mode changed, is no answer of a kind, but for `mayBe`: the watch would pass the failure
+ * by in silence, in every tick, for the second sort even confirm the test, and leave the winner in use.
  */
 async function kindDoes<T>(
   what: keyof ApplyFns<never>,
@@ -299,7 +299,7 @@ async function kindDoes<T>(
   try {
     return await ask();
   } catch (error) {
-    if (!hasMovedOn(error)) throw error;
+    if (!hasMovedOn(error) && !isDecidedAnew(error)) throw error;
     const { code } = error as ExperimentError;
     if (code === mayBe) throw error;
     throw new Error(`the ${what} of a kind failed with "${code}"`, { cause: error });

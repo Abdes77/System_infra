@@ -753,9 +753,13 @@ export class GuardJudge {
       : broken(7, 'a winner was declined that did not wait for 30 days');
   }
 
-  _finished({ own, test, now, view }) {
+  _finished(at) {
+    const { own, test, now, view } = at;
     if (own) return null;
     if (test.returnWanted !== null) return broken(2, 'a winner that has to go back stays in use');
+    if (!this.#lists(at).some(({ limitsRev }) => limitsRev === test.limitsRev)) {
+      return broken(2, 'a winner stays in use for good that was not checked against its list');
+    }
     // The time it was switched off does not count, as far as the notes of the watch say.
     let off = 0;
     let from = null;

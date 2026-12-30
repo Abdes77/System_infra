@@ -16,7 +16,7 @@ import {
 } from '@erp/experiment-rules';
 import type { VersionKey } from '@erp/experiments';
 import type { By } from './by.ts';
-import { ExperimentError, hasMovedOn } from './errors.ts';
+import { ExperimentError, hasMovedOn, isDecidedAnew } from './errors.ts';
 import type { TestKind } from './kinds.ts';
 import { type MoveEvent, watchNote } from './moves.ts';
 import type { Policy } from './policy.ts';
@@ -254,8 +254,6 @@ export interface Looked {
   isLost: boolean;
 }
 
-/** An apply is refused so when the figures or the mode changed since the watch read them. */
-const DECIDED_ANEW: readonly string[] = ['no_winner', 'leads_differ', 'staff_first'];
 /** The reason of an apply that the watch makes for the AI. */
 export const BY_FIGURES = 'winner_by_figures';
 /** How a test ends whose winner cannot come into use, because somebody changed what is in use. */
@@ -297,9 +295,7 @@ export async function lookAtTest(
     return { did: await carryOut(home, next, kind, test, watched, now), isLost: false };
   } catch (error) {
     if (hasMovedOn(error)) return { did: 'stay', isLost: true };
-    if (error instanceof ExperimentError && DECIDED_ANEW.includes(error.code)) {
-      return { did: 'stay', isLost: false };
-    }
+    if (isDecidedAnew(error)) return { did: 'stay', isLost: false };
     throw error;
   }
 }

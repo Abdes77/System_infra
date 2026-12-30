@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "f64fb6f7f480b3cd48a48cd81cce132e584e3be5",
-    "issued": false,
-    "issued_at": "2026-12-30T03:18:36Z",
+    "issued": true,
+    "issued_at": "2026-12-30T09:44:12Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "287071e01508fc26796d26b8ddc2280360d30917"
   },
   "steps": {
     "TAB3S02a": {
@@ -258,5 +259,5 @@
   "runner_started_at": "2026-12-23T07:50:22Z",
   "taken_over_at": "2026-12-29T17:02:02Z",
   "push_failures": 0,
-  "reason": "the model of the required review of TAB3S14a"
+  "reason": "TAB3S14a's review: fable off, then S14b"
 }

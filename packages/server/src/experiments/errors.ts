@@ -35,3 +35,10 @@ const MOVED_ON: readonly string[] = ['changed_since', 'wrong_state', 'not_found'
 /** Whether a move of a tick lost to somebody else, who moved the test first. */
 export const hasMovedOn = (error: unknown): boolean =>
   error instanceof ExperimentError && MOVED_ON.includes(error.code);
+
+/** An apply is refused so when the figures or the mode changed since the watch read them. */
+const DECIDED_ANEW: readonly string[] = ['no_winner', 'leads_differ', 'staff_first'];
+
+/** Whether an apply of the watch was refused by figures or a mode that changed since: the next look decides anew. */
+export const isDecidedAnew = (error: unknown): boolean =>
+  error instanceof ExperimentError && DECIDED_ANEW.includes(error.code);

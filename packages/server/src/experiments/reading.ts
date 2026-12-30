@@ -266,19 +266,19 @@ const rulesOf = ({ measure, better, baseline, tolerance, uncutBaseline }: Goal):
 
 /**
  * F10: the stages whose units count. While a winner is watched those that began since it came into use, its own first.
- * That one never begins before the stage it follows (`applyMove`). So when the first of them is later than the winner,
- * the clock that wrote the stage before ran ahead: the winner's own stage began at the same moment as that one, and the
- * figures that made it win stand in that one and must not speak for it once more.
+ * That one begins with `watch_from`, or together with the stage it follows when the clock that wrote that one ran ahead
+ * (`applyMove`). A drop between the two begins at that same moment too, so the winner's own is the last of them: the
+ * figures that made it win stand in the stages before and must not speak for it once more.
  */
 function stagesThatCount(test: TestRow): readonly Stage[] {
   if (!isWatched(test) || test.watchFrom === null) return test.stages;
   const since = Date.parse(test.watchFrom);
   const begins = test.stages.map(({ from }) => Date.parse(from));
-  const first = begins.findIndex((at) => at >= since);
-  if (first < 0) return [];
-  if (begins[first] === since) return test.stages.slice(first);
-  const own = begins.findIndex((at, i) => i > first && at === begins[i - 1]);
-  return test.stages.slice(own < 0 ? first : own);
+  const own = begins.indexOf(since);
+  if (own >= 0) return test.stages.slice(own);
+  const later = begins.findLastIndex((at, i) => at > since && at === begins[i - 1]);
+  const first = later >= 0 ? later : begins.findIndex((at) => at > since);
+  return first < 0 ? [] : test.stages.slice(first);
 }
 
 /**

@@ -488,6 +488,11 @@ describe('watching', () => {
     // Its own began with it: a second one at the same moment is new shares.
     expect(mine([0, 8, 8], iso(8))).toEqual([c, c]);
     expect(mine([0, 8, 9, 9], iso(8))).toEqual([c, c, c]);
+    // A drop between the two begins at that same moment, and is not the winner's.
+    expect(mine([9, 9, 9], iso(8))).toEqual([c]);
+    expect(mine([9, 9, 9, 10], iso(8))).toEqual([c, c]);
+    // New shares by a clock that is right came after the one that ran ahead.
+    expect(mine([0, 10, 7, 8], iso(8))).toEqual([c]);
   });
 
   it('watching filters all four places', () => {

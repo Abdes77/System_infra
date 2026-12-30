@@ -77,6 +77,8 @@ afterAll(async () => {
   );
 });
 
+/** What the engine refuses an apply of the watch with when figures or mode changed since its look. */
+const ANEW = ['no_winner', 'leads_differ', 'staff_first'];
 /** The lines the platform's tick wrote about failures. */
 const said = () => vi.mocked(console.error).mock.calls.map(([line]) => String(line));
 /** The home of a case: a tenant's job looks at every open test, so each case has a tenant of its own. */
@@ -542,7 +544,7 @@ it.each(NAMES)(
     const one = await home.run(kind);
     await one.figures(B_WINS);
     const { watchedUntil } = await one.row();
-    for (const code of ['not_found', 'wrong_state']) {
+    for (const code of ['not_found', 'wrong_state', ...ANEW]) {
       kind.over.apply = () => Promise.reject(new ExperimentError(code));
       expect(await home.tick(), code).not.toEqual([]);
       expect(await one.row()).toMatchObject({ state: 'running', watchedUntil });
@@ -551,7 +553,7 @@ it.each(NAMES)(
     await home.tick();
     await setWatchFrom(home, one, later(-15 * DAY).toISOString());
     const watching = await one.row();
-    for (const code of ['not_found', 'changed_since', 'wrong_state']) {
+    for (const code of ['not_found', 'changed_since', 'wrong_state', ...ANEW]) {
       kind.over.finish = () => Promise.reject(new ExperimentError(code));
       expect(await home.tick(), code).not.toEqual([]);
       expect(await one.row()).toEqual(watching);
@@ -559,6 +561,26 @@ it.each(NAMES)(
     kind.over = {};
     await home.tick();
     expect(await one.row()).toMatchObject({ state: 'ended', outcome: 'applied' });
+  },
+);
+
+it.each(NAMES)(
+  'TAB3 attack 45: a winner that turned worse and whose undo throws what reads like figures that changed is heard and not confirmed, %s',
+  async (name) => {
+    const home = await homeOf(name);
+    const kind = await home.kind();
+    const one = await won(home, kind);
+    await one.figures([...B_WINS, ...B_WORSE_SINCE]);
+    const { watchedUntil } = await one.row();
+    for (const code of ANEW) {
+      kind.over.undo = () => Promise.reject(new ExperimentError(code));
+      expect(await home.tick(), code).not.toEqual([]);
+      expect(await one.row(), code).toMatchObject({ state: 'watching', watchedUntil });
+    }
+    kind.over = {};
+    await home.tick();
+    expect(await one.row()).toMatchObject({ outcome: 'returned', outcomeCode: 'worse:0' });
+    await agree(one);
   },
 );
 
@@ -601,6 +623,31 @@ it.each(NAMES)(
       stages: [{ no: 1, from: later(HOUR).toISOString(), shares }],
     });
     await one.figures([...B_WINS, ...B_WORSE_SINCE]);
+    await home.tick(later(2 * HOUR));
+    expect(await one.row()).toMatchObject({
+      state: 'ended',
+      outcome: 'returned',
+      outcomeCode: 'worse:0',
+    });
+    await agree(one);
+  },
+);
+
+it.each(NAMES)(
+  'TAB3 attack 46: nor does a drop between that stage and the winner, which begins at the same moment, %s',
+  async (name) => {
+    const home = await homeOf(name);
+    const kind = await home.kind();
+    const from = later(HOUR).toISOString();
+    const one = await won(home, kind, {
+      stages: [
+        { no: 1, from, shares: { a: 4000, b: 3000, c: 3000 } },
+        { no: 2, from, shares: { a: 7000, b: 3000, c: 0 } },
+      ],
+    });
+    // The figures that made `b` win came in the second stage, what it did since it is in use in the third.
+    const since = B_WORSE_SINCE.map((row) => ({ ...row, stage: 3 }));
+    await one.figures([...B_WINS.map((row) => ({ ...row, stage: 2 })), ...since]);
     await home.tick(later(2 * HOUR));
     expect(await one.row()).toMatchObject({
       state: 'ended',
