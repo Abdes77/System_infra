@@ -7,6 +7,7 @@ const folders = [
   'apps/admin',
   'apps/portal',
   'apps/worker',
+  'apps/workspace',
   'packages/ads',
   'packages/ads-signals',
   'packages/ads-text',
@@ -281,7 +282,8 @@ const allowed = {
     T('knowledge'),
     T('automations'),
   ],
-  'packages/blocks-staff': [T('blocks')],
+  // Shared parts of the staff pages (TUI19); of config its types only.
+  'packages/blocks-staff': [T('blocks'), T('ui'), T('i18n'), T('config')],
   // Browser-safe settings declarations (design part 37, M6): money, and only the canonical JSON
   // of workflow.
   'packages/settings-registry': [T('money'), T('workflow', { subs: ['canonical'] })],
@@ -295,6 +297,18 @@ const allowed = {
   'packages/workflow': [],
   // The client worker runs the product's jobs: it reaches the queue, the jobs and the server.
   'apps/worker': [T('db'), T('jobs'), T('server')],
+  // The staff workspace (TUI19): the client app and the workspace entry of the staff blocks, put
+  // together. Which files of the client, and that only its server entry reaches the server and the
+  // database package, say the rules `workspace-...` below.
+  'apps/workspace': [
+    T('blocks'),
+    T('blocks-staff', { subs: ['workspace'] }),
+    T('ui'),
+    T('i18n'),
+    T('server'),
+    T('db'),
+    ['apps/client', any],
+  ],
   'apps/client': [], // filled below
   'apps/admin': [], // filled below
   'apps/portal': [], // filled below
@@ -305,9 +319,13 @@ const staff = [
   'packages/server-admin',
   'apps/admin',
 ];
-// No app imports the worker entry, nor a server-only package (browser code).
+// No app imports the worker entry, nor a server-only package (browser code), nor the staff
+// workspace app: it only puts the client app and the staff workspace's blocks together (TUI19).
+// The console may import every folder that is not here, the client none of `staff` either: a new
+// folder is open to both until it is named.
 const serverOnly = [
   'apps/worker',
+  'apps/workspace',
   'packages/egress',
   'packages/einvoice',
   'packages/script-sandbox',
@@ -628,6 +646,60 @@ forbidden.push({
   severity: 'error',
   from: { path: '^apps/portal/' },
   to: { path: `^(${[...staff, 'packages/builder'].map(inFolder).join('|')})` },
+});
+
+// The staff workspace takes the client app by its entry `@erp/client/app` alone. Two files take what
+// no entry of the client exports, by its path: the Vite configuration the client's, for its catalogs
+// and constants, and the server entry the two routes of the client's.
+const clientFolder = `^${inFolder('apps/client')}`;
+for (const [part, from, allowedFile] of [
+  [
+    'app',
+    { path: '^apps/workspace/', pathNot: '^apps/workspace/(server/|vite\\.config\\.ts$)' },
+    `^${subpaths('apps/client', ['app'])}`,
+  ],
+  ['build', { path: '^apps/workspace/vite\\.config\\.ts$' }, '^apps/client/vite\\.config\\.ts$'],
+  ['server', { path: '^apps/workspace/server/' }, '^apps/client/server/index\\.ts$'],
+]) {
+  forbidden.push({
+    name: `workspace-client-${part}`,
+    comment:
+      'apps/workspace reaches apps/client by @erp/client/app; its vite.config.ts by the client one, its server/ by server/index.ts',
+    severity: 'error',
+    from,
+    to: { path: clientFolder, pathNot: allowedFile },
+  });
+}
+forbidden.push({
+  name: 'workspace-server-only-in-entry',
+  comment: 'apps/workspace imports @erp/server and @erp/db only from its server/ folder',
+  severity: 'error',
+  from: { path: '^apps/workspace/', pathNot: '^apps/workspace/server/' },
+  to: { path: `^(${['packages/server', 'packages/db'].map(inFolder).join('|')})` },
+});
+
+// The three files of `apps/workspace/src` (`check:markers` holds them) import no code that stands
+// beside them: the app would grow code of its own there, unseen.
+forbidden.push({
+  name: 'workspace-src-own-folder',
+  comment: 'apps/workspace/src imports nothing of apps/workspace outside its own folder',
+  severity: 'error',
+  from: { path: '^apps/workspace/src/' },
+  to: { path: `^${inFolder('apps/workspace')}`, pathNot: '^apps/workspace/src/' },
+});
+
+// The staff workspace's blocks import nothing else of `packages/blocks-staff`: the rest is the
+// console's, and would reach the workspace app through `@erp/blocks-staff/workspace` unseen.
+forbidden.push({
+  name: 'workspace-blocks-own-folder',
+  comment:
+    'packages/blocks-staff/src/workspace imports nothing of blocks-staff outside its own folder',
+  severity: 'error',
+  from: { path: '^packages/blocks-staff/src/workspace/' },
+  to: {
+    path: `^${inFolder('packages/blocks-staff')}`,
+    pathNot: '^packages/blocks-staff/src/workspace/',
+  },
 });
 
 // Which version a unit gets is asked through the guard (design part 43, 7.3): only `arm.ts` draws
