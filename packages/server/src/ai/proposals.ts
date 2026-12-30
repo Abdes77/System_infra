@@ -5,28 +5,21 @@
 // proposal in short writes here, each one `commitChange`. `beginProposal` marks it as begun before
 // the action runs and `finishProposal` marks it after; the action itself is between the two, in a
 // transaction of its own. After a crash in between, the row is begun (`isBegun`) and the history of
-// the record says whether the action was carried out (`carriedOut`): the record's version with the
-// proposal's command id, which outlives the 14 days of the command log. Of a workflow start it is
-// the run the command id started for this person. Audit details and events hold ids, never values.
+// the record says whether the action was carried out (`./evidence.ts`). Audit details and events hold
+// ids, never values.
 //
 // Two ways to begin, one meaning (TAS1S06a): a proposal of the chat stays `proposed` and gets its
 // `decided_at`; one of a turn of the assistant becomes `running`, and older rows of a turn may have
-// the first form. Only `isBegun` tells them apart from an open one. Locks are taken in the order
+// the first form. Only `isBegun` tells them apart from an open one. A begun one of which nothing was
+// saved can be opened again (`reopenProposal`); one of the kind `action` of which nobody can say it is
+// `unknown` (TAS1S06b). Locks are taken in the order
 // conversation, turn, proposals by id (`../assistant/turns/store.ts`).
-import {
-  commitChange,
-  type SqlRunner,
-  type TenantDb,
-  type TenantReadTx,
-  type TenantWriteTx,
-  type ValidationIssue,
-} from '@erp/db';
-import { type RecordRow, type ValuesPatch, versionOfCommand } from '@erp/records';
+import { commitChange, type TenantDb, type TenantWriteTx, type ValidationIssue } from '@erp/db';
+import type { RecordRow, ValuesPatch } from '@erp/records';
 import { type Lease, lockTurn, readTurn } from '../assistant/turns/store.ts';
 import type { QuotaRefusal } from '../limits/quota.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { storableJson } from '../storable-text.ts';
-import { triggerKeyOf } from '../workflows/runs.ts';
 import type { ProposalAction, ProposalDraft, ProposalResult } from './actions.ts';
 import {
   actorOf,
@@ -36,6 +29,7 @@ import {
   type OwnWriter,
   readerOf,
 } from './conversations.ts';
+import { evidenceOf, idIn, type TenantRunner } from './evidence.ts';
 import { checkGrounds, type Grounds } from './grounds.ts';
 import type { AnswerPart } from './parts.ts';
 
@@ -72,6 +66,8 @@ export interface ProposalRow {
   result: ProposalResult | { code: string } | null;
   /** Confirm was pressed, or the proposal is decided. */
   decided: boolean;
+  /** The seconds since then, by the database's clock; null when it is open. */
+  begunFor: number | null;
   /** What confirmed one of a turn: a press, the user's words or the switch. */
   decidedBy: 'user' | 'words' | 'switch' | null;
   createdAt: string;
@@ -92,6 +88,11 @@ export interface ConfirmedBy {
    * one (a repeat). Nothing is started then: a row that is not begun after all is refused.
    */
   begun?: 'now' | 'before';
+  /**
+   * Of a press: the fingerprint of the card the user saw (`cardHashOf`). A proposal of a turn is not
+   * begun by a press without it, or with another one than its card has now.
+   */
+  cardHash?: string | undefined;
   /** Runs in the transaction that begins the proposal, only when this call begins it. */
   also?(tx: TenantWriteTx): Promise<void>;
 }
@@ -195,6 +196,7 @@ interface RawProposal extends Record<string, unknown> {
   state: ProposalRow['state'];
   result: unknown;
   decided: boolean;
+  begun_for: string | number | null;
   decided_by: ProposalRow['decidedBy'];
   created_at: string;
   expires_at: string;
@@ -207,6 +209,7 @@ const COLUMNS = `
   id, conversation_id, message_seq, turn_id, user_id, kind, type_id, record_id,
   expected_version, "values", workflow_id, workflow_record_id, procedure, input, command_id,
   to_jsonb(depends_on) as depends_on, state, result, decided_at is not null as decided,
+  extract(epoch from now() - decided_at)::float8 as begun_for,
   decided_by, ${stamp('created_at')}, ${stamp('expires_at')}, expires_at <= now() as past_expiry`;
 const SELECT_PROPOSALS = `select ${COLUMNS} from tenant.ai_proposals`;
 
@@ -230,6 +233,7 @@ const rowOf = (r: RawProposal): ProposalRow => ({
   state: r.state,
   result: json<ProposalRow['result']>(r.result),
   decided: r.decided,
+  begunFor: r.begun_for === null ? null : Number(r.begun_for),
   decidedBy: r.decided_by,
   createdAt: r.created_at,
   expiresAt: r.expires_at,
@@ -318,7 +322,13 @@ export type ProposalRefusalCode =
   | 'conflict'
   | 'invalid'
   | 'limit_runs'
-  | 'command_used';
+  | 'command_used'
+  /** The card is another one than the user saw, or the press does not say which one that was. */
+  | 'card_changed'
+  /** Another call is saving it, or began to: nothing was run. */
+  | 'running'
+  /** Staff has stopped the assistant, or its saves, for everyone. */
+  | 'assistant_off';
 
 /** `quota`: the quota; `conflict`: the record as the person may see it; `invalid`: the issues. */
 export type ProposalRefusalData =
@@ -404,64 +414,12 @@ export async function scopeOf(
 /**
  * Whether the proposal was begun and the outcome may not be marked yet, in either form (see the
  * head of this file). A `failed` one counts: a call may have marked it while another, which then
- * died, wrote the record.
+ * died, wrote the record. So does an `unknown` one: what it left may be found later.
  */
 export const isBegun = (row: ProposalRow): boolean =>
-  row.state === 'running' || (row.decided && (row.state === 'proposed' || row.state === 'failed'));
-
-type TenantRunner = SqlRunner & Pick<TenantReadTx, 'tenantId'>;
-
-/** The runs that the command ids of `rows` started for their persons, by proposal id. */
-async function runsStarted(
-  runner: TenantRunner,
-  rows: readonly ProposalRow[],
-): Promise<Map<string, string>> {
-  const starts = rows.flatMap(({ id, kind, workflowId, commandId, userId }) =>
-    kind !== 'workflow' || workflowId === null
-      ? []
-      : [{ id, workflowId, triggerKey: triggerKeyOf({ kind: 'button', commandId }), userId }],
-  );
-  if (starts.length === 0) return new Map();
-  const runs = await runner.query<{ id: string; run_id: string }>(
-    `select s.id::text as id, r.id::text as run_id
-       from jsonb_to_recordset($2::jsonb)
-              as s(id uuid, "workflowId" uuid, "triggerKey" text, "userId" uuid)
-       join tenant.workflow_runs r
-         on r.tenant_id = $1::uuid and r.workflow_id = s."workflowId"
-        and r.trigger_key = s."triggerKey" and r.started_by = s."userId"`,
-    [runner.tenantId, JSON.stringify(starts)],
-  );
-  return new Map(runs.map((r) => [r.id, r.run_id]));
-}
-
-/** What the actions of `rows` gave, by proposal id; one that was not carried out is not in it. */
-export async function allCarriedOut(
-  runner: TenantRunner,
-  rows: readonly ProposalRow[],
-): Promise<Map<string, ProposalResult>> {
-  const writes = rows.flatMap(({ commandId, typeId, recordId, userId }) =>
-    typeId === null || recordId === null ? [] : [{ commandId, typeId, recordId, userId }],
-  );
-  const versions = await versionOfCommand(runner, writes);
-  const done = new Map<string, ProposalResult>();
-  for (const { id, commandId, recordId } of rows) {
-    const version = versions.get(commandId);
-    if (version !== undefined && recordId !== null) done.set(id, { recordId, version });
-  }
-  for (const [id, runId] of await runsStarted(runner, rows)) done.set(id, { runId });
-  return done;
-}
-
-/**
- * What the proposal's action gave: the version of the record its command wrote, or the run it
- * started; null when none.
- */
-export async function carriedOut(
-  runner: TenantRunner,
-  row: ProposalRow,
-): Promise<ProposalResult | null> {
-  return (await allCarriedOut(runner, [row])).get(row.id) ?? null;
-}
+  row.state === 'running' ||
+  row.state === 'unknown' ||
+  (row.decided && (row.state === 'proposed' || row.state === 'failed'));
 
 /** What a confirmed row gave; null for any other. */
 export const resultOf = (row: ProposalRow): ProposalResult | null =>
@@ -484,6 +442,8 @@ const TOPICS = {
   'ai.action_confirm': 'ai.action_confirmed',
   'ai.action_fail': 'ai.action_failed',
   'ai.action_dismiss': 'ai.action_dismissed',
+  'ai.action_unknown': 'ai.action_unknown',
+  'ai.action_reopen': 'ai.action_reopened',
 } as const;
 
 /** Thrown inside `decide`'s write when there is nothing to write; never leaves it. */
@@ -527,6 +487,8 @@ async function decide(
         proposalId: id,
         commandId: row.commandId,
         kind: row.kind,
+        // A path of the contract: the audit log leaves out what is about a person's own things by it.
+        ...(row.procedure === null ? {} : { procedure: row.procedure }),
         ...detail,
       }),
       events: ({ row }) => [
@@ -602,18 +564,17 @@ const lockProposal = async (tx: TenantWriteTx, row: ProposalRow): Promise<Propos
 /**
  * Locks the conversation of the proposal, if it has one, the turn of `lease`, if one is given, and
  * then the proposal with those to confirm before it (`removeConversation` and its cascade take the
- * same order). Answers the proposal as it is now, and whether all before it are confirmed.
- *
- * Refuses `not_found` when it is gone and `conversation_closed` when the conversation was closed, or
- * when its digest or the one of the turn is not the caller's; `TurnLostError` when the call does not
- * hold the turn any more.
+ * same order). Answers them as they are now, by id, and whether the person may still begin it: the
+ * conversation is not closed, and its digest and the one of the turn are the caller's. Refuses
+ * `not_found` when the conversation is gone; `TurnLostError` when the call does not hold the turn any
+ * more.
  */
-async function lockOpen(
+async function lockWithProposal(
   tx: TenantWriteTx,
   ctx: TenantContext,
   row: ProposalRow,
   lease?: Lease,
-): Promise<{ now: ProposalRow; ready: boolean }> {
+): Promise<{ locked: Map<string, ProposalRow>; open: boolean }> {
   const digest = digestOf(ctx);
   let open = true;
   if (row.conversationId !== null) {
@@ -630,7 +591,21 @@ async function lockOpen(
   // By the caller's own user id: a lease of a colleague's turn finds none.
   const turn = lease && (await lockTurn(tx, { ...lease, userId: ctx.user.id }));
   if (turn && turn.accessDigest !== digest) open = false;
-  const locked = await lockProposals(tx, row.userId, [...row.dependsOn, row.id]);
+  return { locked: await lockProposals(tx, row.userId, [...row.dependsOn, row.id]), open };
+}
+
+/**
+ * `lockWithProposal` for a proposal that is to be begun or turned down: the proposal as it is now, and
+ * whether all before it are confirmed. Refuses `not_found` when it is gone and `conversation_closed`
+ * when it is not open to the person any more.
+ */
+async function lockOpen(
+  tx: TenantWriteTx,
+  ctx: TenantContext,
+  row: ProposalRow,
+  lease?: Lease,
+): Promise<{ now: ProposalRow; ready: boolean }> {
+  const { locked, open } = await lockWithProposal(tx, ctx, row, lease);
   const now = locked.get(row.id);
   if (!now) throw new ProposalRefusal('not_found');
   if (!open) throw new ProposalRefusal('conversation_closed');
@@ -642,15 +617,17 @@ async function lockOpen(
  * for one of a turn, `decided_at` alone for one of the chat. Nothing is written when another call
  * began it or finished it, and the lease of the caller is not asked then: what was begun before a
  * cancel is finished. Answers the row as it is now: a `confirmed` one has its result and is not to
- * be performed again.
+ * be performed again. `started`: this very call changed the row from open to begun, which one call
+ * alone can say.
  */
 export async function beginProposal(
   ctx: TenantContext,
   row: ProposalRow,
   by: ConfirmedBy = { decidedBy: 'user' },
-): Promise<ProposalRow> {
+): Promise<{ row: ProposalRow; started: boolean }> {
   const begun = by.begun !== undefined || isBegun(row);
   let found = row;
+  let started = false;
   await decide(ctx, row.id, 'ai.action_start', async (tx) => {
     const { now, ready } = await lockOpen(tx, ctx, row, begun ? undefined : by.lease);
     found = now;
@@ -667,18 +644,47 @@ export async function beginProposal(
     const to = ofTurn
       ? { state: 'running' as const, decidedBy: by.decidedBy }
       : { state: 'proposed' as const };
-    const started = await setState(tx, row, to, IS_OPEN);
-    if (!started) throw new ProposalRefusal('not_open');
+    const set = await setState(tx, row, to, IS_OPEN);
+    if (!set) throw new ProposalRefusal('not_open');
     await by.also?.(tx);
-    found = started;
-    return { row: started, ...(ofTurn ? { detail: { decidedBy: by.decidedBy } } : {}) };
+    found = set;
+    started = true;
+    return { row: set, ...(ofTurn ? { detail: { decidedBy: by.decidedBy } } : {}) };
   });
-  return found;
+  return { row: found, started };
+}
+
+/**
+ * Opens a begun proposal of a turn again, when nothing of it was run or saved: nobody decided it, so it
+ * can be confirmed or dismissed as before. Only one that is `running` and has left no evidence, both
+ * looked at under the locks; with `lease` only while the caller holds that turn (`TurnLostError`).
+ * Answers what the action gave when it was carried out after all, which is marked then; else null.
+ */
+export async function reopenProposal(
+  ctx: TenantContext,
+  row: ProposalRow,
+  lease?: Lease,
+): Promise<ProposalResult | null> {
+  let done: ProposalResult | null = null;
+  await decide(ctx, row.id, 'ai.action_reopen', async (tx) => {
+    const now = (await lockWithProposal(tx, ctx, row, lease)).locked.get(row.id);
+    done = (now && resultOf(now)) ?? (await evidenceOf(tx, row));
+    if (done !== null || now?.state !== 'running') return null;
+    const [raw] = await tx.query<RawProposal>(
+      `update tenant.ai_proposals
+          set state = 'proposed', decided_at = null, decided_by = null, result = null
+        where tenant_id = $1::uuid and id = $2::uuid and state = 'running'
+        returning ${COLUMNS}`,
+      [tx.tenantId, row.id],
+    );
+    return raw ? { row: rowOf(raw) } : null;
+  });
+  return done && markConfirmed(ctx, row, done);
 }
 
 /**
  * Marks the outcome of a begun proposal; answers what the action gave, or null when it was refused
- * and is `failed`. A refused action whose command did write (`store.create` answers a repeat with
+ * and is `failed`, or is `unknown`. A refused action whose command did write (`store.create` answers a repeat with
  * `NotFoundError` to a person who may create but not read) is done. The first result stays: a row
  * confirmed meanwhile keeps its own, and its one audit row. No lease is needed: a call that lost its
  * turn may still say what it saved.
@@ -686,10 +692,29 @@ export async function beginProposal(
 export async function finishProposal(
   ctx: OwnWriter,
   row: ProposalRow,
-  outcome: { done: ProposalResult } | { refused: ProposalRefusalCode },
+  outcome: { done: ProposalResult } | { refused: ProposalRefusalCode } | 'unknown',
 ): Promise<ProposalResult | null> {
-  const done = 'done' in outcome ? outcome.done : await markFailed(ctx, row, outcome.refused);
+  if (outcome !== 'unknown' && 'done' in outcome) return markConfirmed(ctx, row, outcome.done);
+  const done = await (outcome === 'unknown'
+    ? markUnknown(ctx, row)
+    : markFailed(ctx, row, outcome.refused));
   return done && markConfirmed(ctx, row, done);
+}
+
+/**
+ * Marks a begun proposal `unknown`, unless its action was carried out: then what it gave. For a repeat
+ * that was refused: the first run may have saved something without leaving evidence.
+ */
+async function markUnknown(ctx: OwnWriter, row: ProposalRow): Promise<ProposalResult | null> {
+  let done: ProposalResult | null = null;
+  await decide(ctx, row.id, 'ai.action_unknown', async (tx) => {
+    const now = await lockProposal(tx, row);
+    done = (now && resultOf(now)) ?? (await evidenceOf(tx, row));
+    if (done !== null || now?.state !== 'running') return null;
+    const marked = await setState(tx, row, { state: 'unknown' });
+    return marked && { row: marked };
+  });
+  return done;
 }
 
 /** Marks the proposal `failed`, unless its action was carried out: then what it gave. */
@@ -701,7 +726,7 @@ async function markFailed(
   let done: ProposalResult | null = null;
   await decide(ctx, row.id, 'ai.action_fail', async (tx) => {
     const now = await lockProposal(tx, row);
-    done = (now && resultOf(now)) ?? (await carriedOut(tx, row));
+    done = (now && resultOf(now)) ?? (await evidenceOf(tx, row));
     if (done !== null || (now?.state !== 'proposed' && now?.state !== 'running')) return null;
     const failed = await setState(tx, row, { state: 'failed', result: { code } });
     return failed && { row: failed, detail: { code } };
@@ -724,7 +749,7 @@ async function markConfirmed(
   let result = done;
   await decide(ctx, row.id, 'ai.action_confirm', async (tx) => {
     const now = await lockProposal(tx, row);
-    result = (now && resultOf(now)) ?? (await carriedOut(tx, row)) ?? done;
+    result = (now && resultOf(now)) ?? (await evidenceOf(tx, row)) ?? done;
     if (now?.state === 'confirmed') return null;
     const marked = (await setState(tx, row, { state: 'confirmed', result, decidedBy })) ?? row;
     const by = marked.decidedBy ?? decidedBy;
@@ -734,12 +759,21 @@ async function markConfirmed(
         ...(row.typeId === null ? {} : { typeId: row.typeId }),
         ...(row.workflowId === null ? {} : { workflowId: row.workflowId }),
         ...(row.workflowRecordId === null ? {} : { recordId: row.workflowRecordId }),
-        ...result,
+        ...('done' in result ? actionDetail(row) : result),
         ...(by === null ? {} : { decidedBy: by }),
       },
     };
   });
   return result;
+}
+
+/**
+ * What the audit row says of the input of an action of any kind: the record type it names, by id. No
+ * other member: a field, a name or a value may be the user's own.
+ */
+function actionDetail({ input }: ProposalRow): Record<string, string> {
+  const typeId = idIn(input, 'typeId');
+  return typeId === null ? {} : { typeId };
 }
 
 /** Marks the proposal `dismissed`; nothing is written when it is already, a begun one is refused. */

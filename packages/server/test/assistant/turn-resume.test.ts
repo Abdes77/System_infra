@@ -53,12 +53,16 @@ import {
   asOwner,
   caller,
   changeRow,
+  hashSeen,
   leasedTurn,
   leaseOver,
   storedRow,
   type TurnUser,
   toolRun,
 } from './turns-support.ts';
+
+// The switch of staff is one row for the whole platform, and another file sets it while this one runs.
+vi.mock('../../src/assistant/mode.ts', () => ({ assistantMode: async () => 'on' }));
 
 // ---------- the workspace ----------
 
@@ -865,6 +869,7 @@ describe('the grounds', () => {
     const { recordId } = await confirmProposal(me, String(row?.id), {
       decidedBy: 'user',
       lease: held.lease,
+      cardHash: await hashSeen(me, String(row?.id)),
     });
     expect(recordId).toBe(row?.recordId);
   });

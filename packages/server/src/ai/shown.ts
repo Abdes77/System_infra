@@ -26,8 +26,9 @@ import { namedButtons } from '../procedures/workflows.ts';
 import { textIn } from '../workflows/render.ts';
 import type { ProposalAction, ProposalDraft } from './actions.ts';
 import { type AskedAnswer, answerShown, closedFor, digestOf, readerOf } from './conversations.ts';
+import { allCarriedOut, isUnknownNow } from './evidence.ts';
 import type { AnswerPart, StoredPart } from './parts.ts';
-import { actionOf, allCarriedOut, isBegun, type ProposalRow, readProposals } from './proposals.ts';
+import { actionOf, isBegun, type ProposalRow, readProposals } from './proposals.ts';
 
 type ProposalPart = Extract<AnswerPart, { kind: 'proposal' }>;
 
@@ -202,9 +203,11 @@ async function withEarlier(
 
 /**
  * The state as it is shown. `expired` is worked out here and never written: past its hour, or a
- * proposal to confirm before it can no longer be confirmed. A begun one of a turn has no hour.
+ * proposal to confirm before it can no longer be confirmed; so is `unknown`, of a `running` action that
+ * nobody can finish any more. A begun one of a turn has no hour.
  */
 function stateNow(row: ProposalRow, all: ReadonlyMap<string, ProposalRow>): ProposalRow['state'] {
+  if (isUnknownNow(row)) return 'unknown';
   if (row.state !== 'proposed' || (row.turnId !== null && isBegun(row))) return row.state;
   const isOver = (id: string) => {
     const first = all.get(id);
@@ -286,8 +289,10 @@ function barePartOf(
 }
 
 /** The state of a row; begun in the form of the chat, as older rows of a turn are: nobody can say yet. */
-const bareState = (row: ProposalRow): ProposalRow['state'] =>
-  row.state === 'proposed' && isBegun(row) ? 'running' : row.state;
+function bareState(row: ProposalRow): ProposalRow['state'] {
+  if (isUnknownNow(row)) return 'unknown';
+  return row.state === 'proposed' && isBegun(row) ? 'running' : row.state;
+}
 
 /**
  * The stored parts of messages as the person is shown them, one list per message: the part of a

@@ -143,13 +143,20 @@ export const ai = {
   /**
    * Performs the caller's proposal once, with the caller's own rights, exactly as it was shown.
    * Sent again (also after its hour) it answers the same and performs nothing more. `typeId`,
-   * `recordId` and `version`: the record it wrote; `runId`: the run it started; only `state` when
-   * the conversation is no longer open to the caller. Refusals:
+   * `recordId` and `version`: the record it wrote; `runId`: the run it started; only `state` for a
+   * proposal of the kind `action`, whatever it was, and when the conversation is no longer open to
+   * the caller. `cardHash`: the one of the proposal's card as the person saw it. A proposal with a
+   * card is not confirmed without it. Refusals:
    * - `NOT_FOUND`: no proposal of this user with that id (another user's, an unknown one);
    * - `VALIDATION` with the issue `{ path: 'proposalId', code }`: `feature_off` (no `ai.chat` or
    *   `ai.history`), `support_session`, `preview`, `conversation_closed` (the caller's access
    *   changed), `answer_withheld` (a record the answer drew on is out of reach), `not_open`
-   *   (dismissed, or failed before), `expired` (after 60 minutes);
+   *   (dismissed, or failed before; of an `action` also when nobody can say any more whether it was
+   *   done), `expired` (after 60 minutes, or its card cannot be shown to the caller any more);
+   * - the same issue for a proposal with a card, which stays as it is: `card_changed` (`cardHash` is
+   *   missing or is not the one of the card now: read the answer again for the new card and hash),
+   *   `confirm_first` (a proposal it depends on is not confirmed yet), `assistant_off` (the platform
+   *   has stopped the assistant, or its saves, for everyone), `running` (another call is saving it);
    * - `TENANT_READ_ONLY`: the workspace is read-only until its overdue payment is made;
    * - `QUOTA_EXCEEDED` `{ key, used, limit }`: no room for a new record; the proposal stays open.
    * Refused by the record store, after which the proposal has failed and is `not_open`:
@@ -161,9 +168,15 @@ export const ai = {
    * - `FORBIDDEN`: the caller may not start it, or it, its record or its feature is gone or off;
    * - `VALIDATION` `{ path: 'proposalId', code: 'limit_runs' }`: the month's runs are used up;
    * - `CONFLICT` `{ reason: 'command_used' }`: another person used the command id.
+   * Refused by the procedure of an `action`, after which the proposal has failed, or is `unknown` when
+   * it had been begun before:
+   * - `FORBIDDEN`, `QUOTA_EXCEEDED` and `TENANT_READ_ONLY` as above, `VALIDATION` with the issues of
+   *   the procedure;
+   * - `VALIDATION` `{ path: 'proposalId', code }`: `conflict` (someone else changed what it changes),
+   *   `quota` (no seat left), `invalid` (refused for any other reason).
    */
   actionConfirm: procedure({ ...actions, effect: 'change' })
-    .input(z.object({ proposalId: z.uuid() }))
+    .input(z.object({ proposalId: z.uuid(), cardHash: z.string().max(64).optional() }))
     .output(
       z.object({
         state: z.literal('confirmed'),
@@ -177,7 +190,8 @@ export const ai = {
   /**
    * Turns the caller's proposal down; one that is dismissed already answers the same. Refusals:
    * `NOT_FOUND`, `TENANT_READ_ONLY` and `VALIDATION` with the issue at `proposalId` as for
-   * `actionConfirm`; `not_open` also for one that is confirmed or whose Confirm was pressed.
+   * `actionConfirm`; `not_open` also for one that is confirmed or whose Confirm was pressed. It is
+   * answered while the platform has stopped the assistant too.
    */
   actionDismiss: procedure({ ...actions, effect: 'change' })
     .input(z.object({ proposalId: z.uuid() }))

@@ -15969,6 +15969,14 @@ The corrections of the payment events after their required review (R14c), decide
 - TAS1S05: the parts of an answer and the cards are in `ai/shown.ts`, apart from the rows in `ai/proposals.ts`; and `runAction` takes the handlers of the client API from `procedures/served.ts`, which `procedures/index.ts` fills when it has loaded. A card reads through the procedures and the procedures show cards: with an import of `procedures/index.ts` in `assistant/run.ts` whichever file was loaded first found a part of the router missing. What `runAction` does is the same.
 - TAS1S05 (review): what a registered tool hands out is put below `output` by the wrapper itself, as the output of `use_action`, and not left to each tool: a `note` in somebody's data must never stand at the top level, where the model follows it. A refusal stays as it is, for it is made of our own words.
 - TAS1S05 (review): the card of a saved create is given only while the user's own store returns the record, as its values are. The card of a create reads no record, so it would have shown them after the record was deleted or taken out of reach.
+- TAS1S06b: a repeat asks no card, also when a person presses again: the row became `running` with the card its user saw, and the turn's next call finishes it without one too. The card is asked whenever a press would begin a row, so also after it was opened again.
+- TAS1S06b: a refused repeat of an action is stored as `unknown` also when most probably nothing was saved. In doubt the user is told that nobody knows, never that it failed.
+- TAS1S06b: a `command` action is not sent again 13 days after it was begun, and is shown as `unknown` then: the command log forgets an id after 14 days, and the same id would save a second time.
+- TAS1S06b: a booking made with a command id whose hold was given up since is not said to be done: a booking that was refused after its record was written looks the same as one a person cancelled later.
+- TAS1S06b: a booking cancelled before the action began counts as done for `schedule.cancel`, one a colleague cancelled later does not: the procedure writes nothing for a booking that is cancelled already.
+- TAS1S06b: after a first run that ended with `INTERNAL`, `TENANT_BUSY`, `TENANT_MOVING` or `SERVICE_UNAVAILABLE` the press is answered with `running`, not with that error: whether it was saved is what the user has to know, and the row says it later.
+- TAS1S06b: an action begun by the switch runs with the approval `permit`, not `confirmed`: no user said yes to it. An `always` action is opened again then and asks.
+- TAS1S06b (review): a press on a proposal that the switch began does need the hash of its card: no person has seen it, so the press is the first "yes". When that card cannot be shown any more the proposal ends as `unknown` (a record or a workflow start as `failed`), not `running` for good.
 
 ## Final build, track TIMPVA
 

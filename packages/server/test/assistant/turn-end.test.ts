@@ -65,6 +65,9 @@ import {
   trailOf,
 } from './turns-support.ts';
 
+// The switch of staff is one row for the whole platform, and another file sets it while this one runs.
+vi.mock('../../src/assistant/mode.ts', () => ({ assistantMode: async () => 'on' }));
+
 vi.mock('../../src/middleware/report.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof report>()),
   reportError: vi.fn(async () => {}),
@@ -785,7 +788,7 @@ describe('an end without an answer', () => {
     const cards = async () => cardsIn((await look(turn.row.id)).message?.parts);
     expect(await cards()).toEqual([[row.id, 'running']]);
     // Decided before the cancel: the call that began it finishes it.
-    await confirmProposal(me, row.id);
+    await carryOut(turn, row);
     expect(await cards()).toEqual([[row.id, 'confirmed']]);
   });
 

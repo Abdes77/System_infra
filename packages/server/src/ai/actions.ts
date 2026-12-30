@@ -12,6 +12,12 @@
 // or after a crash in between, it gives one record or one run, and one answer. No transaction is
 // open while the action runs. It is the only function that carries out a stored proposal, of the chat
 // or of a turn of the assistant (TAS1S06a), whoever confirms it (`ConfirmedBy`).
+//
+// Any other action (TAS1S06b) runs through `runAction`, and how it is repeated depends on its rule.
+// With a command id, or when running it twice gives the same state, it may run again: a press waits
+// until the call that began it must be over, the next call of the turn does not. `once` is run only by
+// the call whose own write began it. It is `failed` only when its first run was refused; when nobody
+// can say what became of it, it is `unknown`.
 import { schemas } from '@erp/api-contract';
 import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -26,9 +32,12 @@ import { canonicalJson } from '@erp/workflow';
 import { z } from 'zod';
 import type { ModelToolCall, ModelToolResult, ModelTools } from '../adapters/model.ts';
 import type { ActionCard } from '../assistant/card.ts';
+import { assistantMode } from '../assistant/mode.ts';
+import { inputToRun } from '../assistant/propose.ts';
+import { type ActionResult, type RunDeps, runAction } from '../assistant/run.ts';
 import { previewAsked } from '../device/mode.ts';
 import { readable } from '../feed/filter.ts';
-import { quotaRefusal } from '../limits/quota.ts';
+import { type QuotaRefusal, quotaRefusal } from '../limits/quota.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import {
   ButtonStartError,
@@ -39,22 +48,26 @@ import {
 } from '../procedures/workflows.ts';
 import { givenText, holdsCutOf } from './clip.ts';
 import type { OwnWriter } from './conversations.ts';
+import { DONE, evidenceOf, isUnknownNow, PRESS_WAIT_S, repeatOf } from './evidence.ts';
 import { failure } from './parts.ts';
 import {
   actionOf,
   beginProposal,
   type ConfirmedBy,
-  carriedOut,
   finishProposal,
   isBegun,
   markDismissed,
   ProposalRefusal,
+  type ProposalRefusalCode,
+  type ProposalRefusalData,
   type ProposalRow,
   readProposals,
   refuseUnlessProposed,
+  reopenProposal,
   resultOf,
   scopeOf,
 } from './proposals.ts';
+import { cardHashOf, cardOfProposal } from './shown.ts';
 
 export {
   type ConfirmedBy,
@@ -76,8 +89,14 @@ export type ProposalAction =
   /** Any other action, by its path; `input` is without what the server makes (`serverMade`). */
   | { kind: 'action'; procedure: string; input: Record<string, unknown> };
 
-/** What an action gave: the record and the version it wrote, or the run it started. */
-export type ProposalResult = { recordId: string; version: number } | { runId: string };
+/**
+ * What an action gave: the record and the version it wrote, or the run it started. Of the kind
+ * `action` only that it was done: no output, id or value of it is kept.
+ */
+export type ProposalResult =
+  | { recordId: string; version: number }
+  | { runId: string }
+  | { done: true };
 
 export interface ProposalDraft {
   id: string;
@@ -666,7 +685,7 @@ async function ownProposal(ctx: TenantContext, id: string): Promise<ProposalRow>
  */
 export async function settle(ctx: OwnWriter, row: ProposalRow): Promise<ProposalResult | null> {
   if (!isBegun(row)) return resultOf(row);
-  const done = await ctx.db.read((tx) => carriedOut(tx, row));
+  const done = await ctx.db.read((tx) => evidenceOf(tx, row));
   return done && finishProposal(ctx, row, { done });
 }
 
@@ -676,29 +695,146 @@ function refusalOfScope(scope: Awaited<ReturnType<typeof scopeOf>>): ProposalRef
   return new ProposalRefusal(scope === 'closed' ? 'conversation_closed' : 'answer_withheld');
 }
 
+/** What `settle` says of the caller's proposal as it is stored now, and that row. */
+async function settleNow(ctx: TenantContext, row: ProposalRow) {
+  const now = (await readProposals(ctx.db, ctx.user.id, [row.id])).get(row.id) ?? row;
+  return { now, settled: await settle(ctx, now) };
+}
+
+/**
+ * The stop of staff for everyone, asked for a proposal of a turn that is to be run now. It stays as it
+ * is. A proposal of the chat asks nothing: the chat has a stop of its own, the key `ai.chat`.
+ */
+async function refuseWhileStopped(row: ProposalRow, deps: RunDeps): Promise<void> {
+  if (row.turnId === null || !(row.state === 'proposed' || row.state === 'running')) return;
+  const mode = await (deps.mode ?? assistantMode)();
+  if (mode !== 'on' && mode !== 'ask_always') throw new ProposalRefusal('assistant_off');
+}
+
+/**
+ * Why a press may not begin the proposal with the card its user saw; null when it may. The card is made
+ * again now: a name or an option in it may be another one since.
+ */
+async function refusalOfCard(
+  ctx: TenantContext,
+  row: ProposalRow,
+  seen: string | undefined,
+): Promise<ProposalRefusal | null> {
+  const card = await cardOfProposal(ctx, row);
+  if (card.kind === 'hidden') return new ProposalRefusal('expired');
+  return seen === cardHashOf(card) ? null : new ProposalRefusal('card_changed');
+}
+
+/**
+ * Refuses to run a begun action once more: one that may run only once, one of which nobody can say
+ * anything any more, and, to a press, one that the call which began it may still be running. The next
+ * call of the turn does not wait: its lease says that the call before is over or has lost the turn.
+ */
+function refuseUnlessRepeatable(row: ProposalRow, by: ConfirmedBy): void {
+  if (isUnknownNow(row)) throw new ProposalRefusal('not_open');
+  if (repeatOf(row) === 'once') throw new ProposalRefusal('running');
+  if (by.begun === 'before' && by.lease !== undefined) return;
+  if ((row.begunFor ?? 0) < PRESS_WAIT_S) throw new ProposalRefusal('running');
+}
+
+/** The codes of `runAction` after which nobody can say whether the action was done. */
+const NOT_SAID = ['INTERNAL', 'TENANT_BUSY', 'TENANT_MOVING', 'SERVICE_UNAVAILABLE'];
+/** Those that say the assistant was stopped before the action was called. */
+const STOPPED = ['ASSISTANT_OFF', 'NOT_APPROVED'];
+/** What the person is told of the others; `invalid` for one that is not here. */
+const REFUSED_AS: Readonly<Record<string, ProposalRefusalCode>> = {
+  FORBIDDEN: 'forbidden',
+  SIGNIN_REQUIRED: 'forbidden',
+  NOT_FOUND: 'not_found',
+  CONFLICT: 'conflict',
+  QUOTA_EXCEEDED: 'quota',
+  SEAT_LIMIT: 'quota',
+  TENANT_READ_ONLY: 'read_only',
+  TENANT_LOCKED: 'read_only',
+};
+
+/** The refusal of an action of any kind: its code, and the data the contract has for a code. */
+function refusalOfRun({ code, issues }: Extract<ActionResult, { ok: false }>): ProposalRefusal {
+  const told = Object.hasOwn(REFUSED_AS, code) ? REFUSED_AS[code] : undefined;
+  let data: ProposalRefusalData | undefined;
+  if (code === 'QUOTA_EXCEEDED') data = issues as QuotaRefusal;
+  if (code === 'VALIDATION' && Array.isArray(issues)) {
+    data = { issues: issues.map(({ path, code }) => ({ path: String(path), code: String(code) })) };
+  }
+  return new ProposalRefusal(told ?? 'invalid', data, 'action');
+}
+
+/**
+ * Runs the stored action of a begun proposal and marks what became of it. `isFirst`: this call began
+ * it, so whatever refuses it now has kept it from being done.
+ */
+async function runProposed(
+  ctx: TenantContext,
+  row: ProposalRow,
+  { by, isFirst, deps }: { by: ConfirmedBy; isFirst: boolean; deps: RunDeps },
+): Promise<ProposalResult> {
+  const path = row.procedure ?? '';
+  const input = inputToRun(path, row.input, row.commandId);
+  // The switch is no "yes" of the user to this input.
+  const approval = by.decidedBy === 'switch' ? 'permit' : 'confirmed';
+  const ran = await runAction(ctx, path, input, approval, deps);
+  if (ran.ok) return (await finishProposal(ctx, row, { done: DONE })) ?? DONE;
+  if (NOT_SAID.includes(ran.code)) {
+    const { settled } = await settleNow(ctx, row);
+    if (settled) return settled;
+    throw new ProposalRefusal('running');
+  }
+  if (STOPPED.includes(ran.code)) {
+    const done = isFirst
+      ? await reopenProposal(ctx, row, by.lease)
+      : (await settleNow(ctx, row)).settled;
+    if (done) return done;
+    throw new ProposalRefusal('assistant_off');
+  }
+  const refused = refusalOfRun(ran);
+  const outcome = isFirst ? { refused: refused.stored } : 'unknown';
+  const done = await finishProposal(ctx, row, outcome);
+  if (done) return done;
+  throw refused;
+}
+
 /**
  * Performs the caller's proposal `id` once and answers what it gave; a repeat answers the same,
  * also past its hour. Only `{}` when the proposal is done and its conversation is no longer open to
- * the person. Throws `ProposalRefusal`; one of the action itself leaves the proposal `failed`, but
- * `read_only` leaves it as it is. Any other error marks nothing, and confirming again finishes it.
+ * the person, and for the kind `action`. Throws `ProposalRefusal`; one of the action itself leaves the
+ * proposal `failed`, but `read_only` leaves a record or a workflow as it is. Any other error marks
+ * nothing, and confirming again finishes it.
  *
  * Of a proposal of a turn: `TurnLostError` when it is to be started for a call that has lost its
- * turn; `confirm_first` while one that it depends on is not confirmed, which leaves it as it is. A
- * repeat that is refused for another reason leaves it `failed` too, but for those given before it is
- * read (`refuseUnlessAllowed`): the history says for certain that nothing was written.
+ * turn; `confirm_first` while one that it depends on is not confirmed, `assistant_off` while staff has
+ * stopped the assistant, and `card_changed` when a press did not see the card of now: all three leave
+ * it as it is. A repeat that is refused for another reason leaves it `failed` too, but for those given
+ * before it is read (`refuseUnlessAllowed`): the history says for certain that nothing was written. Of
+ * an action of another kind nothing says so: the repeat leaves it `unknown`, and `running` is the
+ * answer while another call may be saving it.
+ *
+ * `deps` is for tests; the handlers, the reporter and the mode are those of the process.
  */
 export async function confirmProposal(
   ctx: TenantContext,
   id: string,
   by: ConfirmedBy = { decidedBy: 'user' },
+  deps: RunDeps = {},
 ): Promise<{ typeId?: string; recordId?: string; version?: number; runId?: string }> {
   refuseUnlessAllowed(ctx, by.begun === 'before');
   const row = await ownProposal(ctx, id);
+  const isAction = row.kind === 'action';
   const scope = await scopeOf(ctx, row, by.lease);
-  const answer = (result: ProposalResult) =>
-    scope === 'closed' ? {} : { ...(row.typeId === null ? {} : { typeId: row.typeId }), ...result };
+  const answer = (result: ProposalResult) => {
+    if (scope === 'closed' || 'done' in result) return {};
+    return { ...(row.typeId === null ? {} : { typeId: row.typeId }), ...result };
+  };
   const settled = await settle(ctx, row);
   if (settled) return answer(settled);
+  /** This call began the row when it stored it; only a call with the lease of the turn can say so. */
+  const beganNow = by.begun === 'now' && by.lease !== undefined;
+  if (isAction && row.state === 'running' && !beganNow) refuseUnlessRepeatable(row, by);
+  await refuseWhileStopped(row, deps);
   /** Marks it `failed`; when its action was carried out after all, the answer is what it gave. */
   const fail = async (refused: ProposalRefusal, of = row) => {
     const result = await finishProposal(ctx, of, { refused: refused.stored });
@@ -707,14 +843,41 @@ export async function confirmProposal(
   };
   const repeat =
     row.turnId !== null && by.begun !== 'now' && isBegun(row) && row.state !== 'failed';
-  const refuse = (refused: ProposalRefusal) => {
-    if (repeat) return fail(refused);
-    throw refused;
+  const refuse = async (refused: ProposalRefusal) => {
+    if (!repeat) throw refused;
+    if (!isAction) return fail(refused);
+    const result = await finishProposal(ctx, row, 'unknown');
+    if (!result) throw refused;
+    return answer(result);
   };
   const outOfScope = refusalOfScope(scope);
   if (outOfScope) return refuse(outOfScope);
   if (isSwitchedOff(ctx)) return refuse(new ProposalRefusal('feature_off'));
   refuseUnlessProposed(row);
+  // One before it that was saved by a call that then died is shown as confirmed: mark it so.
+  let isReady = true;
+  const before = await readProposals(ctx.db, ctx.user.id, row.dependsOn);
+  for (const first of before.values()) isReady = (await settle(ctx, first)) !== null && isReady;
+  // What a person began was confirmed with its card then. What the switch began nobody has seen yet, so
+  // the press is the first "yes" to it.
+  const isPress = by.decidedBy === 'user' && by.begun === undefined;
+  const isUnseen = !isBegun(row) || row.decidedBy === 'switch';
+  if (isPress && row.turnId !== null && isUnseen) {
+    if (!isReady) throw new ProposalRefusal('confirm_first');
+    const refused = await refusalOfCard(ctx, row, by.cardHash);
+    if (refused) {
+      // A save changes the card too: it may be the one of another press of now.
+      const { now, settled: saved } = await settleNow(ctx, row);
+      if (saved) return answer(saved);
+      if (!isBegun(row) && isBegun(now)) {
+        refuseUnlessProposed(now);
+        throw new ProposalRefusal('running');
+      }
+      // Without a card nobody can finish what was begun.
+      if (refused.code === 'expired') return refuse(refused);
+      throw refused;
+    }
+  }
   if (row.kind === 'create') {
     const quota = await quotaRefusal(
       { tenantId: ctx.tenant.id, limits: ctx.limits, usage: ctx.usage },
@@ -722,13 +885,14 @@ export async function confirmProposal(
     );
     if (quota) return refuse(new ProposalRefusal('quota', quota));
   }
-  // One before it that was saved by a call that then died is shown as confirmed: mark it so.
-  for (const first of (await readProposals(ctx.db, ctx.user.id, row.dependsOn)).values()) {
-    await settle(ctx, first);
-  }
-  const begun = await beginProposal(ctx, row, by);
+  const { row: begun, started } = await beginProposal(ctx, row, by);
   const already = resultOf(begun);
   if (already) return answer(already);
+  if (isAction) {
+    const isFirst = started || beganNow;
+    if (!isFirst) refuseUnlessRepeatable(begun, by);
+    return answer(await runProposed(ctx, begun, { by, isFirst, deps }));
+  }
   let refusal: ProposalRefusal | undefined;
   const madeAt = row.turnId === null ? undefined : row.createdAt;
   const done = await performAction(ctx, row.commandId, actionOf(row), madeAt).catch(
@@ -745,7 +909,8 @@ export async function confirmProposal(
 
 /**
  * Turns the caller's proposal `id` down; one that is dismissed already is left as it is. Throws
- * `ProposalRefusal`: `not_open` also for one whose Confirm was pressed.
+ * `ProposalRefusal`: `not_open` also for one whose Confirm was pressed. It asks no mode of staff: it saves
+ * nothing, and a card can be put away while the assistant is off.
  */
 export async function dismissProposal(ctx: TenantContext, id: string): Promise<void> {
   refuseUnlessAllowed(ctx);

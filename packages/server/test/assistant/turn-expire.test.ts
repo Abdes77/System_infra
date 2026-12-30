@@ -58,11 +58,15 @@ import {
   changeRow,
   leasedTurn,
   nothingLeft,
+  pressConfirm,
   proposalOf,
   storedRow,
   type TurnUser,
   toolRun,
 } from './turns-support.ts';
+
+// The switch of staff is one row for the whole platform, and another file sets it while this one runs.
+vi.mock('../../src/assistant/mode.ts', () => ({ assistantMode: async () => 'on' }));
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 const envBefore = vi.hoisted(() => {
@@ -429,7 +433,7 @@ describe('a turn that nobody ended', () => {
       await clean(turn, isDaily);
       const { messages } = await get(await toldOnce(card));
       expect(messages.at(-1)?.parts).toMatchObject([{ kind: 'text' }, { state: 'proposed' }]);
-      await confirmProposal(me, card);
+      await pressConfirm(me, card);
       expect(await proposalsOf(turn.row.id)).toMatchObject([{ id: card, state: 'confirmed' }]);
     });
 
