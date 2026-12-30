@@ -1,0 +1,382 @@
+From b5eb8456a00bfcea576463497bc44e2c07180838 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 19:32:35 +0000
+Subject: [PATCH] Write path: the events of a change go into the outbox in one
+ statement
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro954xaXdSgQhhWey1LC
+---
+ docs/DECISIONS.md                            |   2 +
+ packages/db/src/write-path.ts                |  52 +++-
+ packages/db/test/write-path/events.test.ts   | 252 +++++++++++++++++++
+ packages/db/test/write-path/pointers.test.ts |   2 +-
+ 4 files changed, 306 insertions(+), 2 deletions(-)
+ create mode 100644 packages/db/test/write-path/events.test.ts
+
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index bd481446af..50e3856468 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -19126,3 +19126,5 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - S01C: to tell whether a `/D` is a picture's `/Decode`, at most 3 million bytes are followed in one search of a file; above that the answer is yes, the careful one. It counts only where a list or a string, or the place of one, stands behind it: pdf.js takes nothing else for one. What follows is read by the rules of pdf.js, also where it is not well formed. The patterns of a page are looked through once each.
+ - TUI19, merge of main ce3475a2dd: the staff workspace app keeps the camera closed as it does the microphone (the client may use it since Q48.1004); its header test says so.
+ - Keeper, order 1187 (tenant isolation): `assertSafeDbRole` checks every database side by side and tells an unsafe role also when another database cannot be reached, whichever comes first; before, the first error ended the check, so the health route said only that a database was away. The error is told when no role is unsafe. One that hangs hides nothing either: once one database had an unsafe role or could not be reached, the others have two seconds left, so the readiness route (5 s) says `role-unsafe`. The same for the sealed credentials of a regional deployment when a named database is away (`packages/db/src/role-safety.ts`).
++- Write path, T17O-F7: `commitChange` checks every event of a change first and then writes them with one statement for the outbox and one for the pointers (`packages/db/src/write-path.ts`), instead of two statements for each event; a goods receipt with 2,004 events sends 10 statements for them instead of 4,008. Ids, order (`id` and `jobs.due.seq` go up in the order of the events), rows, errors and the transaction stay as they were; no contract clause changes, for `docs/contracts/tenancy.md` 5.1 and 5.2 name rows, not statements.
++- Write path, T17O-F7: at most 500 events go in one statement (`EVENTS_PER_STATEMENT`), as `settleEvents` and the dispatcher take 500 at a time; a larger change sends several, in order, in its one transaction. A change with a single event, and `writeEvent`, keep the statements they had.
+diff --git a/packages/db/src/write-path.ts b/packages/db/src/write-path.ts
+index 2a1db0401c..e954b172c5 100644
+--- a/packages/db/src/write-path.ts
++++ b/packages/db/src/write-path.ts
+@@ -68,6 +68,27 @@ const INSERT_OUTBOX: Record<OutboxTable, string> = {
+ const INSERT_POINTER = `insert into jobs.due (tenant_id, outbox_id, topic, run_at)
+   values ($1::uuid, $2::uuid, $3, coalesce($4::timestamptz, now()))`;
+ 
++/** Most events one statement writes; the events of a larger change go in several, in order. */
++export const EVENTS_PER_STATEMENT = 500;
++// The same rows for several events at once: one array per column, and the rows go in by their
++// place in the arrays, so `jobs.due.seq` counts up in the order of the events. The payloads
++// travel as texts and are read as jsonb one by one, as in the statement for one event.
++const insertOutboxRows = (table: OutboxTable) => `insert into ${table}
++  (tenant_id, id, topic, payload, available_at, attempts, processed_at)
++  select $1::uuid, e.id, e.topic, e.payload::jsonb, coalesce(e.run_at, now()), 0, null::timestamptz
++  from unnest($2::uuid[], $3::text[], $4::text[], $5::timestamptz[]) with ordinality
++    as e(id, topic, payload, run_at, place)
++  order by e.place`;
++const INSERT_OUTBOX_ROWS: Record<OutboxTable, string> = {
++  'tenant.outbox': insertOutboxRows('tenant.outbox'),
++  'tenant.outbox_v2': insertOutboxRows('tenant.outbox_v2'),
++};
++const INSERT_POINTERS = `insert into jobs.due (tenant_id, outbox_id, topic, run_at)
++  select $1::uuid, e.id, e.topic, coalesce(e.run_at, now())
++  from unnest($2::uuid[], $3::text[], $4::timestamptz[]) with ordinality
++    as e(id, topic, run_at, place)
++  order by e.place`;
++
+ async function writeAudit<T>(
+   tx: TenantWriteTx,
+   tables: LogTables,
+@@ -158,6 +179,32 @@ async function insertEvent(
+   return id;
+ }
+ 
++/**
++ * Writes the outbox rows and the pointers of checked events in their order: one statement per
++ * table for up to `EVENTS_PER_STATEMENT` events, whose ids are made in that order too. A single
++ * event, the common save, keeps the two statements of `writeEvent`.
++ */
++async function insertEvents(
++  tx: TenantWriteTx,
++  tables: LogTables,
++  events: readonly CheckedEvent[],
++): Promise<void> {
++  const [only] = events;
++  if (only !== undefined && events.length === 1) {
++    await insertEvent(tx, tables, only);
++    return;
++  }
++  for (let from = 0; from < events.length; from += EVENTS_PER_STATEMENT) {
++    const part = events.slice(from, from + EVENTS_PER_STATEMENT);
++    const ids = part.map(() => newId());
++    const topics = part.map((e) => e.topic);
++    const times = part.map((e) => e.at);
++    const payloads = part.map((e) => e.payload);
++    await tx.query(INSERT_OUTBOX_ROWS[tables.outbox], [tx.tenantId, ids, topics, payloads, times]);
++    await tx.query(INSERT_POINTERS, [tx.tenantId, ids, topics, times]);
++  }
++}
++
+ /**
+  * Writes one more pointer for an outbox row of the transaction's tenant (a staff retry, the
+  * rebuild), inside the caller's write transaction. A pointer is a hint: the outbox row decides.
+@@ -181,12 +228,15 @@ async function writeOutbox<T>(
+   if (!Array.isArray(events) || events.length === 0) {
+     throw new InvalidChangeError(`change ${change.action} returned no event`);
+   }
++  // Every event is checked before the first is written.
++  const checked: CheckedEvent[] = [];
+   for (const event of events) {
+     if (typeof event?.topic !== 'string' || event.topic === '') {
+       throw new InvalidChangeError(`change ${change.action} returned an event without a topic`);
+     }
+-    await insertEvent(tx, tables, checkedEvent(event));
++    checked.push(checkedEvent(event));
+   }
++  await insertEvents(tx, tables, checked);
+   return events;
+ }
+ 
+diff --git a/packages/db/test/write-path/events.test.ts b/packages/db/test/write-path/events.test.ts
+new file mode 100644
+index 0000000000..c0032f07d7
+--- /dev/null
++++ b/packages/db/test/write-path/events.test.ts
+@@ -0,0 +1,252 @@
++// The events of one change go into the outbox together (docs/contracts/tenancy.md §5.1, §5.2):
++// one statement per table for up to EVENTS_PER_STATEMENT events, in the order of the events, all
++// of them checked before the first is written. Statements are counted, never timed.
++import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
++import type { OutboxEvent, Row, TenantWriteTx, TestTenant } from '../../src/contract.ts';
++import { commitChange, getTenantDb, InvalidChangeError } from '../../src/index.ts';
++import {
++  createTestTenant,
++  newTenantId,
++  purgeTenant,
++  useTestLogFlag,
++  withConn,
++} from '../../src/testing.ts';
++import { EVENTS_PER_STATEMENT } from '../../src/write-path.ts';
++import { inTenantAs, pointers, testChange, uniqueTopic } from './support.ts';
++
++const FLAGS = [
++  ['legacy', 'tenant.outbox'],
++  ['v2', 'tenant.outbox_v2'],
++] as const;
++type Table = (typeof FLAGS)[number][1];
++
++interface Sent {
++  text: string;
++  params: readonly unknown[];
++}
++interface Stored extends Row {
++  id: string;
++  tenant_id: string;
++  topic: string;
++  payload: unknown;
++  payload_kind: string;
++  attempts: number;
++  open: boolean;
++  now: boolean;
++  available_at: string;
++}
++
++const UTC = `at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS.US'`;
++const stored = (table: Table) => `select id::text, tenant_id::text, topic, payload,
++    jsonb_typeof(payload) as payload_kind, attempts, processed_at is null as open,
++    available_at = created_at as now, to_char(available_at ${UTC}) as available_at
++  from ${table} where topic like $1 || '%' order by id`;
++
++describe('the events of one change', () => {
++  let tenant: TestTenant;
++  beforeAll(async () => {
++    tenant = await createTestTenant();
++  });
++  afterEach(async () => {
++    useTestLogFlag(null);
++    // These are many pointers, and the dispatcher of every other test file sees them too.
++    await withConn('dispatch', tenant.target, (c) =>
++      c.query('delete from jobs.due where tenant_id = $1::uuid', [tenant.tenantId]),
++    );
++  });
++  afterAll(async () => {
++    await purgeTenant(tenant.tenantId);
++  });
++
++  /** Commits a change with `events`; resolves to the statements sent after `apply`. */
++  async function commit(
++    events: OutboxEvent[],
++    role: 'admin' | 'client' = 'client',
++  ): Promise<{ sent: Sent[]; thrown: unknown }> {
++    const sent: Sent[] = [];
++    const change = testChange(newTenantId(), {
++      // The rest of the write path uses this very transaction, so its statements are noted here.
++      apply: async (tx) => {
++        const open = tx as { -readonly [K in keyof TenantWriteTx]: TenantWriteTx[K] };
++        const query = tx.query;
++        open.query = (text, params = []) => {
++          sent.push({ text, params });
++          return query(text, params);
++        };
++        return 'done';
++      },
++      events: () => events,
++    });
++    const thrown = await commitChange(getTenantDb(tenant.tenantId, role), change).then(
++      (result) => {
++        expect(result).toBe('done');
++        return undefined;
++      },
++      (error: unknown) => error,
++    );
++    return { sent, thrown };
++  }
++
++  const into = (sent: readonly Sent[], table: string) =>
++    sent.filter((s) =>
++      s.text.startsWith(`insert into ${table}${table === 'jobs.due' ? ' ' : '\n'}`),
++    );
++  const rowsOf = (table: Table, topic: string) =>
++    inTenantAs('admin', tenant, (q) => q<Stored>(stored(table), [topic]));
++  const pointersOf = (topic: string) =>
++    pointers<{ outbox_id: string; tenant_id: string; topic: string; run_at: string }>(
++      tenant,
++      `topic like $1 || '%'`,
++      [topic],
++    );
++  const numbered = (topic: string, count: number): OutboxEvent[] =>
++    Array.from({ length: count }, (_, n) => ({ topic, payload: { n } }));
++
++  it.each(FLAGS)(
++    'with %s: the limit goes in one statement per table, one event more in two, every row and pointer in the order of the events',
++    async (flag, table) => {
++      useTestLogFlag(flag);
++      const totals: number[] = [];
++      for (const [count, statements] of [
++        [1, 1],
++        [2, 1],
++        [EVENTS_PER_STATEMENT, 1],
++        [EVENTS_PER_STATEMENT + 1, 2],
++      ] as const) {
++        const topic = uniqueTopic('test.events');
++        const { sent, thrown } = await commit(numbered(topic, count));
++        expect(thrown).toBeUndefined();
++        expect(into(sent, table)).toHaveLength(statements);
++        expect(into(sent, 'jobs.due')).toHaveLength(statements);
++        // The tenant is bound, and no value of an event is part of a text.
++        for (const { text, params } of [...into(sent, table), ...into(sent, 'jobs.due')]) {
++          expect(params[0]).toBe(tenant.tenantId);
++          expect(text).toContain('$1::uuid');
++          expect(text).not.toContain(topic);
++        }
++        totals.push(sent.length);
++
++        // By id the rows are in the order of the events, and by `seq` so are the pointers.
++        const rows = await rowsOf(table, topic);
++        expect(rows.map((r) => r.payload)).toEqual(numbered(topic, count).map((e) => e.payload));
++        expect(rows.every((r) => r.open && r.now && r.attempts === 0)).toBe(true);
++        expect(await pointersOf(topic)).toEqual(
++          rows.map((r) => ({
++            tenant_id: tenant.tenantId,
++            outbox_id: r.id,
++            topic,
++            run_at: r.available_at,
++          })),
++        );
++      }
++      // The whole of a change after `apply`: as many statements for the limit as for one event.
++      const [one, two, limit, above] = totals;
++      expect(two).toBe(one);
++      expect(limit).toBe(one);
++      expect(above).toBe((one as number) + 2);
++    },
++  );
++
++  it.each(FLAGS)(
++    'with %s: topic, payload and time of each event are stored as they are given',
++    async (flag, table) => {
++      useTestLogFlag(flag);
++      const topic = uniqueTopic('test.events');
++      const later = new Date(Date.now() + 3_600_000);
++      const payloads: OutboxEvent['payload'][] = [
++        null,
++        'NULL',
++        '{"a": "\\"}',
++        `a "quote", a \\ and a 'mark', {braces}\nnext line`,
++        12.5,
++        true,
++        [],
++        [1, 'two', null, { three: [3] }],
++        { text: 'äöü 漢字 €', empty: '', none: null },
++      ];
++      const events = payloads.map((payload, n) => ({
++        topic: `${topic}.{"${n}", \\}`,
++        payload,
++        // Some events are planned and some are due now, side by side in one statement.
++        ...(n % 3 === 1 ? { availableAt: later } : {}),
++      }));
++      const { sent, thrown } = await commit(events);
++      expect(thrown).toBeUndefined();
++      expect(into(sent, table)).toHaveLength(1);
++      const rows = await rowsOf(table, topic);
++      expect(rows.map((r) => [r.topic, r.payload, r.now])).toEqual(
++        events.map((e, n) => [e.topic, e.payload, n % 3 !== 1]),
++      );
++      expect(rows.map((r) => r.payload_kind)).toEqual([
++        'null',
++        'string',
++        'string',
++        'string',
++        'number',
++        'boolean',
++        'array',
++        'array',
++        'object',
++      ]);
++      for (const [n, row] of rows.entries()) {
++        if (n % 3 === 1) expect(Date.parse(`${row.available_at}Z`)).toBe(later.getTime());
++      }
++      expect((await pointersOf(topic)).map((p) => [p.outbox_id, p.topic, p.run_at])).toEqual(
++        rows.map((r) => [r.id, r.topic, r.available_at]),
++      );
++    },
++  );
++
++  it.each([
++    [
++      'no topic',
++      { topic: '', payload: null },
++      'change test.pointer returned an event without a topic',
++    ],
++    [
++      'a payload that is not JSON',
++      { topic: 'x', payload: undefined as never },
++      'an event payload is not JSON',
++    ],
++    [
++      'a time that is no date',
++      { topic: 'x', payload: null, availableAt: new Date(Number.NaN) },
++      'event x: the time must be a valid Date',
++    ],
++  ])(
++    'an event with %s, behind more events than one statement takes, is refused before any event is written',
++    async (_what, bad, message) => {
++      useTestLogFlag('v2');
++      const topic = uniqueTopic('test.events');
++      const { sent, thrown } = await commit([...numbered(topic, EVENTS_PER_STATEMENT + 1), bad]);
++      expect(thrown).toBeInstanceOf(InvalidChangeError);
++      expect((thrown as Error).message).toBe(message);
++      // Only the audit row was sent, and it is rolled back with the change.
++      expect(sent.map((s) => s.text.split(/\s+/).slice(0, 2).join(' '))).toEqual(['insert into']);
++      expect(sent[0]?.text).toMatch(/^insert into tenant\.audit_log_v2\s/);
++      for (const [, table] of FLAGS) expect(await rowsOf(table, topic)).toEqual([]);
++      expect(await pointersOf(topic)).toEqual([]);
++    },
++  );
++
++  it('the client role may not hide an event of topic job.staff.* among others: the database refuses the change as it refuses that event alone', async () => {
++    const topic = uniqueTopic('test.events');
++    const staff = { topic: uniqueTopic('job.staff.x'), payload: null };
++    const alone = await commit([staff]);
++    const among = await commit([...numbered(topic, EVENTS_PER_STATEMENT + 1), staff]);
++    expect(alone.thrown).toMatchObject({ code: '42501' });
++    expect(among.thrown).toMatchObject({
++      code: '42501',
++      message: (alone.thrown as Error).message,
++    });
++    for (const [, table] of FLAGS) {
++      expect(await rowsOf(table, topic)).toEqual([]);
++      expect(await rowsOf(table, staff.topic)).toEqual([]);
++    }
++    expect(await pointersOf(topic)).toEqual([]);
++
++    const allowed = await commit([...numbered(topic, 2), staff], 'admin');
++    expect(allowed.thrown).toBeUndefined();
++    expect(await pointersOf(staff.topic)).toHaveLength(1);
++  });
++});
+diff --git a/packages/db/test/write-path/pointers.test.ts b/packages/db/test/write-path/pointers.test.ts
+index 044890e8ef..0b2f1a3edf 100644
+--- a/packages/db/test/write-path/pointers.test.ts
++++ b/packages/db/test/write-path/pointers.test.ts
+@@ -113,7 +113,7 @@ describe('the write path writes pointers', () => {
+         if (where === 'audit') throw boom;
+         return { request };
+       },
+-      // The third event carries a time that is not a date: it is refused after two were written.
++      // The third event carries a time that is not a date: it is refused before the first is written.
+       events: () => [event(1), event(2), { ...event(3), availableAt: new Date(Number.NaN) }],
+     });
+     const thrown = await commitChange(getTenantDb(tenant.tenantId), change).catch((e) => e);
+-- 
+2.43.0
+
