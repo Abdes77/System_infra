@@ -35445,6 +35445,44 @@
     ]
    }
   },
+  "packages/ads-wire-google/test/json-body.test.ts": {
+   "tests": 8,
+   "skipped": 0,
+   "names": {
+    "jsonBody > reads a string of 30 MB of plain text": [
+     1,
+     0
+    ],
+    "jsonBody > reads a string of 15 million escapes": [
+     1,
+     0
+    ],
+    "jsonBody > leaves whitespace between the parts out and whitespace in a string in": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a member twice": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a member twice, with whitespace": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a number in another form": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a number too long to keep": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a text in another form": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/ads-wire-google/test/keywords.test.ts": {
    "tests": 53,
    "skipped": 0,
@@ -589416,6 +589454,6 @@
    }
   }
  },
- "tests": 146838,
+ "tests": 146846,
  "skipped": 86
 }
