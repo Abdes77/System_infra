@@ -1,6 +1,6 @@
 STATUS: DONE
 
-Verify: exit 0 in 4335 s (tenants 6 before, 6 after; run of TIMPS2S02, tree 846ac44f4e72)
+Verify: exit 0 in 4814 s (tenants 440 before, 398 after; run of TIMPS2S02, tree f2554d5f91f1)
 
 # TIMPS2S02 · Three questions about records, for jobs
 

@@ -252,6 +252,39 @@ describe('isPointedAt: what it is asked', () => {
     expect(await isPointedAt(unasked, left, type.id, newId())).toBe(false);
   });
 
+  it.each(LAYOUTS)('%s layout: a link row under another type than its record', async (layout) => {
+    // The records of every `json` type stand in one table, so the row's type and the record's are
+    // both asked: a row that is not of the record it names is no pointer.
+    const text: FieldDef = { id: newId(), key: 'text', type: 'text' };
+    const beside: RecordTypeDef = {
+      id: newId(),
+      key: 'beside',
+      storage: 'json',
+      labelFieldId: text.id,
+      fields: [text],
+    };
+    const both: SchemaView = { types: [type, beside] };
+    const { db } = spaces[layout];
+    const store = createRecordStore({ db, schema: both, policy: systemPolicy(), actor: ACTOR });
+    const make = async (t: RecordTypeDef) =>
+      (await store.create(t.id, { values: byId(t, { text: 'x' }) })).id;
+    const [id, mine, theirs] = [await make(type), await make(type), await make(beside)];
+    const change = { [fieldOf(type, keyOf('reference', 'block', 'json'))]: [null, id] } as const;
+    const rows = [
+      { from: type, pointer: mine, counts: true },
+      { from: type, pointer: theirs, counts: false },
+      { from: { ...type, id: beside.id }, pointer: mine, counts: false },
+    ];
+    for (const { from, pointer, counts } of rows) {
+      const seen: boolean[] = [];
+      await undone(layout, pointer, async (tx) => {
+        await syncLinks(tx, from, pointer, { ...change });
+        seen.push(await isPointedAt({ read: (fn) => fn(tx) }, both, type.id, id));
+      });
+      expect(seen).toEqual([counts]);
+    }
+  });
+
   it('one query per pointing type, ended at the first hit', async () => {
     const { db, store } = spaces.split;
     const { id } = await store.create(type.id, { values: byId(type, { text: 'target' }) });
