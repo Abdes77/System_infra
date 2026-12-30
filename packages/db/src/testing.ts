@@ -100,6 +100,98 @@ export async function withConn<T>(
   }
 }
 
+/** How long a test waits for a lock of the tests: under the 120 s its hook has. */
+const LOCK_WAIT_MS = 100_000;
+const LOCK_POLL_MS = 50;
+
+/**
+ * Takes the session advisory lock `key` (int8) on `conn`; fails when another session keeps it
+ * longer than `waitMs`. It asks again and again: a session that waits inside `pg_advisory_lock`
+ * keeps its snapshot, and every `create index concurrently` in the database waits for that.
+ */
+export async function waitForLock(
+  conn: SqlRunner,
+  key: string,
+  waitMs = LOCK_WAIT_MS,
+): Promise<void> {
+  const until = performance.now() + waitMs;
+  for (;;) {
+    const [row] = await conn.query<{ taken: boolean }>(
+      'select pg_try_advisory_lock($1::int8) as taken',
+      [key],
+    );
+    if (row?.taken) return;
+    if (performance.now() > until) {
+      const holders = await conn.query<{ pid: number }>(
+        `select pid from pg_locks
+          where locktype = 'advisory' and granted and objsubid = 1
+            and database = (select oid from pg_database where datname = current_database())
+            and ((classid::int8 << 32) | objid::int8) = $1::int8`,
+        [key],
+      );
+      throw new Error(
+        `test lock ${key}: not free after ${waitMs} ms, held by process ${holders.map((h) => h.pid).join(', ')}`,
+      );
+    }
+    await new Promise<void>((resolve) => {
+      startTimer(resolve, LOCK_POLL_MS);
+    });
+  }
+}
+
+/**
+ * Takes the lock `key` for a whole test file, on a migrator connection of its own in the platform
+ * database, and answers the release. `clean` runs on that connection right after the lock is taken
+ * and right before it is given back. Whatever fails, the wait included, ends the connection and with
+ * it the lock; so does the death of the process.
+ *
+ * The release belongs in a `finally` after the file's cleanup: an after hook that fails keeps the
+ * hooks that would run after it from running, and a reused worker would keep the lock.
+ *
+ *     let release: (() => Promise<void>) | undefined;
+ *     beforeAll(async () => {
+ *       release = await holdLock(KEY);
+ *     }, 120_000);
+ *     afterAll(async () => {
+ *       try {
+ *         await cleanUp();
+ *       } finally {
+ *         await release?.();
+ *       }
+ *     });
+ */
+export async function holdLock(
+  key: string,
+  clean: (conn: SqlRunner) => Promise<unknown> = async () => {},
+  waitMs = LOCK_WAIT_MS,
+): Promise<() => Promise<void>> {
+  let finish!: () => void;
+  const finished = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  let ended!: Promise<void>;
+  await new Promise<void>((ready, failed) => {
+    ended = withConn('migrator', 'platform', async (conn) => {
+      // With the wait still under the hook's 120 s: past those nobody would release the lock.
+      await conn.query(`set statement_timeout = '15s'`);
+      await waitForLock(conn, key, waitMs);
+      try {
+        await clean(conn);
+        ready();
+        await finished;
+        await clean(conn);
+      } finally {
+        await conn.query('select pg_advisory_unlock($1::int8)', [key]);
+      }
+    });
+    ended.catch(failed);
+  });
+  return () => {
+    finish();
+    return ended;
+  };
+}
+
 /** How long a kept connection waits for its next use before it is closed, in ms. */
 const KEEP_MS = 200;
 /** The databases of a run; a scratch copy a test drops never has a connection waiting on it. */
