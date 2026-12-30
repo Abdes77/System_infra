@@ -1273,7 +1273,7 @@ Empty.
 
 ## Chains
 
-- a: last heard from 2026-12-30T15:09Z, orders read 1186 of 1189; 25 places
+- a: last heard from 2026-12-30T15:17Z, orders read 1186 of 1189; 25 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1189; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-30T15:16Z, orders read 1189 of 1189; 12 places
 - d: last heard from 2026-12-30T15:14Z, orders read 1188 of 1189; 14 places
