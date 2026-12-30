@@ -1,6 +1,7 @@
 // The visible text of a page of a PDF as runs, and what kind of page it is (design 10.1).
 import type { DocNotice, DocPage } from '../types.ts';
 import { type Glyph, type Matrix, type PageFont, walk } from './glyphs.ts';
+import { inkReader } from './ink.ts';
 import { isRightToLeft, plainLetters, written } from './letters.ts';
 import type { OpenPdf } from './open.ts';
 import { decoded, type HiddenForm, hiddenGlyphs, isPicture, pictureShare } from './visible.ts';
@@ -268,6 +269,7 @@ export async function lookAtPage(
         return typeof font === 'string' ? 'failed' : (font as PageFont | undefined);
       },
       layerOn: (layer) => layers.isVisible(layer),
+      inkOf: await inkReader(page),
     });
     const pixels = await decoded(page, drawn.pictures);
     const {

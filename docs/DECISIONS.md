@@ -18235,3 +18235,11 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TUI18S25: the three items of `docs/HUMAN_TODO.md` are numbered 9.TUI18-1 to 9.TUI18-3 and stand together after 9.T03-2, in the section of the live checks.
 - TUI18S25 (review): `docs/BUILD_REPORT.md` also got a quoted row above the first of `kpi:k1:selftest`: the brief wants a suite recorded `fail` on time only to say so in its row, with S24's complete run beside it.
 - TUI18, fourth merge of main (review of the third, SHOULD 1): the amount inputs of the AI replies (price list, high-value threshold) refuse a text with two readings in every currency, "2,500" in dollars too, as the money field of a record does (`hasTwoReadings`): one rule for a person who uses both, and a currency chosen afterwards cannot change what the text meant. "0,500" in English is refused as well: `parseAmount` read it as 500. The whole numbers of the other inputs (`wholeNumber`) keep taking "1,200". Stored amounts are shown without a sign between the thousands ("1250.50"), as in a record's field: the text is read again when the currency changes.
+## Reading of documents: which letters of a PDF are seen (30 December 2026)
+
+- S01B: D8 does not say how much of a letter must show. Chosen: a letter is seen when half of its edge or more shows, both against what is beside it and against the page without it; less is hidden.
+- S01B: a letter or digit whose ink is under 1 point each way, or under 0.5 percent of the square around it, is not text a person reads.
+- S01B: the same letter printed twice in nearly one place (a tenth of its size) is judged as one letter, whatever its two colours.
+- S01B: where it stays open for one letter whether it shows, all text of that page not yet known to be hidden is doubtful (`maybeHidden`, notice `hidden_unsure`): the safe side. The test "is marked when the page cannot be drawn" in `pdf-runs.test.ts` follows this rule.
+- S01B: letters that also cut (text render modes 4 to 7) are judged like all others, by whether their edge shows; a page with more than 4 such texts to judge is doubtful.
+- S01B: on a page too large to be drawn whole, small text that does not show is doubtful, not hidden, as before.
