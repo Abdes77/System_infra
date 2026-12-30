@@ -102,12 +102,15 @@ describe('vitest projects', () => {
   it("leaves one CPU to PostgreSQL on a session's machine: three workers on four CPUs", () => {
     expect([1, 2, 3, 4, 8].map((cpus) => workersFor(cpus, false))).toEqual([1, 1, 2, 3, 7]);
     // `CI` alone is not GitHub: the gates of autobuild/ab.mjs set it.
-    vi.stubEnv('CI', 'true');
-    vi.stubEnv('GITHUB_ACTIONS', '');
-    expect(workersFor(4)).toBe(3);
-    vi.stubEnv('GITHUB_ACTIONS', 'true');
-    expect(workersFor(4)).toBe(2);
-    vi.unstubAllEnvs();
+    try {
+      vi.stubEnv('CI', 'true');
+      vi.stubEnv('GITHUB_ACTIONS', '');
+      expect(workersFor(4)).toBe(3);
+      vi.stubEnv('GITHUB_ACTIONS', 'true');
+      expect(workersFor(4)).toBe(2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('runs tools tests in node and app tests in browser', () => {
