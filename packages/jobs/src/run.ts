@@ -134,6 +134,8 @@ interface EventRow {
   created_at: Date;
   processed: boolean;
   done: boolean;
+  /** Made due again after it was written: a staff retry (or an event written for a later time). */
+  retried: boolean;
 }
 
 const IS_DONE = `select 1 from tenant.jobs_done d
@@ -156,6 +158,7 @@ async function loadEvent(db: TenantDb, ref: string, job: string): Promise<EventR
       created_at: row.createdAt,
       processed: row.processedAt !== null,
       done: done.length > 0,
+      retried: row.availableAt.getTime() > row.createdAt.getTime(),
     };
   });
 }
@@ -175,6 +178,23 @@ async function doneAlready(tx: TenantWriteTx, ref: string, job: string): Promise
 }
 
 const defaultSubscribers = (topic: string): string[] => subscribersOf(topic).map((j) => j.name);
+
+/**
+ * A staff retry names one job (`job.<name>`), so its queue data does not say which gated jobs the
+ * dispatcher left out of the event, and the run would wait for one that nobody queued. They are
+ * queued here, as every explicit job is: each computes, or is recorded done for its missing
+ * feature. One that waits or runs already is not queued twice, one that is done ends quietly.
+ */
+async function sendGated(
+  queue: Queue,
+  { tenantId, job, ref }: QueueJobData,
+  names: readonly string[],
+): Promise<void> {
+  for (const name of names) {
+    const def = name === job ? undefined : jobByName(name);
+    if (def?.gated) await queue.send(def.queue, { v: 1, job: name, tenantId, ref, n: 0 });
+  }
+}
 
 /** How a run records "done": held while builds overlap, else pointing at an older open event. */
 const doneOptions = (hold: boolean, since: Date | undefined): EventDoneOptions =>
@@ -369,12 +389,17 @@ async function decide(
     if (!row.topic.startsWith(JOB_TOPIC)) {
       if (options.overlap) hold = await options.overlap();
       since = options.since;
+      // Decided once, at dispatch: this run waits for exactly the jobs that were queued.
+      names = names.filter((name) => !data.without?.includes(name));
     }
     if (row.done) {
       // Done for this job, the event still open: sent again after builds overlapped, so this
       // build's list decides now. Repeating it changes nothing.
       if (!hold) await markEventDone(db, ref, def.name, names);
       return { kind: 'skipped' };
+    }
+    if (row.retried && !row.topic.startsWith(JOB_TOPIC)) {
+      await sendGated(options.queue, data, names);
     }
     event = {
       id: row.id,

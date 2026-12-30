@@ -5072,9 +5072,17 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    for their transaction; `erp_client` never one of topic `job.staff.*`. Nor does it write an outbox
    row of that topic (triggers of migration `1124`): it may only end one for good (`failEvent`) and
    delete one that ended (`lifecycle.sweep`).
-2. **Dispatch.** `dispatchOnce(queue, { tenantIds?, workerIds? })` claims up to `MAX_CLAIM`
+2. **Dispatch.** `dispatchOnce(queue, { tenantIds?, workerIds?, build?, gateLimitMs? })` claims up to `MAX_CLAIM`
    (500) due pointers with `queue.claimDue` (their `run_at` moves 60 seconds ahead, `tries`
-   + 1) and reads no tenant table. Per pointer: `job.staff.<…>` goes to queue `staff` whether
+   + 1) and reads no tenant table. A job defined with `gated: true` (T15US05a: `invoicing.recalc`)
+   is left out for a tenant that `tenant_runtime` says lacks its feature (`packages/jobs/src/gate.ts`:
+   only tenants with a pointer of such a job are asked, two at once, at most 1 s a pass);
+   sent is always the oldest pointer whose tenant is not asked or has its answer, so no tenant waits
+   for another's answer and the jobs of the tenants stay mixed as their events were. The event's
+   other jobs carry its name in `without` and do not wait for it.
+   A doubt, a pointer claimed before, or another build alive queues it. A staff retry names one job,
+   so its data has no `without`: the run of a retried event queues the event's gated jobs itself
+   (`sendGated`, `run.ts`). Per pointer: `job.staff.<…>` goes to queue `staff` whether
    this process knows the job or not; otherwise `subscribersOf(topic)` names the jobs
    (`job.<name>`: that job first; then the exact topic; then `<prefix>.*`, longest first) and
    each gets one queue job. A `job.<name>` nobody here knows stays for another build, and after
@@ -5098,7 +5106,7 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    `DispatchCounts` (`claimed`, `sent`, `duplicates`, `settled`, `failed`, `left`,
    `deleted`). A pointer is a hint; the outbox row decides.
 3. **Queue job.** `queue.send` takes exactly `QueueJobData` `{ v: 1, job, tenantId, ref, n }`
-   (`refs` only on `@settle`): `ref` is the outbox id (null for a scheduled job), `n` counts
+   (`refs` only on `@settle`, `without` only beside a `ref`): `ref` is the outbox id (null for a scheduled job), `n` counts
    continuations. Key `<job>:<ref or tenantId>#<n>` with policy `exclusive`: one waiting or
    running job per key, so a pointer delivered twice queues once. Group = tenant.
 4. **Run.** `runJob(fetched, { queue, role?, subscribersOf?, timeLimitMs? })` checks the data

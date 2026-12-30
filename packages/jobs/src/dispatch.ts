@@ -12,6 +12,16 @@
 // pointer to its subscribers and deletes it, and those runs close the event (`tenant.jobs_done`
 // keeps each job to one effect).
 //
+// A gated job (`gated`, registry.ts; T15US05a) is left out for a tenant known to lack its feature
+// (`gate.ts`: the platform's `tenant_runtime`, still no tenant table), and the event's other jobs
+// carry its name in `without`, so that their runs do not wait for it. Nothing is left out:
+//   - while another build is or may be alive: a build from before `without` refuses such data;
+//   - for a pointer claimed before: an earlier pass may have queued the job already.
+// Sent is always the oldest pointer whose tenant is decided (not asked, or answered): a tenant
+// without an answer keeps back no job of another, and the order stays that of the events. Tenant
+// after tenant would be wrong: a claim of several jobs looks at the oldest ones only and then keeps
+// the tenant limit, so a block of one tenant's jobs lets the others wait behind it.
+//
 // A job sent to queue `staff` is another worker's, whose lane of a dedicated database may sleep
 // (TS6CS09b): the pointer it came from may have been written without a touch, so the pass sends one
 // (`touchDatabase`, which does nothing for a shared database) and does not wait for it.
@@ -26,7 +36,8 @@ import {
   SETTLE_JOB,
   type WorkQueueName,
 } from '@erp/db/queue';
-import { STAFF_PREFIX, subscribersOf } from './registry.ts';
+import { askTenants, GATE_LIMIT_MS, type Lacks } from './gate.ts';
+import { type JobDef, STAFF_PREFIX, subscribersOf } from './registry.ts';
 
 /** Claims of a `job.<name>` pointer nobody can send before it becomes a final failure. */
 export const DISPATCH_MAX_TRIES = 10;
@@ -60,6 +71,10 @@ export interface DispatchOptions {
   tenantIds?: readonly string[];
   /** Count only the builds of these `jobs.workers` rows; [] counts none (tests). */
   workerIds?: readonly string[];
+  /** The build of this process; without it a gated job is left out only while no build is alive. */
+  build?: string | null;
+  /** How long the pass asks tenants about gated jobs (default `GATE_LIMIT_MS`; tests pass less). */
+  gateLimitMs?: number;
 }
 
 /** What one pass did, counted in pointers except `sent` and `duplicates` (queue jobs). */
@@ -93,14 +108,22 @@ function sendableName(job: string): boolean {
   }
 }
 
-/** The data of a job for pointer `p`: its tenant and its outbox id, nothing else. */
-const dataOf = (p: ClaimedPointer, job: string): QueueJobData => ({
+/**
+ * The data of a job for pointer `p`: its tenant and its outbox id, and the jobs of the event that
+ * were left out, when there are any.
+ */
+const dataOf = (p: ClaimedPointer, job: string, without: string[] = []): QueueJobData => ({
   v: 1,
   job,
   tenantId: p.tenantId,
   ref: p.outboxId,
   n: 0,
+  ...(without.length > 0 ? { without } : {}),
 });
+
+/** True when pointer `p` is of an event that a gated job takes. */
+const hasGated = (p: ClaimedPointer): boolean =>
+  !p.topic.startsWith(JOB_TOPIC) && subscribersOf(p.topic).some((job) => job.gated);
 
 /** Why a pointer could not be sent: its job is unknown, or the queue refused the data. */
 type Unsent = { code: 'unknown_job' | 'bad_data'; queue: WorkQueueName; job: string };
@@ -113,13 +136,15 @@ type Unsent = { code: 'unknown_job' | 'bad_data'; queue: WorkQueueName; job: str
  * becomes a failure `unknown_job`. Pointers of other topics without a subscriber become one
  * `@settle` job per tenant, unless more than one build is alive (another build may take them).
  * While more than one build is alive, a pointer of another topic with subscribers is sent and
- * kept, so the other build sends it to its subscribers too.
+ * kept, so the other build sends it to its subscribers too. A gated job is left out for a tenant
+ * without its feature (see the top); an event left with no job is settled like one without a
+ * subscriber.
  */
 export async function dispatchOnce(
   queue: Queue,
   options: DispatchOptions = {},
 ): Promise<DispatchCounts> {
-  const { tenantIds, workerIds } = options;
+  const { tenantIds, workerIds, build } = options;
   const pointers = await queue.claimDue(MAX_CLAIM, tenantIds ? { tenantIds } : {});
   const counts: DispatchCounts = {
     claimed: pointers.length,
@@ -135,11 +160,16 @@ export async function dispatchOnce(
   // tenant id -> its pointers that no job takes
   const unsubscribed = new Map<string, ClaimedPointer[]>();
   // Asked once per pass, after the claim: every claimed event was written before it.
-  let overlap: boolean | undefined;
-  const overlapping = async (): Promise<boolean> => {
-    overlap ??= await buildsOverlap(queue, workerIds);
-    return overlap;
+  let alive: readonly string[] | undefined;
+  const liveBuilds = async (): Promise<readonly string[]> => {
+    alive ??= await queue.liveBuilds(LIVE_BUILD_SECONDS, workerIds ? { ids: workerIds } : {});
+    return alive;
   };
+  const overlapping = async (): Promise<boolean> => (await liveBuilds()).length > 1;
+  /** True when this build, and no other, is alive (or none is known: tests, a local run). */
+  const alone = async (): Promise<boolean> =>
+    (await liveBuilds()).every((b) => b === build) &&
+    (typeof build !== 'string' || (await liveBuilds()).length > 0);
 
   const send = async (name: WorkQueueName, data: QueueJobData): Promise<void> => {
     if ((await queue.send(name, data)) === null) counts.duplicates++;
@@ -169,42 +199,62 @@ export async function dispatchOnce(
     handled.push(p.seq);
   };
 
+  /** Turns one pointer into its queue jobs; `lacks` answers for the tenant of a gated job. */
+  const route = async (p: ClaimedPointer, lacks: Lacks = () => false): Promise<void> => {
+    const name = p.topic.startsWith(JOB_TOPIC) ? p.topic.slice(JOB_TOPIC.length) : null;
+    if (name?.startsWith(STAFF_PREFIX)) {
+      // The staff worker does not dispatch: its jobs are sent from here, known or not.
+      if (!sendableName(name)) {
+        await unsent(p, { code: 'unknown_job', queue: 'staff', job: name });
+        return;
+      }
+      await send('staff', dataOf(p, name));
+      handled.push(p.seq);
+      return;
+    }
+    const taking = subscribersOf(p.topic);
+    // An explicit job is never left out, nor any job of a pointer an earlier pass claimed.
+    const left = (job: JobDef) =>
+      name === null && p.tries === 1 && job.gated === true && lacks(job.feature);
+    const jobs = taking.filter((job) => !left(job));
+    const without = taking.filter(left).map((job) => job.name);
+    if (jobs.length > 0) {
+      const refused = jobs.find((j) => !sendableName(j.name));
+      if (refused) {
+        await unsent(p, { code: 'bad_data', queue: refused.queue, job: refused.name });
+        return;
+      }
+      for (const job of jobs) await send(job.queue, dataOf(p, job.name, without));
+      // Another live build may subscribe jobs this one lacks: the pointer stays for it.
+      if (name === null && (await overlapping())) {
+        counts.left++;
+        return;
+      }
+      handled.push(p.seq);
+      return;
+    }
+    if (name !== null) {
+      await unsent(p, { code: 'unknown_job', queue: 'interactive', job: name });
+      return;
+    }
+    const list = unsubscribed.get(p.tenantId) ?? [];
+    list.push(p);
+    unsubscribed.set(p.tenantId, list);
+  };
+
   try {
-    for (const p of pointers) {
-      const name = p.topic.startsWith(JOB_TOPIC) ? p.topic.slice(JOB_TOPIC.length) : null;
-      if (name?.startsWith(STAFF_PREFIX)) {
-        // The staff worker does not dispatch: its jobs are sent from here, known or not.
-        if (!sendableName(name)) {
-          await unsent(p, { code: 'unknown_job', queue: 'staff', job: name });
-          continue;
-        }
-        await send('staff', dataOf(p, name));
-        handled.push(p.seq);
+    const asked = new Set<string>();
+    for (const p of pointers) if (p.tries === 1 && hasGated(p)) asked.add(p.tenantId);
+    if (asked.size > 0 && !(await alone())) asked.clear();
+    const answers = askTenants(asked, options.gateLimitMs ?? GATE_LIMIT_MS);
+    const waiting = [...pointers];
+    while (waiting.length > 0) {
+      const at = waiting.findIndex((p) => !asked.has(p.tenantId) || answers.known.has(p.tenantId));
+      if (at < 0) {
+        await answers.next();
         continue;
       }
-      const jobs = subscribersOf(p.topic);
-      if (jobs.length > 0) {
-        const refused = jobs.find((j) => !sendableName(j.name));
-        if (refused) {
-          await unsent(p, { code: 'bad_data', queue: refused.queue, job: refused.name });
-          continue;
-        }
-        for (const job of jobs) await send(job.queue, dataOf(p, job.name));
-        // Another live build may subscribe jobs this one lacks: the pointer stays for it.
-        if (name === null && (await overlapping())) {
-          counts.left++;
-          continue;
-        }
-        handled.push(p.seq);
-        continue;
-      }
-      if (name !== null) {
-        await unsent(p, { code: 'unknown_job', queue: 'interactive', job: name });
-        continue;
-      }
-      const list = unsubscribed.get(p.tenantId) ?? [];
-      list.push(p);
-      unsubscribed.set(p.tenantId, list);
+      for (const p of waiting.splice(at, 1)) await route(p, answers.known.get(p.tenantId));
     }
 
     if (unsubscribed.size > 0) {
