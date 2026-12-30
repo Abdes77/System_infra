@@ -9756,7 +9756,7 @@ step, no new feature key in a plan.
 - A card for a proposed change or workflow start, field by field, with Confirm and Dismiss. Nothing is written before
   Confirm.
 
-**Requirements** (`autobuild/SPEC.md`; the named tests are in `autobuild/reports/TUI16S15.md`):
+**Requirements** (`autobuild/SPEC.md`; the named tests are in `autobuild/archive/TUI16/reports/TUI16S15.md`):
 
 | Requirement | Proof | Verdict |
 | --- | --- | --- |
@@ -9800,7 +9800,7 @@ that everybody loads: the track adds 1,151 bytes to `en.json` (gzip) against mai
 
 K3 and K4 were not run: the track changes nothing in the record store or its queries and adds no migration.
 
-**Pictures** (each state at 1440 and 390 px): `autobuild/reports/TUI16-screens/`; `shoot.mjs` there takes them again.
+**Pictures** (each state at 1440 and 390 px): `autobuild/archive/TUI16/reports/TUI16-screens/`; `shoot.mjs` there takes them again.
 
 **Not met or not verified:**
 
