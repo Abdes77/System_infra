@@ -4,17 +4,7 @@
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "01Mqro99hSRPHaixRZornZFd",
   "lean": true,
-  "current": {
-    "id": "TWS11S06b",
-    "phase": "review",
-    "attempt": 2,
-    "base": "b6d82121f9cb17c9728381c418a9868e7b807400",
-    "issued": true,
-    "issued_at": "2026-12-30T06:22:41Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "927c170bb65440a6a4d48bbd2b4234b55c74efdd"
-  },
+  "current": null,
   "steps": {
     "TWS11S01a": {
       "status": "done",
@@ -185,14 +175,18 @@
       "attempts": 0
     },
     "TWS11S06b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "merge_settled_protected": [
         "docs/contracts/tenancy.md",
         "packages/server/src/knowledge/extract.ts",
         "packages/server/src/knowledge/restore.ts",
         "tools/contract-frozen.json"
-      ]
+      ],
+      "done_at": "2026-12-30T06:47:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -228,13 +222,5 @@
   "watchdog": "trig_01S4T34iqwUC896pmya7MYak",
   "runner_started_at": "2026-12-23T16:59:53Z",
   "taken_over_at": "2026-12-30T06:03:45Z",
-  "last_failure": {
-    "id": "TWS11S06b",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/TWS11-common.md; autobuild/steps/TWS11S01.md; autobuild/steps/TWS11S01a.md; autobuild/steps/TWS11S01b.md; autobuild/steps/TWS11S01c.md; autobuild/steps/TWS11S02.md; autobuild/steps/TWS11S03.md; autobuild/steps/TWS11S04.md; autobuild/steps/TWS11S04z.md; autobuild/steps/TWS11S05a.md; autobuild/steps/TWS11S05b.md; autobuild/steps/TWS11S05c.md; autobuild/steps/TWS11S05d.md; autobuild/steps/TWS11S06.md; autobuild/steps/TWS11S06b.md; autobuild/steps/TWS11S07.md; autobuild/steps/TWS11S07b.md; autobuild/steps/TWS11S08.md; autobuild/steps/TWS11S09.md; autobuild/steps/TWS11S09b.md; autobuild/steps/TWS11S09c.md; autobuild/steps/TWS11S10a.md; autobuild/steps/TWS11S10b.md; autobuild/steps/TWS11S10c.md; autobuild/steps/TWS11S10d.md; autobuild/steps/TWS11S10e.md; autobuild/steps/TWS11S10f.md; autobuild/steps/TWS11S11a.md; autobuild/steps/TWS11S11b.md. They were restored. What they held is saved in commit 4826da7d9c5be117341d859f5415f48a4e7e29eb (git show 4826da7d9c5be117341d859f5415f48a4e7e29eb:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-30T06:03:13Z"
-  },
   "reason": "Between S06b and S07: S09c's brief takes TWS11-S06b-1 (ruling of 30 December 2026), and main b7b7de539b is merged"
 }
