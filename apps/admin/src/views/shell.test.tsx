@@ -141,6 +141,9 @@ describe('the sidebar of the admin app', () => {
     expect(await entries(['tenants.read', 'jobs.read', 'jobs.manage'])).toEqual([
       ...ALWAYS,
       '/plans',
+      '/billing-policies',
+      '/trials',
+      '/setting-presets',
       '/design',
       '/personal-switch',
       '/operations',

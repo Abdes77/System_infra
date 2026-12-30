@@ -631,12 +631,17 @@ describe('the staff page that stops the personal layer', () => {
         'upgrades',
         'connectors',
         'plans',
+        'billingPolicies',
+        'trials',
+        'limits',
+        'presets',
         'design',
         'credits',
         'staff',
       ].map((key) => admin[key] as string),
       nav('email'),
       nav('operations'),
+      nav('automations'),
     ];
     // The entries of the sidebar, so that a new one is not forgotten here.
     const shell = readFileSync('apps/admin/src/views/shell.tsx', 'utf8');
