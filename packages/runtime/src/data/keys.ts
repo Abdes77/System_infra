@@ -24,6 +24,14 @@ export const recordKey = (tenantId: string, typeId: string, id: string) =>
 export const recordPrefix = (tenantId: string, typeId: string) =>
   [...typeKey(tenantId, typeId), 'record'] as const;
 
+/**
+ * The history of one record (`records.history`, an infinite query). Under the type's key, so a
+ * save, the change feed or a re-read of the type refreshes it; its sixth member keeps it out of
+ * the device copy, which stores keys of five only (`shapeOf` of `device/persist.ts`).
+ */
+export const historyKey = (tenantId: string, typeId: string, id: string) =>
+  [...typeKey(tenantId, typeId), 'history', id, 'pages'] as const;
+
 export const totalsKey = (tenantId: string, q: TotalsQuery) =>
   [
     ...typeKey(tenantId, q.typeId),
@@ -55,6 +63,10 @@ export const peopleNamesKey = (tenantId: string, ids: readonly string[]) =>
 /** The name of one user id as `people.list` gave it, or null when they are not a member. */
 export const personKey = (tenantId: string, id: string) =>
   [...peopleKey(tenantId), 'person', id] as const;
+
+// The org units (`org.unitsList`): one entry per tenant, so a tenant switch never reads the
+// previous tenant's units. Not under `records`, so the device copy never stores them.
+export const orgUnitsKey = (tenantId: string) => ['orgUnits', tenantId] as const;
 
 // A record's timeline (`comments.list`): `['timeline', tenantId, typeId, recordId, limit]`. Not
 // under `records`, so the device copy never stores it.
@@ -103,8 +115,11 @@ export const formulasKey = (tenantId: string) => ['formulas', tenantId] as const
 export const plansKey = (tenantId: string, configVersion: number) =>
   [...formulasKey(tenantId), 'plans', configVersion] as const;
 
+/** The computed values of every record type. */
+export const computedPrefix = (tenantId: string) => [...formulasKey(tenantId), 'computed'] as const;
+
 export const computedKey = (tenantId: string, typeId: string, ids: readonly string[]) =>
-  [...formulasKey(tenantId), 'computed', typeId, [...new Set(ids)].sort()] as const;
+  [...computedPrefix(tenantId), typeId, [...new Set(ids)].sort()] as const;
 
 // Money (`money.context`, `money.rates.table`): `['money', tenantId, ...]`. Not under `records`, so
 // the device copy never stores them; one prefix reaches both, for the invalidation by a `money.*`

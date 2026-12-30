@@ -50,6 +50,7 @@ describe('catalogs', () => {
       'assistantFiles',
       'money',
       'invoicing',
+      'views',
       'assistant',
       'inbox',
       'meetings',

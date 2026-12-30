@@ -26,6 +26,7 @@ export const NAMESPACES = [
   'assistantFiles',
   'money',
   'invoicing',
+  'views',
   'inbox',
   'meetings',
   'datasources',
