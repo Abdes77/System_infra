@@ -58,35 +58,35 @@
       "name": "Isolation leaks",
       "target": "0; every tenant table and procedure covered",
       "how": "pnpm kpi:k1 --gate",
-      "step": "TS6BS15"
+      "step": "TS6BS15a"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %",
       "how": "pnpm kpi:k2 --gate",
-      "step": "TS6BS15"
+      "step": "TS6BS15a"
     },
     {
       "id": "K4",
       "name": "Requests failed during an upgrade",
       "target": "0 of at least 5,000",
       "how": "pnpm kpi:k4 --gate",
-      "step": "TS6BS15"
+      "step": "TS6BS15a"
     },
     {
       "id": "K3-K7",
       "name": "K3, K5, K6, K7",
       "target": "not worse than before this track (main at b069e2035), nor than main at 5067f0a71 or at 13d894911, both joined",
       "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7, once, by the builder",
-      "step": "TS6BS15"
+      "step": "TS6BS15a"
     },
     {
       "id": "E2E",
       "name": "Browser and accessibility suites",
       "target": "100 % pass, 0 serious findings; no new screen",
       "how": "pnpm test:e2e in the strict run (it includes the accessibility scans)",
-      "step": "TS6BS15"
+      "step": "TS6BS15a"
     }
   ],
   "milestones": [
@@ -1130,13 +1130,13 @@
       ]
     },
     {
-      "id": "TS6BS15",
-      "title": "Acceptance: run and record",
+      "id": "TS6BS15a",
+      "title": "Acceptance: the readings of TS6BS15 taken over, the split run corrected",
       "milestone": "M5",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs commands once and records readings, repairs nothing; the gate reads the records (GitHub's run in place of the local full verify, order 1031; strict run, readings, caps) and repeats only K1, K2, the split runs, the files of the two new suites and the cheap parts, so no review.",
+      "why": "Takes the place of TS6BS15, whose four attempts made every reading; the last three stopped at checks of the plan (test:e2e by the coordinator's decision, a file of main that cannot pass in split mode, a slow file named by mistake). Nothing is measured again but what the gate repeats: K1, K2, the files of the two new suites, the split runs.",
       "depends_on": [
         "TS6BS14e"
       ],
@@ -1161,7 +1161,7 @@
         "Q31.49"
       ],
       "checks": [
-        "node autobuild/steps/ts6b-checks.mjs fullrun TS6BS15",
+        "node autobuild/steps/ts6b-checks.mjs fullrun TS6BS15a",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
           "timeout_s": 900
@@ -1183,7 +1183,7 @@
         "node autobuild/steps/ts6b-checks.mjs floor",
         "node tools/checks/kpi-log.mjs KDB3 && node tools/checks/kpi-log.mjs KDB4 && node tools/checks/kpi-log.mjs KDB10",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs split packages/db/test/hosts packages/db/test/registry packages/db/test/hosting packages/db/test/migrate packages/db/test/role-safety packages/db/test/write-path packages/db/test/dated packages/db/test/logs packages/db/test/generated packages/db/test/records-split.test.ts packages/db/test/records-revert.test.ts tools/db tools/checks/test/ci-workflow $(find packages/server/test/isolation -name '*.test.ts' ! -name not-compared.test.ts | sort) packages/server-admin/test/fleet packages/server-admin/test/cron packages/server-admin/test/restore packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server-admin/test/databases.test.ts packages/server-admin/test/tenant-access packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/lifecycle/archive.test.ts packages/api-contract-admin/test/contract.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs split packages/db/test/hosts packages/db/test/registry packages/db/test/hosting packages/db/test/migrate packages/db/test/role-safety packages/db/test/write-path packages/db/test/dated packages/db/test/logs packages/db/test/generated packages/db/test/records-split.test.ts packages/db/test/records-revert.test.ts tools/db tools/checks/test/ci-workflow $(find packages/server/test/isolation -name '*.test.ts' ! -name not-compared.test.ts ! -name '*.slow.test.ts' | sort) packages/server-admin/test/fleet packages/server-admin/test/cron packages/server-admin/test/restore packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server-admin/test/databases.test.ts packages/server-admin/test/tenant-access packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/lifecycle/archive.test.ts packages/api-contract-admin/test/contract.test.ts",
           "timeout_s": 1500
         },
         {
@@ -1215,7 +1215,7 @@
       ]
     },
     {
-      "id": "TS6BS16",
+      "id": "TS6BS16a",
       "title": "Documents of track TS6B (added lines only)",
       "milestone": "M5",
       "kind": "docs",
@@ -1223,7 +1223,7 @@
       "effort": "medium",
       "why": "Writing down what the code and reports say; the docs check catches omissions and changed lines, and an opus review compares each sentence with the code.",
       "depends_on": [
-        "TS6BS15"
+        "TS6BS15a"
       ],
       "covers": [
         "Q30.32",

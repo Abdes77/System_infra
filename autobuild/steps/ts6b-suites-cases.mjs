@@ -20,7 +20,7 @@ if(cloned.status!==0){console.error(cloned.stderr);process.exit(1)}
 copyFileSync(join(repo,'autobuild/steps/ts6b-checks.mjs'),join(R,'autobuild/steps/ts6b-checks.mjs'));
 mkdirSync(R+'autobuild/reports',{recursive:true});
 let wrong=0;let count=0;
-const L=R+'tools/accept/suites.json',A=R+'docs/acceptance/suites.json',P=R+'autobuild/reports/TS6BS15.md';
+const L=R+'tools/accept/suites.json',A=R+'docs/acceptance/suites.json',P=R+'autobuild/reports/TS6BS15a.md';
 const list0=JSON.parse(spawnSync('git',['show',`${lists}:tools/accept/suites.json`],{cwd:R,encoding:'utf8'}).stdout);
 const rec0=JSON.parse(spawnSync('git',['show',`${lists}:docs/acceptance/suites.json`],{cwd:R,encoding:'utf8'}).stdout);
 // The clone's `origin` is this repository: the ref of main is that of its own origin.

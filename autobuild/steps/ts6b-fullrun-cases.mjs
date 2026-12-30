@@ -51,7 +51,7 @@ function check(name, want, { report = LINE, lie, tree, at = AT, ends = 0, logEnd
   git('checkout', '-q', '-f', '--detach', at);
   git('clean', '-qfdx');
   copyFileSync(join(repo, 'autobuild/steps/ts6b-checks.mjs'), join(R, 'autobuild/steps/ts6b-checks.mjs'));
-  writeFileSync(join(R, 'autobuild/reports/TS6BS15.md'), `# TS6BS15\n\n${report}\n`);
+  writeFileSync(join(R, 'autobuild/reports/TS6BS15a.md'), `# TS6BS15\n\n${report}\n`);
   tree?.();
   let env = process.env;
   if (lie || ends || logEnds) {
@@ -65,7 +65,7 @@ function check(name, want, { report = LINE, lie, tree, at = AT, ends = 0, logEnd
     env = { ...env, PATH: `${bin}:${env.PATH}` };
   }
   if (path) env = { ...env, PATH: path };
-  const done = spawnSync(process.execPath, ['autobuild/steps/ts6b-checks.mjs', 'fullrun', 'TS6BS15'], { cwd: R, encoding: 'utf8', env });
+  const done = spawnSync(process.execPath, ['autobuild/steps/ts6b-checks.mjs', 'fullrun', 'TS6BS15a'], { cwd: R, encoding: 'utf8', env });
   const ok = want === null ? done.status === 0 : done.status === 1 && done.stderr.includes(want);
   count += 1;
   if (!ok) wrong += 1;

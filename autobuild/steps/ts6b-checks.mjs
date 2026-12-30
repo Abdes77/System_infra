@@ -867,9 +867,9 @@ function missedOnTime(entry, bad) {
   const reading = JSON.parse(text('autobuild/kpi.json') ?? '{}')[kpi];
   // The first words of the reading: "3831 cases, 0 failed", "23830 of 23830 matrix cases pass, 0 fail".
   const words = String(reading?.detail).split(/;| \(/)[0];
-  const line = new RegExp(`^[-*]?\\s*${entry.id}: missed on time, complete run passed \\| stopped at \\d+ s \\| complete in \\d+(\\.\\d+)? s \\| (.+)$`, 'm').exec(text('autobuild/reports/TS6BS15.md') ?? '');
+  const line = new RegExp(`^[-*]?\\s*${entry.id}: missed on time, complete run passed \\| stopped at \\d+ s \\| complete in \\d+(\\.\\d+)? s \\| (.+)$`, 'm').exec(text('autobuild/reports/TS6BS15a.md') ?? '');
   if (reading?.pass !== true) bad.push(`${entry.id} was stopped by its time limit, and autobuild/kpi.json has no complete reading of ${kpi} that meets the target`);
-  if (!line) bad.push(`${entry.id} was stopped by its time limit, and autobuild/reports/TS6BS15.md has no line "${entry.id}: missed on time, complete run passed | stopped at <n> s | complete in <n> s | <reading>"`);
+  if (!line) bad.push(`${entry.id} was stopped by its time limit, and autobuild/reports/TS6BS15a.md has no line "${entry.id}: missed on time, complete run passed | stopped at <n> s | complete in <n> s | <reading>"`);
   else if (!line[2].includes(words)) bad.push(`${entry.id}: the line of the report does not hold the reading of autobuild/kpi.json, "${words}"`);
   if (Date.parse(entry.at) < codeChangedAt()) bad.push(`${entry.id} was last run before the code last changed`);
   return true;
@@ -933,10 +933,10 @@ function outsideTheList(want, list, entries, { core, all }, bad) {
   const least = core - gives.reduce((n, g) => n + g.from - g.to, 0);
   const outside = new Set();
   const seen = new Set();
-  for (const line of (text('autobuild/reports/TS6BS15.md') ?? '').split('\n')) {
+  for (const line of (text('autobuild/reports/TS6BS15a.md') ?? '').split('\n')) {
     const id = /^[-*]?\s*(\S+): outside the core list\b/.exec(line)?.[1];
     if (id === undefined) continue;
-    const wrong = (why) => bad.push(`autobuild/reports/TS6BS15.md, "${id}: outside the core list": ${why}`);
+    const wrong = (why) => bad.push(`autobuild/reports/TS6BS15a.md, "${id}: outside the core list": ${why}`);
     if (!Object.hasOwn(want, id)) {
       wrong(`only ${Object.keys(want).join(' and ')} may stand outside the list by such a line`);
       continue;
@@ -1012,9 +1012,9 @@ function changedList(want, now, entries) {
     if (to === from) continue;
     const move = `the limit of ${s.id} went from ${from} to ${to} s`;
     if (GREW.includes(s.id)) {
-      const lines = (text('autobuild/reports/TS6BS15.md') ?? '').split('\n').filter((l) => new RegExp(`^[-*]?\\s*${s.id}: limit raised\\b`).test(l));
+      const lines = (text('autobuild/reports/TS6BS15a.md') ?? '').split('\n').filter((l) => new RegExp(`^[-*]?\\s*${s.id}: limit raised\\b`).test(l));
       const [, a, b, measured] = /: limit raised \| from (\d+) s to (\d+) s \| measured (\d+(?:\.\d+)?) s\s*$/.exec(lines[0] ?? '') ?? [];
-      if (lines.length !== 1 || Number(a) !== from || Number(b) !== to) wrong(`${move}, and autobuild/reports/TS6BS15.md has no single line "${s.id}: limit raised | from ${from} s to ${to} s | measured <n> s"`);
+      if (lines.length !== 1 || Number(a) !== from || Number(b) !== to) wrong(`${move}, and autobuild/reports/TS6BS15a.md has no single line "${s.id}: limit raised | from ${from} s to ${to} s | measured <n> s"`);
       else if (!(to > from) || to !== Math.ceil(Number(measured) * 1.5)) wrong(`${move}, which is no raise to 1.5 times the measured ${measured} s, rounded up`);
     } else if (!Object.hasOwn(SLOWEST, s.id)) wrong(`${move}, and it is none of those that may change`);
     else if (!(to < from)) wrong(`${move}, and it may only be lowered`);
@@ -1033,13 +1033,13 @@ function changedList(want, now, entries) {
  */
 function browserMissedOnTime(entry, bad) {
   if (entry?.id !== 'test:e2e' || entry.result !== 'fail' || entry.timedOut !== true) return false;
-  const report = text('autobuild/reports/TS6BS15.md') ?? '';
+  const report = text('autobuild/reports/TS6BS15a.md') ?? '';
   const line = /^[-*]?\s*test:e2e: missed on time, GitHub's browser jobs passed \| stopped at (\d+) s \| reached test (\d+), no failure in the recorded end \| GitHub's run (\d+)$/m.exec(report);
   const verify = /^Verify: exit 0 by GitHub's run (\d+)\b/m.exec(report);
   const tail = String(entry.tail);
   const numbers = [...tail.matchAll(/^\s*[✓-]\s+(\d+) \[/gm)].map((m) => Number(m[1]));
   if (/^\s*[✘×]\s/m.test(tail)) bad.push('test:e2e was stopped by its limit, and its output shows a failed test');
-  if (!line) bad.push('test:e2e was stopped by its limit, and autobuild/reports/TS6BS15.md has no line "test:e2e: missed on time, GitHub\'s browser jobs passed | …"');
+  if (!line) bad.push('test:e2e was stopped by its limit, and autobuild/reports/TS6BS15a.md has no line "test:e2e: missed on time, GitHub\'s browser jobs passed | …"');
   else {
     if (Number(line[1]) !== Math.floor(Number(entry.seconds))) bad.push(`test:e2e: the line says ${line[1]} s, the record ${entry.seconds} s`);
     if (Number(line[2]) !== Math.max(0, ...numbers)) bad.push(`test:e2e: the line says test ${line[2]}, the record's last test is number ${Math.max(0, ...numbers)}`);
@@ -1122,7 +1122,7 @@ function docs() {
     'docs/ARCHITECTURE.md': ['migrationTargets', 'platform.database_versions', 'pnpm db:migrate --all', 'pnpm db:versions', 'pnpm db:create', 'DATABASE_ROLES', 'databases.manage', 'servedDatabaseIds', 'standby:migrate --all', 'databases.list'],
     'docs/HOWTO.md': ['## Create a dedicated database', '## Add a login role', 'DATABASE_ROLES', 'pnpm db:create', 'pnpm db:versions', 'pnpm db:migrate --all', 'NEON_REGIONS', '`--region` must be a row of `platform.regions`'],
     'docs/THREAT_MODEL.md': ['TS6B'],
-    'autobuild/reports/TS6BS16.md': ['For FINDINGS:', 'F5:', 'purgeTenantBatch', 'TS7B-F3', 'TS7B-F5', 'TS7B-F6', 'TS6C-L2-1', 'worker_down', 'queueDatabaseIds', 'automations.results', 'TS6B-F19', 'TS6B-F20', 'TS6B-F21', 'TS6B-F24', 'C18', 'C22'],
+    'autobuild/reports/TS6BS16a.md': ['For FINDINGS:', 'F5:', 'purgeTenantBatch', 'TS7B-F3', 'TS7B-F5', 'TS7B-F6', 'TS6C-L2-1', 'worker_down', 'queueDatabaseIds', 'automations.results', 'TS6B-F19', 'TS6B-F20', 'TS6B-F21', 'TS6B-F24', 'C18', 'C22'],
     'docs/RUNBOOK.md': ['Create a dedicated database', 'Put no tenant on a database that only the registry knows', 'Create no database while a standby is configured', 'Store no `dispatch` credential for a hosted database', 'database_not_reached', 'verify-full', 'A database holds a release back', 'Retire and remove a database', 'pnpm db:create --id na1 --kind shared --region na --host neon', '`pnpm db:databases set` now warns when it closes the last database of an open region'],
     'docs/HUMAN_TODO.md': ['pnpm db:create --host neon', 'pnpm db:create --host postgres --region ca', 'pnpm test:live neon', 'DATABASE_SECRET_KEYS', 'aws-us-east-1'],
     'docs/BUILD_REPORT.md': ['KDB3', 'KDB4'],
