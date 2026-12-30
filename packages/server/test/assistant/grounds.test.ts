@@ -330,12 +330,16 @@ async function readRecords(): Promise<void> {
   const { tenantId } = w.a.ids;
   schema = await publishedSchema(tenantId);
   // Every type of the world and of the CRM template keeps its records in the one record table, but
-  // for the invoice types, which have tables of their own.
+  // for the invoice types and those of purchasing (T17OS04), which have tables of their own.
   const typed = schema.types.filter((t) => t.storage !== 'json');
   expect(typed.map((t) => t.table).sort()).toEqual([
     'rt_invoice',
     'rt_invoice_line',
     'rt_invoice_tax',
+    'rt_purchase_order',
+    'rt_purchase_order_line',
+    'rt_purchase_receipt',
+    'rt_purchase_receipt_line',
   ]);
   const { records: table } = await recordTablesOf(w.a.db);
   const rows = await asTableOwner(

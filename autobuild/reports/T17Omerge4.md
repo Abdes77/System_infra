@@ -1,6 +1,6 @@
 # T17O merge 4: main b7b7de539b (pull request 304: TUI08, TIP1, TSI1, TVSP2, the keeper's repairs) into claude/final-build-t17o
 
-Merge commit: 4dfd2fc682 (parents bea27a870b and b7b7de539b). Nothing was pushed. **First half only: everything that needs no database.** No test was run. What is left stands under "Second half".
+Merge commit: 4dfd2fc682 (parents bea27a870b and b7b7de539b). Nothing was pushed. The first half (everything that needs no database) was done on the merge commit; the second half (migrations, tests, the phases of verify) on ecfc52bf0f, after T17OS04 and its repair were in. Its results stand under "Second half: results".
 
 ## Conflicts (19 files; main's entries first, T15I's and ours last)
 
@@ -51,7 +51,7 @@ None were needed: typecheck, lint and the checks that ran had no red one.
 
 `node tools/verify.mjs --only <phase>` was not used: it starts with `tools/db/ensure.mjs`, which connects to PostgreSQL as its superuser and may run `db:setup`. The commands of the phases were run without it. `pnpm check` as a whole was not run, because `deploy-build` makes and migrates a scratch database.
 
-## Second half (needs the database)
+## Second half: what was planned
 
 1. `pnpm db:migrate` and `pnpm db:migrate --target test`. 1520, 1521 and 1700 to 1702 are unchanged by this merge, so databases that hold them as they are on the branch need not be made anew. The next run of vitest brings `multi` and `moved` up by itself. **From then on the shared databases hold `tenant.automation_units` and 13 migrations that the old branch head does not know**: tests there that compare the database with the lists can be red until the builder's branch holds this merge.
 2. `node tools/verify.mjs --only check` (it runs `deploy-build`), then `--only typecheck` and `--only lint`.
@@ -63,9 +63,37 @@ None were needed: typecheck, lint and the checks that ran had no red one.
    - `packages/server-admin/test/{lifecycle,restore,export-delete,automations,plans,trials}` and `packages/server-admin/test/{invoicing-upgrade,crm-upgrade,crm-upgrade-today,crm-upgrade-quote-lines}.test.ts`
    - `tools/seed tools/test tools/checks/test tools/kpi/test`
 
+## Second half: results
+
+Run on 30 December 2026 on ecfc52bf0f (`T17OS04: a draft receipt cannot outlive its order`), one vitest run at a time under the shared lock.
+
+`pnpm db:migrate`: 13 files applied to `erp_dev` (4400, 4401, 4402, 5980 to 5989), exit 0. `pnpm db:migrate --target test`: nothing left to apply, exit 0 (an earlier test run had brought `test`, `multi` and `moved` up).
+
+| Group (numbered as run) | Exit | Test files | Tests |
+| --- | --- | --- | --- |
+| 1. db, api-contract, config, jobs, intake, i18n, industry-packs, purchasing, stock | 0 | 426 passed, 1 skipped | 17,493 passed, 3 skipped |
+| 2. records (documents, owner), permissions (contract, matrix), runtime and blocks (invoicing) | 0 | 54 passed | 19,093 passed |
+| 3. `packages/server/test/isolation` | 0 | 91 passed | 4,865 passed |
+| 4. the folders of `packages/server/test` named above, `crm-template`, `crm-invoice-reach` | **1** | 3 failed, 167 passed | 3 failed, 4,335 passed, 109 not run |
+| 5. the folders and files of `packages/server-admin/test` named above | 0 | 66 passed | 948 passed |
+| 6. `tools/seed tools/test tools/checks/test tools/kpi/test` | 0 | 104 passed | 2,788 passed |
+| 7. added for the changed template: `server/test/device`, `crm-template-reach`, `crm-quote-lines`, `server-admin/test/crm-panels-upgrade`, `records/test/links`, `builder/test/schema-editor` | 0 | 21 passed | 341 passed |
+
+`node tools/verify.mjs --only typecheck`, `--only lint` and `--only check`, after the repair below: exit 0 each.
+
+### The red ones of group 4
+
+1. **Ours, repaired.** `packages/server/test/assistant/grounds.test.ts:335` (whole file, 108 cases not run): `expected [ 'rt_invoice', …(6) ] to deeply equal [ 'rt_invoice', …(2) ]`. The closed list of the types with a table of their own did not have the four of T17OS04; that step had not run the file. The four names were added and the list stays closed; the rows of these tables are read by the loop that was there. Afterwards alone: 108 passed, exit 0.
+2. **Main's, not repaired.** Two billing files that disturb each other when they run at the same time:
+   - `packages/server/test/billing/advance-notices.test.ts:153` ("one sweep stores the changed states …"): `expected [] to deeply equal [ 'past_due:2026-12-30:d0' ]`; and `:282` ("each reminder, the trial reminders, …"): `past_due:2026-12-30:d0: expected { … } to match object { sent: true, attempts: 1 }`, `sent` was false.
+   - `packages/server/test/billing/ended-debt.test.ts:186` ("goes the whole way: …"): `expected [] to deeply equal [ …(2) ]`, no mail came.
+   - Each alone: 9 of 9 and 7 of 7 passed, exit 0. The two together, nothing beside them: red again (3 failed, exit 1; one of them another case of `advance-notices`, "a notice paid meanwhile is marked sent without a mail"). So it is not load.
+   - Cause, by reading: both sweep with `runBillingAdvance`, which skips when the platform's one cursor `billing.advance` (`packages/server/src/billing/advance-job.ts:163`) is less than ten minutes from its start. Each file takes its clock from that cursor once (`sweepClock`, `advance-support.ts:117`), so a sweep of the other file makes it skip. `billing/advance-job.ts` and both test files are main's, unchanged by us. The repair is a lock or a cursor of its own per test file; any full run in which the two meet can be red.
+
 ## Not verified
 
-- No test, browser suite, KPI or full `pnpm verify` was run on this merge, and no independent review of it was done.
+- No browser suite, KPI, slow test (`*.slow.test.ts`) or full `pnpm verify` was run on this merge, and no independent review of it was done. Test folders outside the seven groups were not run on it.
+- Group 4 was not repeated as a whole after the repair of `grounds.test.ts`; only the files that were red were.
 - `tools/test/count-baseline.json` still has two old titles of `packages/db/test/tenant-tables.test.ts` ("74 keep", "65 restore, 69 keep … seven guard"): main's own baseline has them too. It does not hold T15I's new test files, nor `operational-lines.test.ts`, `isolation/part-17.test.ts` and `purchasing/support.test.ts` of this track, as before the merge. `count.mjs --compare` names the two titles until T17OS21 writes it anew.
 - `frozen.mjs --reviewed`: seven lines are old merge lines of main (`docs/DECISIONS.md` 3815 to 3819, 3845, 3870) whose merges it cannot find; this clone is shallow, which is the likely cause, not proven. Two are the review reports of T17OS02 and T17OS03, which wait in `autobuild/reviews-pending`.
 - K1 has to be measured anew: `autobuild/kpi.json` holds main's figure, and the merged tree has 164 tables.
