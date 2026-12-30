@@ -375,7 +375,8 @@ export async function changePublicValues(
   const replaced: string[] = [];
   const cleared: string[] = [];
   const at = new Date().toISOString();
-  for (const [name, given] of Object.entries(decide(row.fields))) {
+  // A copy: what `decide` writes into the fields it was shown is not stored with the others.
+  for (const [name, given] of Object.entries(decide(structuredClone(row.fields)))) {
     if (given === undefined || !isFieldName(name)) continue;
     if (storedOrigin(fields[name]) !== 'public') continue;
     const parsed = given === null ? null : parseProfileValue(name, given.value);

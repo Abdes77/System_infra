@@ -59,7 +59,7 @@ import { mayLeave } from './may-leave.ts';
 import { publicPageAllowed, suggestPublicPages } from './public-pages.ts';
 import { extractReader } from './readers.ts';
 import { siteOf, sitePolicy } from './site.ts';
-import { CONFIRM_OWN, KNOWLEDGE_SOURCE_UPDATED } from './sources.ts';
+import { CONFIRM_OWN, KNOWLEDGE_SOURCE_UPDATED, listSources } from './sources.ts';
 
 /** One event per page the crawl recorded: `{ sourceId, urlHash }`. */
 export const KNOWLEDGE_PAGE_RECORDED = 'knowledge.page.recorded';
@@ -578,7 +578,9 @@ export async function runKnowledgeCrawl(
         await commit(refuseUnconfirmed(ctx, sourceId));
         return;
       }
-      const allowed = publicPageAllowed(source.url);
+      // The website may have been added after the page was confirmed.
+      const [website] = await listSources(ctx.db);
+      const allowed = publicPageAllowed(source.url, website?.url ?? null);
       if (!allowed.ok) {
         await commit(failWith(ctx, sourceId, allowed.code));
         return;

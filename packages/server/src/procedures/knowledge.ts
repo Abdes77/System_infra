@@ -373,7 +373,8 @@ export const knowledge = {
       const t = tenantContext(context);
       return guarded(errors, async () => {
         // What `confirmPublicPage` would refuse costs no reading of the day.
-        const { host } = await confirmablePage(t.db, input);
+        const max = fairUseOf(t.limits).knowledgePublicPages;
+        const { host } = await confirmablePage(t.db, { ...input, max });
         // Nothing would read it: the page stays as it is.
         if (!reads(t)) throw new ValidationError([{ path: 'id', code: 'feature_off' }]);
         await countCrawl(t.db.tenantId, host, 'id');

@@ -1,7 +1,7 @@
 // What a page that was read gives for the business profile, and the joining of all of it into the
 // profile (docs/design/part-45.md section 6; Q45.1101, Q45.1102, Q45.1104). `onPageRead` is pure:
 // the crawl's job writes its answer beside the page's row (`found`, `pictures`), and at the end of
-// a reading `saveFinds` joins what all pages gave and hands it to `saveProfile`, the one writer.
+// a reading `saveFinds` joins what all pages gave and hands it to `saveProfile`.
 //
 // What a page says is data. The readers of `@erp/knowledge` give values of a fixed form, each is
 // checked with `parseProfileValue` before it is kept, and neither the page's text nor its links to
@@ -24,6 +24,7 @@ import {
   type PageFound,
   type ProfilePage,
   parseProfileValue,
+  personalFact,
   picturesOf,
   sameSite,
   socialFrom,
@@ -108,6 +109,16 @@ function accepted(name: FoundFieldName, finds: readonly Found<unknown>[], addres
     out.push({ value: isList ? (parsed.value as unknown[])[0] : parsed.value, url: address, sure });
   }
   return out;
+}
+
+/**
+ * Whether a mail address is a person's: `first.last@`, and no role by the rule for facts
+ * (`personalFact`), which reads a fact of the team so. "info.lund@" is a role.
+ */
+function isPersonsMail({ value }: Found<unknown>): boolean {
+  const content = String(value);
+  if (!/^\p{L}{2,}[._-]\p{L}{2,}@/u.test(content)) return false;
+  return personalFact({ category: 'team', title: '', content, quote: '' }, 'website') !== null;
 }
 
 /** What `name` of a JSON-LD node holds, as a list. */
@@ -203,7 +214,7 @@ export function storedFound({ found, outside, sameAs }: Omit<PageFinds, 'picture
 /**
  * What a read page gives for the profile: its finds, the addresses elsewhere it names and the
  * pictures of the site itself. Pure. A public page gives no colours and no pictures: they are
- * those of the site it stands on, not of the business.
+ * those of the site it stands on, not of the business; nor the mail address of a person.
  */
 export function onPageRead(page: PageRead, from: 'website' | 'public'): PageFinds {
   const { url, address, html, structured, contacts } = page;
@@ -225,7 +236,9 @@ export function onPageRead(page: PageRead, from: 'website' | 'public'): PageFind
   };
   const fields: Partial<Record<FoundFieldName, readonly Found<unknown>[]>> = {};
   for (const [name, finds] of Object.entries(given) as [FoundFieldName, Found<unknown>[]][]) {
-    const kept = accepted(name, finds, address);
+    // Who works there says the business's own website; nobody's address is taken from another page.
+    const usable = own || name !== 'email' ? finds : finds.filter((find) => !isPersonsMail(find));
+    const kept = accepted(name, usable, address);
     if (kept.length > 0) fields[name] = kept;
   }
   return fit({

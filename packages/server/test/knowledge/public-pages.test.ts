@@ -213,6 +213,12 @@ describe('the networks that are never asked', () => {
     'sv-se.facebook.com',
     'M.Facebook.com.',
     'fb.me',
+    'fb.watch',
+    'm.me',
+    'instagr.am',
+    'pin.it',
+    'redd.it',
+    'g.co',
     'se.linkedin.com',
     'mobile.x.com',
     'youtu.be',
@@ -594,6 +600,21 @@ describe('the proposals of a website', () => {
     });
   });
 
+  it('leave out an address the tenant takes off its list while they are put together', async () => {
+    const t = await tenant();
+    replies[`${OWN}/`] = html(link(PAGE));
+    setPublicSearchForTests({
+      async find() {
+        // The website's address is picked already; the tenant says "this is not us" just now.
+        await remove(t, await add(t, `${PAGE}/`));
+        return [];
+      },
+    });
+    await saveProfile(t.db, t.actor(), { names: { value: ['Exempel Tak'], from: 'person' } });
+    await run(t, await website(t));
+    expect(await listPublicPages(t.db)).toEqual([]);
+  });
+
   it('a search, where there is one, fills what is left with at most five results', async () => {
     const t = await tenant();
     const query: unknown[] = [];
@@ -699,6 +720,18 @@ describe('the reading', () => {
     await run(t, id);
     expect(server.connections).toBe(0);
     expect(await now(t, id)).toMatchObject({ state: 'suggested', confirmedAt: null });
+  });
+
+  it('of a page whose site became the own website after it was confirmed asks for nothing', async () => {
+    const t = await tenant();
+    const { id } = await confirm(t, await add(t, `https://www.${OWN}/om-oss`));
+    await website(t);
+    await run(t, id);
+    expect(server.connections).toBe(0);
+    expect(await now(t, id)).toMatchObject({
+      state: 'failed',
+      lastErrorCode: 'knowledge_own_website',
+    });
   });
 
   it('stops before the page when it is removed after robots.txt, and leaves no trace', async () => {
@@ -855,6 +888,30 @@ describe('a value of a public page', () => {
     expect(profile.phone).toEqual(before.phone);
     expect(profile.email).toEqual(before.email);
     expect(profile.legalName).toEqual(before.legalName);
+  });
+});
+
+describe('the mail address on a public page', () => {
+  it.each([
+    ['anna.andersson@mail.example.com', null],
+    ['Anna_Andersson@places.example.org', null],
+    ['info.lund@exempeltak.example.com', 'info.lund@exempeltak.example.com'],
+    ['exempeltak@mail.example.com', 'exempeltak@mail.example.com'],
+  ])('%s: a person’s is neither kept with the page nor told', async (email, kept) => {
+    const t = await tenant();
+    replies[`${PLACES}/exempel-tak`] = html(
+      `<p>${TEXT}</p>`,
+      ld({ '@type': 'LocalBusiness', name: 'Exempel Tak', email, url: PAGE }),
+    );
+    const { id } = await confirm(t, await add(t, PAGE));
+    await run(t, id);
+    const [page] = await rows<{ found: { fields: Record<string, unknown> } }>(
+      t,
+      'select found from tenant.knowledge_crawl_pages where tenant_id = $1::uuid',
+    );
+    expect(page?.found.fields.names).toBeDefined();
+    expect(JSON.stringify(page?.found.fields.email ?? null).includes('@')).toBe(kept !== null);
+    expect((await readProfile(t.db)).profile.email?.value ?? null).toBe(kept);
   });
 });
 

@@ -344,7 +344,7 @@ export const knowledge = {
      * "This is us": confirms the page and queues its reading; of a confirmed page it asks for a new
      * reading. `VALIDATION` (path `id`): `knowledge_crawl_running`, `knowledge_crawl_limit` after 3
      * readings of a site this UTC day, `feature_off` without `knowledge.crawl` (nothing would read
-     * it), or a code of `add` when the address is no longer allowed.
+     * it), or a code of `add` when the address is no longer allowed or the limit was lowered.
      */
     confirm: procedure({ ...profileAdmin, effect: 'spend' })
       .input(idVersion)

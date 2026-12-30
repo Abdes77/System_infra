@@ -297,11 +297,13 @@ export async function addPublicPage(
 
 /**
  * Every refusal of `confirmPublicPage` that stands before its change, for a caller that counts
- * readings: answers the page as it is.
+ * readings: answers the page as it is. With `max`, the limit of today, which can be lower than when
+ * the page was listed: a proposal is refused with `knowledge_public_page_limit` when as many others
+ * are confirmed, and at 0 no page is read, a confirmed one neither.
  */
 export async function confirmablePage(
   db: TenantDb,
-  input: { id: string; expectedVersion: number },
+  input: { id: string; expectedVersion: number; max?: number },
 ): Promise<PublicPage> {
   const [rows, website] = await db.read(
     async (tx) => [await readRows(tx), await readWebsite(tx)] as const,
@@ -311,6 +313,11 @@ export async function confirmablePage(
     throw new ValidationError([{ path: 'id', code: 'knowledge_crawl_running' }]);
   }
   allowedOrRefuse(row.url, website?.url ?? null, 'id');
+  const { max = Number.POSITIVE_INFINITY } = input;
+  const confirmed = rows.filter((one) => isListed(one) && one.confirmed_at !== null).length;
+  if (max <= 0 || (row.confirmed_at === null && confirmed >= max)) {
+    throw new ValidationError([{ path: 'id', code: PUBLIC_PAGE_LIMIT }]);
+  }
   return toPage(row);
 }
 

@@ -143,6 +143,29 @@ describe('the origin', () => {
     });
   });
 
+  it('stays what it was when the caller writes into the fields it was shown', async () => {
+    await seed({ phone: field(PHONE), email: field(EMAIL), legalName: field('X AB', 'person') });
+    await commitChange(t.db, {
+      actor: t.actor(),
+      action: 'knowledge.test.take_back',
+      object: { kind: 'test', id: t.tenantId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: (tx) =>
+        changePublicValues(tx, t.actor(), (shown) => {
+          Object.assign(shown.phone as object, { from: 'person', value: '+46 8 465 00 42' });
+          Object.assign(shown.legalName as object, { from: 'public' });
+          return { email: null, legalName: null };
+        }),
+      audit: () => null,
+      events: (out) => out,
+    });
+    expect(await stored()).toEqual({
+      fields: { phone: field(PHONE), legalName: field('X AB', 'person') },
+      version: 2,
+    });
+  });
+
   it('of a stored field that is not public keeps the field from any change', async () => {
     const fields = {
       phone: field(PHONE, 'website'),
