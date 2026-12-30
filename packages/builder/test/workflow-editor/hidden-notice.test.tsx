@@ -24,6 +24,7 @@ import {
   setWidth,
   TITLE,
 } from './helpers.tsx';
+import { sectionTab } from './wait.ts';
 
 let view: Mounted | undefined;
 afterEach(async () => {
@@ -120,9 +121,8 @@ async function openPage({
       previewApi={{ config: { resolved } } as unknown as PreviewApi}
     />,
   );
-  await settle();
   const host = view.host;
-  await click(button('Workflows', host));
+  await click(await sectionTab(host, 'Workflows'));
   await act(async () => {
     await vi.waitFor(() => expect(host.querySelector('[data-slot="workflows"]')).toBeTruthy(), {
       timeout: 10_000,

@@ -1,7 +1,7 @@
 // What the form of one step gets: a copy of the step, the way to change it, and the body the
 // copy stands in.
 import type { Step, WorkflowBody } from '@erp/workflow';
-import type { ComponentType, LazyExoticComponent } from 'react';
+import type { ComponentType } from 'react';
 
 export interface StepFormProps<S extends Step = Step> {
   step: S;
@@ -9,6 +9,6 @@ export interface StepFormProps<S extends Step = Step> {
   body: WorkflowBody;
 }
 
-export type StepForm<T extends Step['type']> = LazyExoticComponent<
-  ComponentType<StepFormProps<Extract<Step, { type: T }>>>
+export type StepForm<T extends Step['type']> = ComponentType<
+  StepFormProps<Extract<Step, { type: T }>>
 >;

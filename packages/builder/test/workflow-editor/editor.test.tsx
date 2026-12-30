@@ -414,6 +414,14 @@ describe('EditorDrawer', () => {
     ],
   ];
 
+  // By the sheet's own slot others know a drawer: the way back of the focus from a page, and the scan
+  // of where windows stand (`e2e/a11y/scan.ts`).
+  it('is a sheet like every other', async () => {
+    await drawer();
+    expect(dialog()?.getAttribute('data-slot')).toBe('sheet-content');
+    expect(dialog()?.contains(slot('editor-drawer'))).toBe(true);
+  });
+
   it.each(WAYS)('%s closes a clean drawer and gives the focus back', async (_n, leave) => {
     const closed = await drawer();
     await leave();

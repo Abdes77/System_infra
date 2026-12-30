@@ -373,16 +373,23 @@ describe('what the tree draws', () => {
 });
 
 describe('adding', () => {
-  it('adds before, between, at the end of each lane and before an existing step', async () => {
+  // In parts: a test that runs into its 5 s is cut off inside an `act`, and React then draws nothing
+  // any more for the tests after it in this file.
+  it.each([
+    [
+      'before, between and in the first path',
+      ['Add step at the start', 'Add step after Wait', 'Add step after Condition, in If true'],
+    ],
+    [
+      'before an existing step of each path',
+      [
+        'Add step after Condition (2), in If true',
+        'Add step after Condition (2), in Otherwise',
+        'Add step after Condition, in Otherwise',
+      ],
+    ],
+  ])('adds %s', async (_name, places) => {
     const { source } = await open(THREE());
-    const places = [
-      'Add step at the start',
-      'Add step after Wait',
-      'Add step after Condition, in If true',
-      'Add step after Condition (2), in If true',
-      'Add step after Condition (2), in Otherwise',
-      'Add step after Condition, in Otherwise',
-    ];
     for (const label of places) {
       const before = new Set(draft(source).steps.map((x) => x.id));
       // Numbers move as steps are added; the first button of this name is the place.
@@ -401,7 +408,10 @@ describe('adding', () => {
       expect(focused()).toBe(part(added[0]!.id, 'step-open'));
       expect(status()).toBe('Wait was added.');
     }
-    // The end of each open lane.
+  });
+
+  it('adds at the end of each open lane', async () => {
+    const { source } = await open(THREE());
     const ends = [...tree().querySelectorAll<HTMLElement>('[data-slot="step-branch"]')].flatMap(
       (b) => {
         const end = b.querySelector<HTMLElement>(':scope > [data-slot="add-step"]');
@@ -515,9 +525,27 @@ describe('adding', () => {
     await add('Add step at the start', 'wait');
     expect(drawer()).toBeNull();
     expect(tree().querySelector('[data-slot="workflow-refused"]')?.textContent).toBeTruthy();
+    // Once: in the tree, and not above the page too.
+    expect(document.body.querySelectorAll('[data-slot="workflow-refused"]')).toHaveLength(1);
     expect(tree().textContent).not.toContain('server words');
     expect(status()).toBe('');
     expectDrawn(draft(source));
+  });
+
+  it('leaves the tree again with the next change of the page', async () => {
+    const { source } = await open(onButton([]));
+    const notes = () => [...document.body.querySelectorAll('[data-slot="workflow-refused"]')];
+    const onOff = () => document.body.querySelector('[data-slot="workflow-page"] [role="switch"]');
+    source.refuse = Object.assign(new Error('server words'), { code: 'FORBIDDEN' });
+    await add('Add step at the start', 'wait');
+    expect(notes().map((n) => tree().contains(n))).toEqual([true]);
+    await click(onOff());
+    await rest();
+    expect(notes().map((n) => tree().contains(n))).toEqual([false]);
+    source.refuse = null;
+    await click(onOff());
+    await rest();
+    expect(notes()).toEqual([]);
   });
 
   it('gives the focus back to the place when a step that asked first is refused', async () => {

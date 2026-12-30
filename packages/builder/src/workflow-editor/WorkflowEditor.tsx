@@ -23,6 +23,7 @@ import { coveredText, issueText } from './issue-text.ts';
 import type { WorkflowListRow } from './list.ts';
 import { workflowNameOk } from './NewWorkflow.tsx';
 import { workflowUpdateOps } from './ops.ts';
+import { RefusedNote } from './RefusedNote.tsx';
 import { RightsDrawer } from './RunAsPicker.tsx';
 import { StepTree } from './StepTree.tsx';
 import { TriggerDrawer } from './TriggerForm.tsx';
@@ -81,6 +82,8 @@ export function WorkflowEditor({ row, body, lookups, ...props }: WorkflowEditorP
   const switchId = useId();
   const [editing, setEditing] = useState<'name' | 'trigger' | 'rights' | null>(null);
   const [said, setSaid] = useState('');
+  /** The last change was one of the tree, which says a refusal at its place. */
+  const [byTree, setByTree] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const off = check.features.length > 0;
   const locked = props.locked || off;
@@ -89,7 +92,13 @@ export function WorkflowEditor({ row, body, lookups, ...props }: WorkflowEditorP
   // Opening the page puts the focus on its name.
   useEffect(() => heading.current?.focus(), []);
 
-  const save = (next: WorkflowBody) => store.applyOps(workflowUpdateOps(row.id, next));
+  async function save(next: WorkflowBody, tree = false): Promise<boolean> {
+    // Before the answer: the note must not be read out above the page first.
+    setByTree(tree);
+    const ok = await store.applyOps(workflowUpdateOps(row.id, next));
+    if (ok) setByTree(false);
+    return ok;
+  }
 
   async function toggle(enabled: boolean) {
     if (locked) return;
@@ -114,13 +123,14 @@ export function WorkflowEditor({ row, body, lookups, ...props }: WorkflowEditorP
   };
   const editProps = { locked, describedBy: off ? offId : undefined };
   return (
-    <Context.Provider value={{ id: row.id, body, locked, save }}>
+    <Context.Provider value={{ id: row.id, body, locked, save: (next) => save(next) }}>
       <WorkflowCheckProvider value={check}>
         <div
           data-slot="workflow-page"
           data-workflow-key={row.key}
           className="flex min-w-0 flex-col gap-4"
         >
+          {byTree ? null : <RefusedNote />}
           <div>
             <Button type="button" variant="link" className="h-auto p-0" onClick={props.onBack}>
               {t('editor.back')}
@@ -193,7 +203,12 @@ export function WorkflowEditor({ row, body, lookups, ...props }: WorkflowEditorP
             />
             <RightsCard body={body} onEdit={() => edit('rights')} {...editProps} />
           </div>
-          <StepTree lookups={lookups} offId={off ? offId : undefined} />
+          <StepTree
+            lookups={lookups}
+            offId={off ? offId : undefined}
+            saysRefusal={byTree}
+            onSave={(next) => save(next, true)}
+          />
           {editing === 'name' ? (
             <NameDrawer lookups={lookups} onClose={() => setEditing(null)} />
           ) : null}

@@ -28,6 +28,7 @@ import {
   type Source,
   settle,
 } from './helpers.tsx';
+import { sectionTab } from './wait.ts';
 
 let view: Mounted | undefined;
 afterEach(async () => {
@@ -188,8 +189,7 @@ describe('beside a proposal of the AI help', () => {
     } as unknown as BuilderApi;
     view = mount();
     await view.render(<Builder api={api} registry={registry} source={source} />);
-    await settle();
-    await click(button('Workflows', view.host));
+    await click(await sectionTab(view.host, 'Workflows'));
     await until('workflows');
   }
   async function propose() {

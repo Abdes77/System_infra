@@ -21,6 +21,7 @@ import {
 import type { DraftIssue } from '../../src/source.ts';
 import { type Mounted, mount } from '../forms/helpers.tsx';
 import { ALL_FEATURES, FOUR, layerOf } from './fixtures.ts';
+import { sectionTab } from './wait.ts';
 // The section loads the rest lazily; loaded here, the first test does not wait for its transform.
 import '../../src/workflow-editor/Workflows.tsx';
 
@@ -115,6 +116,8 @@ export interface OpenOptions {
   check?: (input: { id: string; body: unknown }) => Promise<unknown>;
   /** The server's `formulas.*`; without it there is none. */
   formulas?: Record<string, unknown>;
+  /** The server's `config.resolved` for a member; without it (staff) nothing is hidden. */
+  resolved?: () => Promise<unknown>;
   /** The server's `connections.list` and `types`; without them there is no client, as for staff. */
   connections?: unknown;
 }
@@ -126,6 +129,7 @@ export async function openWorkflows({
   stage = 'ok',
   check,
   formulas,
+  resolved,
   connections,
 }: OpenOptions = {}) {
   const view: Mounted = mount();
@@ -134,16 +138,13 @@ export async function openWorkflows({
     builder: {},
     ...(check ? { workflows: { check } } : {}),
     ...(formulas ? { formulas } : {}),
+    ...(resolved ? { config: { resolved } } : {}),
     ...(connections ? { connections } : {}),
   };
   await view.render(
     <Builder api={api as unknown as BuilderApi} registry={registry} source={source} />,
   );
-  await settle();
-  const tab = [...view.host.querySelectorAll<HTMLElement>('nav button')].find(
-    (b) => b.textContent === 'Workflows',
-  );
-  if (!tab) throw new Error('no section Workflows');
+  const tab = await sectionTab(view.host, 'Workflows');
   await act(async () => tab.click());
   // The section loads when it is first opened.
   await act(async () => {

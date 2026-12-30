@@ -18,6 +18,7 @@ import {
   settle,
   setWidth,
 } from './helpers.tsx';
+import { appears } from './wait.ts';
 
 let view: Mounted | undefined;
 afterEach(async () => {
@@ -58,6 +59,17 @@ describe('the draft problems of workflows', () => {
     expect(general.querySelectorAll('li')).toHaveLength(1);
     expect(general.textContent).toContain(`objects.${SALES}: invalid_shape`);
     expect(general.textContent).not.toContain(ON_DEAL);
+  });
+
+  // The draft's own code for every problem of a formula, and the one a person meets first.
+  it('say that a formula does not work', async () => {
+    const formula = [{ path: `objects.${ON_DEAL}`, code: 'invalid_formula' }];
+    const opened = await openWorkflows({ source: memorySource({ issues: formula }) });
+    view = opened.view;
+    const own = q(opened.host, 'workflow-draft-problems') as HTMLElement;
+    expect([...own.querySelectorAll('li')].map((l) => l.textContent)).toEqual([
+      'A formula in it does not work.',
+    ]);
   });
 
   it('leave no general list when nothing else is wrong', async () => {
@@ -107,8 +119,8 @@ describe('the draft problems of workflows', () => {
     await view.render(
       <Builder api={api} registry={registry} source={memorySource({ issues, grants })} />,
     );
-    await settle();
-    const list = q(view.host, 'workflow-draft-problems') as HTMLElement;
+    const { host } = view;
+    const list = await appears(() => q(host, 'workflow-draft-problems'), 'no draft problems');
     expect(list.textContent).toContain('No step is marked as the first one.');
     expect(list.querySelector('button')).toBeNull();
   });

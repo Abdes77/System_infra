@@ -50,17 +50,25 @@ interface Asking {
   opener: HTMLElement;
 }
 
-export function StepTree({ lookups, offId }: { lookups: FormLookups; offId: string | undefined }) {
+export interface StepTreeProps {
+  lookups: FormLookups;
+  offId: string | undefined;
+  /** A refusal is of a change of the tree: said here and nowhere else. */
+  saysRefusal: boolean;
+  /** Saves a change of the tree; false when it was refused. */
+  onSave(body: WorkflowBody): Promise<boolean>;
+}
+
+export function StepTree({ lookups, offId, saysRefusal, onSave }: StepTreeProps) {
   const { t, i18n } = useTranslation('workflowEditor');
   const { store, features } = useBuilder();
-  const { body, locked, save } = useWorkflowEditor();
+  const { body, locked } = useWorkflowEditor();
   const check = useCheck();
   const freshStep = useFreshStep(body);
   const base = useId();
   const lang = i18n.language;
 
   const [said, setSaid] = useState('');
-  const [failed, setFailed] = useState(false);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -114,11 +122,9 @@ export function StepTree({ lookups, offId }: { lookups: FormLookups; offId: stri
 
   /** Saves; says what happened only when it was taken. */
   async function commit(next: WorkflowBody, words: string): Promise<boolean> {
-    setFailed(false);
     say('');
-    const ok = await save(next);
+    const ok = await onSave(next);
     if (ok) say(words);
-    else setFailed(true);
     return ok;
   }
 
@@ -366,7 +372,7 @@ export function StepTree({ lookups, offId }: { lookups: FormLookups; offId: stri
           {t('tree.refused.too_many_steps')}
         </p>
       ) : null}
-      {failed ? <RefusedNote /> : null}
+      {saysRefusal ? <RefusedNote /> : null}
       <p role="status" data-slot="tree-status" className="m-0 text-sm text-muted-foreground">
         {said}
       </p>

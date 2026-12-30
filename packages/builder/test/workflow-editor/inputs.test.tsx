@@ -12,6 +12,7 @@ import {
   FormulaBodyProvider,
   FormulaInput,
 } from '../../src/workflow-editor/inputs/FormulaInput.tsx';
+import { OfferedNames } from '../../src/workflow-editor/inputs/offered.tsx';
 import { TemplateInput } from '../../src/workflow-editor/inputs/TemplateInput.tsx';
 import { workflowIssuePlaces } from '../../src/workflow-editor/issues.ts';
 import {
@@ -58,7 +59,9 @@ async function show(check: WorkflowCheck, node: ReactNode) {
       <WorkflowEditorProvider value={{ id: 'w', body, locked: false, save: async () => true }}>
         <WorkflowCheckProvider value={check}>
           <FormLookupsProvider lookups={{ recordTypes: [], pages: [], languages: ['en', 'ar-XB'] }}>
-            {node}
+            <OfferedNames body={body} stepId={STEP}>
+              {node}
+            </OfferedNames>
           </FormLookupsProvider>
         </WorkflowCheckProvider>
       </WorkflowEditorProvider>

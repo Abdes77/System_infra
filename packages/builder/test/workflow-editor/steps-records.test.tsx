@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type BuilderContextValue, BuilderProvider } from '../../src/context.tsx';
 import { FormLookupsProvider } from '../../src/forms/index.ts';
 import { lookupsOf } from '../../src/page-editor/lookups.ts';
+import { OfferedNames } from '../../src/workflow-editor/inputs/offered.tsx';
 import { workflowIssuePlaces } from '../../src/workflow-editor/issues.ts';
 import Condition from '../../src/workflow-editor/steps/Condition.tsx';
 import CreateRecord from '../../src/workflow-editor/steps/CreateRecord.tsx';
@@ -154,7 +155,9 @@ async function show(
       <WorkflowEditorProvider value={{ id: 'w', body, locked: false, save: async () => true }}>
         <WorkflowCheckProvider value={check}>
           <FormLookupsProvider lookups={lookupsOf(objects)}>
-            <Held />
+            <OfferedNames body={body} stepId={first.id}>
+              <Held />
+            </OfferedNames>
           </FormLookupsProvider>
         </WorkflowCheckProvider>
       </WorkflowEditorProvider>

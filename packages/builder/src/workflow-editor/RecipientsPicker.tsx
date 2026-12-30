@@ -2,7 +2,7 @@
 // the record itself names (user fields of the names at this place, or a formula). Without
 // `api.people` (staff) stored people are shown by id and nobody can be added. An empty list is left
 // out of the step, and at most 200 entries stand together.
-import { checkerFor } from '@erp/config';
+import { checkerFor, type LiveObject } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import { Badge, Button, cn, Input } from '@erp/ui';
 import { type Recipients, scopeAt, WORKFLOW_LIMITS, type WorkflowIssue } from '@erp/workflow';
@@ -17,6 +17,7 @@ import {
   workflowValues,
   workflowWords,
 } from './inputs/names.ts';
+import { useOffered } from './inputs/offered.tsx';
 import { issueText } from './issue-text.ts';
 import { StepFormula } from './steps/ValuesEditor.tsx';
 import { useIssues } from './use-workflow-check.ts';
@@ -471,20 +472,28 @@ function PeopleSearch({
   );
 }
 
-/** The names at this place that give a person, as "Insert a value" words them. */
+/**
+ * The names at this place that give a person, as "Insert a value" words them: those to offer, and
+ * all of the draft, for the words of what is stored already.
+ */
 function useUserNames(stepId: string) {
   const { t, i18n } = useTranslation(['workflowEditor', 'records']);
   const { store } = useBuilder();
   const { body } = useWorkflowEditor();
+  const shown = useOffered();
   return useMemo(() => {
-    const schema = workflowNameSchema(store.objects, workflowWords(t));
-    const check = checkerFor(schema, body.trigger);
     const scope = scopeAt(body, stepId);
-    return workflowValues(workflowNamesAt(body, stepId, schema, i18n.language)).filter(
-      (v) =>
-        check({ path: '', formula: v.path, purpose: 'value', expect: 'user', scope }).length === 0,
-    );
-  }, [store.objects, body, stepId, t, i18n.language]);
+    const namesIn = (objects: readonly LiveObject[]) => {
+      const schema = workflowNameSchema(objects, workflowWords(t));
+      const check = checkerFor(schema, body.trigger);
+      return workflowValues(workflowNamesAt(body, stepId, schema, i18n.language)).filter(
+        (v) =>
+          check({ path: '', formula: v.path, purpose: 'value', expect: 'user', scope }).length ===
+          0,
+      );
+    };
+    return { offered: namesIn(shown), all: namesIn(store.objects) };
+  }, [shown, store.objects, body, stepId, t, i18n.language]);
 }
 
 /** People the record itself names: a user field picked from the list, or a formula. */
@@ -505,13 +514,13 @@ function FromRecord({
 }) {
   const { t } = useTranslation('workflowEditor');
   const stepId = path.split('.')[1] ?? '';
-  const offered = useUserNames(stepId);
+  const { offered, all } = useUserNames(stepId);
   const root = useRef<HTMLDivElement>(null);
   const choose = useRef<HTMLSelectElement>(null);
   const select = useId();
   const nextKey = useRef(value.length);
   const focusAt = useRef<number | null>(null);
-  const wordsOf = (formula: string) => offered.find((v) => v.path === formula)?.labels.join(' / ');
+  const wordsOf = (formula: string) => all.find((v) => v.path === formula)?.labels.join(' / ');
   // Which rows are typed: fixed when a row appears, so that typing a name does not change the row.
   const [rows, setRows] = useState(() =>
     value.map((f, key) => ({ key, typed: wordsOf(f.formula) === undefined })),

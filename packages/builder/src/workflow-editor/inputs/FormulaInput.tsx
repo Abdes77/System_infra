@@ -1,16 +1,16 @@
 // A formula of a workflow: TUI05's editor, with the names of its place in the draft, the functions
 // of the language and the problems of the workflow's own check. The only file that knows how one is
-// drawn. It asks the tenant's API for nothing, so it needs no formula tools (`useFormulaTools`).
+// drawn. Which of the draft's names it offers is the drawer's to say (`offered.tsx`).
 import { useTranslation } from '@erp/i18n';
 import { WORKFLOW_LIMITS, type WorkflowBody, type WorkflowIssue } from '@erp/workflow';
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useBuilder } from '../../context.tsx';
 import { ErrorList } from '../../forms/parts.tsx';
 import { type FormulaFunction, LazyFormulaEditor } from '../../formulas/LazyFormulaEditor.tsx';
 import { coveredAtFirst, issueText } from '../issue-text.ts';
 import { useIssues } from '../use-workflow-check.ts';
 import { useWorkflowEditor } from '../WorkflowEditor.tsx';
 import { workflowNameSchema, workflowNamesAt, workflowWords } from './names.ts';
+import { useOffered } from './offered.tsx';
 
 /** The body being edited, where a form holds a copy that differs from the saved one. */
 const FormulaBody = createContext<WorkflowBody | null>(null);
@@ -48,7 +48,7 @@ function useFunctions(): readonly FormulaFunction[] {
 export function FormulaInput(props: FormulaInputProps) {
   const { label, hint, value, onChange, path, stepId = 'trigger', required = false } = props;
   const { t, i18n } = useTranslation('workflowEditor');
-  const { store } = useBuilder();
+  const objects = useOffered();
   const editor = useWorkflowEditor();
   const body = useContext(FormulaBody) ?? editor.body;
   const id = useId();
@@ -57,13 +57,8 @@ export function FormulaInput(props: FormulaInputProps) {
   const functions = useFunctions();
   const names = useMemo(
     () =>
-      workflowNamesAt(
-        body,
-        stepId,
-        workflowNameSchema(store.objects, workflowWords(t)),
-        i18n.language,
-      ),
-    [body, stepId, store.objects, t, i18n.language],
+      workflowNamesAt(body, stepId, workflowNameSchema(objects, workflowWords(t)), i18n.language),
+    [body, stepId, objects, t, i18n.language],
   );
 
   // The editor says one problem that has a place, in the formula's words. Every other one (a code

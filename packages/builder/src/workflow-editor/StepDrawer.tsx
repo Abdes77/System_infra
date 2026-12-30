@@ -8,6 +8,7 @@ import { type ComponentType, Suspense, useState } from 'react';
 import { type FormLookups, FormLookupsProvider, LocalizedTextEditor } from '../forms/index.ts';
 import { DrawerCheck, DrawerCheckNote } from './DrawerCheck.tsx';
 import { EditorDrawer } from './EditorDrawer.tsx';
+import { OfferedNames } from './inputs/offered.tsx';
 import { coveredText, issueText } from './issue-text.ts';
 import { workflowNameOk } from './NewWorkflow.tsx';
 import { stepForms } from './steps/index.ts';
@@ -104,9 +105,12 @@ function Open({
             }}
             errors={nameOk ? [] : [t('new.problem.name')]}
           />
-          <Suspense fallback={<Skeleton className="h-5" />}>
-            <Form key={draft.type} step={draft} onChange={setCopy} body={next} />
-          </Suspense>
+          {/* The names come from the saved body, as in `FormulaInput`. */}
+          <OfferedNames body={body} stepId={draft.id}>
+            <Suspense fallback={<Skeleton className="h-5" />}>
+              <Form key={draft.type} step={draft} onChange={setCopy} body={next} />
+            </Suspense>
+          </OfferedNames>
         </FormLookupsProvider>
       </EditorDrawer>
     </DrawerCheck>

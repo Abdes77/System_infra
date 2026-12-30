@@ -38,6 +38,7 @@ import {
   setWidth,
   TITLE,
 } from './helpers.tsx';
+import { appears } from './wait.ts';
 
 let view: Mounted | undefined;
 afterEach(async () => {
@@ -349,8 +350,9 @@ describe('a refused publish', () => {
     view = mount();
     const { host } = view;
     await view.render(<Builder api={api} registry={registry} source={source} />);
-    await settle();
-    await click(button('Publish', host));
+    const publish = () =>
+      [...host.querySelectorAll('button')].find((b) => b.textContent === 'Publish');
+    await click(await appears(publish, 'no button "Publish"'));
     await settle();
     const card = q(host, 'refused-workflow');
     expect(card?.textContent).toContain('Tell sales');

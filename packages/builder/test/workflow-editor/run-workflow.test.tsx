@@ -31,6 +31,7 @@ import { blockTypesOf, eventScopeOf } from '../../src/workflow-editor/block-type
 import { workflowButtonChoices, workflowRunAction } from '../../src/workflow-editor/button.ts';
 import { button, byLabel, click, type Mounted, mount, setValue } from '../forms/helpers.tsx';
 import { puckTimersOver } from '../puck/session.tsx';
+import { appears } from './wait.ts';
 
 const id = (n: number) => `0190f400-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const DEAL = id(1);
@@ -329,7 +330,7 @@ describe('choosing and changing', () => {
     );
     expect(workflowSelect(host).value).toBe(gone);
     expect(workflowSelect(host).selectedOptions[0]?.textContent).toBe('Unknown workflow');
-    expect(host.textContent).toContain('no longer there');
+    expect(host.textContent).toContain('not there any more');
     expect(seen).toEqual([]);
     await setValue(workflowSelect(host), ANY);
     expect(seen.at(-1)).toStrictEqual(run(ANY));
@@ -462,10 +463,11 @@ async function openBuilder(more: string[] = ['workflows.core']) {
   } as unknown as BuilderApi;
   view = mount();
   await view.render(<Builder api={api} registry={registry} source={memory.source} />);
+  const { host } = view;
+  const page = () => host.querySelector('[data-page-key="deal_one"]');
+  await click(await appears(page, 'no page deal_one'));
   await settle(50);
-  await click(view.host.querySelector('[data-page-key="deal_one"]'));
-  await settle(50);
-  return { ...memory, host: view.host };
+  return { ...memory, host };
 }
 
 async function addAction(host: HTMLElement) {

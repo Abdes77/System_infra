@@ -13,7 +13,6 @@ import {
 } from '@erp/ui';
 import { parseTemplate, WORKFLOW_LIMITS, type WorkflowIssue } from '@erp/workflow';
 import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
-import { useBuilder } from '../../context.tsx';
 import { useLookups } from '../../forms/context.tsx';
 import { ErrorList, Group, SmallButton, selectClass } from '../../forms/parts.tsx';
 import { coveredAtFirst, issueText } from '../issue-text.ts';
@@ -26,6 +25,7 @@ import {
   workflowValues,
   workflowWords,
 } from './names.ts';
+import { useOffered } from './offered.tsx';
 
 export interface TemplateInputProps {
   label: string;
@@ -252,7 +252,7 @@ function LanguageRow({
 
 export function TemplateInput({ stepId, ...props }: TemplateInputProps) {
   const { t, i18n } = useTranslation(['workflowEditor', 'records']);
-  const { store } = useBuilder();
+  const objects = useOffered();
   const { body } = useWorkflowEditor();
 
   const read: LanguageTextsProps['read'] = (written, issues) => {
@@ -300,7 +300,7 @@ export function TemplateInput({ stepId, ...props }: TemplateInputProps) {
   };
 
   const offered = () => {
-    const schema = workflowNameSchema(store.objects, workflowWords(t));
+    const schema = workflowNameSchema(objects, workflowWords(t));
     return workflowValues(workflowNamesAt(body, stepId, schema, i18n.language));
   };
 

@@ -7966,7 +7966,7 @@
       "offOption": "{{name}} (off)",
       "off": "Off: the button will say that it was not found.",
       "otherType": "This workflow runs on a kind of record that this block does not have.",
-      "removed": "This workflow is no longer there. Choose another one.",
+      "removed": "This workflow is not there any more. Choose another one.",
       "unknown": "Unknown workflow",
       "missing": "This workflow runs on a record, and none is chosen yet. Give the page a parameter that holds a record id, or enter a page variable or a field of the event here."
     },
@@ -8143,6 +8143,7 @@
     },
     "issue": {
       "general": "Something in this workflow is not right.",
+      "invalid_formula": "A formula in it does not work.",
       "invalid_shape": "Something is missing or has a form that is not allowed.",
       "duplicate_step": "Two steps have the same identity.",
       "unknown_step": "It leads to a step that does not exist.",
@@ -8165,12 +8166,12 @@
     "trigger": {
       "edit": "Change what starts it",
       "title": "What starts it",
-      "kindLabel": "Starts when",
+      "kindLabel": "What starts it",
       "kind": {
         "record": "A record is created, changed or deleted",
-        "schedule": "A set time comes",
-        "button": "A button is pressed",
-        "webhook": "Another system calls"
+        "schedule": "On a schedule",
+        "button": "A button",
+        "webhook": "An incoming call"
       },
       "changeTitle": "Change what starts it?",
       "changeText": "The steps stay. Steps that use the record may show problems.",

@@ -12,6 +12,7 @@ import { expect, vi } from 'vitest';
 import { type BuilderContextValue, BuilderProvider } from '../../src/context.tsx';
 import { FormLookupsProvider } from '../../src/forms/index.ts';
 import { lookupsOf } from '../../src/page-editor/lookups.ts';
+import { OfferedNames } from '../../src/workflow-editor/inputs/offered.tsx';
 import { workflowIssuePlaces } from '../../src/workflow-editor/issues.ts';
 import type { StepFormProps } from '../../src/workflow-editor/steps/types.ts';
 import {
@@ -122,7 +123,9 @@ export async function show(
       <WorkflowEditorProvider value={{ id: 'w', body, locked: false, save: async () => true }}>
         <WorkflowCheckProvider value={check}>
           <FormLookupsProvider lookups={lookupsOf(OBJECTS)}>
-            <Held />
+            <OfferedNames body={body} stepId={first.id}>
+              <Held />
+            </OfferedNames>
           </FormLookupsProvider>
         </WorkflowCheckProvider>
       </WorkflowEditorProvider>

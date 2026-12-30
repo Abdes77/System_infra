@@ -78,7 +78,6 @@ export function EditorDrawer(props: EditorDrawerProps) {
       <Sheet open={open} onOpenChange={(next) => !next && close()}>
         <SheetContent
           closeLabel={t('editor.close')}
-          data-slot="editor-drawer"
           style={DRAWER}
           {...(description ? {} : { 'aria-describedby': undefined })}
           onEscapeKeyDown={(e) => {
@@ -95,42 +94,45 @@ export function EditorDrawer(props: EditorDrawerProps) {
             opener.current?.focus();
           }}
         >
-          <div className="min-w-0 border-b p-6" style={CLEAR_OF_CLOSE}>
-            <SheetTitle className="text-base font-bold break-words">{title}</SheetTitle>
-            {description ? <SheetDescription>{description}</SheetDescription> : null}
-          </div>
-          <div
-            data-slot="drawer-body"
-            className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-6"
-          >
-            {refused ? <RefusedNote /> : null}
-            {props.children}
-          </div>
-          <div className="flex flex-col gap-2 border-t p-4">
-            {reason ? (
-              <p id={reasonId} className="m-0 text-end text-[13px] text-destructive">
-                {reason}
-              </p>
-            ) : null}
-            <div className="flex flex-wrap gap-2" style={AT_THE_END}>
-              <Button
-                type="button"
-                variant="outline"
-                data-slot="drawer-cancel"
-                aria-disabled={saving || undefined}
-                onClick={close}
-              >
-                {t('editor.cancel')}
-              </Button>
-              <Button
-                type="button"
-                data-slot="drawer-save"
-                aria-disabled={saving || !canSave || undefined}
-                aria-describedby={reason ? reasonId : undefined}
-                onClick={() => void save()}
-              >
-                {t('editor.save')}
-              </Button>
+          {/* The sheet keeps its own slot, by which others know a drawer. */}
+          <div data-slot="editor-drawer" className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className="min-w-0 border-b p-6" style={CLEAR_OF_CLOSE}>
+              <SheetTitle className="text-base font-bold break-words">{title}</SheetTitle>
+              {description ? <SheetDescription>{description}</SheetDescription> : null}
+            </div>
+            <div
+              data-slot="drawer-body"
+              className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-6"
+            >
+              {refused ? <RefusedNote /> : null}
+              {props.children}
+            </div>
+            <div className="flex flex-col gap-2 border-t p-4">
+              {reason ? (
+                <p id={reasonId} className="m-0 text-end text-[13px] text-destructive">
+                  {reason}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap gap-2" style={AT_THE_END}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-slot="drawer-cancel"
+                  aria-disabled={saving || undefined}
+                  onClick={close}
+                >
+                  {t('editor.cancel')}
+                </Button>
+                <Button
+                  type="button"
+                  data-slot="drawer-save"
+                  aria-disabled={saving || !canSave || undefined}
+                  aria-describedby={reason ? reasonId : undefined}
+                  onClick={() => void save()}
+                >
+                  {t('editor.save')}
+                </Button>
+              </div>
             </div>
           </div>
         </SheetContent>

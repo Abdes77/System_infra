@@ -3,7 +3,7 @@
 import { treeIssues, type WorkflowBody, workflowBodySchema } from '@erp/workflow';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { byLabel, click, type Mounted, setValue } from '../forms/helpers.tsx';
+import { byLabel, click, i18n, type Mounted, setValue } from '../forms/helpers.tsx';
 import { options, typeFormula } from './formula.ts';
 import {
   ALL_FEATURES,
@@ -38,7 +38,8 @@ afterEach(async () => {
 
 const slot = (name: string, root: ParentNode = document.body) =>
   root.querySelector<HTMLElement>(`[data-slot="${name}"]`);
-const drawer = () => slot('editor-drawer') as HTMLElement;
+/** The whole drawer: with its cross, and what holds the focus when nothing in it does. */
+const drawer = () => slot('editor-drawer')?.closest('[role="dialog"]') as HTMLElement;
 const field = (label: string) => byLabel(drawer(), label) as HTMLInputElement;
 const box = (name: string) => drawer().querySelector<HTMLInputElement>(`[name="${name}"]`);
 const when = () => drawer().querySelector<HTMLTextAreaElement>('textarea');
@@ -76,7 +77,7 @@ async function saved(source: ReturnType<typeof memorySource>) {
   return body;
 }
 
-const kind = (value: string) => setValue(field('Starts when'), value);
+const kind = (value: string) => setValue(field('What starts it'), value);
 const words = (text: string) =>
   vi.waitFor(
     async () => {
@@ -162,7 +163,7 @@ describe('a record', () => {
       when: { formula: 'title = "a"' },
     };
     const source = await open(trigger);
-    expect(field('Starts when').value).toBe('record');
+    expect(field('What starts it').value).toBe('record');
     expect(field('Record type').value).toBe(DEAL);
     expect([box('created'), box('updated'), box('deleted')].map((b) => b?.checked)).toEqual([
       true,
@@ -540,16 +541,16 @@ describe('the kind', () => {
     await kind('button');
     expect(slot('kind-change')?.textContent).toContain('The steps stay.');
     await press(button('Keep it as it is'), 'Enter');
-    expect(field('Starts when').value).toBe('record');
+    expect(field('What starts it').value).toBe('record');
     await kind('button');
     await press(button('Keep it as it is'), 'Escape');
     expect(slot('kind-change')).toBeNull();
     expect(slot('drawer-discard')).toBeNull();
-    expect(field('Starts when').value).toBe('record');
-    expect(focused()).toBe(field('Starts when'));
+    expect(field('What starts it').value).toBe('record');
+    expect(focused()).toBe(field('What starts it'));
     await kind('button');
     await press(slot('kind-change-confirm'), 'Enter');
-    expect(field('Starts when').value).toBe('button');
+    expect(field('What starts it').value).toBe('button');
     const body = await saved(source);
     expect(body.trigger).toEqual({ kind: 'button', typeId: DEAL });
     expect(body.steps).toEqual(steps.steps);
@@ -567,10 +568,21 @@ describe('the kind', () => {
   it('offers a schedule and a call only where the workspace has them', async () => {
     await open(record, {}, { features: ['core', 'builder', 'workflows.core'] });
     expect(
-      [...field('Starts when').querySelectorAll('option')].map(
+      [...field('What starts it').querySelectorAll('option')].map(
         (o) => (o as HTMLOptionElement).value,
       ),
     ).toEqual(['record', 'button']);
+  });
+
+  it('names a kind as the dialog of a new workflow names it', async () => {
+    await open(record);
+    const names = [...field('What starts it').querySelectorAll('option')].map((o) => o.textContent);
+    expect(names).toEqual([
+      'A record is created, changed or deleted',
+      ...['schedule', 'button', 'outsideCall'].map((k) =>
+        String(i18n.t(`workflowEditor:new.kind.${k}.name`)),
+      ),
+    ]);
   });
 
   it('asks for the role in the same drawer when it runs as the person', async () => {
@@ -643,7 +655,7 @@ describe('the drawer', () => {
       'Escape',
       async () => {
         await act(async () => {
-          field('Starts when').dispatchEvent(
+          field('What starts it').dispatchEvent(
             new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
           );
         });
@@ -726,7 +738,7 @@ describe('the condition in the formula editor', () => {
   };
   const formulas = () => ({
     check: vi.fn(),
-    functions: vi.fn(),
+    functions: vi.fn(async () => ({ functions: [] })),
     status: vi.fn(),
     retry: vi.fn(),
     plans: vi.fn(),
@@ -788,7 +800,7 @@ describe('the condition in the formula editor', () => {
     ['without records.formulas', ALL_FEATURES, true],
     ['without formula procedures', [...ALL_FEATURES, 'records.formulas'], false],
     ['with both', [...ALL_FEATURES, 'records.formulas'], true],
-  ])('is drawn %s and asks no formula procedure', async (_name, features, served) => {
+  ])('is drawn %s and has no formula checked by them', async (_name, features, served) => {
     const api = formulas();
     const source = memorySource({
       workflows: [{ id: ON_DEAL, key: 'a_deal', body: flow('Tell sales', record) }],
@@ -803,7 +815,11 @@ describe('the condition in the formula editor', () => {
     expect(names()[0]).toContain('title');
     // Longer than the editor's own pause before a check.
     await settle(400);
-    for (const call of Object.values(api)) expect(call).not.toHaveBeenCalled();
+    // The workflow's own check judges a formula. Which names may be offered is the rule of
+    // `formulas/shown.ts`, whose tools load the list of functions (offered.test.tsx).
+    for (const call of [api.check, api.status, api.retry, api.plans]) {
+      expect(call).not.toHaveBeenCalled();
+    }
   });
 
   it('closes the list with Escape first, and only then asks about the drawer', async () => {

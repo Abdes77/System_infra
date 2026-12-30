@@ -152,7 +152,8 @@ export function Workflows() {
           {t('list.readOnly')}
         </p>
       ) : null}
-      {creating ? null : <RefusedNote />}
+      {/* On a workflow's page the page says it, beside what was refused. */}
+      {creating || open ? null : <RefusedNote />}
       <p role="status" className="sr-only">
         {said}
       </p>

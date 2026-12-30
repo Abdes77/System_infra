@@ -11,6 +11,7 @@ import {
   type DraftState,
 } from '../../src/index.tsx';
 import { click, i18n, mount } from '../forms/helpers.tsx';
+import { sectionTab } from './wait.ts';
 
 const loads = vi.hoisted(() => ({ count: 0 }));
 vi.mock('../../src/workflow-editor/Workflows.tsx', () => {
@@ -45,14 +46,12 @@ it('says that the section Workflows could not be loaded, and loads it when it is
   const slot = (name: string) => shown.host.querySelector(`[data-slot="${name}"]`);
   const open = async (key: string) => {
     const name = String(i18n.t(`builder:sections.${key}`));
-    await click([...shown.host.querySelectorAll('nav button')].find((b) => b.textContent === name));
+    await click(await sectionTab(shown.host, name));
   };
   const until = async (name: string) => {
     for (let i = 0; i < 200 && slot(name) === null; i++) await settle();
     expect(slot(name), name).not.toBeNull();
   };
-  await settle();
-
   await open('workflows');
   await until('section-not-loaded');
   expect(slot('section-not-loaded')?.getAttribute('role')).toBe('alert');

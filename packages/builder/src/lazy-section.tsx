@@ -1,14 +1,16 @@
-// A section of the builder whose code loads when its tab is first opened.
+// A part of the builder whose code loads when it is first drawn: a section when its tab is opened.
 import { useTranslation } from '@erp/i18n';
 import { type ComponentType, lazy, useEffect, useState } from 'react';
 
 /**
- * The section behind `load`. When its code cannot be loaded the tab says so and the rest of the
- * builder stays; opening the tab again asks anew (`lazy` keeps what it was answered).
+ * The part behind `load`. When its code cannot be loaded, its place says so and the rest of the
+ * builder stays; opening it again asks anew (`lazy` keeps what it was answered).
  */
-export function lazySection(load: () => Promise<ComponentType>): ComponentType {
+export function lazySection<P extends object = object>(
+  load: () => Promise<ComponentType<P>>,
+): ComponentType<P> {
   const ask = () =>
-    lazy(async () => {
+    lazy(async (): Promise<{ default: ComponentType<P> }> => {
       try {
         return { default: await load() };
       } catch {
@@ -30,8 +32,8 @@ export function lazySection(load: () => Promise<ComponentType>): ComponentType {
     );
   }
 
-  return function LazySection() {
+  return function LazySection(props: P) {
     const [Section] = useState(() => Current);
-    return <Section />;
+    return <Section {...props} />;
   };
 }

@@ -27,6 +27,7 @@ import { rolesOf } from '../roles-editor/model.ts';
 import { DrawerCheck, DrawerCheckNote } from './DrawerCheck.tsx';
 import { EditorDrawer } from './EditorDrawer.tsx';
 import { FormulaBodyProvider, FormulaInput } from './inputs/FormulaInput.tsx';
+import { OfferedNames } from './inputs/offered.tsx';
 import { issueText } from './issue-text.ts';
 import { LEGEND, needsRole, type RunAs, RunAsPicker } from './RunAsPicker.tsx';
 import { browserZone, ScheduleFields } from './ScheduleFields.tsx';
@@ -389,13 +390,15 @@ export function TriggerDrawer({ lookups, offText, onClose }: TriggerDrawerProps)
       >
         <DrawerCheckNote />
         <FormLookupsProvider lookups={lookups}>
-          <TriggerForm
-            value={trigger}
-            onChange={(value) => {
-              setTrigger(value);
-              if (!needsRole(value.kind)) setChosen(null);
-            }}
-          />
+          <OfferedNames body={next} stepId="trigger">
+            <TriggerForm
+              value={trigger}
+              onChange={(value) => {
+                setTrigger(value);
+                if (!needsRole(value.kind)) setChosen(null);
+              }}
+            />
+          </OfferedNames>
         </FormLookupsProvider>
         {asksRole ? <RunAsPicker value={runAs} trigger={trigger} onChange={setChosen} /> : null}
       </EditorDrawer>
