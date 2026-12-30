@@ -196,9 +196,11 @@ committed by hand, or never applied, does not pass.
   checkout (it drops each name under `databases` in `tools/db/lib.mjs`, the targets `multi` and `moved` among them, then `pnpm db:setup` and both
   `db:migrate`), and `join.sh` runs it before each full run. A lane gets its cluster anew from the seed with `lane.sh reset <n>`: do that for **every** lane
   after such a step is joined, before the next step is started in it.
-- **The next merge of `main`** (at `f4948a84c` or later; take `utcText` and `afterSql` from there): `tenant.ads_advertisers.version` is a
-  save counter, and its key is the tenant alone. Add the table to `VERSIONED` of `packages/server-admin/test/restore/swap-support.ts`
-  and to `EMPTY_FORMS` or `HARMLESS_KEYS` of `packages/server-admin/src/restore/versions.ts`, else the tests of the restore are red (order 810).
+- **`main` is merged up to `c504fa1d67`** (30 December 2026; `autobuild/reports/TADM-merge-main.md` and its review). `tenant.ads_advertisers` is of the
+  kind `keep`, so it stands in none of the lists of the restore; `utcText` and `afterSql` are private to the record store and nothing of ours needs them.
+  From here on: a tenant procedure needs its row in `packages/server/src/assistant/rules/advertising.ts` with its titles; each tenant table or column
+  its line in `packages/server-admin/src/lifecycle/export-columns.ts`; a website is read through `readKnowledge`; `URL.canParse` is refused; money at a
+  platform holds a deletion through `progress.waitingFor` `ads_money`; words of trades only in `trades.json`.
 - Additive only; `docs/HOWTO.md`: "Add a tenant table", "Add a table that names a tenant outside schema tenant", "How to add a
   definer function".
 - The shared lists: `packages/db/src/{tenant-tables,platform-api,contract}.ts`, `packages/db/src/schema/{tenant,platform}.ts`,
