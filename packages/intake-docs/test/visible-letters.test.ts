@@ -210,12 +210,6 @@ describe('text nobody sees beside text everybody sees', () => {
       ['Seen'],
       8,
     ],
-    [
-      'in outlines next to nothing wide',
-      page(`${SEEN}${write('Quizmark', 100, 100, '1 Tr .01 w')}`),
-      ['Seen'],
-      8,
-    ],
   ];
 
   /** Bars side by side, as far from each other as they are wide. */
@@ -461,9 +455,9 @@ describe('everyday pages', () => {
       ['Squeezed', 'Negative', 'Slanted'],
     ],
   ])('is read whole: %s', async (_title, make, expected) => {
-    const { runs, why, unsure, dense } = await look(make);
+    const { runs, why, unsure, doubt } = await look(make);
     expect(runs.map(({ text }) => text).sort()).toEqual([...expected].sort());
-    expect({ why, unsure, dense }).toEqual({ why: '', unsure: 0, dense: undefined });
+    expect({ why, unsure, doubt }).toEqual({ why: '', unsure: 0, doubt: undefined });
   });
 
   it.each([

@@ -168,10 +168,12 @@ property that has no effect where it stands; white text with an outline or a sha
 rules are more work than the reader does (30 million comparisons, 50,000 selectors). In Word: white
 letters with an outline, a shadow or a glow, text in an element Word does not know whose contents
 stay (`ProcessContent`), a note under a mark that is not seen. In a PDF: a glyph with more letters
-than it seems to have room for, letters too small in the drawing to be looked at, white or covered
-text of a page that cannot be drawn, and all text not hidden for certain on a page so dense that
-telling it takes more than 0.3 of the page's time (`detail`: `page too dense to check for hidden
-text`).
+than it seems to have room for, letters too small in the drawing to be looked at, a word or number of
+which only a part is seen, and all text not hidden for certain of a page on which that stays open
+for one letter. `detail` says why the page is doubtful: `page too dense to check for hidden text`
+(telling it takes more than 0.3 of the page's time), `too many letters over each other to tell which
+are seen`, `the page cannot be drawn to check for hidden text`, or `it cannot be told whether all
+letters of the page are seen`.
 
 *And it is not sent* (ruling of 25 December 2026, TIMPU2S08C). A marked line never reaches the model:
 hidden text is where the author of a file speaks to it. The line is left out whole, in every role,

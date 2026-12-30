@@ -2,7 +2,7 @@
 // model behind the customer's back, so it is taken out here, before anything looks for lines.
 import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { Box } from '../types.ts';
-import { wholeScale } from './drawing.ts';
+import { DOUBTS, MAX_DRAWN, scaleFor, Unsettled, wholeScale } from './drawing.ts';
 import {
   boxThrough,
   type Color,
@@ -12,7 +12,9 @@ import {
   type Picture,
   SMALL,
   SOLID,
+  THIN,
 } from './glyphs.ts';
+import { joined } from './ink.ts';
 import { DIFFERENT, DRAWN_SIZE, isSpeck, type Shown, shownOn } from './shown.ts';
 
 /** Why a person does not see a text; the first that holds is given. */
@@ -172,26 +174,11 @@ function coveredBy(
 const alike = (one: Color, two: Color): boolean =>
   !one || !two || one.every((part, i) => Math.abs(part - (two[i] as number)) <= DIFFERENT);
 
-/** The colour of the picture at a point of it; null when it is not known. */
-function colorAt({ width, height, kind, data }: Pixels, [u, v]: [number, number]): Color {
-  const column = Math.min(width - 1, Math.floor(u * width));
-  const row = Math.min(height - 1, Math.floor(v * height));
-  if (!data) return null;
-  if (kind === 1) {
-    const eight = data[row * ((width + 7) >> 3) + (column >> 3)] ?? 0;
-    return (eight >> (7 - (column & 7))) & 1 ? [255, 255, 255] : [0, 0, 0];
-  }
-  const at = (kind === 3 ? 4 : 3) * (row * width + column);
-  return [data[at] ?? 0, data[at + 1] ?? 0, data[at + 2] ?? 0];
-}
-
 /** So many shapes and pictures are looked through for each glyph; of more it is taken that one lies
  * there. */
 const MAX_SHAPES = 2_000;
 /** This part of the box of a letter can lie on or under something else, and the letter is seen. */
 const LOST_PART = 0.2;
-/** Thinner than this, in points, a letter may show nothing. */
-const THIN = 0.15;
 /** Boxes are found by the squares of the page they lie on, so many points wide. */
 const SQUARE = 24;
 const MAX_SQUARES = 200_000;
@@ -233,12 +220,9 @@ function finder<T extends { box: Box }>(all: readonly T[], page: Box) {
 
 /** Tells of a glyph whether it is seen for certain: it is painted as it is in a colour of its own, and
  * nearly all of its box lies on what looks different, under nothing, and beside other letters. Of any
- * other only a drawing says whether it is seen. */
-function plainlySeen(
-  { glyphs, shapes, pictures }: Drawn,
-  pixels: ReadonlyMap<Picture, Pixels | null>,
-  page: Box,
-): (glyph: Glyph) => boolean {
+ * other only a drawing says whether it is seen, also of one on a picture: how that looks, its decoded
+ * pixels do not say. */
+function plainlySeen({ glyphs, shapes, pictures }: Drawn, page: Box): (glyph: Glyph) => boolean {
   if (shapes.length + pictures.length > MAX_SHAPES) return () => false;
   const shapesAt = finder(shapes, page);
   // Letters that say they are blanks can have ink too.
@@ -273,18 +257,7 @@ function plainlySeen(
       if (other.glyph !== glyph) lost += size;
       if (lost > most) return false;
     }
-    for (const [{ picture }, size] of picturesAt(ink)) {
-      if (picture.order > order || picture.alpha < SOLID || !picture.plain) {
-        lost += size;
-        continue;
-      }
-      const own = pixels.get(picture);
-      for (const [x, y] of spots(glyph)) {
-        const point = inPicture(picture, x, y);
-        if (point && (!own || isAlike(colorAt(own, point)))) lost += whole / (ACROSS * DOWN);
-      }
-    }
-    return lost <= most;
+    return lost <= most && picturesAt(ink).next().done === true;
   };
 }
 
@@ -339,20 +312,77 @@ export interface Hiding {
   hidden: Map<Glyph, HiddenForm>;
   /** Those of which it cannot be told whether a person sees them. */
   unsure: Set<Glyph>;
-  /** It stayed open for one of them, or would take too long to tell, so that all of the others are in
-   * `unsure`: where one letter cannot be followed, no other is certain. */
-  dense: boolean;
+  /** Why it stayed open for one of them, so that all of the others are in `unsure`: where one letter
+   * cannot be followed, no other is certain. Null when it did not. */
+  doubt: string | null;
+}
+
+/** Glyphs that stand near each other, so many that a fine drawing of them is not made smaller. */
+function partsOf(glyphs: readonly Glyph[]): Glyph[][] {
+  const parts: Glyph[][] = [];
+  let around: Box | null = null;
+  let small = Number.POSITIVE_INFINITY;
+  const top = ({ ink }: Glyph) => ink?.y0 ?? 0;
+  for (const glyph of glyphs.toSorted((one, two) => top(one) - top(two))) {
+    const box = joined(around, glyph.ink ?? null);
+    const least = Math.min(small, glyph.size);
+    const part = parts.at(-1);
+    if (part && box && sizeOf(box) * scaleFor(least, true) ** 2 <= MAX_DRAWN / 2) {
+      part.push(glyph);
+      [around, small] = [box, least];
+    } else {
+      parts.push([glyph]);
+      [around, small] = [glyph.ink ?? null, glyph.size];
+    }
+  }
+  return parts;
 }
 
 /** After so many glyphs the time is looked at. */
 const AT_ONCE = 256;
+
+/** Which of `looked` a person sees, and how the page looks without them. */
+async function seenOn(
+  page: PDFPageProxy,
+  drawn: Drawn,
+  looked: readonly Glyph[],
+  isLate: () => boolean,
+): Promise<{ seen: Set<Glyph>; ground: Shown['ground'] }> {
+  const { seen, ground } = await shownOn(page, drawn, looked, isLate);
+  // Paint that is cut and then painted over leaves a rest where the cut goes through a pixel. In a
+  // finer drawing there is less of it, and as much as before of what is there.
+  const again = looked.filter((glyph) => seen.has(glyph) && (glyph.inCut || glyph.cuts !== null));
+  for (const part of partsOf(again)) {
+    const finer = await shownOn(page, drawn, part, isLate, true);
+    for (const glyph of part) if (!finer.seen.has(glyph)) seen.delete(glyph);
+  }
+  return { seen, ground };
+}
+
+/** The file the page is of. */
+export interface OwnFile {
+  hasDecode: () => boolean;
+  hasMask: () => boolean;
+  /** Runs `use` with the page as it is when nothing was read of it. */
+  withFresh: <T>(use: (page: PDFPageProxy) => Promise<T>) => Promise<T>;
+}
+
+/** Of these pictures pdf.js may have other pixels than the file says (`hasDecode`). Those of one bit it
+ * keeps as they are; one that stands between the operators has its `/Decode` there. */
+const isShaky =
+  (pixels: ReadonlyMap<Picture, Pixels | null>, { hasDecode }: OwnFile) =>
+  (picture: Picture): boolean =>
+    picture.kind === 'image' &&
+    pixels.get(picture)?.kind !== 1 &&
+    (typeof picture.data !== 'string' || hasDecode());
 
 /** `isLate`: no more time may go into telling what is hidden. */
 export async function hiddenGlyphs(
   page: PDFPageProxy,
   drawn: Drawn,
   pixels: ReadonlyMap<Picture, Pixels | null>,
-  isLate: () => boolean = () => false,
+  isLate: () => boolean,
+  file: OwnFile,
 ): Promise<Hiding> {
   const { glyphs, pictures } = drawn;
   const hidden = new Map<Glyph, HiddenForm>();
@@ -365,33 +395,49 @@ export async function hiddenGlyphs(
     if (form) hidden.set(glyph, form);
     else texts.push(glyph);
   }
-  const dense = (): Hiding => {
+  const doubtful = (doubt: string): Hiding => {
     for (const glyph of texts) if (!hidden.has(glyph)) unsure.add(glyph);
-    return { hidden, unsure, dense: true };
+    return { hidden, unsure, doubt };
   };
-  if (drawn.unclear || texts.some(({ ink }) => ink === undefined)) return dense();
+  if (drawn.unclear || texts.some(({ ink }) => ink === undefined)) return doubtful(DOUBTS.open);
 
+  const shaky = new Set(pictures.filter(isShaky(pixels, file)));
   const solid = pictures.filter(
-    ({ layer, plain, alpha, kind, cut }) =>
-      layer && plain && alpha >= SOLID && kind !== 'stencil' && !cut,
+    (picture) =>
+      picture.layer &&
+      picture.plain &&
+      picture.alpha >= SOLID &&
+      picture.kind !== 'stencil' &&
+      !picture.cut &&
+      !shaky.has(picture),
   );
   const { width, height } = page.getViewport({ scale: 1 });
-  const isPlain = plainlySeen(drawn, pixels, { x0: 0, y0: 0, x1: width, y1: height });
+  const isPlain = plainlySeen(drawn, { x0: 0, y0: 0, x1: width, y1: height });
   const looked: Glyph[] = [];
   for (const [i, glyph] of texts.entries()) {
-    if (i % AT_ONCE === 0 && isLate()) return dense();
+    if (i % AT_ONCE === 0 && isLate()) return doubtful(DOUBTS.late);
     if (isCrowded(glyph, Number.POSITIVE_INFINITY)) unsure.add(glyph);
     if (coveredBy(glyph, solid, pixels)) hidden.set(glyph, 'covered');
     else if (!isPlain(glyph)) looked.push(glyph);
   }
   if (looked.length > 0) {
-    let shown: Shown;
+    let shown: Awaited<ReturnType<typeof seenOn>>;
     try {
-      shown = await shownOn(page, drawn, looked, isLate);
-    } catch {
+      const boxes = looked.flatMap(({ ink }) => (ink ? [{ box: ink }] : []));
+      const lettersAt = finder(boxes, { x0: 0, y0: 0, x1: width, y1: height });
+      const isUnderLetters = ({ matrix, clip }: Picture) => {
+        const box = boxThrough(matrix, [0, 0, 1, 1]);
+        return !lettersAt || (box !== null && lettersAt(meet(box, clip)).next().done !== true);
+      };
+      const draw = (own: PDFPageProxy) => seenOn(own, drawn, looked, isLate);
+      const isShakyUnder = [...shaky].some(isUnderLetters);
+      // A picture that is a mask too is read twice also when the page is read once.
+      if (isShakyUnder && file.hasDecode() && file.hasMask()) throw new Unsettled();
+      shown = await (isShakyUnder ? file.withFresh(draw) : draw(page));
+    } catch (error) {
       // Not in time, or it stays open; or a page that cannot be drawn here, which another program
       // may show.
-      return dense();
+      return doubtful(error instanceof Unsettled ? error.message : DOUBTS.undrawn);
     }
     const scale = wholeScale(width, height);
     for (const glyph of looked) {
@@ -406,5 +452,5 @@ export async function hiddenGlyphs(
     }
   }
   for (const glyph of hidden.keys()) unsure.delete(glyph);
-  return { hidden, unsure, dense: false };
+  return { hidden, unsure, doubt: null };
 }

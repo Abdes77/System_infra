@@ -284,7 +284,7 @@ describe('text a person cannot see', () => {
     const read = await lookAtPage({ ...pdf, document }, 1);
     expect([...read.why.keys()]).toEqual([]);
     // Where one letter stays open no other is certain.
-    const detail = 'page too dense to check for hidden text';
+    const detail = 'the page cannot be drawn to check for hidden text';
     expect(told(read)).toEqual({
       seen: [],
       marked: ['Seen', 'White', 'Dark'],

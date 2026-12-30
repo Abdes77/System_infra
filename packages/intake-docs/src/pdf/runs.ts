@@ -29,9 +29,9 @@ export interface PageRead {
   runs: TextRun[];
   /** Characters a person does not see, without white space. */
   hidden: number;
-  /** Those of which it cannot be told, and whether that is so because the page has too much on it. */
+  /** Those of which it cannot be told, and why, when that is so of the whole page. */
   unsure: number;
-  dense?: true;
+  doubt?: string;
   /** Pictures on the page, those that cannot be shown included. */
   pictures: number;
   /** Text on the page could not be read, because its font is damaged. */
@@ -69,6 +69,8 @@ interface Letter {
   a1: number;
   b: number;
   size: number;
+  /** What it is made of: its glyph and those of its marks. */
+  glyphs: Glyph[];
 }
 
 const middleOf = (sorted: number[]): number => sorted[Math.floor(sorted.length / 2)] ?? 0;
@@ -84,6 +86,7 @@ function lettersOf(glyphs: readonly Glyph[], turn: number): Letter[] {
       a1: Math.max(from, to),
       b: glyph.y0 * cos - glyph.x0 * sin,
       size: glyph.size,
+      glyphs: [glyph],
     };
   });
   const isMark = all.map(({ text }) => /^\p{M}+$/u.test(text));
@@ -109,8 +112,10 @@ function lettersOf(glyphs: readonly Glyph[], turn: number): Letter[] {
     // right. Its place does not say it: a mark can begin over the letter beside its own.
     const turned = isRightToLeft(letter.text) && before && after && before.a0 < after.a0;
     const on = (turned ? [after, before] : [before, after]).find((one) => isBeside(one, letter));
-    if (on) marks.set(on, (marks.get(on) ?? '') + letter.text);
-    else out.push(letter);
+    if (on) {
+      marks.set(on, (marks.get(on) ?? '') + letter.text);
+      on.glyphs.push(...letter.glyphs);
+    } else out.push(letter);
   });
   for (const [letter, text] of marks) letter.text += text;
   return out;
@@ -179,35 +184,122 @@ function runsOf(row: Letter[]): Joined[] {
   return runs;
 }
 
-/** The letters of a run with the spaces between them, from left to right. */
-function spaced({ letters, gaps }: Joined): string[] {
+/** Whether a space stands before a letter of a run, by its number. */
+function spacesOf({ gaps }: Joined): (i: number) => boolean {
   const wide = gaps.slice(1).map((gap) => gap.wide);
   // Letters set apart on purpose: every gap is wide, so a space is wider than that.
   const usual = wide.length > 2 ? middleOf(wide.sort((one, two) => one - two)) : 0;
   const own = Math.min(Math.max(usual, 0), RUN_RULES.tracking);
-  return letters.flatMap(({ text }, i) => {
+  return (i) => {
     const gap = gaps[i];
-    return gap?.space || (gap?.wide ?? 0) > own + RUN_RULES.leastSpace ? [' ', text] : [text];
-  });
+    return gap?.space === true || (gap?.wide ?? 0) > own + RUN_RULES.leastSpace;
+  };
+}
+
+/** The letters of a run with the spaces between them, from left to right. */
+function spaced(run: Joined): string[] {
+  const isAfterSpace = spacesOf(run);
+  return run.letters.flatMap(({ text }, i) => (isAfterSpace(i) ? [' ', text] : [text]));
+}
+
+/** The words of letters on one baseline. Numbers with a space between them are one: such a space
+ * can stand between the thousands. */
+function wordsOf(row: Letter[]): Letter[][] {
+  const words: Letter[][] = [];
+  for (const run of runsOf(row)) {
+    const isAfterSpace = spacesOf(run);
+    run.letters.forEach((letter, i) => {
+      const isDigit = (one: Letter | undefined) => /\p{N}/u.test(one?.text ?? '');
+      const isNumber = isDigit(run.letters[i - 1]) && isDigit(letter);
+      if (i === 0 || (isAfterSpace(i) && !isNumber)) words.push([letter]);
+      else words.at(-1)?.push(letter);
+    });
+  }
+  return words;
 }
 
 const NONE: ReadonlySet<Glyph> = new Set();
+
+const degrees = (angle: number) => (Math.round((angle * 180) / Math.PI) + 360) % 360;
+
+/** Those that run the same way together: text is joined with that of its own direction only. */
+function byDirection(
+  glyphs: readonly Glyph[],
+  part: (glyph: Glyph) => unknown = () => '',
+): Glyph[][] {
+  const ways = new Map<string, Glyph[]>();
+  for (const glyph of glyphs) {
+    const key = `${degrees(glyph.angle)} ${glyph.vertical} ${part(glyph)}`;
+    const same = ways.get(key);
+    if (same) same.push(glyph);
+    else ways.set(key, [glyph]);
+  }
+  return [...ways.values()];
+}
+
+const SAYS = /[\p{L}\p{N}]/u;
+
+/** Of letters that are left out, those in whose place no other stands. A word that lies under another
+ * is no part of it, also where it is a little longer. */
+function missingOf(row: readonly Letter[], isLeft: (letter: Letter) => boolean): Letter[] {
+  // What lies under the letters that are given, from left to right.
+  const places: [from: number, to: number][] = [];
+  for (const { a0, a1 } of row
+    .filter((letter) => !isLeft(letter) && SAYS.test(letter.text))
+    .toSorted((one, two) => one.a0 - two.a0)) {
+    const last = places.at(-1);
+    if (last && a0 <= last[1]) last[1] = Math.max(last[1], a1);
+    else places.push([a0, a1]);
+  }
+  let at = 0;
+  const isUnder = ({ a0, a1 }: Letter): boolean => {
+    while ((places[at]?.[1] ?? Number.POSITIVE_INFINITY) <= a0) at++;
+    let under = 0;
+    for (let i = at; (places[i]?.[0] ?? a1) < a1; i++) {
+      const [from, to] = places[i] as [number, number];
+      under += Math.min(a1, to) - Math.max(a0, from);
+    }
+    return 2 * under > a1 - a0;
+  };
+  return wordsOf(row.filter((letter) => isLeft(letter) || letter.text === ' ')).flatMap((word) => {
+    const rest = word.filter((letter) => !isUnder(letter));
+    return 2 * rest.length >= word.length ? rest : [];
+  });
+}
+
+/** The glyphs of the words and numbers of which a part is not given for certain and the rest is: what
+ * is left of one says something else than the page. */
+function brokenWords(
+  glyphs: readonly Glyph[],
+  hidden: ReadonlyMap<Glyph, unknown>,
+  unsure: ReadonlySet<Glyph>,
+): Glyph[] {
+  const isLeftOut = (glyph: Glyph) => hidden.has(glyph) || unsure.has(glyph);
+  const isLeft = ({ glyphs: own }: Letter) => own.some(isLeftOut);
+  return byDirection(glyphs).flatMap((same) => {
+    if (!same.some(isLeftOut)) return [];
+    return rowsOf(lettersOf(same, (same[0] as Glyph).angle)).flatMap((row) => {
+      if (!row.some((letter) => isLeft(letter) && letter.text !== ' ')) return [];
+      const missing = new Set(missingOf(row, isLeft));
+      const words = wordsOf(row.filter((letter) => !isLeft(letter) || missing.has(letter)));
+      return words.flatMap((word) => {
+        const given = word.filter((letter) => !missing.has(letter) && SAYS.test(letter.text));
+        const size = given.reduce((most, letter) => Math.max(most, letter.size), 0);
+        // One far larger or smaller than the word is no letter of it.
+        const isOwn = (letter: Letter) => letter.size * 2 >= size && letter.size <= size * 2;
+        const isBroken = given.length > 0 && word.some((one) => missing.has(one) && isOwn(one));
+        return isBroken ? word.flatMap((letter) => letter.glyphs) : [];
+      });
+    });
+  });
+}
 
 /** The visible glyphs of a page, joined; runs come from top to bottom and from left to right. Those
  * in `unsure`, perhaps hidden, are joined with each other only: no letter of them stands in a word
  * that is seen. */
 export function joinGlyphs(glyphs: readonly Glyph[], unsure: ReadonlySet<Glyph> = NONE): TextRun[] {
-  // Text of one direction is joined by itself.
-  const turns = new Map<string, Glyph[]>();
-  const degrees = (angle: number) => (Math.round((angle * 180) / Math.PI) + 360) % 360;
-  for (const glyph of glyphs) {
-    const key = `${degrees(glyph.angle)} ${glyph.vertical} ${unsure.has(glyph)}`;
-    const same = turns.get(key);
-    if (same) same.push(glyph);
-    else turns.set(key, [glyph]);
-  }
   const out: TextRun[] = [];
-  for (const same of turns.values()) {
+  for (const same of byDirection(glyphs, (glyph) => unsure.has(glyph))) {
     const { angle, vertical } = same[0] as Glyph;
     const mark = unsure.has(same[0] as Glyph) && { maybeHidden: true as const };
     const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
@@ -241,9 +333,6 @@ export function joinGlyphs(glyphs: readonly Glyph[], unsure: ReadonlySet<Glyph> 
   return out.sort((one, two) => one.baseline - two.baseline || one.box.x0 - two.box.x0);
 }
 
-/** Why a whole page is not sure. */
-const DENSE = 'page too dense to check for hidden text';
-
 const characters = (text: string): number => [...text.replace(/\s/g, '')].length;
 
 /** What `readPage` finds, with the hidden glyphs and why each is hidden: for the tests. */
@@ -275,8 +364,18 @@ export async function lookAtPage(
     const {
       hidden: why,
       unsure: doubted,
-      dense,
-    } = await hiddenGlyphs(page, drawn, pixels, () => performance.now() >= end);
+      doubt,
+    } = await hiddenGlyphs(page, drawn, pixels, () => performance.now() >= end, {
+      hasDecode: pdf.hasDecode,
+      hasMask: pdf.hasMask,
+      withFresh: (use) => pdf.withFresh(number, use),
+    });
+    if (doubt === null) {
+      for (const glyph of brokenWords(drawn.glyphs, why, doubted)) {
+        why.delete(glyph);
+        doubted.add(glyph);
+      }
+    }
     let hidden = 0;
     for (const glyph of why.keys()) hidden += characters(plainLetters(glyph.text));
     const runs = joinGlyphs(
@@ -294,7 +393,7 @@ export async function lookAtPage(
     const onPage = drawn.pictures.filter(isPicture);
     const shown = onPage.filter((picture) => pixels.get(picture));
     // Letters that are only perhaps seen do not make a scan a page of text, unless nobody looked.
-    const few = seen + (dense ? unsure : 0) < RUN_RULES.pictureChars;
+    const few = seen + (doubt === null ? 0 : unsure) < RUN_RULES.pictureChars;
     const picture = few && pictureShare(shown, { width, height }) >= RUN_RULES.pictureShare;
     // Only a page with next to nothing on it is worth a second look for a picture that is too large.
     const unread = drawn.lost && { unread: true as const };
@@ -302,7 +401,7 @@ export async function lookAtPage(
       few && !picture && !unread && (await pdf.leftOut(number, operators.fnArray.length));
     const kind = picture ? 'picture' : seen + unsure + shown.length > 0 ? 'text' : 'empty';
     const pictures = onPage.length + (lost ? 1 : 0);
-    const counts = { hidden, unsure, ...(dense && { dense }), pictures };
+    const counts = { hidden, unsure, ...(doubt !== null && { doubt }), pictures };
     return { width, height, kind, runs, ...counts, ...unread, why };
   } finally {
     page.cleanup();
@@ -318,13 +417,13 @@ export async function readPage(pdf: OpenPdf, page: number, lookMs?: number): Pro
 
 /** What the reader of a document says about a page: what was not given and how much, never what. */
 export function pageNotices(page: number, read: PageRead): DocNotice[] {
-  const { hidden, unsure, dense, kind, pictures, unread } = read;
+  const { hidden, unsure, doubt, kind, pictures, unread } = read;
   return [
     ...(unread ? [{ code: 'page_unread' as const, page }] : []),
     ...(hidden > 0 ? [{ code: 'hidden_text' as const, page, count: hidden }] : []),
     // Of a picture page no text is given but what is read from the picture.
     ...(unsure > 0 && kind !== 'picture'
-      ? [{ code: 'hidden_unsure' as const, page, count: unsure, ...(dense && { detail: DENSE }) }]
+      ? [{ code: 'hidden_unsure' as const, page, count: unsure, ...(doubt && { detail: doubt }) }]
       : []),
     // The pictures of a picture page are read; those of other pages, and one too large, are not.
     ...(pictures > 0 && kind !== 'picture'

@@ -185,6 +185,8 @@ export interface Glyph {
   rough: boolean;
   /** In a font that is not in the file, so that its letters look different from place to place. */
   missing: boolean;
+  /** Letters or a shape that is no upright box cut it. */
+  inCut: boolean;
   /** The number of its text, of those that end, when that cuts what is painted after it; else null. */
   cuts: number | null;
 }
@@ -263,6 +265,9 @@ interface State {
   cut: boolean;
   /** Of a line, in the units of its path. */
   lineWidth: number;
+  /** Which setting of a width that is, by its number; null when none is made. */
+  widthAt: number | null;
+  dashed: boolean;
   /** How far, in halves of its width, a corner of a line may reach out. */
   corner: number;
   join: number;
@@ -322,6 +327,10 @@ export interface Drawn {
   ends: number;
   /** The numbers of those that end a text, among their kind, whose letters cut what follows. */
   cutAt: Set<number>;
+  /** How many times a width of lines is set, and which of those are for outlines of letters thinner
+   * than any screen shows: a viewer draws them a pixel wide. */
+  widths: number;
+  thin: Set<number>;
   /** What letters cut away here cannot be known. */
   unclear: boolean;
 }
@@ -359,6 +368,8 @@ export function walk(
     shows: 0,
     ends: 0,
     cutAt: new Set(),
+    widths: 0,
+    thin: new Set(),
     unclear: false,
   };
   /** The operators that paint a path. */
@@ -384,6 +395,8 @@ export function walk(
     clip: page,
     cut: false,
     lineWidth: 1,
+    widthAt: null,
+    dashed: false,
     corner: 10,
     join: 0,
     mode: 0,
@@ -474,6 +487,13 @@ export function walk(
       order,
     });
   };
+  const setWidth = (width: unknown) => {
+    s.lineWidth = number(width, 1);
+    s.widthAt = out.widths++;
+  };
+  const setDash = (dashes: unknown) => {
+    s.dashed = Array.isArray(dashes) && dashes.length > 0;
+  };
   const setFont = (id: unknown, size: unknown) => {
     s.font = typeof id === 'string' ? fontOf(id) : undefined;
     s.size = number(size);
@@ -515,9 +535,12 @@ export function walk(
     // How wide the outline is: pdf.js takes the width in the units of the line of text. One without
     // a width is a pixel wide.
     const line = s.lineWidth / (Math.hypot(s.text[0], s.text[1]) || 1);
-    const outline = strokes
-      ? line * Math.max(level * Math.max(1, Math.abs(scale)), upright) || 1
-      : 0;
+    let outline = strokes ? line * Math.max(level * Math.max(1, Math.abs(scale)), upright) || 1 : 0;
+    const isThin = strokes && outline < THIN;
+    if (isThin) {
+      if (s.widthAt !== null) out.thin.add(s.widthAt);
+      outline = 1;
+    }
     const paints = [
       ...(fills ? [{ color: s.fill, alpha: s.fillAlpha * s.groupAlpha }] : []),
       ...(strokes ? [{ color: s.stroke, alpha: s.strokeAlpha * s.groupAlpha }] : []),
@@ -561,11 +584,15 @@ export function walk(
           // Of one that lets something through, what is under it says how it looks.
           paints.some(({ color, alpha }) => color === null || alpha < SOLID) ||
           tiny ||
+          isThin ||
+          // Of one drawn as dashes it is not known how much of it there is.
+          (strokes && s.dashed) ||
           (type3 !== null && (!proc?.painted || proc.colored)),
         order,
         show: counted,
         at: place,
         missing: font?.missingFile === true,
+        inCut: s.cut,
         cuts: mode >= 4 ? out.ends : null,
       };
       let from: Matrix;
@@ -682,7 +709,8 @@ export function walk(
           else if (key === 'BM') s.blended = value !== 'source-over';
           else if (key === 'SMask') s.masked = value !== false;
           else if (key === 'TR') s.filtered = value !== null;
-          else if (key === 'LW') s.lineWidth = number(value, 1);
+          else if (key === 'LW') setWidth(value);
+          else if (key === 'D') setDash((value as unknown[] | null)?.[0]);
           else if (key === 'LJ') s.join = number(value);
           else if (key === 'ML') s.corner = number(value, 10);
           else if (key === 'Font') setFont(...(value as [unknown, unknown]));
@@ -695,7 +723,10 @@ export function walk(
         s.corner = number(a[0], 10);
         break;
       case OPS.setLineWidth:
-        s.lineWidth = number(a[0], 1);
+        setWidth(a[0]);
+        break;
+      case OPS.setDash:
+        setDash(a[0]);
         break;
       case OPS.setFont:
         setFont(a[0], a[1]);
@@ -786,6 +817,8 @@ export function walk(
 
 /** Text drawn smaller than this, in points, is not read (D8). */
 export const SMALL = 2;
+/** Thinner than this, in points, a letter may show nothing. */
+export const THIN = 0.15;
 /** What is painted lets nothing through from this opacity on. */
 export const SOLID = 0.95;
 

@@ -11,8 +11,20 @@ import { type Drawn, type FontGlyph, type Glyph, meet } from './glyphs.ts';
 
 type Ops = typeof import('pdfjs-dist/legacy/build/pdf.mjs')['OPS'];
 
-/** Thrown when it cannot be told which text of a page is seen, or not in time. */
-export class Unsettled extends Error {}
+/** Why all text of a page is doubtful. It is told with the page and says nothing of what is on it. */
+export const DOUBTS = Object.freeze({
+  late: 'page too dense to check for hidden text',
+  heaped: 'too many letters over each other to tell which are seen',
+  undrawn: 'the page cannot be drawn to check for hidden text',
+  open: 'it cannot be told whether all letters of the page are seen',
+});
+
+/** Thrown when it cannot be told which text of a page is seen, or not in time; says why. */
+export class Unsettled extends Error {
+  constructor(why: keyof typeof DOUBTS = 'open') {
+    super(DOUBTS[why]);
+  }
+}
 
 /** Pixels of a drawing, four bytes each, and what they show of the page. */
 export interface Pixels {
@@ -34,7 +46,10 @@ export interface View {
 const SCALE = 2;
 const MAX_SCALE = 4;
 const LETTER = 12;
-const MAX_DRAWN = 4_000_000;
+/** The same for a finer drawing. */
+const MAX_FINE_SCALE = 16;
+const FINE_LETTER = 48;
+export const MAX_DRAWN = 4_000_000;
 const MAX_SIDE = 16_000;
 
 /** At how many pixels a point, one at most, a whole page can be drawn. */
@@ -42,13 +57,19 @@ export function wholeScale(width: number, height: number): number {
   return Math.min(1, Math.sqrt(MAX_DRAWN / (width * height)), MAX_SIDE / Math.max(width, height));
 }
 
-/** The part of the page around `box`, on which the smallest letter has the size `small`. */
-export function viewOf(page: PDFPageProxy, small: number, box: Box): View {
+/** How many pixels a point has where the smallest letter has the size `small`. */
+export const scaleFor = (small: number, isFine: boolean): number =>
+  isFine
+    ? Math.max(SCALE, Math.min(MAX_FINE_SCALE, FINE_LETTER / small))
+    : Math.max(SCALE, Math.min(MAX_SCALE, LETTER / small));
+
+/** The part of the page around `box`, at so many pixels a point or, when it is large, fewer. */
+export function viewOf(page: PDFPageProxy, wanted: number, box: Box): View {
   const { width, height } = page.getViewport({ scale: 1 });
   const { x0, y0, x1, y1 } = meet(box, { x0: 0, y0: 0, x1: width, y1: height });
   const [across, down] = [Math.max(1, x1 - x0), Math.max(1, y1 - y0)];
   const scale = Math.min(
-    Math.max(SCALE, Math.min(MAX_SCALE, LETTER / small)),
+    wanted,
     Math.sqrt(MAX_DRAWN / (across * down)),
     MAX_SIDE / Math.max(across, down),
   );
@@ -81,7 +102,7 @@ function placesOf(glyphs: Iterable<Glyph>): Map<number, Set<number>> {
 type Instead = false | true | { fn?: number; args: unknown[] };
 
 /** What the walk over the operators found of text. */
-export type Texts = Pick<Drawn, 'glyphs' | 'shows' | 'ends' | 'cutAt'>;
+export type Texts = Pick<Drawn, 'glyphs' | 'shows' | 'ends' | 'cutAt' | 'thin'>;
 
 export class Drawer {
   readonly #page: PDFPageProxy;
@@ -143,11 +164,15 @@ export class Drawer {
     instead: (fn: number, args: unknown[]) => Instead,
   ): Promise<Pixels> {
     const { createCanvas } = await import('@napi-rs/canvas');
+    const { OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
     const { scale, x, y, width, height } = this.#view;
     const canvas = createCanvas(width, height);
     const context = canvas.getContext('2d');
     // pdf.js keeps the list for the next drawing, so what was changed in it is put back.
     const before: (() => void)[] = [];
+    // One pixel wide is what pdf.js draws for a line without a width.
+    let widths = 0;
+    const widened = (width: unknown) => (this.#drawn.thin.has(widths++) ? 0 : width);
     let stopped = false;
     try {
       const task = this.#page.render({
@@ -157,8 +182,17 @@ export class Drawer {
         background,
         operationsFilter: (index, { fnArray, argsArray }) => {
           const [fn, args] = [fnArray[index] as number, argsArray[index]];
-          const other = instead(fn, (args ?? []) as unknown[]);
-          if (typeof other === 'boolean') return other;
+          let own = (args ?? []) as unknown[];
+          if (fn === OPS.setLineWidth) own = [widened(own[0])];
+          else if (fn === OPS.setGState)
+            own = [
+              ((own[0] ?? []) as [string, unknown][]).map(([key, value]) =>
+                key === 'LW' ? [key, widened(value)] : [key, value],
+              ),
+            ];
+          let other = instead(fn, own);
+          if (other === false || (other === true && own === args)) return other;
+          if (other === true) other = { args: own };
           before.push(() => {
             fnArray[index] = fn;
             argsArray[index] = args;
@@ -177,7 +211,7 @@ export class Drawer {
       await task.promise;
       return { data: context.getImageData(0, 0, width, height).data, width, height };
     } catch (error) {
-      throw stopped ? new Unsettled() : error;
+      throw stopped ? new Unsettled('late') : error;
     } finally {
       for (const putBack of before) putBack();
       // Gives its memory back now, not when it is collected.
@@ -193,17 +227,17 @@ const shown = (items: unknown, isKept: (at: number) => boolean): unknown[] =>
   );
 
 /** What `alone` keeps beside the text, and how: where text stands and in which font, colour and width of
- * line. The rest paints, cuts, or lets something through. */
+ * line. The rest paints, cuts, or lets something through. Without dashes: outlines are whole. */
 function keptAlone(OPS: Ops): Map<number, (args: unknown[]) => Instead> {
   const own = [
     ...[OPS.dependency, OPS.save, OPS.restore, OPS.transform, OPS.paintFormXObjectEnd],
     ...[OPS.beginText, OPS.setCharSpacing, OPS.setWordSpacing, OPS.setHScale, OPS.setLeading],
     ...[OPS.setFont, OPS.setTextRise, OPS.moveText, OPS.setLeadingMoveText, OPS.setTextMatrix],
     ...[OPS.nextLine, OPS.setLineWidth, OPS.setLineCap, OPS.setLineJoin, OPS.setMiterLimit],
-    ...[OPS.setDash, OPS.setFillRGBColor, OPS.setStrokeRGBColor, OPS.setFillColorN],
+    ...[OPS.setFillRGBColor, OPS.setStrokeRGBColor, OPS.setFillColorN],
     ...[OPS.setStrokeColorN, OPS.endAnnotation],
   ];
-  const states = new Set<unknown>(['LW', 'LC', 'LJ', 'ML', 'D', 'Font']);
+  const states = new Set<unknown>(['LW', 'LC', 'LJ', 'ML', 'Font']);
   return new Map<number, (args: unknown[]) => Instead>([
     ...own.map((fn) => [fn, () => true] as const),
     [

@@ -6,7 +6,7 @@
 // along half of its edge or more.
 import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { Box } from '../types.ts';
-import { Drawer, type Pixels, type Texts, Unsettled, viewOf } from './drawing.ts';
+import { Drawer, type Pixels, scaleFor, type Texts, Unsettled, viewOf } from './drawing.ts';
 import type { Glyph } from './glyphs.ts';
 import { joined } from './ink.ts';
 
@@ -92,6 +92,9 @@ interface Look {
   /** `without`, where letters that also cut only cut, and where one text cuts nothing, by its number. */
   onlyCut: Pixels;
   uncut: ReadonlyMap<number, Pixels>;
+  /** Which text that cuts has letters at a pixel, a number from 1, or `SHARED`; null when there is but
+   * one such text. */
+  cutter: Int32Array | null;
   owner: Int32Array | null;
   scale: number;
 }
@@ -154,8 +157,9 @@ function isSeen(unit: Unit, look: Look): boolean | null {
   if (first.rough && open > 0) return null;
   if (most < LEAST) {
     if (open > 0) return null;
-    // Another machine has the font; and a point, without which a number is another, can be too small.
-    if (first.missing || !isLetter(first.text)) throw new Unsettled();
+    // Another machine has the font; a point, without which a number is another, can be too small; and a
+    // viewer draws thin outlines wider.
+    if (first.missing || first.mode % 4 === 1 || !isLetter(first.text)) throw new Unsettled();
     return false;
   }
   if (first.rough && around) {
@@ -174,18 +178,24 @@ function isSeen(unit: Unit, look: Look): boolean | null {
   const change = ({ data }: Pixels, two: Pixels, p: number) => between(data, p, two.data, p);
   /** Where other letters paint too, it is not told of one that cuts. */
   let mixed = 0;
-  /** One that cuts cannot be left out alone. It is seen where its paint changes the page, or where what
-   * comes later is cut away outside of it and stays inside. */
+  /** One that cuts cannot be left out alone, but its text can. It is seen where the page is then another
+   * inside of it only, which is its paint, or outside only, which is what it cuts away. */
   function isCutEdge(p: number, q: number, by: number): boolean {
     if (change(whole, without, p) > DIFFERENT || change(whole, without, q) > DIFFERENT) {
       mixed++;
       return false;
     }
     if (!isEdge(p, q, by, without)) return false;
-    if (isChanged(p, without, look.onlyCut)) return true;
     const outside = change(without, uncut, q);
+    if (outside <= DIFFERENT) return isChanged(p, without, uncut);
     const inside = change(without, uncut, p) * 255;
-    return outside > DIFFERENT && inside <= DIFFERENT * 255 + (255 - ink(p)) * outside;
+    if (inside <= DIFFERENT * 255 + (255 - ink(p)) * outside) return true;
+    // Both: its outline, which is wider than what it cuts. That of another text would look the same.
+    if (look.cutter?.[p] === SHARED) {
+      mixed++;
+      return false;
+    }
+    return isChanged(p, without, look.onlyCut);
   }
   const inked = Math.max(LEAST, most / 2);
   // Its edge, and lines inside of a letter that has two colours.
@@ -271,7 +281,7 @@ function turnsOf(
     }
     let turn = 0;
     while (there & (1 << turn)) turn++;
-    if (turn >= MAX_TURNS) throw new Unsettled();
+    if (turn >= MAX_TURNS) throw new Unsettled('heaped');
     for (const [from, to] of rowsOf(unit.part, width)) {
       for (let p = from; p < to; p++) taken[p] = (taken[p] ?? 0) | (1 << turn);
     }
@@ -288,12 +298,14 @@ export interface Shown {
 }
 
 /** Which of `glyphs` a person sees. Each has ink. Throws `Unsettled` when that stays open for one of
- * them, or when they paint where none of them stands: then nothing here holds for the page. */
+ * them, or when they paint where none of them stands: then nothing here holds for the page. `isFine`:
+ * in a finer drawing. */
 export async function shownOn(
   page: PDFPageProxy,
   drawn: Texts,
   glyphs: readonly Glyph[],
   isLate: () => boolean,
+  isFine = false,
 ): Promise<Shown> {
   const around = glyphs.reduce<Glyph['ink']>(
     (all, { ink }) => joined(all ?? null, ink ?? null),
@@ -302,7 +314,7 @@ export async function shownOn(
   if (!around) throw new Unsettled();
   const most = glyphs.reduce((far, { loose }) => Math.max(far, loose), 0) + 2 * EDGE;
   const small = glyphs.reduce((least, { size }) => Math.min(least, size), Number.POSITIVE_INFINITY);
-  const view = viewOf(page, small, {
+  const view = viewOf(page, scaleFor(small, isFine), {
     ...{ x0: around.x0 - most, y0: around.y0 - most },
     ...{ x1: around.x1 + most, y1: around.y1 + most },
   });
@@ -313,7 +325,7 @@ export async function shownOn(
     work += (x1 - x0) * (y1 - y0) + 100;
     if (work < AT_ONCE) return;
     work = 0;
-    if (isLate()) throw new Unsettled();
+    if (isLate()) throw new Unsettled('late');
   };
 
   const within = (value: number, side: number) => Math.max(0, Math.min(side, value));
@@ -343,13 +355,29 @@ export async function shownOn(
   for (const text of cutting) {
     uncut.set(text, await drawer.without(painting(units), { uncut: text }));
   }
-  const owner = new Int32Array(view.width * view.height);
-  for (const [i, { part }] of units.entries()) {
-    inTime(part);
-    for (const [from, to] of rowsOf(part, view.width)) {
-      for (let p = from; p < to; p++) owner[p] = owner[p] === 0 ? i + 1 : SHARED;
+  /** Whose each pixel is, a number from 1; `SHARED` when it can be of two, 0 when of none. */
+  const ownersOf = (some: readonly Unit[], numberOf: (unit: Unit, i: number) => number) => {
+    const owners = new Int32Array(view.width * view.height);
+    for (const [i, unit] of some.entries()) {
+      inTime(unit.part);
+      const own = numberOf(unit, i);
+      for (const [from, to] of rowsOf(unit.part, view.width)) {
+        for (let p = from; p < to; p++) {
+          owners[p] = owners[p] === 0 || owners[p] === own ? own : SHARED;
+        }
+      }
     }
-  }
+    return owners;
+  };
+  const owner = ownersOf(units, (_, i) => i + 1);
+  const textOf = (unit: Unit) => unit.glyphs[0]?.cuts ?? null;
+  const cutter =
+    cutting.size > 1
+      ? ownersOf(
+          units.filter((unit) => textOf(unit) !== null),
+          (unit) => (textOf(unit) ?? 0) + 1,
+        )
+      : null;
   const [one, two] = [whole, without].map(({ data }) => new Uint32Array(data.buffer));
   for (let p = 0; p < owner.length; p++) {
     if (owner[p] !== 0) continue;
@@ -364,7 +392,7 @@ export async function shownOn(
   const open: Unit[] = [];
   for (const unit of units) {
     inTime(unit.part);
-    const is = isSeen(unit, { whole, without, alone, onlyCut, uncut, owner, scale });
+    const is = isSeen(unit, { whole, without, alone, onlyCut, uncut, cutter, owner, scale });
     if (is === null) open.push(unit);
     else told(unit, is);
   }
@@ -373,12 +401,12 @@ export async function shownOn(
       whole,
       without: await drawer.without(painting(turn)),
       alone: await drawer.alone(turn.flatMap((unit) => unit.glyphs)),
-      ...{ onlyCut, uncut, owner: null, scale },
+      ...{ onlyCut, uncut, cutter, owner: null, scale },
     };
     for (const unit of turn) {
       inTime(unit.part);
       // One that cuts is not left out, so all others are.
-      told(unit, isSeen(unit, unit.glyphs[0]?.cuts === null ? own : { ...own, without }) === true);
+      told(unit, isSeen(unit, textOf(unit) === null ? own : { ...own, without }) === true);
     }
   }
 

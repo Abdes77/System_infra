@@ -1,5 +1,5 @@
 // Opens a PDF with pdfjs-dist, or says why it is none that can be read (design 10.1, D14).
-import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { PDF_ASSETS } from '../assets.ts';
 import type { DocLimits } from '../limits.ts';
 import type { DocErrorCode } from '../types.ts';
@@ -12,6 +12,14 @@ export interface OpenPdf {
    * so without a word with a picture of too many pixels. A second opening that stops at the first
    * error gives fewer operators then; what the error was, pdf.js does not hand on. */
   leftOut(page: number, operators: number): Promise<boolean>;
+  /** Whether a picture of the file has a `/Decode`, which says what its numbers mean. pdf.js works that
+   * into the pixels it keeps, and does so again each time it reads a page with the picture, so only
+   * the first time are they right. */
+  hasDecode(): boolean;
+  /** Whether a picture of the file is the mask of another. pdf.js reads such a one for each of them. */
+  hasMask(): boolean;
+  /** Runs `use` with a page of an opening of its own, of which nothing was read. */
+  withFresh<T>(page: number, use: (page: PDFPageProxy) => Promise<T>): Promise<T>;
   /** Ends pdf.js's work for the document. Whoever opened it calls this, whatever happened. */
   close(): Promise<void>;
 }
@@ -31,12 +39,35 @@ async function load(bytes: Uint8Array, maxPixels: number, stopAtErrors = false) 
   });
 }
 
+/** Two entries of a picture, by their whole names, of which a letter can be its number. They are never
+ * packed or locked, only the pixels are. A mask that is `/None` is none. */
+const END = '(?!\\w|#[46][0-9a-f]|#5[0-9a]|#7[0-9a])';
+const DECODE = new RegExp(`/(?:D|#44)(?:e|#65)(?:c|#63)(?:o|#6f)(?:d|#64)(?:e|#65)${END}`, 'i');
+const MASK = new RegExp(
+  `/(?:S|#53)(?:M|#4d)(?:a|#61)(?:s|#73)(?:k|#6b)${END}(?!\\s{0,4}/None${END})`,
+  'i',
+);
+/** So many bytes are searched at once, and so many more are looked at for the end of a name. */
+const AT_ONCE = 1_000_000;
+const MORE = 64;
+
+function has(bytes: Uint8Array, entry: RegExp): boolean {
+  const all = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (let from = 0; from < all.length; from += AT_ONCE) {
+    const at = all.toString('latin1', from, from + AT_ONCE + MORE).search(entry);
+    if (at >= 0 && at < AT_ONCE) return true;
+  }
+  return false;
+}
+
 export async function openPdf(
   bytes: Uint8Array,
   limits: Pick<DocLimits, 'maxPages' | 'maxPixels'>,
 ): Promise<OpenPdf | DocErrorCode> {
   const task = await load(bytes, limits.maxPixels);
   let strict: ReturnType<typeof load> | undefined;
+  let decode: boolean | undefined;
+  let mask: boolean | undefined;
   let failed: DocErrorCode;
   try {
     const document = await task.promise;
@@ -54,6 +85,22 @@ export async function openPdf(
             return length < operators;
           } catch {
             return true;
+          }
+        },
+        hasDecode: () => {
+          decode ??= has(bytes, DECODE);
+          return decode;
+        },
+        hasMask: () => {
+          mask ??= has(bytes, MASK);
+          return mask;
+        },
+        async withFresh(number, use) {
+          const own = await load(bytes, limits.maxPixels);
+          try {
+            return await use(await (await own.promise).getPage(number));
+          } finally {
+            await own.destroy();
           }
         },
         async close() {
