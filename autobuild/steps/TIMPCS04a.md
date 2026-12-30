@@ -47,6 +47,7 @@ The person can change each item (add, use an existing one, leave out, rename) an
 - It has 4 processors and 15 GB. Split slow commands that do not depend on each other and share no database, port or output file, and run
   them side by side in one call. `node autobuild/steps/timpc-checks.mjs static` does so for typecheck, lint and check (about 90 to 180 s). Two vitest runs may not
   (one test database). Every check still runs as often as planned. A script you write to measure or check ends within about a minute.
+- Lines for `docs/DECISIONS.md` go to the end of the section "## Final build, track TIMPC", which stands before "## Final build, track T15D"; never to the end of the file: every merge of main conflicts there.
 - `pg_ctlcluster 16 main start` first. Format: `pnpm exec biome check --write <paths>`.
 - A test file that changes something process-wide (environment, a registry, module mocks) undoes it at its end, as `whole-path.test.ts` does.
   Never touch `tools/test/count-baseline.json`; name a renamed test in the report under `For the chain session:`.
