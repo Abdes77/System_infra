@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T07:24:08Z",
   "runner": "01Mqro96LKLFhCFeRvy1z3Lg",
   "lean": true,
-  "current": {
-    "id": "T18LS18",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ce57e7e6160259891462cc9962f84e81e2014150",
-    "issued": false,
-    "issued_at": "2026-12-30T21:58:30Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T18LS01": {
       "status": "done",
@@ -181,8 +172,12 @@
       "attempts": 0
     },
     "T18LS18": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T22:04:04Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "T18LS23": {
       "status": "todo",
