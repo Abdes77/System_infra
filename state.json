@@ -36,7 +36,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T20:30:52.729Z",
+   "beat": "2026-12-30T20:30:56.082Z",
    "slots": 12,
    "read": 1235
   },
@@ -318,12 +318,6 @@
    "chain": "d",
    "at": "2026-12-30T10:09:04.222Z",
    "session": "session_01Mqro985C4dLXpKpVfBjo52"
-  },
-  "TUP3": {
-   "chain": "c",
-   "at": "2026-12-30T16:18:56.201Z",
-   "session": "session_01Mqro95qVk62oRGNBW2TDKB",
-   "branch": "claude/final-build-tup3"
   },
   "T15I": {
    "chain": "c",
