@@ -9,7 +9,7 @@
 // gives a workspace their names, and self-signup is off.
 import { type Actor, commitChange, getTenantDb, platformApi, resolveTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.ts';
 import {
@@ -35,6 +35,14 @@ import { ProvisionError, provision } from '../../src/provision.ts';
 import { type SeededTenant, seedTenant, testApp } from '../../src/testing.ts';
 import { signInAtDeployment as signInAs } from '../auth/support.ts';
 import { ensureStandardPlan } from '../signup/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const tag = () => crypto.randomUUID().replaceAll('-', '').slice(0, 10);
 const APP_LABEL = `erp-t${tag()}`;
@@ -243,7 +251,7 @@ describe('DEPLOY_MODE=test honoured: the hosts, the workspaces, signup', () => {
     expect(workspace.host).toBe(`${workspace.subdomain}.vercel.app`);
     const health = await app.fetch(request(APP, 'GET', '/api/health'));
     expect(health.status).toBe(200);
-    expect(await health.json()).toEqual({ ok: true });
+    expect(await health.json()).toEqual({ ok: true, region: 'eu' });
     // The platform address is APP_DOMAIN itself: a procedure of the app host answers there.
     expect((await client.as(null, APP).call('tenants.mine')).status).toBe(401);
     expect((await client.as(null, APP).call('branding.get')).status).toBe(404);

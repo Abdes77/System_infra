@@ -95,6 +95,7 @@ import {
   overridesSetPlan,
   overridesSetStage,
 } from './overrides.ts';
+import { paymentsRefundsCancel, paymentsRefundsOpen } from './payments.ts';
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
@@ -107,6 +108,7 @@ import {
   recordTypeMovesSettings,
   recordTypeMovesSettingsSet,
 } from './record-type-moves.ts';
+import { reportingStatus } from './reporting.ts';
 import {
   rolloutsCancel,
   rolloutsCreate,
@@ -268,6 +270,7 @@ export const implemented: Tree = {
     rebuild: totalsRollupsRebuild,
     setEnabled: totalsRollupsSetEnabled,
   },
+  reporting: { status: reportingStatus },
   emailOps: {
     domains: emailOpsDomains,
     paused: emailOpsPaused,
@@ -372,6 +375,9 @@ export const implemented: Tree = {
     schedule: movesSchedule,
     reschedule: movesReschedule,
     cancel: movesCancel,
+  },
+  payments: {
+    refunds: { open: paymentsRefundsOpen, cancel: paymentsRefundsCancel },
   },
 };
 

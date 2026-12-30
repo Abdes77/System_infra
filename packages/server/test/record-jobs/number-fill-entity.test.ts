@@ -10,8 +10,13 @@ import { createRecordStore, type FieldDef, type RecordTypeDef } from '@erp/recor
 import { ensureDefaultEntity } from '@erp/records/entities';
 import { systemPolicy } from '@erp/records/system';
 import { sampleSchema } from '@erp/records/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { fillNumberField, NUMBER_FILL_JOB } from '../../src/jobs/record-jobs.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 const COMPANY = newId();
 const NUMBER = newId();

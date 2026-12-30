@@ -77,9 +77,11 @@ import {
   type LifecyclePartReport,
   type LifecycleRunner,
   type Operation,
+  OTHER_REGION,
   readOperationRow,
   type SliceAnswer,
   type SliceContext,
+  servedElsewhere,
 } from './operations.ts';
 import { exportKey, type OpsStore, opsStore, PENDING_SUFFIX } from './ops-store.ts';
 import { tarEnd, tarEntry, tarEntryPieces } from './tar.ts';
@@ -489,10 +491,14 @@ function progressOf(c: ExportCursor): Record<string, unknown> {
 /** The tenant row the export checks at every slice; null when it is gone. */
 async function tenantOf(
   tenantId: string,
-): Promise<{ subdomain: string; databaseId: string } | null> {
+): Promise<{ subdomain: string; region: string; databaseId: string } | null> {
   if (!UUID.test(tenantId)) return null;
-  const [row] = await authDb('admin').query<{ subdomain: string; databaseId: string }>(
-    'select subdomain, database_id as "databaseId" from platform.tenants where id = $1::uuid',
+  const [row] = await authDb('admin').query<{
+    subdomain: string;
+    region: string;
+    databaseId: string;
+  }>(
+    'select subdomain, region, database_id as "databaseId" from platform.tenants where id = $1::uuid',
     [tenantId],
   );
   return row ?? null;
@@ -609,6 +615,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
     if (!store) return { failed: 'no_store' };
     const tenant = await tenantOf(tenantId);
     if (!tenant) return { failed: 'tenant_gone' };
+    if (servedElsewhere(tenant.region)) return { failed: OTHER_REGION };
     // A deletion waits for an export already running, but one may have started first: the
     // export does not read a tenant while it is being deleted.
     if (await deletionRunning(tenantId)) return { failed: 'deletion_running' };

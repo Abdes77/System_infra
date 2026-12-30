@@ -4,7 +4,16 @@
 // the shapes a kind's runner and the tick's parts implement. At most one open (`queued` or
 // `running`) operation per tenant and kind: the unique index `tenant_operations_open_idx`.
 import type { FeatureKey } from '@erp/config';
-import { AUTOMATIC_DELETION_REASON, authDb, pausedDeletionSql, type SqlRunner } from '@erp/db';
+import {
+  AUTOMATIC_DELETION_REASON,
+  authDb,
+  CONTROL_PLANE_REGION,
+  pausedDeletionSql,
+  removalBegunSql,
+  type SqlRunner,
+  servedDatabaseRegions,
+  servingRegion,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   type RestoreGuardContext,
@@ -49,7 +58,8 @@ export type LifecycleErrorCode =
   | 'not_cancellable'
   | 'not_closed'
   | 'not_found'
-  | 'posted_unreadable';
+  | 'posted_unreadable'
+  | 'refunds_unreadable';
 
 /** A refusal or a stop of the lifecycle functions; `code` is what the tick reports. */
 export class LifecycleError extends Error {
@@ -63,6 +73,23 @@ export class LifecycleError extends Error {
 
 /** Kinds whose `running` operation staff may cancel (design 4.6: an export; a deletion is not). */
 export const CANCELLABLE_WHILE_RUNNING: ReadonlySet<OperationKind> = new Set(['export']);
+
+/**
+ * The code of a deletion, an export or a restore of a tenant another region than the control
+ * plane's serves (`CONFLICT` in the procedures, the end of an operation in the runners). The staff
+ * server has the object store of the EU only and nothing takes the workspace's address off its
+ * region's hosting project: a deletion would leave its files and its address behind, an archive would
+ * lack its files, both without a word (security review of track TS7B, F3 and F4). It goes with
+ * finding TS7B-F4 of autobuild/FINDINGS.md.
+ */
+export const OTHER_REGION = 'other_region';
+export const servedElsewhere = (region: string): boolean =>
+  servingRegion(region) !== CONTROL_PLANE_REGION;
+/** `not servedElsewhere` of tenant `t`, in a query: no automatic deletion is made for the others. */
+export const servedByStaffSql = (t: string): string =>
+  `${t}.region in (${servedDatabaseRegions(CONTROL_PLANE_REGION)
+    .map((region) => `'${region}'`)
+    .join(', ')})`;
 
 /** The connection of the platform rows; default `authDb('admin')` (tests may pass their own). */
 export interface OperationsDbOption {
@@ -83,13 +110,24 @@ export const OPERATION_COLUMNS = `id::text as id, tenant_id::text as tenant_id, 
   to_char(finished_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as finished_at`;
 
 /**
+ * True for a deletion past its `check` phase: it may have an unfinished retained file, so one that is
+ * ended while it waits owes its cleanup (its `lease_until` is set then). A condition on row `alias` of
+ * `platform.tenant_operations`.
+ */
+export const pastCheckSql = (alias: string): string =>
+  `(${alias}.kind = 'delete' and coalesce(${alias}.cursor->>'phase', 'check') <> 'check')`;
+
+/**
  * True for a deletion past its `check` phase: it may have retained and removed rows. One that waits
  * for a move of its tenant is `queued` in that state (TS6DS06c), and is then neither cancelled nor
- * passed by as one that has not started, nor held by its tenant's switch (`keyLostSql`). A condition on
- * row `alias` of `platform.tenant_operations`.
+ * passed by as one that has not started, nor held by its tenant's switch (`keyLostSql`). False for one
+ * that waits for refunds (`RefundWait` of `delete.ts`, track TWS9-F1) and is not past its line: nothing
+ * is removed, staff may cancel it, and they have to open the tenant's database to end such a refund.
+ * A condition on row `alias` of `platform.tenant_operations`.
  */
 export const deletionBegunSql = (alias: string): string =>
-  `(${alias}.kind = 'delete' and coalesce(${alias}.cursor->>'phase', 'check') <> 'check')`;
+  `(${pastCheckSql(alias)} and (coalesce(${alias}.cursor->'waiting'->>'for', '') <> 'refunds'
+      or ${removalBegunSql(alias)}))`;
 
 export type OperationRow = {
   id: string;
@@ -241,7 +279,8 @@ export async function readOperationRow(
  * holder sees it at its next checkpoint and stops; the tick that sees it runs the kind's
  * cleanup. A `running` one keeps a `lease_until` (its holder's, else now): an ended operation
  * with a lease still owes its cleanup, which the tick runs once that lease ended, so a cancel
- * between two slices or of a holder that died is cleaned up too. Throws `not_found` for an
+ * between two slices or of a holder that died is cleaned up too; so does a deletion that waits past
+ * its `check` (`pastCheckSql`). Throws `not_found` for an
  * unknown id and `not_cancellable` for any other state.
  */
 export async function cancelOperation(
@@ -252,7 +291,8 @@ export async function cancelOperation(
   const rows = await dbOf(opts).query<OperationRow>(
     `update platform.tenant_operations
         set state = 'cancelled', error_code = $2, finished_at = now(),
-            lease_until = case when state = 'running' then coalesce(lease_until, now()) end
+            lease_until = case when state = 'running' then coalesce(lease_until, now())
+                               when ${pastCheckSql('tenant_operations')} then now() end
       where id = $1::uuid
         and ((state = 'queued' and not ${deletionBegunSql('tenant_operations')})
           or (state = 'running' and kind = any($3::text[])))
@@ -359,7 +399,7 @@ export const switchedOffSql = (alias: string): string =>
 
 // The question whether a deletion is past its line (`beginRemoval` of `delete.ts`). A move of the
 // tenant asks it as well, in `@erp/db`, so it is defined there.
-export { removalBegunSql } from '@erp/db';
+export { removalBegunSql };
 
 /** The time of the platform database, whatever this process believes. */
 export async function readDatabaseNow(db: SqlRunner): Promise<Date> {

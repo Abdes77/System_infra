@@ -57,7 +57,6 @@ import { type NoticeDeps, sendDeletionNotices } from './notice.ts';
 import {
   autoDeleteOnSql,
   DELETE_AT_SQL,
-  deletionBegunSql,
   EXTENDED,
   keyLostSql,
   type LifecyclePartContext,
@@ -66,9 +65,11 @@ import {
   NOT_CLOSED,
   NOT_DUE,
   POSTED_DOCUMENTS,
+  pastCheckSql,
   readDatabaseNow,
   removalBegunSql,
   SWITCHED_OFF,
+  servedByStaffSql,
 } from './operations.ts';
 import { type OpsStore, opsStore } from './ops-store.ts';
 import { postedAsks } from './posted-asks.ts';
@@ -118,7 +119,9 @@ export const blockedSql = (now: string): string => `exists (
               and coalesce(o.finished_at, o.created_at) > ${now}::timestamptz - make_interval(secs => ${FAILED_PAUSE_MS / 1000}))
           or ${heldSql('o', 't')}))`;
 
+/** Never a tenant of another region (`servedByStaffSql`, finding TS7B-F4). */
 export const dueSql = (now: string): string => `t.status = 'closed' and t.closed_at is not null
+  and ${servedByStaffSql('t')}
   and ${DELETE_AT_SQL} - make_interval(secs => ${NOTICE_LEAD_MS / 1000}) <= ${now}::timestamptz
   and ${autoDeleteOnSql('t.id')}`;
 
@@ -173,12 +176,12 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
     const tenants = ctx.tenantIds ? [...ctx.tenantIds] : null;
 
     // 1. what is withdrawn, whatever this process's clock says: a waiting automatic deletion of a
-    // tenant no longer closed, or closed again since. One that has begun and waits for a move owes
+    // tenant no longer closed, or closed again since. One that waits past its `check` owes
     // its cleanup, which the tick runs for an ended operation with a lease (`cancelOperation`)
     const stale = await db.query(
       `update platform.tenant_operations o
           set state = 'cancelled', error_code = $2, finished_at = now(),
-              lease_until = case when ${deletionBegunSql('o')} then now() end
+              lease_until = case when ${pastCheckSql('o')} then now() end
         where o.kind = 'delete' and o.state = 'queued' and not ${removalBegunSql('o')}
           and o.requested_by is null and o.reason = $3
           and ($1::uuid[] is null or o.tenant_id = any($1::uuid[]))
@@ -290,10 +293,12 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
           await tx.query('select 1 from platform.tenants where id = $1::uuid for share', [
             candidate.id,
           ]);
-          // A paused one gives its place to the new one, unless staff took it over meanwhile.
+          // A paused one gives its place to the new one, unless staff took it over meanwhile. One
+          // marked while it waited past its `check` (for refunds) owes its cleanup, as in 1.
           const old = await tx.query(
             `update platform.tenant_operations o
-              set state = 'cancelled', error_code = $2, finished_at = now()
+              set state = 'cancelled', error_code = $2, finished_at = now(),
+                  lease_until = case when ${pastCheckSql('o')} then now() end
             where o.tenant_id = $1::uuid and o.kind = 'delete' and ${pausedDeletionSql('o')}
               and ${autoDeleteOnSql('o.tenant_id')} and ${canBeToldSql('o.tenant_id')}
           returning o.id`,

@@ -6,7 +6,8 @@
 // `tools/kpi/ai.mjs`, which tells the tasks apart by the id's prefix, and the planner's check). The
 // cases of `cases/workflow-step/` run through the AI step's own `askAiStep` the same way (design
 // part 13, 2.33), and the step checks are shown to fail a script that breaks its case.
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   setMockFixtures,
   setModelStepListenerForTests,
@@ -24,6 +25,17 @@ import {
 import { checkStepCase } from './checks.ts';
 import { clearModelSettings, evaluateCase, runStepCase } from './runner.ts';
 import { type EvalWorld, seedEvalWorld } from './world.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The seed takes about 2 s on an idle build machine and longer beside the whole suite. */
 const SEED_TIMEOUT_MS = 60_000;

@@ -2,10 +2,19 @@
 // check, not in a test the Vitest projects collect. The browser suite has its own gate (the job
 // `e2e` of the workflow) and its own check (`e2e-gate`), which reads files only.
 // The patterns are put together from pieces so that this file does not match itself.
+
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, matchesGlob, relative } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../packages/db/src/testing.ts';
 import config, { globMatches } from '../../vitest.config.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Project = { test: { name: string; include: string[]; exclude: string[] } };
 const projects = (config as { test: { projects: Project[] } }).test.projects;

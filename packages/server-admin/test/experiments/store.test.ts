@@ -3,6 +3,7 @@
 // that are stored, and a stored test read and written (`row.ts`).
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { TestInput, TestState } from '@erp/experiments';
 import {
   type By,
@@ -16,7 +17,7 @@ import {
   type TestRow,
   testRowOf,
 } from '@erp/server/experiments';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { passGatesForTests } from '../../../server/src/experiments/gates.ts';
 import { removeTestKindForTests } from '../../../server/src/experiments/kinds.ts';
 import { standIns, useStandInKinds } from '../../../server/test/experiments/stand-in-kinds.ts';
@@ -30,6 +31,13 @@ import {
 } from '../../src/experiments/index.ts';
 import { deleteTests } from './platform-home.ts';
 import { goal, testInput, version } from './stories/input.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const db = authDb('admin');
 const KIND = standIns().platform.key;

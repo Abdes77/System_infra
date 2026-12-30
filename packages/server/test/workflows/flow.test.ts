@@ -17,6 +17,7 @@ import type { ConfigObject } from '@erp/config';
 import { FEATURE_KEYS } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerServerJobs } from '../../src/jobs/index.ts';
@@ -35,6 +36,11 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 /** The flow's own limit (section 9: the flow and the leak search each run in under 90 seconds). */
 const FLOW_MAX_MS = 90_000;

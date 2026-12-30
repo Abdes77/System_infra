@@ -1,7 +1,7 @@
 // The stand-in for the missing worker host, "drain mode" (docs/design/part-02.md sections 2.7 and
 // 4, "Processes"): the every-minute cron route runs one bounded pass of the worker's job when no
 // worker has shown a heartbeat for 30 seconds. The databases are those a worker serves
-// (`queueDatabases()`, TS6CS08). A worker says on the platform which databases it serves
+// (`queueDatabases()`, TS6CS08): of the deployment's region, as `admin` of every one. A worker says on the platform which databases it serves
 // (`ServesNote`, lane.ts): while that is fresh the pass leaves them alone without a connection, so
 // it costs their hosts nothing. Per other tenant database the pass opens a queue, beats
 // as kind `drain`, runs one supervise pass (pg-boss returns expired jobs only there), dispatches
@@ -18,8 +18,10 @@
 // so what a lane keeps in memory stands on the platform between them (`DrainWatch`). What cannot be
 // read means awake: such a pass runs as if there were no sleep, and writes nothing.
 import {
+  appRegion,
   type DatabaseEntry,
   type DbRole,
+  isRegionalDeployment,
   listDatabases,
   platformApi,
   touchDatabase,
@@ -116,8 +118,9 @@ export interface DrainOptions {
   /** Test seam: a scratch pg-boss schema; its queues were created by the test. */
   schema?: string;
   /**
-   * Test seam: the tenant databases to drain, of the environment or the registry (default:
-   * `queueDatabases()`). A scratch
+   * Test seam: the tenant databases to drain, of the environment or the registry, whatever their
+   * region (default: `queueDatabases()`, those of the deployment's region; for the role `admin` of
+   * every region). A scratch
    * `schema` exists in one database only, so a test that passes `schema` names that database.
    */
   databaseIds?: readonly string[];
@@ -224,24 +227,32 @@ async function openWithin(ms: number, options: Parameters<typeof openQueue>[0]):
   throw new OpeningTimeout(`no answer within ${ms} ms`);
 }
 
-/** The last list of databases this process read. */
-let lastList: readonly ServedDatabase[] | undefined;
+/** The last list of databases this process read, by the region and the role it was read for. */
+const lastLists = new Map<string, readonly ServedDatabase[]>();
+
+/** Forgets the lists this process read, as in a process that starts anew (tests). */
+export function resetDrainLists(): void {
+  lastLists.clear();
+}
 
 /**
- * The databases a worker serves. When the platform does not answer within `waitMs`, or refuses, one
- * `drain.error` line and the last list this process read, or `main` alone: whether another
- * database of the environment may be served only the registry knows.
+ * The databases a worker of this deployment serves. When the platform does not answer within
+ * `waitMs`, or refuses, one `drain.error` line and what is known to be its own: the last list this
+ * process read, or `main` alone, in a regional deployment none. Whose another database of the
+ * environment is, and whether it may be served, only the registry knows.
  */
 async function databasesToServe(
-  kind: DrainOptions['kind'],
+  { kind, role }: DrainOptions,
   waitMs: number,
 ): Promise<readonly ServedDatabase[]> {
+  const key = `${appRegion()} ${role}`;
   try {
-    lastList = await answersWithin(waitMs, queueDatabases());
-    return lastList;
+    const list = await answersWithin(waitMs, queueDatabases({ role }));
+    lastLists.set(key, list);
+    return list;
   } catch (error) {
     logError({ kind, step: 'databases' }, error);
-    return lastList ?? [{ id: 'main', kind: 'shared' }];
+    return lastLists.get(key) ?? (isRegionalDeployment() ? [] : [{ id: 'main', kind: 'shared' }]);
   }
 }
 
@@ -433,13 +444,13 @@ async function restOf(
 }
 
 /**
- * One bounded pass of the worker's job over the tenant databases. A database that a worker of
- * `kind` says it serves, or that is asleep, is left alone without a connection; one with a live
+ * One bounded pass of the worker's job over the tenant databases the deployment's region serves (as
+ * `admin`: over all). A database that a worker of `kind` says it serves, or that is asleep, is left alone without a connection; one with a live
  * heartbeat of `kind` is skipped; none of them logs anything. The pass starts at another database
  * each minute (`firstDatabase`), so none is starved when the budget ends before the list does, and
  * one that hangs is given up, so that the others have their turn. One that the end of the budget
  * leaves too little time to open is not begun, and not called a failure. Throws `DbEnvError`
- * when the dispatch URL is not set and `TypeError` for a database id without one; an error inside
+ * when the dispatch URL is not set (`assertDispatchConfigured`: never in a regional deployment) and `TypeError` for a database id without one; an error inside
  * one database is logged (`drain.error`) and the next database is tried.
  */
 export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
@@ -452,7 +463,7 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
   assertDispatchConfigured();
   const named = options.databaseIds && (await namedDatabases(options.databaseIds, 'drainOnce'));
   const served = await servedByWorker(options);
-  const databases = (named ?? (await databasesToServe(kind, Math.max(0, left() / 2)))).filter(
+  const databases = (named ?? (await databasesToServe(options, Math.max(0, left() / 2)))).filter(
     (database) => !served.has(database.id),
   );
   const minute = Math.floor((options.now?.getTime() ?? Date.now()) / MINUTE_MS);

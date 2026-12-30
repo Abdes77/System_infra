@@ -34,6 +34,7 @@ type ThreatRow =
   | 'CF-10'
   | 'CF-TS6A-1'
   | 'CF-TS6C-1'
+  | 'CF-TWS9F1-1'
   | 'CF-TS6C-2'
   | 'CF-TS6C-3'
   | 'CF-TS6D-1';
@@ -56,6 +57,8 @@ const at = (row: ThreatRow, verdict: Verdict = 'admitted'): Surface => ({ row, v
 const SURFACE: Record<string, Surface> = {
   // CF-2: every tenant id, its plan, stage and billing user, from nothing or a public hostname.
   sweep_tenants: at('CF-2'),
+  // ... and the same ids, of the tenants one region serves (track TS7B, migration 3110).
+  sweep_region_tenants: at('CF-2'),
   resolve_host: at('CF-2'),
   tenant_runtime: at('CF-2'),
   // ... and from a public portal name (track T20E, migration 2002), as `resolve_host` does.
@@ -63,6 +66,10 @@ const SURFACE: Record<string, Surface> = {
   // CF-TS6C-1: the active tenant ids of one database (track TS6C, migration 3022; pg_temp last), a
   // part of what `sweep_tenants` answers.
   database_tenants: at('CF-TS6C-1'),
+  // The closed tenants of one database whose payments are settled still, and one of them (track
+  // TWS9, migration 4534): ids, and yes or no.
+  tenant_settles: at('CF-TWS9F1-1'),
+  settling_tenants: at('CF-TWS9F1-1'),
   // CF-TS6C-2: the note that a dedicated database was written to (track TS6C, migration 3020;
   // pg_temp last): sets one time, reads nothing.
   database_touch: at('CF-TS6C-2'),
@@ -139,6 +146,9 @@ const SURFACE: Record<string, Surface> = {
   // CF-7 too: the trial without card of track T06B (migration 0643; pg_temp last): a started
   // signup with a card-less offer marked `trial` under the abuse rules, then provisioned unpaid.
   signup_mark_trial: at('CF-7', 'recommended'),
+  // CF-7 too: the region of an unprovisioned signup set to an open region (track TS7B, migration
+  // 3110; pg_temp last; row CF-TS7B-1).
+  signup_set_region: at('CF-7'),
   // CF-8: domains, usage, funnel, job cursors, templates, the staff name of a hand-off, the stage,
   // and the reference rates (public data of no tenant, track T14P; migration 1499 puts pg_temp last).
   billing_stage: at('CF-8'),
@@ -155,6 +165,10 @@ const SURFACE: Record<string, Surface> = {
   billing_advance: at('CF-8'),
   billing_notices_claim: at('CF-8', 'recommended'),
   billing_notice_sent: at('CF-8', 'recommended'),
+  // CF-8 too: the open region ids (no argument, no tenant) and the notices of the tenants one
+  // region serves, claimed as `billing_notices_claim` does (track TS7B, migration 3110).
+  regions_open: at('CF-8'),
+  billing_notices_claim_region: at('CF-8', 'recommended'),
   // CF-8 too: the meter of the AI use beyond the allowance of track T06D (migration 0670; pg_temp
   // last): the rows of the month kept in line with the limits, and what is due per tenant with its
   // customer and subscription id (no id taken); an item noted, a total claimed or marked reported by
@@ -309,6 +323,9 @@ const SURFACE: Record<string, Surface> = {
   tenant_move_notice: at('CF-TS6D-1'),
   tenant_moves_due_notices: at('CF-TS6D-1', 'recommended'),
   tenant_move_notice_sent: at('CF-TS6D-1', 'recommended'),
+  // ... and the region of a database by its id, a retired one included (TS7BS17, migration 3113;
+  // pg_temp last): nothing else of the row, and no tenant.
+  database_region: at('CF-TS6A-1'),
   // CF-8 too: pacing, stops and the alarm count of the advertising transport, track TADH (migration
   // 4100; pg_temp last): buckets and stops of no tenant by platform and name; a tenant's share and
   // its alarm count by the tenant id the server passes. They answer a time, a count or nothing.
@@ -1451,6 +1468,13 @@ describe('the chain, as erp_client, from no id at all', () => {
         expect(Object.values(own ?? {})).toEqual([sealed.client]);
         const [none] = await rowsOf(q, 'database_endpoint', ['text'], [`${db}x`]);
         expect(Object.values(none ?? {})).toEqual([null]);
+        // The region is all that is told of a retired database; nothing of an unknown one.
+        expect(await rowsOf(q, 'database_region', ['text'], [db])).toEqual([
+          { database_region: 'eu' },
+        ]);
+        expect(await rowsOf(q, 'database_region', ['text'], [`${db}x`])).toEqual([
+          { database_region: null },
+        ]);
         expect((await q('select * from platform.database_credentials')).code).toBe('42501');
       });
     } finally {

@@ -3,17 +3,29 @@ import {
   handlesRequest,
   NAVIGATION_FALLBACK_MS,
   navigateWithFallback,
+  wholeResponse,
 } from '../src/pwa/sw-navigate';
 
 const request = new Request('https://app.test/inbox');
-const shellResponse = new Response('shell');
+/** What the cache gives: a new response at every look, as the browser's does. */
+const given: Response[] = [];
+const shellOfCache = () => {
+  given.push(new Response('shell', { headers: { 'content-type': 'text/html' } }));
+  return given.at(-1);
+};
+/** The shell, whole and in a response of its own: never the one the cache gave. */
+async function expectShell(answer: Response | undefined): Promise<void> {
+  expect(given).not.toContain(answer);
+  expect(answer?.headers.get('content-type')).toBe('text/html');
+  expect(await answer?.clone().text()).toBe('shell');
+}
 
 /** A cache storage that holds the shell only in cache `c` under `/index.html`. */
 function caches(hasShell: boolean) {
   return {
     open: async (name: string) => ({
       match: async (path: string) =>
-        hasShell && name === 'c' && path === '/index.html' ? shellResponse : undefined,
+        hasShell && name === 'c' && path === '/index.html' ? shellOfCache() : undefined,
     }),
   };
 }
@@ -63,17 +75,17 @@ describe('navigateWithFallback', () => {
     await vi.advanceTimersByTimeAsync(3999);
     expect(answer).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1);
-    expect(answer).toBe(shellResponse);
+    await expectShell(answer);
     await vi.advanceTimersByTimeAsync(100);
     t.resolve(new Response('late'));
-    expect(await t.promise).toBe(shellResponse);
+    await expectShell(await t.promise);
     expect(t.clear).toHaveBeenCalled();
   });
 
   it('drops a late network failure after the shell answered', async () => {
     const t = setup(true);
     await vi.advanceTimersByTimeAsync(NAVIGATION_FALLBACK_MS);
-    expect(await t.promise).toBe(shellResponse);
+    await expectShell(await t.promise);
     t.reject(new Error('late'));
     await vi.advanceTimersByTimeAsync(100);
   });
@@ -97,7 +109,7 @@ describe('navigateWithFallback', () => {
   it('answers the shell when the network fails at once', async () => {
     const t = setup(true);
     t.reject(new Error('offline'));
-    expect(await t.promise).toBe(shellResponse);
+    await expectShell(await t.promise);
     expect(t.clear).toHaveBeenCalled();
   });
 
@@ -117,6 +129,22 @@ describe('navigateWithFallback', () => {
     t.reject(err);
     await settled;
     expect(t.clear).toHaveBeenCalled();
+  });
+});
+
+describe('wholeResponse', () => {
+  it('has the bytes, the status and the headers of the cached one, and has read it to the end', async () => {
+    const bytes = new Uint8Array([0, 255, 13, 10]);
+    const hit = new Response(bytes, {
+      status: 203,
+      statusText: 'kept',
+      headers: { 'content-type': 'text/javascript', 'cache-control': 'max-age=1' },
+    });
+    const whole = await wholeResponse(hit);
+    expect(hit.bodyUsed).toBe(true);
+    expect([whole.status, whole.statusText]).toEqual([203, 'kept']);
+    expect([...whole.headers]).toEqual([...hit.headers]);
+    expect(new Uint8Array(await whole.arrayBuffer())).toEqual(bytes);
   });
 });
 

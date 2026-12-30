@@ -4,9 +4,11 @@
 // a subject or a body; a read or a write that fails is a transient error with no row and nothing
 // sent; an event whose signature fails reads nothing at all; a clean-up that fails after a
 // refused domain add never replaces the refusal.
+
 import type { Actor, TenantReadTx } from '@erp/db';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type EmailProvider, fakeEmailProvider } from '../../src/adapters/email-provider.ts';
 import { readFakeInbox, sendEmail } from '../../src/adapters/index.ts';
@@ -23,6 +25,16 @@ import {
   setLimits,
   tenant,
 } from './tenant-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const watch = vi.hoisted(() => ({
   /** Tenant transactions open right now (reads and `commitChange`). */

@@ -1,9 +1,9 @@
 // Applying a month's service credits (T11CS03) against the Stripe stand-in: what is sent, once
 // only (a repeat, a lost idempotency key), a found transaction, a mismatch, failures left to
 // retry, the refusals, `applied_by`, and paging. Months of this file: 2020.
-import { newTenantId } from '@erp/db/testing';
+import { closeConnections, newTenantId } from '@erp/db/testing';
 import type { StripeClient } from '@erp/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   applyCredits,
   type CreditsDeps,
@@ -26,6 +26,13 @@ import {
   type StripeMock,
   standIn,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let mock: StripeMock;
 let stripe: StripeClient;

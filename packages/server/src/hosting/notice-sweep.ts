@@ -1,5 +1,5 @@
 // The sweep that announces the moves of tenants (docs/design/part-30.md 2.22): one entry of the
-// cron list, `hosting-notice`, for the whole installation. For each move whose notice is due
+// cron list, `hosting-notice`, for the whole deployment. For each move whose notice is due
 // (`tenant_moves_due_notices`, the nearest window first) it writes one change in the tenant of that
 // move, audit action and event `hosting.move_scheduled`, and then marks the notice as sent. The
 // event is the entry in the tenant's own log, and its handler (`move-notice.ts`) mails the admins.
@@ -7,13 +7,17 @@
 // The cron route calls `run(tenantId, budget)` once per tenant per minute, so, as `feedExpireJob`
 // (`../feed/expire-job.ts`), `run` ignores `tenantId` (it reaches no query, log line or stored
 // value) and returns without a database call while the process memory says the cursor
-// `hosting.notice` was set less than a minute ago, or while another run of this process is under
-// way; otherwise it reads the cursor and sets it to now before the work.
+// `hosting.notice` (of its region, `regionCursor`) was set less than a minute ago, or while another
+// run of this process is under way; otherwise it reads the cursor and sets it to now before the work.
 //
 // Event first, mark second: a stop between the two leaves the move due, so the next run writes a
 // second event, and the key of the mail (move, window, person) makes both one mail. The mark names
 // the window that was announced, so a move that got another window in between stays due with the new
 // one. Two processes at once do the same: two events, one mail.
+//
+// The due moves are those of every region, and a tenant is told by the deployment that serves its
+// database (design part 31, 2.18): any other one is refused before it opens a connection
+// (`WrongRegionError`) and passes the move by without a word.
 //
 // A tenant that fails (it is being moved, its database does not answer) is one log line, and the
 // others go on. The next runs of this process take it last, so a database that uses up the time of
@@ -25,6 +29,8 @@ import {
   getTenantDb,
   type PlatformApi,
   platformApi,
+  regionCursor,
+  WrongRegionError,
 } from '@erp/db';
 import type { Budget, CronJob } from '../cron.ts';
 
@@ -32,7 +38,7 @@ export const HOSTING_NOTICE_JOB = 'hosting-notice';
 export const HOSTING_NOTICE_CURSOR = 'hosting.notice';
 /** The audit action, and the topic of the event, of an announced move. */
 export const HOSTING_MOVE_SCHEDULED = 'hosting.move_scheduled';
-/** The least time between two sweeps of the installation. */
+/** The least time between two sweeps of a region's deployment. */
 export const HOSTING_NOTICE_EVERY_MS = 60_000;
 /** Nothing is started with less budget left. */
 export const HOSTING_NOTICE_MIN_BUDGET_MS = 5_000;
@@ -115,6 +121,7 @@ async function announce(move: DueMoveNotice): Promise<void> {
 export function hostingNoticeSweepJob(opts: HostingNoticeOptions = {}): CronJob {
   return {
     name: HOSTING_NOTICE_JOB,
+    perDeployment: true,
     // The tenant id is ignored on purpose: a run announces the due moves of every tenant.
     async run(_tenantId: string, budget: Budget) {
       const memory = opts.memory ?? processMemory;
@@ -127,13 +134,14 @@ export function hostingNoticeSweepJob(opts: HostingNoticeOptions = {}): CronJob 
       const log = opts.log ?? consoleLog;
       try {
         const platform = opts.platform ?? platformApi();
+        const cursorName = regionCursor(HOSTING_NOTICE_CURSOR);
         let due: DueMoveNotice[];
         try {
-          if (cursorIsRecent(await platform.job_cursor_get(HOSTING_NOTICE_CURSOR), now, memory)) {
+          if (cursorIsRecent(await platform.job_cursor_get(cursorName), now, memory)) {
             return;
           }
           // The cursor first: a failure below leaves the next turn to try again.
-          await platform.job_cursor_set(HOSTING_NOTICE_CURSOR, new Date(now).toISOString());
+          await platform.job_cursor_set(cursorName, new Date(now).toISOString());
           memory.quietUntil = now + HOSTING_NOTICE_EVERY_MS;
           due = await platform.tenant_moves_due_notices(HOSTING_NOTICE_BATCH);
         } catch (error) {
@@ -154,6 +162,7 @@ export function hostingNoticeSweepJob(opts: HostingNoticeOptions = {}): CronJob 
             await platform.tenant_move_notice_sent(move.id, move.windowAt);
             failed.delete(move.id);
           } catch (error) {
+            if (error instanceof WrongRegionError) continue;
             failed.add(move.id);
             log(`hosting.notice_failed tenant ${move.tenantId}: ${kindOf(error)}`);
           }

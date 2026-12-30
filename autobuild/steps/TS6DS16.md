@@ -14,10 +14,12 @@ wrote is rewritten.
   tools only). Section 3 already has the paragraphs on `platform.tenant_moves`, the three functions, the end of a move,
   sleep and the notice: keep them, point to them, repeat nothing. Section 15: a line for migration `3030`.
 - `docs/HOWTO.md`: "Give a new tenant table its move policy" (which policy, the `since` columns, how to run the test),
-  with a pointer to it from "Add a tenant table" (line 1238); "Change a tenant's hosting state" in one sentence (only
+  with a pointer to it from "Add a tenant table" (line 1459); "Change a tenant's hosting state" in one sentence (only
   through `setHosting`, the lock first); the command in "Commands".
 - `docs/RUNBOOK.md`, four sections with exact commands:
-  - "Move a tenant": before the first one (the two grants, a worker that serves the target: by the sealed `dispatch` credential or by
+  - "Move a tenant": first where a tenant may go: to a database in a region its own deployment serves (`eu` alone; `na` and `ca`
+    together), else the move is refused `cross_region`, with or without files, until the hook of TS7F is there; between `na` and `ca`
+    only without stored files (as TS6DS14 built it; point to "Open the North American region"). Then before the first one (the two grants, a worker that serves the target: by the sealed `dispatch` credential or by
     `DISPATCH_TENANT_DATABASE_URL_<ID>`, for a hosted database only the variable (TS6C-L2-1); a target that sleeps counts
     as served: point to "A dedicated database is asleep"; credentials with a direct migrator URL, the client and admin URLs, and
     `REPORTING_TENANT_DATABASE_URL_<ID>` where the target has a reporting copy), schedule, plan, watch, the notice,
@@ -39,6 +41,8 @@ wrote is rewritten.
   `--resume`: it repeats the stage (safe) and goes on to `health`. When the move cannot end, because its other
   database is gone too: `--resume` with `STANDBY_AFTER_SWITCH=jobs:rebuild`, so that the health check runs, and
   `pnpm feed:reset -- --tenant <id>` when that move has ended. Never set the move's state by hand.
+- In "Move a tenant": one round and one purge hold about 775 locks at once (each tenant table with its indexes and dated parts; review of
+  TS6DS11a), of about 6,400 a cluster gives with the default settings: what to look at before several moves run in one cluster.
 - In "Move a tenant": `--notice-hours 0` is announced as well when the window is still ahead; `run --now` may then
   begin before the time people were told.
 - In "Move a tenant", under "after": **stored totals**. A tenant with `totals.rollups` keeps its definitions; their data
@@ -55,7 +59,7 @@ wrote is rewritten.
 - `autobuild/FINDINGS.md`, two lines at the end: `packages/server-admin/test/plans/billing-policies.test.ts` ("edits
   default with the values it has …") failed once on 24 December 2026 beside another file's plan; repaired in main since
   (keeper repairs 2, order 343). And:
-  `packages/server-admin/test/restore/swap.test.ts:831` ("T06AS04b: writes one feed.all subject row …") failed once in
+  `packages/server-admin/test/restore/swap.test.ts:843` ("T06AS04b: writes one feed.all subject row …") failed once in
   a large parallel run on 23 December 2026 and passed 3 of 3 alone; not repaired.
 - The report carries for the orchestrator: the `UI_DEFERRED:` rows of TS6DS10b and TS6DS11a
   (`autobuild/UI_DEFERRED.md` names old step ids: its row TS6DS11 is now TS6DS10b, its row TS6DS13 is TS6DS11a; no new
@@ -73,7 +77,8 @@ wrote is rewritten.
 
 **From the review of the last merge** (`autobuild/reports/TS6D-merge-main-5.review.md`, findings 3 and 4). The runbook's "Move a tenant" also says what holds when a platform
 database is put back to a moment before a switch, and when a tenant database is put back from a backup made before a cleaning;
-and it says which waiting deletion staff can stop, as TS6DS11b decided.
+and it says which waiting deletion staff can stop, as TS6DS11b decided: each one before its line, whether it waits for a move or for
+refunds, none past it. It also says that the move of a tenant that is closed before its window is given up by itself (`tenant_closed`).
 
 ## Read
 
@@ -100,7 +105,7 @@ and it says which waiting deletion staff can stop, as TS6DS11b decided.
 - every error code and command option the documents name is in the code, and every `error` code of the engine is
   in the runbook (the report gives the two lists)
 - no removed line in `docs/` by this step (`git diff --numstat`)
-- lint and check pass, and the report has the line `Verify: exit 0`
+- lint and check pass, and the report has the line `Verify: exit 0` (added by the coordinator)
 
 ## Out of scope
 
@@ -111,7 +116,7 @@ and it says which waiting deletion staff can stop, as TS6DS11b decided.
 - Orders of 25 December 2026. (679) No `URL.canParse` in code you add or change: `new URL` in a try. (685) The repository is
   public: a fault of sign-in, permissions, isolation or money that is not yet repaired in `main` is written in reports,
   documents and commits only as number, area, severity and who repairs it, never with the steps to use it. (684) A new job
-  names what it does in an account that does not pay: `account: 'waits' | 'drops' | 'records'` of `defineJob` (check `job-account`).
+  names what it does in an account that does not pay: `account: 'waits' | 'drops' | 'records' | 'settles'` of `defineJob` (check `job-account`).
 - Known red in `main`, not this track's (run that file once more alone, name both results, weaken nothing):
   `records/test/rollup/store-answer`, `records/test/owner/stored-totals`,
   `server/test/billing-stage/states`, `intake/test/plan-size`, `server/test/isolation/resolved-cache` (set-up),
@@ -122,21 +127,17 @@ and it says which waiting deletion staff can stop, as TS6DS11b decided.
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.
-- After your last change, one full verify, **in parts**: as one command it needs more than the 7,200 s a command may run here (29
-  December 2026). The parts are `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `--only test --shard
-  <n>/8` for n = 1 to 8, as on GitHub: the shards one after the other in the background, at most four in one command, each with its
-  own log and exit code; the three static parts at the same time as the first shards. All eleven exit 0 on the same tree, or the
-  verify has not passed; any change afterwards starts it over. Report each part with its exit code and time. It contains typecheck, lint, check and all tests: after it
-  passed, run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line,
-  and below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If
-  tests fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
-  twice is `STATUS: BLOCKED`.
+- **Builder**: after your last change run typecheck, lint, check and the step's own tests, each exit 0, and report each with its
+  exit code. The full verify is NOT run or awaited by you: the coordinator runs it once on your final tree (all parts of
+  `tools/verify.mjs` with the eight test shards here, or every job green on GitHub on the track's draft pull request) and adds the
+  line `Verify: exit 0` to your report. So write `STATUS: DONE` with your own results, and never the line `Verify: exit 0`. No
+  test, check, limit or timeout is loosened, skipped or retried to get there.
 - Run on their own, the independent checks go at the same time in one call (`pnpm typecheck`, `pnpm lint`, `pnpm
   check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
   each are one.
-- **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
-  checked. One who changed anything runs the step's checks and one full verify in parts, and writes `Verify: exit
-  0` alone on its line. The gate looks for one of the two.
+- **A reviewer** never runs or awaits a full verify. Who changed nothing outside `autobuild/` writes the line `No changes needed.`
+  alone on its line, then what was checked. Who changed something runs typecheck, lint, check and the tests of what changed, and
+  says that the coordinator runs the full verify and adds `Verify: exit 0`. The gate looks for one of the two lines.
 - Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
 - No new screen and no new browser test: this track's two screens were put off before 23 December 2026 and are built
   by part 59 (TUI20, TUI24), as configured pages made of blocks (`autobuild/RULES.md`, rule 17).
