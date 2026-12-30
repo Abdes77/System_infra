@@ -5992,7 +5992,7 @@ index 0000000000..ba32f5644a
 2.43.0
 
 
-From ef13c99e09ca3079bc43645c87edd370c724f7a7 Mon Sep 17 00:00:00 2001
+From 777ee31628fc207fbc9e70205bcb396a96e81c4f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 06:27:27 +0000
 Subject: [PATCH 6/6] TPO1S12: review
@@ -6000,27 +6000,27 @@ Subject: [PATCH 6/6] TPO1S12: review
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S12.review.md           |  38 ++++++
+ autobuild/reports/TPO1S12.review.md           |  39 ++++++
  docs/DECISIONS.md                             |   1 +
  packages/server/src/posts/expiry.ts           |   3 +-
  .../server/test/posts/expiry-writers.test.ts  | 119 +++++++++++++++---
  packages/server/test/posts/expiry.test.ts     |  33 +++++
- 5 files changed, 174 insertions(+), 20 deletions(-)
+ 5 files changed, 175 insertions(+), 20 deletions(-)
  create mode 100644 autobuild/reports/TPO1S12.review.md
 
 diff --git a/autobuild/reports/TPO1S12.review.md b/autobuild/reports/TPO1S12.review.md
 new file mode 100644
-index 0000000000..f1370d650e
+index 0000000000..6408b8f47e
 --- /dev/null
 +++ b/autobuild/reports/TPO1S12.review.md
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,39 @@
 +# Review of TPO1S12 · What must be gone: the entry before the row
-+
-+Waiting for the database
 +
 +`withExpiry` held against every attempt. The scan that keeps others from going round it had holes; they are closed, each with a planted case.
 +
-+Verify: not run, `vitest run` with a throw-away config (no global set-up, one worker) of `packages/server/test/posts/expiry-writers.test.ts` (79 passed) and of the part of `expiry.test.ts` without a database (53 passed), `tsc --noEmit` in `packages/server` and for the four test files (exit 0), `biome check` of `packages/server` and `docs` (exit 0), `node tools/checks/no-crm-code.mjs` and `imports.mjs` (exit 0 each)
++Verify: not run, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (exit 0 each), `pnpm test packages/server/test/posts/expiry.test.ts packages/server/test/posts/expiry-writers.test.ts` (2 files, 159 passed), `pnpm test packages/server/test/posts tools/test/vitest-projects.test.ts` (9 files, 1,107 passed), and the step's other gate commands (green)
++
++All of these ran with the database on the group's branch, after the newer `main` came in; nothing was red and nothing had to be repaired. The rest of `packages/server` was not run: the group's full verify does it.
 +
 +## Found and changed
 +
@@ -6033,9 +6033,9 @@ index 0000000000..f1370d650e
 +
 +Fifteen faults were planted in the changed scan, one at a time: 14 make a case fail. The other (`PrivateMethod` left out of the list of functions) loses no write, because the class around it is followed.
 +
-+## Added, not yet run (they need the database)
++## Added
 +
-+In `expiry.test.ts`: a deletion that really holds the company's row while the put waits, with ten minutes passing (the builder's second open point), and three `withExpiry` at once, with a look at another company.
++Two cases in `expiry.test.ts`, both passed at their first run: a deletion that really holds the company's row while the put waits, with ten minutes passing (the builder's second open point), and three `withExpiry` at once, with a look at another company. With the clocks started after the put, or the put not awaited, one of the two fails.
 +
 +## Tried without a finding
 +
@@ -6043,6 +6043,7 @@ index 0000000000..f1370d650e
 +- **A change that runs twice** leaves nothing of the first time in the database: it is tried again only before the last look at the clocks, so the first was rolled back.
 +- **A commit that comes late**: after the last look only the statements of `commitChange` follow, and PostgreSQL ends a transaction that is idle for the limit and 2 s.
 +- **No limit**: 0, more than 60,000, the migrator and a wrong `setTransactionLimitMs` are refused, the last two inside the transaction.
++- **The scan on the real tree** (3,994 source files, with what the newer `main` brought): the tree is clean. Asked once about all 160 tables of `TENANT_TABLES`, outside the repository, it has findings for 159 and stops at no file; the last, `record_type_move_dirty`, is written nowhere in the sources by its name.
 +- **Another tenant**: the put and the change take the tenant from the same handle, and a forged handle is refused by `commitChange`.
 +
 +## Frozen files
