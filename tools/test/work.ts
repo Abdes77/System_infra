@@ -456,7 +456,7 @@ const STRING_COST: Record<string, (text: string, args: unknown[], result: unknow
   indexOf: (text, args, result) => searched(text, args, result as number, Number(args[1] ?? 0)),
   // Backwards: to the beginning when it finds nothing.
   lastIndexOf: (text, args, result) => {
-    const from = Math.min(Number(args[1] ?? text.length), text.length);
+    const from = Math.max(0, Math.min(Number(args[1] ?? text.length), text.length));
     return from - Math.max(result as number, 0) + String(args[0] ?? '').length;
   },
 };

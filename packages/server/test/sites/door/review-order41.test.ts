@@ -683,15 +683,24 @@ describe('P6: what a flood costs', () => {
     const wrong = encoded({ challenge, solution: { counter: 150, derivedKey: 'ab'.repeat(32) } });
     expect(await provesTicket(keys, id, wrong, at)).toBe(false);
     const times = 200;
-    const asking = await derivations(async () => {
+    // Counted, and besides measured in processor time, which a busy machine does not stretch as it
+    // does the clock: a check made costly in another way, such as a loop of hashes, shows only there.
+    const spent = async (work: () => Promise<unknown>) => {
+      const before = process.cpuUsage();
+      const keysMade = await derivations(work);
+      const { user, system } = process.cpuUsage(before);
+      return { keysMade, cpu: user + system };
+    };
+    const asking = await spent(async () => {
       for (let i = 0; i < times; i += 1) await newChallenge(keys, newId(), at);
     });
-    const checking = await derivations(async () => {
+    const checking = await spent(async () => {
       for (let i = 0; i < times; i += 1) {
         expect(await provesTicket(keys, id, wrong, at)).toBe(false);
       }
     });
-    expect({ asking, checking }).toEqual({ asking: times, checking: 0 });
+    expect([asking.keysMade, checking.keysMade]).toEqual([times, 0]);
+    expect(checking.cpu).toBeLessThan(asking.cpu);
   }, 30_000);
 });
 
