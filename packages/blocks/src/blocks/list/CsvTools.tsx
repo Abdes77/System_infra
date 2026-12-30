@@ -41,10 +41,20 @@ export interface CsvToolsProps {
   name: string;
   filter: Expr | undefined;
   sort: RecordSort[];
+  /** Whether the person may export records of the type; absent: whoever may read them. */
+  canExport?: boolean;
   canImport: boolean;
 }
 
-export function CsvTools({ csv, typeId, name, filter, sort, canImport }: CsvToolsProps) {
+export function CsvTools({
+  csv,
+  typeId,
+  name,
+  filter,
+  sort,
+  canExport = true,
+  canImport,
+}: CsvToolsProps) {
   const { t, i18n } = useTranslation('records');
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -90,16 +100,18 @@ export function CsvTools({ csv, typeId, name, filter, sort, canImport }: CsvTool
 
   return (
     <>
-      <Button
-        type="button"
-        variant="outline"
-        className="max-md:min-h-[2.75rem]"
-        data-slot="csv-export"
-        aria-disabled={busy}
-        onClick={() => void exportNow()}
-      >
-        {t('list.csv.export')}
-      </Button>
+      {canExport ? (
+        <Button
+          type="button"
+          variant="outline"
+          className="max-md:min-h-[2.75rem]"
+          data-slot="csv-export"
+          aria-disabled={busy}
+          onClick={() => void exportNow()}
+        >
+          {t('list.csv.export')}
+        </Button>
+      ) : null}
       {canImport ? (
         <Button
           ref={opener}

@@ -2,7 +2,8 @@
 // right-to-left test language. See e2e/a11y/scan.ts. Step TUI02S04b: the form with the open unit
 // picker, and the list filtered by a unit. Step TUI02S06: the field form with units and with tags.
 // Step TUI02S08a: the role editor with tag rules, the fields and the named actions open.
-import { expect, test } from '@playwright/test';
+// Step TUI02S08b: a refused role in the role editor, and the dialog of a member's roles with a refusal.
+import { expect, type Page, test } from '@playwright/test';
 import { signIn } from '../helpers';
 import {
   COMPANY_PHONE,
@@ -136,6 +137,54 @@ test('the role editor with tag rules and the named actions open', async ({ page 
     await whole.selectOption('');
     await expect(work.locator('[data-slot="role-tag-opens"]')).toBeVisible();
     await scanBoth(page, 'role editor with tag rules, fields and named actions');
+  } finally {
+    await s.restore();
+  }
+});
+
+/** The server's refusal of `procedure`, without the roles it takes: access-rules.spec.ts has those. */
+const refuse = (page: Page, procedure: string, path: string) =>
+  page.route(`**/api/rpc/${procedure}`, (route) =>
+    route.fulfill({
+      status: 422,
+      json: {
+        json: {
+          defined: true,
+          code: 'VALIDATION',
+          status: 422,
+          message: 'Invalid input',
+          data: { issues: [{ path, code: 'exceeds_own_rights' }] },
+        },
+      },
+    }),
+  );
+
+test('a refused role in the role editor, and a refused choice of roles', async ({ page }) => {
+  test.setTimeout(240_000);
+  const s = await reachSetup(false);
+  try {
+    await refuse(page, 'builder/publish', `objects.${s.role.id}`);
+    await refuse(page, 'members/setRoles', 'roleIds.0190f200-0000-7000-8000-000000002001');
+    await signIn(page, 'admin@nordic.test', NORDIC);
+    await page.goto(`http://${NORDIC}/builder`);
+    await page.getByRole('button', { name: 'Publish' }).click();
+    await page
+      .locator('[data-slot="roles-refused"]')
+      .getByRole('button', { name: `Open ${s.role.name}` })
+      .click();
+    await expect(page.locator('[data-slot="role-refusal"]')).toBeVisible();
+    await scanBoth(page, 'role editor with a refused role');
+
+    await page.goto(`http://${NORDIC}/settings/members`);
+    await page
+      .locator('[data-member="viewer@nordic.test"]')
+      .getByRole('button', { name: 'Change roles' })
+      .click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('checkbox', { name: 'Admin', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Save roles' }).click();
+    await expect(dialog.locator('[data-slot="role-refused"]')).toBeVisible();
+    await scanBoth(page, 'members dialog with a refused role');
   } finally {
     await s.restore();
   }

@@ -239,7 +239,11 @@
         "self": "You cannot remove yourself.",
         "notFound": "That person or invitation no longer exists.",
         "forbidden": "You are not allowed to do that.",
-        "generic": "The change was not saved. Try again."
+        "generic": "The change was not saved. Try again.",
+        "exceedsRole": "You cannot give or take away this role: it holds more than you hold yourself.",
+        "exceeds": "This goes beyond what you may do yourself.",
+        "lastAdmin": "Nobody would be left who can manage members.",
+        "tooManyRoles": "This person would hold more roles than this workspace allows."
       },
       "accept": {
         "title": "Join the workspace",
@@ -1372,6 +1376,10 @@
       "archived": "{{name}} (archived)",
       "off": "A unit (units are switched off)",
       "switchedOff": "Units are switched off"
+    },
+    "pdf": {
+      "refused": "You may not make a PDF of this record.",
+      "failed": "The PDF could not be made."
     }
   },
   "builder": {
@@ -1947,7 +1955,19 @@
         "access_tags": "Your plan no longer includes tag rules, so the change was not saved.",
         "access_rules": "Your plan no longer includes rules by unit, colleague or link, so the change was not saved.",
         "builder_role_apps": "Your plan no longer includes a home page and an order per role, so the change was not saved.",
-        "other": "Your plan no longer includes a part of this change, so it was not saved."
+        "other": "Your plan no longer includes a part of this change, so it was not saved.",
+        "exceeds_own_rights": "You cannot publish this role: it gives, or gave before, more than you hold yourself.",
+        "last_admin": "Nobody would be left who can manage members.",
+        "feature_off": "This version has other access rules for this role than the plan of this workspace lets you change.",
+        "feature_off_tags": "This version has other rules by tag for this role than the plan of this workspace lets you change.",
+        "unknown": "This role was refused. Look at what it allows and try again.",
+        "mark": "Refused",
+        "count_one": "{{count}} role was refused",
+        "count_other": "{{count}} roles were refused",
+        "open": "Open {{name}}",
+        "line": "{{name}}: {{sentence}}",
+        "removed": "{{name}} (removed): {{sentence}}",
+        "others": "Something else was refused as well."
       },
       "noFields": "This record type has no fields.",
       "fieldAccess": "{{field}} in {{type}}",

@@ -102,6 +102,9 @@ export function FieldForm({
   );
   const known = new Set(issues);
   const [refused, setRefused] = useState(false);
+  /** The focus a refusal took is still to be given back. */
+  const owesFocus = useRef(false);
+  const form = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const submit = useRef<HTMLButtonElement>(null);
   const tagsGroup = useRef<HTMLFieldSetElement>(null);
@@ -111,11 +114,20 @@ export function FieldForm({
   useEffect(() => heading.current?.focus(), []);
   // The button is off while the draft is written, which takes the focus from it: after a refusal
   // it is given back, unless the person has moved on. Where the button stays off, because of what
-  // somebody else changed, the focus goes to the tags that are too many, else to the heading.
+  // somebody else changed, the focus goes to the tags that are too many, else to the heading; the
+  // form that adds a field has none: there to what is wrong (the key is taken by now), else to the
+  // form itself. Once: what is saved later takes no focus.
   useEffect(() => {
-    if (!refused || store.saving || document.activeElement !== document.body) return;
-    if (!submit.current?.disabled) submit.current?.focus();
-    else (tooManyTags ? tagsGroup : heading).current?.focus();
+    if (!refused || store.saving || !owesFocus.current) return;
+    owesFocus.current = false;
+    if (document.activeElement !== document.body) return;
+    const wrong = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    const target = !submit.current?.disabled
+      ? submit.current
+      : tooManyTags
+        ? tagsGroup.current
+        : (heading.current ?? wrong ?? form.current);
+    target?.focus();
   }, [refused, store.saving, tooManyTags]);
   const hasOptions = OPTION_TYPES.includes(draft.type);
   const existing = new Set((initial?.options ?? []).map((o) => o.id));
@@ -143,6 +155,8 @@ export function FieldForm({
 
   return (
     <section
+      ref={form}
+      tabIndex={-1}
       data-slot="field-form"
       data-mode={mode}
       aria-labelledby={initial ? `${base}-title` : undefined}
@@ -404,7 +418,9 @@ export function FieldForm({
           disabled={issues.length > 0 || !ready || busy}
           onClick={async () => {
             setRefused(false);
-            setRefused(!(await onSubmit(draft)));
+            const saved = await onSubmit(draft);
+            owesFocus.current = !saved;
+            setRefused(!saved);
           }}
         >
           {mode === 'add' ? t('data.field.addSubmit') : t('data.field.save')}

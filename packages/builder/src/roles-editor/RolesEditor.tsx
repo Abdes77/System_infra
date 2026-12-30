@@ -119,8 +119,10 @@ function typeViews(
 
 export function RolesEditor() {
   const { t, i18n } = useTranslation('builder');
-  const { store } = useBuilder();
+  const { store, roleId, setRoleId, refusedRoles } = useBuilder();
   const prefix = useKeyPrefix();
+  const base = useId();
+  const refused = new Map(refusedRoles.map((r) => [r.roleId, r.sentence]));
   const roles = useMemo(() => rolesOf(store.objects), [store.objects]);
   const { t: tr } = useTranslation('records');
   const types = useKept(
@@ -129,7 +131,6 @@ export function RolesEditor() {
       [store.objects, store.state, i18n.language],
     ),
   );
-  const [roleId, setRoleId] = useState<string | null>(null);
   const role = roles.find((r) => r.id === roleId);
   const nameOf = (r: RoleObject) => text(r.body.name, i18n.language) || r.key;
 
@@ -137,20 +138,36 @@ export function RolesEditor() {
     <div data-slot="roles-editor" className="grid gap-4 lg:grid-cols-[14rem_1fr]">
       <nav aria-label={t('roles.list')} data-slot="role-list" className="flex flex-col gap-1">
         <h2 className="m-0 text-lg font-semibold">{t('roles.title')}</h2>
-        {roles.map((r) => (
-          <Button
-            key={r.id}
-            type="button"
-            size="sm"
-            variant={r.id === roleId ? 'secondary' : 'ghost'}
-            className="justify-start"
-            data-role-key={r.key}
-            aria-current={r.id === roleId ? 'true' : undefined}
-            onClick={() => setRoleId(r.id)}
-          >
-            {nameOf(r)}
-          </Button>
-        ))}
+        {roles.map((r) => {
+          const mark = `${base}-${r.id}`;
+          return (
+            <div key={r.id} className="flex flex-col">
+              <Button
+                type="button"
+                size="sm"
+                variant={r.id === roleId ? 'secondary' : 'ghost'}
+                className="justify-start"
+                data-role-key={r.key}
+                aria-current={r.id === roleId ? 'true' : undefined}
+                aria-describedby={
+                  !refused.has(r.id)
+                    ? undefined
+                    : r.id === roleId
+                      ? `${mark} ${base}-refusal`
+                      : mark
+                }
+                onClick={() => setRoleId(r.id)}
+              >
+                {nameOf(r)}
+              </Button>
+              {refused.has(r.id) ? (
+                <span id={mark} data-slot="role-mark" className="px-3 text-xs text-destructive">
+                  {t('roles.refused.mark')}
+                </span>
+              ) : null}
+            </div>
+          );
+        })}
         <NewRole
           onCreate={async (name) => {
             const id = newId();
@@ -169,6 +186,8 @@ export function RolesEditor() {
           role={role}
           roles={roles}
           types={types}
+          refusal={refused.get(role.id)}
+          refusalId={`${base}-refusal`}
           onCopied={setRoleId}
         />
       ) : (
@@ -270,11 +289,16 @@ function RoleDetail({
   role,
   roles,
   types,
+  refusal,
+  refusalId,
   onCopied,
 }: {
   role: RoleObject;
   roles: readonly RoleObject[];
   types: readonly TypeView[];
+  /** Why the server refused this role last. */
+  refusal: string | undefined;
+  refusalId: string;
   onCopied(id: string): void;
 }) {
   const { t } = useTranslation('builder');
@@ -295,6 +319,16 @@ function RoleDetail({
   const bodies = [...roles.filter((r) => r.id !== role.id).map((r) => r.body), body];
   return (
     <div data-slot="role-work" data-role-key={role.key} className="flex flex-col gap-4">
+      {refusal ? (
+        <p
+          id={refusalId}
+          role="alert"
+          data-slot="role-refusal"
+          className="m-0 text-sm text-destructive"
+        >
+          {refusal}
+        </p>
+      ) : null}
       {problem ? (
         <p role="alert" data-slot="role-refused" className="m-0 text-sm text-destructive">
           {t(problem)}

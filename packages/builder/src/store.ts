@@ -19,6 +19,7 @@ import { useTranslation } from '@erp/i18n';
 import { canonicalJson } from '@erp/workflow/canonical';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  type DraftIssue,
   type DraftSource,
   type DraftState,
   type Proposal,
@@ -51,6 +52,14 @@ export interface DraftStore {
   state: DraftState | null;
   /** The last problem, as text; cleared by the next successful call. */
   error: string | null;
+  /**
+   * The issues of the last publish or change the server refused. They stay after the draft is
+   * loaded again and go with the next success, and when another version is published. A refusal
+   * its own caller says (`onRefused`, a proposal) is not kept here.
+   */
+  refused: readonly DraftIssue[];
+  /** Whether `error` is the word for `refused`: who says those issues itself leaves it out. */
+  errorOfRefused: boolean;
   /** Every live object of the stack under the draft (the pages carry the unsent edits). */
   objects: LiveObject[];
   pages: PageObject[];
@@ -170,6 +179,30 @@ export function describeError(error: unknown, issueText?: IssueText): string {
   );
 }
 
+/** The issues a refusal names; none for an error of another kind. */
+export function refusalIssues(error: unknown): DraftIssue[] {
+  const issues = (error as { data?: { issues?: unknown } | null } | null)?.data?.issues;
+  if (!Array.isArray(issues)) return [];
+  return (issues as (RefusalIssue | null)[]).flatMap((i) =>
+    typeof i?.path === 'string' && typeof i.code === 'string'
+      ? [
+          {
+            path: i.path,
+            code: i.code,
+            ...(typeof i.message === 'string' ? { message: i.message } : {}),
+          },
+        ]
+      : [],
+  );
+}
+
+/** What was refused last, and the text `error` got for it. */
+interface Refusal {
+  issues: readonly DraftIssue[];
+  text: string | null;
+}
+const NOTHING_REFUSED: Refusal = { issues: [], text: null };
+
 /** Whether the source refused because the draft is another one by now. */
 function isConflict(error: unknown): boolean {
   return (error as { code?: unknown } | null)?.code === 'CONFLICT';
@@ -240,6 +273,7 @@ export function useDraftStore(
   const [status, setStatus] = useState<DraftStore['status']>(start.status);
   const [state, setState] = useState<DraftState | null>(start.state);
   const [error, setError] = useState<string | null>(start.error);
+  const [refusal, setRefusal] = useState<Refusal>(NOTHING_REFUSED);
   const [saving, setSaving] = useState(false);
   const [working, setWorking] = useState<ReadonlyMap<string, PageBody>>(new Map());
   const [invalid, setInvalidSet] = useState<ReadonlySet<string>>(new Set());
@@ -323,7 +357,11 @@ export function useDraftStore(
     async (e: unknown, say?: (error: unknown) => unknown) => {
       refusals.current += 1;
       const said = say !== undefined && say(e) !== false;
-      if (!said) setError(describeError(e));
+      if (!said) {
+        const text = describeError(e);
+        setError(text);
+        setRefusal({ issues: refusalIssues(e), text });
+      }
       try {
         const gone = takeIn(await sourceRef.current.load());
         refusals.current += 1;
@@ -346,6 +384,8 @@ export function useDraftStore(
         // dropped. React's development double mount starts two loads at once.
         const held = stateRef.current;
         const stale = (!held || loaded.rev >= held.rev) && takeIn(loaded);
+        // Judged against a version that is no longer the published one.
+        if (held && loaded.baseVersion !== held.baseVersion) setRefusal(NOTHING_REFUSED);
         setStatus('ready');
         if (refusals.current === since) setError(stale ? moved.current : null);
       } catch (e) {
@@ -382,7 +422,10 @@ export function useDraftStore(
         sending.current = new Map(sent);
         try {
           adopt(await sourceRef.current.apply(stateRef.current, ops));
-          if (refusals.current === since) setError(null);
+          if (refusals.current === since) {
+            setError(null);
+            setRefusal(NOTHING_REFUSED);
+          }
           for (const [id, body] of sent) {
             if (!pendingRef.current.has(id) && workingRef.current.get(id) === body) {
               workingRef.current.delete(id);
@@ -421,6 +464,7 @@ export function useDraftStore(
         try {
           adopt(await sourceRef.current.apply(now, ops));
           setError(null);
+          setRefusal(NOTHING_REFUSED);
           return true;
         } catch (e) {
           await afterRefusal(e, onRefused);
@@ -505,6 +549,7 @@ export function useDraftStore(
           if (!stands()) return 'stale';
           adopt(await sourceRef.current.apply(base, ops));
           setError(null);
+          setRefusal(NOTHING_REFUSED);
           return 'applied';
         } catch (e) {
           const stale = isConflict(e);
@@ -580,11 +625,14 @@ export function useDraftStore(
         await sourceRef.current.publish(now, note);
       } catch (e) {
         await reload();
-        setError(
-          describeError(e, (issue) => issueTextRef.current?.(issue, liveObjects(stateRef.current))),
+        const text = describeError(e, (issue) =>
+          issueTextRef.current?.(issue, liveObjects(stateRef.current)),
         );
+        setError(text);
+        setRefusal({ issues: refusalIssues(e), text });
         return false;
       }
+      if (refusals.current === since) setRefusal(NOTHING_REFUSED);
       await loadNew(since);
       return true;
     },
@@ -600,7 +648,10 @@ export function useDraftStore(
     try {
       const stale = takeIn(await sourceRef.current.discard(now));
       setDiscards((n) => n + 1);
-      if (refusals.current === since) setError(stale ? moved.current : null);
+      if (refusals.current === since) {
+        setError(stale ? moved.current : null);
+        setRefusal(NOTHING_REFUSED);
+      }
       return true;
     } catch (e) {
       await reload();
@@ -629,6 +680,8 @@ export function useDraftStore(
     status,
     state,
     error,
+    refused: refusal.issues,
+    errorOfRefused: error !== null && error === refusal.text,
     objects,
     pages,
     dirty: working.size > 0,

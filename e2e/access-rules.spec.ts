@@ -3,7 +3,10 @@
 // still read by its name once the unit is archived. The field editor (step TUI02S06): a unit field
 // with its default added in the builder, filled with the creator's unit, and a tag on a field with
 // what it does to a role whose rules name it. The role editor (steps TUI02S07b and S08a): a reach in
-// words, then a tag rule and an export of its own, as a member with the role meets them.
+// words, then a tag rule and an export of its own, as a member with the role meets them. Refusals (step
+// TUI02S08b): an admin who may do less widens a role, rolls back to a wider one and hands out the
+// admin role, and each time the sentence stands at the role.
+import { randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import { picture } from './flow-picture';
 import { type ApiSession, apiSignIn, call, signIn, unique } from './helpers';
@@ -94,6 +97,8 @@ const keepInView = (page: Page, selector: string) =>
   }, selector);
 
 const COMPANY = '0190f200-0000-7000-8000-000000000101';
+/** The name of a company, in the template. */
+const COMPANY_NAME = '0190f200-0000-7000-8000-000000011101';
 
 async function ok(admin: ApiSession, procedure: string, input: unknown = {}) {
   const r = await admin.call(procedure, input);
@@ -386,6 +391,27 @@ test('the role editor: a tag rule hides a field, and exporting is a right of its
   await expect(list.locator('tbody tr').first()).toBeVisible();
   await expect(list.getByRole('columnheader', { name: /Phone/ })).toHaveCount(0);
 
+  // --- Neither Export nor PDF is offered, and the server refuses the export. The admin, on the same
+  // pages, has both, so the workspace has the features.
+  await expect(list.locator('[data-slot="csv-export"]')).toHaveCount(0);
+  const refusedExport = await call(member, NORDIC, 'records.exportCsv', { typeId: COMPANY });
+  expect(refusedExport.status).toBe(403);
+  expect(refusedExport.data.code).toBe('FORBIDDEN');
+  const pages = [
+    [page, 1],
+    [member, 0],
+  ] as const;
+  await page.goto(`http://${NORDIC}/p/0190f200-0000-7000-8000-000000003004`);
+  await expect(main(page).locator('[data-slot="csv-export"]')).toBeVisible();
+  for (const [who, buttons] of pages) {
+    await who.goto(
+      `http://${NORDIC}/p/0190f200-0000-7000-8000-000000003005?item=${answer.data.rows[0].id}`,
+    );
+    const name = answer.data.rows[0].values[COMPANY_NAME];
+    await expect(main(who).locator('[data-slot="detail-section"]').first()).toContainText(name);
+    await expect(main(who).locator('[data-slot="detail-pdf"]')).toHaveCount(buttons);
+  }
+
   // --- The access page's answer says both.
   const viewer = (await ok(admin, 'members.list')).members.find(
     (m: { email: string }) => m.email === 'viewer@nordic.test',
@@ -397,4 +423,124 @@ test('the role editor: a tag rule hides a field, and exporting is a right of its
   expect(allows('read')).toBe(true);
   expect(allows('export')).toBe(false);
   expect(role.hidden).toContainEqual({ field: COMPANY_PHONE, reason: 'tag', tag: 'personal' });
+});
+
+test('a refusal is said at the role: publishing, rolling back and giving roles', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const admin = await apiSignIn('admin@nordic.test', NORDIC);
+  let { draft } = await ok(admin, 'builder.draftGet');
+  if (draft.open) {
+    await ok(admin, 'builder.draftDiscard', { expectedRev: draft.rev });
+    ({ draft } = await ok(admin, 'builder.draftGet'));
+  }
+  const latest = async () => (await ok(admin, 'builder.versions')).versions[0]?.version as number;
+  const before = await latest();
+  undo.push(async () => {
+    const now = (await ok(admin, 'builder.draftGet')).draft;
+    if (now.open) await ok(admin, 'builder.draftDiscard', { expectedRev: now.rev });
+    if ((await latest()) > before) await ok(admin, 'builder.rollback', { toVersion: before });
+  });
+
+  // --- A lesser admin, and a role that was wider in the version before.
+  const lesser = { id: randomUUID(), name: unique('Lesser') };
+  const team = { id: randomUUID(), name: unique('Team') };
+  const role = ({ id, name }: typeof team, grants: object) => ({
+    op: 'add',
+    object: {
+      id,
+      kind: 'role',
+      key: `x_${name.replaceAll('-', '_').toLowerCase()}`,
+      body: { name: { en: name }, grants, rules: {} },
+    },
+  });
+  const publishOps = async (ops: unknown[]) => {
+    const now = (await ok(admin, 'builder.draftGet')).draft;
+    const { rev } = await ok(admin, 'builder.draftApply', { expectedRev: now.rev, ops });
+    await ok(admin, 'builder.publish', { baseVersion: now.baseVersion, expectedRev: rev });
+    return latest();
+  };
+  const wider = await publishOps([
+    role(lesser, { manageMembers: true, 'config.edit.roles': true, 'config.publish': true }),
+    role(team, { customize: true }),
+  ]);
+  await publishOps([
+    { op: 'update', id: team.id, body: { name: { en: team.name }, grants: {}, rules: {} } },
+  ]);
+  // Set before this member's first request, so nothing waits for the roles kept for 30 s.
+  const { members } = await ok(admin, 'members.list');
+  const person = members.find((m: { email: string }) => m.email === 'sales@nordic.test');
+  await ok(admin, 'members.setRoles', { userId: person.userId, roleIds: [lesser.id] });
+  undo.push(() =>
+    ok(admin, 'members.setRoles', { userId: person.userId, roleIds: person.roleIds }),
+  );
+
+  const sentence =
+    'You cannot publish this role: it gives, or gave before, more than you hold yourself.';
+  const noCode = async () =>
+    expect(main(page)).not.toContainText(
+      /objects\.|roleIds|exceeds_own_rights|[0-9a-f]{8}-[0-9a-f]{4}-/,
+    );
+  await signIn(page, 'sales@nordic.test', NORDIC);
+  await page.goto(`http://${NORDIC}/builder`);
+  const sections = page.getByRole('navigation', { name: 'Sections' });
+
+  // --- Publishing: the role is made wider than the admin's own.
+  await sections.getByRole('button', { name: 'Roles', exact: true }).click();
+  const roles = page.locator('[data-slot="role-list"]');
+  await roles.getByRole('button', { name: team.name }).click();
+  const work = page.locator('[data-slot="role-work"]');
+  await work.getByRole('combobox', { name: 'Delete: Companies' }).selectOption('all');
+  await expect(page.locator('[data-slot="draft-state"]')).toHaveText('Unpublished changes');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  const head = page.locator('[data-slot="roles-refused"]');
+  await expect(head).toContainText('1 role was refused');
+  await expect(work.locator('[data-slot="role-refusal"]')).toHaveText(sentence);
+  await expect(roles.locator('[data-slot="role-mark"]')).toHaveCount(1);
+  await expect(roles.getByRole('button', { name: team.name })).toHaveAccessibleDescription(
+    `Refused ${sentence}`,
+  );
+  await noCode();
+  await picture(page, 'role-refusal');
+  // From another section the head leads back to the role.
+  await sections.getByRole('button', { name: 'Versions', exact: true }).click();
+  await head.getByRole('button', { name: `Open ${team.name}` }).click();
+  await expect(work.locator('[data-slot="role-refusal"]')).toHaveText(sentence);
+  await page.getByRole('button', { name: 'Discard draft' }).click();
+  await expect(head).toHaveCount(0);
+
+  // --- Rolling back to the version in which the role was wider.
+  await sections.getByRole('button', { name: 'Versions', exact: true }).click();
+  await page.getByRole('button', { name: `Roll back to version ${wider}`, exact: true }).click();
+  const confirm = page.getByRole('button', { name: `Confirm rollback to version ${wider}` });
+  await confirm.click();
+  await expect(page.locator('[data-slot="versions-refused"]')).toContainText(
+    `${team.name}: ${sentence}`,
+  );
+  await expect(confirm).toBeFocused();
+  await noCode();
+
+  // --- Giving the admin role to a member.
+  await page.goto(`http://${NORDIC}/settings/members`);
+  await page
+    .locator('[data-member="viewer@nordic.test"]')
+    .getByRole('button', { name: 'Change roles' })
+    .click();
+  const dialog = page.getByRole('dialog');
+  const box = dialog.getByRole('checkbox', { name: 'Admin', exact: true });
+  await box.click();
+  await dialog.getByRole('button', { name: 'Save roles' }).click();
+  await expect(box).toHaveAccessibleDescription(
+    'You cannot give or take away this role: it holds more than you hold yourself.',
+  );
+  await expect(box).toBeChecked();
+  await expect(dialog.getByRole('button', { name: 'Save roles' })).toBeFocused();
+  await picture(page, 'member-roles-refusal');
+  const held = (await ok(admin, 'members.list')).members.find(
+    (m: { email: string }) => m.email === 'viewer@nordic.test',
+  );
+  expect(held.roleIds).toEqual(
+    members.find((m: { email: string }) => m.email === 'viewer@nordic.test').roleIds,
+  );
 });

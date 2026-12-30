@@ -1,7 +1,7 @@
 // The version history (S062): the published versions of the workspace, newest first, with the
 // date, the author, where each came from and its note, and a rollback with a confirmation. A
 // rollback writes a new version that copies the chosen one; nothing is deleted.
-import { useTranslation } from '@erp/i18n';
+import { text, useTranslation } from '@erp/i18n';
 import {
   Button,
   Table,
@@ -15,18 +15,22 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { canPublish } from '../access.ts';
 import { useBuilder } from '../context.tsx';
+import { rolesOf } from '../roles-editor/model.ts';
+import { otherRefusals, type RefusedRole, refusedRoles } from '../roles-editor/refusals.ts';
 import type { VersionEntry } from '../source.ts';
-import { describeError, objectName, publishIssueText } from '../store.ts';
+import { describeError, objectName, refusalIssues } from '../store.ts';
 
 const NOTE_MAX = 500;
 
 export function VersionsSection() {
   const { t, i18n } = useTranslation('builder');
-  const { store, source } = useBuilder();
+  const { store, source, api } = useBuilder();
   // Rolling back needs `config.publish`; without it the history is only read.
   const mayRollBack = store.state ? canPublish(store.state.grants) : false;
   const [versions, setVersions] = useState<VersionEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The roles a rollback was refused for. */
+  const [refused, setRefused] = useState<readonly RefusedRole[]>([]);
   const [choice, setChoice] = useState<number | null>(null);
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false);
@@ -39,6 +43,7 @@ export function VersionsSection() {
     try {
       setVersions(await source.versions());
       setError(null);
+      setRefused([]);
     } catch (e) {
       setError(describeError(e));
     }
@@ -71,27 +76,43 @@ export function VersionsSection() {
     setNote('');
   }
 
+  /**
+   * Says why a rollback was refused: a role by its name in the published version, which the
+   * rollback would replace, else in the draft.
+   */
+  async function sayRefused(e: unknown) {
+    const lang = i18n.language;
+    const issues = refusalIssues(e);
+    const names = new Map(
+      rolesOf(store.objects).map((r) => [r.id, text(r.body.name, lang) || r.key]),
+    );
+    if (issues.length > 0) {
+      const published = await Promise.resolve(api.config?.resolved()).catch(() => undefined);
+      for (const r of published?.config.roles ?? []) names.set(r.id, text(r.name, lang) || r.key);
+    }
+    const say = (key: string, values?: Record<string, string>) => t(key, { ...values });
+    const { roles, rest } = refusedRoles(issues, say, (id) => names.get(id));
+    setRefused(roles);
+    if (issues.length === 0) return setError(describeError(e));
+    const { message } = e as { message?: unknown };
+    const said = roles.length > 0 ? t('roles.refused.others') : String(message);
+    setError(otherRefusals(said, rest, say, (id) => objectName(store.objects, id, lang)));
+  }
+
   async function rollback(toVersion: number) {
-    if (!source.rollback) return;
+    if (!source.rollback || working) return;
     setWorking(true);
     try {
       await store.flush();
       await source.rollback(toVersion, note.trim() === '' ? undefined : note.trim());
       setError(null);
+      setRefused([]);
       setDone(toVersion);
       choose(null);
       await store.reload();
       await load();
     } catch (e) {
-      setError(
-        describeError(e, (issue) =>
-          publishIssueText(
-            (key, values) => t(key, { ...values }),
-            issue,
-            (id) => objectName(store.objects, id, i18n.language),
-          ),
-        ),
-      );
+      await sayRefused(e);
     } finally {
       setWorking(false);
     }
@@ -105,6 +126,18 @@ export function VersionsSection() {
         <p role="alert" data-slot="versions-error" className="text-sm text-destructive">
           {error}
         </p>
+      ) : null}
+      {refused.length > 0 ? (
+        <div role="alert" data-slot="versions-refused" className="text-sm text-destructive">
+          <p className="m-0 font-medium">{t('roles.refused.count', { count: refused.length })}</p>
+          <ul className="m-0 list-disc ps-5">
+            {refused.map((r) => (
+              <li key={r.roleId}>
+                {t('roles.refused.line', { name: r.name, sentence: r.sentence })}
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
       {done !== null ? (
         <p role="status" data-slot="versions-done" className="text-sm">
@@ -189,7 +222,8 @@ export function VersionsSection() {
             <Button
               type="button"
               size="sm"
-              disabled={working}
+              // Not `disabled`: the focus stays on it while it works and after a refusal.
+              aria-disabled={working}
               onClick={() => void rollback(choice)}
             >
               {t('versions.confirm', { version: choice })}

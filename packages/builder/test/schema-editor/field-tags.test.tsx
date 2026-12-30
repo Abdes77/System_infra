@@ -4,7 +4,7 @@
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
 import type { DraftOp, FieldBody, RoleBody } from '@erp/config';
 import { act } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Builder, type BuilderApi } from '../../src/index.tsx';
 import { tagOf, tagTouches } from '../../src/schema-editor/model.ts';
 import { click, i18n, type Mounted, mount, setValue } from '../forms/helpers.tsx';
@@ -271,6 +271,81 @@ describe('the form of a field in the row below it', () => {
     source.refuse = false;
     expect((await save(form, source)).tags).toEqual(['secret']);
     expect(view?.host.querySelector('[data-slot="field-form"]')).toBeNull();
+  });
+
+  it('gives the focus back once: a later save takes it from nobody', async () => {
+    const source = await withPhone();
+    await source.apply(source.state(), [
+      {
+        op: 'add',
+        object: {
+          id: id(601),
+          kind: 'field',
+          key: 'x_fax',
+          body: { typeId: COMPANY, type: 'phone', name: { en: 'Fax' }, order: 30 },
+        },
+      },
+    ]);
+    const form = await open(source);
+    await click(check(form, 'Secret'));
+    source.refuse = true;
+    (document.activeElement as HTMLElement | null)?.blur();
+    await save(form, source);
+    expect(document.activeElement).toBe(button(form, 'Save field'));
+    // The person leaves the button, and another change of the draft is written.
+    (document.activeElement as HTMLElement).blur();
+    source.refuse = false;
+    // Slow enough that the builder is drawn while it saves.
+    const apply = source.apply;
+    source.apply = async (now, ops) => {
+      await new Promise((r) => setTimeout(r, 10));
+      return apply(now, ops);
+    };
+    vi.stubGlobal('confirm', () => true);
+    await click(byName(view?.host as HTMLElement, 'Remove field Fax'));
+    vi.unstubAllGlobals();
+    await settle();
+    expect(byName(view?.host as HTMLElement, 'Remove field Fax')).toBeNull();
+    expect(form.isConnected).toBe(true);
+    expect(form.textContent).toContain('The field was not saved.');
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('that adds one goes to the key when somebody else took it meanwhile', async () => {
+    const source = memorySource();
+    view = mount();
+    const api = { me: { get: async () => ({ features: ['core', 'builder'] }) } };
+    await view.render(
+      <Builder api={api as unknown as BuilderApi} registry={registry} source={source} />,
+    );
+    await settle();
+    const { host } = view;
+    await click([...host.querySelectorAll('nav button')].find((b) => b.textContent === 'Data'));
+    await click(host.querySelector('[data-type-key="company"]'));
+    await click(button(host, 'Add a field'));
+    const form = host.querySelector('[data-slot="field-form"]') as HTMLElement;
+    const label = [...form.querySelectorAll('label')].find((l) => l.textContent === 'Short key');
+    const key = form.querySelector(`[id="${label?.htmlFor}"]`) as HTMLInputElement;
+    await setValue(byName(form, 'Text in en') ?? form.querySelector('input'), 'Phone');
+    expect(key.value).toBe('phone');
+    // The same key, by somebody else.
+    await source.apply(await source.load(), [
+      {
+        op: 'add',
+        object: {
+          id: PHONE,
+          kind: 'field',
+          key: 'x_phone',
+          body: { typeId: COMPANY, type: 'phone', name: { en: 'Phone' }, order: 20 },
+        },
+      },
+    ]);
+    (document.activeElement as HTMLElement | null)?.blur();
+    await click(button(form, 'Add field'));
+    await settle();
+    expect(button(form, 'Add field')?.disabled).toBe(true);
+    expect(document.activeElement).toBe(key);
+    expect(key.getAttribute('aria-invalid')).toBe('true');
   });
 
   it('is never contradicted by what the page says about a draft that moved', () => {

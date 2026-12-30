@@ -1,0 +1,92 @@
+// What the server's refusal of a publish or a rollback says about roles, in words: each issue at a
+// role (`objects.<role id>`) becomes a sentence under that role's name. A role is known by its id,
+// never by the code, because fields and formulas are refused with some of the same codes; those
+// issues keep the words of `publishIssueText`. Pure.
+import type { DraftIssue } from '../source.ts';
+import { describeError, publishIssueText } from '../store.ts';
+
+type Translate = (key: string, values?: Record<string, string>) => string;
+/** The name of an object, undefined for an id that is none. */
+type NameOf = (id: string) => string | undefined;
+
+export interface RefusedRole {
+  roleId: string;
+  name: string;
+  /** Why; several reasons follow each other. */
+  sentence: string;
+}
+
+const TAGS_KEY = 'access.tags';
+
+/** The id of the object an issue is about; undefined for an issue about none. */
+export const issueObject = (issue: DraftIssue): string | undefined =>
+  /^objects\.([^.]+)/.exec(issue.path)?.[1];
+
+function sentenceKey({ code, message }: DraftIssue): string {
+  switch (code) {
+    case 'exceeds_own_rights':
+    case 'last_admin':
+      return code;
+    case 'feature_off':
+      return message === TAGS_KEY ? 'feature_off_tags' : code;
+    default:
+      return 'unknown';
+  }
+}
+
+/**
+ * The roles the issues are about, each once, and the issues about anything else. `t` translates in
+ * the namespace `builder`; `roleName` names a role of the draft or of the published version.
+ */
+export function refusedRoles(
+  issues: readonly DraftIssue[],
+  t: Translate,
+  roleName: NameOf,
+): { roles: RefusedRole[]; rest: DraftIssue[] } {
+  const found = new Map<string, { name: string; sentences: Set<string> }>();
+  const rest: DraftIssue[] = [];
+  for (const issue of issues) {
+    const roleId = issueObject(issue);
+    const name = roleId === undefined ? undefined : roleName(roleId);
+    if (roleId === undefined || name === undefined) {
+      rest.push(issue);
+      continue;
+    }
+    const role = found.get(roleId) ?? { name, sentences: new Set<string>() };
+    role.sentences.add(t(`roles.refused.${sentenceKey(issue)}`));
+    found.set(roleId, role);
+  }
+  const roles = [...found].map(([roleId, { name, sentences }]) => ({
+    roleId,
+    name,
+    sentence: [...sentences].join(' '),
+  }));
+  return { roles, rest };
+}
+
+/**
+ * The issues beside those of roles as one line, null without any: what `describeError` says of
+ * them. An object nobody here can name (a rollback brings back one that is gone from the draft and
+ * from the published version) is said without its id where there is a sentence for the issue.
+ */
+export function otherRefusals(
+  message: string,
+  rest: readonly DraftIssue[],
+  t: Translate,
+  objectName: NameOf,
+): string | null {
+  const textOf = (issue: Parameters<typeof publishIssueText>[1]) =>
+    publishIssueText(t, issue, objectName);
+  const bare = new Set<string>();
+  const named = rest.filter((issue) => {
+    const id = issueObject(issue);
+    // Its own message names a field, which then needs its name.
+    const text = id !== undefined && objectName(id) === undefined ? textOf(issue) : undefined;
+    if (text === undefined || (id !== undefined && text.includes(id))) return true;
+    bare.add(text);
+    return false;
+  });
+  const said =
+    named.length > 0 ? [describeError({ message, data: { issues: named } }, textOf)] : [];
+  return [...said, ...bare].join(' ') || null;
+}

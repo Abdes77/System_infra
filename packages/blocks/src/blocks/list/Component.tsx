@@ -269,8 +269,11 @@ function ListView({ id, settings, emit, type, filter, userFilter, setUserFilter 
     }
   };
   const canCreate = type.access.create.allow;
-  const csv = useCsv();
+  const transfer = useCsv();
   const canImport = type.access.create.allow || type.access.update.allow;
+  // Without an answer of its own, exporting is as reading.
+  const canExport = type.access.export?.allow !== false;
+  const csv = canExport || canImport ? transfer : undefined;
   const filterFields = useMemo(() => filterableFields(type, modes), [type, modes]);
 
   return (
@@ -302,6 +305,7 @@ function ListView({ id, settings, emit, type, filter, userFilter, setUserFilter 
               name={type.key}
               filter={filter}
               sort={sort}
+              canExport={canExport}
               canImport={canImport}
             />
           ) : null}
