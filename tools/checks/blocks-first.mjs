@@ -897,8 +897,11 @@ function allowOf(root, errors) {
 const isTrack = (name) => /^T[A-Z0-9]+$/.test(name);
 const namesTrack = (line) => typeof line.track === 'string' && line.track !== '';
 
-/** Holds what was found against the allow file; returns what is wrong, one sentence each. */
-function judge(findings, { ceiling, alsoCounted, lines }, isArchived) {
+/**
+ * Holds what was found against the allow file; returns what is wrong, one sentence each. `convert`
+ * is the other line a screen may get beside one that stays, as `compareWithMain` lets it pass.
+ */
+function judge(findings, { ceiling, alsoCounted, lines }, isArchived, convert) {
   const errors = [];
   const keyOf = (x) => `${x.kind} ${x.name}`;
   const found = new Set(findings.map(keyOf));
@@ -933,7 +936,7 @@ function judge(findings, { ceiling, alsoCounted, lines }, isArchived) {
     if (listed.has(keyOf(f))) continue;
     errors.push(
       `${f.where}: ${keyOf(f)} ${f.why}. ${INSTEAD[f.kind]} (${RULE}), or give it a line in ` +
-        `${ALLOW}: its reason and "stays": true, or the "track" that converts it`,
+        `${ALLOW}: its reason and "stays": true${convert}`,
     );
   }
   for (const type of alsoCounted)
@@ -988,17 +991,21 @@ function onlyDown(main, { ceiling, lines }, exceptionOpen) {
   };
 }
 
-/** What `onlyDown` says against the file: errors, and what to say when there are none. */
+/**
+ * What `onlyDown` says against the file: errors, and what to say when there are none. `convert` is
+ * how a new line to convert may be written here, for the sentences that offer one.
+ */
 function compareWithMain(root, allow, exceptionOpen) {
   const errors = [];
   const base = allowOfMain(mainVersionOf(root, ALLOW));
+  const exception = exceptionOpen
+    ? `, or (until ${LAST_TRACK} is finished) "track": "${LAST_TRACK}" with "added": "<your track id>"`
+    : '';
+  const convert = base.file ? exception : ', or the "track" that converts it';
   if (base.why !== undefined)
-    return { errors, note: `; not compared with main (${base.why})`, warning: null };
+    return { errors, convert, note: `; not compared with main (${base.why})`, warning: null };
   if (base.file) {
     const { refused, raised } = onlyDown(base.file, allow, exceptionOpen);
-    const exception = exceptionOpen
-      ? `, or (until ${LAST_TRACK} is finished) "track": "${LAST_TRACK}" with "added": "<your track id>"`
-      : '';
     for (const key of refused)
       errors.push(
         `${ALLOW}: "${key}" is a new line to convert, which main does not have: the screens to convert ` +
@@ -1018,7 +1025,7 @@ function compareWithMain(root, allow, exceptionOpen) {
       ? null
       : `blocks-first warning: origin/main has moved on and has fewer screens to convert (${figures.join('; ')}). ` +
         'The merge gate will refuse this until main is merged and the ceiling set.';
-  return { errors, note: '', warning };
+  return { errors, convert, note: '', warning };
 }
 
 // ---------- the figures ----------
@@ -1102,9 +1109,8 @@ if (args.includes('--count')) {
   // Nothing is judged; what could not be read is still said, for the figures lack it.
   if (errors.length > 0) console.error(errors.join('\n'));
 } else {
-  errors.push(...judge(findings, allow, isArchived));
   const main = compareWithMain(root, allow, !isArchived(LAST_TRACK));
-  errors.push(...main.errors);
+  errors.push(...judge(findings, allow, isArchived, main.convert), ...main.errors);
   const found = new Set(findings.map((f) => `${f.kind} ${f.name}`));
   const stands = (l) => found.has(`${l.kind} ${l.name}`);
   const figures = SHOWN.map((kind) => {

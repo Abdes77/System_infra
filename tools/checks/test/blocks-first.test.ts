@@ -550,6 +550,21 @@ describe('blocks-first: only down, compared with main', () => {
     expect(more).toEqual([]);
   });
 
+  it('tells who adds a screen only of a line that would pass', () => {
+    repository(false);
+    put(ROUTER, route('component: MembersPage'));
+    allow(two, { route: 2 });
+    const says = () => failures().map((l) => l.slice(l.indexOf('its reason and')));
+    expect(says()).toEqual(['its reason and "stays": true, or the "track" that converts it']);
+    commit('the first list');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    expect(says()).toEqual([
+      'its reason and "stays": true, or (until TBLK12 is finished) "track": "TBLK12" with "added": "<your track id>"',
+    ]);
+    put('autobuild/archive/TBLK12/SUMMARY.md', '# TBLK12\n');
+    expect(says()).toEqual(['its reason and "stays": true']);
+  });
+
   it('lets a line change its track, and refuses one that no longer stays', () => {
     repository();
     allow([later('a'), { ...later('b'), track: 'TBLK7' }], { route: 2 });
