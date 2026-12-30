@@ -48,7 +48,7 @@ interface Unit {
 }
 
 /** The same letters nearly in the same place are one. */
-function unitsOf(glyphs: readonly Glyph[], partOf: (glyph: Glyph) => Part): Unit[] {
+export function unitsOf(glyphs: readonly Glyph[], partOf: (glyph: Glyph) => Part): Unit[] {
   const units: Unit[] = [];
   const near = new Map<string, Unit>();
   for (const glyph of glyphs) {

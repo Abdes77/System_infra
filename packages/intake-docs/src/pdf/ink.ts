@@ -17,8 +17,8 @@ export interface Outline {
   /** How much of it has ink. */
   area: number;
 }
-/** Undefined when it is not known, or not in time. A glyph of a Type 3 font has operators of its own, and what they
- * paint lies in `box`; its area is known when they only fill paths. */
+/** Undefined when it is not known, or not in time. A glyph of a Type 3 font has operators of its own,
+ * and what they paint lies in `box`; its area is known when they only fill paths. */
 export type InkOf = (font: PageFont, glyph: FontGlyph, box?: Box | null) => Outline | undefined;
 
 /** How many numbers follow each step of a path: to a point, a line, two kinds of curves, and its end. */

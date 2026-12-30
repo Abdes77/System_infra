@@ -4,7 +4,14 @@
 import { Path2D } from '@napi-rs/canvas';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Drawer } from '../src/pdf/drawing.ts';
-import { type FontGlyph, type Matrix, type PageFont, walk } from '../src/pdf/glyphs.ts';
+import {
+  type FontGlyph,
+  IDENTITY,
+  type Matrix,
+  type OperatorList,
+  type PageFont,
+  walk,
+} from '../src/pdf/glyphs.ts';
 import { inkReader } from '../src/pdf/ink.ts';
 import { type OpenPdf, openPdf } from '../src/pdf/open.ts';
 import { lookAtPage } from '../src/pdf/runs.ts';
@@ -52,6 +59,36 @@ describe('a page with more than can be looked through for each letter', () => {
   ])('leaves out what does not show all the same: %s', async (_title, shapes) => {
     const pdf = await open(`.9 g ${shapes.join('')}0 g ${SEEN}${COVERED}`);
     expect(await look(pdf)).toEqual({ texts: ['Seen'], doubt: undefined, why: 'Quizmark' });
+  });
+});
+
+describe('the patterns of a page', () => {
+  it('are looked through once each, however often they are set', async () => {
+    const { OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    let looks = 0;
+    /** Sets a pattern with these operators twice. */
+    const twice = (own: OperatorList): OperatorList => ({
+      get fnArray() {
+        looks++;
+        return [OPS.setFillColorN, OPS.setStrokeColorN];
+      },
+      argsArray: Array(2).fill(['TilingPattern', null, own]),
+    });
+    const tiledOver = (last: number) => {
+      let list: OperatorList = { fnArray: [last], argsArray: [[]] };
+      for (let i = 0; i < 16; i++) list = twice(list);
+      looks = 0;
+      return walk(list, {
+        OPS,
+        base: IDENTITY,
+        page: { x0: 0, y0: 0, x1: 100, y1: 100 },
+        fontOf: () => undefined,
+        layerOn: () => true,
+      }).tiled;
+    };
+    expect(tiledOver(OPS.fill)).toBe(false);
+    expect(looks).toBeLessThan(100);
+    expect(tiledOver(OPS.paintImageXObject)).toBe(true);
   });
 });
 

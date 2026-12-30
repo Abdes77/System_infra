@@ -333,6 +333,8 @@ export interface Drawn {
   thin: Set<number>;
   /** What letters cut away here cannot be known. */
   unclear: boolean;
+  /** Something is painted with a pattern that has a picture in it. */
+  tiled: boolean;
 }
 
 /**
@@ -371,6 +373,30 @@ export function walk(
     widths: 0,
     thin: new Set(),
     unclear: false,
+    tiled: false,
+  };
+  const pictures = new Set<unknown>([
+    ...[OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageXObjectRepeat],
+    ...[OPS.paintInlineImageXObjectGroup],
+  ]);
+  const patterns = new Set<unknown>([OPS.setFillColorN, OPS.setStrokeColorN]);
+  /** The operators of patterns that were looked through: many can name the same. */
+  const known = new Set<OperatorList>();
+  /** Whether a picture is in a pattern, or in one that is used there, and it was not known. */
+  const isTiled = (pattern: ArrayLike<unknown>): boolean => {
+    const all = [pattern];
+    for (const { 0: kind, 2: operators } of all) {
+      // One that repeats gives its own operators third.
+      const own = operators as OperatorList;
+      if (kind !== 'TilingPattern' || known.has(own)) continue;
+      known.add(own);
+      const { fnArray: fns, argsArray: args } = own;
+      for (let i = 0; i < fns.length; i++) {
+        if (pictures.has(fns[i])) return true;
+        if (patterns.has(fns[i])) all.push((args[i] ?? []) as ArrayLike<unknown>);
+      }
+    }
+    return false;
   };
   /** The operators that paint a path. */
   const fills = new Set<unknown>([OPS.fill, OPS.eoFill]);
@@ -692,6 +718,7 @@ export function walk(
       case OPS.setFillTransparent:
         s.fill = null;
         out.colored = true;
+        out.tiled ||= isTiled(a);
         break;
       case OPS.setStrokeRGBColor:
         s.stroke = colorOf(a[0]);
@@ -701,6 +728,7 @@ export function walk(
       case OPS.setStrokeTransparent:
         s.stroke = null;
         out.colored = true;
+        out.tiled ||= isTiled(a);
         break;
       case OPS.setGState:
         for (const [key, value] of (a[0] ?? []) as [string, unknown][]) {

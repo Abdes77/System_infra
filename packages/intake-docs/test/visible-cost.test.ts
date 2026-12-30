@@ -100,6 +100,8 @@ describe('the memory of a page', () => {
   it.each([
     ['one grey page', 1, scan(3_508, 4_960, 1)],
     ['three grey pages', 3, scan(3_508, 4_960, 1)],
+    // Of all pages measured, one in colours of this size with a `/Decode` takes the most: 462 MB of the
+    // 471 of the mark. More pixels a page do not fit (design, part 40, section 10.1).
     ['one page in colours, as large as it may be', 1, scan(4_096, 5_800, 3)],
     ['three pages in colours', 3, scan(3_508, 4_960, 3)],
   ] as const)(
@@ -130,6 +132,24 @@ describe('the memory of a page', () => {
     expect(runs).toHaveLength(60);
     expect(kept.length).toBeGreaterThan(1);
     expect(kept[0]).toBe(0);
+  });
+
+  it('is not needed for a larger scan when the words on it are those of its scanner', async () => {
+    // An A4 page at 600 dots an inch, about 35 million pixels, with invisible words.
+    const writer = new PdfWriter();
+    const { content, ...options } = scan(4_960, 7_016, 1)(writer);
+    const bytes = writer.page(content.replace(' Q ', ' Q 3 Tr '), options).bytes();
+    const pdf = await openPdf(bytes, { maxPages: 1, maxPixels: 50_000_000 });
+    if (typeof pdf === 'string') throw new Error(pdf);
+    const render = vi.spyOn(await pdf.document.getPage(1), 'render');
+    const fresh = vi.spyOn(pdf, 'withFresh');
+    const { runs, doubt, hidden, unsure, kind } = await lookAtPage(pdf, 1);
+    await pdf.close();
+    expect({ runs, doubt, unsure, kind }).toEqual({
+      ...{ runs: [], doubt: undefined, unsure: 0, kind: 'picture' },
+    });
+    expect(hidden).toBe(60 * 'Printedonascan'.length);
+    expect([render.mock.calls.length, fresh.mock.calls.length]).toEqual([0, 0]);
   });
 
   it.each([
@@ -178,6 +198,85 @@ describe('a picture drawn with fewer pixels', () => {
     expect(smaller.of({ width: 3, height: 1, kind: 2, data: new Uint8Array(9) })).toBeNull();
     expect(smaller.of('not there')).toBeNull();
   });
+});
+
+describe('letters on a picture that is drawn with fewer pixels', () => {
+  afterEach(() => vi.restoreAllMocks());
+  type Words = [text: string, x: number, y: number, color: string][];
+  /** A square picture of one grey, with a line of another one pixel wide after every `apart`. */
+  const lined = (writer: PdfWriter, side: number, grey: number, line = grey, apart = side) =>
+    rowsOf(writer, side, (y) => (y % apart === 0 ? line : grey));
+  const rowsOf = (writer: PdfWriter, side: number, greyOf: (row: number) => number) => {
+    const rows = Array.from({ length: side }, (_, y) => Buffer.alloc(side, greyOf(y)));
+    return writer.stream(
+      `/Type /XObject /Subtype /Image /BitsPerComponent 8 /Width ${side} /Height ${side} ` +
+        '/ColorSpace /DeviceGray /Filter /FlateDecode',
+      deflateSync(Buffer.concat(rows), { level: 1 }),
+    );
+  };
+  async function seen(pictures: (writer: PdfWriter) => string[], content: string) {
+    const writer = new PdfWriter();
+    const names = pictures(writer).map((picture, i) => `/P${i} ${picture}`);
+    const bytes = writer.page(content, { resources: `/XObject << ${names.join(' ')} >>` }).bytes();
+    const pdf = await openPdf(bytes, { maxPages: 1, maxPixels: 50_000_000 });
+    if (typeof pdf === 'string') throw new Error(pdf);
+    const { runs, doubt } = await lookAtPage(pdf, 1);
+    await pdf.close();
+    expect(doubt).toBeUndefined();
+    return runs.map(({ text, maybeHidden }) => (maybeHidden ? `${text}(?)` : text)).sort();
+  }
+  const wordsOf = (words: Words) =>
+    words.map(([text, x, y, color]) => write(text, x, y, color)).join('');
+  const LARGE = 'q 380 0 0 180 10 110 cm /P0 Do Q\n';
+  const SMALL = 'q 100 0 0 40 40 30 cm /P1 Do Q\n';
+
+  it.each([
+    ['the large one first', LARGE + SMALL],
+    ['the small one first', SMALL + LARGE],
+  ])('is told on a small one beside a large one: %s', async (_title, both) => {
+    // The large one is grey with a white band, and the small one nearly white.
+    const pictures = (writer: PdfWriter) => [
+      rowsOf(writer, 2_400, (y) => (y >= 1_000 && y < 1_200 ? 255 : 128)),
+      lined(writer, 1_500, 250),
+    ];
+    const under = wordsOf([
+      ['Below', 50, 34, '0 g'],
+      ['Beneath', 50, 150, '0 g'],
+    ]);
+    const on = wordsOf([
+      ['Blank', 50, 58, '1 g'],
+      ['Shown', 50, 46, '0 g'],
+      ['Alike', 50, 170, '.5 g'],
+      ['Band', 50, 204, '1 g'],
+      ['Print', 90, 204, '.5 g'],
+      ['White', 50, 230, '1 g'],
+    ]);
+    expect(await seen(pictures, under + both + on)).toEqual(['Print', 'Shown', 'White']);
+  });
+
+  it.each([
+    ['light', 100, 255],
+    ['dark', 235, 0],
+  ])(
+    'is told where %s lines are finer than the drawing, as on the picture itself',
+    async (_title, grey, line) => {
+      const colorOf = (value: number) => `${(value / 255).toFixed(3)} g`;
+      const pictures = (writer: PdfWriter) => [lined(writer, 2_400, grey, line, 40)];
+      const content =
+        LARGE +
+        wordsOf([
+          ['Ground', 50, 150, colorOf(grey)],
+          ['Nearly', 50, 200, colorOf(grey + 8)],
+          ['Line', 50, 230, colorOf(line)],
+          ['Other', 50, 260, colorOf(180)],
+        ]);
+      const small = await seen(pictures, content);
+      expect(small).toEqual(['Line', 'Other']);
+      const asItIs = vi.spyOn(Smaller.prototype, 'of').mockReturnValue(null);
+      expect(await seen(pictures, content)).toEqual(small);
+      expect(asItIs).toHaveBeenCalled();
+    },
+  );
 });
 
 describe('the time of a page', () => {

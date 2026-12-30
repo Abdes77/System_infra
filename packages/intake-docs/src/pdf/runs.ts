@@ -69,6 +69,8 @@ interface Letter {
   a1: number;
   b: number;
   size: number;
+  /** Its number in the order the page draws them. */
+  at: number;
   /** What it is made of: its glyph and those of its marks. */
   glyphs: Glyph[];
 }
@@ -78,7 +80,7 @@ const middleOf = (sorted: number[]): number => sorted[Math.floor(sorted.length /
 /** The glyphs of one direction as letters: a mark without a width goes to the letter it is on. */
 function lettersOf(glyphs: readonly Glyph[], turn: number): Letter[] {
   const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
-  const all = glyphs.map((glyph) => {
+  const all = glyphs.map((glyph, at) => {
     const [from, to] = [glyph.x0 * cos + glyph.y0 * sin, glyph.x1 * cos + glyph.y1 * sin];
     return {
       text: glyph.text.trim() ? plainLetters(glyph.text) : ' ',
@@ -86,6 +88,7 @@ function lettersOf(glyphs: readonly Glyph[], turn: number): Letter[] {
       a1: Math.max(from, to),
       b: glyph.y0 * cos - glyph.x0 * sin,
       size: glyph.size,
+      at,
       glyphs: [glyph],
     };
   });
@@ -145,6 +148,8 @@ interface Joined {
   letters: Letter[];
   /** Before each letter: how wide, in text heights, and whether the page draws a space there. */
   gaps: { wide: number; space: boolean }[];
+  /** The same letters printed once more in the place of one. */
+  twice: Map<Letter, Letter[]>;
 }
 
 /** The runs of one baseline: their letters from left to right, and the gap before each of them. */
@@ -163,8 +168,13 @@ function runsOf(row: Letter[]): Joined[] {
       const size = Math.min(last.size, letter.size);
       const twice = run.letters
         .slice(-3)
-        .some((o) => o.text === letter.text && letter.a0 - o.a0 < RUN_RULES.twice * size);
-      if (twice) continue;
+        .find((o) => o.text === letter.text && letter.a0 - o.a0 < RUN_RULES.twice * size);
+      if (twice) {
+        const same = run.twice.get(twice);
+        if (same) same.push(letter);
+        else run.twice.set(twice, [letter]);
+        continue;
+      }
       const gap = letter.a0 - end;
       const drawn = blanks.reduce((sum, { a0, a1 }) => sum + a1 - a0, 0) / (blanks.length || 1);
       const space = Math.max(drawn, RUN_RULES.space * size);
@@ -176,7 +186,7 @@ function runsOf(row: Letter[]): Joined[] {
         continue;
       }
     }
-    run = { letters: [letter], gaps: [{ wide: 0, space: false }] };
+    run = { letters: [letter], gaps: [{ wide: 0, space: false }], twice: new Map() };
     runs.push(run);
     end = letter.a1;
     blanks = [];
@@ -202,20 +212,36 @@ function spaced(run: Joined): string[] {
   return run.letters.flatMap(({ text }, i) => (isAfterSpace(i) ? [' ', text] : [text]));
 }
 
-/** The words of letters on one baseline. Numbers with a space between them are one: such a space
- * can stand between the thousands. */
-function wordsOf(row: Letter[]): Letter[][] {
-  const words: Letter[][] = [];
-  for (const run of runsOf(row)) {
+const isDigit = (one: Letter | undefined) => /\p{N}/u.test(one?.text ?? '');
+/** What can stand by itself before, in or behind a number. */
+const isSign = (word: readonly Letter[]) =>
+  word.length === 1 && /^[-+\u2212\u2013.,'\u2019]$/.test(word[0]?.text ?? '');
+
+/** The words of letters on one baseline, those printed twice with both. Numbers with a space between
+ * them are one: such a space can stand between the thousands. So are a number and a sign that is set
+ * apart from it, and digits with a point between them. `isApart`: every space parts them. */
+function wordsOf(row: Letter[], isApart = false): Letter[][] {
+  return runsOf(row).flatMap((run) => {
     const isAfterSpace = spacesOf(run);
+    const parts: Letter[][] = [];
     run.letters.forEach((letter, i) => {
-      const isDigit = (one: Letter | undefined) => /\p{N}/u.test(one?.text ?? '');
-      const isNumber = isDigit(run.letters[i - 1]) && isDigit(letter);
-      if (i === 0 || (isAfterSpace(i) && !isNumber)) words.push([letter]);
-      else words.at(-1)?.push(letter);
+      if (i === 0 || isAfterSpace(i)) parts.push([letter]);
+      else parts.at(-1)?.push(letter);
     });
-  }
-  return words;
+    const words: Letter[][] = [];
+    let isAfterSign = false;
+    for (const part of parts) {
+      const last = words.at(-1);
+      const isNumber = isDigit(last?.at(-1));
+      const isOn = isSign(part) ? isNumber : isDigit(part[0]) && (isNumber || isAfterSign);
+      if (last && isOn && !isApart) last.push(...part);
+      else words.push(part);
+      isAfterSign = isSign(part);
+    }
+    return words.map((word) =>
+      word.flatMap((letter) => [letter, ...(run.twice.get(letter) ?? [])]),
+    );
+  });
 }
 
 const NONE: ReadonlySet<Glyph> = new Set();
@@ -239,32 +265,138 @@ function byDirection(
 
 const SAYS = /[\p{L}\p{N}]/u;
 
-/** Of letters that are left out, those in whose place no other stands. A word that lies under another
- * is no part of it, also where it is a little longer. */
-function missingOf(row: readonly Letter[], isLeft: (letter: Letter) => boolean): Letter[] {
-  // What lies under the letters that are given, from left to right.
+/** How much of a letter lies under others. They are asked of from left to right. */
+function underOf(letters: readonly Letter[]): (letter: Letter) => number {
   const places: [from: number, to: number][] = [];
-  for (const { a0, a1 } of row
-    .filter((letter) => !isLeft(letter) && SAYS.test(letter.text))
-    .toSorted((one, two) => one.a0 - two.a0)) {
+  for (const { a0, a1 } of letters.toSorted((one, two) => one.a0 - two.a0)) {
     const last = places.at(-1);
     if (last && a0 <= last[1]) last[1] = Math.max(last[1], a1);
     else places.push([a0, a1]);
   }
-  let at = 0;
-  const isUnder = ({ a0, a1 }: Letter): boolean => {
-    while ((places[at]?.[1] ?? Number.POSITIVE_INFINITY) <= a0) at++;
+  return ({ a0, a1 }) => {
+    let [low, high] = [0, places.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((places[middle]?.[1] ?? 0) <= a0) low = middle + 1;
+      else high = middle;
+    }
     let under = 0;
-    for (let i = at; (places[i]?.[0] ?? a1) < a1; i++) {
+    for (let i = low; (places[i]?.[0] ?? a1) < a1; i++) {
       const [from, to] = places[i] as [number, number];
       under += Math.min(a1, to) - Math.max(a0, from);
     }
-    return 2 * under > a1 - a0;
+    return under;
   };
-  return wordsOf(row.filter((letter) => isLeft(letter) || letter.text === ' ')).flatMap((word) => {
-    const rest = word.filter((letter) => !isUnder(letter));
-    return 2 * rest.length >= word.length ? rest : [];
-  });
+}
+
+/** Whether a letter goes on where the other ends, which is how the letters of one text follow, with a
+ * gap of so many text heights at most: 0.5 when a space can be between them. */
+const follows = (last: Letter, next: Letter, gap = 0.5): boolean => {
+  const near = gap * Math.max(last.size, next.size);
+  const isNear = (from: number, to: number) => Math.abs(from - to) <= near;
+  return next.a0 >= (last.a0 + last.a1) / 2
+    ? isNear(next.a0, last.a1)
+    : next.a1 <= (last.a0 + last.a1) / 2 && isNear(next.a1, last.a0);
+};
+
+/** Letters of a row that are left out, those of one text together: in the order drawn each goes on
+ * where the last one ends, and all are left out for the same reason. So a digit that is covered is not
+ * taken for one of another text that lies in the same place. */
+interface Rest {
+  letters: Letter[];
+  /** Letters that are given, drawn just before and after them. */
+  beside: Letter[];
+}
+function restsOf(
+  row: readonly Letter[],
+  isLeft: (letter: Letter) => boolean,
+  whyOf: (letter: Letter) => unknown,
+): Rest[] {
+  const rests: Rest[] = [];
+  let rest: Rest | undefined;
+  let last: Letter | undefined;
+  for (const letter of row.toSorted((one, two) => one.at - two.at)) {
+    if (letter.text === ' ') {
+      rest?.letters.push(letter);
+      // What stands after a space is no part of the word before it.
+      if (!rest) last = undefined;
+      continue;
+    }
+    const isOn = last !== undefined && follows(last, letter);
+    if (!isLeft(letter)) {
+      const isBeside = rest?.letters.at(-1)?.text !== ' ';
+      if (rest && isOn && isBeside) rest.beside.push(letter);
+      rest = undefined;
+    } else if (rest && isOn && last && whyOf(last) === whyOf(letter)) rest.letters.push(letter);
+    else {
+      const given = last !== undefined && isOn && !isLeft(last) ? [last] : [];
+      rest = { letters: [letter], beside: given };
+      rests.push(rest);
+    }
+    last = letter;
+  }
+  return rests;
+}
+
+/** Whether a letter is one of these once more, a little beside it: not as far as the next letter. */
+function copyOf(letters: readonly Letter[]): (letter: Letter) => boolean {
+  const byText = new Map<string, number[]>();
+  for (const { text, a0 } of letters.toSorted((one, two) => one.a0 - two.a0)) {
+    const same = byText.get(text);
+    if (same) same.push(a0);
+    else byText.set(text, [a0]);
+  }
+  return ({ text, a0, a1, size }) => {
+    const places = byText.get(text) ?? [];
+    const wide = a1 - a0;
+    const near = Math.min(Math.max(0.6 * wide, 0.2 * size), 0.9 * wide);
+    let [low, high] = [0, places.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((places[middle] ?? 0) < a0 - near) low = middle + 1;
+      else high = middle;
+    }
+    return (places[low] ?? Number.POSITIVE_INFINITY) <= a0 + near;
+  };
+}
+
+/** Of letters that are left out, those that a person misses: in whose place no other stands. A word that
+ * lies under another is no part of it, also where it is a little longer. `cut`: letters that are given,
+ * of words that go on under another word, as a number does that is longer than its cell. */
+function missingOf(
+  row: readonly Letter[],
+  isLeft: (letter: Letter) => boolean,
+  whyOf: (letter: Letter) => unknown,
+): { missing: Set<Letter>; cut: Set<Letter> } {
+  const given = row.filter((letter) => !isLeft(letter));
+  const under = underOf(given.filter(({ text }) => SAYS.test(text)));
+  const isCopy = copyOf(given);
+  // Of the word of each, how much of a letter lies under it.
+  const ownOf = new Map<Letter, ReturnType<typeof underOf>>();
+  for (const word of wordsOf(given, true)) {
+    const own = underOf(word);
+    for (const letter of word) ownOf.set(letter, own);
+  }
+  const [missing, cut] = [new Set<Letter>(), new Set<Letter>()];
+  for (const { letters, beside } of restsOf(row, isLeft, whyOf)) {
+    for (const word of wordsOf(letters)) {
+      const rest = word.filter((letter) => 2 * under(letter) <= letter.a1 - letter.a0);
+      if (2 * rest.length >= word.length) {
+        for (const letter of rest) if (!isCopy(letter)) missing.add(letter);
+        continue;
+      }
+      if (2 * word.filter(isCopy).length >= word.length) continue;
+      for (const last of beside.filter((one) =>
+        word.some((letter) => follows(one, letter, RUN_RULES.tracking)),
+      )) {
+        const own = ownOf.get(last) ?? (() => 0);
+        // Of what is written over a part of a word, the word is made.
+        const isOther = word.some((letter) => 2 * own(letter) < under(letter));
+        if (isOther || whyOf(word[0] as Letter) === 'outside') cut.add(last);
+      }
+    }
+  }
+  return { missing, cut };
 }
 
 /** The glyphs of the words and numbers of which a part is not given for certain and the rest is: what
@@ -276,18 +408,26 @@ function brokenWords(
 ): Glyph[] {
   const isLeftOut = (glyph: Glyph) => hidden.has(glyph) || unsure.has(glyph);
   const isLeft = ({ glyphs: own }: Letter) => own.some(isLeftOut);
+  const whyOf = ({ glyphs: own }: Letter) => hidden.get(own.find(isLeftOut) as Glyph);
   return byDirection(glyphs).flatMap((same) => {
     if (!same.some(isLeftOut)) return [];
     return rowsOf(lettersOf(same, (same[0] as Glyph).angle)).flatMap((row) => {
       if (!row.some((letter) => isLeft(letter) && letter.text !== ' ')) return [];
-      const missing = new Set(missingOf(row, isLeft));
+      const { missing, cut } = missingOf(row, isLeft, whyOf);
       const words = wordsOf(row.filter((letter) => !isLeft(letter) || missing.has(letter)));
       return words.flatMap((word) => {
-        const given = word.filter((letter) => !missing.has(letter) && SAYS.test(letter.text));
-        const size = given.reduce((most, letter) => Math.max(most, letter.size), 0);
-        // One far larger or smaller than the word is no letter of it.
-        const isOwn = (letter: Letter) => letter.size * 2 >= size && letter.size <= size * 2;
-        const isBroken = given.length > 0 && word.some((one) => missing.has(one) && isOwn(one));
+        // One far larger or smaller than those beside it is no letter of their word.
+        const isOwn = (letter: Letter, one: Letter | undefined) =>
+          one !== undefined && letter.size * 2 >= one.size && letter.size <= one.size * 2;
+        const isBeside = (letters: Letter[]) => {
+          let last: Letter | undefined;
+          return letters.some((letter) => {
+            if (missing.has(letter)) return isOwn(letter, last);
+            if (SAYS.test(letter.text)) last = letter;
+            return cut.has(letter);
+          });
+        };
+        const isBroken = isBeside(word) || isBeside(word.toReversed());
         return isBroken ? word.flatMap((letter) => letter.glyphs) : [];
       });
     });
@@ -370,6 +510,7 @@ export async function lookAtPage(
       doubt,
     } = await hiddenGlyphs(page, drawn, pixels, isLate, {
       hasDecode: pdf.hasDecode,
+      hasInlineDecode: pdf.hasInlineDecode,
       hasMask: pdf.hasMask,
       withFresh: (use) => pdf.withFresh(number, use),
     });

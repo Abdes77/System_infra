@@ -15,7 +15,7 @@ import {
   THIN,
 } from './glyphs.ts';
 import { joined } from './ink.ts';
-import { DIFFERENT, DRAWN_SIZE, isSpeck, type Shown, shownOn } from './shown.ts';
+import { DIFFERENT, DRAWN_SIZE, isSpeck, type Shown, shownOn, unitsOf } from './shown.ts';
 import { objectsOf, type PicturePixels as Pixels } from './smaller.ts';
 
 /** Why a person does not see a text; the first that holds is given. */
@@ -309,22 +309,25 @@ export interface Hiding {
   doubt: string | null;
 }
 
-/** Glyphs that stand near each other, so many that a fine drawing of them is not made smaller. */
+/** Glyphs that stand near each other, so many that a fine drawing of them is not made smaller. A letter
+ * that is printed twice stands in one part with both. */
 function partsOf(glyphs: readonly Glyph[]): Glyph[][] {
+  const units = unitsOf(glyphs, ({ ink }) => ink ?? { x0: 0, y0: 0, x1: 0, y1: 0 });
   const parts: Glyph[][] = [];
   let around: Box | null = null;
   let small = Number.POSITIVE_INFINITY;
-  const top = ({ ink }: Glyph) => ink?.y0 ?? 0;
-  for (const glyph of glyphs.toSorted((one, two) => top(one) - top(two))) {
-    const box = joined(around, glyph.ink ?? null);
-    const least = Math.min(small, glyph.size);
+  for (const { glyphs: own, part: box } of units.toSorted(
+    (one, two) => one.part.y0 - two.part.y0,
+  )) {
+    const all = joined(around, box);
+    const least = Math.min(small, ...own.map(({ size }) => size));
     const part = parts.at(-1);
-    if (part && box && sizeOf(box) * scaleFor(least, true) ** 2 <= MAX_DRAWN / 2) {
-      part.push(glyph);
-      [around, small] = [box, least];
+    if (part && all && sizeOf(all) * scaleFor(least, true) ** 2 <= MAX_DRAWN / 2) {
+      part.push(...own);
+      [around, small] = [all, least];
     } else {
-      parts.push([glyph]);
-      [around, small] = [glyph.ink ?? null, glyph.size];
+      parts.push([...own]);
+      [around, small] = [box, (own[0] as Glyph).size];
     }
   }
   return parts;
@@ -332,7 +335,8 @@ function partsOf(glyphs: readonly Glyph[]): Glyph[][] {
 
 /** More pixels in the pictures of a page, about an A4 page at 500 dots an inch, are not decoded once
  * more for a drawing: neither the memory nor the time of a page is enough. Those of a stencil, which
- * cannot be drawn with fewer, count four times. */
+ * cannot be drawn with fewer, count four times. No more fit: one in colours with a `/Decode` near this
+ * took 462 MB, and a process is ended at 471 (src/process/host.ts). */
 const MAX_PICTURE_PIXELS = 24_000_000;
 /** After so many glyphs the time is looked at. */
 const AT_ONCE = 256;
@@ -358,6 +362,7 @@ async function seenOn(
 /** The file the page is of. */
 export interface OwnFile {
   hasDecode: () => boolean;
+  hasInlineDecode: () => boolean;
   hasMask: () => boolean;
   /** Runs `use` with the page as it is when nothing was read of it. */
   withFresh: <T>(use: (page: PDFPageProxy) => Promise<T>) => Promise<T>;
@@ -371,6 +376,27 @@ const isShaky =
     picture.kind === 'image' &&
     pixels.get(picture)?.kind !== 1 &&
     (typeof picture.data !== 'string' || hasDecode());
+
+/** Whether one that stands between the operators can be there twice: another is as large and has other
+ * pixels, as pdf.js gives them when it works a `/Decode` in once more. */
+function isTwice(shaky: Iterable<Picture>, pixels: ReadonlyMap<Picture, Pixels | null>) {
+  const bySize = new Map<string, Pixels>();
+  for (const picture of shaky) {
+    const own = pixels.get(picture);
+    if (!own?.data) continue;
+    const size = `${own.width} ${own.height}`;
+    const other = bySize.get(size);
+    if (!other) bySize.set(size, own);
+    else if (isUnlike(own, other)) return true;
+  }
+  return false;
+}
+const isUnlike = ({ data: one }: Pixels, { data: two }: Pixels): boolean => {
+  const length = one?.length ?? 0;
+  let at = 0;
+  while (at < length && one?.[at] === two?.[at]) at++;
+  return at < length;
+};
 
 /** `isLate`: no more time may go into telling what is hidden. `pixels` are given back before the page is
  * drawn. */
@@ -426,6 +452,9 @@ export async function hiddenGlyphs(
     }
     const all = [...sizes.values()].reduce((sum, size) => sum + size, 0);
     if (all > MAX_PICTURE_PIXELS) return doubtful(DOUBTS.large);
+    const hasInline = file.hasDecode() && file.hasInlineDecode();
+    const inline = [...shaky].filter(({ data }) => typeof data !== 'string' || hasInline);
+    const hasTwice = isTwice(inline, pixels);
     // A drawing reads the page anew, with pixels of its own.
     pixels.clear();
     sizes.clear();
@@ -434,14 +463,21 @@ export async function hiddenGlyphs(
     try {
       const boxes = looked.flatMap(({ ink }) => (ink ? [{ box: ink }] : []));
       const lettersAt = finder(boxes, { x0: 0, y0: 0, x1: width, y1: height });
+      const isOn = (box: Box) => lettersAt?.(box).next().done !== true;
       const isUnderLetters = ({ matrix, clip }: Picture) => {
         const box = boxThrough(matrix, [0, 0, 1, 1]);
-        return !lettersAt || (box !== null && lettersAt(meet(box, clip)).next().done !== true);
+        return box === null ? !lettersAt : isOn(meet(box, clip));
       };
       const draw = (own: PDFPageProxy) => seenOn(own, drawn, looked, isLate);
-      const isShakyUnder = [...shaky].some(isUnderLetters);
-      // A picture that is a mask too is read twice also when the page is read once.
-      if (isShakyUnder && file.hasDecode() && file.hasMask()) throw new Unsettled();
+      const isFilled =
+        drawn.tiled &&
+        (looked.some(({ paints }) => paints.some(({ color }) => color === null)) ||
+          drawn.shapes.some(({ box, color }) => color === null && isOn(box)));
+      const isShakyUnder = [...shaky].some(isUnderLetters) || (isFilled && file.hasDecode());
+      // A picture that is a mask too, or stands there twice, is read twice also when the page is read
+      // once.
+      const isOpen = hasTwice || (isFilled && hasInline) || (file.hasDecode() && file.hasMask());
+      if (isShakyUnder && isOpen) throw new Unsettled();
       shown = await (isShakyUnder ? file.withFresh(draw) : draw(page));
     } catch (error) {
       // Not in time, or it stays open; or a page that cannot be drawn here, which another program
